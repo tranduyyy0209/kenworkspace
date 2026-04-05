@@ -8,7 +8,7 @@ import { FOOTBALL_READ_BODY_CLASS } from "@/lib/football-read-body-class";
 
 function safeReturnTo(raw: string | null): string {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
-    return "/?category=football";
+    return "/?src=guardian&gtab=sport";
   }
   return raw;
 }
