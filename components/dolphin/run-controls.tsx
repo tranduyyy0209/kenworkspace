@@ -8,7 +8,6 @@ import type {
   ProfilePair,
   ProxyParseError,
 } from "@/lib/dolphin/types";
-import { StatusBadge } from "@/components/dolphin/shared/status-badge";
 
 function formatPauseBanner(
   remainingMs: number,
@@ -50,11 +49,9 @@ export function RunControls({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <StatusBadge status={state.status} />
           <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            {pairs.length} pair{pairs.length === 1 ? "" : "s"} ready
             {nameErrors.length + proxyErrors.length > 0
-              ? ` · ${nameErrors.length + proxyErrors.length} parse error${
+              ? `${nameErrors.length + proxyErrors.length} parse error${
                   nameErrors.length + proxyErrors.length === 1 ? "" : "s"
                 }`
               : ""}
@@ -109,12 +106,6 @@ export function RunControls({
         <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200">
           {state.errorMessage}
         </div>
-      ) : null}
-
-      {preflightError && isTerminal ? (
-        <p className="text-sm text-rose-600 dark:text-rose-400">
-          {preflightError}
-        </p>
       ) : null}
 
       {nameErrors.length > 0 ? (

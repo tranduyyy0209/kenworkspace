@@ -1,11 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Copy, Download } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useDolphin } from "@/lib/dolphin/context";
 import type { CreateResult, LogEntry } from "@/lib/dolphin/types";
 
-const CSV_HEADERS = ["name", "profile_id", "proxy", "status", "error"] as const;
 const AUTOSCROLL_THRESHOLD_PX = 32;
 
 function formatLogLine(entry: LogEntry): {
@@ -44,54 +42,10 @@ function formatLogLine(entry: LogEntry): {
   };
 }
 
-function csvEscape(value: string): string {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
-
-function buildCsv(entries: readonly LogEntry[]): string {
-  const creates = entries.filter(
-    (e): e is Extract<LogEntry, { kind: "create" }> => e.kind === "create",
-  );
-  const lines: string[] = [CSV_HEADERS.join(",")];
-  for (const r of creates) {
-    const proxy = r.proxy
-      ? `${r.proxy.type}://${r.proxy.host}:${r.proxy.port}`
-      : "";
-    const row = r.ok
-      ? [r.name, r.profileId, proxy, "success", ""]
-      : [r.name, "", proxy, "failed", r.reason];
-    lines.push(row.map(csvEscape).join(","));
-  }
-  return lines.join("\n");
-}
-
-function buildPlainLog(entries: readonly LogEntry[]): string {
-  return entries
-    .map((entry) => {
-      const { sign, text } = formatLogLine(entry);
-      return `${sign} ${text}`;
-    })
-    .join("\n");
-}
-
-function timestampedFilename(): string {
-  const stamp = new Date()
-    .toISOString()
-    .slice(0, 19)
-    .replace(/[:T]/g, "-");
-  return `dolphin-bulk-create-${stamp}.csv`;
-}
-
 export function DolphinResultLog() {
   const { state } = useDolphin();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [autoScroll, setAutoScroll] = useState(true);
-  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">(
-    "idle",
-  );
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -128,70 +82,18 @@ export function DolphinResultLog() {
   );
   const hasResults = state.results.length > 0;
 
-  const onCopy = async () => {
-    if (!hasResults) return;
-    try {
-      await navigator.clipboard.writeText(buildPlainLog(state.results));
-      setCopyStatus("copied");
-      setTimeout(() => setCopyStatus("idle"), 1500);
-    } catch {
-      setCopyStatus("failed");
-      setTimeout(() => setCopyStatus("idle"), 3000);
-    }
-  };
-
-  const copyLabel =
-    copyStatus === "copied"
-      ? "Copied"
-      : copyStatus === "failed"
-        ? "Copy failed"
-        : "Copy log";
-
-  const onExportCsv = () => {
-    if (!hasResults) return;
-    const csv = buildCsv(state.results);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = timestampedFilename();
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-    URL.revokeObjectURL(url);
-  };
+  const summary = useMemo(() => {
+    if (!hasResults) return null;
+    return `${done}/${total} created · ${success} ok · ${failed} fail${
+      loginAttempted > 0 ? ` · ${loginSuccess}/${loginAttempted} logged in` : ""
+    }`;
+  }, [done, failed, hasResults, loginAttempted, loginSuccess, success, total]);
 
   return (
-    <div className="space-y-2">
+    <div className="flex h-full flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs text-zinc-500 dark:text-zinc-400">
-          {hasResults
-            ? `${done}/${total} created · ${success} ok · ${failed} fail${
-                loginAttempted > 0
-                  ? ` · ${loginSuccess}/${loginAttempted} logged in`
-                  : ""
-              }`
-            : "No log yet."}
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onCopy}
-            disabled={!hasResults}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 shadow-sm transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
-            <Copy className="h-3.5 w-3.5" aria-hidden />
-            {copyLabel}
-          </button>
-          <button
-            type="button"
-            onClick={onExportCsv}
-            disabled={!hasResults}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 shadow-sm transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden />
-            Export CSV
-          </button>
+          {summary ?? ""}
         </div>
       </div>
 
@@ -201,7 +103,7 @@ export function DolphinResultLog() {
         aria-live="polite"
         aria-relevant="additions"
         aria-label="Bulk create log"
-        className="h-72 overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-300"
+        className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-300"
       >
         {hasResults ? (
           state.results.map((r, i) => {
