@@ -18,7 +18,20 @@ type Props = {
     /** Keeps editor text selected so document mouseup does not clear the toolbar before click. */
     preserveEditorSelectionOnToolbarMouseDown?: boolean;
 };
-export function HighlightToolbar({ x, y, hasHighlightId, selectedText, flashcardText, onHighlight, onUnhighlight, onFlashcard, showHighlightButtons = true, preserveEditorSelectionOnToolbarMouseDown = false, }: Props) {
+export function HighlightToolbar({
+    x,
+    y,
+    hasHighlightId,
+    selectedText,
+    flashcardText,
+    onHighlight,
+    onUnhighlight,
+    onFlashcard,
+    onSearch,
+    onTranslate,
+    showHighlightButtons = true,
+    preserveEditorSelectionOnToolbarMouseDown = false,
+}: Props) {
     const { t } = useI18n();
     const word = (flashcardText ?? selectedText).trim();
     return (<div className="fixed z-50 flex -translate-x-1/2 -translate-y-full gap-1 rounded-lg border border-zinc-200 bg-white py-1 pl-1 pr-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-800" style={{ left: x, top: y }} onMouseDown={preserveEditorSelectionOnToolbarMouseDown ? (e) => e.preventDefault() : undefined}>
