@@ -106,7 +106,15 @@ function pickExampleForPushBody(item: VocabItem, bucket: string): string {
 const PUSH_BODY_MAX = 240;
 
 function clampPushBody(s: string): string {
-  const t = s.replace(/\s+/g, " ").trim();
+  // Preserve newlines (many notification clients support them) while still
+  // normalizing excessive spaces/tabs.
+  const t = s
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n")
+    .trim();
   if (t.length <= PUSH_BODY_MAX) return t;
   return `${t.slice(0, Math.max(0, PUSH_BODY_MAX - 1))}…`;
 }
@@ -136,7 +144,7 @@ function pickBodyForPush(item: VocabItem, bucket: string): string {
   const exRaw = pickExampleForPushBody(item, bucket).trim();
   const ex = exRaw ? htmlToPlainPushText(exRaw) : "";
 
-  if (def && ex) return clampPushBody(`${def}\n${ex}`);
+  if (def && ex) return clampPushBody(`Def: ${def}\nEx: ${ex}`);
   if (ex) return clampPushBody(ex);
   if (def) return clampPushBody(def);
   return "Open to review.";
