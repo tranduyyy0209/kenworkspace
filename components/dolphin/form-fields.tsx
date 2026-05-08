@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   BROWSER_VERSIONS,
   PLATFORMS,
@@ -24,10 +25,55 @@ export function FormFields({
   onChange: (v: BulkCreateFormValues) => void;
   disabled: boolean;
 }) {
+  const [proxyvn, setProxyvn] = useState<{
+    qty: number;
+    days: number;
+  }>({
+    qty: 2,
+    days: 1,
+  });
+  const [proxyFetchLoading, setProxyFetchLoading] = useState(false);
+  const [proxyFetchError, setProxyFetchError] = useState<string | null>(null);
+
   const set = <K extends keyof BulkCreateFormValues>(
     key: K,
     value: BulkCreateFormValues[K],
   ) => onChange({ ...values, [key]: value });
+
+  async function fetchProxyVn(): Promise<void> {
+    setProxyFetchError(null);
+    setProxyFetchLoading(true);
+    try {
+      const res = await fetch("/api/proxyvn/buy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(proxyvn),
+      });
+      const data = (await res.json().catch(() => ({}))) as
+        | { proxies?: string[]; error?: string; message?: string }
+        | Record<string, unknown>;
+      if (!res.ok) {
+        const msg =
+          (data as any)?.message ||
+          (data as any)?.error ||
+          "Failed to fetch proxies.";
+        setProxyFetchError(String(msg));
+        return;
+      }
+      const list = Array.isArray((data as any)?.proxies)
+        ? ((data as any).proxies as string[]).filter(Boolean)
+        : [];
+      if (list.length === 0) {
+        setProxyFetchError("Proxy.vn returned no proxies.");
+        return;
+      }
+      set("proxiesText", list.join("\n"));
+    } catch (e) {
+      setProxyFetchError(e instanceof Error ? e.message : "Fetch failed.");
+    } finally {
+      setProxyFetchLoading(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -153,6 +199,61 @@ export function FormFields({
 
       {!values.useExistingProfiles ? (
         <Field label="Proxy list" htmlFor="dolphin-proxies">
+          <div className="mb-2 flex flex-wrap items-end gap-2">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Qty
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={proxyvn.qty}
+                  onChange={(e) =>
+                    setProxyvn((p) => ({
+                      ...p,
+                      qty: Number.parseInt(e.target.value, 10) || 1,
+                    }))
+                  }
+                  disabled={disabled || proxyFetchLoading}
+                  className={DOLPHIN_INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Days
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={proxyvn.days}
+                  onChange={(e) =>
+                    setProxyvn((p) => ({
+                      ...p,
+                      days: Number.parseInt(e.target.value, 10) || 1,
+                    }))
+                  }
+                  disabled={disabled || proxyFetchLoading}
+                  className={DOLPHIN_INPUT_CLASS}
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void fetchProxyVn()}
+              disabled={disabled || proxyFetchLoading}
+              className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-60"
+            >
+              {proxyFetchLoading ? "Fetching..." : `Fetch ${proxyvn.qty} proxies`}
+            </button>
+          </div>
+          {proxyFetchError ? (
+            <p className="mb-2 text-xs text-red-600 dark:text-red-400">
+              {proxyFetchError}
+            </p>
+          ) : null}
           <textarea
             id="dolphin-proxies"
             value={values.proxiesText}
