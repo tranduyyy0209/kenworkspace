@@ -2,47 +2,35 @@
 
 import { useState } from "react";
 import { Loader2, Shuffle } from "lucide-react";
+import {
+  SUBJECT_LABELS,
+  SUBJECT_VALUES,
+  type Subject,
+} from "@/lib/preply-chat-scenario";
 
 type Role = "teacher" | "student";
-type Message = { role: Role; text: string };
-type Thread = { messages: Message[] };
+type Message = { role: Role; text: string; atSec?: number };
+type Thread = { messages: Message[]; durationSec?: number };
 
 type Kind = "pretrial_pair" | "trial" | "session2";
 
-type Subject =
-  | "english_general"
-  | "english_exam"
-  | "math"
-  | "biology"
-  | "chemistry"
-  | "physics"
-  | "history"
-  | "literature"
-  | "computer_science"
-  | "economics"
-  | "geography"
-  | "art_music";
+const SUBJECT_DROPDOWN_LABELS: Partial<Record<Subject, string>> = {
+  english_general: "English — general",
+  english_exam: "English — exam prep (IELTS / TOEFL)",
+  vietnamese: "Vietnamese",
+  art_music: "Art / Music",
+  computer_science: "Computer Science",
+};
 
-const SUBJECT_OPTIONS: { value: Subject; label: string }[] = [
-  { value: "english_general", label: "English — general" },
-  { value: "english_exam", label: "English — exam prep (IELTS / TOEFL)" },
-  { value: "math", label: "Math" },
-  { value: "biology", label: "Biology" },
-  { value: "chemistry", label: "Chemistry" },
-  { value: "physics", label: "Physics" },
-  { value: "history", label: "History" },
-  { value: "literature", label: "Literature" },
-  { value: "computer_science", label: "Computer Science" },
-  { value: "economics", label: "Economics" },
-  { value: "geography", label: "Geography" },
-  { value: "art_music", label: "Art / Music" },
-];
-
-async function fetchThread(kind: Kind, subject: Subject): Promise<Thread> {
+async function fetchThread(
+  kind: Kind,
+  subject: Subject,
+  opts?: { session2DurationSec?: 3000 | 6600 },
+): Promise<Thread> {
   const res = await fetch("/api/preply-chat-pair", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind, subject }),
+    body: JSON.stringify({ kind, subject, ...opts }),
   });
   if (!res.ok) {
     const data = (await res.json().catch(() => null)) as {
@@ -63,20 +51,29 @@ function MessageBubble({
   isLastInGroup: boolean;
 }) {
   const isTeacher = message.role === "teacher";
+  const timeLabel =
+    typeof message.atSec === "number" ? formatMmSs(message.atSec) : null;
   return (
     <div
       className={`flex w-full flex-col ${isTeacher ? "items-start" : "items-end"}`}
     >
       {showLabel ? (
-        <span
-          className={`mb-1 px-1 text-[11px] font-medium uppercase tracking-wide ${
-            isTeacher
-              ? "text-zinc-500 dark:text-zinc-400"
-              : "text-blue-600 dark:text-blue-400"
-          }`}
-        >
-          {isTeacher ? "Teacher" : "Student"}
-        </span>
+        <div className="mb-1 flex items-center gap-2 px-1">
+          <span
+            className={`text-[11px] font-medium uppercase tracking-wide ${
+              isTeacher
+                ? "text-zinc-500 dark:text-zinc-400"
+                : "text-blue-600 dark:text-blue-400"
+            }`}
+          >
+            {isTeacher ? "Teacher" : "Student"}
+          </span>
+          {timeLabel ? (
+            <span className="text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">
+              {timeLabel}
+            </span>
+          ) : null}
+        </div>
       ) : null}
       <div
         className={`max-w-[80%] whitespace-pre-wrap break-words px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
@@ -112,6 +109,13 @@ function ChatThread({ messages }: { messages: Message[] }) {
   );
 }
 
+function formatMmSs(totalSec: number): string {
+  const s = Math.max(0, Math.floor(totalSec));
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
+}
+
 function ThreadSection({
   title,
   thread,
@@ -134,6 +138,11 @@ function ThreadSection({
       <h2 className="text-center text-base font-semibold text-zinc-700 dark:text-zinc-300">
         {title}
       </h2>
+      {thread?.durationSec ? (
+        <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
+          Timeline: {formatMmSs(0)} - {formatMmSs(thread.durationSec)}
+        </p>
+      ) : null}
       <div className="flex justify-center">
         <button
           type="button"
@@ -178,11 +187,14 @@ function useChatLoader(kind: Kind) {
     thread,
     loading,
     error,
-    load: async (subject: Subject) => {
+    load: async (
+      subject: Subject,
+      opts?: { session2DurationSec?: 3000 | 6600 },
+    ) => {
       setLoading(true);
       setError(null);
       try {
-        const next = await fetchThread(kind, subject);
+        const next = await fetchThread(kind, subject, opts);
         setThread(next);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Generation failed");
@@ -195,6 +207,9 @@ function useChatLoader(kind: Kind) {
 
 export function PreplyChatPairs() {
   const [subject, setSubject] = useState<Subject>("english_general");
+  const [session2DurationSec, setSession2DurationSec] = useState<3000 | 6600>(
+    3000,
+  );
 
   const pretrialPair = useChatLoader("pretrial_pair");
   const trial = useChatLoader("trial");
@@ -219,9 +234,9 @@ export function PreplyChatPairs() {
           onChange={(e) => setSubject(e.target.value as Subject)}
           className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm transition focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus:ring-zinc-300/20"
         >
-          {SUBJECT_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
+          {SUBJECT_VALUES.map((value) => (
+            <option key={value} value={value}>
+              {SUBJECT_DROPDOWN_LABELS[value] ?? SUBJECT_LABELS[value]}
             </option>
           ))}
         </select>
@@ -252,10 +267,26 @@ export function PreplyChatPairs() {
         thread={session2.thread}
         loading={session2.loading}
         error={session2.error}
-        onShuffle={() => session2.load(subject)}
-        buttonLabel="Generate session 2 chat"
+        onShuffle={() => session2.load(subject, { session2DurationSec })}
+        buttonLabel={`Generate session 2 chat (${formatMmSs(session2DurationSec)})`}
         buttonClass="bg-emerald-600 hover:bg-emerald-700"
       />
+
+      <div className="mx-auto w-full max-w-md">
+        <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+          Session 2 duration
+        </label>
+        <select
+          value={session2DurationSec}
+          onChange={(e) =>
+            setSession2DurationSec(Number(e.target.value) as 3000 | 6600)
+          }
+          className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm transition focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus:ring-zinc-300/20"
+        >
+          <option value={3000}>50 minutes</option>
+          <option value={6600}>1 hour 50 minutes</option>
+        </select>
+      </div>
     </section>
   );
 }

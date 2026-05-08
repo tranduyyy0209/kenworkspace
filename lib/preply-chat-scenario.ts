@@ -18,6 +18,7 @@ import {
 export const SUBJECT_VALUES = [
   "english_general",
   "english_exam",
+  "vietnamese",
   "math",
   "biology",
   "chemistry",
@@ -35,6 +36,7 @@ export type Subject = (typeof SUBJECT_VALUES)[number];
 export const SUBJECT_LABELS: Record<Subject, string> = {
   english_general: "general English (everyday speaking, grammar, vocabulary)",
   english_exam: "English exam prep (IELTS / TOEFL / Cambridge)",
+  vietnamese: "Vietnamese (conversation, tones, practical phrases)",
   math: "Math (algebra, geometry, calculus, word problems)",
   biology: "Biology (cells, ecology, anatomy, vocabulary)",
   chemistry: "Chemistry (equations, reactions, lab work)",
@@ -862,6 +864,127 @@ const ENGLISH_GENERAL_SUB_DOMAINS: Record<string, SubDomain> = {
       "word stress",
       "intonation patterns",
       "schwa drills",
+    ],
+  },
+};
+
+// =============================================================================
+// VIETNAMESE (3 sub-domains)
+// =============================================================================
+
+const VIETNAMESE_SUB_DOMAINS: Record<string, SubDomain> = {
+  everyday_conversation: {
+    key: "everyday_conversation",
+    label: "Everyday conversation (Vietnamese)",
+    framingHint: "language",
+    tutorFocus:
+      "Vietnamese for everyday life - greetings, ordering food, directions, basic small talk",
+    trialReason: [
+      "moving to Vietnam soon and need basics fast",
+      "traveling to Vietnam and want to speak politely",
+      "my partner's family is Vietnamese and i want to connect",
+      "work trip to Vietnam and i want survival phrases",
+    ],
+    weakness: [
+      "tones make me freeze because i worry i'll say a different word",
+      "i can read romanized text but speaking is hard",
+      "i mix up polite words like dạ / vâng / ạ",
+      "i don't know which pronoun to use for family terms",
+    ],
+    exercises: [
+      "translate to Vietnamese (casual): 'hello, how are you?'",
+      "fill polite particle: 'em cảm ơn ___' (ạ / nhé / thôi)",
+      "fix this sentence (word order): 'tôi muốn nước một ly'",
+      "choose natural: 'xin lỗi' vs 'cảm ơn' - which fits: '___, tôi đến muộn'",
+      "translate to Vietnamese: 'where is the bathroom?'",
+      "rewrite more polite: 'cho tôi một cà phê'",
+    ],
+    lastLessonTopics: [
+      "basic greetings",
+      "ordering drinks and food",
+      "asking for directions",
+    ],
+    closingTopics: [
+      "tone confidence",
+      "polite particles",
+      "pronouns and address terms",
+      "word order",
+    ],
+  },
+  tones_pronunciation: {
+    key: "tones_pronunciation",
+    label: "Tones and pronunciation",
+    framingHint: "language",
+    tutorFocus:
+      "Vietnamese pronunciation - tones, vowel sounds, common minimal pairs, speaking clarity",
+    trialReason: [
+      "i learned from apps but my pronunciation is still not understood",
+      "i can read but my tones are wrong",
+      "i want to stop being scared to speak Vietnamese",
+      "friends laugh when i mix up similar words, want to fix it",
+    ],
+    weakness: [
+      "i mix up sắc vs hỏi a lot",
+      "ng / nh / tr / ch sounds confuse me",
+      "i speak too flat and it changes meaning",
+      "i can't hear the difference, so i can't say it",
+    ],
+    exercises: [
+      "pick the correct tone mark for meaning: ma / má / mà / mả / mã / mạ (which is 'mother'?)",
+      "minimal pair: 'ban' vs 'bàn' - which is 'table'?",
+      "choose spelling that matches the sound: 'ng' vs 'nh' in '___à' (ngà / nhà)",
+      "write the tone marks: 'cam on' -> 'c___m ___n' (use proper accents)",
+      "pick the correct word: 'toi muon mua ___' (bánh / bảnh) for 'cake'",
+      "rewrite with correct diacritics: 'Toi o Ha Noi' (add accents)",
+    ],
+    lastLessonTopics: [
+      "tone names and examples",
+      "common confusing consonants",
+      "diacritics practice",
+    ],
+    closingTopics: [
+      "tone minimal pairs",
+      "diacritics accuracy",
+      "consonant contrasts",
+      "listening for tone",
+    ],
+  },
+  grammar_basics: {
+    key: "grammar_basics",
+    label: "Grammar basics",
+    framingHint: "language",
+    tutorFocus:
+      "Vietnamese grammar basics - word order, classifiers, aspect words (đã/đang/sẽ), polite particles",
+    trialReason: [
+      "i can memorize phrases but can't make my own sentences",
+      "i want a simple grammar foundation, not just vocab",
+      "i keep translating english grammar directly and it sounds wrong",
+      "i need grammar for daily conversations at work",
+    ],
+    weakness: [
+      "classifiers confuse me, like cái/con/chiếc",
+      "đã/đang/sẽ i use them randomly",
+      "i don't know where to put 'không' in questions",
+      "sentence order feels backwards to me",
+    ],
+    exercises: [
+      "choose classifier: ___ mèo (con / cái / chiếc)",
+      "fill aspect word: 'tôi ___ ăn' (đã / đang / sẽ) for 'i am eating now'",
+      "rewrite as a yes/no question: 'bạn thích cà phê' -> add 'không' in the natural place",
+      "fix word order: 'tôi đi hôm qua Hà Nội'",
+      "fill: 'tôi ___ đi' (đã / đang / sẽ) for 'i will go'",
+      "choose natural: 'tôi không biết' vs 'tôi biết không' for 'i don't know'",
+    ],
+    lastLessonTopics: [
+      "đã/đang/sẽ basics",
+      "classifiers",
+      "yes/no questions",
+    ],
+    closingTopics: [
+      "classifiers",
+      "aspect words",
+      "question word order",
+      "negation placement",
     ],
   },
 };
@@ -1965,6 +2088,7 @@ const ART_MUSIC_SUB_DOMAINS: Record<string, SubDomain> = {
 const SUBJECTS: Record<Subject, SubjectConfig> = {
   english_general: { subDomains: ENGLISH_GENERAL_SUB_DOMAINS },
   english_exam: { subDomains: ENGLISH_EXAM_SUB_DOMAINS },
+  vietnamese: { subDomains: VIETNAMESE_SUB_DOMAINS },
   math: { subDomains: MATH_SUB_DOMAINS },
   biology: { subDomains: BIOLOGY_SUB_DOMAINS },
   chemistry: { subDomains: CHEMISTRY_SUB_DOMAINS },
@@ -2060,7 +2184,7 @@ export function trialScenarioCard(s: TrialScenario): string {
     `- Student vibe: ${s.studentVibe}`,
     `- Why student is learning: ${s.trialReason}`,
     `- Student's weakness (in their OWN casual words, NOT technical): "${s.weakness}"`,
-    `- Exercises - pick all of them, paste each as-is or near-as-is into chat:`,
+    `- Exercises - pick all of them. Use each as a BASE, then make it HARDER with one extra constraint (e.g. add an edge case, add a time limit, require 2-step reasoning, force a minimal pair, require the student to correct + explain in 1 short line). Keep it paste-able in chat:`,
     ...s.exerciseTopics.map((e) => `    • ${e}`),
     "",
     "Names verbatim. Weakness phrasing verbatim or near-verbatim. The whole thread stays in the sub-domain - tutor never references content outside it.",
@@ -2078,7 +2202,7 @@ export function session2ScenarioCard(s: Session2Scenario): string {
     `- Last lesson covered: ${s.lastLessonTopic}`,
     `- Homework status (what student types verbatim): "${s.homeworkStatus}"`,
     `- Student's weakness rn: "${s.weakness}"`,
-    `- Exercises - pick all of them, paste each as-is or near-as-is into chat:`,
+    `- Exercises - pick all of them. Use each as a BASE, then make it HARDER with one extra constraint (edge case, 2-step reasoning, minimal pair, stricter format). Keep it paste-able in chat:`,
     ...s.exerciseTopics.map((e) => `    • ${e}`),
     "",
     "Tutor opens with the homework check. Student replies with the EXACT homework status. Whole thread stays in the sub-domain.",

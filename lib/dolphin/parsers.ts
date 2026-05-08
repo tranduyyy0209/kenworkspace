@@ -9,6 +9,7 @@ import type {
   ParsedProxy,
   ProxyParseError,
   ProxyValidation,
+  UrlParseError,
   Validation,
 } from "@/lib/dolphin/types";
 
@@ -131,6 +132,36 @@ export function parseNotesList(text: string): string[] {
     parsed.push(trimmed);
   }
   return parsed;
+}
+
+export function parseUrlList(text: string): {
+  parsed: (string | undefined)[];
+  errors: UrlParseError[];
+} {
+  const lines = text.split(/\r?\n/);
+  const parsed: (string | undefined)[] = [];
+  const errors: UrlParseError[] = [];
+
+  lines.forEach((line, i) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    try {
+      const url = new URL(trimmed);
+      if (url.protocol !== "http:" && url.protocol !== "https:") {
+        errors.push({
+          line: i + 1,
+          raw: trimmed,
+          reason: "URL must start with http:// or https://",
+        });
+        return;
+      }
+      parsed.push(url.toString());
+    } catch {
+      errors.push({ line: i + 1, raw: trimmed, reason: "Invalid URL" });
+    }
+  });
+
+  return { parsed, errors };
 }
 
 export function parseProfileNamesList(text: string): {

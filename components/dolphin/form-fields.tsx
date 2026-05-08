@@ -172,6 +172,33 @@ export function FormFields({
         </Field>
       ) : null}
 
+      <Field label="Preply ref links (optional, 1 per profile line)" htmlFor="dolphin-preply-links">
+        <textarea
+          id="dolphin-preply-links"
+          value={values.preplyRefLinksText}
+          onChange={(e) => set("preplyRefLinksText", e.target.value)}
+          disabled={disabled}
+          rows={6}
+          spellCheck={false}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          data-form-type="other"
+          placeholder="https://preply.com/en/...\nhttps://preply.com/en/..."
+          className={`${DOLPHIN_INPUT_CLASS} font-mono`}
+        />
+        <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+          When set (same count as profiles): after Google login, automation opens a{" "}
+          <span className="font-medium text-zinc-800 dark:text-zinc-200">
+            second tab
+          </span>
+          — ref → Log in → Sign up as a student → form. Notes optional 5th field for
+          display name; otherwise the server picks a random name.
+        </p>
+      </Field>
+
       <Field label="Notes (optional)" htmlFor="dolphin-notes">
         <textarea
           id="dolphin-notes"

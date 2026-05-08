@@ -145,10 +145,6 @@ function trackKey(trackRef: TrackReferenceOrPlaceholder): string {
     return `${trackRef.participant.identity}-${trackRef.source}-${trackRef.publication?.trackSid ?? "p"}`;
 }
 
-function fitForTrack(trackRef: TrackReferenceOrPlaceholder): "cover" | "contain" {
-    return trackRef.source === Track.Source.ScreenShare ? "contain" : "cover";
-}
-
 const PIP_PAD = 8;
 
 /** Góc preview bản thân — luôn hiện khi có track camera local (kể cả một mình trong phòng). */
@@ -163,7 +159,6 @@ const LocalSelfPip = memo(function LocalSelfPip({
     const { t } = useI18n();
     const subscriptionProfile: MeetsVideoSubscriptionProfile = "thumbnail";
     useMeetsTrackSubscriptionProfile(trackRef, subscriptionProfile);
-    const fit = fitForTrack(trackRef);
 
     const pipOuterRef = useRef<HTMLDivElement>(null);
     const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(null);
@@ -273,7 +268,7 @@ const LocalSelfPip = memo(function LocalSelfPip({
                         trackRef={trackRef}
                         manageSubscription={false}
                         className="pointer-events-none h-full w-full object-cover select-none"
-                        style={{ objectFit: fit }}
+                        style={{ objectFit: "cover" }}
                     />
                 )}
                 <NetworkQualityIcon quality={networkQuality} small />
@@ -490,7 +485,7 @@ export const CallVideoGrid = memo(function CallVideoGrid() {
                 >
                     <VideoTile
                         trackRef={focusTrack}
-                        fit={fitForTrack(focusTrack)}
+                        fit="cover"
                         fillStage
                         hideLabel
                         tileKey={focusKey}
@@ -552,7 +547,7 @@ export const CallVideoGrid = memo(function CallVideoGrid() {
                 <div className="flex h-full min-h-0 w-full flex-1">
                     <VideoTile
                         trackRef={stageTiles[0]}
-                        fit={fitForTrack(stageTiles[0])}
+                        fit="cover"
                         fillStage
                         tileKey={trackKey(stageTiles[0])}
                         pinnedKey={pinnedKey}
@@ -572,7 +567,7 @@ export const CallVideoGrid = memo(function CallVideoGrid() {
                         <VideoTile
                             key={k}
                             trackRef={trackRef}
-                            fit={fitForTrack(trackRef)}
+                            fit="cover"
                             minHeightClass={`min-h-0 ${minH}`}
                             tileKey={k}
                             pinnedKey={pinnedKey}

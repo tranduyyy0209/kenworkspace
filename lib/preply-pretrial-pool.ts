@@ -138,7 +138,6 @@ const STUDENT_CONCERN_GENERIC: readonly string[] = [
   // specific use case (4)
   "Hi, thanks. I wanted to mention upfront, I'm using this mostly for work calls with international clients. Is that a context you've taught before?",
   "Hi! Heads up, I have a job interview coming up in 6 weeks and that's my real goal. Can we shape lessons around interview prep over time?",
-  "Hello, I'm preparing to relocate abroad in a few months. Most of my goals are around daily life over there, restaurants, banks, doctor visits, that sort of thing.",
   "Hi, just so you know, I mostly need this for travel. I'm not aiming for an advanced level, just enough to navigate trips comfortably.",
 
   // camera / video (4)
@@ -166,6 +165,7 @@ const STUDENT_CONCERN_BY_SUBJECT: Record<Subject, readonly string[]> = {
     "Hi! Ive been told my stress patterns sound flat. Is that something we can work on, or is it usually for later sessions?",
     "Hi, quick context. I mainly need English for daily life stuff, restaurants, hotels, small talk while traveling. Hope thats specific enough.",
     "Hi, thanks for the message. Just so you know, ive plateaued at intermediate for years. Curious if you usually have a method for getting unstuck.",
+    "Hello, I'm preparing to relocate abroad in a few months. Most of my goals are around daily life over there, restaurants, banks, doctor visits, that sort of thing.",
   ],
   english_exam: [
     "Hi, im prepping for IELTS in March. Aiming for 7.0 overall. Is that timeline realistic if we start now, or should i adjust expectations?",
@@ -174,6 +174,14 @@ const STUDENT_CONCERN_BY_SUBJECT: Record<Subject, readonly string[]> = {
     "Hi! Quick question, do you cover speaking part 2 specifically? Thats where i blank out, the long turn freaks me out.",
     "Hi, thanks. Im taking TOEFL not IELTS. Most tutors here teach IELTS so i wanted to check, are you familiar with the TOEFL format?",
     "Hello, my exam is in 6 weeks and im behind. Honestly i havent prepped much. Can we focus on highest-impact areas first, or is that not how this works?",
+  ],
+  vietnamese: [
+    "Hi, just wanted to flag that tones in Vietnamese really scare me. I'm worried i will say a completely different word by accident.",
+    "Hello, i can read basic Vietnamese phrases but speaking is hard for me. I want to practice simple survival conversations first.",
+    "Hi, thanks. Pronouns and how to address people (anh/chi/em/co/chu) confuse me a lot. Is that something we can cover early?",
+    "Hi! Quick question, do you teach pronunciation with tone practice in the trial, or do we focus on phrases first?",
+    "Hello, i keep mixing up dấu hỏi and dấu ngã. I can't hear the difference well yet, so i also can't say it reliably.",
+    "Hi, i'm traveling to Vietnam soon and mostly need restaurant + taxi + directions phrases. If we start with those, that would help a lot.",
   ],
   math: [
     "Hi, im rusty on basics, especially algebra. Should i tell you which topics ive been struggling with before the trial, or do you check that during the lesson?",

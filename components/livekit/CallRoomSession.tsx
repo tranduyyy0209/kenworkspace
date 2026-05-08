@@ -52,7 +52,7 @@ const START_AUDIO_BTN_MINI =
     "rounded-md border border-zinc-200 bg-white px-2 py-1 text-[10px] font-medium text-zinc-800 shadow-sm";
 
 const STAGE_VIGNETTE =
-    "relative z-0 flex min-h-[min(52vh,560px)] flex-1 flex-col lg:min-h-0 after:pointer-events-none after:absolute after:inset-0 after:z-[2] after:rounded-xl after:shadow-[inset_0_0_48px_rgba(0,0,0,0.05)]";
+    "call-meet-stage-fill relative z-0 flex min-h-0 flex-1 flex-col after:pointer-events-none after:absolute after:inset-0 after:z-[2] after:rounded-xl after:shadow-[inset_0_0_48px_rgba(0,0,0,0.05)]";
 
 // 360–400 px is the comfortable width band for chat — narrower truncates
 // filenames and hides the input cursor while typing Vietnamese. Stays
@@ -493,7 +493,7 @@ function CallRoomInner({
             <div className="flex min-h-0 flex-1 flex-col gap-4 px-4 pb-4 pt-3 sm:gap-5 sm:px-5 sm:pb-5 sm:pt-4 lg:flex-row lg:items-stretch">
                 <div
                     ref={stageRef}
-                    className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm"
+                    className="call-meet-video-stage relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm"
                 >
                     <RoomAudioRenderer />
                     {isRecording ? (

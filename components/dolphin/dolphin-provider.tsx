@@ -403,15 +403,31 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
 
       const parseLoginCreds = (
         notes: string | undefined,
-      ): { email: string; password: string; totp: string } | null => {
+      ):
+        | {
+            email: string;
+            password: string;
+            totp: string;
+            preplyDisplayName?: string;
+          }
+        | null => {
         if (!notes) return null;
-        const parts = notes
-          .split("|")
-          .map((s) => s.trim())
-          .filter((s) => s.length > 0);
+        const parts = notes.split("|").map((s) => s.trim());
         if (parts.length < 4) return null;
-        if (!parts[0] || !parts[1] || !parts[3]) return null;
-        return { email: parts[0], password: parts[1], totp: parts[3] };
+        const email = parts[0];
+        const password = parts[1];
+        const totp = parts[3];
+        if (!email || !password || !totp) return null;
+        const displayName =
+          parts.length >= 5 && parts[4] && parts[4].length > 0
+            ? parts[4]
+            : undefined;
+        return {
+          email,
+          password,
+          totp,
+          ...(displayName ? { preplyDisplayName: displayName } : {}),
+        };
       };
 
       const tryLogin = async (
@@ -420,11 +436,19 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
       ): Promise<LoginResult | null> => {
         const creds = parseLoginCreds(pair.notes);
         if (!creds) return null;
+        const { preplyDisplayName, ...loginFields } = creds;
         try {
           const res = await fetch("/api/dolphin/login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ profileId, ...creds }),
+            body: JSON.stringify({
+              profileId,
+              ...loginFields,
+              preplyRefLink: pair.preplyRefLink,
+              ...(preplyDisplayName
+                ? { preplyDisplayName }
+                : {}),
+            }),
             signal,
           });
           const data = (await res.json()) as

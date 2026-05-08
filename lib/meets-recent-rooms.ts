@@ -12,11 +12,25 @@ export type MeetRecentEntry = {
     label?: string;
 };
 
-export function generateMeetRoomSlug(): string {
-    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-        return `meet-${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
+function randomRoomId(len: number): string {
+    // base36-ish, URL-safe, short. No vowels → fewer accidental words.
+    const alphabet = "23456789bcdfghjkmnpqrstvwxyz";
+    const bytes = new Uint8Array(len);
+    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+        crypto.getRandomValues(bytes);
+    } else {
+        for (let i = 0; i < len; i++) bytes[i] = Math.floor(Math.random() * 256);
     }
-    return `meet-${Math.random().toString(36).slice(2, 12)}`;
+    let out = "";
+    for (let i = 0; i < len; i++) {
+        out += alphabet[bytes[i] % alphabet.length];
+    }
+    return out;
+}
+
+export function generateMeetRoomSlug(): string {
+    // Keep it genuinely short for personal use. Old `meet-...` rooms still work.
+    return randomRoomId(7);
 }
 
 export function normalizeMeetRoomLabel(raw: string | null | undefined): string | undefined {

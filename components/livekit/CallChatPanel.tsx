@@ -13,7 +13,7 @@ import {
     Paperclip,
 } from "lucide-react";
 import { toast } from "react-toastify";
-import { authFetch } from "@/lib/auth-context";
+import { authFetch, getAuthToken } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
 
 export type CallChatPanelVariant = "meet" | "watch";
@@ -414,13 +414,18 @@ export const CallChatPanel = memo(function CallChatPanel({
         setDraft("");
         try {
             await send(text);
-            const persist = await authFetch("/api/meets/chat", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ room: roomDisplayName, message: text }),
-            });
-            if (!persist.ok && persist.status !== 503) {
-                toast.warning(t("meetsChatSaveFailed"));
+            // Persisting chat to server is optional. For guests we must NEVER
+            // trigger an auth modal. For logged-in users, failures are non-fatal.
+            if (getAuthToken()) {
+                const persist = await authFetch("/api/meets/chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ room: roomDisplayName, message: text }),
+                });
+                // 404: endpoint not deployed; 503: storage not configured. Both are OK.
+                if (!persist.ok && persist.status !== 404 && persist.status !== 503) {
+                    toast.warning(t("meetsChatSaveFailed"));
+                }
             }
         }
         catch {
@@ -430,6 +435,11 @@ export const CallChatPanel = memo(function CallChatPanel({
 
     const uploadFile = useCallback(async (file: File) => {
         if (fileUploading) return;
+        // Attachments require server-side presigning; guests must not be forced to log in.
+        if (!getAuthToken()) {
+            toast.info("File upload is disabled for guests.");
+            return;
+        }
         setFileUploading(true);
         try {
             const presignRes = await authFetch("/api/r2/chat-presign", {

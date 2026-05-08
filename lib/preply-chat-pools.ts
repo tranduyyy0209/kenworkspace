@@ -3,8 +3,8 @@
  *
  * The trial/session-2 chat models the IN-LESSON chat box — the side channel
  * that runs alongside the voice call. Voice handles greetings, intro, goal
- * discussion, explanation. Chat handles ONLY hard-to-say content: code, math,
- * formulas, terms, brief framings, reactions.
+ * discussion, long explanation. Chat is still typed: formulas, code, plus
+ * two-line written logistics, reactions, and framings (verbatim from pools).
  *
  * These pools are pre-picked per thread and INJECTED into the LLM prompt as
  * fixed phrases the model must use verbatim. That's what gives us combinatorial
@@ -15,7 +15,7 @@ import type { Subject } from "@/lib/preply-chat-scenario";
 export type FramingHint = "code" | "math" | "language" | "generic";
 
 export type SubjectGroup =
-  | "languages" // english_general, english_exam, history, literature, geography
+  | "languages" // english_general, english_exam, vietnamese, history, literature, geography
   | "stem_formula" // math, physics, chemistry, biology
   | "code" // computer_science
   | "theory"; // economics, art_music
@@ -23,6 +23,7 @@ export type SubjectGroup =
 export const SUBJECT_GROUP: Record<Subject, SubjectGroup> = {
   english_general: "languages",
   english_exam: "languages",
+  vietnamese: "languages",
   history: "languages",
   literature: "languages",
   geography: "languages",
@@ -89,122 +90,118 @@ const pickN = <T,>(arr: readonly T[], n: number): T[] => {
 // A. TUTOR_OPENER_POOL — Phase 1, before voice starts
 // =============================================================================
 const TUTOR_OPENER_POOL: readonly string[] = [
-  "hey ready to start?",
-  "hey ready?",
-  "ok ready when you are",
-  "all set?",
-  "hey, you good to go?",
-  "ready when you are",
-  "hey, can you hear me ok?",
-  "mic working?",
-  "screen showing up?",
-  "you see my screen?",
-  "ok i'm sharing",
-  "hey, link working ok?",
-  "you joined? all good?",
-  "ok sharing in a sec",
-  "hey, audio ok on your end?",
+  "I am ready to start whenever you are.\nCan you hear me clearly on your side?",
+  "We will use chat for written tasks and voice for discussion.\nAre you able to hear me without lag?",
+  "I will share my screen in a moment for the examples.\nTell me when you can see the tab.",
+  "Before we dive in, quick check on logistics.\nIs your microphone picking you up the way you want?",
+  "I have the lesson materials open on my side.\nCan you confirm you joined through the same link I sent?",
+  "Let me know if the video or audio needs a quick adjustment.\nOtherwise we can begin with the first written prompt.",
+  "I am starting the call from my usual setup.\nPlease tell me if anything sounds distorted on your end.",
+  "If the platform asks for camera permission, you can keep video off.\nI only need to know that audio is stable for you.",
+  "I will paste short tasks into chat so you can answer there.\nAre you ready for me to send the first one?",
+  "Take a second to open your notebook if you use one.\nWhen you are set, reply here and we will start.",
+  "I am sharing the whiteboard now.\nConfirm in chat when it appears for you.",
+  "If you need a moment to settle in, that is fine.\nReply when you are ready to move to the first exercise.",
+  "I will keep chat for numbers and symbols so we do not talk over each other.\nDoes that plan work on your side?",
+  "Audio check only: say something if you prefer voice, or type here if that is easier.\nEither way I need a quick signal that we are connected.",
+  "I am loading the first slide now.\nTell me when your screen shows the same title I see.",
 ];
 
 // =============================================================================
 // B. STUDENT_OPENER_POOL — Phase 1 reactions
 // =============================================================================
 const STUDENT_OPENER_POOL: readonly string[] = [
-  "yeah",
-  "yep all set",
-  "yeah just opened the link",
-  "yep can hear you",
-  "yeah good",
-  "yep one sec",
-  "yeah just sat down",
-  "ready",
-  "yep mic on",
-  "yes can see screen",
-  "yeah ready",
-  "yep just finished my coffee",
-  "ok ready",
-  "yep good to go",
-  "yeah hold on lemme open notebook",
+  "I can hear you without cutting out.\nI am ready to follow along in chat.",
+  "Audio sounds clear on my side.\nI have the lesson link open in my browser.",
+  "I just joined from my laptop.\nMicrophone is on and I can hear you normally.",
+  "I can see the meeting window.\nGive me one moment while I open my notes next to it.",
+  "Connection looks stable from here.\nI am ready when you want to send the first task.",
+  "I hear you fine.\nI will type answers in chat the way you asked.",
+  "Screen share is visible on my end.\nI can read the text you put in the shared tab.",
+  "I am logged in and seated.\nNo echo on my side so far.",
+  "I finished getting set up.\nReady for you to share whatever you need me to look at.",
+  "I can follow both voice and chat.\nPrefer chat for anything with symbols on my side.",
+  "I opened the link you sent earlier.\nEverything loads and I am waiting for the first prompt.",
+  "I am using headphones so there should not be feedback.\nLet me know if you want me to adjust volume.",
+  "I can hear you at a comfortable level.\nI will answer written questions in this thread.",
+  "Video is off but audio is working.\nThat is okay for how I study if it is okay for you.",
+  "I am ready on my side.\nYou can start whenever it fits your flow.",
 ];
 
 // =============================================================================
-// C. TUTOR_FRAMING_POOL — 1-line framings before content
+// C. TUTOR_FRAMING_POOL — two-line written lead-ins before content
 // =============================================================================
 const TUTOR_FRAMING_POOL: Record<FramingHint, readonly string[]> = {
   code: [
-    "ok try this:",
-    "spot the issue:",
-    "what's the output:",
-    "fix this:",
-    "trace through this:",
-    "what's the time complexity:",
-    "predict what happens:",
-    "complete this:",
+    "Here is a short snippet to read in chat.\nSpot what is wrong or missing before you run it mentally.",
+    "Next task stays in the editor style you already use.\nPredict the output if this runs as written.",
+    "I want to see how you trace control flow.\nWalk through this line by line in chat when you answer.",
+    "This one is about fixing a small bug, not rewriting the whole file.\nType the corrected line or block here.",
+    "Treat this like a whiteboard line you would copy.\nWhat is the time complexity in big-O terms?",
+    "Assume standard Python 3 unless I say otherwise.\nComplete the missing part so the program behaves as described.",
+    "Read the block carefully before you answer.\nWhat happens at runtime if we execute exactly this?",
+    "Short exercise only, no extra libraries.\nFill in the blank so the data structure behaves as intended.",
   ],
   math: [
-    "solve this:",
-    "find x:",
-    "simplify:",
-    "what's wrong here:",
-    "next one:",
-    "try this one:",
-    "evaluate:",
-    "set up the equation:",
+    "We stay with the same skill as the last line, just a new surface form.\nSolve for x and type your final line in chat.",
+    "This is a quick arithmetic check before we go deeper.\nSimplify and give the result as one expression or number.",
+    "Ratio wording on purpose so you translate into algebra.\nSet up what you need, then answer in chat.",
+    "Read every word before you compute.\nWhat is being asked, and what is the value you get?",
+    "I will keep symbols in chat so we do not mishear each other.\nEvaluate exactly as written, then send your work.",
+    "If you need two bubbles for scratch and answer, that is fine.\nStart from this equation and isolate x.",
+    "This one often hides a sign mistake.\nExpand or factor as instructed, then paste the cleaned form.",
+    "Picture this as exam-style brevity.\nGive the key step plus the final answer in chat.",
   ],
   language: [
-    "fill the blank:",
-    "fix this sentence:",
-    "what's the tense:",
-    "rewrite in past tense:",
-    "what's wrong here:",
-    "translate:",
-    "complete this:",
-    "try with this word:",
+    "I pulled one sentence that needs tightening.\nFix the grammar but keep the meaning the student intended.",
+    "Same tense family as what we drilled on voice.\nRewrite the line so the time reference is consistent.",
+    "You can answer in one line if it is clean.\nWhich tense fits the blank and why, in a short note?",
+    "This is a translation check, not a long essay.\nType the natural equivalent in the target language here.",
+    "Read aloud on your side if it helps, then type the fix.\nWhat is wrong with the agreement or word order?",
+    "Treat the chat box like an exam answer sheet line.\nComplete the sentence with the best single word or short phrase.",
+    "I want a before and after in chat.\nPaste the broken line, then your corrected version on the next line if that is easier.",
+    "Keep tone informal if the prompt is informal.\nMatch register, not only grammar rules.",
   ],
   generic: [
-    "ok now this:",
-    "next:",
-    "try:",
-    "what about:",
-    "and this one:",
-    "now -",
+    "We move to a related micro-task so I can see how you think under time pressure.\nAnswer in chat with the same care as the last item.",
+    "This one is short but easy to misread.\nState your answer, then one line on why you chose that path.",
+    "Same sub-topic as before, different angle.\nGive the result plus any label the prompt asks for.",
+    "I will stay quiet on voice while you type.\nUse chat for anything you want me to grade line by line.",
+    "If you are unsure, still commit to an attempt.\nWe can correct from a visible mistake faster than from a blank.",
+    "Think of this as the next row on a worksheet.\nType the answer you want on the record.",
   ],
 };
 
 // =============================================================================
-// D. TUTOR_REACTION_POOL — after student answer
-// "exactly" and "there you go" intentionally OMITTED from correct: they read
-// as praise (caps under rule A1 already at <=2) AND empirically dominated
-// cross-thread variety (~20% of all reactions in 72-thread sample). The 10
-// remaining options are minimal/casual.
+// D. TUTOR_REACTION_POOL — after student answer (typed chat, two lines)
+// Avoid praise-lexicon spikes (rule A1): no "perfect", "great", "exactly", etc.
 // =============================================================================
 const TUTOR_REACTION_POOL = {
   correct: [
-    "yep",
-    "mm-hm",
-    "right",
-    "k",
-    "yeah",
-    "yeah that's it",
-    "👍",
-    "uh-huh",
-    "ok good",
-    "yes",
+    "The result you typed matches what I expected for this prompt.\nWe can use the same method on the next question.",
+    "Your line of working is consistent here.\nKeep that same habit when the numbers change.",
+    "That answer closes the task as stated.\nI will send another item that stretches the same skill a little.",
+    "I see the reasoning you used and it lines up.\nWhen you are ready, scroll for the next prompt I paste.",
+    "This is the right idea for the form I gave you.\nNext one will look different on the surface but test the same move.",
+    "You handled the constraint I hid in the wording.\nStay that careful on the sign in the following exercise.",
+    "The structure of your response is what I was checking.\nWe can move forward without redoing this type.",
+    "Your typed work saves us time on voice.\nI will stay in chat for the symbols on the next line.",
+    "That matches the standard form I wanted.\nTry not to rush the middle step when we increase difficulty.",
+    "You applied the rule correctly in this instance.\nI will queue a variant so you get repetition without boredom.",
   ],
   wrong: [
-    "hmm",
-    "not quite",
-    "almost",
-    "close",
-    "wait",
-    "hmm think again",
-    "look at it again",
-    "not exactly",
-    "kind of",
-    "partially",
-    "you're close",
-    "hmm what about that part",
-    "read it back",
+    "I am not convinced the last line follows from the step before it.\nPause on voice if you want, then send a revised attempt in chat.",
+    "Something in the middle of your work does not line up with the prompt.\nRead the question again and post one corrected chain.",
+    "The magnitude is in the right neighborhood but the justification skips a case.\nTry once more without deleting your first attempt.",
+    "You reached an answer, but it does not satisfy the original condition.\nCheck the wording and type a second try below.",
+    "I think a small algebra slip happened after your first correct move.\nRe-expand or re-distribute slowly and paste the new line.",
+    "The direction of your reasoning makes sense early, then it drifts.\nIsolate where it turns and fix from that point only.",
+    "Compare your final line to what the problem asked for specifically.\nThey should match not only in number but in form if form matters.",
+    "You are close enough that one more careful pass should land it.\nDo not erase everything, adjust the weak link only.",
+    "I see two different stories in your scratch and your final line.\nAlign them so the story is one continuous chain.",
+    "This is the kind of mistake people make when they hurry in chat.\nTake a breath, redo the critical step, send when ready.",
+    "The error is local, not a sign you forgot the whole topic.\nRe-read the term that couples two parts of the expression.",
+    "Not there yet, but the attempt is useful for diagnosis.\nVoice can cover intuition, chat should show the corrected algebra next.",
   ],
 } as const;
 
@@ -212,47 +209,45 @@ const TUTOR_REACTION_POOL = {
 // E. TUTOR_CLOSING_POOL — references {weakness} placeholder
 // =============================================================================
 const TUTOR_CLOSING_POOL: readonly string[] = [
-  "ok we'll do more {weakness} next time",
-  "we'll drill {weakness} more next session",
-  "ok keep practicing {weakness}, that's your weak spot rn",
-  "{weakness} we'll cover next time",
-  "ok we'll come back to {weakness}",
-  "send me a screenshot if you get stuck on {weakness}",
-  "we'll spend more time on {weakness} next time",
-  "good progress, we'll polish {weakness} next session",
-  "ok try a few {weakness} problems before next time",
-  "{weakness} is the priority next session",
-  "let's nail {weakness} next time",
-  "we'll keep working on {weakness}",
-  "ok homework: practice {weakness}",
-  "alright {weakness} drills next time",
-  "we'll do a deep dive on {weakness} next",
-  "remember to practice {weakness} between now and next time",
-  "ok, focus on {weakness} this week if you can",
-  "next time = more {weakness}",
-  "i'll send you some {weakness} exercises after",
-  "we'll fix {weakness} bit by bit",
+  "We made solid progress today.\nNext session I want to spend extra minutes on {weakness} because that is still the fragile link.",
+  "Your effort showed in chat.\nBetween lessons, try a short set focused on {weakness} so we do not lose momentum.",
+  "I will plan the opening of our next meeting around {weakness}.\nSend a photo of any attempt that stalls so I can see the exact line.",
+  "Voice covered the big picture today.\nNext time we tighten {weakness} with a few targeted reps at the start.",
+  "Keep everything you typed today in one doc if you can.\nWe will circle {weakness} first thing when we reconnect.",
+  "Homework is light on purpose.\nThree problems that stress {weakness} are enough before I see you again.",
+  "I am noting {weakness} as the priority thread for us.\nWe will return to it before we widen to new topics.",
+  "You solved several lines cleanly.\nThe remaining gap is mostly {weakness}, and we will drill that calmly next class.",
+  "If you only have twenty minutes this week, spend them on {weakness}.\nShort frequent practice beats one long cram before the next lesson.",
+  "I will email a tiny worksheet after this call.\nHalf of it is plain review, half pushes {weakness} one notch.",
+  "No need to preview far ahead.\nStability on {weakness} matters more than rushing new headings right now.",
+  "When you review, read your own chat transcript first.\nUnderline where {weakness} showed up so we can talk from the same lines.",
+  "Next session starts with a warm-up you already know.\nThen we pivot quickly into {weakness} before fatigue sets in.",
+  "I liked how honest you were about what felt shaky.\nWe will keep {weakness} visible on the plan until it feels boringly easy.",
+  "Save one sticky question about {weakness} for the top of next lesson.\nWe will clear it before moving to new material.",
+  "I will adjust difficulty based on what I saw today.\nExpect {weakness} to reappear in milder forms at first, then faster.",
+  "If anything in {weakness} still feels fuzzy after practice, flag the exact step.\nWe fix steps, not vague worry.",
+  "Treat {weakness} like a muscle you load a little each day.\nNext class we add weight only if the form stays clean.",
 ];
 
 // =============================================================================
 // F. STUDENT_CLOSING_POOL
 // =============================================================================
 const STUDENT_CLOSING_POOL: readonly string[] = [
-  "ok ty",
-  "k will do",
-  "got it thx",
-  "👍",
-  "ok thanks",
-  "k thx",
-  "alright ty",
-  "ok cool",
-  "thanks",
-  "ok ty bye",
-  "got it",
-  "k cool",
-  "ok will try",
-  "thanks see you",
-  "k",
+  "Thank you for the clear structure today.\nI will work through the items you mentioned before we meet again.",
+  "I appreciate you pacing the tasks in chat.\nI will review my own lines tonight and note where I hesitated.",
+  "That last block finally clicked for me.\nI will redo two similar problems from the sheet so it sticks.",
+  "Thanks for staying patient while I corrected mistakes.\nI will send a short message if homework stalls on one line.",
+  "I liked having the symbols written where I can see them.\nI will keep using chat that way between sessions too.",
+  "I will block thirty minutes tomorrow for practice.\nFocus will be the area you flagged at the end.",
+  "I will print the chat transcript when possible.\nHaving the steps on paper helps me slower than typing live.",
+  "Thank you for the concrete next steps.\nI will try not to skip the middle algebra when I practice alone.",
+  "I will follow the order you suggested on the worksheet.\nIf one number still confuses me I will circle it for next time.",
+  "I feel clearer on what to drill.\nI will message before class only if the platform file will not open.",
+  "Thanks for the feedback on my written work.\nI will compare my wrong attempt to your model line side by side.",
+  "I will treat the homework as non-optional this week.\nIf work gets heavy I will still do the shortest subset you named.",
+  "I appreciate the time.\nI will show up next session with the practice page filled as far as I could get.",
+  "I will re-read the closing notes you gave in chat.\nThat way I do not rely on memory alone from voice.",
+  "Thank you.\nI will prepare one specific question about the hardest line so we do not waste the opening minutes.",
 ];
 
 // =============================================================================
@@ -260,33 +255,32 @@ const STUDENT_CLOSING_POOL: readonly string[] = [
 // =============================================================================
 const STUDENT_REACTION_POOL = {
   thinking: [
-    "hmm",
-    "uhh",
-    "wait",
-    "lemme think",
-    "one sec",
-    "hmm idk",
-    "not sure",
-    "umm",
-    "i think...",
-    "maybe",
-    "is it...?",
-    "wait what",
+    "I need a moment to line up the steps in my head.\nI will type the attempt in the next bubble so it is not half missing.",
+    "I am unsure which rule applies first here.\nI will write both options and cross one out after I check units.",
+    "The wording of the prompt is what trips me up.\nI will reread it slowly then answer in one clean line.",
+    "I think I see two different paths.\nI will try the simpler one first unless you want the formal proof style.",
+    "My scratch on paper does not match what I typed yet.\nGive me one minute to copy the consistent version here.",
+    "I am stuck between two numbers that are close.\nI will show the calculation that splits them so you can see where I branch.",
+    "I want to answer but I do not trust my sign yet.\nI will post the expression before I simplify so the error is visible if it is there.",
+    "This is the same mistake family as last week for me.\nI will say which step I fear and then still submit an attempt.",
+    "I am translating the story problem into symbols first.\nIf my variable names look odd, tell me and I will rename before solving.",
+    "I hear your voice hint but I still want the line in chat.\nI will type what I think the next transformation is.",
+    "I need to slow down because I rushed the last item.\nI will read the new prompt twice before I hit send.",
+    "I am not confident about notation here.\nI will mirror the style from your example even if it feels heavy.",
   ],
-  gotIt: [
-    "ahh ok",
-    "oh",
-    "got it",
-    "oh right",
-    "k",
-    "makes sense",
-    "ok i see",
-    "yeah ok",
-    "oh wait",
-    "ohh",
-    "ok ok",
-    "right",
-    "alright",
+  writtenFollowup: [
+    "Your last correction makes sense when I reread it.\nI will apply the same check on the next line before I send.",
+    "I see where my chain broke compared to yours.\nI will redo only from that step downward to save time.",
+    "The pattern is clearer now that the numbers changed once.\nI will try to state the rule in my own words after this exercise.",
+    "I understand why my first answer was too fast.\nI will label intermediate results so you can skim for logic errors.",
+    "That explanation on voice plus the line in chat together helped.\nI will summarize the rule in one sentence after class for myself.",
+    "I was mixing two definitions before.\nI will keep them in two separate bullets in my notes tonight.",
+    "I think I confused necessary and sufficient conditions here.\nI will rewrite the implication arrow on paper then type the clean version.",
+    "The diagram you described matches what I drew.\nI will upload or describe angles next time if chat is not enough.",
+    "I appreciate you not spoiling the full path immediately.\nI learn more when I repair my own line with a small nudge.",
+    "I will treat the next prompt like an exam line.\nFull sentence answer where language matters, symbols only where math matters.",
+    "I want to confirm I should keep intermediate fractions unsimplified.\nI will note your preference at the top of my sheet.",
+    "Your framing before the task helped me not misread it.\nI will wait for that style of lead-in on harder items too.",
   ],
 } as const;
 
@@ -296,24 +290,21 @@ const STUDENT_REACTION_POOL = {
 // 2 threads — well below the previous 7-item pool's 14%.
 // =============================================================================
 const TUTOR_HOMEWORK_OPENERS: readonly string[] = [
-  "how'd the homework go?",
-  "homework ok?",
-  "did you get to the homework?",
-  "how was the homework?",
-  "homework went ok?",
-  "managed the homework?",
-  "did the homework work out?",
-  "got through the homework?",
-  "any luck with the practice?",
-  "did you finish the practice from last time?",
-  "homework done?",
-  "any progress on the homework?",
-  "did the practice problems work out?",
-  "got time for the homework?",
-  "anything left from last week's homework?",
-  "did the practice from last time stick?",
-  "manage to finish the practice?",
-  "homework all wrapped up?",
+  "I left you a short practice set after last lesson.\nHow far did you get, and was any number still confusing when you stopped?",
+  "Before we add new material, I want a honest read on homework.\nWhich items were quick, and where did you spend most of your time?",
+  "The sheet from last time was meant to be doable in small chunks.\nTell me what you finished and what you skipped on purpose.",
+  "Homework is mainly for diagnosis, not for grades.\nReply with which lines felt automatic and which needed lookup.",
+  "I know schedules shift between classes.\nEven a partial attempt is useful if you tell me where it stopped.",
+  "Did the practice problems match what you expected from class?\nMention any wording that felt different from what we did live.",
+  "If you could not print the file, say so here.\nOtherwise describe which exercise number blocked you longest.",
+  "I am less interested in a perfect score than in seeing your written path.\nWhich step felt shaky even if the final answer matched?",
+  "Some students do homework late at night when tired.\nIf that was you, note which mistakes you think are fatigue versus concept.",
+  "Did you try the optional challenge line?\nIf not, no problem, just tell me so I do not assume you saw it.",
+  "Any technical trouble opening the PDF or link?\nIf the content itself was the issue, name the page or heading.",
+  "I want to reuse your strongest solution as a model later.\nPoint me to the problem you are proudest of from the set.",
+  "If you redid a line after checking an answer key, say that.\nI care how you recovered, not only the ink on the first pass.",
+  "Did you time yourself on any item?\nIf speed was fine but accuracy dropped, we adjust differently than the reverse.",
+  "Last question on homework status.\nWhat single line should I photograph from your work if we only have one minute?",
 ];
 
 // =============================================================================
@@ -326,7 +317,7 @@ export type PickedPhrases = {
   tutorFramings: string[]; // 3-5 framings, in order
   tutorCorrectReactions: string[]; // 3-4 picked, no repeat
   tutorWrongReactions: string[]; // 1-2 picked
-  studentReactions: string[]; // 3-5 picked across thinking + gotIt
+  studentReactions: string[]; // picked across thinking + writtenFollowup
   tutorClosing: string; // {weakness} substituted
   studentClosing: string;
   // session2-only
@@ -350,7 +341,7 @@ export function pickPhrases(input: PickedPhrasesInput): PickedPhrases {
   const tutorWrongReactions = pickN(TUTOR_REACTION_POOL.wrong, 2);
   const studentReactions = [
     ...pickN(STUDENT_REACTION_POOL.thinking, 2),
-    ...pickN(STUDENT_REACTION_POOL.gotIt, 2),
+    ...pickN(STUDENT_REACTION_POOL.writtenFollowup, 2),
   ];
   const tutorClosingTemplate = pick(TUTOR_CLOSING_POOL);
   const tutorClosing = tutorClosingTemplate.replace(
@@ -388,9 +379,9 @@ export function renderPhraseConstraints(p: PickedPhrases): string {
   }
   lines.push(
     `- Tutor framings - pick ONE per exercise from this pool, choose whichever fits the exercise content best. Don't reuse the same framing twice. Pool: ${p.tutorFramings.map((f) => `"${f}"`).join(", ")}`,
-    `- Tutor reactions on CORRECT answer (rotate, never repeat the same one twice in a row): ${p.tutorCorrectReactions.map((r) => `"${r}"`).join(", ")}`,
-    `- Tutor reactions on WRONG / partial answer (use at least once): ${p.tutorWrongReactions.map((r) => `"${r}"`).join(", ")}`,
-    `- Student mid-thread reactions (sprinkle 2-4 of these between exercises): ${p.studentReactions.map((r) => `"${r}"`).join(", ")}`,
+    `- Tutor reactions (OPTIONAL, keep rare, use verbatim if you use one) - correct: ${p.tutorCorrectReactions.map((r) => `"${r}"`).join(", ")}`,
+    `- Tutor reactions (OPTIONAL, keep rare, use verbatim if you use one) - wrong / partial: ${p.tutorWrongReactions.map((r) => `"${r}"`).join(", ")}`,
+    `- Student mid-thread messages (optional between exercises, verbatim, each two lines): ${p.studentReactions.map((r) => `"${r}"`).join(", ")}`,
     `- Tutor closing (Phase 3, second-to-last bubble): "${p.tutorClosing}"`,
     `- Student closing (Phase 3, last bubble): "${p.studentClosing}"`,
   );

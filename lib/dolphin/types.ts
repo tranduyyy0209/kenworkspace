@@ -33,10 +33,17 @@ export type NameParseError = {
   reason: string;
 };
 
+export type UrlParseError = {
+  line: number;
+  raw: string;
+  reason: string;
+};
+
 export type ProfilePair = {
   name: string;
   proxy: ParsedProxy | null;
   notes?: string;
+  preplyRefLink?: string;
 };
 
 export type Validation = { ok: true } | { ok: false; reason: string };
@@ -145,6 +152,7 @@ export type BulkCreateFormValues = {
   proxiesText: string;
   profileNamesText: string;
   notesText: string;
+  preplyRefLinksText: string;
 };
 
 export type DolphinFetchError =
