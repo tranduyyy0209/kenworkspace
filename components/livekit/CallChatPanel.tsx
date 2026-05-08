@@ -403,7 +403,20 @@ export const CallChatPanel = memo(function CallChatPanel({
         if (!el) return;
         const MAX = 144;
         el.style.height = "auto";
-        el.style.height = `${Math.min(el.scrollHeight, MAX)}px`;
+        // Some browsers include placeholder wrapping in scrollHeight.
+        // When draft is empty that can inflate the textarea height until the
+        // first character is typed (placeholder disappears). Clamp to the
+        // computed min-height for the empty state.
+        const minH = (() => {
+            try {
+                const v = Number.parseFloat(getComputedStyle(el).minHeight || "");
+                return Number.isFinite(v) && v > 0 ? v : 40;
+            } catch {
+                return 40;
+            }
+        })();
+        const target = draft.trim().length === 0 ? minH : Math.min(el.scrollHeight, MAX);
+        el.style.height = `${target}px`;
     }, [draft]);
 
     const submit = useCallback(async () => {

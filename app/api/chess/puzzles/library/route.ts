@@ -64,6 +64,11 @@ export async function GET(req: Request): Promise<NextResponse> {
     );
     const levelGrandTotal = baseQuery.total;
 
+    const progressFilter =
+      user && (q.progress === "solved" || q.progress === "unsolved")
+        ? q.progress
+        : undefined;
+
     const result = await queryLibrary(
       {
         level,
@@ -71,6 +76,8 @@ export async function GET(req: Request): Promise<NextResponse> {
         ratingMax: range.ratingMax,
         themes,
         openings: q.openings,
+        userId: user?.id,
+        progress: progressFilter,
       },
       { sort: q.sort, limit: q.limit, offset: q.offset },
     );
@@ -103,23 +110,14 @@ export async function GET(req: Request): Promise<NextResponse> {
       }
     }
 
-    // Page-level filter against the solved set.
-    let items = result.items;
-    if (q.progress === "solved") {
-      const set = new Set(solvedPuzzleIds);
-      items = items.filter((p) => set.has(p.id));
-    } else if (q.progress === "unsolved") {
-      const set = new Set(solvedPuzzleIds);
-      items = items.filter((p) => !set.has(p.id));
-    }
-
     const payload = {
-      items,
+      items: result.items,
       total: result.total,
       totalIsCapped: result.totalIsCapped,
       offset: q.offset,
       limit: q.limit,
-      hasMore: q.offset + items.length < result.total || result.totalIsCapped,
+      hasMore:
+        q.offset + result.items.length < result.total || result.totalIsCapped,
       level,
       sort: q.sort,
       progress: q.progress,

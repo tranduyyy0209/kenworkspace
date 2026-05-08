@@ -29,6 +29,9 @@ export interface PuzzleQueryFilters {
   /** OR match — a puzzle qualifies if it carries any one of these openings. */
   openings?: string[];
   excludeIds?: string[];
+  /** Optional per-user progress filter. Only applied when both are present. */
+  userId?: string;
+  progress?: "solved" | "unsolved";
 }
 
 export type SortKey =
@@ -143,6 +146,30 @@ function buildWhere(filters: PuzzleQueryFilters): {
     params.push(filters.excludeIds);
   }
 
+  if (filters.userId && filters.progress) {
+    if (filters.progress === "solved") {
+      clauses.push(
+        `EXISTS (
+          SELECT 1 FROM public.chess_attempts a
+           WHERE a.user_id = $${i++}
+             AND a.solved = TRUE
+             AND a.lib_puzzle_id = p.puzzle_id
+        )`,
+      );
+      params.push(filters.userId);
+    } else if (filters.progress === "unsolved") {
+      clauses.push(
+        `NOT EXISTS (
+          SELECT 1 FROM public.chess_attempts a
+           WHERE a.user_id = $${i++}
+             AND a.solved = TRUE
+             AND a.lib_puzzle_id = p.puzzle_id
+        )`,
+      );
+      params.push(filters.userId);
+    }
+  }
+
   return { sql: clauses.join(" AND "), params, next: i };
 }
 
@@ -226,6 +253,7 @@ async function getById(id: string): Promise<LibraryPuzzle | null> {
 async function fastTotal(
   filters: PuzzleQueryFilters,
 ): Promise<number | null> {
+  if (filters.userId || filters.progress) return null;
   if (
     (filters.excludeIds?.length ?? 0) > 0 ||
     filters.ratingMin != null ||

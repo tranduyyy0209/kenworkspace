@@ -510,7 +510,9 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
                 ))}
               </div>
               <div className="flex flex-1 items-center gap-2">
-                <span className="text-xs text-zinc-500 shrink-0">First {saveMoveCount} plies</span>
+                <span className="text-xs text-zinc-500 shrink-0">
+                  First {Math.max(1, Math.ceil(saveMoveCount / 2))} moves
+                </span>
                 <input
                   type="range" min={2} max={Math.min(moves.length, 30)} value={saveMoveCount}
                   onChange={(e) => setSaveMoveCount(Number(e.target.value))}

@@ -8,6 +8,9 @@ import {
     Bookmark,
     BookmarkCheck,
     ExternalLink,
+    Layers,
+    Search,
+    Languages,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { ARTICLE_READ_BODY_CLASS } from "@/lib/article-read-body-class";
@@ -15,6 +18,7 @@ import { EngooReadingTutorPanel } from "@/components/engoo/engoo-reading-tutor-p
 import { AddFlashcardModal } from "@/components/ielts";
 import { storeEngooCallContext } from "@/lib/engoo-call-context";
 import { buildSmartReaderEngooTutorPayload } from "@/lib/smart-reader-tutor-payload";
+import type { DictionaryEntry } from "@/lib/types";
 
 type Article = {
     title: string;
@@ -32,6 +36,27 @@ type Article = {
 
 const BOOKMARKS_KEY = "smart-reader-bookmarks";
 const READ_KEY = "smart-reader-read";
+
+type ClientCacheEntry<T> = { at: number; value: T };
+const LOOKUP_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 3; // 3 days
+const defineClientCache = new Map<string, ClientCacheEntry<DictionaryEntry>>();
+const translateClientCache = new Map<string, ClientCacheEntry<string>>();
+function getClientCache<T>(m: Map<string, ClientCacheEntry<T>>, k: string): T | null {
+    const hit = m.get(k);
+    if (!hit) return null;
+    if (Date.now() - hit.at > LOOKUP_CACHE_TTL_MS) {
+        m.delete(k);
+        return null;
+    }
+    return hit.value;
+}
+function setClientCache<T>(m: Map<string, ClientCacheEntry<T>>, k: string, v: T) {
+    m.set(k, { at: Date.now(), value: v });
+    if (m.size > 800) {
+        const first = m.keys().next().value as string | undefined;
+        if (first) m.delete(first);
+    }
+}
 
 /**
  * Reset any storage the publisher might use to meter free articles.
@@ -111,8 +136,25 @@ export function SmartReaderClient() {
     const [bookmarked, setBookmarked] = useState(false);
     const [tutorOpen, setTutorOpen] = useState(false);
     const [flashcardWord, setFlashcardWord] = useState<string | null>(null);
+    const [selectionTooltip, setSelectionTooltip] = useState<{
+        text: string;
+        x: number;
+        y: number;
+    } | null>(null);
+    const [defineOpen, setDefineOpen] = useState(false);
+    const [defineLoading, setDefineLoading] = useState(false);
+    const [defineError, setDefineError] = useState<string | null>(null);
+    const [defineResult, setDefineResult] = useState<DictionaryEntry | null>(null);
+    const [defineExpanded, setDefineExpanded] = useState(false);
+    const [translateOpen, setTranslateOpen] = useState(false);
+    const [translateLoading, setTranslateLoading] = useState(false);
+    const [translateError, setTranslateError] = useState<string | null>(null);
+    const [translateResult, setTranslateResult] = useState<string>("");
     const abortRef = useRef<AbortController | null>(null);
     const articleBodyRef = useRef<HTMLDivElement>(null);
+    const selectionTooltipRef = useRef<HTMLDivElement>(null);
+    const defineAbortRef = useRef<AbortController | null>(null);
+    const translateAbortRef = useRef<AbortController | null>(null);
 
     useEffect(() => {
         if (!url) return;
@@ -199,8 +241,8 @@ export function SmartReaderClient() {
     }, [url]);
 
 
-    // Open the Vocab note modal directly when the user selects text inside
-    // the article body — no intermediate toolbar.
+    // Selection UX: first show a small tooltip (define / add).
+    // Only open the "Add new word" modal when the user clicks Add.
     useEffect(() => {
         const onMouseUp = () => {
             // Defer one tick: Chromium hasn't always committed the final
@@ -221,12 +263,125 @@ export function SmartReaderClient() {
                 }
                 const text = sel.toString().trim();
                 if (!text) return;
-                sel.removeAllRanges();
-                setFlashcardWord(text);
+                const rect = range.getBoundingClientRect();
+                const x = rect.left + rect.width / 2;
+                const y = rect.top;
+                setSelectionTooltip({ text, x, y });
             }, 0);
         };
         document.addEventListener("mouseup", onMouseUp);
         return () => document.removeEventListener("mouseup", onMouseUp);
+    }, []);
+
+    // Dismiss tooltip when clicking outside (keep selection intact until then).
+    useEffect(() => {
+        const onDown = (e: MouseEvent) => {
+            const el = selectionTooltipRef.current;
+            if (!el) {
+                setSelectionTooltip(null);
+                setDefineOpen(false);
+                setTranslateOpen(false);
+                return;
+            }
+            if (e.target instanceof Node && el.contains(e.target)) return;
+            setSelectionTooltip(null);
+            setDefineOpen(false);
+            setTranslateOpen(false);
+        };
+        document.addEventListener("mousedown", onDown);
+        return () => document.removeEventListener("mousedown", onDown);
+    }, []);
+
+    const runDefine = useCallback(async (word: string) => {
+        const w = word.trim();
+        if (!w) return;
+        const cacheKey = w.toLowerCase();
+        const cached = getClientCache(defineClientCache, cacheKey);
+        if (cached) {
+            setDefineOpen(true);
+            setDefineLoading(false);
+            setDefineError(null);
+            setDefineResult(cached);
+            setDefineExpanded(false);
+            return;
+        }
+
+        defineAbortRef.current?.abort();
+        const ctrl = new AbortController();
+        defineAbortRef.current = ctrl;
+        setDefineOpen(true);
+        setDefineLoading(true);
+        setDefineError(null);
+        setDefineResult(null);
+        setDefineExpanded(false);
+        try {
+            const res = await fetch("/api/define", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ word: w }),
+                signal: ctrl.signal,
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setDefineError((data as { error?: string }).error ?? "Search failed.");
+                return;
+            }
+            const parsed = data as DictionaryEntry;
+            setDefineResult(parsed);
+            setClientCache(defineClientCache, cacheKey, parsed);
+        } catch (e) {
+            if ((e as Error)?.name === "AbortError") return;
+            setDefineError("Cannot load definition right now.");
+        } finally {
+            if (!ctrl.signal.aborted) setDefineLoading(false);
+        }
+    }, []);
+
+    const runTranslate = useCallback(async (text: string) => {
+        const t = text.trim();
+        if (!t) return;
+        const hasVietnamese = /[\u0102\u0103\u00C2\u00E2\u00CA\u00EA\u00D4\u00F4\u01A0\u01A1\u01AF\u01B0\u0110\u0111\u1EA0-\u1EF9]/.test(t);
+        const sourceLang = hasVietnamese ? "Vietnamese" : "English";
+        const targetLang = hasVietnamese ? "English" : "Vietnamese";
+
+        const cacheKey = `${sourceLang}→${targetLang}:${t}`;
+        const cached = getClientCache(translateClientCache, cacheKey);
+        if (cached != null) {
+            setTranslateOpen(true);
+            setTranslateLoading(false);
+            setTranslateError(null);
+            setTranslateResult(cached);
+            return;
+        }
+
+        translateAbortRef.current?.abort();
+        const ctrl = new AbortController();
+        translateAbortRef.current = ctrl;
+        setTranslateOpen(true);
+        setTranslateLoading(true);
+        setTranslateError(null);
+        setTranslateResult("");
+        try {
+            const res = await fetch("/api/translate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text: t, sourceLang, targetLang }),
+                signal: ctrl.signal,
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setTranslateError((data as { error?: string }).error ?? "Translation failed.");
+                return;
+            }
+            const out = (data as { translation?: string }).translation ?? "";
+            setTranslateResult(out);
+            setClientCache(translateClientCache, cacheKey, out);
+        } catch (e) {
+            if ((e as Error)?.name === "AbortError") return;
+            setTranslateError("Translation failed.");
+        } finally {
+            if (!ctrl.signal.aborted) setTranslateLoading(false);
+        }
     }, []);
 
     const tutorPayload = useMemo(() => {
@@ -422,6 +577,144 @@ export function SmartReaderClient() {
                 masterId={tutorPayload?.masterId ?? ""}
                 payload={tutorPayload}
             />
+
+            {selectionTooltip ? (
+                <div
+                    ref={selectionTooltipRef}
+                    className="pointer-events-none fixed z-[90] -translate-x-1/2 -translate-y-full"
+                    style={{ left: selectionTooltip.x, top: selectionTooltip.y }}
+                >
+                    <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-zinc-200 bg-white/95 px-1.5 py-1 shadow-lg backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-900/95">
+                        <button
+                            type="button"
+                            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                            title="Search definition"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => void runDefine(selectionTooltip.text)}
+                        >
+                            <Search className="h-3.5 w-3.5" />
+                            Search
+                        </button>
+                        <button
+                            type="button"
+                            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-sky-50 hover:text-sky-900 dark:text-zinc-200 dark:hover:bg-sky-950/30 dark:hover:text-sky-200"
+                            title="Translate"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => void runTranslate(selectionTooltip.text)}
+                        >
+                            <Languages className="h-3.5 w-3.5" />
+                            Translate
+                        </button>
+                        <button
+                            type="button"
+                            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-emerald-50 hover:text-emerald-800 dark:text-zinc-200 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-200"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                                const t = selectionTooltip.text.trim();
+                                if (!t) return;
+                                setSelectionTooltip(null);
+                                setFlashcardWord(t);
+                            }}
+                            title="Add to vocabulary notes"
+                        >
+                            <Layers className="h-3.5 w-3.5" />
+                            Add
+                        </button>
+                    </div>
+                </div>
+            ) : null}
+
+            {selectionTooltip && (defineOpen || translateOpen) ? (
+                <div
+                    className="fixed z-[89] w-[min(92vw,420px)] -translate-x-1/2"
+                    style={{ left: selectionTooltip.x, top: selectionTooltip.y + 10 }}
+                >
+                    <div className="pointer-events-auto rounded-2xl border border-zinc-200 bg-white p-3 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+                        <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                                <p className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                                    {selectionTooltip.text}
+                                </p>
+                                {defineOpen && defineResult?.senses?.[0] ? (
+                                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                                        {defineResult.senses[0].partOfSpeech} · {defineResult.senses[0].level} · {defineResult.senses[0].ipaUs}
+                                    </p>
+                                ) : null}
+                                {translateOpen ? (
+                                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                                        Translate
+                                    </p>
+                                ) : null}
+                            </div>
+                            <div className="flex shrink-0 gap-1">
+                                <button
+                                    type="button"
+                                    className="rounded-lg px-2 py-1 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    onClick={() => {
+                                        setDefineOpen(false);
+                                        setTranslateOpen(false);
+                                    }}
+                                >
+                                    Close
+                                </button>
+                            </div>
+                        </div>
+
+                        {defineOpen ? (
+                            defineLoading ? (
+                                <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Loading…</p>
+                            ) : defineError ? (
+                                <p className="mt-2 text-xs text-red-600 dark:text-red-300">{defineError}</p>
+                            ) : defineResult?.senses?.length ? (
+                                <div className="mt-2 space-y-2">
+                                    {defineResult.senses
+                                        .slice(0, defineExpanded ? 6 : 3)
+                                        .map((s, idx) => (
+                                        <div key={`${s.partOfSpeech}-${idx}`} className="rounded-xl bg-zinc-50 px-3 py-2 text-xs text-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-100">
+                                            <p className="font-semibold">
+                                                <span className="mr-1.5 inline-flex items-center rounded-full bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white dark:bg-zinc-100 dark:text-zinc-900">
+                                                    {s.partOfSpeech.toUpperCase()}
+                                                </span>
+                                                <span className="opacity-80">{s.level}</span>
+                                                <span className="ml-1.5 font-normal opacity-70">{s.ipaUs}</span>
+                                            </p>
+                                            <p className="mt-1 font-medium">{s.meaning}</p>
+                                            {s.examples?.[0] ? (
+                                                <p className="mt-1 text-zinc-600 dark:text-zinc-300">
+                                                    “{s.examples[0]}”
+                                                </p>
+                                            ) : null}
+                                        </div>
+                                    ))}
+                                    {defineResult.senses.length > 3 ? (
+                                        <button
+                                            type="button"
+                                            className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                                            onMouseDown={(e) => e.preventDefault()}
+                                            onClick={() => setDefineExpanded((v) => !v)}
+                                        >
+                                            {defineExpanded ? "Show less" : `Show more (${defineResult.senses.length})`}
+                                        </button>
+                                    ) : null}
+                                </div>
+                            ) : null
+                        ) : null}
+
+                        {translateOpen ? (
+                            translateLoading ? (
+                                <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Translating…</p>
+                            ) : translateError ? (
+                                <p className="mt-2 text-xs text-red-600 dark:text-red-300">{translateError}</p>
+                            ) : translateResult ? (
+                                <div className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-950 dark:bg-sky-950/30 dark:text-sky-100">
+                                    <p className="whitespace-pre-wrap font-semibold">{translateResult}</p>
+                                </div>
+                            ) : null
+                        ) : null}
+                    </div>
+                </div>
+            ) : null}
 
             {flashcardWord ? (
                 <AddFlashcardModal

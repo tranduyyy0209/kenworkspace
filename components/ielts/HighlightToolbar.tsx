@@ -11,6 +11,9 @@ type Props = {
     onHighlight: () => void;
     onUnhighlight: () => void;
     onFlashcard: (word: string) => void;
+    /** Optional lookup actions (dictionary / translate) shown on select. */
+    onSearch?: (text: string) => void;
+    onTranslate?: (text: string) => void;
     showHighlightButtons?: boolean;
     /** Keeps editor text selected so document mouseup does not clear the toolbar before click. */
     preserveEditorSelectionOnToolbarMouseDown?: boolean;
@@ -32,6 +35,30 @@ export function HighlightToolbar({ x, y, hasHighlightId, selectedText, flashcard
               </button>
             </Tooltip>)}
         </>)}
+      {onSearch ? (
+        <Tooltip content="Search meaning">
+          <button
+            type="button"
+            onClick={() => word && onSearch(word)}
+            disabled={!word}
+            className="flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Search
+          </button>
+        </Tooltip>
+      ) : null}
+      {onTranslate ? (
+        <Tooltip content="Translate">
+          <button
+            type="button"
+            onClick={() => word && onTranslate(word)}
+            disabled={!word}
+            className="flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-sky-50 hover:text-sky-900 dark:text-zinc-200 dark:hover:bg-sky-950/30 dark:hover:text-sky-200 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Translate
+          </button>
+        </Tooltip>
+      ) : null}
       <Tooltip content={t("addFlashcardTooltip")}>
         <button type="button" onClick={() => word && onFlashcard(word)} disabled={!word} className="flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-500/30 disabled:cursor-not-allowed disabled:opacity-50">
           <Layers className="h-3.5 w-3.5"/>

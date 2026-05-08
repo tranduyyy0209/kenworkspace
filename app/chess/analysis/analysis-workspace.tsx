@@ -1219,13 +1219,13 @@ function AnalysisShell({
               </div>
             </div>
 
-            {/* Plies list — fills the remaining vertical space and scrolls
+            {/* Moves list — fills the remaining vertical space and scrolls
                 on its own so very long games don't push the bottom action
                 off-screen. */}
             {hasGame ? (
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-t border-zinc-100 dark:border-zinc-800">
                 <p className="shrink-0 px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                  {Math.max(0, chain.length - 1).toLocaleString()} plies
+                  {Math.max(1, Math.ceil(Math.max(0, chain.length - 1) / 2)).toLocaleString()} moves
                 </p>
                 <MoveList
                   chain={chain}

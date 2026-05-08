@@ -4451,10 +4451,7 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                   <div className="mt-2">
                     <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                       <span>
-                        Line {solMoveCount === 0 ? "—" : `${lineStepLabel}/${solMoveCount}`}
-                        <span className="ml-1.5 font-normal opacity-80">
-                          · your move {currentPlayerMove}/{totalPlayerMoves}
-                        </span>
+                        Moves {totalPlayerMoves === 0 ? "—" : `${currentPlayerMove}/${totalPlayerMoves}`}
                       </span>
                       <span>{progressPct}%</span>
                     </div>
@@ -4601,8 +4598,8 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
         <>
           <SidebarDominant
             label={result === "solved" ? "Solved" : result === "wrong" ? "Retry" : "Puzzle"}
-            value={result === "solved" ? solMoveCount : lineStepLabel || "—"}
-            unit={solMoveCount === 0 ? "" : `/ ${solMoveCount} plies`}
+            value={result === "solved" ? totalPlayerMoves : currentPlayerMove || "—"}
+            unit={totalPlayerMoves <= 1 ? "" : `/ ${totalPlayerMoves} moves`}
           />
 
           <div className="mt-3">

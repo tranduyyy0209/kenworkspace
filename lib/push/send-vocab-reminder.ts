@@ -11,6 +11,8 @@ import { getCalendarEventStorageTimeZone } from "@/lib/calendar/event-start-utc"
 export type VocabItem = {
   word: string;
   explanation?: string;
+  /** Back-compat: some sources store the definition in `definition`. */
+  definition?: string;
   /** Brief 3-5 word definition for push notification title (e.g. "personal free time"). */
   shortDefinition?: string;
   example?: string;
@@ -109,19 +111,34 @@ function clampPushBody(s: string): string {
   return `${t.slice(0, Math.max(0, PUSH_BODY_MAX - 1))}…`;
 }
 
+function pickDefinitionLine(item: VocabItem): string {
+  const shortDef =
+    typeof item.shortDefinition === "string" ? item.shortDefinition.trim() : "";
+  if (shortDef) return htmlToPlainPushText(shortDef);
+
+  const legacyDef =
+    typeof item.definition === "string" ? item.definition.trim() : "";
+  if (legacyDef) return htmlToPlainPushText(legacyDef);
+
+  const expl =
+    typeof item.explanation === "string" ? item.explanation.trim() : "";
+  if (expl) return htmlToPlainPushText(expl);
+
+  return "";
+}
+
 /**
  * Visible notification body — many clients hide or collapse empty/whitespace-only bodies.
- * Prefer example/sentences, then explanation, then a short default.
+ * Prefer "definition + example", then example/sentences, then definition, then a short default.
  */
 function pickBodyForPush(item: VocabItem, bucket: string): string {
-  const fromPoolRaw = pickExampleForPushBody(item, bucket).trim();
-  const fromPool = fromPoolRaw ? htmlToPlainPushText(fromPoolRaw) : "";
-  if (fromPool) return clampPushBody(fromPool);
-  const expl =
-    typeof item.explanation === "string"
-      ? htmlToPlainPushText(item.explanation)
-      : "";
-  if (expl.length > 0) return clampPushBody(expl);
+  const def = pickDefinitionLine(item);
+  const exRaw = pickExampleForPushBody(item, bucket).trim();
+  const ex = exRaw ? htmlToPlainPushText(exRaw) : "";
+
+  if (def && ex) return clampPushBody(`${def}\n${ex}`);
+  if (ex) return clampPushBody(ex);
+  if (def) return clampPushBody(def);
   return "Open to review.";
 }
 
@@ -270,7 +287,13 @@ function htmlToPlainPushText(html: string): string {
     .trim();
 }
 
-function flashcardRowToVocabItem(word: string, definition: string, example: string, partOfSpeech?: string, shortDefinition?: string): VocabItem | null {
+function flashcardRowToVocabItem(
+  word: string,
+  definition: string,
+  example: string,
+  partOfSpeech?: string,
+  shortDefinition?: string,
+): VocabItem | null {
   const w = typeof word === "string" ? word.trim() : "";
   if (!w) return null;
   const item: VocabItem = {
@@ -279,6 +302,9 @@ function flashcardRowToVocabItem(word: string, definition: string, example: stri
     partOfSpeech: (partOfSpeech && partOfSpeech.toLowerCase() !== "other" && partOfSpeech.toLowerCase() !== "others") ? partOfSpeech : undefined,
     shortDefinition: shortDefinition || undefined,
   };
+  // Persist definition so pushes can show "definition + example".
+  const def = typeof definition === "string" ? definition.trim() : "";
+  if (def) item.explanation = def.length > 800 ? `${def.slice(0, 797)}…` : def;
   // Use the dedicated example field for push body
   const ex = typeof example === "string" ? example.trim() : "";
   if (ex) {
@@ -364,10 +390,8 @@ function pickVocabPayloadsForUser(
     const posLabel = posAbbr ? ` (${posAbbr})` : "";
     const title = `${w.word}${posLabel}`;
 
-    // Body: example sentence (second line) — strip HTML from rich-text examples
-    const exRaw = pickExampleForPushBody(w, bucket).trim();
-    const ex = exRaw ? htmlToPlainPushText(exRaw) : "";
-    const body = ex ? clampPushBody(ex) : "";
+    // Body: definition + example (when available)
+    const body = pickBodyForPush(w, bucket);
 
     return JSON.stringify({
       title,

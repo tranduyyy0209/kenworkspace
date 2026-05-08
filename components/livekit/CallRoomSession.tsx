@@ -106,8 +106,7 @@ function useMeetRoomElapsedSec() {
     return elapsedSec;
 }
 
-/* ── Compact floating pill + expandable mini panel ── */
-const AUTO_COLLAPSE_MS = 4000;
+/* ── Mini panel (no compact pill) ── */
 
 function MiniCallWidget({
     roomDisplayName,
@@ -144,13 +143,6 @@ function MiniCallWidget({
 }) {
     const { t } = useI18n();
     const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
-    const [isExpanded, setIsExpanded] = useState(true);
-
-    // Auto-collapse into compact pill after a few seconds
-    useEffect(() => {
-        const id = window.setTimeout(() => setIsExpanded(false), AUTO_COLLAPSE_MS);
-        return () => window.clearTimeout(id);
-    }, []);
 
     const toggleMic = useCallback(async () => {
         try {
@@ -158,87 +150,7 @@ function MiniCallWidget({
         } catch { /* ignore */ }
     }, [localParticipant, isMicrophoneEnabled]);
 
-    // ── Compact pill ──
-    if (!isExpanded) {
-        return (
-            <>
-                <div
-                    className="flex items-center gap-1.5 rounded-full border border-zinc-200/80 bg-white/90 py-1 pl-2.5 pr-1 shadow-lg backdrop-blur-md dark:border-white/10 dark:bg-zinc-900/90"
-                    role="status"
-                >
-                    {/* Drag handle + status */}
-                    <div
-                        className={`flex min-w-0 items-center gap-1.5 ${miniDragHandle ? "touch-none cursor-grab select-none active:cursor-grabbing" : ""}`}
-                        onPointerDown={miniDragHandle?.onPointerDown}
-                        title={miniDragHandle ? t("meetsMiniDragHint") : undefined}
-                    >
-                        <span className="relative flex h-2 w-2 shrink-0">
-                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-                        </span>
-                        {count > 1 && (
-                            <span className="text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
-                                <Users className="mr-0.5 inline h-2.5 w-2.5" />{count}
-                            </span>
-                        )}
-                    </div>
-
-                    {/* Mic toggle */}
-                    <button
-                        type="button"
-                        onClick={() => void toggleMic()}
-                        className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition ${
-                            isMicrophoneEnabled
-                                ? "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200"
-                                : "bg-red-500 text-white hover:bg-red-600"
-                        }`}
-                        aria-label={isMicrophoneEnabled ? t("meetsMuteMic") : t("meetsUnmuteMic")}
-                    >
-                        {isMicrophoneEnabled
-                            ? <Mic className="h-3 w-3" strokeWidth={2.5} />
-                            : <MicOff className="h-3 w-3" strokeWidth={2.5} />}
-                    </button>
-
-                    {/* Leave */}
-                    <button
-                        type="button"
-                        onClick={requestLeave}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-white transition hover:bg-red-500"
-                        aria-label={t("meetsEndCall")}
-                    >
-                        <PhoneOff className="h-3 w-3" strokeWidth={2.5} />
-                    </button>
-
-                    {/* Expand */}
-                    <button
-                        type="button"
-                        onClick={() => setIsExpanded(true)}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                        aria-label={t("meetsExpandCall")}
-                    >
-                        <ChevronUp className="h-3.5 w-3.5" strokeWidth={2} />
-                    </button>
-                </div>
-
-                {/* Audio must keep playing even in compact mode */}
-                <RoomAudioRenderer />
-
-                <MeetingEndedModal
-                    roomDisplayName={roomDisplayName}
-                    open={meetingEndedOpen}
-                    onDismiss={finishLeaveToHub}
-                    pendingRecording={pendingRecording}
-                />
-                <MeetLeaveConfirmModal
-                    open={leaveConfirmOpen}
-                    onCancel={() => setLeaveConfirmOpen(false)}
-                    onConfirm={confirmLeave}
-                />
-            </>
-        );
-    }
-
-    // ── Expanded panel ──
+    // ── Mini panel ──
     return (
         <>
         <div className="flex min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-[#0a0a0b] shadow-[0_12px_36px_rgba(0,0,0,0.3)] dark:border-white/10">
@@ -274,11 +186,16 @@ function MiniCallWidget({
                     </button>
                     <button
                         type="button"
-                        onClick={() => setIsExpanded(false)}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100"
-                        aria-label="Collapse"
+                        onClick={() => void toggleMic()}
+                        className={`inline-flex h-7 w-7 items-center justify-center rounded-full border border-zinc-200 bg-white shadow-sm transition hover:bg-zinc-50 ${
+                            isMicrophoneEnabled ? "text-zinc-700" : "text-red-600"
+                        }`}
+                        title={isMicrophoneEnabled ? t("meetsMuteMic") : t("meetsUnmuteMic")}
+                        aria-label={isMicrophoneEnabled ? t("meetsMuteMic") : t("meetsUnmuteMic")}
                     >
-                        <ChevronDown className="h-3.5 w-3.5" strokeWidth={2} />
+                        {isMicrophoneEnabled
+                            ? <Mic className="h-3 w-3" strokeWidth={2.5} />
+                            : <MicOff className="h-3 w-3" strokeWidth={2.5} />}
                     </button>
                     <button
                         type="button"

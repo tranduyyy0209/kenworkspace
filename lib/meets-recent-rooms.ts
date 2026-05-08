@@ -29,8 +29,11 @@ function randomRoomId(len: number): string {
 }
 
 export function generateMeetRoomSlug(): string {
-    // Keep it genuinely short for personal use. Old `meet-...` rooms still work.
-    return randomRoomId(7);
+    // Personal-use friendly room IDs (short + pronounceable-ish in your head).
+    // Keep old rooms compatible (the validation regex already allows them).
+    // Shape: meetNN where NN is 2 digits, e.g. meet69.
+    const n = Math.floor(Math.random() * 100);
+    return `meet${String(n).padStart(2, "0")}`;
 }
 
 export function normalizeMeetRoomLabel(raw: string | null | undefined): string | undefined {
