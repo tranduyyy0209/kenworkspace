@@ -198,29 +198,34 @@ export async function POST(req: Request) {
 
         // Best-effort: persist into the user's word library so the next lookup is instant.
         if (user) {
-            void supabaseServer
-                .from("words")
-                .upsert(
-                    {
-                        id: crypto.randomUUID(),
-                        user_id: user.id,
-                        word: result.word,
-                        normalized_word: normalized,
-                        ipa_us: result.senses?.[0]?.ipaUs ?? "",
-                        is_saved: false,
-                        part_of_speech: result.senses?.[0]?.partOfSpeech ?? "other",
-                        level: result.senses?.[0]?.level ?? "B1",
-                        meaning: result.senses?.[0]?.meaning ?? "",
-                        synonyms: result.senses?.[0]?.synonyms ?? [],
-                        antonyms: result.senses?.[0]?.antonyms ?? [],
-                        examples: result.senses?.[0]?.examples ?? [],
-                        senses: result.senses ?? [],
-                        updated_at: new Date().toISOString(),
-                        created_at: new Date().toISOString(),
-                    },
-                    { onConflict: "user_id,normalized_word" },
-                )
-                .catch(() => {});
+            void (async () => {
+                try {
+                    await supabaseServer
+                        .from("words")
+                        .upsert(
+                            {
+                                id: crypto.randomUUID(),
+                                user_id: user.id,
+                                word: result.word,
+                                normalized_word: normalized,
+                                ipa_us: result.senses?.[0]?.ipaUs ?? "",
+                                is_saved: false,
+                                part_of_speech: result.senses?.[0]?.partOfSpeech ?? "other",
+                                level: result.senses?.[0]?.level ?? "B1",
+                                meaning: result.senses?.[0]?.meaning ?? "",
+                                synonyms: result.senses?.[0]?.synonyms ?? [],
+                                antonyms: result.senses?.[0]?.antonyms ?? [],
+                                examples: result.senses?.[0]?.examples ?? [],
+                                senses: result.senses ?? [],
+                                updated_at: new Date().toISOString(),
+                                created_at: new Date().toISOString(),
+                            },
+                            { onConflict: "user_id,normalized_word" },
+                        );
+                } catch {
+                    // ignore persistence failures (lookup result is still returned)
+                }
+            })();
         }
         return NextResponse.json(result);
     }
