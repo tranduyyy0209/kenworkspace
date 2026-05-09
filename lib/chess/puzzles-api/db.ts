@@ -20,22 +20,78 @@
  * The pool is stored on `globalThis` so Next.js dev-mode HMR doesn't spawn
  * a fresh pool on every file change (would otherwise leak connections).
  *
- * Connection string lives in `SUPABASE_DB_URL`. The "Connection pooling"
- * URI from the Supabase dashboard (port 6543, transaction mode) is what we
- * want — pgBouncer keeps actual Postgres connections low even when many
- * Lambda concurrent requests come in.
+ * Prefer **compact** vars for Lambdas:
+ * `NEXT_PUBLIC_SUPABASE_URL` (already required) + `SUPABASE_DB_PASSWORD` +
+ * `SUPABASE_POOL_REGION` — avoids storing full `postgresql://...@pooler…`
+ * (~200–400 chars) inside Netlify’s **4KiB Lambda env limit**.
+ *
+ * Optional: single `SUPABASE_DB_URL` (pooler URI port 6543) still wins for local dev simplicity.
  */
 import { Pool, type PoolClient } from "pg";
 
 const KEY = "__ken_chess_pg_pool" as const;
 type Globalish = typeof globalThis & { [KEY]?: Pool };
 
-function buildPool(): Pool {
-  const url = process.env.SUPABASE_DB_URL?.trim();
-  if (!url) {
+/** e.g. https://abcd1234.supabase.co → abcd1234 */
+export function chessSupabaseProjectRefFromApiUrl(apiUrl: string): string | null {
+  try {
+    const u = new URL(apiUrl.replace(/\/$/, ""));
+    const host = u.hostname.toLowerCase();
+    const suf = ".supabase.co";
+    if (!host.endsWith(suf))
+      return null;
+    const sub = host.slice(0, -suf.length);
+    if (/^[a-z0-9]{15,}$/i.test(sub))
+      return sub;
+    return null;
+  }
+  catch {
+    return null;
+  }
+}
+
+/** Pooler URI (transaction mode): pg ⇄ pooled Postgres on Supabase. */
+function chessPooledConnectionString(): string {
+  const direct = process.env.SUPABASE_DB_URL?.trim();
+  if (direct)
+    return direct;
+
+  const pwd = process.env.SUPABASE_DB_PASSWORD?.trim();
+  const apiUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const region =
+    process.env.SUPABASE_POOL_REGION?.trim()
+    || process.env.SUPABASE_REGION?.trim();
+
+  if (!pwd || !apiUrl || !region) {
     throw new ChessLibUnavailableError(
-      "SUPABASE_DB_URL is not set. Add it to .env.local (server) and the " +
-        "Netlify environment (production).",
+      "Chess Postgres: set SUPABASE_DB_URL, or compact vars " +
+        "NEXT_PUBLIC_SUPABASE_URL + SUPABASE_DB_PASSWORD + SUPABASE_POOL_REGION " +
+        "(Dashboard → Database → pooled connection notes for region/port 6543). " +
+        "This reduces Netlify Lambda env size under the AWS 4KiB limit.",
+    );
+  }
+  const ref = chessSupabaseProjectRefFromApiUrl(apiUrl);
+  if (!ref) {
+    throw new ChessLibUnavailableError(
+      "Could not derive project ref from NEXT_PUBLIC_SUPABASE_URL for chess pooler URL.",
+    );
+  }
+  const user = encodeURIComponent(`postgres.${ref}`);
+  const pass = encodeURIComponent(pwd);
+  const host = `aws-0-${region}.pooler.supabase.com`;
+  return `postgresql://${user}:${pass}@${host}:6543/postgres?sslmode=require`;
+}
+
+function buildPool(): Pool {
+  let url: string;
+  try {
+    url = chessPooledConnectionString();
+  }
+  catch (e) {
+    if (e instanceof ChessLibUnavailableError)
+      throw e;
+    throw new ChessLibUnavailableError(
+      String(e instanceof Error ? e.message : e),
     );
   }
   return new Pool({
