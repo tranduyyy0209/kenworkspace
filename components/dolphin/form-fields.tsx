@@ -103,6 +103,32 @@ export function FormFields({
         />
       </Field>
 
+      <Field
+        label="Extra tabs after Preply (optional)"
+        htmlFor="dolphin-after-preply-urls"
+      >
+        <textarea
+          id="dolphin-after-preply-urls"
+          value={values.afterPreplyUrlsText}
+          onChange={(e) => set("afterPreplyUrlsText", e.target.value)}
+          disabled={disabled}
+          rows={2}
+          spellCheck={false}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          data-form-type="other"
+          placeholder={"https://example.com/warmup\nhttps://another.page/path"}
+          className={`${DOLPHIN_INPUT_CLASS} font-mono`}
+        />
+        <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+          Up to two https links, one per line. Opened in new tabs after Preply
+          signup finishes (or after Gmail if you leave ref links empty).
+        </p>
+      </Field>
+
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">

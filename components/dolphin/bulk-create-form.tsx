@@ -9,6 +9,7 @@ import {
 } from "@/lib/dolphin/constants";
 import { useDolphin } from "@/lib/dolphin/context";
 import {
+  parseExtraTabUrlsList,
   parseNotesList,
   parseProfileNamesList,
   parseProxyList,
@@ -34,6 +35,7 @@ const INITIAL_FORM: BulkCreateFormValues = {
   profileNamesText: "",
   notesText: "",
   preplyRefLinksText: "",
+  afterPreplyUrlsText: "",
 };
 
 export function BulkCreateForm() {
@@ -56,6 +58,10 @@ export function BulkCreateForm() {
     () => parseUrlList(values.preplyRefLinksText),
     [values.preplyRefLinksText],
   );
+  const { errors: extraTabUrlErrors } = useMemo(
+    () => parseExtraTabUrlsList(values.afterPreplyUrlsText),
+    [values.afterPreplyUrlsText],
+  );
 
   const pairs = useMemo<ProfilePair[]>(() => {
     if (parsedNames.length !== parsedProxies.length) return [];
@@ -76,6 +82,9 @@ export function BulkCreateForm() {
     if (proxyErrors.length > 0) return "Fix proxy parse errors first.";
     if (nameErrors.length > 0) return "Fix name parse errors first.";
     if (refLinkErrors.length > 0) return "Fix Preply ref link errors first.";
+    if (extraTabUrlErrors.length > 0) {
+      return "Fix optional extra-tab URL errors first.";
+    }
     if (parsedNames.length === 0) return "Add at least one profile name.";
     if (parsedProxies.length === 0) return "Add at least one proxy.";
     if (parsedNames.length !== parsedProxies.length) {
@@ -96,6 +105,7 @@ export function BulkCreateForm() {
     nameErrors,
     proxyErrors,
     refLinkErrors,
+    extraTabUrlErrors,
   ]);
 
   const isActive = state.status === "running" || state.status === "paused";
@@ -118,6 +128,7 @@ export function BulkCreateForm() {
             pairs={pairs}
             proxyErrors={proxyErrors}
             nameErrors={nameErrors}
+            extraTabUrlErrors={extraTabUrlErrors}
             preflightError={preflightError}
           />
         </div>

@@ -1,4 +1,5 @@
 import {
+  DOLPHIN_EXTRA_TAB_URLS_MAX,
   NAME_PREFIX_MAX_LEN,
   NAME_PREFIX_REGEX,
   PROXY_REGEX,
@@ -161,6 +162,28 @@ export function parseUrlList(text: string): {
     }
   });
 
+  return { parsed, errors };
+}
+
+/** Up to `DOLPHIN_EXTRA_TAB_URLS_MAX` http(s) URLs, one per line (optional field). */
+export function parseExtraTabUrlsList(text: string): {
+  parsed: string[];
+  errors: UrlParseError[];
+} {
+  const { parsed: lines, errors } = parseUrlList(text);
+  const parsed = lines.filter((u): u is string => typeof u === "string" && u.length > 0);
+  if (parsed.length > DOLPHIN_EXTRA_TAB_URLS_MAX) {
+    return {
+      parsed: [],
+      errors: [
+        {
+          line: 0,
+          raw: "",
+          reason: `At most ${DOLPHIN_EXTRA_TAB_URLS_MAX} URLs (one per line).`,
+        },
+      ],
+    };
+  }
   return { parsed, errors };
 }
 

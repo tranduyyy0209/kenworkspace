@@ -7,6 +7,7 @@ import type {
   NameParseError,
   ProfilePair,
   ProxyParseError,
+  UrlParseError,
 } from "@/lib/dolphin/types";
 
 function formatPauseBanner(
@@ -25,12 +26,14 @@ export function RunControls({
   pairs,
   proxyErrors,
   nameErrors,
+  extraTabUrlErrors,
   preflightError,
 }: {
   values: BulkCreateFormValues;
   pairs: ProfilePair[];
   proxyErrors: ProxyParseError[];
   nameErrors: NameParseError[];
+  extraTabUrlErrors: UrlParseError[];
   preflightError: string | null;
 }) {
   const { state, runBulkCreate, cancelRun, resetResults } = useDolphin();
@@ -44,16 +47,16 @@ export function RunControls({
   const canRun =
     isTerminal && pairs.length > 0 && preflightError === null;
   const showReset = isTerminal && state.results.length > 0;
+  const parseErrorCount =
+    nameErrors.length + proxyErrors.length + extraTabUrlErrors.length;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            {nameErrors.length + proxyErrors.length > 0
-              ? `${nameErrors.length + proxyErrors.length} parse error${
-                  nameErrors.length + proxyErrors.length === 1 ? "" : "s"
-                }`
+            {parseErrorCount > 0
+              ? `${parseErrorCount} parse error${parseErrorCount === 1 ? "" : "s"}`
               : ""}
           </span>
         </div>
@@ -140,6 +143,23 @@ export function RunControls({
             {proxyErrors.length > 10 ? (
               <li>…and {proxyErrors.length - 10} more</li>
             ) : null}
+          </ul>
+        </details>
+      ) : null}
+
+      {extraTabUrlErrors.length > 0 ? (
+        <details className="rounded-lg border border-zinc-200 bg-zinc-50 p-2 text-xs dark:border-zinc-700 dark:bg-zinc-900/40">
+          <summary className="cursor-pointer text-zinc-600 dark:text-zinc-400">
+            {extraTabUrlErrors.length} extra-tab URL error
+            {extraTabUrlErrors.length === 1 ? "" : "s"}
+          </summary>
+          <ul className="mt-2 space-y-1 text-zinc-600 dark:text-zinc-400">
+            {extraTabUrlErrors.map((e, i) => (
+              <li key={i}>
+                {e.line > 0 ? `Line ${e.line}: ` : ""}
+                {e.reason}
+              </li>
+            ))}
           </ul>
         </details>
       ) : null}

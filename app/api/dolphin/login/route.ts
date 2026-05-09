@@ -8,6 +8,7 @@ import {
   ScureBase32Plugin,
 } from "otplib";
 import { DOLPHIN_API_TOKEN_ENV } from "@/lib/dolphin/constants";
+import { DOLPHIN_EXTRA_TAB_URLS_MAX } from "@/lib/dolphin/constants";
 import {
   assertDolphinAutomationHostAllowed,
   dolphinLocalApiV1Base,
@@ -78,6 +79,10 @@ const bodySchema = z.object({
   totp: z.string().trim().min(1),
   preplyRefLink: z.string().url().optional(),
   preplyDisplayName: z.string().trim().min(1).max(120).optional(),
+  afterPreplyUrls: z
+    .array(z.string().url())
+    .max(DOLPHIN_EXTRA_TAB_URLS_MAX)
+    .optional(),
 });
 
 type LoginResponse =
@@ -502,10 +507,15 @@ async function loginGmail(
   opts: {
     preplyRefLink?: string;
     preplyDisplayName?: string;
+    /** Opened in new tabs after Preply (or after Gmail if no Preply ref). */
+    afterPreplyUrls?: string[];
   } = {},
 ): Promise<void> {
   const log = (...args: unknown[]) => console.log("[login]", ...args);
   const preplyRefLink = opts.preplyRefLink?.trim();
+  const afterPreplyUrls = (opts.afterPreplyUrls ?? []).filter(
+    (u) => typeof u === "string" && u.trim().length > 0,
+  );
 
   const browser = await chromium.connectOverCDP(wsEndpoint);
   try {
@@ -868,6 +878,19 @@ async function loginGmail(
         log,
       );
     }
+
+    if (afterPreplyUrls.length > 0) {
+      const ctx = page.context();
+      for (const url of afterPreplyUrls) {
+        const tab = await ctx.newPage();
+        tab.setDefaultTimeout(30_000);
+        log("Post-login extra tab", url);
+        await tab
+          .goto(url, { waitUntil: "domcontentloaded" })
+          .catch(() => {});
+        await humanPause(tab, 350, 900);
+      }
+    }
   } finally {
     await browser.close().catch(() => {});
   }
@@ -891,6 +914,7 @@ export async function POST(req: NextRequest) {
     totp,
     preplyRefLink,
     preplyDisplayName,
+    afterPreplyUrls,
   } = parsed.data;
 
   try {
@@ -901,6 +925,7 @@ export async function POST(req: NextRequest) {
     await loginGmail(wsEndpoint, { email, password, totp }, {
       preplyRefLink,
       preplyDisplayName,
+      afterPreplyUrls,
     });
     return NextResponse.json({
       ok: true,

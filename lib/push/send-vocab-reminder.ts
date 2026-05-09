@@ -18,7 +18,7 @@ export type VocabItem = {
   example?: string;
   /**
    * Optional list of extra example sentences (same word, different usage).
-   * Push picks one per 10-min bucket so the line changes over time without any API call.
+   * Push picks one per 30-min bucket so the line changes over time without any API call.
    */
   examples?: string[];
   /** Preferred: fully-formed sentences generated and stored ahead of time. */
@@ -151,31 +151,31 @@ function pickBodyForPush(item: VocabItem, bucket: string): string {
 }
 
 /**
- * Dedup bucket: floor current time to the nearest 10-minute mark (:00, :10, … :50).
+ * Dedup bucket: floor current time to the nearest 30-minute mark (:00, :30).
  * Prevents duplicate sends if the cron is called multiple times within the same window.
  */
-function tenMinuteBucket(): string {
+function thirtyMinuteBucket(): string {
   const tz = getCalendarEventStorageTimeZone();
   const now = new Date();
   const dateKey = formatInTimeZone(now, tz, "yyyy-MM-dd");
   const hh = formatInTimeZone(now, tz, "HH");
   const mm = Number(formatInTimeZone(now, tz, "mm"));
-  const bucketMm = Math.floor(mm / 10) * 10;
+  const bucketMm = mm < 30 ? 0 : 30;
   const mmStr = String(bucketMm).padStart(2, "0");
   return `${dateKey}_${hh}:${mmStr}`;
 }
 
 function bucketSlotIndex(bucket: string): number {
-  // bucket shape: yyyy-MM-dd_HH:mm where mm ∈ {00,10,20,30,40,50}
+  // bucket shape: yyyy-MM-dd_HH:mm where mm ∈ {00,30}
   const m = /^(\d{4}-\d{2}-\d{2})_(\d{2}):(\d{2})$/.exec(bucket);
   if (!m) return 0;
   const hh = Number(m[2]);
   const mm = Number(m[3]);
-  if (!Number.isFinite(hh) || !Number.isFinite(mm) || mm % 10 !== 0 || mm > 50) {
+  if (!Number.isFinite(hh) || !Number.isFinite(mm) || (mm !== 0 && mm !== 30)) {
     return 0;
   }
-  const dec = mm / 10;
-  return Math.max(0, Math.min(24 * 6 - 1, hh * 6 + dec));
+  const slot = hh * 2 + (mm === 30 ? 1 : 0);
+  return Math.max(0, Math.min(24 * 2 - 1, slot));
 }
 
 function bucketDayKey(bucket: string): string {
@@ -460,7 +460,15 @@ async function runVocabReminderSweepImpl(
     return { sent: 0, errors: 0, skipped: "no vocab items" };
   }
 
-  const bucket = tenMinuteBucket();
+  const tz = getCalendarEventStorageTimeZone();
+  const nowClock = new Date();
+  const mmClock = Number(formatInTimeZone(nowClock, tz, "mm"));
+  // Cron runs every minute; skip the heavy vocab DB scan between half-hour marks.
+  if (mmClock % 30 !== 0) {
+    return { sent: 0, errors: 0, skipped: "between_vocab_half_hours" };
+  }
+
+  const bucket = thirtyMinuteBucket();
 
   let sent = 0;
   let errors = 0;
@@ -544,7 +552,7 @@ export async function sendVocabTestPushToUser(
   const ieltsWords = await loadAllIeltsTopicVocab(db);
   const flashByUser = await loadUserFlashcardVocabByUserId(db, [userId]);
   const userWords = flashByUser.get(userId) ?? [];
-  const bucket = tenMinuteBucket();
+  const bucket = thirtyMinuteBucket();
   const payloads = pickVocabPayloadsForUser(
     ieltsWords,
     userWords,

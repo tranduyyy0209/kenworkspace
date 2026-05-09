@@ -37,7 +37,10 @@ export async function POST(req: Request) {
                 .eq("email", email)
                 .maybeSingle();
             if (findErr) {
-                return NextResponse.json({ error: "Invalid email/username or password" }, { status: 401 });
+                console.error("[signin] auth_users by email", findErr);
+                return NextResponse.json({
+                    error: "Database is temporarily unavailable. Try again in a few minutes (or check Supabase status / disk).",
+                }, { status: 503 });
             }
             user = data;
         }
@@ -53,7 +56,10 @@ export async function POST(req: Request) {
                 .eq("username", uname)
                 .maybeSingle();
             if (findErr) {
-                return NextResponse.json({ error: "Invalid email/username or password" }, { status: 401 });
+                console.error("[signin] auth_users by username", findErr);
+                return NextResponse.json({
+                    error: "Database is temporarily unavailable. Try again in a few minutes (or check Supabase status / disk).",
+                }, { status: 503 });
             }
             user = data;
         }

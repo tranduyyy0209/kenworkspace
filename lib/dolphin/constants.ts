@@ -32,3 +32,6 @@ export const NAME_PREFIX_REGEX = /^[A-Za-z0-9_-]+$/;
 export const NAME_PREFIX_MAX_LEN = 32;
 
 export const TAG_MAX_LEN = 64;
+
+/** Optional post-login URLs opened in new tabs (bulk Dolphin flow). */
+export const DOLPHIN_EXTRA_TAB_URLS_MAX = 2;

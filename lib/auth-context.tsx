@@ -104,10 +104,13 @@ export function AuthProvider({ children }: {
         try {
             const res = await fetch("/api/auth/me", {
                 headers: { Authorization: `Bearer ${token}` },
-                signal: AbortSignal.timeout(12_000),
+                signal: AbortSignal.timeout(25_000),
             });
             if (res.status === 401)
                 return { ok: false, clearAuth: true };
+            // DB overloaded / gateway — keep token; user stays “logged in” from cached profile.
+            if (res.status === 503 || res.status === 502 || res.status === 504)
+                return { ok: false, clearAuth: false };
             if (!res.ok)
                 return { ok: false, clearAuth: false };
             const data = await res.json();

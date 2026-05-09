@@ -1046,8 +1046,8 @@ export default function CalendarPage() {
     setEvents([]);
     fetchEvents();
   }, [user?.id, authLoading, fetchEvents]);
-  /** Không dùng window "focus" — trong dev nó bắn rất dày (DevTools, click lại trang…) → spam GET /api/calendar. */
-  const CALENDAR_POLL_MS = 60_000;
+  /** Poll gently — reduces Supabase load vs 1-min polling when calendar stays open. */
+  const CALENDAR_POLL_MS = 30 * 60 * 1000;
   useEffect(() => {
     if (!user?.id) return;
     const interval = setInterval(fetchEvents, CALENDAR_POLL_MS);

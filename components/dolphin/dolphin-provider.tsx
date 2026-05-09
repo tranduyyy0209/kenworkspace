@@ -22,6 +22,7 @@ import {
   sleep,
 } from "@/lib/dolphin/concurrency";
 import { BULK_CREATE_CONCURRENCY } from "@/lib/dolphin/constants";
+import { parseExtraTabUrlsList } from "@/lib/dolphin/parsers";
 import type {
   BulkCreateFormValues,
   CreateResult,
@@ -106,6 +107,9 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
 
       const tag = form.tag.trim();
       const tags = tag.length > 0 ? [tag] : undefined;
+      const { parsed: afterPreplyUrls } = parseExtraTabUrlsList(
+        form.afterPreplyUrlsText,
+      );
 
       const triggerPause = (
         reason: string,
@@ -447,6 +451,9 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
               preplyRefLink: pair.preplyRefLink,
               ...(preplyDisplayName
                 ? { preplyDisplayName }
+                : {}),
+              ...(afterPreplyUrls.length > 0
+                ? { afterPreplyUrls }
                 : {}),
             }),
             signal,
