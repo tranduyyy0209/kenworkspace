@@ -61,12 +61,15 @@ function chessPooledConnectionString(): string {
   const region =
     process.env.SUPABASE_POOL_REGION?.trim()
     || process.env.SUPABASE_REGION?.trim();
+  /** Some poolers use `aws-1-REGION`; defaults to `aws-0-REGION`. Match dashboard host. */
+  const poolClusterRaw = process.env.SUPABASE_POOL_CLUSTER?.trim() || "0";
+  const poolCluster = /^[0-9]{1,2}$/.test(poolClusterRaw) ? poolClusterRaw : "0";
 
   if (!pwd || !apiUrl || !region) {
     throw new ChessLibUnavailableError(
       "Chess Postgres: set SUPABASE_DB_URL, or compact vars " +
         "NEXT_PUBLIC_SUPABASE_URL + SUPABASE_DB_PASSWORD + SUPABASE_POOL_REGION " +
-        "(Dashboard → Database → pooled connection notes for region/port 6543). " +
+        "+ optional SUPABASE_POOL_CLUSTER (default 0; use 1 if hostname is aws-1-…). " +
         "This reduces Netlify Lambda env size under the AWS 4KiB limit.",
     );
   }
@@ -78,7 +81,7 @@ function chessPooledConnectionString(): string {
   }
   const user = encodeURIComponent(`postgres.${ref}`);
   const pass = encodeURIComponent(pwd);
-  const host = `aws-0-${region}.pooler.supabase.com`;
+  const host = `aws-${poolCluster}-${region}.pooler.supabase.com`;
   return `postgresql://${user}:${pass}@${host}:6543/postgres?sslmode=require`;
 }
 
