@@ -23,6 +23,9 @@ import { DolphinHostingBanner } from "@/components/dolphin/dolphin-hosting-banne
 import { FormFields } from "@/components/dolphin/form-fields";
 import { RunControls } from "@/components/dolphin/run-controls";
 
+const DEFAULT_AFTER_PREPLY_URL =
+  "https://preply.com/en/online/english-tutors?priceRange=7-20&cf=1&sort=price_lowest&CoB=NE%2CNG%2CZA";
+
 const INITIAL_FORM: BulkCreateFormValues = {
   useExistingProfiles: false,
   namePrefix: DEFAULT_NAME_PREFIX,
@@ -35,7 +38,7 @@ const INITIAL_FORM: BulkCreateFormValues = {
   profileNamesText: "",
   notesText: "",
   preplyRefLinksText: "",
-  afterPreplyUrlsText: "",
+  afterPreplyUrlsText: DEFAULT_AFTER_PREPLY_URL,
 };
 
 export function BulkCreateForm() {

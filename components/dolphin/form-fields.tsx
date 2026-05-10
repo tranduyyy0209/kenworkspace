@@ -1,6 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import {
+  PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
+  PREPLY_TUTOR_PROFILE_POOL,
+} from "@/lib/dolphin/constants";
 import type { BulkCreateFormValues } from "@/lib/dolphin/types";
 import { DOLPHIN_INPUT_CLASS, Field } from "@/components/dolphin/shared/field";
 
@@ -103,10 +107,7 @@ export function FormFields({
         />
       </Field>
 
-      <Field
-        label="Extra tabs after Preply (optional)"
-        htmlFor="dolphin-after-preply-urls"
-      >
+      <Field label="Preply tutor search tab" htmlFor="dolphin-after-preply-urls">
         <textarea
           id="dolphin-after-preply-urls"
           value={values.afterPreplyUrlsText}
@@ -120,12 +121,15 @@ export function FormFields({
           data-1p-ignore="true"
           data-lpignore="true"
           data-form-type="other"
-          placeholder={"https://example.com/warmup\nhttps://another.page/path"}
+          placeholder="https://preply.com/en/online/english-tutors?..."
           className={`${DOLPHIN_INPUT_CLASS} font-mono`}
         />
         <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-          Up to two https links, one per line. Opened in new tabs after Preply
-          signup finishes (or after Gmail if you leave ref links empty).
+          Sau khi Preply signup xong, tự động mở thêm{" "}
+          <span className="font-semibold">
+            {PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE} tutor profile ngẫu nhiên
+          </span>{" "}
+          (pool {PREPLY_TUTOR_PROFILE_POOL.length} link), không cần chọn.
         </p>
       </Field>
 

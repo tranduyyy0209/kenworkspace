@@ -8,7 +8,7 @@ import {
   ScureBase32Plugin,
 } from "otplib";
 import { DOLPHIN_API_TOKEN_ENV } from "@/lib/dolphin/constants";
-import { DOLPHIN_EXTRA_TAB_URLS_MAX } from "@/lib/dolphin/constants";
+import { DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX } from "@/lib/dolphin/constants";
 import {
   assertDolphinAutomationHostAllowed,
   dolphinLocalApiV1Base,
@@ -81,7 +81,7 @@ const bodySchema = z.object({
   preplyDisplayName: z.string().trim().min(1).max(120).optional(),
   afterPreplyUrls: z
     .array(z.string().url())
-    .max(DOLPHIN_EXTRA_TAB_URLS_MAX)
+    .max(DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX)
     .optional(),
 });
 

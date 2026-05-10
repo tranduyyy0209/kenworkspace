@@ -21,8 +21,25 @@ import {
   createLimiter,
   sleep,
 } from "@/lib/dolphin/concurrency";
-import { BULK_CREATE_CONCURRENCY } from "@/lib/dolphin/constants";
+import {
+  BULK_CREATE_CONCURRENCY,
+  PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
+  PREPLY_TUTOR_PROFILE_POOL,
+} from "@/lib/dolphin/constants";
 import { parseExtraTabUrlsList } from "@/lib/dolphin/parsers";
+
+function pickRandomTutorTabs(
+  pool: readonly string[],
+  count: number,
+): string[] {
+  if (pool.length === 0 || count <= 0) return [];
+  const n = Math.min(count, pool.length);
+  const indices = new Set<number>();
+  while (indices.size < n) {
+    indices.add(Math.floor(Math.random() * pool.length));
+  }
+  return Array.from(indices, (i) => pool[i]!);
+}
 import type {
   BulkCreateFormValues,
   CreateResult,
@@ -441,6 +458,14 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         const creds = parseLoginCreds(pair.notes);
         if (!creds) return null;
         const { preplyDisplayName, ...loginFields } = creds;
+        const randomTutorTabs = pickRandomTutorTabs(
+          PREPLY_TUTOR_PROFILE_POOL,
+          PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
+        );
+        const combinedAfterPreplyUrls = [
+          ...afterPreplyUrls,
+          ...randomTutorTabs,
+        ];
         try {
           const res = await fetch("/api/dolphin/login", {
             method: "POST",
@@ -452,8 +477,8 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
               ...(preplyDisplayName
                 ? { preplyDisplayName }
                 : {}),
-              ...(afterPreplyUrls.length > 0
-                ? { afterPreplyUrls }
+              ...(combinedAfterPreplyUrls.length > 0
+                ? { afterPreplyUrls: combinedAfterPreplyUrls }
                 : {}),
             }),
             signal,
