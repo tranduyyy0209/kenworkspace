@@ -43,6 +43,11 @@ type Props = {
     layout: "full" | "mini";
     /** Chỉ dùng khi layout mini — kéo từ vùng header trong `CallRoomInner`. */
     miniDragHandle?: MeetMiniDragHandleProps;
+    /**
+     * Báo cho phần shell biết local participant đang screen-share để có thể
+     * ẩn mini shell (tránh nested capture khi user share tab/màn hình).
+     */
+    onScreenShareChange?: (enabled: boolean) => void;
 };
 
 const START_AUDIO_BTN_CLASS =
@@ -252,10 +257,12 @@ function CallRoomInner({
     roomDisplayName,
     layout,
     miniDragHandle,
+    onScreenShareChange,
 }: {
     roomDisplayName: string;
     layout: "full" | "mini";
     miniDragHandle?: MeetMiniDragHandleProps;
+    onScreenShareChange?: (enabled: boolean) => void;
 }) {
     const { t } = useI18n();
     const router = useRouter();
@@ -281,6 +288,10 @@ function CallRoomInner({
     } = useMeetsLocalRecording(roomDisplayName);
 
     useMeetsCamera1080Resolution();
+
+    useEffect(() => {
+        onScreenShareChange?.(isScreenShareEnabled);
+    }, [isScreenShareEnabled, onScreenShareChange]);
 
     useEffect(() => {
         const onFs = () => {
@@ -501,6 +512,7 @@ export function CallRoomSession({
     roomDisplayName,
     layout,
     miniDragHandle,
+    onScreenShareChange,
 }: Props) {
     return (
         <LiveKitRoom
@@ -517,6 +529,7 @@ export function CallRoomSession({
                 roomDisplayName={roomDisplayName}
                 layout={layout}
                 miniDragHandle={miniDragHandle}
+                onScreenShareChange={onScreenShareChange}
             />
         </LiveKitRoom>
     );

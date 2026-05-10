@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MeetsMicPrecheck } from "@/components/livekit/MeetsMicPrecheck";
 import { CallRoomSession } from "@/components/livekit/CallRoomSession";
@@ -29,6 +29,10 @@ export function MeetPersistentLayer() {
     const { session, micPrecheckDone, setMicPrecheckDone } = useMeetCall();
     const miniShellRef = useRef<HTMLDivElement>(null);
     const { pos: miniShellPos, onDragHandlePointerDown } = useMeetMiniShellDrag(miniShellRef);
+    const [isScreenSharing, setIsScreenSharing] = useState(false);
+    const handleScreenShareChange = useCallback((enabled: boolean) => {
+        setIsScreenSharing(enabled);
+    }, []);
 
     if (!session) {
         return null;
@@ -63,6 +67,7 @@ export function MeetPersistentLayer() {
                     ? undefined
                     : { onPointerDown: onDragHandlePointerDown }
             }
+            onScreenShareChange={handleScreenShareChange}
         />
     );
 
@@ -74,10 +79,15 @@ export function MeetPersistentLayer() {
         );
     }
 
+    // Khi đang screen-share từ mini layout, ẩn vỏ mini đi để tránh nested
+    // capture (cái meet popup nổi giữa trang share lại chính nó). Vẫn giữ
+    // React tree để LiveKit room không reconnect và mất luôn screen share.
+    const hideMiniForCapture = isScreenSharing;
+
     return (
         <div
             ref={miniShellRef}
-            className={`${SHELL_MINI_OUTER_BASE} ${miniShellPos == null ? SHELL_MINI_OUTER_DEFAULT_POS : ""}`}
+            className={`${SHELL_MINI_OUTER_BASE} ${miniShellPos == null ? SHELL_MINI_OUTER_DEFAULT_POS : ""} ${hideMiniForCapture ? "invisible" : ""}`}
             style={
                 miniShellPos
                     ? {
@@ -89,6 +99,7 @@ export function MeetPersistentLayer() {
                     : undefined
             }
             data-meet-mini="true"
+            aria-hidden={hideMiniForCapture ? "true" : undefined}
         >
             <div className={SHELL_MINI_INNER}>{sessionEl}</div>
         </div>
