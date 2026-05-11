@@ -8,6 +8,7 @@ import {
     useState,
     type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, Clock, LogOut, Maximize2, Mic, MicOff, PhoneOff, Users } from "lucide-react";
 import {
@@ -541,30 +542,33 @@ function CallRoomInner({
                 />
             </div>
 
-            {chatOpen ? (
-                <div className="fixed inset-0 z-[60] flex justify-end bg-zinc-900/40 backdrop-blur-[2px] md:hidden">
-                    <button
-                        type="button"
-                        className="absolute inset-0 cursor-default"
-                        aria-label={t("meetsToggleChatHide")}
-                        onClick={closeMobileChat}
-                    />
-                    <div
-                        className={MOBILE_CHAT_DRAWER}
-                        onClick={(e) => e.stopPropagation()}
-                        role="dialog"
-                        aria-label={t("meetsChatTitle")}
-                    >
-                        <CallChatPanel
-                            variant="watch"
-                            fillHeight
-                            roomDisplayName={roomDisplayName}
-                            className="rounded-none border-0"
-                            onToggle={closeMobileChat}
+            {chatOpen && typeof document !== "undefined"
+                ? createPortal(
+                    <div className="fixed inset-0 z-[200] flex justify-end bg-zinc-900/40 backdrop-blur-[2px] md:hidden">
+                        <button
+                            type="button"
+                            className="absolute inset-0 cursor-default"
+                            aria-label={t("meetsToggleChatHide")}
+                            onClick={closeMobileChat}
                         />
-                    </div>
-                </div>
-            ) : null}
+                        <div
+                            className={MOBILE_CHAT_DRAWER}
+                            onClick={(e) => e.stopPropagation()}
+                            role="dialog"
+                            aria-label={t("meetsChatTitle")}
+                        >
+                            <CallChatPanel
+                                variant="watch"
+                                fillHeight
+                                roomDisplayName={roomDisplayName}
+                                className="rounded-none border-0"
+                                onToggle={closeMobileChat}
+                            />
+                        </div>
+                    </div>,
+                    document.body,
+                )
+                : null}
 
             <MeetingEndedModal
                 roomDisplayName={roomDisplayName}

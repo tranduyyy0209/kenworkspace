@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useDebounce } from "use-debounce";
 import { useRouter } from "next/navigation";
 import {
@@ -2654,30 +2655,33 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
         </div>
       </div>
 
-      {chatOpen ? (
-        <div className="fixed inset-0 z-[60] flex justify-end bg-zinc-900/40 backdrop-blur-[2px] lg:hidden">
-          <button
-            type="button"
-            className="absolute inset-0 cursor-default"
-            aria-label={t("meetsToggleChatHide")}
-            onClick={() => setChatOpen(false)}
-          />
-          <div
-            className={MOBILE_CHAT_DRAWER}
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-label={t("meetsChatTitle")}
-          >
-            <CallChatPanel
-              variant="watch"
-              fillHeight
-              roomDisplayName={roomDisplayName}
-              className="rounded-none border-0"
-              onToggle={() => setChatOpen(false)}
+      {chatOpen && typeof document !== "undefined"
+        ? createPortal(
+          <div className="fixed inset-0 z-[200] flex justify-end bg-zinc-900/40 backdrop-blur-[2px] lg:hidden">
+            <button
+              type="button"
+              className="absolute inset-0 cursor-default"
+              aria-label={t("meetsToggleChatHide")}
+              onClick={() => setChatOpen(false)}
             />
-          </div>
-        </div>
-      ) : null}
+            <div
+              className={MOBILE_CHAT_DRAWER}
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-label={t("meetsChatTitle")}
+            >
+              <CallChatPanel
+                variant="watch"
+                fillHeight
+                roomDisplayName={roomDisplayName}
+                className="rounded-none border-0"
+                onToggle={() => setChatOpen(false)}
+              />
+            </div>
+          </div>,
+          document.body,
+        )
+        : null}
     </div>
   );
 }
