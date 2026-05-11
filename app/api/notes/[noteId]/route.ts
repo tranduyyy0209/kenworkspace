@@ -193,16 +193,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
             }
         }
 
-        if (access.kind === "shared" && pinned !== undefined) {
-            return NextResponse.json({ error: "Cannot change pin on a shared note" }, { status: 403 });
-        }
-
-        if (access.kind === "shared" && (folderId !== undefined || labelIds !== undefined)) {
-            return NextResponse.json(
-                { error: "Only the owner can change folder or labels" },
-                { status: 403 },
-            );
-        }
+        // Editors have full write access within shared folders (add/edit/pin/move/delete).
 
         if (isDiary && access.kind === "owner") {
             if (folderId !== undefined) {
@@ -254,11 +245,15 @@ export async function PATCH(req: Request, ctx: Ctx) {
                 updates.folder_id = null;
             }
             else {
+                // For editors in a shared folder, the target folder may be owned by the
+                // note owner (not the current user), so accept either.
+                const folderOwnerId =
+                    access.kind === "shared" ? access.noteUserId : user.id;
                 const { data: f, error: fErr } = await db
                     .from("note_folders")
                     .select("id")
                     .eq("id", folderId)
-                    .eq("user_id", user.id)
+                    .in("user_id", [...new Set([user.id, folderOwnerId])])
                     .maybeSingle();
                 if (fErr) {
                     console.warn(
@@ -393,9 +388,13 @@ export async function DELETE(req: Request, ctx: Ctx) {
     const { noteId } = await ctx.params;
     const db = supabaseForUserData();
     const access = await getNoteAccess(db, user.id, noteId);
-    if (!access || access.kind !== "owner") {
-        return NextResponse.json({ error: "Only the owner can delete this note" }, { status: 403 });
+    // Owners and editors can delete. Viewers cannot.
+    if (!access || (access.kind === "shared" && access.role === "viewer")) {
+        return NextResponse.json({ error: "No permission to delete this note" }, { status: 403 });
     }
+    // Use the note's actual owner ID so the delete/storage queries work correctly
+    // even when an editor (shared user) is performing the deletion.
+    const noteOwnerId = access.noteUserId;
     try {
         // For PDF notes, also remove the file from Storage. Best-effort:
         // a stale storage object is harmless, so we don't fail the delete.
@@ -403,11 +402,11 @@ export async function DELETE(req: Request, ctx: Ctx) {
             .from("notes")
             .select("note_type")
             .eq("id", noteId)
-            .eq("user_id", user.id)
+            .eq("user_id", noteOwnerId)
             .maybeSingle();
         const isPdf = !pre.error && pre.data && (pre.data as { note_type?: string }).note_type === "pdf";
 
-        const { error } = await db.from("notes").delete().eq("id", noteId).eq("user_id", user.id);
+        const { error } = await db.from("notes").delete().eq("id", noteId).eq("user_id", noteOwnerId);
         if (error) {
             throw error;
         }
@@ -415,7 +414,7 @@ export async function DELETE(req: Request, ctx: Ctx) {
             try {
                 await db.storage
                     .from(NOTES_PDF_BUCKET)
-                    .remove([notesPdfStoragePath(String(user.id), noteId)]);
+                    .remove([notesPdfStoragePath(noteOwnerId, noteId)]);
             } catch (storageErr) {
                 console.warn("[notes DELETE] storage cleanup failed", storageErr);
             }

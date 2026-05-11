@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type NoteAccess = { kind: "owner" } | { kind: "shared"; role: "viewer" | "editor" };
+export type NoteAccess =
+    | { kind: "owner"; noteUserId: string }
+    | { kind: "shared"; role: "viewer" | "editor"; noteUserId: string };
 
 async function getFolderShareRoleForNote(
     db: SupabaseClient,
@@ -123,8 +125,9 @@ export async function getNoteAccess(
     if (nErr || !note) {
         return null;
     }
+    const noteUserId = String(note.user_id ?? "");
     if (note.user_id === userId) {
-        return { kind: "owner" };
+        return { kind: "owner", noteUserId };
     }
     const { data: row, error: sErr } = await db
         .from("note_shares")
@@ -134,11 +137,11 @@ export async function getNoteAccess(
         .maybeSingle();
     if (!sErr && row) {
         const role = row.role === "viewer" ? "viewer" : "editor";
-        return { kind: "shared", role };
+        return { kind: "shared", role, noteUserId };
     }
     const folderRole = await getFolderShareRoleForNote(db, userId, note);
     if (!folderRole) {
         return null;
     }
-    return { kind: "shared", role: folderRole };
+    return { kind: "shared", role: folderRole, noteUserId };
 }

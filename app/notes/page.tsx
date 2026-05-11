@@ -1224,7 +1224,7 @@ export default function NotesPage() {
   );
 
   const handleTogglePin = useCallback(async (n: Note) => {
-    if (!isOwner(n)) {
+    if (!canEdit(n)) {
       return;
     }
     try {
@@ -1268,7 +1268,7 @@ export default function NotesPage() {
       patch: { folderId?: string | null },
     ): Promise<boolean> => {
       const sn = notes.find((x) => x.id === noteId);
-      if (!sn || !isOwner(sn)) {
+      if (!sn || !canEdit(sn)) {
         return false;
       }
       setOrgBusy(true);
@@ -1357,7 +1357,7 @@ export default function NotesPage() {
   const moveNoteToFolder = useCallback(
     async (noteId: string, folderId: string | null) => {
       const sn = notes.find((x) => x.id === noteId);
-      if (!sn || !isOwner(sn)) {
+      if (!sn || !canEdit(sn)) {
         return;
       }
       setFolderPickerNoteId(null);
@@ -1964,7 +1964,7 @@ export default function NotesPage() {
             : "border-transparent hover:border-neutral-200 hover:bg-neutral-50 dark:hover:border-neutral-700 dark:hover:bg-neutral-900/50"
         }`}
       >
-        {isOwner(note) ? (
+        {canEdit(note) ? (
           <span
             className="flex w-6 shrink-0 cursor-grab touch-none select-none items-center justify-center self-stretch text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:cursor-grabbing dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
             title={t("notesDragHandle")}
@@ -2000,7 +2000,7 @@ export default function NotesPage() {
           type="button"
           onClick={() => void openNoteOnMobile(note.id)}
           className={`flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-2 text-left ${
-            isOwner(note) ? "pl-0.5" : "pl-2"
+            canEdit(note) ? "pl-0.5" : "pl-2"
           }`}
         >
           {note.noteType === "pdf" ? (
@@ -2062,7 +2062,7 @@ export default function NotesPage() {
             </span>
           </span>
         </button>
-        {isOwner(note) ? (
+        {canEdit(note) ? (
           <div
             className={`flex shrink-0 items-center gap-0.5 self-stretch pr-0.5 ${
               selectedId === note.id
@@ -2318,7 +2318,7 @@ export default function NotesPage() {
                     {t("saving")}
                   </span>
                 ) : null}
-                {orgBusy && isOwner(selectedNote) ? (
+                {orgBusy && canEdit(selectedNote) ? (
                   <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     {t("notesOrgUpdating")}
@@ -2356,15 +2356,6 @@ export default function NotesPage() {
                   ) : null}
                 </div>
               </div>
-              {!isOwner(selectedNote) && selectedNote.folderName ? (
-                <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200/90 bg-zinc-50/60 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-900/30 sm:px-5">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-200/90 px-2.5 py-1 text-xs font-semibold text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100">
-                    <Folder className="h-3.5 w-3.5" aria-hidden />
-                    {noteFolderDisplayName(selectedNote.folderName) ??
-                      selectedNote.folderName}
-                  </span>
-                </div>
-              ) : null}
               {isViewerOnly(selectedNote) ? (
                 <p className="border-b border-zinc-100 px-3 py-2 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400 sm:px-5">
                   {t("noteReadOnlyHint")}
@@ -2786,7 +2777,7 @@ export default function NotesPage() {
       {(() => {
         if (!folderPickerNoteId) return null;
         const targetNote = notes.find((n) => n.id === folderPickerNoteId);
-        if (!targetNote || !isOwner(targetNote)) return null;
+        if (!targetNote || !canEdit(targetNote)) return null;
         return (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
