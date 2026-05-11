@@ -36,6 +36,30 @@ export function CalendarPushSettings() {
   const isDev = process.env.NODE_ENV === "development";
   const [browserSubscribed, setBrowserSubscribed] = useState(false);
   const enableInFlight = useRef(false);
+  // Track the browser-level notification permission so we can show a clear
+  // persistent message when it's "denied" rather than a disappearing toast.
+  const [notifPermission, setNotifPermission] = useState<
+    "default" | "granted" | "denied" | "unsupported"
+  >("default");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!("Notification" in window)) {
+      setNotifPermission("unsupported");
+      return;
+    }
+    setNotifPermission(Notification.permission as "default" | "granted" | "denied");
+    // Listen for permission changes where supported (Firefox/Edge).
+    try {
+      navigator.permissions.query({ name: "notifications" }).then((status) => {
+        status.onchange = () => {
+          setNotifPermission(status.state === "denied" ? "denied" : status.state === "granted" ? "granted" : "default");
+        };
+      }).catch(() => {});
+    } catch {
+      // navigator.permissions not available — ignore
+    }
+  }, []);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -108,11 +132,9 @@ export function CalendarPushSettings() {
         return;
       }
       const perm = await Notification.requestPermission();
+      setNotifPermission(perm as "default" | "granted" | "denied");
       if (perm !== "granted") {
-        toast.warning(
-          `Notification permission: ${perm}. Enable it in browser settings (lock icon → Site settings → Notifications → Allow).`,
-          { containerId: "cal", autoClose: 10000 },
-        );
+        // Permission denied or dismissed — the persistent UI will show instructions.
         return;
       }
       const vapidRes = await fetch("/api/push/vapid-public-key");
@@ -328,6 +350,7 @@ export function CalendarPushSettings() {
   if (serverConfigured !== true) return null;
 
   const active = subscriptionCount > 0 && browserSubscribed;
+  const permDenied = notifPermission === "denied" || notifPermission === "unsupported";
 
   return (
     <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
@@ -339,65 +362,86 @@ export function CalendarPushSettings() {
           <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             {t("calendarPushTitle")}
           </h3>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {active ? (
-              <>
+
+          {permDenied ? (
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-800/60 dark:bg-amber-950/40">
+              <p className="text-xs font-medium text-amber-900 dark:text-amber-200">
+                {notifPermission === "unsupported"
+                  ? "This browser does not support notifications."
+                  : "Notification permission is blocked."}
+              </p>
+              <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">
+                {notifPermission === "unsupported"
+                  ? "Try Chrome or Edge on desktop or Android."
+                  : "To fix: tap the lock icon (🔒) in the address bar → Site settings → Notifications → Allow. Then reload the page."}
+              </p>
+              {notifPermission === "denied" && (
+                <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                  ⚠️ If you&apos;re in Incognito / Private mode, push notifications are not supported — please use a regular browser window.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {active ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy || testBusy || testVocabBusy}
+                    onClick={() => void testPush()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  >
+                    {testBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" />
+                    )}
+                    {t("calendarPushTest")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || testBusy || testVocabBusy}
+                    onClick={() => void testVocabPush()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/90 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-900 hover:bg-violet-100 disabled:opacity-50 dark:border-violet-700 dark:bg-violet-950/50 dark:text-violet-100 dark:hover:bg-violet-900/40"
+                  >
+                    {testVocabBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" />
+                    )}
+                    {t("calendarPushTestVocab")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || testBusy || testVocabBusy}
+                    onClick={() => void disablePush()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                  >
+                    {busy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <BellOff className="h-3.5 w-3.5" />
+                    )}
+                    {t("calendarPushDisable")}
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
-                  disabled={busy || testBusy || testVocabBusy}
-                  onClick={() => void testPush()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                >
-                  {testBusy ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Send className="h-3.5 w-3.5" />
-                  )}
-                  {t("calendarPushTest")}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || testBusy || testVocabBusy}
-                  onClick={() => void testVocabPush()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/90 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-900 hover:bg-violet-100 disabled:opacity-50 dark:border-violet-700 dark:bg-violet-950/50 dark:text-violet-100 dark:hover:bg-violet-900/40"
-                >
-                  {testVocabBusy ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Send className="h-3.5 w-3.5" />
-                  )}
-                  {t("calendarPushTestVocab")}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || testBusy || testVocabBusy}
-                  onClick={() => void disablePush()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                  disabled={busy}
+                  onClick={() => void enablePush()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
                 >
                   {busy ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <BellOff className="h-3.5 w-3.5" />
+                    <Bell className="h-3.5 w-3.5" />
                   )}
-                  {t("calendarPushDisable")}
+                  {t("calendarPushEnable")}
                 </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void enablePush()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
-              >
-                {busy ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Bell className="h-3.5 w-3.5" />
-                )}
-                {t("calendarPushEnable")}
-              </button>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
