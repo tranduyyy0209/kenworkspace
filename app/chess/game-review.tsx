@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Chess } from "chess.js";
 import {
   ArrowLeft, ArrowRight, BookOpen, ChevronLeft, ChevronRight,
-  Loader2, Sparkles, X,
+  Loader2, Sparkles, SkipBack, SkipForward, X,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { updateGameAccuracy } from "@/lib/chess-storage";
