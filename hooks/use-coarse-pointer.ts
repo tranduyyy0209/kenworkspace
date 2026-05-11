@@ -1,20 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 /**
- * True when the primary pointer is coarse (touch). On react-chessboard,
- * drag sensors often win over piece `onClick`; squares already use
- * `onTouchEnd` for taps. Disabling drag on coarse pointers restores tap-to-move.
+ * True when we should disable drag-and-drop and use tap-to-move only.
+ * iOS/Safari often report `pointer: fine` even on phones; combine signals.
  */
 export function useCoarsePointer(): boolean {
-  const [coarse, setCoarse] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(pointer: coarse)");
-    const sync = () => setCoarse(mq.matches);
+  const [touchPrimary, setTouchPrimary] = useState(false);
+
+  useLayoutEffect(() => {
+    const sync = () => {
+      const coarse = window.matchMedia("(pointer: coarse)").matches;
+      const noHover = window.matchMedia("(hover: none)").matches;
+      const tp = navigator.maxTouchPoints ?? 0;
+      const narrow = window.innerWidth < 1024;
+      setTouchPrimary(coarse || (tp > 0 && noHover) || (tp > 0 && narrow));
+    };
     sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
+    const queries = ["(pointer: coarse)", "(hover: none)", "(pointer: fine)"].map((q) =>
+      window.matchMedia(q),
+    );
+    queries.forEach((mq) => mq.addEventListener("change", sync));
+    window.addEventListener("resize", sync);
+    return () => {
+      queries.forEach((mq) => mq.removeEventListener("change", sync));
+      window.removeEventListener("resize", sync);
+    };
   }, []);
-  return coarse;
+
+  return touchPrimary;
 }

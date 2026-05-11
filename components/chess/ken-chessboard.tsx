@@ -223,7 +223,10 @@ export function KenChessboard({ options, className, fixedEdgeNotation = false }:
       : (["1", "2", "3", "4", "5", "6", "7", "8"] as const);
 
   const board = (
-    <div className="h-full w-full min-h-0 min-w-0">
+    <div
+      className="h-full w-full min-h-0 min-w-0 touch-manipulation"
+      style={{ touchAction: "manipulation" }}
+    >
       <Chessboard options={merged} />
     </div>
   );

@@ -23,6 +23,7 @@ import {
   SidebarBackLink,
 } from "@/components/chess/board-workspace";
 import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -754,6 +755,7 @@ function PracticeBoardView({
   }
 
   const canInteract = phase === "user" && !finished;
+  const coarsePointer = useCoarsePointer();
   const { legalMoveStyles, handlers: legalMoveHandlers, clearSelection } = useChessLegalMoves(chessRef, handleUserDrop, canInteract);
 
   const squareStyles = useMemo(() => ({ ...lastMoveSquares, ...wrongSquares, ...legalMoveStyles }), [lastMoveSquares, wrongSquares, legalMoveStyles]);
@@ -904,6 +906,7 @@ function PracticeBoardView({
               return handleUserDrop(sourceSquare, targetSquare ?? "");
             },
             ...legalMoveHandlers,
+            allowDragging: canInteract && !coarsePointer,
           }}
         />
       )}
@@ -1010,6 +1013,11 @@ function DrillSession({
     return false;
   }
 
+  const coarsePointer = useCoarsePointer();
+  const drillInteract = isUserTurn && !finished;
+  const { legalMoveStyles, handlers: legalMoveHandlers, clearSelection: clearDrillSelection } =
+    useChessLegalMoves(chessRef, handleDrop, drillInteract);
+
   function resetDrill() {
     chessRef.current = new Chess();
     setFen(chessRef.current.fen());
@@ -1018,6 +1026,7 @@ function DrillSession({
     setScore({ correct: 0, wrong: 0 });
     setFeedback("idle");
     setExpectedSan("");
+    clearDrillSelection();
   }
 
   const totalAttempts = score.correct + score.wrong;
@@ -1170,8 +1179,13 @@ function DrillSession({
             position: fenToShow,
             boardOrientation: playAs,
             boardStyle: { borderRadius: 0, border: "none" },
-            onPieceDrop: ({ sourceSquare, targetSquare }) =>
-              handleDrop(sourceSquare, targetSquare ?? ""),
+            squareStyles: legalMoveStyles,
+            onPieceDrop: ({ sourceSquare, targetSquare }) => {
+              clearDrillSelection();
+              return handleDrop(sourceSquare, targetSquare ?? "");
+            },
+            ...legalMoveHandlers,
+            allowDragging: drillInteract && !coarsePointer,
           }}
         />
       )}

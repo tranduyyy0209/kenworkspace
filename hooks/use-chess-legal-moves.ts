@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Chess, Square } from "chess.js";
+import type { SquareHandlerArgs } from "react-chessboard";
 
 // ─── Chess.com-style legal move dot styles ───────────────────────────────────
 
@@ -46,7 +47,9 @@ export function useChessLegalMoves(
 
   // Use ref to avoid stale closure issues with makeMove
   const makeMoveRef = useRef(makeMove);
-  makeMoveRef.current = makeMove;
+  useEffect(() => {
+    makeMoveRef.current = makeMove;
+  }, [makeMove]);
 
   const clearSelection = useCallback(() => {
     setSelectedSquare(null);
@@ -105,19 +108,37 @@ export function useChessLegalMoves(
   );
 
   const onSquareClick = useCallback(
-    ({ square }: { square: string }) => {
+    ({ square }: SquareHandlerArgs) => {
       if (!enabled) return;
-      if (!selectedSquare) return;
+      const chess = chessRef.current;
+      if (!chess) return;
+
+      // Tap square that holds your piece → select (fallback when piece `onClick` does not fire on touch)
+      if (!selectedSquare) {
+        const at = chess.get(square as Square);
+        if (at && at.color === chess.turn()) {
+          selectSquare(square);
+          return;
+        }
+        return;
+      }
 
       if (selectedSquare !== square && legalSquares.has(square)) {
         makeMoveRef.current(selectedSquare, square);
         clearSelection();
-      } else {
-        // Clicked empty non-legal square → deselect
-        clearSelection();
+        return;
       }
+
+      // Switch selection to another own piece (tap-to-move second tap)
+      const at = chess.get(square as Square);
+      if (at && at.color === chess.turn()) {
+        selectSquare(square);
+        return;
+      }
+
+      clearSelection();
     },
-    [enabled, selectedSquare, legalSquares, clearSelection],
+    [enabled, chessRef, selectedSquare, legalSquares, selectSquare, clearSelection],
   );
 
   // Build squareStyles for dots

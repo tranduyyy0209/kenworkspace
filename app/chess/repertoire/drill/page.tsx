@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Chess } from "chess.js";
 import {
@@ -9,6 +9,8 @@ import {
 import { useAuth, authFetch } from "@/lib/auth-context";
 import { type RepertoireLine, lineFromRow, movesToSan } from "../utils";
 import { ChessBoardWrapper } from "@/components/chess/ChessBoardWrapper";
+import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -361,13 +363,6 @@ function DrillSession({
     return isCorrect;
   }
 
-  function handleRetry() {
-    setStatus("idle");
-    setWrongPlayedSq(null);
-    setCorrectSq(null);
-    setLocked(false);
-  }
-
   function handleSkipMove() {
     if (!line) return;
     const chess = chessRef.current;
@@ -404,23 +399,50 @@ function DrillSession({
     advanceLine(lineCorrect, lineTotal);
   }
 
+  const sideToMove = (fen.split(" ")[1] ?? "w") as "w" | "b";
+  const isUserTurn =
+    line != null &&
+    sideToMove === (line.color === "white" ? "w" : "b");
+
+  const coarsePointer = useCoarsePointer();
+  const { legalMoveStyles, handlers: legalMoveHandlers, clearSelection } = useChessLegalMoves(
+    chessRef,
+    handleDrop,
+    !!line && !locked && isUserTurn,
+  );
+
+  const feedbackSquareStyles = useMemo(() => {
+    const s: Record<string, React.CSSProperties> = {};
+    if (status === "wrong" && wrongPlayedSq) {
+      s[wrongPlayedSq.from] = { backgroundColor: "rgba(239,68,68,0.4)" };
+      s[wrongPlayedSq.to] = { backgroundColor: "rgba(239,68,68,0.4)" };
+    }
+    if (status === "wrong" && correctSq) {
+      s[correctSq.from] = { backgroundColor: "rgba(34,197,94,0.35)" };
+      s[correctSq.to] = { backgroundColor: "rgba(34,197,94,0.35)" };
+    }
+    return s;
+  }, [status, wrongPlayedSq, correctSq]);
+
+  const squareStyles = useMemo(
+    () => ({ ...feedbackSquareStyles, ...legalMoveStyles }),
+    [feedbackSquareStyles, legalMoveStyles],
+  );
+
+  useEffect(() => {
+    clearSelection();
+  }, [line, clearSelection]);
+
+  function handleRetry() {
+    setStatus("idle");
+    setWrongPlayedSq(null);
+    setCorrectSq(null);
+    setLocked(false);
+    clearSelection();
+  }
+
   if (!line) return null;
 
-  const squareStyles: Record<string, React.CSSProperties> = {};
-  if (status === "wrong" && wrongPlayedSq) {
-    squareStyles[wrongPlayedSq.from] = { backgroundColor: "rgba(239,68,68,0.4)" };
-    squareStyles[wrongPlayedSq.to]   = { backgroundColor: "rgba(239,68,68,0.4)" };
-  }
-  if (status === "wrong" && correctSq) {
-    squareStyles[correctSq.from] = { backgroundColor: "rgba(34,197,94,0.35)" };
-    squareStyles[correctSq.to]   = { backgroundColor: "rgba(34,197,94,0.35)" };
-  }
-  if (status === "correct") {
-    // Will flash briefly before next move
-  }
-
-  const chess = chessRef.current;
-  const isUserTurn = chess.turn() === (line.color === "white" ? "w" : "b");
   const userMoves = getUserMoveCount(line);
   const doneUserMoves = (() => {
     const tmp = new Chess();
@@ -470,10 +492,14 @@ function DrillSession({
             className="overflow-hidden rounded-xl"
             options={{
               position: fen,
-              onPieceDrop: ({ sourceSquare, targetSquare }) => handleDrop(sourceSquare, targetSquare ?? ""),
+              onPieceDrop: ({ sourceSquare, targetSquare }) => {
+                clearSelection();
+                return handleDrop(sourceSquare, targetSquare ?? "");
+              },
               boardOrientation: line.color,
-              allowDragging: !locked && !transRef.current && isUserTurn,
+              allowDragging: !locked && !transRef.current && isUserTurn && !coarsePointer,
               squareStyles,
+              ...legalMoveHandlers,
             }}
           />
         </div>

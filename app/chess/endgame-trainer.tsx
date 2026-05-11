@@ -8,6 +8,7 @@ import { BoardLayoutShell } from "@/components/chess/board-layout-shell";
 import { ChessListPage } from "@/components/chess/chess-list-page";
 import { squareStylesForLastMove } from "@/components/chess/move-highlight-styles";
 import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { Chess } from "chess.js";
 import { ArrowLeft, CheckCircle2, ChevronRight, Lightbulb, RefreshCw, Star, Target, Trophy } from "lucide-react";
 
@@ -636,6 +637,7 @@ function LessonBoard({
   }
 
   const canInteract = !finished && !isOpponentTurn && !processingRef.current;
+  const coarsePointer = useCoarsePointer();
   const { legalMoveStyles, handlers: legalMoveHandlers, clearSelection } = useChessLegalMoves(chessRef, handleDrop, canInteract);
 
   const squareStyles = useMemo(() => ({ ...lastMoveSquares, ...wrongSquares, ...legalMoveStyles }), [lastMoveSquares, wrongSquares, legalMoveStyles]);
@@ -845,6 +847,7 @@ function LessonBoard({
             boardStyle: { borderRadius: 0, border: "none" },
             squareStyles,
             ...legalMoveHandlers,
+            allowDragging: canInteract && !coarsePointer,
           }}
         />
       )}
