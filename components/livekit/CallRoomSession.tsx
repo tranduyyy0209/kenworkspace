@@ -18,7 +18,7 @@ import {
     useParticipants,
     useRoomContext,
 } from "@livekit/components-react";
-import { ConnectionState, RoomEvent, VideoPresets } from "livekit-client";
+import { ConnectionState, RoomEvent, VideoPresets, type RemoteParticipant } from "livekit-client";
 import { useI18n } from "@/components/i18n-provider";
 import { CallChatPanel } from "@/components/livekit/CallChatPanel";
 import { CallControls } from "@/components/livekit/CallControls";
@@ -65,12 +65,79 @@ const STAGE_VIGNETTE =
 // 200 ms slide-in without unmounting the chat (which would lose draft
 // state and re-fire the empty-state animation each toggle).
 const CHAT_DESKTOP_BASE =
-    "hidden h-full min-h-0 shrink-0 flex-col overflow-hidden rounded-xl bg-white shadow-sm transition-[max-width,opacity,border-width] duration-200 ease-out lg:flex";
+    "hidden h-full min-h-0 shrink-0 flex-col overflow-hidden rounded-xl bg-white shadow-sm transition-[max-width,opacity,border-width] duration-200 ease-out md:flex";
 const CHAT_DESKTOP_OPEN = "w-full max-w-[400px] border border-zinc-200 opacity-100";
 const CHAT_DESKTOP_CLOSED = "w-0 max-w-0 border-0 opacity-0";
 
 const MOBILE_CHAT_DRAWER =
     "relative z-10 flex h-full w-[min(100%,320px)] flex-col border-l border-zinc-200 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.12)] animate-in slide-in-from-right duration-200 ease-out";
+
+// ── Participant join/leave chime (Web Audio API, no audio files) ─────────────
+
+/**
+ * Play a short two-tone chime.
+ * join=true  → ascending  (low → high): someone entered
+ * join=false → descending (high → low): someone left
+ */
+function playParticipantChime(join: boolean) {
+    try {
+        const ctx = new AudioContext();
+        const freqs = join ? [440, 880] : [880, 440];
+        freqs.forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.type = "sine";
+            osc.frequency.value = freq;
+            const start = ctx.currentTime + i * 0.18;
+            gain.gain.setValueAtTime(0, start);
+            gain.gain.linearRampToValueAtTime(0.18, start + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+            osc.start(start);
+            osc.stop(start + 0.22);
+        });
+        // Close context after the last note finishes
+        setTimeout(() => ctx.close(), 600);
+    } catch {
+        // AudioContext blocked or not supported — silently skip
+    }
+}
+
+/** Fire chimes on remote participant join/leave, skipping the initial roster. */
+function useMeetParticipantChime() {
+    const room = useRoomContext();
+    const initializedRef = useRef(false);
+
+    useEffect(() => {
+        // Wait one tick after the room is connected before arming the listeners,
+        // so the initial participant list doesn't trigger a flood of chimes.
+        const arm = () => {
+            if (initializedRef.current) return;
+            initializedRef.current = true;
+
+            const onJoin = (_p: RemoteParticipant) => playParticipantChime(true);
+            const onLeave = (_p: RemoteParticipant) => playParticipantChime(false);
+
+            room.on(RoomEvent.ParticipantConnected, onJoin);
+            room.on(RoomEvent.ParticipantDisconnected, onLeave);
+
+            return () => {
+                room.off(RoomEvent.ParticipantConnected, onJoin);
+                room.off(RoomEvent.ParticipantDisconnected, onLeave);
+            };
+        };
+
+        if (room.state === ConnectionState.Connected) {
+            return arm();
+        }
+
+        room.once(RoomEvent.Connected, arm);
+        return () => {
+            room.off(RoomEvent.Connected, arm);
+        };
+    }, [room]);
+}
 
 function useMeetRoomElapsedSec() {
     const room = useRoomContext();
@@ -288,6 +355,7 @@ function CallRoomInner({
     } = useMeetsLocalRecording(roomDisplayName);
 
     useMeetsCamera1080Resolution();
+    useMeetParticipantChime();
 
     useEffect(() => {
         onScreenShareChange?.(isScreenShareEnabled);
@@ -467,7 +535,7 @@ function CallRoomInner({
             </div>
 
             {chatOpen ? (
-                <div className="fixed inset-0 z-40 flex justify-end bg-zinc-900/20 backdrop-blur-[2px] lg:hidden">
+                <div className="fixed inset-0 z-40 flex justify-end bg-zinc-900/20 backdrop-blur-[2px] md:hidden">
                     <button
                         type="button"
                         className="absolute inset-0 cursor-default"
