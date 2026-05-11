@@ -18,6 +18,7 @@ const SUBJECT_DROPDOWN_LABELS: Partial<Record<Subject, string>> = {
   english_general: "English — general",
   english_exam: "English — exam prep (IELTS / TOEFL)",
   vietnamese: "Vietnamese",
+  accounting: "Accounting (financial, managerial, bookkeeping)",
   art_music: "Art / Music",
   computer_science: "Computer Science",
 };

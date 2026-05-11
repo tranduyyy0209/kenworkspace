@@ -247,6 +247,14 @@ const STUDENT_CONCERN_BY_SUBJECT: Record<Subject, readonly string[]> = {
     "Hi, im an MBA student needing a refresher on intermediate micro. Specifically game theory. Is that something you teach?",
     "Hello, elasticity formulas always slip from my head during exams. I get them in homework but blank during tests. Hoping for a memorization trick.",
   ],
+  accounting: [
+    "Hi, debits and credits still scramble my brain. Is it normal to need lots of drill practice before journal entries feel automatic?",
+    "Hello, im in intro accounting and my trial balance never ties. Do you usually debug common mistakes in the first lesson or assign prep before?",
+    "Hi, thanks. I run a tiny side business and my categories are a mess in spreadsheets. Is bookkeeping basics something you cover vs full financial accounting?",
+    "Hi! Quick question, managerial vs financial accounting — my uni splits them. Which track should i mention if my weak spot is break-even and costing?",
+    "Hi, im prepping for intermediate accounting final. leases and revenue recognition kill me. Is exam-style MCQ practice something you do in trials?",
+    "Hello, payroll and bank reconciliation are what i need for work. Hope thats ok even if its less textbook and more practical bookkeeping.",
+  ],
   geography: [
     "Hi, contour lines and topographic maps confuse me. Im a visual learner but somehow these dont click. Hoping that finally lands.",
     "Hello, do you teach more physical or human geography? Im stronger on physical but my exam covers both.",

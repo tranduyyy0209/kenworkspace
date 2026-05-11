@@ -52,6 +52,7 @@ const PuzzleRush = dynamic(() => import("./puzzle-rush").then((m) => m.PuzzleRus
 });
 import { ChessMoveAnnounceChip } from "@/components/chess-move-announce-chip";
 import { useChessMoveAnnouncement } from "@/hooks/use-chess-move-announcement";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import type { Move } from "chess.js";
 import type { Arrow as ChessboardArrow } from "react-chessboard";
 import { defaultArrowOptions } from "react-chessboard";
@@ -1886,6 +1887,7 @@ function PlayGame({ initialGame, userId, userName, tc, onBack, onReview }: {
 
   const startTimeRef = useRef<number | null>(null);
   const { chip: moveAnnounceChip, announce: announceMove } = useChessMoveAnnouncement();
+  const coarsePointer = useCoarsePointer();
   const prevPgnMoveCountRef = useRef(0);
 
   useEffect(() => {
@@ -2537,7 +2539,7 @@ function PlayGame({ initialGame, userId, userName, tc, onBack, onReview }: {
               position: fen,
               onPieceDrop: ({ sourceSquare, targetSquare }) => { clearPlaySelection(); return onDrop(sourceSquare, targetSquare ?? ""); },
               boardOrientation: myColor ?? "white",
-              allowDragging: isMyTurn && !isOver,
+              allowDragging: isMyTurn && !isOver && !coarsePointer,
               squareStyles: {
                 ...(lastMove != null
                   ? squareStylesForLastMove(
@@ -3877,6 +3879,7 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   const chessRef = useRef(chess);
   chessRef.current = chess;
   const { chip: moveAnnounceChip, announce: announceMove } = useChessMoveAnnouncement();
+  const coarsePointer = useCoarsePointer();
 
   const fenTurn      = puzzle.fen.split(" ")[1] as "w" | "b";
   const playerColor  = (setupMove
@@ -4760,7 +4763,8 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                 return onDrop(sourceSquare, targetSquare ?? "");
               },
               boardOrientation: playerColor,
-              allowDragging: result !== "solved" && replayAtLiveTip,
+              allowDragging:
+                result !== "solved" && replayAtLiveTip && !coarsePointer,
               allowDrawingArrows: false,
               clearArrowsOnPositionChange: false,
               arrows: moveArrows,

@@ -462,6 +462,10 @@ export const translations = {
     meetsShareScreen: "Share screen",
     meetsShareScreenAudioHint:
       "In the picker: choose a browser tab and check “Share tab audio” for sound; window/screen may offer system audio on Chrome/Edge (Windows).",
+    meetsShareScreenUnavailableInApp:
+      "Screen sharing is blocked inside Messenger/Facebook’s in-app browser. Open this link in Safari or Chrome instead. Voice and camera still work here.",
+    meetsShareScreenUnavailableNoApi:
+      "This browser doesn’t support screen capture (typical on phones or embedded browsers). Use Safari or Chrome on a laptop/desktop for sharing your screen.",
     meetsStopShare: "Stop sharing",
     meetsYouArePresenting: "You are presenting",
     meetsPresentingPreviewAria: "Preview of your shared screen",
@@ -789,7 +793,7 @@ export const translations = {
       "That device subscription was tied to old VAPID keys and was cleared. Click Turn on notifications again (after restarting dev server if you changed .env).",
     calendarPushTestNoSub: "Turn on notifications first.",
     calendarPushVocabHint:
-      "Words are pulled from 2 sources: (1) IELTS Speaking topic vocab, and (2) Vocabulary notes (flashcards). Up to 2 words every ~30 min. Use “Test vocabulary” to verify both sources.",
+      "Words are pulled from 2 sources: (1) IELTS Speaking topic vocab, and (2) Vocabulary notes (flashcards). Up to 2 words every ~15 min. Use “Test vocabulary” to verify both sources.",
     calendarPushTestVocab: "Test vocabulary",
     calendarPushTestVocabOk: "Vocabulary test sent ({n}).",
     calendarPushTestVocabSample:
@@ -1920,6 +1924,10 @@ export const translations = {
     meetsShareScreen: "Chia sẻ màn hình",
     meetsShareScreenAudioHint:
       "Trong hộp thoại: chọn tab trình duyệt và bật “Chia sẻ âm thanh tab” để có tiếng; cửa sổ/màn hình có thể có âm thanh hệ thống trên Chrome/Edge (Windows).",
+    meetsShareScreenUnavailableInApp:
+      "Trình duyệt trong Messenger/Facebook không cho chia sẻ màn hình. Mở link này bằng Safari hoặc Chrome. Mic và camera vẫn dùng được ở đây.",
+    meetsShareScreenUnavailableNoApi:
+      "Trình duyệt này không hỗ trợ chia sẻ màn hình (thường gặp trên điện thoại hoặc trình nhúng). Để chia sẻ màn hình, dùng Safari hoặc Chrome trên máy tính.",
     meetsStopShare: "Dừng chia sẻ",
     meetsYouArePresenting: "Bạn đang trình chiếu",
     meetsPresentingPreviewAria: "Xem nhanh màn hình bạn đang chia sẻ",
@@ -2247,7 +2255,7 @@ export const translations = {
       "Subscription thiết bị gắn với VAPID cũ đã bị xóa. Bấm Bật thông báo lại (sau khi restart dev server nếu vừa đổi .env).",
     calendarPushTestNoSub: "Bật thông báo trước.",
     calendarPushVocabHint:
-      "Từ lấy từ 2 nguồn: (1) từ vựng chủ đề IELTS Speaking, và (2) Ghi chú từ vựng (flashcard). Tối đa 2 từ mỗi ~30 phút. Bấm «Thử từ vựng» để kiểm tra cả hai nguồn.",
+      "Từ lấy từ 2 nguồn: (1) từ vựng chủ đề IELTS Speaking, và (2) Ghi chú từ vựng (flashcard). Tối đa 2 từ mỗi ~15 phút. Bấm «Thử từ vựng» để kiểm tra cả hai nguồn.",
     calendarPushTestVocab: "Thử từ vựng",
     calendarPushTestVocabOk: "Đã gửi thử từ vựng ({n}).",
     calendarPushTestVocabSample:

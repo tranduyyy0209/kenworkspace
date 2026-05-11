@@ -134,33 +134,54 @@ function preplyLocaleFromRef(refUrl: string): string {
   }
 }
 
-/** Generic EN-first-name pool + family-name pool for Preply “Your name” when user omits it. */
+/** Last-resort fallback first names if the email cannot be parsed at all. */
 const PREPLY_RANDOM_FIRST_NAMES = [
   "Alex", "Jordan", "Sam", "Riley", "Casey", "Morgan", "Quinn", "Avery",
   "Taylor", "Jamie", "Drew", "Reese", "Skyler", "Rowan", "Emerson",
   "James", "Maria", "David", "Sofia", "Lucas", "Emma", "Noah", "Maya",
 ] as const;
 
-const PREPLY_RANDOM_LAST_NAMES = [
-  "Nguyen", "Patel", "Kim", "Silva", "Garcia", "Chen", "Brown", "Miller",
-  "Davis", "Wilson", "Moore", "Taylor", "Lee", "Martin", "Walker",
-  "Murphy", "Rivera", "Cooper", "Reed", "Brooks", "Bennett", "Gray",
-] as const;
+function randomPreplyFallbackFirstName(): string {
+  return PREPLY_RANDOM_FIRST_NAMES[
+    randomInt(PREPLY_RANDOM_FIRST_NAMES.length)
+  ]!;
+}
 
-function randomPreplyStudentDisplayName(): string {
-  const first =
-    PREPLY_RANDOM_FIRST_NAMES[randomInt(PREPLY_RANDOM_FIRST_NAMES.length)]!;
-  const last =
-    PREPLY_RANDOM_LAST_NAMES[randomInt(PREPLY_RANDOM_LAST_NAMES.length)]!;
-  return `${first} ${last}`;
+/**
+ * Derive a Preply "Your name" value from the Gmail address local-part.
+ *
+ * Examples:
+ *   HolmanArquitectura53@gmail.com → "Holman"
+ *   janesmith88@gmail.com          → "Jane"
+ *   john.doe1990@gmail.com         → "John"
+ *
+ * Strategy: prefer the first CamelCase word (matches `^[A-Z][a-z]+`); if the
+ * local-part is all lowercase, take the first 4 letters and Title-case them.
+ */
+function derivePreplyDisplayNameFromEmail(email: string): string {
+  const localPart = email.split("@")[0]?.trim() ?? "";
+  if (!localPart) return "";
+  const camelMatch = localPart.match(/^([A-Z][a-z]+)/);
+  if (camelMatch && camelMatch[1]) {
+    return camelMatch[1];
+  }
+  const alphaMatch = localPart.match(/^([A-Za-z]+)/);
+  if (alphaMatch && alphaMatch[1]) {
+    const word = alphaMatch[1].slice(0, 4);
+    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+  }
+  return "";
 }
 
 function resolvePreplyStudentDisplayName(
-  explicit?: string,
+  explicit: string | undefined,
+  email: string,
 ): string {
   const t = explicit?.trim();
   if (t && t.length > 0) return t;
-  return randomPreplyStudentDisplayName();
+  const fromEmail = derivePreplyDisplayNameFromEmail(email);
+  if (fromEmail.length > 0) return fromEmail;
+  return randomPreplyFallbackFirstName();
 }
 
 async function dismissPreplyCookieBanner(
@@ -860,6 +881,7 @@ async function loginGmail(
     if (preplyRefLink) {
       const studentDisplayName = resolvePreplyStudentDisplayName(
         opts.preplyDisplayName,
+        creds.email,
       );
       log("Preply email signup: display name", studentDisplayName);
       const preplyPage = await page.context().newPage();

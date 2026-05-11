@@ -7,6 +7,7 @@ import { ChessBoardWrapper } from "@/components/chess/ChessBoardWrapper";
 import { BoardLayoutShell } from "@/components/chess/board-layout-shell";
 import { squareStylesForLastMove } from "@/components/chess/move-highlight-styles";
 import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { authFetch } from "@/lib/auth-context";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -453,6 +454,7 @@ function RushGame({
   const transitionRef = useRef(false);
 
   const { legalMoveStyles, handlers: legalMoveHandlers, clearSelection } = useChessLegalMoves(chessRef, handleDrop, !gameEndedRef.current);
+  const coarsePointer = useCoarsePointer();
 
   function endGame() {
     if (gameEndedRef.current) return;
@@ -1039,7 +1041,7 @@ function RushGame({
                   return handleDrop(sourceSquare, targetSquare ?? "");
                 },
                 boardOrientation,
-                allowDragging: !gameEndedRef.current,
+                allowDragging: !gameEndedRef.current && !coarsePointer,
                 boardStyle: { ...flashStyle, borderRadius: 0, border: "none" },
                 squareStyles: {
                   ...(lastMoveHighlight

@@ -198,6 +198,7 @@ export function KenChessboard({ options, className, fixedEdgeNotation = false }:
     ...rest,
     boardOrientation,
     boardWidth: effectiveBoardWidth,
+    allowDragging,
     showNotation: fixedEdgeNotation ? false : (showNotation ?? true),
     pieces: pieces ?? SHADOWED_PIECES,
     darkSquareStyle: { ...KEN_DARK_SQUARE_STYLE, ...darkSquareStyle },
@@ -208,6 +209,12 @@ export function KenChessboard({ options, className, fixedEdgeNotation = false }:
     squareStyles: mergedSquareStyles,
     onMouseOverSquare: handleMouseOver,
     onMouseOutSquare: handleMouseOut,
+    // Require a bit of movement before drag starts so taps can reach onPieceClick;
+    // callers can override via options. Skip when dragging is off (rest may still carry a stale value).
+    dragActivationDistance:
+      allowDragging === false
+        ? rest.dragActivationDistance
+        : rest.dragActivationDistance ?? 24,
   } as ChessboardOptions;
 
   const ranks =

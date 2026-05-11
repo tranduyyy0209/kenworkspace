@@ -5,7 +5,7 @@
  * problem (DSA tutor scenario + git rebase weakness + react hooks exercise).
  * Every field comes from the same sub-domain.
  *
- * All 12 subjects have multi-sub-domain content. Exercises are SNIPPETS (paste-able
+ * All 13 subjects have multi-sub-domain content. Exercises are SNIPPETS (paste-able
  * code, equations, sentences-to-fix) rather than conceptual questions, since chat
  * is the side-channel and voice handles conceptual discussion.
  */
@@ -27,6 +27,7 @@ export const SUBJECT_VALUES = [
   "literature",
   "computer_science",
   "economics",
+  "accounting",
   "geography",
   "art_music",
 ] as const;
@@ -45,6 +46,7 @@ export const SUBJECT_LABELS: Record<Subject, string> = {
   literature: "Literature (novels, poetry, analysis)",
   computer_science: "Computer Science (coding, debugging, algorithms)",
   economics: "Economics (supply/demand, real-world examples)",
+  accounting: "Accounting (financial statements, debits/credits, cost analysis)",
   geography: "Geography (maps, climate, regions)",
   art_music: "Art / Music (sketches, scales, practice routines)",
 };
@@ -1809,6 +1811,165 @@ const ECONOMICS_SUB_DOMAINS: Record<string, SubDomain> = {
 };
 
 // =============================================================================
+// ACCOUNTING (4 sub-domains)
+// =============================================================================
+
+const ACCOUNTING_SUB_DOMAINS: Record<string, SubDomain> = {
+  financial: {
+    key: "financial",
+    label: "Financial accounting",
+    framingHint: "generic",
+    tutorFocus:
+      "Financial accounting — journal entries, ledger, trial balance, income statement, balance sheet",
+    trialReason: [
+      "intro accounting course starting",
+      "small business needs cleaner books",
+      "switching careers into finance",
+      "exam covers financial statements",
+    ],
+    weakness: [
+      "debits and credits still confuse me",
+      "i mix up assets vs expenses when journaling",
+      "adjusting entries trip me up",
+      "balance sheet never balances when i practice alone",
+    ],
+    exercises: [
+      "DR increases ___ accounts (asset/expense/revenue/liability circle one)",
+      "normal balance for liabilities is ___ (DR or CR)",
+      "record: paid cash $500 for rent — debit ___ credit ___",
+      "closing entries send balances of ___ accounts to retained earnings",
+      "equation check: assets = liabilities + ___",
+      "depreciation entry includes debit ___ credit accumulated depreciation",
+    ],
+    lastLessonTopics: [
+      "journal entries",
+      "trial balance",
+      "adjusting entries",
+    ],
+    closingTopics: [
+      "debit/credit rules",
+      "adjusting entries",
+      "closing process",
+      "statement linkage",
+    ],
+  },
+  managerial: {
+    key: "managerial",
+    label: "Managerial accounting",
+    framingHint: "generic",
+    tutorFocus:
+      "Managerial accounting — costing, CVP, budgets, variance, decision support",
+    trialReason: [
+      "MBA managerial accounting module",
+      "startup role needs basic costing",
+      "exam prep for managerial exam",
+      "promoted into ops, need margin literacy",
+    ],
+    weakness: [
+      "fixed vs variable costs blur in mixed cases",
+      "break-even math panics me",
+      "absorption vs variable costing confuses me",
+      "variance analysis formulas slip away",
+    ],
+    exercises: [
+      "contribution margin per unit = price - ___",
+      "break-even units = fixed costs / ___",
+      "CVP: if CM ratio = 0.4 and fixed = 80k, break-even sales = ?",
+      "absorption costing includes fixed overhead in ___ ; variable costing puts it where?",
+      "favorable labor variance means actual labor cost is ___ than standard",
+      "match: DM variance = ___ ; DL variance = ___ ; OH variance = ___ (price vs efficiency vs spending)",
+    ],
+    lastLessonTopics: [
+      "CVP basics",
+      "cost behavior",
+      "variance analysis",
+    ],
+    closingTopics: [
+      "break-even",
+      "contribution margin",
+      "variance types",
+      "cost allocation",
+    ],
+  },
+  bookkeeping: {
+    key: "bookkeeping",
+    label: "Bookkeeping & payroll basics",
+    framingHint: "generic",
+    tutorFocus:
+      "Bookkeeping — AP/AR, bank reconciliation, payroll basics, QuickBooks-style workflows",
+    trialReason: [
+      "helping family business with basic books",
+      "bookkeeping certificate course",
+      "freelancer taxes getting messy",
+      "side hustle income tracking",
+    ],
+    weakness: [
+      "bank rec never ties for me",
+      "payroll taxes abbreviations scare me",
+      "i lose receipts and categories drift",
+      "cash vs accrual timing confuses me",
+    ],
+    exercises: [
+      "bank reconciliation: ending GL cash vs bank statement difference often due to ___ checks",
+      "employer portion of FICA matches employee up to the ___ limit conceptually (yes/no nuance)",
+      "spot cash vs accrual: 'invoice sent Dec 31, cash received Jan 15' — revenue in Dec under ___ basis",
+      "AP aging sorts unpaid invoices by ___",
+      "petty cash imprest: replenish entry debit ___ credit cash",
+      "match: invoice = ___ ; receipt = ___ ; statement = ___ (vendor bill / proof of payment / bank summary)",
+    ],
+    lastLessonTopics: [
+      "bank reconciliation",
+      "payroll basics",
+      "cash vs accrual",
+    ],
+    closingTopics: [
+      "bank rec steps",
+      "payroll taxes overview",
+      "document trail",
+      "chart of accounts hygiene",
+    ],
+  },
+  accounting_exam: {
+    key: "accounting_exam",
+    label: "Accounting exam prep",
+    framingHint: "generic",
+    tutorFocus:
+      "Accounting exam prep — CPA/foundation/intro finals; MCQ strategy and journal-entry drills",
+    trialReason: [
+      "CPA FAR section retake",
+      "uni intermediate accounting final",
+      "ACCA F3 prep",
+      "accounting foundations certificate exam",
+    ],
+    weakness: [
+      "MCQs on conceptual frameworks eat my time",
+      "simulations panic me",
+      "i blank on lease accounting rules",
+      "consolidation entries never stick",
+    ],
+    exercises: [
+      "qualitative characteristics: relevance vs faithful representation — give one exam-style distractor pair",
+      "IFRS vs GAAP recognition difference often tested on ___",
+      "lease liability initially measured at ___ of lease payments",
+      "eliminating entry for subsidiary investment vs equity includes debit ___ credit ___ pattern",
+      "depreciation methods: straight-line vs double-declining — which front-loads expense?",
+      "cash flow: interest paid can be classified as ___ / ___ / ___ under GAAP (pick typical bucket)",
+    ],
+    lastLessonTopics: [
+      "exam pacing",
+      "journal drills",
+      "framework recall",
+    ],
+    closingTopics: [
+      "MCQ traps",
+      "time management",
+      "simulation strategy",
+      "high-yield topics",
+    ],
+  },
+};
+
+// =============================================================================
 // GEOGRAPHY (3 sub-domains)
 // =============================================================================
 
@@ -2097,6 +2258,7 @@ const SUBJECTS: Record<Subject, SubjectConfig> = {
   literature: { subDomains: LITERATURE_SUB_DOMAINS },
   computer_science: { subDomains: CS_SUB_DOMAINS },
   economics: { subDomains: ECONOMICS_SUB_DOMAINS },
+  accounting: { subDomains: ACCOUNTING_SUB_DOMAINS },
   geography: { subDomains: GEOGRAPHY_SUB_DOMAINS },
   art_music: { subDomains: ART_MUSIC_SUB_DOMAINS },
 };

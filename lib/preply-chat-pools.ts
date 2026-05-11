@@ -18,7 +18,7 @@ export type SubjectGroup =
   | "languages" // english_general, english_exam, vietnamese, history, literature, geography
   | "stem_formula" // math, physics, chemistry, biology
   | "code" // computer_science
-  | "theory"; // economics, art_music
+  | "theory"; // economics, accounting, art_music
 
 export const SUBJECT_GROUP: Record<Subject, SubjectGroup> = {
   english_general: "languages",
@@ -33,6 +33,7 @@ export const SUBJECT_GROUP: Record<Subject, SubjectGroup> = {
   biology: "stem_formula",
   computer_science: "code",
   economics: "theory",
+  accounting: "theory",
   art_music: "theory",
 };
 

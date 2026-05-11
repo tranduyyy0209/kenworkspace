@@ -28,6 +28,10 @@ import { MicLevelBars } from "@/components/livekit/MicLevelBars";
 import { useI18n } from "@/components/i18n-provider";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { MEETS_SCREEN_SHARE_CAPTURE } from "@/lib/meets-livekit-options";
+import {
+    getMeetsScreenShareBlockReason,
+    useMeetsScreenShareBlocked,
+} from "@/lib/meets-screen-share-env";
 import { useMeetsLocalMicLevel } from "@/lib/use-meets-local-mic-level";
 
 export type CallRecordingUiProps = {
@@ -95,6 +99,7 @@ export const CallControls = memo(function CallControls({
     idleContainerRef,
 }: CallControlsProps) {
     const { t } = useI18n();
+    const { shareBlocked, blockReason } = useMeetsScreenShareBlocked();
     const {
         localParticipant,
         isMicrophoneEnabled,
@@ -118,8 +123,21 @@ export const CallControls = memo(function CallControls({
     }, [localParticipant, isCameraEnabled]);
 
     const toggleShare = useCallback(() => {
-        void localParticipant.setScreenShareEnabled(!isScreenShareEnabled, MEETS_SCREEN_SHARE_CAPTURE);
-    }, [localParticipant, isScreenShareEnabled]);
+        const next = !isScreenShareEnabled;
+        if (next) {
+            const reason = getMeetsScreenShareBlockReason();
+            if (reason !== "none") {
+                toast.info(
+                    reason === "in-app-browser"
+                        ? t("meetsShareScreenUnavailableInApp")
+                        : t("meetsShareScreenUnavailableNoApi"),
+                    { autoClose: 9000 },
+                );
+                return;
+            }
+        }
+        void localParticipant.setScreenShareEnabled(next, MEETS_SCREEN_SHARE_CAPTURE);
+    }, [localParticipant, isScreenShareEnabled, t]);
 
     const { isRecording, recordingElapsedSec, recordBusy, onRecordToggle } = recording;
 
@@ -132,9 +150,16 @@ export const CallControls = memo(function CallControls({
         ? `${t("meetsMuteMic")} — ${t("meetsMicLevelHint")}`
         : t("meetsUnmuteMic");
     const camTooltip = isCameraEnabled ? t("meetsCamOff") : t("meetsCamOn");
+    const shareTooltipUnavailable =
+        blockReason === "in-app-browser"
+            ? t("meetsShareScreenUnavailableInApp")
+            : t("meetsShareScreenUnavailableNoApi");
     const shareTooltip = isScreenShareEnabled
         ? t("meetsStopShare")
-        : `${t("meetsShareScreen")} (${t("meetsShareScreenAudioHint")})`;
+        : shareBlocked
+          ? shareTooltipUnavailable
+          : `${t("meetsShareScreen")} (${t("meetsShareScreenAudioHint")})`;
+    const shareControlDisabled = shareBlocked && !isScreenShareEnabled;
     const endBtn = isMini
         ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-0 bg-red-600 text-white shadow-sm transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/60 dark:bg-red-600 dark:hover:bg-red-500"
         : "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-0 bg-[#EF4444] text-white shadow-sm transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/60 dark:bg-red-600 dark:hover:bg-red-500";
@@ -239,14 +264,16 @@ export const CallControls = memo(function CallControls({
                     <Tooltip content={shareTooltip} placement="top">
                         <button
                             type="button"
+                            disabled={shareControlDisabled}
                             className={
                                 isScreenShareEnabled
                                     ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-0 bg-emerald-600 text-white shadow-[0_0_0_2px_rgba(16,185,129,0.35)] transition hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50"
-                                    : "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-0 bg-[#F3F4F6] text-[#374151] transition hover:bg-[#E5E7EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20"
+                                    : `inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-0 bg-[#F3F4F6] text-[#374151] transition hover:bg-[#E5E7EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20${shareControlDisabled ? " cursor-not-allowed opacity-45 hover:bg-[#F3F4F6]" : ""}`
                             }
                             onClick={toggleShare}
                             aria-label={isScreenShareEnabled ? t("meetsStopShare") : t("meetsShareScreen")}
                             aria-pressed={isScreenShareEnabled}
+                            aria-disabled={shareControlDisabled}
                         >
                             {isScreenShareEnabled ? (
                                 <Square className="h-4 w-4" strokeWidth={2} />
@@ -336,10 +363,12 @@ export const CallControls = memo(function CallControls({
                 <Tooltip content={shareTooltip} placement="top">
                     <button
                         type="button"
-                        className={isScreenShareEnabled ? btnShareActive : baseBtn}
+                        disabled={shareControlDisabled}
+                        className={`${isScreenShareEnabled ? btnShareActive : baseBtn}${shareControlDisabled ? " cursor-not-allowed opacity-45 hover:bg-white/10" : ""}`}
                         onClick={toggleShare}
                         aria-label={isScreenShareEnabled ? t("meetsStopShare") : t("meetsShareScreen")}
                         aria-pressed={isScreenShareEnabled}
+                        aria-disabled={shareControlDisabled}
                     >
                         {isScreenShareEnabled ? (
                             <Square className="h-[18px] w-[18px]" strokeWidth={2} />

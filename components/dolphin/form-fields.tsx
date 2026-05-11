@@ -1,10 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import {
-  PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
-  PREPLY_TUTOR_PROFILE_POOL,
-} from "@/lib/dolphin/constants";
 import type { BulkCreateFormValues } from "@/lib/dolphin/types";
 import { DOLPHIN_INPUT_CLASS, Field } from "@/components/dolphin/shared/field";
 
@@ -124,13 +120,6 @@ export function FormFields({
           placeholder="https://preply.com/en/online/english-tutors?..."
           className={`${DOLPHIN_INPUT_CLASS} font-mono`}
         />
-        <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-          Sau khi Preply signup xong, tự động mở thêm{" "}
-          <span className="font-semibold">
-            {PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE} tutor profile ngẫu nhiên
-          </span>{" "}
-          (pool {PREPLY_TUTOR_PROFILE_POOL.length} link), không cần chọn.
-        </p>
       </Field>
 
       <div className="space-y-2">
