@@ -38,7 +38,7 @@ export async function GET(req: Request) {
       throw error;
     }
 
-    const byId = new Map<string, ReturnType<typeof mapFolderRow>>();
+    const byId = new Map<string, ReturnType<typeof mapFolderRow> & { ownerId?: string }>();
     for (const r of data ?? []) {
       const row = mapFolderRow(r);
       if (row.id) byId.set(row.id, row);
