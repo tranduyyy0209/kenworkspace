@@ -111,17 +111,20 @@ async function humanScroll(page: import("playwright-core").Page) {
 }
 
 async function warmUpPreply(page: import("playwright-core").Page) {
-  // Lightweight “warm” behavior to avoid instant login patterns.
-  // Best-effort only; never fail the automation if UI differs.
-  await humanPause(page, 1200, 3200);
+  // Simulate a human glancing at the landing page before doing anything.
+  // Only scroll + mouse moves — no navigation clicks that would take the
+  // browser off the ref-link page and break the login/signup flow.
+  await humanPause(page, 1000, 2500);
   await humanScroll(page);
-  await Promise.race([
-    page.getByRole("link", { name: /find tutors/i }).first().click({ timeout: 2500 }).catch(() => {}),
-    page.getByRole("link", { name: /for business/i }).first().click({ timeout: 2500 }).catch(() => {}),
-    page.getByRole("link", { name: /become a tutor/i }).first().click({ timeout: 2500 }).catch(() => {}),
-    page.waitForTimeout(2600),
-  ]).catch(() => {});
-  await humanPause(page, 800, 2200);
+  // Move the mouse to a few random spots to look organic.
+  const moves = randInt(2, 4);
+  for (let i = 0; i < moves; i++) {
+    await page.mouse.move(randInt(200, 900), randInt(200, 600)).catch(() => {});
+    await humanPause(page, 300, 800);
+  }
+  // Scroll back up slightly so the header Log-in link is in view.
+  await page.mouse.wheel(0, -randInt(100, 280)).catch(() => {});
+  await humanPause(page, 400, 900);
 }
 
 function preplyLocaleFromRef(refUrl: string): string {
@@ -904,13 +907,15 @@ async function loginGmail(
     if (afterPreplyUrls.length > 0) {
       const ctx = page.context();
       for (const url of afterPreplyUrls) {
-        const tab = await ctx.newPage();
-        tab.setDefaultTimeout(30_000);
-        log("Post-login extra tab", url);
-        await tab
-          .goto(url, { waitUntil: "domcontentloaded" })
-          .catch(() => {});
-        await humanPause(tab, 350, 900);
+        try {
+          const tab = await ctx.newPage();
+          tab.setDefaultTimeout(30_000);
+          log("Post-login extra tab", url);
+          await tab.goto(url, { waitUntil: "domcontentloaded" }).catch(() => {});
+          await humanPause(tab, 350, 900).catch(() => {});
+        } catch (err) {
+          log("Extra tab error (non-fatal), continuing", url, err instanceof Error ? err.message : err);
+        }
       }
     }
   } finally {

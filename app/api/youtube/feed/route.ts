@@ -22,6 +22,39 @@ async function getUploadsPlaylistId(channelId: string): Promise<string | null> {
   return json?.items?.[0]?.contentDetails?.relatedPlaylists?.uploads ?? null;
 }
 
+/** Parse ISO 8601 duration (e.g. "PT1M30S") to total seconds. */
+function parseDurationSeconds(iso: string): number {
+  const m = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+  if (!m) return 0;
+  return (
+    parseInt(m[1] ?? "0") * 3600 +
+    parseInt(m[2] ?? "0") * 60 +
+    parseInt(m[3] ?? "0")
+  );
+}
+
+/**
+ * Remove YouTube Shorts (duration ≤ 60 s) from a list of videos.
+ * Makes one `videos.contentDetails` batch call for the entire list.
+ * Falls back gracefully (keeps all videos) if the call fails.
+ */
+async function filterOutShorts(items: YTVideo[]): Promise<YTVideo[]> {
+  if (!items.length) return items;
+  const ids = items.map((v) => v.videoId).join(",");
+  const params = new URLSearchParams({ part: "contentDetails", id: ids, key: YT_KEY! });
+  const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`);
+  if (!res.ok) return items;
+  const json = await res.json();
+  const durMap = new Map<string, number>();
+  for (const item of (json?.items ?? [])) {
+    durMap.set(item.id as string, parseDurationSeconds(item.contentDetails?.duration ?? ""));
+  }
+  return items.filter((v) => {
+    const secs = durMap.get(v.videoId);
+    return secs === undefined || secs > 60;
+  });
+}
+
 async function getVideosFromPlaylist(
   playlistId: string,
   maxResults: number,
@@ -37,7 +70,7 @@ async function getVideosFromPlaylist(
   const res = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${params}`);
   if (!res.ok) return { items: [] };
   const json = await res.json();
-  const items: YTVideo[] = (json?.items ?? []).map((item: Record<string, unknown>) => {
+  const raw: YTVideo[] = (json?.items ?? []).map((item: Record<string, unknown>) => {
     const snippet = item.snippet as Record<string, unknown>;
     const rid = snippet.resourceId as Record<string, unknown>;
     const thumbnails = snippet.thumbnails as Record<string, { url: string }>;
@@ -53,6 +86,7 @@ async function getVideosFromPlaylist(
       publishedAt: snippet.publishedAt as string,
     };
   });
+  const items = await filterOutShorts(raw);
   return { items, nextPageToken: json?.nextPageToken };
 }
 

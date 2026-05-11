@@ -115,6 +115,9 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
       const signal = ac.signal;
       const client = new DolphinClient(signal);
       const limit = createLimiter(BULK_CREATE_CONCURRENCY);
+      // Login (Playwright automation) must be serialized: concurrent CDP sessions
+      // can interfere with Dolphin's local API auth and tab opening.
+      const loginLimit = createLimiter(1);
 
       setState({
         ...INITIAL_STATE,
@@ -514,7 +517,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
       // Existing mode: treat "name" as profileId and only run the login routine.
       if (form.useExistingProfiles) {
         const tasks = pairs.map((pair) =>
-          limit(async () => {
+          loginLimit(async () => {
             const profileId = pair.name.trim();
             if (!profileId) return;
             const loginResult = await tryLogin(pair, profileId);
@@ -587,7 +590,9 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             results: [...s.results, { kind: "create", ...createResult }],
           }));
           if (createResult.ok && !signal.aborted) {
-            const loginResult = await tryLogin(pair, createResult.profileId);
+            const loginResult = await loginLimit(() =>
+              tryLogin(pair, createResult.profileId),
+            );
             if (loginResult) {
               setState((s) => ({
                 ...s,
