@@ -2325,9 +2325,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       disabled={!hasMedia}
                       onClick={() => skipSeconds(-WATCH_SKIP_SECONDS)}
                       title={t("watchSkipBack10")}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors sm:h-7 sm:w-7"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors "
                     >
-                      <Rewind className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                      <Rewind className="h-4 w-4 " />
                     </button>
 
                     {/* Play / Pause */}
@@ -2335,9 +2335,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       type="button"
                       disabled={!hasMedia}
                       onClick={togglePlay}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors sm:h-7 sm:w-7"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors "
                     >
-                      {playing ? <Pause className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> : <Play className="h-4 w-4 sm:h-3.5 sm:w-3.5" />}
+                      {playing ? <Pause className="h-4 w-4 " /> : <Play className="h-4 w-4 " />}
                     </button>
 
                     {/* Forward */}
@@ -2346,18 +2346,18 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       disabled={!hasMedia}
                       onClick={() => skipSeconds(WATCH_SKIP_SECONDS)}
                       title={t("watchSkipForward10")}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors sm:h-7 sm:w-7"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors "
                     >
-                      <FastForward className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                      <FastForward className="h-4 w-4 " />
                     </button>
 
                     {/* Mute / Volume */}
                     <button
                       type="button"
                       onClick={toggleMute}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 transition-colors sm:h-7 sm:w-7"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 transition-colors "
                     >
-                      {muted || volume === 0 ? <VolumeX className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> : <Volume2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />}
+                      {muted || volume === 0 ? <VolumeX className="h-4 w-4 " /> : <Volume2 className="h-4 w-4 " />}
                     </button>
                     <input
                       type="range"
@@ -2392,7 +2392,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       title={t("watchSyncNowTooltip")}
                       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors sm:h-7 sm:w-auto sm:gap-1 sm:px-2"
                     >
-                      <RefreshCw className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                      <RefreshCw className="h-4 w-4 " />
                       <span className="hidden text-[10px] font-medium sm:inline">
                         {t("watchTogetherSyncNow")}
                       </span>
@@ -2411,7 +2411,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                             : "border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
                         }`}
                       >
-                        <Subtitles className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                        <Subtitles className="h-4 w-4 " />
                       </button>
                     )}
 
@@ -2435,7 +2435,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                               : "border-zinc-700 bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-100"
                           }`}
                         >
-                          <Subtitles className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                          <Subtitles className="h-4 w-4 " />
                         </button>
 
                         {showSubtitleMenu && (
@@ -2556,9 +2556,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         onClick={() => setShowSettings((v) => !v)}
                         disabled={!hasMedia}
                         title="Settings"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors sm:h-7 sm:w-7"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors "
                       >
-                        <Settings className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                        <Settings className="h-4 w-4 " />
                       </button>
 
                       {showSettings && (
@@ -2623,10 +2623,10 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       type="button"
                       disabled={!hasMedia}
                       onClick={toggleStageFullscreen}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors sm:h-7 sm:w-7"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors "
                       title={stageFullscreen ? t("watchExitFullscreen") : t("watchPlayerFullscreen")}
                     >
-                      {stageFullscreen ? <Minimize2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> : <Maximize2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />}
+                      {stageFullscreen ? <Minimize2 className="h-4 w-4 " /> : <Maximize2 className="h-4 w-4 " />}
                     </button>
                   </div>
                 </div>

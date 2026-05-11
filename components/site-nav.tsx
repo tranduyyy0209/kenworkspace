@@ -745,7 +745,7 @@ function SiteNavInner() {
           </button>
         </div>
       </header>
-      {mobileOpen && (<div className="fixed inset-0 z-30 md:hidden">
+      {mobileOpen && (<div className="fixed inset-0 z-50 md:hidden">
           <button type="button" onClick={() => setMobileOpen(false)} className="absolute inset-0 bg-black/30" aria-label={t("ariaCloseDrawer")}/>
           <aside className="relative z-10 flex h-full w-80 flex-col overflow-y-auto border-r border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
             <div className="mb-6 px-2 shrink-0">
