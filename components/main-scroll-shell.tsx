@@ -65,10 +65,10 @@ export function MainScrollShell({ children }: PropsWithChildren) {
             </div>
         );
     }
-    /** Chess: inner game manages sizing, outer shell must not scroll */
+    /** Chess: on mobile let document scroll; on md+ the inner pane manages its own scroll */
     if (pathname === "/chess" || pathname.startsWith("/chess/")) {
         return (
-            <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden md:h-full md:overflow-hidden">
                 {children}
             </div>
         );

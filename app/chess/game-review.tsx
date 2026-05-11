@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Chess } from "chess.js";
 import {
   ArrowLeft, ArrowRight, BookOpen, ChevronLeft, ChevronRight,
-  Loader2, Sparkles, SkipBack, SkipForward, X,
+  Loader2, Sparkles, X,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { updateGameAccuracy } from "@/lib/chess-storage";
@@ -445,7 +446,7 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
   const blackAccuracy = calcAccuracy(blackMoves);
 
   return (
-    <div className="flex min-h-full flex-col overflow-y-auto">
+    <div className="flex min-h-full flex-col md:h-full md:overflow-y-auto">
       {/* Header */}
       <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-zinc-200 bg-white/90 px-5 py-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/90">
         <button onClick={onBack} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200">
@@ -545,8 +546,8 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
         </div>
       )}
 
-      {/* Main content — pb-20 on mobile reserves space for the fixed bottom nav bar */}
-      <div className="flex flex-1 flex-col gap-4 p-4 pb-20 md:flex-row md:items-start md:justify-center md:gap-6 md:p-6 md:pb-6">
+      {/* Main content — extra bottom padding on mobile for the floating nav buttons */}
+      <div className="flex flex-1 flex-col gap-4 p-4 pb-28 md:flex-row md:items-start md:justify-center md:gap-6 md:p-6 md:pb-6">
 
         {/* Board + eval bar column */}
         <div className="flex gap-2 w-full max-w-[520px]">
@@ -792,40 +793,32 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
         </div>
       </div>
 
-      {/* Mobile-only fixed bottom navigation bar — always visible regardless of scroll */}
-      <div className="fixed bottom-0 left-0 right-0 z-20 flex items-center justify-center gap-2 border-t border-zinc-200 bg-white/95 px-4 pt-2 backdrop-blur md:hidden dark:border-zinc-800 dark:bg-zinc-950/95" style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom, 0px))" }}>
-        <button
-          onClick={() => setCursor(0)}
-          disabled={cursor === 0}
-          className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-800"
-        >
-          <SkipBack className="h-5 w-5" />
-        </button>
-        <button
-          onClick={() => setCursor((c) => Math.max(c - 1, 0))}
-          disabled={cursor === 0}
-          className="rounded-xl bg-zinc-900 p-2.5 text-white disabled:opacity-30 dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </button>
-        <span className="min-w-[5rem] text-center text-xs font-medium text-zinc-500">
-          {cursor === 0 ? "Start" : `${cursor} / ${moves.length}`}
-        </span>
-        <button
-          onClick={() => setCursor((c) => Math.min(c + 1, moves.length))}
-          disabled={cursor === moves.length}
-          className="rounded-xl bg-zinc-900 p-2.5 text-white disabled:opacity-30 dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          <ChevronRight className="h-5 w-5" />
-        </button>
-        <button
-          onClick={() => setCursor(moves.length)}
-          disabled={cursor === moves.length}
-          className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-800"
-        >
-          <SkipForward className="h-5 w-5" />
-        </button>
-      </div>
+      {/* Mobile-only floating prev/next buttons — portal to body so iOS fixed positioning works */}
+      {typeof document !== "undefined" && createPortal(
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[200] flex items-end justify-between px-4 md:hidden"
+          style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom, 1.5rem))" }}>
+          <button
+            onClick={() => setCursor((c) => Math.max(c - 1, 0))}
+            disabled={cursor === 0}
+            aria-label="Previous move"
+            className="pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full bg-zinc-900/85 text-white shadow-xl backdrop-blur-sm transition active:scale-95 disabled:opacity-30 dark:bg-zinc-100/90 dark:text-zinc-900"
+          >
+            <ChevronLeft className="h-7 w-7" />
+          </button>
+          <span className="pointer-events-none mb-1 rounded-full bg-black/30 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm">
+            {cursor === 0 ? "Start" : `${cursor} / ${moves.length}`}
+          </span>
+          <button
+            onClick={() => setCursor((c) => Math.min(c + 1, moves.length))}
+            disabled={cursor === moves.length}
+            aria-label="Next move"
+            className="pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full bg-zinc-900/85 text-white shadow-xl backdrop-blur-sm transition active:scale-95 disabled:opacity-30 dark:bg-zinc-100/90 dark:text-zinc-900"
+          >
+            <ChevronRight className="h-7 w-7" />
+          </button>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
