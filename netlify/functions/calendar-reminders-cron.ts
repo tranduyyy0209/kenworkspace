@@ -58,7 +58,7 @@ const inner: Handler = async () => {
 };
 
 /**
- * Every minute — matches `vercel.json` and `REMINDER_WINDOW_MS` (~5 min) for calendar/study pushes.
+ * Every 15 minutes — calendar/study reminder pushes.
  * To stop all reminder traffic (e.g. Supabase overload): set DISABLE_CALENDAR_REMINDERS_CRON=1 in Netlify env.
  */
-export const handler = schedule("* * * * *", inner);
+export const handler = schedule("*/15 * * * *", inner);

@@ -7,6 +7,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  GripVertical,
   Plus,
   Share2,
   Trash2,
@@ -22,13 +23,16 @@ import {
 import { createPortal } from "react-dom";
 import {
   buildFolderTree,
+  isDescendantOf,
   type FolderTreeNode,
   type NoteFolderRow,
 } from "@/lib/note-folder-tree";
 import { noteFolderDisplayName } from "@/lib/note-folder-display-name";
-
-const NOTE_DRAG = "application/x-ken-note-id";
-const FOLDER_DRAG = "application/x-ken-folder-id";
+import {
+  beginNotesDrag,
+  notesDropAttrs,
+  useNotesDnd,
+} from "@/lib/notes-dnd";
 
 export type NotesTreeNote = {
   id: string;
@@ -57,6 +61,8 @@ type Labels = {
   folderDelete: string;
   add: string;
   cancel: string;
+  dropToTopLevel: string;
+  dragFolder?: string;
 };
 
 export type DeletableFolder = {
@@ -81,8 +87,6 @@ type Props = {
     parentId: string,
     name: string,
   ) => Promise<boolean>;
-  onNoteDroppedOnFolder?: (noteId: string, folderId: string) => void;
-  onNoteDroppedUncategorized?: (noteId: string) => void;
   onFolderMoved?: (
     folderId: string,
     newParentId: string | null,
@@ -107,13 +111,13 @@ function clampPopoverLeft(left: number, popoverWidth: number) {
 function TreeFolderRow({
   node,
   depth,
+  folders,
   expandedIds,
   selectedFilter,
   onToggleExpand,
   onSelectFilter,
   canOrganize,
   onOpenPlusMenu,
-  onNoteDroppedOnFolder,
   onFolderMoved,
   onShareFolder,
   onDeleteFolder,
@@ -126,8 +130,6 @@ function TreeFolderRow({
   depth: number;
 } & Omit<
   Props,
-  | "folders"
-  | "onNoteDroppedUncategorized"
   | "selectedFilter"
   | "expandedIds"
   | "notes"
@@ -150,39 +152,90 @@ function TreeFolderRow({
   const pad = 6 + depth * 12;
   const noteIndent = pad + 24;
 
+  const dnd = useNotesDnd();
+  const autoExpandTimerRef = useRef<number | null>(null);
+
+  const isDropTarget =
+    dnd.hover?.kind === "folder" && dnd.hover.id === node.id;
+  const isBeingDragged =
+    dnd.dragging?.kind === "folder" && dnd.dragging.id === node.id;
+
+  useEffect(() => {
+    return () => {
+      if (autoExpandTimerRef.current != null) {
+        window.clearTimeout(autoExpandTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isDropTarget && !expanded && canExpand) {
+      if (autoExpandTimerRef.current == null) {
+        autoExpandTimerRef.current = window.setTimeout(() => {
+          autoExpandTimerRef.current = null;
+          onToggleExpand(node.id);
+        }, 700);
+      }
+    } else {
+      if (autoExpandTimerRef.current != null) {
+        window.clearTimeout(autoExpandTimerRef.current);
+        autoExpandTimerRef.current = null;
+      }
+    }
+  }, [isDropTarget, expanded, canExpand, onToggleExpand, node.id]);
+
   return (
     <div role="none">
       <div
         className={`group flex min-w-0 items-center gap-0.5 rounded-lg py-0.5 pr-1 transition-colors ${
-          selected
-            ? "bg-amber-100/90 dark:bg-amber-950/50"
-            : "hover:bg-zinc-100/90 dark:hover:bg-zinc-800/60"
-        }`}
+          isDropTarget
+            ? "bg-amber-200/80 ring-2 ring-amber-400/80 ring-inset dark:bg-amber-900/40 dark:ring-amber-500/70"
+            : selected
+              ? "bg-amber-100/90 dark:bg-amber-950/50"
+              : "hover:bg-zinc-100/90 dark:hover:bg-zinc-800/60"
+        } ${isBeingDragged ? "opacity-50" : ""}`}
         style={{ paddingLeft: pad }}
-        draggable={canOrganize && !disabled}
-        onDragStart={(e) => {
-          if (!canOrganize || disabled) return;
-          e.dataTransfer.setData(FOLDER_DRAG, node.id);
-          e.dataTransfer.effectAllowed = "move";
-        }}
-        onDragOver={(e) => {
-          if (!canOrganize || disabled) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-        }}
-        onDrop={(e) => {
-          if (!canOrganize || disabled) return;
-          e.preventDefault();
-          const nid = e.dataTransfer.getData(NOTE_DRAG);
-          const fid = e.dataTransfer.getData(FOLDER_DRAG);
-          if (nid && onNoteDroppedOnFolder) {
-            void onNoteDroppedOnFolder(nid, node.id);
-          }
-          if (fid && fid !== node.id && onFolderMoved) {
-            void onFolderMoved(fid, node.id);
-          }
-        }}
+        {...(canOrganize && !disabled
+          ? notesDropAttrs("folder", node.id)
+          : {})}
       >
+        {canOrganize && !disabled ? (
+          <span
+            className="flex h-7 w-3 shrink-0 cursor-grab touch-none select-none items-center justify-center self-stretch text-zinc-300 opacity-0 transition-colors hover:text-zinc-600 active:cursor-grabbing group-hover:opacity-100 dark:text-zinc-600 dark:hover:text-zinc-300"
+            title={labels.dragFolder ?? "Drag to move"}
+            aria-label={labels.dragFolder ?? "Drag to move"}
+            role="button"
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.stopPropagation();
+              const folderId = node.id;
+              beginNotesDrag({
+                payload: { kind: "folder", id: folderId },
+                ghostText: node.name,
+                startX: e.clientX,
+                startY: e.clientY,
+                canDrop: (target) => {
+                  if (target.kind === "root") return true;
+                  if (target.id === folderId) return false;
+                  return !isDescendantOf(folders, target.id, folderId);
+                },
+                onDrop: (target) => {
+                  if (!onFolderMoved) return;
+                  if (target.kind === "folder") {
+                    void onFolderMoved(folderId, target.id);
+                  } else {
+                    void onFolderMoved(folderId, null);
+                  }
+                },
+              });
+            }}
+          >
+            <GripVertical
+              className="pointer-events-none h-3.5 w-3.5"
+              strokeWidth={2}
+            />
+          </span>
+        ) : null}
         <button
           type="button"
           className={`flex h-7 w-6 shrink-0 items-center justify-center rounded text-zinc-500 hover:bg-zinc-200/80 dark:text-zinc-400 dark:hover:bg-zinc-700/80 ${
@@ -277,6 +330,7 @@ function TreeFolderRow({
               key={ch.id}
               node={ch}
               depth={depth + 1}
+              folders={folders}
               getNotesInFolder={getNotesInFolder}
               expandedIds={expandedIds}
               selectedFilter={selectedFilter}
@@ -284,7 +338,6 @@ function TreeFolderRow({
               onSelectFilter={onSelectFilter}
               canOrganize={canOrganize}
               onOpenPlusMenu={onOpenPlusMenu}
-              onNoteDroppedOnFolder={onNoteDroppedOnFolder}
               onFolderMoved={onFolderMoved}
               onShareFolder={onShareFolder}
               onDeleteFolder={onDeleteFolder}
@@ -330,8 +383,6 @@ export function NotesFolderTreeNav({
   onNewNoteInFolder,
   onUploadPdfInFolder,
   onCreateSubfolderQuick,
-  onNoteDroppedOnFolder,
-  onNoteDroppedUncategorized,
   onFolderMoved,
   onShareFolder,
   onDeleteFolder,
@@ -377,15 +428,15 @@ export function NotesFolderTreeNav({
   );
 
   const hasUncategorized = uncategorized.length > 0;
-  const rootDropActive = Boolean(
-    canOrganize &&
-      !disabled &&
-      (onNoteDroppedUncategorized || onFolderMoved),
-  );
+  const rootDropActive = Boolean(canOrganize && !disabled);
 
   const [popover, setPopover] = useState<PopoverState | null>(null);
   const [quickName, setQuickName] = useState("");
   const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  const navDnd = useNotesDnd();
+  const dragActive = navDnd.dragging != null;
+  const rootDragOver = navDnd.hover?.kind === "root";
 
   const closePopover = useCallback(() => {
     setPopover(null);
@@ -555,26 +606,26 @@ export function NotesFolderTreeNav({
     >
       {popover ? renderFolderPopover() : null}
       <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+        {dragActive && !hasUncategorized ? (
+          <div
+            {...(rootDropActive ? notesDropAttrs("root") : {})}
+            className={`mb-1 rounded-lg border-2 border-dashed px-3 py-2 text-center text-xs font-medium transition-colors ${
+              rootDragOver
+                ? "border-amber-400 bg-amber-100/80 text-amber-800 dark:border-amber-500 dark:bg-amber-900/40 dark:text-amber-200"
+                : "border-zinc-300 bg-zinc-50/60 text-zinc-500 dark:border-zinc-600 dark:bg-zinc-900/40 dark:text-zinc-400"
+            }`}
+          >
+            {labels.dropToTopLevel}
+          </div>
+        ) : null}
         {hasUncategorized ? (
           <div
-            className="mb-0.5 space-y-0.5 pr-0.5"
-            onDragOver={(e) => {
-              if (!rootDropActive) return;
-              e.preventDefault();
-              e.dataTransfer.dropEffect = "move";
-            }}
-            onDrop={(e) => {
-              if (!rootDropActive) return;
-              e.preventDefault();
-              const nid = e.dataTransfer.getData(NOTE_DRAG);
-              const fid = e.dataTransfer.getData(FOLDER_DRAG);
-              if (nid && onNoteDroppedUncategorized) {
-                void onNoteDroppedUncategorized(nid);
-              }
-              if (fid && onFolderMoved) {
-                void onFolderMoved(fid, null);
-              }
-            }}
+            {...(rootDropActive ? notesDropAttrs("root") : {})}
+            className={`mb-0.5 space-y-0.5 rounded-lg pr-0.5 transition-colors ${
+              rootDragOver
+                ? "bg-amber-100/70 ring-2 ring-amber-400/70 ring-inset dark:bg-amber-900/30 dark:ring-amber-500/60"
+                : ""
+            }`}
           >
             {uncategorized.map((note) => (
               <div
@@ -592,6 +643,7 @@ export function NotesFolderTreeNav({
             key={n.id}
             node={n}
             depth={0}
+            folders={folders}
             getNotesInFolder={getNotesInFolder}
             expandedIds={expandedIds}
             selectedFilter={selectedFilter}
@@ -599,9 +651,8 @@ export function NotesFolderTreeNav({
             onSelectFilter={onSelectFilter}
             canOrganize={canOrganize}
             onOpenPlusMenu={onOpenPlusMenu}
-            onNoteDroppedOnFolder={onNoteDroppedOnFolder}
             onFolderMoved={onFolderMoved}
-              onShareFolder={onShareFolder}
+            onShareFolder={onShareFolder}
             onDeleteFolder={onDeleteFolder}
             disabled={disabled}
             labels={labels}
@@ -613,5 +664,3 @@ export function NotesFolderTreeNav({
     </nav>
   );
 }
-
-export { NOTE_DRAG };

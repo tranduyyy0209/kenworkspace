@@ -15,6 +15,7 @@ import {
   FileText,
   FileType2,
   Folder,
+  GripVertical,
   Loader2,
   Pencil,
   PenLine,
@@ -30,9 +31,9 @@ import {
 } from "lucide-react";
 import {
   NotesFolderTreeNav,
-  NOTE_DRAG,
   type NotesTreeNote,
 } from "@/components/notes/NotesFolderTreeNav";
+import { beginNotesDrag } from "@/lib/notes-dnd";
 import { authFetch } from "@/lib/auth-context";
 import { noteFolderDisplayName } from "@/lib/note-folder-display-name";
 import {
@@ -290,7 +291,9 @@ export default function NotesPage() {
   );
   const [newFolderName, setNewFolderName] = useState("");
   const [folderInputOpen, setFolderInputOpen] = useState(false);
-  const [folderPickOpen, setFolderPickOpen] = useState(false);
+  const [folderPickerNoteId, setFolderPickerNoteId] = useState<string | null>(
+    null,
+  );
   const [folderManagerOpen, setFolderManagerOpen] = useState(false);
   const [folderModalBusy, setFolderModalBusy] = useState(false);
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
@@ -1097,7 +1100,7 @@ export default function NotesPage() {
       cancelled = true;
       if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
-  }, [selectedId, selectedNote]);
+  }, [selectedId, selectedNote?.noteType]);
 
   const handleUploadPdfInFolder = useCallback(
     (folderId: string) => {
@@ -1348,19 +1351,18 @@ export default function NotesPage() {
   );
 
   const moveNoteToFolder = useCallback(
-    async (folderId: string | null) => {
-      const sid = selectedId;
-      const sn = selectedNote;
-      if (!sid || !sn || !isOwner(sn)) {
+    async (noteId: string, folderId: string | null) => {
+      const sn = notes.find((x) => x.id === noteId);
+      if (!sn || !isOwner(sn)) {
         return;
       }
-      setFolderPickOpen(false);
-      const ok = await patchNoteOrg(sid, { folderId: folderId });
+      setFolderPickerNoteId(null);
+      const ok = await patchNoteOrg(noteId, { folderId: folderId });
       if (ok) {
         toast.success(t("notesFolderNoteMoved"));
       }
     },
-    [patchNoteOrg, selectedId, selectedNote, t],
+    [notes, patchNoteOrg, t],
   );
 
   const closeNewFolderModal = useCallback(() => {
@@ -1956,18 +1958,46 @@ export default function NotesPage() {
           selectedId === note.id
             ? "border-transparent bg-amber-50 shadow-sm dark:bg-amber-950/25"
             : "border-transparent hover:border-neutral-200 hover:bg-neutral-50 dark:hover:border-neutral-700 dark:hover:bg-neutral-900/50"
-        } ${isOwner(note) ? "cursor-grab active:cursor-grabbing" : ""}`}
-        draggable={isOwner(note)}
-        onDragStart={(e) => {
-          if (!isOwner(note)) return;
-          e.dataTransfer.setData(NOTE_DRAG, note.id);
-          e.dataTransfer.effectAllowed = "move";
-        }}
+        }`}
       >
+        {isOwner(note) ? (
+          <span
+            className="flex w-6 shrink-0 cursor-grab touch-none select-none items-center justify-center self-stretch text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 active:cursor-grabbing dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+            title={t("notesDragHandle")}
+            aria-label={t("notesDragHandle")}
+            role="button"
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.stopPropagation();
+              const noteId = note.id;
+              const ghostText = note.title || t("untitled");
+              beginNotesDrag({
+                payload: { kind: "note", id: noteId },
+                ghostText,
+                startX: e.clientX,
+                startY: e.clientY,
+                onDrop: (target) => {
+                  if (target.kind === "folder") {
+                    void patchNoteOrg(noteId, { folderId: target.id });
+                  } else {
+                    void patchNoteOrg(noteId, { folderId: null });
+                  }
+                },
+              });
+            }}
+          >
+            <GripVertical
+              className="pointer-events-none h-4 w-4"
+              strokeWidth={2}
+            />
+          </span>
+        ) : null}
         <button
           type="button"
           onClick={() => void openNoteOnMobile(note.id)}
-          className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
+          className={`flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-2 text-left ${
+            isOwner(note) ? "pl-0.5" : "pl-2"
+          }`}
         >
           {note.noteType === "pdf" ? (
             <FileType2
@@ -2060,6 +2090,18 @@ export default function NotesPage() {
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                setFolderPickerNoteId(note.id);
+              }}
+              className="hidden shrink-0 rounded-md p-1.5 text-neutral-400 transition-colors hover:bg-neutral-200/60 hover:text-neutral-800 group-hover:inline-flex dark:text-neutral-500 dark:hover:bg-neutral-700/80 dark:hover:text-neutral-200"
+              title={t("notesFolderArchiveAria")}
+              aria-label={t("notesFolderArchiveAria")}
+            >
+              <Folder className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
                 setNoteToDelete(note);
               }}
               className="shrink-0 rounded-md p-1.5 text-neutral-400 transition-colors hover:bg-neutral-200/60 hover:text-neutral-800 dark:text-neutral-500 dark:hover:bg-neutral-700/80 dark:hover:text-neutral-200"
@@ -2083,6 +2125,7 @@ export default function NotesPage() {
       handleSaveTitleFromList,
       openNoteOnMobile,
       handleTogglePin,
+      patchNoteOrg,
       t,
     ],
   );
@@ -2186,12 +2229,6 @@ export default function NotesPage() {
               onNewNoteInFolder={(fid) => void handleNewNoteInFolder(fid)}
               onUploadPdfInFolder={(fid) => handleUploadPdfInFolder(fid)}
               onCreateSubfolderQuick={createSubfolderQuick}
-              onNoteDroppedOnFolder={(noteId, folderId) => {
-                void patchNoteOrg(noteId, { folderId });
-              }}
-              onNoteDroppedUncategorized={(noteId) => {
-                void patchNoteOrg(noteId, { folderId: null });
-              }}
               onFolderMoved={(fid, newParent) => {
                 void moveFolderToParent(fid, newParent);
               }}
@@ -2209,6 +2246,8 @@ export default function NotesPage() {
                 folderDelete: t("notesFolderDelete"),
                 add: t("notesFolderAdd"),
                 cancel: t("cancel"),
+                dropToTopLevel: t("notesDropToTopLevel"),
+                dragFolder: t("notesDragHandle"),
               }}
               emptyTreeFooter={
                 notes.length === 0 ? (
@@ -2313,7 +2352,7 @@ export default function NotesPage() {
                   ) : null}
                 </div>
               </div>
-              {isOwner(selectedNote) ? null : selectedNote.folderName ? (
+              {!isOwner(selectedNote) && selectedNote.folderName ? (
                 <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200/90 bg-zinc-50/60 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-900/30 sm:px-5">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-200/90 px-2.5 py-1 text-xs font-semibold text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100">
                     <Folder className="h-3.5 w-3.5" aria-hidden />
@@ -2740,10 +2779,14 @@ export default function NotesPage() {
         </div>
       ) : null}
 
-      {folderPickOpen && selectedNote && isOwner(selectedNote) && selectedId ? (
+      {(() => {
+        if (!folderPickerNoteId) return null;
+        const targetNote = notes.find((n) => n.id === folderPickerNoteId);
+        if (!targetNote || !isOwner(targetNote)) return null;
+        return (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
-          onClick={() => !orgBusy && setFolderPickOpen(false)}
+          onClick={() => !orgBusy && setFolderPickerNoteId(null)}
           role="dialog"
           aria-modal="true"
           aria-labelledby="folder-pick-title"
@@ -2758,7 +2801,10 @@ export default function NotesPage() {
             >
               {t("notesFolderPickTitle")}
             </h2>
-            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="mt-1 truncate text-xs text-zinc-500 dark:text-zinc-400">
+              {targetNote.title || t("untitled")}
+            </p>
+            <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
               {t("notesFolderPickHint")}
             </p>
             <ul className="mt-4 max-h-[min(50dvh,16rem)] space-y-1 overflow-y-auto">
@@ -2766,25 +2812,27 @@ export default function NotesPage() {
                 <button
                   type="button"
                   disabled={orgBusy}
-                  onClick={() => void moveNoteToFolder(null)}
+                  onClick={() => void moveNoteToFolder(targetNote.id, null)}
                   className={`w-full rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors disabled:opacity-50 ${
-                    !selectedNote.folderId
+                    !targetNote.folderId
                       ? "border-zinc-900 bg-zinc-100 text-zinc-900 dark:border-zinc-100 dark:bg-zinc-800 dark:text-zinc-50"
                       : "border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800/40 dark:text-zinc-100 dark:hover:bg-zinc-800"
                   }`}
                 >
-                  {t("notesFolderFilterOptionAll")}
+                  {t("notesFolderUncategorized")}
                 </button>
               </li>
               {flattenFolderTreeForSelect(buildFolderTree(noteFolders)).map(
                 (opt) => {
-                  const on = selectedNote.folderId === opt.id;
+                  const on = targetNote.folderId === opt.id;
                   return (
                     <li key={opt.id}>
                       <button
                         type="button"
                         disabled={orgBusy}
-                        onClick={() => void moveNoteToFolder(opt.id)}
+                        onClick={() =>
+                          void moveNoteToFolder(targetNote.id, opt.id)
+                        }
                         className={`w-full rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors disabled:opacity-50 ${
                           on
                             ? "border-zinc-900 bg-zinc-100 text-zinc-900 dark:border-zinc-100 dark:bg-zinc-800 dark:text-zinc-50"
@@ -2807,7 +2855,7 @@ export default function NotesPage() {
               <button
                 type="button"
                 disabled={orgBusy}
-                onClick={() => setFolderPickOpen(false)}
+                onClick={() => setFolderPickerNoteId(null)}
                 className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-700"
               >
                 {t("close")}
@@ -2815,7 +2863,8 @@ export default function NotesPage() {
             </div>
           </div>
         </div>
-      ) : null}
+        );
+      })()}
 
       {folderManagerOpen || folderPendingDelete ? (
         <div

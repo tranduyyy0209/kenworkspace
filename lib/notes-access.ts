@@ -82,7 +82,7 @@ export async function getNoteAccess(
 ): Promise<NoteAccess | null> {
     const { data: note, error: nErr } = await db
         .from("notes")
-        .select("id, user_id")
+        .select("id, user_id, folder_id")
         .eq("id", noteId)
         .maybeSingle();
     if (nErr || !note) {

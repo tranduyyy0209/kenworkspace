@@ -1171,6 +1171,8 @@ export const translations = {
       "Delete “{name}”? All notes inside, and any subfolders with their notes, will be permanently deleted.",
     notesLabelCreateFailed: "Couldn’t create label.",
     notesOrgUpdating: "Updating…",
+    notesDropToTopLevel: "Drop here to move to top level",
+    notesDragHandle: "Drag to move",
 
     noteShareSuccess: "Note shared.",
     noteShareRevoked: "Access removed.",
@@ -2629,6 +2631,8 @@ export const translations = {
       "Xóa “{name}”? Toàn bộ ghi chú bên trong và mọi thư mục con (kèm ghi chú) sẽ bị xoá vĩnh viễn.",
     notesLabelCreateFailed: "Không tạo được nhãn.",
     notesOrgUpdating: "Đang cập nhật…",
+    notesDropToTopLevel: "Thả vào đây để chuyển ra ngoài",
+    notesDragHandle: "Kéo để di chuyển",
     noteShareSuccess: "Đã chia sẻ ghi chú.",
     noteShareRevoked: "Đã gỡ quyền truy cập.",
     noteShareUserNotFound: "Không có tài khoản với username đó.",
