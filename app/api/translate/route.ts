@@ -25,6 +25,7 @@ const requestSchema = z.object({
     text: z.string().min(1),
     sourceLang: z.string().optional(),
     targetLang: z.string().optional(),
+    context: z.string().optional(),
 });
 export async function POST(req: Request) {
     const apiKey = process.env.OPENAI_API_KEY;
@@ -37,22 +38,31 @@ export async function POST(req: Request) {
         if (!parsed.success) {
             return NextResponse.json({ error: "Invalid request: text required" }, { status: 400 });
         }
-        const { text, sourceLang = "Vietnamese", targetLang = "English" } = parsed.data;
+        const { text, sourceLang = "Vietnamese", targetLang = "English", context } = parsed.data;
         const trimmed = text.trim();
         if (!trimmed) {
             return NextResponse.json({ translation: "" });
         }
 
-        const cacheKey = `${sourceLang}→${targetLang}:${trimmed}`;
+        const cacheKey = `${sourceLang}→${targetLang}:${trimmed}${context ? `:ctx:${context.slice(0, 100)}` : ""}`;
         const hit = cacheGet(cacheKey);
         if (hit != null) {
             return NextResponse.json({ translation: hit });
         }
 
         const openai = new OpenAI({ apiKey });
-        const response = await openai.chat.completions.create({
-            model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
-            messages: [
+        const messages: { role: "system" | "user"; content: string }[] = context
+            ? [
+                {
+                    role: "system",
+                    content: `You are a translator. Translate the word or phrase from ${sourceLang} to ${targetLang}. Use the provided context sentence to determine the exact meaning in context. Reply with ONLY the translated text, no explanations.`,
+                },
+                {
+                    role: "user",
+                    content: `Word/phrase: "${trimmed}"\nContext: ${context}`,
+                },
+            ]
+            : [
                 {
                     role: "system",
                     content: `You are a translator. Translate the user's text from ${sourceLang} to ${targetLang}. Reply with ONLY the translated text, no explanations. Preserve tone and natural phrasing.`,
@@ -61,7 +71,10 @@ export async function POST(req: Request) {
                     role: "user",
                     content: trimmed,
                 },
-            ],
+            ];
+        const response = await openai.chat.completions.create({
+            model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
+            messages,
             max_tokens: 500,
         });
         const translation = response.choices?.[0]?.message?.content?.trim() ?? "";

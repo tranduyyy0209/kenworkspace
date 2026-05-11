@@ -58,7 +58,7 @@ type NewsSourceLink = {
     href: string;
     labelKey: TranslationKey;
     icon: LucideIcon;
-    dailyNewsSource: "engoo" | "guardian" | "hbr";
+    dailyNewsSource: "engoo" | "guardian" | "hbr" | "smartReader";
 };
 const newsSectionLinks: NewsSourceLink[] = [
     {
@@ -72,6 +72,12 @@ const newsSectionLinks: NewsSourceLink[] = [
         labelKey: "dailyNewsSourceHBR",
         icon: Newspaper,
         dailyNewsSource: "hbr",
+    },
+    {
+        href: "/news?src=reader",
+        labelKey: "dailyNewsSourceSmartReader",
+        icon: Newspaper,
+        dailyNewsSource: "smartReader",
     },
 ];
 const entertainmentSectionLinks: {
@@ -213,16 +219,21 @@ function isEngooDailyNewsNavActive(pathname: string, src: string | null): boolea
     if (pathname.startsWith("/news/football") || pathname.startsWith("/news/guardian"))
         return true;
     if (pathname === "/news/read")
-        return src !== "hbr";
+        return src !== "hbr" && src !== "reader";
     if (pathname.startsWith("/news/"))
         return true;
     if (pathname === "/news")
-        return src !== "hbr";
+        return src !== "hbr" && src !== "reader";
     return false;
 }
 function isHBRDailyNewsNavActive(pathname: string, src: string | null): boolean {
     if (pathname === "/news/read") return src === "hbr";
     if (pathname === "/news") return src === "hbr";
+    return false;
+}
+function isSmartReaderNavActive(pathname: string, src: string | null): boolean {
+    if (pathname === "/news/read") return src === "reader";
+    if (pathname === "/news") return src === "reader";
     return false;
 }
 function isSchedulePath(pathname: string) {
@@ -331,10 +342,12 @@ function NewsSourceExpandedNavLinks({ pathname, t, filterQuery = "", onLinkClick
     const matchKey = (key: TranslationKey) =>
         !fq || entHit || newsHit || navMatches(t(key), filterQuery);
     return (<>
-      {links.filter((e) => matchKey(e.labelKey)).map((e) => {
+        {links.filter((e) => matchKey(e.labelKey)).map((e) => {
             const active =
                 e.dailyNewsSource === "engoo"
                     ? isEngooDailyNewsNavActive(pathname, dailyNewsSrc)
+                    : e.dailyNewsSource === "smartReader"
+                    ? isSmartReaderNavActive(pathname, dailyNewsSrc)
                     : isHBRDailyNewsNavActive(pathname, dailyNewsSrc);
             const Icon = e.icon;
             return (<NavSidebarRow key={e.href} href={e.href} labelKey={e.labelKey} onLinkClick={onLinkClick} className={[subBase, active ? subActive : subIdle].join(" ")} active={active} sub icon={Icon}/>);

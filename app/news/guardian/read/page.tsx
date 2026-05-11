@@ -65,6 +65,7 @@ function GuardianReadInner() {
     text: string;
     x: number;
     y: number;
+    sentenceContext?: string | null;
   } | null>(null);
   const [defineOpen, setDefineOpen] = useState(false);
   const [defineLoading, setDefineLoading] = useState(false);
@@ -101,7 +102,16 @@ function GuardianReadInner() {
         const rect = range.getBoundingClientRect();
         const x = rect.left + rect.width / 2;
         const y = rect.top;
-        setSelectionTooltip({ text, x, y });
+        let sentenceContext: string | null = null;
+        try {
+          const c = range.commonAncestorContainer;
+          let el: Element | null = c.nodeType === Node.TEXT_NODE ? c.parentElement : (c as Element);
+          const blockTags = new Set(["P", "DIV", "LI", "TD", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6"]);
+          while (el && !blockTags.has(el.tagName)) el = el.parentElement;
+          const txt = el?.textContent?.trim();
+          sentenceContext = txt && txt.length > 2 ? txt : null;
+        } catch { /* ignore */ }
+        setSelectionTooltip({ text, x, y, sentenceContext });
       }, 0);
     };
     document.addEventListener("mouseup", onMouseUp);
@@ -171,13 +181,13 @@ function GuardianReadInner() {
     }
   }, []);
 
-  const runTranslate = useCallback(async (text: string) => {
+  const runTranslate = useCallback(async (text: string, context?: string | null) => {
     const t = text.trim();
     if (!t) return;
     const hasVietnamese = /[\u0102\u0103\u00C2\u00E2\u00CA\u00EA\u00D4\u00F4\u01A0\u01A1\u01AF\u01B0\u0110\u0111\u1EA0-\u1EF9]/.test(t);
     const sourceLang = hasVietnamese ? "Vietnamese" : "English";
     const targetLang = hasVietnamese ? "English" : "Vietnamese";
-    const cacheKey = `${sourceLang}→${targetLang}:${t}`;
+    const cacheKey = `${sourceLang}→${targetLang}:${t}${context ? `:ctx:${context.slice(0, 100)}` : ""}`;
     const cached = getClientCache(translateClientCache, cacheKey);
     if (cached != null) {
       setTranslateOpen(true);
@@ -198,7 +208,7 @@ function GuardianReadInner() {
       const res = await fetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: t, sourceLang, targetLang }),
+        body: JSON.stringify({ text: t, sourceLang, targetLang, ...(context ? { context } : {}) }),
         signal: ctrl.signal,
       });
       const data = await res.json().catch(() => ({}));
@@ -474,7 +484,7 @@ function GuardianReadInner() {
               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-sky-50 hover:text-sky-900 dark:text-zinc-200 dark:hover:bg-sky-950/30 dark:hover:text-sky-200"
               title="Translate"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void runTranslate(selectionTooltip.text)}
+              onClick={() => void runTranslate(selectionTooltip.text, selectionTooltip.sentenceContext)}
             >
               <Languages className="h-3.5 w-3.5" />
               Translate

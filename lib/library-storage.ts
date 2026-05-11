@@ -185,7 +185,7 @@ export async function upsertSearchedWord(entry: DictionaryEntry): Promise<WordRo
     const senses = entry.senses?.length ? entry.senses : [];
     if (useWordsAPI()) {
         try {
-            const res = await fetch(WORDS_API, {
+            const res = await authFetch(WORDS_API, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ word: entry.word, senses }),

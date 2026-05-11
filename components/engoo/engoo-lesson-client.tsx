@@ -204,6 +204,7 @@ type ToolbarState = {
   end: number;
   highlightId?: string;
   selectedText: string;
+  sentenceContext?: string | null;
 };
 
 /** Tight vertical rhythm between exercises (reading flow, not landing sections). */
@@ -491,6 +492,15 @@ function EngooLessonBody({
         setToolbar(null);
         return;
       }
+      let sentenceContext: string | null = null;
+      try {
+        const c = range.commonAncestorContainer;
+        let el: Element | null = c.nodeType === Node.TEXT_NODE ? c.parentElement : (c as Element);
+        const blockTags = new Set(["P", "DIV", "LI", "TD", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6"]);
+        while (el && !blockTags.has(el.tagName)) el = el.parentElement;
+        const txt = el?.textContent?.trim();
+        sentenceContext = txt && txt.length > 2 ? txt : null;
+      } catch { /* ignore */ }
       setToolbar({
         x: info.x,
         y: info.y,
@@ -499,6 +509,7 @@ function EngooLessonBody({
         end: info.end,
         highlightId: info.highlightId,
         selectedText: sel.toString(),
+        sentenceContext,
       });
     };
     document.addEventListener("mouseup", onMouseUp);
@@ -583,13 +594,13 @@ function EngooLessonBody({
     }
   }, []);
 
-  const runTranslate = useCallback(async (text: string) => {
+  const runTranslate = useCallback(async (text: string, context?: string | null) => {
     const t = text.trim();
     if (!t) return;
     const hasVietnamese = /[\u0102\u0103\u00C2\u00E2\u00CA\u00EA\u00D4\u00F4\u01A0\u01A1\u01AF\u01B0\u0110\u0111\u1EA0-\u1EF9]/.test(t);
     const sourceLang = hasVietnamese ? "Vietnamese" : "English";
     const targetLang = hasVietnamese ? "English" : "Vietnamese";
-    const cacheKey = `${sourceLang}→${targetLang}:${t}`;
+    const cacheKey = `${sourceLang}→${targetLang}:${t}${context ? `:ctx:${context.slice(0, 100)}` : ""}`;
     const cached = getClientCache(translateClientCache, cacheKey);
     if (cached != null) {
       setLookupOpen("translate");
@@ -610,7 +621,7 @@ function EngooLessonBody({
       const res = await fetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: t, sourceLang, targetLang }),
+        body: JSON.stringify({ text: t, sourceLang, targetLang, ...(context ? { context } : {}) }),
         signal: ctrl.signal,
       });
       const data = await res.json().catch(() => ({}));
@@ -881,7 +892,7 @@ function EngooLessonBody({
           onHighlight={handleHighlightClick}
           onUnhighlight={handleUnhighlightClick}
           onSearch={(t) => void runDefine(t)}
-          onTranslate={(t) => void runTranslate(t)}
+          onTranslate={(t) => void runTranslate(t, toolbar.sentenceContext)}
           onFlashcard={handleFlashcardClick}
         />
       ) : null}

@@ -484,20 +484,51 @@ export async function GET(req: NextRequest) {
             }
         }
 
+        let article: ArticlePayload | null = null;
+        let directFetchAborted = false;
+
         try {
             const { html, finalUrl } = await fetchHtml(key);
-            const article = await extractArticle(html, finalUrl);
-            if (!article) {
-                return NextResponse.json(
-                    { error: "Could not extract readable content from this page." },
-                    { status: 422, headers: NO_CACHE_HEADERS },
-                );
+            article = await extractArticle(html, finalUrl);
+        } catch (e) {
+            const msg = e instanceof Error ? e.message : String(e);
+            if (msg.includes("abort") || msg === "AbortError") {
+                directFetchAborted = true;
             }
+        }
+
+        // If direct fetch failed or returned a suspiciously short page
+        // (likely a paywall/login stub), try Wayback Machine as fallback.
+        // This covers paywalled sites like The Economist, FT, etc.
+        const directContentLen = article?.textContent?.length ?? 0;
+        if (!directFetchAborted && (!article || directContentLen < 500)) {
+            try {
+                const waybackHtml = await fetchViaWayback(key);
+                if (waybackHtml) {
+                    const waybackArticle = await extractArticle(waybackHtml, key);
+                    if (
+                        waybackArticle &&
+                        (waybackArticle.textContent?.length ?? 0) > directContentLen
+                    ) {
+                        try {
+                            cacheSet(key, waybackArticle, ARCHIVE_CACHE_TTL_MS);
+                        } catch { /* ignore */ }
+                        return NextResponse.json(waybackArticle, {
+                            headers: {
+                                "x-article-cache": "miss",
+                                "x-article-source": "wayback",
+                                ...NO_CACHE_HEADERS,
+                            },
+                        });
+                    }
+                }
+            } catch { /* Wayback failed — fall through */ }
+        }
+
+        if (article) {
             try {
                 cacheSet(key, article);
-            } catch {
-                /* cache write failed — still return the article */
-            }
+            } catch { /* cache write failed — still return the article */ }
             return NextResponse.json(article, {
                 headers: {
                     "x-article-cache": "miss",
@@ -505,19 +536,18 @@ export async function GET(req: NextRequest) {
                     ...NO_CACHE_HEADERS,
                 },
             });
-        } catch (e) {
-            const msg = e instanceof Error ? e.message : String(e);
-            if (msg.includes("abort") || msg === "AbortError") {
-                return NextResponse.json(
-                    { error: "The request timed out. Try again." },
-                    { status: 408, headers: NO_CACHE_HEADERS },
-                );
-            }
+        }
+
+        if (directFetchAborted) {
             return NextResponse.json(
-                { error: "Could not fetch or parse the page." },
-                { status: 422, headers: NO_CACHE_HEADERS },
+                { error: "The request timed out. Try again." },
+                { status: 408, headers: NO_CACHE_HEADERS },
             );
         }
+        return NextResponse.json(
+            { error: "Could not fetch or parse the page." },
+            { status: 422, headers: NO_CACHE_HEADERS },
+        );
     } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         console.error("[fetch-article] unhandled", msg);
