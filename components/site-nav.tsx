@@ -696,7 +696,7 @@ function SiteNavInner() {
         setMobileOpen(false);
     }, [pathname]);
     return (<>
-      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-zinc-200 bg-white/90 px-4 py-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90 md:hidden">
+      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-zinc-200 bg-white/90 px-4 py-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90 md:hidden" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top, 0.75rem))" }}>
         <button type="button" onClick={() => setMobileOpen((prev) => !prev)} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200" aria-label={t("ariaToggleNav")}>
           {mobileOpen ? (<X className="h-4 w-4"/>) : (<Menu className="h-4 w-4"/>)}
         </button>

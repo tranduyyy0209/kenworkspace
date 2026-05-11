@@ -2003,9 +2003,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             </div>
           ) : null}
 
-          {cloudDraft ? (
+          {cloudDraft && typeof document !== "undefined" ? createPortal(
             <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+              className="fixed inset-0 z-[210] flex items-center justify-center bg-black/40 p-4"
               role="dialog"
               aria-modal="true"
             >
@@ -2146,7 +2146,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                   </button>
                 </div>
               </div>
-            </div>
+            </div>,
+            document.body,
           ) : null}
 
           <div className="flex min-h-0 flex-1 flex-col gap-2 lg:flex-row lg:items-stretch lg:gap-3">
@@ -2268,7 +2269,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                   ) : null}
                 </div>
 
-                <div className="watch-party-controls shrink-0 border-t border-zinc-800 bg-zinc-900 px-3 py-2 flex flex-col gap-1.5">
+                <div className="watch-party-controls shrink-0 border-t border-zinc-800 bg-zinc-900 px-3 pt-2 flex flex-col gap-1.5" style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom, 0.5rem))" }}>
                   {/* Seek bar row */}
                   <div className="flex items-center gap-2">
                     <span className="tabular-nums text-[10px] text-zinc-400 shrink-0 w-10 text-right">
