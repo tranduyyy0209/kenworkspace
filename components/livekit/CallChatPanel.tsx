@@ -25,6 +25,9 @@ type Props = {
     variant?: CallChatPanelVariant;
     /** Called when the user clicks "Hide chat" — parent controls visibility. */
     onToggle?: () => void;
+    /** When true, removes max-height / min-height constraints so the panel
+     *  fills its parent container (e.g. a full-screen mobile drawer). */
+    fillHeight?: boolean;
 };
 
 type ChatMsgLike = {
@@ -364,12 +367,18 @@ const PANEL_SHELL_MEET =
 const PANEL_SHELL_WATCH =
     "flex max-h-[min(50vh,420px)] min-h-[240px] flex-col rounded-2xl border border-zinc-200 bg-white text-zinc-900 shadow-sm lg:max-h-none lg:min-h-0 lg:rounded-2xl";
 
+/** Same as PANEL_SHELL_WATCH but without any height constraints — used when
+ *  the panel is hosted inside a full-screen mobile drawer that controls its own height. */
+const PANEL_SHELL_WATCH_FILL =
+    "flex min-h-0 flex-1 flex-col rounded-2xl border border-zinc-200 bg-white text-zinc-900 shadow-sm";
+
 /** In-meet chat: dark surfaces aligned with call stage; watch: light card */
 export const CallChatPanel = memo(function CallChatPanel({
     roomDisplayName,
     className = "",
     variant = "meet",
     onToggle,
+    fillHeight = false,
 }: Props) {
     const { t } = useI18n();
     const { chatMessages, send, isSending } = useChat();
@@ -383,7 +392,11 @@ export const CallChatPanel = memo(function CallChatPanel({
     // composing must NOT submit — the user is still building a glyph.
     const isComposingRef = useRef(false);
 
-    const shell = variant === "watch" ? PANEL_SHELL_WATCH : PANEL_SHELL_MEET;
+    const shell = variant === "meet"
+        ? PANEL_SHELL_MEET
+        : fillHeight
+            ? PANEL_SHELL_WATCH_FILL
+            : PANEL_SHELL_WATCH;
 
     useEffect(() => {
         const el = listRef.current;

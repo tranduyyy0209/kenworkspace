@@ -49,6 +49,22 @@ export function computeEndgameChessBoardSize(): number {
 }
 
 /**
+ * Game Review: board is in a flex row with a 20px eval bar + 8px gap on the
+ * left side and p-4 (32px) / p-6 (48px) outer padding. On md+ a right
+ * panel ~288px wide takes additional space in a flex-row layout.
+ */
+export function computeGameReviewBoardSize(): number {
+  if (typeof window === "undefined") return 400;
+  const evalBarOverhead = 20 + 8; // w-5 + gap-2
+  const hPad = window.innerWidth >= 768 ? 48 : 32; // p-6 on md, p-4 mobile
+  const rightPanelW = window.innerWidth >= 1024 ? 288 + 24 : 0; // max-w-xs + gap
+  const playerRows = 40 * 2 + 16; // two player label rows + gaps
+  const fromHeight = window.innerHeight - playerRows - 60;
+  const fromWidth = window.innerWidth - hPad - evalBarOverhead - rightPanelW;
+  return Math.max(200, Math.floor(Math.min(fromHeight, fromWidth, 520)));
+}
+
+/**
  * Opening trainer practice: left sidebar ~256px, board fills rest.
  */
 export function computeOpeningChessBoardSize(): number {
@@ -71,6 +87,7 @@ export const PADDING = 24;
 
 export type ChessBoardSizePreset =
   | "default"
+  | "gameReview"
   | "rush"
   | "endgame"
   | "opening"
@@ -78,6 +95,7 @@ export type ChessBoardSizePreset =
   | "puzzleSolve";
 
 export function computeBoardSizeForPreset(preset: ChessBoardSizePreset): number {
+  if (preset === "gameReview") return computeGameReviewBoardSize();
   if (preset === "rush") return computeRushChessBoardSize();
   if (preset === "endgame") return computeEndgameChessBoardSize();
   if (preset === "openingExplore") return computeOpeningExploreChessBoardSize();

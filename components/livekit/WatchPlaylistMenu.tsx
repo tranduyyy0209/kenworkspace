@@ -348,12 +348,18 @@ export function WatchPlaylistMenu({ onPickClip }: Props) {
             </button>
 
             {open ? (
-                <div
-                    className="absolute left-0 top-[calc(100%+6px)] z-[80] flex w-[min(100vw-1rem,22rem)] max-w-[calc(100vw-1rem)] flex-col rounded-xl border border-zinc-200 bg-white py-2 shadow-xl sm:left-auto sm:right-0"
-                    role="dialog"
-                    aria-label={t("watchPlaylistAria")}
-                    onMouseDown={(e) => e.stopPropagation()}
-                >
+                <>
+                    {/* Mobile backdrop — tinted overlay behind the bottom sheet */}
+                    <div
+                        className="fixed inset-0 z-[79] bg-black/40 sm:hidden"
+                        onClick={() => { setOpen(false); setAddOpen(false); setEditId(null); }}
+                    />
+                    <div
+                        className="max-sm:fixed max-sm:inset-x-2 max-sm:bottom-2 max-sm:w-auto sm:absolute sm:right-0 sm:top-[calc(100%+6px)] sm:w-[min(100vw-1rem,22rem)] z-[80] flex flex-col rounded-xl border border-zinc-200 bg-white py-2 shadow-xl overflow-hidden"
+                        role="dialog"
+                        aria-label={t("watchPlaylistAria")}
+                        onMouseDown={(e) => e.stopPropagation()}
+                    >
                     <div className="flex items-center justify-between border-b border-zinc-100 px-3 pb-2">
                         <span className="text-xs font-bold text-zinc-800">{t("watchPlaylistButton")}</span>
                         <button
@@ -532,6 +538,7 @@ export function WatchPlaylistMenu({ onPickClip }: Props) {
                         ))}
                     </div>
                 </div>
+                </>
             ) : null}
         </div>
     );

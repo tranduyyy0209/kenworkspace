@@ -572,6 +572,7 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
 
             <ChessBoardWrapper
               className="overflow-hidden rounded-xl"
+              sizePreset="gameReview"
               options={{
                 position: fen,
                 boardOrientation: "white",

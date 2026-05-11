@@ -7,6 +7,7 @@ import {
   Clapperboard,
   FastForward,
   Film,
+  FolderOpen,
   Info,
   LogOut,
   Maximize2,
@@ -14,15 +15,19 @@ import {
   Mic,
   MicOff,
   Minimize2,
+  Minus,
   Pause,
   Play,
+  Plus,
   RefreshCw,
   Rewind,
   Settings,
   Subtitles,
+  Trash2,
   Users,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import {
   LiveKitRoom,
@@ -74,8 +79,9 @@ const START_AUDIO_BTN_CLASS =
 
 // Chat drawer covers full width on phones, wider on tablet (watch party
 // uses this drawer up to lg breakpoint, so md sizing matters).
+// Uses 100dvh so mobile browser chrome doesn't clip the bottom.
 const MOBILE_CHAT_DRAWER =
-  "relative z-10 flex h-full w-full sm:w-80 md:w-96 flex-col border-l border-zinc-200 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.12)]";
+  "relative z-10 flex h-[100dvh] w-full sm:w-80 md:w-96 flex-col overflow-hidden border-l border-zinc-200 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.12)] animate-in slide-in-from-right duration-200 ease-out";
 
 const WATCH_CHAT_DESKTOP =
   "hidden h-full min-h-0 w-full max-w-[min(280px,32vw)] shrink-0 flex-col overflow-hidden !rounded-lg border border-zinc-200 bg-white lg:flex";
@@ -94,6 +100,39 @@ type SubtitleUploadDraft = {
 
 function stripExt(name: string): string {
   return name.replace(/\.[a-zA-Z0-9]{1,8}$/, "");
+}
+
+/** Shift all SRT/VTT timestamps by `delaySec` seconds (can be negative). */
+function shiftSubtitleContent(content: string, delaySec: number): string {
+  if (delaySec === 0) return content;
+  const shiftMs = Math.round(delaySec * 1000);
+  return content.replace(
+    /(\d{2}:\d{2}:\d{2}[.,]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[.,]\d{3})/g,
+    (_, s: string, e: string) => {
+      const parseT = (t: string): number => {
+        const [hms, ms] = t.replace(",", ".").split(".");
+        const [h, m, sec] = hms.split(":").map(Number);
+        return (h * 3600 + m * 60 + sec) * 1000 + Number(ms);
+      };
+      const fmtT = (ms: number, comma: boolean): string => {
+        const t = Math.max(0, ms);
+        const sep = comma ? "," : ".";
+        const h = Math.floor(t / 3600000);
+        const m = Math.floor((t % 3600000) / 60000);
+        const sc = Math.floor((t % 60000) / 1000);
+        const fr = t % 1000;
+        return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sc).padStart(2, "0")}${sep}${String(fr).padStart(3, "0")}`;
+      };
+      const usesComma = s.includes(",");
+      return `${fmtT(parseT(s) + shiftMs, usesComma)} --> ${fmtT(parseT(e) + shiftMs, usesComma)}`;
+    },
+  );
+}
+
+/** Convert SRT to WebVTT (adds header, changes comma→dot in timestamps). */
+function srtToVtt(content: string): string {
+  if (content.trimStart().startsWith("WEBVTT")) return content;
+  return "WEBVTT\n\n" + content.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2");
 }
 
 /** Presigned PUT must use the same Content-Type as in the signature (browser often sends octet-stream for mp4/mkv). */
@@ -217,6 +256,11 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const [youtubeId, setYoutubeId] = useState<string | null>(null);
   const [youtubeUrlDraft, setYoutubeUrlDraft] = useState("");
   const [subtitleUrl, setSubtitleUrl] = useState<string>("");
+  const [subtitleDelay, setSubtitleDelay] = useState(0);
+  const [showSubtitleMenu, setShowSubtitleMenu] = useState(false);
+  const subtitleRawRef = useRef<string | null>(null);
+  const subtitleMenuRef = useRef<HTMLDivElement>(null);
+  const standaloneSubInputRef = useRef<HTMLInputElement>(null);
   const [ytReady, setYtReady] = useState(false);
   const [fileDropActive, setFileDropActive] = useState(false);
   const ytPlayerRef = useRef<YtPlayerApi | null>(null);
@@ -263,6 +307,84 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   useEffect(() => {
     objectUrlRef.current = objectUrl;
   }, [objectUrl]);
+
+  /** Build a new subtitle blob URL from raw content + delay, revoke the previous blob. */
+  const rebuildSubtitleBlob = useCallback((raw: string, delaySec: number) => {
+    const shifted = shiftSubtitleContent(srtToVtt(raw), delaySec);
+    const blob = new Blob([shifted], { type: "text/vtt" });
+    const url = URL.createObjectURL(blob);
+    setSubtitleUrl((prev) => {
+      if (prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return url;
+    });
+  }, []);
+
+  /** When a cloud subtitle URL loads (https), fetch its raw content so delay can be applied. */
+  useEffect(() => {
+    if (!subtitleUrl || subtitleUrl.startsWith("blob:")) return;
+    let cancelled = false;
+    fetch(subtitleUrl)
+      .then((r) => r.text())
+      .then((text) => {
+        if (cancelled) return;
+        subtitleRawRef.current = text;
+        if (subtitleDelay !== 0) {
+          rebuildSubtitleBlob(text, subtitleDelay);
+        }
+      })
+      .catch(() => { /* CORS or network error — delay control won't work but playback still does */ });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subtitleUrl]);
+
+  /** When delay changes, rebuild the blob from raw content if available. */
+  useEffect(() => {
+    const raw = subtitleRawRef.current;
+    if (!raw) return;
+    rebuildSubtitleBlob(raw, subtitleDelay);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subtitleDelay]);
+
+  /** Close subtitle menu on outside click. */
+  useEffect(() => {
+    if (!showSubtitleMenu) return;
+    const onDown = (e: MouseEvent) => {
+      if (subtitleMenuRef.current && !subtitleMenuRef.current.contains(e.target as Node)) {
+        setShowSubtitleMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [showSubtitleMenu]);
+
+  const onStandaloneSubtitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const text = ev.target?.result as string;
+      if (!text) return;
+      subtitleRawRef.current = text;
+      setSubtitleDelay(0);
+      rebuildSubtitleBlob(text, 0);
+    };
+    reader.readAsText(file);
+  };
+
+  const removeSubtitle = useCallback(() => {
+    setSubtitleUrl((prev) => {
+      if (prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return "";
+    });
+    subtitleRawRef.current = null;
+    setSubtitleDelay(0);
+    setShowSubtitleMenu(false);
+  }, []);
+
+  const adjustSubtitleDelay = useCallback((delta: number) => {
+    setSubtitleDelay((prev) => Math.round((prev + delta) * 10) / 10);
+  }, []);
 
   /** remoteParticipants is a mutating Map; subscribe so "n in call" updates when peers join/leave. */
   useEffect(() => {
@@ -1484,40 +1606,75 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
 
   const toggleStageFullscreen = () => {
     const el = videoStageRef.current;
-    if (!el) {
-      return;
-    }
+    if (!el) return;
+
+    // Exit path
     if (getDocumentFullscreenElement() === el) {
       const doc = document as Document & {
         webkitExitFullscreen?: () => Promise<void>;
         mozCancelFullScreen?: () => void;
       };
-      if (doc.webkitExitFullscreen) {
-        void doc.webkitExitFullscreen();
-      } else if (doc.mozCancelFullScreen) {
-        doc.mozCancelFullScreen();
-      } else {
-        void document.exitFullscreen();
-      }
-    } else {
+      if (doc.webkitExitFullscreen) void doc.webkitExitFullscreen();
+      else if (doc.mozCancelFullScreen) doc.mozCancelFullScreen();
+      else void document.exitFullscreen();
+      return;
+    }
+
+    // Enter path — try on wrapper div first (works on desktop + Android).
+    // On iOS Safari the div call resolves without error but silently does nothing,
+    // so we fall back to native video / iframe fullscreen.
+    void (async () => {
       const node = el as HTMLElement & {
         webkitRequestFullscreen?: () => Promise<void>;
-        mozRequestFullScreen?: () => Promise<void>;
+        mozRequestFullScreen?: () => void;
       };
-      if (node.webkitRequestFullscreen) {
-        void node.webkitRequestFullscreen();
-      } else if (node.mozRequestFullScreen) {
-        void node.mozRequestFullScreen();
-      } else {
-        void el.requestFullscreen();
+      let entered = false;
+      try {
+        if (node.requestFullscreen) {
+          await node.requestFullscreen();
+          entered = true;
+        } else if (node.webkitRequestFullscreen) {
+          await node.webkitRequestFullscreen();
+          entered = true;
+        } else if (node.mozRequestFullScreen) {
+          node.mozRequestFullScreen();
+          entered = true;
+        }
+      } catch {
+        /* iOS rejects div fullscreen — fall through */
       }
-    }
+
+      // Verify it actually worked (iOS accepts the call but doesn't enter FS)
+      if (entered && !getDocumentFullscreenElement()) {
+        entered = false;
+      }
+
+      if (!entered) {
+        // iOS fallback: native <video> fullscreen
+        const v = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+        if (v?.webkitEnterFullscreen) {
+          v.webkitEnterFullscreen();
+          return;
+        }
+        // iOS + YouTube: fullscreen on the embedded <iframe>
+        const iframe = ytHostRef.current?.querySelector("iframe") as
+          | (HTMLIFrameElement & { webkitRequestFullscreen?: () => Promise<void> })
+          | null;
+        if (iframe?.webkitRequestFullscreen) {
+          void iframe.webkitRequestFullscreen();
+        }
+      }
+    })();
   };
 
   useEffect(() => {
     const syncStageFs = () => {
       const el = videoStageRef.current;
-      setStageFullscreen(Boolean(el && getDocumentFullscreenElement() === el));
+      const v = videoRef.current as (HTMLVideoElement & { webkitDisplayingFullscreen?: boolean }) | null;
+      setStageFullscreen(
+        Boolean(el && getDocumentFullscreenElement() === el) ||
+        Boolean(v?.webkitDisplayingFullscreen),
+      );
     };
     document.addEventListener("fullscreenchange", syncStageFs);
     document.addEventListener("webkitfullscreenchange", syncStageFs);
@@ -1606,7 +1763,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#f9fafb]">
       <RoomAudioRenderer />
-      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-zinc-200 bg-white px-2 py-1.5 shadow-sm sm:gap-2 sm:px-3 sm:py-2">
+      <header className="flex shrink-0 items-center gap-2 border-b border-zinc-200 bg-white px-2 py-1.5 shadow-sm sm:px-3 sm:py-2">
         <Clapperboard
           className="h-4 w-4 shrink-0 text-zinc-700 sm:h-5 sm:w-5"
           aria-hidden
@@ -1616,12 +1773,12 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             {t("watchTogetherTitle")}
           </h1>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-[10px] text-zinc-600 sm:text-[11px]">
+            <p className="flex min-w-0 items-center gap-1 text-[10px] text-zinc-600 sm:text-[11px]">
               <span
-                className="inline-flex max-w-[min(100%,18rem)] items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-sans"
+                className="inline-flex max-w-[min(100%,12rem)] items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-sans"
                 title={roomDisplayName}
               >
-                <span className="shrink-0 font-medium text-zinc-500">
+                <span className="shrink-0 font-medium text-zinc-500 max-sm:hidden">
                   {t("watchRoomLabel")}
                 </span>
                 <span className="truncate font-mono text-zinc-800">
@@ -1629,14 +1786,14 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                 </span>
               </span>
               {connected ? (
-                <span className="shrink-0 text-emerald-600">
+                <span className="shrink-0 text-emerald-600 max-sm:hidden">
                   · {t("watchTogetherConnected")}
                 </span>
               ) : null}
             </p>
             {connected ? (
               <span
-                className="inline-flex max-w-full shrink-0 items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-700"
+                className="hidden sm:inline-flex max-w-full shrink-0 items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-700"
                 title={peopleTitle}
               >
                 <Users className="h-3 w-3 shrink-0 opacity-80" aria-hidden />
@@ -1645,7 +1802,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             ) : null}
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1 sm:gap-1.5">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -1655,7 +1812,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             title={
               isMicrophoneEnabled ? t("meetsMuteMic") : t("meetsUnmuteMic")
             }
-            className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium disabled:opacity-50 sm:px-2.5 sm:text-xs ${
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border disabled:opacity-50 sm:w-auto sm:gap-1 sm:px-2.5 sm:text-xs ${
               isMicrophoneEnabled
                 ? "border-emerald-200 bg-emerald-50 text-emerald-900"
                 : "border-zinc-200 bg-white text-zinc-700 shadow-sm"
@@ -1682,26 +1839,25 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
               step={0.05}
               value={micGain}
               onChange={(e) => setMicGain(Number(e.target.value))}
-              className="w-14 h-1 accent-emerald-500 cursor-pointer sm:w-16"
+              className="hidden h-1 w-16 accent-emerald-500 cursor-pointer sm:block"
               title={`Mic volume: ${Math.round(micGain * 100)}%`}
             />
           )}
           <button
             type="button"
             onClick={() => setChatOpen(true)}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 shadow-sm lg:hidden"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 shadow-sm lg:hidden"
             aria-label={t("meetsToggleChat")}
           >
             <MessageSquare className="h-3.5 w-3.5" aria-hidden />
-            <span className="hidden sm:inline">{t("meetsChatTitle")}</span>
           </button>
           <button
             type="button"
             onClick={() => void leave()}
-            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-medium text-red-800 sm:px-2.5 sm:text-xs"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-800 sm:w-auto sm:gap-1 sm:px-2.5 sm:text-xs"
           >
             <LogOut
-              className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5"
+              className="h-3.5 w-3.5 shrink-0"
               aria-hidden
             />
             <span className="hidden sm:inline">{t("meetsLeaveRoom")}</span>
@@ -2042,9 +2198,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                     </div>
                   ) : null}
                   {objectUrl && !youtubeId ? (
-                    <video
+                      <video
                       ref={videoRef}
-                      className="absolute inset-0 z-[2] h-full w-full object-cover"
+                      className="absolute inset-0 z-[2] h-full w-full object-contain"
                       crossOrigin="anonymous"
                       playsInline
                       preload="metadata"
@@ -2168,9 +2324,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       disabled={!hasMedia}
                       onClick={() => skipSeconds(-WATCH_SKIP_SECONDS)}
                       title={t("watchSkipBack10")}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors sm:h-7 sm:w-7"
                     >
-                      <Rewind className="h-3.5 w-3.5" />
+                      <Rewind className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                     </button>
 
                     {/* Play / Pause */}
@@ -2178,9 +2334,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       type="button"
                       disabled={!hasMedia}
                       onClick={togglePlay}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors sm:h-7 sm:w-7"
                     >
-                      {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                      {playing ? <Pause className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> : <Play className="h-4 w-4 sm:h-3.5 sm:w-3.5" />}
                     </button>
 
                     {/* Forward */}
@@ -2189,18 +2345,18 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       disabled={!hasMedia}
                       onClick={() => skipSeconds(WATCH_SKIP_SECONDS)}
                       title={t("watchSkipForward10")}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors sm:h-7 sm:w-7"
                     >
-                      <FastForward className="h-3.5 w-3.5" />
+                      <FastForward className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                     </button>
 
                     {/* Mute / Volume */}
                     <button
                       type="button"
                       onClick={toggleMute}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 transition-colors"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 transition-colors sm:h-7 sm:w-7"
                     >
-                      {muted || volume === 0 ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                      {muted || volume === 0 ? <VolumeX className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> : <Volume2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />}
                     </button>
                     <input
                       type="range"
@@ -2221,7 +2377,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                           if (v?.src) { v.volume = x; v.muted = x === 0; }
                         }
                       }}
-                      className="w-16 h-1 accent-zinc-400 cursor-pointer"
+                      className="w-16 h-1 accent-zinc-400 cursor-pointer max-sm:hidden"
                     />
 
                     {/* Spacer */}
@@ -2233,9 +2389,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       disabled={!connected}
                       onClick={() => { void publishRequest(); }}
                       title={t("watchSyncNowTooltip")}
-                      className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors sm:h-7 sm:w-auto sm:gap-1 sm:px-2"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" />
+                      <RefreshCw className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                       <span className="hidden text-[10px] font-medium sm:inline">
                         {t("watchTogetherSyncNow")}
                       </span>
@@ -2248,14 +2404,148 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         onClick={toggleCc}
                         disabled={!ytReady}
                         title="Subtitles"
-                        className={`inline-flex h-7 items-center justify-center gap-1 rounded-lg border px-2 text-[10px] font-bold transition-colors disabled:opacity-40 ${
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-40 sm:h-7 sm:px-2 sm:w-auto ${
                           ccEnabled
                             ? "border-white bg-white text-zinc-900"
                             : "border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
                         }`}
                       >
-                        <Subtitles className="h-3.5 w-3.5" />
+                        <Subtitles className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                       </button>
+                    )}
+
+                    {/* Subtitle management (file video only) */}
+                    {!youtubeId && (
+                      <div ref={subtitleMenuRef} className="relative">
+                        <input
+                          ref={standaloneSubInputRef}
+                          type="file"
+                          accept=".srt,.vtt,text/vtt"
+                          className="sr-only"
+                          onChange={onStandaloneSubtitleChange}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowSubtitleMenu((v) => !v)}
+                          title="Subtitle"
+                          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors sm:h-7 sm:px-2 sm:w-auto ${
+                            subtitleUrl
+                              ? "border-amber-400 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30"
+                              : "border-zinc-700 bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-100"
+                          }`}
+                        >
+                          <Subtitles className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                        </button>
+
+                        {showSubtitleMenu && (
+                          <div className="absolute bottom-10 right-0 z-30 w-60 rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl overflow-hidden">
+                            <div className="flex items-center justify-between border-b border-zinc-700 px-3 py-2">
+                              <span className="text-[11px] font-semibold text-zinc-300">Subtitle</span>
+                              <button
+                                type="button"
+                                onClick={() => setShowSubtitleMenu(false)}
+                                className="rounded p-0.5 text-zinc-500 hover:text-zinc-300"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+
+                            {/* Delay control */}
+                            <div className="border-b border-zinc-700 px-3 py-2.5">
+                              <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Delay</p>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => adjustSubtitleDelay(-5)}
+                                  className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-zinc-700"
+                                  title="-5s"
+                                >−5s</button>
+                                <button
+                                  type="button"
+                                  onClick={() => adjustSubtitleDelay(-1)}
+                                  className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-zinc-700"
+                                  title="-1s"
+                                >−1s</button>
+                                <span className="min-w-[3.5rem] text-center text-xs font-mono font-semibold text-zinc-100">
+                                  {subtitleDelay > 0 ? `+${subtitleDelay.toFixed(1)}` : subtitleDelay.toFixed(1)}s
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => adjustSubtitleDelay(1)}
+                                  className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-zinc-700"
+                                  title="+1s"
+                                >+1s</button>
+                                <button
+                                  type="button"
+                                  onClick={() => adjustSubtitleDelay(5)}
+                                  className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-zinc-700"
+                                  title="+5s"
+                                >+5s</button>
+                              </div>
+                              <div className="mt-2 flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => adjustSubtitleDelay(-0.1)}
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded border border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                                >
+                                  <Minus className="h-3 w-3" />
+                                </button>
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  value={subtitleDelay}
+                                  onChange={(ev) => {
+                                    const n = parseFloat(ev.target.value);
+                                    if (Number.isFinite(n)) setSubtitleDelay(Math.round(n * 10) / 10);
+                                  }}
+                                  className="h-6 w-20 rounded border border-zinc-600 bg-zinc-800 px-1.5 text-center text-xs font-mono text-zinc-100"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => adjustSubtitleDelay(0.1)}
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded border border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSubtitleDelay(0)}
+                                  className="ml-auto rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400 hover:text-zinc-200"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                              {!subtitleRawRef.current && subtitleUrl && (
+                                <p className="mt-1.5 text-[10px] text-zinc-500">
+                                  Delay unavailable — subtitle loaded via sync from peer.
+                                </p>
+                              )}
+                            </div>
+
+                            {/* Load / remove */}
+                            <div className="flex flex-col gap-1 px-2 py-2">
+                              <button
+                                type="button"
+                                onClick={() => standaloneSubInputRef.current?.click()}
+                                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                              >
+                                <FolderOpen className="h-3.5 w-3.5 shrink-0" />
+                                {subtitleUrl ? "Load different .srt / .vtt" : "Load .srt / .vtt file"}
+                              </button>
+                              {subtitleUrl && (
+                                <button
+                                  type="button"
+                                  onClick={removeSubtitle}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] text-red-400 hover:bg-zinc-800"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                                  Remove subtitle
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
 
                     {/* Settings (speed + quality) */}
@@ -2265,9 +2555,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         onClick={() => setShowSettings((v) => !v)}
                         disabled={!hasMedia}
                         title="Settings"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors sm:h-7 sm:w-7"
                       >
-                        <Settings className="h-3.5 w-3.5" />
+                        <Settings className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                       </button>
 
                       {showSettings && (
@@ -2332,10 +2622,10 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       type="button"
                       disabled={!hasMedia}
                       onClick={toggleStageFullscreen}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors sm:h-7 sm:w-7"
                       title={stageFullscreen ? t("watchExitFullscreen") : t("watchPlayerFullscreen")}
                     >
-                      {stageFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                      {stageFullscreen ? <Minimize2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> : <Maximize2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />}
                     </button>
                   </div>
                 </div>
@@ -2365,7 +2655,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       </div>
 
       {chatOpen ? (
-        <div className="fixed inset-0 z-40 flex justify-end bg-zinc-900/20 backdrop-blur-[2px] lg:hidden">
+        <div className="fixed inset-0 z-[60] flex justify-end bg-zinc-900/40 backdrop-blur-[2px] lg:hidden">
           <button
             type="button"
             className="absolute inset-0 cursor-default"
@@ -2380,8 +2670,10 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
           >
             <CallChatPanel
               variant="watch"
+              fillHeight
               roomDisplayName={roomDisplayName}
-              className="flex h-full min-h-0 flex-1 rounded-none border-0 !max-h-none"
+              className="rounded-none border-0"
+              onToggle={() => setChatOpen(false)}
             />
           </div>
         </div>

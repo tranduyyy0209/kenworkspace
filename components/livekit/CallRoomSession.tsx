@@ -75,9 +75,9 @@ const CHAT_DESKTOP_CLOSED = "w-0 max-w-0 border-0 opacity-0";
 
 // Full-width on phone (< sm) so no video bleeds through the backdrop;
 // capped at 320 px on wider phones / tablets where a full-screen drawer
-// would feel jarring.
+// would feel jarring. Uses dvh so mobile browser chrome doesn't clip content.
 const MOBILE_CHAT_DRAWER =
-    "relative z-10 flex h-full w-full sm:w-80 flex-col border-l border-zinc-200 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.12)] animate-in slide-in-from-right duration-200 ease-out";
+    "relative z-10 flex h-[100dvh] w-full sm:w-80 flex-col overflow-hidden border-l border-zinc-200 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.12)] animate-in slide-in-from-right duration-200 ease-out";
 
 // ── Participant join/leave chime (Web Audio API, no audio files) ─────────────
 
@@ -542,7 +542,7 @@ function CallRoomInner({
             </div>
 
             {chatOpen ? (
-                <div className="fixed inset-0 z-40 flex justify-end bg-zinc-900/20 backdrop-blur-[2px] md:hidden">
+                <div className="fixed inset-0 z-[60] flex justify-end bg-zinc-900/40 backdrop-blur-[2px] md:hidden">
                     <button
                         type="button"
                         className="absolute inset-0 cursor-default"
@@ -557,8 +557,9 @@ function CallRoomInner({
                     >
                         <CallChatPanel
                             variant="watch"
+                            fillHeight
                             roomDisplayName={roomDisplayName}
-                            className="flex min-h-0 flex-1 !max-h-none rounded-none border-0"
+                            className="rounded-none border-0"
                             onToggle={closeMobileChat}
                         />
                     </div>
