@@ -12,6 +12,7 @@ import {
 import { formatDiaryTitle } from "@/lib/diary-note-utils";
 import { enrichNotesWithFoldersAndLabels } from "@/lib/notes-enrich";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { resolveNoteCreationUserId } from "@/lib/notes-access";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 type NoteDbRow = {
@@ -507,29 +508,23 @@ export async function POST(req: Request) {
         const bodyText = typeof body?.body === "string" ? body.body : "";
         const folderIdRaw = body?.folderId;
         let folderId: string | null = null;
+        // effectiveUserId: for shared folders, note is created under the folder
+        // owner so it appears in their list (Google Drive behaviour).
+        let effectiveUserId = user.id;
         if (folderIdRaw === null) {
             folderId = null;
         }
         else if (typeof folderIdRaw === "string" && folderIdRaw.trim()) {
-            const { data: f, error: fErr } = await dbIns
-                .from("note_folders")
-                .select("id")
-                .eq("id", folderIdRaw.trim())
-                .eq("user_id", user.id)
-                .maybeSingle();
-            if (fErr) {
-                console.warn("[notes POST] note_folders unavailable; creating note without folder", fErr);
-            }
-            else if (!f) {
+            const resolved = await resolveNoteCreationUserId(dbIns, user.id, folderIdRaw.trim());
+            if (resolved === null) {
                 return NextResponse.json({ error: "Invalid folder" }, { status: 400 });
             }
-            else {
-                folderId = f.id;
-            }
+            folderId = folderIdRaw.trim();
+            effectiveUserId = resolved;
         }
 
         const insertRow: Record<string, unknown> = {
-            user_id: user.id,
+            user_id: effectiveUserId,
             title,
             body: bodyText,
         };

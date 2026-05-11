@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { resolveNoteCreationUserId } from "@/lib/notes-access";
 import {
     NOTES_PDF_BUCKET,
     notesPdfStoragePath,
@@ -46,28 +47,25 @@ export async function POST(req: Request) {
 
     const folderIdRaw = form.get("folderId");
     let folderId: string | null = null;
-    if (typeof folderIdRaw === "string" && folderIdRaw.trim()) {
-        folderId = folderIdRaw.trim();
-    }
+    // effectiveUserId: for shared folders, PDF is stored under the folder owner
+    // so it appears in their list (Google Drive behaviour).
+    let effectiveUserId = user.id;
 
     const db = supabaseForUserData();
 
-    if (folderId !== null) {
-        const { data: f, error: fErr } = await db
-            .from("note_folders")
-            .select("id")
-            .eq("id", folderId)
-            .eq("user_id", user.id)
-            .maybeSingle();
-        if (fErr || !f) {
+    if (typeof folderIdRaw === "string" && folderIdRaw.trim()) {
+        const resolved = await resolveNoteCreationUserId(db, user.id, folderIdRaw.trim());
+        if (resolved === null) {
             return NextResponse.json({ error: "Invalid folder" }, { status: 400 });
         }
+        folderId = folderIdRaw.trim();
+        effectiveUserId = resolved;
     }
 
     // Insert the row first so we have a stable ID for the storage path. If
     // the upload fails afterwards we'll roll the row back.
     const insertRow: Record<string, unknown> = {
-        user_id: user.id,
+        user_id: effectiveUserId,
         title: fileName,
         body: "",
         note_type: "pdf",
@@ -91,7 +89,7 @@ export async function POST(req: Request) {
     }
 
     const noteId = String((ins.data as { id: string }).id);
-    const storagePath = notesPdfStoragePath(String(user.id), noteId);
+    const storagePath = notesPdfStoragePath(effectiveUserId, noteId);
     const fileBlob: Blob = file;
 
     async function uploadOnce() {
@@ -120,7 +118,7 @@ export async function POST(req: Request) {
         if (up.error) throw up.error;
     } catch (uploadErr) {
         console.error("[notes/pdf] upload failed, rolling back row", uploadErr);
-        await db.from("notes").delete().eq("id", noteId).eq("user_id", user.id);
+        await db.from("notes").delete().eq("id", noteId).eq("user_id", effectiveUserId);
         const detail =
             uploadErr instanceof Error && uploadErr.message ? `: ${uploadErr.message}` : "";
         return NextResponse.json(
@@ -136,7 +134,7 @@ export async function POST(req: Request) {
         .from("notes")
         .update({ body: storagePath })
         .eq("id", noteId)
-        .eq("user_id", user.id);
+        .eq("user_id", effectiveUserId);
 
     const row = ins.data as {
         id: string;

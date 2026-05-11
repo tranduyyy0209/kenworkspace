@@ -73,6 +73,41 @@ async function getFolderShareRoleForNote(
 }
 
 /**
+ * Given a folderId that may belong to another user, determine the effective
+ * user_id to use when creating a note/file inside that folder.
+ *
+ * - If the folder belongs to `userId` → returns `userId` (own folder).
+ * - If the folder is shared with `userId` with at least "editor" role
+ *   (walking up the tree) → returns the folder owner's id so the new note
+ *   appears in their list (Google Drive behaviour).
+ * - Otherwise → returns null (no write access).
+ */
+export async function resolveNoteCreationUserId(
+    db: SupabaseClient,
+    userId: string,
+    folderId: string,
+): Promise<string | null> {
+    const { data: folder, error: fErr } = await db
+        .from("note_folders")
+        .select("id, user_id")
+        .eq("id", folderId)
+        .maybeSingle();
+    if (fErr || !folder) return null;
+
+    const ownerId = String((folder as { user_id?: unknown }).user_id ?? "");
+    if (!ownerId) return null;
+    if (ownerId === userId) return userId;
+
+    // Shared folder — check editor access by walking up the tree.
+    const role = await getFolderShareRoleForNote(db, userId, {
+        user_id: ownerId,
+        folder_id: folderId,
+    });
+    if (role === "editor") return ownerId;
+    return null;
+}
+
+/**
  * Resolve whether the user can access a note (owner or share recipient).
  */
 export async function getNoteAccess(

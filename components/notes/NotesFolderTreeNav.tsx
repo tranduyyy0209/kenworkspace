@@ -477,6 +477,9 @@ export function NotesFolderTreeNav({
         : clampPopoverLeft(popover.rect.left, POPOVER_W_FORM);
 
     if (popover.kind === "menu") {
+      const isSharedFolder = folders.some(
+        (f) => f.id === popover.folderId && f.ownerId != null,
+      );
       return createPortal(
         <div
           ref={popoverRef}
@@ -484,6 +487,7 @@ export function NotesFolderTreeNav({
           style={{ top, left }}
           role="menu"
         >
+          {!isSharedFolder ? (
           <button
             type="button"
             role="menuitem"
@@ -503,6 +507,7 @@ export function NotesFolderTreeNav({
             />
             {labels.folderMenuSubfolder}
           </button>
+          ) : null}
           <button
             type="button"
             role="menuitem"

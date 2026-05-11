@@ -3,6 +3,8 @@ export type NoteFolderRow = {
   name: string;
   parentId: string | null;
   sortOrder: number;
+  /** Set on folders shared with the user; absent/undefined for own folders. */
+  ownerId?: string;
 };
 
 export type FolderTreeNode = NoteFolderRow & { children: FolderTreeNode[] };

@@ -151,7 +151,8 @@ export async function GET(req: Request) {
             if (!raw) continue;
             const row = mapFolderRow(raw);
             if (row.id && !byId.has(row.id)) {
-              byId.set(row.id, row);
+              // Tag with ownerId so the UI can distinguish shared folders
+              byId.set(row.id, { ...row, ownerId: ownerUserId });
             }
           }
         }
