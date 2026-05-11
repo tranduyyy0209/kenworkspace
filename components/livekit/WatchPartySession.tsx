@@ -72,8 +72,10 @@ type SessionProps = {
 const START_AUDIO_BTN_CLASS =
   "rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-800 shadow-sm";
 
+// Chat drawer covers full width on phones, wider on tablet (watch party
+// uses this drawer up to lg breakpoint, so md sizing matters).
 const MOBILE_CHAT_DRAWER =
-  "relative z-10 flex h-full w-[min(100%,320px)] flex-col border-l border-zinc-200 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.12)]";
+  "relative z-10 flex h-full w-full sm:w-80 md:w-96 flex-col border-l border-zinc-200 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.12)]";
 
 const WATCH_CHAT_DESKTOP =
   "hidden h-full min-h-0 w-full max-w-[min(280px,32vw)] shrink-0 flex-col overflow-hidden !rounded-lg border border-zinc-200 bg-white lg:flex";
@@ -1751,74 +1753,84 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
           onDragLeave={onVideoDragLeave}
           onDrop={onVideoDrop}
         >
+          {/* Toolbar: file/URL controls scroll on mobile; playlist + info stay
+              pinned at the right edge so their dropdowns aren't clipped by
+              the overflow-x-auto scroll container. */}
           <div
             title={t("watchDropZonePrompt")}
-            className="flex min-w-0 shrink-0 flex-nowrap items-center gap-2 py-0.5 max-sm:overflow-x-auto max-sm:pb-0.5"
+            className="flex min-w-0 shrink-0 items-center gap-2 py-0.5"
           >
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="video/*,.mkv,.webm,.mp4,.mov,.m4v"
-              className="sr-only"
-              onChange={onFileChange}
-            />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="shrink-0 rounded-md bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-zinc-800"
-            >
-              {t("watchTogetherChooseFile")}
-            </button>
-            <input
-              ref={cloudInputRef}
-              type="file"
-              accept="video/*,.mkv,.webm,.mp4,.mov,.m4v"
-              className="sr-only"
-              onChange={onCloudFileChange}
-            />
-            <button
-              type="button"
-              disabled={uploading}
-              onClick={() => cloudInputRef.current?.click()}
-              className="shrink-0 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
-            >
-              {t("watchCloudUpload")}
-            </button>
-            <span
-              className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-zinc-400"
-              aria-hidden
-            >
-              {t("watchSourceOr")}
-            </span>
-            <input
-              type="url"
-              value={youtubeUrlDraft}
-              onChange={(e) => setYoutubeUrlDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  loadYoutubeFromDraft();
-                }
-              }}
-              placeholder={t("watchYoutubePlaceholder")}
-              className="h-8 min-w-[6rem] flex-1 rounded-md border border-zinc-200 bg-white px-2 text-xs text-zinc-900 placeholder:text-zinc-400 sm:min-w-[10rem] sm:max-w-md"
-              autoComplete="off"
-            />
-            <button
-              type="button"
-              onClick={loadYoutubeFromDraft}
-              className="shrink-0 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
-            >
-              {t("watchYoutubeLoad")}
-            </button>
-            <WatchPlaylistMenu onPickClip={loadFromPlaylistUrl} />
-            <button
-              type="button"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700"
-              title={t("watchTogetherHint")}
-              aria-label={t("watchTogetherHint")}
-            >
-              <Info className="h-4 w-4" strokeWidth={2} aria-hidden />
-            </button>
+            {/* Scrollable section on mobile */}
+            <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 max-sm:overflow-x-auto max-sm:pb-0.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="video/*,.mkv,.webm,.mp4,.mov,.m4v"
+                className="sr-only"
+                onChange={onFileChange}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="shrink-0 rounded-md bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-zinc-800"
+              >
+                {t("watchTogetherChooseFile")}
+              </button>
+              <input
+                ref={cloudInputRef}
+                type="file"
+                accept="video/*,.mkv,.webm,.mp4,.mov,.m4v"
+                className="sr-only"
+                onChange={onCloudFileChange}
+              />
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => cloudInputRef.current?.click()}
+                className="shrink-0 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+              >
+                {t("watchCloudUpload")}
+              </button>
+              <span
+                className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-zinc-400"
+                aria-hidden
+              >
+                {t("watchSourceOr")}
+              </span>
+              <input
+                type="url"
+                value={youtubeUrlDraft}
+                onChange={(e) => setYoutubeUrlDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    loadYoutubeFromDraft();
+                  }
+                }}
+                placeholder={t("watchYoutubePlaceholder")}
+                className="h-8 min-w-[6rem] flex-1 rounded-md border border-zinc-200 bg-white px-2 text-xs text-zinc-900 placeholder:text-zinc-400 sm:min-w-[10rem] sm:max-w-md"
+                autoComplete="off"
+              />
+              <button
+                type="button"
+                onClick={loadYoutubeFromDraft}
+                className="shrink-0 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
+              >
+                {t("watchYoutubeLoad")}
+              </button>
+            </div>
+            {/* Playlist + Info — outside the overflow-x container so the
+                dropdown is never clipped on mobile */}
+            <div className="flex shrink-0 items-center gap-1">
+              <WatchPlaylistMenu onPickClip={loadFromPlaylistUrl} />
+              <button
+                type="button"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700"
+                title={t("watchTogetherHint")}
+                aria-label={t("watchTogetherHint")}
+              >
+                <Info className="h-4 w-4" strokeWidth={2} aria-hidden />
+              </button>
+            </div>
           </div>
           {uploading ? (
             <div className="mt-2 w-full max-w-md">

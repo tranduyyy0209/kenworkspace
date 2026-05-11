@@ -64,13 +64,20 @@ const STAGE_VIGNETTE =
 // mounted and animates `max-width` from 0 → 400 px on open so we get a
 // 200 ms slide-in without unmounting the chat (which would lose draft
 // state and re-fire the empty-state animation each toggle).
+//
+// `h-full` is only applied at lg+ (flex-row context). At md (tablet,
+// flex-col context) we cap the height so the chat doesn't blow out the
+// column layout. lg:max-h-none removes the cap once we switch to flex-row.
 const CHAT_DESKTOP_BASE =
-    "hidden h-full min-h-0 shrink-0 flex-col overflow-hidden rounded-xl bg-white shadow-sm transition-[max-width,opacity,border-width] duration-200 ease-out md:flex";
+    "hidden min-h-0 shrink-0 flex-col overflow-hidden rounded-xl bg-white shadow-sm transition-[max-width,opacity,border-width] duration-200 ease-out md:flex md:max-h-[min(42vh,360px)] lg:h-full lg:max-h-none";
 const CHAT_DESKTOP_OPEN = "w-full max-w-[400px] border border-zinc-200 opacity-100";
 const CHAT_DESKTOP_CLOSED = "w-0 max-w-0 border-0 opacity-0";
 
+// Full-width on phone (< sm) so no video bleeds through the backdrop;
+// capped at 320 px on wider phones / tablets where a full-screen drawer
+// would feel jarring.
 const MOBILE_CHAT_DRAWER =
-    "relative z-10 flex h-full w-[min(100%,320px)] flex-col border-l border-zinc-200 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.12)] animate-in slide-in-from-right duration-200 ease-out";
+    "relative z-10 flex h-full w-full sm:w-80 flex-col border-l border-zinc-200 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.12)] animate-in slide-in-from-right duration-200 ease-out";
 
 // ── Participant join/leave chime (Web Audio API, no audio files) ─────────────
 
@@ -551,7 +558,7 @@ function CallRoomInner({
                         <CallChatPanel
                             variant="watch"
                             roomDisplayName={roomDisplayName}
-                            className="flex min-h-0 flex-1 rounded-none border-0"
+                            className="flex min-h-0 flex-1 !max-h-none rounded-none border-0"
                             onToggle={closeMobileChat}
                         />
                     </div>

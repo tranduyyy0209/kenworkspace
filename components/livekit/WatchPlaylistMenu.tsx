@@ -323,7 +323,7 @@ export function WatchPlaylistMenu({ onPickClip }: Props) {
     };
 
     return (
-        <div ref={rootRef} className="relative shrink-0">
+        <div ref={rootRef} className="relative z-[80] shrink-0">
             <button
                 type="button"
                 onClick={() => {

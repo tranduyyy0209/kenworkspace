@@ -1081,6 +1081,8 @@ function AnalysisShell({
   const botRef = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState(0);
   const [chrome, setChrome] = useState({ topH: 0, botH: 0 });
+  const [isMobile, setIsMobile] = useState(false);
+  const [mobileTab, setMobileTab] = useState<"moves" | "analysis">("moves");
 
   useLayoutEffect(() => {
     const el = stageRef.current;
@@ -1091,19 +1093,29 @@ function AnalysisShell({
       if (W <= 0 || H <= 0) return;
       const topH = topRef.current?.offsetHeight ?? 0;
       const botH = botRef.current?.offsetHeight ?? 0;
-      const verticalChrome = topH + botH + SHELL_BOARD_PAD * 2;
-      const horizontalChrome =
-        SHELL_LEFT_W + SHELL_RIGHT_W + SHELL_BOARD_PAD * 2 + EVAL_BAR_RESERVE;
-      const availW = W - horizontalChrome;
-      const availH = H - verticalChrome;
-      const next = Math.max(
-        SHELL_BOARD_MIN,
-        Math.floor(
-          Math.min(Math.max(0, availW), Math.max(0, availH), SHELL_BOARD_MAX),
-        ),
-      );
-      setEdge(next);
-      setChrome({ topH, botH });
+      const mobile = W < 700;
+      setIsMobile(mobile);
+      if (mobile) {
+        // On mobile the board fills the full available width.
+        const availW = W - EVAL_BAR_RESERVE - SHELL_BOARD_PAD * 2;
+        const next = Math.max(SHELL_BOARD_MIN, Math.min(availW, SHELL_BOARD_MAX));
+        setEdge(next);
+        setChrome({ topH, botH });
+      } else {
+        const verticalChrome = topH + botH + SHELL_BOARD_PAD * 2;
+        const horizontalChrome =
+          SHELL_LEFT_W + SHELL_RIGHT_W + SHELL_BOARD_PAD * 2 + EVAL_BAR_RESERVE;
+        const availW = W - horizontalChrome;
+        const availH = H - verticalChrome;
+        const next = Math.max(
+          SHELL_BOARD_MIN,
+          Math.floor(
+            Math.min(Math.max(0, availW), Math.max(0, availH), SHELL_BOARD_MAX),
+          ),
+        );
+        setEdge(next);
+        setChrome({ topH, botH });
+      }
     };
     sync();
     const ro = new ResizeObserver(sync);
@@ -1117,6 +1129,270 @@ function AnalysisShell({
     };
   }, []);
 
+  // ── Shared board section (used by both mobile and desktop) ───────────────
+  const boardSection = (
+    <>
+      <div ref={topRef} style={{ paddingLeft: EVAL_BAR_RESERVE }}>
+        <PlayerLabel
+          name={orientation === "white" ? players.blackName : players.whiteName}
+          elo={orientation === "white" ? players.blackElo : players.whiteElo}
+          colour={orientation === "white" ? "black" : "white"}
+        />
+      </div>
+
+      {edge > 0 ? (
+        <div className="flex" style={{ height: edge, width: edge + EVAL_BAR_RESERVE }}>
+          <EvaluationBar
+            evaluation={evaluation}
+            height={edge}
+            flipped={orientation === "black"}
+          />
+          <div
+            className="relative shrink-0"
+            style={{ width: edge, height: edge }}
+          >
+            <ChessBoardWrapper
+              className="overflow-hidden rounded-xl"
+              forcedBoardWidth={edge}
+              useViewportSizeFallback={false}
+              options={{
+                position: fen,
+                allowDragging: false,
+                squareStyles,
+                arrows,
+                boardOrientation: orientation,
+                showAnimations: false,
+              }}
+            />
+            {badge ? (
+              <BoardClassificationBadge
+                size={edge}
+                square={badge.square}
+                classification={badge.classification}
+                flipped={orientation === "black"}
+              />
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      <div
+        ref={botRef}
+        className="flex items-center justify-between"
+        style={{ paddingLeft: EVAL_BAR_RESERVE }}
+      >
+        <PlayerLabel
+          name={orientation === "white" ? players.whiteName : players.blackName}
+          elo={orientation === "white" ? players.whiteElo : players.blackElo}
+          colour={orientation === "white" ? "white" : "black"}
+        />
+        <button
+          type="button"
+          onClick={onFlipBoard}
+          title="Flip board"
+          aria-label="Flip board"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+        >
+          <FlipVertical2 className="h-4 w-4" aria-hidden />
+        </button>
+      </div>
+    </>
+  );
+
+  // ── MOBILE layout ────────────────────────────────────────────────────────
+  if (isMobile) {
+    return (
+      <div
+        ref={stageRef}
+        className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-white dark:bg-[#262421]"
+      >
+        {/* Top bar: back + optional reset */}
+        <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-3">
+          <Link
+            href="/chess"
+            className="flex items-center gap-1 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+            Back
+          </Link>
+          {hasGame && !analyzing ? (
+            <button
+              type="button"
+              onClick={onReset}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Change game
+            </button>
+          ) : null}
+        </div>
+
+        {/* No game: full-screen picker */}
+        {!hasGame ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
+            <div className="flex flex-col gap-3 py-2">
+              <SidebarTitle eyebrow="Analysis" title="Game Analysis" />
+              <ChessComLoader
+                onPick={(g, chessUsername) =>
+                  onLoadPgn(g.pgn, g.url || null, chessUsername)
+                }
+              />
+              {error ? (
+                <p className="rounded-md bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-200">
+                  {error}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Board — centered, full available width */}
+            <div
+              className="flex shrink-0 flex-col items-start border-b border-zinc-100 dark:border-zinc-800"
+              style={{ paddingLeft: SHELL_BOARD_PAD, paddingRight: SHELL_BOARD_PAD, paddingBottom: 8 }}
+            >
+              {boardSection}
+            </div>
+
+            {/* Analyze progress bar */}
+            {analyzing ? (
+              <div className="shrink-0 border-b border-zinc-100 px-4 py-2 dark:border-zinc-800">
+                <div className="h-1.5 overflow-hidden rounded bg-zinc-100 dark:bg-zinc-800">
+                  <div
+                    className="h-full bg-emerald-500 transition-[width]"
+                    style={{ width: `${Math.round(progress * 100)}%` }}
+                  />
+                </div>
+                <div className="mt-1.5 flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-zinc-500">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Analyzing… {Math.round(progress * 100)}%
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onCancel}
+                    className="font-medium text-zinc-500 underline-offset-4 hover:text-zinc-800 hover:underline"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {/* Tab bar */}
+            <div className="flex shrink-0 border-b border-zinc-200 dark:border-zinc-700">
+              <button
+                type="button"
+                onClick={() => setMobileTab("moves")}
+                className={`flex-1 py-2 text-xs font-semibold transition ${
+                  mobileTab === "moves"
+                    ? "border-b-2 border-emerald-500 text-emerald-700 dark:text-emerald-400"
+                    : "text-zinc-500 dark:text-zinc-400"
+                }`}
+              >
+                Moves
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileTab("analysis")}
+                className={`flex-1 py-2 text-xs font-semibold transition ${
+                  mobileTab === "analysis"
+                    ? "border-b-2 border-emerald-500 text-emerald-700 dark:text-emerald-400"
+                    : "text-zinc-500 dark:text-zinc-400"
+                }`}
+              >
+                Analysis
+              </button>
+            </div>
+
+            {/* Tab content */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+              {mobileTab === "moves" ? (
+                <>
+                  {analyzed && selectedNode ? (
+                    <div className="shrink-0 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+                      <MoveTitleCard
+                        selectedNode={selectedNode}
+                        moveNumber={Math.max(1, Math.ceil(selectedIndex / 2))}
+                        trainPuzzleId={
+                          extractInfo?.puzzles.find((p) => p.ply === selectedIndex)?.id ?? null
+                        }
+                      />
+                    </div>
+                  ) : null}
+                  <p className="shrink-0 px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    {Math.max(1, Math.ceil(Math.max(0, chain.length - 1) / 2)).toLocaleString()} moves
+                  </p>
+                  <MoveList
+                    chain={chain}
+                    selectedNodeId={selectedNode?.id ?? ""}
+                    onSelect={onSelectNodeId}
+                  />
+                </>
+              ) : (
+                <div className="flex flex-col gap-3 p-4">
+                  {analyzed ? (
+                    <>
+                      <EvalGraph
+                        chain={chain}
+                        selectedIndex={selectedIndex}
+                        onSelect={onSelectIndex}
+                      />
+                      <AccuracyTiles
+                        whiteAccuracy={stats?.white}
+                        blackAccuracy={stats?.black}
+                        whiteName={players.whiteName}
+                        blackName={players.blackName}
+                      />
+                      <ClassificationStatsPanel
+                        chain={chain}
+                        analyzed
+                        whiteName={players.whiteName}
+                        blackName={players.blackName}
+                      />
+                    </>
+                  ) : (
+                    <ClassificationStatsPanel
+                      chain={chain}
+                      analyzed={false}
+                      analyzing={analyzing}
+                      whiteName={players.whiteName}
+                      blackName={players.blackName}
+                    />
+                  )}
+                  {analyzed && extractInfo ? (
+                    <ExtractIndicator info={extractInfo} />
+                  ) : null}
+                </div>
+              )}
+            </div>
+
+            {/* Bottom-pinned Analyze button */}
+            {!analyzed && !analyzing ? (
+              <div className="shrink-0 border-t border-zinc-200/80 px-4 pb-4 pt-3 dark:border-zinc-700/50">
+                <button
+                  type="button"
+                  onClick={onAnalyze}
+                  style={{ backgroundColor: "#769656" }}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2.5 text-[13px] font-bold text-white shadow-sm transition hover:brightness-95"
+                >
+                  <Play className="h-4 w-4" fill="currentColor" />
+                  Analyze
+                </button>
+                {error ? (
+                  <p className="mt-2 rounded-md bg-red-50 p-2 text-[11px] text-red-700 dark:bg-red-950/40 dark:text-red-200">
+                    {error}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+    );
+  }
+
+  // ── DESKTOP layout ───────────────────────────────────────────────────────
   const cardWidth =
     edge > 0
       ? SHELL_LEFT_W + EVAL_BAR_RESERVE + edge + SHELL_BOARD_PAD * 2 + SHELL_RIGHT_W
@@ -1139,12 +1415,7 @@ function AnalysisShell({
           maxWidth: `min(100%, ${SHELL_COMBO_MAX}px)`,
         }}
       >
-        {/* ── LEFT: Back / title / picker (no game) or analyze tools ──
-             Mirrors the puzzle page's left-aside structure exactly: Back
-             link with its own px-4 padding, then a flex-1 column containing
-             a scrollable content region and an optional bottom-pinned
-             action bar — so the column reads as one cohesive panel rather
-             than a stack of detached cards. */}
+        {/* ── LEFT: Back / title / picker (no game) or analyze tools ── */}
         <aside
           className="flex min-h-0 shrink-0 flex-col bg-white dark:bg-[#262421]"
           style={{ width: SHELL_LEFT_W }}
@@ -1219,9 +1490,6 @@ function AnalysisShell({
               </div>
             </div>
 
-            {/* Moves list — fills the remaining vertical space and scrolls
-                on its own so very long games don't push the bottom action
-                off-screen. */}
             {hasGame ? (
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-t border-zinc-100 dark:border-zinc-800">
                 <p className="shrink-0 px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -1235,8 +1503,6 @@ function AnalysisShell({
               </div>
             ) : null}
 
-            {/* Bottom-pinned action: Analyze before/while running, then
-                Train these positions once analysis completes. */}
             {hasGame && !analyzed ? (
               <div className="shrink-0 border-t border-zinc-200/80 px-4 pb-3 pt-3 dark:border-zinc-700/50">
                 {analyzing ? (
@@ -1287,87 +1553,15 @@ function AnalysisShell({
           </div>
         </aside>
 
-        {/* ── CENTER: top chip → eval+board → bottom chip ──
-             When orientation === "white" the bottom belongs to white (default
-             chess view). Flipping swaps which player sits on each edge so the
-             chip + board orientation always agree. */}
+        {/* ── CENTER: top chip → eval+board → bottom chip ── */}
         <div
           className="flex min-h-0 min-w-0 flex-col items-stretch bg-white dark:bg-[#262421]"
           style={{ padding: SHELL_BOARD_PAD }}
         >
-          <div ref={topRef} style={{ paddingLeft: EVAL_BAR_RESERVE }}>
-            <PlayerLabel
-              name={orientation === "white" ? players.blackName : players.whiteName}
-              elo={orientation === "white" ? players.blackElo : players.whiteElo}
-              colour={orientation === "white" ? "black" : "white"}
-            />
-          </div>
-
-          {edge > 0 ? (
-            <div className="flex" style={{ height: edge, width: edge + EVAL_BAR_RESERVE }}>
-              <EvaluationBar
-                evaluation={evaluation}
-                height={edge}
-                flipped={orientation === "black"}
-              />
-              <div
-                className="relative shrink-0"
-                style={{ width: edge, height: edge }}
-              >
-                <ChessBoardWrapper
-                  className="overflow-hidden rounded-xl"
-                  forcedBoardWidth={edge}
-                  useViewportSizeFallback={false}
-                  options={{
-                    position: fen,
-                    allowDragging: false,
-                    squareStyles,
-                    arrows,
-                    boardOrientation: orientation,
-                    // Disable react-chessboard's tween animations. Jumping
-                    // a few plies (clicking a non-adjacent move) makes the
-                    // diff drop pieces without a clean 1:1 candidate match
-                    // for the duration of the animation, so the board
-                    // appears to lose pieces.
-                    showAnimations: false,
-                  }}
-                />
-                {badge ? (
-                  <BoardClassificationBadge
-                    size={edge}
-                    square={badge.square}
-                    classification={badge.classification}
-                    flipped={orientation === "black"}
-                  />
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-
-          <div
-            ref={botRef}
-            className="flex items-center justify-between"
-            style={{ paddingLeft: EVAL_BAR_RESERVE }}
-          >
-            <PlayerLabel
-              name={orientation === "white" ? players.whiteName : players.blackName}
-              elo={orientation === "white" ? players.whiteElo : players.blackElo}
-              colour={orientation === "white" ? "white" : "black"}
-            />
-            <button
-              type="button"
-              onClick={onFlipBoard}
-              title="Flip board"
-              aria-label="Flip board"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-            >
-              <FlipVertical2 className="h-4 w-4" aria-hidden />
-            </button>
-          </div>
+          {boardSection}
         </div>
 
-        {/* ── RIGHT: analytics — eval graph + accuracies + classification
-             counts. Glanced at occasionally; sized to its content. */}
+        {/* ── RIGHT: analytics — eval graph + accuracies + classification counts ── */}
         <aside
           className="flex min-h-0 shrink-0 flex-col bg-white dark:bg-[#262421]"
           style={{ width: SHELL_RIGHT_W }}

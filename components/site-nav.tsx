@@ -713,19 +713,19 @@ function SiteNavInner() {
         <button type="button" onClick={() => setMobileOpen((prev) => !prev)} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200" aria-label={t("ariaToggleNav")}>
           {mobileOpen ? (<X className="h-4 w-4"/>) : (<Menu className="h-4 w-4"/>)}
         </button>
-        <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+        <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-zinc-900 dark:text-zinc-100">
           {t("appTitle")}
         </p>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {!authLoading && (user ? (<button type="button" onClick={() => {
                 signOut();
                 toast.success(t("toastLoggedOut"));
-            }} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200" aria-label={t("logOutApp")}>
-                <LogOut className="h-3.5 w-3.5"/>
-                {t("logOutApp")}
-              </button>) : (<button type="button" onClick={() => openAuthModal()} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200" aria-label={t("logIn")}>
-                <LogIn className="h-3.5 w-3.5"/>
-                {t("logIn")}
+            }} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 sm:px-3" aria-label={t("logOutApp")}>
+                <LogOut className="h-3.5 w-3.5 shrink-0"/>
+                <span className="hidden sm:inline">{t("logOutApp")}</span>
+              </button>) : (<button type="button" onClick={() => openAuthModal()} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 sm:px-3" aria-label={t("logIn")}>
+                <LogIn className="h-3.5 w-3.5 shrink-0"/>
+                <span className="hidden sm:inline">{t("logIn")}</span>
               </button>))}
           <div className="flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800">
             <button type="button" onClick={() => setLocale("en")} className={["rounded-l-md px-2 py-1.5 text-xs font-medium transition", locale === "en" ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-600 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-zinc-700"].join(" ")} aria-label={t("ariaEnglish")}>
