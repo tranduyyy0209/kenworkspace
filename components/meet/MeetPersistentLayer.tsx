@@ -1,35 +1,20 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MeetsMicPrecheck } from "@/components/livekit/MeetsMicPrecheck";
 import { CallRoomSession } from "@/components/livekit/CallRoomSession";
 import { useMeetCall } from "@/lib/meet-call-context";
 import { meetPathMatchesRoom } from "@/lib/meet-call-path";
-import { useMeetMiniShellDrag } from "@/components/meet/use-meet-mini-shell-drag";
 
-/**
- * Giữ LiveKitRoom sống khi đổi route: full trên /call/:room khớp session, mini ở màn khác.
- *
- * Quan trọng: không được render hai `<CallRoomSession>` riêng cho full vs mini — React sẽ unmount
- * một cái và mount cái kia → Room reconnect → mất screen share. Luôn dùng một instance, chỉ đổi
- * `layout` + class vỏ bọc.
- */
 const SHELL_FULL_OUTER =
     "absolute inset-0 z-20 flex min-h-0 flex-col bg-[#F6F7F9] dark:bg-[#0a0a0b]";
-const SHELL_MINI_OUTER_BASE =
-    "pointer-events-none fixed z-[70] w-[min(100vw-1.5rem,380px)] max-w-[calc(100vw-1.5rem)]";
-const SHELL_MINI_OUTER_DEFAULT_POS = "bottom-4 right-4 md:bottom-6 md:right-6";
-
 const SHELL_FULL_INNER = "flex min-h-0 flex-1 flex-col";
-const SHELL_MINI_INNER = "pointer-events-auto";
 
 export function MeetPersistentLayer() {
     const pathname = usePathname() ?? "";
     const { session, micPrecheckDone, setMicPrecheckDone } = useMeetCall();
-    const miniShellRef = useRef<HTMLDivElement>(null);
-    const { pos: miniShellPos, onDragHandlePointerDown } = useMeetMiniShellDrag(miniShellRef);
-    const [isScreenSharing, setIsScreenSharing] = useState(false);
+    const [, setIsScreenSharing] = useState(false);
     const handleScreenShareChange = useCallback((enabled: boolean) => {
         setIsScreenSharing(enabled);
     }, []);
@@ -55,53 +40,22 @@ export function MeetPersistentLayer() {
 
     const isFull = meetPathMatchesRoom(pathname, session.displayName);
 
-    const sessionEl = (
-        <CallRoomSession
-            key={session.displayName}
-            token={session.token}
-            serverUrl={session.serverUrl}
-            roomDisplayName={session.displayName}
-            layout={isFull ? "full" : "mini"}
-            miniDragHandle={
-                isFull
-                    ? undefined
-                    : { onPointerDown: onDragHandlePointerDown }
-            }
-            onScreenShareChange={handleScreenShareChange}
-        />
-    );
-
-    if (isFull) {
-        return (
-            <div className={SHELL_FULL_OUTER}>
-                <div className={SHELL_FULL_INNER}>{sessionEl}</div>
-            </div>
-        );
+    if (!isFull) {
+        return null;
     }
 
-    // Khi đang screen-share từ mini layout, ẩn vỏ mini đi để tránh nested
-    // capture (cái meet popup nổi giữa trang share lại chính nó). Vẫn giữ
-    // React tree để LiveKit room không reconnect và mất luôn screen share.
-    const hideMiniForCapture = isScreenSharing;
-
     return (
-        <div
-            ref={miniShellRef}
-            className={`${SHELL_MINI_OUTER_BASE} ${miniShellPos == null ? SHELL_MINI_OUTER_DEFAULT_POS : ""} ${hideMiniForCapture ? "invisible" : ""}`}
-            style={
-                miniShellPos
-                    ? {
-                          left: miniShellPos.left,
-                          top: miniShellPos.top,
-                          right: "auto",
-                          bottom: "auto",
-                      }
-                    : undefined
-            }
-            data-meet-mini="true"
-            aria-hidden={hideMiniForCapture ? "true" : undefined}
-        >
-            <div className={SHELL_MINI_INNER}>{sessionEl}</div>
+        <div className={SHELL_FULL_OUTER}>
+            <div className={SHELL_FULL_INNER}>
+                <CallRoomSession
+                    key={session.displayName}
+                    token={session.token}
+                    serverUrl={session.serverUrl}
+                    roomDisplayName={session.displayName}
+                    layout="full"
+                    onScreenShareChange={handleScreenShareChange}
+                />
+            </div>
         </div>
     );
 }

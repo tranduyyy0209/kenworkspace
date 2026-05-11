@@ -6,11 +6,9 @@ import {
     useMemo,
     useRef,
     useState,
-    type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronUp, Clock, LogOut, Maximize2, Mic, MicOff, PhoneOff, Users } from "lucide-react";
 import {
     LiveKitRoom,
     RoomAudioRenderer,
@@ -33,29 +31,17 @@ import { formatMmSs } from "@/lib/meets-format";
 import { useMeetsLocalRecording } from "@/lib/use-meets-local-recording";
 import { useMeetsCamera1080Resolution } from "@/lib/use-meets-camera-resolution";
 
-export type MeetMiniDragHandleProps = {
-    onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void;
-};
-
 type Props = {
     token: string;
     serverUrl: string;
     roomDisplayName: string;
-    layout: "full" | "mini";
-    /** Chỉ dùng khi layout mini — kéo từ vùng header trong `CallRoomInner`. */
-    miniDragHandle?: MeetMiniDragHandleProps;
-    /**
-     * Báo cho phần shell biết local participant đang screen-share để có thể
-     * ẩn mini shell (tránh nested capture khi user share tab/màn hình).
-     */
+    layout: "full";
     onScreenShareChange?: (enabled: boolean) => void;
 };
 
 const START_AUDIO_BTN_CLASS =
     "rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-800 shadow-sm";
 
-const START_AUDIO_BTN_MINI =
-    "rounded-md border border-zinc-200 bg-white px-2 py-1 text-[10px] font-medium text-zinc-800 shadow-sm";
 
 const STAGE_VIGNETTE =
     "call-meet-stage-fill relative z-0 flex min-h-0 flex-1 flex-col after:pointer-events-none after:absolute after:inset-0 after:z-[2] after:rounded-xl after:shadow-[inset_0_0_48px_rgba(0,0,0,0.05)]";
@@ -147,196 +133,11 @@ function useMeetParticipantChime() {
     }, [room]);
 }
 
-function useMeetRoomElapsedSec() {
-    const room = useRoomContext();
-    const [elapsedSec, setElapsedSec] = useState(0);
-    const [timerRunning, setTimerRunning] = useState(false);
-
-    useEffect(() => {
-        const sync = () => {
-            if (room.state === ConnectionState.Connected) {
-                setTimerRunning(true);
-            }
-        };
-        sync();
-        room.on(RoomEvent.Connected, sync);
-        room.on(RoomEvent.Reconnected, sync);
-        const onDisconnected = () => {
-            setTimerRunning(false);
-            setElapsedSec(0);
-        };
-        room.on(RoomEvent.Disconnected, onDisconnected);
-        return () => {
-            room.off(RoomEvent.Connected, sync);
-            room.off(RoomEvent.Reconnected, sync);
-            room.off(RoomEvent.Disconnected, onDisconnected);
-        };
-    }, [room]);
-
-    useEffect(() => {
-        if (!timerRunning) {
-            return;
-        }
-        const id = window.setInterval(() => {
-            setElapsedSec((s) => s + 1);
-        }, 1000);
-        return () => window.clearInterval(id);
-    }, [timerRunning]);
-
-    return elapsedSec;
-}
-
-/* ── Mini panel (no compact pill) ── */
-
-function MiniCallWidget({
-    roomDisplayName,
-    count,
-    peopleLabel,
-    elapsedSec,
-    stageRef,
-    miniDragHandle,
-    recordingUi,
-    expandToFullRoute,
-    requestLeave,
-    meetingEndedOpen,
-    finishLeaveToHub,
-    pendingRecording,
-    leaveConfirmOpen,
-    setLeaveConfirmOpen,
-    confirmLeave,
-}: {
-    roomDisplayName: string;
-    count: number;
-    peopleLabel: string;
-    elapsedSec: number;
-    stageRef: React.RefObject<HTMLDivElement | null>;
-    miniDragHandle?: MeetMiniDragHandleProps;
-    recordingUi: import("@/components/livekit/CallControls").CallRecordingUiProps;
-    expandToFullRoute: () => void;
-    requestLeave: () => void;
-    meetingEndedOpen: boolean;
-    finishLeaveToHub: () => void;
-    pendingRecording: import("@/lib/use-meets-local-recording").PendingMeetRecording | null;
-    leaveConfirmOpen: boolean;
-    setLeaveConfirmOpen: (v: boolean) => void;
-    confirmLeave: () => void;
-}) {
-    const { t } = useI18n();
-    const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
-
-    const toggleMic = useCallback(async () => {
-        try {
-            await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
-        } catch { /* ignore */ }
-    }, [localParticipant, isMicrophoneEnabled]);
-
-    // ── Mini panel ──
-    return (
-        <>
-        <div className="flex min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-[#0a0a0b] shadow-[0_12px_36px_rgba(0,0,0,0.3)] dark:border-white/10">
-            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-white px-2.5 py-1.5">
-                <div
-                    className={`min-w-0 flex-1 ${miniDragHandle ? "touch-none cursor-grab select-none active:cursor-grabbing" : ""}`}
-                    onPointerDown={miniDragHandle?.onPointerDown}
-                    title={miniDragHandle ? t("meetsMiniDragHint") : undefined}
-                >
-                    <p className="truncate font-mono text-[11px] font-semibold text-zinc-900">
-                        {roomDisplayName}
-                    </p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] text-zinc-600">
-                        <span className="inline-flex items-center gap-1">
-                            <Users className="h-3 w-3 shrink-0 opacity-80" aria-hidden />
-                            {peopleLabel}
-                        </span>
-                        <span className="inline-flex items-center gap-1 tabular-nums" title={t("meetsCallTimerHint")}>
-                            <Clock className="h-3 w-3 shrink-0 opacity-80" aria-hidden />
-                            {formatMmSs(elapsedSec)}
-                        </span>
-                    </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                    <button
-                        type="button"
-                        onClick={expandToFullRoute}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-sm transition hover:bg-zinc-50"
-                        title={t("meetsExpandCall")}
-                        aria-label={t("meetsExpandCall")}
-                    >
-                        <Maximize2 className="h-3 w-3" strokeWidth={2} />
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => void toggleMic()}
-                        className={`inline-flex h-7 w-7 items-center justify-center rounded-full border border-zinc-200 bg-white shadow-sm transition hover:bg-zinc-50 ${
-                            isMicrophoneEnabled ? "text-zinc-700" : "text-red-600"
-                        }`}
-                        title={isMicrophoneEnabled ? t("meetsMuteMic") : t("meetsUnmuteMic")}
-                        aria-label={isMicrophoneEnabled ? t("meetsMuteMic") : t("meetsUnmuteMic")}
-                    >
-                        {isMicrophoneEnabled
-                            ? <Mic className="h-3 w-3" strokeWidth={2.5} />
-                            : <MicOff className="h-3 w-3" strokeWidth={2.5} />}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={requestLeave}
-                        className="inline-flex h-7 items-center justify-center gap-1 rounded-full bg-red-600 px-2 text-[10px] font-semibold text-white shadow-sm hover:bg-red-500"
-                    >
-                        <LogOut className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden />
-                        <span className="hidden sm:inline">{t("meetsLeaveRoom")}</span>
-                    </button>
-                </div>
-            </header>
-
-            <div
-                ref={stageRef}
-                className="relative flex min-h-[120px] max-h-[200px] min-w-0 shrink-0 flex-col overflow-hidden bg-zinc-950"
-            >
-                <RoomAudioRenderer />
-                <div className="absolute right-1.5 top-1.5 z-30">
-                    <StartAudio label={t("meetsStartAudioLabel")} className={START_AUDIO_BTN_MINI} />
-                </div>
-                <div className="relative z-0 flex min-h-0 flex-1 flex-col">
-                    <CallVideoGrid />
-                </div>
-                <div
-                    className="pointer-events-none absolute left-0 right-0 z-50 flex justify-center px-2 pb-1.5"
-                    style={{ bottom: "max(0.25rem, env(safe-area-inset-bottom, 0px))" }}
-                >
-                    <CallControls
-                        variant="mini"
-                        toolbarSurface="default"
-                        recording={recordingUi}
-                        onLeave={requestLeave}
-                    />
-                </div>
-            </div>
-
-            <MeetingEndedModal
-                roomDisplayName={roomDisplayName}
-                open={meetingEndedOpen}
-                onDismiss={finishLeaveToHub}
-                pendingRecording={pendingRecording}
-            />
-        </div>
-        <MeetLeaveConfirmModal
-            open={leaveConfirmOpen}
-            onCancel={() => setLeaveConfirmOpen(false)}
-            onConfirm={confirmLeave}
-        />
-        </>
-    );
-}
-
 function CallRoomInner({
     roomDisplayName,
-    layout,
-    miniDragHandle,
     onScreenShareChange,
 }: {
     roomDisplayName: string;
-    layout: "full" | "mini";
-    miniDragHandle?: MeetMiniDragHandleProps;
     onScreenShareChange?: (enabled: boolean) => void;
 }) {
     const { t } = useI18n();
@@ -350,7 +151,6 @@ function CallRoomInner({
     const [chatOpen, setChatOpen] = useState(false);
     const [meetingEndedOpen, setMeetingEndedOpen] = useState(false);
     const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
-    const elapsedSec = useMeetRoomElapsedSec();
 
     const {
         isRecording,
@@ -378,9 +178,6 @@ function CallRoomInner({
     }, []);
 
     const toggleStageFullscreen = useCallback(() => {
-        if (layout === "mini") {
-            return;
-        }
         const el = stageRef.current;
         if (!el) {
             return;
@@ -391,10 +188,10 @@ function CallRoomInner({
         else {
             void el.requestFullscreen();
         }
-    }, [layout]);
+    }, []);
 
     const beginLeave = useCallback(async () => {
-        if (layout === "full" && document.fullscreenElement === stageRef.current) {
+        if (document.fullscreenElement === stageRef.current) {
             try {
                 await document.exitFullscreen();
             }
@@ -407,7 +204,7 @@ function CallRoomInner({
         }
         await room.disconnect();
         setMeetingEndedOpen(true);
-    }, [room, isRecording, stopRecording, layout]);
+    }, [room, isRecording, stopRecording]);
 
     const requestLeave = useCallback(() => {
         setLeaveConfirmOpen(true);
@@ -424,10 +221,6 @@ function CallRoomInner({
         clearSession();
         router.push("/call");
     }, [router, clearPendingRecording, clearSession]);
-
-    const expandToFullRoute = useCallback(() => {
-        router.push(`/call/${encodeURIComponent(roomDisplayName)}`);
-    }, [router, roomDisplayName]);
 
     const toggleChat = useCallback(() => {
         setChatOpen((o) => !o);
@@ -464,28 +257,6 @@ function CallRoomInner({
     const count = participants.length;
     const peopleLabel =
         count === 1 ? t("meetsPeopleOne") : t("meetsPeopleMany").replace("{n}", String(count));
-
-    if (layout === "mini") {
-        return (
-            <MiniCallWidget
-                roomDisplayName={roomDisplayName}
-                count={count}
-                peopleLabel={peopleLabel}
-                elapsedSec={elapsedSec}
-                stageRef={stageRef}
-                miniDragHandle={miniDragHandle}
-                recordingUi={recordingUi}
-                expandToFullRoute={expandToFullRoute}
-                requestLeave={requestLeave}
-                meetingEndedOpen={meetingEndedOpen}
-                finishLeaveToHub={finishLeaveToHub}
-                pendingRecording={pendingRecording}
-                leaveConfirmOpen={leaveConfirmOpen}
-                setLeaveConfirmOpen={setLeaveConfirmOpen}
-                confirmLeave={confirmLeave}
-            />
-        );
-    }
 
     return (
         <div className="relative flex min-h-0 w-full flex-1 flex-col bg-[#f9fafb] text-zinc-900">
@@ -590,8 +361,6 @@ export function CallRoomSession({
     token,
     serverUrl,
     roomDisplayName,
-    layout,
-    miniDragHandle,
     onScreenShareChange,
 }: Props) {
     return (
@@ -607,8 +376,6 @@ export function CallRoomSession({
         >
             <CallRoomInner
                 roomDisplayName={roomDisplayName}
-                layout={layout}
-                miniDragHandle={miniDragHandle}
                 onScreenShareChange={onScreenShareChange}
             />
         </LiveKitRoom>
