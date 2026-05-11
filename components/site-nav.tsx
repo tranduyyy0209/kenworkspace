@@ -58,7 +58,7 @@ type NewsSourceLink = {
     href: string;
     labelKey: TranslationKey;
     icon: LucideIcon;
-    dailyNewsSource: "engoo" | "guardian" | "hbr" | "smartReader";
+    dailyNewsSource: "engoo" | "guardian" | "hbr";
 };
 const newsSectionLinks: NewsSourceLink[] = [
     {
@@ -72,12 +72,6 @@ const newsSectionLinks: NewsSourceLink[] = [
         labelKey: "dailyNewsSourceHBR",
         icon: Newspaper,
         dailyNewsSource: "hbr",
-    },
-    {
-        href: "/news?src=reader",
-        labelKey: "dailyNewsSourceSmartReader",
-        icon: Newspaper,
-        dailyNewsSource: "smartReader",
     },
 ];
 const entertainmentSectionLinks: {
@@ -231,11 +225,6 @@ function isHBRDailyNewsNavActive(pathname: string, src: string | null): boolean 
     if (pathname === "/news") return src === "hbr";
     return false;
 }
-function isSmartReaderNavActive(pathname: string, src: string | null): boolean {
-    if (pathname === "/news/read") return src === "reader";
-    if (pathname === "/news") return src === "reader";
-    return false;
-}
 function isSchedulePath(pathname: string) {
     return scheduleSectionLinks.some((link) => {
         return pathname === link.href || pathname.startsWith(`${link.href}/`);
@@ -346,8 +335,6 @@ function NewsSourceExpandedNavLinks({ pathname, t, filterQuery = "", onLinkClick
             const active =
                 e.dailyNewsSource === "engoo"
                     ? isEngooDailyNewsNavActive(pathname, dailyNewsSrc)
-                    : e.dailyNewsSource === "smartReader"
-                    ? isSmartReaderNavActive(pathname, dailyNewsSrc)
                     : isHBRDailyNewsNavActive(pathname, dailyNewsSrc);
             const Icon = e.icon;
             return (<NavSidebarRow key={e.href} href={e.href} labelKey={e.labelKey} onLinkClick={onLinkClick} className={[subBase, active ? subActive : subIdle].join(" ")} active={active} sub icon={Icon}/>);
