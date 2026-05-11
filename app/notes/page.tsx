@@ -436,6 +436,7 @@ export default function NotesPage() {
               name: String(o.name ?? ""),
               parentId: pid != null && pid !== "" ? String(pid) : null,
               sortOrder: Number(o.sortOrder ?? o.sort_order ?? 0),
+              ...(o.ownerId != null ? { ownerId: String(o.ownerId) } : {}),
             };
           }),
         );
@@ -1031,6 +1032,9 @@ export default function NotesPage() {
           body: JSON.stringify({ title: "", body: "", folderId }),
         });
         if (!res.ok) {
+          const errBody = await res.json().catch(() => ({})) as Record<string, unknown>;
+          const msg = typeof errBody.error === "string" ? errBody.error : "";
+          toast.error(msg || t("notesCreateFailed"));
           return;
         }
         const created = normalizeNote(
@@ -1051,7 +1055,7 @@ export default function NotesPage() {
           setMobileEditorOpen(true);
         }
       } catch {
-        /* ignore */
+        toast.error(t("notesCreateFailed"));
       }
     },
     [saveCurrentIfDirty, onTreeSelectFilter, isNarrow],

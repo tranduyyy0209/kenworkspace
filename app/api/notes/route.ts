@@ -565,8 +565,25 @@ export async function POST(req: Request) {
         );
         const fid =
             data.folder_id != null ? String(data.folder_id) : null;
+
+        // When note is created in a shared folder (effectiveUserId !== user.id),
+        // return access:"shared" so the client renders it correctly without waiting for a poll.
+        let noteExtra: Parameters<typeof mapNoteRow>[1] = { access: "owner" };
+        if (effectiveUserId !== user.id) {
+            const { data: ownerRow } = await dbIns
+                .from("auth_users")
+                .select("username")
+                .eq("id", effectiveUserId)
+                .maybeSingle();
+            noteExtra = {
+                access: "shared",
+                role: "editor",
+                ownerUsername: String((ownerRow as { username?: unknown } | null)?.username ?? ""),
+            };
+        }
+
         return NextResponse.json(
-            mapNoteRow(data as NoteDbRow, { access: "owner" }, {
+            mapNoteRow(data as NoteDbRow, noteExtra, {
                 folderName: fid ? (folderNameById.get(fid) ?? null) : null,
                 labels: labelsByNoteId.get(String(data.id)) ?? [],
             }),

@@ -11,6 +11,7 @@ import {
   Plus,
   Share2,
   Trash2,
+  Users,
 } from "lucide-react";
 import {
   useCallback,
@@ -151,6 +152,8 @@ function TreeFolderRow({
   const selected = selectedFilter === node.id;
   const pad = 6 + depth * 12;
   const noteIndent = pad + 24;
+  // Shared folders (ownerId set) are owned by someone else — restrict destructive actions.
+  const isSharedFolder = node.ownerId != null;
 
   const dnd = useNotesDnd();
   const autoExpandTimerRef = useRef<number | null>(null);
@@ -199,7 +202,7 @@ function TreeFolderRow({
           ? notesDropAttrs("folder", node.id)
           : {})}
       >
-        {canOrganize && !disabled ? (
+        {canOrganize && !disabled && !isSharedFolder ? (
           <span
             className="flex h-7 w-3 shrink-0 cursor-grab touch-none select-none items-center justify-center self-stretch text-zinc-300 opacity-0 transition-colors hover:text-zinc-600 active:cursor-grabbing group-hover:opacity-100 dark:text-zinc-600 dark:hover:text-zinc-300"
             title={labels.dragFolder ?? "Drag to move"}
@@ -257,16 +260,23 @@ function TreeFolderRow({
         >
           {expanded && (hasChildren || hasNotes) ? (
             <FolderOpen
-              className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+              className={`h-3.5 w-3.5 shrink-0 ${isSharedFolder ? "text-blue-500 dark:text-blue-400" : "text-amber-600 dark:text-amber-400"}`}
               strokeWidth={2}
             />
           ) : (
             <Folder
-              className="h-3.5 w-3.5 shrink-0 text-zinc-500 dark:text-zinc-400"
+              className={`h-3.5 w-3.5 shrink-0 ${isSharedFolder ? "text-blue-500 dark:text-blue-400" : "text-zinc-500 dark:text-zinc-400"}`}
               strokeWidth={2}
             />
           )}
           <span className="truncate">{displayName(node.name)}</span>
+          {isSharedFolder ? (
+            <Users
+              className="h-3 w-3 shrink-0 text-blue-400 dark:text-blue-500"
+              strokeWidth={2}
+              aria-label="Shared folder"
+            />
+          ) : null}
         </button>
         {canOrganize && !disabled ? (
           <button
@@ -285,7 +295,7 @@ function TreeFolderRow({
         ) : (
           <span className="w-7 shrink-0" aria-hidden />
         )}
-        {canOrganize && !disabled && onShareFolder ? (
+        {canOrganize && !disabled && onShareFolder && !isSharedFolder ? (
           <button
             type="button"
             onClick={(e) => {
@@ -304,7 +314,7 @@ function TreeFolderRow({
             <Share2 className="h-3.5 w-3.5" strokeWidth={2} />
           </button>
         ) : null}
-        {canOrganize && !disabled && onDeleteFolder ? (
+        {canOrganize && !disabled && onDeleteFolder && !isSharedFolder ? (
           <button
             type="button"
             onClick={(e) => {

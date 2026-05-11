@@ -144,6 +144,23 @@ export async function POST(req: Request) {
         updated_at: string;
         folder_id?: string | null;
     };
+
+    // When PDF is created in a shared folder (effectiveUserId !== user.id),
+    // return access:"shared" so the client renders it correctly without waiting for a poll.
+    let extra: { access: "owner" | "shared"; role?: "editor"; ownerUsername?: string } = { access: "owner" };
+    if (effectiveUserId !== user.id) {
+        const { data: ownerRow } = await db
+            .from("auth_users")
+            .select("username")
+            .eq("id", effectiveUserId)
+            .maybeSingle();
+        extra = {
+            access: "shared",
+            role: "editor",
+            ownerUsername: String((ownerRow as { username?: unknown } | null)?.username ?? ""),
+        };
+    }
+
     return NextResponse.json({
         id: noteId,
         title: row.title ?? fileName,
@@ -155,6 +172,6 @@ export async function POST(req: Request) {
         folderName: null,
         labels: [],
         noteType: "pdf",
-        access: "owner",
+        ...extra,
     });
 }
