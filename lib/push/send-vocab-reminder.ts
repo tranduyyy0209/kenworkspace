@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { formatInTimeZone } from "date-fns-tz";
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import {
   ensureWebPushConfigured,
   isWebPushConfigured,
@@ -51,30 +51,6 @@ function posAbbrev(pos: string): string {
 function normalizeWordKey(word: string): string {
   return word.trim().replace(/\s+/g, " ").toLowerCase();
 }
-
-const TRIVIAL_PUSH_WORDS = new Set(
-  [
-    // common fillers / glue words that tend to produce low-signal pushes
-    "and",
-    "also",
-    "can",
-    "like",
-    "see",
-    "bet",
-    "quit",
-    "numbers",
-    "generally",
-    "improve",
-    "important",
-    "easy",
-    "tired",
-    "hungry",
-    "wrong",
-    "scared",
-    "lazy",
-    // keep list small; heuristics below catch most remaining basics
-  ].map((w) => w.toLowerCase()),
-);
 
 function examplePoolForItem(item: VocabItem): string[] {
   const pool: string[] = [];
@@ -165,22 +141,22 @@ function fifteenMinuteBucket(): string {
   return `${dateKey}_${hh}:${mmStr}`;
 }
 
-function bucketSlotIndex(bucket: string): number {
-  // bucket shape: yyyy-MM-dd_HH:mm where mm ∈ {00,15,30,45}
+/** Monotonic 15-minute tick index aligned to calendar storage TZ (stable round-robin). */
+function vocabFifteenMinuteSerial(bucket: string): number {
   const m = /^(\d{4}-\d{2}-\d{2})_(\d{2}):(\d{2})$/.exec(bucket);
   if (!m) return 0;
-  const hh = Number(m[2]);
-  const mm = Number(m[3]);
-  if (!Number.isFinite(hh) || !Number.isFinite(mm)) return 0;
-  if (![0, 15, 30, 45].includes(mm)) return 0;
-  const quarter = mm / 15;
-  const slot = hh * 4 + quarter;
-  return Math.max(0, Math.min(24 * 4 - 1, slot));
+  const wall = `${m[1]} ${m[2]}:${m[3]}:00`;
+  try {
+    const utc = fromZonedTime(wall, getCalendarEventStorageTimeZone());
+    return Math.floor(utc.getTime() / (15 * 60 * 1000));
+  } catch {
+    return 0;
+  }
 }
 
-function bucketDayKey(bucket: string): string {
-  const m = /^(\d{4}-\d{2}-\d{2})_/.exec(bucket);
-  return m?.[1] ?? bucket.slice(0, 10);
+function vocabUserPhaseOffset(userId: string, modulo: number): number {
+  if (modulo <= 1) return 0;
+  return hashBucketToSeed(`vocabPushPhase:${userId}`) % modulo;
 }
 
 async function tryLogVocabSent(
@@ -253,36 +229,11 @@ function dedupeVocabItems(items: VocabItem[]): VocabItem[] {
   return out;
 }
 
-function stableDailyWordOrder(words: VocabItem[], dayKey: string): VocabItem[] {
-  const daySeed = hashBucketToSeed(dayKey);
-  return [...words].sort((a, b) => {
-    const ha = hashBucketToSeed(`${daySeed}:${normalizeWordKey(a.word)}`);
-    const hb = hashBucketToSeed(`${daySeed}:${normalizeWordKey(b.word)}`);
-    return ha - hb;
-  });
-}
-
-function isTrivialForPush(item: VocabItem): boolean {
-  /** User-saved vocabulary notes should always be eligible for push. */
-  if (item.pushOpenFlashcards) return false;
-  const raw = normalizeWordKey(item.word);
-  if (!raw) return true;
-  // If the "word" is a phrase, keep it (phrases are higher signal).
-  if (raw.includes(" ")) return false;
-  // If it contains punctuation/IPA/extra markers, it's usually not trivial.
-  if (/[^a-z-]/i.test(raw)) return false;
-  if (TRIVIAL_PUSH_WORDS.has(raw)) return true;
-  // Very short single words are usually low-signal for pushes.
-  if (raw.length <= 3) return true;
-  return false;
-}
-
-function hasSentenceForPush(item: VocabItem): boolean {
-  const arr = Array.isArray(item.sentences) ? item.sentences : [];
-  return arr.some((s) => {
-    const t = typeof s === "string" ? s.trim() : "";
-    return t.length >= 12 && /\s/.test(t) && /[.?!]/.test(t);
-  });
+/** Lex order by normalized word — fixed sequence so rotation visits every entry evenly. */
+function sortedVocabForRotation(words: VocabItem[]): VocabItem[] {
+  return [...words].sort((a, b) =>
+    normalizeWordKey(a.word).localeCompare(normalizeWordKey(b.word)),
+  );
 }
 
 /** Strip HTML from flashcard definitions for push body (server-safe, no DOM). */
@@ -365,29 +316,19 @@ function pickVocabPayloadsForUser(
   userWords: VocabItem[],
   bucket: string,
   siteUrl: string,
+  userId: string,
 ): string[] {
   // User cards first so dedupe keeps personal copy (and `/flashcards` link) when word matches IELTS.
   const combined = dedupeVocabItems([...userWords, ...ieltsWords]);
   if (combined.length === 0) return [];
 
-  const sentencePool = combined.filter((w) => hasSentenceForPush(w));
-  const nonTrivial = combined.filter((w) => !isTrivialForPush(w));
-  const pool =
-    sentencePool.length >= 8
-      ? sentencePool
-      : nonTrivial.length >= 8
-        ? nonTrivial
-        : combined;
-  // Shuffle using the full bucket (day+time) as seed — ensures different words each slot
-  const ordered = stableDailyWordOrder(pool, bucket);
-  const slotIdx = bucketSlotIndex(bucket);
-  // Use a prime stride to avoid short cycles when pool is small
-  const stride = pool.length <= 3 ? 1 : 7;
-  const start = (slotIdx * stride) % ordered.length;
+  const ordered = sortedVocabForRotation(combined);
+  const n = ordered.length;
+  const serial = vocabFifteenMinuteSerial(bucket);
+  const phase = vocabUserPhaseOffset(userId, n);
+  const start = ((serial % n) + phase) % n;
   const words =
-    ordered.length >= 2
-      ? [ordered[start]!, ordered[(start + stride) % ordered.length]!]
-      : [ordered[start]!];
+    n >= 2 ? [ordered[start]!, ordered[(start + 1) % n]!] : [ordered[start]!];
 
   const base = siteUrl.replace(/\/$/, "");
   return words.map((w, i) => {
@@ -475,7 +416,13 @@ async function runVocabReminderSweepImpl(
 
   for (const [userId, userSubs] of subsByUser) {
     const userWords = flashByUser.get(userId) ?? [];
-    const payloads = pickVocabPayloadsForUser(ieltsWords, userWords, bucket, siteUrl);
+    const payloads = pickVocabPayloadsForUser(
+      ieltsWords,
+      userWords,
+      bucket,
+      siteUrl,
+      userId,
+    );
     if (payloads.length === 0) continue;
 
     const shouldSend = await tryLogVocabSent(db, userId, bucket);
@@ -558,6 +505,7 @@ export async function sendVocabTestPushToUser(
     userWords,
     bucket,
     siteUrl,
+    userId,
   );
 
   let usedSample = false;
