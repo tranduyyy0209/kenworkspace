@@ -120,6 +120,12 @@ const newsSectionLinks: NewsSourceLink[] = [
     dailyNewsSource: "engoo",
   },
   {
+    href: "/news?src=guardian",
+    labelKey: "dailyNewsSourceGuardian",
+    icon: Newspaper,
+    dailyNewsSource: "guardian",
+  },
+  {
     href: "/news?src=hbr",
     labelKey: "dailyNewsSourceHBR",
     icon: Newspaper,
@@ -263,8 +269,7 @@ function isEntertainmentSidebarActive(pathname: string) {
   );
 }
 /**
- * Sidebar: Engoo daily hub + lesson/article paths + the Guardian Sport branch
- * which now lives inside the Engoo Daily News page (not HBR hub / in-app reader).
+ * Sidebar: Engoo daily hub vs Guardian-only hub (`?src=guardian`) vs HBR (`?src=hbr`).
  */
 function isEngooDailyNewsNavActive(
   pathname: string,
@@ -272,14 +277,20 @@ function isEngooDailyNewsNavActive(
 ): boolean {
   if (pathname.startsWith("/reading/") || pathname.startsWith("/articles/"))
     return true;
-  if (
-    pathname.startsWith("/news/football") ||
-    pathname.startsWith("/news/guardian")
-  )
-    return true;
+  if (pathname.startsWith("/news/guardian")) return false;
+  if (pathname.startsWith("/news/football")) return true;
   if (pathname === "/news/read") return src !== "hbr" && src !== "reader";
   if (pathname.startsWith("/news/")) return true;
-  if (pathname === "/news") return src !== "hbr" && src !== "reader";
+  if (pathname === "/news")
+    return src !== "hbr" && src !== "reader" && src !== "guardian";
+  return false;
+}
+function isGuardianDailyNewsNavActive(
+  pathname: string,
+  src: string | null,
+): boolean {
+  if (pathname.startsWith("/news/guardian")) return true;
+  if (pathname === "/news") return src === "guardian";
   return false;
 }
 function isHBRDailyNewsNavActive(
@@ -463,7 +474,9 @@ function NewsSourceExpandedNavLinks({
           const active =
             e.dailyNewsSource === "engoo"
               ? isEngooDailyNewsNavActive(pathname, dailyNewsSrc)
-              : isHBRDailyNewsNavActive(pathname, dailyNewsSrc);
+              : e.dailyNewsSource === "guardian"
+                ? isGuardianDailyNewsNavActive(pathname, dailyNewsSrc)
+                : isHBRDailyNewsNavActive(pathname, dailyNewsSrc);
           const Icon = e.icon;
           return (
             <NavSidebarRow

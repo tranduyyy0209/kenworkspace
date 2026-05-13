@@ -23,6 +23,12 @@ async function getJson<T>(res: Response): Promise<T> {
         })?.error ?? "Request failed");
     return data as T;
 }
+export class FlashcardMoveConflictError extends Error {
+    constructor() {
+        super("flashcard_move_conflict");
+        this.name = "FlashcardMoveConflictError";
+    }
+}
 export async function getFlashcardSets(): Promise<FlashcardSet[]> {
     const res = await authFetch(API + "/sets");
     const data = await getJson<Array<{
@@ -155,5 +161,46 @@ export async function updateFlashcard(id: string, word: string, definition: stri
         definition: r.definition ?? "",
         example: r.example ?? "",
         createdAt: r.created_at,
+    };
+}
+export async function moveFlashcardToSet(
+    cardId: string,
+    targetSetId: string,
+): Promise<Flashcard | null> {
+    const res = await authFetch(`${API}/cards/${cardId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ setId: targetSetId.trim() }),
+    });
+    const data: unknown = await res.json();
+    if (res.status === 404)
+        return null;
+    if (res.status === 409)
+        throw new FlashcardMoveConflictError();
+    if (!res.ok) {
+        const err =
+            typeof data === "object" &&
+            data !== null &&
+            "error" in data &&
+            typeof (data as { error?: string }).error === "string"
+                ? (data as { error: string }).error
+                : "Request failed";
+        throw new Error(err);
+    }
+    const r = data as {
+        id: string;
+        setId: string;
+        word: string;
+        definition: string;
+        example: string;
+        createdAt: string;
+    };
+    return {
+        id: r.id,
+        setId: r.setId,
+        word: r.word,
+        definition: r.definition ?? "",
+        example: r.example ?? "",
+        createdAt: r.createdAt,
     };
 }

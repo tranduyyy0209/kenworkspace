@@ -648,6 +648,28 @@ ${spineRefs.join("\n")}
   });
 }
 
+/** Strip characters unsafe in file names; keeps Unicode letters (e.g. Vietnamese). */
+export function sanitizeKindleEpubStem(input: string): string {
+  return (
+    input
+      .trim()
+      .replace(/\.epub$/i, "")
+      .replace(/[\u0000-\u001f<>:"/\\|?*]/g, "-")
+      .replace(/[\s,]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^[\-.]+|[\-.]+$/g, "")
+      .slice(0, 120)
+  );
+}
+
+export function kindleDefaultEpubStem(
+  bookTitle: string,
+  fallbackStem: string,
+): string {
+  const s = sanitizeKindleEpubStem(bookTitle);
+  return s || sanitizeKindleEpubStem(fallbackStem) || fallbackStem;
+}
+
 export function triggerEpubDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

@@ -6,16 +6,15 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookDown, LayoutGrid, Loader2, Newspaper, Search } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
+import {
+    KindleBasketCheckbox,
+    useNewsKindleBasket,
+} from "@/components/news-kindle-basket-provider";
 import { formatRelativeDaysAgo } from "@/lib/format-relative-days-ago";
 import { Pagination } from "@/components/pagination";
 import { clearHbrCookies } from "@/lib/clear-hbr-cookies";
 import type { RssItem } from "@/app/api/rss/route";
-import {
-    buildKindleEpubBlob,
-    KINDLE_EPUB_MAX_ARTICLES,
-    triggerEpubDownload,
-} from "@/lib/guardian-kindle-epub";
-import { fetchHbrArticlesForKindleEpub } from "@/lib/hbr-kindle-epub";
+import { KINDLE_EPUB_MAX_ARTICLES } from "@/lib/guardian-kindle-epub";
 
 const HBR_PILL =
     "border-amber-200/90 bg-amber-50 text-amber-950 dark:border-amber-800/80 dark:bg-amber-950/50 dark:text-amber-100";
@@ -57,9 +56,16 @@ function readerHref(
 function HBRStoryGrid({
     items,
     returnTo,
+    kindleSelectForItem,
 }: {
     items: RssItem[];
     returnTo: string;
+    kindleSelectForItem?: (item: RssItem) => {
+        checked: boolean;
+        onToggle: () => void;
+        checkboxDisabled: boolean;
+        ariaLabel: string;
+    };
 }) {
     const router = useRouter();
     const onCardClick = useCallback(
@@ -88,56 +94,76 @@ function HBRStoryGrid({
                     item.title,
                     item.thumbnail,
                 );
-                return (
-                <Link
-                    key={item.id}
-                    href={href}
-                    prefetch={false}
-                    onClick={(e) => onCardClick(e, href)}
-                    className="group flex flex-col overflow-hidden rounded-2xl border-0 bg-white shadow-[0_10px_40px_-12px_rgba(15,23,42,0.14)] ring-1 ring-zinc-900/[0.04] transition duration-300 ease-out hover:-translate-y-1 hover:shadow-[0_22px_50px_-12px_rgba(15,23,42,0.22)] hover:ring-amber-200/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 dark:bg-zinc-900 dark:shadow-[0_12px_40px_-8px_rgba(0,0,0,0.5)] dark:ring-white/[0.06]"
-                >
-                    <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-zinc-100 dark:bg-zinc-800">
-                        {item.thumbnail ? (
-                            <Image
-                                src={item.thumbnail}
-                                alt=""
-                                fill
-                                className="object-cover transition duration-500 group-hover:scale-[1.03]"
-                                sizes="(max-width:768px) 100vw, 33vw"
-                                unoptimized
-                            />
-                        ) : (
-                            <div className="flex h-full items-center justify-center bg-zinc-200/80 dark:bg-zinc-800">
-                                <Newspaper className="h-10 w-10 text-zinc-400" />
-                            </div>
-                        )}
-                    </div>
-                    <div className="flex min-h-0 flex-1 flex-col p-3.5 sm:p-4">
-                        <h3 className="line-clamp-3 text-left text-lg font-extrabold leading-[1.35] tracking-tight text-zinc-900 dark:text-zinc-50">
-                            {item.title}
-                        </h3>
-                        {item.publishedAt ? (
-                            <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400 dark:text-zinc-500">
-                                {formatRelativeDaysAgo(item.publishedAt)}
-                                {item.readingTime
-                                    ? ` · ${item.readingTime} MIN READ`
-                                    : ""}
-                            </p>
-                        ) : null}
-                        {item.summary ? (
-                            <p className="mt-2 line-clamp-2 text-xs text-zinc-600 dark:text-zinc-400">
-                                {item.summary}
-                            </p>
-                        ) : null}
-                        <div className="mt-auto flex flex-wrap items-center justify-end gap-2 pt-3">
-                            <span
-                                className={`max-w-full truncate rounded-full border px-2.5 py-0.5 text-left text-[11px] font-semibold ${HBR_PILL}`}
-                            >
-                                {item.category ?? "Harvard Business Review"}
-                            </span>
+                const ks = kindleSelectForItem?.(item);
+                const card = (
+                    <Link
+                        href={href}
+                        prefetch={false}
+                        onClick={(e) => onCardClick(e, href)}
+                        className="group flex flex-col overflow-hidden rounded-2xl border-0 bg-white shadow-[0_10px_40px_-12px_rgba(15,23,42,0.14)] ring-1 ring-zinc-900/[0.04] transition duration-300 ease-out hover:-translate-y-1 hover:shadow-[0_22px_50px_-12px_rgba(15,23,42,0.22)] hover:ring-amber-200/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 dark:bg-zinc-900 dark:shadow-[0_12px_40px_-8px_rgba(0,0,0,0.5)] dark:ring-white/[0.06]"
+                    >
+                        <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-zinc-100 dark:bg-zinc-800">
+                            {item.thumbnail ? (
+                                <Image
+                                    src={item.thumbnail}
+                                    alt=""
+                                    fill
+                                    className="object-cover transition duration-500 group-hover:scale-[1.03]"
+                                    sizes="(max-width:768px) 100vw, 33vw"
+                                    unoptimized
+                                />
+                            ) : (
+                                <div className="flex h-full items-center justify-center bg-zinc-200/80 dark:bg-zinc-800">
+                                    <Newspaper className="h-10 w-10 text-zinc-400" />
+                                </div>
+                            )}
                         </div>
+                        <div className="flex min-h-0 flex-1 flex-col p-3.5 sm:p-4">
+                            <h3 className="line-clamp-3 text-left text-lg font-extrabold leading-[1.35] tracking-tight text-zinc-900 dark:text-zinc-50">
+                                {item.title}
+                            </h3>
+                            {item.publishedAt ? (
+                                <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400 dark:text-zinc-500">
+                                    {formatRelativeDaysAgo(item.publishedAt)}
+                                    {item.readingTime
+                                        ? ` · ${item.readingTime} MIN READ`
+                                        : ""}
+                                </p>
+                            ) : null}
+                            {item.summary ? (
+                                <p className="mt-2 line-clamp-2 text-xs text-zinc-600 dark:text-zinc-400">
+                                    {item.summary}
+                                </p>
+                            ) : null}
+                            <div className="mt-auto flex flex-wrap items-center justify-end gap-2 pt-3">
+                                <span
+                                    className={`max-w-full truncate rounded-full border px-2.5 py-0.5 text-left text-[11px] font-semibold ${HBR_PILL}`}
+                                >
+                                    {item.category ?? "Harvard Business Review"}
+                                </span>
+                            </div>
+                        </div>
+                    </Link>
+                );
+                if (!ks) {
+                    return (
+                        <div key={item.id}>
+                            {card}
+                        </div>
+                    );
+                }
+                return (
+                    <div
+                        key={item.id}
+                        className={
+                            ks.checked
+                                ? "relative rounded-2xl ring-2 ring-rose-500 dark:ring-rose-400"
+                                : "relative"
+                        }
+                    >
+                        <KindleBasketCheckbox kindleSelect={ks} />
+                        {card}
                     </div>
-                </Link>
                 );
             })}
         </div>
@@ -171,6 +197,19 @@ export function HBRDailyNewsPanel({
     initialItems?: RssItem[] | null;
 }) {
     const { t } = useI18n();
+    const {
+        selectMode: kindleSelectMode,
+        toggleSelectMode: toggleKindleSelectMode,
+        basketCount: kindleSelectionCount,
+        atMax: kindleAtMax,
+        toggleHbr,
+        isHbrSelected,
+        exportBasket,
+        exportBusy: kindleBusy,
+        exportError: kindleError,
+        clearExportError,
+        clearBasket,
+    } = useNewsKindleBasket();
     const hasServerItems = Array.isArray(initialItems) && initialItems.length > 0;
 
     const [tab, setTab] = useState<HbrTabId>("latest");
@@ -181,8 +220,6 @@ export function HBRDailyNewsPanel({
     const [slow, setSlow] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
     const [currentPage, setCurrentPage] = useState(1);
-    const [kindleBusy, setKindleBusy] = useState(false);
-    const [kindleError, setKindleError] = useState<string | null>(null);
     const abortRef = useRef<AbortController | null>(null);
 
     const loadTabProgressive = useCallback(
@@ -346,36 +383,26 @@ export function HBRDailyNewsPanel({
 
     const returnTo = "/news?src=hbr";
 
-    const downloadHbrTabKindleEpub = useCallback(async () => {
-        if (filtered.length === 0) return;
-        setKindleError(null);
-        setKindleBusy(true);
-        try {
-            const articles = await fetchHbrArticlesForKindleEpub(
-                filtered,
-                3,
-                KINDLE_EPUB_MAX_ARTICLES,
-            );
-            const day = new Date().toISOString().slice(0, 10);
-            const tabLabel = HBR_TABS.find((x) => x.id === tab)?.label ?? "Latest";
-            const bookTitle = `Harvard Business Review ${tabLabel} — ${day}`;
-            const blob = await buildKindleEpubBlob(
-                articles,
-                bookTitle,
-                `hbr-${tab}`,
-            );
-            const safeDay = day.replace(/-/g, "");
-            triggerEpubDownload(blob, `hbr-${tab}-${safeDay}.epub`);
-        } catch {
-            setKindleError(t("dailyNewsSportKindleError"));
-        } finally {
-            setKindleBusy(false);
-        }
-    }, [tab, filtered, t]);
+    const hbrKindleSelectForItem = useCallback(
+        (item: RssItem) => {
+            const selected = isHbrSelected(item.url);
+            if (!kindleSelectMode && !selected) return undefined;
+            return {
+                checked: selected,
+                onToggle: () => {
+                    toggleHbr(item);
+                },
+                checkboxDisabled:
+                    kindleSelectMode && kindleAtMax && !selected,
+                ariaLabel: t("dailyNewsKindleSelectArticleAria"),
+            };
+        },
+        [kindleSelectMode, isHbrSelected, toggleHbr, kindleAtMax, t],
+    );
 
     useEffect(() => {
-        setKindleError(null);
-    }, [tab]);
+        clearExportError();
+    }, [tab, clearExportError]);
 
     return (
         <div className="min-h-screen w-full bg-[#F6F7F9] pb-12 font-sans text-[#111827] dark:bg-zinc-950 dark:text-zinc-100">
@@ -400,26 +427,71 @@ export function HBRDailyNewsPanel({
                                 className="min-w-0 flex-1 bg-transparent text-sm text-zinc-900 outline-none placeholder:text-zinc-400 focus-visible:ring-0 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                             />
                         </label>
-                        {!loading && !error && filtered.length > 0 ? (
-                            <div className="flex w-full flex-col gap-1 sm:w-auto sm:shrink-0">
-                                <button
-                                    type="button"
-                                    onClick={() => void downloadHbrTabKindleEpub()}
-                                    disabled={kindleBusy}
-                                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-rose-200/90 bg-white px-4 py-2.5 text-sm font-semibold text-rose-900 shadow-sm transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-rose-800/80 dark:bg-zinc-900 dark:text-rose-100 dark:hover:bg-rose-950/40 sm:w-auto sm:whitespace-nowrap"
-                                >
-                                    {kindleBusy ? (
-                                        <Loader2
-                                            className="h-4 w-4 shrink-0 animate-spin"
-                                            aria-hidden
-                                        />
-                                    ) : (
-                                        <BookDown className="h-4 w-4 shrink-0" aria-hidden />
-                                    )}
-                                    {kindleBusy
-                                        ? t("dailyNewsSportKindleBuilding")
-                                        : t("dailyNewsSportKindleDownload")}
-                                </button>
+                        {!loading && !error && (filtered.length > 0 || kindleSelectionCount > 0) ? (
+                            <div className="flex w-full flex-col gap-2 sm:w-auto sm:min-w-0 sm:shrink-0">
+                                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={toggleKindleSelectMode}
+                                        disabled={kindleBusy}
+                                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200/90 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 shadow-sm transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800/80 sm:w-auto sm:whitespace-nowrap"
+                                    >
+                                        {kindleSelectMode
+                                            ? t("dailyNewsKindleDoneSelecting")
+                                            : t("dailyNewsKindleSelectArticles")}
+                                    </button>
+                                    {(kindleSelectMode || kindleSelectionCount > 0) ? (
+                                        <button
+                                            type="button"
+                                            onClick={(e) => void exportBasket(e)}
+                                            disabled={
+                                                kindleBusy || kindleSelectionCount === 0
+                                            }
+                                            title={
+                                                [
+                                                    kindleAtMax
+                                                        ? t(
+                                                              "dailyNewsKindleMaxArticlesNote",
+                                                          ).replace(
+                                                              "{n}",
+                                                              String(
+                                                                  KINDLE_EPUB_MAX_ARTICLES,
+                                                              ),
+                                                          )
+                                                        : "",
+                                                    t("dailyNewsKindleExportFilenameHint"),
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(" · ") || undefined
+                                            }
+                                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-rose-200/90 bg-white px-4 py-2.5 text-sm font-semibold text-rose-900 shadow-sm transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-rose-800/80 dark:bg-zinc-900 dark:text-rose-100 dark:hover:bg-rose-950/40 sm:w-auto sm:whitespace-nowrap"
+                                        >
+                                            {kindleBusy ? (
+                                                <Loader2
+                                                    className="h-4 w-4 shrink-0 animate-spin"
+                                                    aria-hidden
+                                                />
+                                            ) : (
+                                                <BookDown className="h-4 w-4 shrink-0" aria-hidden />
+                                            )}
+                                            {kindleBusy
+                                                ? t("dailyNewsSportKindleBuilding")
+                                                : kindleSelectionCount > 0
+                                                  ? `${t("dailyNewsKindleExportSelected")} (${kindleSelectionCount})`
+                                                  : t("dailyNewsKindleExportSelected")}
+                                        </button>
+                                    ) : null}
+                                    {kindleSelectionCount > 0 ? (
+                                        <button
+                                            type="button"
+                                            onClick={clearBasket}
+                                            disabled={kindleBusy}
+                                            className="inline-flex w-full items-center justify-center rounded-xl border border-zinc-200/90 bg-white px-4 py-2.5 text-sm font-medium text-zinc-600 shadow-sm transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800/80 sm:w-auto sm:whitespace-nowrap"
+                                        >
+                                            {t("dailyNewsKindleClearBasket")}
+                                        </button>
+                                    ) : null}
+                                </div>
                             </div>
                         ) : null}
                     </div>
@@ -494,7 +566,11 @@ export function HBRDailyNewsPanel({
                     </p>
                 ) : (
                     <>
-                        <HBRStoryGrid items={pageItems} returnTo={returnTo} />
+                        <HBRStoryGrid
+                            items={pageItems}
+                            returnTo={returnTo}
+                            kindleSelectForItem={hbrKindleSelectForItem}
+                        />
                         {loadingMore ? (
                             <p className="mt-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
                                 Loading more…

@@ -1,10 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { toast } from "react-toastify";
-import { createFlashcardSet, deleteFlashcard, deleteFlashcardSet, getFlashcardSets, getFlashcardsBySet, setFlashcardPinned, updateFlashcard, updateFlashcardSet, type Flashcard, type FlashcardSet, } from "@/lib/flashcard-storage";
-import { Check, Layers, MoreHorizontal, NotebookText, Pencil, Pin, Plus, Trash2, X } from "lucide-react";
+import { createFlashcardSet, deleteFlashcard, deleteFlashcardSet, FlashcardMoveConflictError, getFlashcardSets, getFlashcardsBySet, moveFlashcardToSet, setFlashcardPinned, updateFlashcard, updateFlashcardSet, type Flashcard, type FlashcardSet, } from "@/lib/flashcard-storage";
+import { ArrowRightLeft, Check, Layers, MoreHorizontal, NotebookText, Pencil, Pin, Plus, Trash2, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { AddFlashcardModal } from "@/components/ielts";
 import { sanitizeFlashcardDefinitionHtml } from "@/lib/sanitize-html-app";
@@ -35,15 +34,22 @@ export default function FlashcardsPage() {
         example: string;
     } | null>(null);
     const [savingCard, setSavingCard] = useState(false);
+    const [movingCardId, setMovingCardId] = useState<string | null>(null);
+    const [moveTargetSetId, setMoveTargetSetId] = useState("");
+    const [movingCardBusy, setMovingCardBusy] = useState(false);
     const [showKindleImport, setShowKindleImport] = useState(false);
     useEffect(() => {
         getFlashcardSets().then((loaded) => {
             setSets(loaded);
-            if (loaded.length > 0 && !selectedSetId)
-                setSelectedSetId(loaded[0].id);
+            setSelectedSetId((prev) => {
+                if (loaded.length === 0)
+                    return prev;
+                return prev ?? loaded[0]!.id;
+            });
         });
     }, []);
     useEffect(() => {
+        setMovingCardId(null);
         if (!selectedSetId) {
             setCards([]);
             return;
@@ -160,6 +166,43 @@ export default function FlashcardsPage() {
         }
         finally {
             setSavingCard(false);
+        }
+    }
+    function openMovePanel(cardId: string) {
+        const other = sets.filter((s) => s.id !== selectedSetId);
+        if (other.length === 0) {
+            toast.info(t("flashcardMoveNoOtherSets"));
+            return;
+        }
+        setMovingCardId(cardId);
+        setMoveTargetSetId(other[0]!.id);
+    }
+    async function handleConfirmMoveCard(cardId: string) {
+        if (!moveTargetSetId || !selectedSetId)
+            return;
+        setMovingCardBusy(true);
+        try {
+            const moved = await moveFlashcardToSet(cardId, moveTargetSetId);
+            if (!moved) {
+                toast.error(t("toastVocabNotesError"));
+                return;
+            }
+            const targetName = sets.find((s) => s.id === moveTargetSetId)?.name ?? "";
+            setMovingCardId(null);
+            const next = await getFlashcardsBySet(selectedSetId);
+            setCards(next);
+            toast.success(t("toastCardMoved").replace("{set}", targetName));
+        }
+        catch (e) {
+            if (e instanceof FlashcardMoveConflictError) {
+                toast.error(t("flashcardMoveDuplicateWord"));
+            }
+            else {
+                toast.error(t("toastVocabNotesError"));
+            }
+        }
+        finally {
+            setMovingCardBusy(false);
         }
     }
     return (<div className="mx-auto max-w-4xl px-4 py-8">
@@ -345,7 +388,8 @@ export default function FlashcardsPage() {
                                     {savingCard ? t("saving") : t("saveButton")}
                                   </button>
                                 </div>
-                              </div>) : (<div className="flex items-start gap-2">
+                              </div>) : (<>
+                                <div className="flex items-start gap-2">
                                 <div className="min-w-0 flex-1">
                                   <p className="font-semibold text-zinc-900 dark:text-zinc-100">
                                     {c.word}
@@ -356,12 +400,27 @@ export default function FlashcardsPage() {
                                     }}/>)}
                                 </div>
                                 <div className="flex shrink-0 items-center gap-1">
-                                  <button type="button" onClick={() => setEditingCard({
+                                  <button type="button" onClick={() => {
+                                    if (movingCardId === c.id) {
+                                        setMovingCardId(null);
+                                    }
+                                    else {
+                                        openMovePanel(c.id);
+                                    }
+                                }} className={`rounded-lg p-1.5 ${movingCardId === c.id
+                                    ? "bg-zinc-200 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100"
+                                    : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"}`} title={t("flashcardMoveTitle")}>
+                                    <ArrowRightLeft className="h-4 w-4"/>
+                                  </button>
+                                  <button type="button" onClick={() => {
+                                    setMovingCardId(null);
+                                    setEditingCard({
                                     id: c.id,
                                     word: c.word,
                                     definition: c.definition,
                                     example: c.example,
-                                })} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200" title={t("editCardTitle")}>
+                                });
+                                }} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200" title={t("editCardTitle")}>
                                     <Pencil className="h-4 w-4"/>
                                   </button>
                                   <button type="button" onClick={() => {
@@ -371,7 +430,28 @@ export default function FlashcardsPage() {
                                     <Trash2 className="h-4 w-4"/>
                                   </button>
                                 </div>
-                              </div>)}
+                              </div>
+                              {movingCardId === c.id ? (<div className="mt-3 flex flex-wrap items-end gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+                                  <label className="flex min-w-[min(100%,14rem)] flex-1 flex-col gap-1">
+                                    <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                                      {t("flashcardMoveTitle")}
+                                    </span>
+                                    <select value={moveTargetSetId} onChange={(e) => setMoveTargetSetId(e.target.value)} disabled={movingCardBusy} className="rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100">
+                                      {sets.filter((s) => s.id !== selectedSetId).map((s) => (<option key={s.id} value={s.id}>
+                                          {s.name}
+                                        </option>))}
+                                    </select>
+                                  </label>
+                                  <div className="flex shrink-0 gap-2">
+                                    <button type="button" onClick={() => void handleConfirmMoveCard(c.id)} disabled={movingCardBusy || !moveTargetSetId} className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200">
+                                      {t("flashcardMoveButton")}
+                                    </button>
+                                    <button type="button" onClick={() => setMovingCardId(null)} disabled={movingCardBusy} className="rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800">
+                                      {t("flashcardMoveCancel")}
+                                    </button>
+                                  </div>
+                                </div>) : null}
+                              </>)}
                           </li>);
                     })}
                     </ul>

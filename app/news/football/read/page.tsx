@@ -7,11 +7,12 @@ import { ExternalLink } from "lucide-react";
 import { FOOTBALL_READ_BODY_CLASS } from "@/lib/football-read-body-class";
 
 function safeReturnTo(raw: string | null): string {
+  const fallback = "/news?src=guardian&gsection=sport";
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
-    return "/news?category=sport";
+    return fallback;
   }
   if (raw === "/") {
-    return "/news?category=sport";
+    return fallback;
   }
   if (raw.startsWith("/?")) {
     return `/news${raw.slice(1)}`;

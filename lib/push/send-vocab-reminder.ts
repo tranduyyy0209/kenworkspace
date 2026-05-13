@@ -8,6 +8,45 @@ import {
 import { shouldDropPushSubscription } from "@/lib/push/should-drop-push-subscription";
 import { getCalendarEventStorageTimeZone } from "@/lib/calendar/event-start-utc";
 
+/**
+ * Local wall-clock hour (0–23) falls inside the vocab “quiet” window.
+ * Default overnight 23:00–05:59 (first allowed send at 06:00), aligned with calendar storage TZ.
+ * Override with VOCAB_PUSH_QUIET_START_HOUR / VOCAB_PUSH_QUIET_END_HOUR (`quietEnd` exclusive).
+ * Set VOCAB_PUSH_QUIET_DISABLED=1 to send at any hour (for debugging).
+ */
+function localHourInVocabQuietWindow(
+  hour: number,
+  quietStart: number,
+  quietEnd: number,
+): boolean {
+  if (quietStart === quietEnd) return false;
+  if (quietStart > quietEnd) {
+    return hour >= quietStart || hour < quietEnd;
+  }
+  return hour >= quietStart && hour < quietEnd;
+}
+
+function readVocabQuietWindowFromEnv(): { start: number; end: number } | null {
+  if (
+    String(process.env.VOCAB_PUSH_QUIET_DISABLED ?? "").trim() === "1" ||
+    String(process.env.VOCAB_PUSH_QUIET_DISABLED ?? "")
+      .trim()
+      .toLowerCase() === "true"
+  ) {
+    return null;
+  }
+  const parseHour = (raw: string | undefined, fallback: number): number => {
+    if (raw === undefined || String(raw).trim() === "") return fallback;
+    const n = Number(String(raw).trim());
+    if (!Number.isInteger(n) || n < 0 || n > 23) return fallback;
+    return n;
+  };
+  const start = parseHour(process.env.VOCAB_PUSH_QUIET_START_HOUR, 23);
+  const end = parseHour(process.env.VOCAB_PUSH_QUIET_END_HOUR, 6);
+  if (start === end) return null;
+  return { start, end };
+}
+
 export type VocabItem = {
   word: string;
   explanation?: string;
@@ -373,6 +412,24 @@ async function runVocabReminderSweepImpl(
   }
 
   ensureWebPushConfigured();
+
+  const now = new Date();
+  const tz = getCalendarEventStorageTimeZone();
+  const quietWin = readVocabQuietWindowFromEnv();
+  if (quietWin) {
+    const hh = Number(formatInTimeZone(now, tz, "H"));
+    if (localHourInVocabQuietWindow(hh, quietWin.start, quietWin.end)) {
+      const span =
+        quietWin.start > quietWin.end
+          ? `${quietWin.start}:00–${quietWin.end}:00 overnight`
+          : `${quietWin.start}:00–${quietWin.end}:00`;
+      return {
+        sent: 0,
+        errors: 0,
+        skipped: `vocab quiet hours (${span}, ${tz})`,
+      };
+    }
+  }
 
   const { data: subs, error: subErr } = await db
     .from("push_subscriptions")

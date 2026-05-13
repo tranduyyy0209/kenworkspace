@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { DailyNewsHub } from "@/components/engoo/daily-news-hub";
 import { HomeSkeleton } from "@/components/engoo/engoo-daily-news-home";
-import { fetchGuardianListItems } from "@/lib/guardian-list-fetch";
+import {
+  fetchGuardianListItems,
+  parseGuardianHubSectionParam,
+  type GuardianHubInitialBySection,
+} from "@/lib/guardian-list-fetch";
 import { fetchEngooDefaultItems } from "@/lib/engoo-list-fetch";
-import type { GuardianListItem } from "@/lib/guardian-content-types";
 import type { EngooListApiResponse } from "@/lib/engoo-types";
 import type { RssItem } from "@/app/api/rss/route";
 import { headers } from "next/headers";
@@ -35,22 +38,40 @@ async function fetchHbrInitial(): Promise<RssItem[] | null> {
 export default async function NewsIndexPage({
   searchParams,
 }: {
-  searchParams: Promise<{ src?: string; category?: string }>;
+  searchParams: Promise<{
+    src?: string;
+    gsection?: string;
+    gtab?: string;
+  }>;
 }) {
   const params = await searchParams;
   const isHBR = params.src === "hbr";
-  const isSport = params.category === "sport";
+  const isGuardian = params.src === "guardian";
 
-  let guardianSportInitial: GuardianListItem[] | null = null;
+  const hubParams = new URLSearchParams();
+  if (params.gtab) hubParams.set("gtab", params.gtab);
+  if (params.gsection) hubParams.set("gsection", params.gsection);
+  const guardianHubSection = parseGuardianHubSectionParam(hubParams);
+
+  let guardianHubInitialBySection: GuardianHubInitialBySection | null = null;
   let engooInitial: EngooListApiResponse | null = null;
   let hbrInitial: RssItem[] | null = null;
 
   if (isHBR) {
     hbrInitial = await fetchHbrInitial();
-  } else if (isSport) {
-    guardianSportInitial = await fetchGuardianListItems("sport", 50).catch(
-      () => null,
-    );
+  } else if (isGuardian) {
+    guardianHubInitialBySection = {};
+    const world = await fetchGuardianListItems("world", 50).catch(() => null);
+    if (world?.length) guardianHubInitialBySection.world = world;
+    if (guardianHubSection !== "world") {
+      const extra = await fetchGuardianListItems(
+        guardianHubSection,
+        50,
+      ).catch(() => null);
+      if (extra?.length) {
+        guardianHubInitialBySection[guardianHubSection] = extra;
+      }
+    }
   } else {
     engooInitial = await fetchEngooDefaultItems(30).catch(() => null);
   }
@@ -58,11 +79,11 @@ export default async function NewsIndexPage({
   return (
     <Suspense
       fallback={
-        <HomeSkeleton layout={isHBR || isSport ? "category" : "featured"} />
+        <HomeSkeleton layout={isHBR || isGuardian ? "category" : "featured"} />
       }
     >
       <DailyNewsHub
-        guardianSportInitial={guardianSportInitial}
+        guardianHubInitialBySection={guardianHubInitialBySection}
         engooInitial={engooInitial}
         hbrInitial={hbrInitial}
       />

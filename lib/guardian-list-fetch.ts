@@ -28,8 +28,6 @@ function stripHtml(s: string): string {
 /**
  * Sections we accept from callers. `sport` is remapped to Guardian's `football`
  * section under the hood; the rest pass through 1:1 to Guardian's section IDs.
- * Sourced from Daily News tab → Guardian section mapping for the Kindle EPUB
- * download (see `categorySlugToGuardianSection` in engoo-daily-news-categories.ts).
  */
 export type GuardianListSection =
   | "world"
@@ -39,6 +37,65 @@ export type GuardianListSection =
   | "lifeandstyle"
   | "culture"
   | "travel";
+
+/** Optional SSR prefetch map for `/news?src=guardian` tabs. */
+export type GuardianHubInitialBySection = Partial<
+  Record<GuardianListSection, GuardianListItem[]>
+>;
+
+/** Tab order for `/news?src=guardian`. */
+export const GUARDIAN_HUB_SECTIONS: readonly GuardianListSection[] = [
+  "world",
+  "sport",
+  "business",
+  "technology",
+  "lifeandstyle",
+  "culture",
+  "travel",
+] as const;
+
+const GUARDIAN_HUB_SECTION_SET = new Set<string>(GUARDIAN_HUB_SECTIONS);
+
+/**
+ * Active hub section from `gsection=` or legacy `gtab=sport`.
+ */
+export function parseGuardianHubSectionParam(
+  params: Pick<URLSearchParams, "get">,
+): GuardianListSection {
+  if (params.get("gtab") === "sport") return "sport";
+  const raw = params.get("gsection")?.trim().toLowerCase() ?? "";
+  if (raw && GUARDIAN_HUB_SECTION_SET.has(raw)) {
+    return raw as GuardianListSection;
+  }
+  return "world";
+}
+
+/** Builds `/news?…` query for Guardian hub while preserving unrelated params. */
+export function guardianHubListReturnTo(
+  section: GuardianListSection,
+  current: URLSearchParams,
+): string {
+  const p = new URLSearchParams(current.toString());
+  p.set("src", "guardian");
+  p.delete("gtab");
+  if (section === "world") p.delete("gsection");
+  else p.set("gsection", section);
+  const q = p.toString();
+  return q ? `/news?${q}` : "/news";
+}
+
+export function guardianHubNavigateParams(
+  section: GuardianListSection,
+  current: URLSearchParams,
+): URLSearchParams {
+  const p = new URLSearchParams(current.toString());
+  p.set("src", "guardian");
+  p.delete("gtab");
+  p.delete("category");
+  if (section === "world") p.delete("gsection");
+  else p.set("gsection", section);
+  return p;
+}
 
 /**
  * Fetch from the Guardian Content API and return normalized items.
