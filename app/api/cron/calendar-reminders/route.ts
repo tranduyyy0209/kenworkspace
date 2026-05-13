@@ -6,13 +6,19 @@ import { runDailyTasksReminderSweep } from "@/lib/push/send-daily-tasks-reminder
 import { getSiteUrl } from "@/lib/site-url";
 import { getSupabaseServiceClient } from "@/lib/supabase-server";
 
+/** Never cache cron responses at the edge. */
+export const dynamic = "force-dynamic";
+
 /**
- * Call every minute (e.g. Vercel Cron or external cron with CRON_SECRET).
- * Calendar + shared study grid + vocab reminder (same push subscriptions; vocab deduped per 15 min).
- * Authorization: Bearer <CRON_SECRET>
+ * Scheduled push sweep (calendar + shared study grid + IELTS vocab + daily tasks).
  *
- * Requires SUPABASE_SERVICE_ROLE_KEY: calendar_events are per-user under RLS; anon sees no rows,
- * so calendar reminders would never fire while study grid (shared table) could still work.
+ * Schedule: every fifteen minutes — see `vercel.json` `crons` and Netlify `calendar-reminders-cron.ts`.
+ * Vocab dedupe uses 15-minute buckets (`send-vocab-reminder`). Daily tasks fire once per evening hour only.
+ *
+ * Auth: `Authorization: Bearer <CRON_SECRET>` (set `CRON_SECRET` on Vercel/Netlify; Vercel sends this header when using secure cron jobs).
+ *
+ * Requires `SUPABASE_SERVICE_ROLE_KEY`: `calendar_events` are per-user under RLS; without the service role
+ * the sweep cannot read all users' rows.
  */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET?.trim();

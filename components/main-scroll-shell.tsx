@@ -65,6 +65,14 @@ export function MainScrollShell({ children }: PropsWithChildren) {
             </div>
         );
     }
+    /** Chess analysis: board-first — pin pane height near viewport minus mobile header (chess.com-style). */
+    if (pathname === "/chess/analysis") {
+        return (
+            <div className="flex min-h-[calc(100svh-4rem)] flex-1 flex-col overflow-hidden md:h-full md:min-h-0 md:overflow-hidden">
+                {children}
+            </div>
+        );
+    }
     /** Chess: on mobile let document scroll; on md+ the inner pane manages its own scroll */
     if (pathname === "/chess" || pathname.startsWith("/chess/")) {
         return (

@@ -7,8 +7,8 @@ import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 type SoundId = "rain" | "cafe" | "ocean";
 
 const SOUNDS: { id: SoundId; emoji: string; label: string }[] = [
-  { id: "rain",  emoji: "🌧️", label: "Rain"  },
-  { id: "cafe",  emoji: "☕",  label: "Cafe"  },
+  { id: "rain", emoji: "🌧️", label: "Rain" },
+  { id: "cafe", emoji: "☕", label: "Cafe" },
   { id: "ocean", emoji: "🌊", label: "Ocean" },
 ];
 
@@ -20,7 +20,8 @@ function makeWhiteNoise(ctx: AudioContext): AudioBufferSourceNode {
   const d = buf.getChannelData(0);
   for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   const src = ctx.createBufferSource();
-  src.buffer = buf; src.loop = true;
+  src.buffer = buf;
+  src.loop = true;
   return src;
 }
 
@@ -28,16 +29,27 @@ function makePinkNoise(ctx: AudioContext): AudioBufferSourceNode {
   const len = ctx.sampleRate * 4;
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const d = buf.getChannelData(0);
-  let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+  let b0 = 0,
+    b1 = 0,
+    b2 = 0,
+    b3 = 0,
+    b4 = 0,
+    b5 = 0,
+    b6 = 0;
   for (let i = 0; i < len; i++) {
     const w = Math.random() * 2 - 1;
-    b0=0.99886*b0+w*0.0555179; b1=0.99332*b1+w*0.0750759;
-    b2=0.96900*b2+w*0.1538520; b3=0.86650*b3+w*0.3104856;
-    b4=0.55000*b4+w*0.5329522; b5=-0.7616*b5-w*0.0168980;
-    d[i]=(b0+b1+b2+b3+b4+b5+b6+w*0.5362)/6.5; b6=w*0.115926;
+    b0 = 0.99886 * b0 + w * 0.0555179;
+    b1 = 0.99332 * b1 + w * 0.0750759;
+    b2 = 0.969 * b2 + w * 0.153852;
+    b3 = 0.8665 * b3 + w * 0.3104856;
+    b4 = 0.55 * b4 + w * 0.5329522;
+    b5 = -0.7616 * b5 - w * 0.016898;
+    d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) / 6.5;
+    b6 = w * 0.115926;
   }
   const src = ctx.createBufferSource();
-  src.buffer = buf; src.loop = true;
+  src.buffer = buf;
+  src.loop = true;
   return src;
 }
 
@@ -48,10 +60,13 @@ function makeBrownNoise(ctx: AudioContext): AudioBufferSourceNode {
   let last = 0;
   for (let i = 0; i < len; i++) {
     const w = Math.random() * 2 - 1;
-    d[i] = (last + 0.02 * w) / 1.02; last = d[i]; d[i] *= 3.5;
+    d[i] = (last + 0.02 * w) / 1.02;
+    last = d[i];
+    d[i] *= 3.5;
   }
   const src = ctx.createBufferSource();
-  src.buffer = buf; src.loop = true;
+  src.buffer = buf;
+  src.loop = true;
   return src;
 }
 
@@ -119,19 +134,24 @@ function buildGraph(
     // ① treble drizzle
     const s1 = makeWhiteNoise(ctx);
     const hp = ctx.createBiquadFilter();
-    hp.type = "highpass"; hp.frequency.value = 3000;
-    const g1 = ctx.createGain(); g1.gain.value = 0.18;
+    hp.type = "highpass";
+    hp.frequency.value = 3000;
+    const g1 = ctx.createGain();
+    g1.gain.value = 0.18;
     s1.connect(hp).connect(g1);
-    g1.connect(master);                          // dry
-    addReverb(ctx, g1, master, 1.2, 0.28);      // wet
+    g1.connect(master); // dry
+    addReverb(ctx, g1, master, 1.2, 0.28); // wet
     stop.push(s1, lfo(ctx, g1.gain, 0.25, 0.06)); // subtle intensity flicker
     s1.start();
 
     // ② mid splash
     const s2 = makePinkNoise(ctx);
     const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass"; bp.frequency.value = 700; bp.Q.value = 1.2;
-    const g2 = ctx.createGain(); g2.gain.value = 0.42;
+    bp.type = "bandpass";
+    bp.frequency.value = 700;
+    bp.Q.value = 1.2;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.42;
     s2.connect(bp).connect(g2).connect(master);
     stop.push(s2);
     s2.start();
@@ -139,12 +159,13 @@ function buildGraph(
     // ③ bass rumble
     const s3 = makeBrownNoise(ctx);
     const lp = ctx.createBiquadFilter();
-    lp.type = "lowpass"; lp.frequency.value = 150;
-    const g3 = ctx.createGain(); g3.gain.value = 0.36;
+    lp.type = "lowpass";
+    lp.frequency.value = 150;
+    const g3 = ctx.createGain();
+    g3.gain.value = 0.36;
     s3.connect(lp).connect(g3).connect(master);
     stop.push(s3);
     s3.start();
-
   } else if (type === "cafe") {
     /*
      * Cafe = 3 layers:
@@ -156,8 +177,11 @@ function buildGraph(
     // ① chatter
     const s1 = makePinkNoise(ctx);
     const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass"; bp.frequency.value = 1200; bp.Q.value = 0.4;
-    const g1 = ctx.createGain(); g1.gain.value = 0.38;
+    bp.type = "bandpass";
+    bp.frequency.value = 1200;
+    bp.Q.value = 0.4;
+    const g1 = ctx.createGain();
+    g1.gain.value = 0.38;
     s1.connect(bp).connect(g1);
     g1.connect(master);
     addReverb(ctx, g1, master, 1.8, 0.22);
@@ -167,8 +191,10 @@ function buildGraph(
     // ② room tone
     const s2 = makeBrownNoise(ctx);
     const lp2 = ctx.createBiquadFilter();
-    lp2.type = "lowpass"; lp2.frequency.value = 200;
-    const g2 = ctx.createGain(); g2.gain.value = 0.32;
+    lp2.type = "lowpass";
+    lp2.frequency.value = 200;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.32;
     s2.connect(lp2).connect(g2).connect(master);
     stop.push(s2);
     s2.start();
@@ -176,12 +202,13 @@ function buildGraph(
     // ③ cutlery sparkle
     const s3 = makeWhiteNoise(ctx);
     const hp3 = ctx.createBiquadFilter();
-    hp3.type = "highpass"; hp3.frequency.value = 5000;
-    const g3 = ctx.createGain(); g3.gain.value = 0.07;
+    hp3.type = "highpass";
+    hp3.frequency.value = 5000;
+    const g3 = ctx.createGain();
+    g3.gain.value = 0.07;
     s3.connect(hp3).connect(g3).connect(master);
     stop.push(s3);
     s3.start();
-
   } else {
     /*
      * Ocean = 3 layers:
@@ -193,8 +220,10 @@ function buildGraph(
     // ① wave crash
     const s1 = makeWhiteNoise(ctx);
     const lp1 = ctx.createBiquadFilter();
-    lp1.type = "lowpass"; lp1.frequency.value = 1200;
-    const g1 = ctx.createGain(); g1.gain.value = 0.5;
+    lp1.type = "lowpass";
+    lp1.frequency.value = 1200;
+    const g1 = ctx.createGain();
+    g1.gain.value = 0.5;
     s1.connect(lp1).connect(g1);
     g1.connect(master);
     addReverb(ctx, g1, master, 2.5, 0.4);
@@ -204,8 +233,10 @@ function buildGraph(
     // ② receding hiss (slightly offset phase → hiss peaks as crash recedes)
     const s2 = makeWhiteNoise(ctx);
     const hp2 = ctx.createBiquadFilter();
-    hp2.type = "highpass"; hp2.frequency.value = 2800;
-    const g2 = ctx.createGain(); g2.gain.value = 0.12;
+    hp2.type = "highpass";
+    hp2.frequency.value = 2800;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.12;
     s2.connect(hp2).connect(g2).connect(master);
     stop.push(s2, lfo(ctx, g2.gain, 0.09, 0.08));
     s2.start();
@@ -213,8 +244,10 @@ function buildGraph(
     // ③ sub rumble
     const s3 = makeBrownNoise(ctx);
     const lp3 = ctx.createBiquadFilter();
-    lp3.type = "lowpass"; lp3.frequency.value = 80;
-    const g3 = ctx.createGain(); g3.gain.value = 0.32;
+    lp3.type = "lowpass";
+    lp3.frequency.value = 80;
+    const g3 = ctx.createGain();
+    g3.gain.value = 0.32;
     s3.connect(lp3).connect(g3).connect(master);
     stop.push(s3);
     s3.start();
@@ -236,10 +269,13 @@ function loadPrefs(): { sound: SoundId; volume: number; wasPlaying: boolean } {
       wasPlaying: boolean;
     }>;
     return {
-      sound: (["rain","cafe","ocean"] as SoundId[]).includes(p.sound as SoundId)
+      sound: (["rain", "cafe", "ocean"] as SoundId[]).includes(
+        p.sound as SoundId,
+      )
         ? (p.sound as SoundId)
         : "rain",
-      volume: typeof p.volume === "number" ? Math.min(1, Math.max(0, p.volume)) : 0.4,
+      volume:
+        typeof p.volume === "number" ? Math.min(1, Math.max(0, p.volume)) : 0.4,
       wasPlaying: Boolean(p.wasPlaying),
     };
   } catch {
@@ -249,7 +285,10 @@ function loadPrefs(): { sound: SoundId; volume: number; wasPlaying: boolean } {
 
 function savePrefs(sound: SoundId, volume: number, wasPlaying: boolean) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ sound, volume, wasPlaying }));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ sound, volume, wasPlaying }),
+    );
   } catch {}
 }
 
@@ -258,37 +297,44 @@ export function AmbientPlayer() {
   const prefs = useRef(loadPrefs());
 
   const [playing, setPlaying] = useState(false);
-  const [sound, setSound]     = useState<SoundId>(prefs.current.sound);
-  const [volume, setVolume]   = useState(prefs.current.volume);
+  const [sound, setSound] = useState<SoundId>(prefs.current.sound);
+  const [volume, setVolume] = useState(prefs.current.volume);
   /** Open the panel by default when the user had ambient playing last session. */
-  const [open, setOpen]       = useState(prefs.current.wasPlaying);
+  const [open, setOpen] = useState(prefs.current.wasPlaying);
   /** true when user had it playing last session — pill pulses to invite resume */
-  const wasPlaying            = useRef(prefs.current.wasPlaying);
+  const wasPlaying = useRef(prefs.current.wasPlaying);
 
-  const ctxRef   = useRef<AudioContext | null>(null);
-  const gainRef  = useRef<GainNode | null>(null);
+  const ctxRef = useRef<AudioContext | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
   const nodesRef = useRef<(AudioBufferSourceNode | OscillatorNode)[]>([]);
 
   /* Stop all running audio nodes */
   const stopNodes = useCallback(() => {
-    nodesRef.current.forEach((n) => { try { n.stop(); } catch {} });
+    nodesRef.current.forEach((n) => {
+      try {
+        n.stop();
+      } catch {}
+    });
     nodesRef.current = [];
     gainRef.current?.disconnect();
     gainRef.current = null;
   }, []);
 
   /* Start a sound */
-  const startSound = useCallback((id: SoundId, vol: number) => {
-    if (!ctxRef.current) ctxRef.current = new AudioContext();
-    const ctx = ctxRef.current;
-    if (ctx.state === "suspended") void ctx.resume();
-    stopNodes();
-    const gain = ctx.createGain();
-    gain.gain.value = vol;
-    gain.connect(ctx.destination);
-    gainRef.current = gain;
-    nodesRef.current = buildGraph(ctx, id, gain);
-  }, [stopNodes]);
+  const startSound = useCallback(
+    (id: SoundId, vol: number) => {
+      if (!ctxRef.current) ctxRef.current = new AudioContext();
+      const ctx = ctxRef.current;
+      if (ctx.state === "suspended") void ctx.resume();
+      stopNodes();
+      const gain = ctx.createGain();
+      gain.gain.value = vol;
+      gain.connect(ctx.destination);
+      gainRef.current = gain;
+      nodesRef.current = buildGraph(ctx, id, gain);
+    },
+    [stopNodes],
+  );
 
   /* Toggle play / pause */
   const toggle = useCallback(() => {
@@ -303,19 +349,24 @@ export function AmbientPlayer() {
   }, [playing, sound, volume, startSound, stopNodes]);
 
   /* Select sound — always starts playing (clicking a sound = intent to hear it) */
-  const changeSound = useCallback((id: SoundId) => {
-    setSound(id);
-    startSound(id, volume);
-    setPlaying(true);
-    wasPlaying.current = false;
-  }, [volume, startSound]);
+  const changeSound = useCallback(
+    (id: SoundId) => {
+      setSound(id);
+      startSound(id, volume);
+      setPlaying(true);
+      wasPlaying.current = false;
+    },
+    [volume, startSound],
+  );
 
   /* Smooth volume ramp */
   const changeVolume = useCallback((v: number) => {
     setVolume(v);
     if (gainRef.current) {
       gainRef.current.gain.setTargetAtTime(
-        v, gainRef.current.context.currentTime, 0.05,
+        v,
+        gainRef.current.context.currentTime,
+        0.05,
       );
     }
   }, []);
@@ -344,16 +395,17 @@ export function AmbientPlayer() {
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
 
-  const curr      = SOUNDS.find((s) => s.id === sound)!;
+  const curr = SOUNDS.find((s) => s.id === sound)!;
   const showResume = wasPlaying.current && !playing;
 
   return (
-    <div ref={panelRef} className="fixed bottom-[150px] right-3 z-[200] flex flex-col items-end gap-2">
-
+    <div
+      ref={panelRef}
+      className="fixed bottom-[150px] right-3 z-[200] flex flex-col items-end gap-2"
+    >
       {/* ── Expanded panel ── */}
       {open && (
         <div className="w-52 rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-xl ring-1 ring-black/[0.04] dark:border-zinc-700/70 dark:bg-zinc-900 dark:ring-white/[0.04]">
-
           {/* Sound buttons */}
           <div className="mb-3.5 grid grid-cols-3 gap-1.5">
             {SOUNDS.map((s) => (
@@ -428,10 +480,11 @@ export function AmbientPlayer() {
           className="flex h-6 w-6 items-center justify-center rounded-full text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
           aria-label={playing ? "Pause ambient" : "Play ambient"}
         >
-          {playing
-            ? <Pause className="h-3 w-3 fill-current" />
-            : <Play  className="h-3 w-3 fill-current" />
-          }
+          {playing ? (
+            <Pause className="h-3 w-3 fill-current" />
+          ) : (
+            <Play className="h-3 w-3 fill-current" />
+          )}
         </button>
       </div>
     </div>

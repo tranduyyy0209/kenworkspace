@@ -1,10 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type TouchEvent,
+} from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
   BarChart3,
+  ChevronLeft,
+  ChevronRight,
   FlipVertical2,
   Loader2,
   Play,
@@ -13,8 +23,14 @@ import {
 
 import { authFetch } from "@/lib/auth-context";
 import { ChessBoardWrapper } from "@/components/chess/ChessBoardWrapper";
-import { SidebarDominant, SidebarTitle } from "@/components/chess/board-workspace";
-import { ClassificationBadge, CLASSIFICATION_STYLES } from "@/components/chess/analysis/ClassificationBadge";
+import {
+  SidebarDominant,
+  SidebarTitle,
+} from "@/components/chess/board-workspace";
+import {
+  ClassificationBadge,
+  CLASSIFICATION_STYLES,
+} from "@/components/chess/analysis/ClassificationBadge";
 import { EvaluationBar } from "@/components/chess/analysis/EvaluationBar";
 import { ChessComLoader } from "@/components/chess/analysis/ChessComLoader";
 import PieceColour from "@/lib/chess/analysis/wintrchess/constants/PieceColour";
@@ -34,7 +50,10 @@ import {
   getNodeChain,
   type StateTreeNode,
 } from "@/lib/chess/analysis/wintrchess/types/StateTreeNode";
-import { getTopEngineLine, type EngineLine } from "@/lib/chess/analysis/wintrchess/types/EngineLine";
+import {
+  getTopEngineLine,
+  type EngineLine,
+} from "@/lib/chess/analysis/wintrchess/types/EngineLine";
 import { STARTING_FEN } from "@/lib/chess/analysis/wintrchess/constants/pieces";
 import type { Evaluation } from "@/lib/chess/analysis/wintrchess/types/Evaluation";
 import { Classification } from "@/lib/chess/analysis/wintrchess/constants/Classification";
@@ -115,7 +134,12 @@ export default function AnalysisWorkspace() {
     existed: number;
     extracted: number;
     gameId: string;
-    puzzles: { id: string; ply: number; classification: "mistake" | "blunder"; swingCp: number }[];
+    puzzles: {
+      id: string;
+      ply: number;
+      classification: "mistake" | "blunder";
+      swingCp: number;
+    }[];
   } | null>(null);
   const [orientation, setOrientation] = useState<"white" | "black">("white");
 
@@ -155,7 +179,10 @@ export default function AnalysisWorkspace() {
 
   const selectedIndex = useMemo(() => {
     if (!chain.length) return -1;
-    return Math.max(0, chain.findIndex((n) => n.id === selectedNodeId));
+    return Math.max(
+      0,
+      chain.findIndex((n) => n.id === selectedNodeId),
+    );
   }, [chain, selectedNodeId]);
 
   const selectedNode = chain[selectedIndex] ?? null;
@@ -165,7 +192,10 @@ export default function AnalysisWorkspace() {
     function onKey(e: KeyboardEvent) {
       if (!chain.length) return;
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT"))
+      if (
+        target &&
+        (target.tagName === "TEXTAREA" || target.tagName === "INPUT")
+      )
         return;
 
       if (e.key === "ArrowLeft") {
@@ -195,32 +225,35 @@ export default function AnalysisWorkspace() {
   // `gameUrl` is optional — the chess.com loader passes it through; manual
   // PGN paste leaves it unset. Stored so the extract endpoint can record a
   // back-link on each game-puzzle.
-  const loadPgnString = useCallback((
-    source: string,
-    gameUrl?: string | null,
-    pickedUsername?: string | null,
-  ) => {
-    setError(null);
-    setStats(null);
-    setAnalyzed(false);
-    setExtractInfo(null);
-    setSourceUrl(gameUrl ?? null);
-    setChessUsername(pickedUsername?.trim() || null);
-    try {
-      const parsed = parsePgnToStateTree(source);
-      if (parsed.moveCount === 0) {
-        setError("PGN parsed but contains no moves.");
-        return;
+  const loadPgnString = useCallback(
+    (
+      source: string,
+      gameUrl?: string | null,
+      pickedUsername?: string | null,
+    ) => {
+      setError(null);
+      setStats(null);
+      setAnalyzed(false);
+      setExtractInfo(null);
+      setSourceUrl(gameUrl ?? null);
+      setChessUsername(pickedUsername?.trim() || null);
+      try {
+        const parsed = parsePgnToStateTree(source);
+        if (parsed.moveCount === 0) {
+          setError("PGN parsed but contains no moves.");
+          return;
+        }
+        setRootNode(parsed.rootNode);
+        setInitialFen(parsed.initialFen);
+        setSelectedNodeId(parsed.rootNode.id);
+        setPlayers(extractPgnHeaders(source));
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        setError(`Could not parse PGN: ${message}`);
       }
-      setRootNode(parsed.rootNode);
-      setInitialFen(parsed.initialFen);
-      setSelectedNodeId(parsed.rootNode.id);
-      setPlayers(extractPgnHeaders(source));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      setError(`Could not parse PGN: ${message}`);
-    }
-  }, []);
+    },
+    [],
+  );
 
   // ── Run analysis ─────────────────────────────────────────────────────────
   async function analyze() {
@@ -295,7 +328,12 @@ export default function AnalysisWorkspace() {
             extracted: number;
             inserted: number;
             existed: number;
-            puzzles?: { id: string; ply: number; classification: "mistake" | "blunder"; swingCp: number }[];
+            puzzles?: {
+              id: string;
+              ply: number;
+              classification: "mistake" | "blunder";
+              swingCp: number;
+            }[];
           };
           setExtractInfo({ ...out, puzzles: out.puzzles ?? [] });
         } else {
@@ -338,8 +376,7 @@ export default function AnalysisWorkspace() {
   // ── Board props ──────────────────────────────────────────────────────────
   const boardFen = selectedNode?.state.fen ?? initialFen;
   const topLine =
-    selectedNode &&
-    getTopEngineLine(selectedNode.state.engineLines || []);
+    selectedNode && getTopEngineLine(selectedNode.state.engineLines || []);
   const boardEvaluation: Evaluation | null = topLine?.evaluation ?? null;
 
   const moveSquares: Record<string, React.CSSProperties> = useMemo(() => {
@@ -358,23 +395,27 @@ export default function AnalysisWorkspace() {
   }, [selectedNode]);
 
   /** Destination square + classification for the board overlay badge. */
-  const moveBadge = useMemo<
-    | { square: string; classification: Classification }
-    | null
-  >(() => {
+  const moveBadge = useMemo<{
+    square: string;
+    classification: Classification;
+  } | null>(() => {
     if (!selectedNode?.state.move) return null;
     const cls = selectedNode.state.classification;
     if (!cls || !BOARD_BADGE_CLASSES.has(cls)) return null;
-    return { square: selectedNode.state.move.uci.slice(2, 4), classification: cls };
+    return {
+      square: selectedNode.state.move.uci.slice(2, 4),
+      classification: cls,
+    };
   }, [selectedNode]);
 
   /** First move of the engine's top line at the current position — the best
    *  continuation. Returned as { uci, san, evaluation } so the panel + board
    *  arrow stay in sync. */
-  const bestNext = useMemo<
-    | { uci: string; san: string; evaluation: Evaluation }
-    | null
-  >(() => {
+  const bestNext = useMemo<{
+    uci: string;
+    san: string;
+    evaluation: Evaluation;
+  } | null>(() => {
     const line = topLine as EngineLine | undefined;
     const head = line?.moves?.[0];
     if (!line || !head) return null;
@@ -396,7 +437,7 @@ export default function AnalysisWorkspace() {
   }, [bestNext]);
 
   return (
-    <div className="flex w-full flex-1 flex-col">
+    <div className="flex min-h-0 w-full flex-1 flex-col">
       <AnalysisShell
         hasGame={!!rootNode}
         fen={boardFen}
@@ -427,7 +468,9 @@ export default function AnalysisWorkspace() {
         }}
         onSelectNodeId={setSelectedNodeId}
         orientation={orientation}
-        onFlipBoard={() => setOrientation((o) => (o === "white" ? "black" : "white"))}
+        onFlipBoard={() =>
+          setOrientation((o) => (o === "white" ? "black" : "white"))
+        }
       />
     </div>
   );
@@ -442,12 +485,34 @@ function PlayerLabel({
   name,
   elo,
   colour,
+  compact,
 }: {
   name: string;
   elo?: string;
   colour: "white" | "black";
+  /** Tighter rows on phones — more vertical space for the board. */
+  compact?: boolean;
 }) {
   const isWhite = colour === "white";
+  if (compact) {
+    return (
+      <div className="flex min-w-0 items-center gap-1.5 py-0.5 text-[11px]">
+        <span
+          aria-hidden
+          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-zinc-300 dark:ring-zinc-600"
+          style={{ background: isWhite ? "#f8fafc" : "#0a0a0a" }}
+        />
+        <span className="min-w-0 truncate font-semibold text-zinc-800 dark:text-zinc-100">
+          {name}
+        </span>
+        {elo ? (
+          <span className="shrink-0 rounded bg-zinc-100 px-1 py-px font-mono text-[9px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+            {elo}
+          </span>
+        ) : null}
+      </div>
+    );
+  }
   // Outer gap-2 keeps the colour-dot snug against the username (it reads
   // as a single unit). Inner ml-3 gives the rating badge real breathing
   // room from the username so it doesn't look pasted on.
@@ -476,7 +541,12 @@ function PlayerLabel({
 function ExtractIndicator({
   info,
 }: {
-  info: { inserted: number; existed: number; extracted: number; gameId: string };
+  info: {
+    inserted: number;
+    existed: number;
+    extracted: number;
+    gameId: string;
+  };
 }) {
   // Clean game: muted single line, no CTA. The user's mental model after
   // analysis is "tell me my mistakes" — for a clean game there's nothing
@@ -498,7 +568,8 @@ function ExtractIndicator({
     <div className="flex flex-col gap-2 rounded-lg border-2 border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/30">
       <div>
         <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">
-          ✓ {info.extracted} trainable position{info.extracted === 1 ? "" : "s"} saved
+          ✓ {info.extracted} trainable position{info.extracted === 1 ? "" : "s"}{" "}
+          saved
         </p>
         {prev > 0 ? (
           <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80">
@@ -548,11 +619,7 @@ function MoveTitleCard({
   trainPuzzleId?: string | null;
 }) {
   if (!selectedNode?.state.move) {
-    return (
-      <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
-        Click a move on the graph below or use ←/→ to step through the game.
-      </div>
-    );
+    return null;
   }
   const cls = selectedNode.state.classification;
   const playedSan = selectedNode.state.move.san;
@@ -583,7 +650,9 @@ function MoveTitleCard({
       {evalText ? (
         <>
           <span aria-hidden>·</span>
-          <span className="font-mono normal-case tracking-normal">{evalText}</span>
+          <span className="font-mono normal-case tracking-normal">
+            {evalText}
+          </span>
         </>
       ) : null}
     </div>
@@ -598,7 +667,9 @@ function MoveTitleCard({
           {playedSan}
         </h3>
         {opening ? (
-          <p className="mt-1 text-xs italic text-zinc-500 dark:text-zinc-400">{opening}</p>
+          <p className="mt-1 text-xs italic text-zinc-500 dark:text-zinc-400">
+            {opening}
+          </p>
         ) : null}
       </div>
     );
@@ -620,7 +691,8 @@ function MoveTitleCard({
           className="text-base font-semibold leading-tight"
           style={{ color: style.solid }}
         >
-          <span className="font-mono">{playedSan}</span> is {style.label.toLowerCase()}
+          <span className="font-mono">{playedSan}</span> is{" "}
+          {style.label.toLowerCase()}
         </h3>
       </div>
       {!isBest && bestSan ? (
@@ -662,16 +734,23 @@ function MoveList({
   chain,
   selectedNodeId,
   onSelect,
+  listClassName,
+  compact,
 }: {
   chain: StateTreeNode[];
   selectedNodeId: string;
   onSelect: (id: string) => void;
+  /** Override scroll container (e.g. mobile max-height panel with hidden scrollbar). */
+  listClassName?: string;
+  /** Denser rows for mobile Moves tab under the headline card. */
+  compact?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Pair plies into (white, black) rows. chain[0] is the root (no move),
   // chain[1] = ply 1 (white), chain[2] = ply 2 (black), and so on.
-  const rows: { num: number; white?: StateTreeNode; black?: StateTreeNode }[] = [];
+  const rows: { num: number; white?: StateTreeNode; black?: StateTreeNode }[] =
+    [];
   for (let i = 1; i < chain.length; i += 2) {
     rows.push({
       num: Math.floor((i - 1) / 2) + 1,
@@ -686,7 +765,9 @@ function MoveList({
   useEffect(() => {
     const root = containerRef.current;
     if (!root) return;
-    const el = root.querySelector<HTMLElement>(`[data-node-id="${selectedNodeId}"]`);
+    const el = root.querySelector<HTMLElement>(
+      `[data-node-id="${selectedNodeId}"]`,
+    );
     el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selectedNodeId]);
 
@@ -699,18 +780,38 @@ function MoveList({
   }
 
   return (
-    <div ref={containerRef} className="min-h-0 flex-1 overflow-y-auto">
+    <div
+      ref={containerRef}
+      className={
+        listClassName ??
+        "min-h-0 flex-1 overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-600"
+      }
+    >
       <ol className="divide-y divide-zinc-100 dark:divide-zinc-800">
         {rows.map((r) => (
           <li
             key={r.num}
-            className="grid grid-cols-[2.25rem_1fr_1fr] items-center gap-1 px-2 py-1 text-sm"
+            className={
+              compact
+                ? "grid grid-cols-[1.85rem_1fr_1fr] items-center gap-0.5 px-1 py-0.5 text-xs"
+                : "grid grid-cols-[2.25rem_1fr_1fr] items-center gap-1 px-2 py-1 text-sm"
+            }
           >
             <span className="text-right font-mono text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
               {r.num}.
             </span>
-            <MoveCell node={r.white} active={selectedNodeId === r.white?.id} onSelect={onSelect} />
-            <MoveCell node={r.black} active={selectedNodeId === r.black?.id} onSelect={onSelect} />
+            <MoveCell
+              node={r.white}
+              active={selectedNodeId === r.white?.id}
+              onSelect={onSelect}
+              compact={compact}
+            />
+            <MoveCell
+              node={r.black}
+              active={selectedNodeId === r.black?.id}
+              onSelect={onSelect}
+              compact={compact}
+            />
           </li>
         ))}
       </ol>
@@ -722,10 +823,12 @@ function MoveCell({
   node,
   active,
   onSelect,
+  compact,
 }: {
   node?: StateTreeNode;
   active: boolean;
   onSelect: (id: string) => void;
+  compact?: boolean;
 }) {
   if (!node?.state.move) {
     return <span className="px-1 text-zinc-300 dark:text-zinc-700">—</span>;
@@ -738,7 +841,9 @@ function MoveCell({
       type="button"
       data-node-id={node.id}
       onClick={() => onSelect(node.id)}
-      className={`flex items-center gap-1 rounded-r border-l-[3px] px-1.5 py-0.5 text-left font-mono text-[12px] transition ${
+      className={`flex items-center rounded-r border-l-[3px] text-left font-mono transition ${
+        compact ? "gap-0.5 px-1 py-px text-[11px]" : "gap-1 px-1.5 py-0.5 text-[12px]"
+      } ${
         active
           ? "border-l-emerald-500 bg-emerald-50 font-semibold text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-100"
           : "border-l-transparent text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
@@ -747,7 +852,7 @@ function MoveCell({
       <span className="truncate">{node.state.move.san}</span>
       {style && Icon ? (
         <Icon
-          className="h-3 w-3 shrink-0"
+          className={`shrink-0 ${compact ? "h-2.5 w-2.5" : "h-3 w-3"}`}
           style={{ color: style.solid }}
           aria-label={style.label}
         />
@@ -799,9 +904,10 @@ function EvalGraph({
   };
 
   // Eval at the currently selected ply (used for the floating axis label).
-  const currentEval = selectedIndex >= 0 && selectedIndex < data.length
-    ? data[selectedIndex].val
-    : null;
+  const currentEval =
+    selectedIndex >= 0 && selectedIndex < data.length
+      ? data[selectedIndex].val
+      : null;
 
   // X-axis ticks: every 10 plies (≈5 fullmoves). Skip the first/last to
   // avoid clobbering the side labels.
@@ -820,7 +926,9 @@ function EvalGraph({
     const i = Math.round((x / rect.width) * (data.length - 1));
     setHoverIdx(Math.max(0, Math.min(data.length - 1, i)));
   };
-  const tooltipIdx = hoverIdx ?? (selectedIndex >= 0 && selectedIndex < data.length ? selectedIndex : null);
+  const tooltipIdx =
+    hoverIdx ??
+    (selectedIndex >= 0 && selectedIndex < data.length ? selectedIndex : null);
   const tooltipPly = tooltipIdx != null ? tooltipIdx : null;
   const tooltipEval = tooltipIdx != null ? data[tooltipIdx].val : null;
 
@@ -854,8 +962,24 @@ function EvalGraph({
           />
           {/* Quarter-lines at ±5 cp (half eval scale) — gives the eye a
                reference for "winning by a lot" vs "winning by a little" */}
-          <line x1={0} y1={H / 4}     x2={W} y2={H / 4}     stroke="#71717a" strokeWidth={0.08} opacity={0.4} />
-          <line x1={0} y1={(H * 3) / 4} x2={W} y2={(H * 3) / 4} stroke="#71717a" strokeWidth={0.08} opacity={0.4} />
+          <line
+            x1={0}
+            y1={H / 4}
+            x2={W}
+            y2={H / 4}
+            stroke="#71717a"
+            strokeWidth={0.08}
+            opacity={0.4}
+          />
+          <line
+            x1={0}
+            y1={(H * 3) / 4}
+            x2={W}
+            y2={(H * 3) / 4}
+            stroke="#71717a"
+            strokeWidth={0.08}
+            opacity={0.4}
+          />
           {/* X-axis tick marks every 10 plies */}
           {xTicks.map(({ i }) => (
             <line
@@ -908,9 +1032,15 @@ function EvalGraph({
         </svg>
         {/* Y-axis labels — implicit scale at top (+5), middle (0), bottom (-5).
             Positioned absolutely so the SVG viewBox can stay simple. */}
-        <span className="pointer-events-none absolute left-1.5 top-0.5 font-mono text-[8px] text-zinc-500">+5</span>
-        <span className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 font-mono text-[8px] text-zinc-500">0</span>
-        <span className="pointer-events-none absolute bottom-0.5 left-1.5 font-mono text-[8px] text-zinc-500">−5</span>
+        <span className="pointer-events-none absolute left-1.5 top-0.5 font-mono text-[8px] text-zinc-500">
+          +5
+        </span>
+        <span className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 font-mono text-[8px] text-zinc-500">
+          0
+        </span>
+        <span className="pointer-events-none absolute bottom-0.5 left-1.5 font-mono text-[8px] text-zinc-500">
+          −5
+        </span>
         {/* Side labels — anchored bottom-right so they don't clobber the
             tooltip pill at the top-right. */}
         <span className="pointer-events-none absolute right-1 bottom-0.5 text-[8px] font-semibold uppercase tracking-wider text-zinc-500">
@@ -921,7 +1051,8 @@ function EvalGraph({
             display always answers "what eval is shown right now". */}
         {tooltipPly != null && tooltipEval != null ? (
           <span className="pointer-events-none absolute right-1 top-1 rounded bg-emerald-600/90 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
-            #{tooltipPly} {tooltipEval > 0 ? "+" : ""}{tooltipEval.toFixed(1)}
+            #{tooltipPly} {tooltipEval > 0 ? "+" : ""}
+            {tooltipEval.toFixed(1)}
           </span>
         ) : null}
       </div>
@@ -957,7 +1088,10 @@ function AccuracyTiles({
           <div className="text-2xl font-bold tabular-nums leading-none">
             {fmt(whiteAccuracy)}
           </div>
-          <div className="mt-1 truncate text-[10px] font-medium text-zinc-500" title={whiteName}>
+          <div
+            className="mt-1 truncate text-[10px] font-medium text-zinc-500"
+            title={whiteName}
+          >
             {whiteName}
           </div>
         </div>
@@ -965,7 +1099,10 @@ function AccuracyTiles({
           <div className="text-2xl font-bold tabular-nums leading-none">
             {fmt(blackAccuracy)}
           </div>
-          <div className="mt-1 truncate text-[10px] font-medium text-zinc-400" title={blackName}>
+          <div
+            className="mt-1 truncate text-[10px] font-medium text-zinc-400"
+            title={blackName}
+          >
             {blackName}
           </div>
         </div>
@@ -974,9 +1111,14 @@ function AccuracyTiles({
   );
 }
 
-/** Width reserved by the eval bar to the left of the board. */
-// ─── Shell layout constants (mirroring `components/chess/board-layout-shell`)
+/** Width reserved by the eval bar to the left of the board (desktop). */
 const EVAL_BAR_RESERVE = 28;
+/** Narrow eval bar on phones — keep in sync with `EvaluationBar` `size="slim"` (`w-1.5` = 6px). */
+const EVAL_BAR_RESERVE_MOBILE = 6;
+/** Legacy: bottom nav is `position: fixed`, so we do not subtract extra px from board height (that
+ *  only shrank the square vs screen width and left gutters). Scroll area uses `pb-*` for the bar. */
+const MOBILE_BOARD_EDGE_PAD = 0;
+// ─── Shell layout constants (mirroring `components/chess/board-layout-shell`)
 const SHELL_LEFT_W = 260;
 // 360 px (was 280) — at 280 the per-classification labels in the stats
 // panel were getting clipped on the left ("illiant", "itical", "st",
@@ -1010,6 +1152,142 @@ const BOARD_BADGE_CLASSES: Set<Classification> = new Set([
   Classification.MISTAKE,
   Classification.BLUNDER,
 ]);
+
+/** Horizontal swipe on the board row: left → next ply, right → previous (mobile). */
+function useSwipeStep({
+  enabled,
+  chainLen,
+  selectedIndex,
+  onSelectIndex,
+}: {
+  enabled: boolean;
+  chainLen: number;
+  selectedIndex: number;
+  onSelectIndex: (i: number) => void;
+}) {
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const selectedRef = useRef(selectedIndex);
+  const onSelectRef = useRef(onSelectIndex);
+  selectedRef.current = selectedIndex;
+  onSelectRef.current = onSelectIndex;
+
+  const onTouchStart = useCallback(
+    (e: TouchEvent) => {
+      if (!enabled || chainLen < 2) return;
+      const t = e.touches[0];
+      if (!t) return;
+      startRef.current = { x: t.clientX, y: t.clientY };
+    },
+    [enabled, chainLen],
+  );
+
+  const onTouchEnd = useCallback(
+    (e: TouchEvent) => {
+      if (!enabled || chainLen < 2 || !startRef.current) return;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      const dx = t.clientX - startRef.current.x;
+      const dy = t.clientY - startRef.current.y;
+      startRef.current = null;
+      const absDx = Math.abs(dx);
+      const absDy = Math.abs(dy);
+      const threshold = 52;
+      if (absDx < threshold || absDx < absDy * 1.15) return;
+      const last = chainLen - 1;
+      const i = selectedRef.current;
+      if (dx < 0) onSelectRef.current(Math.min(last, i + 1));
+      else onSelectRef.current(Math.max(0, i - 1));
+    },
+    [enabled, chainLen],
+  );
+
+  const onTouchCancel = useCallback(() => {
+    startRef.current = null;
+  }, []);
+
+  return { onTouchStart, onTouchEnd, onTouchCancel };
+}
+
+/** Fixed bottom bar — compact row: Back | prev / index / next | Change game. */
+function MobileMoveNav({
+  chainLen,
+  selectedIndex,
+  onSelectIndex,
+  onReset,
+  analyzing,
+}: {
+  chainLen: number;
+  selectedIndex: number;
+  onSelectIndex: (i: number) => void;
+  onReset: () => void;
+  analyzing: boolean;
+}) {
+  const last = Math.max(0, chainLen - 1);
+  const hasSteps = chainLen > 1;
+  const atStart = selectedIndex <= 0;
+  const atEnd = selectedIndex >= last;
+
+  return (
+    <div className="fixed bottom-0 left-0 right-0 z-[100] rounded-t-xl border border-b-0 border-zinc-300/90 bg-white/95 px-2 pt-1.5 shadow-[0_-6px_20px_rgba(15,23,42,0.1)] backdrop-blur-md dark:border-zinc-600 dark:bg-zinc-950/95 dark:shadow-[0_-6px_22px_rgba(0,0,0,0.45)] pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto flex w-full max-w-lg items-center gap-1.5">
+        <Link
+          href="/chess"
+          className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl bg-zinc-200/80 px-2.5 py-0 text-zinc-900 transition hover:bg-zinc-300/90 active:scale-[0.98] dark:bg-zinc-700 dark:text-zinc-50 dark:hover:bg-zinc-600"
+          aria-label="Back to chess hub"
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={2.5} aria-hidden />
+          <span className="text-[11px] font-semibold leading-none">Back</span>
+        </Link>
+
+        <div className="flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1">
+          {hasSteps ? (
+            <>
+              <button
+                type="button"
+                aria-label="Previous move in game"
+                disabled={atStart}
+                onClick={() => onSelectIndex(Math.max(0, selectedIndex - 1))}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-zinc-200/90 bg-zinc-100 text-zinc-800 shadow-sm transition enabled:active:scale-[0.96] enabled:hover:bg-zinc-200 disabled:pointer-events-none disabled:opacity-35 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-50 dark:enabled:hover:bg-zinc-700"
+              >
+                <ChevronLeft className="h-[1.15rem] w-[1.15rem]" strokeWidth={2.5} aria-hidden />
+              </button>
+              <p className="min-w-[3.25rem] px-1 text-center text-[12px] font-bold tabular-nums leading-none text-zinc-900 dark:text-zinc-50">
+                {selectedIndex <= 0 ? "Start" : `${selectedIndex}/${last}`}
+              </p>
+              <button
+                type="button"
+                aria-label="Next move in game"
+                disabled={atEnd}
+                onClick={() => onSelectIndex(Math.min(last, selectedIndex + 1))}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-emerald-600/90 bg-emerald-600 text-white shadow-sm transition enabled:active:scale-[0.96] enabled:hover:bg-emerald-700 disabled:pointer-events-none disabled:opacity-35 dark:border-emerald-500 dark:bg-emerald-600 dark:enabled:hover:bg-emerald-500"
+              >
+                <ChevronRight className="h-[1.15rem] w-[1.15rem]" strokeWidth={2.5} aria-hidden />
+              </button>
+            </>
+          ) : (
+            <p className="text-[12px] font-semibold leading-none text-zinc-500 dark:text-zinc-400">
+              Start
+            </p>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onReset}
+          disabled={analyzing}
+          title="Load a different game"
+          aria-label="Change game"
+          className="inline-flex h-10 max-w-[46%] shrink-0 items-center gap-1.5 rounded-lg border border-zinc-200/90 bg-zinc-50 px-2 text-zinc-800 shadow-sm transition enabled:active:scale-[0.98] enabled:hover:bg-zinc-100 disabled:pointer-events-none disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:enabled:hover:bg-zinc-700 min-[380px]:gap-2 min-[380px]:px-2.5"
+        >
+          <RotateCcw className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden />
+          <span className="truncate text-[10px] font-semibold leading-none min-[380px]:text-[11px]">
+            Change game
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** Three-column flush card: LEFT aside (Coach / pre-analyze) | CENTER (player
  *  chip → eval bar+board → player chip → nav) | RIGHT aside (graph, accuracies,
@@ -1057,7 +1335,12 @@ function AnalysisShell({
     existed: number;
     extracted: number;
     gameId: string;
-    puzzles: { id: string; ply: number; classification: "mistake" | "blunder"; swingCp: number }[];
+    puzzles: {
+      id: string;
+      ply: number;
+      classification: "mistake" | "blunder";
+      swingCp: number;
+    }[];
   } | null;
   onLoadPgn: (
     pgn: string,
@@ -1096,10 +1379,26 @@ function AnalysisShell({
       const mobile = W < 700;
       setIsMobile(mobile);
       if (mobile) {
-        // On mobile the board fills the full available width.
-        const availW = W - EVAL_BAR_RESERVE - SHELL_BOARD_PAD * 2;
-        const next = Math.max(SHELL_BOARD_MIN, Math.min(availW, SHELL_BOARD_MAX));
-        setEdge(next);
+        const vv = window.visualViewport;
+        const vw =
+          vv && vv.width > 0 ? vv.width : W;
+        // Prefer real viewport width so the square isn't artificially narrower than the glass (chess.com-style full bleed).
+        const availW =
+          Math.floor(Math.min(W, vw)) - EVAL_BAR_RESERVE_MOBILE;
+        const chromeMeasured = topH + botH;
+        const chromeV = Math.max(chromeMeasured, 44);
+        const vh = vv && vv.height > 0 ? vv.height : H;
+        const maxByHeight = Math.max(
+          0,
+          Math.min(H - chromeV - MOBILE_BOARD_EDGE_PAD, vh - chromeV - MOBILE_BOARD_EDGE_PAD),
+        );
+        // Do not use SHELL_BOARD_MAX here — on tablets just under 700px width the 520 cap left large
+        // side gutters; phone portrait is still limited by availW via the min().
+        const next = Math.max(
+          SHELL_BOARD_MIN,
+          Math.min(availW, maxByHeight),
+        );
+        setEdge(Math.floor(next));
         setChrome({ topH, botH });
       } else {
         const verticalChrome = topH + botH + SHELL_BOARD_PAD * 2;
@@ -1129,30 +1428,53 @@ function AnalysisShell({
     };
   }, []);
 
+  const evalReserve = isMobile ? EVAL_BAR_RESERVE_MOBILE : EVAL_BAR_RESERVE;
+  const swipeBoardRow = useSwipeStep({
+    enabled: isMobile && hasGame && chain.length > 1,
+    chainLen: chain.length,
+    selectedIndex,
+    onSelectIndex,
+  });
+
   // ── Shared board section (used by both mobile and desktop) ───────────────
   const boardSection = (
     <>
-      <div ref={topRef} style={{ paddingLeft: EVAL_BAR_RESERVE }}>
+      <div ref={topRef} style={{ paddingLeft: evalReserve }}>
         <PlayerLabel
           name={orientation === "white" ? players.blackName : players.whiteName}
           elo={orientation === "white" ? players.blackElo : players.whiteElo}
           colour={orientation === "white" ? "black" : "white"}
+          compact={isMobile}
         />
       </div>
 
       {edge > 0 ? (
-        <div className="flex" style={{ height: edge, width: edge + EVAL_BAR_RESERVE }}>
+        <div
+          className={
+            (isMobile && hasGame && chain.length > 1
+              ? "flex touch-pan-y"
+              : "flex") + (isMobile ? " mx-auto" : "")
+          }
+          style={{ height: edge, width: edge + evalReserve }}
+          {...(isMobile && hasGame && chain.length > 1 ? swipeBoardRow : {})}
+        >
           <EvaluationBar
             evaluation={evaluation}
             height={edge}
             flipped={orientation === "black"}
+            size={isMobile ? "slim" : "default"}
           />
           <div
             className="relative shrink-0"
             style={{ width: edge, height: edge }}
           >
             <ChessBoardWrapper
-              className="overflow-hidden rounded-xl"
+              className={
+                isMobile
+                  ? "overflow-hidden rounded-none sm:rounded-xl"
+                  : "overflow-hidden rounded-xl"
+              }
+              fixedEdgeNotation={!isMobile}
               forcedBoardWidth={edge}
               useViewportSizeFallback={false}
               options={{
@@ -1178,13 +1500,14 @@ function AnalysisShell({
 
       <div
         ref={botRef}
-        className="flex items-center justify-between"
-        style={{ paddingLeft: EVAL_BAR_RESERVE }}
+        className={`flex items-center justify-between ${isMobile ? "py-0.5" : ""}`}
+        style={{ paddingLeft: evalReserve }}
       >
         <PlayerLabel
           name={orientation === "white" ? players.whiteName : players.blackName}
           elo={orientation === "white" ? players.whiteElo : players.blackElo}
           colour={orientation === "white" ? "white" : "black"}
+          compact={isMobile}
         />
         <button
           type="button"
@@ -1201,33 +1524,16 @@ function AnalysisShell({
 
   // ── MOBILE layout ────────────────────────────────────────────────────────
   if (isMobile) {
+    const scrollBottomPad =
+      hasGame
+        ? "pb-[max(5.5rem,calc(4.75rem+env(safe-area-inset-bottom,0px)))]"
+        : undefined;
     return (
-      <div
-        ref={stageRef}
-        className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-white dark:bg-[#262421]"
-      >
-        {/* Top bar: back + optional reset */}
-        <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-3">
-          <Link
-            href="/chess"
-            className="flex items-center gap-1 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-            Back
-          </Link>
-          {hasGame && !analyzing ? (
-            <button
-              type="button"
-              onClick={onReset}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Change game
-            </button>
-          ) : null}
-        </div>
-
-        {/* No game: full-screen picker */}
+      <>
+        <div
+          ref={stageRef}
+          className={`flex h-full min-h-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] touch-pan-y bg-white dark:bg-[#262421] ${scrollBottomPad ?? ""}`}
+        >
         {!hasGame ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
             <div className="flex flex-col gap-3 py-2">
@@ -1246,11 +1552,7 @@ function AnalysisShell({
           </div>
         ) : (
           <>
-            {/* Board — centered, full available width */}
-            <div
-              className="flex shrink-0 flex-col items-start border-b border-zinc-100 dark:border-zinc-800"
-              style={{ paddingLeft: SHELL_BOARD_PAD, paddingRight: SHELL_BOARD_PAD, paddingBottom: 8 }}
-            >
+            <div className="w-full shrink-0 border-b border-zinc-100 dark:border-zinc-800">
               {boardSection}
             </div>
 
@@ -1284,7 +1586,7 @@ function AnalysisShell({
               <button
                 type="button"
                 onClick={() => setMobileTab("moves")}
-                className={`flex-1 py-2 text-xs font-semibold transition ${
+                className={`flex-1 py-1.5 text-xs font-semibold transition ${
                   mobileTab === "moves"
                     ? "border-b-2 border-emerald-500 text-emerald-700 dark:text-emerald-400"
                     : "text-zinc-500 dark:text-zinc-400"
@@ -1295,7 +1597,7 @@ function AnalysisShell({
               <button
                 type="button"
                 onClick={() => setMobileTab("analysis")}
-                className={`flex-1 py-2 text-xs font-semibold transition ${
+                className={`flex-1 py-1.5 text-xs font-semibold transition ${
                   mobileTab === "analysis"
                     ? "border-b-2 border-emerald-500 text-emerald-700 dark:text-emerald-400"
                     : "text-zinc-500 dark:text-zinc-400"
@@ -1305,32 +1607,46 @@ function AnalysisShell({
               </button>
             </div>
 
-            {/* Tab content */}
-            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <div
+              className={
+                mobileTab === "moves" && analyzed && chain.length > 1
+                  ? "flex min-h-0 flex-1 flex-col"
+                  : "shrink-0"
+              }
+            >
               {mobileTab === "moves" ? (
                 <>
-                  {analyzed && selectedNode ? (
-                    <div className="shrink-0 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+                  {analyzed &&
+                  selectedNode &&
+                  selectedNode.state.move ? (
+                    <div className="shrink-0 px-4 pb-2 pt-1 dark:border-zinc-800">
                       <MoveTitleCard
                         selectedNode={selectedNode}
                         moveNumber={Math.max(1, Math.ceil(selectedIndex / 2))}
                         trainPuzzleId={
-                          extractInfo?.puzzles.find((p) => p.ply === selectedIndex)?.id ?? null
+                          extractInfo?.puzzles.find(
+                            (p) => p.ply === selectedIndex,
+                          )?.id ?? null
                         }
                       />
                     </div>
                   ) : null}
-                  <p className="shrink-0 px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                    {Math.max(1, Math.ceil(Math.max(0, chain.length - 1) / 2)).toLocaleString()} moves
-                  </p>
-                  <MoveList
-                    chain={chain}
-                    selectedNodeId={selectedNode?.id ?? ""}
-                    onSelect={onSelectNodeId}
-                  />
+                  {analyzed && chain.length > 1 ? (
+                    <div className="flex min-h-0 flex-1 flex-col px-2 pb-2 pt-0">
+                      <MoveList
+                        chain={chain}
+                        selectedNodeId={
+                          chain[selectedIndex]?.id ?? chain[0]?.id ?? ""
+                        }
+                        onSelect={onSelectNodeId}
+                        compact
+                        listClassName="min-h-0 flex-1 overflow-y-auto rounded-lg border border-zinc-100 bg-white dark:border-zinc-800 dark:bg-zinc-900/40 [-ms-overflow-style:none] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-600"
+                      />
+                    </div>
+                  ) : null}
                 </>
               ) : (
-                <div className="flex flex-col gap-3 p-4">
+                <div className="flex flex-col gap-3 px-3 pb-2 pt-1">
                   {analyzed ? (
                     <>
                       <EvalGraph
@@ -1367,9 +1683,8 @@ function AnalysisShell({
               )}
             </div>
 
-            {/* Bottom-pinned Analyze button */}
-            {!analyzed && !analyzing ? (
-              <div className="shrink-0 border-t border-zinc-200/80 px-4 pb-4 pt-3 dark:border-zinc-700/50">
+            {!analyzed && !analyzing && mobileTab === "analysis" ? (
+              <div className="shrink-0 border-t border-zinc-200/80 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 dark:border-zinc-700/50">
                 <button
                   type="button"
                   onClick={onAnalyze}
@@ -1388,14 +1703,28 @@ function AnalysisShell({
             ) : null}
           </>
         )}
-      </div>
+        </div>
+        {hasGame ? (
+          <MobileMoveNav
+            chainLen={chain.length}
+            selectedIndex={selectedIndex}
+            onSelectIndex={onSelectIndex}
+            onReset={onReset}
+            analyzing={analyzing}
+          />
+        ) : null}
+      </>
     );
   }
 
   // ── DESKTOP layout ───────────────────────────────────────────────────────
   const cardWidth =
     edge > 0
-      ? SHELL_LEFT_W + EVAL_BAR_RESERVE + edge + SHELL_BOARD_PAD * 2 + SHELL_RIGHT_W
+      ? SHELL_LEFT_W +
+        EVAL_BAR_RESERVE +
+        edge +
+        SHELL_BOARD_PAD * 2 +
+        SHELL_RIGHT_W
       : undefined;
   const cardHeight =
     edge > 0
@@ -1458,33 +1787,43 @@ function AnalysisShell({
                       </button>
                     ) : null}
 
-                    {analyzed ? (
-                      <MoveTitleCard
-                        selectedNode={selectedNode}
-                        moveNumber={Math.max(1, Math.ceil(selectedIndex / 2))}
-                        trainPuzzleId={
-                          extractInfo?.puzzles.find((p) => p.ply === selectedIndex)?.id ?? null
-                        }
-                      />
-                    ) : (
+                    {!analyzed ? (
                       <div className="flex flex-col gap-2">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                           Ready to analyze
                         </p>
                         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]">
-                          <dt className="text-zinc-500 dark:text-zinc-400">Engine</dt>
+                          <dt className="text-zinc-500 dark:text-zinc-400">
+                            Engine
+                          </dt>
                           <dd className="font-mono text-zinc-700 dark:text-zinc-200">
                             Stockfish 17 (lite)
                           </dd>
-                          <dt className="text-zinc-500 dark:text-zinc-400">Depth</dt>
+                          <dt className="text-zinc-500 dark:text-zinc-400">
+                            Depth
+                          </dt>
                           <dd className="font-mono text-zinc-700 dark:text-zinc-200">
                             {DEFAULT_DEPTH}
                           </dd>
-                          <dt className="text-zinc-500 dark:text-zinc-400">MultiPV</dt>
-                          <dd className="font-mono text-zinc-700 dark:text-zinc-200">2</dd>
+                          <dt className="text-zinc-500 dark:text-zinc-400">
+                            MultiPV
+                          </dt>
+                          <dd className="font-mono text-zinc-700 dark:text-zinc-200">
+                            2
+                          </dd>
                         </dl>
                       </div>
-                    )}
+                    ) : selectedNode?.state.move ? (
+                      <MoveTitleCard
+                        selectedNode={selectedNode}
+                        moveNumber={Math.max(1, Math.ceil(selectedIndex / 2))}
+                        trainPuzzleId={
+                          extractInfo?.puzzles.find(
+                            (p) => p.ply === selectedIndex,
+                          )?.id ?? null
+                        }
+                      />
+                    ) : null}
                   </>
                 )}
               </div>
@@ -1493,7 +1832,11 @@ function AnalysisShell({
             {hasGame ? (
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-t border-zinc-100 dark:border-zinc-800">
                 <p className="shrink-0 px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                  {Math.max(1, Math.ceil(Math.max(0, chain.length - 1) / 2)).toLocaleString()} moves
+                  {Math.max(
+                    1,
+                    Math.ceil(Math.max(0, chain.length - 1) / 2),
+                  ).toLocaleString()}{" "}
+                  moves
                 </p>
                 <MoveList
                   chain={chain}
@@ -1732,7 +2075,8 @@ function ClassificationStatsPanel({
   // of each "in-book" position). Surfaced as a single-line metadata above
   // the comparison table — value is identical for both players, so the
   // table row was meaningless.
-  const theoryPlies = counts[Classification.THEORY].white + counts[Classification.THEORY].black;
+  const theoryPlies =
+    counts[Classification.THEORY].white + counts[Classification.THEORY].black;
   const theoryFullmove = Math.ceil(theoryPlies / 2);
 
   // Grid template:
@@ -1750,7 +2094,9 @@ function ClassificationStatsPanel({
           className="border-b border-zinc-100 bg-amber-50/50 px-3 py-1.5 text-[11px] text-zinc-600 dark:border-zinc-800 dark:bg-amber-950/20 dark:text-zinc-300"
           title={`Both players followed opening theory through move ${theoryFullmove}`}
         >
-          <span className="font-semibold text-amber-700 dark:text-amber-300">Theory</span>{" "}
+          <span className="font-semibold text-amber-700 dark:text-amber-300">
+            Theory
+          </span>{" "}
           followed through move {theoryFullmove}
         </p>
       ) : null}
@@ -1792,7 +2138,9 @@ function ClassificationStatsPanel({
               key={cls}
               className={`grid ${ROW_COLS} items-center gap-2 px-3 py-1.5 text-sm`}
             >
-              <span className={`whitespace-nowrap text-[13px] font-medium ${style.rowText}`}>
+              <span
+                className={`whitespace-nowrap text-[13px] font-medium ${style.rowText}`}
+              >
                 {style.label}
               </span>
               <span className="text-right font-mono tabular-nums text-zinc-600 dark:text-zinc-300">

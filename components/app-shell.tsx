@@ -8,7 +8,10 @@ import { useMeetCall } from "@/lib/meet-call-context";
 import { meetPathMatchesRoom } from "@/lib/meet-call-path";
 
 const MeetPersistentLayer = dynamic(
-  () => import("@/components/meet/MeetPersistentLayer").then((m) => m.MeetPersistentLayer),
+  () =>
+    import("@/components/meet/MeetPersistentLayer").then(
+      (m) => m.MeetPersistentLayer,
+    ),
   { ssr: false },
 );
 const YouTubeDock = dynamic(
@@ -19,83 +22,86 @@ const YouTubeDock = dynamic(
 /** Password reset from email: no sidebar / minimal chrome — same idea as `AUTH_FLOW_PUBLIC` in auth-gate. */
 const STANDALONE_AUTH_PATHS = new Set(["/reset-password"]);
 
-export function AppShell({ children }: {
-    children: React.ReactNode;
-}) {
-    const pathname = usePathname();
-    const path = pathname ?? "";
-    const { session, micPrecheckDone } = useMeetCall();
-    const fullMeet =
-        Boolean(session && micPrecheckDone && meetPathMatchesRoom(pathname, session.displayName));
-    const isStandaloneAuth = Boolean(pathname && STANDALONE_AUTH_PATHS.has(pathname));
-    const pathSeg = path.split("/").filter(Boolean);
-    const isWatchPartyRoom = pathSeg[0] === "watch" && pathSeg.length >= 2;
-    const isDailyNewsRoute =
-        path === "/news" || path.startsWith("/news/");
-    const isHubGreyShell = isDailyNewsRoute;
-    const isPortfolioLanding =
-        path === "/" || path === "/portfolio";
-    const isChessPath =
-        path === "/chess" || path.startsWith("/chess/");
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const path = pathname ?? "";
+  const { session, micPrecheckDone } = useMeetCall();
+  const fullMeet = Boolean(
+    session &&
+    micPrecheckDone &&
+    meetPathMatchesRoom(pathname, session.displayName),
+  );
+  const isStandaloneAuth = Boolean(
+    pathname && STANDALONE_AUTH_PATHS.has(pathname),
+  );
+  const pathSeg = path.split("/").filter(Boolean);
+  const isWatchPartyRoom = pathSeg[0] === "watch" && pathSeg.length >= 2;
+  const isDailyNewsRoute = path === "/news" || path.startsWith("/news/");
+  const isHubGreyShell = isDailyNewsRoute;
+  const isPortfolioLanding = path === "/" || path === "/portfolio";
+    const isChessPath = path === "/chess" || path.startsWith("/chess/");
+    const isChessAnalysisRoute = path === "/chess/analysis";
     const noOuterMainPadding =
-        !isStandaloneAuth && (fullMeet || isWatchPartyRoom);
+    !isStandaloneAuth && (fullMeet || isWatchPartyRoom);
 
-    const isMeetShell =
-        path === "/call" ||
-        path.startsWith("/call/") ||
-        path === "/watch" ||
-        path.startsWith("/watch/");
-    const mainClass = [
-        "relative flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden",
-        isStandaloneAuth ? "overflow-hidden" : "md:overflow-hidden",
-        noOuterMainPadding
-            ? "bg-[#F6F7F9] p-0 text-[#111827] antialiased dark:bg-[#0a0a0b] dark:text-zinc-100"
-            : isPortfolioLanding && !isStandaloneAuth
-                ? "p-0"
-                : isMeetShell && !isStandaloneAuth
-                ? "bg-[#F6F7F9] px-4 py-6 text-[#111827] antialiased sm:px-6 md:px-8 md:py-7 dark:bg-[#0a0a0b] dark:p-0 dark:text-zinc-100 md:dark:p-1"
-                : isHubGreyShell && !isStandaloneAuth
-                    ? "bg-[#F6F7F9] px-4 py-6 text-[#111827] antialiased sm:px-6 md:px-8 md:py-7 dark:bg-zinc-950 dark:text-zinc-100"
-                : !isStandaloneAuth && isChessPath
-                    ? "bg-zinc-50 px-4 py-4 text-zinc-900 antialiased md:px-6 md:py-5 dark:bg-zinc-950 dark:text-zinc-100"
-                : !isStandaloneAuth
-                    ? "px-4 py-6 md:px-8 md:py-8"
-                    : "",
-    ].filter(Boolean).join(" ");
-    const mainInner = (
-      <>
-        {!isStandaloneAuth ? <MeetPersistentLayer/> : null}
-        {!isStandaloneAuth ? <YouTubeDock /> : null}
-        <AuthGate>
-          {/* Real flex box — not `display:contents` (Safari/mobile hit-testing bugs). */}
-          <div
-            className={
-              fullMeet
-                ? "hidden"
-                : "flex min-h-0 w-full min-w-0 flex-1 flex-col"
-            }
-          >
-            {isStandaloneAuth ? (<div className="fixed inset-0 z-[1] box-border flex items-center justify-center overflow-x-hidden overflow-y-auto bg-zinc-50 p-4 dark:bg-zinc-950">
+  const isMeetShell =
+    path === "/call" ||
+    path.startsWith("/call/") ||
+    path === "/watch" ||
+    path.startsWith("/watch/");
+  const mainClass = [
+    "relative flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden",
+    isStandaloneAuth ? "overflow-hidden" : "md:overflow-hidden",
+    noOuterMainPadding
+      ? "bg-[#F6F7F9] p-0 text-[#111827] antialiased dark:bg-[#0a0a0b] dark:text-zinc-100"
+      : isPortfolioLanding && !isStandaloneAuth
+        ? "p-0"
+        : isMeetShell && !isStandaloneAuth
+          ? "bg-[#F6F7F9] px-4 py-6 text-[#111827] antialiased sm:px-6 md:px-8 md:py-7 dark:bg-[#0a0a0b] dark:p-0 dark:text-zinc-100 md:dark:p-1"
+          : isHubGreyShell && !isStandaloneAuth
+            ? "bg-[#F6F7F9] px-4 py-6 text-[#111827] antialiased sm:px-6 md:px-8 md:py-7 dark:bg-zinc-950 dark:text-zinc-100"
+            : !isStandaloneAuth && isChessPath
+              ? isChessAnalysisRoute
+                ? "bg-zinc-50 px-0 py-0 text-zinc-900 antialiased md:px-6 md:py-5 dark:bg-zinc-950 dark:text-zinc-100"
+                : "bg-zinc-50 px-4 py-4 text-zinc-900 antialiased md:px-6 md:py-5 dark:bg-zinc-950 dark:text-zinc-100"
+              : !isStandaloneAuth
+                ? "px-4 py-6 md:px-8 md:py-8"
+                : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const mainInner = (
+    <>
+      {!isStandaloneAuth ? <MeetPersistentLayer /> : null}
+      {!isStandaloneAuth ? <YouTubeDock /> : null}
+      <AuthGate>
+        {/* Real flex box — not `display:contents` (Safari/mobile hit-testing bugs). */}
+        <div
+          className={
+            fullMeet ? "hidden" : "flex min-h-0 w-full min-w-0 flex-1 flex-col"
+          }
+        >
+          {isStandaloneAuth ? (
+            <div className="fixed inset-0 z-[1] box-border flex items-center justify-center overflow-x-hidden overflow-y-auto bg-zinc-50 p-4 dark:bg-zinc-950">
               {children}
-            </div>) : (
-              <MainScrollShell>
-                {children}
-              </MainScrollShell>
-            )}
-          </div>
-        </AuthGate>
-      </>
-    );
-    return (
-      <>
-        {!isStandaloneAuth ? (
-          <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col md:flex-row md:overflow-hidden">
-            <SiteNav />
-            <main className={mainClass}>{mainInner}</main>
-          </div>
-        ) : (
+            </div>
+          ) : (
+            <MainScrollShell>{children}</MainScrollShell>
+          )}
+        </div>
+      </AuthGate>
+    </>
+  );
+  return (
+    <>
+      {!isStandaloneAuth ? (
+        <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col md:flex-row md:overflow-hidden">
+          <SiteNav />
           <main className={mainClass}>{mainInner}</main>
-        )}
-      </>
-    );
+        </div>
+      ) : (
+        <main className={mainClass}>{mainInner}</main>
+      )}
+    </>
+  );
 }

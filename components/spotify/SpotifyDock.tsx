@@ -118,8 +118,8 @@ function SpotifyDockInner({
 
   const searchParams = useSearchParams();
   const [configured, setConfigured] = useState(() => hasLivePlayer());
-  const [sessionState, setSessionState] = useState<SessionState>(
-    () => hasLivePlayer() ? "connected_account" : "connecting",
+  const [sessionState, setSessionState] = useState<SessionState>(() =>
+    hasLivePlayer() ? "connected_account" : "connecting",
   );
   /** Why /session_invalid — drives accurate copy (decrypt vs revoked vs legacy). */
   const [sessionFailKind, setSessionFailKind] = useState<
@@ -151,9 +151,9 @@ function SpotifyDockInner({
   const [selectedPlaylistUri, setSelectedPlaylistUri] = useState<string | null>(
     null,
   );
-  const [playlistTracks, setPlaylistTracks] = useState<
-    SpotifySearchTrackRow[]
-  >([]);
+  const [playlistTracks, setPlaylistTracks] = useState<SpotifySearchTrackRow[]>(
+    [],
+  );
   const [playlistTracksLoading, setPlaylistTracksLoading] = useState(false);
   const [playlistTracksError, setPlaylistTracksError] = useState<string | null>(
     null,
@@ -186,7 +186,9 @@ function SpotifyDockInner({
    * If the user clicks a track while the SDK player is still warming up (no deviceId yet),
    * stash the intent here and fire it as soon as deviceId becomes available.
    */
-  const pendingPlayRef = useRef<{ uri: string; context: string | null } | null>(null);
+  const pendingPlayRef = useRef<{ uri: string; context: string | null } | null>(
+    null,
+  );
 
   /** Reset Web Playback + browse state so we don't play with a stale playlist context. */
   const clearInvalidSpotifySession = useCallback(async () => {
@@ -205,7 +207,6 @@ function SpotifyDockInner({
     setPlaylistTracksError(null);
     void refreshStatusRef.current();
   }, []);
-
 
   const refreshStatus = useCallback(async (): Promise<{
     sessionOk: boolean;
@@ -252,7 +253,9 @@ function SpotifyDockInner({
           setSessionFailKind(null);
           setSessionState("disconnected");
           if (process.env.NODE_ENV === "development") {
-            console.warn("[spotify:session] SPOTIFY_CLIENT_ID missing on server");
+            console.warn(
+              "[spotify:session] SPOTIFY_CLIENT_ID missing on server",
+            );
           }
           return {
             sessionOk: false,
@@ -366,35 +369,38 @@ function SpotifyDockInner({
    * Clears refresh cookie + local player UI. Used by logout and before
    * `reconsent` OAuth so Spotify never ends up with two overlapping refresh flows.
    */
-  const applySpotifyLogoutLocal = useCallback(async (showDisconnectedToast: boolean) => {
-    destroyGlobalPlayer();
-    playerRef.current = null;
-    await fetch("/api/spotify/logout", {
-      method: "POST",
-      credentials: "same-origin",
-    });
-    setSessionState("disconnected");
-    setSessionFailKind(null);
-    setPlayerState("idle");
-    setDeviceId(null);
-    setExpanded(false);
-    setPlaylists([]);
-    setPlaylistsLoadFailed(false);
-    setSelectedPlaylistId(null);
-    setSelectedPlaylistName(null);
-    setSelectedPlaylistUri(null);
-    setPlaylistTracks([]);
-    setPlaylistTracksError(null);
-    setTrackName(null);
-    setArtistName(null);
-    setArtUrl(null);
-    setDurationMs(0);
-    setShuffleOn(false);
-    setRepeatMode(0);
-    if (showDisconnectedToast) {
-      toast.success(tRef.current("spotifyDisconnectedToast"));
-    }
-  }, []);
+  const applySpotifyLogoutLocal = useCallback(
+    async (showDisconnectedToast: boolean) => {
+      destroyGlobalPlayer();
+      playerRef.current = null;
+      await fetch("/api/spotify/logout", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      setSessionState("disconnected");
+      setSessionFailKind(null);
+      setPlayerState("idle");
+      setDeviceId(null);
+      setExpanded(false);
+      setPlaylists([]);
+      setPlaylistsLoadFailed(false);
+      setSelectedPlaylistId(null);
+      setSelectedPlaylistName(null);
+      setSelectedPlaylistUri(null);
+      setPlaylistTracks([]);
+      setPlaylistTracksError(null);
+      setTrackName(null);
+      setArtistName(null);
+      setArtUrl(null);
+      setDurationMs(0);
+      setShuffleOn(false);
+      setRepeatMode(0);
+      if (showDisconnectedToast) {
+        toast.success(tRef.current("spotifyDisconnectedToast"));
+      }
+    },
+    [],
+  );
 
   const openSpotifyLoginPopup = useCallback(
     async (opts?: { reconsent?: boolean }) => {
@@ -452,9 +458,7 @@ function SpotifyDockInner({
         return;
       }
       if (d.error) {
-        toast.error(
-          `${tRef.current("spotifyConnectFailed")}: ${d.error}`,
-        );
+        toast.error(`${tRef.current("spotifyConnectFailed")}: ${d.error}`);
       }
     };
     window.addEventListener("message", onMsg);
@@ -502,7 +506,10 @@ function SpotifyDockInner({
     let cancelled = false;
     const sharedCleanup = () => {
       cancelled = true;
-      updateGlobalPlayback({ player: playerRef.current, deviceId: deviceIdRef.current });
+      updateGlobalPlayback({
+        player: playerRef.current,
+        deviceId: deviceIdRef.current,
+      });
       playerRef.current = null;
       setPlayerState("idle");
       setDeviceId(null);
@@ -524,14 +531,22 @@ function SpotifyDockInner({
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ action: "transfer", device_id }),
             });
-            spotifyPlaybackLog("transfer_after_ready", { status: r.status, ok: r.ok });
+            spotifyPlaybackLog("transfer_after_ready", {
+              status: r.status,
+              ok: r.ok,
+            });
             const pending = pendingPlayRef.current;
             if (pending) {
               pendingPlayRef.current = null;
               spotifyPlaybackLog("pending_play_flush", { uri: pending.uri });
               await new Promise((res) => setTimeout(res, 600));
               const body: Record<string, unknown> = pending.context
-                ? { action: "play", device_id, context_uri: pending.context, offset_uri: pending.uri }
+                ? {
+                    action: "play",
+                    device_id,
+                    context_uri: pending.context,
+                    offset_uri: pending.uri,
+                  }
                 : { action: "play", device_id, uris: [pending.uri] };
               await fetch("/api/spotify/player", {
                 method: "POST",
@@ -541,7 +556,9 @@ function SpotifyDockInner({
               });
             }
           } catch (err) {
-            spotifyPlaybackLog("transfer_after_ready_error", { err: String(err) });
+            spotifyPlaybackLog("transfer_after_ready_error", {
+              err: String(err),
+            });
           }
         })();
       });
@@ -556,7 +573,10 @@ function SpotifyDockInner({
 
       p.addListener("authentication_error", (e) => {
         if (cancelled) return;
-        spotifySdkDevLog("authentication_error", { message: e?.message, device_id: deviceIdRef.current });
+        spotifySdkDevLog("authentication_error", {
+          message: e?.message,
+          device_id: deviceIdRef.current,
+        });
         console.warn("[spotify:player] authentication_error", e?.message);
         const now = Date.now();
         if (now - lastSpotifyAuthErrMs.current < 2800) return;
@@ -574,18 +594,28 @@ function SpotifyDockInner({
 
       p.addListener("account_error", (e) => {
         if (cancelled) return;
-        spotifySdkDevLog("account_error", { message: e?.message, device_id: deviceIdRef.current });
+        spotifySdkDevLog("account_error", {
+          message: e?.message,
+          device_id: deviceIdRef.current,
+        });
         console.warn("[spotify:player] account_error", e?.message);
         setPlayerState("playback_error");
-        toast.error(tRef.current("spotifyPlayerAccountError"), { toastId: "spotify-account-error" });
+        toast.error(tRef.current("spotifyPlayerAccountError"), {
+          toastId: "spotify-account-error",
+        });
       });
 
       p.addListener("initialization_error", (e) => {
         if (cancelled) return;
-        spotifySdkDevLog("initialization_error", { message: e?.message, device_id: deviceIdRef.current });
+        spotifySdkDevLog("initialization_error", {
+          message: e?.message,
+          device_id: deviceIdRef.current,
+        });
         console.warn("[spotify:player] initialization_error", e?.message);
         setPlayerState("playback_error");
-        toast.error(tRef.current("spotifyPlayerInitError"), { toastId: "spotify-init-error" });
+        toast.error(tRef.current("spotifyPlayerInitError"), {
+          toastId: "spotify-init-error",
+        });
       });
 
       p.addListener("playback_error", (e) => {
@@ -597,20 +627,29 @@ function SpotifyDockInner({
           selected_playlist_id: selectedPlaylistIdRef.current,
           selected_playlist_uri: selectedPlaylistUriRef.current,
         });
-        spotifySdkDevLog("playback_error", { message: e?.message, device_id: deviceIdRef.current });
+        spotifySdkDevLog("playback_error", {
+          message: e?.message,
+          device_id: deviceIdRef.current,
+        });
         console.warn("[spotify:player] playback_error", e?.message);
         setPlayerState("playback_error");
-        toast.warning(tRef.current("spotifyPlaybackErrorToast"), { toastId: "spotify-playback-error" });
+        toast.warning(tRef.current("spotifyPlaybackErrorToast"), {
+          toastId: "spotify-playback-error",
+        });
       });
 
       p.addListener("player_state_changed", (state) => {
         if (cancelled) return;
         if (!state) return;
-        setPlayerState((prev) => prev === "playback_error" ? "ready" : prev);
+        setPlayerState((prev) => (prev === "playback_error" ? "ready" : prev));
         setPaused(state.paused);
         setDurationMs(state.duration);
         if (typeof state.shuffle === "boolean") setShuffleOn(state.shuffle);
-        if (typeof state.repeat_mode === "number" && state.repeat_mode >= 0 && state.repeat_mode <= 2) {
+        if (
+          typeof state.repeat_mode === "number" &&
+          state.repeat_mode >= 0 &&
+          state.repeat_mode <= 2
+        ) {
           setRepeatMode(state.repeat_mode);
         }
         const tr = state.track_window.current_track;
@@ -628,9 +667,14 @@ function SpotifyDockInner({
             trackName: nextTrackName,
             artistName: nextArtistName,
             artUrl: nextArtUrl,
-            shuffleOn: typeof state.shuffle === "boolean" ? state.shuffle : getGlobalPlayback().shuffleOn,
+            shuffleOn:
+              typeof state.shuffle === "boolean"
+                ? state.shuffle
+                : getGlobalPlayback().shuffleOn,
             repeatMode:
-              typeof state.repeat_mode === "number" && state.repeat_mode >= 0 && state.repeat_mode <= 2
+              typeof state.repeat_mode === "number" &&
+              state.repeat_mode >= 0 &&
+              state.repeat_mode <= 2
                 ? state.repeat_mode
                 : getGlobalPlayback().repeatMode,
           });
@@ -640,7 +684,14 @@ function SpotifyDockInner({
           setArtistName(null);
           setArtUrl(null);
           setDurationMs(0);
-          updateGlobalPlayback({ trackName: null, artistName: null, artUrl: null, durationMs: 0, positionMs: 0, paused: state.paused });
+          updateGlobalPlayback({
+            trackName: null,
+            artistName: null,
+            artUrl: null,
+            durationMs: 0,
+            positionMs: 0,
+            paused: state.paused,
+          });
         }
       });
     };
@@ -666,10 +717,14 @@ function SpotifyDockInner({
           const tr = s.track_window?.current_track;
           if (tr) {
             setTrackName(tr.name);
-            setArtistName(tr.artists.map((a: { name: string }) => a.name).join(", "));
+            setArtistName(
+              tr.artists.map((a: { name: string }) => a.name).join(", "),
+            );
             setArtUrl(tr.album.images[0]?.url ?? null);
           }
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
       })();
       /* Re-attach event listeners — the previous component's listeners were
          cancelled on unmount, so the reused player currently has no active
@@ -699,15 +754,22 @@ function SpotifyDockInner({
                 let d: { access_token?: string; code?: string } = {};
                 try {
                   d = await r.json();
-                } catch { /* empty body */ }
-                if (r.ok && typeof d.access_token === "string" && d.access_token.length > 0) {
+                } catch {
+                  /* empty body */
+                }
+                if (
+                  r.ok &&
+                  typeof d.access_token === "string" &&
+                  d.access_token.length > 0
+                ) {
                   cb(d.access_token);
                   return;
                 }
                 if (process.env.NODE_ENV === "development") {
                   console.warn(
-                    "[spotify:player] token request failed — calling cb(\"\") so SDK can surface authentication_error",
-                    r.status, d,
+                    '[spotify:player] token request failed — calling cb("") so SDK can surface authentication_error',
+                    r.status,
+                    d,
                   );
                 }
                 cb("");
@@ -728,13 +790,17 @@ function SpotifyDockInner({
         if (!ok) {
           console.warn("[spotify:player] connect() returned false");
           setPlayerState("playback_error");
-          toast.error(tRef.current("spotifyPlayerInitError"), { toastId: "spotify-init-error" });
+          toast.error(tRef.current("spotifyPlayerInitError"), {
+            toastId: "spotify-init-error",
+          });
         }
       } catch (e) {
         console.error("[spotify:player] setup failed", e);
         if (!cancelled) {
           setPlayerState("playback_error");
-          toast.error(tRef.current("spotifyPlayerInitError"), { toastId: "spotify-init-error" });
+          toast.error(tRef.current("spotifyPlayerInitError"), {
+            toastId: "spotify-init-error",
+          });
         }
       }
     })();
@@ -779,10 +845,7 @@ function SpotifyDockInner({
             setPlaylistTracksError(null);
             setPlaylistsLoadFailed(true);
             toast.error(
-              humanizeSpotifyApiErrorText(
-                j2.error ?? "",
-                tRef.current,
-              ),
+              humanizeSpotifyApiErrorText(j2.error ?? "", tRef.current),
             );
             return;
           }
@@ -809,9 +872,7 @@ function SpotifyDockInner({
         setPlaylistTracks([]);
         setPlaylistTracksError(null);
         setPlaylistsLoadFailed(true);
-        toast.error(
-          humanizeSpotifyApiErrorText(j.error ?? "", tRef.current),
-        );
+        toast.error(humanizeSpotifyApiErrorText(j.error ?? "", tRef.current));
         return;
       }
       const rows =
@@ -1120,10 +1181,7 @@ function SpotifyDockInner({
   const performSeek = useCallback(
     async (ms: number) => {
       if (!deviceId) return;
-      const clamped = Math.max(
-        0,
-        Math.min(ms, Math.max(0, durationMs - 1)),
-      );
+      const clamped = Math.max(0, Math.min(ms, Math.max(0, durationMs - 1)));
       const p = playerRef.current;
       try {
         if (p && typeof p.seek === "function") {
@@ -1184,8 +1242,7 @@ function SpotifyDockInner({
   const cycleRepeat = useCallback(async () => {
     if (!deviceId) return;
     const next = repeatMode === 0 ? 1 : repeatMode === 1 ? 2 : 0;
-    const repeat_state =
-      next === 0 ? "off" : next === 1 ? "context" : "track";
+    const repeat_state = next === 0 ? "off" : next === 1 ? "context" : "track";
     const prev = repeatMode;
     setRepeatMode(next);
     const r = await fetch("/api/spotify/player", {
@@ -1222,7 +1279,9 @@ function SpotifyDockInner({
         ) {
           setRepeatMode(s.repeat_mode);
         }
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }, 5000);
     return () => clearInterval(id);
   }, [deviceId, paused]);
@@ -1255,10 +1314,16 @@ function SpotifyDockInner({
   const onTogglePlayCb = useCallback(() => void onTogglePlay(), [onTogglePlay]);
   const onPrevCb = useCallback(() => void onPrev(), [onPrev]);
   const onNextCb = useCallback(() => void onNext(), [onNext]);
-  const onToggleShuffleCb = useCallback(() => void toggleShuffle(), [toggleShuffle]);
+  const onToggleShuffleCb = useCallback(
+    () => void toggleShuffle(),
+    [toggleShuffle],
+  );
   const onCycleRepeatCb = useCallback(() => void cycleRepeat(), [cycleRepeat]);
   const onLogoutCb = useCallback(() => void onLogout(), [onLogout]);
-  const onSeekCommitCb = useCallback((v: number) => void performSeek(v), [performSeek]);
+  const onSeekCommitCb = useCallback(
+    (v: number) => void performSeek(v),
+    [performSeek],
+  );
   const onSelectPlaylist = useCallback(
     (pl: PlaylistRow) => {
       setSelectedPlaylistId(pl.id);
@@ -1293,7 +1358,10 @@ function SpotifyDockInner({
       return (
         <div className="mx-auto flex w-full justify-center px-4 py-16">
           <div className="flex flex-col items-center gap-3 text-sm text-zinc-500 dark:text-zinc-400">
-            <Loader2 className="h-10 w-10 animate-spin text-zinc-400" aria-hidden />
+            <Loader2
+              className="h-10 w-10 animate-spin text-zinc-400"
+              aria-hidden
+            />
             <p>{t("spotifyCheckingSession")}</p>
           </div>
         </div>
@@ -1356,7 +1424,11 @@ function SpotifyDockInner({
       </div>
     );
     if (embedded) {
-      return <div className="mx-auto flex w-full justify-center px-4">{invalidCard}</div>;
+      return (
+        <div className="mx-auto flex w-full justify-center px-4">
+          {invalidCard}
+        </div>
+      );
     }
     return null;
   }
@@ -1426,9 +1498,7 @@ function SpotifyDockInner({
           repeatMode={repeatMode}
           onCycleRepeat={onCycleRepeatCb}
           onLogout={onLogoutCb}
-          showInitializingHint={
-            uiPhase === "player_initializing" && !deviceId
-          }
+          showInitializingHint={uiPhase === "player_initializing" && !deviceId}
           showDisconnect={!spotifyPersonalMode}
         />
       </div>
@@ -1473,8 +1543,6 @@ function SpotifyDockInner({
     </div>
   );
 }
-
-
 
 export function SpotifyDock({
   embedded = false,

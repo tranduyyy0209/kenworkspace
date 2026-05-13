@@ -11,12 +11,16 @@ export function EvaluationBar({
   evaluation,
   flipped = false,
   height,
+  size = "default",
 }: {
   evaluation: Evaluation | null;
   flipped?: boolean;
   /** Match the board size for visual alignment. */
   height: number;
+  /** `slim`: ~6px wide — use on phones so the board keeps horizontal space. */
+  size?: "default" | "slim";
 }) {
+  const slim = size === "slim";
   const whitePercent = (() => {
     if (!evaluation) return 50;
     if (evaluation.type == "mate") {
@@ -39,7 +43,10 @@ export function EvaluationBar({
     if (evaluation.type === "mate") return true;
     return Math.abs(evaluation.value) >= 5; // <5 cp is "even" for display
   })();
-  const text = isAdvantaged && evaluation ? stringifyEvaluation(evaluation, false, 1) : null;
+  const text =
+    !slim && isAdvantaged && evaluation
+      ? stringifyEvaluation(evaluation, false, 1)
+      : null;
 
   // When flipped, white at the top.
   const topPercent = flipped ? whitePercent : blackPercent;
@@ -50,15 +57,16 @@ export function EvaluationBar({
   // → top. flipped inverts this.
   const labelOnTop = (() => {
     if (!evaluation) return false;
-    const whiteWinning = evaluation.type === "mate"
-      ? evaluation.value > 0
-      : evaluation.value > 0;
+    const whiteWinning =
+      evaluation.type === "mate" ? evaluation.value > 0 : evaluation.value > 0;
     return flipped ? whiteWinning : !whiteWinning;
   })();
 
   return (
     <div
-      className="relative flex w-7 shrink-0 flex-col overflow-hidden rounded-md ring-1 ring-zinc-200 dark:ring-zinc-700"
+      className={`relative flex shrink-0 flex-col overflow-hidden rounded-md ring-1 ring-zinc-200 dark:ring-zinc-700 ${
+        slim ? "w-1.5 ring-0" : "w-7"
+      }`}
       style={{ height }}
     >
       <div

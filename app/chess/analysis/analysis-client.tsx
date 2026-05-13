@@ -13,6 +13,10 @@ const AnalysisWorkspace = dynamic(() => import("./analysis-workspace"), {
 });
 
 export function AnalysisClient() {
-  return <AnalysisWorkspace />;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <AnalysisWorkspace />
+    </div>
+  );
 }
 

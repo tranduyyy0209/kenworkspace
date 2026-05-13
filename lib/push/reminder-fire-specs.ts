@@ -1,7 +1,14 @@
 /** Shared timing + copy for calendar and study-schedule web push reminders. */
 
-/** Match target ± this many ms; wide enough for 1-min cron jitter (dedupe prevents double send). */
-export const REMINDER_WINDOW_MS = 300_000;
+/**
+ * Match `(event_start - offset)` ± this many ms against server `now` when cron runs.
+ *
+ * Production schedules (`vercel.json` + Netlify `calendar-reminders-cron`) invoke every **15 minutes**.
+ * With a 5-minute window, cron ticks can miss the target entirely (gap up to ~7.5 min between ticks).
+ * Keep this **≥ half the cron period** so at least one invocation lands inside the window; dedupe rows
+ * (`calendar_reminder_sent`, `study_schedule_reminder_sent`) prevent duplicate pushes if two ticks overlap.
+ */
+export const REMINDER_WINDOW_MS = 600_000;
 export const REMINDER_DATE_WINDOW_DAYS = 8;
 
 const MS_MIN = 60_000;
