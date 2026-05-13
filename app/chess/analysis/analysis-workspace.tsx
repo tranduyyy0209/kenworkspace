@@ -730,12 +730,34 @@ function MoveTitleCard({
  *  Scrolling is the panel's own `overflow-y-auto`; on selection change we
  *  scrollIntoView the active button so it stays visible while
  *  arrow-keying through long games. */
+
+/** Up to `maxRows` full-move rows ending at the row that contains ply `selectedIndex`; pads backward when near the start so the panel stays visually full. */
+function sliceRowsAroundSelection(
+  rows: { num: number; white?: StateTreeNode; black?: StateTreeNode }[],
+  selectedIndex: number,
+  maxRows: number,
+): { num: number; white?: StateTreeNode; black?: StateTreeNode }[] {
+  if (rows.length === 0) return rows;
+  if (selectedIndex <= 0) {
+    return rows.slice(0, Math.min(maxRows, rows.length));
+  }
+  const rowNum = Math.ceil(selectedIndex / 2);
+  let startRow = Math.max(1, rowNum - maxRows + 1);
+  const endRow = rowNum;
+  while (endRow - startRow + 1 < maxRows && startRow > 1) {
+    startRow -= 1;
+  }
+  return rows.filter((r) => r.num >= startRow && r.num <= endRow);
+}
+
 function MoveList({
   chain,
   selectedNodeId,
   onSelect,
   listClassName,
   compact,
+  selectedIndex,
+  selectionWindowRows,
 }: {
   chain: StateTreeNode[];
   selectedNodeId: string;
@@ -744,6 +766,10 @@ function MoveList({
   listClassName?: string;
   /** Denser rows for mobile Moves tab under the headline card. */
   compact?: boolean;
+  /** Ply index into `chain` (workspace selection). Used with `selectionWindowRows`. */
+  selectedIndex?: number;
+  /** Show only this many full-move rows around `selectedIndex` (mobile “recent moves” strip). */
+  selectionWindowRows?: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -758,6 +784,11 @@ function MoveList({
       black: chain[i + 1],
     });
   }
+
+  const visibleRows =
+    selectionWindowRows != null && typeof selectedIndex === "number"
+      ? sliceRowsAroundSelection(rows, selectedIndex, selectionWindowRows)
+      : rows;
 
   // Auto-scroll the active row into view on selection change. `nearest`
   // doesn't jolt the scroll position when the active move is already
@@ -787,8 +818,24 @@ function MoveList({
         "min-h-0 flex-1 overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-600"
       }
     >
-      <ol className="divide-y divide-zinc-100 dark:divide-zinc-800">
-        {rows.map((r) => (
+      {selectionWindowRows != null ? (
+        <header className="shrink-0 border-b border-zinc-100 px-2 py-1.5 dark:border-zinc-800">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+            <span className="tabular-nums text-zinc-600 dark:text-zinc-400">
+              {rows.length}
+            </span>{" "}
+            moves · Recent
+          </p>
+        </header>
+      ) : null}
+      <ol
+        className={
+          selectionWindowRows != null
+            ? "flex min-h-0 flex-1 flex-col justify-end divide-y divide-zinc-100 dark:divide-zinc-800"
+            : "divide-y divide-zinc-100 dark:divide-zinc-800"
+        }
+      >
+        {visibleRows.map((r) => (
           <li
             key={r.num}
             className={
@@ -1609,7 +1656,7 @@ function AnalysisShell({
 
             <div
               className={
-                mobileTab === "moves" && analyzed && chain.length > 1
+                mobileTab === "moves" && hasGame && chain.length > 1
                   ? "flex min-h-0 flex-1 flex-col"
                   : "shrink-0"
               }
@@ -1631,16 +1678,18 @@ function AnalysisShell({
                       />
                     </div>
                   ) : null}
-                  {analyzed && chain.length > 1 ? (
+                  {hasGame && chain.length > 1 ? (
                     <div className="flex min-h-0 flex-1 flex-col px-2 pb-2 pt-0">
                       <MoveList
                         chain={chain}
+                        selectedIndex={selectedIndex}
+                        selectionWindowRows={3}
                         selectedNodeId={
                           chain[selectedIndex]?.id ?? chain[0]?.id ?? ""
                         }
                         onSelect={onSelectNodeId}
                         compact
-                        listClassName="min-h-0 flex-1 overflow-y-auto rounded-lg border border-zinc-100 bg-white dark:border-zinc-800 dark:bg-zinc-900/40 [-ms-overflow-style:none] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-600"
+                        listClassName="flex min-h-[11rem] flex-1 flex-col overflow-hidden rounded-lg border border-zinc-100 bg-white dark:border-zinc-800 dark:bg-zinc-900/40"
                       />
                     </div>
                   ) : null}

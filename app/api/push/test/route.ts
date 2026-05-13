@@ -94,7 +94,6 @@ export async function POST(req: Request) {
     }
   }
 
-  const dev = process.env.NODE_ENV === "development";
   return NextResponse.json({
     ok: true,
     sent,
@@ -102,7 +101,7 @@ export async function POST(req: Request) {
     ...(failed > 0
       ? {
           lastStatusCode,
-          ...(dev && lastDetail ? { lastDetail } : {}),
+          ...(lastDetail ? { lastDetail: lastDetail.slice(0, 400) } : {}),
         }
       : {}),
   });

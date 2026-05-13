@@ -784,6 +784,8 @@ export const translations = {
       "On iPhone: Share → Add to Home Screen, then open the app from the icon (iOS 16.4+).",
     calendarPushTest: "Test notification",
     calendarPushTestOk: "Test sent ({n}).",
+    calendarPushTestOkHint:
+      "Server accepted the push. If you see no banner: turn off Focus/Do Not Disturb, allow notifications for Chrome on this site (macOS Settings → Notifications), and try another browser profile. Cron reminders only fire when something matches (calendar windows, vocab buckets, evening daily tasks)—not on every scheduled tick.",
     calendarPushTestPartial: "Sent {sent}, failed {failed}.",
     calendarPushTestHint403:
       "HTTP 401/403 often means VAPID public + private in .env are not the same pair. Run npx web-push generate-vapid-keys, update both keys, restart dev server, then Turn off and Turn on notifications again.",
@@ -2249,6 +2251,8 @@ export const translations = {
       "Trên iPhone: Chia sẻ → Thêm vào Màn hình chính, rồi mở app từ icon (iOS 16.4+).",
     calendarPushTest: "Thử thông báo",
     calendarPushTestOk: "Đã gửi thử ({n}).",
+    calendarPushTestOkHint:
+      "Máy chủ đã chấp nhận gửi push. Nếu không thấy banner: tắt Focus/Chế độ không làm phiền, cho phép thông báo Chrome cho site này (macOS → Cài đặt → Thông báo), thử profile trình duyệt khác. Cron chỉ gửi khi có điều kiện khớp (khung nhắc lịch, bucket từ vựng ~15 phút, giờ nhắc daily tasks)—không phải mỗi lần cron chạy là có noti.",
     calendarPushTestPartial: "Gửi được {sent}, lỗi {failed}.",
     calendarPushTestHint403:
       "HTTP 401/403 thường do public + private VAPID trong .env không cùng một cặp. Chạy npx web-push generate-vapid-keys, cập nhật cả hai, restart dev server, rồi Tắt → Bật lại thông báo.",

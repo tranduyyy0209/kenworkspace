@@ -335,9 +335,19 @@ export function CalendarPushSettings() {
           toastId: "push-test-result",
         });
       } else {
-        toast.success(t("calendarPushTestOk").replace("{n}", String(sent)), {
-          containerId: "cal",
-        });
+        toast.success(
+          () => (
+            <div className="text-sm">
+              <div className="font-semibold">
+                {t("calendarPushTestOk").replace("{n}", String(sent))}
+              </div>
+              <div className="mt-1.5 max-w-[min(92vw,22rem)] text-xs font-normal leading-snug opacity-95">
+                {t("calendarPushTestOkHint")}
+              </div>
+            </div>
+          ),
+          { containerId: "cal", autoClose: 11000 },
+        );
       }
     } catch {
       toast.error(t("calendarPushTestFailed"), { containerId: "cal" });
