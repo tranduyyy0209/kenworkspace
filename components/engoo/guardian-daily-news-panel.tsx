@@ -48,12 +48,14 @@ function GuardianStoryGrid({
 }: {
   items: GuardianListItem[];
   returnTo: string;
-  kindleSelectForItem?: (item: GuardianListItem) => {
-    checked: boolean;
-    onToggle: () => void;
-    checkboxDisabled: boolean;
-    ariaLabel: string;
-  };
+  kindleSelectForItem?: (item: GuardianListItem) =>
+    | {
+        checked: boolean;
+        onToggle: () => void;
+        checkboxDisabled: boolean;
+        ariaLabel: string;
+      }
+    | undefined;
 }) {
   return (
     <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">

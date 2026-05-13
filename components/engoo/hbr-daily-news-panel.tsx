@@ -60,12 +60,14 @@ function HBRStoryGrid({
 }: {
     items: RssItem[];
     returnTo: string;
-    kindleSelectForItem?: (item: RssItem) => {
-        checked: boolean;
-        onToggle: () => void;
-        checkboxDisabled: boolean;
-        ariaLabel: string;
-    };
+    kindleSelectForItem?: (item: RssItem) =>
+        | {
+              checked: boolean;
+              onToggle: () => void;
+              checkboxDisabled: boolean;
+              ariaLabel: string;
+          }
+        | undefined;
 }) {
     const router = useRouter();
     const onCardClick = useCallback(
