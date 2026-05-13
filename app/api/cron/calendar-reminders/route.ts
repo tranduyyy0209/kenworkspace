@@ -3,6 +3,7 @@ import { runCalendarReminderSweep } from "@/lib/push/send-calendar-reminder";
 import { runStudyScheduleReminderSweep } from "@/lib/push/send-study-schedule-reminder";
 import { runVocabReminderSweep } from "@/lib/push/send-vocab-reminder";
 import { runDailyTasksReminderSweep } from "@/lib/push/send-daily-tasks-reminder";
+import { isWebPushConfigured } from "@/lib/push/web-push-config";
 import { getSiteUrl } from "@/lib/site-url";
 import { getSupabaseServiceClient } from "@/lib/supabase-server";
 
@@ -66,6 +67,8 @@ export async function GET(req: Request) {
     ]);
     return NextResponse.json({
       ok: true,
+      // If false on Netlify, sweeps no-op — still HTTP 200. Set NEXT_PUBLIC_VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY + VAPID_SUBJECT and redeploy.
+      webPushConfigured: isWebPushConfigured(),
       checked: calendar.checked + studySchedule.checked,
       sent: calendar.sent + studySchedule.sent + vocab.sent + dailyTasks.sent,
       errors: calendar.errors + studySchedule.errors + vocab.errors + dailyTasks.errors,

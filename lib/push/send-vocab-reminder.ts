@@ -401,14 +401,6 @@ async function runVocabReminderSweepImpl(
     return { sent: 0, errors: 0, skipped: "no vocab items" };
   }
 
-  const tz = getCalendarEventStorageTimeZone();
-  const nowClock = new Date();
-  const mmClock = Number(formatInTimeZone(nowClock, tz, "mm"));
-  // Cron runs every minute; skip the heavy vocab DB scan between 15-minute marks.
-  if (mmClock % 15 !== 0) {
-    return { sent: 0, errors: 0, skipped: "between_vocab_15min_marks" };
-  }
-
   const bucket = fifteenMinuteBucket();
 
   let sent = 0;
