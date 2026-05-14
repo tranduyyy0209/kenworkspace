@@ -516,9 +516,15 @@ export function EngooDailyNewsHomeInner({
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  // Serialize query — `useSearchParams()` identity can stay stable across
+  // `router.replace` updates on some hosts, so `[searchParams]` memos miss updates.
+  const hubQueryKey = searchParams.toString();
   const activeCategory = useMemo(
-    () => getEngooDailyNewsCategoryBySlug(searchParams.get("category")),
-    [searchParams],
+    () =>
+      getEngooDailyNewsCategoryBySlug(
+        new URLSearchParams(hubQueryKey).get("category"),
+      ),
+    [hubQueryKey],
   );
   const isAllTab = activeCategory.slug === "all";
 
@@ -543,7 +549,7 @@ export function EngooDailyNewsHomeInner({
 
   const setCategorySlug = useCallback(
     (slug: string) => {
-      const params = new URLSearchParams(searchParams.toString());
+      const params = new URLSearchParams(hubQueryKey);
       params.delete("src");
       params.delete("gtab");
       params.delete("gsection");
@@ -552,7 +558,7 @@ export function EngooDailyNewsHomeInner({
       const q = params.toString();
       router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
     },
-    [pathname, router, searchParams],
+    [pathname, router, hubQueryKey],
   );
 
   // Fetch a bounded window of articles (up to MAX_ARTICLES) then stop.

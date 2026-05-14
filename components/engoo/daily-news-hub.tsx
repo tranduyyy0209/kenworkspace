@@ -6,6 +6,7 @@ import { NewsKindleBasketProvider } from "@/components/news-kindle-basket-provid
 import { EngooDailyNewsHomeInner, HomeSkeleton } from "@/components/engoo/engoo-daily-news-home";
 import { GuardianDailyNewsPanel } from "@/components/engoo/guardian-daily-news-panel";
 import { HBRDailyNewsPanel } from "@/components/engoo/hbr-daily-news-panel";
+import { parseDailyNewsHubSrc } from "@/lib/daily-news-hub-src";
 import type { GuardianHubInitialBySection } from "@/lib/guardian-list-fetch";
 import type { EngooListApiResponse } from "@/lib/engoo-types";
 import type { RssItem } from "@/app/api/rss/route";
@@ -22,9 +23,9 @@ function DailyNewsHubInner({
   hbrInitial,
 }: DailyNewsHubProps) {
   const searchParams = useSearchParams();
-  const src = searchParams.get("src");
-  const isHBR = src === "hbr";
-  const isGuardian = src === "guardian";
+  const hubSrc = parseDailyNewsHubSrc(searchParams.get("src"));
+  const isHBR = hubSrc === "hbr";
+  const isGuardian = hubSrc === "guardian";
 
   return (
     <div className="w-full">

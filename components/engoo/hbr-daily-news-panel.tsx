@@ -16,6 +16,7 @@ import { clearHbrCookies } from "@/lib/clear-hbr-cookies";
 import { HBR_TOPIC_SUBJECT_OPTIONS } from "@/lib/hbr-topic-subjects";
 import type { RssItem } from "@/app/api/rss/route";
 import { KINDLE_EPUB_MAX_ARTICLES } from "@/lib/guardian-kindle-epub";
+import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
 
 const HBR_PILL =
     "border-amber-200/90 bg-amber-50 text-amber-950 dark:border-amber-800/80 dark:bg-amber-950/50 dark:text-amber-100";
@@ -223,6 +224,16 @@ export function HBRDailyNewsPanel({
     } = useNewsKindleBasket();
     const hasServerItems = Array.isArray(initialItems) && initialItems.length > 0;
 
+    /** Snapshot of SSR Topics (mixed) feed — used when switching back to that tab without re-fetching. */
+    const topicsMixedSeedRef = useRef<RssItem[] | null>(null);
+    if (
+        Array.isArray(initialItems) &&
+        initialItems.length > 0 &&
+        topicsMixedSeedRef.current === null
+    ) {
+        topicsMixedSeedRef.current = initialItems;
+    }
+
     const hbrNavTabs = useMemo(
         () => [
             { id: TOPICS_MIXED_NAV_ID, label: t("dailyNewsHbrSubjectAll") },
@@ -266,14 +277,7 @@ export function HBRDailyNewsPanel({
         });
     }, []);
 
-    const loadTabProgressive = useCallback(
-        async (
-            navId: string,
-            opts: {
-                skipIfServer?: boolean;
-            } = {},
-        ) => {
-            if (opts.skipIfServer) return;
+    const loadTabProgressive = useCallback(async (navId: string) => {
             abortRef.current?.abort();
             const ctrl = new AbortController();
             abortRef.current = ctrl;
@@ -383,16 +387,31 @@ export function HBRDailyNewsPanel({
         [],
     );
 
-    // SSR pre-fetch covers mixed Topics; re-fetch when leaving that tab or switching subject/hub.
+    // SSR pre-fetch covers mixed Topics on first paint; re-fetch when leaving that tab.
+    // When returning to Topics and we have a seed list, restore it — the old `skipIfServer`
+    // early-return left the previous tab's rows on screen.
     useEffect(() => {
-        const skipServerHydrate = tab === TOPICS_MIXED_NAV_ID && hasServerItems;
-        void loadTabProgressive(tab, {
-            skipIfServer: skipServerHydrate,
-        });
+        const navId = tab;
+        const seed = topicsMixedSeedRef.current;
+        const restoreTopicsMixed =
+            navId === TOPICS_MIXED_NAV_ID &&
+            Array.isArray(seed) &&
+            seed.length > 0;
+
+        if (restoreTopicsMixed) {
+            abortRef.current?.abort();
+            setItems([...seed]);
+            setLoading(false);
+            setLoadingMore(false);
+            setError(null);
+            setSlow(false);
+            return;
+        }
+        void loadTabProgressive(navId);
         return () => {
             abortRef.current?.abort();
         };
-    }, [tab, hasServerItems, loadTabProgressive]);
+    }, [tab, loadTabProgressive]);
 
     useEffect(() => {
         syncNavScrollFade();
@@ -460,7 +479,7 @@ export function HBRDailyNewsPanel({
         safePage * PAGE_SIZE,
     );
 
-    const returnTo = "/news?src=hbr";
+    const returnTo = dailyNewsHubHref("hbr");
 
     const hbrKindleSelectForItem = useCallback(
         (item: RssItem) => {

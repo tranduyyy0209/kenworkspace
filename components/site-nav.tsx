@@ -55,6 +55,10 @@ import {
   Youtube,
   type LucideIcon,
 } from "lucide-react";
+import {
+  dailyNewsHubHref,
+  parseDailyNewsHubSrc,
+} from "@/lib/daily-news-hub-src";
 import { useAuth } from "@/lib/auth-context";
 import { DailyTasksSidebar } from "@/components/daily-tasks/daily-tasks-sidebar";
 import { useMeetCallOptional } from "@/lib/meet-call-context";
@@ -114,19 +118,19 @@ type NewsSourceLink = {
 };
 const newsSectionLinks: NewsSourceLink[] = [
   {
-    href: "/news",
+    href: dailyNewsHubHref("engoo"),
     labelKey: "dailyNewsSourceEngoo",
     icon: Newspaper,
     dailyNewsSource: "engoo",
   },
   {
-    href: "/news?src=guardian",
+    href: dailyNewsHubHref("guardian"),
     labelKey: "dailyNewsSourceGuardian",
     icon: Newspaper,
     dailyNewsSource: "guardian",
   },
   {
-    href: "/news?src=hbr",
+    href: dailyNewsHubHref("hbr"),
     labelKey: "dailyNewsSourceHBR",
     icon: Newspaper,
     dailyNewsSource: "hbr",
@@ -279,10 +283,10 @@ function isEngooDailyNewsNavActive(
     return true;
   if (pathname.startsWith("/news/guardian")) return false;
   if (pathname.startsWith("/news/football")) return true;
-  if (pathname === "/news/read") return src !== "hbr" && src !== "reader";
+  /** `/news/read` is only used for the HBR in-app reader */
+  if (pathname === "/news/read") return false;
   if (pathname.startsWith("/news/")) return true;
-  if (pathname === "/news")
-    return src !== "hbr" && src !== "reader" && src !== "guardian";
+  if (pathname === "/news") return parseDailyNewsHubSrc(src) === "engoo";
   return false;
 }
 function isGuardianDailyNewsNavActive(
@@ -290,15 +294,15 @@ function isGuardianDailyNewsNavActive(
   src: string | null,
 ): boolean {
   if (pathname.startsWith("/news/guardian")) return true;
-  if (pathname === "/news") return src === "guardian";
+  if (pathname === "/news") return parseDailyNewsHubSrc(src) === "guardian";
   return false;
 }
 function isHBRDailyNewsNavActive(
   pathname: string,
   src: string | null,
 ): boolean {
-  if (pathname === "/news/read") return src === "hbr";
-  if (pathname === "/news") return src === "hbr";
+  if (pathname === "/news/read") return parseDailyNewsHubSrc(src) === "hbr";
+  if (pathname === "/news") return parseDailyNewsHubSrc(src) === "hbr";
   return false;
 }
 function isSchedulePath(pathname: string) {

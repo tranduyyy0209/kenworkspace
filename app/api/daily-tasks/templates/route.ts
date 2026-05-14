@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
+import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
 
 type TemplateRow = {
   id: string;
@@ -12,9 +13,9 @@ type TemplateRow = {
 };
 
 const DEFAULT_TEMPLATES: Array<Omit<TemplateRow, "is_default"> & { is_default: true }> = [
-  { id: "read_engoo",       label: "Daily News",        href: "/news",             sort_order: 0, target_count: null, is_default: true },
-  { id: "read_hbr",         label: "HBR",               href: "/news?src=hbr",     sort_order: 1, target_count: null, is_default: true },
-  { id: "read_guardian",    label: "The Guardian",      href: "/news?src=guardian", sort_order: 2, target_count: null, is_default: true },
+  { id: "read_engoo",       label: "Daily News",        href: dailyNewsHubHref("engoo"),     sort_order: 0, target_count: null, is_default: true },
+  { id: "read_hbr",         label: "HBR",               href: dailyNewsHubHref("hbr"),      sort_order: 1, target_count: null, is_default: true },
+  { id: "read_guardian",    label: "The Guardian",      href: dailyNewsHubHref("guardian"), sort_order: 2, target_count: null, is_default: true },
   { id: "vocab_10",         label: "5 vocab",           href: "/flashcards",       sort_order: 3, target_count: 5,    is_default: true },
   { id: "chess_puzzles_10", label: "10 Chess Puzzles",  href: "/chess",            sort_order: 4, target_count: 10,   is_default: true },
   { id: "diary_write",      label: "Write diary",       href: "/notes/diary",      sort_order: 5, target_count: null, is_default: true },

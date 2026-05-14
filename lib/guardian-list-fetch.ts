@@ -81,7 +81,7 @@ export function guardianHubListReturnTo(
   if (section === "world") p.delete("gsection");
   else p.set("gsection", section);
   const q = p.toString();
-  return q ? `/news?${q}` : "/news";
+  return `/news?${q || "src=guardian"}`;
 }
 
 export function guardianHubNavigateParams(

@@ -258,12 +258,12 @@ export function GuardianDailyNewsPanel({
     (section: GuardianListSection) => {
       const p = guardianHubNavigateParams(
         section,
-        new URLSearchParams(searchParams.toString()),
+        new URLSearchParams(hubQueryKey),
       );
       const q = p.toString();
       router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
     },
-    [pathname, router, searchParams],
+    [pathname, router, hubQueryKey],
   );
 
   const filteredItems = useMemo(() => {
@@ -297,9 +297,9 @@ export function GuardianDailyNewsPanel({
     () =>
       guardianHubListReturnTo(
         activeSection,
-        new URLSearchParams(searchParams.toString()),
+        new URLSearchParams(hubQueryKey),
       ),
-    [activeSection, searchParams],
+    [activeSection, hubQueryKey],
   );
 
   const guardianKindleSelectForItem = useCallback(

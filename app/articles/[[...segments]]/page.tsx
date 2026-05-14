@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ArticleReadView } from "@/components/articles/article-read-view";
 import { isSavedArticleId } from "@/lib/saved-articles";
+import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
 
 export default async function ArticlePage({
   params,
@@ -17,12 +18,12 @@ export default async function ArticlePage({
     <div className="mx-auto max-w-lg px-4 py-16 text-center text-zinc-600">
       <p>
         Saved readings use a single ID. Daily News lessons live at{" "}
-        <a href="/news" className="underline">
-          /news
+        <a href={dailyNewsHubHref("engoo")} className="underline">
+          {dailyNewsHubHref("engoo")}
         </a>
         .
       </p>
-      <a href="/news" className="mt-4 inline-block text-sm underline">
+      <a href={dailyNewsHubHref("engoo")} className="mt-4 inline-block text-sm underline">
         Back to Daily News
       </a>
     </div>

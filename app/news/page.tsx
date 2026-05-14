@@ -11,6 +11,7 @@ import { fetchEngooDefaultItems } from "@/lib/engoo-list-fetch";
 import type { EngooListApiResponse } from "@/lib/engoo-types";
 import type { RssItem } from "@/app/api/rss/route";
 import { getHbrTabItems } from "@/lib/hbr-scrape";
+import { parseDailyNewsHubSrc } from "@/lib/daily-news-hub-src";
 
 export const metadata: Metadata = {
   title: "Daily News",
@@ -37,8 +38,9 @@ export default async function NewsIndexPage({
   }>;
 }) {
   const params = await searchParams;
-  const isHBR = params.src === "hbr";
-  const isGuardian = params.src === "guardian";
+  const hubSrc = parseDailyNewsHubSrc(params.src);
+  const isHBR = hubSrc === "hbr";
+  const isGuardian = hubSrc === "guardian";
 
   const hubParams = new URLSearchParams();
   if (params.gtab) hubParams.set("gtab", params.gtab);
