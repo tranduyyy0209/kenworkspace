@@ -108,30 +108,43 @@ export async function deleteFlashcardSet(setId: string): Promise<void> {
     const res = await authFetch(`${API}/sets/${setId}`, { method: "DELETE" });
     await getJson(res);
 }
-export async function addFlashcard(setId: string, word: string, definition: string, example: string = ""): Promise<Flashcard> {
+export async function addFlashcard(
+    setId: string,
+    word: string,
+    definition: string,
+    example: string = "",
+    partOfSpeech?: string,
+): Promise<Flashcard> {
+    const body: Record<string, string> = {
+        word: word.trim(),
+        definition: definition.trim(),
+        example: example.trim(),
+    };
+    if (partOfSpeech && partOfSpeech.trim())
+        body.part_of_speech = partOfSpeech.trim().toLowerCase();
     const res = await authFetch(`${API}/sets/${setId}/cards`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ word: word.trim(), definition: definition.trim(), example: example.trim() }),
+        body: JSON.stringify(body),
     });
     const r = await getJson<{
         id: string;
-        set_id: string;
+        setId: string;
         word: string;
         definition: string;
         example: string;
-        created_at: string;
+        createdAt: string;
     }>(res);
     import("@/components/daily-tasks/daily-tasks-auto-detect")
         .then(({ incrementVocabCounter }) => incrementVocabCounter())
         .catch(() => {});
     return {
         id: r.id,
-        setId: r.set_id,
+        setId: r.setId,
         word: r.word,
         definition: r.definition ?? "",
         example: r.example ?? "",
-        createdAt: r.created_at,
+        createdAt: r.createdAt,
     };
 }
 export async function deleteFlashcard(id: string): Promise<void> {

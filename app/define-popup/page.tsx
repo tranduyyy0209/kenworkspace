@@ -12,9 +12,12 @@ import {
     createFlashcardSet,
     type FlashcardSet,
 } from "@/lib/flashcard-storage";
-import type { DictionaryEntry } from "@/lib/types";
+import type { DictionaryEntry, PartOfSpeech } from "@/lib/types";
+import { dictionaryPosToFlashcardDb, formatWordWithPosShort } from "@/lib/dictionary-pos";
+import { useI18n } from "@/components/i18n-provider";
 
 function DefinePopupInner() {
+    const { t } = useI18n();
     const searchParams = useSearchParams();
     const initialWord = searchParams.get("word")?.trim() ?? "";
 
@@ -22,6 +25,7 @@ function DefinePopupInner() {
     const [word, setWord] = useState(initialWord);
     const [definition, setDefinition] = useState("");
     const [example, setExample] = useState("");
+    const [posCode, setPosCode] = useState<PartOfSpeech | null>(null);
 
     // Sets
     const [sets, setSets] = useState<FlashcardSet[]>([]);
@@ -51,9 +55,20 @@ function DefinePopupInner() {
             })
             .catch(() => {});
 
-        if (!initialWord) return;
+        if (!initialWord) {
+            abortRef.current?.abort();
+            setDefLoading(false);
+            setDefError(null);
+            setPosCode(null);
+            setWord("");
+            setDefinition("");
+            setExample("");
+            return;
+        }
 
+        setWord(initialWord);
         setDefLoading(true);
+        setDefError(null);
         abortRef.current?.abort();
         const ctrl = new AbortController();
         abortRef.current = ctrl;
@@ -68,24 +83,30 @@ function DefinePopupInner() {
             .then((data) => {
                 if (ctrl.signal.aborted) return;
                 const parsed = data as DictionaryEntry;
-                if (!parsed?.senses?.length) return;
+                if (!parsed?.senses?.length) {
+                    setDefError(t("flashcardDefineLoadError"));
+                    setPosCode(null);
+                    return;
+                }
                 const sense = parsed.senses[0];
+                const lemma = parsed.word?.trim() || initialWord.trim();
+                setWord(formatWordWithPosShort(lemma, sense.partOfSpeech));
                 setDefinition(sense.meaning ?? "");
                 setExample(sense.examples?.[0] ?? "");
+                setPosCode(sense.partOfSpeech);
                 // Background upsert to dictionary history
                 upsertSearchedWord(parsed).catch(() => {});
             })
             .catch((e) => {
                 if ((e as Error)?.name === "AbortError") return;
-                setDefError("Could not auto-load definition.");
+                setDefError(t("flashcardDefineLoadError"));
             })
             .finally(() => {
                 if (!ctrl.signal.aborted) setDefLoading(false);
             });
 
         return () => ctrl.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [initialWord, t]);
 
     const handleCreateSet = async () => {
         const name = newSetName.trim() || "New set";
@@ -116,7 +137,13 @@ function DefinePopupInner() {
                 setId = defaultSet.id;
                 setSelectedSetId(defaultSet.id);
             }
-            await addFlashcard(setId, word.trim(), definition, example);
+            await addFlashcard(
+                setId,
+                word.trim(),
+                definition,
+                example,
+                posCode ? dictionaryPosToFlashcardDb(posCode) : undefined,
+            );
             setSaved(true);
         } catch {
             // ignore
@@ -244,7 +271,7 @@ function DefinePopupInner() {
                         Definition
                         {defLoading ? (
                             <span className="ml-2 inline-flex items-center gap-1 text-zinc-400">
-                                <Loader2 className="h-3 w-3 animate-spin" /> auto-filling…
+                                <Loader2 className="h-3 w-3 animate-spin" /> {t("flashcardAutoDefining")}
                             </span>
                         ) : null}
                         {defError ? (

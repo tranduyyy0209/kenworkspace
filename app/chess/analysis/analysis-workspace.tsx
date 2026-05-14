@@ -63,6 +63,10 @@ const DEFAULT_DEPTH = 14;
 /** Stable min-height for the tab panel below the board — avoids layout jump when switching Moves ↔ Analysis or after analyze runs. */
 const MOBILE_ANALYSIS_TAB_PANEL_MIN_HEIGHT = "min(42vh, 320px)";
 
+/** Move list: bounded scroll region so long games stay in one block (sidebar + mobile). */
+const MOVE_LIST_SCROLL_MAX_H =
+  "max-h-[min(42vh,320px)] min-h-0 overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-600";
+
 /** Recursively clear `engineLines` and analysis-derived fields so we don't
  *  show stale eval/accuracy without a fresh Stockfish run. */
 function stripEngineLines(node: StateTreeNode): StateTreeNode {
@@ -1278,18 +1282,20 @@ function MobileMoveNav({
   const atEnd = selectedIndex >= last;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-[100] rounded-t-xl border border-b-0 border-zinc-300/90 bg-white/95 px-2 pt-1.5 shadow-[0_-6px_20px_rgba(15,23,42,0.1)] backdrop-blur-md dark:border-zinc-600 dark:bg-zinc-950/95 dark:shadow-[0_-6px_22px_rgba(0,0,0,0.45)] pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-      <div className="mx-auto flex w-full max-w-lg items-center gap-1.5">
+    <div
+      className="fixed bottom-0 left-0 right-0 z-[100] rounded-t-xl border border-b-0 border-zinc-300/90 bg-white/95 pt-2 shadow-[0_-6px_20px_rgba(15,23,42,0.1)] backdrop-blur-md dark:border-zinc-600 dark:bg-zinc-950/95 dark:shadow-[0_-6px_22px_rgba(0,0,0,0.45)] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
+    >
+      <div className="mx-auto flex w-full max-w-lg items-center gap-2">
         <Link
           href="/chess"
-          className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl bg-zinc-200/80 px-2.5 py-0 text-zinc-900 transition hover:bg-zinc-300/90 active:scale-[0.98] dark:bg-zinc-700 dark:text-zinc-50 dark:hover:bg-zinc-600"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl bg-zinc-200/80 px-3 py-2 text-zinc-900 transition hover:bg-zinc-300/90 active:scale-[0.98] dark:bg-zinc-700 dark:text-zinc-50 dark:hover:bg-zinc-600"
           aria-label="Back to chess hub"
         >
           <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={2.5} aria-hidden />
           <span className="text-[11px] font-semibold leading-none">Back</span>
         </Link>
 
-        <div className="flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1">
+        <div className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2">
           {hasSteps ? (
             <>
               <button
@@ -1297,11 +1303,11 @@ function MobileMoveNav({
                 aria-label="Previous move in game"
                 disabled={atStart}
                 onClick={() => onSelectIndex(Math.max(0, selectedIndex - 1))}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-zinc-200/90 bg-zinc-100 text-zinc-800 shadow-sm transition enabled:active:scale-[0.96] enabled:hover:bg-zinc-200 disabled:pointer-events-none disabled:opacity-35 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-50 dark:enabled:hover:bg-zinc-700"
+                className="inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-zinc-200/90 bg-zinc-100 text-zinc-800 shadow-sm transition enabled:active:scale-[0.96] enabled:hover:bg-zinc-200 disabled:pointer-events-none disabled:opacity-35 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-50 dark:enabled:hover:bg-zinc-700"
               >
-                <ChevronLeft className="h-[1.15rem] w-[1.15rem]" strokeWidth={2.5} aria-hidden />
+                <ChevronLeft className="h-6 w-6" strokeWidth={2.5} aria-hidden />
               </button>
-              <p className="min-w-[3.25rem] px-1 text-center text-[12px] font-bold tabular-nums leading-none text-zinc-900 dark:text-zinc-50">
+              <p className="min-w-[3.25rem] shrink-0 px-1 text-center text-[12px] font-bold tabular-nums leading-none text-zinc-900 dark:text-zinc-50">
                 {selectedIndex <= 0 ? "Start" : `${selectedIndex}/${last}`}
               </p>
               <button
@@ -1309,9 +1315,9 @@ function MobileMoveNav({
                 aria-label="Next move in game"
                 disabled={atEnd}
                 onClick={() => onSelectIndex(Math.min(last, selectedIndex + 1))}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-emerald-600/90 bg-emerald-600 text-white shadow-sm transition enabled:active:scale-[0.96] enabled:hover:bg-emerald-700 disabled:pointer-events-none disabled:opacity-35 dark:border-emerald-500 dark:bg-emerald-600 dark:enabled:hover:bg-emerald-500"
+                className="inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-emerald-600/90 bg-emerald-600 text-white shadow-sm transition enabled:active:scale-[0.96] enabled:hover:bg-emerald-700 disabled:pointer-events-none disabled:opacity-35 dark:border-emerald-500 dark:bg-emerald-600 dark:enabled:hover:bg-emerald-500"
               >
-                <ChevronRight className="h-[1.15rem] w-[1.15rem]" strokeWidth={2.5} aria-hidden />
+                <ChevronRight className="h-6 w-6" strokeWidth={2.5} aria-hidden />
               </button>
             </>
           ) : (
@@ -1327,7 +1333,7 @@ function MobileMoveNav({
           disabled={analyzing}
           title="Load a different game"
           aria-label="Change game"
-          className="inline-flex h-10 max-w-[46%] shrink-0 items-center gap-1.5 rounded-lg border border-zinc-200/90 bg-zinc-50 px-2 text-zinc-800 shadow-sm transition enabled:active:scale-[0.98] enabled:hover:bg-zinc-100 disabled:pointer-events-none disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:enabled:hover:bg-zinc-700 min-[380px]:gap-2 min-[380px]:px-2.5"
+          className="inline-flex min-h-11 max-w-[46%] shrink-0 touch-manipulation items-center gap-1.5 rounded-lg border border-zinc-200/90 bg-zinc-50 px-3 py-2 text-zinc-800 shadow-sm transition enabled:active:scale-[0.98] enabled:hover:bg-zinc-100 disabled:pointer-events-none disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:enabled:hover:bg-zinc-700 min-[380px]:gap-2 min-[380px]:px-3.5"
         >
           <RotateCcw className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden />
           <span className="truncate text-[10px] font-semibold leading-none min-[380px]:text-[11px]">
@@ -1677,35 +1683,43 @@ function AnalysisShell({
                 <>
                   {hasGame && chain.length > 1 ? (
                     analyzed ? (
-                      <div className="flex min-h-0 flex-1 flex-col px-3 pb-2 pt-1">
-                        <div className="min-h-0 flex-1 overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-600">
+                      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-3 pb-2 pt-1">
+                        <div className="shrink-0">
                           {selectedNode?.state.move ? (
-                            <div className="flex min-h-[min(36vh,260px)] flex-col justify-start">
-                              <MoveTitleCard
-                                selectedNode={selectedNode}
-                                moveNumber={Math.max(
-                                  1,
-                                  Math.ceil(selectedIndex / 2),
-                                )}
-                                trainPuzzleId={
-                                  extractInfo?.puzzles.find(
-                                    (p) => p.ply === selectedIndex,
-                                  )?.id ?? null
-                                }
-                              />
-                            </div>
+                            <MoveTitleCard
+                              selectedNode={selectedNode}
+                              moveNumber={Math.max(
+                                1,
+                                Math.ceil(selectedIndex / 2),
+                              )}
+                              trainPuzzleId={
+                                extractInfo?.puzzles.find(
+                                  (p) => p.ply === selectedIndex,
+                                )?.id ?? null
+                              }
+                            />
                           ) : (
-                            <div className="flex min-h-[min(28vh,220px)] flex-col items-center justify-center rounded-lg border border-dashed border-zinc-200 bg-zinc-50/90 px-4 py-6 text-center dark:border-zinc-700 dark:bg-zinc-900/40">
+                            <div className="rounded-lg border border-dashed border-zinc-200 bg-zinc-50/90 px-4 py-5 text-center dark:border-zinc-700 dark:bg-zinc-900/40">
                               <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
                                 Starting position
                               </p>
-                              <p className="mt-2 max-w-[16rem] text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                              <p className="mt-2 max-w-[16rem] mx-auto text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
                                 Use ◀ ▶ below to step through moves — analysis
                                 shows for each played move.
                               </p>
                             </div>
                           )}
                         </div>
+                        <MoveList
+                          chain={chain}
+                          selectedIndex={selectedIndex}
+                          selectedNodeId={
+                            chain[selectedIndex]?.id ?? chain[0]?.id ?? ""
+                          }
+                          onSelect={onSelectNodeId}
+                          compact
+                          listClassName={`${MOVE_LIST_SCROLL_MAX_H} rounded-lg border border-zinc-100 bg-white dark:border-zinc-800 dark:bg-zinc-900/40`}
+                        />
                       </div>
                     ) : (
                       <div className="flex min-h-0 flex-1 flex-col px-2 pb-2 pt-0">
@@ -1717,7 +1731,7 @@ function AnalysisShell({
                           }
                           onSelect={onSelectNodeId}
                           compact
-                          listClassName="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg border border-zinc-100 bg-white [-ms-overflow-style:none] [scrollbar-width:thin] dark:border-zinc-800 dark:bg-zinc-900/40 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-600"
+                          listClassName={`${MOVE_LIST_SCROLL_MAX_H} rounded-lg border border-zinc-100 bg-white dark:border-zinc-800 dark:bg-zinc-900/40`}
                         />
                       </div>
                     )
@@ -1918,11 +1932,14 @@ function AnalysisShell({
                   ).toLocaleString()}{" "}
                   moves
                 </p>
-                <MoveList
-                  chain={chain}
-                  selectedNodeId={selectedNode?.id ?? ""}
-                  onSelect={onSelectNodeId}
-                />
+                <div className="min-h-0 flex-1 overflow-hidden px-4 pb-3">
+                  <MoveList
+                    chain={chain}
+                    selectedNodeId={selectedNode?.id ?? ""}
+                    onSelect={onSelectNodeId}
+                    listClassName={MOVE_LIST_SCROLL_MAX_H}
+                  />
+                </div>
               </div>
             ) : null}
 

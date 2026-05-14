@@ -114,7 +114,7 @@ type NewsSourceLink = {
   href: string;
   labelKey: TranslationKey;
   icon: LucideIcon;
-  dailyNewsSource: "engoo" | "guardian" | "hbr";
+  dailyNewsSource: "engoo" | "guardian" | "hbr" | "exports";
 };
 const newsSectionLinks: NewsSourceLink[] = [
   {
@@ -134,6 +134,12 @@ const newsSectionLinks: NewsSourceLink[] = [
     labelKey: "dailyNewsSourceHBR",
     icon: Newspaper,
     dailyNewsSource: "hbr",
+  },
+  {
+    href: dailyNewsHubHref("exports"),
+    labelKey: "dailyNewsSourceExports",
+    icon: History,
+    dailyNewsSource: "exports",
   },
 ];
 const entertainmentSectionLinks: {
@@ -273,7 +279,7 @@ function isEntertainmentSidebarActive(pathname: string) {
   );
 }
 /**
- * Sidebar: Engoo daily hub vs Guardian-only hub (`?src=guardian`) vs HBR (`?src=hbr`).
+ * Sidebar: Engoo hub vs Guardian (`?src=guardian`) vs HBR (`?src=hbr`) vs export history (`?src=exports`).
  */
 function isEngooDailyNewsNavActive(
   pathname: string,
@@ -295,6 +301,13 @@ function isGuardianDailyNewsNavActive(
 ): boolean {
   if (pathname.startsWith("/news/guardian")) return true;
   if (pathname === "/news") return parseDailyNewsHubSrc(src) === "guardian";
+  return false;
+}
+function isExportsDailyNewsNavActive(
+  pathname: string,
+  src: string | null,
+): boolean {
+  if (pathname === "/news") return parseDailyNewsHubSrc(src) === "exports";
   return false;
 }
 function isHBRDailyNewsNavActive(
@@ -480,7 +493,9 @@ function NewsSourceExpandedNavLinks({
               ? isEngooDailyNewsNavActive(pathname, dailyNewsSrc)
               : e.dailyNewsSource === "guardian"
                 ? isGuardianDailyNewsNavActive(pathname, dailyNewsSrc)
-                : isHBRDailyNewsNavActive(pathname, dailyNewsSrc);
+                : e.dailyNewsSource === "exports"
+                  ? isExportsDailyNewsNavActive(pathname, dailyNewsSrc)
+                  : isHBRDailyNewsNavActive(pathname, dailyNewsSrc);
           const Icon = e.icon;
           return (
             <NavSidebarRow
@@ -645,6 +660,7 @@ function SiteNavInner() {
       match(navT("dailyNewsSourceEngoo")) ||
       match(navT("dailyNewsSourceGuardian")) ||
       match(navT("dailyNewsSourceHBR")) ||
+      match(navT("dailyNewsSourceExports")) ||
       match(navT("articleHomeNav")) ||
       navMatches("engoo", navQ) ||
       navMatches("guardian", navQ) ||

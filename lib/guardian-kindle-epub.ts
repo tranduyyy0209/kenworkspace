@@ -502,12 +502,8 @@ export async function buildKindleEpubBlob(
   const manifestItems: string[] = [
     `    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`,
     `    <item id="css-main" href="styles.css" media-type="text/css"/>`,
-    `    <item id="contents" href="contents.xhtml" media-type="application/xhtml+xml"/>`,
   ];
-  const spineRefs: string[] = [
-    `    <itemref idref="nav" linear="no"/>`,
-    `    <itemref idref="contents"/>`,
-  ];
+  const spineRefs: string[] = [`    <itemref idref="nav" linear="no"/>`];
   const tocEntries: string[] = [];
 
   // Build-time metrics — Guardian DOM shifts unannounced; logging makes regressions
@@ -585,23 +581,13 @@ export async function buildKindleEpubBlob(
       ? tocEntries.join("\n")
       : `      <li>${escapeXml("(No articles.)")}</li>`;
 
-  oebps.file(
-    "contents.xhtml",
-    `<?xml version="1.0" encoding="UTF-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
-<head>
-  <title>Table of Contents</title>
-  <link rel="stylesheet" type="text/css" href="styles.css"/>
-</head>
-<body>
-  <h1>${safeBookTitle}</h1>
-  <p class="meta">Total articles: ${articles.length}</p>
-  <h2>Table of Contents</h2>
-  <ol class="toc-list">
-${tocOl}
-  </ol>
-</body>
-</html>`,
+  /** One TOC document only — previously `contents.xhtml` was also in the spine, so Kindle showed duplicate TOC pages (plus nav). */
+  const tocDateLabel = escapeXml(
+    new Date().toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }),
   );
 
   oebps.file(
@@ -609,14 +595,16 @@ ${tocOl}
     `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
 <head>
-  <title>Contents</title>
+  <title>${safeBookTitle}</title>
   <link rel="stylesheet" type="text/css" href="styles.css"/>
 </head>
 <body>
+  <h1>${safeBookTitle}</h1>
+  <p class="meta">${tocDateLabel} · Total articles: ${articles.length}</p>
   <nav epub:type="toc" id="toc">
-    <h1>Table of Contents</h1>
+    <h2>Table of Contents</h2>
     <ol class="toc-list">
-${tocEntries.join("\n")}
+${tocOl}
     </ol>
   </nav>
 </body>

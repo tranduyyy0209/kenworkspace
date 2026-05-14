@@ -89,7 +89,7 @@ function PlaylistBrowser({
   }
 
   return (
-    <div className="w-72 max-h-96 flex flex-col rounded-2xl border border-zinc-200/90 bg-white/95 shadow-[0_8px_30px_-8px_rgba(0,0,0,0.18)] backdrop-blur-md dark:border-zinc-700/90 dark:bg-zinc-950/95 overflow-hidden">
+    <div className="flex w-[min(18rem,calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right)))] max-h-[min(24rem,calc(100dvh-8rem))] flex-col rounded-2xl border border-zinc-200/90 bg-white/95 shadow-[0_8px_30px_-8px_rgba(0,0,0,0.18)] backdrop-blur-md dark:border-zinc-700/90 dark:bg-zinc-950/95 overflow-hidden">
       {/* Header */}
       <div className="flex items-center gap-2 px-3 py-2.5 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
         {openPl ? (
@@ -222,6 +222,7 @@ export function YouTubeDock() {
   const [ready, setReady] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [coarsePointer, setCoarsePointer] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const seekingRef = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -239,6 +240,15 @@ export function YouTubeDock() {
     };
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(pointer: coarse)");
+    const sync = () => setCoarsePointer(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
   // Close library when clicking outside
   useEffect(() => {
     if (!showLibrary) return;
@@ -247,8 +257,8 @@ export function YouTubeDock() {
         setShowLibrary(false);
       }
     }
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
   }, [showLibrary]);
 
   // Fullscreen listener
@@ -296,6 +306,10 @@ export function YouTubeDock() {
           iv_load_policy: 3,
           disablekb: 1,
           fs: 0,
+          playsinline: 1,
+          ...(typeof window !== "undefined"
+            ? { origin: window.location.origin }
+            : {}),
         },
         events: {
           onReady: (e) => {
@@ -420,6 +434,7 @@ export function YouTubeDock() {
   // Derived display values come from shared context — always in sync
   const { currentTime, duration, playing, isLive } = playbackState;
   const invisible = isFullscreen;
+  const panelExpanded = expanded || coarsePointer;
 
   function primaryTransportClick() {
     if (!current) {
@@ -431,7 +446,7 @@ export function YouTubeDock() {
   return (
     <div
       ref={rootRef}
-      className={`group/dock fixed bottom-5 right-5 z-40 flex flex-col items-end gap-2 transition-opacity duration-200 ${invisible ? "opacity-0 pointer-events-none" : "opacity-100"}`}
+      className={`group/dock fixed z-40 flex flex-col items-end gap-2 transition-opacity duration-200 bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))] right-[max(1.25rem,env(safe-area-inset-right,0px))] ${invisible ? "opacity-0 pointer-events-none" : "opacity-100"}`}
     >
       {/* ── Library popup ── */}
       {showLibrary && (
@@ -450,7 +465,7 @@ export function YouTubeDock() {
         {/* Expanded panel */}
         <div
           className={`overflow-hidden transition-all duration-200 ease-out ${
-            expanded ? "max-w-[340px] opacity-100 pr-2" : "max-w-0 opacity-0 pr-0"
+            panelExpanded ? "max-w-[min(340px,calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right)))] opacity-100 pr-2" : "max-w-0 opacity-0 pr-0"
           }`}
           style={{ minWidth: 0 }}
         >
@@ -616,7 +631,7 @@ export function YouTubeDock() {
                 <Youtube className="h-6 w-6 text-red-400" />
               </div>
             )}
-            {!playing && !expanded ? (
+            {!playing && !panelExpanded ? (
               <div className="absolute inset-0 flex items-center justify-center bg-black/30">
                 <Play
                   className="h-5 w-5 text-white drop-shadow-md"
@@ -640,7 +655,7 @@ export function YouTubeDock() {
               close();
             }}
             aria-label="Close player"
-            className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-zinc-700 text-zinc-200 opacity-0 shadow transition-opacity group-hover/dock:opacity-100 hover:bg-zinc-600"
+            className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-zinc-700 text-zinc-200 opacity-100 shadow transition-opacity hover:bg-zinc-600 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/dock:opacity-100"
           >
             <X className="h-2.5 w-2.5" />
           </button>

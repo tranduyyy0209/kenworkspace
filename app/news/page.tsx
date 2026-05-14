@@ -41,6 +41,7 @@ export default async function NewsIndexPage({
   const hubSrc = parseDailyNewsHubSrc(params.src);
   const isHBR = hubSrc === "hbr";
   const isGuardian = hubSrc === "guardian";
+  const isExports = hubSrc === "exports";
 
   const hubParams = new URLSearchParams();
   if (params.gtab) hubParams.set("gtab", params.gtab);
@@ -66,14 +67,16 @@ export default async function NewsIndexPage({
         guardianHubInitialBySection[guardianHubSection] = extra;
       }
     }
-  } else {
+  } else if (!isExports) {
     engooInitial = await fetchEngooDefaultItems(30).catch(() => null);
   }
 
   return (
     <Suspense
       fallback={
-        <HomeSkeleton layout={isHBR || isGuardian ? "category" : "featured"} />
+        <HomeSkeleton
+          layout={isHBR || isGuardian || isExports ? "category" : "featured"}
+        />
       }
     >
       <DailyNewsHub

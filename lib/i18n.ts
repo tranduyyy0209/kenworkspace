@@ -820,6 +820,7 @@ export const translations = {
     dailyNewsSourceEngoo: "Daily News",
     dailyNewsSourceGuardian: "The Guardian",
     dailyNewsSourceHBR: "Harvard Business Review",
+    dailyNewsSourceExports: "Export history",
     dailyNewsHbrSubjectSectionTitle: "Optional topic lane",
     dailyNewsHbrSubjectHint:
       "Uses HBR’s topic hubs—not how most people browse the homepage. Leave “all” for the usual mixed feed; narrow only when you want one lane.",
@@ -858,6 +859,15 @@ export const translations = {
     dailyNewsKindleMaxArticlesNote: "Maximum {n} articles.",
     dailyNewsKindleFilenamePrompt:
       "EPUB file name (edit if you want; .epub is added automatically):",
+    dailyNewsKindleExportHistoryIntro:
+      "Successful Kindle downloads from Daily News are saved here by date, with links back to each article. When you're signed in, history is stored on your account (Supabase).",
+    dailyNewsKindleExportHistoryLoadError:
+      "Could not load export history from your account. Check that the database table exists and try again.",
+    dailyNewsKindleExportHistoryEmpty:
+      "Nothing exported yet. Select articles on Daily News, the Guardian, or HBR, then tap Export EPUB.",
+    dailyNewsKindleExportHistoryClear: "Clear history",
+    dailyNewsKindleExportHistoryConfirmClear:
+      "Remove all Kindle export history from this browser?",
     dailyNewsKindleExportFilenameHint:
       "Shift+click this button to choose a custom file name before download.",
     dailyNewsKindleClearBasket: "Clear list",
@@ -1082,6 +1092,8 @@ export const translations = {
     goToFlashcards: "Open vocabulary notes",
     orCreateNewSet: "Or Create New Set",
     definitionLabel: "Definition",
+    flashcardAutoDefining: "Auto-filling…",
+    flashcardDefineLoadError: "Could not auto-load definition.",
     createFirstSet: "Create your first set",
     addSetTitle: "Add set",
     renameSetTitle: "Rename set",
@@ -2322,6 +2334,7 @@ export const translations = {
     dailyNewsSourceEngoo: "Daily News",
     dailyNewsSourceGuardian: "The Guardian",
     dailyNewsSourceHBR: "Harvard Business Review",
+    dailyNewsSourceExports: "Lịch sử xuất Kindle",
     dailyNewsHbrSubjectSectionTitle: "Kênh chủ đề (tuỳ chọn)",
     dailyNewsHbrSubjectHint:
       "Giống hub chủ đề trên HBR (topic/subject), không giống lướt trang chủ. Để “tất cả” để đọc trộn; chỉ thu hẹp khi muốn một dòng chủ đề.",
@@ -2360,6 +2373,15 @@ export const translations = {
     dailyNewsKindleMaxArticlesNote: "Tối đa {n} bài.",
     dailyNewsKindleFilenamePrompt:
       "Tên file EPUB (sửa nếu muốn; hệ thống tự thêm .epub):",
+    dailyNewsKindleExportHistoryIntro:
+      "Mỗi lần xuất EPUB thành công từ Daily News được lưu theo ngày, kèm link gốc từng bài. Khi đã đăng nhập, lịch sử được lưu theo tài khoản (Supabase).",
+    dailyNewsKindleExportHistoryLoadError:
+      "Không tải được lịch sử từ tài khoản. Kiểm tra đã tạo bảng trong Supabase và thử lại.",
+    dailyNewsKindleExportHistoryEmpty:
+      "Chưa có lần xuất nào. Chọn bài ở Daily News, Guardian hoặc HBR rồi nhấn Xuất EPUB.",
+    dailyNewsKindleExportHistoryClear: "Xóa lịch sử",
+    dailyNewsKindleExportHistoryConfirmClear:
+      "Xóa toàn bộ lịch sử xuất Kindle trên trình duyệt này?",
     dailyNewsKindleExportFilenameHint:
       "Shift+click nút này để đặt tên file trước khi tải.",
     dailyNewsKindleClearBasket: "Xóa danh sách",
@@ -2581,6 +2603,8 @@ export const translations = {
     goToFlashcards: "Mở ghi chú từ vựng",
     orCreateNewSet: "Hoặc tạo bộ mới",
     definitionLabel: "Định nghĩa",
+    flashcardAutoDefining: "Đang tự điền…",
+    flashcardDefineLoadError: "Không tải được định nghĩa tự động.",
     createFirstSet: "Tạo bộ thẻ đầu tiên",
     addSetTitle: "Thêm bộ",
     renameSetTitle: "Đổi tên bộ",

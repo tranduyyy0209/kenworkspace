@@ -21,12 +21,14 @@ import {
   sanitizeKindleEpubStem,
   triggerEpubDownload,
 } from "@/lib/guardian-kindle-epub";
+import { appendKindleExportRecord, KINDLE_EXPORT_HISTORY_UPDATED_EVENT } from "@/lib/kindle-export-history";
 import {
   basketEntryKey,
-  fetchArticlesForBasketEntries,
+  fetchArticlesForBasketEntriesDetailed,
   normalizeHbrKindleUrl,
   type NewsKindleBasketEntry,
 } from "@/lib/news-kindle-basket";
+import { authFetch, getAuthToken } from "@/lib/auth-context";
 
 function kindleDailyNewsBookTitle(locale: Locale): string {
   const d = new Date();
@@ -195,11 +197,13 @@ export function NewsKindleBasketProvider({ children }: { children: ReactNode }) 
       }
       setExportBusy(true);
       try {
-        const articles = await fetchArticlesForBasketEntries(entries);
-        if (articles.length === 0) {
+        const snapshot = [...entries];
+        const chapters = await fetchArticlesForBasketEntriesDetailed(snapshot);
+        if (chapters.length === 0) {
           setExportError(t("dailyNewsKindleNothingLoaded"));
           return;
         }
+        const articles = chapters.map((c) => c.article);
         const bookTitle = kindleDailyNewsBookTitle(locale);
         const blob = await buildKindleEpubBlob(articles, bookTitle, "mixed");
         const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
@@ -220,6 +224,30 @@ export function NewsKindleBasketProvider({ children }: { children: ReactNode }) 
           stem = sanitizeKindleEpubStem(raw) || defaultStem;
         }
         triggerEpubDownload(blob, `${stem}.epub`);
+        const exportedAtIso = new Date().toISOString();
+        const filename = `${stem}.epub`;
+        const items = chapters.map((c) => ({
+          title: c.article.title,
+          url: c.article.sourceUrl,
+          source: c.source,
+        }));
+        if (getAuthToken()) {
+          const res = await authFetch("/api/news/kindle-exports", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ exportedAtIso, filename, items }),
+          });
+          if (!res.ok) {
+            console.error("[kindle-export] POST failed", res.status);
+          }
+          window.dispatchEvent(new Event(KINDLE_EXPORT_HISTORY_UPDATED_EVENT));
+        } else {
+          appendKindleExportRecord({
+            exportedAtIso,
+            filename,
+            items,
+          });
+        }
         setEntries([]);
       } catch {
         setExportError(t("dailyNewsKindleExportFailed"));

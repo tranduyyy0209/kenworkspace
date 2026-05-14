@@ -240,3 +240,21 @@ alter table public.meets_room_recordings enable row level security;
 -- auth_password_reset_tokens — chỉ server; RLS + không policy → bắt buộc service role
 -- ---------------------------------------------------------------------------
 alter table public.auth_password_reset_tokens enable row level security;
+
+-- ---------------------------------------------------------------------------
+-- kindle_export_batches — API dùng service role; RLS cho Table Editor / client JWT
+-- ---------------------------------------------------------------------------
+alter table public.kindle_export_batches enable row level security;
+
+drop policy if exists "kindle_export_batches_select_own" on public.kindle_export_batches;
+drop policy if exists "kindle_export_batches_insert_own" on public.kindle_export_batches;
+drop policy if exists "kindle_export_batches_delete_own" on public.kindle_export_batches;
+
+create policy "kindle_export_batches_select_own" on public.kindle_export_batches
+  for select to authenticated using (user_id = auth.uid());
+
+create policy "kindle_export_batches_insert_own" on public.kindle_export_batches
+  for insert to authenticated with check (user_id = auth.uid());
+
+create policy "kindle_export_batches_delete_own" on public.kindle_export_batches
+  for delete to authenticated using (user_id = auth.uid());

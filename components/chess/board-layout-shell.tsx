@@ -16,6 +16,8 @@ export const BOARD_SHELL_LEFT_W = 260;
 export const BOARD_SHELL_RIGHT_W = 260;
 /** Inner padding around the board on all four sides — gives breathing room. */
 export const BOARD_SHELL_BOARD_PAD = 20;
+/** Stacked mobile layout: tight gutter so the board spans nearly full width. */
+export const BOARD_SHELL_STACKED_PAD = 8;
 /** Max combined shell width — matches the project-wide chess "board page" rule. */
 export const BOARD_SHELL_COMBO_MAX = 1200;
 export const BOARD_SHELL_BOARD_MAX =
@@ -104,10 +106,14 @@ export function BoardLayoutShell({
         return;
       }
 
-      // Stacked layout: board is above the panel; use full width of its host.
+      // Stacked layout: board above the tab panel. The flex slot is often SHORT in
+      // portrait (controls reserve ~40vh), so min(width,height) made the square tiny
+      // with large side gutters. Size from width instead; host scrolls vertically if needed.
+      const pad = BOARD_SHELL_STACKED_PAD;
+      const availW = Math.max(0, contentW - pad * 2);
       const edge = Math.max(
         BOARD_SHELL_BOARD_MIN,
-        Math.floor(Math.min(contentW - BOARD_SHELL_BOARD_PAD * 2, contentH - BOARD_SHELL_BOARD_PAD * 2)),
+        Math.min(Math.floor(availW), BOARD_SHELL_BOARD_MAX),
       );
       setBoardEdge(edge);
     };
@@ -181,8 +187,8 @@ export function BoardLayoutShell({
         <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
           <div
             ref={mobileBoardRef}
-            className="flex min-h-0 flex-1 items-center justify-center overflow-hidden"
-            style={{ padding: BOARD_SHELL_BOARD_PAD }}
+            className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto overflow-x-hidden overscroll-y-contain"
+            style={{ padding: BOARD_SHELL_STACKED_PAD }}
           >
             {children(boardEdge)}
           </div>

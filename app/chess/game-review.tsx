@@ -795,8 +795,12 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
 
       {/* Mobile-only floating prev/next buttons — portal to body so iOS fixed positioning works */}
       {typeof document !== "undefined" && createPortal(
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[200] flex items-end justify-between px-4 md:hidden"
-          style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom, 1.5rem))" }}>
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[200] flex items-end justify-between md:hidden"
+          style={{
+            paddingBottom: "max(1.5rem, env(safe-area-inset-bottom, 1.5rem))",
+            paddingLeft: "max(1.25rem, env(safe-area-inset-left, 0px))",
+            paddingRight: "max(1.25rem, env(safe-area-inset-right, 0px))",
+          }}>
           <button
             onClick={() => setCursor((c) => Math.max(c - 1, 0))}
             disabled={cursor === 0}

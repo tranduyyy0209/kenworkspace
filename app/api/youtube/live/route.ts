@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { supabaseServer } from "@/lib/supabase-server";
+import { supabaseForUserData } from "@/lib/supabase-server";
 
 const YT_KEY = process.env.YOUTUBE_API_KEY;
 
+/** search.list ~100 units each — only check live for a few newest follows on “All channels”. */
+const LIVE_CHANNEL_CAP = 3;
+
+export const dynamic = "force-dynamic";
 export type YTLiveVideo = {
   videoId: string;
   title: string;
@@ -59,12 +63,14 @@ export async function GET(req: Request) {
   if (channelId) {
     channelIds = [channelId];
   } else {
-    // All followed channels
-    const { data } = await supabaseServer
+    // All followed channels — search.list is ~100 units each; never fan-out unbounded.
+    const db = supabaseForUserData();
+    const { data } = await db
       .from("youtube_channels")
       .select("channel_id")
-      .eq("user_id", user.id);
-    channelIds = (data ?? []).map((r: { channel_id: string }) => r.channel_id);
+      .eq("user_id", user.id)
+      .order("added_at", { ascending: false });
+    channelIds = (data ?? []).map((r: { channel_id: string }) => r.channel_id).slice(0, LIVE_CHANNEL_CAP);
   }
 
   if (channelIds.length === 0) return NextResponse.json([]);

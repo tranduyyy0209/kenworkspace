@@ -39,9 +39,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isDailyNewsRoute = path === "/news" || path.startsWith("/news/");
   const isHubGreyShell = isDailyNewsRoute;
   const isPortfolioLanding = path === "/" || path === "/portfolio";
-    const isChessPath = path === "/chess" || path.startsWith("/chess/");
-    const isChessAnalysisRoute = path === "/chess/analysis";
-    const noOuterMainPadding =
+  const isChessPath = path === "/chess" || path.startsWith("/chess/");
+  const noOuterMainPadding =
     !isStandaloneAuth && (fullMeet || isWatchPartyRoom);
 
   const isMeetShell =
@@ -61,12 +60,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           : isHubGreyShell && !isStandaloneAuth
             ? "bg-[#F6F7F9] px-4 py-6 text-[#111827] antialiased sm:px-6 md:px-8 md:py-7 dark:bg-zinc-950 dark:text-zinc-100"
             : !isStandaloneAuth && isChessPath
-              ? isChessAnalysisRoute
-                ? "bg-zinc-50 px-0 py-0 text-zinc-900 antialiased md:px-6 md:py-5 dark:bg-zinc-950 dark:text-zinc-100"
-                : "bg-zinc-50 px-4 py-4 text-zinc-900 antialiased md:px-6 md:py-5 dark:bg-zinc-950 dark:text-zinc-100"
-              : !isStandaloneAuth
-                ? "px-4 py-6 md:px-8 md:py-8"
-                : "",
+            ? "bg-zinc-50 p-0 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100"
+            : !isStandaloneAuth
+              ? "px-4 py-6 md:px-8 md:py-8"
+              : "",
   ]
     .filter(Boolean)
     .join(" ");

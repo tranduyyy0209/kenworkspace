@@ -4,6 +4,24 @@ import { filterYoutubeVideosByMinDuration } from "@/lib/youtube-duration-filter"
 
 const YT_KEY = process.env.YOUTUBE_API_KEY;
 
+/** search.list costs ~100 quota units per request — cache identical queries. */
+const SEARCH_CACHE_TTL_MS = 15 * 60 * 1000;
+const SEARCH_CACHE_MAX_KEYS = 80;
+
+type CachedPayload = { exp: number; body: unknown };
+
+const searchResponseCache = new Map<string, CachedPayload>();
+
+export const dynamic = "force-dynamic";
+
+function cacheSearchSet(normalizedQuery: string, body: unknown) {
+  if (searchResponseCache.size >= SEARCH_CACHE_MAX_KEYS) {
+    const oldest = searchResponseCache.keys().next().value;
+    if (oldest !== undefined) searchResponseCache.delete(oldest);
+  }
+  searchResponseCache.set(normalizedQuery, { exp: Date.now() + SEARCH_CACHE_TTL_MS, body });
+}
+
 export async function GET(req: Request) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -14,6 +32,12 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q")?.trim();
   if (!q) return NextResponse.json({ error: "q required" }, { status: 400 });
+
+  const cacheKey = q.toLowerCase();
+  const cached = searchResponseCache.get(cacheKey);
+  if (cached && cached.exp > Date.now()) {
+    return NextResponse.json(cached.body);
+  }
 
   const params = new URLSearchParams({
     part: "snippet",
@@ -40,8 +64,9 @@ export async function GET(req: Request) {
       publishedAt: snippet.publishedAt as string,
       liveBroadcastContent: snippet.liveBroadcastContent as string,
     };
-  }).filter((v: { videoId: string }) => v.videoId); // filter out channel/playlist results
+  }).filter((v: { videoId: string }) => v.videoId);
 
   const filtered = await filterYoutubeVideosByMinDuration(items, YT_KEY);
+  cacheSearchSet(cacheKey, filtered);
   return NextResponse.json(filtered);
 }

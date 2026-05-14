@@ -121,8 +121,8 @@ function VideoCard({
           Follow
         </button>
       )}
-      {/* Action buttons */}
-      <div className="absolute top-2 right-2 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-all">
+      {/* Action buttons — always visible on touch / coarse pointers */}
+      <div className="absolute top-2 right-2 flex flex-col gap-1 opacity-100 transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100">
         <button
           onClick={() => saved ? onUnsave(video.videoId) : onSave(video)}
           className="rounded-full bg-black/50 p-1.5 text-white hover:bg-black/80"
@@ -180,9 +180,9 @@ function AddDialog({ onClose, onAdd }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center sm:pb-4" onClick={onClose}>
       <div
-        className="w-full max-w-md rounded-2xl bg-white dark:bg-zinc-900 shadow-2xl p-6"
+        className="w-full max-h-[min(90dvh,calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem))] max-w-md overflow-y-auto rounded-2xl bg-white dark:bg-zinc-900 shadow-2xl p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
@@ -366,7 +366,7 @@ export default function VideosPage() {
         ? getYTFeedPage({ channelId: view.id, per: 50 })
         : view.type === "playlist"
           ? getYTFeedPage({ playlistId: view.id, per: 50 })
-          : getYTFeed({ per: 20 }).then((items) => ({ items, nextPageToken: undefined }));
+          : getYTFeed({ per: 20 }).then((items) => ({ items: items ?? [], nextPageToken: undefined }));
 
     Promise.all([
       fetchVideos,
@@ -376,8 +376,8 @@ export default function VideosPage() {
       setVideos(page.items);
       setFeedPageToken(page.nextPageToken ?? null);
       setLiveVideos(live as YTLiveVideo[]);
-    }).catch(() => {
-      if (!cancelled) toast.error("Failed to load videos");
+    }).catch((e) => {
+      if (!cancelled) toast.error(e instanceof Error ? e.message : "Failed to load videos");
     }).finally(() => {
       if (!cancelled) setLoadingFeed(false);
     });
@@ -659,7 +659,7 @@ export default function VideosPage() {
                 setMyPlaylists((p) => p.filter((x) => x.id !== pl.id));
                 if (view.type === "myPlaylist" && view.id === pl.id) setView({ type: "all" });
               }}
-              className="mr-2 rounded p-1 text-zinc-300 dark:text-zinc-600 opacity-0 group-hover:opacity-100 hover:text-red-500 transition-all"
+              className="mr-2 rounded p-1 text-zinc-300 dark:text-zinc-600 opacity-100 hover:text-red-500 transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -699,7 +699,7 @@ export default function VideosPage() {
                 <span className="truncate">{ch.title}</span>
               </button>
               <button onClick={() => openChannelPlaylists(ch)} title="Browse playlists"
-                className="rounded p-1 text-zinc-300 dark:text-zinc-600 opacity-0 group-hover:opacity-100 hover:text-zinc-600 dark:hover:text-zinc-300 transition-all">
+                className="rounded p-1 text-zinc-300 dark:text-zinc-600 opacity-100 hover:text-zinc-600 dark:hover:text-zinc-300 transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100">
                 <ListVideo className="h-3.5 w-3.5" />
               </button>
               <button
@@ -709,7 +709,7 @@ export default function VideosPage() {
                   if (view.type === "channel" && view.id === ch.channelId) setView({ type: "all" });
                   setFeedVersion((v) => v + 1);
                 }}
-                className="mr-2 rounded p-1 text-zinc-300 dark:text-zinc-600 opacity-0 group-hover:opacity-100 hover:text-red-500 transition-all"
+                className="mr-2 rounded p-1 text-zinc-300 dark:text-zinc-600 opacity-100 hover:text-red-500 transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -739,7 +739,7 @@ export default function VideosPage() {
                   setPlaylists((p) => p.filter((x) => x.playlistId !== pl.playlistId));
                   if (view.type === "playlist" && view.id === pl.playlistId) setView({ type: "all" });
                 }}
-                className="mr-2 rounded p-1 text-zinc-300 dark:text-zinc-600 opacity-0 group-hover:opacity-100 hover:text-red-500 transition-all"
+                className="mr-2 rounded p-1 text-zinc-300 dark:text-zinc-600 opacity-100 hover:text-red-500 transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -754,7 +754,7 @@ export default function VideosPage() {
     <>
       <div className="flex h-full min-h-0 w-full">
         {/* Desktop sidebar */}
-        <aside className={`hidden md:flex shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 transition-[width] duration-200 overflow-hidden ${libCollapsed ? "w-10" : "w-64"}`}>
+        <aside className={`hidden lg:flex shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 transition-[width] duration-200 overflow-hidden ${libCollapsed ? "w-10" : "w-64"}`}>
           <div className="flex items-center justify-between px-2 py-3 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
             {!libCollapsed && (
               <span className="pl-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Library</span>
@@ -792,7 +792,7 @@ export default function VideosPage() {
             <div className="flex items-center gap-2 min-w-0">
               <button
                 onClick={() => setShowMobileSidebar(true)}
-                className="md:hidden rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors mr-1"
+                className="lg:hidden rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors mr-1"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -801,7 +801,7 @@ export default function VideosPage() {
                 {viewLabel()}
               </h1>
               {!loadingFeed && displayedVideos.length > 0 && (
-                <span className="hidden md:block text-xs text-zinc-400">{displayedVideos.length} videos</span>
+                <span className="hidden lg:inline text-xs text-zinc-400">{displayedVideos.length} videos</span>
               )}
             </div>
             <div className="flex items-center gap-1.5">
@@ -821,9 +821,11 @@ export default function VideosPage() {
               </button>
               <button
                 onClick={() => setShowAddDialog(true)}
-                className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium bg-red-500 text-white hover:bg-red-600 transition-colors"
+                className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 sm:px-3 text-sm font-medium bg-red-500 text-white hover:bg-red-600 transition-colors shrink-0"
+                title="Add to library"
               >
-                <Plus className="h-3.5 w-3.5" /> Add
+                <Plus className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">Add</span>
               </button>
             </div>
           </div>
@@ -831,7 +833,7 @@ export default function VideosPage() {
           {/* Content: player + queue OR grid */}
           {/* Mini PiP player — stays mounted so iframe keeps playing */}
           {playingVideo && playerMinimized && (
-            <div className="fixed bottom-5 right-5 z-30 w-72 rounded-xl overflow-hidden shadow-2xl ring-1 ring-black/20 dark:ring-white/10 bg-zinc-900 flex flex-col">
+            <div className="fixed z-30 w-[min(18rem,calc(100vw-1rem-env(safe-area-inset-left)-env(safe-area-inset-right)))] rounded-xl overflow-hidden shadow-2xl ring-1 ring-black/20 dark:ring-white/10 bg-zinc-900 flex flex-col bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))] right-[max(1.25rem,env(safe-area-inset-right,0px))]">
               {/* Player area */}
               <div className="relative aspect-video w-full">
                 <YouTubePlayer
@@ -880,7 +882,7 @@ export default function VideosPage() {
           {playingVideo && !playerMinimized ? (
             <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
               {/* Player */}
-              <div className="lg:flex-1 min-h-0 flex flex-col p-3">
+              <div className="flex min-h-0 w-full flex-1 flex-col p-2 sm:p-3 min-h-[min(52vh,420px)] lg:min-h-0">
                 <YouTubePlayer
                   videoId={playingVideo.videoId}
                   title={playingVideo.title}
@@ -910,8 +912,8 @@ export default function VideosPage() {
                   <ExternalLink className="h-3 w-3" /> Open on YouTube
                 </a>
               </div>
-              {/* Queue */}
-              <div className={`shrink-0 border-t lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-800 flex flex-col transition-[width] duration-200 overflow-hidden ${queueCollapsed ? "lg:w-10" : "lg:w-72 xl:w-80"}`}>
+              {/* Queue — capped height on phone/tablet portrait so the player keeps space */}
+              <div className={`shrink-0 w-full border-t lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-800 flex flex-col min-h-0 max-h-[min(38vh,260px)] lg:max-h-none transition-[width] duration-200 overflow-hidden ${queueCollapsed ? "lg:w-10" : "lg:w-72 xl:w-80"}`}>
                 <div className="flex items-center justify-between px-2 py-2 sticky top-0 bg-white dark:bg-zinc-950 z-10 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
                   {!queueCollapsed && (
                     <span className="pl-2 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Up next</span>
@@ -927,7 +929,7 @@ export default function VideosPage() {
                 {!queueCollapsed && (loadingFeed ? (
                   <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-zinc-400" /></div>
                 ) : (
-                  <div className="flex-1 overflow-y-auto flex flex-col gap-0.5 px-2 pb-4 pt-1">
+                  <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-0.5 px-2 pb-4 pt-1 overscroll-contain">
                     {displayedVideos.filter((v) => v.videoId !== playingVideo.videoId).map((v) => (
                       <button
                         key={v.videoId}
@@ -952,7 +954,7 @@ export default function VideosPage() {
               </div>
             </div>
           ) : (
-            <div className="flex-1 overflow-y-auto p-4">
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
               {loadingFeed ? (
                 <div className="flex items-center justify-center py-20">
                   <Loader2 className="h-7 w-7 animate-spin text-zinc-400" />
@@ -962,7 +964,7 @@ export default function VideosPage() {
                   <Youtube className="h-12 w-12 text-zinc-300 dark:text-zinc-700 mb-3" />
                   <p className="text-sm text-zinc-500 dark:text-zinc-400">
                     {view.type === "saved"
-                      ? "No saved videos yet. Hover a video and click the bookmark icon."
+                      ? "No saved videos yet. Use the bookmark on each card to save."
                       : channels.length === 0 && playlists.length === 0
                         ? "Add a channel, playlist, or video to get started"
                         : "No videos found"}
@@ -986,7 +988,7 @@ export default function VideosPage() {
                         </span>
                         <span className="text-xs text-zinc-400">{liveVideos.length} stream{liveVideos.length > 1 ? "s" : ""}</span>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                         {liveVideos.map((v) => (
                           <div key={v.videoId} className="relative">
                             <VideoCard
@@ -1016,7 +1018,7 @@ export default function VideosPage() {
                       {liveVideos.length > 0 && (
                         <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-3">Recent videos</p>
                       )}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                         {displayedVideos.map((v) => (
                           <VideoCard
                             key={v.videoId}
@@ -1059,12 +1061,12 @@ export default function VideosPage() {
 
         {/* Mobile sidebar sheet */}
         {showMobileSidebar && (
-          <div className="md:hidden fixed inset-0 z-40 bg-black/50" onClick={() => setShowMobileSidebar(false)}>
+          <div className="lg:hidden fixed inset-0 z-40 bg-black/50" onClick={() => setShowMobileSidebar(false)}>
             <div
-              className="absolute left-0 top-0 bottom-0 w-72 bg-white dark:bg-zinc-900 flex flex-col"
+              className="absolute left-0 top-0 bottom-0 flex flex-col bg-white dark:bg-zinc-900 w-[min(18rem,calc(100vw-env(safe-area-inset-left)-env(safe-area-inset-right)-1rem))] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] shadow-xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
                 <span className="text-sm font-semibold">Library</span>
                 <button onClick={() => setShowMobileSidebar(false)}><X className="h-4 w-4 text-zinc-400" /></button>
               </div>
@@ -1077,9 +1079,12 @@ export default function VideosPage() {
       {/* Search panel */}
       {showSearch && (
         <div className="fixed inset-0 z-50 flex" onClick={() => setShowSearch(false)}>
-          <div className="ml-auto h-full w-full max-w-lg bg-white dark:bg-zinc-900 shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="ml-auto flex h-full w-full max-w-lg flex-col bg-white pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] shadow-2xl dark:bg-zinc-900"
+            onClick={(e) => e.stopPropagation()}
+          >
             {/* Search input */}
-            <div className="flex items-center gap-2 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
+            <div className="flex items-center gap-2 border-b border-zinc-200 px-0 py-2 dark:border-zinc-800 shrink-0 sm:py-3">
               {searchLoading
                 ? <Loader2 className="h-4 w-4 text-zinc-400 shrink-0 animate-spin" />
                 : <Search className="h-4 w-4 text-zinc-400 shrink-0" />}
@@ -1193,8 +1198,8 @@ export default function VideosPage() {
 
       {/* Add to my playlist modal */}
       {addToPlModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setAddToPlModal(null)}>
-          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-zinc-900 shadow-2xl p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center sm:pb-4" onClick={() => setAddToPlModal(null)}>
+          <div className="w-full max-h-[min(85dvh,calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem))] max-w-sm overflow-y-auto rounded-2xl bg-white dark:bg-zinc-900 shadow-2xl p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Add to playlist</h2>
               <button onClick={() => setAddToPlModal(null)}><X className="h-4 w-4 text-zinc-400" /></button>
@@ -1252,11 +1257,11 @@ export default function VideosPage() {
       {/* New playlist — name only, no URL handling */}
       {newPlaylistModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center sm:pb-4"
           onClick={() => setNewPlaylistModalOpen(false)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl bg-white dark:bg-zinc-900 shadow-2xl p-5"
+            className="w-full max-h-[min(85dvh,calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem))] max-w-sm overflow-y-auto rounded-2xl bg-white dark:bg-zinc-900 shadow-2xl p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
@@ -1316,11 +1321,11 @@ export default function VideosPage() {
       {/* Channel playlists browser */}
       {browsingPlaylists && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4 sm:pb-4"
           onClick={() => setBrowsingPlaylists(null)}
         >
           <div
-            className="w-full max-w-2xl max-h-[80vh] flex flex-col rounded-2xl bg-white dark:bg-zinc-900 shadow-2xl overflow-hidden"
+            className="flex max-h-[min(88dvh,calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-1.5rem))] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-zinc-900 sm:max-h-[85vh]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 shrink-0">

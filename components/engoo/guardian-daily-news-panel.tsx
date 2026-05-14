@@ -108,11 +108,37 @@ export function GuardianDailyNewsPanel({
   // Serialize query so tab tracking updates when `gsection`/`gtab` change even if
   // `useSearchParams()`'s object identity is stable on some hosts (Netlify CDN).
   const hubQueryKey = searchParams.toString();
-  const activeSection = useMemo(
+  const urlSection = useMemo(
     () =>
       parseGuardianHubSectionParam(new URLSearchParams(hubQueryKey)),
     [hubQueryKey],
   );
+
+  /**
+   * Some deploy hosts lag updating `useSearchParams()` after `router.replace`, so the
+   * grid keeps showing the previous section until a full reload. Optimistic section
+   * follows the tab click immediately; we drop it once URL matches or on popstate.
+   */
+  const [optimisticSection, setOptimisticSection] =
+    useState<GuardianListSection | null>(null);
+  const activeSection = optimisticSection ?? urlSection;
+
+  useEffect(() => {
+    if (
+      optimisticSection !== null &&
+      optimisticSection === urlSection
+    ) {
+      setOptimisticSection(null);
+    }
+  }, [optimisticSection, urlSection]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setOptimisticSection(null);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   const {
     selectMode: kindleSelectMode,
@@ -149,14 +175,17 @@ export function GuardianDailyNewsPanel({
 
   const [loadingBySection, setLoadingBySection] = useState<
     Record<GuardianListSection, boolean>
-  >(() =>
-    Object.fromEntries(
+  >(() => {
+    const section = parseGuardianHubSectionParam(
+      new URLSearchParams(hubQueryKey),
+    );
+    return Object.fromEntries(
       GUARDIAN_HUB_SECTIONS.map((s) => [
         s,
-        s === activeSection && !hasInitial(s),
+        s === section && !hasInitial(s),
       ]),
-    ) as Record<GuardianListSection, boolean>,
-  );
+    ) as Record<GuardianListSection, boolean>;
+  });
 
   const [errorBySection, setErrorBySection] = useState<
     Record<GuardianListSection, string | null>
@@ -256,6 +285,7 @@ export function GuardianDailyNewsPanel({
 
   const setGuardianSection = useCallback(
     (section: GuardianListSection) => {
+      setOptimisticSection(section);
       const p = guardianHubNavigateParams(
         section,
         new URLSearchParams(hubQueryKey),

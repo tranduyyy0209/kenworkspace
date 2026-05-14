@@ -1,10 +1,18 @@
-/** Minimum video length for feed/search (3 minutes). Shorts and shorter clips are dropped. */
-const YOUTUBE_FEED_MIN_DURATION_SECONDS = 180;
+/** Skip videos.list duration filtering — saves quota; Shorts may appear in feed/search. */
+const FEED_MIN_DURATION_SECONDS = 0;
 
-/** Parse ISO 8601 duration (e.g. "PT1M30S", "PT45S") to total seconds. */
-export function parseYoutubeIsoDurationSeconds(iso: string): number {
-  const m = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
-  if (!m) return 0;
+/** Parse ISO 8601 duration from YouTube `contentDetails.duration` to seconds. */
+export function parseYoutubeIsoDurationSeconds(iso: string): number | null {
+  const s = iso?.trim();
+  if (!s) return null;
+  const upper = s.toUpperCase();
+  // Accept `PT15M33S`, `P1DT2H3M4S`, etc. — take the time segment after the last "T".
+  const tPos = upper.lastIndexOf("T");
+  if (tPos === -1) return null;
+  const tail = upper.slice(tPos + 1);
+  if (!tail) return null;
+  const m = tail.match(/^(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+  if (!m) return null;
   return (
     parseInt(m[1] ?? "0", 10) * 3600 +
     parseInt(m[2] ?? "0", 10) * 60 +
@@ -15,8 +23,8 @@ export function parseYoutubeIsoDurationSeconds(iso: string): number {
 const VIDEOS_LIST_MAX_IDS = 50;
 
 /**
- * One `videos.list` batch per chunk; drops entries shorter than min duration.
- * If a video id is missing from the API response or the request fails, keeps the row (same as previous Shorts filter behaviour).
+ * Optional Shorts/long-form filter via videos.list (quota-heavy).
+ * `FEED_MIN_DURATION_SECONDS` is 0 in this repo — returns items unchanged.
  */
 export async function filterYoutubeVideosByMinDuration<T extends { videoId: string }>(
   items: T[],
@@ -24,12 +32,18 @@ export async function filterYoutubeVideosByMinDuration<T extends { videoId: stri
 ): Promise<T[]> {
   if (!items.length) return items;
 
+  const minSec = FEED_MIN_DURATION_SECONDS;
+  if (minSec === 0) return items;
+
   const out: T[] = [];
 
   for (let i = 0; i < items.length; i += VIDEOS_LIST_MAX_IDS) {
     const chunk = items.slice(i, i + VIDEOS_LIST_MAX_IDS);
     const ids = chunk.map((v) => v.videoId).filter(Boolean).join(",");
-    if (!ids) continue;
+    if (!ids) {
+      out.push(...chunk);
+      continue;
+    }
 
     const params = new URLSearchParams({
       part: "contentDetails",
@@ -49,7 +63,8 @@ export async function filterYoutubeVideosByMinDuration<T extends { videoId: stri
     for (const row of json.items ?? []) {
       const id = row.id;
       if (!id) continue;
-      durSecById.set(id, parseYoutubeIsoDurationSeconds(row.contentDetails?.duration ?? ""));
+      const parsed = parseYoutubeIsoDurationSeconds(row.contentDetails?.duration ?? "");
+      if (parsed !== null) durSecById.set(id, parsed);
     }
 
     for (const v of chunk) {
@@ -58,8 +73,12 @@ export async function filterYoutubeVideosByMinDuration<T extends { videoId: stri
         out.push(v);
         continue;
       }
-      if (secs >= YOUTUBE_FEED_MIN_DURATION_SECONDS) out.push(v);
+      if (secs >= minSec) out.push(v);
     }
+  }
+
+  if (out.length === 0 && items.length > 0) {
+    return items;
   }
 
   return out;

@@ -235,7 +235,7 @@ export async function getYTFeed(opts?: { channelId?: string; playlistId?: string
   const res = await authFetch(`${BASE}/feed?${params}`);
   const data = await getJson<YTVideo[] | { items: YTVideo[]; nextPageToken?: string }>(res);
   // Single-channel/playlist responses are paged; merged view is a flat array.
-  return Array.isArray(data) ? data : data.items;
+  return Array.isArray(data) ? data : (data?.items ?? []);
 }
 
 /** Paged variant for single-channel / single-playlist views. */

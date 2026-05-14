@@ -114,6 +114,11 @@ export function YouTubePlayer({
           disablekb: 1,
           fs: 0,
           autoplay: 1,
+          /** Required on iOS Safari — without it embed often stays black / audio-only. */
+          playsinline: 1,
+          ...(typeof window !== "undefined"
+            ? { origin: window.location.origin }
+            : {}),
         },
         events: {
           onReady: (e) => {
@@ -274,18 +279,18 @@ export function YouTubePlayer({
     >
       {/* Player area */}
       <div className="relative flex-1 min-h-0 bg-black">
-        {/* YouTube iframe target */}
-        <div ref={containerRef} className="absolute inset-0 w-full h-full" />
+        {/* YouTube iframe target — class fills IFrame API wrapper + iframe (mobile WebKit). */}
+        <div
+          ref={containerRef}
+          className="youtube-app-player-host absolute inset-0 h-full w-full"
+        />
 
         {/* Loading overlay */}
         {!ready && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black z-10">
-            <div className="h-8 w-8 rounded-full border-2 border-zinc-600 border-t-white animate-spin" />
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-black">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-zinc-600 border-t-white" />
           </div>
         )}
-
-        {/* Click overlay for play/pause */}
-        <div className="absolute inset-0 z-10 cursor-pointer" onClick={togglePlay} />
 
         {/* Close button */}
         <button
@@ -343,8 +348,8 @@ export function YouTubePlayer({
           </div>
         )}
 
-        {/* Buttons row */}
-        <div className="flex items-center gap-1.5">
+        {/* Buttons row — wrap on narrow phones / split view */}
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
           {/* Rewind (hidden for live) */}
           {!isLive && (
             <button
@@ -387,7 +392,7 @@ export function YouTubePlayer({
           </button>
           <input
             type="range"
-            className="w-16 h-1 accent-zinc-400 cursor-pointer"
+            className="hidden min-[380px]:block w-14 sm:w-16 min-w-0 h-1 accent-zinc-400 cursor-pointer"
             min={0}
             max={1}
             step={0.02}
@@ -459,7 +464,7 @@ export function YouTubePlayer({
 
             {showSettings && (
               <div
-                className="absolute bottom-9 right-0 z-30 w-52 rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl overflow-hidden"
+                className="absolute bottom-9 right-0 z-30 w-[min(13rem,calc(100vw-2rem))] max-sm:left-0 max-sm:right-auto rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl overflow-hidden"
                 onMouseLeave={() => setShowSettings(false)}
               >
                 <div className="px-3 py-2 border-b border-zinc-700">
