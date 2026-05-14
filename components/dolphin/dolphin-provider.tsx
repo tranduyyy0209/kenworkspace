@@ -28,13 +28,24 @@ import {
   PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
 } from "@/lib/dolphin/constants";
 import {
+  diversifiedCanvasWebgl,
+  randomCpuMemoryPair,
+  randomDolphinBrowserVersion,
+  randomDolphinPlatform,
+  randomDoNotTrack,
+  randomWindowsOsVersion,
+} from "@/lib/dolphin/profile-diversity";
+import {
   pickRandomCoherentPreplyTabSession,
   type CoherentPreplyTabSession,
 } from "@/lib/dolphin/preply-tutor-urls";
 import type {
   BulkCreateFormValues,
   CreateResult,
+  DolphinCanvas,
   DolphinCreateProfilePayload,
+  DolphinPlatform,
+  DolphinWebgl,
   LoginResult,
   ProfilePair,
 } from "@/lib/dolphin/types";
@@ -202,30 +213,35 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         pair: ProfilePair,
         useragent: string,
         webglInfo: DolphinCreateProfilePayload["webglInfo"],
+        profileShape: {
+          platform: DolphinPlatform;
+          cpu: number;
+          memory: number;
+          canvas: DolphinCanvas;
+          webgl: DolphinWebgl;
+          doNotTrack: boolean;
+          osVersion?: string;
+        },
       ): DolphinCreateProfilePayload => {
         if (!pair.proxy) {
           throw new Error("Missing proxy (create mode requires a proxy).");
         }
-        const osVersion =
-          form.platform === "windows"
-            ? "10"
-            : undefined;
         const payload: DolphinCreateProfilePayload = {
           name: pair.name,
-          platform: form.platform,
+          platform: profileShape.platform,
           browserType: "anty",
           useragent: { mode: "manual", value: useragent },
           mainWebsite: "",
           webrtc: { mode: "altered", ipAddress: null },
-          canvas: { mode: "real" },
-          webgl: { mode: "real" },
+          canvas: profileShape.canvas,
+          webgl: profileShape.webgl,
           webglInfo,
           timezone: { mode: "auto", value: null },
           locale: { mode: "auto", value: null },
-          cpu: { mode: "manual", value: 8 },
-          memory: { mode: "manual", value: 8 },
-          doNotTrack: false,
-          ...(osVersion ? { osVersion } : {}),
+          cpu: { mode: "manual", value: profileShape.cpu },
+          memory: { mode: "manual", value: profileShape.memory },
+          doNotTrack: profileShape.doNotTrack,
+          ...(profileShape.osVersion ? { osVersion: profileShape.osVersion } : {}),
           proxy: {
             name: `${pair.proxy.type}://${pair.proxy.host}:${pair.proxy.port}`,
             type: pair.proxy.type,
@@ -299,6 +315,14 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             };
           }
 
+          const platform = randomDolphinPlatform();
+          const browserVersion = randomDolphinBrowserVersion();
+          const { cpu, memory } = randomCpuMemoryPair();
+          const { canvas, webgl } = diversifiedCanvasWebgl();
+          const doNotTrack = randomDoNotTrack();
+          const osVersion =
+            platform === "windows" ? randomWindowsOsVersion() : undefined;
+
           let useragent = "";
           let webglInfo: DolphinCreateProfilePayload["webglInfo"] = {
             mode: "manual",
@@ -306,38 +330,11 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             renderer: "ANGLE",
           };
 
-          if (form.autoFingerprint) {
-            const fp = await client.generateFingerprint(
-              form.platform,
-              form.browserVersion,
-            );
-            if (!fp.ok) {
-              if (fp.error.kind === "auth") {
-                refs.authStopped = true;
-                ac.abort();
-                return {
-                  ok: false,
-                  name: pair.name,
-                  proxy: proxySummary,
-                  reason: describeFetchError(fp.error),
-                };
-              }
-              if (
-                fp.error.kind === "rate_limit" &&
-                pauseRetries < MAX_PAUSE_RETRIES_PER_TASK
-              ) {
-                pauseRetries++;
-                await triggerPause(fp.error.message, fp.error.retryAfterMs);
-                continue;
-              }
-              if (fp.error.kind === "aborted") {
-                return {
-                  ok: false,
-                  name: pair.name,
-                  proxy: proxySummary,
-                  reason: stopReason(),
-                };
-              }
+          const fp = await client.generateFingerprint(platform, browserVersion);
+          if (!fp.ok) {
+            if (fp.error.kind === "auth") {
+              refs.authStopped = true;
+              ac.abort();
               return {
                 ok: false,
                 name: pair.name,
@@ -345,35 +342,35 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
                 reason: describeFetchError(fp.error),
               };
             }
-            useragent = fp.data.useragent;
-            const wi = await client.generateWebglInfo(form.platform);
-            if (!wi.ok) {
-              if (wi.error.kind === "auth") {
-                refs.authStopped = true;
-                ac.abort();
-                return {
-                  ok: false,
-                  name: pair.name,
-                  proxy: proxySummary,
-                  reason: describeFetchError(wi.error),
-                };
-              }
-              if (
-                wi.error.kind === "rate_limit" &&
-                pauseRetries < MAX_PAUSE_RETRIES_PER_TASK
-              ) {
-                pauseRetries++;
-                await triggerPause(wi.error.message, wi.error.retryAfterMs);
-                continue;
-              }
-              if (wi.error.kind === "aborted") {
-                return {
-                  ok: false,
-                  name: pair.name,
-                  proxy: proxySummary,
-                  reason: stopReason(),
-                };
-              }
+            if (
+              fp.error.kind === "rate_limit" &&
+              pauseRetries < MAX_PAUSE_RETRIES_PER_TASK
+            ) {
+              pauseRetries++;
+              await triggerPause(fp.error.message, fp.error.retryAfterMs);
+              continue;
+            }
+            if (fp.error.kind === "aborted") {
+              return {
+                ok: false,
+                name: pair.name,
+                proxy: proxySummary,
+                reason: stopReason(),
+              };
+            }
+            return {
+              ok: false,
+              name: pair.name,
+              proxy: proxySummary,
+              reason: describeFetchError(fp.error),
+            };
+          }
+          useragent = fp.data.useragent;
+          const wi = await client.generateWebglInfo(platform);
+          if (!wi.ok) {
+            if (wi.error.kind === "auth") {
+              refs.authStopped = true;
+              ac.abort();
               return {
                 ok: false,
                 name: pair.name,
@@ -381,10 +378,40 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
                 reason: describeFetchError(wi.error),
               };
             }
-            webglInfo = wi.data;
+            if (
+              wi.error.kind === "rate_limit" &&
+              pauseRetries < MAX_PAUSE_RETRIES_PER_TASK
+            ) {
+              pauseRetries++;
+              await triggerPause(wi.error.message, wi.error.retryAfterMs);
+              continue;
+            }
+            if (wi.error.kind === "aborted") {
+              return {
+                ok: false,
+                name: pair.name,
+                proxy: proxySummary,
+                reason: stopReason(),
+              };
+            }
+            return {
+              ok: false,
+              name: pair.name,
+              proxy: proxySummary,
+              reason: describeFetchError(wi.error),
+            };
           }
+          webglInfo = wi.data;
 
-          const payload = buildPayload(pair, useragent, webglInfo);
+          const payload = buildPayload(pair, useragent, webglInfo, {
+            platform,
+            cpu,
+            memory,
+            canvas,
+            webgl,
+            doNotTrack,
+            osVersion,
+          });
           const created = await client.createProfile(payload);
           if (!created.ok) {
             if (created.error.kind === "auth") {

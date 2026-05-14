@@ -2,9 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
-  DEFAULT_BROWSER_VERSION,
   DEFAULT_NAME_PREFIX,
-  DEFAULT_PLATFORM,
   DEFAULT_START_INDEX,
 } from "@/lib/dolphin/constants";
 import { useDolphin } from "@/lib/dolphin/context";
@@ -25,10 +23,7 @@ const INITIAL_FORM: BulkCreateFormValues = {
   useExistingProfiles: false,
   namePrefix: DEFAULT_NAME_PREFIX,
   startIndex: DEFAULT_START_INDEX,
-  platform: DEFAULT_PLATFORM,
-  browserVersion: DEFAULT_BROWSER_VERSION,
   tag: "",
-  autoFingerprint: true,
   proxiesText: "",
   profileNamesText: "",
   notesText: "",

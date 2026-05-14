@@ -87,42 +87,42 @@ const pickN = <T,>(arr: readonly T[], n: number): T[] => {
 // A. TUTOR_OPENER_POOL — Phase 1, before voice starts
 // =============================================================================
 const TUTOR_OPENER_POOL: readonly string[] = [
-  "ready when you are, can you hear me ok on your side?",
-  "we'll use chat for written bits and mic for chatter, hearing me clearly without lag?",
-  "sharing my screen for examples in a sec, ping when you actually see that tab?",
-  "super quick sanity check before we burn time, mic gain ok for you or still quiet?",
-  "materials loaded on my end, you're on the same link i sent?",
-  "if vid or mic needs tweaking say now, otherwise i'll paste the first drill",
-  "same desk setup i always teach from, tell me if something sounds distorted on your end?",
-  "camera permission popup is fine off, just need audio steady on your side",
-  "tasks will drop in chat for you to type against, nod when you're ready for the first paste",
-  "grab notebook beside you if you use one then ok me here once you're settled",
-  "whiteboard slide should pop now, thumb up in chat when the title matches what i see?",
-  "need thirty seconds that's fine just ok here when you're ready for question 1",
-  "heavy symbols stay in chat so we don't clash on mic, cool with that flow?",
-  "voice or typed signal both fine i just need one ping that we're actually connected",
-  "loading slide 1 now shout if your screen title isn't the same wording",
+  "Ready when you are — can you hear me ok on your side?",
+  "We'll use chat for written bits and mic for chatter; are you hearing me clearly without lag?",
+  "I'm sharing my screen for examples in a sec — ping when you actually see that tab.",
+  "Super quick sanity check before we burn time: is mic gain ok for you, or still quiet?",
+  "Materials are loaded on my end — you're on the same link I sent?",
+  "If video or mic needs tweaking, say now; otherwise I'll paste the first drill.",
+  "Same desk setup I always teach from — tell me if something sounds distorted on your end?",
+  "Camera permission popup is fine off — I just need audio steady on your side.",
+  "Tasks will drop in chat for you to type against — nod when you're ready for the first paste.",
+  "Grab the notebook beside you if you use one, then ok me here once you're settled.",
+  "Whiteboard slide should pop now — thumb up in chat when the title matches what I see?",
+  "If you need thirty seconds, that's fine — just ok here when you're ready for question 1.",
+  "Heavy symbols stay in chat so we don't clash on mic — cool with that flow?",
+  "Voice or typed signals are both fine; I just need one ping so we're actually connected.",
+  "Loading slide 1 now — shout if your screen title isn't the same wording.",
 ];
 
 // =============================================================================
 // B. STUDENT_OPENER_POOL — Phase 1 reactions
 // =============================================================================
 const STUDENT_OPENER_POOL: readonly string[] = [
-  "hearing you clean and i've got chat ready on the side for whatever you paste",
-  "sound is fine laptop mic on and i've got your lesson tab open already",
-  "in from laptop rn no echo weirdness yet",
-  "see the meeting chrome window and i'm shuffling notes up next to it",
-  "connection feels steady here just hit me whenever the first drill comes",
-  "audio ok lol i'll keep answers typed like you asked",
-  "share panel shows on my screen can read what's pinned",
-  "logged muted video on but i'm here",
-  "setup done staring at chat waiting for snippet 1",
-  "dual tracking voice plus thread is fine formulas def stay typed for me",
-  "link from earlier loads good just idle til you send work",
-  "headphones on so ideally no bleed back tell me if level's wrong",
-  "volume comfortable i'll spam chat with written answers here",
-  "cam off rn hope that's chill audio path is alive though",
-  "ready on my end start whenever suits you",
+  "I'm hearing you clearly, and I've got chat ready on the side for whatever you paste",
+  "Sound is fine — laptop mic is on, and I've got your lesson tab open already",
+  "I'm in from my laptop rn — no echo weirdness yet.",
+  "I see the meeting Chrome window, and I'm shuffling notes up next to it",
+  "Connection feels steady here — just hit me whenever the first drill comes.",
+  "Audio is ok, lol — I'll keep answers typed like you asked.",
+  "The share panel shows on my screen, and I can read what's pinned.",
+  "I'm logged with muted video on, but I'm here.",
+  "Setup is done — I'm staring at chat and waiting for snippet 1.",
+  "Dual-tracking voice plus thread is fine — formulas definitely stay typed for me.",
+  "The link from earlier loads fine — I'm idle until you send work.",
+  "Headphones are on, so ideally there's no bleed-back — tell me if the level's wrong.",
+  "Volume is comfortable — I'll spam chat with written answers here",
+  "Cam is off rn — I hope that's chill; the audio path is alive though.",
+  "Ready on my end — start whenever suits you.",
 ];
 
 // =============================================================================
@@ -138,6 +138,9 @@ const TUTOR_FRAMING_POOL: Record<FramingHint, readonly string[]> = {
     "Assume standard Python 3 unless I say otherwise.\nComplete the missing part so the program behaves as described.",
     "Read the block carefully before you answer.\nWhat happens at runtime if we execute exactly this?",
     "Short exercise only, no extra libraries.\nFill in the blank so the data structure behaves as intended.",
+    "Same bug muscle different wrapper.\nMinimal patch only paste corrected lines here.",
+    "Trace mentally before typing.\nNote stdout shape without running interpreter.",
+    "Tiny snippet — deliberate; don't pad.\nWhatever the scenario asks, send only that depth.",
   ],
   math: [
     "We stay with the same skill as the last line, just a new surface form.\nSolve for x and type your final line in chat.",
@@ -148,6 +151,10 @@ const TUTOR_FRAMING_POOL: Record<FramingHint, readonly string[]> = {
     "If you need two bubbles for scratch and answer, that is fine.\nStart from this equation and isolate x.",
     "This one often hides a sign mistake.\nExpand or factor as instructed, then paste the cleaned form.",
     "Picture this as exam-style brevity.\nGive the key step plus the final answer in chat.",
+    "Same skeleton uglier constants.\nIsolate whatever variable scenario demands line by line.",
+    "Sign discipline again before you simplify.\nExpand carefully then drop cleaned form.",
+    "Parallel setup to what we just typed.\nTranslate wording into symbols then solve.",
+    "Quick rep keep symbols here so mic stays clean.\nScenario body follows.",
   ],
   language: [
     "I pulled one sentence that needs tightening.\nFix the grammar but keep the meaning the student intended.",
@@ -158,6 +165,9 @@ const TUTOR_FRAMING_POOL: Record<FramingHint, readonly string[]> = {
     "Treat the chat box like an exam answer sheet line.\nComplete the sentence with the best single word or short phrase.",
     "I want a before and after in chat.\nPaste the broken line, then your corrected version on the next line if that is easier.",
     "Keep tone informal if the prompt is informal.\nMatch register, not only grammar rules.",
+    "Same tense puzzle different vocabulary.\nFix lightly unless scenario demands rewrite.",
+    "One bubble answer ok if grammar lands.\nOtherwise before/after split inside bubble.",
+    "Honest micro rewrite — don't lecture yourself.\nJust ship the corrected line the scenario expects.",
   ],
   generic: [
     "We move to a related micro-task so I can see how you think under time pressure.\nAnswer in chat with the same care as the last item.",
@@ -166,25 +176,32 @@ const TUTOR_FRAMING_POOL: Record<FramingHint, readonly string[]> = {
     "I will stay quiet on voice while you type.\nUse chat for anything you want me to grade line by line.",
     "If you are unsure, still commit to an attempt.\nWe can correct from a visible mistake faster than from a blank.",
     "Think of this as the next row on a worksheet.\nType the answer you want on the record.",
+    "Same drill spine new surface.\nAnswer plus label only if prompt asks.",
+    "Another angle same skill cluster.\nCommit visible attempt even if messy.",
+    "Ok continuation thread skip recap.\nScenario instructions carry forward.",
   ],
 };
 
 // =============================================================================
 // D. TUTOR_REACTION_POOL — after student answer (typed chat, two lines)
-// Avoid praise-lexicon spikes (rule A1): no "perfect", "great", "exactly", etc.
+// Avoid praise-lexicon spikes (rule A1): no "perfect", "great", "nice", "good"... — casual bridges OK with standard grammar (capital I, clauses).
 // =============================================================================
 const TUTOR_REACTION_POOL = {
   correct: [
-    "The result you typed matches what I expected for this prompt.\nWe can use the same method on the next question.",
-    "Your line of working is consistent here.\nKeep that same habit when the numbers change.",
-    "That answer closes the task as stated.\nI will send another item that stretches the same skill a little.",
-    "I see the reasoning you used and it lines up.\nWhen you are ready, scroll for the next prompt I paste.",
-    "This is the right idea for the form I gave you.\nNext one will look different on the surface but test the same move.",
-    "You handled the constraint I hid in the wording.\nStay that careful on the sign in the following exercise.",
-    "The structure of your response is what I was checking.\nWe can move forward without redoing this type.",
-    "Your typed work saves us time on voice.\nI will stay in chat for the symbols on the next line.",
-    "That matches the standard form I wanted.\nTry not to rush the middle step when we increase difficulty.",
-    "You applied the rule correctly in this instance.\nI will queue a variant so you get repetition without boredom.",
+    "Yeah, that works.\nNext paste below — same hinge, uglier surface.",
+    "Ok, cool — the line lands.\nSkip the mic essay; I'm grabbing the variant.",
+    "Cool, that's closed enough for this stem.\nI'll queue a harder cousin in the next bubble.",
+    "Ok, yeah — the chain is readable.\nKeep the same discipline when coefficients shuffle.",
+    "Mm, that's aligned with the prompt.\nMoving on.",
+    "Sharp eye on that coefficient squeeze.\nKeep that paranoia on the next line.",
+    "Recovery typed cleaner than the first pass.\nRoll forward.",
+    "Yeah, that's the move I wanted coded here.\nSurface swap incoming.",
+    "Ok — finite verbal fluff.\nNext drill stretches the same spine.",
+    "That closes what I asked.\nPaste follows once you're settled.",
+    "Typed path saves us arguing on mic.\nSymbols stay here for the next question.",
+    "Consistent handling versus your earlier slip.\nHold that pace.",
+    "Yeah, I buy that algebra chain.\nVariant queued.",
+    "Ok, drift handled.\nNext prompt incoming.",
   ],
   wrong: [
     "I am not convinced the last line follows from the step before it.\nPause on voice if you want, then send a revised attempt in chat.",
@@ -206,8 +223,9 @@ const TUTOR_REACTION_POOL = {
 // E. TUTOR_CLOSING_POOL — references {weakness} placeholder
 // =============================================================================
 const TUTOR_CLOSING_POOL: readonly string[] = [
+  "Yeah, solid push today — typed lanes helped.\nNext slot tilts harder into {weakness} until it feels boring.",
   "We made solid progress today.\nNext session I want to spend extra minutes on {weakness} because that is still the fragile link.",
-  "Your effort showed in chat.\nBetween lessons, try a short set focused on {weakness} so we do not lose momentum.",
+  "Yeah — the honest chat trail saves me from rehash on mic.\nBetween lessons, tiny reps around {weakness} beat one cram night.",
   "I will plan the opening of our next meeting around {weakness}.\nSend a photo of any attempt that stalls so I can see the exact line.",
   "Voice covered the big picture today.\nNext time we tighten {weakness} with a few targeted reps at the start.",
   "Keep everything you typed today in one doc if you can.\nWe will circle {weakness} first thing when we reconnect.",
@@ -230,8 +248,9 @@ const TUTOR_CLOSING_POOL: readonly string[] = [
 // F. STUDENT_CLOSING_POOL
 // =============================================================================
 const STUDENT_CLOSING_POOL: readonly string[] = [
+  "Ok yeah — I'll rerun messy rows tonight.\nSame worksheet lane until the mixed-sign column stops spooking me.",
   "Thank you for the clear structure today.\nI will work through the items you mentioned before we meet again.",
-  "I appreciate you pacing the tasks in chat.\nI will review my own lines tonight and note where I hesitated.",
+  "Yeah, pacing helped tbh.\nI'll skim what I typed later and circle wherever brain fog showed.",
   "That last block finally clicked for me.\nI will redo two similar problems from the sheet so it sticks.",
   "Thanks for staying patient while I corrected mistakes.\nI will send a short message if homework stalls on one line.",
   "I liked having the symbols written where I can see them.\nI will keep using chat that way between sessions too.",
@@ -264,6 +283,9 @@ const STUDENT_REACTION_POOL = {
     "I hear your voice hint but I still want the line in chat.\nI will type what I think the next transformation is.",
     "I need to slow down because I rushed the last item.\nI will read the new prompt twice before I hit send.",
     "I am not confident about notation here.\nI will mirror the style from your example even if it feels heavy.",
+    "I've got brain fog — I'm deciding reorder versus distribute first; I'm sending a dumb guess anyway (roast me after if needed).",
+    "I probably mangled the exponent while rewriting and skipped the middle line; I'm typing a salvage bubble next.",
+    "My quotient-rule gut reaction may be wrong — I'm dropping a messy attempt before a cleaner redo.",
   ],
   writtenFollowup: [
     "Your last correction makes sense when I reread it.\nI will apply the same check on the next line before I send.",
@@ -287,21 +309,21 @@ const STUDENT_REACTION_POOL = {
 // 2 threads — well below the previous 7-item pool's 14%.
 // =============================================================================
 const TUTOR_HOMEWORK_OPENERS: readonly string[] = [
-  "that short set after last class - furthest row you cleared before it fought you and where it died?",
-  "honest skim on homework: which numbers were autopilot vs where you stared longest?",
-  "sheet was chunked on purpose lol what'd you finish vs intentionally bail on?",
-  "not grading rn just diagnosing - which lines typed easy vs needed google or hints?",
-  "life happens between sessions - partial path still counts if you say where momentum stopped?",
-  "wording on those probs feel like what we did live or did anything read alien?",
-  "print fail / pdf glitch - shout that otherwise which exercise NUMBER ate the clock?",
-  "care less about final digit match than scribbled steps which middle step felt slippery even if answer matched?",
-  "late-night fatigue homework happens - flag mistakes you think are tired brain vs skill gap?",
-  "optional stretch line at bottom - touch it at all if not totally fine just note so i don't hallucinate?",
-  "file open ok or fighting the platform before content even?",
-  "strongest proof row on that sheet you'd let me photocopy later as a model?",
-  "redo anything after peeking answers - wanna hear recovery path not virgin ink fantasy?",
-  "timed yourself anywhere - faster sloppy vs slow clean which pattern showed up?",
-  "one screenshot line homework - if sixty seconds left which scribble proves where you stalled?",
+  "That short set after last class — what's the furthest row you cleared before it fought you, and where did it die?",
+  "Honest skim on homework: which numbers were autopilot versus where you stared longest?",
+  "The sheet was chunked on purpose, lol — what did you finish versus intentionally bail on?",
+  "I'm not grading rn — I'm just diagnosing: which lines typed easy versus needed Google or hints?",
+  "Life happens between sessions — partial path still counts if you say where momentum stopped.",
+  "Does the wording on those problems feel like what we did live, or did anything read alien?",
+  "Print fail / PDF glitch — shout that; otherwise which exercise number ate the clock?",
+  "I care less about final digit match than scribbled steps — which middle step felt slippery even if the answer matched?",
+  "Late-night fatigue homework happens — flag mistakes you think are tired brain versus skill gap.",
+  "Optional stretch line at the bottom — touch it at all? If not, that's totally fine; just note so I don't hallucinate.",
+  "Is the file open ok, or are you fighting the platform before content even?",
+  "Which proof row on that sheet is strongest — one you'd let me photocopy later as a model?",
+  "Did you redo anything after peeking answers? I want to hear the recovery path, not a virgin-ink fantasy.",
+  "Did you time yourself anywhere — faster sloppy versus slow clean; which pattern showed up?",
+  "One screenshot line from homework — if you had sixty seconds left, which scribble proves where you stalled?",
 ];
 
 // =============================================================================
@@ -376,7 +398,7 @@ export function renderPhraseConstraints(p: PickedPhrases): string {
   }
   lines.push(
     `- Tutor framings - pick ONE per exercise from this pool, choose whichever fits the exercise content best. Don't reuse the same framing twice. Pool: ${p.tutorFramings.map((f) => `"${f}"`).join(", ")}`,
-    `- Tutor after-correct POOL (normally SKIP entirely when student nails it - paste next drill instead; use a line verbatim ONLY if bridging two distinct drills without praising): ${p.tutorCorrectReactions.map((r) => `"${r}"`).join(", ")}`,
+    `- Tutor after-correct POOL (normally SKIP entirely when student nails it - paste next drill instead; when bridging use ONE verbatim casual ping max ~2 clauses — pool mixes lowercase fragments AVOIDING A1 banned praise words): ${p.tutorCorrectReactions.map((r) => `"${r}"`).join(", ")}`,
     `- Tutor reactions (OPTIONAL, keep rare, use verbatim if you use one) - wrong / partial: ${p.tutorWrongReactions.map((r) => `"${r}"`).join(", ")}`,
     `- Student mid-thread POOL lines (never required - use AT MOST ONCE whole thread verbatim, ONLY about confusion on CURRENT exercise payload, NEVER small talk/life pings; commas ok, forbid "sentence.\nsentence."): ${p.studentReactions.map((r) => `"${r}"`).join(", ")}`,
     `- Tutor closing (Phase 3, second-to-last bubble): "${p.tutorClosing}"`,

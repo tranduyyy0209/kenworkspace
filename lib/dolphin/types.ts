@@ -64,8 +64,8 @@ export type DolphinWebglInfo = {
 };
 
 export type DolphinWebrtc = { mode: "altered"; ipAddress: null };
-export type DolphinCanvas = { mode: "real" };
-export type DolphinWebgl = { mode: "real" };
+export type DolphinCanvas = { mode: "real" } | { mode: "noise" };
+export type DolphinWebgl = { mode: "real" } | { mode: "noise" };
 export type DolphinAutoField<T> = { mode: "auto"; value: T | null };
 export type DolphinManualField<T> = { mode: "manual"; value: T };
 
@@ -145,10 +145,7 @@ export type BulkCreateFormValues = {
   useExistingProfiles: boolean;
   namePrefix: string;
   startIndex: number;
-  platform: DolphinPlatform;
-  browserVersion: DolphinBrowserVersion;
   tag: string;
-  autoFingerprint: boolean;
   proxiesText: string;
   profileNamesText: string;
   notesText: string;

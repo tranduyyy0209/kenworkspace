@@ -37,19 +37,20 @@ export function FormFields({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(proxyvn),
       });
-      const data = (await res.json().catch(() => ({}))) as
-        | { proxies?: string[]; error?: string; message?: string }
-        | Record<string, unknown>;
+      const data: unknown = await res.json().catch(() => ({}));
       if (!res.ok) {
+        const rec = typeof data === "object" && data !== null ? data as Record<string, unknown> : {};
         const msg =
-          (data as any)?.message ||
-          (data as any)?.error ||
+          (typeof rec.message === "string" && rec.message) ||
+          (typeof rec.error === "string" && rec.error) ||
           "Failed to fetch proxies.";
         setProxyFetchError(String(msg));
         return;
       }
-      const list = Array.isArray((data as any)?.proxies)
-        ? ((data as any).proxies as string[]).filter(Boolean)
+      const rec = typeof data === "object" && data !== null ? data as Record<string, unknown> : {};
+      const rawProxies = rec.proxies;
+      const list = Array.isArray(rawProxies)
+        ? rawProxies.filter((p): p is string => typeof p === "string" && p.length > 0)
         : [];
       if (list.length === 0) {
         setProxyFetchError("Proxy.vn returned no proxies.");
@@ -178,6 +179,19 @@ export function FormFields({
           className={`${DOLPHIN_INPUT_CLASS} font-mono`}
         />
       </Field>
+
+      <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-700 dark:bg-zinc-900/40">
+        <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+          Fingerprint
+        </div>
+        <p className="mt-2 text-sm text-zinc-800 dark:text-zinc-200">
+          Each new profile is created with a{" "}
+          <span className="font-medium">random</span> OS (Windows / macOS /
+          Linux), Chrome minor version, CPU/RAM, Canvas &amp; WebGL noise, Do
+          Not Track, and Dolphin fingerprint API values. You only need matching
+          names and proxies; nothing to pick here.
+        </p>
+      </div>
 
       <Field label="Notes" htmlFor="dolphin-notes">
         <textarea
