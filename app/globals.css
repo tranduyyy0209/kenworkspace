@@ -1,0 +1,772 @@
+@import "tailwindcss";
+@import "../features/call-ken/styles/theme.css";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@keyframes voiceBar {
+  0%,
+  100% {
+    height: 4px;
+    opacity: 0.45;
+  }
+  20% {
+    height: 14px;
+    opacity: 0.95;
+  }
+  40% {
+    height: 8px;
+    opacity: 0.7;
+  }
+  60% {
+    height: 16px;
+    opacity: 1;
+  }
+  80% {
+    height: 10px;
+    opacity: 0.8;
+  }
+}
+
+@keyframes callPulse {
+  0%,
+  100% {
+    transform: scale(0.995);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.02);
+    opacity: 1;
+  }
+}
+
+@keyframes meet-toolbar-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.meet-toolbar-enter {
+  animation: meet-toolbar-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes engoo-news-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.engoo-news-card-enter {
+  animation: engoo-news-card-in 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes engoo-news-tab-line {
+  from {
+    transform: scaleX(0.35);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+.engoo-news-tab-active::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0.65rem;
+  right: 0.65rem;
+  height: 3px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #e11d48, #ea580c, #f59e0b);
+  transform-origin: center;
+  animation: engoo-news-tab-line 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans:
+    var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono:
+    ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
+
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.625rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-4xl: 2.25rem;
+  --text-4xl--line-height: 2.5rem;
+
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+}
+
+.dark {
+  --background: #09090b;
+  --foreground: #f4f4f5;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.625;
+  letter-spacing: -0.01em;
+}
+
+/*
+  Con trỏ rõ ràng: control / link / ARIA tương tác dùng pointer.
+  Input và contenteditable vẫn dùng text.
+*/
+@layer base {
+  button:not(:disabled),
+  [type="button"]:not(:disabled),
+  [type="submit"]:not(:disabled),
+  [type="reset"]:not(:disabled),
+  a,
+  [role="button"]:not([aria-disabled="true"]),
+  [role="link"],
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="menuitem"]:not([aria-disabled="true"]),
+  [role="option"]:not([aria-disabled="true"]),
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="switch"]:not([aria-disabled="true"]),
+  [role="radio"]:not([aria-disabled="true"]),
+  [role="checkbox"]:not([aria-disabled="true"]),
+  summary,
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="file"]:not(:disabled),
+  input[type="range"],
+  input[type="color"],
+  label[for]:not([for=""]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [type="button"]:disabled,
+  [type="submit"]:disabled,
+  [type="reset"]:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  input:not([type]):not(:disabled),
+  input[type="text"]:not(:disabled),
+  input[type="email"]:not(:disabled),
+  input[type="password"]:not(:disabled),
+  input[type="search"]:not(:disabled),
+  input[type="url"]:not(:disabled),
+  input[type="tel"]:not(:disabled),
+  input[type="number"]:not(:disabled),
+  input[type="date"]:not(:disabled),
+  input[type="time"]:not(:disabled),
+  input[type="datetime-local"]:not(:disabled),
+  input[type="month"]:not(:disabled),
+  input[type="week"]:not(:disabled),
+  textarea:not(:disabled) {
+    cursor: text;
+  }
+
+  input:disabled,
+  textarea:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.ielts-font-root,
+.ielts-exam {
+  font-family: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.625;
+  letter-spacing: -0.01em;
+}
+
+/* Transcript typography */
+.ielts-transcript mark {
+  text-decoration: none;
+  color: inherit;
+}
+
+.ielts-transcript p {
+  margin-bottom: 0.875rem;
+  line-height: 1.7;
+}
+
+.ielts-transcript p:last-child {
+  margin-bottom: 0;
+}
+
+/* Explanation highlight text */
+.explanation-highlight {
+  background-color: #ffe4e6 !important;
+  padding: 0.12em 0.2em !important;
+  border-radius: 2px !important;
+  color: #27272a !important;
+  font-weight: inherit !important;
+  text-decoration: none !important;
+  text-decoration-line: none !important;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.dark .explanation-highlight {
+  background-color: rgba(244, 63, 94, 0.2) !important;
+  color: #fafafa !important;
+}
+
+/* Default explanation number badge */
+.ielts-listening-explanation-number {
+  display: inline-block !important;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.3rem;
+  margin-left: 0.25em;
+  border-radius: 2px;
+  background-color: #ffffff;
+  color: #000000;
+  border: 1px solid #000000;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.35rem !important;
+  text-align: center;
+  vertical-align: middle;
+  scroll-margin-top: 5rem;
+  box-shadow: none;
+}
+
+.dark .ielts-listening-explanation-number {
+  background-color: #fafafa;
+  color: #0a0a0a;
+  border-color: #0a0a0a;
+}
+
+/* Wrong / correct badges outside explanation highlight */
+.transcript-badge-correct.ielts-listening-explanation-number,
+.ielts-listening-explanation-number.transcript-badge-correct {
+  background-color: #16a34a !important;
+  color: #ffffff !important;
+  border-color: #171717 !important;
+}
+
+.dark .transcript-badge-correct.ielts-listening-explanation-number,
+.dark .ielts-listening-explanation-number.transcript-badge-correct {
+  background-color: #22c55e !important;
+  color: #ffffff !important;
+  border-color: #171717 !important;
+}
+
+.transcript-badge-wrong.ielts-listening-explanation-number,
+.ielts-listening-explanation-number.transcript-badge-wrong {
+  background-color: #dc2626 !important;
+  color: #ffffff !important;
+  border-color: #171717 !important;
+}
+
+.dark .transcript-badge-wrong.ielts-listening-explanation-number,
+.dark .ielts-listening-explanation-number.transcript-badge-wrong {
+  background-color: #b91c1c !important;
+  color: #fecaca !important;
+  border-color: #171717 !important;
+}
+
+/* Wrong sentence block */
+.ielts-transcript p.transcript-sentence-wrong {
+  background-color: rgba(244, 63, 94, 0.15);
+  border-radius: 0.5rem;
+  padding: 0.25rem 0.4rem;
+}
+
+.dark .ielts-transcript p.transcript-sentence-wrong {
+  background-color: rgba(244, 63, 94, 0.2);
+}
+
+/* Wrong answer inline text */
+.transcript-answer-wrong {
+  background-color: #fecaca !important;
+  padding: 0.12em 0.2em !important;
+  border-radius: 2px !important;
+  font-weight: inherit;
+  color: #27272a !important;
+  text-decoration: none !important;
+  text-decoration-line: none !important;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.dark .transcript-answer-wrong {
+  background-color: rgba(248, 113, 113, 0.28) !important;
+  color: #fafafa !important;
+}
+
+/* =========================================================
+   FIX CHÍNH:
+   Badge số nằm trong explanation-highlight hoặc ngay sau nó
+   sẽ tự có màu highlight riêng, không phụ thuộc nền của <mark>.
+   ========================================================= */
+
+/* Case 1: badge nằm BÊN TRONG mark */
+.explanation-highlight .ielts-listening-explanation-number,
+.explanation-highlight
+  .ielts-listening-explanation-number.transcript-badge-wrong,
+.explanation-highlight
+  .ielts-listening-explanation-number.transcript-badge-correct,
+.explanation-highlight
+  .transcript-badge-wrong.ielts-listening-explanation-number,
+.explanation-highlight
+  .transcript-badge-correct.ielts-listening-explanation-number {
+  background-color: #ffe4e6 !important;
+  color: #27272a !important;
+  border-color: #27272a !important;
+  box-shadow: none !important;
+  margin-left: 0.2em !important;
+  vertical-align: middle !important;
+}
+
+/* Case 2: badge bị render thành sibling ngay sau mark */
+.explanation-highlight + .ielts-listening-explanation-number,
+.explanation-highlight
+  + .ielts-listening-explanation-number.transcript-badge-wrong,
+.explanation-highlight
+  + .ielts-listening-explanation-number.transcript-badge-correct,
+.explanation-highlight
+  + .transcript-badge-wrong.ielts-listening-explanation-number,
+.explanation-highlight
+  + .transcript-badge-correct.ielts-listening-explanation-number {
+  background-color: #ffe4e6 !important;
+  color: #27272a !important;
+  border-color: #27272a !important;
+  box-shadow: none !important;
+  margin-left: 0.2em !important;
+  vertical-align: middle !important;
+}
+
+/* Dark mode for badge inside / after explanation highlight */
+.dark .explanation-highlight .ielts-listening-explanation-number,
+.dark
+  .explanation-highlight
+  .ielts-listening-explanation-number.transcript-badge-wrong,
+.dark
+  .explanation-highlight
+  .ielts-listening-explanation-number.transcript-badge-correct,
+.dark
+  .explanation-highlight
+  .transcript-badge-wrong.ielts-listening-explanation-number,
+.dark
+  .explanation-highlight
+  .transcript-badge-correct.ielts-listening-explanation-number,
+.dark .explanation-highlight + .ielts-listening-explanation-number,
+.dark
+  .explanation-highlight
+  + .ielts-listening-explanation-number.transcript-badge-wrong,
+.dark
+  .explanation-highlight
+  + .ielts-listening-explanation-number.transcript-badge-correct,
+.dark
+  .explanation-highlight
+  + .transcript-badge-wrong.ielts-listening-explanation-number,
+.dark
+  .explanation-highlight
+  + .transcript-badge-correct.ielts-listening-explanation-number {
+  background-color: rgba(244, 63, 94, 0.2) !important;
+  color: #fafafa !important;
+  border-color: #fafafa !important;
+}
+
+/* Selectable transcript text */
+.ielts-transcript,
+.ielts-transcript *,
+.transcript-content,
+.transcript-content *,
+.highlight-segment,
+.highlight-segment * {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  -webkit-touch-callout: default !important;
+}
+
+/*
+ * Smart Reader / Guardian / HBR article body — force text selection so the
+ * Vocab note toolbar can fire on highlight. Some upstream HTML (notably
+ * Wayback snapshots and HBR's rendered content) ships inline `user-select:
+ * none` or pointer-events tweaks; this overrides them at the cascade.
+ */
+.article-read-content,
+.article-read-content * {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  -webkit-touch-callout: default !important;
+  pointer-events: auto !important;
+}
+
+/*
+ * Explicit ::selection paint — Chromium occasionally drops the native
+ * selection layer for article-read-content (compositor + clip + shadow
+ * interaction). Force a visible highlight regardless of UA default.
+ */
+.article-read-content ::selection,
+.article-read-content *::selection {
+  background-color: rgba(59, 130, 246, 0.35) !important;
+  color: inherit !important;
+}
+
+.dark .article-read-content ::selection,
+.dark .article-read-content *::selection {
+  background-color: rgba(96, 165, 250, 0.45) !important;
+  color: inherit !important;
+}
+
+.ielts-transcript .transcript-content,
+.ielts-transcript .highlight-segment {
+  cursor: text;
+}
+
+/* Scroll reveal */
+.scroll-reveal {
+  opacity: 0;
+  transform: translate3d(0, 12px, 0);
+}
+
+.scroll-reveal.scroll-reveal-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--scroll-reveal-delay, 0ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-reveal {
+    opacity: 1;
+    transform: none;
+  }
+
+  .scroll-reveal.scroll-reveal-visible {
+    transition: none;
+  }
+}
+
+/* Watch Together: IFrame API mặc định 640×360 — ép iframe full ô `.watch-party-yt-host` */
+.watch-party-yt-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+/* API thường chèn div bọc iframe — ép cả lớp đó full ô */
+.watch-party-yt-host > div {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.watch-party-yt-host iframe {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  border: 0 !important;
+  display: block !important;
+}
+
+/* Videos hub / dock: same IFrame API sizing — mobile WebKit often leaves a 0-height iframe without this */
+.youtube-app-player-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.youtube-app-player-host > div {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.youtube-app-player-host iframe {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  border: 0 !important;
+  display: block !important;
+}
+
+/* Watch party: true viewport fill in Element.requestFullscreen — avoids empty band under controls */
+.watch-party-video-stage:fullscreen {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  border: none;
+  background: #000;
+}
+.watch-party-video-stage:fullscreen .watch-party-video-area {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+.watch-party-video-stage:fullscreen .watch-party-controls {
+  flex-shrink: 0;
+}
+
+.watch-party-video-stage:-webkit-full-screen {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  border: none;
+  background: #000;
+}
+.watch-party-video-stage:-webkit-full-screen .watch-party-video-area {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+.watch-party-video-stage:-webkit-full-screen .watch-party-controls {
+  flex-shrink: 0;
+}
+
+.watch-party-video-stage:-moz-full-screen {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  border: none;
+  background: #000;
+}
+.watch-party-video-stage:-moz-full-screen .watch-party-video-area {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+.watch-party-video-stage:-moz-full-screen .watch-party-controls {
+  flex-shrink: 0;
+}
+
+/* LiveKit meet: fullscreen the video stage without an empty band under floating controls */
+.call-meet-video-stage:fullscreen {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  border: none;
+  background: #0a0a0b;
+}
+.call-meet-video-stage:fullscreen .call-meet-stage-fill {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+}
+.call-meet-video-stage:-webkit-full-screen {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  border: none;
+  background: #0a0a0b;
+}
+.call-meet-video-stage:-webkit-full-screen .call-meet-stage-fill {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+}
+.call-meet-video-stage:-moz-full-screen {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  border: none;
+  background: #0a0a0b;
+}
+.call-meet-video-stage:-moz-full-screen .call-meet-stage-fill {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Chess puzzle board: wrong-move shake */
+@keyframes puzzle-board-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  18% {
+    transform: translateX(-7px);
+  }
+  36% {
+    transform: translateX(7px);
+  }
+  54% {
+    transform: translateX(-5px);
+  }
+  72% {
+    transform: translateX(5px);
+  }
+}
+
+.puzzle-board-shake {
+  animation: puzzle-board-shake 0.5s ease-in-out;
+}
+
+/* Chess puzzle: solved state — pulsing green ring around board */
+@keyframes puzzle-board-solved-ring {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px rgb(34 197 94),
+      0 0 0 1px rgba(34, 197, 94, 0.2);
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px rgb(34 197 94),
+      0 0 28px rgba(34, 197, 94, 0.35);
+  }
+}
+
+.puzzle-board-solved-ring {
+  animation: puzzle-board-solved-ring 1.6s ease-in-out infinite;
+}
+
+/* Chess puzzle: pop-in animation for square badges (check, crown, capture) */
+@keyframes puzzle-badge-pop {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.puzzle-badge-pop {
+  animation: puzzle-badge-pop 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* Fade-out for transient badges (check, capture) */
+@keyframes puzzle-badge-fade {
+  to {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+.puzzle-badge-fade {
+  animation: puzzle-badge-fade 0.4s ease-out 1.1s both;
+}
+
+/* Turn indicator pulse — soft attention pull on the corner badge */
+@keyframes puzzle-turn-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(118, 150, 86, 0.55);
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 6px rgba(118, 150, 86, 0);
+  }
+}
+
+.puzzle-turn-pulse {
+  animation: puzzle-turn-pulse 1.6s ease-out infinite;
+}
+
+/* Gentle scale pulse — used by the waiting-room knight icon */
+@keyframes chess-gentle-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+.chess-gentle-pulse {
+  animation: chess-gentle-pulse 1.5s ease-in-out infinite;
+}
