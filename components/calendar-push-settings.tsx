@@ -250,11 +250,17 @@ export function CalendarPushSettings() {
         flashcardCount?: number;
       };
       if (res.status === 400 && data.error === "No subscription") {
-        toast.info(t("calendarPushTestNoSub"), { containerId: "cal" });
+        toast.info(t("calendarPushTestNoSub"), {
+          containerId: "cal",
+          toastId: "push-test-vocab",
+        });
         return;
       }
       if (!res.ok) {
-        toast.error(t("calendarPushTestFailed"), { containerId: "cal" });
+        toast.error(t("calendarPushTestFailed"), {
+          containerId: "cal",
+          toastId: "push-test-vocab",
+        });
         return;
       }
       const sent = data.sent ?? 0;
@@ -267,21 +273,35 @@ export function CalendarPushSettings() {
           t("calendarPushTestPartial")
             .replace("{sent}", String(sent))
             .replace("{failed}", String(failed)),
-          { containerId: "cal", autoClose: 10000 },
+          {
+            containerId: "cal",
+            autoClose: 10000,
+            toastId: "push-test-vocab",
+          },
         );
       } else if (data.usedSample) {
         toast.info(
           `${t("calendarPushTestVocabSample")} ${sourceInfo}`,
-          { containerId: "cal", autoClose: 10000 },
+          {
+            containerId: "cal",
+            autoClose: 10000,
+            toastId: "push-test-vocab",
+          },
         );
       } else {
         toast.success(
           `${t("calendarPushTestVocabOk").replace("{n}", String(sent))} ${sourceInfo}`,
-          { containerId: "cal" },
+          {
+            containerId: "cal",
+            toastId: "push-test-vocab",
+          },
         );
       }
     } catch {
-      toast.error(t("calendarPushTestFailed"), { containerId: "cal" });
+      toast.error(t("calendarPushTestFailed"), {
+        containerId: "cal",
+        toastId: "push-test-vocab",
+      });
     } finally {
       setTestVocabBusy(false);
       void refreshStatus().then(() => syncBrowserSubscription());

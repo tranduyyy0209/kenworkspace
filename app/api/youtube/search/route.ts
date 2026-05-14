@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { filterYoutubeVideosByMinDuration } from "@/lib/youtube-duration-filter";
 
 const YT_KEY = process.env.YOUTUBE_API_KEY;
 
@@ -41,5 +42,6 @@ export async function GET(req: Request) {
     };
   }).filter((v: { videoId: string }) => v.videoId); // filter out channel/playlist results
 
-  return NextResponse.json(items);
+  const filtered = await filterYoutubeVideosByMinDuration(items, YT_KEY);
+  return NextResponse.json(filtered);
 }

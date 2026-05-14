@@ -280,6 +280,26 @@ function coerceBigintishOffset(raw: unknown): number {
 
 const VOCAB_OFFSET_USER_CHUNK = 200;
 
+/** Table missing or not exposed — deployment without `scripts/sql/vocab_push_cursor.sql`. */
+function isMissingVocabPushCursorTable(err: unknown): boolean {
+  const e = err as { code?: string; message?: string; details?: string; hint?: string };
+  const code = String(e?.code ?? "").trim();
+  const joined = [e?.message, e?.details, e?.hint]
+    .filter((x): x is string => typeof x === "string")
+    .join(" ")
+    .toLowerCase();
+  const mentionsTable = joined.includes("vocab_push_cursor");
+  if (!mentionsTable) return false;
+  if (code === "42P01" || code === "PGRST205") return true;
+  return (
+    joined.includes("does not exist") ||
+    joined.includes("schema cache") ||
+    joined.includes("could not find") ||
+    joined.includes("relation") ||
+    joined.includes("undefined table")
+  );
+}
+
 async function fetchVocabPushOffsets(
   db: SupabaseClient,
   userIds: string[],
@@ -294,7 +314,15 @@ async function fetchVocabPushOffsets(
       .from("vocab_push_cursor")
       .select("user_id,word_offset")
       .in("user_id", chunk);
-    if (error) throw error;
+    if (error) {
+      if (isMissingVocabPushCursorTable(error)) {
+        console.warn(
+          "[push] vocab_push_cursor unavailable — offsets default to 0. Apply scripts/sql/vocab_push_cursor.sql for sequential rotation.",
+        );
+        return map;
+      }
+      throw error;
+    }
     for (const row of data ?? []) {
       const uid = row.user_id as string;
       map.set(uid, coerceBigintishOffset(row.word_offset));
@@ -316,7 +344,15 @@ async function bumpVocabPushOffset(
       .select("word_offset")
       .eq("user_id", userId)
       .maybeSingle();
-    if (selErr) throw selErr;
+    if (selErr) {
+      if (isMissingVocabPushCursorTable(selErr)) {
+        console.warn(
+          "[push] vocab_push_cursor unavailable — cursor not advanced. Apply scripts/sql/vocab_push_cursor.sql.",
+        );
+        return;
+      }
+      throw selErr;
+    }
     const cur = coerceBigintishOffset(row?.word_offset ?? 0);
     const next = cur + delta;
     const { error: upsertErr } = await db.from("vocab_push_cursor").upsert(
@@ -328,6 +364,12 @@ async function bumpVocabPushOffset(
       { onConflict: "user_id" },
     );
     if (!upsertErr) return;
+    if (isMissingVocabPushCursorTable(upsertErr)) {
+      console.warn(
+        "[push] vocab_push_cursor unavailable — cursor not advanced. Apply scripts/sql/vocab_push_cursor.sql.",
+      );
+      return;
+    }
     if (attempt === 5) throw upsertErr;
   }
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseServer } from "@/lib/supabase-server";
+import { filterYoutubeVideosByMinDuration } from "@/lib/youtube-duration-filter";
 
 const YT_KEY = process.env.YOUTUBE_API_KEY;
 
@@ -20,39 +21,6 @@ async function getUploadsPlaylistId(channelId: string): Promise<string | null> {
   if (!res.ok) return null;
   const json = await res.json();
   return json?.items?.[0]?.contentDetails?.relatedPlaylists?.uploads ?? null;
-}
-
-/** Parse ISO 8601 duration (e.g. "PT1M30S") to total seconds. */
-function parseDurationSeconds(iso: string): number {
-  const m = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
-  if (!m) return 0;
-  return (
-    parseInt(m[1] ?? "0") * 3600 +
-    parseInt(m[2] ?? "0") * 60 +
-    parseInt(m[3] ?? "0")
-  );
-}
-
-/**
- * Remove YouTube Shorts (duration ≤ 60 s) from a list of videos.
- * Makes one `videos.contentDetails` batch call for the entire list.
- * Falls back gracefully (keeps all videos) if the call fails.
- */
-async function filterOutShorts(items: YTVideo[]): Promise<YTVideo[]> {
-  if (!items.length) return items;
-  const ids = items.map((v) => v.videoId).join(",");
-  const params = new URLSearchParams({ part: "contentDetails", id: ids, key: YT_KEY! });
-  const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`);
-  if (!res.ok) return items;
-  const json = await res.json();
-  const durMap = new Map<string, number>();
-  for (const item of (json?.items ?? [])) {
-    durMap.set(item.id as string, parseDurationSeconds(item.contentDetails?.duration ?? ""));
-  }
-  return items.filter((v) => {
-    const secs = durMap.get(v.videoId);
-    return secs === undefined || secs > 60;
-  });
 }
 
 async function getVideosFromPlaylist(
@@ -86,7 +54,7 @@ async function getVideosFromPlaylist(
       publishedAt: snippet.publishedAt as string,
     };
   });
-  const items = await filterOutShorts(raw);
+  const items = await filterYoutubeVideosByMinDuration(raw, YT_KEY!);
   return { items, nextPageToken: json?.nextPageToken };
 }
 
