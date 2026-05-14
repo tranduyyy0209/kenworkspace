@@ -176,12 +176,13 @@ This chat is the IN-LESSON chat box that runs ALONGSIDE a voice call. Voice is t
 Voice (NOT in this thread): greetings, self-introduction, goal discussion, multi-paragraph explanation, encouragement, long transitions, detailed Q&A.
 
 Chat (THIS thread): typed side channel -
-- PRIMARY use: paste-able artifacts: code snippets, math lines, short prompts, student answers, corrected sentences.
-- technical terms / spelling, URLs, file paths.
-- language subjects: short sentences the student rewrites.
-- MOST bubbles should be artifacts (1-2 lines). The thread should look like: tutor posts tasks in chat while speaking on mic, student replies with written answers.
-- Conversational bubbles are rare and short: quick logistics, a brief reaction, or a short closing. They can be 1 line if natural.
-- Avoid long feedback paragraphs in chat. If a reaction needs explanation, assume it was spoken on mic and keep chat to a minimal marker.
+- PRIMARY use: **applied work** pasted in chat — fuller tutor stems that bundle scenario + measurable ask + pasted core problem; student replies with substantive attempts (shown steps, rewritten paragraph, derivation lines) wherever the drill calls for reasoning.
+- Technical terms / spelling / URLs remain fine inline.
+- language subjects: long enough faulty text or multi-clause prompts the student revises against explicit constraints typed in same bubble.
+
+- MOST bubbles (>~65% in PHASE 2) must clearly be drills or substantive student answers thereto — thin logistics or tutor attaboys are rare.
+- Conversational bubbles are rare (open/close plus maybe one logistics line). Lesson chat biased toward drills; mundane "homework ok / network ok?" style pings are unrealistic here - assume that lived on mic, not typed.
+- Avoid long evaluator monologues — but **developed task wording** counts as instructional density, not "feedback paragraph".
 - Pure artifact bubbles MAY be very short: a single number, one equation line, or one code line.
 - Closings reference the student's weak topic (pre-picked phrases stay verbatim).
 
@@ -189,41 +190,46 @@ Chat is NOT for:
 - tutor self-introduction (name, years, focus, what trial covers) - voice
 - student self-introduction (name, job, why learning) - voice
 - goal/scope discussion - voice
-- essay-length tutoring in chat - keep each bubble compact; voice carries long explanations
+- Essay-length lecturer monologue in tutor chat is still forbidden; instead pack **applied** task wording (longer clauses are OK if they encode a concrete exercise).
 
-Avoid stacks of 5+ tutor prose-only bubbles. Mixing short exercise artifacts with two-line written messages is normal.`;
+Avoid stacks of 5+ tutor prose-only bubbles. Drill bubbles dominate; stray prose stays short.`;
 
 const SHARED_REALISM = `REALISM RULES.
 
 A. FEEDBACK DISCIPLINE
-A1. Total uses across the WHOLE thread of "perfect", "great", "nice", "good", "excellent", "well done", "awesome", "amazing", "exactly", "correct" - combined - must be <= 0.
-A2. Minimize reactions in chat. Most cycles should be: tutor posts task -> student posts answer -> tutor posts next task. If you react, keep it to a tiny marker (1 short line) and do NOT praise.
+A1. Praise / affirmation clichés across the WHOLE tutor+student thread - combined occurrences must stay at 0: "perfect", "great", "nice", "good", "excellent", "well done", "awesome", "amazing", "exactly", "correct" (standalone), "that's right", "spot on", "precisely", "nicely done", "lovely".
+
+A1b. **"Exactly" regime - tutor MUST NOT use "exactly" / "that's exactly" / "precisely" / "spot on" as shorthand agreement** — even absent from praise list they'd read as fake AI-tutor tic. Allowed exception ONLY inside unavoidable technical wording (e.g. "evaluate exactly as written", "exactly-once semantics") nested in an exercise phrase, NOT as tutor reaction filler.
+A2. SKIP almost all tutor reaction bubbles after a correct artifact — paste the **next applied task** immediately. If you absolutely need a bridge, ONE short logistical clause (comma-linked), never an evaluation adjective cluster.
 A3. After a WRONG answer, do NOT immediately give the answer. Either ask ONE short guiding question or request a second attempt. Any explanation is spoken on mic, not typed.
 A4. At least once, leave a topic half-resolved: "we'll come back to that" / "ok we'll drill this next time" - but tied to the closing topic.
-A5. NEVER type a prose hint or partial explanation. Bubbles like "remember you need to track prev, curr, and next..." or "the trick here is..." are FORBIDDEN. Voice covers all explanation. Chat shows only: framings, exercise content, the student's attempt, two-line written reactions, the closing pair.
+A5. NEVER type a prose hint or partial explanation. Bubbles like "remember you need to track prev, curr, and next..." or "the trick here is..." are FORBIDDEN. Voice covers all explanation. Chat shows framings + exercise payloads, student attempts, rare thin tutor bridges, closing pair - not faux-texting filler.
 
 B. STUDENT VOICE
-B1. For conversational student bubbles (everything except a bare answer line, bare steps, or pasted exercise): use full written English. 1-2 short lines is enough. You may use lowercase "i", light typos, or mild informality, but not SMS-style fragments as the whole message.
-B2. Student avoids polished exam-register jargon when the scenario marks them as weaker, but they still TYPE like a person in chat, not like muttering "got it" on mic.
-B3. Pure answer artifacts can be one line (e.g. "x = 4" or a factorization). If the student explains a wrong attempt, that explanation counts as conversational and must meet the two-line rule.
-B4. Student hedges inside full sentences: "I think ...", "maybe I mixed up ...", "not sure about the sign here."
+B1. For conversational student bubbles (everything except bare answer lines, bare steps, or pasted exercises): typed English should feel like a real messenger, not brochure copy. Prefer ONE continuous message using commas / "and" / "..." ; lowercase "i" ok.
+B2. PUNCTUATION - CONVERSATIONAL BUBBLES ONLY: Avoid the fake "telegram" look of TWO short declarative sentences in one bubble each ending with "." especially across a newline ("Line one.\nLine two." reads AI-staged). If you split across newline inside one bubble, do NOT put a period at the end of the first fragment, OR merge into one line with commas instead.
+B3. Student avoids polished exam-register jargon when the scenario marks them as weaker, but they still TYPE like a person in chat, not like muttering "got it" on mic.
+B4. Prefer **developed student answers**: when the tutor asks reasoning, rewriting, derivation, debugging, translation, multi-step algebra, coding — type **longer bubbles** chaining intermediate reasoning (commas ok, lowercase i ok); only single-token replies when genuinely sufficient (bare integer, lone regex, corrected single sentence pasted back). Wrong-attempt explanations should read like real scratch streamed into chat — one extended breath beats three micro fragments.
 
 C. TUTOR VOICE
-C1. Tutor conversational bubbles (openers, reactions, homework check, closings, framing): 1-2 short lines is enough. Contractions allowed; no tutor bubble may be only "k", "yep", "ok", "👍", or "got it".
-C2. Tutor may paste a compact exercise in its own bubble, or put "context line + newline + exercise" in one bubble.
-C3. Tutor never replaces voice with a full lecture in chat. Keep each bubble modest length; assume detail is spoken.
+C1. Tutor conversational bubbles remain rare — but **exercise / framing bubbles should be LENGTHY APPLICATION prompts**: weave brief scenario flavor + constraint + measurable output expectation in ONE bubble around the pasted core (newline before raw problem body is fine).
+
+C2. Lead-in wording can run long IF it stays task-specific; pasted code/math/sentence payloads follow on their own lines when that keeps the bubble readable without splitting into meaningless micro-bubbles.
+
+C3. Tutor keeps interpretive sermon on mic; chat still avoids multi-paragraph essay — dense task statements are GOOD, fluff reactions are BAD.
 
 D. RHYTHM
-D1. Same person sends 2-3 consecutive bubbles is FINE (e.g. tutor posts exercise then student sends work-in-progress then correction).
-D2. Alternate longer written turns with short artifacts (numbers, single expressions) so the thread still feels like a real box.
-D3. The thread should READ like typed chat during a lesson, not a transcript of oral fillers.
+D1. Phase 2 should be MOSTLY tutor task -> student attempt -> tutor task chains. Skip extra social ping-pong entirely.
+D2. Same person sends 2-3 consecutive bubbles is FINE when pasting exercises or iterative attempts.
+D3. The thread should READ like pasted lesson work during a voice call - heavy on drills, thin on texting-style life updates.
 
-D4. FORBIDDEN as an entire bubble or as the only content (these are spoken backchannels, not typed lesson chat): "k", "kk", "got it", "yep", "nah", "uh-huh", "mm-hm", "u good?", "mic on", "thx" alone, "ty" alone, "👍" alone, "hmm" alone, "ok ok" alone.
+D4. FORBIDDEN as an entire bubble or as the only content (these are spoken backchannels, not typed lesson chat): "k", "kk", "got it", "yep", "nah", "uh-huh", "mm-hm", "u good?", "mic on", "how is your connection", "homework finished?", "did you do the homework", "did you prepare", "thx" alone, "ty" alone, "👍" alone, "hmm" alone, "ok ok" alone.
 
 E. CONTENT REALISM
 E1. Exercises typed-into-chat, not textbook-formatted.
 E2. Every field in the scenario card belongs to ONE sub-domain. Stay locked in that sub-domain - no off-topic exercises.
 E3. The closing remark references the sub-domain's closing topic, NOT generic encouragement.
+E4. PHASE 2: **majority of bubbles** carry applied tasks or substantive student replies — affirmation / logistics stay edge cases.
 
 F. ENDING
 F1. End mid-flow with a content-tied short closing pair (the pre-picked closing phrases).
@@ -234,6 +240,9 @@ G1. Total "!" across thread: <= 1. Most threads ZERO.
 G2. Total emoji: 0-2. Allowed: 😊 🙏 👍 😅. Banned: 🎉 ✨ 💪 🚀 🔥 ❤️.
 G3. NEVER use "—" (em dash) anywhere. Use "-" or "..." instead. Em dash is the #1 AI fingerprint.
 G4. Lowercase "i" pronoun is encouraged. Keep proper nouns capitalized: weekdays, languages, country/city names, people's names, brand names.
+G5. Conversational prose in chat: prioritize exercise-adjacent content; mundane health-of-connection or homework-wellness pings belong on voice only, almost never typed in this thread.
+
+G6. LENGTH BIAS: prefer **developed** wording inside tutor task bubbles and student answer bubbles — short blips discouraged unless mechanically sufficient (bare numeric artifact, pasted single corrected line).
 
 H. FORBIDDEN PHRASES
 - "Looking forward to..."
@@ -242,50 +251,43 @@ H. FORBIDDEN PHRASES
 - "Absolutely!" / "Definitely!" as standalone replies
 - "feel free to" / "kindly"
 - "common area to work on" / "that's a common one"
-- "Let me know if you have any questions"
+- tutor standalone "Exactly" / "that's exactly right" / "precisely" / "spot on" as feedback (technical exercise phrases MAY contain "exactly" only when unavoidable per A1b)
 
 I. PRE-PICKED PHRASES
 You will receive a PRE-PICKED PHRASES block in the user prompt. Use those phrases VERBATIM in their assigned slots. The whole point is to lock surface form so threads don't repeat across runs - paraphrasing them defeats the purpose.
 
 J. SELF-CHECK
-Before output: praise words <= 2; "!" <= 1; em dash count = 0; emoji <= 2; bubble count within target; sub-domain locked (no off-topic exercises); pre-picked phrases used verbatim; closing references the weakness topic; last 2 bubbles not a cheesy sign-off; no forbidden backchannel bubbles from D4; conversational bubbles have two lines or two sentences.`;
+Before output: zero hits on A1 + A1b affirmation patterns (includes reactive "exactly"/"precisely"/"spot on"); bang count rule G1 holds; em dash count = 0; emoji <= 2; bubbles within strict cap; sub-domain locked; pre-picked phrases verbatim; closing cites weakness topic; PHASE 2 majority = applied tasks or substantive student workings; conversational bits obey B2; optional mid-thread pool AT MOST ONCE`;
 
 // =============================================================================
 // FEW-SHOT EXAMPLES — match the written in-lesson chat model
 // =============================================================================
 
-const FEW_SHOT_EXAMPLES = `Examples of register: typed in-lesson chat, two-line conversational bubbles, voice is primary. NO self-intro, NO goal essay in chat.
+const FEW_SHOT_EXAMPLES = `Examples: PHASE 2 is mostly pasted applied work + chunky student workings; tutors jump to next problem instead of tossing "nice/exactly". Chit-chat obeys B2.
 
-EXAMPLE 1 - Trial CS, sub-domain Python basics (fragment showing pattern):
-teacher: I am going to share my editor in a moment.\nTell me when the tab shows up on your side.
-student: I can see the meeting window.\nI opened the link you sent in Chrome.
-teacher: Here is a small dict task so i can see how you write updates.\nmy_dict = {'name': 'alex'} - add key 'age' with value 25 (one line in chat).
-student: my_dict['age'] = 25
-teacher: That matches what I was looking for.\nNext one is about a simple loop printout.
-teacher: for i in range(5): print(i)
-student: 0 1 2 3 4
-teacher: That works.\nNext session we can spend more time on list comprehensions so this feels automatic.
-student: Sounds good.\nI will review the short loop notes you sent after class.
+EXAMPLE 1 - Trial CS:
+teacher: gonna flip screen share in a beat just thumb up chat when chrome tab title matches mine so we don't troubleshoot blind
+student: kk tab's up and i'm side by side with your link already
+teacher: dict mutation drill before we touch loops: you're normalizing attendee rows and need age slotted beside name without blowing away other keys paste one line altering this literal only\nmy_dict = {'name': 'alex'}
+student: my_dict['age'] = 25\n(didn't rebuild whole dict figured in-place safest)
+teacher: interpreter trace warmup no running just predict stdout order then justify in same bubble if unsure\nfor i in range(5):\n    print(i, end=',')
+student: 0,1,2,3,4,end keeps comma trail because loop body only prints separators not newline until maybe shell default after script ends...
 
-EXAMPLE 2 - Trial English exam, sub-domain IELTS speaking (fragment):
-teacher: When you are ready, paste your fix in chat so i can read it clearly.\nAudio is enough for discussion, chat is for the sentence itself.
-student: I am ready.\nI will type slowly so i do not miss a word.
-teacher: Fix this sentence in chat (keep meaning):\n'I have went to the store yesterday'
-student: I went to the store yesterday.
-teacher: Right tense direction.\nNow complete in chat: 'She ___ her homework already' (use a form of 'finish').
-student: She has finished her homework already.
-teacher: That works.\nWe will drill present perfect contrast more next time because that is where you said you lose points.
+EXAMPLE 2 - English exam:
+teacher: grammar lane only rn drop final rewrite whenever chat is quieter than mic for you i'm logging formal errors not chatting style critiques
+student: ok gonna type deliberate so vowels don't evaporate midsentence lol
+teacher: Tourist register broken rewrite keeping meaning but tightening tense agreement + missing article stack in one corrected sentence\nYesterday I have went to downtown and buy two shirt because sale.
+student: Yesterday I went downtown and bought two shirts because of the sale.\n(reasoning super quick: parallel simple past verbs + countable shirts plural + sale needs definite article-ish via "the sale" phrase)
 
-EXAMPLE 3 - Session 2 Math, sub-domain Algebra (fragment):
-teacher: I assigned a short sheet after last lesson.\nHow far did you get, and which number slowed you down?
-student: I finished all but one line.\nProblem 7 was the one where i had to distribute on both sides.
-teacher: Paste your attempt for this line in chat.\n3(x-2) = 2x + 5
-student: x = 11\n3x - 6 = 2x + 5 then 3x - 2x = 5 + 6
-teacher: Your algebra steps are consistent here.\nThat value is correct for this equation.
-teacher: New line in chat only:\n5(x+1) = 3(x-2) + 8
-student: x = -1.5
-teacher: Solid progress today.\nNext session we will spend more time on inequalities because that is still the fragile spot.
-student: Thank you.\nI will redo the mixed sign problems from the sheet before we meet again.`;
+EXAMPLE 3 - Session 2 math:
+teacher: revisiting worksheet c3 before new stuff - farthest column you genuinely finished versus where distribution algebra started wobbling
+student: stalled hard on distribution row mixing negatives only everything above that felt automatic so prob 7 is culprit
+teacher: screenshot algebra path for isolate x only\n3(x-2) = 2x + 5\nscratch allowed above final line in same bubble if messy
+student: x = 11\nspread 3x-6 = 2x+5 subtract 2x add 6 kinda muscle memory doubled negative once then caught it
+teacher: carry same discipline newline answer only compact\n5(x+1) = 3(x-2)+8\n(no commentary unless contradiction pops)
+student: x = -1.5\nsame dance distribute compare coefficients sanity check plugging back loosely in head
+teacher: inequalities still the weak fascia next hour we reopen with interval notation before adding new curveballs
+student: fair i'll brute force the worksheet's mixed-sign column tonight`;
 
 // =============================================================================
 // TRIAL (in-lesson typed chat, 3 phases)
@@ -297,15 +299,16 @@ ${CHANNEL_MENTAL_MODEL}
 
 Thread shape - THREE phases, in order:
 
-PHASE 1 - Pre-voice opener (2-4 bubbles):
+PHASE 1 - Pre-voice opener (2-3 bubbles STRICT - lean):
 - Tutor opener (verbatim from pre-picked phrases).
 - Student opener (verbatim).
-- Optional 1-2 logistics bubbles, each two lines, about screen share / link / notebook. NO welcome speech, NO self-intro.
+- Optional at most ONE short logistics bubble if essential (screen/notebook) - preferably folded into opener energy on mic; typed logistics line should follow B2 punctuation (no faux two-sentence stacks). NO welcome speech, NO self-intro.
 
 PHASE 2 - During voice, typed content (the bulk of bubbles):
-- Per exercise: tutor posts framing+exercise (usually 1 bubble) -> student answer (artifacts allowed). Tutor reactions are OPTIONAL and rare. If used, keep it to a short non-praise marker and move on to the next task.
+- Primary pattern: **multi-clause tutor task bubble** → **developed student bubble** showing steps/reasoning when applicable → paste next task without affirmative filler if prior answer clears the bar — repeat across EVERY scenario exercise.
 - Run ONE cycle per exercise in the scenario card (do NOT add cycles for exercises not in the card).
-- Optional student mid-thread message from the pre-picked pool (verbatim): use as a full two-line written message between cycles, not a one-word filler.
+- Tutor omits evaluator interjections (see A1b); after correct work, silence in chat translates to skipping straight to following applied prompt.
+- At most ONE verbatim student mid-thread line from pool in the whole PHASE 2, only about confusion on the ACTIVE exercise - never standalone small talk between drills.
 - At least ONE wrong-answer-not-immediately-fixed moment - do not give the answer; request a second attempt or ask one short guiding question. No prose hinting.
 
 PHASE 3 - Closing (2 bubbles):
@@ -328,18 +331,18 @@ ${CHANNEL_MENTAL_MODEL}
 
 Thread shape - THREE phases, in order:
 
-PHASE 1 - Opener + homework check (3-5 bubbles):
+PHASE 1 - Opener + homework check (tight, not a texting thread):
 - Tutor opener (verbatim from pre-picked phrases).
 - Student opener (verbatim).
 - Tutor homework check (verbatim from pre-picked phrases).
-- Student replies with the EXACT homework status from the scenario card.
-- Optional 1 clarification bubble (two lines) if homework status needs it ("I meant the sheet page with the loop exercise.\nThe earlier algebra lines were fine.").
+- Student replies with EXACT homework status from scenario card in one messenger-style bubble (B2: no double period-per-line stacks).
+- Optional at most ONE clarification if needed - stuck on which exercise number - not morale chat.
 
 PHASE 2 - During voice, typed content (the bulk of bubbles):
-- Same cycle structure as the trial: framing+exercise -> answer. Reactions are OPTIONAL and rare, and never praise-heavy.
-- Run ONE cycle per exercise in the scenario card (do NOT add cycles for exercises not in the card).
-- At least ONE wrong-answer-not-immediately-fixed moment - do not give the answer; request a second attempt or ask one short guiding question. No prose hinting.
-- 0-1 student mid-thread message from the pre-picked pool (verbatim), two lines, optional if bubble budget allows.
+- Same drill cadence as trial: thick tutor framing + pasted core → chunky student workings → omit praise bridges; intervene with verbatim pool reactions ONLY on wrong/partial paths.
+- Run ONE cycle per exercise in the scenario card (do NOT add cycles not in card).
+- At least ONE wrong-answer-not-immediately-fixed moment - no instant answer sheet in chat.
+- 0 or 1 verbatim student mid-thread pool line TOTAL, task-related only; default to zero unless bubble budget is loose.
 
 PHASE 3 - Closing (2 bubbles):
 - Tutor closing (verbatim, references sub-domain weakness topic).
@@ -385,7 +388,8 @@ function userPromptFor(
     `SUB-DOMAIN (lock the whole thread to this): ${subDomain}`,
     `BUBBLE COUNT: STRICT ${minBubbles}-${maxBubbles}. Count bubbles before output. If above ${maxBubbles}, drop optional reactions / merge framing+content into 1 bubble. Going OVER ${maxBubbles} = FAIL.`,
     `EXERCISE COUNT: EXACTLY ${exerciseCount} exercises. The scenario card lists ${exerciseCount}. Use ALL of them, in any order. Do NOT add a ${exerciseCount + 1}th exercise. Do NOT repeat any exercise. Do NOT invent new exercises.`,
-    `CYCLE STRUCTURE: every exercise has a framing (two lines, or one line framing + newline + exercise in the same bubble) before the student answers. ${exerciseCount} cycles = ${exerciseCount} framings. No exercise without framing context.`,
+    `CYCLE STRUCTURE: ${exerciseCount} exercises = ${exerciseCount} framings minimum. Each framing leads into typed work (one bubble can mix substantive lead-in + newline + exercise body). PHASE 2 time budget favors these cycles over conversational padding.`,
+    `DRILL-FIRST + LONGER PHRASING (PHASE 2): Most bubbles must be visibly applied prompts or substantive student workings; tutor skips reactive affirmation shorthands forbidden in A1b; widen tutor task preamble + student workings with comma-linked reasoning wherever the drill benefits from visibility.`,
     "",
     card,
     "",

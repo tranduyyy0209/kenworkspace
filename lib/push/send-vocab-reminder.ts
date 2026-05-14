@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
+import { formatInTimeZone } from "date-fns-tz";
 import {
   ensureWebPushConfigured,
   isWebPushConfigured,
@@ -57,7 +57,7 @@ export type VocabItem = {
   example?: string;
   /**
    * Optional list of extra example sentences (same word, different usage).
-   * Push picks one per 15-min bucket so the line changes over time without any API call.
+   * Push rotates through the pool sequentially (by slot counter), no hash pick.
    */
   examples?: string[];
   /** Preferred: fully-formed sentences generated and stored ahead of time. */
@@ -109,13 +109,15 @@ function examplePoolForItem(item: VocabItem): string[] {
   return pool;
 }
 
-/** Deterministic “random” line for this word in this time bucket (cycles if pool has many). */
-function pickExampleForPushBody(item: VocabItem, bucket: string): string {
+/** Cycles examples in-order by slot index (no hash / pseudo-random). */
+function pickExampleForPushBody(item: VocabItem, exampleSlot: number): string {
   const pool = examplePoolForItem(item);
   if (pool.length === 0) return "";
-  if (pool.length === 1) return pool[0]!;
-  const seed = hashBucketToSeed(`${bucket}:${normalizeWordKey(item.word)}`);
-  return pool[seed % pool.length]!;
+  const idx =
+    pool.length <= 1
+      ? 0
+      : ((exampleSlot % pool.length) + pool.length) % pool.length;
+  return pool[idx]!;
 }
 
 const PUSH_BODY_MAX = 240;
@@ -154,9 +156,9 @@ function pickDefinitionLine(item: VocabItem): string {
  * Visible notification body — many clients hide or collapse empty/whitespace-only bodies.
  * Prefer "definition + example", then example/sentences, then definition, then a short default.
  */
-function pickBodyForPush(item: VocabItem, bucket: string): string {
+function pickBodyForPush(item: VocabItem, exampleSlot: number): string {
   const def = pickDefinitionLine(item);
-  const exRaw = pickExampleForPushBody(item, bucket).trim();
+  const exRaw = pickExampleForPushBody(item, exampleSlot).trim();
   const ex = exRaw ? htmlToPlainPushText(exRaw) : "";
 
   if (def && ex) return clampPushBody(`Def: ${def}\nEx: ${ex}`);
@@ -178,24 +180,6 @@ function fifteenMinuteBucket(): string {
   const bucketMm = Math.floor(mm / 15) * 15;
   const mmStr = String(bucketMm).padStart(2, "0");
   return `${dateKey}_${hh}:${mmStr}`;
-}
-
-/** Monotonic 15-minute tick index aligned to calendar storage TZ (stable round-robin). */
-function vocabFifteenMinuteSerial(bucket: string): number {
-  const m = /^(\d{4}-\d{2}-\d{2})_(\d{2}):(\d{2})$/.exec(bucket);
-  if (!m) return 0;
-  const wall = `${m[1]} ${m[2]}:${m[3]}:00`;
-  try {
-    const utc = fromZonedTime(wall, getCalendarEventStorageTimeZone());
-    return Math.floor(utc.getTime() / (15 * 60 * 1000));
-  } catch {
-    return 0;
-  }
-}
-
-function vocabUserPhaseOffset(userId: string, modulo: number): number {
-  if (modulo <= 1) return 0;
-  return hashBucketToSeed(`vocabPushPhase:${userId}`) % modulo;
 }
 
 async function tryLogVocabSent(
@@ -227,6 +211,7 @@ async function loadAllIeltsTopicVocab(
     const { data: vocabRows, error: vocabErr } = await db
       .from("ielts_topic_vocab")
       .select("items")
+      .order("topic_id", { ascending: true })
       .range(offset, offset + VOCAB_PAGE - 1);
     if (vocabErr) throw vocabErr;
     const batch = vocabRows ?? [];
@@ -244,18 +229,6 @@ async function loadAllIeltsTopicVocab(
   return dedupeVocabItems(allWordsRaw);
 }
 
-/** 32-bit FNV-1a — spreads bucket strings better than summing char codes. */
-function hashBucketToSeed(bucket: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < bucket.length; i++) {
-    h ^= bucket.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-// (intentionally unused now) kept in history for earlier random-pick approach
-
 function dedupeVocabItems(items: VocabItem[]): VocabItem[] {
   const seen = new Set<string>();
   const out: VocabItem[] = [];
@@ -268,11 +241,95 @@ function dedupeVocabItems(items: VocabItem[]): VocabItem[] {
   return out;
 }
 
-/** Lex order by normalized word — fixed sequence so rotation visits every entry evenly. */
-function sortedVocabForRotation(words: VocabItem[]): VocabItem[] {
-  return [...words].sort((a, b) =>
-    normalizeWordKey(a.word).localeCompare(normalizeWordKey(b.word)),
+/** Flashcards first (stable DB order), then IELTS-only words — no merge sort / shuffle. */
+function buildSequentialVocabQueue(
+  userWordsInOrder: VocabItem[],
+  ieltsWordsInOrder: VocabItem[],
+): VocabItem[] {
+  const userDedup = dedupeVocabItems(userWordsInOrder);
+  const userKeys = new Set(
+    userDedup.map((w) => normalizeWordKey(w.word)).filter(Boolean),
   );
+  const ieltsDedup = dedupeVocabItems(ieltsWordsInOrder);
+  const ieltsTail = ieltsDedup.filter(
+    (w) => !userKeys.has(normalizeWordKey(w.word)),
+  );
+  return [...userDedup, ...ieltsTail];
+}
+
+function coerceBigintishOffset(raw: unknown): number {
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return Math.max(0, Math.floor(raw));
+  }
+  if (typeof raw === "bigint") {
+    try {
+      return Math.max(0, Number(raw));
+    } catch {
+      return 0;
+    }
+  }
+  if (
+    typeof raw === "string" &&
+    raw.trim() !== "" &&
+    /^-?\d+$/.test(raw.trim())
+  ) {
+    return Math.max(0, Number(raw.trim()));
+  }
+  return 0;
+}
+
+const VOCAB_OFFSET_USER_CHUNK = 200;
+
+async function fetchVocabPushOffsets(
+  db: SupabaseClient,
+  userIds: string[],
+): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  for (const id of userIds) map.set(id, 0);
+  if (userIds.length === 0) return map;
+
+  for (let i = 0; i < userIds.length; i += VOCAB_OFFSET_USER_CHUNK) {
+    const chunk = userIds.slice(i, i + VOCAB_OFFSET_USER_CHUNK);
+    const { data, error } = await db
+      .from("vocab_push_cursor")
+      .select("user_id,word_offset")
+      .in("user_id", chunk);
+    if (error) throw error;
+    for (const row of data ?? []) {
+      const uid = row.user_id as string;
+      map.set(uid, coerceBigintishOffset(row.word_offset));
+    }
+  }
+  return map;
+}
+
+async function bumpVocabPushOffset(
+  db: SupabaseClient,
+  userId: string,
+  delta: number,
+): Promise<void> {
+  if (delta <= 0) return;
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const { data: row, error: selErr } = await db
+      .from("vocab_push_cursor")
+      .select("word_offset")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (selErr) throw selErr;
+    const cur = coerceBigintishOffset(row?.word_offset ?? 0);
+    const next = cur + delta;
+    const { error: upsertErr } = await db.from("vocab_push_cursor").upsert(
+      {
+        user_id: userId,
+        word_offset: next,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
+    if (!upsertErr) return;
+    if (attempt === 5) throw upsertErr;
+  }
 }
 
 /** Strip HTML from flashcard definitions for push body (server-safe, no DOM). */
@@ -326,8 +383,13 @@ async function loadUserFlashcardVocabByUserId(
     const chunk = userIds.slice(i, i + FLASHCARD_USER_CHUNK);
     const { data, error } = await db
       .from("flashcard_cards")
-      .select("user_id,word,definition,example,part_of_speech,short_definition")
-      .in("user_id", chunk);
+      .select(
+        "user_id,id,created_at,word,definition,example,part_of_speech,short_definition",
+      )
+      .in("user_id", chunk)
+      .order("user_id", { ascending: true })
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true });
     if (error) throw error;
     for (const row of data ?? []) {
       const uid = row.user_id as string;
@@ -350,42 +412,36 @@ async function loadUserFlashcardVocabByUserId(
   return byUser;
 }
 
-function pickVocabPayloadsForUser(
-  ieltsWords: VocabItem[],
-  userWords: VocabItem[],
+function pickVocabPayloadStrings(
+  orderedQueue: VocabItem[],
   bucket: string,
   siteUrl: string,
-  userId: string,
+  cursor: number,
 ): string[] {
-  // User cards first so dedupe keeps personal copy (and `/flashcards` link) when word matches IELTS.
-  const combined = dedupeVocabItems([...userWords, ...ieltsWords]);
-  if (combined.length === 0) return [];
+  if (orderedQueue.length === 0) return [];
 
-  const ordered = sortedVocabForRotation(combined);
-  const n = ordered.length;
-  const serial = vocabFifteenMinuteSerial(bucket);
-  const phase = vocabUserPhaseOffset(userId, n);
-  const start = ((serial % n) + phase) % n;
-  const words =
-    n >= 2 ? [ordered[start]!, ordered[(start + 1) % n]!] : [ordered[start]!];
+  const n = orderedQueue.length;
+  const start = cursor % n;
+  const count = Math.min(n, 2);
+  const words: VocabItem[] = [];
+  for (let i = 0; i < count; i++) {
+    words.push(orderedQueue[(start + i) % n]!);
+  }
 
   const base = siteUrl.replace(/\/$/, "");
-  return words.map((w, i) => {
+  return words.map((w, slot) => {
     const path = w.pushOpenFlashcards ? "/flashcards" : "/ielts-speaking";
 
-    // Title: word only (one line)
     const posAbbr = w.partOfSpeech ? posAbbrev(w.partOfSpeech) : "";
     const posLabel = posAbbr ? ` (${posAbbr})` : "";
     const title = `${w.word}${posLabel}`;
-
-    // Body: definition + example (when available)
-    const body = pickBodyForPush(w, bucket);
+    const body = pickBodyForPush(w, cursor + slot);
 
     return JSON.stringify({
       title,
       body,
       url: `${base}${path}`,
-      tag: `vocab-${bucket}-${i}`,
+      tag: `vocab-${bucket}-${slot}`,
     });
   });
 }
@@ -453,6 +509,7 @@ async function runVocabReminderSweepImpl(
   const ieltsWords = await loadAllIeltsTopicVocab(db);
   const subscribedUserIds = [...subsByUser.keys()];
   const flashByUser = await loadUserFlashcardVocabByUserId(db, subscribedUserIds);
+  const vocabOffsets = await fetchVocabPushOffsets(db, subscribedUserIds);
   const anyUserCards = [...flashByUser.values()].some((a) => a.length > 0);
   if (ieltsWords.length === 0 && !anyUserCards) {
     return { sent: 0, errors: 0, skipped: "no vocab items" };
@@ -465,17 +522,19 @@ async function runVocabReminderSweepImpl(
 
   for (const [userId, userSubs] of subsByUser) {
     const userWords = flashByUser.get(userId) ?? [];
-    const payloads = pickVocabPayloadsForUser(
-      ieltsWords,
-      userWords,
+    const queue = buildSequentialVocabQueue(userWords, ieltsWords);
+    const payloads = pickVocabPayloadStrings(
+      queue,
       bucket,
       siteUrl,
-      userId,
+      vocabOffsets.get(userId) ?? 0,
     );
     if (payloads.length === 0) continue;
 
     const shouldSend = await tryLogVocabSent(db, userId, bucket);
     if (!shouldSend) continue;
+
+    await bumpVocabPushOffset(db, userId, payloads.length);
 
     for (const sub of userSubs) {
       for (const payload of payloads) {
@@ -548,14 +607,11 @@ export async function sendVocabTestPushToUser(
   const ieltsWords = await loadAllIeltsTopicVocab(db);
   const flashByUser = await loadUserFlashcardVocabByUserId(db, [userId]);
   const userWords = flashByUser.get(userId) ?? [];
+  const vocabOffsets = await fetchVocabPushOffsets(db, [userId]);
+  const cursor = vocabOffsets.get(userId) ?? 0;
   const bucket = fifteenMinuteBucket();
-  const payloads = pickVocabPayloadsForUser(
-    ieltsWords,
-    userWords,
-    bucket,
-    siteUrl,
-    userId,
-  );
+  const queue = buildSequentialVocabQueue(userWords, ieltsWords);
+  const payloads = pickVocabPayloadStrings(queue, bucket, siteUrl, cursor);
 
   let usedSample = false;
   const toSend: string[] =

@@ -1,5 +1,8 @@
--- Watch Together: saved YouTube clips grouped by folder (per user).
+-- Watch Together: saved YouTube / R2 clips grouped by folder.
 -- Run in Supabase SQL Editor after `auth_users` exists.
+--
+-- Workspace-shared playlist (all accounts see the same rows): after creating this table,
+-- also run `watch_playlist_shared_library.sql` to widen RLS SELECT/UPDATE/DELETE.
 --
 -- Columns match app usage: folder_name + title + youtube_url + sort_order
 -- (`order` is reserved in SQL → sort_order)
@@ -21,7 +24,7 @@ alter table public.watch_playlist
 create index if not exists watch_playlist_user_folder_order_idx
   on public.watch_playlist (user_id, folder_name, sort_order, title);
 
-comment on table public.watch_playlist is 'User YouTube playlist for Watch Together (folders + clips).';
+comment on table public.watch_playlist is 'Watch Together playlist (YouTube + R2); default RLS is per-user until watch_playlist_shared_library.sql.';
 
 -- RLS: direct anon key access denied unless Supabase Auth uid matches (same pattern as note_folders).
 -- App API uses service role → bypasses RLS.

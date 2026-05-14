@@ -60,6 +60,9 @@ import { Classification } from "@/lib/chess/analysis/wintrchess/constants/Classi
 
 const DEFAULT_DEPTH = 14;
 
+/** Stable min-height for the tab panel below the board — avoids layout jump when switching Moves ↔ Analysis or after analyze runs. */
+const MOBILE_ANALYSIS_TAB_PANEL_MIN_HEIGHT = "min(42vh, 320px)";
+
 /** Recursively clear `engineLines` and analysis-derived fields so we don't
  *  show stale eval/accuracy without a fresh Stockfish run. */
 function stripEngineLines(node: StateTreeNode): StateTreeNode {
@@ -437,7 +440,7 @@ export default function AnalysisWorkspace() {
   }, [bestNext]);
 
   return (
-    <div className="flex min-h-0 w-full flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col">
       <AnalysisShell
         hasGame={!!rootNode}
         fen={boardFen}
@@ -831,7 +834,7 @@ function MoveList({
       <ol
         className={
           selectionWindowRows != null
-            ? "flex min-h-0 flex-1 flex-col justify-end divide-y divide-zinc-100 dark:divide-zinc-800"
+            ? "flex min-h-0 flex-1 flex-col justify-start divide-y divide-zinc-100 dark:divide-zinc-800"
             : "divide-y divide-zinc-100 dark:divide-zinc-800"
         }
       >
@@ -1573,13 +1576,17 @@ function AnalysisShell({
   if (isMobile) {
     const scrollBottomPad =
       hasGame
-        ? "pb-[max(5.5rem,calc(4.75rem+env(safe-area-inset-bottom,0px)))]"
+        ? "pb-[max(6.75rem,calc(5.25rem+env(safe-area-inset-bottom,0px)))]"
         : undefined;
+    const stageOverflow =
+      hasGame
+        ? "overflow-hidden"
+        : "overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] touch-pan-y";
     return (
       <>
         <div
           ref={stageRef}
-          className={`flex h-full min-h-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] touch-pan-y bg-white dark:bg-[#262421] ${scrollBottomPad ?? ""}`}
+          className={`flex h-full min-h-0 w-full flex-1 flex-col overflow-x-hidden bg-white dark:bg-[#262421] ${stageOverflow} ${scrollBottomPad ?? ""}`}
         >
         {!hasGame ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
@@ -1656,46 +1663,68 @@ function AnalysisShell({
 
             <div
               className={
-                mobileTab === "moves" && hasGame && chain.length > 1
-                  ? "flex min-h-0 flex-1 flex-col"
+                hasGame && chain.length > 1
+                  ? "flex min-h-0 flex-1 flex-col overflow-hidden"
                   : "shrink-0"
+              }
+              style={
+                hasGame && chain.length > 1 && (analyzed || mobileTab === "analysis")
+                  ? { minHeight: MOBILE_ANALYSIS_TAB_PANEL_MIN_HEIGHT }
+                  : undefined
               }
             >
               {mobileTab === "moves" ? (
                 <>
-                  {analyzed &&
-                  selectedNode &&
-                  selectedNode.state.move ? (
-                    <div className="shrink-0 px-4 pb-2 pt-1 dark:border-zinc-800">
-                      <MoveTitleCard
-                        selectedNode={selectedNode}
-                        moveNumber={Math.max(1, Math.ceil(selectedIndex / 2))}
-                        trainPuzzleId={
-                          extractInfo?.puzzles.find(
-                            (p) => p.ply === selectedIndex,
-                          )?.id ?? null
-                        }
-                      />
-                    </div>
-                  ) : null}
                   {hasGame && chain.length > 1 ? (
-                    <div className="flex min-h-0 flex-1 flex-col px-2 pb-2 pt-0">
-                      <MoveList
-                        chain={chain}
-                        selectedIndex={selectedIndex}
-                        selectionWindowRows={3}
-                        selectedNodeId={
-                          chain[selectedIndex]?.id ?? chain[0]?.id ?? ""
-                        }
-                        onSelect={onSelectNodeId}
-                        compact
-                        listClassName="flex min-h-[11rem] flex-1 flex-col overflow-hidden rounded-lg border border-zinc-100 bg-white dark:border-zinc-800 dark:bg-zinc-900/40"
-                      />
-                    </div>
+                    analyzed ? (
+                      <div className="flex min-h-0 flex-1 flex-col px-3 pb-2 pt-1">
+                        <div className="min-h-0 flex-1 overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-600">
+                          {selectedNode?.state.move ? (
+                            <div className="flex min-h-[min(36vh,260px)] flex-col justify-start">
+                              <MoveTitleCard
+                                selectedNode={selectedNode}
+                                moveNumber={Math.max(
+                                  1,
+                                  Math.ceil(selectedIndex / 2),
+                                )}
+                                trainPuzzleId={
+                                  extractInfo?.puzzles.find(
+                                    (p) => p.ply === selectedIndex,
+                                  )?.id ?? null
+                                }
+                              />
+                            </div>
+                          ) : (
+                            <div className="flex min-h-[min(28vh,220px)] flex-col items-center justify-center rounded-lg border border-dashed border-zinc-200 bg-zinc-50/90 px-4 py-6 text-center dark:border-zinc-700 dark:bg-zinc-900/40">
+                              <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+                                Starting position
+                              </p>
+                              <p className="mt-2 max-w-[16rem] text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                                Use ◀ ▶ below to step through moves — analysis
+                                shows for each played move.
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex min-h-0 flex-1 flex-col px-2 pb-2 pt-0">
+                        <MoveList
+                          chain={chain}
+                          selectedIndex={selectedIndex}
+                          selectedNodeId={
+                            chain[selectedIndex]?.id ?? chain[0]?.id ?? ""
+                          }
+                          onSelect={onSelectNodeId}
+                          compact
+                          listClassName="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg border border-zinc-100 bg-white [-ms-overflow-style:none] [scrollbar-width:thin] dark:border-zinc-800 dark:bg-zinc-900/40 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-600"
+                        />
+                      </div>
+                    )
                   ) : null}
                 </>
               ) : (
-                <div className="flex flex-col gap-3 px-3 pb-2 pt-1">
+                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-2 pt-1 [-ms-overflow-style:none] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-600">
                   {analyzed ? (
                     <>
                       <EvalGraph
@@ -1717,13 +1746,33 @@ function AnalysisShell({
                       />
                     </>
                   ) : (
-                    <ClassificationStatsPanel
-                      chain={chain}
-                      analyzed={false}
-                      analyzing={analyzing}
-                      whiteName={players.whiteName}
-                      blackName={players.blackName}
-                    />
+                    <div className="flex shrink-0 flex-col gap-2">
+                      <ClassificationStatsPanel
+                        chain={chain}
+                        analyzed={false}
+                        analyzing={analyzing}
+                        whiteName={players.whiteName}
+                        blackName={players.blackName}
+                      />
+                      {!analyzing ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={onAnalyze}
+                            style={{ backgroundColor: "#769656" }}
+                            className="flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg py-2.5 text-[13px] font-bold text-white shadow-sm transition hover:brightness-95"
+                          >
+                            <Play className="h-4 w-4" fill="currentColor" />
+                            Analyze
+                          </button>
+                          {error ? (
+                            <p className="rounded-md bg-red-50 p-2 text-[11px] text-red-700 dark:bg-red-950/40 dark:text-red-200">
+                              {error}
+                            </p>
+                          ) : null}
+                        </>
+                      ) : null}
+                    </div>
                   )}
                   {analyzed && extractInfo ? (
                     <ExtractIndicator info={extractInfo} />
@@ -1732,24 +1781,6 @@ function AnalysisShell({
               )}
             </div>
 
-            {!analyzed && !analyzing && mobileTab === "analysis" ? (
-              <div className="shrink-0 border-t border-zinc-200/80 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 dark:border-zinc-700/50">
-                <button
-                  type="button"
-                  onClick={onAnalyze}
-                  style={{ backgroundColor: "#769656" }}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2.5 text-[13px] font-bold text-white shadow-sm transition hover:brightness-95"
-                >
-                  <Play className="h-4 w-4" fill="currentColor" />
-                  Analyze
-                </button>
-                {error ? (
-                  <p className="mt-2 rounded-md bg-red-50 p-2 text-[11px] text-red-700 dark:bg-red-950/40 dark:text-red-200">
-                    {error}
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
           </>
         )}
         </div>

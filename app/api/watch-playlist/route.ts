@@ -28,10 +28,10 @@ export async function GET(req: Request) {
         const { data, error } = await db
             .from("watch_playlist")
             .select("id,folder_name,title,youtube_url,subtitle_url,sort_order,created_at")
-            .eq("user_id", user.id)
             .order("folder_name", { ascending: true })
             .order("sort_order", { ascending: true })
-            .order("title", { ascending: true });
+            .order("title", { ascending: true })
+            .order("created_at", { ascending: true });
         if (error) {
             throw error;
         }

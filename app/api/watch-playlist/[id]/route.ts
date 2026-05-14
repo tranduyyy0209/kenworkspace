@@ -64,7 +64,6 @@ export async function PATCH(req: Request, ctx: Ctx) {
             .from("watch_playlist")
             .update(updates)
             .eq("id", id)
-            .eq("user_id", user.id)
             .select("id,folder_name,title,youtube_url,subtitle_url,sort_order,created_at")
             .maybeSingle();
         if (error) {
@@ -106,7 +105,6 @@ export async function DELETE(_req: Request, ctx: Ctx) {
             .from("watch_playlist")
             .delete()
             .eq("id", id)
-            .eq("user_id", user.id)
             .select("id");
         if (error) {
             throw error;

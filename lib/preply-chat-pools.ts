@@ -4,7 +4,7 @@
  * The trial/session-2 chat models the IN-LESSON chat box — the side channel
  * that runs alongside the voice call. Voice handles greetings, intro, goal
  * discussion, long explanation. Chat is still typed: formulas, code, plus
- * two-line written logistics, reactions, and framings (verbatim from pools).
+ * framings (verbatim from pools).
  *
  * These pools are pre-picked per thread and INJECTED into the LLM prompt as
  * fixed phrases the model must use verbatim. That's what gives us combinatorial
@@ -42,15 +42,13 @@ export const SUBJECT_GROUP: Record<Subject, SubjectGroup> = {
  * use these as-is. Session-2 threads add +1/+2 to absorb the extra
  * homework-check bubbles in phase 1.
  *
- * Empirically calibrated: 2 cycles minimum × 4 bubbles + wrong-answer retry +
- * phase 1 + phase 3 = 14-17 for languages/theory; 3 cycles for stem/code adds
- * another ~5 bubbles.
+ * Calibrated for 3–4 typed exercise cycles plus lean open/close.
  */
 export const BUBBLE_RANGE: Record<SubjectGroup, [number, number]> = {
-  languages: [10, 19],
-  stem_formula: [14, 23],
-  code: [16, 23],
-  theory: [10, 21],
+  languages: [13, 25],
+  stem_formula: [18, 31],
+  code: [20, 34],
+  theory: [13, 26],
 };
 
 export function bubbleRangeFor(
@@ -62,16 +60,14 @@ export function bubbleRangeFor(
 }
 
 /**
- * Number of exercises to pick per thread, by subject group. Languages/theory
- * threads run 2 cycles to stay within the 8-13 / 8-12 caps. STEM/code run 3
- * cycles to fit the 12-18 / 14-20 caps. Each cycle = ~4 bubbles, so this is
- * the primary lever for bubble count.
+ * Number of exercises to pick per thread, by subject group. More cycles =
+ * heavier drill thread (chat favors tasks over small talk).
  */
 export const EXERCISE_COUNT: Record<SubjectGroup, number> = {
-  languages: 2,
-  stem_formula: 3,
-  code: 3,
-  theory: 2,
+  languages: 3,
+  stem_formula: 4,
+  code: 4,
+  theory: 3,
 };
 
 const pick = <T,>(arr: readonly T[]): T =>
@@ -91,46 +87,46 @@ const pickN = <T,>(arr: readonly T[], n: number): T[] => {
 // A. TUTOR_OPENER_POOL — Phase 1, before voice starts
 // =============================================================================
 const TUTOR_OPENER_POOL: readonly string[] = [
-  "I am ready to start whenever you are.\nCan you hear me clearly on your side?",
-  "We will use chat for written tasks and voice for discussion.\nAre you able to hear me without lag?",
-  "I will share my screen in a moment for the examples.\nTell me when you can see the tab.",
-  "Before we dive in, quick check on logistics.\nIs your microphone picking you up the way you want?",
-  "I have the lesson materials open on my side.\nCan you confirm you joined through the same link I sent?",
-  "Let me know if the video or audio needs a quick adjustment.\nOtherwise we can begin with the first written prompt.",
-  "I am starting the call from my usual setup.\nPlease tell me if anything sounds distorted on your end.",
-  "If the platform asks for camera permission, you can keep video off.\nI only need to know that audio is stable for you.",
-  "I will paste short tasks into chat so you can answer there.\nAre you ready for me to send the first one?",
-  "Take a second to open your notebook if you use one.\nWhen you are set, reply here and we will start.",
-  "I am sharing the whiteboard now.\nConfirm in chat when it appears for you.",
-  "If you need a moment to settle in, that is fine.\nReply when you are ready to move to the first exercise.",
-  "I will keep chat for numbers and symbols so we do not talk over each other.\nDoes that plan work on your side?",
-  "Audio check only: say something if you prefer voice, or type here if that is easier.\nEither way I need a quick signal that we are connected.",
-  "I am loading the first slide now.\nTell me when your screen shows the same title I see.",
+  "ready when you are, can you hear me ok on your side?",
+  "we'll use chat for written bits and mic for chatter, hearing me clearly without lag?",
+  "sharing my screen for examples in a sec, ping when you actually see that tab?",
+  "super quick sanity check before we burn time, mic gain ok for you or still quiet?",
+  "materials loaded on my end, you're on the same link i sent?",
+  "if vid or mic needs tweaking say now, otherwise i'll paste the first drill",
+  "same desk setup i always teach from, tell me if something sounds distorted on your end?",
+  "camera permission popup is fine off, just need audio steady on your side",
+  "tasks will drop in chat for you to type against, nod when you're ready for the first paste",
+  "grab notebook beside you if you use one then ok me here once you're settled",
+  "whiteboard slide should pop now, thumb up in chat when the title matches what i see?",
+  "need thirty seconds that's fine just ok here when you're ready for question 1",
+  "heavy symbols stay in chat so we don't clash on mic, cool with that flow?",
+  "voice or typed signal both fine i just need one ping that we're actually connected",
+  "loading slide 1 now shout if your screen title isn't the same wording",
 ];
 
 // =============================================================================
 // B. STUDENT_OPENER_POOL — Phase 1 reactions
 // =============================================================================
 const STUDENT_OPENER_POOL: readonly string[] = [
-  "I can hear you without cutting out.\nI am ready to follow along in chat.",
-  "Audio sounds clear on my side.\nI have the lesson link open in my browser.",
-  "I just joined from my laptop.\nMicrophone is on and I can hear you normally.",
-  "I can see the meeting window.\nGive me one moment while I open my notes next to it.",
-  "Connection looks stable from here.\nI am ready when you want to send the first task.",
-  "I hear you fine.\nI will type answers in chat the way you asked.",
-  "Screen share is visible on my end.\nI can read the text you put in the shared tab.",
-  "I am logged in and seated.\nNo echo on my side so far.",
-  "I finished getting set up.\nReady for you to share whatever you need me to look at.",
-  "I can follow both voice and chat.\nPrefer chat for anything with symbols on my side.",
-  "I opened the link you sent earlier.\nEverything loads and I am waiting for the first prompt.",
-  "I am using headphones so there should not be feedback.\nLet me know if you want me to adjust volume.",
-  "I can hear you at a comfortable level.\nI will answer written questions in this thread.",
-  "Video is off but audio is working.\nThat is okay for how I study if it is okay for you.",
-  "I am ready on my side.\nYou can start whenever it fits your flow.",
+  "hearing you clean and i've got chat ready on the side for whatever you paste",
+  "sound is fine laptop mic on and i've got your lesson tab open already",
+  "in from laptop rn no echo weirdness yet",
+  "see the meeting chrome window and i'm shuffling notes up next to it",
+  "connection feels steady here just hit me whenever the first drill comes",
+  "audio ok lol i'll keep answers typed like you asked",
+  "share panel shows on my screen can read what's pinned",
+  "logged muted video on but i'm here",
+  "setup done staring at chat waiting for snippet 1",
+  "dual tracking voice plus thread is fine formulas def stay typed for me",
+  "link from earlier loads good just idle til you send work",
+  "headphones on so ideally no bleed back tell me if level's wrong",
+  "volume comfortable i'll spam chat with written answers here",
+  "cam off rn hope that's chill audio path is alive though",
+  "ready on my end start whenever suits you",
 ];
 
 // =============================================================================
-// C. TUTOR_FRAMING_POOL — two-line written lead-ins before content
+// C. TUTOR_FRAMING_POOL — lead-ins before pasted exercise payloads (payload may include newlines).
 // =============================================================================
 const TUTOR_FRAMING_POOL: Record<FramingHint, readonly string[]> = {
   code: [
@@ -291,21 +287,21 @@ const STUDENT_REACTION_POOL = {
 // 2 threads — well below the previous 7-item pool's 14%.
 // =============================================================================
 const TUTOR_HOMEWORK_OPENERS: readonly string[] = [
-  "I left you a short practice set after last lesson.\nHow far did you get, and was any number still confusing when you stopped?",
-  "Before we add new material, I want a honest read on homework.\nWhich items were quick, and where did you spend most of your time?",
-  "The sheet from last time was meant to be doable in small chunks.\nTell me what you finished and what you skipped on purpose.",
-  "Homework is mainly for diagnosis, not for grades.\nReply with which lines felt automatic and which needed lookup.",
-  "I know schedules shift between classes.\nEven a partial attempt is useful if you tell me where it stopped.",
-  "Did the practice problems match what you expected from class?\nMention any wording that felt different from what we did live.",
-  "If you could not print the file, say so here.\nOtherwise describe which exercise number blocked you longest.",
-  "I am less interested in a perfect score than in seeing your written path.\nWhich step felt shaky even if the final answer matched?",
-  "Some students do homework late at night when tired.\nIf that was you, note which mistakes you think are fatigue versus concept.",
-  "Did you try the optional challenge line?\nIf not, no problem, just tell me so I do not assume you saw it.",
-  "Any technical trouble opening the PDF or link?\nIf the content itself was the issue, name the page or heading.",
-  "I want to reuse your strongest solution as a model later.\nPoint me to the problem you are proudest of from the set.",
-  "If you redid a line after checking an answer key, say that.\nI care how you recovered, not only the ink on the first pass.",
-  "Did you time yourself on any item?\nIf speed was fine but accuracy dropped, we adjust differently than the reverse.",
-  "Last question on homework status.\nWhat single line should I photograph from your work if we only have one minute?",
+  "that short set after last class - furthest row you cleared before it fought you and where it died?",
+  "honest skim on homework: which numbers were autopilot vs where you stared longest?",
+  "sheet was chunked on purpose lol what'd you finish vs intentionally bail on?",
+  "not grading rn just diagnosing - which lines typed easy vs needed google or hints?",
+  "life happens between sessions - partial path still counts if you say where momentum stopped?",
+  "wording on those probs feel like what we did live or did anything read alien?",
+  "print fail / pdf glitch - shout that otherwise which exercise NUMBER ate the clock?",
+  "care less about final digit match than scribbled steps which middle step felt slippery even if answer matched?",
+  "late-night fatigue homework happens - flag mistakes you think are tired brain vs skill gap?",
+  "optional stretch line at bottom - touch it at all if not totally fine just note so i don't hallucinate?",
+  "file open ok or fighting the platform before content even?",
+  "strongest proof row on that sheet you'd let me photocopy later as a model?",
+  "redo anything after peeking answers - wanna hear recovery path not virgin ink fantasy?",
+  "timed yourself anywhere - faster sloppy vs slow clean which pattern showed up?",
+  "one screenshot line homework - if sixty seconds left which scribble proves where you stalled?",
 ];
 
 // =============================================================================
@@ -341,8 +337,8 @@ export function pickPhrases(input: PickedPhrasesInput): PickedPhrases {
   const tutorCorrectReactions = pickN(TUTOR_REACTION_POOL.correct, 4);
   const tutorWrongReactions = pickN(TUTOR_REACTION_POOL.wrong, 2);
   const studentReactions = [
-    ...pickN(STUDENT_REACTION_POOL.thinking, 2),
-    ...pickN(STUDENT_REACTION_POOL.writtenFollowup, 2),
+    ...pickN(STUDENT_REACTION_POOL.thinking, 1),
+    ...pickN(STUDENT_REACTION_POOL.writtenFollowup, 1),
   ];
   const tutorClosingTemplate = pick(TUTOR_CLOSING_POOL);
   const tutorClosing = tutorClosingTemplate.replace(
@@ -380,9 +376,9 @@ export function renderPhraseConstraints(p: PickedPhrases): string {
   }
   lines.push(
     `- Tutor framings - pick ONE per exercise from this pool, choose whichever fits the exercise content best. Don't reuse the same framing twice. Pool: ${p.tutorFramings.map((f) => `"${f}"`).join(", ")}`,
-    `- Tutor reactions (OPTIONAL, keep rare, use verbatim if you use one) - correct: ${p.tutorCorrectReactions.map((r) => `"${r}"`).join(", ")}`,
+    `- Tutor after-correct POOL (normally SKIP entirely when student nails it - paste next drill instead; use a line verbatim ONLY if bridging two distinct drills without praising): ${p.tutorCorrectReactions.map((r) => `"${r}"`).join(", ")}`,
     `- Tutor reactions (OPTIONAL, keep rare, use verbatim if you use one) - wrong / partial: ${p.tutorWrongReactions.map((r) => `"${r}"`).join(", ")}`,
-    `- Student mid-thread messages (optional between exercises, verbatim, each two lines): ${p.studentReactions.map((r) => `"${r}"`).join(", ")}`,
+    `- Student mid-thread POOL lines (never required - use AT MOST ONCE whole thread verbatim, ONLY about confusion on CURRENT exercise payload, NEVER small talk/life pings; commas ok, forbid "sentence.\nsentence."): ${p.studentReactions.map((r) => `"${r}"`).join(", ")}`,
     `- Tutor closing (Phase 3, second-to-last bubble): "${p.tutorClosing}"`,
     `- Student closing (Phase 3, last bubble): "${p.studentClosing}"`,
   );

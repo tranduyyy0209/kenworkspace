@@ -4,7 +4,7 @@ import { supabaseForUserData } from "@/lib/supabase-server";
 
 const MAX_FOLDER = 120;
 
-/** Rename all clips in a folder (same user). */
+/** Rename all clips in a folder (workspace-wide shared playlist). */
 export async function PATCH(req: Request) {
     const user = await getAuthUser(req);
     if (!user) {
@@ -29,7 +29,6 @@ export async function PATCH(req: Request) {
         const { data, error } = await db
             .from("watch_playlist")
             .update({ folder_name: newName })
-            .eq("user_id", user.id)
             .eq("folder_name", oldName)
             .select("id");
         if (error) {
@@ -59,7 +58,6 @@ export async function DELETE(req: Request) {
         const { data, error } = await db
             .from("watch_playlist")
             .delete()
-            .eq("user_id", user.id)
             .eq("folder_name", folderName)
             .select("id");
         if (error) {

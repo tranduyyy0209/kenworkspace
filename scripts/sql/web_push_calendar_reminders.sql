@@ -27,6 +27,8 @@ create table if not exists public.calendar_reminder_sent (
 create index if not exists calendar_reminder_sent_event_id_idx
   on public.calendar_reminder_sent (event_id);
 
+-- Vocab reminders: per-user word offset (seq. queue). See scripts/sql/vocab_push_cursor.sql.
+
 -- Study schedule grid (shared): same push_subscriptions, separate dedup table.
 -- Requires public.study_schedule_shared (see study_schedule_shared.sql).
 

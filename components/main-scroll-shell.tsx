@@ -65,10 +65,10 @@ export function MainScrollShell({ children }: PropsWithChildren) {
             </div>
         );
     }
-    /** Chess analysis: board-first — pin pane height near viewport minus mobile header (chess.com-style). */
+    /** Chess analysis: flex chain must include min-h-0 so inner overflow-y-auto gets a bounded height; otherwise content is clipped with no scroll. */
     if (pathname === "/chess/analysis") {
         return (
-            <div className="flex min-h-[calc(100svh-4rem)] flex-1 flex-col overflow-hidden md:h-full md:min-h-0 md:overflow-hidden">
+            <div className="flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-hidden md:h-full md:min-h-0">
                 {children}
             </div>
         );
