@@ -13,26 +13,35 @@ import {
 import { formatRelativeDaysAgo } from "@/lib/format-relative-days-ago";
 import { Pagination } from "@/components/pagination";
 import { clearHbrCookies } from "@/lib/clear-hbr-cookies";
+import { HBR_TOPIC_SUBJECT_OPTIONS } from "@/lib/hbr-topic-subjects";
 import type { RssItem } from "@/app/api/rss/route";
 import { KINDLE_EPUB_MAX_ARTICLES } from "@/lib/guardian-kindle-epub";
 
 const HBR_PILL =
     "border-amber-200/90 bg-amber-50 text-amber-950 dark:border-amber-800/80 dark:bg-amber-950/50 dark:text-amber-100";
 
-type HbrTabId =
-    | "latest"
-    | "topics"
-    | "reading-lists"
-    | "data-visuals"
-    | "executive";
+/** Same feed as the former “Topics” tab with no subject filter (mixed hubs). */
+const TOPICS_MIXED_NAV_ID = "topics__mixed";
+const TOPICS_SUBJECT_PREFIX = "topics__";
 
-const HBR_TABS: { id: HbrTabId; label: string }[] = [
-    { id: "latest", label: "Latest" },
-    { id: "topics", label: "Topics" },
-    { id: "reading-lists", label: "Reading Lists" },
-    { id: "data-visuals", label: "Data & Visuals" },
-    { id: "executive", label: "HBR Executive" },
-];
+type HbrNavFetchParams = {
+    apiSection: string;
+    /** `null` = mixed topics; `undefined` = non-topics section tab */
+    topicSubject: string | null | undefined;
+};
+
+function parseHbrNavTab(navId: string): HbrNavFetchParams {
+    if (navId === TOPICS_MIXED_NAV_ID) {
+        return { apiSection: "topics", topicSubject: null };
+    }
+    if (navId.startsWith(TOPICS_SUBJECT_PREFIX)) {
+        return {
+            apiSection: "topics",
+            topicSubject: navId.slice(TOPICS_SUBJECT_PREFIX.length),
+        };
+    }
+    return { apiSection: navId, topicSubject: undefined };
+}
 
 function readerHref(
     url: string,
@@ -214,7 +223,22 @@ export function HBRDailyNewsPanel({
     } = useNewsKindleBasket();
     const hasServerItems = Array.isArray(initialItems) && initialItems.length > 0;
 
-    const [tab, setTab] = useState<HbrTabId>("latest");
+    const hbrNavTabs = useMemo(
+        () => [
+            { id: TOPICS_MIXED_NAV_ID, label: t("dailyNewsHbrSubjectAll") },
+            ...HBR_TOPIC_SUBJECT_OPTIONS.map((o) => ({
+                id: `${TOPICS_SUBJECT_PREFIX}${o.slug}`,
+                label: o.label,
+            })),
+            { id: "latest", label: "Latest" },
+            { id: "reading-lists", label: "Reading Lists" },
+            { id: "data-visuals", label: "Data & Visuals" },
+            { id: "executive", label: "HBR Executive" },
+        ],
+        [t],
+    );
+
+    const [tab, setTab] = useState<string>(TOPICS_MIXED_NAV_ID);
     const [items, setItems] = useState<RssItem[]>(hasServerItems ? initialItems! : []);
     const [loading, setLoading] = useState(!hasServerItems);
     const [loadingMore, setLoadingMore] = useState(false);
@@ -223,9 +247,32 @@ export function HBRDailyNewsPanel({
     const [searchQuery, setSearchQuery] = useState("");
     const [currentPage, setCurrentPage] = useState(1);
     const abortRef = useRef<AbortController | null>(null);
+    const navScrollRef = useRef<HTMLElement | null>(null);
+    const tabButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+    const [navScrollFade, setNavScrollFade] = useState({
+        left: false,
+        right: false,
+    });
+
+    const syncNavScrollFade = useCallback(() => {
+        const el = navScrollRef.current;
+        if (!el) return;
+        const { scrollLeft, scrollWidth, clientWidth } = el;
+        const max = Math.max(0, scrollWidth - clientWidth);
+        const edgeSlop = 8;
+        setNavScrollFade({
+            left: scrollLeft > edgeSlop,
+            right: max > edgeSlop && scrollLeft < max - edgeSlop,
+        });
+    }, []);
 
     const loadTabProgressive = useCallback(
-        async (nextTab: HbrTabId, opts: { skipIfServer?: boolean } = {}) => {
+        async (
+            navId: string,
+            opts: {
+                skipIfServer?: boolean;
+            } = {},
+        ) => {
             if (opts.skipIfServer) return;
             abortRef.current?.abort();
             const ctrl = new AbortController();
@@ -242,10 +289,15 @@ export function HBRDailyNewsPanel({
             }, 5_000);
 
             try {
-                const res = await fetch(
-                    `/api/rss?source=hbr&section=${encodeURIComponent(nextTab)}`,
-                    { signal: ctrl.signal, credentials: "same-origin" },
-                );
+                const { apiSection, topicSubject } = parseHbrNavTab(navId);
+                let url = `/api/rss?source=hbr&section=${encodeURIComponent(apiSection)}`;
+                if (apiSection === "topics" && topicSubject) {
+                    url += `&subject=${encodeURIComponent(topicSubject)}`;
+                }
+                const res = await fetch(url, {
+                    signal: ctrl.signal,
+                    credentials: "same-origin",
+                });
                 if (ctrl.signal.aborted) return;
 
                 // Detect 504 HTML / non-JSON error pages from Netlify before
@@ -331,14 +383,39 @@ export function HBRDailyNewsPanel({
         [],
     );
 
-    // SSR pre-fetch covers the "latest" tab only; re-fetch on every tab change.
+    // SSR pre-fetch covers mixed Topics; re-fetch when leaving that tab or switching subject/hub.
     useEffect(() => {
-        const skip = tab === "latest" && hasServerItems;
-        void loadTabProgressive(tab, { skipIfServer: skip });
+        const skipServerHydrate = tab === TOPICS_MIXED_NAV_ID && hasServerItems;
+        void loadTabProgressive(tab, {
+            skipIfServer: skipServerHydrate,
+        });
         return () => {
             abortRef.current?.abort();
         };
     }, [tab, hasServerItems, loadTabProgressive]);
+
+    useEffect(() => {
+        syncNavScrollFade();
+        const el = navScrollRef.current;
+        if (!el) return;
+        el.addEventListener("scroll", syncNavScrollFade, { passive: true });
+        const ro = new ResizeObserver(() => syncNavScrollFade());
+        ro.observe(el);
+        return () => {
+            el.removeEventListener("scroll", syncNavScrollFade);
+            ro.disconnect();
+        };
+    }, [syncNavScrollFade, hbrNavTabs.length]);
+
+    useEffect(() => {
+        const btn = tabButtonRefs.current.get(tab);
+        if (!btn) return;
+        btn.scrollIntoView({
+            behavior: "smooth",
+            inline: "nearest",
+            block: "nearest",
+        });
+    }, [tab]);
 
     // Fire a non-blocking warm-cache request on first mount so the next tab
     // switch after this one has a Blob cache hit. Idempotent and safe to
@@ -503,19 +580,38 @@ export function HBRDailyNewsPanel({
                         {kindleError}
                     </p>
                 ) : null}
-                <nav
-                    className="flex gap-0.5 overflow-x-auto border-t border-zinc-100/90 bg-zinc-50/40 px-2 pb-1.5 pt-2 [-ms-overflow-style:none] [scrollbar-width:none] dark:border-zinc-800 dark:bg-zinc-950/30 sm:gap-1 sm:px-4 [&::-webkit-scrollbar]:hidden"
-                    aria-label="HBR sections"
-                >
-                    {HBR_TABS.map(({ id, label }) => {
+                <div className="relative border-t border-zinc-100/90 bg-zinc-50/40 dark:border-zinc-800 dark:bg-zinc-950/30">
+                    {navScrollFade.left ? (
+                        <div
+                            className="pointer-events-none absolute left-0 top-0 z-10 h-full w-8 bg-gradient-to-r from-zinc-50 to-transparent dark:from-zinc-950"
+                            aria-hidden
+                        />
+                    ) : null}
+                    {navScrollFade.right ? (
+                        <div
+                            className="pointer-events-none absolute right-0 top-0 z-10 h-full w-10 bg-gradient-to-l from-zinc-50 to-transparent dark:from-zinc-950"
+                            aria-hidden
+                        />
+                    ) : null}
+                    <nav
+                        ref={navScrollRef}
+                        className="flex gap-0.5 overflow-x-auto overscroll-x-contain scroll-smooth px-2 pb-2 pt-2 [scrollbar-color:rgb(161_161_170)_transparent] [scrollbar-width:thin] sm:gap-1 sm:px-4 dark:[scrollbar-color:rgb(82_82_91)_transparent] snap-x snap-mandatory [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-300 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-600 [&::-webkit-scrollbar-track]:bg-transparent"
+                        aria-label="HBR sections"
+                    >
+                    {hbrNavTabs.map(({ id, label }) => {
                         const active = tab === id;
                         const showGrid = id === "latest";
                         return (
                             <button
                                 key={id}
+                                ref={(node) => {
+                                    const m = tabButtonRefs.current;
+                                    if (node) m.set(id, node);
+                                    else m.delete(id);
+                                }}
                                 type="button"
                                 onClick={() => setTab(id)}
-                                className={`group relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2.5 text-left text-sm transition-colors duration-200 sm:px-4 ${
+                                className={`group relative flex shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2.5 text-left text-sm transition-colors duration-200 sm:px-4 ${
                                     active
                                         ? "engoo-news-tab-active font-bold text-rose-800 dark:text-rose-200"
                                         : "font-medium text-zinc-500 hover:bg-white/80 hover:text-rose-700 dark:text-zinc-400 dark:hover:bg-zinc-800/90 dark:hover:text-rose-300/90"
@@ -532,7 +628,8 @@ export function HBRDailyNewsPanel({
                             </button>
                         );
                     })}
-                </nav>
+                    </nav>
+                </div>
             </header>
 
             <div

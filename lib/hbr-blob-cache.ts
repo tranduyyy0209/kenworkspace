@@ -21,7 +21,8 @@ const TTL_MS = 30 * 60 * 1000;
 const STORE_NAME = "hbr-cache";
 
 function cacheKey(section: string): string {
-    return `hbr-cache-${section}`;
+    /** Bump when scrape strategy changes so blobs aren’t stuck on stale skinny feeds */
+    return `hbr-cache-v2-${section}`;
 }
 
 const memoryFallback = new Map<string, HbrCacheEnvelope>();

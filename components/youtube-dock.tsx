@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import {
   Pause,
   Play,
@@ -418,8 +419,15 @@ export function YouTubeDock() {
 
   // Derived display values come from shared context — always in sync
   const { currentTime, duration, playing, isLive } = playbackState;
-  const invisible = !current || isFullscreen;
+  const invisible = isFullscreen;
 
+  function primaryTransportClick() {
+    if (!current) {
+      setShowLibrary(true);
+      return;
+    }
+    togglePlay();
+  }
   return (
     <div
       ref={rootRef}
@@ -442,9 +450,7 @@ export function YouTubeDock() {
         {/* Expanded panel */}
         <div
           className={`overflow-hidden transition-all duration-200 ease-out ${
-            expanded && current
-              ? "max-w-[340px] opacity-100 pr-2"
-              : "max-w-0 opacity-0 pr-0"
+            expanded ? "max-w-[340px] opacity-100 pr-2" : "max-w-0 opacity-0 pr-0"
           }`}
           style={{ minWidth: 0 }}
         >
@@ -453,47 +459,70 @@ export function YouTubeDock() {
             <div className="flex items-center gap-2">
               {/* Track info */}
               <div className="w-32 min-w-0 shrink-0">
-                <p
-                  title={current?.title}
-                  className="truncate text-sm font-semibold leading-tight text-zinc-900 dark:text-zinc-50"
-                >
-                  {current?.title}
-                </p>
-                <p className="truncate text-xs leading-tight text-zinc-500 dark:text-zinc-400">
-                  {isLive ? (
-                    <span className="flex items-center gap-1 text-red-500 font-medium">
-                      <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse inline-block" />
-                      LIVE · {current?.channelTitle}
-                    </span>
-                  ) : (
-                    current?.channelTitle
-                  )}
-                </p>
+                {current ? (
+                  <>
+                    <p
+                      title={current.title}
+                      className="truncate text-sm font-semibold leading-tight text-zinc-900 dark:text-zinc-50"
+                    >
+                      {current.title}
+                    </p>
+                    <p className="truncate text-xs leading-tight text-zinc-500 dark:text-zinc-400">
+                      {isLive ? (
+                        <span className="flex items-center gap-1 font-medium text-red-500">
+                          <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" />
+                          LIVE · {current.channelTitle}
+                        </span>
+                      ) : (
+                        current.channelTitle
+                      )}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="truncate text-sm font-semibold leading-tight text-zinc-900 dark:text-zinc-50">
+                      YouTube
+                    </p>
+                    <p className="truncate text-xs leading-tight text-zinc-500 dark:text-zinc-400">
+                      Playlists or{" "}
+                      <Link
+                        href="/videos"
+                        className="font-medium text-red-600 underline-offset-2 hover:underline dark:text-red-400"
+                      >
+                        Videos
+                      </Link>
+                    </p>
+                  </>
+                )}
               </div>
 
               {/* Controls */}
               <div className="flex shrink-0 items-center gap-0.5">
                 <button
+                  type="button"
                   onClick={prev}
-                  disabled={queueIdx <= 0}
+                  disabled={!current || queueIdx <= 0}
                   className="rounded-full p-1.5 text-zinc-600 transition duration-200 hover:bg-zinc-100 disabled:opacity-30 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 >
                   <SkipBack className="h-4 w-4" />
                 </button>
                 <button
-                  onClick={togglePlay}
-                  disabled={!ready}
+                  type="button"
+                  onClick={primaryTransportClick}
+                  disabled={Boolean(current) && !ready}
                   className="rounded-full bg-zinc-900 p-2 text-white shadow-sm transition duration-200 hover:scale-[1.06] hover:bg-zinc-800 disabled:opacity-40 disabled:hover:scale-100 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                  title={!current ? "Choose music" : undefined}
                 >
-                  {playing ? (
+                  {current && playing ? (
                     <Pause className="h-[15px] w-[15px]" fill="currentColor" />
                   ) : (
                     <Play className="h-[15px] w-[15px]" fill="currentColor" />
                   )}
                 </button>
                 <button
+                  type="button"
                   onClick={next}
-                  disabled={queueIdx >= queue.length - 1}
+                  disabled={!current || queueIdx >= queue.length - 1}
                   className="rounded-full p-1.5 text-zinc-600 transition duration-200 hover:bg-zinc-100 disabled:opacity-30 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 >
                   <SkipForward className="h-4 w-4" />
@@ -502,6 +531,7 @@ export function YouTubeDock() {
 
               {/* Library button */}
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   setShowLibrary((v) => !v);
@@ -514,7 +544,7 @@ export function YouTubeDock() {
             </div>
 
             {/* Seek bar — controls the active player regardless of who owns it */}
-            {!isLive && duration > 0 && (
+            {current && !isLive && duration > 0 && (
               <div className="flex items-center gap-2">
                 <span className="w-8 shrink-0 text-right text-[10px] tabular-nums text-zinc-400">
                   {formatDockTime(currentTime)}
@@ -563,9 +593,13 @@ export function YouTubeDock() {
         {/* Thumbnail (always visible) */}
         <div className="relative shrink-0">
           <button
-            onClick={togglePlay}
-            disabled={!ready}
-            aria-label={playing ? "Pause" : "Play"}
+            type="button"
+            onClick={() => {
+              if (!current) setShowLibrary(true);
+              else void togglePlay();
+            }}
+            disabled={Boolean(current) && !ready}
+            aria-label={!current ? "Choose music" : playing ? "Pause" : "Play"}
             className="relative h-12 w-12 overflow-hidden rounded-2xl bg-zinc-200 shadow-md transition-all duration-200 hover:scale-105 hover:shadow-lg disabled:opacity-50 dark:bg-zinc-700"
           >
             {current?.thumbnail ? (
@@ -590,7 +624,7 @@ export function YouTubeDock() {
                 />
               </div>
             ) : null}
-            {playing ? (
+            {playing && current ? (
               <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-red-500 shadow ring-[1.5px] ring-white dark:ring-zinc-900" />
             ) : null}
             {isLive ? (

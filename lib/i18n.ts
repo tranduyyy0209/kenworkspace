@@ -820,6 +820,14 @@ export const translations = {
     dailyNewsSourceEngoo: "Daily News",
     dailyNewsSourceGuardian: "The Guardian",
     dailyNewsSourceHBR: "Harvard Business Review",
+    dailyNewsHbrSubjectSectionTitle: "Optional topic lane",
+    dailyNewsHbrSubjectHint:
+      "Uses HBR’s topic hubs—not how most people browse the homepage. Leave “all” for the usual mixed feed; narrow only when you want one lane.",
+    dailyNewsHbrSubjectFilterPlaceholder: "Search topics…",
+    dailyNewsHbrBrowseTopicsOnSite: "Full taxonomy on HBR.org",
+    dailyNewsHbrSubjectNoMatches: "No topics match.",
+    dailyNewsHbrSubjectLabel: "Topic lane (optional)",
+    dailyNewsHbrSubjectAll: "All topics (mixed)",
     dailyNewsGuardianSubNavAria: "Guardian feeds",
     dailyNewsGuardianTitle: "The Guardian",
     dailyNewsGuardianNewsTab: "News",
@@ -858,6 +866,9 @@ export const translations = {
     guardianReadLoading: "Loading article…",
     guardianReadKicker: "Reader view · The Guardian",
     guardianReadOpenInstead: "Open on the Guardian instead",
+    hbrReadKicker: "Reader view · Harvard Business Review",
+    hbrReadOriginal: "Original on HBR",
+    hbrReadOpenInstead: "Open on HBR instead",
     guardianReadUnexpectedResponse:
       "The reader API did not return JSON (HTTP {status}). If the body was not HTML, the response may be truncated or from a proxy. Try again or open the article on the Guardian site.",
     guardianReadHostHtmlError:
@@ -2311,6 +2322,14 @@ export const translations = {
     dailyNewsSourceEngoo: "Daily News",
     dailyNewsSourceGuardian: "The Guardian",
     dailyNewsSourceHBR: "Harvard Business Review",
+    dailyNewsHbrSubjectSectionTitle: "Kênh chủ đề (tuỳ chọn)",
+    dailyNewsHbrSubjectHint:
+      "Giống hub chủ đề trên HBR (topic/subject), không giống lướt trang chủ. Để “tất cả” để đọc trộn; chỉ thu hẹp khi muốn một dòng chủ đề.",
+    dailyNewsHbrSubjectFilterPlaceholder: "Gõ để lọc…",
+    dailyNewsHbrBrowseTopicsOnSite: "Toàn bộ chủ đề trên HBR.org",
+    dailyNewsHbrSubjectNoMatches: "Không có chủ đề khớp.",
+    dailyNewsHbrSubjectLabel: "Kênh chủ đề (tuỳ chọn)",
+    dailyNewsHbrSubjectAll: "Tất cả chủ đề (trộn)",
     dailyNewsGuardianSubNavAria: "Mục Guardian",
     dailyNewsGuardianTitle: "The Guardian",
     dailyNewsGuardianNewsTab: "Tin tức",
@@ -2349,6 +2368,9 @@ export const translations = {
     guardianReadLoading: "Đang tải bài…",
     guardianReadKicker: "Chế độ đọc · The Guardian",
     guardianReadOpenInstead: "Mở trên The Guardian",
+    hbrReadKicker: "Chế độ đọc · Harvard Business Review",
+    hbrReadOriginal: "Bản gốc trên HBR",
+    hbrReadOpenInstead: "Mở bài trên HBR",
     guardianReadUnexpectedResponse:
       "API đọc bài không trả về JSON (HTTP {status}). Nếu không phải HTML, phản hồi có thể bị cắt hoặc từ proxy. Thử lại hoặc mở bài trên Guardian.",
     guardianReadHostHtmlError:

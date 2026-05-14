@@ -1,5 +1,13 @@
 "use client";
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { YtPlayerApi } from "./youtube-watch";
 
 export type YTQueueItem = {
@@ -25,6 +33,9 @@ const defaultPlayback: PlaybackState = {
   isLive: false,
   ready: false,
 };
+
+/** Survives full reloads so the floating player comes back without opening /videos. */
+const YT_PLAYER_STORAGE_KEY = "ken_workspace_yt_player_v1";
 
 type YTPlayerCtx = {
   current: YTQueueItem | null;
@@ -64,6 +75,68 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
   const latestCurrentTimeRef = useRef(0);
   const activePlayerRef = useRef<YtPlayerApi | null>(null);
   const [mainPlayerActive, setMainPlayerActive] = useState(false);
+  const hydratedRef = useRef(false);
+
+  useEffect(() => {
+    if (hydratedRef.current || typeof window === "undefined") return;
+    hydratedRef.current = true;
+    try {
+      const raw = localStorage.getItem(YT_PLAYER_STORAGE_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw) as {
+        queue?: YTQueueItem[];
+        queueIdx?: number;
+        current?: YTQueueItem | null;
+      };
+      const q = Array.isArray(data.queue) ? data.queue : [];
+      const idx = Math.max(
+        0,
+        Math.min(
+          typeof data.queueIdx === "number" ? data.queueIdx : 0,
+          Math.max(0, q.length - 1),
+        ),
+      );
+      const chosen =
+        (q[idx] && typeof q[idx]!.videoId === "string" ? q[idx] : null) ??
+        (data.current &&
+        typeof data.current.videoId === "string" &&
+        data.current.videoId.length > 0
+          ? data.current
+          : null);
+      if (!chosen?.videoId) return;
+      const safeQueue =
+        q.length > 0
+          ? q.filter((x) => x && typeof x.videoId === "string")
+          : [chosen];
+      const safeIdx = Math.min(
+        Math.max(0, idx),
+        Math.max(0, safeQueue.length - 1),
+      );
+      setQueue(safeQueue);
+      setQueueIdx(safeIdx);
+      setCurrent(safeQueue[safeIdx] ?? chosen);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      if (!current?.videoId || queue.length === 0) return;
+      localStorage.setItem(
+        YT_PLAYER_STORAGE_KEY,
+        JSON.stringify({
+          v: 1,
+          current,
+          queue,
+          queueIdx,
+        }),
+      );
+    } catch {
+      /* ignore */
+    }
+  }, [current, queue, queueIdx]);
 
   const updatePlaybackState = useCallback((patch: Partial<PlaybackState>) => {
     if (patch.currentTime !== undefined) latestCurrentTimeRef.current = patch.currentTime;
@@ -110,6 +183,13 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     setQueueIdx(0);
     setPlaybackState(defaultPlayback);
     latestCurrentTimeRef.current = 0;
+    try {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem(YT_PLAYER_STORAGE_KEY);
+      }
+    } catch {
+      /* ignore */
+    }
   }, []);
 
   const value = useMemo(() => ({

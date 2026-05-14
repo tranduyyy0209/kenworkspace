@@ -4,10 +4,15 @@ import { listRssSources, resolveRssSource } from "@/lib/rss-sources";
 import {
     HBR_TAB_LABELS,
     HBR_TAB_ORDER,
+    hbrRssCacheSection,
     isValidHbrTab,
     scrapeTabProgressive,
     type HbrTab,
 } from "@/lib/hbr-scrape";
+import {
+    HBR_TOPIC_SUBJECT_OPTIONS,
+    isValidHbrSubjectSlug,
+} from "@/lib/hbr-topic-subjects";
 import { hbrCacheGet, hbrCacheSet } from "@/lib/hbr-blob-cache";
 
 export const runtime = "nodejs";
@@ -134,7 +139,11 @@ async function fetchFeed(source: { name: string; url: string }): Promise<RssItem
 }
 
 /** Stream HBR scrape results as NDJSON: one line per batch + a final `done` line. */
-function streamHbrTab(tab: HbrTab): Response {
+function streamHbrTab(
+    tab: HbrTab,
+    cacheSection: string,
+    subjectSlug: string | null,
+): Response {
     const encoder = new TextEncoder();
     const all: RssItem[] = [];
 
@@ -144,15 +153,20 @@ function streamHbrTab(tab: HbrTab): Response {
                 controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
             };
             try {
-                await scrapeTabProgressive(tab, async (batch) => {
-                    all.push(...batch.items);
-                    send({
-                        type: "batch",
-                        articles: batch.items,
-                        page: batch.page,
-                        hasMore: batch.hasMore,
-                    });
-                });
+                await scrapeTabProgressive(
+                    tab,
+                    async (batch) => {
+                        all.push(...batch.items);
+                        send({
+                            type: "batch",
+                            articles: batch.items,
+                            page: batch.page,
+                            hasMore: batch.hasMore,
+                        });
+                    },
+                    26_000,
+                    subjectSlug,
+                );
                 send({ type: "done", total: all.length });
             } catch (e) {
                 send({
@@ -164,7 +178,7 @@ function streamHbrTab(tab: HbrTab): Response {
                 // Persist after closing the stream so a slow Blob write
                 // can't block the response — best-effort, never throws.
                 if (all.length > 0) {
-                    void hbrCacheSet(tab, all, "none").catch(() => {});
+                    void hbrCacheSet(cacheSection, all, "none").catch(() => {});
                 }
             }
         },
@@ -197,6 +211,10 @@ export async function GET(req: NextRequest) {
                     id: t,
                     label: HBR_TAB_LABELS[t],
                 })),
+                hbrTopicSubjects: HBR_TOPIC_SUBJECT_OPTIONS.map((o) => ({
+                    slug: o.slug,
+                    label: o.label,
+                })),
             },
             { headers: NO_CACHE_HEADERS },
         );
@@ -206,18 +224,37 @@ export async function GET(req: NextRequest) {
         const rawTab =
             req.nextUrl.searchParams.get("section")?.trim() ??
             req.nextUrl.searchParams.get("tab")?.trim() ??
-            "latest";
-        const tab: HbrTab = isValidHbrTab(rawTab) ? rawTab : "latest";
+            "topics";
+        const tab: HbrTab = isValidHbrTab(rawTab) ? rawTab : "topics";
+
+        const subjectRaw =
+            req.nextUrl.searchParams.get("subject")?.trim() ??
+            req.nextUrl.searchParams.get("hbrSubject")?.trim() ??
+            "";
+        const subjectSlug =
+            tab === "topics" && subjectRaw && isValidHbrSubjectSlug(subjectRaw)
+                ? subjectRaw.toLowerCase()
+                : null;
+
+        const cacheSection = hbrRssCacheSection(tab, subjectSlug);
+        const topicSubjectLabel = subjectSlug
+            ? HBR_TOPIC_SUBJECT_OPTIONS.find((o) => o.slug === subjectSlug)?.label
+            : undefined;
 
         // Cache hit → respond instantly with regular JSON.
-        const cached = await hbrCacheGet(tab);
+        const cached = await hbrCacheGet(cacheSection);
         if (cached) {
             return NextResponse.json(
                 {
                     source: "hbr",
                     tab,
                     label: "Harvard Business Review",
-                    tabLabel: HBR_TAB_LABELS[tab],
+                    tabLabel:
+                        topicSubjectLabel != null
+                            ? `${HBR_TAB_LABELS[tab]} · ${topicSubjectLabel}`
+                            : HBR_TAB_LABELS[tab],
+                    subjectSlug,
+                    subjectLabel: topicSubjectLabel ?? null,
                     items: cached.items,
                     fallback: cached.fallback ?? "none",
                 },
@@ -233,7 +270,7 @@ export async function GET(req: NextRequest) {
         // Cache miss → progressive NDJSON stream so the client can render the
         // first batch in ~2-3s and append later batches as they arrive,
         // fitting inside Netlify's 10s sync function cap.
-        return streamHbrTab(tab);
+        return streamHbrTab(tab, cacheSection, subjectSlug);
     }
 
     const source = await resolveRssSource(sourceParam);

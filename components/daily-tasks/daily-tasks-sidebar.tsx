@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronDown, Circle, CheckCircle2, Flame, Loader2,
@@ -10,6 +10,13 @@ import {
 import { useDailyTasks, type StreakStatus as StreakStatusType, type TaskTemplate } from "./daily-tasks-context";
 import { useAuth } from "@/lib/auth-context";
 import { COUNTER_TASKS } from "./daily-tasks-auto-detect";
+
+/** Template ids shown under the synthetic “Read articles” parent row. */
+const READ_ARTICLE_TASK_SET = new Set<string>([
+  "read_engoo",
+  "read_hbr",
+  "read_guardian",
+]);
 
 /**
  * Hover tooltip for the streak badge. Rendered through a portal into
@@ -237,13 +244,30 @@ export function DailyTasksSidebar({
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropOverId, setDropOverId] = useState<string | null>(null);
 
-  if (!user) return null;
+  const sortedTemplates = useMemo(
+    () => [...templates].sort((a, b) => a.sortOrder - b.sortOrder),
+    [templates],
+  );
+  const articleTemplates = useMemo(
+    () => sortedTemplates.filter((t) => READ_ARTICLE_TASK_SET.has(t.id)),
+    [sortedTemplates],
+  );
+  const otherTemplates = useMemo(
+    () => sortedTemplates.filter((t) => !READ_ARTICLE_TASK_SET.has(t.id)),
+    [sortedTemplates],
+  );
 
   const doneCount = tasks.filter((t) => t.completedAt).length;
   const total = templates.length;
   const progressPct = total > 0 ? (doneCount / total) * 100 : 0;
   const allDone = doneCount === total && total > 0;
   const isAtRisk = streakStatus.status === "at_risk";
+
+  const readArticlesGroupDone =
+    articleTemplates.length > 0 &&
+    articleTemplates.every((tmpl) =>
+      Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt),
+    );
 
   const statusLabel = (() => {
     switch (streakStatus.status) {
@@ -255,8 +279,10 @@ export function DailyTasksSidebar({
   })();
 
   const rowBase = "group/row flex items-center gap-3 rounded-r-xl py-2.5 pr-2 text-base transition-all duration-200";
-  const rowIdle = "border-l-2 border-transparent pl-8 font-medium text-zinc-600 hover:border-zinc-200 hover:bg-zinc-50/90 hover:text-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-500/25 dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
-  const rowDone = "border-l-2 border-transparent pl-8 font-medium text-zinc-400 hover:border-zinc-200 hover:bg-zinc-50/90 hover:text-zinc-500 dark:text-zinc-500 dark:hover:border-zinc-500/25 dark:hover:bg-zinc-800 dark:hover:text-zinc-400";
+  const rowIdle = (pad: string) =>
+    `border-l-2 border-transparent ${pad} font-medium text-zinc-600 hover:border-zinc-200 hover:bg-zinc-50/90 hover:text-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-500/25 dark:hover:bg-zinc-800 dark:hover:text-zinc-100`;
+  const rowDone = (pad: string) =>
+    `border-l-2 border-transparent ${pad} font-medium text-zinc-400 hover:border-zinc-200 hover:bg-zinc-50/90 hover:text-zinc-500 dark:text-zinc-500 dark:hover:border-zinc-500/25 dark:hover:bg-zinc-800 dark:hover:text-zinc-400`;
 
   const handleDragStart = (id: string, e: React.DragEvent) => {
     setDraggedId(id);
@@ -292,6 +318,117 @@ export function DailyTasksSidebar({
     setDraggedId(null);
     setDropOverId(null);
   };
+
+  function renderTaskRow(
+    tmpl: TaskTemplate,
+    rowPad: string,
+    draggableRow: boolean,
+  ): ReactNode {
+    const task = tasks.find((t) => t.taskKey === tmpl.id);
+    const done = !!task?.completedAt;
+    const counterCfg = COUNTER_TASKS[tmpl.id];
+    const counterValue =
+      counterCfg && tmpl.targetCount != null
+        ? Math.min(counters[counterCfg.counterKey] ?? 0, tmpl.targetCount)
+        : null;
+    const isDragging = draggedId === tmpl.id;
+    const isDropOver = dropOverId === tmpl.id;
+
+    if (editingId === tmpl.id) {
+      return (
+        <EditRow
+          key={tmpl.id}
+          template={tmpl}
+          isVi={isVi}
+          onSave={(label, targetCount) => {
+            void updateTemplate(tmpl.id, { label, targetCount });
+            setEditingId(null);
+          }}
+          onCancel={() => setEditingId(null)}
+        />
+      );
+    }
+
+    const isManual = !tmpl.href || tmpl.href === "/";
+    const labelClasses = `min-w-0 flex-1 break-words leading-snug line-clamp-2 transition ${
+      done ? "line-through decoration-zinc-300 dark:decoration-zinc-600" : ""
+    }`;
+    const iconBtn = (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          if (done) void unmarkTask(tmpl.id);
+          else void markTask(tmpl.id);
+        }}
+        title={done ? (isVi ? "Bỏ đánh dấu" : "Untick") : (isVi ? "Đánh dấu xong" : "Mark done")}
+        className={`shrink-0 rounded-md p-0.5 transition ${
+          done
+            ? "text-emerald-500 hover:text-emerald-600"
+            : "text-zinc-300 group-hover/row:text-zinc-500 dark:text-zinc-600 dark:group-hover/row:text-zinc-400"
+        }`}
+      >
+        {done ? <CheckCircle2 className="h-4 w-4" /> : <Circle className="h-4 w-4" />}
+      </button>
+    );
+
+    return (
+      <div
+        key={tmpl.id}
+        draggable={draggableRow}
+        onDragStart={draggableRow ? (e) => handleDragStart(tmpl.id, e) : undefined}
+        onDragEnd={draggableRow ? handleDragEnd : undefined}
+        onDragOver={draggableRow ? (e) => handleDragOver(tmpl.id, e) : undefined}
+        onDrop={draggableRow ? (e) => handleDrop(tmpl.id, e) : undefined}
+        onDragLeave={draggableRow ? () => setDropOverId(null) : undefined}
+        className={`group/row relative flex items-center gap-3 ${rowBase} ${done ? rowDone(rowPad) : rowIdle(rowPad)} ${isDropOver ? "!border-t-2 !border-emerald-400" : ""} ${isDragging ? "opacity-40" : ""}`}
+      >
+        {iconBtn}
+
+        {isManual ? (
+          <button
+            type="button"
+            onClick={() => (done ? unmarkTask(tmpl.id) : markTask(tmpl.id))}
+            className={`${labelClasses} text-left`}
+          >
+            {tmpl.label}
+          </button>
+        ) : (
+          <Link href={tmpl.href} className={labelClasses}>
+            {tmpl.label}
+          </Link>
+        )}
+
+        {counterCfg && counterValue !== null && !done && (
+          <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+            {counterValue}/{tmpl.targetCount}
+          </span>
+        )}
+
+        <div className="invisible absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 bg-inherit group-hover/row:visible">
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); e.preventDefault(); setEditingId(tmpl.id); }}
+            title={isVi ? "Sửa" : "Edit"}
+            className="rounded-md bg-white p-1 text-zinc-400 shadow-sm ring-1 ring-zinc-200 hover:bg-zinc-100 hover:text-zinc-700 dark:bg-zinc-900 dark:ring-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); e.preventDefault(); void deleteTemplate(tmpl.id); }}
+            title={isVi ? "Xoá" : "Delete"}
+            className="rounded-md bg-white p-1 text-zinc-400 shadow-sm ring-1 ring-zinc-200 hover:bg-rose-50 hover:text-rose-600 dark:bg-zinc-900 dark:ring-zinc-700 dark:hover:bg-rose-900/40 dark:hover:text-rose-300"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) return null;
 
   return (
     <div className="flex shrink-0 flex-col gap-0.5">
@@ -449,118 +586,34 @@ export function DailyTasksSidebar({
               {isVi ? "Chưa có nhiệm vụ" : "No tasks"}
             </p>
           ) : (
-            templates.map((tmpl) => {
-              const task = tasks.find((t) => t.taskKey === tmpl.id);
-              const done = !!task?.completedAt;
-              const counterCfg = COUNTER_TASKS[tmpl.id];
-              const counterValue =
-                counterCfg && tmpl.targetCount != null
-                  ? Math.min(counters[counterCfg.counterKey] ?? 0, tmpl.targetCount)
-                  : null;
-              const isDragging = draggedId === tmpl.id;
-              const isDropOver = dropOverId === tmpl.id;
-
-              if (editingId === tmpl.id) {
-                return (
-                  <EditRow
-                    key={tmpl.id}
-                    template={tmpl}
-                    isVi={isVi}
-                    onSave={(label, targetCount) => {
-                      void updateTemplate(tmpl.id, { label, targetCount });
-                      setEditingId(null);
-                    }}
-                    onCancel={() => setEditingId(null)}
-                  />
-                );
-              }
-
-              // A task is "manual" when it has no real href to navigate to.
-              // Manual rows toggle on full-row click; default rows navigate
-              // and only toggle when the icon button is clicked. The icon
-              // button stays clickable in both cases so users can override
-              // auto-detect (e.g. mark Daily News done without reading).
-              const isManual = !tmpl.href || tmpl.href === "/";
-              const labelClasses = `min-w-0 flex-1 break-words leading-snug line-clamp-2 transition ${
-                done ? "line-through decoration-zinc-300 dark:decoration-zinc-600" : ""
-              }`;
-              const iconBtn = (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    if (done) void unmarkTask(tmpl.id);
-                    else void markTask(tmpl.id);
-                  }}
-                  title={done ? (isVi ? "Bỏ đánh dấu" : "Untick") : (isVi ? "Đánh dấu xong" : "Mark done")}
-                  className={`shrink-0 rounded-md p-0.5 transition ${
-                    done
-                      ? "text-emerald-500 hover:text-emerald-600"
-                      : "text-zinc-300 group-hover/row:text-zinc-500 dark:text-zinc-600 dark:group-hover/row:text-zinc-400"
-                  }`}
-                >
-                  {done ? <CheckCircle2 className="h-4 w-4" /> : <Circle className="h-4 w-4" />}
-                </button>
-              );
-
-              return (
+            <>
+              {articleTemplates.length > 0 ? (
                 <div
-                  key={tmpl.id}
-                  draggable
-                  onDragStart={(e) => handleDragStart(tmpl.id, e)}
-                  onDragEnd={handleDragEnd}
-                  onDragOver={(e) => handleDragOver(tmpl.id, e)}
-                  onDrop={(e) => handleDrop(tmpl.id, e)}
-                  onDragLeave={() => setDropOverId(null)}
-                  className={`group/row relative flex items-center gap-3 ${rowBase} ${done ? rowDone : rowIdle} ${isDropOver ? "!border-t-2 !border-emerald-400" : ""} ${isDragging ? "opacity-40" : ""}`}
+                  className={`${rowBase} ${readArticlesGroupDone ? rowDone("pl-6") : rowIdle("pl-6")} select-none`}
+                  role="group"
+                  aria-label={isVi ? "Nhóm đọc bài" : "Read articles group"}
                 >
-                  {iconBtn}
-
-                  {isManual ? (
-                    <button
-                      type="button"
-                      onClick={() => (done ? unmarkTask(tmpl.id) : markTask(tmpl.id))}
-                      className={`${labelClasses} text-left`}
-                    >
-                      {tmpl.label}
-                    </button>
-                  ) : (
-                    <Link href={tmpl.href} className={labelClasses}>
-                      {tmpl.label}
-                    </Link>
-                  )}
-
-                  {counterCfg && counterValue !== null && !done && (
-                    <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-                      {counterValue}/{tmpl.targetCount}
-                    </span>
-                  )}
-
-                  {/* Hover-only edit/delete icons. `invisible` (not `opacity-0`)
-                      ensures they're also non-clickable when hidden, so they
-                      don't intercept clicks on the underlying label/link. */}
-                  <div className="invisible absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 bg-inherit group-hover/row:visible">
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); e.preventDefault(); setEditingId(tmpl.id); }}
-                      title={isVi ? "Sửa" : "Edit"}
-                      className="rounded-md bg-white p-1 text-zinc-400 shadow-sm ring-1 ring-zinc-200 hover:bg-zinc-100 hover:text-zinc-700 dark:bg-zinc-900 dark:ring-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); e.preventDefault(); void deleteTemplate(tmpl.id); }}
-                      title={isVi ? "Xoá" : "Delete"}
-                      className="rounded-md bg-white p-1 text-zinc-400 shadow-sm ring-1 ring-zinc-200 hover:bg-rose-50 hover:text-rose-600 dark:bg-zinc-900 dark:ring-zinc-700 dark:hover:bg-rose-900/40 dark:hover:text-rose-300"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  <span className="shrink-0 text-zinc-300 dark:text-zinc-600" aria-hidden>
+                    {readArticlesGroupDone ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
+                    ) : (
+                      <Circle className="h-4 w-4" />
+                    )}
+                  </span>
+                  <span
+                    className={`min-w-0 flex-1 break-words leading-snug transition ${
+                      readArticlesGroupDone
+                        ? "text-sm font-semibold text-zinc-400 line-through decoration-zinc-300 dark:text-zinc-500 dark:decoration-zinc-600"
+                        : "text-sm font-semibold text-zinc-700 dark:text-zinc-300"
+                    }`}
+                  >
+                    {isVi ? "Đọc bài" : "Read articles"}
+                  </span>
                 </div>
-              );
-            })
+              ) : null}
+              {articleTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-11", false))}
+              {otherTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-8", true))}
+            </>
           )}
 
           {/* Add manual task */}
@@ -592,8 +645,8 @@ export function DailyTasksSidebar({
               className="mt-1 flex w-full items-center gap-2 rounded-r-xl border-l-2 border-transparent py-2 pl-8 text-[12px] text-zinc-400 hover:bg-zinc-50/70 hover:text-zinc-600 dark:text-zinc-500 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-300"
               title={
                 isVi
-                  ? "Xoá tất cả tasks tuỳ chỉnh và khôi phục 6 tasks mặc định"
-                  : "Wipes custom tasks and restores 6 defaults"
+                  ? "Xoá tất cả tasks tuỳ chỉnh và khôi phục 7 tasks mặc định"
+                  : "Wipes custom tasks and restores 7 defaults"
               }
             >
               <RotateCcw className="h-3 w-3 shrink-0" />

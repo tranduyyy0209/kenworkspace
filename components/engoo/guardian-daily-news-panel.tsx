@@ -105,9 +105,13 @@ export function GuardianDailyNewsPanel({
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  // Serialize query so tab tracking updates when `gsection`/`gtab` change even if
+  // `useSearchParams()`'s object identity is stable on some hosts (Netlify CDN).
+  const hubQueryKey = searchParams.toString();
   const activeSection = useMemo(
-    () => parseGuardianHubSectionParam(searchParams),
-    [searchParams],
+    () =>
+      parseGuardianHubSectionParam(new URLSearchParams(hubQueryKey)),
+    [hubQueryKey],
   );
 
   const {
@@ -128,12 +132,6 @@ export function GuardianDailyNewsPanel({
     (s: GuardianListSection) =>
       Boolean(initialBySection?.[s] && initialBySection[s]!.length > 0),
     [initialBySection],
-  );
-
-  const skipFetchRef = useRef(
-    Object.fromEntries(
-      GUARDIAN_HUB_SECTIONS.map((s) => [s, hasInitial(s)]),
-    ) as Record<GuardianListSection, boolean>,
   );
 
   const [itemsBySection, setItemsBySection] = useState<
@@ -182,7 +180,10 @@ export function GuardianDailyNewsPanel({
       try {
         const res = await fetch(
           `/api/guardian/list?section=${section}&pageSize=50`,
-          { credentials: "same-origin" },
+          {
+            credentials: "same-origin",
+            cache: "no-store",
+          },
         );
         const text = await res.text();
         let json: {
@@ -248,10 +249,6 @@ export function GuardianDailyNewsPanel({
     const items = itemsBySectionRef.current[activeSection];
     if (items.length > 0) {
       setLoadingBySection((prev) => ({ ...prev, [activeSection]: false }));
-      return;
-    }
-    if (skipFetchRef.current[activeSection]) {
-      skipFetchRef.current[activeSection] = false;
       return;
     }
     void loadList(activeSection);

@@ -10,7 +10,7 @@ import {
 import { fetchEngooDefaultItems } from "@/lib/engoo-list-fetch";
 import type { EngooListApiResponse } from "@/lib/engoo-types";
 import type { RssItem } from "@/app/api/rss/route";
-import { headers } from "next/headers";
+import { getHbrTabItems } from "@/lib/hbr-scrape";
 
 export const metadata: Metadata = {
   title: "Daily News",
@@ -20,16 +20,8 @@ export const metadata: Metadata = {
 
 async function fetchHbrInitial(): Promise<RssItem[] | null> {
   try {
-    const h = await headers();
-    const host = h.get("x-forwarded-host") ?? h.get("host");
-    const proto = h.get("x-forwarded-proto") ?? "http";
-    if (!host) return null;
-    const res = await fetch(`${proto}://${host}/api/rss?source=hbr`, {
-      next: { revalidate: 1800 },
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { items?: RssItem[] };
-    return json.items ?? null;
+    const { items } = await getHbrTabItems("topics");
+    return items.length > 0 ? items : null;
   } catch {
     return null;
   }

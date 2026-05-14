@@ -1,6 +1,10 @@
 import * as cheerio from "cheerio";
 import Parser from "rss-parser";
 import type { RssItem } from "@/app/api/rss/route";
+import {
+    HBR_MERGED_TOPIC_SLUGS,
+    isValidHbrSubjectSlug,
+} from "@/lib/hbr-topic-subjects";
 
 /**
  * HBR's feed is dead (hbr.org/feed → 404). For each public section page, we
@@ -31,9 +35,9 @@ export type HbrTab =
     | "executive";
 
 export const HBR_TAB_ORDER: HbrTab[] = [
+    "topics",
     "latest",
     "magazine",
-    "topics",
     "podcasts",
     "store",
     "reading-lists",
@@ -67,22 +71,28 @@ const MIT_FEED_URL = "https://www.technologyreview.com/feed/";
 /**
  * Trimmed for Netlify free tier (10s sync function cap). We previously fanned
  * out 5 pages × 10 topics = up to 15 sockets per request, which routinely
- * pushed past the wall. 2 pages + 3 topics = 5 sockets keeps us under it.
+ * pushed past the wall. `/api/rss` now allows `maxDuration` 30s; we still cap
+ * pagination depth but fan out across many subject hubs in parallel with a
+ * wall-clock deadline inside `scrapeTabProgressive`.
  */
 const MAX_PAGES_PER_SECTION = 2;
-const MAX_ITEMS_PER_SECTION = 50;
+const MAX_ITEMS_PER_SECTION = 80;
 
-/**
- * /the-latest only ever server-renders 8 items. We supplement it (and power
- * the /topics tab) by scraping a small set of high-volume HBR subject pages —
- * each returns ~40 stream-items — then dedupe and sort by publish date.
- * Cut from 10 to 3 to stay inside the 10s Netlify sync function limit.
- */
-const HBR_LATEST_TOPIC_SLUGS = [
-    "strategy",
-    "leadership",
-    "generative-ai",
-];
+export {
+    HBR_TOPIC_SUBJECT_OPTIONS,
+    type HbrTopicSubjectOption,
+    isValidHbrSubjectSlug,
+} from "@/lib/hbr-topic-subjects";
+
+/** Cache key for `/api/rss` + blob store — isolates per-subject Topics feeds */
+export function hbrRssCacheSection(
+    tab: HbrTab,
+    subjectSlug?: string | null,
+): string {
+    const s = subjectSlug?.trim().toLowerCase();
+    if (tab === "topics" && s && isValidHbrSubjectSlug(s)) return `topics:${s}`;
+    return tab;
+}
 
 const BROWSER_HEADERS: Record<string, string> = {
     "User-Agent":
@@ -522,7 +532,8 @@ type ParserFn = (html: string) => RssItem[];
 const STRATEGIES_BY_TAB: Record<HbrTab, ParserFn[]> = {
     latest: [parseStreamItems, parseCardsOrTiles],
     magazine: [parseMagazineCovers, parseStreamItems, parseCardsOrTiles],
-    topics: [parseCardsOrTiles],
+    /** Hub lists curated topics; stream-items appear on many HBR listings */
+    topics: [parseStreamItems, parseCardsOrTiles],
     podcasts: [parseCardsOrTiles],
     store: [parseCardsOrTiles],
     "reading-lists": [parseReadingListsNextData, parseCardsOrTiles],
@@ -575,13 +586,36 @@ async function scrapeTabAcrossPages(tab: HbrTab): Promise<RssItem[]> {
     return sortByDateDesc(merged).slice(0, MAX_ITEMS_PER_SECTION);
 }
 
+async function fetchSubjectPage(slug: string, page: number): Promise<RssItem[]> {
+    const base = `https://hbr.org/topic/subject/${slug}`;
+    const url = page > 1 ? `${base}?page=${page}` : base;
+    const html = await fetchHtml(url);
+    if (!html) return [];
+    return parseStreamItems(html);
+}
+
+async function scrapeSubjectAcrossPages(slug: string): Promise<RssItem[]> {
+    const pages = Array.from({ length: MAX_PAGES_PER_SECTION }, (_, i) => i + 1);
+    const results = await Promise.all(pages.map((p) => fetchSubjectPage(slug, p)));
+    const seen = new Set<string>();
+    const merged: RssItem[] = [];
+    for (const page of results) {
+        for (const it of page) {
+            if (seen.has(it.url)) continue;
+            seen.add(it.url);
+            merged.push(it);
+        }
+    }
+    return sortByDateDesc(merged).slice(0, MAX_ITEMS_PER_SECTION);
+}
+
 /**
  * Fetch the listed topic-subject pages in parallel and merge their
  * stream-items. Each topic page renders ~40 items, so this gives us a much
  * fatter pool than /the-latest alone (which caps at 8).
  */
 async function fetchLatestAcrossTopics(): Promise<RssItem[]> {
-    const urls = HBR_LATEST_TOPIC_SLUGS.map(
+    const urls = HBR_MERGED_TOPIC_SLUGS.map(
         (slug) => `https://hbr.org/topic/subject/${slug}`,
     );
     const htmls = await Promise.all(urls.map((u) => fetchHtml(u)));
@@ -649,15 +683,14 @@ export type HbrProgressiveBatch = {
 /**
  * Progressive variant: emit page 1 immediately so the client can render, then
  * race the remaining sources in parallel against a wall-clock deadline.
- * Default 9s — keeps us under Netlify's 10s sync function cap.
- *
- * `onBatch` receives un-sorted, deduped batches in completion order. Final
- * return value is the date-sorted, sliced list suitable for cache persistence.
+ * Default wall-clock budget — `/api/rss` sets `maxDuration` to 30 for HBR.
+ * Stay slightly under so NDJSON can flush before the host kills the worker.
  */
 export async function scrapeTabProgressive(
     tab: HbrTab,
     onBatch: (batch: HbrProgressiveBatch) => void | Promise<void>,
-    deadlineMs = 9_000,
+    deadlineMs = 26_000,
+    subjectSlug?: string | null,
 ): Promise<RssItem[]> {
     const start = Date.now();
     const remaining = () => Math.max(0, deadlineMs - (Date.now() - start));
@@ -679,21 +712,25 @@ export async function scrapeTabProgressive(
     let firstTask: Task;
     let restTasks: Task[];
 
-    if (tab === "latest" || tab === "topics") {
+    const normalizedSubject =
+        tab === "topics" &&
+        subjectSlug &&
+        isValidHbrSubjectSlug(subjectSlug)
+            ? subjectSlug.trim().toLowerCase()
+            : null;
+
+    if (normalizedSubject) {
+        firstTask = () => fetchSubjectPage(normalizedSubject, 1);
+        restTasks = Array.from(
+            { length: MAX_PAGES_PER_SECTION - 1 },
+            (_, i) => () => fetchSubjectPage(normalizedSubject, i + 2),
+        );
+    } else if (tab === "latest" || tab === "topics") {
         firstTask =
             tab === "latest"
                 ? () => fetchPage("latest", 1)
-                : async () => {
-                      const html = await fetchHtml(
-                          `https://hbr.org/topic/subject/${HBR_LATEST_TOPIC_SLUGS[0]}`,
-                      );
-                      return html ? parseStreamItems(html) : [];
-                  };
-        const topicSlugs =
-            tab === "topics"
-                ? HBR_LATEST_TOPIC_SLUGS.slice(1)
-                : HBR_LATEST_TOPIC_SLUGS;
-        restTasks = topicSlugs.map(
+                : () => fetchPage("topics", 1);
+        restTasks = [...HBR_MERGED_TOPIC_SLUGS].map(
             (slug): Task =>
                 async () => {
                     const html = await fetchHtml(
@@ -754,12 +791,24 @@ export async function scrapeTabProgressive(
 
 export async function getHbrTabItems(
     tab: HbrTab,
+    subjectSlug?: string | null,
 ): Promise<{ items: RssItem[]; fallback: "none" | "mit-tech-review" }> {
-    // Latest + Topics: merge /the-latest with several topic-subject pages
-    // (each yields ~40 items) so the user sees a real backlog instead of 8.
+    const normalizedSubject =
+        tab === "topics" &&
+        subjectSlug &&
+        isValidHbrSubjectSlug(subjectSlug)
+            ? subjectSlug.trim().toLowerCase()
+            : null;
+
+    if (normalizedSubject) {
+        const items = await scrapeSubjectAcrossPages(normalizedSubject);
+        return { items, fallback: "none" };
+    }
+
+    // Latest + Topics (no single subject): merge section hub with topic pool
     if (tab === "latest" || tab === "topics") {
         const [primary, topicPool] = await Promise.all([
-            tab === "latest" ? scrapeTabAcrossPages("latest") : Promise.resolve([] as RssItem[]),
+            scrapeTabAcrossPages(tab === "latest" ? "latest" : "topics"),
             fetchLatestAcrossTopics(),
         ]);
         const seen = new Set<string>();
