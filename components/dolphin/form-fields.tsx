@@ -103,25 +103,6 @@ export function FormFields({
         />
       </Field>
 
-      <Field label="Preply tutor search tab" htmlFor="dolphin-after-preply-urls">
-        <textarea
-          id="dolphin-after-preply-urls"
-          value={values.afterPreplyUrlsText}
-          onChange={(e) => set("afterPreplyUrlsText", e.target.value)}
-          disabled={disabled}
-          rows={2}
-          spellCheck={false}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          data-1p-ignore="true"
-          data-lpignore="true"
-          data-form-type="other"
-          placeholder="https://preply.com/en/online/english-tutors?..."
-          className={`${DOLPHIN_INPUT_CLASS} font-mono`}
-        />
-      </Field>
-
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">

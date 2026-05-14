@@ -7,7 +7,6 @@ import type {
   NameParseError,
   ProfilePair,
   ProxyParseError,
-  UrlParseError,
 } from "@/lib/dolphin/types";
 
 function formatPauseBanner(
@@ -26,14 +25,12 @@ export function RunControls({
   pairs,
   proxyErrors,
   nameErrors,
-  extraTabUrlErrors,
   preflightError,
 }: {
   values: BulkCreateFormValues;
   pairs: ProfilePair[];
   proxyErrors: ProxyParseError[];
   nameErrors: NameParseError[];
-  extraTabUrlErrors: UrlParseError[];
   preflightError: string | null;
 }) {
   const { state, runBulkCreate, cancelRun, resetResults } = useDolphin();
@@ -47,8 +44,7 @@ export function RunControls({
   const canRun =
     isTerminal && pairs.length > 0 && preflightError === null;
   const showReset = isTerminal && state.results.length > 0;
-  const parseErrorCount =
-    nameErrors.length + proxyErrors.length + extraTabUrlErrors.length;
+  const parseErrorCount = nameErrors.length + proxyErrors.length;
 
   return (
     <div className="space-y-3">
@@ -80,7 +76,7 @@ export function RunControls({
             <button
               type="button"
               onClick={cancelRun}
-              className="inline-flex items-center gap-2 rounded-xl border border-amber-500 bg-transparent px-4 py-2.5 text-sm font-semibold text-amber-700 shadow-sm transition hover:bg-amber-50 dark:border-amber-500 dark:text-amber-300 dark:hover:bg-amber-950/30"
+              className="inline-flex items-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-700 shadow-sm transition hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
               <Square className="h-4 w-4" aria-hidden />
               Cancel
@@ -100,7 +96,7 @@ export function RunControls({
       </div>
 
       {state.status === "paused" ? (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+        <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-200">
           {formatPauseBanner(state.pauseRemainingMs, state.pauseReason)}
         </div>
       ) : null}
@@ -147,22 +143,6 @@ export function RunControls({
         </details>
       ) : null}
 
-      {extraTabUrlErrors.length > 0 ? (
-        <details className="rounded-lg border border-zinc-200 bg-zinc-50 p-2 text-xs dark:border-zinc-700 dark:bg-zinc-900/40">
-          <summary className="cursor-pointer text-zinc-600 dark:text-zinc-400">
-            {extraTabUrlErrors.length} extra-tab URL error
-            {extraTabUrlErrors.length === 1 ? "" : "s"}
-          </summary>
-          <ul className="mt-2 space-y-1 text-zinc-600 dark:text-zinc-400">
-            {extraTabUrlErrors.map((e, i) => (
-              <li key={i}>
-                {e.line > 0 ? `Line ${e.line}: ` : ""}
-                {e.reason}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
     </div>
   );
 }

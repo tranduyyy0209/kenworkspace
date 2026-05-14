@@ -23,23 +23,14 @@ import {
 } from "@/lib/dolphin/concurrency";
 import {
   BULK_CREATE_CONCURRENCY,
+  DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX,
+  DOLPHIN_WARM_PROFILE_URLS_MAX,
   PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
-  PREPLY_TUTOR_PROFILE_POOL,
 } from "@/lib/dolphin/constants";
-import { parseExtraTabUrlsList } from "@/lib/dolphin/parsers";
-
-function pickRandomTutorTabs(
-  pool: readonly string[],
-  count: number,
-): string[] {
-  if (pool.length === 0 || count <= 0) return [];
-  const n = Math.min(count, pool.length);
-  const indices = new Set<number>();
-  while (indices.size < n) {
-    indices.add(Math.floor(Math.random() * pool.length));
-  }
-  return Array.from(indices, (i) => pool[i]!);
-}
+import {
+  pickRandomCoherentPreplyTabSession,
+  type CoherentPreplyTabSession,
+} from "@/lib/dolphin/preply-tutor-urls";
 import type {
   BulkCreateFormValues,
   CreateResult,
@@ -127,9 +118,26 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
 
       const tag = form.tag.trim();
       const tags = tag.length > 0 ? [tag] : undefined;
-      const { parsed: afterPreplyUrls } = parseExtraTabUrlsList(
-        form.afterPreplyUrlsText,
-      );
+
+      function buildWarmUrls(
+        pair: ProfilePair,
+        session: CoherentPreplyTabSession,
+      ): string[] {
+        const out: string[] = [];
+        const seen = new Set<string>();
+        const add = (u?: string | null) => {
+          const t = typeof u === "string" ? u.trim() : "";
+          if (!t || seen.has(t)) return;
+          seen.add(t);
+          out.push(t);
+        };
+        add("https://www.google.com/");
+        add(pair.preplyRefLink);
+        add(session.catalogSearchUrl);
+        for (const u of session.tutorProfileUrls) add(u);
+        if (out.length === 0) add("https://preply.com/en/");
+        return out.slice(0, DOLPHIN_WARM_PROFILE_URLS_MAX);
+      }
 
       const triggerPause = (
         reason: string,
@@ -457,18 +465,21 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
       const tryLogin = async (
         pair: ProfilePair,
         profileId: string,
+        session?: CoherentPreplyTabSession,
       ): Promise<LoginResult | null> => {
+        const coherent =
+          session ??
+          pickRandomCoherentPreplyTabSession(
+            "en",
+            PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
+          );
         const creds = parseLoginCreds(pair.notes);
         if (!creds) return null;
         const { preplyDisplayName, ...loginFields } = creds;
-        const randomTutorTabs = pickRandomTutorTabs(
-          PREPLY_TUTOR_PROFILE_POOL,
-          PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
-        );
         const combinedAfterPreplyUrls = [
-          ...afterPreplyUrls,
-          ...randomTutorTabs,
-        ];
+          coherent.catalogSearchUrl,
+          ...coherent.tutorProfileUrls,
+        ].slice(0, DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX);
         try {
           const res = await fetch("/api/dolphin/login", {
             method: "POST",
@@ -590,9 +601,30 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             results: [...s.results, { kind: "create", ...createResult }],
           }));
           if (createResult.ok && !signal.aborted) {
-            const loginResult = await loginLimit(() =>
-              tryLogin(pair, createResult.profileId),
-            );
+            const loginResult = await loginLimit(async () => {
+              const coherentSession = pickRandomCoherentPreplyTabSession(
+                "en",
+                PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
+              );
+              if (!form.useExistingProfiles) {
+                try {
+                  const warmUrls = buildWarmUrls(pair, coherentSession);
+                  const res = await fetch("/api/dolphin/warm-profile", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      profileId: createResult.profileId,
+                      urls: warmUrls,
+                    }),
+                    signal,
+                  });
+                  await res.json().catch(() => null);
+                } catch {
+                  /* warm-up is best-effort; login may still succeed */
+                }
+              }
+              return tryLogin(pair, createResult.profileId, coherentSession);
+            });
             if (loginResult) {
               setState((s) => ({
                 ...s,

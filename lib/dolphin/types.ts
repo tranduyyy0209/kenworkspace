@@ -153,8 +153,6 @@ export type BulkCreateFormValues = {
   profileNamesText: string;
   notesText: string;
   preplyRefLinksText: string;
-  /** Optional: 1–2 URLs opened in new tabs after Preply (or after Gmail if no ref). */
-  afterPreplyUrlsText: string;
 };
 
 export type DolphinFetchError =

@@ -9,7 +9,6 @@ import {
 } from "@/lib/dolphin/constants";
 import { useDolphin } from "@/lib/dolphin/context";
 import {
-  parseExtraTabUrlsList,
   parseNotesList,
   parseProfileNamesList,
   parseProxyList,
@@ -19,12 +18,8 @@ import type {
   BulkCreateFormValues,
   ProfilePair,
 } from "@/lib/dolphin/types";
-import { DolphinHostingBanner } from "@/components/dolphin/dolphin-hosting-banner";
 import { FormFields } from "@/components/dolphin/form-fields";
 import { RunControls } from "@/components/dolphin/run-controls";
-
-const DEFAULT_AFTER_PREPLY_URL =
-  "https://preply.com/en/online/english-tutors?priceRange=7-20&cf=1&sort=price_lowest&CoB=NE%2CNG%2CZA";
 
 const INITIAL_FORM: BulkCreateFormValues = {
   useExistingProfiles: false,
@@ -38,7 +33,6 @@ const INITIAL_FORM: BulkCreateFormValues = {
   profileNamesText: "",
   notesText: "",
   preplyRefLinksText: "",
-  afterPreplyUrlsText: DEFAULT_AFTER_PREPLY_URL,
 };
 
 export function BulkCreateForm() {
@@ -61,10 +55,6 @@ export function BulkCreateForm() {
     () => parseUrlList(values.preplyRefLinksText),
     [values.preplyRefLinksText],
   );
-  const { errors: extraTabUrlErrors } = useMemo(
-    () => parseExtraTabUrlsList(values.afterPreplyUrlsText),
-    [values.afterPreplyUrlsText],
-  );
 
   const pairs = useMemo<ProfilePair[]>(() => {
     if (parsedNames.length !== parsedProxies.length) return [];
@@ -85,9 +75,6 @@ export function BulkCreateForm() {
     if (proxyErrors.length > 0) return "Fix proxy parse errors first.";
     if (nameErrors.length > 0) return "Fix name parse errors first.";
     if (refLinkErrors.length > 0) return "Fix Preply ref link errors first.";
-    if (extraTabUrlErrors.length > 0) {
-      return "Fix optional extra-tab URL errors first.";
-    }
     if (parsedNames.length === 0) return "Add at least one profile name.";
     if (parsedProxies.length === 0) return "Add at least one proxy.";
     if (parsedNames.length !== parsedProxies.length) {
@@ -108,7 +95,6 @@ export function BulkCreateForm() {
     nameErrors,
     proxyErrors,
     refLinkErrors,
-    extraTabUrlErrors,
   ]);
 
   const isActive = state.status === "running" || state.status === "paused";
@@ -122,7 +108,6 @@ export function BulkCreateForm() {
           </h1>
         </div>
       </div>
-      <DolphinHostingBanner />
       <div className="mx-auto w-full max-w-3xl space-y-6">
         <FormFields values={values} onChange={setValues} disabled={isActive} />
         <div className="flex items-center justify-end">
@@ -131,7 +116,6 @@ export function BulkCreateForm() {
             pairs={pairs}
             proxyErrors={proxyErrors}
             nameErrors={nameErrors}
-            extraTabUrlErrors={extraTabUrlErrors}
             preflightError={preflightError}
           />
         </div>

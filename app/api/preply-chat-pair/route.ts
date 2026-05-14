@@ -13,6 +13,8 @@ import {
   type Session2Scenario,
 } from "@/lib/preply-chat-scenario";
 import { pickPretrialPair } from "@/lib/preply-pretrial-pool";
+import { pretrialPairContentHash } from "@/lib/preply-pretrial-hash";
+import { sanitizePretrialDmCopy } from "@/lib/dolphin/preply-hello-composer-shared";
 import {
   bubbleRangeFor,
   SUBJECT_GROUP,
@@ -29,6 +31,11 @@ const requestSchema = z.object({
   subject: z.enum(SUBJECT_VALUES),
   session2DurationSec: z
     .union([z.literal(50 * 60), z.literal(110 * 60)])
+    .optional(),
+  /** Client-side recent pre-trial fingerprints to avoid repeating too soon. */
+  pretrialExcludeHashes: z
+    .array(z.string().regex(/^[a-z0-9]{1,48}$/))
+    .max(80)
     .optional(),
 });
 
@@ -400,13 +407,6 @@ function userPromptFor(
 }
 
 export async function POST(req: Request) {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json(
-      { error: "Missing OPENAI_API_KEY" },
-      { status: 500 },
-    );
-  }
   try {
     const body = await req.json();
     const parsed = requestSchema.safeParse(body);
@@ -416,18 +416,49 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
-    const { kind, subject, session2DurationSec } = parsed.data;
+    const { kind, subject, session2DurationSec, pretrialExcludeHashes } =
+      parsed.data;
 
     // Pre-trial pair is pure pool - no AI call. Reality is copy-paste, so the
     // code is copy-paste. ~30 tutor templates × ~64 student phrasings = ~1920
     // unique pairs, all human-written.
     if (kind === "pretrial_pair") {
-      const pair = pickPretrialPair(subject);
-      return NextResponse.json(
-        addTimeline(kind, [
-          { role: "teacher" as const, text: pair.teacher },
-          { role: "student" as const, text: pair.student },
+      const exclude = new Set(pretrialExcludeHashes ?? []);
+
+      let teacher = "";
+      let student = "";
+      for (let attempt = 0; attempt < 56; attempt++) {
+        const base = pickPretrialPair(subject);
+        const t = sanitizePretrialDmCopy(base.teacher);
+        const s = sanitizePretrialDmCopy(base.student);
+        const h = pretrialPairContentHash(t, s);
+        if (!exclude.has(h)) {
+          teacher = t;
+          student = s;
+          break;
+        }
+      }
+      if (!teacher) {
+        const base = pickPretrialPair(subject);
+        teacher = sanitizePretrialDmCopy(base.teacher);
+        student = sanitizePretrialDmCopy(base.student);
+      }
+
+      const pretrialContentHash = pretrialPairContentHash(teacher, student);
+      return NextResponse.json({
+        pretrialContentHash,
+        ...addTimeline(kind, [
+          { role: "teacher" as const, text: teacher },
+          { role: "student" as const, text: student },
         ]),
+      });
+    }
+
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: "Missing OPENAI_API_KEY" },
+        { status: 500 },
       );
     }
 

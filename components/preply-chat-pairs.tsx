@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Loader2, Shuffle } from "lucide-react";
 import {
   SUBJECT_LABELS,
@@ -110,6 +110,21 @@ function ChatThread({ messages }: { messages: Message[] }) {
   );
 }
 
+/** Tutor (teacher bubble) first, then student — same layout as Pre-trial on chat pairs. */
+export function PreplyPretrialPairPreview({
+  teacherText,
+  studentText,
+}: {
+  teacherText: string;
+  studentText: string;
+}) {
+  const messages: Message[] = [
+    { role: "teacher", text: teacherText },
+    { role: "student", text: studentText },
+  ];
+  return <ChatThread messages={messages} />;
+}
+
 function formatMmSs(totalSec: number): string {
   const s = Math.max(0, Math.floor(totalSec));
   const mm = String(Math.floor(s / 60)).padStart(2, "0");
@@ -125,6 +140,7 @@ function ThreadSection({
   onShuffle,
   buttonLabel,
   buttonClass,
+  aboveControls,
 }: {
   title: string;
   thread: Thread | null;
@@ -133,12 +149,15 @@ function ThreadSection({
   onShuffle: () => void;
   buttonLabel: string;
   buttonClass: string;
+  /** Rendered under the title (e.g. Session 2 duration picker). */
+  aboveControls?: ReactNode;
 }) {
   return (
     <section className="space-y-3">
       <h2 className="text-center text-base font-semibold text-zinc-700 dark:text-zinc-300">
         {title}
       </h2>
+      {aboveControls}
       {thread?.durationSec ? (
         <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
           Timeline: {formatMmSs(0)} - {formatMmSs(thread.durationSec)}
@@ -171,9 +190,10 @@ function ThreadSection({
       ) : thread ? (
         <ChatThread messages={thread.messages} />
       ) : (
-        <div className="flex min-h-[160px] items-center justify-center rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 text-sm italic text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400">
-          Click the button to render…
-        </div>
+        <div
+          className="min-h-[160px] rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/60"
+          aria-hidden
+        />
       )}
     </section>
   );
@@ -206,13 +226,101 @@ function useChatLoader(kind: Kind) {
   };
 }
 
+function SubjectSelect({
+  id,
+  subject,
+  onSubjectChange,
+}: {
+  id: string;
+  subject: Subject;
+  onSubjectChange: (subject: Subject) => void;
+}) {
+  return (
+    <div className="mx-auto flex w-full max-w-md flex-col gap-2">
+      <label
+        htmlFor={id}
+        className="text-sm font-medium text-zinc-700 dark:text-zinc-300"
+      >
+        Subject
+      </label>
+      <select
+        id={id}
+        value={subject}
+        onChange={(e) => onSubjectChange(e.target.value as Subject)}
+        className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm transition focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus:ring-zinc-300/20"
+      >
+        {SUBJECT_VALUES.map((value) => (
+          <option key={value} value={value}>
+            {SUBJECT_DROPDOWN_LABELS[value] ?? SUBJECT_LABELS[value]}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function Session2DurationToggle({
+  value,
+  onChange,
+}: {
+  value: 3000 | 6600;
+  onChange: (next: 3000 | 6600) => void;
+}) {
+  const options: { sec: 3000 | 6600; label: string }[] = [
+    { sec: 3000, label: "50 min" },
+    { sec: 6600, label: "1h 50" },
+  ];
+  return (
+    <div
+      className="mx-auto w-full max-w-md"
+      role="radiogroup"
+      aria-label="Session 2 lesson length"
+    >
+      <p className="mb-2 text-center text-[11px] font-medium uppercase tracking-[0.12em] text-zinc-500 dark:text-zinc-400">
+        Lesson length
+      </p>
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-emerald-200/90 bg-gradient-to-b from-emerald-50/90 to-emerald-100/50 p-1.5 shadow-inner dark:border-emerald-800/80 dark:from-emerald-950/50 dark:to-emerald-950/30">
+        {options.map((o) => {
+          const selected = value === o.sec;
+          return (
+            <button
+              key={o.sec}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onChange(o.sec)}
+              className={`rounded-xl px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-900 ${
+                selected
+                  ? "bg-emerald-600 text-white shadow-md ring-1 ring-emerald-700/30 dark:bg-emerald-500 dark:ring-emerald-400/20"
+                  : "bg-white/70 text-emerald-900 hover:bg-white dark:bg-zinc-900/60 dark:text-emerald-100 dark:hover:bg-zinc-800/80"
+              }`}
+            >
+              <span className="block text-sm font-semibold tabular-nums">
+                {o.label}
+              </span>
+              <span
+                className={`mt-0.5 block text-[11px] font-normal tabular-nums leading-tight ${
+                  selected
+                    ? "text-emerald-100/90"
+                    : "text-emerald-700/80 dark:text-emerald-300/70"
+                }`}
+              >
+                Scenario {formatMmSs(o.sec)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function PreplyChatPairs() {
   const [subject, setSubject] = useState<Subject>("english_general");
   const [session2DurationSec, setSession2DurationSec] = useState<3000 | 6600>(
     3000,
   );
 
-  const pretrialPair = useChatLoader("pretrial_pair");
   const trial = useChatLoader("trial");
   const session2 = useChatLoader("session2");
 
@@ -222,35 +330,10 @@ export function PreplyChatPairs() {
         Preply chat playground
       </h1>
 
-      <div className="mx-auto flex w-full max-w-md flex-col gap-2">
-        <label
-          htmlFor="preply-chat-subject"
-          className="text-sm font-medium text-zinc-700 dark:text-zinc-300"
-        >
-          Subject
-        </label>
-        <select
-          id="preply-chat-subject"
-          value={subject}
-          onChange={(e) => setSubject(e.target.value as Subject)}
-          className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm transition focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus:ring-zinc-300/20"
-        >
-          {SUBJECT_VALUES.map((value) => (
-            <option key={value} value={value}>
-              {SUBJECT_DROPDOWN_LABELS[value] ?? SUBJECT_LABELS[value]}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <ThreadSection
-        title="Pre-trial pair"
-        thread={pretrialPair.thread}
-        loading={pretrialPair.loading}
-        error={pretrialPair.error}
-        onShuffle={() => pretrialPair.load(subject)}
-        buttonLabel="Generate pre-trial pair"
-        buttonClass="bg-zinc-700 hover:bg-zinc-800"
+      <SubjectSelect
+        id="preply-chat-subject"
+        subject={subject}
+        onSubjectChange={setSubject}
       />
 
       <ThreadSection
@@ -271,23 +354,13 @@ export function PreplyChatPairs() {
         onShuffle={() => session2.load(subject, { session2DurationSec })}
         buttonLabel={`Generate session 2 chat (${formatMmSs(session2DurationSec)})`}
         buttonClass="bg-emerald-600 hover:bg-emerald-700"
+        aboveControls={
+          <Session2DurationToggle
+            value={session2DurationSec}
+            onChange={setSession2DurationSec}
+          />
+        }
       />
-
-      <div className="mx-auto w-full max-w-md">
-        <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-          Session 2 duration
-        </label>
-        <select
-          value={session2DurationSec}
-          onChange={(e) =>
-            setSession2DurationSec(Number(e.target.value) as 3000 | 6600)
-          }
-          className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm transition focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus:ring-zinc-300/20"
-        >
-          <option value={3000}>50 minutes</option>
-          <option value={6600}>1 hour 50 minutes</option>
-        </select>
-      </div>
     </section>
   );
 }

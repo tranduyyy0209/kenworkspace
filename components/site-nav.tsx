@@ -39,6 +39,7 @@ import {
   Menu,
   MessagesSquare,
   Mic,
+  MonitorPlay,
   Moon,
   Newspaper,
   NotebookText,
@@ -63,6 +64,7 @@ import { useAuth } from "@/lib/auth-context";
 import { DailyTasksSidebar } from "@/components/daily-tasks/daily-tasks-sidebar";
 import { useMeetCallOptional } from "@/lib/meet-call-context";
 import { CLEAR_NAV_QUICK_SEARCH_EVENT } from "@/lib/nav-quick-search-events";
+import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 import { useI18n } from "@/components/i18n-provider";
 import type { TranslationKey } from "@/lib/i18n";
 const ieltsSkillLinks: {
@@ -169,7 +171,7 @@ const preplySectionLinks: {
   { href: "/study-schedule", labelKey: "studySchedule", icon: Table2 },
   { href: "/preply-chats", labelKey: "preplyChats", icon: MessagesSquare },
   { href: "/dolphin/bulk-create", labelKey: "dolphin", icon: Sparkles },
-  { href: "/notes", labelKey: "notes", icon: FileText },
+  { href: "/dolphin/open-profile", labelKey: "dolphinOpenProfile", icon: MonitorPlay },
 ];
 const portfolioSectionLinks: {
   href: string;
@@ -188,7 +190,8 @@ const dictionarySectionLinks: {
   { href: "/dictionary", labelKey: "search", icon: BookOpen },
   { href: "/translate", labelKey: "translate", icon: Languages },
   { href: "/library", labelKey: "library", icon: LibraryBig },
-  { href: "/history", labelKey: "history", icon: History },
+  { href: "/flashcards", labelKey: "languageVocabulary", icon: NotebookText },
+  { href: "/notes", labelKey: "notes", icon: FileText },
 ];
 
 /** Accent nav rows: clearer active + hover (neutral zinc palette) */
@@ -326,16 +329,14 @@ function isSchedulePath(pathname: string) {
 function isPreplyPath(pathname: string) {
   if (pathname === "/dolphin" || pathname.startsWith("/dolphin/")) return true;
   return preplySectionLinks.some((link) => {
-    if (link.href === "/notes") {
-      return pathname === "/notes";
-    }
     return pathname === link.href || pathname.startsWith(`${link.href}/`);
   });
 }
 function isDictionaryPath(pathname: string) {
   return dictionarySectionLinks.some((link) => {
     if (link.href === "/dictionary") return pathname === "/dictionary";
-    return pathname.startsWith(link.href);
+    if (link.href === "/notes") return pathname === "/notes";
+    return pathname === link.href || pathname.startsWith(`${link.href}/`);
   });
 }
 function navSearchNormalize(s: string): string {
@@ -632,13 +633,18 @@ function SiteNavInner() {
     const showPortfolio = !fq || match(navT("portfolio")) || plinks.length > 0;
     const dlinks = !fq
       ? dictionarySectionLinks
-      : match(navT("navLanguageSection")) || match(navT("dictionary"))
+      : match(navT("navLanguageSection")) ||
+          match(navT("dictionary")) ||
+          match(navT("notes")) ||
+          match(navT("languageVocabulary"))
         ? dictionarySectionLinks
         : dictionarySectionLinks.filter((l) => match(navT(l.labelKey)));
     const showDictionary =
       !fq ||
       match(navT("navLanguageSection")) ||
       match(navT("dictionary")) ||
+      match(navT("notes")) ||
+      match(navT("languageVocabulary")) ||
       dlinks.length > 0;
     const studyLinks = !fq
       ? studyNavEntries
@@ -705,19 +711,30 @@ function SiteNavInner() {
         : scheduleSectionLinks.filter((l) => match(navT(l.labelKey)));
     const showSchedule =
       !fq || match(navT("navScheduleSection")) || scheduleLinks.length > 0;
-    const preplyLinks = !fq
-      ? preplySectionLinks
-      : match(navT("navPreplySection")) ||
-          match(navT("notes")) ||
-          match(navT("studySchedule"))
+    const allowPreplyNav =
+      Boolean(user) && userHasPreplyFeatureAccess(user?.username);
+    const preplyLinks = !allowPreplyNav
+      ? []
+      : !fq
         ? preplySectionLinks
-        : preplySectionLinks.filter((l) => match(navT(l.labelKey)));
+        : match(navT("navPreplySection")) ||
+            match(navT("studySchedule")) ||
+            match(navT("dolphinOpenProfile"))
+          ? preplySectionLinks
+          : preplySectionLinks.filter((l) => match(navT(l.labelKey)));
     const showPreply =
-      !fq ||
-      match(navT("navPreplySection")) ||
-      match(navT("notes")) ||
-      match(navT("studySchedule")) ||
-      preplyLinks.length > 0;
+      allowPreplyNav &&
+      (!fq ||
+        match(navT("navPreplySection")) ||
+        match(navT("studySchedule")) ||
+        match(navT("dolphinOpenProfile")) ||
+      match(navT("dolphinOpenProfileColumnTutor")) ||
+      match(navT("dolphinOpenProfileColumnStudent")) ||
+            match(navT("dolphinOpenProfileColumnTutor")) ||
+            match(navT("dolphinOpenProfileColumnStudent")) ||
+        match(navT("dolphin")) ||
+        match(navT("preplyChats")) ||
+        preplyLinks.length > 0);
     const ieltsLinksMatch = [
       ...ieltsSkillLinks,
       ieltsSpeakingHub,
@@ -751,7 +768,7 @@ function SiteNavInner() {
       showPreply,
       anyShown,
     };
-  }, [navSearch, navT, t, locale]);
+  }, [navSearch, navT, t, locale, user?.username]);
   useEffect(() => {
     if (!navSearch.trim()) {
       return;

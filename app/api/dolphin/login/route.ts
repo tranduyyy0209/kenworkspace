@@ -7,70 +7,28 @@ import {
   NobleCryptoPlugin,
   ScureBase32Plugin,
 } from "otplib";
-import { DOLPHIN_API_TOKEN_ENV } from "@/lib/dolphin/constants";
 import { DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX } from "@/lib/dolphin/constants";
+import { randInt, randomPauseMs } from "@/lib/dolphin/human-random";
 import {
-  assertDolphinAutomationHostAllowed,
-  dolphinLocalApiV1Base,
-  fetchDolphinLocalApi,
-  localApiOriginLabel,
-} from "@/lib/dolphin/local-api-origin";
+  typeEmailOrDisplayNameHuman,
+  typeOtpHuman,
+  typePasswordHuman,
+  wiggleMouseHuman,
+} from "@/lib/dolphin/playwright-human-typing";
+import {
+  approachClickLocator,
+  dwellReadPage,
+  hoverLocatorBrief,
+} from "@/lib/dolphin/playwright-human-macro";
+import { assertDolphinAutomationHostAllowed } from "@/lib/dolphin/local-api-origin";
+import {
+  authenticateDolphinLocalApi,
+  materializeDolphinBrowserProfile,
+  startDolphinBrowserProfile,
+} from "@/lib/dolphin/local-api-start-profile";
 
-export const maxDuration = 120;
+export const maxDuration = 180;
 export const runtime = "nodejs";
-
-async function authenticateLocalApi(): Promise<void> {
-  const token = process.env[DOLPHIN_API_TOKEN_ENV]?.trim();
-  if (!token) {
-    throw new Error(
-      `${DOLPHIN_API_TOKEN_ENV} env var is not set. Add it to .env.local and restart the dev server.`,
-    );
-  }
-  const base = dolphinLocalApiV1Base();
-  const url = `${base}/auth/login-with-token`;
-  let res: Response;
-  try {
-    res = await fetchDolphinLocalApi(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
-      cache: "no-store",
-    });
-  } catch (err) {
-    throw new Error(
-      `Cannot reach Dolphin Local API at ${localApiOriginLabel()}. Is the Dolphin Anty desktop app running and is Local API enabled? (${
-        err instanceof Error ? err.message : "fetch failed"
-      })`,
-    );
-  }
-  if (!res.ok) {
-    const ct = res.headers.get("content-type") ?? "";
-    const body = await res.text().catch(() => "");
-    const looksLikeNext404 =
-      ct.includes("text/html") &&
-      (body.includes("This page could not be found") ||
-        body.includes("missing required error components") ||
-        body.includes("<title") ||
-        body.includes("__NEXT_DATA__"));
-    if (res.status === 401) {
-      throw new Error(
-        `Dolphin Local API rejected your token (401). Make sure Dolphin Anty desktop is logged into the SAME account/team as the token, then regenerate the API token (Dolphin panel → API), update ${DOLPHIN_API_TOKEN_ENV}, and restart BOTH Dolphin Anty + your Next dev server.${
-          body ? ` Response: ${body.slice(0, 300)}` : ""
-        }`,
-      );
-    }
-    if (looksLikeNext404) {
-      throw new Error(
-        `Dolphin Local API auth failed (HTTP ${res.status}) but the response looks like a Next.js HTML page, not Dolphin. Common causes: (1) ${"DOLPHIN_LOCAL_API_ORIGIN"} points at your app URL/port by mistake; (2) another process (often Next.js on 127.0.0.1:3001) is stealing localhost while Dolphin listens on all interfaces — try DOLPHIN_LOCAL_API_ORIGIN=http://[::1]:3001 or run \`lsof -iTCP:3001 -sTCP:LISTEN\` and stop the wrong listener.\n\nTried URL: ${url}`,
-      );
-    }
-    throw new Error(
-      `Dolphin Local API auth failed (HTTP ${res.status}). The token may be invalid or your Dolphin plan may not include Cloud sync.${
-        body ? ` - ${body.slice(0, 300)}` : ""
-      }`,
-    );
-  }
-}
 
 const bodySchema = z.object({
   profileId: z.string().trim().min(1).max(64),
@@ -89,24 +47,16 @@ type LoginResponse =
   | { ok: true; profileId: string; email: string }
   | { ok: false; profileId: string; reason: string };
 
-const START_RETRY_ATTEMPTS = 5;
-const START_RETRY_DELAY_MS = 2_000;
-const START_PROFILE_NOT_FOUND_DELAY_MS = 4_000;
-
-function randInt(min: number, max: number): number {
-  return Math.floor(min + Math.random() * (max - min + 1));
-}
-
 async function humanPause(page: import("playwright-core").Page, minMs: number, maxMs: number) {
-  await page.waitForTimeout(randInt(minMs, maxMs));
+  await page.waitForTimeout(randomPauseMs(minMs, maxMs));
 }
 
 async function humanScroll(page: import("playwright-core").Page) {
-  const steps = randInt(2, 5);
+  const steps = randInt(2, 6);
   for (let i = 0; i < steps; i++) {
-    const by = randInt(180, 520);
+    const by = randInt(120, 620);
     await page.mouse.wheel(0, by).catch(() => {});
-    await humanPause(page, 450, 1300);
+    await humanPause(page, 420, 2_100);
   }
 }
 
@@ -114,17 +64,30 @@ async function warmUpPreply(page: import("playwright-core").Page) {
   // Simulate a human glancing at the landing page before doing anything.
   // Only scroll + mouse moves — no navigation clicks that would take the
   // browser off the ref-link page and break the login/signup flow.
-  await humanPause(page, 1000, 2500);
+  if (Math.random() < 0.92) {
+    await wiggleMouseHuman(page).catch(() => {});
+  }
+  await humanPause(page, 1_600, 6_200);
   await humanScroll(page);
+  if (Math.random() < 0.55) {
+    await humanScroll(page);
+  }
+  if (Math.random() < 0.88) {
+    await wiggleMouseHuman(page).catch(() => {});
+  }
   // Move the mouse to a few random spots to look organic.
-  const moves = randInt(2, 4);
+  const moves = randInt(3, 9);
   for (let i = 0; i < moves; i++) {
-    await page.mouse.move(randInt(200, 900), randInt(200, 600)).catch(() => {});
-    await humanPause(page, 300, 800);
+    await page.mouse
+      .move(randInt(120, 980), randInt(140, 720), {
+        steps: randInt(5, 22),
+      })
+      .catch(() => {});
+    await humanPause(page, 320, 2_200);
   }
   // Scroll back up slightly so the header Log-in link is in view.
-  await page.mouse.wheel(0, -randInt(100, 280)).catch(() => {});
-  await humanPause(page, 400, 900);
+  await page.mouse.wheel(0, -randInt(60, 420)).catch(() => {});
+  await humanPause(page, 520, 2_400);
 }
 
 function preplyLocaleFromRef(refUrl: string): string {
@@ -214,7 +177,7 @@ async function dismissPreplyCookieBanner(
       .first()
       .click({ timeout: 2_000 })
       .catch(() => {}),
-    page.waitForTimeout(2_200),
+    page.waitForTimeout(randomPauseMs(1_400, 3_400)),
   ]).catch(() => {});
 }
 
@@ -236,6 +199,10 @@ async function preplyStudentEmailSignupAfterGoogle(
     .goto(opts.refLink, { waitUntil: "domcontentloaded" })
     .catch(() => {});
 
+  if (Math.random() < 0.62) {
+    await dwellReadPage(page).catch(() => {});
+  }
+
   await warmUpPreply(page).catch(() => {});
 
   let landedUrl = page.url();
@@ -249,6 +216,9 @@ async function preplyStudentEmailSignupAfterGoogle(
 
   // 1) Header "Log in" → login page (same path a human uses before student signup).
   if (!/\/login/i.test(page.url())) {
+    if (Math.random() < 0.48) {
+      await dwellReadPage(page).catch(() => {});
+    }
     await humanPause(page, 500, 1400);
     let logInClicked = false;
     const tryLogIn = async (
@@ -263,19 +233,25 @@ async function preplyStudentEmailSignupAfterGoogle(
     };
     logInClicked =
       (await tryLogIn(() =>
-        page.getByRole("link", { name: /^log in$/i }).first().click({
-          timeout: 8_000,
-        }),
+        approachClickLocator(
+          page,
+          page.getByRole("link", { name: /^log in$/i }).first(),
+          { timeout: 8_000 },
+        ),
       )) ||
       (await tryLogIn(() =>
-        page.getByRole("button", { name: /^log in$/i }).first().click({
-          timeout: 8_000,
-        }),
+        approachClickLocator(
+          page,
+          page.getByRole("button", { name: /^log in$/i }).first(),
+          { timeout: 8_000 },
+        ),
       )) ||
       (await tryLogIn(() =>
-        page.getByRole("link", { name: /log in/i }).first().click({
-          timeout: 8_000,
-        }),
+        approachClickLocator(
+          page,
+          page.getByRole("link", { name: /log in/i }).first(),
+          { timeout: 8_000 },
+        ),
       ));
 
     if (!logInClicked) {
@@ -312,11 +288,29 @@ async function preplyStudentEmailSignupAfterGoogle(
   }).first();
 
   let openedSignup = false;
-  if (await studentLink.isVisible({ timeout: 5_000 }).catch(() => false)) {
-    await studentLink.click({ timeout: 10_000 }).catch(() => {});
+  if (
+    await studentLink
+      .isVisible({ timeout: randInt(4_200, 8_200) })
+      .catch(() => false)
+  ) {
+    const decoyTutor = page.getByRole("link", { name: /tutor/i }).first();
+    if (await decoyTutor.isVisible({ timeout: 1_200 }).catch(() => false)) {
+      await hoverLocatorBrief(page, decoyTutor, { timeout: 4_000 }).catch(
+        () => {},
+      );
+    }
+    await approachClickLocator(page, studentLink, {
+      timeout: 10_000,
+    }).catch(() => {});
     openedSignup = true;
-  } else if (await studentBtn.isVisible({ timeout: 2_000 }).catch(() => false)) {
-    await studentBtn.click({ timeout: 10_000 }).catch(() => {});
+  } else if (
+    await studentBtn
+      .isVisible({ timeout: randInt(1_400, 3_200) })
+      .catch(() => false)
+  ) {
+    await approachClickLocator(page, studentBtn, {
+      timeout: 10_000,
+    }).catch(() => {});
     openedSignup = true;
   }
 
@@ -352,31 +346,35 @@ async function preplyStudentEmailSignupAfterGoogle(
   const emailInput = page.getByPlaceholder(/your email/i).first();
   const passwordInput = page.getByPlaceholder(/your password/i).first();
 
-  await humanPause(page, 400, 1000);
-  await nameInput.click({ timeout: 5_000 }).catch(() => {});
-  await nameInput.fill("");
-  await nameInput.type(opts.displayName, { delay: randInt(28, 72) });
+  if (Math.random() < 0.68) {
+    await wiggleMouseHuman(page).catch(() => {});
+  }
+  await humanPause(page, 520, 1_400);
+  await typeEmailOrDisplayNameHuman(nameInput, opts.displayName, page);
 
-  await humanPause(page, 350, 900);
-  await emailInput.click({ timeout: 5_000 }).catch(() => {});
-  await emailInput.fill("");
-  await emailInput.type(opts.email, { delay: randInt(22, 58) });
+  await humanPause(page, 480, 1_200);
+  if (Math.random() < 0.42) {
+    await wiggleMouseHuman(page).catch(() => {});
+  }
+  await typeEmailOrDisplayNameHuman(emailInput, opts.email, page);
 
-  await humanPause(page, 400, 1000);
-  await passwordInput.click({ timeout: 5_000 }).catch(() => {});
-  await passwordInput.fill("");
-  await passwordInput.type(opts.password, { delay: randInt(24, 62) });
+  await humanPause(page, 520, 1_400);
+  await typePasswordHuman(passwordInput, opts.password, page);
 
-  await humanPause(page, 550, 1600);
+  await humanPause(page, 700, 2_000);
 
-  const signupBtn = page.getByRole("button", { name: /^sign up$/i });
-  await signupBtn.click({ timeout: 12_000 }).catch(async () => {
-    await page.getByRole("button", { name: /sign up/i }).first().click({
-      timeout: 12_000,
-    });
-  });
+  const signupBtn = page.getByRole("button", { name: /^sign up$/i }).first();
+  await approachClickLocator(page, signupBtn, { timeout: 12_000 }).catch(
+    async () => {
+      await approachClickLocator(
+        page,
+        page.getByRole("button", { name: /sign up/i }).first(),
+        { timeout: 12_000 },
+      );
+    },
+  );
 
-  await humanPause(page, 1500, 3200);
+  await humanPause(page, 1_900, 4_200);
 
   const afterUrl = page.url();
   if (/\/restricted-user\b/i.test(afterUrl)) {
@@ -430,101 +428,6 @@ async function preplyStudentEmailSignupAfterGoogle(
   log("Preply email signup: completed without clear success marker", finalUrl);
 }
 
-async function materializeProfile(profileId: string): Promise<void> {
-  const url = `${dolphinLocalApiV1Base()}/browser_profiles/${profileId}`;
-  try {
-    await fetchDolphinLocalApi(url, { cache: "no-store" });
-  } catch {
-    // best-effort — start will fail with clearer error if not reachable
-  }
-}
-
-async function startProfileOnce(profileId: string): Promise<
-  | { ok: true; wsEndpoint: string; port?: number }
-  | { ok: false; status: number; body: string }
-> {
-  const url = `${dolphinLocalApiV1Base()}/browser_profiles/${profileId}/start?automation=1`;
-  let res: Response;
-  try {
-    res = await fetchDolphinLocalApi(url, { cache: "no-store" });
-  } catch (err) {
-    throw new Error(
-      `Cannot reach Dolphin Local API at ${localApiOriginLabel()}. Is the Dolphin Anty desktop app running and is Local API enabled? (${
-        err instanceof Error ? err.message : "fetch failed"
-      })`,
-    );
-  }
-  if (!res.ok) {
-    let body = "";
-    try {
-      body = (await res.text()).slice(0, 500);
-    } catch {}
-    return { ok: false, status: res.status, body };
-  }
-  const data = (await res.json()) as {
-    success?: boolean;
-    automation?: { port?: number; wsEndpoint?: string };
-  };
-  if (!data.success) {
-    return {
-      ok: false,
-      status: 200,
-      body: JSON.stringify(data).slice(0, 500),
-    };
-  }
-  const port = data.automation?.port;
-  const wsEndpoint = data.automation?.wsEndpoint;
-  if (!wsEndpoint) {
-    return {
-      ok: false,
-      status: 200,
-      body: "Dolphin did not return automation.wsEndpoint",
-    };
-  }
-  return { ok: true, wsEndpoint, port };
-}
-
-async function startProfile(
-  profileId: string,
-): Promise<{ wsEndpoint: string }> {
-  let lastError: { status: number; body: string } | null = null;
-  for (let attempt = 1; attempt <= START_RETRY_ATTEMPTS; attempt++) {
-    const result = await startProfileOnce(profileId);
-    if (result.ok) {
-      const { wsEndpoint, port } = result;
-      if (wsEndpoint.startsWith("ws://") || wsEndpoint.startsWith("wss://")) {
-        return { wsEndpoint };
-      }
-      if (!port) {
-        throw new Error("Automation port missing from Dolphin response.");
-      }
-      return {
-        wsEndpoint: `ws://127.0.0.1:${port}/${wsEndpoint.replace(/^\/+/, "")}`,
-      };
-    }
-    lastError = { status: result.status, body: result.body };
-    if (
-      (result.status === 404 || result.status === 500) &&
-      /basic browser profile not found/i.test(result.body) &&
-      attempt < START_RETRY_ATTEMPTS
-    ) {
-      await new Promise((r) =>
-        setTimeout(r, START_PROFILE_NOT_FOUND_DELAY_MS),
-      );
-      continue;
-    }
-    if (result.status >= 500 && attempt < START_RETRY_ATTEMPTS) {
-      await new Promise((r) => setTimeout(r, START_RETRY_DELAY_MS));
-      continue;
-    }
-    break;
-  }
-  const detail = lastError?.body ? ` - ${lastError.body}` : "";
-  throw new Error(
-    `Dolphin Local API returned HTTP ${lastError?.status ?? "?"} after ${START_RETRY_ATTEMPTS} attempts.${detail} If the error mentions 'basic browser profile not found', wait for Cloud sync in Dolphin Anty, refresh profiles, then try again.`,
-  );
-}
-
 async function loginGmail(
   wsEndpoint: string,
   creds: { email: string; password: string; totp: string },
@@ -553,13 +456,23 @@ async function loginGmail(
     await page.goto("https://accounts.google.com/signin", {
       waitUntil: "domcontentloaded",
     });
+    await humanPause(page, 400, 1_600);
+    if (Math.random() < 0.62) {
+      await wiggleMouseHuman(page).catch(() => {});
+    }
+    if (Math.random() < 0.55) {
+      await dwellReadPage(page).catch(() => {});
+    }
 
     log("At URL", page.url());
-    await page.waitForSelector('input[type="email"]', { timeout: 30_000 });
-    await humanPause(page, 500, 1400);
-    await page.type('input[type="email"]', creds.email, { delay: randInt(25, 65) });
-    await humanPause(page, 450, 1200);
-    await page.click("#identifierNext");
+    const emailField = page.locator('input[type="email"]').first();
+    await emailField.waitFor({ state: "visible", timeout: 30_000 });
+    await humanPause(page, 650, 1_800);
+    await typeEmailOrDisplayNameHuman(emailField, creds.email, page);
+    await humanPause(page, 520, 1_450);
+    await approachClickLocator(page, page.locator("#identifierNext"), {
+      timeout: 15_000,
+    });
 
     // Google renders hidden password inputs (e.g. name="hiddenPassword").
     // Use the canonical visible password field (name="Passwd") first, then fall back.
@@ -590,12 +503,15 @@ async function loginGmail(
       await passwordLocator.waitFor({ state: "visible", timeout: 15_000 });
     }
 
-    await page.waitForTimeout(randInt(350, 900));
-    await passwordLocator.click({ timeout: 5_000 }).catch(() => {});
-    await passwordLocator.fill("");
-    await passwordLocator.type(creds.password, { delay: randInt(25, 70) });
-    await humanPause(page, 500, 1300);
-    await page.click("#passwordNext");
+    if (Math.random() < 0.58) {
+      await wiggleMouseHuman(page).catch(() => {});
+    }
+    await page.waitForTimeout(randomPauseMs(380, 1_450));
+    await typePasswordHuman(passwordLocator, creds.password, page);
+    await humanPause(page, 620, 1_600);
+    await approachClickLocator(page, page.locator("#passwordNext"), {
+      timeout: 15_000,
+    });
 
     // Some accounts land on a 2-Step method selection screen first.
     // We want the "Google Authenticator app" (TOTP) path.
@@ -724,12 +640,8 @@ async function loginGmail(
           await codeField.waitFor({ state: "visible", timeout: 10_000 });
         }
 
-        log("2FA: clicking input");
-        await codeField.click({ timeout: 5_000 });
-        log("2FA: clearing input");
-        await codeField.fill("", { timeout: 5_000 });
         log("2FA: typing code");
-        await codeField.type(code, { delay: 40, timeout: 10_000 });
+        await typeOtpHuman(codeField, code, page);
 
         const typed = await codeField.inputValue({ timeout: 5_000 }).catch(() => "");
         log("2FA: inputValue after type", typed);
@@ -755,7 +667,7 @@ async function loginGmail(
             "2FA: still on TOTP after Enter, dismissing overlays + trying Next click",
           );
           await page.keyboard.press("Escape").catch(() => {});
-          await page.waitForTimeout(280);
+          await page.waitForTimeout(randomPauseMs(120, 620));
           await page.keyboard.press("Escape").catch(() => {});
 
           const nextButton = page
@@ -778,7 +690,7 @@ async function loginGmail(
             .catch(() => {});
 
           try {
-            await btn.click({ timeout: 8_000 });
+            await approachClickLocator(page, btn, { timeout: 8_000 });
           } catch {
             log("2FA: normal click blocked (overlay?), force-click Next");
             await btn.click({ force: true, timeout: 5_000 }).catch(() => {});
@@ -829,6 +741,9 @@ async function loginGmail(
     // (This avoids falsely treating "recovery options" or other post-auth pages as success.)
     log("Navigating to Gmail inbox");
     await page.goto("https://mail.google.com/", { waitUntil: "domcontentloaded" });
+    if (Math.random() < 0.52) {
+      await dwellReadPage(page).catch(() => {});
+    }
 
     // After password / 2FA, Google may:
     // - navigate to Gmail/Account (success)
@@ -946,9 +861,9 @@ export async function POST(req: NextRequest) {
 
   try {
     assertDolphinAutomationHostAllowed();
-    await authenticateLocalApi();
-    await materializeProfile(profileId);
-    const { wsEndpoint } = await startProfile(profileId);
+    await authenticateDolphinLocalApi();
+    await materializeDolphinBrowserProfile(profileId);
+    const { wsEndpoint } = await startDolphinBrowserProfile(profileId);
     await loginGmail(wsEndpoint, { email, password, totp }, {
       preplyRefLink,
       preplyDisplayName,
