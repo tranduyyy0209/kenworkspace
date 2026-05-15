@@ -37,6 +37,10 @@ const requestSchema = z.object({
     .array(z.string().regex(/^[a-z0-9]{1,48}$/))
     .max(80)
     .optional(),
+  /** UI context only for pretrial_pair (optional; server may use later). */
+  lessonLengthMode: z
+    .enum(["trial_25", "session_50", "session_110"])
+    .optional(),
 });
 
 const messageSchema = z.object({

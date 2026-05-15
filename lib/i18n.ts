@@ -342,6 +342,10 @@ export const translations = {
     notesDiaryDeleteAria: "Delete diary entry",
     calendar: "Calendar",
     preplyChats: "Preply lesson chats",
+    preplyChatLessonLength: "Lesson length",
+    preplyChatLenTrial25: "Trial — 25 minutes",
+    preplyChatLenSession50: "50 minutes",
+    preplyChatLenSession110: "1 hour 50 minutes",
     dolphin: "Dolphin",
     dolphinOpenProfile: "Launch Dolphin profile",
     dolphinOpenProfileColumnTutor: "Tutor",
@@ -352,6 +356,10 @@ export const translations = {
     dolphinOpenProfileIdLabel: "Profile ID",
     dolphinOpenProfileIdPlaceholder: "Paste Dolphin profile id",
     dolphinOpenProfileSubmit: "Start profile",
+    dolphinOpenProfileLessonChatTabs:
+      "Open lesson tab, then Messages (before pre-trial DM)",
+    dolphinOpenProfileLessonChatTabsHint:
+      "Opens Preply home for both roles: tutor clicks Enter classroom twice; student clicks Join lesson then Enter classroom. Second tab is Messages for the pre-trial DM.",
     dolphinOpenProfileSuccess: "Start command sent — check Dolphin Anty.",
     dolphinOpenProfileNeedId: "Enter a profile id.",
     dolphinOpenProfileFailed: "Could not start profile.",
@@ -362,7 +370,14 @@ export const translations = {
     dolphinOpenProfileSubjectLabel: "Subject",
     dolphinOpenProfilePairLoadingHint: "Loading pre-trial messages for this subject…",
     dolphinOpenProfilePairLoadError: "Could not load pre-trial messages. Try another subject.",
+    dolphinOpenProfileInLessonLoadingHint:
+      "Loading in-lesson chat script for this subject and lesson length…",
+    dolphinOpenProfileInLessonLoadError:
+      "Could not load in-lesson chat. Try another subject or lesson length.",
+    dolphinOpenProfileInLessonPreviewTitle: "In-lesson chat for this run (timeline)",
     dolphinOpenProfileStartNeedsPair: "Wait until pre-trial messages finish loading.",
+    dolphinOpenProfileStartNeedsInLessonChat:
+      "Wait until the in-lesson chat script finishes loading.",
     dolphinOpenProfileTableRole: "Role",
     dolphinOpenProfileNeedBothIds: "Enter profile IDs for both tutor and student.",
     dolphinOpenProfileSuccessBoth: "Both profiles started — check Dolphin Anty.",
@@ -1906,6 +1921,10 @@ export const translations = {
     notesDiaryDeleteAria: "Xóa nhật ký",
     calendar: "Lịch học",
     preplyChats: "Hội thoại bài học Preply",
+    preplyChatLessonLength: "Độ dài buổi",
+    preplyChatLenTrial25: "Trial — 25 phút",
+    preplyChatLenSession50: "50 phút",
+    preplyChatLenSession110: "1 giờ 50 phút",
     dolphin: "Dolphin",
     dolphinOpenProfile: "Khởi chạy profile Dolphin",
     dolphinOpenProfileColumnTutor: "Gia sư",
@@ -1916,6 +1935,10 @@ export const translations = {
     dolphinOpenProfileIdLabel: "Profile ID",
     dolphinOpenProfileIdPlaceholder: "Dán id profile Dolphin",
     dolphinOpenProfileSubmit: "Chạy profile",
+    dolphinOpenProfileLessonChatTabs:
+      "Mở tab vào lớp, rồi tab Messages (trước tin pre-trial)",
+    dolphinOpenProfileLessonChatTabsHint:
+      "Mở Preply home cho cả hai vai: gia sư bấm Enter classroom hai lần; học viên Join lesson rồi Enter classroom. Tab sau là Messages để gửi pre-trial.",
     dolphinOpenProfileSuccess: "Đã gửi lệnh start — kiểm tra Dolphin Anty.",
     dolphinOpenProfileNeedId: "Nhập profile id.",
     dolphinOpenProfileFailed: "Không start được profile.",
@@ -1926,7 +1949,14 @@ export const translations = {
     dolphinOpenProfileSubjectLabel: "Môn học",
     dolphinOpenProfilePairLoadingHint: "Đang tải tin pre-trial theo môn…",
     dolphinOpenProfilePairLoadError: "Không tải được tin pre-trial. Thử đổi môn.",
+    dolphinOpenProfileInLessonLoadingHint:
+      "Đang tải kịch bản chat trong giờ học theo môn và độ dài buổi…",
+    dolphinOpenProfileInLessonLoadError:
+      "Không tải được chat trong giờ học. Thử đổi môn hoặc độ dài buổi.",
+    dolphinOpenProfileInLessonPreviewTitle: "Chat trong giờ học (mốc thời gian)",
     dolphinOpenProfileStartNeedsPair: "Chờ tin pre-trial tải xong rồi mới Start.",
+    dolphinOpenProfileStartNeedsInLessonChat:
+      "Chờ kịch bản chat trong giờ học tải xong rồi mới Start.",
     dolphinOpenProfileTableRole: "Vai trò",
     dolphinOpenProfileNeedBothIds: "Nhập profile ID cho cả gia sư và học viên.",
     dolphinOpenProfileSuccessBoth: "Đã start cả hai profile — kiểm tra Dolphin Anty.",

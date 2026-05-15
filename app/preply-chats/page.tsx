@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
-import { PreplyChatPairs } from "@/components/preply-chat-pairs";
+import { DolphinOpenProfileView } from "@/components/dolphin/dolphin-open-profile-view";
 
 export const metadata: Metadata = {
-  title: "Preply chat playground — Ken Workspace",
-  description: "Generate Preply-style DM and lesson chat scenarios by subject.",
+  title: "Preply lesson chats — Ken Workspace",
+  description:
+    "Configure subject, lesson length, and Dolphin profiles — automation runs in Preply chat.",
 };
 
 export default function PreplyChatsPage() {
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 md:py-10">
-      <PreplyChatPairs />
-    </div>
+    <section
+      className="mx-auto max-w-3xl px-4 py-8 md:py-10"
+      aria-labelledby="preply-chats-main-heading"
+    >
+      <DolphinOpenProfileView variant="embedded" preplyLessonChatsLayout />
+    </section>
   );
 }

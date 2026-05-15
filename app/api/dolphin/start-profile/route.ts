@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { assertDolphinAutomationHostAllowed } from "@/lib/dolphin/local-api-origin";
+import { runPreplyLessonTabsAndOptionalHello } from "@/lib/dolphin/preply-lesson-entry-chat-tabs";
 import { runPreplyRecentThreadHello } from "@/lib/dolphin/preply-recent-hello-automation";
 import {
   authenticateDolphinLocalApi,
@@ -27,6 +28,27 @@ const bodySchema = z.object({
   preplyHelloTypingTypoSim: z.boolean().optional(),
   /** Fast burst mid-string to mimic paste + occasional micro-fix (no OS clipboard). */
   preplyHelloTypingPasteSim: z.boolean().optional(),
+  /**
+   * When set: tab 1 opens Preply home → role-specific lesson clicks, tab 2 opens
+   * Messages (both left open). If `openRecentPreplyHello`, pre-trial send runs on tab 2.
+   */
+  preplyLessonEntryRole: z.enum(["tutor", "student"]).optional(),
+  /** Override default `…/{locale}/home` (tutor + student). */
+  preplyLessonEntryStartUrl: z.string().url().optional(),
+  /** Two-letter locale for default URLs (`en`, `vi`, …). */
+  preplyLocale: z.string().length(2).optional(),
+  preplyMessagesUrl: z.string().url().optional(),
+  preplyInLessonBubbles: z
+    .array(
+      z.object({
+        atSec: z.number().nonnegative(),
+        text: z.string().min(1).max(12_000),
+      }),
+    )
+    .max(64)
+    .optional(),
+  preplyLessonDurationSec: z.number().int().min(60).max(12_000).optional(),
+  preplyLessonTimelineAnchorMs: z.number().int().optional(),
 });
 
 type Ok = {
@@ -34,6 +56,7 @@ type Ok = {
   profileId: string;
   wsEndpoint: string;
   preplyHelloSent?: boolean;
+  preplyLessonTabsOpened?: boolean;
 };
 type Err = { ok: false; profileId: string; reason: string };
 
@@ -78,6 +101,13 @@ export async function POST(req: Request) {
     preplyHelloMessage,
     preplyHelloTypingTypoSim,
     preplyHelloTypingPasteSim,
+    preplyLessonEntryRole,
+    preplyLessonEntryStartUrl,
+    preplyLocale,
+    preplyMessagesUrl,
+    preplyInLessonBubbles,
+    preplyLessonDurationSec,
+    preplyLessonTimelineAnchorMs,
   } = parsed.data;
 
   const typoResolved =
@@ -96,7 +126,36 @@ export async function POST(req: Request) {
     const { wsEndpoint } = await startDolphinBrowserProfile(profileId);
 
     let preplyHelloSent = false;
-    if (openRecentPreplyHello) {
+    let preplyLessonTabsOpened = false;
+
+    if (preplyLessonEntryRole) {
+      const useInLesson =
+        (preplyInLessonBubbles?.length ?? 0) > 0 &&
+        preplyLessonDurationSec != null &&
+        preplyLessonTimelineAnchorMs != null;
+      await runPreplyLessonTabsAndOptionalHello({
+        wsEndpoint,
+        lessonEntryRole: preplyLessonEntryRole,
+        lessonEntryStartUrl: preplyLessonEntryStartUrl,
+        locale: preplyLocale,
+        messagesUrl: preplyMessagesUrl,
+        openHello: openRecentPreplyHello,
+        message: preplyHelloMessage ?? "Hello",
+        typing: {
+          simulateTypoCorrections: typoResolved,
+          simulatePasteLikeBurst: pasteResolved,
+        },
+        ...(useInLesson
+          ? {
+              preplyInLessonBubbles,
+              preplyLessonDurationSec,
+              preplyLessonTimelineAnchorMs,
+            }
+          : {}),
+      });
+      preplyLessonTabsOpened = true;
+      preplyHelloSent = openRecentPreplyHello;
+    } else if (openRecentPreplyHello) {
       await runPreplyRecentThreadHello({
         wsEndpoint,
         message: preplyHelloMessage ?? "Hello",
@@ -113,6 +172,7 @@ export async function POST(req: Request) {
       profileId,
       wsEndpoint,
       ...(preplyHelloSent ? { preplyHelloSent: true } : {}),
+      ...(preplyLessonTabsOpened ? { preplyLessonTabsOpened: true } : {}),
     } satisfies Ok);
   } catch (err) {
     const reason = err instanceof Error ? err.message : "Unknown error";

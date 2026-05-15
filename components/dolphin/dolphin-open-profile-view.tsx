@@ -9,39 +9,94 @@ import {
   dolphinProfilePanelKeys,
 } from "@/components/dolphin/dolphin-open-profile-pair-panel";
 
-export function DolphinOpenProfileView() {
+export function DolphinOpenProfileView({
+  variant = "page",
+  preplyLessonChatsLayout = false,
+}: {
+  /** `embedded`: smaller heading when stacked under another page (e.g. Preply lesson chats). */
+  variant?: "page" | "embedded";
+  /** One tutor/student pair + always open lesson tab then Messages (Preply lesson chats page). */
+  preplyLessonChatsLayout?: boolean;
+}) {
   const { t } = useI18n();
   const { user } = useAuth();
   const allowed = Boolean(user) && userHasPreplyFeatureAccess(user?.username);
 
+  const headingClass =
+    variant === "embedded"
+      ? "text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
+      : "text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50";
+  const topSpacing = variant === "embedded" ? "mt-0" : "mt-8";
+
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-        {t("dolphinOpenProfilePageTitle")}
-      </h1>
+      {variant === "embedded" && !preplyLessonChatsLayout ? (
+        <h2 className={headingClass}>{t("dolphinOpenProfilePageTitle")}</h2>
+      ) : variant === "page" ? (
+        <h1 className={headingClass}>{t("dolphinOpenProfilePageTitle")}</h1>
+      ) : null}
 
       {!user ? (
-        <p className="mt-8 text-sm text-zinc-600 dark:text-zinc-400">
-          {t("dolphinOpenProfileSignInHint")}
-        </p>
+        preplyLessonChatsLayout ? (
+          <div className="mx-auto w-full max-w-3xl">
+            <h1
+              id="preply-chats-main-heading"
+              className="text-center text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
+            >
+              {t("preplyChats")}
+            </h1>
+            <p className="mt-4 text-center text-sm text-zinc-600 dark:text-zinc-400">
+              {t("dolphinOpenProfileSignInHint")}
+            </p>
+          </div>
+        ) : (
+          <p className={`${topSpacing} text-sm text-zinc-600 dark:text-zinc-400`}>
+            {t("dolphinOpenProfileSignInHint")}
+          </p>
+        )
       ) : !userHasPreplyFeatureAccess(user.username) ? (
-        <p className="mt-8 text-sm text-zinc-600 dark:text-zinc-400">
-          {t("dolphinOpenProfileForbiddenHint")}
-        </p>
+        preplyLessonChatsLayout ? (
+          <div className="mx-auto w-full max-w-3xl">
+            <h1
+              id="preply-chats-main-heading"
+              className="text-center text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
+            >
+              {t("preplyChats")}
+            </h1>
+            <p className="mt-4 text-center text-sm text-zinc-600 dark:text-zinc-400">
+              {t("dolphinOpenProfileForbiddenHint")}
+            </p>
+          </div>
+        ) : (
+          <p className={`${topSpacing} text-sm text-zinc-600 dark:text-zinc-400`}>
+            {t("dolphinOpenProfileForbiddenHint")}
+          </p>
+        )
       ) : (
-        <div className="mt-8 space-y-10">
+        <div
+          className={`${
+            preplyLessonChatsLayout
+              ? "mx-auto mt-0 w-full max-w-3xl space-y-10"
+              : variant === "embedded"
+                ? "mt-6 space-y-10"
+                : "mt-8 space-y-10"
+          }`}
+        >
           <DolphinOpenProfilePairPanel
             keys={DOLPHIN_OPEN_PROFILE_LEGACY_KEYS}
             idPrefix="dolphin-open-a"
             allowed={allowed}
             panelTitle={t("dolphinOpenProfilePairSlot1")}
+            alwaysLessonChatTabs={preplyLessonChatsLayout}
           />
-          <DolphinOpenProfilePairPanel
-            keys={dolphinProfilePanelKeys("p2")}
-            idPrefix="dolphin-open-b"
-            allowed={allowed}
-            panelTitle={t("dolphinOpenProfilePairSlot2")}
-          />
+          {!preplyLessonChatsLayout ? (
+            <DolphinOpenProfilePairPanel
+              keys={dolphinProfilePanelKeys("p2")}
+              idPrefix="dolphin-open-b"
+              allowed={allowed}
+              panelTitle={t("dolphinOpenProfilePairSlot2")}
+            />
+          ) : null}
         </div>
       )}
     </>

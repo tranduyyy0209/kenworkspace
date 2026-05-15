@@ -49,6 +49,29 @@ async function humanWait(msMin: number, msMax: number): Promise<void> {
   await new Promise((r) => setTimeout(r, randomPauseMs(msMin, msMax)));
 }
 
+/**
+ * Same ritual as Launch Dolphin profile → Preply hello: pause, optional mouse
+ * wiggle, focus composer, clear, slight hub scroll — then caller runs `typeLikeHuman`.
+ */
+async function warmPreplyComposerBeforeTyping(
+  page: Page,
+  composer: Locator,
+): Promise<void> {
+  await humanWait(900, 3_800);
+  if (randomChance(0.35, 0.75)) {
+    await wiggleMouseHuman(page).catch(() => {});
+  }
+  await approachClickLocator(page, composer, { timeout: 14_000 });
+  await humanWait(380, 2_100);
+  await composer.fill("");
+  await humanWait(280, 1_600);
+
+  await page.locator(OMNI_HUB).evaluate((el) => {
+    el.scrollBy(0, -Math.floor(12 + Math.random() * 88));
+  });
+  await humanWait(140, 920);
+}
+
 /** Per-character delay (ms) outside burst windows. */
 function nextKeyDelayMs(prevCh: string, ch: string): number {
   const scale = randFloat(0.82, 1.22);
@@ -245,7 +268,8 @@ async function openMessagesThreadSmart(page: Page): Promise<void> {
   await approachClickLocator(page, rows.nth(idx), { timeout: 14_000 });
 }
 
-async function runPreplyFlowOnce(
+/** Full Messages → thread → composer → send (used by hello-only and lesson+chat flows). */
+export async function runPreplyFlowOnce(
   page: Page,
   text: string,
   messagesUrl: string,
@@ -267,19 +291,7 @@ async function runPreplyFlowOnce(
   if (Math.random() < 0.44) {
     await dwellReadPage(page, { weight: "light" }).catch(() => {});
   }
-  await humanWait(900, 3_800);
-  if (randomChance(0.35, 0.75)) {
-    await wiggleMouseHuman(page).catch(() => {});
-  }
-  await approachClickLocator(page, composer, { timeout: 14_000 });
-  await humanWait(380, 2_100);
-  await composer.fill("");
-  await humanWait(280, 1_600);
-
-  await page.locator(OMNI_HUB).evaluate((el) => {
-    el.scrollBy(0, -Math.floor(12 + Math.random() * 88));
-  });
-  await humanWait(140, 920);
+  await warmPreplyComposerBeforeTyping(page, composer);
 
   await typeLikeHuman(composer, text, typing);
   await humanWait(1_100, 4_400);
@@ -295,6 +307,87 @@ async function runPreplyFlowOnce(
 
   await composer.press("Enter");
   await humanWait(1_200, 4_200);
+}
+
+/** Map lesson timeline → wall delay so the arc fits serverless (not literal 25–110 min). */
+export const PREPLY_IN_LESSON_TIMELINE_TARGET_MS = 90_000;
+
+export function compressedLessonTimelineMs(
+  atSec: number,
+  durationSec: number,
+): number {
+  const d = Math.max(60, durationSec);
+  return Math.round((Math.max(0, atSec) / d) * PREPLY_IN_LESSON_TIMELINE_TARGET_MS);
+}
+
+async function sleepUntilEpochMs(targetMs: number): Promise<void> {
+  while (Date.now() < targetMs) {
+    const left = targetMs - Date.now();
+    await new Promise<void>((r) =>
+      setTimeout(r, Math.min(60_000, Math.max(1, left))),
+    );
+  }
+}
+
+/**
+ * Messages → open thread once → each bubble after compressed `atSec` wait.
+ * `anchorEpochMs` is shared across tutor/student so the second leg can catch up.
+ */
+export async function runPreplyInLessonBubbleSequence(
+  page: Page,
+  messagesUrl: string,
+  anchorEpochMs: number,
+  durationSec: number,
+  bubbles: readonly { atSec: number; text: string }[],
+  typing?: PreplyHelloTypingBehavior,
+): Promise<void> {
+  const sorted = [...bubbles].sort((a, b) => a.atSec - b.atSec);
+  if (sorted.length === 0) return;
+
+  await page.goto(messagesUrl, { waitUntil: "domcontentloaded", timeout: 88_000 });
+  await humanWait(randInt(1_200, 2_800), randInt(3_800, 7_200));
+  if (Math.random() < 0.58) {
+    await dwellReadPage(page).catch(() => {});
+  }
+  if (randomChance(0.38, 0.82)) {
+    await wiggleMouseHuman(page).catch(() => {});
+  }
+  await openMessagesThreadSmart(page);
+
+  const composer = page.getByPlaceholder(/your message/i);
+  await composer.waitFor({ state: "visible", timeout: 60_000 });
+  if (Math.random() < 0.44) {
+    await dwellReadPage(page, { weight: "light" }).catch(() => {});
+  }
+
+  for (const entry of sorted) {
+    const raw = normalizeMessageForPreplyComposer(entry.text);
+    if (raw.length > PREPLY_HELLO_AUTOMATION_MAX_CHARS) {
+      throw new Error(
+        `Message too long for automation (${raw.length} > ${PREPLY_HELLO_AUTOMATION_MAX_CHARS}).`,
+      );
+    }
+    const target =
+      anchorEpochMs + compressedLessonTimelineMs(entry.atSec, durationSec);
+    await sleepUntilEpochMs(target);
+
+    await warmPreplyComposerBeforeTyping(page, composer);
+
+    await typeLikeHuman(composer, raw, typing);
+    await humanWait(1_100, 4_400);
+
+    if (Math.random() < randFloat(0.028, 0.068)) {
+      await composer.blur().catch(() => {});
+      await humanWait(280, 1_800);
+      await approachClickLocator(page, composer, { timeout: 12_000 }).catch(
+        () => {},
+      );
+      await humanWait(180, 1_200);
+    }
+
+    await composer.press("Enter");
+    await humanWait(1_200, 4_200);
+  }
 }
 
 /**
