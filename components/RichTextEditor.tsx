@@ -154,6 +154,12 @@ type Props = {
   minHeightClassName?: string;
   /** When true, content is view-only (no toolbar, no edits). */
   readOnly?: boolean;
+  /** Tighter block spacing and default line height (diary). */
+  compactSpacing?: boolean;
+  /** Override localStorage key for line-height preference. */
+  lineHeightStorageKey?: string;
+  /** Initial line height when nothing stored yet. */
+  defaultLineHeight?: string;
 };
 function readImageFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -171,6 +177,9 @@ export function RichTextEditor({
   className,
   minHeightClassName = "min-h-[260px]",
   readOnly = false,
+  compactSpacing = false,
+  lineHeightStorageKey = LINE_HEIGHT_LS,
+  defaultLineHeight = "1.65",
 }: Props) {
   const { t } = useI18n();
   const editorRef = useRef<Editor | null>(null);
@@ -183,7 +192,7 @@ export function RichTextEditor({
     left: number;
     width: number;
   } | null>(null);
-  const [lineHeight, setLineHeight] = useState<string>("1.65");
+  const [lineHeight, setLineHeight] = useState<string>(defaultLineHeight);
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const [tableRows, setTableRows] = useState(3);
   const [tableCols, setTableCols] = useState(3);
@@ -234,16 +243,20 @@ export function RichTextEditor({
   );
   useEffect(() => {
     try {
-      const v = localStorage.getItem(LINE_HEIGHT_LS);
+      const v = localStorage.getItem(lineHeightStorageKey);
       if (v && LINE_HEIGHT_OPTIONS.some((o) => o.value === v)) {
         setLineHeight(v);
+        return;
       }
-    } catch {}
-  }, []);
+      setLineHeight(defaultLineHeight);
+    } catch {
+      setLineHeight(defaultLineHeight);
+    }
+  }, [lineHeightStorageKey, defaultLineHeight]);
   const setLineHeightPersist = (v: string) => {
     setLineHeight(v);
     try {
-      localStorage.setItem(LINE_HEIGHT_LS, v);
+      localStorage.setItem(lineHeightStorageKey, v);
     } catch {}
   };
   const extensions = useMemo(
@@ -1237,7 +1250,7 @@ export function RichTextEditor({
       )}
 
       <div
-        className={`tiptap-notes-editor-wrap border border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-950 ${readOnly ? "rounded-xl" : "rounded-b-xl border-t-0"}`}
+        className={`tiptap-notes-editor-wrap border border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-950 ${compactSpacing ? "tiptap-diary-compact " : ""}${readOnly ? "rounded-xl" : "rounded-b-xl border-t-0"}`}
         style={
           {
             ["--tiptap-line-height" as string]: lineHeight,
@@ -1262,6 +1275,26 @@ export function RichTextEditor({
            reset below. */
         .tiptap-notes-editor-wrap .tiptap > * + * {
           margin-top: 0.75em !important;
+        }
+
+        .tiptap-notes-editor-wrap.tiptap-diary-compact .tiptap > * + * {
+          margin-top: 0.45em !important;
+        }
+
+        .tiptap-notes-editor-wrap .tiptap [data-diary-quick] > * + * {
+          margin-top: 0.25em !important;
+        }
+
+        .tiptap-notes-editor-wrap .tiptap [data-diary-quick] + [data-diary-quick] {
+          margin-top: 0.35em !important;
+        }
+
+        .tiptap-notes-editor-wrap.tiptap-diary-compact .tiptap ul:not([data-type="taskList"]) {
+          padding-left: 1.25rem;
+        }
+
+        .tiptap-notes-editor-wrap.tiptap-diary-compact .tiptap li p {
+          margin: 0 !important;
         }
 
         .tiptap h1 {

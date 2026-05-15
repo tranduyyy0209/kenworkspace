@@ -1,11 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import {
-    ArrowLeft,
     CalendarDays,
     Loader2,
     Pencil,
@@ -15,11 +13,38 @@ import {
 import { AddFlashcardModal, HighlightToolbar } from "@/components/ielts";
 import { authFetch } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
+import { DiaryMotivationPanel } from "@/components/notes/DiaryMotivationPanel";
 import {
     diaryMonthLabel,
     isDefaultDiaryTitle,
     localDateYmd,
 } from "@/lib/diary-note-utils";
+import {
+    getDiaryContextTag,
+    selectDiaryContextTag,
+    suggestContextTagFromPath,
+    type DiaryContextTag,
+} from "@/lib/diary-context";
+import type { DiaryMoodId } from "@/lib/diary-mood";
+import { setDiaryMood } from "@/lib/diary-mood";
+import {
+    diaryPromptToStarterHtml,
+    getAnotherDiaryPrompt,
+    getDiaryPromptForDate,
+    type DiaryPrompt,
+} from "@/lib/diary-prompts";
+import {
+    computeDiaryStreak,
+    compareToYesterday,
+    computeWeeklyDiaryStats,
+    countWordsFromHtml,
+    DIARY_WORD_GOAL,
+} from "@/lib/diary-stats";
+import {
+    detectUsedQuickModesFromHtml,
+    diaryQuickModeHtml,
+    type DiaryQuickModeId,
+} from "@/lib/diary-templates";
 
 const DIARY_FLASHCARD_SELECTION_MAX_LEN = 500;
 
@@ -168,6 +193,10 @@ export function DiaryNotesView() {
     } | null>(null);
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
+    const [promptOverride, setPromptOverride] = useState<DiaryPrompt | null>(null);
+    const [contextTag, setContextTag] = useState<DiaryContextTag | null>(null);
+    const [moodTick, setMoodTick] = useState(0);
+    const goalMarkedRef = useRef(false);
 
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const skipAutosaveRef = useRef(true);
@@ -246,6 +275,20 @@ export function DiaryNotesView() {
     useEffect(() => {
         void loadDiary();
     }, [loadDiary]);
+
+    useEffect(() => {
+        const stored = getDiaryContextTag();
+        if (stored) {
+            setContextTag(stored);
+            return;
+        }
+        const suggested = suggestContextTagFromPath(window.location.pathname);
+        if (suggested) {
+            setContextTag(suggested);
+        }
+    }, []);
+
+    const contextTags = contextTag ? [contextTag] : [];
 
     useEffect(() => {
         setDiarySelToolbar(null);
@@ -623,7 +666,7 @@ export function DiaryNotesView() {
         }
     }, [entryToDelete, flushPendingSave, t]);
 
-    const writeToday = useCallback(async () => {
+    const writeToday = useCallback(async (starterBody?: string) => {
         setWriteBusy(true);
         try {
             const ymd = localDateYmd(new Date());
@@ -634,6 +677,7 @@ export function DiaryNotesView() {
                     noteType: "diary",
                     diaryDate: ymd,
                     locale: loc,
+                    ...(starterBody ? { body: starterBody } : {}),
                 }),
             });
             if (res.status === 503) {
@@ -655,6 +699,9 @@ export function DiaryNotesView() {
                 return sortDiaryEntriesNewestFirst([ent, ...rest]);
             });
             setSelectedId(ent.id);
+            if (starterBody && !ent.body.trim()) {
+                setBody(starterBody);
+            }
             import("@/components/daily-tasks/daily-tasks-auto-detect")
                 .then(({ markDailyTask }) => markDailyTask("diary_write"))
                 .catch(() => {});
@@ -667,42 +714,180 @@ export function DiaryNotesView() {
 
     const monthGroups = groupByMonth(entries, loc);
     const todayYmd = localDateYmd(new Date());
+    const promptDateYmd = selected?.diaryDate ?? todayYmd;
+    const displayPrompt =
+        promptOverride ?? getDiaryPromptForDate(promptDateYmd, contextTags);
+    const streakInfo = useMemo(
+        () => computeDiaryStreak(entries.map((e) => e.diaryDate), todayYmd),
+        [entries, todayYmd],
+    );
+    const editorWordCount = useMemo(
+        () => (selectedId && isEditorReady ? countWordsFromHtml(body) : 0),
+        [selectedId, isEditorReady, body],
+    );
+    const usedQuickModes = useMemo(
+        () =>
+            selectedId && isEditorReady
+                ? detectUsedQuickModesFromHtml(body)
+                : new Set<DiaryQuickModeId>(),
+        [selectedId, isEditorReady, body],
+    );
+    const weeklyStats = useMemo(
+        () => computeWeeklyDiaryStats(entries, todayYmd),
+        [entries, todayYmd],
+    );
+    const yesterdayCompare = useMemo(
+        () =>
+            compareToYesterday(entries, todayYmd, editorWordCount),
+        [entries, todayYmd, editorWordCount],
+    );
+
+    useEffect(() => {
+        setPromptOverride(null);
+    }, [promptDateYmd]);
+
+    useEffect(() => {
+        goalMarkedRef.current = false;
+    }, [todayYmd]);
+
+    useEffect(() => {
+        if (
+            goalMarkedRef.current ||
+            editorWordCount < DIARY_WORD_GOAL ||
+            selected?.diaryDate !== todayYmd
+        ) {
+            return;
+        }
+        goalMarkedRef.current = true;
+        import("@/components/daily-tasks/daily-tasks-auto-detect")
+            .then(({ markDailyTask }) => markDailyTask("diary_write"))
+            .catch(() => {});
+    }, [editorWordCount, selected?.diaryDate, todayYmd]);
+
+    const insertPromptIntoBody = useCallback(
+        (starter: string) => {
+            const plain = body
+                .replace(/<[^>]+>/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+            if (!plain) {
+                setBody(starter);
+            } else {
+                setBody(`${body}${starter}`);
+            }
+        },
+        [body],
+    );
+
+    const useDisplayPrompt = useCallback(async () => {
+        const starter = diaryPromptToStarterHtml(displayPrompt);
+        if (!selectedId) {
+            await writeToday(starter);
+            return;
+        }
+        insertPromptIntoBody(starter);
+    }, [displayPrompt, selectedId, writeToday, insertPromptIntoBody]);
+
+    const shufflePrompt = useCallback(() => {
+        setPromptOverride(
+            getAnotherDiaryPrompt({
+                excludeId: displayPrompt.id,
+                contextTags,
+                preferLight: true,
+            }),
+        );
+    }, [displayPrompt.id, contextTags]);
+
+    const handleSelectContextTag = useCallback((tag: DiaryContextTag) => {
+        setContextTag(selectDiaryContextTag(tag));
+        setPromptOverride(null);
+    }, []);
+
+    const insertQuickModeIntoBody = useCallback(
+        (starter: string) => {
+            const plain = body
+                .replace(/<[^>]+>/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+            if (!plain) {
+                setBody(starter);
+            } else {
+                setBody(`${starter}${body}`);
+            }
+        },
+        [body],
+    );
+
+    const applyQuickMode = useCallback(
+        async (mode: DiaryQuickModeId, moodId?: DiaryMoodId) => {
+            const used = detectUsedQuickModesFromHtml(body);
+            if (used.has(mode)) {
+                return;
+            }
+            const ymd = selected?.diaryDate ?? todayYmd;
+            if (mode === "mood" && moodId) {
+                setDiaryMood(ymd, moodId);
+                setMoodTick((n) => n + 1);
+            }
+            const starter = diaryQuickModeHtml(mode, moodId);
+            if (!selectedId) {
+                await writeToday(starter);
+                return;
+            }
+            insertQuickModeIntoBody(starter);
+        },
+        [
+            body,
+            selected?.diaryDate,
+            todayYmd,
+            selectedId,
+            writeToday,
+            insertQuickModeIntoBody,
+        ],
+    );
+
+    const motivationPanelProps = {
+        prompt: displayPrompt,
+        streak: streakInfo.streak,
+        wroteToday: streakInfo.wroteToday,
+        atRisk: streakInfo.atRisk,
+        yesterdayCompare,
+        weekly: weeklyStats,
+        contextTag,
+        onSelectContextTag: handleSelectContextTag,
+        onShufflePrompt: shufflePrompt,
+        onUsePrompt: () => void useDisplayPrompt(),
+        onQuickMode: (mode: DiaryQuickModeId, moodId?: DiaryMoodId) =>
+            void applyQuickMode(mode, moodId),
+        quickModeDisabled: writeBusy,
+        usedQuickModes,
+        t,
+    };
 
     return (
         <div className="flex h-[min(100dvh,100vh)] max-h-[min(100dvh,100vh)] min-h-0 flex-col overflow-hidden rounded-none border-0 border-zinc-200 bg-zinc-50 md:h-[calc(100vh-2rem)] md:max-h-[calc(100vh-2rem)] md:rounded-xl md:border md:border-zinc-200 dark:border-zinc-800 dark:bg-zinc-950 md:dark:border-zinc-800">
             <div className="flex min-h-0 flex-1 flex-col md:flex-row md:overflow-hidden">
                 <aside className="flex max-h-[42vh] min-h-0 w-full shrink-0 flex-col overflow-hidden border-b border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-950 md:max-h-none md:w-80 md:border-b-0 md:border-r">
-                    <header className="flex shrink-0 flex-col gap-2 border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-800">
-                        <div className="flex items-center gap-2">
-                            <Link
-                                href="/notes"
-                                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                            >
-                                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2} />
-                                {t("notesDiaryBackToNotes")}
-                            </Link>
+                    <header className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-800">
+                        <div className="flex min-w-0 items-center gap-3">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                                <PenLine className="h-4 w-4" strokeWidth={2.25} />
+                            </span>
+                            <h1 className="truncate text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 sm:text-lg">
+                                {t("notesDiary")}
+                            </h1>
                         </div>
-                        <div className="flex items-center justify-between gap-2">
-                            <div className="flex min-w-0 items-center gap-3">
-                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-                                    <PenLine className="h-4 w-4" strokeWidth={2.25} />
-                                </span>
-                                <h1 className="truncate text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 sm:text-lg">
-                                    {t("notesDiary")}
-                                </h1>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => void writeToday()}
-                                disabled={writeBusy}
-                                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 sm:text-sm"
-                            >
-                                {writeBusy ? (
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : null}
-                                {t("notesDiaryWriteToday")}
-                            </button>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={() => void writeToday()}
+                            disabled={writeBusy}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 sm:text-sm"
+                        >
+                            {writeBusy ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : null}
+                            {t("notesDiaryWriteToday")}
+                        </button>
                     </header>
                     <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
                         {loadingList ? (
@@ -897,13 +1082,17 @@ export function DiaryNotesView() {
 
                 <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white dark:bg-zinc-950">
                     {!selected ? (
-                        <div className="flex flex-1 flex-col items-center justify-center gap-5 px-4 py-12">
-                            <span className="flex h-20 w-20 items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-100 text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400">
-                                <PenLine className="h-10 w-10" strokeWidth={1.5} />
-                            </span>
-                            <p className="max-w-xs text-center text-sm font-medium text-zinc-600 dark:text-zinc-300">
+                        <div className="flex flex-1 flex-col items-center justify-start gap-5 overflow-y-auto px-4 py-8 sm:justify-center sm:py-12">
+                            <div className="w-full max-w-md">
+                                <DiaryMotivationPanel
+                                    key={`diary-motivation-empty-${moodTick}`}
+                                    {...motivationPanelProps}
+                                    wordCount={0}
+                                />
+                            </div>
+                            <p className="max-w-sm text-center text-sm text-zinc-600 dark:text-zinc-400">
                                 {entries.length === 0
-                                    ? t("notesDiaryEmpty")
+                                    ? t("notesDiaryEmptyMotivation")
                                     : t("notesDiaryNoTodayYet")}
                             </p>
                             <button
@@ -956,6 +1145,14 @@ export function DiaryNotesView() {
                                 ref={diaryEditorRootRef}
                                 className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 sm:px-5 sm:py-4"
                             >
+                                <div className="mb-2 shrink-0">
+                                    <DiaryMotivationPanel
+                                        key={`diary-motivation-${moodTick}`}
+                                        {...motivationPanelProps}
+                                        wordCount={editorWordCount}
+                                        compact
+                                    />
+                                </div>
                                 {isEditorReady ? (
                                     <RichTextEditor
                                         key={selectedId}
@@ -964,6 +1161,9 @@ export function DiaryNotesView() {
                                         readOnly={false}
                                         placeholder={t("bodyPlaceholder")}
                                         minHeightClassName="min-h-[min(45dvh,280px)] md:min-h-[260px]"
+                                        compactSpacing
+                                        defaultLineHeight="1.5"
+                                        lineHeightStorageKey="ken-diary-editor-line-height"
                                     />
                                 ) : (
                                     <div

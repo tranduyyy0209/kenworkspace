@@ -249,17 +249,18 @@ export function YouTubeDock() {
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  // Close library when clicking outside
+  // Close library / collapse panel when clicking outside
   useEffect(() => {
-    if (!showLibrary) return;
-    function onDown(e: MouseEvent) {
+    if (!showLibrary && !expanded) return;
+    function onDown(e: PointerEvent) {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
         setShowLibrary(false);
+        setExpanded(false);
       }
     }
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
-  }, [showLibrary]);
+  }, [showLibrary, expanded]);
 
   // Fullscreen listener
   useEffect(() => {
@@ -434,7 +435,7 @@ export function YouTubeDock() {
   // Derived display values come from shared context — always in sync
   const { currentTime, duration, playing, isLive } = playbackState;
   const invisible = isFullscreen;
-  const panelExpanded = expanded || coarsePointer;
+  const panelExpanded = expanded;
 
   function primaryTransportClick() {
     if (!current) {
@@ -465,7 +466,9 @@ export function YouTubeDock() {
         {/* Expanded panel */}
         <div
           className={`overflow-hidden transition-all duration-200 ease-out ${
-            panelExpanded ? "max-w-[min(340px,calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right)))] opacity-100 pr-2" : "max-w-0 opacity-0 pr-0"
+            panelExpanded
+              ? "max-w-[min(340px,calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right)))] opacity-100 pr-2"
+              : "max-w-0 opacity-0 pr-0 pointer-events-none"
           }`}
           style={{ minWidth: 0 }}
         >
@@ -610,11 +613,23 @@ export function YouTubeDock() {
           <button
             type="button"
             onClick={() => {
+              if (coarsePointer && !expanded) {
+                setExpanded(true);
+                return;
+              }
               if (!current) setShowLibrary(true);
               else void togglePlay();
             }}
             disabled={Boolean(current) && !ready}
-            aria-label={!current ? "Choose music" : playing ? "Pause" : "Play"}
+            aria-label={
+              coarsePointer && !expanded
+                ? "Expand player"
+                : !current
+                  ? "Choose music"
+                  : playing
+                    ? "Pause"
+                    : "Play"
+            }
             className="relative h-12 w-12 overflow-hidden rounded-2xl bg-zinc-200 shadow-md transition-all duration-200 hover:scale-105 hover:shadow-lg disabled:opacity-50 dark:bg-zinc-700"
           >
             {current?.thumbnail ? (
