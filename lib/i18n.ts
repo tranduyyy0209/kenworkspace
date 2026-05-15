@@ -346,6 +346,10 @@ export const translations = {
     preplyChatLenTrial25: "Trial — 25 minutes",
     preplyChatLenSession50: "50 minutes",
     preplyChatLenSession110: "1 hour 50 minutes",
+    preplyChatSameWsHint:
+      "Automation (CDP) — same WebSocket URL for both runs (e.g. identical profile ids):",
+    dolphinStopProfileBetweenWarn:
+      "Could not stop the tutor Dolphin profile via Local API. If the student profile does not start, stop the tutor profile manually in Dolphin Anty, wait a few seconds, then run Start again.",
     dolphin: "Dolphin",
     dolphinOpenProfile: "Launch Dolphin profile",
     dolphinOpenProfileColumnTutor: "Tutor",
@@ -359,7 +363,7 @@ export const translations = {
     dolphinOpenProfileLessonChatTabs:
       "Open lesson tab, then Messages (before pre-trial DM)",
     dolphinOpenProfileLessonChatTabsHint:
-      "Opens Preply home for both roles: tutor clicks Enter classroom twice; student clicks Join lesson then Enter classroom. Second tab is Messages for the pre-trial DM.",
+      "Opens Preply home for both roles: two taps on the live-lesson button (Preply may show Join lesson or Enter classroom for either role). Second tab is Messages for the pre-trial DM.",
     dolphinOpenProfileSuccess: "Start command sent — check Dolphin Anty.",
     dolphinOpenProfileNeedId: "Enter a profile id.",
     dolphinOpenProfileFailed: "Could not start profile.",
@@ -1925,6 +1929,10 @@ export const translations = {
     preplyChatLenTrial25: "Trial — 25 phút",
     preplyChatLenSession50: "50 phút",
     preplyChatLenSession110: "1 giờ 50 phút",
+    preplyChatSameWsHint:
+      "Automation (CDP) — cùng URL WebSocket cho cả hai lượt (ví dụ hai ô trùng id):",
+    dolphinStopProfileBetweenWarn:
+      "Không stop được profile gia sư qua Local API. Nếu profile học viên không mở, hãy stop profile gia sư trong Dolphin Anty, chờ vài giây, rồi bấm Start lại.",
     dolphin: "Dolphin",
     dolphinOpenProfile: "Khởi chạy profile Dolphin",
     dolphinOpenProfileColumnTutor: "Gia sư",
@@ -1938,7 +1946,7 @@ export const translations = {
     dolphinOpenProfileLessonChatTabs:
       "Mở tab vào lớp, rồi tab Messages (trước tin pre-trial)",
     dolphinOpenProfileLessonChatTabsHint:
-      "Mở Preply home cho cả hai vai: gia sư bấm Enter classroom hai lần; học viên Join lesson rồi Enter classroom. Tab sau là Messages để gửi pre-trial.",
+      "Mở Preply home cho cả hai vai: bấm hai lần nút buổi học đang diễn ra (Preply có thể hiện Join lesson hoặc Enter classroom cho từng vai). Tab sau là Messages để gửi pre-trial.",
     dolphinOpenProfileSuccess: "Đã gửi lệnh start — kiểm tra Dolphin Anty.",
     dolphinOpenProfileNeedId: "Nhập profile id.",
     dolphinOpenProfileFailed: "Không start được profile.",

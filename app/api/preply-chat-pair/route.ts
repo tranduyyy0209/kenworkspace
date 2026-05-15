@@ -455,8 +455,24 @@ function userPromptFor(
 }
 
 export async function POST(req: Request) {
+  const rawText = await req.text();
+  if (!rawText.trim()) {
+    return NextResponse.json(
+      { error: "Request body is required (JSON)." },
+      { status: 400 },
+    );
+  }
+  let body: unknown;
   try {
-    const body = await req.json();
+    body = JSON.parse(rawText);
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid JSON body." },
+      { status: 400 },
+    );
+  }
+
+  try {
     const parsed = requestSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

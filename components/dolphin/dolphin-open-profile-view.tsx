@@ -38,7 +38,7 @@ export function DolphinOpenProfileView({
 
       {!user ? (
         preplyLessonChatsLayout ? (
-          <div className="mx-auto w-full max-w-3xl">
+          <div className="mx-auto w-full max-w-7xl">
             <h1
               id="preply-chats-main-heading"
               className="text-center text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
@@ -56,7 +56,7 @@ export function DolphinOpenProfileView({
         )
       ) : !userHasPreplyFeatureAccess(user.username) ? (
         preplyLessonChatsLayout ? (
-          <div className="mx-auto w-full max-w-3xl">
+          <div className="mx-auto w-full max-w-7xl">
             <h1
               id="preply-chats-main-heading"
               className="text-center text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
@@ -76,7 +76,7 @@ export function DolphinOpenProfileView({
         <div
           className={`${
             preplyLessonChatsLayout
-              ? "mx-auto mt-0 w-full max-w-3xl space-y-10"
+              ? "mx-auto mt-0 w-full max-w-7xl space-y-10"
               : variant === "embedded"
                 ? "mt-6 space-y-10"
                 : "mt-8 space-y-10"

@@ -43,23 +43,38 @@ export function defaultPreplyMessagesUrl(locale: string): string {
   return `https://preply.com/${sanitizeLocale(locale)}/messages`;
 }
 
-function enterClassroomControl(page: Page) {
+/**
+ * Preply home lesson card CTA — wording is not role-stable: tutors sometimes see
+ * "Join lesson", students sometimes "Enter classroom" first, etc. Match either.
+ */
+function lessonHubLiveCta(page: Page) {
+  const name = /join lesson|enter classroom/i;
   return page
-    .getByRole("button", { name: /enter classroom/i })
-    .or(page.getByRole("link", { name: /enter classroom/i }))
+    .getByRole("button", { name })
+    .or(page.getByRole("link", { name }))
     .first();
 }
 
-function joinLessonControl(page: Page) {
-  return page
-    .getByRole("button", { name: /join lesson/i })
-    .or(page.getByRole("link", { name: /join lesson/i }))
-    .first();
+async function tapLessonHubLiveTwice(page: Page): Promise<void> {
+  await approachClickLocator(page, lessonHubLiveCta(page), {
+    timeout: 52_000,
+  });
+  await humanWait(
+    randInt(1_400, 2_200),
+    randInt(4_800, 7_500),
+  );
+  if (Math.random() < 0.62) {
+    await wiggleMouseHuman(page).catch(() => {});
+  }
+  await approachClickLocator(page, lessonHubLiveCta(page), {
+    timeout: 72_000,
+  });
 }
 
 /**
- * Tab 1: Preply home (`/{locale}/home`) → lesson entry (tutor: Enter classroom ×2;
- * student: Join lesson → Enter classroom). Tab 2: Messages (left open).
+ * Tab 1: Preply home (`/{locale}/home`) → two taps on the live-lesson CTA
+ * (Join lesson or Enter classroom — whichever Preply shows; tutor vs student
+ * use the same resilient sequence). Tab 2: Messages (left open).
  * Optionally runs one DM (`runPreplyFlowOnce`) or a timed in-lesson bubble list
  * (`runPreplyInLessonBubbleSequence`, compressed timeline for serverless).
  */
@@ -128,26 +143,7 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
         await dwellReadPage(lessonPage, { weight: "light" }).catch(() => {});
       }
 
-      if (params.lessonEntryRole === "tutor") {
-        await approachClickLocator(lessonPage, enterClassroomControl(lessonPage), {
-          timeout: 52_000,
-        });
-        await humanWait(2_200, 7_500);
-        if (Math.random() < 0.62) {
-          await wiggleMouseHuman(lessonPage).catch(() => {});
-        }
-        await approachClickLocator(lessonPage, enterClassroomControl(lessonPage), {
-          timeout: 72_000,
-        });
-      } else {
-        await approachClickLocator(lessonPage, joinLessonControl(lessonPage), {
-          timeout: 52_000,
-        });
-        await humanWait(1_400, 5_200);
-        await approachClickLocator(lessonPage, enterClassroomControl(lessonPage), {
-          timeout: 72_000,
-        });
-      }
+      await tapLessonHubLiveTwice(lessonPage);
 
       const chatPage = await context.newPage();
       chatPage.setDefaultTimeout(120_000);

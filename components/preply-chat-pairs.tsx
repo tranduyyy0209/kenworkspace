@@ -52,13 +52,25 @@ function MessageBubble({
   );
 }
 
-function ChatThread({ messages }: { messages: Message[] }) {
+function ChatThread({
+  messages,
+  timeAwareTimestamps,
+}: {
+  messages: Message[];
+  /** When true, show role+time whenever `atSec` changes (in-lesson same-role bursts). */
+  timeAwareTimestamps?: boolean;
+}) {
   return (
     <div className="space-y-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
       {messages.map((msg, i) => {
         const prev = messages[i - 1];
         const next = messages[i + 1];
-        const showLabel = !prev || prev.role !== msg.role;
+        const timeStep =
+          timeAwareTimestamps &&
+          typeof msg.atSec === "number" &&
+          (typeof prev?.atSec !== "number" || prev.atSec !== msg.atSec);
+        const showLabel =
+          !prev || prev.role !== msg.role || Boolean(timeStep);
         const isLastInGroup = !next || next.role !== msg.role;
         return (
           <MessageBubble
@@ -94,7 +106,15 @@ export function PreplyInLessonThreadPreview({
 }: {
   messages: Message[];
 }) {
-  return <ChatThread messages={messages} />;
+  const timeAwareTimestamps = messages.some(
+    (m) => typeof m.atSec === "number",
+  );
+  return (
+    <ChatThread
+      messages={messages}
+      timeAwareTimestamps={timeAwareTimestamps}
+    />
+  );
 }
 
 function formatMmSs(totalSec: number): string {

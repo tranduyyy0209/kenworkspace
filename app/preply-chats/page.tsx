@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default function PreplyChatsPage() {
   return (
     <section
-      className="mx-auto max-w-3xl px-4 py-8 md:py-10"
+      className="mx-auto max-w-7xl px-4 py-8 md:py-10"
       aria-labelledby="preply-chats-main-heading"
     >
       <DolphinOpenProfileView variant="embedded" preplyLessonChatsLayout />

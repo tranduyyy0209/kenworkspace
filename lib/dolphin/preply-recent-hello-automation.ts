@@ -1,4 +1,4 @@
-import { chromium, type Locator, type Page } from "playwright-core";
+import { chromium, type Browser, type Locator, type Page } from "playwright-core";
 import {
   randFloat,
   randInt,
@@ -309,23 +309,262 @@ export async function runPreplyFlowOnce(
   await humanWait(1_200, 4_200);
 }
 
-/** Map lesson timeline → wall delay so the arc fits serverless (not literal 25–110 min). */
-export const PREPLY_IN_LESSON_TIMELINE_TARGET_MS = 90_000;
+/** Compressed lesson arc on wall clock (larger = less “spam”, more breathing room). */
+export const PREPLY_IN_LESSON_TIMELINE_TARGET_MS = 150_000;
 
 export function compressedLessonTimelineMs(
   atSec: number,
   durationSec: number,
 ): number {
-  const d = Math.max(60, durationSec);
-  return Math.round((Math.max(0, atSec) / d) * PREPLY_IN_LESSON_TIMELINE_TARGET_MS);
+  const s = Number.isFinite(atSec) ? Math.max(0, atSec) : 0;
+  const d = Number.isFinite(durationSec) ? Math.max(60, durationSec) : 60;
+  return Math.round((s / d) * PREPLY_IN_LESSON_TIMELINE_TARGET_MS);
 }
 
-async function sleepUntilEpochMs(targetMs: number): Promise<void> {
-  while (Date.now() < targetMs) {
-    const left = targetMs - Date.now();
-    await new Promise<void>((r) =>
-      setTimeout(r, Math.min(60_000, Math.max(1, left))),
+export async function sleepUntilEpochMs(targetMs: number): Promise<void> {
+  if (!Number.isFinite(targetMs)) return;
+  const cap = Math.min(targetMs, Number.MAX_SAFE_INTEGER);
+  while (Date.now() < cap) {
+    const left = cap - Date.now();
+    const ms = Math.min(60_000, Math.max(1, Math.floor(left)));
+    await new Promise<void>((r) => setTimeout(r, ms));
+  }
+}
+
+async function tapLiveLessonCtaTwice(page: Page): Promise<void> {
+  const name = /join lesson|enter classroom/i;
+  const cta = page
+    .getByRole("button", { name })
+    .or(page.getByRole("link", { name }))
+    .first();
+  await approachClickLocator(page, cta, { timeout: 52_000 });
+  await humanWait(randInt(1_400, 2_200), randInt(4_800, 7_500));
+  if (Math.random() < 0.62) {
+    await wiggleMouseHuman(page).catch(() => {});
+  }
+  await approachClickLocator(page, cta, { timeout: 72_000 });
+}
+
+async function preparePreplyLessonChatSurface(
+  browser: Browser,
+  startUrl: string,
+  messagesUrl: string,
+): Promise<Page> {
+  const context = browser.contexts()[0] ?? (await browser.newContext());
+  const lessonPage = await context.newPage();
+  lessonPage.setDefaultTimeout(120_000);
+  await lessonPage.goto(startUrl, {
+    waitUntil: "domcontentloaded",
+    timeout: 92_000,
+  });
+  await humanWait(randInt(1_100, 2_400), randInt(2_800, 4_200));
+  if (Math.random() < 0.55) {
+    await dwellReadPage(lessonPage, { weight: "light" }).catch(() => {});
+  }
+  await tapLiveLessonCtaTwice(lessonPage);
+  const chatPage = await context.newPage();
+  chatPage.setDefaultTimeout(120_000);
+  await chatPage.goto(messagesUrl, {
+    waitUntil: "domcontentloaded",
+    timeout: 88_000,
+  });
+  await humanWait(700, 2_400);
+  await openMessagesThreadSmart(chatPage);
+  const composer = chatPage.getByPlaceholder(/your message/i);
+  await composer.waitFor({ state: "visible", timeout: 60_000 });
+  if (Math.random() < 0.44) {
+    await dwellReadPage(chatPage, { weight: "light" }).catch(() => {});
+  }
+  return chatPage;
+}
+
+export type PreplyInLessonTimelineBubble = {
+  role: "teacher" | "student";
+  atSec: number;
+  text: string;
+};
+
+/**
+ * Two Dolphin profiles stay open; bubbles follow **global timeline order**.
+ * Bubbles that share the same `atSec` (e.g. tutor + student in the same second)
+ * are typed **in parallel** on both browsers. Otherwise sequential with role-change
+ * pauses and minimum gaps between wall-clock sends.
+ */
+export async function runPreplyInLessonPairedInterleaved(params: {
+  tutorWsEndpoint: string;
+  studentWsEndpoint: string;
+  tutorStartUrl: string;
+  studentStartUrl: string;
+  messagesUrl: string;
+  anchorEpochMs: number;
+  durationSec: number;
+  timeline: readonly PreplyInLessonTimelineBubble[];
+  typing?: PreplyHelloTypingBehavior;
+}): Promise<void> {
+  const tutorWs = params.tutorWsEndpoint.trim();
+  const studentWs = params.studentWsEndpoint.trim();
+  if (!tutorWs || !studentWs) {
+    throw new Error("Missing tutor or student CDP wsEndpoint for paired Preply automation.");
+  }
+
+  const [ct, cs] = await Promise.allSettled([
+    chromium.connectOverCDP(tutorWs),
+    chromium.connectOverCDP(studentWs),
+  ]);
+  const connectFails: string[] = [];
+  if (ct.status === "rejected") {
+    connectFails.push(
+      `tutor CDP: ${
+        ct.reason instanceof Error ? ct.reason.message : String(ct.reason)
+      }`,
     );
+  }
+  if (cs.status === "rejected") {
+    connectFails.push(
+      `student CDP: ${
+        cs.reason instanceof Error ? cs.reason.message : String(cs.reason)
+      }`,
+    );
+  }
+  if (connectFails.length > 0) {
+    if (ct.status === "fulfilled") await ct.value.close().catch(() => {});
+    if (cs.status === "fulfilled") await cs.value.close().catch(() => {});
+    throw new Error(
+      `Could not attach Playwright to Dolphin (${connectFails.join("; ")}).`,
+    );
+  }
+  const tutorBrowser = (ct as PromiseFulfilledResult<Browser>).value;
+  const studentBrowser = (cs as PromiseFulfilledResult<Browser>).value;
+  try {
+    const [tutorRes, studentRes] = await Promise.allSettled([
+      preparePreplyLessonChatSurface(
+        tutorBrowser,
+        params.tutorStartUrl,
+        params.messagesUrl,
+      ),
+      preparePreplyLessonChatSurface(
+        studentBrowser,
+        params.studentStartUrl,
+        params.messagesUrl,
+      ),
+    ]);
+    const prepErrors: string[] = [];
+    if (tutorRes.status === "rejected") {
+      prepErrors.push(
+        `tutor: ${
+          tutorRes.reason instanceof Error
+            ? tutorRes.reason.message
+            : String(tutorRes.reason)
+        }`,
+      );
+    }
+    if (studentRes.status === "rejected") {
+      prepErrors.push(
+        `student: ${
+          studentRes.reason instanceof Error
+            ? studentRes.reason.message
+            : String(studentRes.reason)
+        }`,
+      );
+    }
+    if (prepErrors.length > 0) {
+      throw new Error(
+        `Could not open Preply lesson + Messages on both profiles (${prepErrors.join("; ")}).`,
+      );
+    }
+    const tutorChatPage = (tutorRes as PromiseFulfilledResult<Page>).value;
+    const studentChatPage = (studentRes as PromiseFulfilledResult<Page>).value;
+
+    const entries = params.timeline.map((m, i) => ({ ...m, i }));
+    entries.sort((a, b) => a.atSec - b.atSec || a.i - b.i);
+
+    async function sendOneInLessonBubble(
+      entry: (typeof entries)[number],
+    ): Promise<void> {
+      try {
+        const raw = normalizeMessageForPreplyComposer(entry.text);
+        if (raw.length > PREPLY_HELLO_AUTOMATION_MAX_CHARS) {
+          throw new Error(
+            `Message too long for automation (${raw.length} > ${PREPLY_HELLO_AUTOMATION_MAX_CHARS}).`,
+          );
+        }
+        const page =
+          entry.role === "teacher" ? tutorChatPage : studentChatPage;
+        const composer = page.getByPlaceholder(/your message/i);
+        await composer.waitFor({ state: "visible", timeout: 55_000 });
+
+        await warmPreplyComposerBeforeTyping(page, composer);
+        await typeLikeHuman(composer, raw, params.typing);
+        await humanWait(1_100, 4_400);
+
+        if (Math.random() < randFloat(0.028, 0.068)) {
+          await composer.blur().catch(() => {});
+          await humanWait(280, 1_800);
+          await approachClickLocator(page, composer, { timeout: 12_000 }).catch(
+            () => {},
+          );
+          await humanWait(180, 1_200);
+        }
+
+        await composer.press("Enter");
+        await humanWait(1_200, 4_200);
+      } catch (err) {
+        const base = err instanceof Error ? err.message : String(err);
+        throw new Error(`[${entry.role}] ${base}`);
+      }
+    }
+
+    let prevRole: "teacher" | "student" | null = null;
+    let nextEarliestMs = params.anchorEpochMs;
+    let idx = 0;
+
+    while (idx < entries.length) {
+      const first = entries[idx]!;
+      const wave: typeof entries = [first];
+      let j = idx + 1;
+      while (j < entries.length && entries[j]!.atSec === first.atSec) {
+        wave.push(entries[j]!);
+        j += 1;
+      }
+
+      const naturalTarget =
+        params.anchorEpochMs +
+        compressedLessonTimelineMs(first.atSec, params.durationSec);
+      const targetMs = Math.max(naturalTarget, nextEarliestMs);
+      await sleepUntilEpochMs(targetMs);
+
+      if (wave.length === 1) {
+        const entry = wave[0]!;
+        if (prevRole !== null && prevRole !== entry.role) {
+          await humanWait(randInt(900, 2_400), randInt(2_800, 5_200));
+        }
+        await sendOneInLessonBubble(entry);
+        prevRole = entry.role;
+      } else {
+        const settled = await Promise.allSettled(
+          wave.map((e) => sendOneInLessonBubble(e)),
+        );
+        const failures = settled.flatMap((r, wi) => {
+          if (r.status === "fulfilled") return [];
+          const role = wave[wi]!.role;
+          const reason =
+            r.reason instanceof Error ? r.reason.message : String(r.reason);
+          return [`${role}: ${reason}`];
+        });
+        if (failures.length > 0) {
+          throw new Error(
+            `Parallel in-lesson send failed (${failures.join("; ")}).`,
+          );
+        }
+        prevRole = wave[wave.length - 1]!.role;
+      }
+
+      nextEarliestMs = Date.now() + randomPauseMs(4_800, 12_500);
+      idx = j;
+    }
+  } finally {
+    await tutorBrowser.close().catch(() => {});
+    await studentBrowser.close().catch(() => {});
   }
 }
 
@@ -360,6 +599,7 @@ export async function runPreplyInLessonBubbleSequence(
     await dwellReadPage(page, { weight: "light" }).catch(() => {});
   }
 
+  let nextEarliestMs = anchorEpochMs;
   for (const entry of sorted) {
     const raw = normalizeMessageForPreplyComposer(entry.text);
     if (raw.length > PREPLY_HELLO_AUTOMATION_MAX_CHARS) {
@@ -367,8 +607,9 @@ export async function runPreplyInLessonBubbleSequence(
         `Message too long for automation (${raw.length} > ${PREPLY_HELLO_AUTOMATION_MAX_CHARS}).`,
       );
     }
-    const target =
+    const naturalTarget =
       anchorEpochMs + compressedLessonTimelineMs(entry.atSec, durationSec);
+    const target = Math.max(naturalTarget, nextEarliestMs);
     await sleepUntilEpochMs(target);
 
     await warmPreplyComposerBeforeTyping(page, composer);
@@ -387,6 +628,7 @@ export async function runPreplyInLessonBubbleSequence(
 
     await composer.press("Enter");
     await humanWait(1_200, 4_200);
+    nextEarliestMs = Date.now() + randomPauseMs(4_200, 11_500);
   }
 }
 

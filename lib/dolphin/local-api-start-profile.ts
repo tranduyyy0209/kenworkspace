@@ -164,3 +164,92 @@ export async function startDolphinBrowserProfile(
     `Dolphin Local API returned HTTP ${lastError?.status ?? "?"} after ${START_PROFILE_RETRY_ATTEMPTS} attempts.${detail} If the error mentions 'basic browser profile not found', wait for Cloud sync in Dolphin Anty, refresh profiles, then try again.`,
   );
 }
+
+/**
+ * Stops a locally running Dolphin profile so another can start (Local API
+ * `GET …/browser_profiles/{id}/stop`). Idempotent if already stopped.
+ */
+export async function stopDolphinBrowserProfile(profileId: string): Promise<void> {
+  const id = encodeURIComponent(profileId.trim());
+  const url = `${dolphinLocalApiV1Base()}/browser_profiles/${id}/stop`;
+  let res: Response;
+  try {
+    res = await fetchDolphinLocalApi(url, { method: "GET", cache: "no-store" });
+  } catch (err) {
+    throw new Error(
+      `Cannot reach Dolphin Local API at ${localApiOriginLabel()} to stop profile. (${
+        err instanceof Error ? err.message : "fetch failed"
+      })`,
+    );
+  }
+  if (res.ok) return;
+  if (res.status === 404) return;
+  let body = "";
+  try {
+    body = (await res.text()).slice(0, 400);
+  } catch {
+    /* empty */
+  }
+  throw new Error(
+    `Dolphin stop profile failed (HTTP ${res.status}).${body ? ` ${body}` : ""}`,
+  );
+}
+
+/** Best-effort stop (never throws); use after partial failures or retries. */
+export async function stopDolphinBrowserProfileLoose(
+  profileId: string,
+): Promise<void> {
+  try {
+    await stopDolphinBrowserProfile(profileId);
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Starts two Dolphin profiles. Tries **parallel** starts first; if that fails,
+ * stops both (best-effort), waits briefly, then starts **sequentially** (tutor
+ * then student) once. Handles Dolphin Local API quirks where only one start
+ * is accepted at a time.
+ */
+export async function startDolphinBrowserProfilePair(params: {
+  tutorProfileId: string;
+  studentProfileId: string;
+}): Promise<{ tutorWsEndpoint: string; studentWsEndpoint: string }> {
+  const { tutorProfileId, studentProfileId } = params;
+
+  async function stopBothLoose(): Promise<void> {
+    await Promise.all([
+      stopDolphinBrowserProfileLoose(tutorProfileId),
+      stopDolphinBrowserProfileLoose(studentProfileId),
+    ]);
+  }
+
+  try {
+    const [tutorWsEndpoint, studentWsEndpoint] = await Promise.all([
+      startDolphinBrowserProfile(tutorProfileId).then((r) => r.wsEndpoint),
+      startDolphinBrowserProfile(studentProfileId).then((r) => r.wsEndpoint),
+    ]);
+    return { tutorWsEndpoint, studentWsEndpoint };
+  } catch (parallelErr) {
+    const parallelMsg =
+      parallelErr instanceof Error ? parallelErr.message : String(parallelErr);
+    await stopBothLoose();
+    await new Promise<void>((r) => setTimeout(r, 900));
+
+    try {
+      const tutorWsEndpoint =
+        (await startDolphinBrowserProfile(tutorProfileId)).wsEndpoint;
+      const studentWsEndpoint =
+        (await startDolphinBrowserProfile(studentProfileId)).wsEndpoint;
+      return { tutorWsEndpoint, studentWsEndpoint };
+    } catch (seqErr) {
+      await stopBothLoose();
+      const seqMsg =
+        seqErr instanceof Error ? seqErr.message : String(seqErr);
+      throw new Error(
+        `Could not start both Dolphin profiles. Parallel attempt: ${parallelMsg} Sequential retry: ${seqMsg}`,
+      );
+    }
+  }
+}

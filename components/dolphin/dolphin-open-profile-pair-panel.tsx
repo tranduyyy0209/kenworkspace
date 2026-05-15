@@ -641,6 +641,72 @@ export function DolphinOpenProfilePairPanel({
             }
           : undefined;
 
+      const usePairedInLesson =
+        Boolean(alwaysLessonChatTabs) &&
+        ilThread !== null &&
+        (tutorInLesson?.bubbles.length ?? 0) > 0 &&
+        (studentInLesson?.bubbles.length ?? 0) > 0;
+
+      if (usePairedInLesson && !tutorAlreadySent) {
+        if (Date.now() < rolled.tutorAt.getTime()) {
+          if (!(await waitUntil(rolled.tutorAt, isCancelled))) {
+            return;
+          }
+        }
+        await new Promise<void>((r) =>
+          setTimeout(r, randomPauseMs(120, 2_200)),
+        );
+        const typingPair = samplePreplyHelloTyping();
+        const timeline = ilThread.messages.map((m) => ({
+          role: m.role,
+          atSec: typeof m.atSec === "number" ? m.atSec : 0,
+          text: m.text,
+        }));
+        const pairHttp = await authFetch("/api/dolphin/start-preply-lesson-pair", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tutorProfileId: tid,
+            studentProfileId: sid,
+            preplyLocale: locale === "vi" ? "vi" : "en",
+            ...(typingPair.typoSim ? { preplyHelloTypingTypoSim: true } : {}),
+            ...(typingPair.pasteSim ? { preplyHelloTypingPasteSim: true } : {}),
+            preplyInLessonTimeline: timeline,
+            preplyLessonDurationSec: ilThread.durationSec,
+            preplyLessonTimelineAnchorMs: anchorMs,
+          }),
+        });
+        const pairJson = (await pairHttp.json().catch(() => null)) as
+          | {
+              ok: true;
+              tutorWsEndpoint: string;
+              studentWsEndpoint: string;
+              cdpReleasedAfterAutomation?: boolean;
+            }
+          | { ok: false; reason?: string }
+          | null;
+        if (!pairHttp.ok || !pairJson || !pairJson.ok) {
+          const reason =
+            pairJson && "reason" in pairJson && typeof pairJson.reason === "string"
+              ? pairJson.reason
+              : t("dolphinOpenProfileFailed");
+          setTutorStartError(reason);
+          toast.error(reason);
+          return;
+        }
+        if (pairJson.cdpReleasedAfterAutomation) {
+          setWsTutor(null);
+          setWsStudent(null);
+        } else {
+          setWsTutor(pairJson.tutorWsEndpoint);
+          setWsStudent(pairJson.studentWsEndpoint);
+        }
+        toast.success(t("dolphinOpenProfileSuccessBoth"));
+        clearArmedKeys(keys.armedKey);
+        setArmedResume(null);
+        return;
+      }
+
       if (!tutorAlreadySent) {
         if (Date.now() < rolled.tutorAt.getTime()) {
           if (!(await waitUntil(rolled.tutorAt, isCancelled))) {
@@ -679,6 +745,26 @@ export function DolphinOpenProfilePairPanel({
             pasteSim: typingTutor.pasteSim,
             pretrialContentHash: contentHash ?? "",
           });
+        }
+        try {
+          const stopRes = await authFetch("/api/dolphin/stop-profile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ profileId: tid }),
+          });
+          const stopJson = (await stopRes.json().catch(() => null)) as
+            | { ok?: boolean; reason?: string }
+            | null;
+          if (!stopRes.ok) {
+            toast.warning(
+              stopJson?.reason || t("dolphinStopProfileBetweenWarn"),
+            );
+          }
+          await new Promise<void>((r) =>
+            setTimeout(r, randomPauseMs(1_400, 3_200)),
+          );
+        } catch {
+          toast.warning(t("dolphinStopProfileBetweenWarn"));
         }
       }
 
@@ -1222,28 +1308,41 @@ export function DolphinOpenProfilePairPanel({
               </div>
             ) : null}
 
-            {wsTutor ? (
+            {wsTutor && wsStudent && wsTutor === wsStudent ? (
               <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-600 dark:bg-zinc-800/80">
                 <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                  {t("dolphinOpenProfileColumnTutor")} —{" "}
-                  {t("dolphinOpenProfileWsHint")}
+                  {t("preplyChatSameWsHint")}
                 </p>
                 <code className="break-all text-xs text-zinc-800 dark:text-zinc-200">
                   {wsTutor}
                 </code>
               </div>
-            ) : null}
-            {wsStudent ? (
-              <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-600 dark:bg-zinc-800/80">
-                <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                  {t("dolphinOpenProfileColumnStudent")} —{" "}
-                  {t("dolphinOpenProfileWsHint")}
-                </p>
-                <code className="break-all text-xs text-zinc-800 dark:text-zinc-200">
-                  {wsStudent}
-                </code>
-              </div>
-            ) : null}
+            ) : (
+              <>
+                {wsTutor ? (
+                  <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-600 dark:bg-zinc-800/80">
+                    <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                      {t("dolphinOpenProfileColumnTutor")} —{" "}
+                      {t("dolphinOpenProfileWsHint")}
+                    </p>
+                    <code className="break-all text-xs text-zinc-800 dark:text-zinc-200">
+                      {wsTutor}
+                    </code>
+                  </div>
+                ) : null}
+                {wsStudent ? (
+                  <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-600 dark:bg-zinc-800/80">
+                    <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                      {t("dolphinOpenProfileColumnStudent")} —{" "}
+                      {t("dolphinOpenProfileWsHint")}
+                    </p>
+                    <code className="break-all text-xs text-zinc-800 dark:text-zinc-200">
+                      {wsStudent}
+                    </code>
+                  </div>
+                ) : null}
+              </>
+            )}
           </div>
         </div>
     </section>
