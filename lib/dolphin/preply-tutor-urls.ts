@@ -15,11 +15,11 @@ export const PREPLY_TUTOR_SEARCH_DEFAULT_QUERY =
 export const PREPLY_TUTOR_TRACKS = [
   {
     slug: "computer",
-    tutorIds: ["7828966", "7579255", "7577026"],
+    tutorIds: ["7828966", "7577026"],
   },
   {
     slug: "vietnamese",
-    tutorIds: ["7580555", "7583515", "7341344"],
+    tutorIds: ["7580555", "7341344"],
   },
   {
     slug: "physics",
@@ -157,8 +157,5 @@ export function preplyOnlineTutorSearchUrl(
 /** All default search URLs (locale `en`, shared query) — handy for copy-paste or tooling. */
 export const PREPLY_SUBJECT_DEFAULT_SEARCH_URLS: Record<Subject, string> =
   Object.fromEntries(
-    SUBJECT_VALUES.map((s) => [
-      s,
-      preplyOnlineTutorSearchUrl("en", s),
-    ]),
+    SUBJECT_VALUES.map((s) => [s, preplyOnlineTutorSearchUrl("en", s)]),
   ) as Record<Subject, string>;

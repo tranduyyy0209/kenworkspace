@@ -82,9 +82,9 @@ function dwellWeightForUrl(url: string): "light" | "medium" | "heavy" {
 }
 
 /**
- * Slow, high-contact warm: stable order when the client sends URLs (keeps
- * Google → ref → search); longer settles; frequent scroll + mouse; optional
- * second dwell on Preply; occasional revisit tab.
+ * Slow, high-contact warm: each URL opens in a **new tab** and tabs are left
+ * open (no Playwright tab closes). Optional extra tab revisits a random URL.
+ * Caller should run this after Gmail + Preply signup so the session is warm.
  */
 async function warmSession(
   wsEndpoint: string,
@@ -104,13 +104,14 @@ async function warmSession(
   const browser = await chromium.connectOverCDP(wsEndpoint);
   try {
     const context = browser.contexts()[0] ?? (await browser.newContext());
-    const page = await context.newPage();
-    page.setDefaultTimeout(92_000);
 
-    for (let i = 0; i < visit.length; i++) {
-      const url = visit[i]!;
+    const warmOnePage = async (
+      page: import("playwright-core").Page,
+      url: string,
+      loadTimeoutMs: number,
+    ): Promise<void> => {
       await page
-        .goto(url, { waitUntil: "domcontentloaded", timeout: 88_000 })
+        .goto(url, { waitUntil: "domcontentloaded", timeout: loadTimeoutMs })
         .catch(() => {});
       await page.waitForLoadState("load", { timeout: 14_000 }).catch(() => {});
       await page.waitForTimeout(randomPauseMs(1_200, 5_800));
@@ -134,32 +135,28 @@ async function warmSession(
         await wiggleMouseHuman(page).catch(() => {});
         await page.waitForTimeout(randomPauseMs(380, 2_400));
       }
+    };
 
-      if (
-        i === visit.length - 1 &&
-        visit.length >= 2 &&
-        randomChance(0.48, 0.78)
-      ) {
-        const pick = visit[Math.floor(Math.random() * visit.length)]!;
-        const tab = await context.newPage();
-        tab.setDefaultTimeout(88_000);
-        await tab
-          .goto(pick, { waitUntil: "domcontentloaded", timeout: 82_000 })
-          .catch(() => {});
-        await tab.waitForLoadState("load", { timeout: 12_000 }).catch(() => {});
-        await tab.waitForTimeout(randomPauseMs(700, 3_200));
-        await dwellReadPage(tab, {
-          weight: isPreplyUrl(pick) ? "medium" : "light",
-        }).catch(() => {});
-        if (randomChance(0.55, 0.88)) {
-          await wiggleMouseHuman(tab).catch(() => {});
-        }
-        await tab.waitForTimeout(randomPauseMs(420, 3_600));
-        await tab.close().catch(() => {});
-      }
+    let lastWarmPage: import("playwright-core").Page | null = null;
+    for (const url of visit) {
+      const page = await context.newPage();
+      page.setDefaultTimeout(92_000);
+      await warmOnePage(page, url, 88_000);
+      lastWarmPage = page;
     }
 
-    await page.waitForTimeout(randomPauseMs(400, 2_800));
+    if (visit.length >= 2 && randomChance(0.48, 0.78)) {
+      const pick = visit[Math.floor(Math.random() * visit.length)]!;
+      const tab = await context.newPage();
+      tab.setDefaultTimeout(88_000);
+      await warmOnePage(tab, pick, 82_000);
+      await tab.waitForTimeout(randomPauseMs(420, 3_600));
+      lastWarmPage = tab;
+    }
+
+    if (lastWarmPage) {
+      await lastWarmPage.waitForTimeout(randomPauseMs(400, 2_800));
+    }
   } finally {
     await browser.close().catch(() => {});
   }

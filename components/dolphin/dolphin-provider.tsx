@@ -633,7 +633,17 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
                 "en",
                 PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
               );
-              if (!form.useExistingProfiles) {
+              const loginRes = await tryLogin(
+                pair,
+                createResult.profileId,
+                coherentSession,
+              );
+              if (
+                loginRes &&
+                loginRes.ok &&
+                !form.useExistingProfiles &&
+                !signal.aborted
+              ) {
                 try {
                   const warmUrls = buildWarmUrls(pair, coherentSession);
                   const res = await fetch("/api/dolphin/warm-profile", {
@@ -647,10 +657,10 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
                   });
                   await res.json().catch(() => null);
                 } catch {
-                  /* warm-up is best-effort; login may still succeed */
+                  /* warm-up is best-effort after successful login */
                 }
               }
-              return tryLogin(pair, createResult.profileId, coherentSession);
+              return loginRes;
             });
             if (loginResult) {
               setState((s) => ({

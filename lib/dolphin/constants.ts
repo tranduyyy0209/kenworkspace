@@ -36,7 +36,7 @@ export const TAG_MAX_LEN = 64;
 /** Optional post-login URLs opened in new tabs (bulk Dolphin flow). */
 export const DOLPHIN_EXTRA_TAB_URLS_MAX = 2;
 
-/** Max URLs visited during `/api/dolphin/warm-profile` (Google + ref + search tabs). */
+/** Max URLs opened (each in its own tab) during `/api/dolphin/warm-profile` after bulk login. */
 export const DOLPHIN_WARM_PROFILE_URLS_MAX = 8;
 
 export {
