@@ -66,6 +66,8 @@ export type VocabItem = {
   partOfSpeech?: string;
   /** From vocabulary notes (`flashcard_cards`); notification opens `/flashcards`. */
   pushOpenFlashcards?: boolean;
+  /** User-marked active queue — prioritized in push rotation. */
+  isActive?: boolean;
 };
 
 /** Abbreviate part-of-speech for notification title. */
@@ -241,7 +243,7 @@ function dedupeVocabItems(items: VocabItem[]): VocabItem[] {
   return out;
 }
 
-/** Flashcards first (stable DB order), then IELTS-only words — no merge sort / shuffle. */
+/** User flashcards first, then IELTS-only — stable order within each tier. */
 function buildSequentialVocabQueue(
   userWordsInOrder: VocabItem[],
   ieltsWordsInOrder: VocabItem[],
@@ -390,12 +392,14 @@ function flashcardRowToVocabItem(
   example: string,
   partOfSpeech?: string,
   shortDefinition?: string,
+  isActive?: boolean,
 ): VocabItem | null {
   const w = typeof word === "string" ? word.trim() : "";
   if (!w) return null;
   const item: VocabItem = {
     word: w,
     pushOpenFlashcards: true,
+    isActive: isActive === true,
     partOfSpeech: (partOfSpeech && partOfSpeech.toLowerCase() !== "other" && partOfSpeech.toLowerCase() !== "others") ? partOfSpeech : undefined,
     shortDefinition: shortDefinition || undefined,
   };
@@ -426,7 +430,7 @@ async function loadUserFlashcardVocabByUserId(
     const { data, error } = await db
       .from("flashcard_cards")
       .select(
-        "user_id,id,created_at,word,definition,example,part_of_speech,short_definition",
+        "user_id,id,created_at,word,definition,example,part_of_speech,short_definition,is_active",
       )
       .in("user_id", chunk)
       .order("user_id", { ascending: true })
@@ -441,6 +445,7 @@ async function loadUserFlashcardVocabByUserId(
         (row.example as string) ?? "",
         (row.part_of_speech as string) ?? undefined,
         (row.short_definition as string) ?? undefined,
+        row.is_active === true,
       );
       if (!item) continue;
       const list = byUser.get(uid);

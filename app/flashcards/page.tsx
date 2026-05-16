@@ -2,19 +2,28 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { toast } from "react-toastify";
-import { createFlashcardSet, deleteFlashcard, deleteFlashcardSet, FlashcardMoveConflictError, getFlashcardSets, getFlashcardsBySet, moveFlashcardToSet, setFlashcardPinned, updateFlashcard, updateFlashcardSet, type Flashcard, type FlashcardSet, } from "@/lib/flashcard-storage";
-import { ArrowRightLeft, Check, Layers, MoreHorizontal, NotebookText, Pencil, Pin, Plus, Trash2, X } from "lucide-react";
+import {
+    createFlashcardSet,
+    deleteFlashcard,
+    deleteFlashcardSet,
+    FlashcardMoveConflictError,
+    getFlashcardSets,
+    getFlashcardsBySet,
+    moveFlashcardToSet,
+    setFlashcardPinned,
+    updateFlashcard,
+    updateFlashcardSet,
+    type Flashcard,
+    type FlashcardSet,
+} from "@/lib/flashcard-storage";
+import { FlashcardCardItem } from "@/components/flashcards/FlashcardCardItem";
+import { FlashcardDailyReview } from "@/components/flashcards/FlashcardDailyReview";
+import { Layers, MoreHorizontal, NotebookText, Pencil, Pin, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { AddFlashcardModal } from "@/components/ielts";
-import { sanitizeFlashcardDefinitionHtml } from "@/lib/sanitize-html-app";
 const KindleImportModal = dynamic(
   () => import("@/components/kindle-import-modal").then((m) => m.KindleImportModal),
   { ssr: false },
-);
-
-const RichTextEditor = dynamic(
-  () => import("@/components/RichTextEditor").then((m) => m.RichTextEditor),
-  { ssr: false, loading: () => <div className="min-h-[80px] animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800" /> },
 );
 export default function FlashcardsPage() {
     const { t } = useI18n();
@@ -56,6 +65,14 @@ export default function FlashcardsPage() {
         }
         getFlashcardsBySet(selectedSetId).then(setCards);
     }, [selectedSetId]);
+    async function reloadSetsAndCards() {
+        const loaded = await getFlashcardSets();
+        setSets(loaded);
+        if (selectedSetId) {
+            const next = await getFlashcardsBySet(selectedSetId);
+            setCards(next);
+        }
+    }
     const currentSet = sets.find((s) => s.id === selectedSetId);
     function handleAddSet() {
         setNewSetName("");
@@ -278,6 +295,14 @@ export default function FlashcardsPage() {
                             {s.pinned && (<Pin className="h-3 w-3 shrink-0 fill-current text-amber-500"/>)}
                             {s.name}
                           </span>
+                          {(s.cardCount ?? 0) > 0 && (
+                            <span className="mt-0.5 block truncate text-[11px] text-zinc-400 dark:text-zinc-500">
+                              {t("flashcardSetMeta").replace(
+                                "{cards}",
+                                String(s.cardCount ?? 0),
+                              )}
+                            </span>
+                          )}
                         </button>
 
                         
@@ -337,7 +362,10 @@ export default function FlashcardsPage() {
                       <p className="mt-0.5 text-sm text-zinc-400 dark:text-zinc-500">
                         {cards.length === 0
                     ? t("noCardsInSet")
-                    : `${cards.length} card${cards.length > 1 ? "s" : ""}`}
+                    : t("flashcardSetHeaderMeta").replace(
+                        "{cards}",
+                        String(cards.length),
+                      )}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -352,6 +380,7 @@ export default function FlashcardsPage() {
                   </div>
                 </div>
 
+                <FlashcardDailyReview cards={cards} />
                 {cards.length === 0 ? (<div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 py-16 text-center dark:border-zinc-700 dark:bg-zinc-900/50">
                     <Layers className="mb-4 h-10 w-10 text-zinc-300 dark:text-zinc-600"/>
                     <p className="mb-1 text-base font-semibold text-zinc-700 dark:text-zinc-300">
@@ -371,89 +400,46 @@ export default function FlashcardsPage() {
                     </div>
                   </div>) : (<>
                     <ul className="space-y-3">
-                      {cards.map((c) => {
-                        const isEditing = editingCard?.id === c.id;
-                        return (<li key={c.id} className="rounded-xl border border-zinc-200 bg-white p-4 transition hover:shadow-md hover:-translate-y-0.5 dark:border-zinc-700 dark:bg-zinc-900">
-                            {isEditing ? (<div className="space-y-3">
-                                <input type="text" value={editingCard.word} onChange={(e) => setEditingCard((prev) => prev ? { ...prev, word: e.target.value } : prev)} placeholder={t("wordLabel")} className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm font-semibold text-zinc-900 focus:border-zinc-500 focus:outline-none dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"/>
-                                <input type="text" value={editingCard.definition} onChange={(e) => setEditingCard((prev) => prev ? { ...prev, definition: e.target.value } : prev)} placeholder={t("definitionLabel")} className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-700 focus:border-zinc-500 focus:outline-none dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"/>
-                                <RichTextEditor value={editingCard.example} onChange={(html) => setEditingCard((prev) => prev ? { ...prev, example: html } : prev)} placeholder="Example…" minHeightClassName="min-h-[80px]"/>
-                                <div className="flex justify-end gap-2">
-                                  <button type="button" onClick={() => setEditingCard(null)} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800">
-                                    <X className="h-3.5 w-3.5"/>
-                                    {t("cancelButton")}
-                                  </button>
-                                  <button type="button" onClick={handleSaveCard} disabled={savingCard || !editingCard.word.trim()} className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200">
-                                    <Check className="h-3.5 w-3.5"/>
-                                    {savingCard ? t("saving") : t("saveButton")}
-                                  </button>
-                                </div>
-                              </div>) : (<>
-                                <div className="flex items-start gap-2">
-                                <div className="min-w-0 flex-1">
-                                  <p className="font-semibold text-zinc-900 dark:text-zinc-100">
-                                    {c.word}
-                                  </p>
-                                  {c.definition ? (<p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{c.definition}</p>) : (<p className="mt-1 text-sm text-zinc-400">—</p>)}
-                                  {c.example && (<div className="mt-1 prose prose-sm prose-zinc max-w-none italic text-zinc-500 dark:prose-invert dark:text-zinc-400" dangerouslySetInnerHTML={{
-                                        __html: sanitizeFlashcardDefinitionHtml(c.example),
-                                    }}/>)}
-                                </div>
-                                <div className="flex shrink-0 items-center gap-1">
-                                  <button type="button" onClick={() => {
-                                    if (movingCardId === c.id) {
-                                        setMovingCardId(null);
-                                    }
-                                    else {
-                                        openMovePanel(c.id);
-                                    }
-                                }} className={`rounded-lg p-1.5 ${movingCardId === c.id
-                                    ? "bg-zinc-200 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100"
-                                    : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"}`} title={t("flashcardMoveTitle")}>
-                                    <ArrowRightLeft className="h-4 w-4"/>
-                                  </button>
-                                  <button type="button" onClick={() => {
-                                    setMovingCardId(null);
-                                    setEditingCard({
-                                    id: c.id,
-                                    word: c.word,
-                                    definition: c.definition,
-                                    example: c.example,
-                                });
-                                }} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200" title={t("editCardTitle")}>
-                                    <Pencil className="h-4 w-4"/>
-                                  </button>
-                                  <button type="button" onClick={() => {
-                                    if (confirm(t("confirmDeleteCard")))
-                                        handleDeleteCard(c.id);
-                                }} className="rounded-lg p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400" title={t("deleteCardTitle")}>
-                                    <Trash2 className="h-4 w-4"/>
-                                  </button>
-                                </div>
-                              </div>
-                              {movingCardId === c.id ? (<div className="mt-3 flex flex-wrap items-end gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
-                                  <label className="flex min-w-[min(100%,14rem)] flex-1 flex-col gap-1">
-                                    <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                                      {t("flashcardMoveTitle")}
-                                    </span>
-                                    <select value={moveTargetSetId} onChange={(e) => setMoveTargetSetId(e.target.value)} disabled={movingCardBusy} className="rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100">
-                                      {sets.filter((s) => s.id !== selectedSetId).map((s) => (<option key={s.id} value={s.id}>
-                                          {s.name}
-                                        </option>))}
-                                    </select>
-                                  </label>
-                                  <div className="flex shrink-0 gap-2">
-                                    <button type="button" onClick={() => void handleConfirmMoveCard(c.id)} disabled={movingCardBusy || !moveTargetSetId} className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200">
-                                      {t("flashcardMoveButton")}
-                                    </button>
-                                    <button type="button" onClick={() => setMovingCardId(null)} disabled={movingCardBusy} className="rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800">
-                                      {t("flashcardMoveCancel")}
-                                    </button>
-                                  </div>
-                                </div>) : null}
-                              </>)}
-                          </li>);
-                    })}
+                      {cards.map((c) => (
+                        <FlashcardCardItem
+                          key={c.id}
+                          card={c}
+                          isEditing={editingCard?.id === c.id}
+                          editingCard={editingCard}
+                          savingCard={savingCard}
+                          movingCardId={movingCardId}
+                          moveTargetSetId={moveTargetSetId}
+                          movingCardBusy={movingCardBusy}
+                          otherSets={sets.filter((s) => s.id !== selectedSetId)}
+                          onStartEdit={() => {
+                            setMovingCardId(null);
+                            setEditingCard({
+                              id: c.id,
+                              word: c.word,
+                              definition: c.definition,
+                              example: c.example,
+                            });
+                          }}
+                          onCancelEdit={() => setEditingCard(null)}
+                          onSaveEdit={() => void handleSaveCard()}
+                          onEditChange={(patch) =>
+                            setEditingCard((prev) =>
+                              prev ? { ...prev, ...patch } : prev,
+                            )
+                          }
+                          onDelete={() => {
+                            if (confirm(t("confirmDeleteCard")))
+                              void handleDeleteCard(c.id);
+                          }}
+                          onToggleMove={() => {
+                            if (movingCardId === c.id) setMovingCardId(null);
+                            else openMovePanel(c.id);
+                          }}
+                          onMoveTargetChange={setMoveTargetSetId}
+                          onConfirmMove={() => void handleConfirmMoveCard(c.id)}
+                          onCancelMove={() => setMovingCardId(null)}
+                        />
+                      ))}
                     </ul>
                   </>)}
               </>)}
@@ -461,10 +447,7 @@ export default function FlashcardsPage() {
         </div>)}
 
       {showAddModal && (<AddFlashcardModal initialWord="" onClose={() => setShowAddModal(false)} onSaved={async () => {
-                if (selectedSetId) {
-                    const next = await getFlashcardsBySet(selectedSetId);
-                    setCards(next);
-                }
+                await reloadSetsAndCards();
                 toast.success(t("toastCardAdded"));
             }}/>)}
       {showKindleImport && currentSet && (
@@ -474,10 +457,7 @@ export default function FlashcardsPage() {
           onClose={() => setShowKindleImport(false)}
           onImported={async (count) => {
             setShowKindleImport(false);
-            if (selectedSetId) {
-              const next = await getFlashcardsBySet(selectedSetId);
-              setCards(next);
-            }
+            await reloadSetsAndCards();
             toast.success(`Imported ${count} highlight${count !== 1 ? "s" : ""} from Kindle`);
           }}
         />

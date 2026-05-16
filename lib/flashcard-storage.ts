@@ -5,6 +5,8 @@ export type FlashcardSet = {
     name: string;
     createdAt: string;
     pinned?: boolean;
+    cardCount?: number;
+    activeCount?: number;
 };
 export type Flashcard = {
     id: string;
@@ -13,6 +15,8 @@ export type Flashcard = {
     definition: string;
     example: string;
     createdAt: string;
+    partOfSpeech?: string;
+    isActive?: boolean;
 };
 const API = "/api/flashcards";
 async function getJson<T>(res: Response): Promise<T> {
@@ -29,6 +33,22 @@ export class FlashcardMoveConflictError extends Error {
         this.name = "FlashcardMoveConflictError";
     }
 }
+
+export class FlashcardActiveLimitError extends Error {
+    readonly limit: number;
+    constructor(limit: number) {
+        super("flashcard_active_limit");
+        this.name = "FlashcardActiveLimitError";
+        this.limit = limit;
+    }
+}
+export async function getFlashcardStudyMeta(): Promise<{
+  activeCardIds: string[];
+}> {
+  const res = await authFetch(`${API}/study-meta`);
+  return getJson<{ activeCardIds: string[] }>(res);
+}
+
 export async function getFlashcardSets(): Promise<FlashcardSet[]> {
     const res = await authFetch(API + "/sets");
     const data = await getJson<Array<{
@@ -36,8 +56,17 @@ export async function getFlashcardSets(): Promise<FlashcardSet[]> {
         name: string;
         created_at: string;
         pinned?: boolean;
+        cardCount?: number;
+        activeCount?: number;
     }>>(res);
-    return data.map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at, pinned: r.pinned ?? false }));
+    return data.map((r) => ({
+        id: r.id,
+        name: r.name,
+        createdAt: r.created_at,
+        pinned: r.pinned ?? false,
+        cardCount: r.cardCount ?? 0,
+        activeCount: r.activeCount ?? 0,
+    }));
 }
 export async function getFlashcardsBySet(setId: string): Promise<Flashcard[]> {
     const res = await authFetch(`${API}/sets/${setId}/cards`);
@@ -47,6 +76,8 @@ export async function getFlashcardsBySet(setId: string): Promise<Flashcard[]> {
         word: string;
         definition: string;
         example: string;
+        partOfSpeech?: string;
+        isActive?: boolean;
         created_at: string;
     }>>(res);
     return data.map((r) => ({
@@ -55,6 +86,8 @@ export async function getFlashcardsBySet(setId: string): Promise<Flashcard[]> {
         word: r.word,
         definition: r.definition ?? "",
         example: r.example ?? "",
+        partOfSpeech: r.partOfSpeech ?? "other",
+        isActive: r.isActive === true,
         createdAt: r.created_at,
     }));
 }
@@ -133,6 +166,8 @@ export async function addFlashcard(
         word: string;
         definition: string;
         example: string;
+        partOfSpeech?: string;
+        isActive?: boolean;
         createdAt: string;
     }>(res);
     import("@/components/daily-tasks/daily-tasks-auto-detect")
@@ -144,6 +179,44 @@ export async function addFlashcard(
         word: r.word,
         definition: r.definition ?? "",
         example: r.example ?? "",
+        partOfSpeech: r.partOfSpeech ?? "other",
+        isActive: r.isActive === true,
+        createdAt: r.createdAt,
+    };
+}
+
+export async function setFlashcardActive(
+    cardId: string,
+    isActive: boolean,
+): Promise<Flashcard | null> {
+    const res = await authFetch(`${API}/cards/${cardId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive }),
+    });
+    if (res.status === 404) return null;
+    if (res.status === 409) {
+        const data = (await res.json()) as { limit?: number };
+        throw new FlashcardActiveLimitError(data.limit ?? 5);
+    }
+    const r = await getJson<{
+        id: string;
+        setId: string;
+        word: string;
+        definition: string;
+        example: string;
+        partOfSpeech?: string;
+        isActive?: boolean;
+        createdAt: string;
+    }>(res);
+    return {
+        id: r.id,
+        setId: r.setId,
+        word: r.word,
+        definition: r.definition ?? "",
+        example: r.example ?? "",
+        partOfSpeech: r.partOfSpeech ?? "other",
+        isActive: r.isActive === true,
         createdAt: r.createdAt,
     };
 }
@@ -206,6 +279,8 @@ export async function moveFlashcardToSet(
         word: string;
         definition: string;
         example: string;
+        partOfSpeech?: string;
+        isActive?: boolean;
         createdAt: string;
     };
     return {
@@ -214,6 +289,8 @@ export async function moveFlashcardToSet(
         word: r.word,
         definition: r.definition ?? "",
         example: r.example ?? "",
+        partOfSpeech: r.partOfSpeech ?? "other",
+        isActive: r.isActive === true,
         createdAt: r.createdAt,
     };
 }

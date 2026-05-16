@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseServer } from "@/lib/supabase-server";
+
+const MAX_ACTIVE_PER_SET = 5;
+
 export async function PATCH(req: Request, { params }: {
     params: Promise<{
         cardId: string;
@@ -20,14 +23,21 @@ export async function PATCH(req: Request, { params }: {
             typeof setIdRaw === "string" && setIdRaw.trim().length > 0
                 ? setIdRaw.trim()
                 : undefined;
+        const isActiveRaw = body?.isActive;
+        const isActive =
+            typeof isActiveRaw === "boolean" ? isActiveRaw : undefined;
         if (
             word === undefined &&
             definition === undefined &&
             example === undefined &&
-            setId === undefined
+            setId === undefined &&
+            isActive === undefined
         ) {
             return NextResponse.json(
-                { error: "word, definition, example, or setId required" },
+                {
+                    error:
+                        "word, definition, example, setId, or isActive required",
+                },
                 { status: 400 },
             );
         }
@@ -36,6 +46,7 @@ export async function PATCH(req: Request, { params }: {
             definition?: string;
             example?: string;
             set_id?: string;
+            is_active?: boolean;
         } = {};
         if (word !== undefined)
             updates.word = word;
@@ -57,6 +68,37 @@ export async function PATCH(req: Request, { params }: {
             }
             updates.set_id = setId;
         }
+        if (isActive !== undefined) {
+            const { data: cardRow, error: cardErr } = await supabaseServer
+                .from("flashcard_cards")
+                .select("set_id,is_active")
+                .eq("id", cardId)
+                .eq("user_id", user.id)
+                .maybeSingle();
+            if (cardErr)
+                throw cardErr;
+            if (!cardRow) {
+                return NextResponse.json({ error: "Not found" }, { status: 404 });
+            }
+            const targetSetId = (setId ?? cardRow.set_id) as string;
+            if (isActive && cardRow.is_active !== true) {
+                const { count, error: countErr } = await supabaseServer
+                    .from("flashcard_cards")
+                    .select("id", { count: "exact", head: true })
+                    .eq("set_id", targetSetId)
+                    .eq("user_id", user.id)
+                    .eq("is_active", true);
+                if (countErr)
+                    throw countErr;
+                if ((count ?? 0) >= MAX_ACTIVE_PER_SET) {
+                    return NextResponse.json(
+                        { error: "active_limit_reached", limit: MAX_ACTIVE_PER_SET },
+                        { status: 409 },
+                    );
+                }
+            }
+            updates.is_active = isActive;
+        }
         if (Object.keys(updates).length === 0) {
             return NextResponse.json({ error: "No updates" }, { status: 400 });
         }
@@ -65,7 +107,9 @@ export async function PATCH(req: Request, { params }: {
             .update(updates)
             .eq("id", cardId)
             .eq("user_id", user.id)
-            .select("id,set_id,word,definition,example,created_at")
+            .select(
+                "id,set_id,word,definition,example,part_of_speech,is_active,created_at",
+            )
             .single();
         if (error) {
             if (error.code === "23505") {
@@ -82,6 +126,8 @@ export async function PATCH(req: Request, { params }: {
             word: data.word,
             definition: data.definition ?? "",
             example: data.example ?? "",
+            partOfSpeech: data.part_of_speech ?? "other",
+            isActive: data.is_active === true,
             createdAt: data.created_at,
         });
     }

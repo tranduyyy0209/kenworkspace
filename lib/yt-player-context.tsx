@@ -36,6 +36,8 @@ const defaultPlayback: PlaybackState = {
 
 /** Survives full reloads so the floating player comes back without opening /videos. */
 const YT_PLAYER_STORAGE_KEY = "ken_workspace_yt_player_v1";
+/** User dismissed the floating dock (X) — hide until they play again from Videos. */
+export const YT_DOCK_UI_HIDDEN_KEY = "ken_workspace_yt_dock_hidden_v1";
 
 type YTPlayerCtx = {
   current: YTQueueItem | null;
@@ -152,6 +154,13 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     // Reset playback state for the new video
     setPlaybackState(defaultPlayback);
     latestCurrentTimeRef.current = 0;
+    try {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem(YT_DOCK_UI_HIDDEN_KEY);
+      }
+    } catch {
+      /* ignore */
+    }
   }, []);
 
   const next = useCallback(() => {
@@ -186,6 +195,7 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     try {
       if (typeof window !== "undefined") {
         localStorage.removeItem(YT_PLAYER_STORAGE_KEY);
+        localStorage.setItem(YT_DOCK_UI_HIDDEN_KEY, "1");
       }
     } catch {
       /* ignore */

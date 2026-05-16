@@ -28,9 +28,12 @@ export async function GET(req: Request, { params }: {
     try {
         const { data, error } = await supabaseServer
             .from("flashcard_cards")
-            .select("id,set_id,word,definition,example,created_at")
+            .select(
+                "id,set_id,word,definition,example,part_of_speech,is_active,created_at",
+            )
             .eq("set_id", setId)
             .eq("user_id", user.id)
+            .order("is_active", { ascending: false })
             .order("created_at", { ascending: false });
         if (error)
             throw error;
@@ -40,6 +43,8 @@ export async function GET(req: Request, { params }: {
             word: r.word,
             definition: r.definition ?? "",
             example: r.example ?? "",
+            partOfSpeech: (r.part_of_speech as string) ?? "other",
+            isActive: r.is_active === true,
             createdAt: r.created_at,
         }));
         return NextResponse.json(cards);
@@ -64,6 +69,17 @@ export async function POST(req: Request, { params }: {
         const definition = typeof body?.definition === "string" ? body.definition.trim() : "";
         const example = typeof body?.example === "string" ? body.example.trim() : "";
         const part_of_speech = normalizeCardPartOfSpeech(body?.part_of_speech);
+        const MAX_ACTIVE = 5;
+        const { count: activeCount, error: countErr } = await supabaseServer
+            .from("flashcard_cards")
+            .select("id", { count: "exact", head: true })
+            .eq("set_id", setId)
+            .eq("user_id", user.id)
+            .eq("is_active", true);
+        if (countErr)
+            throw countErr;
+        const autoActive = (activeCount ?? 0) < MAX_ACTIVE;
+
         const { data, error } = await supabaseServer
             .from("flashcard_cards")
             .insert({
@@ -73,8 +89,11 @@ export async function POST(req: Request, { params }: {
                 definition,
                 example,
                 part_of_speech,
+                is_active: autoActive,
             })
-            .select("id,set_id,word,definition,example,part_of_speech,created_at")
+            .select(
+                "id,set_id,word,definition,example,part_of_speech,is_active,created_at",
+            )
             .single();
         if (error)
             throw error;
@@ -85,6 +104,7 @@ export async function POST(req: Request, { params }: {
             definition: data.definition ?? "",
             example: data.example ?? "",
             partOfSpeech: data.part_of_speech ?? "other",
+            isActive: data.is_active === true,
             createdAt: data.created_at,
         });
     }

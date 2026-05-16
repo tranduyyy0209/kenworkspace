@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   Pause,
   Play,
@@ -13,7 +14,11 @@ import {
   ChevronLeft,
   Loader2,
 } from "lucide-react";
-import { useYTPlayer, type YTQueueItem } from "@/lib/yt-player-context";
+import {
+  useYTPlayer,
+  YT_DOCK_UI_HIDDEN_KEY,
+  type YTQueueItem,
+} from "@/lib/yt-player-context";
 import {
   loadYoutubeIframeApi,
   YT_STATE_BUFFERING,
@@ -226,6 +231,24 @@ export function YouTubeDock() {
   const [showLibrary, setShowLibrary] = useState(false);
   const seekingRef = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const pathname = usePathname() ?? "";
+  const isMeetLikeRoute =
+    pathname === "/watch" ||
+    pathname.startsWith("/watch/") ||
+    pathname === "/call" ||
+    pathname.startsWith("/call/");
+  const [dockUiHidden, setDockUiHidden] = useState(false);
+  const [dockHiddenHydrated, setDockHiddenHydrated] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      setDockUiHidden(localStorage.getItem(YT_DOCK_UI_HIDDEN_KEY) === "1");
+    } catch {
+      /* ignore */
+    }
+    setDockHiddenHydrated(true);
+  }, []);
 
   // Keep ref in sync
   useEffect(() => {
@@ -444,6 +467,32 @@ export function YouTubeDock() {
     }
     togglePlay();
   }
+
+  function dismissDock() {
+    setExpanded(false);
+    setShowLibrary(false);
+    setDockUiHidden(true);
+    try {
+      localStorage.setItem(YT_DOCK_UI_HIDDEN_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    close();
+  }
+
+  if (!dockHiddenHydrated) {
+    return null;
+  }
+
+  if (dockUiHidden) {
+    return null;
+  }
+
+  /** Watch / call: no empty “YouTube” chip over the room UI. */
+  if (isMeetLikeRoute && !current) {
+    return null;
+  }
+
   return (
     <div
       ref={rootRef}
@@ -663,16 +712,17 @@ export function YouTubeDock() {
               </span>
             ) : null}
           </button>
-          {/* Close button — shown on hover of the thumbnail wrapper */}
+          {/* Close — always visible; large tap target on touch devices */}
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
-              close();
+              dismissDock();
             }}
             aria-label="Close player"
-            className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-zinc-700 text-zinc-200 opacity-100 shadow transition-opacity hover:bg-zinc-600 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/dock:opacity-100"
+            className="absolute -right-2 -top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-zinc-800 text-white shadow-md transition hover:bg-zinc-700 active:scale-95 dark:border-zinc-600 dark:bg-zinc-700 dark:hover:bg-zinc-600"
           >
-            <X className="h-2.5 w-2.5" />
+            <X className="h-3.5 w-3.5" strokeWidth={2.5} />
           </button>
         </div>
       </div>
