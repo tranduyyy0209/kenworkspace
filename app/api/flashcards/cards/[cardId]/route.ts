@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { normalizeFlashcardIpa } from "@/lib/flashcard-ipa";
 import { supabaseServer } from "@/lib/supabase-server";
 
 const MAX_ACTIVE_PER_SET = 5;
@@ -26,17 +27,20 @@ export async function PATCH(req: Request, { params }: {
         const isActiveRaw = body?.isActive;
         const isActive =
             typeof isActiveRaw === "boolean" ? isActiveRaw : undefined;
+        const ipaProvided = Object.prototype.hasOwnProperty.call(body ?? {}, "ipa");
+        const ipa = ipaProvided ? normalizeFlashcardIpa(body?.ipa) : undefined;
         if (
             word === undefined &&
             definition === undefined &&
             example === undefined &&
             setId === undefined &&
-            isActive === undefined
+            isActive === undefined &&
+            !ipaProvided
         ) {
             return NextResponse.json(
                 {
                     error:
-                        "word, definition, example, setId, or isActive required",
+                        "word, definition, example, ipa, setId, or isActive required",
                 },
                 { status: 400 },
             );
@@ -45,6 +49,7 @@ export async function PATCH(req: Request, { params }: {
             word?: string;
             definition?: string;
             example?: string;
+            ipa?: string | null;
             set_id?: string;
             is_active?: boolean;
         } = {};
@@ -54,6 +59,8 @@ export async function PATCH(req: Request, { params }: {
             updates.definition = definition;
         if (example !== undefined)
             updates.example = example;
+        if (ipaProvided)
+            updates.ipa = ipa;
         if (setId !== undefined) {
             const { data: targetSet, error: setErr } = await supabaseServer
                 .from("flashcard_sets")
@@ -108,7 +115,7 @@ export async function PATCH(req: Request, { params }: {
             .eq("id", cardId)
             .eq("user_id", user.id)
             .select(
-                "id,set_id,word,definition,example,part_of_speech,is_active,created_at",
+                "id,set_id,word,definition,example,part_of_speech,ipa,is_active,created_at",
             )
             .single();
         if (error) {
@@ -127,6 +134,7 @@ export async function PATCH(req: Request, { params }: {
             definition: data.definition ?? "",
             example: data.example ?? "",
             partOfSpeech: data.part_of_speech ?? "other",
+            ipa: data.ipa ?? undefined,
             isActive: data.is_active === true,
             createdAt: data.created_at,
         });

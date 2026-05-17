@@ -28,7 +28,8 @@ import {
 import type { DiaryMoodId } from "@/lib/diary-mood";
 import { setDiaryMood } from "@/lib/diary-mood";
 import {
-    diaryPromptToStarterHtml,
+    insertDiaryPromptAtTop,
+    insertDiaryQuickModeBelowPrompt,
     getAnotherDiaryPrompt,
     getDiaryPromptForDate,
     type DiaryPrompt,
@@ -37,6 +38,7 @@ import {
     computeDiaryStreak,
     compareToYesterday,
     computeWeeklyDiaryStats,
+    countDiaryGoalWords,
     countWordsFromHtml,
     DIARY_WORD_GOAL,
 } from "@/lib/diary-stats";
@@ -196,7 +198,7 @@ export function DiaryNotesView() {
     const [promptOverride, setPromptOverride] = useState<DiaryPrompt | null>(null);
     const [contextTag, setContextTag] = useState<DiaryContextTag | null>(null);
     const [moodTick, setMoodTick] = useState(0);
-    const goalMarkedRef = useRef(false);
+    const diaryCounterSyncRef = useRef<number | null>(null);
 
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const skipAutosaveRef = useRef(true);
@@ -702,9 +704,6 @@ export function DiaryNotesView() {
             if (starterBody && !ent.body.trim()) {
                 setBody(starterBody);
             }
-            import("@/components/daily-tasks/daily-tasks-auto-detect")
-                .then(({ markDailyTask }) => markDailyTask("diary_write"))
-                .catch(() => {});
         } catch {
             toast.error(t("notesSaveFailed"));
         } finally {
@@ -722,7 +721,7 @@ export function DiaryNotesView() {
         [entries, todayYmd],
     );
     const editorWordCount = useMemo(
-        () => (selectedId && isEditorReady ? countWordsFromHtml(body) : 0),
+        () => (selectedId && isEditorReady ? countDiaryGoalWords(body) : 0),
         [selectedId, isEditorReady, body],
     );
     const usedQuickModes = useMemo(
@@ -747,46 +746,32 @@ export function DiaryNotesView() {
     }, [promptDateYmd]);
 
     useEffect(() => {
-        goalMarkedRef.current = false;
-    }, [todayYmd]);
-
-    useEffect(() => {
-        if (
-            goalMarkedRef.current ||
-            editorWordCount < DIARY_WORD_GOAL ||
-            selected?.diaryDate !== todayYmd
-        ) {
+        if (selected?.diaryDate !== todayYmd || !selectedId || !isEditorReady) {
             return;
         }
-        goalMarkedRef.current = true;
-        import("@/components/daily-tasks/daily-tasks-auto-detect")
-            .then(({ markDailyTask }) => markDailyTask("diary_write"))
-            .catch(() => {});
-    }, [editorWordCount, selected?.diaryDate, todayYmd]);
-
-    const insertPromptIntoBody = useCallback(
-        (starter: string) => {
-            const plain = body
-                .replace(/<[^>]+>/g, " ")
-                .replace(/\s+/g, " ")
-                .trim();
-            if (!plain) {
-                setBody(starter);
-            } else {
-                setBody(`${body}${starter}`);
+        if (diaryCounterSyncRef.current) {
+            clearTimeout(diaryCounterSyncRef.current);
+        }
+        diaryCounterSyncRef.current = window.setTimeout(() => {
+            void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
+                ({ syncDiaryWordCounter }) => syncDiaryWordCounter(editorWordCount),
+            );
+        }, 1200);
+        return () => {
+            if (diaryCounterSyncRef.current) {
+                clearTimeout(diaryCounterSyncRef.current);
             }
-        },
-        [body],
-    );
+        };
+    }, [editorWordCount, selected?.diaryDate, todayYmd, selectedId, isEditorReady]);
 
     const useDisplayPrompt = useCallback(async () => {
-        const starter = diaryPromptToStarterHtml(displayPrompt);
+        const starter = insertDiaryPromptAtTop("", displayPrompt);
         if (!selectedId) {
             await writeToday(starter);
             return;
         }
-        insertPromptIntoBody(starter);
-    }, [displayPrompt, selectedId, writeToday, insertPromptIntoBody]);
+        setBody(insertDiaryPromptAtTop(body, displayPrompt));
+    }, [body, displayPrompt, selectedId, writeToday]);
 
     const shufflePrompt = useCallback(() => {
         setPromptOverride(
@@ -802,21 +787,6 @@ export function DiaryNotesView() {
         setContextTag(selectDiaryContextTag(tag));
         setPromptOverride(null);
     }, []);
-
-    const insertQuickModeIntoBody = useCallback(
-        (starter: string) => {
-            const plain = body
-                .replace(/<[^>]+>/g, " ")
-                .replace(/\s+/g, " ")
-                .trim();
-            if (!plain) {
-                setBody(starter);
-            } else {
-                setBody(`${starter}${body}`);
-            }
-        },
-        [body],
-    );
 
     const applyQuickMode = useCallback(
         async (mode: DiaryQuickModeId, moodId?: DiaryMoodId) => {
@@ -834,16 +804,9 @@ export function DiaryNotesView() {
                 await writeToday(starter);
                 return;
             }
-            insertQuickModeIntoBody(starter);
+            setBody(insertDiaryQuickModeBelowPrompt(body, starter));
         },
-        [
-            body,
-            selected?.diaryDate,
-            todayYmd,
-            selectedId,
-            writeToday,
-            insertQuickModeIntoBody,
-        ],
+        [body, selected?.diaryDate, todayYmd, selectedId, writeToday],
     );
 
     const motivationPanelProps = {
@@ -1083,7 +1046,7 @@ export function DiaryNotesView() {
                 <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white dark:bg-zinc-950">
                     {!selected ? (
                         <div className="flex flex-1 flex-col items-center justify-start gap-5 overflow-y-auto px-4 py-8 sm:justify-center sm:py-12">
-                            <div className="w-full max-w-md">
+                            <div className="w-full max-w-lg min-w-0">
                                 <DiaryMotivationPanel
                                     key={`diary-motivation-empty-${moodTick}`}
                                     {...motivationPanelProps}
@@ -1145,7 +1108,7 @@ export function DiaryNotesView() {
                                 ref={diaryEditorRootRef}
                                 className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 sm:px-5 sm:py-4"
                             >
-                                <div className="mb-2 shrink-0">
+                                <div className="mb-2 w-full min-w-0 shrink-0">
                                     <DiaryMotivationPanel
                                         key={`diary-motivation-${moodTick}`}
                                         {...motivationPanelProps}

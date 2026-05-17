@@ -204,7 +204,7 @@ export function DiaryMotivationPanel({
       ) : wroteToday && wordCount > 0 && !compact ? (
         <span className="text-[10px] text-zinc-500">{t("notesDiaryWroteToday")}</span>
       ) : null}
-      <span className="shrink-0 text-[10px] text-zinc-500 dark:text-zinc-400">
+      <span className="hidden min-w-0 max-w-[9rem] truncate text-[10px] text-zinc-500 sm:inline dark:text-zinc-400">
         {weeklyShort}
       </span>
       {yesterdayCompare?.moreThanYesterday ? (
@@ -214,7 +214,7 @@ export function DiaryMotivationPanel({
         </span>
       ) : null}
       {moodDots}
-      <div className="ml-auto shrink-0">{wordProgress}</div>
+      <div className="w-full shrink-0 sm:ml-auto sm:w-auto">{wordProgress}</div>
     </>
   );
 
@@ -247,7 +247,7 @@ export function DiaryMotivationPanel({
   const actionClass =
     "inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold";
   const promptActions = (
-    <div className="flex shrink-0 flex-wrap items-center gap-1">
+    <div className="flex w-full flex-wrap items-center gap-1">
       <button
         type="button"
         onClick={onUsePrompt}
@@ -281,13 +281,13 @@ export function DiaryMotivationPanel({
           {metaRow}
         </div>
         {tagRow}
-        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-          <p className="flex min-w-0 flex-1 items-start gap-1 text-xs leading-snug text-zinc-800 dark:text-zinc-200">
+        <div className="flex w-full flex-col gap-2">
+          <p className="w-full text-sm leading-snug text-zinc-800 dark:text-zinc-200">
             <Lightbulb
-              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+              className="mr-1.5 inline-block h-4 w-4 shrink-0 align-text-top text-amber-600 dark:text-amber-400"
               aria-hidden
             />
-            <span className="line-clamp-2">{prompt.prompt}</span>
+            {prompt.prompt}
           </p>
           {promptActions}
         </div>
@@ -301,14 +301,20 @@ export function DiaryMotivationPanel({
         {metaRow}
       </div>
       {tagRow}
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex w-full flex-col gap-2">
+        <div className="w-full min-w-0">
           <p className="text-sm font-medium leading-snug text-zinc-900 dark:text-zinc-100">
+            <Lightbulb
+              className="mr-1.5 inline-block h-4 w-4 shrink-0 align-text-top text-amber-600 dark:text-amber-400"
+              aria-hidden
+            />
             {prompt.prompt}
           </p>
-          <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-            {prompt.hint}
-          </p>
+          {prompt.hint ? (
+            <p className="mt-1 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
+              {prompt.hint}
+            </p>
+          ) : null}
         </div>
         {promptActions}
       </div>

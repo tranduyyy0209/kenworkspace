@@ -1,4 +1,8 @@
 import { authFetch } from "@/lib/auth-context";
+import {
+  IELTS_WATCH_COUNTER_KEY,
+  IELTS_WATCH_TASK_ID,
+} from "@/lib/daily-ielts-watch";
 
 const marked = new Set<string>();
 
@@ -13,9 +17,10 @@ export function markDailyTask(taskKey: string): void {
   if (marked.has(key)) return;
   marked.add(key);
 
-  // Optimistically notify the context immediately (no waiting for API)
   window.dispatchEvent(
-    new CustomEvent("daily-task-auto-detected", { detail: { taskKey, completedAt: new Date().toISOString() } })
+    new CustomEvent("daily-task-auto-detected", {
+      detail: { taskKey, completedAt: new Date().toISOString() },
+    }),
   );
 
   authFetch("/api/daily-tasks", {
@@ -27,45 +32,77 @@ export function markDailyTask(taskKey: string): void {
   });
 }
 
-/** Map of counter-backed task ids to their counter key. The threshold lives
- *  on the template row (`target_count` in the DB) and is owned by the server
- *  now — clients no longer pass it. */
-export const COUNTER_TASKS: Record<string, { counterKey: string }> = {
-  vocab_10: { counterKey: "vocab" },
-  chess_puzzles_10: { counterKey: "chess" },
+export type CounterTaskConfig = {
+  counterKey: string;
 };
 
-async function incrementDailyCounter(counterKey: string, taskKey: string): Promise<void> {
-  if (typeof window === "undefined") return;
+/** Counter-backed tasks — threshold lives on template `target_count`. */
+export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
+  vocab_10: { counterKey: "vocab" },
+  chess_puzzles_10: { counterKey: "chess" },
+  diary_write: { counterKey: "diary_words" },
+  [IELTS_WATCH_TASK_ID]: { counterKey: IELTS_WATCH_COUNTER_KEY },
+};
+
+async function postCounter(
+  counterKey: string,
+  taskKey: string,
+  body: Record<string, unknown>,
+): Promise<{ value: number; completed: boolean } | null> {
+  if (typeof window === "undefined") return null;
   try {
     const res = await authFetch("/api/daily-tasks/counters", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ counterKey, taskKey, date: localDate() }),
+      body: JSON.stringify({ counterKey, taskKey, date: localDate(), ...body }),
     });
-    if (!res.ok) return;
+    if (!res.ok) return null;
     const data = (await res.json()) as { value: number; completed: boolean };
     window.dispatchEvent(
-      new CustomEvent("daily-counter-updated", { detail: { counterKey, value: data.value } }),
+      new CustomEvent("daily-counter-updated", {
+        detail: { counterKey, value: data.value },
+      }),
     );
     if (data.completed) {
       const key = `${localDate()}:${taskKey}`;
       marked.add(key);
       window.dispatchEvent(
-        new CustomEvent("daily-task-auto-detected", { detail: { taskKey, completedAt: new Date().toISOString() } }),
+        new CustomEvent("daily-task-auto-detected", {
+          detail: { taskKey, completedAt: new Date().toISOString() },
+        }),
       );
     }
+    return data;
   } catch {
-    /* ignore */
+    return null;
   }
 }
 
-/** Count +1 vocab entry today. Threshold is owned by the template's target_count. */
+async function incrementDailyCounter(counterKey: string, taskKey: string): Promise<void> {
+  await postCounter(counterKey, taskKey, { mode: "increment" });
+}
+
+/** Set counter to max(current, value) — used for diary word count. */
+export function syncDiaryWordCounter(wordCount: number): void {
+  void postCounter("diary_words", "diary_write", {
+    mode: "setMax",
+    value: Math.max(0, Math.floor(wordCount)),
+  });
+}
+
+/** Add play seconds while IELTS folder clip is playing. */
+export function addIeltsWatchSeconds(seconds: number): void {
+  if (seconds <= 0) return;
+  void postCounter(IELTS_WATCH_COUNTER_KEY, IELTS_WATCH_TASK_ID, {
+    mode: "add",
+    delta: Math.floor(seconds),
+  });
+}
+
 export function incrementVocabCounter(): void {
   void incrementDailyCounter("vocab", "vocab_10");
 }
 
-/** Count +1 chess puzzle solved today. Threshold from template's target_count. */
 export function incrementChessPuzzleCounter(): void {
   void incrementDailyCounter("chess", "chess_puzzles_10");
 }

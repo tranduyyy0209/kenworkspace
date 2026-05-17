@@ -16,6 +16,7 @@ export type Flashcard = {
     example: string;
     createdAt: string;
     partOfSpeech?: string;
+    ipa?: string;
     isActive?: boolean;
 };
 const API = "/api/flashcards";
@@ -77,6 +78,7 @@ export async function getFlashcardsBySet(setId: string): Promise<Flashcard[]> {
         definition: string;
         example: string;
         partOfSpeech?: string;
+        ipa?: string;
         isActive?: boolean;
         created_at: string;
     }>>(res);
@@ -87,6 +89,7 @@ export async function getFlashcardsBySet(setId: string): Promise<Flashcard[]> {
         definition: r.definition ?? "",
         example: r.example ?? "",
         partOfSpeech: r.partOfSpeech ?? "other",
+        ipa: r.ipa?.trim() || undefined,
         isActive: r.isActive === true,
         createdAt: r.created_at,
     }));
@@ -147,6 +150,7 @@ export async function addFlashcard(
     definition: string,
     example: string = "",
     partOfSpeech?: string,
+    ipa?: string,
 ): Promise<Flashcard> {
     const body: Record<string, string> = {
         word: word.trim(),
@@ -155,6 +159,8 @@ export async function addFlashcard(
     };
     if (partOfSpeech && partOfSpeech.trim())
         body.part_of_speech = partOfSpeech.trim().toLowerCase();
+    const ipaTrim = ipa?.trim();
+    if (ipaTrim) body.ipa = ipaTrim;
     const res = await authFetch(`${API}/sets/${setId}/cards`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -167,6 +173,7 @@ export async function addFlashcard(
         definition: string;
         example: string;
         partOfSpeech?: string;
+        ipa?: string;
         isActive?: boolean;
         createdAt: string;
     }>(res);
@@ -180,6 +187,7 @@ export async function addFlashcard(
         definition: r.definition ?? "",
         example: r.example ?? "",
         partOfSpeech: r.partOfSpeech ?? "other",
+        ipa: r.ipa?.trim() || undefined,
         isActive: r.isActive === true,
         createdAt: r.createdAt,
     };
@@ -206,6 +214,7 @@ export async function setFlashcardActive(
         definition: string;
         example: string;
         partOfSpeech?: string;
+        ipa?: string;
         isActive?: boolean;
         createdAt: string;
     }>(res);
@@ -216,6 +225,7 @@ export async function setFlashcardActive(
         definition: r.definition ?? "",
         example: r.example ?? "",
         partOfSpeech: r.partOfSpeech ?? "other",
+        ipa: r.ipa?.trim() || undefined,
         isActive: r.isActive === true,
         createdAt: r.createdAt,
     };
@@ -280,6 +290,7 @@ export async function moveFlashcardToSet(
         definition: string;
         example: string;
         partOfSpeech?: string;
+        ipa?: string;
         isActive?: boolean;
         createdAt: string;
     };
@@ -290,6 +301,7 @@ export async function moveFlashcardToSet(
         definition: r.definition ?? "",
         example: r.example ?? "",
         partOfSpeech: r.partOfSpeech ?? "other",
+        ipa: r.ipa?.trim() || undefined,
         isActive: r.isActive === true,
         createdAt: r.createdAt,
     };

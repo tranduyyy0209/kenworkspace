@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth, authFetch } from "@/lib/auth-context";
+import { DailyShutdownModal } from "./daily-shutdown-modal";
 
 export type TaskTemplate = {
   id: string;
@@ -56,9 +57,9 @@ type DailyTasksState = {
   refresh: () => Promise<void>;
   dismissRecoveryPrompt: (action: "skip" | "make_up" | "dont_ask_again") => Promise<void>;
   // CRUD
-  updateTemplate: (id: string, patch: { label?: string; targetCount?: number | null; sortOrder?: number }) => Promise<void>;
+  updateTemplate: (id: string, patch: { label?: string; targetCount?: number | null; sortOrder?: number; href?: string }) => Promise<void>;
   deleteTemplate: (id: string) => Promise<void>;
-  addManualTemplate: (label: string, targetCount?: number | null) => Promise<void>;
+  addManualTemplate: (label: string, targetCount?: number | null, href?: string | null) => Promise<void>;
   reorderTemplates: (orderedIds: string[]) => Promise<void>;
   resetTemplates: () => Promise<void>;
 };
@@ -255,7 +256,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
   // ── CRUD ────────────────────────────────────────────────────────────────
 
   const updateTemplate = useCallback(
-    async (id: string, patch: { label?: string; targetCount?: number | null; sortOrder?: number }) => {
+    async (id: string, patch: { label?: string; targetCount?: number | null; sortOrder?: number; href?: string }) => {
       // Optimistic
       setTemplates((prev) => {
         const next = prev.map((t) => {
@@ -265,6 +266,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
             ...(patch.label !== undefined ? { label: patch.label } : {}),
             ...("targetCount" in patch ? { targetCount: patch.targetCount ?? null } : {}),
             ...(patch.sortOrder !== undefined ? { sortOrder: patch.sortOrder } : {}),
+            ...(patch.href !== undefined ? { href: patch.href } : {}),
           };
         });
         templatesRef.current = next;
@@ -303,12 +305,16 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
   }, [fetchTasks]);
 
   const addManualTemplate = useCallback(
-    async (label: string, targetCount: number | null = null) => {
+    async (label: string, targetCount: number | null = null, href: string | null = null) => {
       try {
         const res = await authFetch("/api/daily-tasks/templates", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ label, targetCount }),
+          body: JSON.stringify({
+            label,
+            targetCount,
+            ...(href?.trim() ? { href: href.trim() } : {}),
+          }),
         });
         if (!res.ok) return;
         const created = (await res.json()) as TaskTemplate;
@@ -394,6 +400,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
   return (
     <Ctx.Provider value={value}>
       {children}
+      <DailyShutdownModal />
     </Ctx.Provider>
   );
 }

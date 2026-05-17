@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
+import { normalizeDailyTaskHref } from "@/lib/daily-task-href";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -10,10 +11,11 @@ type Ctx = { params: Promise<{ id: string }> };
 const COUNTER_KEY_FOR_TASK: Record<string, string> = {
   vocab_10: "vocab",
   chess_puzzles_10: "chess",
+  diary_write: "diary_words",
+  ielts_watch: "ielts_watch_sec",
 };
 
-/** PATCH — update a template's label, target_count, and/or sort_order.
- *  Locked: id, href, is_default. Type/trigger are derived from id. */
+/** PATCH — update label, target_count, sort_order; href only for manual_* rows. */
 export async function PATCH(req: Request, { params }: Ctx) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -58,6 +60,16 @@ export async function PATCH(req: Request, { params }: Ctx) {
       return NextResponse.json({ error: "Invalid sortOrder" }, { status: 400 });
     }
     update.sort_order = Math.floor(v);
+  }
+
+  if ("href" in body) {
+    if (!id.startsWith("manual_")) {
+      return NextResponse.json({ error: "href is only editable on custom tasks" }, { status: 400 });
+    }
+    update.href =
+      typeof body.href === "string" && body.href.trim()
+        ? normalizeDailyTaskHref(body.href)
+        : "/";
   }
 
   if (Object.keys(update).length === 0) {

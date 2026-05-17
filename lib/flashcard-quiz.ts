@@ -1,5 +1,6 @@
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { flashcardHeading } from "@/lib/flashcard-display";
+import type { AiGapQuestion } from "@/lib/flashcard-quiz-ai";
 
 /** Plain text from flashcard example HTML. */
 export function examplePlainText(example: string): string {
@@ -219,12 +220,53 @@ export function buildGapMcQuestion(
   };
 }
 
+function normalizeGapToken(s: string): string {
+  return s
+    .trim()
+    .toLowerCase()
+    .replace(/\s*\([^)]*\)\s*/g, " ")
+    .replace(/[^\p{L}\p{N}\s'-]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function gapAnswerMatches(input: string, expected: string): boolean {
-  const a = input.trim().toLowerCase();
-  const b = expected.trim().toLowerCase();
+  const a = normalizeGapToken(input);
+  const b = normalizeGapToken(expected);
   if (!a || !b) return false;
   if (a === b) return true;
-  return a.replace(/[^\w\s]/g, "") === b.replace(/[^\w\s]/g, "");
+  if (a.replace(/'/g, "") === b.replace(/'/g, "")) return true;
+  const aw = a.split(" ");
+  const bw = b.split(" ");
+  if (aw.length === bw.length && aw.every((w, i) => w === bw[i])) return true;
+  return false;
+}
+
+/** Resolve the blank answer from AI gap JSON or legacy MC options. */
+export function gapExpectedAnswer(
+  gap: Pick<AiGapQuestion, "answer" | "options" | "correctId">,
+  card?: Flashcard,
+): string {
+  const explicit = gap.answer?.trim();
+  if (explicit) return explicit;
+  const fromOpt = gap.options?.find((o) => o.id === gap.correctId)?.label?.trim();
+  if (fromOpt) return fromOpt;
+  if (card) return cardLemma(card);
+  return "";
+}
+
+export function gapTypedAnswerCorrect(
+  input: string,
+  gap: Pick<AiGapQuestion, "answer" | "options" | "correctId">,
+  card?: Flashcard,
+): boolean {
+  const expected = gapExpectedAnswer(gap, card);
+  if (!expected) return false;
+  const alts = card ? [cardLemma(card), card.word.trim()] : [];
+  const candidates = [expected, ...alts].filter(
+    (v, i, arr) => v && arr.indexOf(v) === i,
+  );
+  return candidates.some((c) => gapAnswerMatches(input, c));
 }
 
 /** @deprecated Use buildContextMeaningMc — kept for any external imports */

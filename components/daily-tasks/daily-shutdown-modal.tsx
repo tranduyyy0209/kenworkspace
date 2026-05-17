@@ -1,0 +1,242 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Moon, X, CheckCircle2, Circle } from "lucide-react";
+import { useDailyTasks, type TaskTemplate } from "./daily-tasks-context";
+import { useAuth } from "@/lib/auth-context";
+import { useI18n } from "@/components/i18n-provider";
+import { getDailyDayProgress } from "@/lib/daily-day-progress";
+import {
+  getMidnightUrgency,
+  shouldSuggestShutdown,
+  type MidnightUrgency,
+} from "@/lib/daily-midnight-urgency";
+import { taskHasNavLink } from "@/lib/daily-task-href";
+import { DailyTaskNavLink } from "./daily-task-nav-link";
+
+const DISMISS_KEY_PREFIX = "kfc_shutdown_dismiss_";
+const COMPLETED_KEY_PREFIX = "kfc_shutdown_done_";
+
+function localDateKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function incompleteTemplates(
+  templates: TaskTemplate[],
+  tasks: { taskKey: string; completedAt: string | null }[],
+): TaskTemplate[] {
+  return [...templates]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .filter((t) => !tasks.find((x) => x.taskKey === t.id)?.completedAt);
+}
+
+export function DailyShutdownModal() {
+  const { user } = useAuth();
+  const { locale } = useI18n();
+  const isVi = locale === "vi";
+  const { templates, tasks, streakStatus, loading } = useDailyTasks();
+  const [open, setOpen] = useState(false);
+  const [urgency, setUrgency] = useState<MidnightUrgency>(() => getMidnightUrgency());
+
+  const dateKey = localDateKey();
+  const doneCount = tasks.filter((t) => t.completedAt).length;
+  const total = templates.length;
+  const minRequired = streakStatus.minRequiredTasks || total || 1;
+  const day = useMemo(
+    () => getDailyDayProgress(doneCount, total, minRequired),
+    [doneCount, total, minRequired],
+  );
+  const pending = useMemo(
+    () => incompleteTemplates(templates, tasks),
+    [templates, tasks],
+  );
+
+  const tryAutoOpen = useCallback(() => {
+    if (!user || loading || total === 0 || day.dayComplete) return;
+    if (typeof window === "undefined") return;
+    if (!shouldSuggestShutdown()) return;
+    if (localStorage.getItem(`${DISMISS_KEY_PREFIX}${dateKey}`)) return;
+    if (localStorage.getItem(`${COMPLETED_KEY_PREFIX}${dateKey}`)) return;
+    setOpen(true);
+  }, [user, loading, total, day.dayComplete, dateKey]);
+
+  useEffect(() => {
+    tryAutoOpen();
+  }, [tryAutoOpen]);
+
+  useEffect(() => {
+    const tick = () => setUrgency(getMidnightUrgency());
+    tick();
+    const id = setInterval(tick, 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener("daily-shutdown-open", onOpen);
+    return () => window.removeEventListener("daily-shutdown-open", onOpen);
+  }, []);
+
+  const dismissTonight = () => {
+    localStorage.setItem(`${DISMISS_KEY_PREFIX}${dateKey}`, "1");
+    setOpen(false);
+  };
+
+  const endDay = () => {
+    if (!day.dayComplete) return;
+    localStorage.setItem(`${COMPLETED_KEY_PREFIX}${dateKey}`, "1");
+    setOpen(false);
+  };
+
+  if (!user || !open) return null;
+
+  const urgencyLine = isVi ? urgency.countdownVi : urgency.countdownEn;
+
+  return (
+    <div
+      className="fixed inset-0 z-[200] flex items-end justify-center p-4 sm:items-center"
+      role="dialog"
+      aria-modal
+      aria-labelledby="daily-shutdown-title"
+    >
+      <button
+        type="button"
+        className="absolute inset-0 bg-zinc-900/50 backdrop-blur-[2px]"
+        aria-label={isVi ? "Đóng" : "Close"}
+        onClick={() => setOpen(false)}
+      />
+      <div className="relative w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="absolute right-3 top-3 rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800"
+        >
+          <X className="h-5 w-5" />
+        </button>
+
+        <div className="mb-4 flex items-center gap-3 pr-8">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+            <Moon className="h-5 w-5" />
+          </span>
+          <div>
+            <h2
+              id="daily-shutdown-title"
+              className="text-lg font-semibold text-zinc-900 dark:text-zinc-100"
+            >
+              {isVi ? "Kết thúc ngày" : "End your day"}
+            </h2>
+            <p className="text-[12px] text-zinc-500 dark:text-zinc-400">
+              {isVi ? "Trước khi ngủ — hoàn thành tối thiểu" : "Before sleep — hit your minimum"}
+            </p>
+          </div>
+        </div>
+
+        <div
+          className={`mb-4 rounded-xl px-3 py-2 text-center text-sm font-semibold tabular-nums ${
+            urgency.level === "critical"
+              ? "bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
+              : urgency.level === "warning"
+                ? "bg-amber-100 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100"
+                : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+          }`}
+        >
+          {urgencyLine}
+        </div>
+
+        <div className="mb-3 flex items-baseline justify-between gap-2">
+          <span
+            className={`text-sm font-bold ${
+              day.dayComplete
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-rose-600 dark:text-rose-400"
+            }`}
+          >
+            {day.dayComplete
+              ? isVi
+                ? "Ngày hoàn tất"
+                : "Day complete"
+              : isVi
+                ? "Ngày chưa xong"
+                : "Day incomplete"}
+          </span>
+          <span className="text-sm font-bold tabular-nums text-zinc-700 dark:text-zinc-300">
+            {day.progressPct}% {isVi ? "xong" : "done"}
+          </span>
+        </div>
+
+        <div className="mb-4 h-2.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+          <div
+            className={`h-full rounded-full transition-all duration-500 ${
+              day.dayComplete ? "bg-emerald-500" : "bg-rose-500"
+            }`}
+            style={{ width: `${day.progressPct}%` }}
+          />
+        </div>
+
+        <p className="mb-3 text-[12px] text-zinc-500 dark:text-zinc-400">
+          {isVi
+            ? `Cần ${day.minRequired}/${total} task để giữ chuỗi · ${doneCount}/${total} đã tick`
+            : `Need ${day.minRequired}/${total} for streak · ${doneCount}/${total} ticked`}
+        </p>
+
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+          {isVi ? "Trước khi ngủ" : "Before ending today"}
+        </p>
+        <ul className="mb-4 max-h-48 space-y-1.5 overflow-y-auto">
+          {pending.length === 0 ? (
+            <li className="text-sm text-emerald-600 dark:text-emerald-400">
+              {isVi ? "Đủ điều kiện kết thúc ngày." : "Ready to end the day."}
+            </li>
+          ) : (
+            pending.map((tmpl) => {
+              const hasLink = taskHasNavLink(tmpl.href);
+              const inner = (
+                <>
+                  <Circle className="h-4 w-4 shrink-0 text-rose-400" />
+                  <span className="min-w-0 flex-1 truncate">{tmpl.label}</span>
+                </>
+              );
+              return (
+                <li key={tmpl.id}>
+                  {hasLink ? (
+                    <DailyTaskNavLink
+                      href={tmpl.href}
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-2 rounded-lg border border-rose-200/80 bg-rose-50/50 px-3 py-2 text-sm font-medium text-rose-900 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-100 dark:hover:bg-rose-950/50"
+                    >
+                      {inner}
+                    </DailyTaskNavLink>
+                  ) : (
+                    <div className="flex items-center gap-2 rounded-lg border border-rose-200/80 bg-rose-50/50 px-3 py-2 text-sm font-medium text-rose-900 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-100">
+                      {inner}
+                    </div>
+                  )}
+                </li>
+              );
+            })
+          )}
+        </ul>
+
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            disabled={!day.dayComplete}
+            onClick={endDay}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            {isVi ? "Kết thúc ngày" : "End day"}
+          </button>
+          <button
+            type="button"
+            onClick={dismissTonight}
+            className="text-center text-[12px] text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400"
+          >
+            {isVi ? "Không phải tối nay" : "Not tonight"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

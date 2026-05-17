@@ -1,9 +1,10 @@
 import { localDateYmd } from "@/lib/diary-note-utils";
+import { splitDiaryPromptBlock } from "@/lib/diary-prompts";
 
-/** Minimum words to count as “done” for the day */
-export const DIARY_WORD_GOAL = 20;
+/** Minimum words for daily task completion (synced to diary_words counter). */
+export const DIARY_WORD_GOAL = 50;
 /** Stretch goal — bonus dopamine, not required */
-export const DIARY_WORD_BONUS = 50;
+export const DIARY_WORD_BONUS = 80;
 
 function prevYmd(ymd: string): string | null {
   const parts = ymd.split("-").map(Number);
@@ -15,18 +16,58 @@ function prevYmd(ymd: string): string | null {
   return localDateYmd(d);
 }
 
-/** Strip tags and count words for autosaved HTML diary bodies. */
-export function countWordsFromHtml(html: string): number {
-  const text = html
+function htmlToPlainText(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/gi, " ")
     .replace(/&[a-z]+;/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (!text) {
+}
+
+/** Labels from quick-mode templates — not counted toward the 50-word goal. */
+const DIARY_TEMPLATE_LABEL_PATTERNS = [
+  /Today in 3 bullets:\s*/gi,
+  /Today in one line:\s*/gi,
+  /Mood:\s*/gi,
+  /Because:\s*/gi,
+];
+
+function countPlainTextWords(text: string): number {
+  if (!text.trim()) {
     return 0;
   }
-  return text.split(/\s+/).filter(Boolean).length;
+  return text
+    .split(/\s+/)
+    .filter(Boolean)
+    .filter((w) => {
+      if (/^[\p{P}\p{S}]+$/u.test(w)) {
+        return false;
+      }
+      if (/^\p{Extended_Pictographic}+$/u.test(w)) {
+        return false;
+      }
+      return true;
+    }).length;
+}
+
+/** Strip tags and count all words (stats / weekly totals). */
+export function countWordsFromHtml(html: string): number {
+  return countPlainTextWords(htmlToPlainText(html));
+}
+
+/**
+ * Words that count toward the daily task (50). Excludes the prompt line and
+ * quick-mode labels (bullets / mood / one line); keeps what you type under them.
+ */
+export function countDiaryGoalWords(html: string): number {
+  const { restHtml } = splitDiaryPromptBlock(html);
+  let text = htmlToPlainText(restHtml);
+  for (const pattern of DIARY_TEMPLATE_LABEL_PATTERNS) {
+    text = text.replace(pattern, " ");
+  }
+  return countPlainTextWords(text);
 }
 
 export type DiaryStreakInfo = {

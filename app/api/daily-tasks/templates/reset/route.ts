@@ -9,8 +9,9 @@ const DEFAULT_TEMPLATES = [
   { id: "read_guardian",    label: "The Guardian",      href: dailyNewsHubHref("guardian"), sort_order: 2, target_count: null, is_default: true },
   { id: "vocab_10",         label: "5 vocab",           href: "/flashcards",        sort_order: 3, target_count: 5,    is_default: true },
   { id: "chess_puzzles_10", label: "10 Chess Puzzles",  href: "/chess",             sort_order: 4, target_count: 10,   is_default: true },
-  { id: "diary_write",      label: "Write diary",       href: "/notes/diary",       sort_order: 5, target_count: null, is_default: true },
-  { id: "meditation_10min", label: "10 min meditation", href: "/",                  sort_order: 6, target_count: null, is_default: true },
+  { id: "diary_write",      label: "Write diary (50 words)", href: "/notes/diary",       sort_order: 5, target_count: 50,   is_default: true },
+  { id: "ielts_watch",      label: "IELTS lesson (1h watch)", href: "/watch",            sort_order: 6, target_count: 3600, is_default: true },
+  { id: "meditation_10min", label: "10 min meditation", href: "/",                  sort_order: 7, target_count: null, is_default: true },
 ];
 
 /** POST — wipe the user's templates and re-seed the 7 defaults.

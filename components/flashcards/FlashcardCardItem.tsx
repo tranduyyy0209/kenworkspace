@@ -120,7 +120,7 @@ export function FlashcardCardItem({
     return () => window.removeEventListener("flashcard-daily-updated", onDaily);
   }, [refreshLocal]);
 
-  const heading = flashcardHeadingLine(card.word, card.partOfSpeech);
+  const heading = flashcardHeadingLine(card.word, card.partOfSpeech, card.ipa);
   const completed =
     usedToday ||
     (grammarFb != null && sentenceCheckCountsAsDone(grammarFb.status));

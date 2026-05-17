@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { normalizeFlashcardIpa } from "@/lib/flashcard-ipa";
 import { supabaseServer } from "@/lib/supabase-server";
 
 const CARD_POS = new Set([
@@ -29,7 +30,7 @@ export async function GET(req: Request, { params }: {
         const { data, error } = await supabaseServer
             .from("flashcard_cards")
             .select(
-                "id,set_id,word,definition,example,part_of_speech,is_active,created_at",
+                "id,set_id,word,definition,example,part_of_speech,ipa,is_active,created_at",
             )
             .eq("set_id", setId)
             .eq("user_id", user.id)
@@ -44,6 +45,7 @@ export async function GET(req: Request, { params }: {
             definition: r.definition ?? "",
             example: r.example ?? "",
             partOfSpeech: (r.part_of_speech as string) ?? "other",
+            ipa: (r.ipa as string | null) ?? undefined,
             isActive: r.is_active === true,
             createdAt: r.created_at,
         }));
@@ -69,6 +71,7 @@ export async function POST(req: Request, { params }: {
         const definition = typeof body?.definition === "string" ? body.definition.trim() : "";
         const example = typeof body?.example === "string" ? body.example.trim() : "";
         const part_of_speech = normalizeCardPartOfSpeech(body?.part_of_speech);
+        const ipa = normalizeFlashcardIpa(body?.ipa);
         const MAX_ACTIVE = 5;
         const { count: activeCount, error: countErr } = await supabaseServer
             .from("flashcard_cards")
@@ -89,10 +92,11 @@ export async function POST(req: Request, { params }: {
                 definition,
                 example,
                 part_of_speech,
+                ipa,
                 is_active: autoActive,
             })
             .select(
-                "id,set_id,word,definition,example,part_of_speech,is_active,created_at",
+                "id,set_id,word,definition,example,part_of_speech,ipa,is_active,created_at",
             )
             .single();
         if (error)
@@ -104,6 +108,7 @@ export async function POST(req: Request, { params }: {
             definition: data.definition ?? "",
             example: data.example ?? "",
             partOfSpeech: data.part_of_speech ?? "other",
+            ipa: data.ipa ?? undefined,
             isActive: data.is_active === true,
             createdAt: data.created_at,
         });

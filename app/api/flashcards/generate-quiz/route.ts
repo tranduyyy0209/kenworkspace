@@ -55,8 +55,9 @@ const quizSchema = z.object({
       prompt: z.string().min(1).max(300),
       before: z.string().max(300),
       after: z.string().max(300),
-      options: z.array(optionSchema).min(3).max(4),
-      correctId: z.string().min(1).max(8),
+      answer: z.string().min(1).max(80),
+      options: z.array(optionSchema).max(4).optional(),
+      correctId: z.string().max(8).optional(),
     })
     .nullable(),
 });
@@ -79,6 +80,23 @@ function validateMc(
   if (!ids.has(block.correctId) || block.options.length < 3) return null;
   const labels = block.options.map((o) => o.label.toLowerCase());
   if (new Set(labels).size !== labels.length) return null;
+  return block;
+}
+
+function validateGap(
+  block: {
+    prompt: string;
+    before: string;
+    after: string;
+    answer: string;
+    options?: { id: string; label: string }[];
+    correctId?: string;
+  } | null,
+): typeof block {
+  if (!block) return null;
+  const answer = block.answer.trim();
+  if (!answer) return null;
+  if (!block.before.trim() && !block.after.trim()) return null;
   return block;
 }
 
@@ -129,7 +147,7 @@ Generate THREE multiple-choice exercises as JSON. Use ids "a","b","c","d". Exact
 
 2) "sentence" — lemma field = how to show the target (e.g. "missing out (phr.)"). Four FULL sentences: one correct usage of the target; three wrong sentences that misuse it, use a different word, or describe a different idea. Do NOT reuse the definition text as a sentence option.
 
-3) "gap" — one sentence with the target removed (split into before/after at the blank). Four word/phrase options for the blank; one correct form of the target; three distractors from the pool or plausible confusions.
+3) "gap" — TYPED gap fill: one sentence with the target word removed. Split at the blank into "before" and "after". Set "answer" to the exact word/phrase the learner must type (correct inflected form as used in the sentence). Prompt should ask them to type the missing word. Do NOT include multiple-choice options.
 
 Rules:
 - Be creative; avoid copying the learner's definition word-for-word in prompts or correct option.
@@ -141,7 +159,7 @@ Respond with ONLY valid JSON:
 {
   "context": { "prompt", "sentence", "highlight", "options": [{"id","label"}], "correctId" } | null,
   "sentence": { "prompt", "lemma", "options", "correctId" } | null,
-  "gap": { "prompt", "before", "after", "options", "correctId" } | null
+  "gap": { "prompt", "before", "after", "answer" } | null
 }`;
 
   try {
@@ -183,14 +201,15 @@ Respond with ONLY valid JSON:
             }
           : null,
       gap:
-        gapBlock && validateMc(gapBlock)
+        gapBlock && validateGap(gapBlock)
           ? {
               type: "gap",
               prompt: gapBlock.prompt,
               before: gapBlock.before,
               after: gapBlock.after,
-              options: gapBlock.options,
-              correctId: gapBlock.correctId,
+              answer: gapBlock.answer.trim(),
+              options: gapBlock.options ?? [],
+              correctId: gapBlock.correctId ?? "a",
             }
           : null,
     };

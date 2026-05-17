@@ -10,7 +10,7 @@ import {
 } from "@/lib/flashcard-quiz-cache";
 import {
   buildContextMeaningMc,
-  buildGapMcQuestion,
+  buildGapQuestion,
   buildSentencePickMc,
   cardLemma,
   examplePlainText,
@@ -19,7 +19,7 @@ import {
 function ruleBasedQuiz(card: Flashcard, pool: Flashcard[]): AiCardQuiz {
   const ctx = buildContextMeaningMc(card, pool);
   const sent = buildSentencePickMc(card, pool);
-  const gap = buildGapMcQuestion(card, pool);
+  const gapBuilt = buildGapQuestion(card);
 
   return {
     context: ctx
@@ -41,14 +41,15 @@ function ruleBasedQuiz(card: Flashcard, pool: Flashcard[]): AiCardQuiz {
           correctId: sent.correctId,
         }
       : null,
-    gap: gap
+    gap: gapBuilt
       ? {
           type: "gap",
-          prompt: "Which word fits the blank?",
-          before: gap.before,
-          after: gap.after,
-          options: gap.options,
-          correctId: gap.correctId,
+          prompt: "Type the missing word:",
+          before: gapBuilt.before,
+          after: gapBuilt.after,
+          answer: gapBuilt.answer,
+          options: [],
+          correctId: "a",
         }
       : null,
   };

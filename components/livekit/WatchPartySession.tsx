@@ -49,7 +49,12 @@ import { CallChatPanel } from "@/components/livekit/CallChatPanel";
 import { MicLevelBars } from "@/components/livekit/MicLevelBars";
 import { WatchPlaylistMenu, type WatchPlaylistClip } from "@/components/livekit/WatchPlaylistMenu";
 import { useI18n } from "@/components/i18n-provider";
+import { addIeltsWatchSeconds } from "@/components/daily-tasks/daily-tasks-auto-detect";
 import { authFetch, getAuthToken, useAuth } from "@/lib/auth-context";
+import {
+  IELTS_WATCH_TICK_SECONDS,
+  isIeltsWatchFolder,
+} from "@/lib/daily-ielts-watch";
 import {
   applyRemoteVideoState,
   encodeWatchSync,
@@ -281,6 +286,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const pendingYoutubeSyncRef = useRef<YoutubeSyncMsg | null>(null);
   const pendingFileSyncRef = useRef<{ currentTime: number; playing: boolean } | null>(null);
   const objectUrlRef = useRef<string | null>(null);
+  /** Set when user picks a clip from the shared playlist (IELTS folder tracking). */
+  const activePlaylistFolderRef = useRef<string | null>(null);
 
   const [uploading, setUploading] = useState(false);
   const [uploadPct, setUploadPct] = useState<number>(0);
@@ -995,6 +1002,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   }, [publishState]);
 
   const ingestPickedFile = useCallback((f: File | null) => {
+    activePlaylistFolderRef.current = null;
     setYoutubeId(null);
     setSubtitleUrl("");
     if (
@@ -1106,23 +1114,51 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   );
 
   const loadYoutubeFromDraft = useCallback(() => {
+    activePlaylistFolderRef.current = null;
     loadYoutubeFromRaw(youtubeUrlDraft);
   }, [loadYoutubeFromRaw, youtubeUrlDraft]);
 
   const loadFromPlaylistUrl = useCallback(
         (clip: WatchPlaylistClip) => {
+            const folder = (clip.folderName || "").trim() || null;
             const url = (clip.youtubeUrl || "").trim();
             const id = parseYouTubeVideoId(url);
       if (id) {
                 setSubtitleUrl("");
                 loadYoutubeFromRaw(url);
-        return;
-      }
+      } else {
             setSubtitleUrl((clip.subtitleUrl || "").trim());
             ingestCloudUrl(url);
+      }
+            activePlaylistFolderRef.current = folder;
     },
     [ingestCloudUrl, loadYoutubeFromRaw],
   );
+
+  /** Count toward daily IELTS task: Ielts playlist clip, playing, not pause/scrub/hidden tab. */
+  useEffect(() => {
+    if (!user || !playing || scrubbing) {
+      return;
+    }
+    if (!isIeltsWatchFolder(activePlaylistFolderRef.current)) {
+      return;
+    }
+    if (typeof document !== "undefined" && document.hidden) {
+      return;
+    }
+    const hasMedia = Boolean(objectUrl) || (youtubeId != null && ytReady);
+    if (!hasMedia) {
+      return;
+    }
+
+    const tick = () => {
+      if (scrubbingRef.current) return;
+      addIeltsWatchSeconds(IELTS_WATCH_TICK_SECONDS);
+    };
+    tick();
+    const id = window.setInterval(tick, IELTS_WATCH_TICK_SECONDS * 1000);
+    return () => window.clearInterval(id);
+  }, [user, playing, scrubbing, objectUrl, youtubeId, ytReady]);
 
   const leave = async () => {
     await room.disconnect();

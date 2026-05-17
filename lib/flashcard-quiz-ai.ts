@@ -24,6 +24,9 @@ export type AiGapQuestion = {
   prompt: string;
   before: string;
   after: string;
+  /** Correct word/phrase for the blank (typed gap fill). */
+  answer: string;
+  /** Legacy MC distractors; optional for older cached quizzes. */
   options: AiQuizOption[];
   correctId: string;
 };

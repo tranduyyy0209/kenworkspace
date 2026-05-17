@@ -22,10 +22,22 @@ export function flashcardHeading(
   return { lemma: w, posLabel: short };
 }
 
+/** Learner-facing IPA, wrapped in slashes when missing them. */
+export function formatFlashcardIpa(ipa?: string | null): string {
+  const s = (ipa ?? "").trim();
+  if (!s || /^n\/?a$/i.test(s)) return "";
+  const inner = s.replace(/^\/+|\/+$/g, "");
+  if (!inner) return "";
+  return `/${inner}/`;
+}
+
 export function flashcardHeadingLine(
   word: string,
   partOfSpeech?: string,
+  ipa?: string | null,
 ): string {
   const { lemma, posLabel } = flashcardHeading(word, partOfSpeech);
-  return posLabel ? `${lemma} (${posLabel})` : lemma;
+  const base = posLabel ? `${lemma} (${posLabel})` : lemma;
+  const ipaLabel = formatFlashcardIpa(ipa);
+  return ipaLabel ? `${base} ${ipaLabel}` : base;
 }

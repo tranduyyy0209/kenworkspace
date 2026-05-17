@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
+import { normalizeDailyTaskHref } from "@/lib/daily-task-href";
 
 type TemplateRow = {
   id: string;
@@ -18,8 +19,9 @@ const DEFAULT_TEMPLATES: Array<Omit<TemplateRow, "is_default"> & { is_default: t
   { id: "read_guardian",    label: "The Guardian",      href: dailyNewsHubHref("guardian"), sort_order: 2, target_count: null, is_default: true },
   { id: "vocab_10",         label: "5 vocab",           href: "/flashcards",       sort_order: 3, target_count: 5,    is_default: true },
   { id: "chess_puzzles_10", label: "10 Chess Puzzles",  href: "/chess",            sort_order: 4, target_count: 10,   is_default: true },
-  { id: "diary_write",      label: "Write diary",       href: "/notes/diary",      sort_order: 5, target_count: null, is_default: true },
-  { id: "meditation_10min", label: "10 min meditation", href: "/",               sort_order: 6, target_count: null, is_default: true },
+  { id: "diary_write",      label: "Write diary (50 words)", href: "/notes/diary",      sort_order: 5, target_count: 50,   is_default: true },
+  { id: "ielts_watch",      label: "IELTS lesson (1h watch)", href: "/watch",            sort_order: 6, target_count: 3600, is_default: true },
+  { id: "meditation_10min", label: "10 min meditation", href: "/",               sort_order: 7, target_count: null, is_default: true },
 ];
 
 const DEFAULT_TEMPLATE_IDS = DEFAULT_TEMPLATES.map((t) => t.id);
@@ -28,7 +30,7 @@ function toClient(row: TemplateRow) {
   return {
     id: row.id,
     label: row.label,
-    href: row.href,
+    href: normalizeDailyTaskHref(row.href),
     sortOrder: row.sort_order,
     targetCount: row.target_count,
     isDefault: row.is_default,
@@ -130,6 +132,46 @@ export async function GET(req: Request) {
     staleHbrLabel.label = "HBR";
   }
 
+  const diaryRow = rows.find((r) => r.id === "diary_write");
+  if (diaryRow && (diaryRow.target_count == null || diaryRow.target_count < 50)) {
+    await db
+      .from("daily_task_templates")
+      .update({ target_count: 50, label: "Write diary (50 words)" })
+      .eq("user_id", user.id)
+      .eq("id", "diary_write");
+    diaryRow.target_count = 50;
+    diaryRow.label = "Write diary (50 words)";
+  }
+
+  const hasIeltsWatch = rows.some((r) => r.id === "ielts_watch");
+  if (!hasIeltsWatch) {
+    const meditation = rows.find((r) => r.id === "meditation_10min");
+    const insertAt = meditation?.sort_order ?? 6;
+    if (meditation && meditation.sort_order <= insertAt) {
+      await db
+        .from("daily_task_templates")
+        .update({ sort_order: insertAt + 1 })
+        .eq("user_id", user.id)
+        .eq("id", "meditation_10min");
+      meditation.sort_order = insertAt + 1;
+    }
+    await db.from("daily_task_templates").insert({
+      user_id: user.id,
+      id: "ielts_watch",
+      label: "IELTS lesson (1h watch)",
+      href: "/watch",
+      sort_order: insertAt,
+      target_count: 3600,
+      is_default: true,
+    });
+    const { data: refreshed } = await db
+      .from("daily_task_templates")
+      .select("id, label, href, sort_order, target_count, is_default")
+      .eq("user_id", user.id)
+      .order("sort_order", { ascending: true });
+    return NextResponse.json((refreshed ?? []).map((r) => toClient(r as TemplateRow)));
+  }
+
   return NextResponse.json(rows.map((r) => toClient(r as TemplateRow)));
 }
 
@@ -141,6 +183,10 @@ export async function POST(req: Request) {
 
   const body = await req.json().catch(() => ({}));
   const label = typeof body?.label === "string" ? body.label.trim() : "";
+  const href =
+    typeof body?.href === "string" && body.href.trim()
+      ? normalizeDailyTaskHref(body.href)
+      : "/";
   const targetCountRaw = body?.targetCount;
   const targetCount =
     typeof targetCountRaw === "number" && Number.isFinite(targetCountRaw) && targetCountRaw > 0
@@ -171,7 +217,7 @@ export async function POST(req: Request) {
     id,
     user_id: user.id,
     label,
-    href: "/",
+    href,
     sort_order: sortOrder,
     target_count: targetCount,
     is_default: false,

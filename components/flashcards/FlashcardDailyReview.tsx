@@ -10,6 +10,10 @@ import {
   type AiCardQuiz,
 } from "@/lib/flashcard-quiz-ai";
 import { fillTemplate } from "@/lib/fill-template";
+import {
+  gapExpectedAnswer,
+  gapTypedAnswerCorrect,
+} from "@/lib/flashcard-quiz";
 
 type Props = {
   cards: Flashcard[];
@@ -61,7 +65,7 @@ export function FlashcardDailyReview({ cards }: Props) {
   const [sentenceResult, setSentenceResult] = useState<
     "idle" | "right" | "wrong"
   >("idle");
-  const [gapPick, setGapPick] = useState<string | null>(null);
+  const [gapAnswer, setGapAnswer] = useState("");
   const [gapResult, setGapResult] = useState<"idle" | "right" | "wrong">("idle");
   const [sessionDone, setSessionDone] = useState(false);
   const [drillOrder, setDrillOrder] = useState<Flashcard[]>([]);
@@ -163,7 +167,7 @@ export function FlashcardDailyReview({ cards }: Props) {
     setContextResult("idle");
     setSentencePick(null);
     setSentenceResult("idle");
-    setGapPick(null);
+    setGapAnswer("");
     setGapResult("idle");
   }
 
@@ -207,21 +211,28 @@ export function FlashcardDailyReview({ cards }: Props) {
     if (!current || !contextQ || !contextPick) return;
     const right = contextPick === contextQ.correctId;
     setContextResult(right ? "right" : "wrong");
-    if (right) setTimeout(advance, 500);
   }
 
   function handleSentenceSubmit() {
     if (!current || !sentenceQ || !sentencePick) return;
     const right = sentencePick === sentenceQ.correctId;
     setSentenceResult(right ? "right" : "wrong");
-    if (right) setTimeout(advance, 500);
   }
 
   function handleGapSubmit() {
-    if (!current || !gapQ || !gapPick) return;
-    const right = gapPick === gapQ.correctId;
+    if (!current || !gapQ || !gapAnswer.trim()) return;
+    const right = gapTypedAnswerCorrect(gapAnswer, gapQ, current);
     setGapResult(right ? "right" : "wrong");
-    if (right) setTimeout(advance, 500);
+  }
+
+  function selectContext(id: string) {
+    setContextPick(id);
+    if (contextResult === "wrong") setContextResult("idle");
+  }
+
+  function selectSentence(id: string) {
+    setSentencePick(id);
+    if (sentenceResult === "wrong") setSentenceResult("idle");
   }
 
   function skipContext() {
@@ -349,22 +360,34 @@ export function FlashcardDailyReview({ cards }: Props) {
                 options={contextQ.options}
                 correctId={contextQ.correctId}
                 pick={contextPick}
-                setPick={setContextPick}
+                onSelect={selectContext}
                 result={contextResult}
               />
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={!contextPick || contextResult !== "idle"}
-                  onClick={handleContextSubmit}
-                  className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-                >
-                  {t("flashcardCheckAnswer")}
-                </button>
+                {contextResult === "right" ? (
+                  <button
+                    type="button"
+                    onClick={advance}
+                    className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+                  >
+                    {t("flashcardDrillNext")}
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!contextPick}
+                    onClick={handleContextSubmit}
+                    className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+                  >
+                    {t("flashcardCheckAnswer")}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={skipContext}
-                  className="text-sm text-zinc-500 underline-offset-2 hover:underline"
+                  disabled={contextResult === "right"}
+                  className="text-sm text-zinc-500 underline-offset-2 hover:underline disabled:opacity-50"
                 >
                   {t("flashcardSkipContext")}
                 </button>
@@ -372,6 +395,11 @@ export function FlashcardDailyReview({ cards }: Props) {
               {contextResult === "wrong" && (
                 <p className="text-sm text-red-600 dark:text-red-400">
                   {t("flashcardTryAgain")}
+                </p>
+              )}
+              {contextResult === "right" && (
+                <p className="text-sm text-emerald-600 dark:text-emerald-400">
+                  {t("flashcardCorrect")}
                 </p>
               )}
             </div>
@@ -391,12 +419,15 @@ export function FlashcardDailyReview({ cards }: Props) {
               options={sentenceQ.options}
               correctId={sentenceQ.correctId}
               pick={sentencePick}
-              setPick={setSentencePick}
+              onSelect={selectSentence}
               result={sentenceResult}
               onSubmit={handleSentenceSubmit}
+              onNext={advance}
               onSkip={skipSentence}
               skipLabel={t("flashcardSkipSentencePick")}
               checkLabel={t("flashcardCheckAnswer")}
+              nextLabel={t("flashcardDrillNext")}
+              correctLabel={t("flashcardCorrect")}
               tryAgainLabel={t("flashcardTryAgain")}
               optionClassName="text-left text-sm leading-snug"
             />
@@ -410,46 +441,89 @@ export function FlashcardDailyReview({ cards }: Props) {
             />
           )}
 
-          {!quizLoading && step === "gap" && gapQ && (
+          {!quizLoading && step === "gap" && gapQ && current && (
             <div className="space-y-3">
               <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
-                {gapQ.prompt}
+                {gapQ.prompt.includes("type") ||
+                gapQ.prompt.includes("Type") ||
+                gapQ.prompt.includes("blank")
+                  ? gapQ.prompt
+                  : t("flashcardGapPrompt")}
               </p>
               <p className="text-base leading-relaxed text-zinc-800 dark:text-zinc-100">
                 {gapQ.before}
-                <span className="mx-1 inline-block min-w-[5rem] border-b-2 border-dashed border-amber-500/80 px-1 text-center font-semibold text-amber-800/90 dark:text-amber-300/90">
-                  ?
-                </span>
+                {gapResult === "right" ? (
+                  <span className="mx-1 inline-block border-b-2 border-emerald-500/90 px-1 font-semibold text-emerald-800 dark:text-emerald-300">
+                    {gapExpectedAnswer(gapQ, current)}
+                  </span>
+                ) : (
+                  <input
+                    type="text"
+                    value={gapAnswer}
+                    onChange={(e) => {
+                      setGapAnswer(e.target.value);
+                      if (gapResult === "wrong") setGapResult("idle");
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && gapAnswer.trim()) {
+                        e.preventDefault();
+                        handleGapSubmit();
+                      }
+                    }}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className={`mx-1 inline-block min-w-[6rem] max-w-[14rem] border-b-2 bg-transparent px-1 text-center font-semibold outline-none transition ${
+                      gapResult === "wrong"
+                        ? "border-red-400 text-red-800 dark:text-red-300"
+                        : "border-amber-500/80 text-amber-900 dark:text-amber-200"
+                    }`}
+                    aria-label={t("flashcardGapPrompt")}
+                  />
+                )}
                 {gapQ.after}
               </p>
-              <OptionGrid
-                options={gapQ.options}
-                correctId={gapQ.correctId}
-                pick={gapPick}
-                setPick={setGapPick}
-                result={gapResult}
-                optionClassName="font-medium"
-              />
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={!gapPick || gapResult !== "idle"}
-                  onClick={handleGapSubmit}
-                  className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-                >
-                  {t("flashcardCheckAnswer")}
-                </button>
+                {gapResult === "right" ? (
+                  <button
+                    type="button"
+                    onClick={advance}
+                    className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+                  >
+                    {t("flashcardDrillNext")}
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!gapAnswer.trim()}
+                    onClick={handleGapSubmit}
+                    className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+                  >
+                    {t("flashcardCheckAnswer")}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={advance}
-                  className="text-sm text-zinc-500 underline-offset-2 hover:underline"
+                  disabled={gapResult === "right"}
+                  className="text-sm text-zinc-500 underline-offset-2 hover:underline disabled:opacity-50"
                 >
                   {t("flashcardSkipGap")}
                 </button>
               </div>
               {gapResult === "wrong" && (
-                <p className="text-sm text-red-600 dark:text-red-400">
-                  {t("flashcardTryAgain")}
+                <div className="space-y-1 text-sm text-red-600 dark:text-red-400">
+                  <p>{t("flashcardTryAgain")}</p>
+                  <p className="text-zinc-600 dark:text-zinc-400">
+                    {fillTemplate(t("flashcardGapHint"), {
+                      answer: gapExpectedAnswer(gapQ, current),
+                    })}
+                  </p>
+                </div>
+              )}
+              {gapResult === "right" && (
+                <p className="text-sm text-emerald-600 dark:text-emerald-400">
+                  {t("flashcardCorrect")}
                 </p>
               )}
             </div>
@@ -523,14 +597,14 @@ function OptionGrid({
   options,
   correctId,
   pick,
-  setPick,
+  onSelect,
   result,
   optionClassName = "",
 }: {
   options: { id: string; label: string }[];
   correctId: string;
   pick: string | null;
-  setPick: (id: string) => void;
+  onSelect: (id: string) => void;
   result: "idle" | "right" | "wrong";
   optionClassName?: string;
 }) {
@@ -538,21 +612,25 @@ function OptionGrid({
     <ul className="grid gap-2 sm:grid-cols-2">
       {options.map((opt) => {
         const selected = pick === opt.id;
-        const showResult = result !== "idle" && selected;
+        const showSelectedResult = result !== "idle" && selected;
+        const showCorrectAfterWrong =
+          result === "wrong" && opt.id === correctId;
         return (
           <li key={opt.id}>
             <button
               type="button"
-              disabled={result !== "idle"}
-              onClick={() => setPick(opt.id)}
+              disabled={result === "right"}
+              onClick={() => onSelect(opt.id)}
               className={`w-full rounded-lg border px-3 py-2.5 text-left text-sm transition ${optionClassName} ${
-                showResult
+                showSelectedResult
                   ? opt.id === correctId
                     ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40"
                     : "border-red-400 bg-red-50 dark:bg-red-950/30"
-                  : selected
-                    ? "border-zinc-900 bg-zinc-50 dark:border-zinc-300 dark:bg-zinc-800"
-                    : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-600"
+                  : showCorrectAfterWrong
+                    ? "border-emerald-500/80 bg-emerald-50/60 dark:bg-emerald-950/25"
+                    : selected
+                      ? "border-zinc-900 bg-zinc-50 dark:border-zinc-300 dark:bg-zinc-800"
+                      : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-600"
               }`}
             >
               {opt.label}
@@ -570,12 +648,15 @@ function DrillMcBlock({
   options,
   correctId,
   pick,
-  setPick,
+  onSelect,
   result,
   onSubmit,
+  onNext,
   onSkip,
   skipLabel,
   checkLabel,
+  nextLabel,
+  correctLabel,
   tryAgainLabel,
   optionClassName = "",
 }: {
@@ -584,12 +665,15 @@ function DrillMcBlock({
   options: { id: string; label: string }[];
   correctId: string;
   pick: string | null;
-  setPick: (id: string) => void;
+  onSelect: (id: string) => void;
   result: "idle" | "right" | "wrong";
   onSubmit: () => void;
+  onNext: () => void;
   onSkip: () => void;
   skipLabel: string;
   checkLabel: string;
+  nextLabel: string;
+  correctLabel: string;
   tryAgainLabel: string;
   optionClassName?: string;
 }) {
@@ -607,29 +691,46 @@ function DrillMcBlock({
         options={options}
         correctId={correctId}
         pick={pick}
-        setPick={setPick}
+        onSelect={onSelect}
         result={result}
         optionClassName={optionClassName}
       />
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={!pick || result !== "idle"}
-          onClick={onSubmit}
-          className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          {checkLabel}
-        </button>
+        {result === "right" ? (
+          <button
+            type="button"
+            onClick={onNext}
+            className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            {nextLabel}
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={!pick}
+            onClick={onSubmit}
+            className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            {checkLabel}
+          </button>
+        )}
         <button
           type="button"
           onClick={onSkip}
-          className="text-sm text-zinc-500 underline-offset-2 hover:underline"
+          disabled={result === "right"}
+          className="text-sm text-zinc-500 underline-offset-2 hover:underline disabled:opacity-50"
         >
           {skipLabel}
         </button>
       </div>
       {result === "wrong" && (
         <p className="text-sm text-red-600 dark:text-red-400">{tryAgainLabel}</p>
+      )}
+      {result === "right" && (
+        <p className="text-sm text-emerald-600 dark:text-emerald-400">
+          {correctLabel}
+        </p>
       )}
     </div>
   );
