@@ -3,6 +3,12 @@ import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
 import { normalizeDailyTaskHref } from "@/lib/daily-task-href";
+import {
+  DEFAULT_DAILY_TASK_TEMPLATES,
+  DEFAULT_DAILY_TASK_TEMPLATE_IDS,
+  CHESS_DAILY_TASK_TEMPLATES,
+} from "@/lib/daily-task-defaults";
+import { LEGACY_CHESS_TASK_IDS } from "@/lib/daily-task-groups";
 
 type TemplateRow = {
   id: string;
@@ -12,19 +18,6 @@ type TemplateRow = {
   target_count: number | null;
   is_default: boolean;
 };
-
-const DEFAULT_TEMPLATES: Array<Omit<TemplateRow, "is_default"> & { is_default: true }> = [
-  { id: "read_engoo",       label: "Daily News",        href: dailyNewsHubHref("engoo"),     sort_order: 0, target_count: null, is_default: true },
-  { id: "read_hbr",         label: "HBR",               href: dailyNewsHubHref("hbr"),      sort_order: 1, target_count: null, is_default: true },
-  { id: "read_guardian",    label: "The Guardian",      href: dailyNewsHubHref("guardian"), sort_order: 2, target_count: null, is_default: true },
-  { id: "vocab_10",         label: "5 vocab",           href: "/flashcards",       sort_order: 3, target_count: 5,    is_default: true },
-  { id: "chess_puzzles_10", label: "10 Chess Puzzles",  href: "/chess",            sort_order: 4, target_count: 10,   is_default: true },
-  { id: "diary_write",      label: "Write diary (50 words)", href: "/notes/diary",      sort_order: 5, target_count: 50,   is_default: true },
-  { id: "ielts_watch",      label: "IELTS lesson (1h watch)", href: "/watch",            sort_order: 6, target_count: 3600, is_default: true },
-  { id: "meditation_10min", label: "10 min meditation", href: "/",               sort_order: 7, target_count: null, is_default: true },
-];
-
-const DEFAULT_TEMPLATE_IDS = DEFAULT_TEMPLATES.map((t) => t.id);
 
 function toClient(row: TemplateRow) {
   return {
@@ -37,6 +30,57 @@ function toClient(row: TemplateRow) {
   };
 }
 
+async function fetchUserTemplates(db: ReturnType<typeof supabaseForUserData>, userId: string) {
+  const { data } = await db
+    .from("daily_task_templates")
+    .select("id, label, href, sort_order, target_count, is_default")
+    .eq("user_id", userId)
+    .order("sort_order", { ascending: true });
+  return (data ?? []) as TemplateRow[];
+}
+
+/** Replace legacy single chess row with the 4-task Chess group. */
+async function migrateLegacyChessGroup(
+  db: ReturnType<typeof supabaseForUserData>,
+  userId: string,
+  rows: TemplateRow[],
+): Promise<TemplateRow[] | null> {
+  const hasNewChess = rows.some((r) => r.id === "chess_game_15_10");
+  const oldChess = rows.find((r) =>
+    (LEGACY_CHESS_TASK_IDS as readonly string[]).includes(r.id),
+  );
+  if (hasNewChess || !oldChess) return null;
+
+  const insertAt = oldChess.sort_order;
+  const netAdd = CHESS_DAILY_TASK_TEMPLATES.length - 1;
+
+  await db
+    .from("daily_task_templates")
+    .delete()
+    .eq("user_id", userId)
+    .in("id", [...LEGACY_CHESS_TASK_IDS]);
+
+  const toBump = rows.filter(
+    (r) => r.sort_order > insertAt && !(LEGACY_CHESS_TASK_IDS as readonly string[]).includes(r.id),
+  );
+  for (const r of toBump) {
+    await db
+      .from("daily_task_templates")
+      .update({ sort_order: r.sort_order + netAdd })
+      .eq("user_id", userId)
+      .eq("id", r.id);
+  }
+
+  const seeds = CHESS_DAILY_TASK_TEMPLATES.map((t, i) => ({
+    ...t,
+    user_id: userId,
+    sort_order: insertAt + i,
+  }));
+  await db.from("daily_task_templates").insert(seeds);
+
+  return fetchUserTemplates(db, userId);
+}
+
 /** GET — fetch user's task templates (seed defaults on first use) */
 export async function GET(req: Request) {
   const user = await getAuthUser(req);
@@ -44,19 +88,15 @@ export async function GET(req: Request) {
 
   const db = supabaseForUserData();
 
-  const { data: rows } = await db
-    .from("daily_task_templates")
-    .select("id, label, href, sort_order, target_count, is_default")
-    .eq("user_id", user.id)
-    .order("sort_order", { ascending: true });
+  let rows = await fetchUserTemplates(db, user.id);
 
-  const needsSeed = !rows || rows.length === 0;
+  const needsSeed = rows.length === 0;
   const LEGACY_IDS = new Set([
     "chess_puzzles_5", "chess", "flashcards_10", "flashcards",
     "ielts_listening", "listening", "ielts_speaking", "ielts-speaking",
     "news_category_sport",
   ]);
-  const NEW_IDS = new Set(DEFAULT_TEMPLATE_IDS);
+  const NEW_IDS = new Set(DEFAULT_DAILY_TASK_TEMPLATE_IDS);
   const hasLegacy = !needsSeed && rows.some((r) => LEGACY_IDS.has(r.id));
   const hasAnyNew = !needsSeed && rows.some((r) => NEW_IDS.has(r.id) && r.id !== "read_engoo");
   const needsMigration = hasLegacy && !hasAnyNew;
@@ -65,26 +105,113 @@ export async function GET(req: Request) {
     if (needsMigration) {
       await db.from("daily_task_templates").delete().eq("user_id", user.id);
     }
-    const seeds = DEFAULT_TEMPLATES.map((t) => ({ ...t, user_id: user.id }));
+    const seeds = DEFAULT_DAILY_TASK_TEMPLATES.map((t) => ({ ...t, user_id: user.id }));
     await db.from("daily_task_templates").insert(seeds);
-    return NextResponse.json(DEFAULT_TEMPLATES.map((t) => toClient(t as TemplateRow)));
+    return NextResponse.json(DEFAULT_DAILY_TASK_TEMPLATES.map((t) => toClient(t as TemplateRow)));
   }
 
-  // In-place label refresh for `vocab_10` when still showing the old "10 vocab".
-  const staleVocab = rows.find((r) => r.id === "vocab_10" && r.label === "10 vocab");
+  const migratedChess = await migrateLegacyChessGroup(db, user.id, rows);
+  if (migratedChess) {
+    return NextResponse.json(migratedChess.map((r) => toClient(r)));
+  }
+  rows = await fetchUserTemplates(db, user.id);
+
+  const staleVocabLabels = new Set(["10 vocab", "5 vocab"]);
+  const staleVocab = rows.find(
+    (r) => r.id === "vocab_10" && staleVocabLabels.has(r.label),
+  );
   if (staleVocab) {
     await db
       .from("daily_task_templates")
-      .update({ label: "5 vocab" })
+      .update({ label: "Save 5 words" })
       .eq("user_id", user.id)
       .eq("id", "vocab_10");
-    staleVocab.label = "5 vocab";
+    staleVocab.label = "Save 5 words";
+  }
+
+  const hasPracticeTask = rows.some((r) => r.id === "vocab_practice_daily");
+  if (!hasPracticeTask && rows.some((r) => r.id === "vocab_10")) {
+    const vocabOrder = rows.find((r) => r.id === "vocab_10")?.sort_order ?? 3;
+    const insertAt = vocabOrder + 1;
+    const { data: bumpRows } = await db
+      .from("daily_task_templates")
+      .select("id, sort_order")
+      .eq("user_id", user.id)
+      .gte("sort_order", insertAt);
+    for (const r of bumpRows ?? []) {
+      await db
+        .from("daily_task_templates")
+        .update({ sort_order: r.sort_order + 1 })
+        .eq("user_id", user.id)
+        .eq("id", r.id);
+    }
+    await db.from("daily_task_templates").insert({
+      user_id: user.id,
+      id: "vocab_practice_daily",
+      label: "1 vocab practice",
+      href: "/flashcards/practice",
+      sort_order: insertAt,
+      target_count: 1,
+      is_default: true,
+    });
+    rows = await fetchUserTemplates(db, user.id);
+  }
+
+  const hasSentenceTask = rows.some((r) => r.id === "vocab_sentence_5");
+  const vocabAnchor = rows.find((r) => r.id === "vocab_practice_daily")
+    ?? rows.find((r) => r.id === "vocab_10");
+  if (!hasSentenceTask && vocabAnchor) {
+    const insertAt = vocabAnchor.sort_order + 1;
+    const { data: bumpRows } = await db
+      .from("daily_task_templates")
+      .select("id, sort_order")
+      .eq("user_id", user.id)
+      .gte("sort_order", insertAt);
+    for (const r of bumpRows ?? []) {
+      await db
+        .from("daily_task_templates")
+        .update({ sort_order: r.sort_order + 1 })
+        .eq("user_id", user.id)
+        .eq("id", r.id);
+    }
+    await db.from("daily_task_templates").insert({
+      user_id: user.id,
+      id: "vocab_sentence_5",
+      label: "Check 5 sentences",
+      href: "/flashcards",
+      sort_order: insertAt,
+      target_count: 5,
+      is_default: true,
+    });
+    rows = await fetchUserTemplates(db, user.id);
+  }
+
+  const staleChessLabels: Record<string, string> = {
+    chess_game_15_10: "1 game 15|10",
+    chess_analyze_wrong: "Analyze game & solve missed puzzles",
+    chess_learn_chapter: "Learn 1 new chapter",
+    chess_puzzles_15: "Solve 15 puzzles",
+  };
+  const viChessLabels = new Set([
+    "1 ván 15|10",
+    "Phân tích và giải puzzles ván sai",
+    "Học 1 chapter mới",
+    "Giải 15 puzzles",
+  ]);
+  for (const row of rows) {
+    const en = staleChessLabels[row.id];
+    if (en && viChessLabels.has(row.label)) {
+      await db
+        .from("daily_task_templates")
+        .update({ label: en })
+        .eq("user_id", user.id)
+        .eq("id", row.id);
+      row.label = en;
+    }
   }
 
   const hasGuardianRow = rows.some((r) => r.id === "read_guardian");
   const shouldInsertGuardian =
-    !needsSeed &&
-    !needsMigration &&
     rows.some((r) => r.id === "read_engoo") &&
     rows.some((r) => r.id === "read_hbr") &&
     !hasGuardianRow;
@@ -109,17 +236,13 @@ export async function GET(req: Request) {
       user_id: user.id,
       id: "read_guardian",
       label: "The Guardian",
-      href: "/news?src=guardian",
+      href: dailyNewsHubHref("guardian"),
       sort_order: insertAt,
       target_count: null,
       is_default: true,
     });
-    const { data: refreshed } = await db
-      .from("daily_task_templates")
-      .select("id, label, href, sort_order, target_count, is_default")
-      .eq("user_id", user.id)
-      .order("sort_order", { ascending: true });
-    return NextResponse.json((refreshed ?? []).map((r) => toClient(r as TemplateRow)));
+    rows = await fetchUserTemplates(db, user.id);
+    return NextResponse.json(rows.map((r) => toClient(r)));
   }
 
   const staleHbrLabel = rows.find((r) => r.id === "read_hbr" && r.label === "1 HBR article");
@@ -146,7 +269,7 @@ export async function GET(req: Request) {
   const hasIeltsWatch = rows.some((r) => r.id === "ielts_watch");
   if (!hasIeltsWatch) {
     const meditation = rows.find((r) => r.id === "meditation_10min");
-    const insertAt = meditation?.sort_order ?? 6;
+    const insertAt = meditation?.sort_order ?? 9;
     if (meditation && meditation.sort_order <= insertAt) {
       await db
         .from("daily_task_templates")
@@ -164,15 +287,11 @@ export async function GET(req: Request) {
       target_count: 3600,
       is_default: true,
     });
-    const { data: refreshed } = await db
-      .from("daily_task_templates")
-      .select("id, label, href, sort_order, target_count, is_default")
-      .eq("user_id", user.id)
-      .order("sort_order", { ascending: true });
-    return NextResponse.json((refreshed ?? []).map((r) => toClient(r as TemplateRow)));
+    rows = await fetchUserTemplates(db, user.id);
+    return NextResponse.json(rows.map((r) => toClient(r)));
   }
 
-  return NextResponse.json(rows.map((r) => toClient(r as TemplateRow)));
+  return NextResponse.json(rows.map((r) => toClient(r)));
 }
 
 /** POST — create a new manual task. Auto-track tasks must be hardcoded in

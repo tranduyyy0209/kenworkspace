@@ -1,5 +1,10 @@
 "use client";
 import { authFetch } from "@/lib/auth-context";
+import type {
+  SuggestPlacementResult,
+  TidyAllResult,
+  TidySetResult,
+} from "@/lib/flashcard-set-ai";
 export type FlashcardSet = {
     id: string;
     name: string;
@@ -69,6 +74,38 @@ export async function getFlashcardSets(): Promise<FlashcardSet[]> {
         activeCount: r.activeCount ?? 0,
     }));
 }
+export type FlashcardWithSetName = Flashcard & { setName: string };
+
+export async function getAllFlashcards(): Promise<FlashcardWithSetName[]> {
+    const res = await authFetch(`${API}/cards`);
+    const data = await getJson<{
+        cards: Array<{
+            id: string;
+            setId: string;
+            setName: string;
+            word: string;
+            definition: string;
+            example: string;
+            partOfSpeech?: string;
+            ipa?: string;
+            isActive?: boolean;
+            createdAt: string;
+        }>;
+    }>(res);
+    return (data.cards ?? []).map((r) => ({
+        id: r.id,
+        setId: r.setId,
+        setName: r.setName,
+        word: r.word,
+        definition: r.definition ?? "",
+        example: r.example ?? "",
+        partOfSpeech: r.partOfSpeech ?? "other",
+        ipa: r.ipa?.trim() || undefined,
+        isActive: r.isActive === true,
+        createdAt: r.createdAt,
+    }));
+}
+
 export async function getFlashcardsBySet(setId: string): Promise<Flashcard[]> {
     const res = await authFetch(`${API}/sets/${setId}/cards`);
     const data = await getJson<Array<{
@@ -140,6 +177,34 @@ export async function setFlashcardPinned(setId: string, pinned: boolean): Promis
     }>(res);
     return { id: r.id, name: r.name, createdAt: r.created_at, pinned: r.pinned ?? false };
 }
+
+export async function suggestFlashcardPlacement(
+  word: string,
+  definition?: string,
+): Promise<SuggestPlacementResult> {
+  const res = await authFetch(`${API}/suggest-placement`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      word: word.trim(),
+      ...(definition?.trim() ? { definition: definition.trim() } : {}),
+    }),
+  });
+  return getJson<SuggestPlacementResult>(res);
+}
+
+export async function tidyFlashcardSet(setId: string): Promise<TidySetResult> {
+  const res = await authFetch(`${API}/sets/${encodeURIComponent(setId)}/tidy`, {
+    method: "POST",
+  });
+  return getJson<TidySetResult>(res);
+}
+
+export async function tidyAllFlashcardSets(): Promise<TidyAllResult> {
+  const res = await authFetch(`${API}/tidy-all`, { method: "POST" });
+  return getJson<TidyAllResult>(res);
+}
+
 export async function deleteFlashcardSet(setId: string): Promise<void> {
     const res = await authFetch(`${API}/sets/${setId}`, { method: "DELETE" });
     await getJson(res);

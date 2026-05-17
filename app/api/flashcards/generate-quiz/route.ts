@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import { z } from "zod";
 import { getAuthUser } from "@/lib/get-auth-user";
-import type { AiCardQuiz } from "@/lib/flashcard-quiz-ai";
+import { stripMarkdownEmphasis, type AiCardQuiz } from "@/lib/flashcard-quiz-ai";
+import {
+  optionContainsTargetPhrase,
+  quizTargetPhrases,
+} from "@/lib/flashcard-sentence-distractors";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const MODEL = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
@@ -83,6 +87,25 @@ function validateMc(
   return block;
 }
 
+function validateSentencePick(
+  block: {
+    options: { id: string; label: string }[];
+    correctId: string;
+  } | null,
+  targetWord: string,
+  partOfSpeech?: string,
+): typeof block {
+  const base = validateMc(block);
+  if (!base) return null;
+  const phrases = quizTargetPhrases(targetWord, partOfSpeech);
+  if (phrases.length === 0) return null;
+  const allIncludeTarget = base.options.every((o) =>
+    optionContainsTargetPhrase(stripMarkdownEmphasis(o.label), phrases),
+  );
+  if (!allIncludeTarget) return null;
+  return base;
+}
+
 function validateGap(
   block: {
     prompt: string;
@@ -97,7 +120,13 @@ function validateGap(
   const answer = block.answer.trim();
   if (!answer) return null;
   if (!block.before.trim() && !block.after.trim()) return null;
-  return block;
+  if (!block.options || block.options.length < 3) return null;
+  const mc = validateMc({
+    options: block.options,
+    correctId: block.correctId ?? "a",
+  });
+  if (!mc) return null;
+  return { ...block, options: mc.options, correctId: mc.correctId };
 }
 
 export async function POST(req: Request) {
@@ -143,11 +172,11 @@ ${poolHints.length > 0 ? poolHints.map((h) => `• ${h.word}${h.definition ? `: 
 
 Generate THREE multiple-choice exercises as JSON. Use ids "a","b","c","d". Exactly one correct option per exercise.
 
-1) "context" — NEW natural sentence using the target word/phrase; highlight the target in "highlight". Ask what it means IN THAT SENTENCE. Options: 4 short paraphrases (8–18 words); correct must match the sentence meaning; wrong options plausible but wrong for THIS sentence (not random unrelated words).
+1) "context" — NEW natural sentence using the target word/phrase. Put ONLY the target phrase in "highlight" (plain text, no markdown). Do NOT use ** or other markup in "sentence" or "highlight". Ask what it means IN THAT SENTENCE. Options: 4 short paraphrases (8–18 words); correct must match the sentence meaning; wrong options plausible but wrong for THIS sentence (not random unrelated words).
 
-2) "sentence" — lemma field = how to show the target (e.g. "missing out (phr.)"). Four FULL sentences: one correct usage of the target; three wrong sentences that misuse it, use a different word, or describe a different idea. Do NOT reuse the definition text as a sentence option.
+2) "sentence" — lemma field = how to show the target (e.g. "missing out (phr.)"). Four FULL sentences that ALL contain the target phrase (same wording as in lemma). Exactly one correct usage; the other three must misuse it (wrong grammar, wrong collocation, or wrong sense) while still including the target phrase. Do NOT use sentences about other vocabulary words. Do NOT leave the target out of wrong options. Do NOT reuse the definition text as an option.
 
-3) "gap" — TYPED gap fill: one sentence with the target word removed. Split at the blank into "before" and "after". Set "answer" to the exact word/phrase the learner must type (correct inflected form as used in the sentence). Prompt should ask them to type the missing word. Do NOT include multiple-choice options.
+3) "gap" — One sentence with the target phrase removed. Split at the blank into "before" and "after". Set "answer" to the exact missing phrase. Include 4 multiple-choice "options" (ids a–d): the correct phrase plus 3 distractors (other words from the set or wrong forms). Prompt: ask which phrase fits the blank. Do NOT ask the learner to type without options.
 
 Rules:
 - Be creative; avoid copying the learner's definition word-for-word in prompts or correct option.
@@ -159,7 +188,7 @@ Respond with ONLY valid JSON:
 {
   "context": { "prompt", "sentence", "highlight", "options": [{"id","label"}], "correctId" } | null,
   "sentence": { "prompt", "lemma", "options", "correctId" } | null,
-  "gap": { "prompt", "before", "after", "answer" } | null
+  "gap": { "prompt", "before", "after", "answer", "options": [{"id","label"}], "correctId" } | null
 }`;
 
   try {
@@ -184,19 +213,22 @@ Respond with ONLY valid JSON:
           ? {
               type: "context",
               prompt: ctxBlock.prompt,
-              sentence: ctxBlock.sentence,
-              highlight: ctxBlock.highlight,
+              sentence: stripMarkdownEmphasis(ctxBlock.sentence),
+              highlight: stripMarkdownEmphasis(ctxBlock.highlight),
               options: ctxBlock.options,
               correctId: ctxBlock.correctId,
             }
           : null,
       sentence:
-        sentBlock && validateMc(sentBlock)
+        sentBlock && validateSentencePick(sentBlock, word, pos)
           ? {
               type: "sentence",
               prompt: sentBlock.prompt,
               lemma: sentBlock.lemma,
-              options: sentBlock.options,
+              options: sentBlock.options.map((o) => ({
+                ...o,
+                label: stripMarkdownEmphasis(o.label),
+              })),
               correctId: sentBlock.correctId,
             }
           : null,
@@ -204,11 +236,16 @@ Respond with ONLY valid JSON:
         gapBlock && validateGap(gapBlock)
           ? {
               type: "gap",
-              prompt: gapBlock.prompt,
-              before: gapBlock.before,
-              after: gapBlock.after,
-              answer: gapBlock.answer.trim(),
-              options: gapBlock.options ?? [],
+              prompt: /type the missing/i.test(gapBlock.prompt)
+                ? "Which phrase fits the blank?"
+                : gapBlock.prompt,
+              before: stripMarkdownEmphasis(gapBlock.before),
+              after: stripMarkdownEmphasis(gapBlock.after),
+              answer: stripMarkdownEmphasis(gapBlock.answer).trim(),
+              options: (gapBlock.options ?? []).map((o) => ({
+                ...o,
+                label: stripMarkdownEmphasis(o.label),
+              })),
               correctId: gapBlock.correctId ?? "a",
             }
           : null,

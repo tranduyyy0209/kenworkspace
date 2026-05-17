@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { normalizeDailyTaskHref } from "@/lib/daily-task-href";
+import { DAILY_TASK_HREF_EDITABLE_IDS } from "@/lib/daily-task-groups";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -10,7 +11,9 @@ type Ctx = { params: Promise<{ id: string }> };
  *  components/daily-tasks/daily-tasks-auto-detect.ts. */
 const COUNTER_KEY_FOR_TASK: Record<string, string> = {
   vocab_10: "vocab",
-  chess_puzzles_10: "chess",
+  vocab_practice_daily: "vocab_practice",
+  vocab_sentence_5: "vocab_sentence",
+  chess_puzzles_15: "chess",
   diary_write: "diary_words",
   ielts_watch: "ielts_watch_sec",
 };
@@ -63,7 +66,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
 
   if ("href" in body) {
-    if (!id.startsWith("manual_")) {
+    if (!id.startsWith("manual_") && !DAILY_TASK_HREF_EDITABLE_IDS.has(id)) {
       return NextResponse.json({ error: "href is only editable on custom tasks" }, { status: 400 });
     }
     update.href =

@@ -39,7 +39,9 @@ export type CounterTaskConfig = {
 /** Counter-backed tasks — threshold lives on template `target_count`. */
 export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
   vocab_10: { counterKey: "vocab" },
-  chess_puzzles_10: { counterKey: "chess" },
+  vocab_practice_daily: { counterKey: "vocab_practice" },
+  vocab_sentence_5: { counterKey: "vocab_sentence" },
+  chess_puzzles_15: { counterKey: "chess" },
   diary_write: { counterKey: "diary_words" },
   [IELTS_WATCH_TASK_ID]: { counterKey: IELTS_WATCH_COUNTER_KEY },
 };
@@ -103,6 +105,27 @@ export function incrementVocabCounter(): void {
   void incrementDailyCounter("vocab", "vocab_10");
 }
 
+/** One completed global practice round counts toward the daily practice task. */
+export function incrementVocabPracticeCounter(): void {
+  void incrementDailyCounter("vocab_practice", "vocab_practice_daily");
+}
+
+const SENTENCE_COUNT_STORAGE_PREFIX = "vocab_sentence_counted_v1_";
+
+/**
+ * +1 toward "Check 5 sentences" only on explicit Check / Enter (not blur).
+ * Skips duplicate counts for the same sentence text on the same day.
+ */
+export function tryIncrementVocabSentenceCounter(sentence: string): void {
+  if (typeof window === "undefined") return;
+  const trimmed = sentence.trim();
+  if (trimmed.length < 8) return;
+  const dedupeKey = `${SENTENCE_COUNT_STORAGE_PREFIX}${localDate()}:${trimmed.toLowerCase()}`;
+  if (sessionStorage.getItem(dedupeKey)) return;
+  sessionStorage.setItem(dedupeKey, "1");
+  void incrementDailyCounter("vocab_sentence", "vocab_sentence_5");
+}
+
 export function incrementChessPuzzleCounter(): void {
-  void incrementDailyCounter("chess", "chess_puzzles_10");
+  void incrementDailyCounter("chess", "chess_puzzles_15");
 }

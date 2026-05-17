@@ -8,8 +8,10 @@ import {
   addFlashcard,
   createFlashcardSet,
   getFlashcardSets,
+  suggestFlashcardPlacement,
   type FlashcardSet,
 } from "@/lib/flashcard-storage";
+import type { SuggestPlacementResult } from "@/lib/flashcard-set-ai";
 import { useI18n } from "@/components/i18n-provider";
 import { authFetch } from "@/lib/auth-context";
 import { upsertSearchedWord } from "@/lib/library-storage";
@@ -65,7 +67,10 @@ export function AddFlashcardModal({
   const [showCreateSet, setShowCreateSet] = useState(false);
   const [newSetName, setNewSetName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [placement, setPlacement] = useState<SuggestPlacementResult | null>(null);
+  const [placementLoading, setPlacementLoading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const placementAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     getFlashcardSets().then((loaded) => {
@@ -133,6 +138,58 @@ export function AddFlashcardModal({
 
     return () => ctrl.abort();
   }, [initialWord, t]);
+
+  useEffect(() => {
+    const w = word.trim();
+    if (w.length < 3) {
+      setPlacement(null);
+      placementAbortRef.current?.abort();
+      return;
+    }
+    const defPlain = definition.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const ctrl = new AbortController();
+    placementAbortRef.current = ctrl;
+    const timer = setTimeout(() => {
+      setPlacementLoading(true);
+      suggestFlashcardPlacement(w, defPlain || undefined)
+        .then((s) => {
+          if (!ctrl.signal.aborted) setPlacement(s);
+        })
+        .catch(() => {
+          if (!ctrl.signal.aborted) setPlacement(null);
+        })
+        .finally(() => {
+          if (!ctrl.signal.aborted) setPlacementLoading(false);
+        });
+    }, 650);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [word, definition]);
+
+  const applyPlacement = async () => {
+    if (!placement) return;
+    if (placement.action === "existing" && placement.setId) {
+      setSelectedSetId(placement.setId);
+      return;
+    }
+    try {
+      const existing = sets.find(
+        (s) => s.name.toLowerCase() === placement.setName.toLowerCase(),
+      );
+      if (existing) {
+        setSelectedSetId(existing.id);
+        return;
+      }
+      const created = await createFlashcardSet(placement.setName);
+      const loaded = await getFlashcardSets();
+      setSets(loaded);
+      setSelectedSetId(created.id);
+    } catch {
+      toast.error(t("toastVocabNotesError"));
+    }
+  };
 
   const handleCreateSet = async () => {
     const name = newSetName.trim() || t("newSet");
@@ -213,6 +270,39 @@ export function AddFlashcardModal({
         </div>
 
         <div className="mt-4 space-y-4">
+          {(placementLoading || placement) && (
+            <div className="rounded-lg border border-amber-200/80 bg-amber-50/50 px-3 py-2.5 dark:border-amber-800/40 dark:bg-amber-950/20">
+              <p className="text-xs font-semibold uppercase tracking-wide text-amber-900 dark:text-amber-200">
+                Suggested collection
+              </p>
+              {placementLoading ? (
+                <p className="mt-1 flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Picking a folder…
+                </p>
+              ) : placement ? (
+                <>
+                  <p className="mt-1 text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    {placement.setName}
+                    <span className="ml-1.5 font-normal text-zinc-500">
+                      ({placement.register})
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+                    {placement.reason}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void applyPlacement()}
+                    className="mt-2 text-sm font-medium text-amber-900 underline-offset-2 hover:underline dark:text-amber-200"
+                  >
+                    Use this collection
+                  </button>
+                </>
+              ) : null}
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
               {t("selectSet")}

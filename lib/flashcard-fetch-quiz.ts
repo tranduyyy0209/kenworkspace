@@ -8,9 +8,10 @@ import {
   getCachedAiQuiz,
   setCachedAiQuiz,
 } from "@/lib/flashcard-quiz-cache";
+import { ensureGapMcOptions } from "@/lib/flashcard-gap-mc";
 import {
   buildContextMeaningMc,
-  buildGapQuestion,
+  buildGapMcQuestion,
   buildSentencePickMc,
   cardLemma,
   examplePlainText,
@@ -19,9 +20,9 @@ import {
 function ruleBasedQuiz(card: Flashcard, pool: Flashcard[]): AiCardQuiz {
   const ctx = buildContextMeaningMc(card, pool);
   const sent = buildSentencePickMc(card, pool);
-  const gapBuilt = buildGapQuestion(card);
+  const gapMc = buildGapMcQuestion(card, pool);
 
-  return {
+  const raw: AiCardQuiz = {
     context: ctx
       ? {
           type: "context",
@@ -41,18 +42,24 @@ function ruleBasedQuiz(card: Flashcard, pool: Flashcard[]): AiCardQuiz {
           correctId: sent.correctId,
         }
       : null,
-    gap: gapBuilt
+    gap: gapMc
       ? {
           type: "gap",
-          prompt: "Type the missing word:",
-          before: gapBuilt.before,
-          after: gapBuilt.after,
-          answer: gapBuilt.answer,
-          options: [],
-          correctId: "a",
+          prompt: "Which phrase fits the blank?",
+          before: gapMc.before,
+          after: gapMc.after,
+          answer:
+            gapMc.options.find((o) => o.id === gapMc.correctId)?.label ?? "",
+          options: gapMc.options.map((o) => ({ id: o.id, label: o.label })),
+          correctId: gapMc.correctId,
         }
       : null,
   };
+  return ensureGapMcOptions(card, pool, raw);
+}
+
+function withGapMc(card: Flashcard, pool: Flashcard[], quiz: AiCardQuiz): AiCardQuiz {
+  return ensureGapMcOptions(card, pool, quiz);
 }
 
 function hasAnyQuestion(quiz: AiCardQuiz): boolean {
@@ -71,7 +78,7 @@ export async function fetchCardQuiz(
 
   const cached = getCachedAiQuiz(card.id, contentKey);
   if (cached && hasAnyQuestion(cached)) {
-    return { quiz: cached, source: "cache" };
+    return { quiz: withGapMc(card, pool, cached), source: "cache" };
   }
 
   const others = pool
@@ -100,14 +107,14 @@ export async function fetchCardQuiz(
     if (res.ok) {
       const data = (await res.json()) as { quiz?: AiCardQuiz };
       if (data.quiz && hasAnyQuestion(data.quiz)) {
-        setCachedAiQuiz(card.id, contentKey, data.quiz);
-        return { quiz: data.quiz, source: "ai" };
+        const quiz = withGapMc(card, pool, data.quiz);
+        setCachedAiQuiz(card.id, contentKey, quiz);
+        return { quiz, source: "ai" };
       }
     }
   } catch {
     /* fallback */
   }
 
-  const fallback = ruleBasedQuiz(card, pool);
-  return { quiz: fallback, source: "fallback" };
+  return { quiz: ruleBasedQuiz(card, pool), source: "fallback" };
 }

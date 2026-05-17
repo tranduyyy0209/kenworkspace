@@ -17,8 +17,10 @@ import {
     type FlashcardSet,
 } from "@/lib/flashcard-storage";
 import { FlashcardCardItem } from "@/components/flashcards/FlashcardCardItem";
-import { FlashcardDailyReview } from "@/components/flashcards/FlashcardDailyReview";
-import { Layers, MoreHorizontal, NotebookText, Pencil, Pin, Plus, Trash2 } from "lucide-react";
+import { FlashcardsSubnav } from "@/components/flashcards/FlashcardsSubnav";
+import { Layers, MoreHorizontal, NotebookText, Pencil, Pin, Plus, Sparkles, Trash2 } from "lucide-react";
+import { FlashcardOrganizeAllModal } from "@/components/flashcards/FlashcardOrganizeAllModal";
+import { FlashcardTidyModal } from "@/components/flashcards/FlashcardTidyModal";
 import { useI18n } from "@/components/i18n-provider";
 import { AddFlashcardModal } from "@/components/ielts";
 const KindleImportModal = dynamic(
@@ -47,6 +49,8 @@ export default function FlashcardsPage() {
     const [moveTargetSetId, setMoveTargetSetId] = useState("");
     const [movingCardBusy, setMovingCardBusy] = useState(false);
     const [showKindleImport, setShowKindleImport] = useState(false);
+    const [showTidyModal, setShowTidyModal] = useState(false);
+    const [showOrganizeAll, setShowOrganizeAll] = useState(false);
     useEffect(() => {
         getFlashcardSets().then((loaded) => {
             setSets(loaded);
@@ -74,6 +78,7 @@ export default function FlashcardsPage() {
         }
     }
     const currentSet = sets.find((s) => s.id === selectedSetId);
+    const totalCards = sets.reduce((n, s) => n + (s.cardCount ?? 0), 0);
     function handleAddSet() {
         setNewSetName("");
         setIsAddingSet(true);
@@ -224,10 +229,12 @@ export default function FlashcardsPage() {
     }
     return (<div className="mx-auto max-w-4xl px-4 py-8">
       
-      <h1 className="mb-8 flex items-center gap-2.5 text-2xl font-bold text-zinc-900 dark:text-zinc-100">
+      <h1 className="mb-4 flex items-center gap-2.5 text-2xl font-bold text-zinc-900 dark:text-zinc-100">
         <NotebookText className="h-6 w-6"/>
         {t("ieltsVocabNotes")}
       </h1>
+
+      <FlashcardsSubnav />
 
       {sets.length === 0 ? (<div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-white py-20 text-center dark:border-zinc-700 dark:bg-zinc-900">
           <Layers className="mb-4 h-10 w-10 text-zinc-300 dark:text-zinc-600"/>
@@ -259,6 +266,17 @@ export default function FlashcardsPage() {
               <span className="text-sm font-medium">{t("addSetTitle")}</span>
               <Plus className="h-4 w-4"/>
             </button>
+
+            {sets.length >= 1 && totalCards >= 2 && (
+              <button
+                type="button"
+                onClick={() => setShowOrganizeAll(true)}
+                className="flex w-full shrink-0 items-center gap-2 border-b border-zinc-100 px-3 py-2.5 text-left text-sm font-medium text-amber-800 hover:bg-amber-50/80 dark:border-zinc-800 dark:text-amber-200 dark:hover:bg-amber-950/30"
+              >
+                <Sparkles className="h-4 w-4 shrink-0" />
+                Tidy up
+              </button>
+            )}
 
             
             {isAddingSet && (<div className="border-b border-zinc-100 px-3 py-2 dark:border-zinc-800">
@@ -369,6 +387,17 @@ export default function FlashcardsPage() {
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
+                      {cards.length >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowTidyModal(true)}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                          title="Review rename or move suggestions for this collection"
+                        >
+                          <Sparkles className="h-4 w-4 text-amber-600" />
+                          Tidy up
+                        </button>
+                      )}
                       <button type="button" onClick={() => setShowKindleImport(true)} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/50" title="Import from Kindle">
                         📚 Kindle
                       </button>
@@ -380,7 +409,6 @@ export default function FlashcardsPage() {
                   </div>
                 </div>
 
-                <FlashcardDailyReview cards={cards} />
                 {cards.length === 0 ? (<div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 py-16 text-center dark:border-zinc-700 dark:bg-zinc-900/50">
                     <Layers className="mb-4 h-10 w-10 text-zinc-300 dark:text-zinc-600"/>
                     <p className="mb-1 text-base font-semibold text-zinc-700 dark:text-zinc-300">
@@ -460,6 +488,22 @@ export default function FlashcardsPage() {
             await reloadSetsAndCards();
             toast.success(`Imported ${count} highlight${count !== 1 ? "s" : ""} from Kindle`);
           }}
+        />
+      )}
+      {showTidyModal && currentSet && cards.length >= 2 && (
+        <FlashcardTidyModal
+          set={currentSet}
+          cards={cards}
+          onClose={() => setShowTidyModal(false)}
+          onApplied={() => void reloadSetsAndCards()}
+        />
+      )}
+      {showOrganizeAll && sets.length >= 1 && totalCards >= 2 && (
+        <FlashcardOrganizeAllModal
+          setCount={sets.length}
+          cardCount={totalCards}
+          onClose={() => setShowOrganizeAll(false)}
+          onApplied={() => void reloadSetsAndCards()}
         />
       )}
     </div>);

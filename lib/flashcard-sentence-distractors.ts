@@ -1,0 +1,72 @@
+import { flashcardHeading } from "@/lib/flashcard-display";
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Phrase learners must see in every “pick the sentence” option. */
+export function quizTargetPhrases(word: string, partOfSpeech?: string): string[] {
+  const { lemma } = flashcardHeading(word, partOfSpeech);
+  const trimmed = lemma.trim();
+  if (!trimmed) return [];
+  return [trimmed];
+}
+
+export function optionContainsTargetPhrase(
+  label: string,
+  phrases: string[],
+): boolean {
+  const lower = label.toLowerCase();
+  return phrases.some((p) => {
+    const needle = p.toLowerCase();
+    return needle.length >= 2 && lower.includes(needle);
+  });
+}
+
+/**
+ * Wrong sentences that still include the target phrase (misuse / wrong grammar),
+ * so the quiz cannot be solved by spotting the only matching word.
+ */
+export function buildWrongUsageSentences(
+  word: string,
+  correctEx: string,
+  partOfSpeech?: string,
+  count = 3,
+): string[] {
+  const phrases = quizTargetPhrases(word, partOfSpeech);
+  const lemma = phrases[0];
+  if (!lemma) return [];
+
+  const correct = correctEx.trim();
+  const wrongs: string[] = [];
+  const reLemma = new RegExp(`\\b${escapeRegex(lemma)}\\b`, "i");
+
+  if (/\bmissing out on\b/i.test(correct)) {
+    wrongs.push(correct.replace(/\bmissing out on\b/gi, "missing out"));
+  } else if (/\bmissing out\b/i.test(correct)) {
+    wrongs.push(
+      correct.replace(/\bmissing out\b/gi, "missing out on the"),
+    );
+  }
+
+  wrongs.push(correct.replace(reLemma, `to ${lemma}`));
+  wrongs.push(
+    `She tried to ${lemma} the meeting notes before the manager arrived.`,
+  );
+  wrongs.push(
+    `The documents were ${lemma} in the archive for several years.`,
+  );
+  wrongs.push(
+    correct.replace(reLemma, `${lemma} ${lemma}`),
+  );
+
+  const unique = [...new Set(wrongs.map((s) => s.replace(/\s+/g, " ").trim()))];
+  return unique
+    .filter(
+      (s) =>
+        s.length >= 12 &&
+        s.toLowerCase() !== correct.toLowerCase() &&
+        optionContainsTargetPhrase(s, phrases),
+    )
+    .slice(0, count);
+}

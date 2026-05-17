@@ -8,9 +8,16 @@ import { useI18n } from "@/components/i18n-provider";
 import { getDailyDayProgress } from "@/lib/daily-day-progress";
 import {
   getMidnightUrgency,
-  shouldSuggestShutdown,
   type MidnightUrgency,
 } from "@/lib/daily-midnight-urgency";
+import {
+  getShutdownNudgeMode,
+  markEveningShutdownAutoShown,
+  markShutdownNudged,
+  setShutdownSnooze,
+  shouldAutoShowShutdown,
+  SHUTDOWN_SNOOZE_MS,
+} from "@/lib/daily-shutdown-nudge";
 import { taskHasNavLink } from "@/lib/daily-task-href";
 import { DailyTaskNavLink } from "./daily-task-nav-link";
 
@@ -52,17 +59,47 @@ export function DailyShutdownModal() {
     [templates, tasks],
   );
 
+  const nudgeMode = getShutdownNudgeMode();
+  const isEveningNudge = nudgeMode === "evening";
+
   const tryAutoOpen = useCallback(() => {
     if (!user || loading || total === 0 || day.dayComplete) return;
     if (typeof window === "undefined") return;
-    if (!shouldSuggestShutdown()) return;
-    if (localStorage.getItem(`${DISMISS_KEY_PREFIX}${dateKey}`)) return;
-    if (localStorage.getItem(`${COMPLETED_KEY_PREFIX}${dateKey}`)) return;
+    if (document.visibilityState === "hidden") return;
+    const dismissedTonight = Boolean(
+      localStorage.getItem(`${DISMISS_KEY_PREFIX}${dateKey}`),
+    );
+    const completedToday = Boolean(
+      localStorage.getItem(`${COMPLETED_KEY_PREFIX}${dateKey}`),
+    );
+    if (
+      !shouldAutoShowShutdown({
+        dismissedTonight,
+        completedToday,
+        dayComplete: day.dayComplete,
+      })
+    ) {
+      return;
+    }
+    if (getShutdownNudgeMode() === "evening") {
+      markEveningShutdownAutoShown(dateKey);
+    } else {
+      markShutdownNudged(dateKey);
+    }
     setOpen(true);
   }, [user, loading, total, day.dayComplete, dateKey]);
 
   useEffect(() => {
     tryAutoOpen();
+    const id = setInterval(tryAutoOpen, 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tryAutoOpen();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [tryAutoOpen]);
 
   useEffect(() => {
@@ -80,6 +117,11 @@ export function DailyShutdownModal() {
 
   const dismissTonight = () => {
     localStorage.setItem(`${DISMISS_KEY_PREFIX}${dateKey}`, "1");
+    setOpen(false);
+  };
+
+  const snoozeLater = () => {
+    setShutdownSnooze(Date.now() + SHUTDOWN_SNOOZE_MS);
     setOpen(false);
   };
 
@@ -124,10 +166,22 @@ export function DailyShutdownModal() {
               id="daily-shutdown-title"
               className="text-lg font-semibold text-zinc-900 dark:text-zinc-100"
             >
-              {isVi ? "Kết thúc ngày" : "End your day"}
+              {isEveningNudge
+                ? isVi
+                  ? "Kết thúc ngày"
+                  : "End your day"
+                : isVi
+                  ? "Check-in hôm nay"
+                  : "Daily check-in"}
             </h2>
             <p className="text-[12px] text-zinc-500 dark:text-zinc-400">
-              {isVi ? "Trước khi ngủ — hoàn thành tối thiểu" : "Before sleep — hit your minimum"}
+              {isEveningNudge
+                ? isVi
+                  ? "Trước khi ngủ — hoàn thành tối thiểu"
+                  : "Before sleep — hit your minimum"
+                : isVi
+                  ? "Còn task chưa tick — làm nhanh vài cái"
+                  : "Tasks still open — knock out a few"}
             </p>
           </div>
         </div>
@@ -181,7 +235,13 @@ export function DailyShutdownModal() {
         </p>
 
         <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-          {isVi ? "Trước khi ngủ" : "Before ending today"}
+          {isEveningNudge
+            ? isVi
+              ? "Trước khi ngủ"
+              : "Before ending today"
+            : isVi
+              ? "Còn lại hôm nay"
+              : "Still on your list"}
         </p>
         <ul className="mb-4 max-h-48 space-y-1.5 overflow-y-auto">
           {pending.length === 0 ? (
@@ -228,13 +288,23 @@ export function DailyShutdownModal() {
             <CheckCircle2 className="h-4 w-4" />
             {isVi ? "Kết thúc ngày" : "End day"}
           </button>
-          <button
-            type="button"
-            onClick={dismissTonight}
-            className="text-center text-[12px] text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400"
-          >
-            {isVi ? "Không phải tối nay" : "Not tonight"}
-          </button>
+          {isEveningNudge ? (
+            <button
+              type="button"
+              onClick={dismissTonight}
+              className="text-center text-[12px] text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400"
+            >
+              {isVi ? "Không phải tối nay" : "Not tonight"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={snoozeLater}
+              className="text-center text-[12px] text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400"
+            >
+              {isVi ? "Nhắc lại sau 2 giờ" : "Remind me in 2 hours"}
+            </button>
+          )}
         </div>
       </div>
     </div>

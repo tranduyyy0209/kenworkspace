@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ChevronDown, Circle, CheckCircle2, Loader2,
-  ListChecks, Sparkles, X, Pencil, Trash2, Plus, RotateCcw, Moon,
+  ListChecks, Sparkles, X, Pencil, Trash2, Plus, RotateCcw,
 } from "lucide-react";
 import { useDailyTasks, type TaskTemplate } from "./daily-tasks-context";
 import { useAuth } from "@/lib/auth-context";
@@ -14,13 +14,12 @@ import { DailyTaskNavLink } from "./daily-task-nav-link";
 import { formatDailyTaskCounter } from "@/lib/daily-task-counter-format";
 import { getDailyDayProgress } from "@/lib/daily-day-progress";
 import { useMidnightUrgency } from "@/hooks/use-midnight-urgency";
-
-/** Template ids shown under the synthetic “Read articles” parent row. */
-const READ_ARTICLE_TASK_SET = new Set<string>([
-  "read_engoo",
-  "read_hbr",
-  "read_guardian",
-]);
+import {
+  CHESS_TASK_SET,
+  DAILY_TASK_HREF_EDITABLE_IDS,
+  READ_ARTICLE_TASK_SET,
+  VOCAB_TASK_SET,
+} from "@/lib/daily-task-groups";
 
 /** ── Inline edit row ─────────────────────────────────────────────────────
  * Replaces the normal row when user clicks the edit icon. Saves on Enter
@@ -46,6 +45,7 @@ function EditRow({
   );
   const isCounter = template.targetCount != null;
   const isCustom = template.id.startsWith("manual_");
+  const canEditHref = isCustom || DAILY_TASK_HREF_EDITABLE_IDS.has(template.id);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -57,7 +57,7 @@ function EditRow({
     const trimmed = label.trim();
     if (!trimmed) { onCancel(); return; }
     const tc = isCounter ? Math.max(1, parseInt(count, 10) || template.targetCount || 1) : null;
-    const hrefPatch = isCustom
+    const hrefPatch = canEditHref
       ? normalizeDailyTaskHref(href.trim() || null)
       : undefined;
     onSave(trimmed, tc, hrefPatch);
@@ -100,7 +100,7 @@ function EditRow({
         />
       )}
       </div>
-      {isCustom && (
+      {canEditHref && (
         <input
           value={href}
           onChange={(e) => setHref(e.target.value)}
@@ -148,8 +148,22 @@ export function DailyTasksSidebar({
     () => sortedTemplates.filter((t) => READ_ARTICLE_TASK_SET.has(t.id)),
     [sortedTemplates],
   );
+  const chessTemplates = useMemo(
+    () => sortedTemplates.filter((t) => CHESS_TASK_SET.has(t.id)),
+    [sortedTemplates],
+  );
+  const vocabTemplates = useMemo(
+    () => sortedTemplates.filter((t) => VOCAB_TASK_SET.has(t.id)),
+    [sortedTemplates],
+  );
   const otherTemplates = useMemo(
-    () => sortedTemplates.filter((t) => !READ_ARTICLE_TASK_SET.has(t.id)),
+    () =>
+      sortedTemplates.filter(
+        (t) =>
+          !READ_ARTICLE_TASK_SET.has(t.id) &&
+          !CHESS_TASK_SET.has(t.id) &&
+          !VOCAB_TASK_SET.has(t.id),
+      ),
     [sortedTemplates],
   );
 
@@ -165,13 +179,19 @@ export function DailyTasksSidebar({
   const allTasksDone = day.allTasksDone;
   const dayComplete = day.dayComplete;
   const showUrgency = !dayComplete && urgency.level !== "normal";
-  const openShutdown = () => {
-    window.dispatchEvent(new Event("daily-shutdown-open"));
-  };
-
   const readArticlesGroupDone =
     articleTemplates.length > 0 &&
     articleTemplates.every((tmpl) =>
+      Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt),
+    );
+  const chessGroupDone =
+    chessTemplates.length > 0 &&
+    chessTemplates.every((tmpl) =>
+      Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt),
+    );
+  const vocabGroupDone =
+    vocabTemplates.length > 0 &&
+    vocabTemplates.every((tmpl) =>
       Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt),
     );
 
@@ -518,6 +538,60 @@ export function DailyTasksSidebar({
                 </div>
               ) : null}
               {articleTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-11", false))}
+              {vocabTemplates.length > 0 ? (
+                <div
+                  className={`${rowBase} ${
+                    vocabGroupDone ? rowDone("pl-8") : rowPending("pl-8")
+                  } select-none`}
+                  role="group"
+                  aria-label={isVi ? "Nhóm từ vựng" : "Vocabulary group"}
+                >
+                  <span className="shrink-0" aria-hidden>
+                    {vocabGroupDone ? (
+                      <CheckCircle2 className="h-4 w-4 text-zinc-400" />
+                    ) : (
+                      <Circle className="h-4 w-4 stroke-[2] text-rose-300 dark:text-rose-400/90" />
+                    )}
+                  </span>
+                  <span
+                    className={`min-w-0 flex-1 break-words transition ${
+                      vocabGroupDone
+                        ? "font-normal text-zinc-400 line-through decoration-zinc-300/80 dark:text-zinc-500"
+                        : "font-medium text-zinc-600 dark:text-zinc-300"
+                    }`}
+                  >
+                    {isVi ? "Từ vựng" : "Vocabulary"}
+                  </span>
+                </div>
+              ) : null}
+              {vocabTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-11", false))}
+              {chessTemplates.length > 0 ? (
+                <div
+                  className={`${rowBase} ${
+                    chessGroupDone ? rowDone("pl-8") : rowPending("pl-8")
+                  } select-none`}
+                  role="group"
+                  aria-label={isVi ? "Nhóm cờ vua" : "Chess group"}
+                >
+                  <span className="shrink-0" aria-hidden>
+                    {chessGroupDone ? (
+                      <CheckCircle2 className="h-4 w-4 text-zinc-400" />
+                    ) : (
+                      <Circle className="h-4 w-4 stroke-[2] text-rose-300 dark:text-rose-400/90" />
+                    )}
+                  </span>
+                  <span
+                    className={`min-w-0 flex-1 break-words transition ${
+                      chessGroupDone
+                        ? "font-normal text-zinc-400 line-through decoration-zinc-300/80 dark:text-zinc-500"
+                        : "font-medium text-zinc-600 dark:text-zinc-300"
+                    }`}
+                  >
+                    Chess
+                  </span>
+                </div>
+              ) : null}
+              {chessTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-11", false))}
               {otherTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-8", true))}
             </>
           )}
@@ -531,17 +605,6 @@ export function DailyTasksSidebar({
             <span>{isVi ? "Thêm task" : "Add task"}</span>
           </button>
 
-          {!loading && total > 0 && (
-            <button
-              type="button"
-              onClick={openShutdown}
-              className="flex w-full items-center gap-3 rounded-r-xl py-2.5 pl-8 pr-4 text-base font-medium text-zinc-500 hover:bg-zinc-50/90 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800/60"
-            >
-              <Moon className="h-4 w-4 shrink-0 opacity-70" />
-              <span>{isVi ? "Kết thúc ngày" : "End day"}</span>
-            </button>
-          )}
-
           {/* Reset to defaults */}
           {!loading && (
             <button
@@ -550,8 +613,8 @@ export function DailyTasksSidebar({
               className="flex w-full items-center gap-3 rounded-r-xl py-2.5 pl-8 pr-4 text-sm font-medium text-zinc-400 hover:bg-zinc-50/90 hover:text-zinc-600 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-300"
               title={
                 isVi
-                  ? "Xoá tất cả tasks tuỳ chỉnh và khôi phục 7 tasks mặc định"
-                  : "Wipes custom tasks and restores 7 defaults"
+                  ? "Xoá tất cả tasks tuỳ chỉnh và khôi phục tasks mặc định"
+                  : "Wipes custom tasks and restores defaults"
               }
             >
               <RotateCcw className="h-3.5 w-3.5 shrink-0 opacity-70" />

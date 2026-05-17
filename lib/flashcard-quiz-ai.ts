@@ -42,17 +42,26 @@ export function cardQuizContentKey(card: {
   definition: string;
   example: string;
 }): string {
-  return [card.word, card.definition, card.example].join("\n");
+  // Bump when quiz shape/rules change (e.g. sentence pick distractors).
+  return [card.word, card.definition, card.example, "quiz-v3"].join("\n");
+}
+
+/** Strip markdown emphasis markers — UI highlights with [brackets], not **. */
+export function stripMarkdownEmphasis(s: string): string {
+  return s
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1");
 }
 
 export function aiContextDisplaySentence(q: AiContextQuestion): string {
-  const h = q.highlight.trim();
-  if (!h) return q.sentence;
-  const idx = q.sentence.toLowerCase().indexOf(h.toLowerCase());
-  if (idx === -1) return q.sentence;
+  const sentence = stripMarkdownEmphasis(q.sentence.trim());
+  const h = stripMarkdownEmphasis(q.highlight.trim());
+  if (!h) return sentence;
+  const idx = sentence.toLowerCase().indexOf(h.toLowerCase());
+  if (idx === -1) return sentence;
   return (
-    q.sentence.slice(0, idx) +
-    `[${q.sentence.slice(idx, idx + h.length)}]` +
-    q.sentence.slice(idx + h.length)
+    sentence.slice(0, idx) +
+    `[${sentence.slice(idx, idx + h.length)}]` +
+    sentence.slice(idx + h.length)
   );
 }

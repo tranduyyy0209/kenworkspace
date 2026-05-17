@@ -145,15 +145,15 @@ export function FlashcardCardItem({
     if (!hasPractice) setExpanded(false);
   }
 
-  async function runGrammarCheck(text: string, fromBlur = false) {
+  async function runGrammarCheck(text: string, explicitSubmit = false) {
     const trimmed = text.trim();
     if (!sentenceCountsAsProduction(trimmed)) return;
     if (checkInFlight.current) return;
-    if (fromBlur && trimmed === lastCheckedSentence.current && grammarFb) return;
+    if (!explicitSubmit && trimmed === lastCheckedSentence.current && grammarFb) return;
 
     checkInFlight.current = true;
     setCheckingGrammar(true);
-    if (!fromBlur) setGrammarFb(null);
+    if (explicitSubmit) setGrammarFb(null);
 
     try {
       const res = await authFetch("/api/flashcards/check-sentence", {
@@ -198,6 +198,12 @@ export function FlashcardCardItem({
       if (sentenceCheckCountsAsDone(fb.status)) {
         markCardProductionToday(card.id, "sentence");
       }
+      if (explicitSubmit) {
+        void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
+          ({ tryIncrementVocabSentenceCounter }) =>
+            tryIncrementVocabSentenceCounter(trimmed),
+        );
+      }
       refreshLocal();
     } catch {
       setGrammarFb({
@@ -213,11 +219,11 @@ export function FlashcardCardItem({
   }
 
   function handleSentenceBlur() {
-    const trimmed = userSentence.trim();
     setUserSentence(card.id, userSentence);
-    if (sentenceCountsAsProduction(trimmed)) {
-      void runGrammarCheck(trimmed, true);
-    }
+  }
+
+  function submitSentenceCheck() {
+    void runGrammarCheck(userSentence, true);
   }
 
   function applySuggestion() {
@@ -361,6 +367,12 @@ export function FlashcardCardItem({
                   onChange={(e) => setUserSentenceState(e.target.value)}
                   onFocus={openExpanded}
                   onBlur={handleSentenceBlur}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      submitSentenceCheck();
+                    }
+                  }}
                   placeholder={t("flashcardYourSentencePlaceholderShort")}
                   rows={1}
                   className="w-full resize-none rounded-md border border-zinc-100 bg-zinc-50/80 px-2.5 py-1.5 text-sm text-zinc-800 placeholder:text-xs placeholder:text-zinc-400 focus:border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-200 dark:border-zinc-700/80 dark:bg-zinc-800/50 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:ring-zinc-700"
@@ -374,7 +386,7 @@ export function FlashcardCardItem({
                 <div className="mt-1.5 flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => void runGrammarCheck(userSentence)}
+                    onClick={submitSentenceCheck}
                     disabled={
                       checkingGrammar ||
                       !sentenceCountsAsProduction(userSentence)

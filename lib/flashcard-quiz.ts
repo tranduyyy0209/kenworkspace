@@ -1,6 +1,7 @@
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { flashcardHeading } from "@/lib/flashcard-display";
 import type { AiGapQuestion } from "@/lib/flashcard-quiz-ai";
+import { buildWrongUsageSentences } from "@/lib/flashcard-sentence-distractors";
 
 /** Plain text from flashcard example HTML. */
 export function examplePlainText(example: string): string {
@@ -118,17 +119,12 @@ export function buildSentencePickMc(
   const correctEx = examplePlainText(target.example);
   if (!correctEx || correctEx.length < 12) return null;
 
-  const others = pool
-    .filter((c) => c.id !== target.id)
-    .map((c) => examplePlainText(c.example))
-    .filter(
-      (ex) =>
-        ex.length >= 12 &&
-        ex.toLowerCase() !== correctEx.toLowerCase(),
-    );
-
-  const unique = [...new Set(others)];
-  const picks = shuffle(unique).slice(0, 3);
+  const picks = buildWrongUsageSentences(
+    target.word,
+    correctEx,
+    target.partOfSpeech,
+    3,
+  );
   if (picks.length < 2) return null;
 
   const options = shuffle([
