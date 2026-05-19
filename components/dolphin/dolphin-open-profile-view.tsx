@@ -82,21 +82,40 @@ export function DolphinOpenProfileView({
                 : "mt-8 space-y-10"
           }`}
         >
+          {preplyLessonChatsLayout ? (
+            <h1
+              id="preply-chats-main-heading"
+              className="text-center text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
+            >
+              {t("preplyChats")}
+            </h1>
+          ) : null}
           <DolphinOpenProfilePairPanel
-            keys={DOLPHIN_OPEN_PROFILE_LEGACY_KEYS}
-            idPrefix="dolphin-open-a"
+            keys={
+              preplyLessonChatsLayout
+                ? dolphinProfilePanelKeys("lesson-a")
+                : DOLPHIN_OPEN_PROFILE_LEGACY_KEYS
+            }
+            idPrefix={preplyLessonChatsLayout ? "preply-lesson-a" : "dolphin-open-a"}
             allowed={allowed}
             panelTitle={t("dolphinOpenProfilePairSlot1")}
             alwaysLessonChatTabs={preplyLessonChatsLayout}
+            scheduleSlotOffsetMs={0}
           />
-          {!preplyLessonChatsLayout ? (
-            <DolphinOpenProfilePairPanel
-              keys={dolphinProfilePanelKeys("p2")}
-              idPrefix="dolphin-open-b"
-              allowed={allowed}
-              panelTitle={t("dolphinOpenProfilePairSlot2")}
-            />
-          ) : null}
+          <DolphinOpenProfilePairPanel
+            keys={
+              preplyLessonChatsLayout
+                ? dolphinProfilePanelKeys("lesson-b")
+                : dolphinProfilePanelKeys("p2")
+            }
+            idPrefix={preplyLessonChatsLayout ? "preply-lesson-b" : "dolphin-open-b"}
+            allowed={allowed}
+            panelTitle={t("dolphinOpenProfilePairSlot2")}
+            alwaysLessonChatTabs={preplyLessonChatsLayout}
+            scheduleSlotOffsetMs={
+              preplyLessonChatsLayout ? 2 * 60 * 60 * 1000 : 0
+            }
+          />
         </div>
       )}
     </>

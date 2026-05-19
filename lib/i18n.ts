@@ -332,10 +332,11 @@ export const translations = {
     notesDiaryWriteToday: "Write today",
     notesDiaryEmpty: "No diary entries yet.",
     notesDiaryBackToNotes: "Back to notes",
-    notesDiaryMigrationHint: "Diary needs a database update. Please try again later.",
+    notesDiaryMigrationHint:
+      "Diary needs a database update. Please try again later.",
     notesDiaryToday: "Today",
     notesDiaryNoTodayYet:
-        "No entry for today yet. Use “Write today” when you want to journal, or pick another day in the list.",
+      "No entry for today yet. Use “Write today” when you want to journal, or pick another day in the list.",
     notesDiaryDeleteConfirm: "Delete this diary entry?",
     notesDiaryDeleteWarn: "This action cannot be undone.",
     notesDiaryRenameAria: "Rename diary entry",
@@ -350,7 +351,7 @@ export const translations = {
     notesDiaryGoalMet: "Goal reached",
     notesDiaryWroteToday: "Writing today",
     notesDiaryEmptyMotivation:
-        "Short entries in English count. One sentence is enough—aim for ~20 words, then keep going if you want.",
+      "Short entries in English count. One sentence is enough—aim for ~20 words, then keep going if you want.",
     notesDiaryTierEasy: "Quick",
     notesDiaryTierCasual: "Casual",
     notesDiaryTierFun: "Fun",
@@ -359,7 +360,8 @@ export const translations = {
     notesDiaryBonusMet: "Bonus goal!",
     notesDiaryBonusLabel: "bonus",
     notesDiaryGoalDone: "Today's minimum done",
-    notesDiaryOneSentenceOk: "One sentence counts. ~20 words keeps your streak.",
+    notesDiaryOneSentenceOk:
+      "One sentence counts. ~20 words keeps your streak.",
     notesDiaryMoreThanYesterday: "+{n} words vs yesterday",
     notesDiaryWeeklyRecap: "This week: {entries} entries · {words} words",
     notesDiaryMoodCalendar: "Mood this week",
@@ -387,40 +389,104 @@ export const translations = {
     dolphinOpenProfileIdLabel: "Profile ID",
     dolphinOpenProfileIdPlaceholder: "Paste Dolphin profile id",
     dolphinOpenProfileSubmit: "Start profile",
+    dolphinOpenProfileStop: "Cancel schedule",
+    dolphinOpenProfileStopSuccess:
+      "Schedule cancelled. Dolphin profiles were not closed — shut them down manually in Anty when you are done.",
+    dolphinOpenProfileStopPartial:
+      "Schedule cancelled. Dolphin profiles were not closed — shut them down manually in Anty when you are done.",
+    dolphinOpenProfileStopIdle:
+      "Schedule cleared. Dolphin profiles were not closed.",
     dolphinOpenProfileLessonChatTabs:
-      "Open lesson tab, then Messages (before pre-trial DM)",
+      "Enter classroom, then in-lesson chat (no Messages tab)",
     dolphinOpenProfileLessonChatTabsHint:
-      "Opens Preply home for both roles: two taps on the live-lesson button (Preply may show Join lesson or Enter classroom for either role). Second tab is Messages for the pre-trial DM.",
+      "Opens Preply home → Join lesson / Enter classroom (×2) on one tab. Chat is sent inside the live lesson UI (classroom chat panel), not the separate /messages area.",
     dolphinOpenProfileSuccess: "Start command sent — check Dolphin Anty.",
     dolphinOpenProfileNeedId: "Enter a profile id.",
     dolphinOpenProfileFailed: "Could not start profile.",
+    dolphinOpenProfileReusedRunning:
+      "Profile already open in Dolphin — reusing it and continuing automation.",
+    dolphinOpenProfileAssumeOpen:
+      "Profiles already open in Dolphin — only send Messages at scheduled times (no relaunch)",
+    dolphinOpenProfileRecoveredZombie:
+      "Profile was stuck (running but not responding) — restarted it automatically once.",
     dolphinOpenProfileNetworkError: "Network error — try again.",
     dolphinOpenProfileSignInHint: "Sign in to use this tool.",
-    dolphinOpenProfileForbiddenHint: "This tool is only available on approved accounts.",
+    dolphinOpenProfileForbiddenHint:
+      "This tool is only available on approved accounts.",
     dolphinOpenProfileWsHint: "Automation (CDP) endpoint:",
     dolphinOpenProfileSubjectLabel: "Subject",
-    dolphinOpenProfilePairLoadingHint: "Loading pre-trial messages for this subject…",
-    dolphinOpenProfilePairLoadError: "Could not load pre-trial messages. Try another subject.",
+    dolphinOpenProfilePairLoadingHint:
+      "Loading pre-trial messages for this subject…",
+    dolphinOpenProfilePairLoadError:
+      "Could not load pre-trial messages. Try another subject.",
     dolphinOpenProfileInLessonLoadingHint:
       "Loading in-lesson chat script for this subject and lesson length…",
     dolphinOpenProfileInLessonLoadError:
       "Could not load in-lesson chat. Try another subject or lesson length.",
-    dolphinOpenProfileInLessonPreviewTitle: "In-lesson chat for this run (timeline)",
-    dolphinOpenProfileStartNeedsPair: "Wait until pre-trial messages finish loading.",
+    dolphinOpenProfileWaitingInLessonThread: "Loading in-lesson chat script…",
+    dolphinOpenProfileInLessonPreviewTitle:
+      "In-lesson chat for this run (timeline)",
+    dolphinOpenProfileStartNeedsPair:
+      "Wait until pre-trial messages finish loading.",
     dolphinOpenProfileStartNeedsInLessonChat:
       "Wait until the in-lesson chat script finishes loading.",
     dolphinOpenProfileTableRole: "Role",
-    dolphinOpenProfileNeedBothIds: "Enter profile IDs for both tutor and student.",
-    dolphinOpenProfileSuccessBoth: "Both profiles started — check Dolphin Anty.",
+    dolphinOpenProfileNeedBothIds:
+      "Enter profile IDs for both tutor and student.",
+    dolphinOpenProfileSuccessBoth:
+      "Both profiles started — check Dolphin Anty.",
     dolphinOpenProfileSuccessPartial:
       "One profile failed to start. See the error message above the CDP links.",
     dolphinOpenProfileStudentSkippedAfterTutorFail:
       "Student profile was not started because the tutor step failed (tutor must message first).",
     dolphinOpenProfilePretrialPreviewTitle: "Pre-trial pair for this run",
     dolphinOpenProfileLessonStartLabel: "Lesson start (local date & time)",
+    dolphinOpenProfileLessonPlannedOpensTitle:
+      "Scheduled Dolphin opens (local time)",
+    dolphinOpenProfileLessonPlannedOpensTutor: "Tutor profile: {time}",
+    dolphinOpenProfileLessonPlannedOpensStudent: "Student profile: {time}",
+    dolphinOpenProfileLessonPlannedOpensKeepTab:
+      "Schedule is saved in this browser (localStorage). F5 reloads and continues waiting. Prevent Mac sleep.",
+    dolphinOpenProfileLessonScheduleResuming:
+      "Restoring saved lesson schedule after refresh…",
+    dolphinOpenProfileLessonResumeBanner:
+      "Saved lesson schedule (survives F5). Resume or dismiss.",
+    dolphinOpenProfileScheduleCancelledTutor:
+      "Tutor open was cancelled (tab closed, Stop, or schedule inputs changed). Dolphin was not started.",
+    dolphinOpenProfileScheduleCancelledStudent:
+      "Student open was cancelled (tab closed, Stop, or schedule inputs changed).",
+    dolphinOpenProfileScheduleCancelledCatalog:
+      "Student catalog step was cancelled (tab closed, Stop, or schedule inputs changed).",
+    dolphinOpenProfileStudentCatalogOpenLabel: "Catalog (save + message)",
+    dolphinOpenProfileStudentMessagesOpenLabel: "Messages (reply to tutor)",
+    dolphinOpenProfileCatalogOutreachWarn:
+      "Preply catalog outreach failed (non-fatal). Tutor/student Messages may still run.",
+    dolphinOpenProfileLessonChatStartNotFeasible:
+      "Lesson time is in the past or too soon (need at least ~10 minutes from now to open profiles before class). Pick a later lesson start.",
+    dolphinOpenProfileLessonOpenNow:
+      "Lesson time has passed — opening tutor now, then student (reconnect).",
+    dolphinOpenProfileLessonTutorJoining:
+      "Tutor: opening Dolphin → Join lesson → classroom chat…",
+    dolphinOpenProfileLessonTutorDolphinOpened:
+      "Tutor: Join lesson + classroom chat ready. Student + paired chat at the next scheduled time.",
+    dolphinOpenProfileLessonPairAutomationStarting:
+      "Both profiles: Join lesson → in-classroom chat (may take 1–3 minutes)…",
+    dolphinOpenProfileLessonChatOnLessonClock:
+      "In-lesson chat follows the lesson clock (same mm:ss as the preview). You can switch browser tabs — messages still send. Use Stop to cancel.",
+    dolphinOpenProfileLessonStudentDolphinOpened:
+      "Student Dolphin window opened. Starting classroom in-lesson chat…",
+    dolphinOpenProfileLessonPlannedOpensPairedNote:
+      "Tutor: Dolphin opens at the first time. Student: second time, then paired in-lesson chat starts.",
     dolphinOpenProfileInvalidLessonStart: "Pick a valid lesson date and time.",
     dolphinOpenProfileLessonStartNotFeasible:
       "Lesson time is in the past or too soon: the 5-hour pre-trial window has no future send slots left. Move lesson start later.",
+    dolphinOpenProfileRandomOpenTimes: "Random open times",
+    dolphinOpenProfileOpenTimesHint:
+      "Set when each Dolphin profile opens. Tutor can be now or earlier (opens immediately on Start). Student must be in the future and at least 90 minutes after tutor. Random picks irregular minutes (not :00 or :30) and keeps both opens before the lesson above.",
+    dolphinOpenProfileInvalidOpenTimes:
+      "Pick valid open times for tutor and student.",
+    dolphinOpenProfileSendPlanNotFeasible:
+      "Student open time must be in the future and after tutor.",
     dolphinOpenProfilePretrialMessageTooLong:
       "A pre-trial message is longer than the automation limit ({max} characters after normalizing line breaks). Shorten the copy or pick another pair.",
     dolphinOpenProfileClockDriftHint:
@@ -429,12 +495,13 @@ export const translations = {
       "A scheduled pre-trial send was interrupted (e.g. refresh). You can resume from saved times.",
     dolphinOpenProfileResumeCta: "Resume schedule",
     dolphinOpenProfileResumeDismiss: "Dismiss saved schedule",
-    dolphinOpenProfileScheduleResuming: "Resuming saved tutor/student send schedule…",
+    dolphinOpenProfileScheduleResuming:
+      "Resuming saved tutor/student send schedule…",
     dolphinOpenProfileResumeExpired:
       "Saved schedule has expired (lesson window passed). Pick a new lesson time.",
     dolphinOpenProfileResumeSubjectMismatch:
       "Saved schedule is for a different subject. Switch the subject dropdown to match, then tap Resume.",
-    dolphinOpenProfilePlannedSendColumn: "Scheduled send",
+    dolphinOpenProfilePlannedSendColumn: "Open profile at",
     dolphinOpenProfileScheduleArmed:
       "Armed: tutor at {tutor}, then student at {student}. Leave this tab open.",
     studySchedule: "Study grid",
@@ -781,19 +848,21 @@ export const translations = {
       "Link your account to open your playlists, pick songs, and use the in-browser player without leaving Ken Workspace.",
     spotifyConnectBenefit1:
       "In-browser playback with the official Web Playback experience",
-    spotifyConnectBenefit2: "Open any playlist and play tracks from your library",
-    spotifyConnectBenefit3: "Works with Spotify Premium for streaming in the browser",
+    spotifyConnectBenefit2:
+      "Open any playlist and play tracks from your library",
+    spotifyConnectBenefit3:
+      "Works with Spotify Premium for streaming in the browser",
     spotifyConnectSecureNote:
       "Secure OAuth connection. We never receive or store your Spotify password.",
     spotifyConfigureEnvHint:
       "Spotify is not configured (set SPOTIFY_CLIENT_ID on the server).",
     spotifyConnect: "Connect Spotify",
-    spotifyPopupBlocked:
-      "Popup blocked — continuing in this tab instead.",
+    spotifyPopupBlocked: "Popup blocked — continuing in this tab instead.",
     spotifyConnectFailed: "Spotify connection failed",
     spotifyConnectedToast: "Spotify connected.",
     spotifyDisconnectedToast: "Spotify disconnected.",
-    spotifyPlayerInitError: "Could not start Spotify player (Premium required in browser).",
+    spotifyPlayerInitError:
+      "Could not start Spotify player (Premium required in browser).",
     spotifyWaitForDevice: "Connecting player… try again in a second.",
     spotifyPlayFailed: "Could not start playback.",
     spotifyNoTrack: "Nothing playing",
@@ -827,8 +896,7 @@ export const translations = {
       "Spotify didn’t start playback on this device (often the web player wasn’t active yet). Wait a moment and try again, or pick another track.",
     spotifyErrRateLimited:
       "Too many requests to Spotify. Please wait a moment and try again.",
-    spotifyErrGenericRequest:
-      "Something went wrong. Please try again.",
+    spotifyErrGenericRequest: "Something went wrong. Please try again.",
     spotifySearchEmptyTitle: "No results found",
     spotifySearchEmptySubtitle:
       "Try different words, another filter, or check spelling.",
@@ -841,8 +909,7 @@ export const translations = {
     spotifyPlaylistTracksHeading: "Tracks",
     spotifyPlaylistSelectHint:
       "Choose a playlist on the left to see all of its songs here.",
-    spotifyPlaylistTracksEmpty:
-      "No playable tracks in this playlist.",
+    spotifyPlaylistTracksEmpty: "No playable tracks in this playlist.",
     spotifySessionExpiredReconnect:
       "Spotify couldn’t restore this login. Use Reconnect if this keeps happening.",
     spotifySessionDecryptHint:
@@ -855,10 +922,12 @@ export const translations = {
     spotifyPlayerAccountError:
       "Spotify Premium is required for in-browser playback.",
     spotifyPlaybackErrorToast: "Spotify reported a playback error.",
-    spotifyPlaybackErrorHint: "Playback issue — try another track or reconnect.",
+    spotifyPlaybackErrorHint:
+      "Playback issue — try another track or reconnect.",
     spotifyPlaybackAuthRequired:
       "Spotify didn’t authorize that request (session expired or logged out elsewhere). Reconnect if it keeps happening.",
-    spotifyPlaylistStillLoading: "Still loading this playlist’s tracks — try again in a moment.",
+    spotifyPlaylistStillLoading:
+      "Still loading this playlist’s tracks — try again in a moment.",
     spotifyPlaybackPlaylistNotLoaded:
       "This playlist didn’t load (see the message above). Fix that before playing a track.",
     spotifyCheckingSession: "Checking Spotify session…",
@@ -967,6 +1036,8 @@ export const translations = {
     dailyNewsKindleExportFilenameHint:
       "Shift+click this button to choose a custom file name before download.",
     dailyNewsKindleClearBasket: "Clear list",
+    dailyNewsKindleToggleInLessonAdd: "Add to Kindle list",
+    dailyNewsKindleToggleInLessonRemove: "Remove from Kindle list",
     guardianReadBack: "← Back to list",
     guardianReadOriginal: "Original on the Guardian",
     guardianReadLoading: "Loading article…",
@@ -1223,29 +1294,43 @@ export const translations = {
     flashcardMoveCancel: "Cancel",
     flashcardMoveNoOtherSets: "Add another list in the sidebar first.",
     flashcardMoveDuplicateWord:
-        "That list already has a card for this word. Edit or delete the duplicate there.",
+      "That list already has a card for this word. Edit or delete the duplicate there.",
     flashcardSetMeta: "{cards} cards",
     flashcardSetHeaderMeta: "{cards} cards",
     flashcardShowMeaning: "Show meaning",
     flashcardHideMeaning: "Hide meaning",
     flashcardYourSentence: "Your sentence",
-    flashcardYourSentencePlaceholder: "Write a sentence using this word…",
+    flashcardYourSentencePlaceholder:
+      "Write one or more sentences using this word…",
     flashcardYourSentencePlaceholderShort: "Your sentence…",
+    flashcardSentenceEnterHint: "Enter to check · Shift+Enter for a new line",
     flashcardCheckShort: "Check",
     flashcardFeedbackGood: "Good",
     flashcardFeedbackMinor: "Minor fix",
     flashcardFeedbackWrong: "Wrong usage",
     flashcardApplySuggestion: "Use this sentence",
+    flashcardSentenceTip: "Tip",
     flashcardSentenceTooShort: "At least 8 characters to check grammar.",
     flashcardUnusedToday: "unused today",
     flashcardUsedToday: "used today",
     flashcardAddActive: "Add to today’s active words",
     flashcardRemoveActive: "Remove from active queue",
-    flashcardActiveLimit: "At most {n} active words per set. Remove one to add another.",
+    flashcardActiveLimit:
+      "At most {n} active words per set. Remove one to add another.",
     flashcardPasteInDiary: "Paste into diary →",
     flashcardPracticeTitle: "Practice",
-    flashcardPracticeSubtitle:
-      "{total} words — AI quizzes (cached on device)",
+    flashcardPracticeSubtitle: "{total} words — quizzes cached on device",
+    flashcardPracticeHintEmpty: "No active words to practice yet.",
+    flashcardPracticeHintSample:
+      "{session} random active words (one question each) from {total} saved.",
+    flashcardPracticeHintFull: "{session} active words — one question each.",
+    flashcardPracticeScoreProgress: "{correct} / {total} correct",
+    flashcardQuizFallbackNotice:
+      "Using offline-style questions (AI unavailable for some cards).",
+    flashcardPracticeDailyIncomplete:
+      "Answer at least one question correctly, or try {min} cards, to mark the daily practice task.",
+    flashcardPassageRetryHint: "Fix wrong gaps, then continue.",
+    flashcardSkipAfterAttempt: "Skip",
     flashcardQuizLoading: "Generating questions…",
     flashcardPracticeStart: "Start practice",
     flashcardPracticeAgain: "Practice again",
@@ -1255,7 +1340,7 @@ export const translations = {
     flashcardPracticeSessionTitle: "Practice session",
     flashcardPracticeHubTitle: "Practice your words",
     flashcardPracticeHubSubtitle:
-      "Mixed session from all collections — active, recent, and words that need review.",
+      "Up to 10 random active words — one question per word.",
     flashcardPracticeHubStats: "{total} words saved · {active} in active queue",
     flashcardPracticeFilterLabel: "Focus",
     flashcardPracticeLoading: "Loading your words…",
@@ -1267,13 +1352,26 @@ export const translations = {
     flashcardPracticeScoreCorrect: "{count} correct",
     flashcardDrillStepContext: "Meaning in context",
     flashcardDrillStepSentence: "Pick the sentence",
-    flashcardDrillStepGap: "Gap fill",
+    flashcardDrillStepGap: "Gap fill (type)",
+    flashcardDrillStepOrder: "Word order",
+    flashcardDrillStepPassage: "Passage (IELTS-style)",
+    flashcardOrderLemma: "Target phrase",
+    flashcardOrderTapHint: "Tap words below to rebuild the example sentence",
+    flashcardOrderUndo: "Undo last word",
+    flashcardOrderCorrect: "Correct order: {phrase}",
+    flashcardSkipOrder: "Skip",
+    flashcardNoOrderSkip: "This phrase is single-word — skipping.",
+    flashcardPassageGapLabel: "Gap {n}",
+    flashcardSkipPassage: "Skip passage",
+    flashcardNoPassageSkip: "Could not load a passage for this card.",
     flashcardContextPrompt: "In this sentence, what does “{word}” mean?",
     flashcardSentencePickPrompt: "Which sentence uses “{word}” correctly?",
     flashcardSkipContext: "Skip",
     flashcardSkipSentencePick: "Skip",
-    flashcardNoContextSkip: "Add an example sentence and definition for this card.",
-    flashcardNoSentenceSkip: "Need more example sentences in this set for this quiz.",
+    flashcardNoContextSkip:
+      "Add an example sentence and definition for this card.",
+    flashcardNoSentenceSkip:
+      "Not enough example sentences in your library for this quiz.",
     flashcardGapPrompt: "Fill in the blank:",
     flashcardGapMcPrompt: "Which word fits the blank?",
     flashcardDrillHiddenWord: "answer hidden",
@@ -1505,7 +1603,8 @@ export const translations = {
       "No microphone detected. On Mac: System Settings → Sound → Input — choose a device (e.g. MacBook Microphone). Plug in a headset if the built-in mic is disabled.",
     micPermissionDenied:
       "Microphone access blocked. Click the lock icon in the address bar and allow the microphone, or check System Settings → Privacy → Microphone for your browser.",
-    transcriptionFailed: "Could not turn speech into text. Please check your connection and try again.",
+    transcriptionFailed:
+      "Could not turn speech into text. Please check your connection and try again.",
     recordOrTypeFirst: "Record or type your answer first.",
     couldNotGetScore: "Could not get score.",
     networkErrorTryAgain: "Network error. Try again.",
@@ -2014,7 +2113,7 @@ export const translations = {
     notesDiaryMigrationHint: "Nhật ký cần cập nhật CSDL. Vui lòng thử lại sau.",
     notesDiaryToday: "Hôm nay",
     notesDiaryNoTodayYet:
-        "Hôm nay chưa có bài nhật ký. Bấm “Viết hôm nay” khi muốn ghi, hoặc chọn ngày khác trong danh sách.",
+      "Hôm nay chưa có bài nhật ký. Bấm “Viết hôm nay” khi muốn ghi, hoặc chọn ngày khác trong danh sách.",
     notesDiaryDeleteConfirm: "Xóa mục nhật ký này?",
     notesDiaryDeleteWarn: "Thao tác này không thể hoàn tác.",
     notesDiaryRenameAria: "Đổi tên nhật ký",
@@ -2029,7 +2128,7 @@ export const translations = {
     notesDiaryGoalMet: "Đạt mục tiêu",
     notesDiaryWroteToday: "Đang viết hôm nay",
     notesDiaryEmptyMotivation:
-        "Viết ngắn bằng tiếng Anh cũng được. Một câu là đủ—~20 từ rồi viết thêm nếu muốn.",
+      "Viết ngắn bằng tiếng Anh cũng được. Một câu là đủ—~20 từ rồi viết thêm nếu muốn.",
     notesDiaryTierEasy: "Nhanh",
     notesDiaryTierCasual: "Thường ngày",
     notesDiaryTierFun: "Vui",
@@ -2066,40 +2165,102 @@ export const translations = {
     dolphinOpenProfileIdLabel: "Profile ID",
     dolphinOpenProfileIdPlaceholder: "Dán id profile Dolphin",
     dolphinOpenProfileSubmit: "Chạy profile",
+    dolphinOpenProfileStop: "Hủy lịch",
+    dolphinOpenProfileStopSuccess:
+      "Đã hủy lịch automation. Không đóng profile Dolphin — bạn tự tắt trong Anty khi xong.",
+    dolphinOpenProfileStopPartial:
+      "Đã hủy lịch automation. Không đóng profile Dolphin — bạn tự tắt trong Anty khi xong.",
+    dolphinOpenProfileStopIdle:
+      "Đã xóa lịch. Profile Dolphin vẫn mở (không gọi stop).",
     dolphinOpenProfileLessonChatTabs:
-      "Mở tab vào lớp, rồi tab Messages (trước tin pre-trial)",
+      "Vào classroom, chat trong giờ học (không tab Messages)",
     dolphinOpenProfileLessonChatTabsHint:
-      "Mở Preply home cho cả hai vai: bấm hai lần nút buổi học đang diễn ra (Preply có thể hiện Join lesson hoặc Enter classroom cho từng vai). Tab sau là Messages để gửi pre-trial.",
+      "Preply home → Join lesson / Enter classroom (×2) trên một tab. Chat gửi trong UI buổi học (panel chat), không mở /messages riêng.",
     dolphinOpenProfileSuccess: "Đã gửi lệnh start — kiểm tra Dolphin Anty.",
     dolphinOpenProfileNeedId: "Nhập profile id.",
     dolphinOpenProfileFailed: "Không start được profile.",
+    dolphinOpenProfileReusedRunning:
+      "Profile Dolphin đang mở sẵn — dùng lại và chạy tiếp automation.",
+    dolphinOpenProfileAssumeOpen:
+      "Profile Dolphin đang mở sẵn — chỉ gửi Messages đúng giờ (không mở lại profile)",
+    dolphinOpenProfileRecoveredZombie:
+      "Profile bị treo (Dolphin báo đang chạy nhưng không phản hồi) — đã tự stop và mở lại một lần.",
     dolphinOpenProfileNetworkError: "Lỗi mạng — thử lại.",
     dolphinOpenProfileSignInHint: "Đăng nhập để dùng công cụ này.",
-    dolphinOpenProfileForbiddenHint: "Công cụ này chỉ dành cho tài khoản được cấp quyền.",
+    dolphinOpenProfileForbiddenHint:
+      "Công cụ này chỉ dành cho tài khoản được cấp quyền.",
     dolphinOpenProfileWsHint: "Endpoint automation (CDP):",
     dolphinOpenProfileSubjectLabel: "Môn học",
     dolphinOpenProfilePairLoadingHint: "Đang tải tin pre-trial theo môn…",
-    dolphinOpenProfilePairLoadError: "Không tải được tin pre-trial. Thử đổi môn.",
+    dolphinOpenProfilePairLoadError:
+      "Không tải được tin pre-trial. Thử đổi môn.",
     dolphinOpenProfileInLessonLoadingHint:
       "Đang tải kịch bản chat trong giờ học theo môn và độ dài buổi…",
     dolphinOpenProfileInLessonLoadError:
       "Không tải được chat trong giờ học. Thử đổi môn hoặc độ dài buổi.",
-    dolphinOpenProfileInLessonPreviewTitle: "Chat trong giờ học (mốc thời gian)",
-    dolphinOpenProfileStartNeedsPair: "Chờ tin pre-trial tải xong rồi mới Start.",
+    dolphinOpenProfileWaitingInLessonThread:
+      "Đang tải kịch bản chat trong giờ học…",
+    dolphinOpenProfileInLessonPreviewTitle:
+      "Chat trong giờ học (mốc thời gian)",
+    dolphinOpenProfileStartNeedsPair:
+      "Chờ tin pre-trial tải xong rồi mới Start.",
     dolphinOpenProfileStartNeedsInLessonChat:
       "Chờ kịch bản chat trong giờ học tải xong rồi mới Start.",
     dolphinOpenProfileTableRole: "Vai trò",
     dolphinOpenProfileNeedBothIds: "Nhập profile ID cho cả gia sư và học viên.",
-    dolphinOpenProfileSuccessBoth: "Đã start cả hai profile — kiểm tra Dolphin Anty.",
+    dolphinOpenProfileSuccessBoth:
+      "Đã start cả hai profile — kiểm tra Dolphin Anty.",
     dolphinOpenProfileSuccessPartial:
       "Một profile start thất bại. Xem dòng lỗi phía trên link CDP.",
     dolphinOpenProfileStudentSkippedAfterTutorFail:
       "Không start profile học viên vì bước gia sư thất bại (gia sư phải gửi tin trước).",
     dolphinOpenProfilePretrialPreviewTitle: "Cặp pre-trial cho lần chạy này",
     dolphinOpenProfileLessonStartLabel: "Giờ học (ngày & giờ máy)",
+    dolphinOpenProfileLessonPlannedOpensTitle: "Giờ mở Dolphin (giờ máy)",
+    dolphinOpenProfileLessonPlannedOpensTutor: "Profile gia sư: {time}",
+    dolphinOpenProfileLessonPlannedOpensStudent: "Profile học viên: {time}",
+    dolphinOpenProfileLessonPlannedOpensKeepTab:
+      "Lịch lưu trên trình duyệt (localStorage). F5 sẽ tải lại và tiếp tục chờ. Tránh Mac sleep.",
+    dolphinOpenProfileLessonScheduleResuming:
+      "Đang khôi phục lịch lesson sau khi refresh…",
+    dolphinOpenProfileLessonResumeBanner:
+      "Có lịch lesson đã lưu (F5 không mất). Tiếp tục hoặc bỏ.",
+    dolphinOpenProfileScheduleCancelledTutor:
+      "Đã hủy mở gia sư (đóng tab, Stop, hoặc đổi giờ/môn). Dolphin chưa được start.",
+    dolphinOpenProfileScheduleCancelledStudent:
+      "Đã hủy mở học viên (đóng tab, Stop, hoặc đổi giờ/môn).",
+    dolphinOpenProfileScheduleCancelledCatalog:
+      "Đã hủy bước catalog học viên (đóng tab, Stop, hoặc đổi lịch).",
+    dolphinOpenProfileStudentCatalogOpenLabel: "Catalog (tim + nhắn)",
+    dolphinOpenProfileStudentMessagesOpenLabel: "Messages (trả lời gia sư)",
+    dolphinOpenProfileCatalogOutreachWarn:
+      "Catalog Preply lỗi (không chặn). Messages gia sư/học viên vẫn có thể chạy.",
+    dolphinOpenProfileLessonChatStartNotFeasible:
+      "Giờ học đã qua hoặc quá sát (cần ít nhất ~10 phút từ bây giờ để mở profile trước giờ học). Chọn giờ học muộn hơn.",
+    dolphinOpenProfileLessonOpenNow:
+      "Giờ học đã qua — mở gia sư ngay, rồi học viên (mở lại profile).",
+    dolphinOpenProfileLessonTutorJoining:
+      "Gia sư: mở Dolphin → Join lesson → chat trong classroom…",
+    dolphinOpenProfileLessonTutorDolphinOpened:
+      "Gia sư: đã Join lesson + chat classroom. Học viên + chat cặp ở mốc tiếp theo.",
+    dolphinOpenProfileLessonPairAutomationStarting:
+      "Cả hai: Join lesson → chat in-classroom (có thể 1–3 phút)…",
+    dolphinOpenProfileLessonChatOnLessonClock:
+      "Chat in-lesson theo giờ học (đúng mm:ss như preview). Có thể đổi tab trình duyệt — tin vẫn gửi. Bấm Stop để hủy.",
+    dolphinOpenProfileLessonStudentDolphinOpened:
+      "Đã mở Dolphin học viên. Đang vào classroom + chat in-lesson…",
+    dolphinOpenProfileLessonPlannedOpensPairedNote:
+      "Gia sư: mở Dolphin lúc mốc đầu. Học viên: mốc thứ hai, rồi chat trong giờ học chạy.",
     dolphinOpenProfileInvalidLessonStart: "Chọn ngày giờ học hợp lệ.",
     dolphinOpenProfileLessonStartNotFeasible:
       "Giờ học đã qua hoặc quá sát: trong cửa sổ 5 giờ trước buổi học không còn mốc gửi ngẫu nhiên nào ở tương lai. Đẩy giờ học ra sau hơn.",
+    dolphinOpenProfileRandomOpenTimes: "Giờ mở ngẫu nhiên",
+    dolphinOpenProfileOpenTimesHint:
+      "Chọn lúc mở từng profile Dolphin. Gia sư có thể là bây giờ hoặc sớm hơn (bấm Start sẽ mở ngay). Học viên phải ở tương lai và cách gia sư ít nhất 90 phút. Nút ngẫu nhiên chọn phút lẻ (không :00/:30) và đặt cả hai trước giờ học phía trên.",
+    dolphinOpenProfileInvalidOpenTimes:
+      "Chọn giờ mở hợp lệ cho gia sư và học viên.",
+    dolphinOpenProfileSendPlanNotFeasible:
+      "Giờ mở học viên phải ở tương lai và sau giờ mở gia sư.",
     dolphinOpenProfilePretrialMessageTooLong:
       "Một trong hai tin pre-trial vượt giới hạn automation ({max} ký tự sau khi chuẩn hóa xuống dòng). Rút gọn nội dung hoặc thử cặp khác.",
     dolphinOpenProfileClockDriftHint:
@@ -2108,12 +2269,13 @@ export const translations = {
       "Có lịch gửi pre-trial đang dang dở (ví dụ F5). Có thể tiếp tục theo giờ đã lưu.",
     dolphinOpenProfileResumeCta: "Tiếp tục lịch",
     dolphinOpenProfileResumeDismiss: "Bỏ lịch đã lưu",
-    dolphinOpenProfileScheduleResuming: "Đang tiếp tục lịch gửi gia sư / học viên đã lưu…",
+    dolphinOpenProfileScheduleResuming:
+      "Đang tiếp tục lịch gửi gia sư / học viên đã lưu…",
     dolphinOpenProfileResumeExpired:
       "Lịch đã lưu hết hiệu lực (đã qua cửa sổ). Chọn giờ học mới.",
     dolphinOpenProfileResumeSubjectMismatch:
       "Lịch đã lưu thuộc môn khác. Chọn đúng môn trong dropdown rồi bấm Tiếp tục.",
-    dolphinOpenProfilePlannedSendColumn: "Giờ gửi",
+    dolphinOpenProfilePlannedSendColumn: "Mở profile lúc",
     dolphinOpenProfileScheduleArmed:
       "Đã hẹn: gia sư {tutor}, học viên {student}. Giữ tab này mở.",
     studySchedule: "Bảng lịch",
@@ -2209,8 +2371,7 @@ export const translations = {
     meetsGuestJoinWithName: "Tham gia",
     meetsGuestJoinAnonymous: "Vào ẩn danh",
     meetsInvalidRoom: "Dùng 1–128 ký tự: chữ, số, gạch dưới hoặc gạch ngang.",
-    meetsMissingPublicUrl:
-      "Gọi video chưa được cấu hình.",
+    meetsMissingPublicUrl: "Gọi video chưa được cấu hình.",
     meetsTokenError: "Không vào được cuộc gọi.",
     meetsStartAudioLabel: "Bấm để bật âm thanh",
     meetsMicPrecheckTitle: "Kiểm tra micro",
@@ -2471,7 +2632,8 @@ export const translations = {
     spotifyConnectFailed: "Kết nối Spotify thất bại",
     spotifyConnectedToast: "Đã kết nối Spotify.",
     spotifyDisconnectedToast: "Đã ngắt Spotify.",
-    spotifyPlayerInitError: "Không khởi tạo được trình phát (cần Premium trên trình duyệt).",
+    spotifyPlayerInitError:
+      "Không khởi tạo được trình phát (cần Premium trên trình duyệt).",
     spotifyWaitForDevice: "Đang kết nối trình phát… thử lại sau vài giây.",
     spotifyPlayFailed: "Không phát được.",
     spotifyNoTrack: "Chưa có bài nào",
@@ -2499,14 +2661,11 @@ export const translations = {
       "Spotify không tải được bài trong playlist này (playlist riêng/collaborative, giới hạn catalog, hoặc quyền với Spotify không khớp). Thử playlist khác, hoặc ngắt Spotify ở app này rồi kết nối lại để đồng bộ quyền. Trình phát vẫn có thể phát nhạc trong lúc bạn thử.",
     spotifyErrPlaylistScopeReconnect:
       "Đăng nhập Spotify này thiếu quyền đọc bài trong playlist. Hãy ngắt Spotify trong app, rồi kết nối lại và chấp nhận đủ quyền được yêu cầu.",
-    spotifyPlaylistTracksReconnectCta:
-      "Kết nối lại Spotify (làm mới quyền)",
+    spotifyPlaylistTracksReconnectCta: "Kết nối lại Spotify (làm mới quyền)",
     spotifyErrPlaybackForbiddenGeneric:
       "Spotify chưa phát được trên thiết bị này (thường do trình phát web chưa được chọn làm thiết bị đang phát). Đợi vài giây rồi thử lại, hoặc chọn bài khác.",
-    spotifyErrRateLimited:
-      "Gọi Spotify quá nhiều. Đợi chút rồi thử lại.",
-    spotifyErrGenericRequest:
-      "Đã có lỗi. Vui lòng thử lại.",
+    spotifyErrRateLimited: "Gọi Spotify quá nhiều. Đợi chút rồi thử lại.",
+    spotifyErrGenericRequest: "Đã có lỗi. Vui lòng thử lại.",
     spotifySearchEmptyTitle: "Không có kết quả",
     spotifySearchEmptySubtitle:
       "Thử từ khác, đổi bộ lọc, hoặc kiểm tra chính tả.",
@@ -2519,8 +2678,7 @@ export const translations = {
     spotifyPlaylistTracksHeading: "Bài hát",
     spotifyPlaylistSelectHint:
       "Chọn một playlist bên trái để xem toàn bộ bài hát bên này.",
-    spotifyPlaylistTracksEmpty:
-      "Không có bài phát được trong playlist này.",
+    spotifyPlaylistTracksEmpty: "Không có bài phát được trong playlist này.",
     spotifySessionExpiredReconnect:
       "Không khôi phục được đăng nhập Spotify. Hãy Kết nối lại nếu lỗi lặp lại.",
     spotifySessionDecryptHint:
@@ -2536,7 +2694,8 @@ export const translations = {
     spotifyPlaybackErrorHint: "Lỗi phát — thử bài khác hoặc kết nối lại.",
     spotifyPlaybackAuthRequired:
       "Spotify không cấp quyền cho yêu cầu đó (phiên hết hạn hoặc đã đăng xuất nơi khác). Hãy kết nối lại nếu lặp lại.",
-    spotifyPlaylistStillLoading: "Đang tải danh sách bài trong playlist — thử lại sau giây lát.",
+    spotifyPlaylistStillLoading:
+      "Đang tải danh sách bài trong playlist — thử lại sau giây lát.",
     spotifyPlaybackPlaylistNotLoaded:
       "Playlist chưa tải được (xem thông báo phía trên). Sửa lỗi đó trước khi phát.",
     spotifyCheckingSession: "Đang kiểm tra phiên Spotify…",
@@ -2645,6 +2804,8 @@ export const translations = {
     dailyNewsKindleExportFilenameHint:
       "Shift+click nút này để đặt tên file trước khi tải.",
     dailyNewsKindleClearBasket: "Xóa danh sách",
+    dailyNewsKindleToggleInLessonAdd: "Thêm vào danh sách Kindle",
+    dailyNewsKindleToggleInLessonRemove: "Bỏ khỏi danh sách Kindle",
     guardianReadBack: "← Quay lại danh sách",
     guardianReadOriginal: "Bản gốc trên The Guardian",
     guardianReadLoading: "Đang tải bài…",
@@ -2898,29 +3059,42 @@ export const translations = {
     flashcardMoveCancel: "Hủy",
     flashcardMoveNoOtherSets: "Thêm một list ở cột bên trước.",
     flashcardMoveDuplicateWord:
-        "List đó đã có thẻ trùng từ này. Hãy sửa hoặc xóa bản trùng.",
+      "List đó đã có thẻ trùng từ này. Hãy sửa hoặc xóa bản trùng.",
     flashcardSetMeta: "{cards} thẻ",
     flashcardSetHeaderMeta: "{cards} thẻ",
     flashcardShowMeaning: "Xem nghĩa",
     flashcardHideMeaning: "Ẩn nghĩa",
     flashcardYourSentence: "Câu của bạn",
-    flashcardYourSentencePlaceholder: "Viết một câu có từ này…",
+    flashcardYourSentencePlaceholder: "Viết một hoặc vài câu có từ này…",
     flashcardYourSentencePlaceholderShort: "Câu của bạn…",
+    flashcardSentenceEnterHint: "Enter để chấm · Shift+Enter xuống dòng",
     flashcardCheckShort: "Chấm",
     flashcardFeedbackGood: "Ổn",
     flashcardFeedbackMinor: "Sửa nhỏ",
     flashcardFeedbackWrong: "Dùng sai",
     flashcardApplySuggestion: "Dùng câu này",
+    flashcardSentenceTip: "Gợi ý",
     flashcardSentenceTooShort: "Cần ít nhất 8 ký tự để chấm ngữ pháp.",
     flashcardUnusedToday: "chưa dùng hôm nay",
     flashcardUsedToday: "đã dùng hôm nay",
     flashcardAddActive: "Thêm vào từ active hôm nay",
     flashcardRemoveActive: "Bỏ khỏi hàng active",
-    flashcardActiveLimit: "Tối đa {n} từ active mỗi bộ. Bỏ một từ để thêm từ khác.",
+    flashcardActiveLimit:
+      "Tối đa {n} từ active mỗi bộ. Bỏ một từ để thêm từ khác.",
     flashcardPasteInDiary: "Dán vào nhật ký →",
     flashcardPracticeTitle: "Luyện tập",
-    flashcardPracticeSubtitle:
-      "{total} từ — bài AI (lưu cache trên máy)",
+    flashcardPracticeSubtitle: "{total} từ — quiz lưu cache trên máy",
+    flashcardPracticeHintEmpty: "Chưa có từ active để luyện.",
+    flashcardPracticeHintSample:
+      "{session} từ active ngẫu nhiên (mỗi từ một câu) trong {total} từ đã lưu.",
+    flashcardPracticeHintFull: "{session} từ active — mỗi từ một câu.",
+    flashcardPracticeScoreProgress: "{correct} / {total} đúng",
+    flashcardQuizFallbackNotice:
+      "Đang dùng câu hỏi dạng offline (AI không khả dụng cho một số thẻ).",
+    flashcardPracticeDailyIncomplete:
+      "Trả lời đúng ít nhất một câu, hoặc thử {min} thẻ, để tích daily practice.",
+    flashcardPassageRetryHint: "Sửa các chỗ trống sai rồi mới tiếp tục.",
+    flashcardSkipAfterAttempt: "Bỏ qua",
     flashcardQuizLoading: "Đang tạo câu hỏi…",
     flashcardPracticeStart: "Bắt đầu luyện",
     flashcardPracticeAgain: "Luyện lại",
@@ -2930,7 +3104,7 @@ export const translations = {
     flashcardPracticeSessionTitle: "Phiên luyện",
     flashcardPracticeHubTitle: "Luyện từ vựng",
     flashcardPracticeHubSubtitle:
-      "Trộn từ mọi bộ — từ active, mới thêm, và từ cần ôn.",
+      "Tối đa 10 từ active ngẫu nhiên — mỗi từ một câu.",
     flashcardPracticeHubStats: "{total} từ đã lưu · {active} trong hàng active",
     flashcardPracticeFilterLabel: "Trọng tâm",
     flashcardPracticeLoading: "Đang tải từ…",
@@ -2942,13 +3116,25 @@ export const translations = {
     flashcardPracticeScoreCorrect: "{count} đúng",
     flashcardDrillStepContext: "Nghĩa trong câu",
     flashcardDrillStepSentence: "Chọn câu đúng",
-    flashcardDrillStepGap: "Điền chỗ trống",
+    flashcardDrillStepGap: "Điền chỗ trống (gõ)",
+    flashcardDrillStepOrder: "Sắp xếp từ",
+    flashcardDrillStepPassage: "Đoạn văn (kiểu IELTS)",
+    flashcardOrderLemma: "Cụm cần học",
+    flashcardOrderTapHint: "Chạm từ bên dưới để ghép lại câu ví dụ",
+    flashcardOrderUndo: "Hoàn tác từ cuối",
+    flashcardOrderCorrect: "Thứ tự đúng: {phrase}",
+    flashcardSkipOrder: "Bỏ qua",
+    flashcardNoOrderSkip: "Từ đơn — bỏ qua bài sắp xếp.",
+    flashcardPassageGapLabel: "Chỗ trống {n}",
+    flashcardSkipPassage: "Bỏ qua đoạn",
+    flashcardNoPassageSkip: "Không tải được đoạn văn cho thẻ này.",
     flashcardContextPrompt: "Trong câu này, “{word}” nghĩa là gì?",
     flashcardSentencePickPrompt: "Câu nào dùng “{word}” đúng?",
     flashcardSkipContext: "Bỏ qua",
     flashcardSkipSentencePick: "Bỏ qua",
     flashcardNoContextSkip: "Thêm câu ví dụ và định nghĩa cho thẻ này.",
-    flashcardNoSentenceSkip: "Cần thêm câu ví dụ trong bộ để làm bài chọn câu.",
+    flashcardNoSentenceSkip:
+      "Chưa đủ câu ví dụ trong thư viện để làm bài chọn câu.",
     flashcardGapPrompt: "Điền từ vào chỗ trống:",
     flashcardGapMcPrompt: "Chọn từ đúng cho chỗ trống:",
     flashcardDrillHiddenWord: "ẩn đáp án",

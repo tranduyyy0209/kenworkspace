@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type MouseEvent,
@@ -29,6 +30,11 @@ import {
   type NewsKindleBasketEntry,
 } from "@/lib/news-kindle-basket";
 import { authFetch, getAuthToken } from "@/lib/auth-context";
+import {
+  clearNewsKindleBasketSnapshot,
+  loadNewsKindleBasketSnapshot,
+  saveNewsKindleBasketSnapshot,
+} from "@/lib/news-kindle-basket-storage";
 
 function kindleDailyNewsBookTitle(locale: Locale): string {
   const d = new Date();
@@ -109,12 +115,31 @@ type NewsKindleBasketContextValue = {
 const NewsKindleBasketContext =
   createContext<NewsKindleBasketContextValue | null>(null);
 
+function initialBasketState(): {
+  selectMode: boolean;
+  entries: NewsKindleBasketEntry[];
+} {
+  const snap = loadNewsKindleBasketSnapshot();
+  if (!snap) return { selectMode: false, entries: [] };
+  return {
+    selectMode: snap.selectMode || snap.entries.length > 0,
+    entries: snap.entries,
+  };
+}
+
 export function NewsKindleBasketProvider({ children }: { children: ReactNode }) {
   const { t, locale } = useI18n();
-  const [selectMode, setSelectMode] = useState(false);
-  const [entries, setEntries] = useState<NewsKindleBasketEntry[]>([]);
+  const [basketBoot] = useState(() => initialBasketState());
+  const [selectMode, setSelectMode] = useState(basketBoot.selectMode);
+  const [entries, setEntries] = useState<NewsKindleBasketEntry[]>(
+    basketBoot.entries,
+  );
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveNewsKindleBasketSnapshot(selectMode, entries);
+  }, [selectMode, entries]);
 
   const basketCount = entries.length;
   const atMax = basketCount >= KINDLE_EPUB_MAX_ARTICLES;
@@ -182,6 +207,8 @@ export function NewsKindleBasketProvider({ children }: { children: ReactNode }) 
 
   const clearBasket = useCallback(() => {
     setEntries([]);
+    setSelectMode(false);
+    clearNewsKindleBasketSnapshot();
   }, []);
 
   const clearExportError = useCallback(() => {
@@ -249,6 +276,8 @@ export function NewsKindleBasketProvider({ children }: { children: ReactNode }) 
           });
         }
         setEntries([]);
+        setSelectMode(false);
+        clearNewsKindleBasketSnapshot();
       } catch {
         setExportError(t("dailyNewsKindleExportFailed"));
       } finally {

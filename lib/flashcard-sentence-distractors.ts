@@ -1,15 +1,16 @@
-import { flashcardHeading } from "@/lib/flashcard-display";
+import { flashcardSurfaceLemma } from "@/lib/flashcard-display";
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Phrase learners must see in every “pick the sentence” option. */
+/** Surface forms that count as “using the target” in a sentence option. */
 export function quizTargetPhrases(word: string, partOfSpeech?: string): string[] {
-  const { lemma } = flashcardHeading(word, partOfSpeech);
-  const trimmed = lemma.trim();
-  if (!trimmed) return [];
-  return [trimmed];
+  const surface = flashcardSurfaceLemma(word, partOfSpeech).trim();
+  if (!surface) return [];
+  const lower = surface.toLowerCase();
+  if (lower === surface) return [surface];
+  return [surface, lower];
 }
 
 export function optionContainsTargetPhrase(
@@ -34,12 +35,16 @@ export function buildWrongUsageSentences(
   count = 3,
 ): string[] {
   const phrases = quizTargetPhrases(word, partOfSpeech);
-  const lemma = phrases[0];
-  if (!lemma) return [];
+  const surface = phrases[0];
+  if (!surface) return [];
+  const inSentence = surface.toLowerCase();
 
   const correct = correctEx.trim();
   const wrongs: string[] = [];
-  const reLemma = new RegExp(`\\b${escapeRegex(lemma)}\\b`, "i");
+  const reLemma = new RegExp(
+    `\\b(${phrases.map(escapeRegex).join("|")})\\b`,
+    "i",
+  );
 
   if (/\bmissing out on\b/i.test(correct)) {
     wrongs.push(correct.replace(/\bmissing out on\b/gi, "missing out"));
@@ -49,15 +54,15 @@ export function buildWrongUsageSentences(
     );
   }
 
-  wrongs.push(correct.replace(reLemma, `to ${lemma}`));
+  wrongs.push(correct.replace(reLemma, `to ${inSentence}`));
   wrongs.push(
-    `She tried to ${lemma} the meeting notes before the manager arrived.`,
+    `She tried to ${inSentence} the meeting notes before the manager arrived.`,
   );
   wrongs.push(
-    `The documents were ${lemma} in the archive for several years.`,
+    `The documents were ${inSentence} in the archive for several years.`,
   );
   wrongs.push(
-    correct.replace(reLemma, `${lemma} ${lemma}`),
+    correct.replace(reLemma, `${inSentence} ${inSentence}`),
   );
 
   const unique = [...new Set(wrongs.map((s) => s.replace(/\s+/g, " ").trim()))];

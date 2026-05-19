@@ -113,11 +113,15 @@ export function incrementVocabPracticeCounter(): void {
 const SENTENCE_COUNT_STORAGE_PREFIX = "vocab_sentence_counted_v1_";
 
 /**
- * +1 toward "Check 5 sentences" only on explicit Check / Enter (not blur).
+ * +1 toward "5 correct sentences" only on explicit Check when status is good/minor.
  * Skips duplicate counts for the same sentence text on the same day.
  */
-export function tryIncrementVocabSentenceCounter(sentence: string): void {
+export function tryIncrementVocabSentenceCounter(
+  sentence: string,
+  status: "good" | "minor" | "wrong",
+): void {
   if (typeof window === "undefined") return;
+  if (status === "wrong") return;
   const trimmed = sentence.trim();
   if (trimmed.length < 8) return;
   const dedupeKey = `${SENTENCE_COUNT_STORAGE_PREFIX}${localDate()}:${trimmed.toLowerCase()}`;

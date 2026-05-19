@@ -4,6 +4,8 @@ export type SentenceCheckResult = {
   status: SentenceCheckStatus;
   headline: string;
   corrected: string;
+  /** Short collocation / usage note (empty when good). */
+  tip: string;
   /** @deprecated use status === "good" */
   overallOk: boolean;
 };
@@ -17,6 +19,7 @@ export function normalizeSentenceFeedback(
   raw: {
     status?: string;
     headline?: string;
+    tip?: string;
     feedback?: string;
     corrected?: string;
     overallOk?: boolean;
@@ -33,6 +36,7 @@ export function normalizeSentenceFeedback(
       status: raw.status,
       headline: (raw.headline ?? "").trim() || "—",
       corrected: (raw.corrected ?? "").trim(),
+      tip: (raw.tip ?? "").trim(),
       overallOk: raw.status === "good",
     };
   }
@@ -43,6 +47,7 @@ export function normalizeSentenceFeedback(
     status: overallOk ? "good" : "minor",
     headline: text.slice(0, 120) || "Needs a small fix.",
     corrected: (raw.corrected ?? "").trim(),
+    tip: "",
     overallOk,
   };
 }

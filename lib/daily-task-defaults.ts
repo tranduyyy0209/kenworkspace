@@ -24,7 +24,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   },
   {
     id: "vocab_sentence_5",
-    label: "Check 5 sentences",
+    label: "5 correct sentences",
     href: "/flashcards",
     sort_order: 5,
     target_count: 5,

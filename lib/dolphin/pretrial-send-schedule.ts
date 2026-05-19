@@ -1,45 +1,393 @@
-const FIVE_H_MS = 5 * 60 * 60 * 1000;
-/** Minimum wall time between tutor DM automation and student DM (reads human). */
-const MIN_TUTOR_TO_STUDENT_MS = 90 * 60 * 1000;
+export const PRETRIAL_WINDOW_MS = 5 * 60 * 60 * 1000;
+/** @deprecated UI no longer enforces a minimum gap; kept for default lesson offset. */
+export const PRETRIAL_MIN_TUTOR_TO_STUDENT_MS = 90 * 60 * 1000;
+
 const END_EPSILON_MS = 2000;
-/** At least this much tail after `studentAt` for jitter inside the window. */
+/** Random roll: student opens at least this long after tutor. */
+const ROLL_MIN_TUTOR_TO_STUDENT_MS = 5 * 60 * 1000;
+/** Minimum gap between pretrial phases (catalog → tutor → student Messages). */
+const ROLL_MIN_PRETRIAL_PHASE_GAP_MS = 5 * 60 * 1000;
 const MIN_STUDENT_TAIL_MS = 60 * 1000;
 
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+/** Snap local clock to :00 or :30 (nearest). */
+export function roundTo30MinuteBoundary(d: Date): Date {
+  const out = new Date(d);
+  out.setSeconds(0, 0);
+  out.setMilliseconds(0);
+  const m = out.getMinutes();
+  let rounded = Math.round(m / 30) * 30;
+  if (rounded === 60) {
+    out.setHours(out.getHours() + 1);
+    rounded = 0;
+  }
+  out.setMinutes(rounded);
+  return out;
+}
+
+/** Round up to next :00 or :30 (for defaults that must be ≥ a minimum time). */
+export function ceilTo30MinuteBoundary(d: Date): Date {
+  const out = new Date(d);
+  out.setSeconds(0, 0);
+  out.setMilliseconds(0);
+  const m = out.getMinutes();
+  if (m === 0 || m === 30) return out;
+  if (m < 30) {
+    out.setMinutes(30);
+  } else {
+    out.setMinutes(0);
+    out.setHours(out.getHours() + 1);
+  }
+  return out;
+}
+
+/** Value for `<input type="datetime-local" />` in local time. */
+export function formatDatetimeLocalValue(d: Date): string {
+  const r = roundTo30MinuteBoundary(d);
+  return `${r.getFullYear()}-${pad2(r.getMonth() + 1)}-${pad2(r.getDate())}T${pad2(r.getHours())}:${pad2(r.getMinutes())}`;
+}
+
+/** Same as {@link formatDatetimeLocalValue} but keeps exact minutes (no :00/:30 snap). */
+export function formatDatetimeLocalValueExact(d: Date): string {
+  const r = new Date(d);
+  r.setSeconds(0, 0);
+  r.setMilliseconds(0);
+  return `${r.getFullYear()}-${pad2(r.getMonth() + 1)}-${pad2(r.getDate())}T${pad2(r.getHours())}:${pad2(r.getMinutes())}`;
+}
+
+const IRREGULAR_MINUTES: number[] = (() => {
+  const out: number[] = [];
+  for (let m = 0; m < 60; m++) {
+    if (m !== 0 && m !== 30) out.push(m);
+  }
+  return out;
+})();
+
+function randomIrregularMinute(): number {
+  return IRREGULAR_MINUTES[
+    Math.floor(Math.random() * IRREGULAR_MINUTES.length)
+  ]!;
+}
+
+/** Set a non-round minute (:00 / :30 excluded). */
+export function withIrregularMinute(d: Date): Date {
+  const out = new Date(d);
+  out.setSeconds(0, 0);
+  out.setMilliseconds(0);
+  out.setMinutes(randomIrregularMinute());
+  return out;
+}
+
+export function parseDatetimeLocalInput(value: string): Date | null {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return d;
+}
+
+/** Lesson time (reference + random helper). */
+export function defaultPretrialLessonStartLocal(offsetMs = 0): string {
+  const now = Date.now();
+  const minMs =
+    Math.max(
+      now + PRETRIAL_MIN_TUTOR_TO_STUDENT_MS,
+      now + 60 * 60 * 1000,
+    ) + offsetMs;
+  return formatDatetimeLocalValue(ceilTo30MinuteBoundary(new Date(minMs)));
+}
+
+function defaultOpenAnchorMs(offsetMs = 0): number {
+  return Date.now() + offsetMs;
+}
+
+/** Default tutor open time; optional offset (e.g. pair B +2h). */
+export function defaultPretrialTutorOpenLocal(offsetMs = 0): string {
+  return formatDatetimeLocalValue(
+    ceilTo30MinuteBoundary(new Date(defaultOpenAnchorMs(offsetMs) + 5 * 60 * 1000)),
+  );
+}
+
+/** When to open the student profile (default: shortly after tutor). */
+export function defaultPretrialStudentOpenLocal(tutorAt: Date): string {
+  return formatDatetimeLocalValue(
+    roundTo30MinuteBoundary(new Date(tutorAt.getTime() + 15 * 60 * 1000)),
+  );
+}
+
+/** Phase 1 default: student catalog (save + outreach) before tutor Messages. */
+export function defaultPretrialStudentCatalogOpenLocal(offsetMs = 0): string {
+  return formatDatetimeLocalValueExact(
+    withIrregularMinute(new Date(defaultOpenAnchorMs(offsetMs) + 2 * 60 * 1000)),
+  );
+}
+
 /**
- * True when there is still room to draw random tutor/student send times entirely
- * after `now` inside `[lessonStart − 5h, lessonStart)` (tutor before student).
+ * User-chosen open times: student in the future and after tutor.
+ * Tutor may be in the past → Start opens tutor immediately.
  */
+export function isPretrialSendPlanFeasible(
+  tutorAt: Date,
+  studentAt: Date,
+  nowMs: number = Date.now(),
+): boolean {
+  const t = tutorAt.getTime();
+  const s = studentAt.getTime();
+  if (Number.isNaN(t) || Number.isNaN(s)) return false;
+  if (s <= nowMs) return false;
+  return s > t;
+}
+
+/** Pretrial Launch: catalog → tutor Messages → student Messages (all before lesson). */
+export function isPretrialThreePhasePlanFeasible(
+  studentCatalogAt: Date,
+  tutorAt: Date,
+  studentMessagesAt: Date,
+  nowMs: number = Date.now(),
+): boolean {
+  const c = studentCatalogAt.getTime();
+  const t = tutorAt.getTime();
+  const s = studentMessagesAt.getTime();
+  if (Number.isNaN(c) || Number.isNaN(t) || Number.isNaN(s)) return false;
+  if (s <= nowMs) return false;
+  return c < t && t < s;
+}
+
+function pickMsInRange(lowerMs: number, upperMs: number): number {
+  if (upperMs <= lowerMs) return lowerMs;
+  return lowerMs + Math.random() * (upperMs - lowerMs);
+}
+
+/** Random local time in `[lowerMs, upperMs]` with a non-:00/:30 minute. */
+function pickIrregularDatetimeInRange(
+  lowerMs: number,
+  upperMs: number,
+  maxTries = 16,
+): Date {
+  for (let i = 0; i < maxTries; i++) {
+    const d = withIrregularMinute(new Date(pickMsInRange(lowerMs, upperMs)));
+    const t = d.getTime();
+    if (t >= lowerMs && t <= upperMs) return d;
+  }
+  const mid = withIrregularMinute(new Date((lowerMs + upperMs) / 2));
+  if (mid.getTime() < lowerMs) return new Date(lowerMs);
+  if (mid.getTime() > upperMs) return new Date(upperMs);
+  return mid;
+}
+
+/**
+ * Random tutor/student open times: both before `lessonStart`, minutes not :00/:30,
+ * student a few minutes after tutor.
+ */
+export function rollPretrialOpenTimes(
+  lessonStart: Date | null,
+  nowMs: number = Date.now(),
+): { tutorAt: Date; studentAt: Date } {
+  const lessonMs =
+    lessonStart && !Number.isNaN(lessonStart.getTime())
+      ? lessonStart.getTime()
+      : nowMs + 3 * 60 * 60 * 1000;
+
+  const studentUpper = lessonMs - END_EPSILON_MS;
+  const earliestTutorMs = Math.max(
+    nowMs + 2 * 60 * 1000,
+    lessonMs - PRETRIAL_WINDOW_MS,
+  );
+  const latestTutorMs = studentUpper - ROLL_MIN_TUTOR_TO_STUDENT_MS;
+
+  if (latestTutorMs < earliestTutorMs) {
+    const studentAt = pickIrregularDatetimeInRange(
+      Math.max(nowMs + 3 * 60 * 1000, studentUpper - 50 * 60 * 1000),
+      studentUpper,
+    );
+    const tutorUpper = Math.min(
+      studentAt.getTime() - MIN_STUDENT_TAIL_MS,
+      studentUpper - MIN_STUDENT_TAIL_MS,
+    );
+    const tutorLower = Math.max(
+      nowMs + 2 * 60 * 1000,
+      tutorUpper - 4 * 60 * 60 * 1000,
+    );
+    const tutorAt = pickIrregularDatetimeInRange(
+      Math.min(tutorLower, tutorUpper),
+      Math.max(tutorLower, tutorUpper),
+    );
+    return { tutorAt, studentAt };
+  }
+
+  const tutorAt = pickIrregularDatetimeInRange(earliestTutorMs, latestTutorMs);
+  const studentLower = tutorAt.getTime() + ROLL_MIN_TUTOR_TO_STUDENT_MS;
+  const studentAt = pickIrregularDatetimeInRange(
+    Math.min(studentLower, studentUpper - MIN_STUDENT_TAIL_MS),
+    studentUpper,
+  );
+
+  return { tutorAt, studentAt };
+}
+
+/**
+ * Random pretrial phases (irregular minutes, ordered):
+ * 1 student catalog → 2 tutor Messages → 3 student Messages (first inbox = tutor).
+ */
+export function rollPretrialThreePhaseOpenTimes(
+  lessonStart: Date | null,
+  nowMs: number = Date.now(),
+): { studentCatalogAt: Date; tutorAt: Date; studentAt: Date } {
+  const lessonMs =
+    lessonStart && !Number.isNaN(lessonStart.getTime())
+      ? lessonStart.getTime()
+      : nowMs + 3 * 60 * 60 * 1000;
+
+  const studentUpper = lessonMs - END_EPSILON_MS;
+  const windowStart = Math.max(
+    nowMs + 2 * 60 * 1000,
+    lessonMs - PRETRIAL_WINDOW_MS,
+  );
+
+  const minStudentMs =
+    windowStart + 2 * ROLL_MIN_PRETRIAL_PHASE_GAP_MS;
+  const studentAt =
+    minStudentMs >= studentUpper
+      ? pickIrregularDatetimeInRange(
+          Math.max(nowMs + 3 * 60 * 1000, studentUpper - 50 * 60 * 1000),
+          studentUpper,
+        )
+      : pickIrregularDatetimeInRange(minStudentMs, studentUpper);
+
+  const tutorUpper = studentAt.getTime() - ROLL_MIN_PRETRIAL_PHASE_GAP_MS;
+  const tutorLower = windowStart + ROLL_MIN_PRETRIAL_PHASE_GAP_MS;
+  const tutorAt = pickIrregularDatetimeInRange(
+    Math.min(tutorLower, tutorUpper),
+    Math.max(tutorLower, tutorUpper),
+  );
+
+  const catalogUpper = tutorAt.getTime() - ROLL_MIN_PRETRIAL_PHASE_GAP_MS;
+  const catalogLower = windowStart;
+  const studentCatalogAt = pickIrregularDatetimeInRange(
+    Math.min(catalogLower, catalogUpper),
+    Math.max(catalogLower, catalogUpper),
+  );
+
+  return { studentCatalogAt, tutorAt, studentAt };
+}
+
+/** @deprecated Use {@link isPretrialSendPlanFeasible} + explicit open times. */
 export function isPretrialScheduleFeasible(
   lessonStart: Date,
   nowMs: number = Date.now(),
 ): boolean {
   const end = lessonStart.getTime();
-  const start = end - FIVE_H_MS;
-  const tutorLatest = end - MIN_TUTOR_TO_STUDENT_MS - END_EPSILON_MS;
+  const start = end - PRETRIAL_WINDOW_MS;
+  const tutorLatest = end - ROLL_MIN_TUTOR_TO_STUDENT_MS - END_EPSILON_MS;
   const earliestTutor = Math.max(start, nowMs);
   return end > nowMs && tutorLatest > start && earliestTutor < tutorLatest;
 }
 
-/** Random send times in `[lessonStart − 5h, lessonStart)`; tutor before student. */
+/** @deprecated Use {@link rollPretrialOpenTimes}. */
 export function rollPretrialSendSchedule(lessonStart: Date): {
   tutorAt: Date;
   studentAt: Date;
 } {
+  return rollPretrialOpenTimes(lessonStart);
+}
+
+/** Minimum lead before lesson start to schedule profile opens. */
+export const LESSON_OPEN_MIN_HEADROOM_MS = 5 * 60 * 1000;
+const LESSON_TUTOR_LEAD_MIN_MS = 8 * 60 * 1000;
+const LESSON_TUTOR_LEAD_MAX_MS = 28 * 60 * 1000;
+/** Preply lesson chats: student opens ≤1 min after tutor (random). */
+const LESSON_STUDENT_AFTER_TUTOR_MIN_MS = 12 * 1000;
+const LESSON_STUDENT_AFTER_TUTOR_MAX_MS = 60 * 1000;
+
+/** In-lesson automation: tutor/student open shortly before `lessonStart`. */
+export function isLessonScheduleFeasible(
+  lessonStart: Date,
+  nowMs: number = Date.now(),
+): boolean {
   const end = lessonStart.getTime();
-  const start = end - FIVE_H_MS;
-  const tutorUpper = end - MIN_TUTOR_TO_STUDENT_MS - END_EPSILON_MS;
-  const span = tutorUpper - start;
-  if (span <= 0) {
-    throw new Error("Lesson start window too narrow for tutor/student spacing");
+  if (Number.isNaN(end) || end <= nowMs + LESSON_OPEN_MIN_HEADROOM_MS) {
+    return false;
   }
-  const tutorMs = start + Math.random() * span;
-  const studentLower = tutorMs + MIN_TUTOR_TO_STUDENT_MS;
-  const studentUpper = end - END_EPSILON_MS;
-  const studentSpan = studentUpper - studentLower;
-  if (studentSpan < MIN_STUDENT_TAIL_MS) {
-    throw new Error("Lesson start window too narrow for tutor/student spacing");
+  const earliestTutor = Math.max(
+    nowMs + 2 * 60 * 1000,
+    end - LESSON_TUTOR_LEAD_MAX_MS,
+  );
+  const latestTutor = end - LESSON_TUTOR_LEAD_MIN_MS;
+  const latestStudent = end - 60_000;
+  return (
+    latestTutor > earliestTutor &&
+    latestStudent >
+      earliestTutor + LESSON_STUDENT_AFTER_TUTOR_MIN_MS
+  );
+}
+
+function rollLessonStudentAfterTutor(tutorAt: Date): Date {
+  const gap =
+    LESSON_STUDENT_AFTER_TUTOR_MIN_MS +
+    Math.random() *
+      (LESSON_STUDENT_AFTER_TUTOR_MAX_MS - LESSON_STUDENT_AFTER_TUTOR_MIN_MS);
+  return new Date(tutorAt.getTime() + gap);
+}
+
+/** Lesson time passed (or too soon for pre-lesson window) → open profiles almost now. */
+export function rollLessonImmediateOpenTimes(
+  nowMs: number = Date.now(),
+): { tutorAt: Date; studentAt: Date } {
+  const tutorAt = new Date(nowMs + 1_500);
+  return { tutorAt, studentAt: rollLessonStudentAfterTutor(tutorAt) };
+}
+
+/** Before lesson: open shortly before class; after lesson: open now (reconnect). */
+export function rollLessonProfileOpenPlan(
+  lessonStart: Date,
+  nowMs: number = Date.now(),
+): { tutorAt: Date; studentAt: Date; openNow: boolean } {
+  const lessonMs = lessonStart.getTime();
+  if (Number.isNaN(lessonMs)) {
+    const immediate = rollLessonImmediateOpenTimes(nowMs);
+    return { ...immediate, openNow: true };
   }
-  const studentMs =
-    studentLower + Math.random() * (studentSpan - MIN_STUDENT_TAIL_MS);
-  return { tutorAt: new Date(tutorMs), studentAt: new Date(studentMs) };
+  if (lessonMs <= nowMs + LESSON_OPEN_MIN_HEADROOM_MS) {
+    return { ...rollLessonImmediateOpenTimes(nowMs), openNow: true };
+  }
+  return { ...rollLessonProfileOpenTimes(lessonStart, nowMs), openNow: false };
+}
+
+export function rollLessonProfileOpenTimes(
+  lessonStart: Date,
+  nowMs: number = Date.now(),
+): { tutorAt: Date; studentAt: Date } {
+  const lessonMs = lessonStart.getTime();
+  const tutorLead =
+    LESSON_TUTOR_LEAD_MIN_MS +
+    Math.random() * (LESSON_TUTOR_LEAD_MAX_MS - LESSON_TUTOR_LEAD_MIN_MS);
+  let tutorAt = new Date(lessonMs - tutorLead);
+  if (tutorAt.getTime() < nowMs + 2 * 60 * 1000) {
+    tutorAt = new Date(nowMs + 2 * 60 * 1000);
+  }
+  tutorAt = withIrregularMinute(tutorAt);
+  let studentAt = rollLessonStudentAfterTutor(tutorAt);
+  const studentCap = lessonMs - 60_000;
+  if (studentAt.getTime() > studentCap) {
+    const gap = studentAt.getTime() - tutorAt.getTime();
+    tutorAt = withIrregularMinute(new Date(studentCap - gap));
+    if (tutorAt.getTime() < nowMs + 2 * 60 * 1000) {
+      tutorAt = new Date(nowMs + 2 * 60 * 1000);
+    }
+    studentAt = rollLessonStudentAfterTutor(tutorAt);
+    if (studentAt.getTime() > studentCap) {
+      studentAt = new Date(
+        Math.max(
+          tutorAt.getTime() + LESSON_STUDENT_AFTER_TUTOR_MIN_MS,
+          studentCap,
+        ),
+      );
+    }
+  }
+  studentAt = withIrregularMinute(studentAt);
+  if (studentAt.getTime() <= tutorAt.getTime()) {
+    studentAt = new Date(tutorAt.getTime() + LESSON_STUDENT_AFTER_TUTOR_MIN_MS);
+  }
+  return { tutorAt, studentAt };
 }

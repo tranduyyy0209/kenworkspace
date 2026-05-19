@@ -85,19 +85,39 @@ function ChatThread({
   );
 }
 
-/** Tutor (teacher bubble) first, then student — same layout as Pre-trial on chat pairs. */
+/** Catalog cold outreach (student), then tutor/student pretrial Messages pair. */
 export function PreplyPretrialPairPreview({
+  catalogText,
   teacherText,
   studentText,
 }: {
+  catalogText?: string;
   teacherText: string;
   studentText: string;
 }) {
-  const messages: Message[] = [
+  const messages: Message[] = [];
+  if (catalogText?.trim()) {
+    messages.push({ role: "student", text: catalogText });
+  }
+  messages.push(
     { role: "teacher", text: teacherText },
     { role: "student", text: studentText },
-  ];
-  return <ChatThread messages={messages} />;
+  );
+  return (
+    <div className="space-y-2">
+      {catalogText?.trim() ? (
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+          Catalog → tutors
+        </p>
+      ) : null}
+      <ChatThread messages={messages} />
+      {catalogText?.trim() ? (
+        <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+          Then Messages: tutor → student reply
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 /** Timeline chat for trial / long session (same bubble layout as chat pairs page). */

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { pickRandomPreplyFallbackLoaiproxy } from "@/lib/dolphin/proxyvn-fallback";
 import type { BulkCreateFormValues } from "@/lib/dolphin/types";
 import { DOLPHIN_INPUT_CLASS, Field } from "@/components/dolphin/shared/field";
 
@@ -13,13 +14,7 @@ export function FormFields({
   onChange: (v: BulkCreateFormValues) => void;
   disabled: boolean;
 }) {
-  const [proxyvn, setProxyvn] = useState<{
-    qty: number;
-    days: number;
-  }>({
-    qty: 2,
-    days: 1,
-  });
+  const [proxyvn, setProxyvn] = useState({ qty: 1, days: 1 });
   const [proxyFetchLoading, setProxyFetchLoading] = useState(false);
   const [proxyFetchError, setProxyFetchError] = useState<string | null>(null);
 
@@ -28,18 +23,26 @@ export function FormFields({
     value: BulkCreateFormValues[K],
   ) => onChange({ ...values, [key]: value });
 
-  async function fetchProxyVn(): Promise<void> {
+  async function fetchProxies(): Promise<void> {
     setProxyFetchError(null);
     setProxyFetchLoading(true);
+    const loaiproxy = pickRandomPreplyFallbackLoaiproxy();
     try {
       const res = await fetch("/api/proxyvn/buy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(proxyvn),
+        body: JSON.stringify({
+          qty: proxyvn.qty,
+          days: proxyvn.days,
+          loaiproxy,
+        }),
       });
       const data: unknown = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const rec = typeof data === "object" && data !== null ? data as Record<string, unknown> : {};
+        const rec =
+          typeof data === "object" && data !== null
+            ? (data as Record<string, unknown>)
+            : {};
         const msg =
           (typeof rec.message === "string" && rec.message) ||
           (typeof rec.error === "string" && rec.error) ||
@@ -47,16 +50,24 @@ export function FormFields({
         setProxyFetchError(String(msg));
         return;
       }
-      const rec = typeof data === "object" && data !== null ? data as Record<string, unknown> : {};
+      const rec =
+        typeof data === "object" && data !== null
+          ? (data as Record<string, unknown>)
+          : {};
       const rawProxies = rec.proxies;
       const list = Array.isArray(rawProxies)
-        ? rawProxies.filter((p): p is string => typeof p === "string" && p.length > 0)
+        ? rawProxies.filter(
+            (p): p is string => typeof p === "string" && p.length > 0,
+          )
         : [];
       if (list.length === 0) {
         setProxyFetchError("Proxy.vn returned no proxies.");
         return;
       }
-      set("proxiesText", list.join("\n"));
+      const merged = values.proxiesText.trim()
+        ? `${values.proxiesText.trim()}\n${list.join("\n")}`
+        : list.join("\n");
+      set("proxiesText", merged);
     } catch (e) {
       setProxyFetchError(e instanceof Error ? e.message : "Fetch failed.");
     } finally {
@@ -99,7 +110,10 @@ export function FormFields({
           data-1p-ignore="true"
           data-lpignore="true"
           data-form-type="other"
-          placeholder="https://preply.com/en/..."
+          placeholder={
+            "https://preply.com/en/?pref=…&id=…&ep=w1\n" +
+            "https://preply.com/en/?pref=…&id=…&ep=w1"
+          }
           className={`${DOLPHIN_INPUT_CLASS} font-mono`}
         />
       </Field>
@@ -108,10 +122,10 @@ export function FormFields({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-              Proxy settings
+              Proxy (1 per account)
             </div>
             <label className="flex items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-300">
-              <span>Qty</span>
+              <span>Accounts</span>
               <input
                 type="number"
                 min={1}
@@ -125,6 +139,7 @@ export function FormFields({
                 }
                 disabled={disabled || proxyFetchLoading}
                 className={`${DOLPHIN_INPUT_CLASS} w-20 rounded-lg px-2 py-1.5 text-xs`}
+                title="How many profiles — one random ISP proxy (FPT/VNPT/Viettel) per account"
               />
             </label>
             <label className="flex items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-300">
@@ -147,7 +162,7 @@ export function FormFields({
           </div>
           <button
             type="button"
-            onClick={() => void fetchProxyVn()}
+            onClick={() => void fetchProxies()}
             disabled={disabled || proxyFetchLoading}
             className="rounded-lg bg-zinc-900 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
           >
@@ -167,7 +182,7 @@ export function FormFields({
           value={values.proxiesText}
           onChange={(e) => set("proxiesText", e.target.value)}
           disabled={disabled}
-          rows={2}
+          rows={4}
           spellCheck={false}
           autoComplete="off"
           autoCorrect="off"
@@ -179,19 +194,6 @@ export function FormFields({
           className={`${DOLPHIN_INPUT_CLASS} font-mono`}
         />
       </Field>
-
-      <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-700 dark:bg-zinc-900/40">
-        <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          Fingerprint
-        </div>
-        <p className="mt-2 text-sm text-zinc-800 dark:text-zinc-200">
-          Each new profile is created with a{" "}
-          <span className="font-medium">random</span> OS (Windows / macOS /
-          Linux), Chrome minor version, CPU/RAM, Canvas &amp; WebGL noise, Do
-          Not Track, and Dolphin fingerprint API values. You only need matching
-          names and proxies; nothing to pick here.
-        </p>
-      </div>
 
       <Field label="Notes" htmlFor="dolphin-notes">
         <textarea

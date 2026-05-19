@@ -11,7 +11,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { MessageCircle, Volume2 } from "lucide-react";
+import { Check, MessageCircle, Volume2 } from "lucide-react";
+import { useNewsKindleBasket } from "@/components/news-kindle-basket-provider";
 import {
   AddFlashcardModal,
   HighlightableSegment,
@@ -48,6 +49,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { EngooInstructionBanner } from "@/components/engoo/engoo-ui-tokens";
 import { EngooReadingTutorPanel } from "@/components/engoo/engoo-reading-tutor-panel";
 import { storeEngooCallContext } from "@/lib/engoo-call-context";
+import { KINDLE_EPUB_MAX_ARTICLES } from "@/lib/guardian-kindle-epub";
 import type { EngooArticlePayload } from "@/lib/engoo-types";
 import {
   formatEngooPhoneticForDisplay,
@@ -994,6 +996,46 @@ function EngooLessonBody({
   );
 }
 
+function EngooLessonKindleToggle({ masterId }: { masterId: string }) {
+  const { t } = useI18n();
+  const { isEngooSelected, toggleEngoo, atMax } = useNewsKindleBasket();
+  const selected = isEngooSelected(masterId);
+  return (
+    <button
+      type="button"
+      onClick={() => toggleEngoo(masterId)}
+      disabled={!selected && atMax}
+      title={
+        atMax && !selected
+          ? t("dailyNewsKindleMaxArticlesNote").replace(
+              "{n}",
+              String(KINDLE_EPUB_MAX_ARTICLES),
+            )
+          : undefined
+      }
+      className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+        selected
+          ? "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-700 dark:bg-rose-950/50 dark:text-rose-100"
+          : "border-zinc-200/90 bg-white text-zinc-800 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800/80"
+      }`}
+    >
+      <span
+        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border-2 ${
+          selected
+            ? "border-rose-600 bg-rose-600 text-white dark:border-rose-500 dark:bg-rose-500"
+            : "border-zinc-400 bg-white dark:border-zinc-500 dark:bg-zinc-900"
+        }`}
+        aria-hidden
+      >
+        {selected ? <Check className="h-2.5 w-2.5 stroke-[3]" /> : null}
+      </span>
+      {selected
+        ? t("dailyNewsKindleToggleInLessonRemove")
+        : t("dailyNewsKindleToggleInLessonAdd")}
+    </button>
+  );
+}
+
 export function EngooLessonClient({ masterId }: { masterId: string }) {
   const [data, setData] = useState<EngooArticlePayload | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1077,13 +1119,14 @@ export function EngooLessonClient({ masterId }: { masterId: string }) {
       }`}
     >
       <header className="mx-auto mb-3 max-w-6xl overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/95 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/95">
-        <div className="flex items-center px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
           <Link
             href={dailyNewsHubHref("engoo")}
             className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
           >
             ← Daily News
           </Link>
+          <EngooLessonKindleToggle masterId={masterId} />
         </div>
       </header>
 

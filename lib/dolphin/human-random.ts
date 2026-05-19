@@ -22,8 +22,8 @@ export function randomPauseMs(minMs: number, maxMs: number): number {
   const hi0 = Math.max(minMs, maxMs);
   const stretchLo = lo0 * randFloat(0.72, 1.18);
   const stretchHi = hi0 * randFloat(0.88, 1.52);
-  let lo = Math.round(Math.min(stretchLo, stretchHi));
-  let hi = Math.round(Math.max(stretchLo, stretchHi, lo + 35));
+  const lo = Math.round(Math.min(stretchLo, stretchHi));
+  const hi = Math.round(Math.max(stretchLo, stretchHi, lo + 35));
 
   // Non-uniform sample: mix two uniforms + optional power skew
   const skew = randFloat(0.55, 1.45);

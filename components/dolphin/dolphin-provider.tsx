@@ -8,25 +8,22 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  DolphinContext,
-  type DolphinState,
-} from "@/lib/dolphin/context";
+import { authFetch } from "@/lib/auth-context";
+import { DolphinContext, type DolphinState } from "@/lib/dolphin/context";
 import {
   DolphinClient,
   describeFetchError,
   staggerJitterMs,
 } from "@/lib/dolphin/client";
-import {
-  createLimiter,
-  sleep,
-} from "@/lib/dolphin/concurrency";
+import { createLimiter, sleep } from "@/lib/dolphin/concurrency";
 import {
   BULK_CREATE_CONCURRENCY,
-  DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX,
-  DOLPHIN_WARM_PROFILE_URLS_MAX,
   PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
 } from "@/lib/dolphin/constants";
+import {
+  readCachedDolphinWsEndpoint,
+  writeCachedDolphinWsEndpoint,
+} from "@/lib/dolphin/dolphin-ws-session-cache";
 import {
   diversifiedCanvasWebgl,
   randomCpuMemoryPair,
@@ -36,6 +33,12 @@ import {
   randomWindowsOsVersion,
 } from "@/lib/dolphin/profile-diversity";
 import {
+  takeNextBulkTutor,
+  type BulkTutorQueueEntry,
+} from "@/lib/dolphin/bulk-tutor-rotation";
+import { preplyTutorPublicUrlFromRefLinks } from "@/lib/dolphin/parsers";
+import {
+  coherentPreplyTabSessionForTutorId,
   pickRandomCoherentPreplyTabSession,
   type CoherentPreplyTabSession,
 } from "@/lib/dolphin/preply-tutor-urls";
@@ -121,34 +124,248 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
       // can interfere with Dolphin's local API auth and tab opening.
       const loginLimit = createLimiter(1);
 
+      const refLinks = pairs
+        .map((p) => p.preplyRefLink?.trim())
+        .filter((u): u is string => Boolean(u));
       setState({
         ...INITIAL_STATE,
         status: "running",
         totalCount: pairs.length,
+        pauseReason: "Resolving tutor Dolphin profile…",
       });
+
+      let tutorId: string;
+      let tutorPublicUrl: string;
+      const tutorPublicUrlFromRef = preplyTutorPublicUrlFromRefLinks(refLinks);
+      try {
+        const listRes = await authFetch("/api/dolphin/list-tutor-profiles", {
+          signal,
+        });
+        const listJson = (await listRes.json().catch(() => null)) as
+          | { ok: true; tutors: BulkTutorQueueEntry[] }
+          | { ok: false; reason: string }
+          | null;
+
+        if (!listRes.ok || !listJson?.ok || listJson.tutors.length === 0) {
+          const reason =
+            listJson && "reason" in listJson
+              ? listJson.reason
+              : "Could not list tutor Dolphin profiles.";
+          setState({
+            ...INITIAL_STATE,
+            status: "failed",
+            totalCount: pairs.length,
+            errorMessage: reason,
+          });
+          runRef.current = null;
+          return;
+        }
+
+        const rotation = takeNextBulkTutor(listJson.tutors, {
+          preferredTutorPublicUrl: tutorPublicUrlFromRef,
+        });
+        if (!rotation) {
+          setState({
+            ...INITIAL_STATE,
+            status: "failed",
+            totalCount: pairs.length,
+            errorMessage: "No tutor left in rotation queue.",
+          });
+          runRef.current = null;
+          return;
+        }
+
+        const resolveRes = await authFetch("/api/dolphin/resolve-tutor-profile", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            refLinks,
+            profileId: rotation.picked.profileId,
+            tutorPublicUrl: rotation.picked.tutorPublicUrl,
+          }),
+          signal,
+        });
+        const resolveJson = (await resolveRes.json().catch(() => null)) as
+          | {
+              ok: true;
+              profileId: string;
+              profileName?: string;
+              tutorPublicUrl: string;
+            }
+          | { ok: false; reason: string }
+          | null;
+
+        if (signal.aborted) {
+          runRef.current = null;
+          setState((s) => ({
+            ...s,
+            status: "cancelled",
+            pauseReason: null,
+          }));
+          return;
+        }
+
+        if (!resolveRes.ok || !resolveJson?.ok) {
+          const reason =
+            resolveJson && "reason" in resolveJson
+              ? resolveJson.reason
+              : "Could not find Dolphin tutor profile by tag.";
+          setState({
+            ...INITIAL_STATE,
+            status: "failed",
+            totalCount: pairs.length,
+            errorMessage: reason,
+          });
+          runRef.current = null;
+          return;
+        }
+        tutorId = resolveJson.profileId.trim();
+        tutorPublicUrl = resolveJson.tutorPublicUrl.trim();
+        console.info(
+          "[bulk-create] tutor rotation:",
+          rotation.picked.profileName,
+          rotation.picked.profileId,
+          `${rotation.remainingProfileIds.length} tutor(s) left in queue`,
+        );
+      } catch (err) {
+        if (signal.aborted) {
+          runRef.current = null;
+          setState((s) => ({
+            ...s,
+            status: "cancelled",
+            pauseReason: null,
+          }));
+          return;
+        }
+        setState({
+          ...INITIAL_STATE,
+          status: "failed",
+          totalCount: pairs.length,
+          errorMessage:
+            err instanceof Error ? err.message : "Tutor resolve failed.",
+        });
+        runRef.current = null;
+        return;
+      }
+
+      const campaignTutorPreplyId =
+        tutorPublicUrl.match(/\/tutor\/(\d{5,12})/i)?.[1] ?? "";
+      const bulkCatalogSession: CoherentPreplyTabSession = campaignTutorPreplyId
+        ? coherentPreplyTabSessionForTutorId("en", campaignTutorPreplyId)
+        : pickRandomCoherentPreplyTabSession(
+            "en",
+            PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
+          );
+
+      setState((s) => ({
+        ...s,
+        pauseReason: "Step 1 — tutor profile: Make visible…",
+      }));
+
+      {
+        const tutorProfileId = tutorId;
+        try {
+          const prepRes = await authFetch("/api/dolphin/start-profile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              profileId: tutorProfileId,
+              preplyTutorMakeVisibleOnly: true,
+              preplyLocale: "en",
+            }),
+            signal,
+          });
+          const prepJson = (await prepRes.json().catch(() => null)) as
+            | {
+                ok?: boolean;
+                reason?: string;
+                preplyTutorMadeVisible?: boolean;
+              }
+            | null;
+
+          if (signal.aborted) {
+            runRef.current = null;
+            setState((s) => ({
+              ...s,
+              status: "cancelled",
+              pauseReason: null,
+            }));
+            return;
+          }
+
+          if (!prepRes.ok || !prepJson?.ok) {
+            const reason =
+              prepJson?.reason ??
+              (prepRes.status === 401 || prepRes.status === 403
+                ? "Sign in required for Dolphin automation."
+                : "Tutor Make visible step failed.");
+            setState((s) => ({
+              ...s,
+              status: "failed",
+              pauseReason: null,
+              errorMessage: reason,
+              results: [
+                {
+                  kind: "tutor_prep",
+                  ok: false,
+                  profileId: tutorProfileId,
+                  reason,
+                },
+              ],
+            }));
+            runRef.current = null;
+            return;
+          }
+
+          setState((s) => ({
+            ...s,
+            pauseReason: null,
+            results: [
+              {
+                kind: "tutor_prep",
+                ok: true,
+                profileId: tutorProfileId,
+                madeVisible: Boolean(prepJson.preplyTutorMadeVisible),
+              },
+            ],
+          }));
+        } catch (err) {
+          if (signal.aborted) {
+            runRef.current = null;
+            setState((s) => ({
+              ...s,
+              status: "cancelled",
+              pauseReason: null,
+            }));
+            return;
+          }
+          const reason =
+            err instanceof Error ? err.message : "Tutor prep network error";
+          setState((s) => ({
+            ...s,
+            status: "failed",
+            pauseReason: null,
+            errorMessage: reason,
+            results: [
+              {
+                kind: "tutor_prep",
+                ok: false,
+                profileId: tutorProfileId,
+                reason,
+              },
+            ],
+          }));
+          runRef.current = null;
+          return;
+        }
+      }
+
+      setState((s) =>
+        s.pauseReason ? { ...s, pauseReason: null } : s,
+      );
 
       const tag = form.tag.trim();
       const tags = tag.length > 0 ? [tag] : undefined;
-
-      function buildWarmUrls(
-        pair: ProfilePair,
-        session: CoherentPreplyTabSession,
-      ): string[] {
-        const out: string[] = [];
-        const seen = new Set<string>();
-        const add = (u?: string | null) => {
-          const t = typeof u === "string" ? u.trim() : "";
-          if (!t || seen.has(t)) return;
-          seen.add(t);
-          out.push(t);
-        };
-        add("https://www.google.com/");
-        add(pair.preplyRefLink);
-        add(session.catalogSearchUrl);
-        for (const u of session.tutorProfileUrls) add(u);
-        if (out.length === 0) add("https://preply.com/en/");
-        return out.slice(0, DOLPHIN_WARM_PROFILE_URLS_MAX);
-      }
 
       const triggerPause = (
         reason: string,
@@ -172,9 +389,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           interval = setInterval(() => {
             const remaining = Math.max(0, durationMs - (Date.now() - start));
             setState((s) =>
-              s.status === "paused"
-                ? { ...s, pauseRemainingMs: remaining }
-                : s,
+              s.status === "paused" ? { ...s, pauseRemainingMs: remaining } : s,
             );
           }, PAUSE_TICK_MS);
 
@@ -241,7 +456,9 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           cpu: { mode: "manual", value: profileShape.cpu },
           memory: { mode: "manual", value: profileShape.memory },
           doNotTrack: profileShape.doNotTrack,
-          ...(profileShape.osVersion ? { osVersion: profileShape.osVersion } : {}),
+          ...(profileShape.osVersion
+            ? { osVersion: profileShape.osVersion }
+            : {}),
           proxy: {
             name: `${pair.proxy.type}://${pair.proxy.host}:${pair.proxy.port}`,
             type: pair.proxy.type,
@@ -462,14 +679,12 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
 
       const parseLoginCreds = (
         notes: string | undefined,
-      ):
-        | {
-            email: string;
-            password: string;
-            totp: string;
-            preplyDisplayName?: string;
-          }
-        | null => {
+      ): {
+        email: string;
+        password: string;
+        totp: string;
+        preplyDisplayName?: string;
+      } | null => {
         if (!notes) return null;
         const parts = notes.split("|").map((s) => s.trim());
         if (parts.length < 4) return null;
@@ -503,10 +718,8 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         const creds = parseLoginCreds(pair.notes);
         if (!creds) return null;
         const { preplyDisplayName, ...loginFields } = creds;
-        const combinedAfterPreplyUrls = [
-          coherent.catalogSearchUrl,
-          ...coherent.tutorProfileUrls,
-        ].slice(0, DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX);
+        const catalogUrl = coherent.catalogSearchUrl?.trim();
+        const combinedAfterPreplyUrls = catalogUrl ? [catalogUrl] : [];
         try {
           const res = await fetch("/api/dolphin/login", {
             method: "POST",
@@ -515,19 +728,29 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
               profileId,
               ...loginFields,
               preplyRefLink: pair.preplyRefLink,
-              ...(preplyDisplayName
-                ? { preplyDisplayName }
-                : {}),
+              preplyTutorPublicProfileUrl: tutorPublicUrl,
+              ...(preplyDisplayName ? { preplyDisplayName } : {}),
               ...(combinedAfterPreplyUrls.length > 0
                 ? { afterPreplyUrls: combinedAfterPreplyUrls }
+                : {}),
+              ...(readCachedDolphinWsEndpoint(profileId)
+                ? { knownWsEndpoint: readCachedDolphinWsEndpoint(profileId) }
                 : {}),
             }),
             signal,
           });
           const data = (await res.json()) as
-            | { ok: true; profileId: string; email: string }
+            | {
+                ok: true;
+                profileId: string;
+                email: string;
+                wsEndpoint?: string;
+              }
             | { ok: false; profileId: string; reason: string };
           if (data.ok) {
+            if (data.wsEndpoint) {
+              writeCachedDolphinWsEndpoint(profileId, data.wsEndpoint);
+            }
             return {
               ok: true,
               name: pair.name,
@@ -558,7 +781,11 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           loginLimit(async () => {
             const profileId = pair.name.trim();
             if (!profileId) return;
-            const loginResult = await tryLogin(pair, profileId);
+            const loginResult = await tryLogin(
+              pair,
+              profileId,
+              bulkCatalogSession,
+            );
             if (loginResult) {
               setState((s) => ({
                 ...s,
@@ -629,35 +856,40 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           }));
           if (createResult.ok && !signal.aborted) {
             const loginResult = await loginLimit(async () => {
-              const coherentSession = pickRandomCoherentPreplyTabSession(
-                "en",
-                PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
-              );
               const loginRes = await tryLogin(
                 pair,
                 createResult.profileId,
-                coherentSession,
+                bulkCatalogSession,
               );
               if (
-                loginRes &&
-                loginRes.ok &&
+                loginRes?.ok &&
                 !form.useExistingProfiles &&
                 !signal.aborted
               ) {
                 try {
-                  const warmUrls = buildWarmUrls(pair, coherentSession);
+                  const warmKnownWs = readCachedDolphinWsEndpoint(
+                    createResult.profileId,
+                  );
                   const res = await fetch("/api/dolphin/warm-profile", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
                       profileId: createResult.profileId,
-                      urls: warmUrls,
+                      ...(warmKnownWs ? { knownWsEndpoint: warmKnownWs } : {}),
                     }),
                     signal,
                   });
-                  await res.json().catch(() => null);
+                  const warmJson = (await res.json().catch(() => null)) as
+                    | { ok?: boolean; wsEndpoint?: string }
+                    | null;
+                  if (warmJson?.ok && warmJson.wsEndpoint) {
+                    writeCachedDolphinWsEndpoint(
+                      createResult.profileId,
+                      warmJson.wsEndpoint,
+                    );
+                  }
                 } catch {
-                  /* warm-up is best-effort after successful login */
+                  /* single-tab homepage warm is best-effort */
                 }
               }
               return loginRes;

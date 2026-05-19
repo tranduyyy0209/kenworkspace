@@ -1,25 +1,33 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { chromium } from "playwright-core";
 import { assertDolphinAutomationHostAllowed } from "@/lib/dolphin/local-api-origin";
-import { runPreplyLessonTabsAndOptionalHello } from "@/lib/dolphin/preply-lesson-entry-chat-tabs";
+import { makeTutorProfileVisibleOnDescriptions } from "@/lib/dolphin/preply-tutor-make-profile-visible";
+import {
+  defaultPreplyMessagesUrl,
+  runPreplyLessonTabsAndOptionalHello,
+} from "@/lib/dolphin/preply-lesson-entry-chat-tabs";
 import { runPreplyRecentThreadHello } from "@/lib/dolphin/preply-recent-hello-automation";
 import {
+  attachDolphinBrowserProfile,
   authenticateDolphinLocalApi,
   materializeDolphinBrowserProfile,
-  startDolphinBrowserProfile,
 } from "@/lib/dolphin/local-api-start-profile";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 
 /**
- * Pre-trial Preply hello: the Open profile UI starts tutor automation first, then
- * student (sequential `postStart`), never both at the same wall-clock beat.
+ * Open profile: pre-trial path is Messages + hello only (`runPreplyRecentThreadHello`).
+ * Preply lesson chats passes `preplyLessonEntryRole` for home → classroom (in-lesson chat).
+ * Tutor starts before student (sequential), never the same wall-clock beat.
  */
 export const maxDuration = 300;
 export const runtime = "nodejs";
 
 const bodySchema = z.object({
   profileId: z.string().trim().min(1).max(64),
+  /** Open Dolphin window only (no Preply automation). Used to stagger tutor/student opens. */
+  browserOnly: z.boolean().optional().default(false),
   /** When true: Preply Messages → recent thread (with jitter) → type message → Enter. */
   openRecentPreplyHello: z.boolean().optional().default(false),
   /** Override default "Hello" (pre-trial pool messages can be long). */
@@ -29,8 +37,8 @@ const bodySchema = z.object({
   /** Fast burst mid-string to mimic paste + occasional micro-fix (no OS clipboard). */
   preplyHelloTypingPasteSim: z.boolean().optional(),
   /**
-   * When set: tab 1 opens Preply home → role-specific lesson clicks, tab 2 opens
-   * Messages (both left open). If `openRecentPreplyHello`, pre-trial send runs on tab 2.
+   * When set: Preply home → Join lesson / Enter classroom (×2) → in-classroom chat.
+   * Optional hello / in-lesson bubbles when `openRecentPreplyHello` is true.
    */
   preplyLessonEntryRole: z.enum(["tutor", "student"]).optional(),
   /** Override default `…/{locale}/home` (tutor + student). */
@@ -49,14 +57,33 @@ const bodySchema = z.object({
     .optional(),
   preplyLessonDurationSec: z.number().int().min(60).max(12_000).optional(),
   preplyLessonTimelineAnchorMs: z.number().int().optional(),
+  /** Cached CDP URL from a prior run in this browser (when Dolphin profile is already open). */
+  knownWsEndpoint: z.string().min(1).optional(),
+  /** Re-open Preply tabs / send hello even when reusing a running profile (default: skip duplicates). */
+  forcePreplyAutomation: z.boolean().optional().default(false),
+  /** Dolphin window already open — attach CDP only, do not call Local API /start again. */
+  profileAlreadyOpen: z.boolean().optional().default(false),
+  /**
+   * Launch Dolphin pretrial: attach to an already-open profile and send Messages hello only
+   * (no Dolphin /start relaunch, no lesson tabs).
+   */
+  messagesOnly: z.boolean().optional().default(false),
+  /** Bulk create step 1: tutor `…/tutor/descriptions` → Make visible only (no Messages/lesson). */
+  preplyTutorMakeVisibleOnly: z.boolean().optional().default(false),
 });
 
 type Ok = {
   ok: true;
   profileId: string;
   wsEndpoint: string;
+  browserOnly?: boolean;
   preplyHelloSent?: boolean;
   preplyLessonTabsOpened?: boolean;
+  /** Profile was already running — connected to existing browser. */
+  reusedRunningProfile?: boolean;
+  /** Running state was stale — auto stop + relaunch once. */
+  recoveredZombieProfile?: boolean;
+  preplyTutorMadeVisible?: boolean;
 };
 type Err = { ok: false; profileId: string; reason: string };
 
@@ -97,6 +124,7 @@ export async function POST(req: Request) {
   }
   const {
     profileId,
+    browserOnly,
     openRecentPreplyHello,
     preplyHelloMessage,
     preplyHelloTypingTypoSim,
@@ -108,22 +136,120 @@ export async function POST(req: Request) {
     preplyInLessonBubbles,
     preplyLessonDurationSec,
     preplyLessonTimelineAnchorMs,
+    knownWsEndpoint,
+    forcePreplyAutomation,
+    profileAlreadyOpen,
+    messagesOnly,
+    preplyTutorMakeVisibleOnly,
   } = parsed.data;
 
   const typoResolved =
     preplyHelloTypingTypoSim !== undefined
       ? Boolean(preplyHelloTypingTypoSim)
-      : Math.random() < 0.9;
+      : Math.random() < 0.45;
   const pasteResolved =
     preplyHelloTypingPasteSim !== undefined
       ? Boolean(preplyHelloTypingPasteSim)
-      : Math.random() < 0.86;
+      : Math.random() < 0.08;
 
   try {
     assertDolphinAutomationHostAllowed();
     await authenticateDolphinLocalApi();
     await materializeDolphinBrowserProfile(profileId);
-    const { wsEndpoint } = await startDolphinBrowserProfile(profileId);
+    const { wsEndpoint, reusedRunningProfile, recoveredZombieProfile } =
+      await attachDolphinBrowserProfile(profileId, {
+        knownWsEndpoint,
+        profileAlreadyOpen,
+      });
+
+    const profileFlags = {
+      ...(reusedRunningProfile ? { reusedRunningProfile: true as const } : {}),
+      ...(recoveredZombieProfile ? { recoveredZombieProfile: true as const } : {}),
+    };
+
+    if (preplyTutorMakeVisibleOnly) {
+      const log = (...args: unknown[]) =>
+        console.log("[start-profile tutor-visible]", ...args);
+      const browser = await chromium.connectOverCDP(wsEndpoint);
+      let madeVisible = false;
+      try {
+        const context = browser.contexts()[0] ?? (await browser.newContext());
+        const page =
+          context.pages().find((p) => !p.isClosed()) ??
+          (await context.newPage());
+        const result = await makeTutorProfileVisibleOnDescriptions(
+          page,
+          log,
+          preplyLocale ?? "en",
+        );
+        madeVisible = result.madeVisible;
+      } finally {
+        await browser.close().catch(() => {});
+      }
+      return NextResponse.json({
+        ok: true,
+        profileId,
+        wsEndpoint,
+        preplyTutorMadeVisible: madeVisible,
+        ...profileFlags,
+      } satisfies Ok);
+    }
+
+    if (browserOnly) {
+      return NextResponse.json({
+        ok: true,
+        profileId,
+        wsEndpoint,
+        browserOnly: true,
+        ...profileFlags,
+      } satisfies Ok);
+    }
+
+    if (messagesOnly) {
+      if (openRecentPreplyHello && !preplyLessonEntryRole) {
+        const messagesUrl =
+          preplyMessagesUrl?.trim() ||
+          defaultPreplyMessagesUrl(preplyLocale ?? "en");
+        await runPreplyRecentThreadHello({
+          wsEndpoint,
+          dolphinProfileId: profileId,
+          message: preplyHelloMessage ?? "Hello",
+          messagesUrl,
+          typing: {
+            simulateTypoCorrections: typoResolved,
+            simulatePasteLikeBurst: pasteResolved,
+          },
+        });
+        return NextResponse.json({
+          ok: true,
+          profileId,
+          wsEndpoint,
+          preplyHelloSent: true,
+          ...profileFlags,
+        } satisfies Ok);
+      }
+      return NextResponse.json({
+        ok: true,
+        profileId,
+        wsEndpoint,
+        ...profileFlags,
+      } satisfies Ok);
+    }
+
+    const skipPreplyAutomation =
+      (reusedRunningProfile || recoveredZombieProfile) &&
+      !forcePreplyAutomation &&
+      !preplyLessonEntryRole &&
+      (preplyInLessonBubbles?.length ?? 0) === 0;
+
+    if (skipPreplyAutomation) {
+      return NextResponse.json({
+        ok: true,
+        profileId,
+        wsEndpoint,
+        ...profileFlags,
+      } satisfies Ok);
+    }
 
     let preplyHelloSent = false;
     let preplyLessonTabsOpened = false;
@@ -135,6 +261,7 @@ export async function POST(req: Request) {
         preplyLessonTimelineAnchorMs != null;
       await runPreplyLessonTabsAndOptionalHello({
         wsEndpoint,
+        dolphinProfileId: profileId,
         lessonEntryRole: preplyLessonEntryRole,
         lessonEntryStartUrl: preplyLessonEntryStartUrl,
         locale: preplyLocale,
@@ -156,9 +283,14 @@ export async function POST(req: Request) {
       preplyLessonTabsOpened = true;
       preplyHelloSent = openRecentPreplyHello;
     } else if (openRecentPreplyHello) {
+      const messagesUrl =
+        preplyMessagesUrl?.trim() ||
+        defaultPreplyMessagesUrl(preplyLocale ?? "en");
       await runPreplyRecentThreadHello({
         wsEndpoint,
+        dolphinProfileId: profileId,
         message: preplyHelloMessage ?? "Hello",
+        messagesUrl,
         typing: {
           simulateTypoCorrections: typoResolved,
           simulatePasteLikeBurst: pasteResolved,
@@ -173,6 +305,7 @@ export async function POST(req: Request) {
       wsEndpoint,
       ...(preplyHelloSent ? { preplyHelloSent: true } : {}),
       ...(preplyLessonTabsOpened ? { preplyLessonTabsOpened: true } : {}),
+      ...profileFlags,
     } satisfies Ok);
   } catch (err) {
     const reason = err instanceof Error ? err.message : "Unknown error";

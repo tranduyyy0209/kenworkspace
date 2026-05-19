@@ -13,14 +13,21 @@ import { wiggleMouseHuman } from "@/lib/dolphin/playwright-human-typing";
 import {
   approachClickLocator,
   dwellReadPage,
-  hoverLocatorBrief,
 } from "@/lib/dolphin/playwright-human-macro";
+import { resolvePreplyAutomationContext } from "@/lib/dolphin/preply-automation-context";
+import { compressedLessonTimelineMs } from "@/lib/dolphin/preply-in-lesson-timeline";
+import {
+  ensurePreplyClassroomChatOpen,
+  enterPreplyClassroomWithChat,
+  findPreplyClassroomPage,
+  preparePreplyClassroomChatSurface,
+} from "@/lib/dolphin/preply-classroom-chat";
 
 const DEFAULT_MESSAGES_URL = "https://preply.com/en/messages";
 
 const OMNI_HUB = '[data-qa-id="omni-hub"]';
-/** Rows in Preply omni-hub sidebar (default sort: recent first). */
-const OMNI_THREAD_ROW = `${OMNI_HUB} li`;
+/** First conversation in sidebar (recent-first sort). */
+const OMNI_FIRST_THREAD_LINK = `${OMNI_HUB} a[href*="/messages/"]`;
 
 const MAX_AUTOMATION_ATTEMPTS = 2;
 
@@ -53,7 +60,7 @@ async function humanWait(msMin: number, msMax: number): Promise<void> {
  * Same ritual as Launch Dolphin profile → Preply hello: pause, optional mouse
  * wiggle, focus composer, clear, slight hub scroll — then caller runs `typeLikeHuman`.
  */
-async function warmPreplyComposerBeforeTyping(
+export async function warmPreplyComposerBeforeTyping(
   page: Page,
   composer: Locator,
 ): Promise<void> {
@@ -66,206 +73,168 @@ async function warmPreplyComposerBeforeTyping(
   await composer.fill("");
   await humanWait(280, 1_600);
 
-  await page.locator(OMNI_HUB).evaluate((el) => {
-    el.scrollBy(0, -Math.floor(12 + Math.random() * 88));
-  });
-  await humanWait(140, 920);
+  const hub = page.locator(OMNI_HUB);
+  if (await hub.isVisible({ timeout: 800 }).catch(() => false)) {
+    await hub.evaluate((el) => {
+      el.scrollBy(0, -Math.floor(12 + Math.random() * 88));
+    });
+    await humanWait(140, 920);
+  }
 }
 
-/** Per-character delay (ms) outside burst windows. */
-function nextKeyDelayMs(prevCh: string, ch: string): number {
-  const scale = randFloat(0.82, 1.22);
-  let lo = Math.round(185 * scale);
-  let hi = Math.round(900 * scale);
-  if (ch === " ") {
-    lo = Math.round(78 * scale);
-    hi = Math.round(410 * scale);
-  }
-  if (/[.,;:!?]/.test(prevCh)) {
-    lo += randInt(40, 120);
-    hi += randInt(180, 620);
-  }
-  const u = Math.random();
-  if (u < randFloat(0.07, 0.13)) return randInt(28, 190);
-  if (u < randFloat(0.15, 0.22)) return randInt(620, 2_700);
-  if (u < randFloat(0.22, 0.3)) return randInt(380, 2_050);
-  return randInt(lo, hi);
+/** Steady chat pace: one WPM band per message, mild jitter (no 6s gaps / machine-gun paste). */
+function msPerKeyFromWpm(wpm: number): number {
+  return Math.round(12_000 / Math.max(28, wpm));
+}
+
+function chatKeyDelayMs(
+  baseMs: number,
+  inBurst: boolean,
+  ch: string,
+  prev: string,
+): number {
+  let d = baseMs * randFloat(0.82, 1.18);
+  if (inBurst) d *= randFloat(0.78, 0.95);
+  if (ch === " ") d *= randFloat(0.88, 1.05);
+  if (/[.,;:!?]/.test(prev)) d *= randFloat(1.05, 1.28);
+  return Math.min(320, Math.max(72, Math.round(d)));
 }
 
 /**
- * Variable typing: burst (3–8 fast keys) → pause, thinking pauses, rare
- * backspace-and-retype, optional typo-correct and paste-like bursts.
+ * Chat-like typing via page.keyboard (stable on Preply's controlled textarea).
+ * Avoids locator.pressSequentially(char) per key — that interleaves badly with React.
  */
-async function typeLikeHuman(
+export async function typeLikeHuman(
+  page: Page,
   composer: Locator,
   text: string,
   behavior?: PreplyHelloTypingBehavior,
 ): Promise<void> {
-  let prev = " ";
-  let burstLeft = randInt(2, 10);
-  let recent = "";
+  const wpm = randFloat(40, 55);
+  const baseMs = msPerKeyFromWpm(wpm);
   const typoOn = Boolean(behavior?.simulateTypoCorrections);
-  const pasteOn = Boolean(behavior?.simulatePasteLikeBurst);
-  const pasteStart = randInt(12, 34);
-  const pasteEndMargin = randInt(12, 32);
-  const pasteProb = randFloat(0.018, 0.055);
-  const typoProb = typoOn ? randFloat(0.0022, 0.0068) : 0;
+  const typoProb = typoOn ? randFloat(0.003, 0.008) : 0;
 
-  for (let i = 0; i < text.length; i++) {
-    if (
-      pasteOn &&
-      i >= pasteStart &&
-      i < text.length - pasteEndMargin &&
-      Math.random() < pasteProb
-    ) {
-      const room = Math.min(96, text.length - i);
-      const minChunk = randInt(22, 36);
-      const chunkLen =
-        room >= minChunk ? randInt(minChunk, Math.min(82, room)) : 0;
-      if (chunkLen >= minChunk) {
-        const chunk = text.slice(i, i + chunkLen);
-        await composer.pressSequentially(chunk, {
-          delay: randInt(7, 52),
-        });
-        await humanWait(110, 1_050);
-        if (Math.random() < randFloat(0.32, 0.52) && chunkLen >= 3) {
-          await composer.press("Backspace");
-          await humanWait(48, 220);
-          await composer.pressSequentially(text[i + chunkLen - 1]!, {
-            delay: randInt(95, 540),
-          });
+  await composer.focus();
+  await humanWait(80, 220);
+
+  const tokens = text.split(/(\s+)/);
+  let prev = " ";
+
+  for (const token of tokens) {
+    if (!token) continue;
+
+    if (/^\s+$/.test(token)) {
+      for (const ch of token) {
+        const delay = chatKeyDelayMs(baseMs, true, ch, prev);
+        await page.keyboard.type(ch, { delay });
+        prev = ch;
+        if (ch === " " && Math.random() < 0.18) {
+          await humanWait(100, 280);
         }
-        i += chunkLen - 1;
-        prev = text[i] ?? " ";
-        recent = (recent + (text[i] ?? "")).slice(-32);
-        continue;
+        if (ch === "\n") {
+          await humanWait(280, 620);
+        }
       }
+      continue;
     }
 
-    const ch = text[i]!;
-
-    if (burstLeft <= 0) {
-      await humanWait(randInt(620, 980), randInt(4_200, 6_800));
-      burstLeft = randInt(2, 10);
-    }
-
-    if (i > 0 && Math.random() < randFloat(0.028, 0.055)) {
-      await humanWait(380, 4_200);
-    }
-    if (i > 0 && /[.!?]/.test(prev) && Math.random() < randFloat(0.35, 0.52)) {
-      await humanWait(260, 3_200);
-    }
-    if (
-      i > 0 &&
-      /[.!?]/.test(prev) &&
-      ch === " " &&
-      Math.random() < randFloat(0.52, 0.72)
-    ) {
-      await humanWait(420, 5_400);
-    }
-
-    if (
-      typoOn &&
-      /[a-z]/.test(ch) &&
-      NEIGHBOR_QWERTY[ch] &&
-      Math.random() < typoProb
-    ) {
-      const wrong = NEIGHBOR_QWERTY[ch]!;
-      await composer.pressSequentially(wrong, { delay: randInt(22, 125) });
-      await humanWait(55, 300);
-      await composer.press("Backspace");
-      await humanWait(35, 190);
-    }
-
-    let delay = nextKeyDelayMs(prev, ch);
-    if (burstLeft > 0) {
-      delay = Math.min(delay, randInt(32, 230));
-    }
-    await composer.pressSequentially(ch, { delay });
-    burstLeft -= 1;
-    prev = ch;
-    recent = (recent + ch).slice(-32);
-
-    if (
-      i >= randInt(14, 24) &&
-      recent.length >= 10 &&
-      Math.random() < randFloat(0.012, 0.026) &&
-      !/[ \n]/.test(ch)
-    ) {
-      const n = randInt(2, Math.min(6, recent.length - 2));
-      const fix = recent.slice(-n);
-      for (let k = 0; k < n; k++) {
-        await composer.press("Backspace");
-      }
-      await humanWait(75, 520);
-      for (const fc of fix) {
-        await composer.pressSequentially(fc, {
-          delay: randInt(95, 580),
+    for (let i = 0; i < token.length; i++) {
+      const ch = token[i]!;
+      if (
+        typoOn &&
+        /[a-z]/.test(ch) &&
+        NEIGHBOR_QWERTY[ch] &&
+        Math.random() < typoProb
+      ) {
+        const wrong = NEIGHBOR_QWERTY[ch]!;
+        await page.keyboard.type(wrong, {
+          delay: chatKeyDelayMs(baseMs, true, wrong, prev),
         });
+        await humanWait(80, 220);
+        await page.keyboard.press("Backspace");
+        await humanWait(60, 180);
       }
-      burstLeft = randInt(2, 9);
+      const delay = chatKeyDelayMs(baseMs, true, ch, prev);
+      await page.keyboard.type(ch, { delay });
+      prev = ch;
+    }
+
+    if (/[.!?]$/.test(token) && Math.random() < 0.5) {
+      await humanWait(280, 720);
+    } else if (Math.random() < 0.14) {
+      await humanWait(120, 320);
     }
   }
 }
 
-/** Prefer unread thread when visible; else light scroll + random among first N rows. */
+/** Scroll Preply Messages sidebar to the top (recent threads). */
+async function scrollMessagesSidebarToTop(page: Page): Promise<void> {
+  await page.locator(OMNI_HUB).evaluate((root) => {
+    const visit = (el: HTMLElement | null) => {
+      while (el) {
+        if (el.scrollHeight > el.clientHeight + 4) {
+          el.scrollTop = 0;
+        }
+        el = el.parentElement;
+      }
+    };
+    visit(root as HTMLElement);
+    root.querySelectorAll("*").forEach((node) => {
+      if (
+        node instanceof HTMLElement &&
+        node.scrollHeight > node.clientHeight + 4
+      ) {
+        node.scrollTop = 0;
+      }
+    });
+  });
+}
+
+/**
+ * Open the first (most recent) thread without Playwright scroll-into-view
+ * (which was scrolling the list to the bottom).
+ */
 async function openMessagesThreadSmart(page: Page): Promise<void> {
-  if (randomChance(0.42, 0.88)) {
-    await wiggleMouseHuman(page).catch(() => {});
-  }
   const hub = page.locator(OMNI_HUB);
   await hub.waitFor({ state: "visible", timeout: 90_000 });
-  await hub.evaluate((el) => {
-    const dy = 18 + Math.floor(Math.random() * 160);
-    el.scrollBy(0, dy);
-  });
-  await humanWait(260, 1_800);
+  await page
+    .locator(OMNI_FIRST_THREAD_LINK)
+    .first()
+    .waitFor({ state: "attached", timeout: 75_000 });
 
-  const rows = page.locator(OMNI_THREAD_ROW);
-  await rows.first().waitFor({ state: "visible", timeout: 75_000 });
-  const count = await rows.count();
-  if (count < 1) {
-    throw new Error("No threads found in omni-hub.");
+  const composer = page.getByPlaceholder(/your message/i);
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await scrollMessagesSidebarToTop(page);
+    await humanWait(220, 700);
+
+    const clicked = await page.evaluate(() => {
+      const hubEl = document.querySelector('[data-qa-id="omni-hub"]');
+      if (!hubEl) return false;
+      const link = hubEl.querySelector<HTMLAnchorElement>(
+        'a[href*="/messages/"]',
+      );
+      if (!link) return false;
+      link.click();
+      return true;
+    });
+    if (!clicked) {
+      throw new Error("No Messages thread link in omni-hub.");
+    }
+
+    await humanWait(350, 1_400);
+    try {
+      await composer.waitFor({ state: "visible", timeout: 22_000 });
+      return;
+    } catch {
+      /* scroll top + retry */
+    }
   }
 
-  const unreadRow = rows.filter({
-    has: page.locator(
-      '[class*="unread"],[class*="Unread"],[data-qa*="unread"],[aria-label*="Unread"]',
-    ),
-  });
-  const unreadCount = await unreadRow.count().catch(() => 0);
-  if (unreadCount > 0 && Math.random() < randFloat(0.58, 0.86)) {
-    const pick = unreadRow.nth(randInt(0, Math.min(unreadCount, 3) - 1));
-    await approachClickLocator(page, pick, {
-      timeout: 14_000,
-    }).catch(() => {});
-    const composerProbe = page.getByPlaceholder(/your message/i);
-    if (await composerProbe.isVisible().catch(() => false)) return;
-  }
-
-  const sweep = Math.min(randInt(4, 7), count);
-  const idx = randInt(0, sweep - 1);
-
-  if (count >= 3 && randomChance(0.14, 0.42)) {
-    let skim = randInt(0, count - 1);
-    if (skim === idx) skim = (skim + 1) % count;
-    await hoverLocatorBrief(page, rows.nth(skim), {
-      timeout: 10_000,
-    }).catch(() => {});
-    await humanWait(160, 1_100);
-  }
-
-  if (count >= 2 && Math.random() < randFloat(0.45, 0.72)) {
-    let decoy = (idx + 1 + randInt(0, count - 2)) % count;
-    if (decoy === idx) decoy = (idx + 1) % count;
-    await rows
-      .nth(decoy)
-      .hover({ timeout: 12_000 })
-      .catch(() => {});
-    await humanWait(280, 2_000);
-  }
-
-  await approachClickLocator(page, rows.nth(idx), { timeout: 14_000 });
+  throw new Error(
+    "Could not open the first Messages thread (composer did not appear).",
+  );
 }
 
 /** Full Messages → thread → composer → send (used by hello-only and lesson+chat flows). */
@@ -276,14 +245,7 @@ export async function runPreplyFlowOnce(
   typing?: PreplyHelloTypingBehavior,
 ): Promise<void> {
   await page.goto(messagesUrl, { waitUntil: "domcontentloaded" });
-  await humanWait(randInt(1_200, 2_800), randInt(3_800, 7_200));
-  if (Math.random() < 0.58) {
-    await dwellReadPage(page).catch(() => {});
-  }
-
-  if (randomChance(0.38, 0.82)) {
-    await wiggleMouseHuman(page).catch(() => {});
-  }
+  await humanWait(randInt(1_200, 2_800), randInt(2_400, 5_200));
   await openMessagesThreadSmart(page);
 
   const composer = page.getByPlaceholder(/your message/i);
@@ -293,7 +255,7 @@ export async function runPreplyFlowOnce(
   }
   await warmPreplyComposerBeforeTyping(page, composer);
 
-  await typeLikeHuman(composer, text, typing);
+  await typeLikeHuman(page, composer, text, typing);
   await humanWait(1_100, 4_400);
 
   if (Math.random() < randFloat(0.028, 0.068)) {
@@ -309,17 +271,70 @@ export async function runPreplyFlowOnce(
   await humanWait(1_200, 4_200);
 }
 
-/** Compressed lesson arc on wall clock (larger = less “spam”, more breathing room). */
-export const PREPLY_IN_LESSON_TIMELINE_TARGET_MS = 150_000;
+export async function sendPreplyClassroomChatBubble(
+  page: Page,
+  text: string,
+  typing?: PreplyHelloTypingBehavior,
+): Promise<void> {
+  const raw = normalizeMessageForPreplyComposer(text);
+  const composer = await ensurePreplyClassroomChatOpen(page);
+  await warmPreplyComposerBeforeTyping(page, composer);
+  await typeLikeHuman(page, composer, raw, typing);
+  await humanWait(1_100, 4_400);
 
-export function compressedLessonTimelineMs(
-  atSec: number,
-  durationSec: number,
-): number {
-  const s = Number.isFinite(atSec) ? Math.max(0, atSec) : 0;
-  const d = Number.isFinite(durationSec) ? Math.max(60, durationSec) : 60;
-  return Math.round((s / d) * PREPLY_IN_LESSON_TIMELINE_TARGET_MS);
+  if (Math.random() < randFloat(0.028, 0.068)) {
+    await composer.blur().catch(() => {});
+    await humanWait(280, 1_800);
+    await approachClickLocator(page, composer, { timeout: 12_000 }).catch(
+      () => {},
+    );
+    await humanWait(180, 1_200);
+  }
+
+  await composer.press("Enter");
+  await humanWait(1_200, 4_200);
 }
+
+/** One timed bubble on an already-open Dolphin profile (in-classroom chat only). */
+export async function runPreplySendOneInLessonBubble(params: {
+  wsEndpoint: string;
+  dolphinProfileId: string;
+  /** @deprecated Ignored — chat stays in the live lesson UI, not /messages. */
+  messagesUrl?: string;
+  text: string;
+  typing?: PreplyHelloTypingBehavior;
+  preplyLocale?: string;
+}): Promise<void> {
+  const browser = await chromium.connectOverCDP(params.wsEndpoint);
+  try {
+    const context = await resolvePreplyAutomationContext(browser);
+    let page = await findPreplyClassroomPage(context);
+    if (!page) {
+      const lo = (params.preplyLocale ?? "en")
+        .replace(/[^a-z]/gi, "")
+        .slice(0, 2)
+        .toLowerCase();
+      const locale = lo.length === 2 ? lo : "en";
+      const startUrl = `https://preply.com/${locale}/home`;
+      page = await context.newPage();
+      await page.goto(startUrl, {
+        waitUntil: "domcontentloaded",
+        timeout: 92_000,
+      });
+      await humanWait(randInt(1_100, 2_400), randInt(2_800, 4_200));
+      page = await enterPreplyClassroomWithChat(page);
+    }
+
+    await sendPreplyClassroomChatBubble(page, params.text, params.typing);
+  } finally {
+    await browser.close().catch(() => {});
+  }
+}
+
+export {
+  compressedLessonTimelineMs,
+  PREPLY_IN_LESSON_TIMELINE_TARGET_MS,
+} from "@/lib/dolphin/preply-in-lesson-timeline";
 
 export async function sleepUntilEpochMs(targetMs: number): Promise<void> {
   if (!Number.isFinite(targetMs)) return;
@@ -331,53 +346,6 @@ export async function sleepUntilEpochMs(targetMs: number): Promise<void> {
   }
 }
 
-async function tapLiveLessonCtaTwice(page: Page): Promise<void> {
-  const name = /join lesson|enter classroom/i;
-  const cta = page
-    .getByRole("button", { name })
-    .or(page.getByRole("link", { name }))
-    .first();
-  await approachClickLocator(page, cta, { timeout: 52_000 });
-  await humanWait(randInt(1_400, 2_200), randInt(4_800, 7_500));
-  if (Math.random() < 0.62) {
-    await wiggleMouseHuman(page).catch(() => {});
-  }
-  await approachClickLocator(page, cta, { timeout: 72_000 });
-}
-
-async function preparePreplyLessonChatSurface(
-  browser: Browser,
-  startUrl: string,
-  messagesUrl: string,
-): Promise<Page> {
-  const context = browser.contexts()[0] ?? (await browser.newContext());
-  const lessonPage = await context.newPage();
-  lessonPage.setDefaultTimeout(120_000);
-  await lessonPage.goto(startUrl, {
-    waitUntil: "domcontentloaded",
-    timeout: 92_000,
-  });
-  await humanWait(randInt(1_100, 2_400), randInt(2_800, 4_200));
-  if (Math.random() < 0.55) {
-    await dwellReadPage(lessonPage, { weight: "light" }).catch(() => {});
-  }
-  await tapLiveLessonCtaTwice(lessonPage);
-  const chatPage = await context.newPage();
-  chatPage.setDefaultTimeout(120_000);
-  await chatPage.goto(messagesUrl, {
-    waitUntil: "domcontentloaded",
-    timeout: 88_000,
-  });
-  await humanWait(700, 2_400);
-  await openMessagesThreadSmart(chatPage);
-  const composer = chatPage.getByPlaceholder(/your message/i);
-  await composer.waitFor({ state: "visible", timeout: 60_000 });
-  if (Math.random() < 0.44) {
-    await dwellReadPage(chatPage, { weight: "light" }).catch(() => {});
-  }
-  return chatPage;
-}
-
 export type PreplyInLessonTimelineBubble = {
   role: "teacher" | "student";
   atSec: number;
@@ -386,9 +354,9 @@ export type PreplyInLessonTimelineBubble = {
 
 /**
  * Two Dolphin profiles stay open; bubbles follow **global timeline order**.
- * Bubbles that share the same `atSec` (e.g. tutor + student in the same second)
- * are typed **in parallel** on both browsers. Otherwise sequential with role-change
- * pauses and minimum gaps between wall-clock sends.
+ * Bubbles that share the same `atSec` are sent on tutor/student browsers with a
+ * short stagger (never parallel typing — avoids CDP races and garbled composers).
+ * Otherwise sequential with role-change pauses and minimum gaps between sends.
  */
 export async function runPreplyInLessonPairedInterleaved(params: {
   tutorWsEndpoint: string;
@@ -400,6 +368,8 @@ export async function runPreplyInLessonPairedInterleaved(params: {
   durationSec: number;
   timeline: readonly PreplyInLessonTimelineBubble[];
   typing?: PreplyHelloTypingBehavior;
+  tutorProfileId?: string;
+  studentProfileId?: string;
 }): Promise<void> {
   const tutorWs = params.tutorWsEndpoint.trim();
   const studentWs = params.studentWsEndpoint.trim();
@@ -437,15 +407,10 @@ export async function runPreplyInLessonPairedInterleaved(params: {
   const studentBrowser = (cs as PromiseFulfilledResult<Browser>).value;
   try {
     const [tutorRes, studentRes] = await Promise.allSettled([
-      preparePreplyLessonChatSurface(
-        tutorBrowser,
-        params.tutorStartUrl,
-        params.messagesUrl,
-      ),
-      preparePreplyLessonChatSurface(
+      preparePreplyClassroomChatSurface(tutorBrowser, params.tutorStartUrl),
+      preparePreplyClassroomChatSurface(
         studentBrowser,
         params.studentStartUrl,
-        params.messagesUrl,
       ),
     ]);
     const prepErrors: string[] = [];
@@ -469,7 +434,7 @@ export async function runPreplyInLessonPairedInterleaved(params: {
     }
     if (prepErrors.length > 0) {
       throw new Error(
-        `Could not open Preply lesson + Messages on both profiles (${prepErrors.join("; ")}).`,
+        `Could not open Preply classroom chat on both profiles (${prepErrors.join("; ")}).`,
       );
     }
     const tutorChatPage = (tutorRes as PromiseFulfilledResult<Page>).value;
@@ -490,24 +455,7 @@ export async function runPreplyInLessonPairedInterleaved(params: {
         }
         const page =
           entry.role === "teacher" ? tutorChatPage : studentChatPage;
-        const composer = page.getByPlaceholder(/your message/i);
-        await composer.waitFor({ state: "visible", timeout: 55_000 });
-
-        await warmPreplyComposerBeforeTyping(page, composer);
-        await typeLikeHuman(composer, raw, params.typing);
-        await humanWait(1_100, 4_400);
-
-        if (Math.random() < randFloat(0.028, 0.068)) {
-          await composer.blur().catch(() => {});
-          await humanWait(280, 1_800);
-          await approachClickLocator(page, composer, { timeout: 12_000 }).catch(
-            () => {},
-          );
-          await humanWait(180, 1_200);
-        }
-
-        await composer.press("Enter");
-        await humanWait(1_200, 4_200);
+        await sendPreplyClassroomChatBubble(page, raw, params.typing);
       } catch (err) {
         const base = err instanceof Error ? err.message : String(err);
         throw new Error(`[${entry.role}] ${base}`);
@@ -541,19 +489,22 @@ export async function runPreplyInLessonPairedInterleaved(params: {
         await sendOneInLessonBubble(entry);
         prevRole = entry.role;
       } else {
-        const settled = await Promise.allSettled(
-          wave.map((e) => sendOneInLessonBubble(e)),
-        );
-        const failures = settled.flatMap((r, wi) => {
-          if (r.status === "fulfilled") return [];
-          const role = wave[wi]!.role;
-          const reason =
-            r.reason instanceof Error ? r.reason.message : String(r.reason);
-          return [`${role}: ${reason}`];
-        });
+        const failures: string[] = [];
+        for (let wi = 0; wi < wave.length; wi++) {
+          if (wi > 0) {
+            await humanWait(randInt(1_800, 4_500), randInt(3_200, 6_800));
+          }
+          try {
+            await sendOneInLessonBubble(wave[wi]!);
+          } catch (err) {
+            const role = wave[wi]!.role;
+            const reason = err instanceof Error ? err.message : String(err);
+            failures.push(`${role}: ${reason}`);
+          }
+        }
         if (failures.length > 0) {
           throw new Error(
-            `Parallel in-lesson send failed (${failures.join("; ")}).`,
+            `In-lesson send failed (${failures.join("; ")}).`,
           );
         }
         prevRole = wave[wave.length - 1]!.role;
@@ -569,12 +520,12 @@ export async function runPreplyInLessonPairedInterleaved(params: {
 }
 
 /**
- * Messages → open thread once → each bubble after compressed `atSec` wait.
+ * In-classroom chat only — each bubble after compressed `atSec` wait.
  * `anchorEpochMs` is shared across tutor/student so the second leg can catch up.
  */
 export async function runPreplyInLessonBubbleSequence(
   page: Page,
-  messagesUrl: string,
+  _messagesUrl: string | undefined,
   anchorEpochMs: number,
   durationSec: number,
   bubbles: readonly { atSec: number; text: string }[],
@@ -583,21 +534,7 @@ export async function runPreplyInLessonBubbleSequence(
   const sorted = [...bubbles].sort((a, b) => a.atSec - b.atSec);
   if (sorted.length === 0) return;
 
-  await page.goto(messagesUrl, { waitUntil: "domcontentloaded", timeout: 88_000 });
-  await humanWait(randInt(1_200, 2_800), randInt(3_800, 7_200));
-  if (Math.random() < 0.58) {
-    await dwellReadPage(page).catch(() => {});
-  }
-  if (randomChance(0.38, 0.82)) {
-    await wiggleMouseHuman(page).catch(() => {});
-  }
-  await openMessagesThreadSmart(page);
-
-  const composer = page.getByPlaceholder(/your message/i);
-  await composer.waitFor({ state: "visible", timeout: 60_000 });
-  if (Math.random() < 0.44) {
-    await dwellReadPage(page, { weight: "light" }).catch(() => {});
-  }
+  await ensurePreplyClassroomChatOpen(page);
 
   let nextEarliestMs = anchorEpochMs;
   for (const entry of sorted) {
@@ -612,22 +549,7 @@ export async function runPreplyInLessonBubbleSequence(
     const target = Math.max(naturalTarget, nextEarliestMs);
     await sleepUntilEpochMs(target);
 
-    await warmPreplyComposerBeforeTyping(page, composer);
-
-    await typeLikeHuman(composer, raw, typing);
-    await humanWait(1_100, 4_400);
-
-    if (Math.random() < randFloat(0.028, 0.068)) {
-      await composer.blur().catch(() => {});
-      await humanWait(280, 1_800);
-      await approachClickLocator(page, composer, { timeout: 12_000 }).catch(
-        () => {},
-      );
-      await humanWait(180, 1_200);
-    }
-
-    await composer.press("Enter");
-    await humanWait(1_200, 4_200);
+    await sendPreplyClassroomChatBubble(page, raw, typing);
     nextEarliestMs = Date.now() + randomPauseMs(4_200, 11_500);
   }
 }
@@ -642,6 +564,8 @@ export async function runPreplyInLessonBubbleSequence(
  */
 export async function runPreplyRecentThreadHello(params: {
   wsEndpoint: string;
+  /** Dolphin profile id — for CDP attach / cache keys. */
+  dolphinProfileId?: string;
   message?: string;
   messagesUrl?: string;
   typing?: PreplyHelloTypingBehavior;
@@ -665,7 +589,7 @@ export async function runPreplyRecentThreadHello(params: {
   try {
     for (let attempt = 1; attempt <= MAX_AUTOMATION_ATTEMPTS; attempt++) {
       try {
-        const context = browser.contexts()[0] ?? (await browser.newContext());
+        const context = await resolvePreplyAutomationContext(browser);
         const page = await context.newPage();
         page.setDefaultTimeout(120_000);
         try {

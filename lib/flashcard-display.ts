@@ -7,12 +7,38 @@ const POS_SHORT: Record<string, string> = {
   other: "",
 };
 
+/** Strip learner gloss suffixes like `Whereas(conj) = While` → `Whereas(conj)`. */
+export function flashcardWordWithoutGloss(word: string): string {
+  const w = word.trim();
+  const eq = w.indexOf("=");
+  if (eq >= 0) return w.slice(0, eq).trim();
+  return w;
+}
+
+/** Word only for inside example sentences (no POS, no `= gloss`). */
+export function flashcardSurfaceLemma(
+  word: string,
+  partOfSpeech?: string,
+): string {
+  return flashcardHeading(flashcardWordWithoutGloss(word), partOfSpeech).lemma;
+}
+
+/** Label above drills: `whereas (conj.)` — not the full `word = definition` line. */
+export function flashcardQuizWordLabel(
+  word: string,
+  partOfSpeech?: string,
+): string {
+  const raw = flashcardWordWithoutGloss(word);
+  const { lemma, posLabel } = flashcardHeading(raw, partOfSpeech);
+  return posLabel ? `${lemma} (${posLabel})` : lemma;
+}
+
 /** Display heading: `missing out (phr.)` */
 export function flashcardHeading(
   word: string,
   partOfSpeech?: string,
 ): { lemma: string; posLabel: string } {
-  const w = word.trim();
+  const w = flashcardWordWithoutGloss(word);
   const paren = w.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
   if (paren) {
     return { lemma: paren[1]!.trim(), posLabel: paren[2]!.trim() };

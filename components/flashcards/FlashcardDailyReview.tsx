@@ -8,42 +8,50 @@ import { fetchCardQuiz } from "@/lib/flashcard-fetch-quiz";
 import {
   aiContextDisplaySentence,
   type AiCardQuiz,
+  type DrillStepKind,
 } from "@/lib/flashcard-quiz-ai";
 import { fillTemplate } from "@/lib/fill-template";
-import { gapHasMcOptions } from "@/lib/flashcard-gap-mc";
 import {
-  gapExpectedAnswer,
-  gapTypedAnswerCorrect,
-} from "@/lib/flashcard-quiz";
+  GapTypedStep,
+  OrderPhraseStep,
+  PassageClozeStep,
+  gradeGapTyped,
+} from "@/components/flashcards/FlashcardDrillSteps";
+import {
+  correctOptionLabel,
+  prepareQuizForPracticeRound,
+  quizStepKinds,
+  resolveActiveDrillStep,
+} from "@/lib/flashcard-quiz-present";
+import {
+  PRACTICE_DAILY_MIN_ANSWERED,
+  qualifiesForDailyPracticeTask,
+} from "@/lib/flashcard-practice-session";
 
 type Props = {
   cards: Flashcard[];
+  /** Full library for distractors / pool hints (hub passes all saved cards). */
+  distractorPool?: Flashcard[];
   /** Hide per-set practice launcher; use global Practice hub instead. */
   hideLauncher?: boolean;
   /** Start drill immediately (hub mode). */
   autoStart?: boolean;
+  /** Hub / daily task: one random step per word (~10 questions per round). */
+  oneQuestionPerWord?: boolean;
   onSessionEnd?: () => void;
 };
 
-type DrillStep = "context" | "sentence" | "gap";
-
-function quizSteps(quiz: AiCardQuiz): DrillStep[] {
-  const steps: DrillStep[] = [];
-  if (quiz.context) steps.push("context");
-  if (quiz.sentence) steps.push("sentence");
-  if (quiz.gap) steps.push("gap");
-  return steps;
-}
+type DrillStep = DrillStepKind;
 
 function firstStepForQuiz(quiz: AiCardQuiz): DrillStep {
-  return quizSteps(quiz)[0] ?? "context";
+  return quizStepKinds(quiz)[0] ?? "gap";
 }
 
 function nextStepAfterQuiz(
   quiz: AiCardQuiz,
   currentStep: DrillStep,
 ): DrillStep | "next-word" {
-  const steps = quizSteps(quiz);
+  const steps = quizStepKinds(quiz);
   const i = steps.indexOf(currentStep);
   if (i === -1 || i >= steps.length - 1) return "next-word";
   return steps[i + 1]!;
@@ -60,14 +68,16 @@ function shuffleCards(cards: Flashcard[]): Flashcard[] {
 
 export function FlashcardDailyReview({
   cards,
+  distractorPool,
   hideLauncher = false,
   autoStart = false,
+  oneQuestionPerWord = false,
   onSessionEnd,
 }: Props) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [wordIndex, setWordIndex] = useState(0);
-  const [step, setStep] = useState<DrillStep>("context");
+  const [step, setStep] = useState<DrillStep>("gap");
   const [contextPick, setContextPick] = useState<string | null>(null);
   const [contextResult, setContextResult] = useState<
     "idle" | "right" | "wrong"
@@ -77,104 +87,198 @@ export function FlashcardDailyReview({
     "idle" | "right" | "wrong"
   >("idle");
   const [gapAnswer, setGapAnswer] = useState("");
-  const [gapPick, setGapPick] = useState<string | null>(null);
   const [gapResult, setGapResult] = useState<"idle" | "right" | "wrong">("idle");
+  const [orderTokens, setOrderTokens] = useState<string[]>([]);
+  const [orderResult, setOrderResult] = useState<"idle" | "right" | "wrong">(
+    "idle",
+  );
+  const [passagePicks, setPassagePicks] = useState<Record<string, string>>({});
+  const [passageResults, setPassageResults] = useState<
+    Record<string, "right" | "wrong">
+  >({});
   const [correctCount, setCorrectCount] = useState(0);
   const [sessionDone, setSessionDone] = useState(false);
+  const [dailyTaskQualified, setDailyTaskQualified] = useState(true);
+  const [usedFallbackQuiz, setUsedFallbackQuiz] = useState(false);
   const [drillOrder, setDrillOrder] = useState<Flashcard[]>([]);
   const [quizByCardId, setQuizByCardId] = useState<Record<string, AiCardQuiz>>(
     {},
   );
   const [loadingCardId, setLoadingCardId] = useState<string | null>(null);
-  const quizLoadStartedRef = useRef(new Set<string>());
+  const quizLoadInFlightRef = useRef(new Set<string>());
+  const sessionGenRef = useRef(0);
   const autoStartedRef = useRef(false);
   const practiceDailyCountedRef = useRef(false);
+  const usedCorrectLabelsRef = useRef(new Set<string>());
+  const correctCountRef = useRef(0);
+  const answeredCountRef = useRef(0);
+  const servedCountRef = useRef(0);
+  const hadFallbackRef = useRef(false);
+  const currentCardIdRef = useRef<string | null>(null);
 
-  const pool = cards;
+  function storeQuizForCard(
+    id: string,
+    quiz: AiCardQuiz,
+    gen: number,
+  ): AiCardQuiz | null {
+    if (gen !== sessionGenRef.current) return null;
+    const prepared = oneQuestionPerWord
+      ? prepareQuizForPracticeRound(quiz, {
+          avoidCorrectLabels: usedCorrectLabelsRef.current,
+        })
+      : quiz;
+    if (quizStepKinds(prepared).length > 0) {
+      servedCountRef.current += 1;
+    }
+    setQuizByCardId((prev) => ({ ...prev, [id]: prepared }));
+    return prepared;
+  }
+
+  const pool = distractorPool ?? cards;
   const drillCards = drillOrder.length > 0 ? drillOrder : cards;
   const cardIdsKey = useMemo(
     () => cards.map((c) => c.id).join(","),
     [cards],
   );
   const current = drillCards[wordIndex] ?? null;
+  currentCardIdRef.current = current?.id ?? null;
   const currentQuiz = current ? quizByCardId[current.id] : undefined;
   const contextQ = currentQuiz?.context ?? null;
   const sentenceQ = currentQuiz?.sentence ?? null;
+  const activeStep = resolveActiveDrillStep(step, currentQuiz);
   const gapQ = currentQuiz?.gap ?? null;
+  const orderQ = currentQuiz?.order ?? null;
+  const passageQ = currentQuiz?.passage ?? null;
+  const quizReady =
+    Boolean(currentQuiz) && quizStepKinds(currentQuiz!).length > 0;
   const quizLoading = Boolean(
-    open && current && loadingCardId === current.id && !currentQuiz,
+    open && current && !quizReady && loadingCardId === current.id,
   );
+  const quizPending = Boolean(open && current && !quizReady && !quizLoading);
+
+  function syncStepToQuiz(prepared: AiCardQuiz) {
+    const steps = quizStepKinds(prepared);
+    if (steps.length === 0) return;
+    setStep((prev) =>
+      steps.includes(prev) ? prev : firstStepForQuiz(prepared),
+    );
+  }
+
+  function recordAnswered() {
+    answeredCountRef.current += 1;
+  }
+
+  function loadQuizForCard(card: Flashcard, opts?: { prefetch?: boolean }) {
+    const id = card.id;
+    const gen = sessionGenRef.current;
+    if (quizLoadInFlightRef.current.has(id)) return;
+
+    const existing = quizByCardId[id];
+    if (existing && quizStepKinds(existing).length > 0) {
+      if (!opts?.prefetch && card.id === currentCardIdRef.current) {
+        syncStepToQuiz(existing);
+      }
+      return;
+    }
+
+    quizLoadInFlightRef.current.add(id);
+    if (!opts?.prefetch) {
+      setLoadingCardId(id);
+    }
+
+    void fetchCardQuiz(card, pool)
+      .then(({ quiz, source }) => {
+        if (gen !== sessionGenRef.current) return;
+        if (source === "fallback") {
+          hadFallbackRef.current = true;
+          setUsedFallbackQuiz(true);
+        }
+        const prepared = storeQuizForCard(id, quiz, gen);
+        if (
+          prepared &&
+          !opts?.prefetch &&
+          card.id === currentCardIdRef.current
+        ) {
+          syncStepToQuiz(prepared);
+        }
+      })
+      .finally(() => {
+        quizLoadInFlightRef.current.delete(id);
+        setLoadingCardId((lid) => (lid === id ? null : lid));
+      });
+  }
 
   useEffect(() => {
     if (!open || !current) return;
-    const id = current.id;
 
-    let cancelled = false;
+    loadQuizForCard(current);
 
-    if (!quizLoadStartedRef.current.has(id)) {
-      quizLoadStartedRef.current.add(id);
-      setLoadingCardId(id);
-      void fetchCardQuiz(current, pool)
-        .then(({ quiz }) => {
-          if (cancelled) return;
-          setQuizByCardId((prev) => ({ ...prev, [id]: quiz }));
-          if (quizSteps(quiz).length === 0) {
-            setLoadingCardId((lid) => (lid === id ? null : lid));
-            return;
-          }
-          setStep((prev) => {
-            const steps = quizSteps(quiz);
-            return steps.includes(prev) ? prev : firstStepForQuiz(quiz);
-          });
-        })
-        .finally(() => {
-          if (!cancelled) {
-            setLoadingCardId((lid) => (lid === id ? null : lid));
-          }
-        });
-    }
-
-    const ordered =
-      drillOrder.length > 0 ? drillOrder : cards;
+    const ordered = drillOrder.length > 0 ? drillOrder : cards;
     const next = ordered[wordIndex + 1];
-    if (next && !quizLoadStartedRef.current.has(next.id)) {
-      quizLoadStartedRef.current.add(next.id);
-      void fetchCardQuiz(next, pool).then(({ quiz }) => {
-        if (!cancelled) {
-          setQuizByCardId((prev) => ({ ...prev, [next.id]: quiz }));
-        }
-      });
+    if (next) {
+      loadQuizForCard(next, { prefetch: true });
     }
-
-    return () => {
-      cancelled = true;
-    };
   }, [open, current?.id, wordIndex, cardIdsKey, drillOrder, cards]);
 
   useEffect(() => {
-    if (!open || !current || !currentQuiz || quizLoading) return;
-    if (quizSteps(currentQuiz).length === 0) {
+    if (!open || !current || quizLoading || quizPending) return;
+    if (currentQuiz && quizStepKinds(currentQuiz).length === 0) {
       skipEmptyCard();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- advance when loaded quiz is empty
-  }, [open, current?.id, currentQuiz, quizLoading]);
+  }, [open, current?.id, currentQuiz, quizLoading, quizPending]);
 
-  if (cards.length === 0) return null;
+  useEffect(() => {
+    if (!open || !currentQuiz || quizLoading) return;
+    const steps = quizStepKinds(currentQuiz);
+    if (steps.length > 0 && !steps.includes(step)) {
+      setStep(firstStepForQuiz(currentQuiz));
+      resetStepState();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- align step when quiz arrives
+  }, [open, currentQuiz, quizLoading, step]);
+
+  useEffect(() => {
+    if (!autoStart || autoStartedRef.current || cards.length === 0) return;
+    autoStartedRef.current = true;
+    startDrill();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once when hub mounts
+  }, [autoStart, cards.length]);
 
   function skipEmptyCard() {
     if (wordIndex + 1 < drillCards.length) {
       const nextCard = drillCards[wordIndex + 1]!;
       setWordIndex(wordIndex + 1);
       const nextQuiz = quizByCardId[nextCard.id];
-      setStep(nextQuiz ? firstStepForQuiz(nextQuiz) : "context");
+      setStep(nextQuiz ? firstStepForQuiz(nextQuiz) : "gap");
       resetStepState();
       return;
     }
+    completePracticeRound();
+  }
+
+  function completePracticeRound() {
+    const total = drillCards.length;
+    const qualified =
+      servedCountRef.current > 0 &&
+      qualifiesForDailyPracticeTask(
+        correctCountRef.current,
+        answeredCountRef.current,
+        total,
+      );
+    setDailyTaskQualified(qualified);
     setOpen(false);
     setWordIndex(0);
-    setStep("context");
+    setStep("gap");
     setSessionDone(true);
     resetStepState();
+    if (qualified && !practiceDailyCountedRef.current) {
+      practiceDailyCountedRef.current = true;
+      void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
+        ({ incrementVocabPracticeCounter }) =>
+          incrementVocabPracticeCounter(),
+      );
+    }
   }
 
   function resetStepState() {
@@ -183,12 +287,36 @@ export function FlashcardDailyReview({
     setSentencePick(null);
     setSentenceResult("idle");
     setGapAnswer("");
-    setGapPick(null);
     setGapResult("idle");
+    setOrderTokens([]);
+    setOrderResult("idle");
+    setPassagePicks({});
+    setPassageResults({});
+  }
+
+  function rememberCorrectLabel(label: string | null) {
+    const trimmed = label?.trim();
+    if (trimmed) usedCorrectLabelsRef.current.add(trimmed);
   }
 
   function markStepCorrect() {
-    setCorrectCount((c) => c + 1);
+    correctCountRef.current += 1;
+    setCorrectCount(correctCountRef.current);
+    if (!currentQuiz) return;
+    if (activeStep === "context") {
+      rememberCorrectLabel(correctOptionLabel(currentQuiz.context));
+    } else if (activeStep === "sentence") {
+      rememberCorrectLabel(correctOptionLabel(currentQuiz.sentence));
+    } else if (activeStep === "gap" && currentQuiz.gap) {
+      rememberCorrectLabel(currentQuiz.gap.answer);
+    } else if (activeStep === "order" && currentQuiz.order) {
+      rememberCorrectLabel(currentQuiz.order.phrase);
+    } else if (activeStep === "passage" && currentQuiz.passage) {
+      const targetBlank = currentQuiz.passage.blanks[0];
+      rememberCorrectLabel(
+        targetBlank ? correctOptionLabel(targetBlank) : null,
+      );
+    }
   }
 
   function nextStepAfter(currentStep: DrillStep): DrillStep | "next-word" {
@@ -199,12 +327,12 @@ export function FlashcardDailyReview({
   function advance() {
     if (!current) return;
 
-    if (currentQuiz && quizSteps(currentQuiz).length === 0) {
+    if (currentQuiz && quizStepKinds(currentQuiz).length === 0) {
       skipEmptyCard();
       return;
     }
 
-    const next = nextStepAfter(step);
+    const next = nextStepAfter(activeStep);
     if (next !== "next-word") {
       setStep(next);
       resetStepState();
@@ -215,91 +343,91 @@ export function FlashcardDailyReview({
       const nextCard = drillCards[wordIndex + 1]!;
       setWordIndex(wordIndex + 1);
       const nextQuiz = quizByCardId[nextCard.id];
-      setStep(nextQuiz ? firstStepForQuiz(nextQuiz) : "context");
+      setStep(nextQuiz ? firstStepForQuiz(nextQuiz) : "gap");
       resetStepState();
       return;
     }
 
-    setOpen(false);
-    setWordIndex(0);
-    setStep("context");
-    setSessionDone(true);
-    resetStepState();
+    completePracticeRound();
   }
 
-  function handleContextSubmit() {
-    if (!current || !contextQ || !contextPick) return;
-    const right = contextPick === contextQ.correctId;
-    setContextResult(right ? "right" : "wrong");
+  function gradeMcPick(
+    pick: string,
+    correctId: string,
+    setPick: (id: string) => void,
+    setResult: (r: "right" | "wrong") => void,
+  ) {
+    setPick(pick);
+    const right = pick === correctId;
+    setResult(right ? "right" : "wrong");
+    recordAnswered();
     if (right) markStepCorrect();
-  }
-
-  function handleSentenceSubmit() {
-    if (!current || !sentenceQ || !sentencePick) return;
-    const right = sentencePick === sentenceQ.correctId;
-    setSentenceResult(right ? "right" : "wrong");
-    if (right) markStepCorrect();
-  }
-
-  function handleGapSubmit() {
-    if (!current || !gapQ) return;
-    if (gapHasMcOptions(gapQ)) {
-      if (!gapPick) return;
-      const right = gapPick === gapQ.correctId;
-      setGapResult(right ? "right" : "wrong");
-      if (right) markStepCorrect();
-      return;
-    }
-    if (!gapAnswer.trim()) return;
-    const right = gapTypedAnswerCorrect(gapAnswer, gapQ, current);
-    setGapResult(right ? "right" : "wrong");
-    if (right) markStepCorrect();
-  }
-
-  function selectGap(id: string) {
-    setGapPick(id);
-    if (gapResult === "wrong") setGapResult("idle");
   }
 
   function selectContext(id: string) {
-    setContextPick(id);
-    if (contextResult === "wrong") setContextResult("idle");
+    if (!contextQ || contextResult !== "idle") return;
+    gradeMcPick(id, contextQ.correctId, setContextPick, setContextResult);
   }
 
   function selectSentence(id: string) {
-    setSentencePick(id);
-    if (sentenceResult === "wrong") setSentenceResult("idle");
+    if (!sentenceQ || sentenceResult !== "idle") return;
+    gradeMcPick(id, sentenceQ.correctId, setSentencePick, setSentenceResult);
   }
 
-  function skipContext() {
-    const next = nextStepAfter("context");
-    if (next === "next-word") advance();
-    else {
-      setStep(next);
-      resetStepState();
+  function handleGapTypedGrade() {
+    if (!current || !gapQ || gapResult !== "idle") return;
+    if (!gapAnswer.trim()) return;
+    const right = gradeGapTyped(gapQ, current, gapAnswer);
+    setGapResult(right ? "right" : "wrong");
+    recordAnswered();
+    if (right) markStepCorrect();
+  }
+
+  function completeOrder(right: boolean) {
+    if (orderResult !== "idle") return;
+    setOrderResult(right ? "right" : "wrong");
+    recordAnswered();
+    if (right) markStepCorrect();
+  }
+
+  function pickPassageBlank(blankId: string, optionId: string, right: boolean) {
+    if (passageResults[blankId] || !passageQ) return;
+    recordAnswered();
+    const nextResults = {
+      ...passageResults,
+      [blankId]: right ? ("right" as const) : ("wrong" as const),
+    };
+    setPassagePicks((prev) => ({ ...prev, [blankId]: optionId }));
+    setPassageResults(nextResults);
+    const allDone = passageQ.blanks.every((b) => nextResults[b.id]);
+    if (allDone && passageQ.blanks.every((b) => nextResults[b.id] === "right")) {
+      markStepCorrect();
     }
   }
 
-  function skipSentence() {
-    const next = nextStepAfter("sentence");
-    if (next === "next-word") advance();
-    else {
-      setStep(next);
-      resetStepState();
-    }
+  function skipPassage() {
+    advance();
   }
 
   function startDrill() {
+    sessionGenRef.current += 1;
     setSessionDone(false);
+    setDailyTaskQualified(true);
     practiceDailyCountedRef.current = false;
     setQuizByCardId({});
-    quizLoadStartedRef.current.clear();
+    quizLoadInFlightRef.current.clear();
+    usedCorrectLabelsRef.current = new Set();
+    correctCountRef.current = 0;
+    answeredCountRef.current = 0;
+    servedCountRef.current = 0;
+    hadFallbackRef.current = false;
+    setUsedFallbackQuiz(false);
     setLoadingCardId(null);
     setOpen(true);
     setWordIndex(0);
     const ordered = shuffleCards(cards);
     setDrillOrder(ordered);
-    setStep("context");
+    setStep("gap");
     setCorrectCount(0);
     resetStepState();
   }
@@ -309,31 +437,21 @@ export function FlashcardDailyReview({
     onSessionEnd?.();
   }
 
-  useEffect(() => {
-    if (!autoStart || autoStartedRef.current || cards.length === 0) return;
-    autoStartedRef.current = true;
-    startDrill();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once when hub mounts
-  }, [autoStart, cards.length]);
-
-  useEffect(() => {
-    if (!sessionDone || practiceDailyCountedRef.current) return;
-    practiceDailyCountedRef.current = true;
-    void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
-      ({ incrementVocabPracticeCounter }) => incrementVocabPracticeCounter(),
-    );
-  }, [sessionDone]);
-
   const total = cards.length;
-  const showLemma = step === "sentence" && Boolean(sentenceQ);
-  const gapMc = gapHasMcOptions(gapQ);
+
+  if (cards.length === 0) return null;
+  const showLemma = activeStep === "sentence" && Boolean(sentenceQ);
 
   const stepLabel =
-    step === "context"
+    activeStep === "context"
       ? t("flashcardDrillStepContext")
-      : step === "sentence"
+      : activeStep === "sentence"
         ? t("flashcardDrillStepSentence")
-        : t("flashcardDrillStepGap");
+        : activeStep === "gap"
+          ? t("flashcardDrillStepGap")
+          : activeStep === "order"
+            ? t("flashcardDrillStepOrder")
+            : t("flashcardDrillStepPassage");
 
   const showLauncherBar = !hideLauncher || open || sessionDone;
 
@@ -351,11 +469,20 @@ export function FlashcardDailyReview({
           </p>
           <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
             {open
-              ? quizLoading
+              ? quizLoading || quizPending
                 ? t("flashcardQuizLoading")
                 : stepLabel
               : sessionDone
-                ? t("flashcardPracticeSessionDone")
+                ? dailyTaskQualified
+                  ? t("flashcardPracticeSessionDone")
+                  : fillTemplate(t("flashcardPracticeDailyIncomplete"), {
+                      min: String(
+                        Math.min(
+                          PRACTICE_DAILY_MIN_ANSWERED,
+                          drillCards.length || 1,
+                        ),
+                      ),
+                    })
                 : fillTemplate(t("flashcardPracticeSubtitle"), { total })}
           </p>
         </div>
@@ -401,37 +528,47 @@ export function FlashcardDailyReview({
                 n: drillCards.length,
               })}
             </span>
-            <span className="text-zinc-300 dark:text-zinc-600" aria-hidden>
-              ·
-            </span>
-            <span>{stepLabel}</span>
-            {correctCount > 0 ? (
+            {quizReady && activeStep !== "passage" ? (
+              <>
+                <span className="text-zinc-300 dark:text-zinc-600" aria-hidden>
+                  ·
+                </span>
+                <span>{stepLabel}</span>
+              </>
+            ) : null}
+            {open ? (
               <>
                 <span className="text-zinc-300 dark:text-zinc-600" aria-hidden>
                   ·
                 </span>
                 <span className="font-medium text-emerald-700 dark:text-emerald-400">
-                  {fillTemplate(t("flashcardPracticeScoreCorrect"), {
-                    count: correctCount,
+                  {fillTemplate(t("flashcardPracticeScoreProgress"), {
+                    correct: String(correctCount),
+                    total: String(drillCards.length),
                   })}
                 </span>
               </>
             ) : null}
           </p>
+          {usedFallbackQuiz ? (
+            <p className="mb-2 text-xs text-amber-700 dark:text-amber-300">
+              {t("flashcardQuizFallbackNotice")}
+            </p>
+          ) : null}
           {showLemma && sentenceQ ? (
             <p className="-mt-1 mb-3 text-sm text-zinc-500 dark:text-zinc-400">
               {sentenceQ.lemma}
             </p>
           ) : null}
 
-          {quizLoading && (
+          {(quizLoading || quizPending) && (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-zinc-500">
               <Loader2 className="h-5 w-5 animate-spin" />
               {t("flashcardQuizLoading")}
             </div>
           )}
 
-          {!quizLoading && step === "context" && contextQ && (
+          {quizReady && activeStep === "context" && contextQ && (
             <div className="space-y-3">
               <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
                 {contextQ.prompt}
@@ -444,49 +581,15 @@ export function FlashcardDailyReview({
                 onSelect={selectContext}
                 result={contextResult}
               />
-              <div className="flex flex-wrap gap-2">
-                {contextResult === "right" ? (
-                  <button
-                    type="button"
-                    onClick={advance}
-                    className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-                  >
-                    {t("flashcardDrillNext")}
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!contextPick}
-                    onClick={handleContextSubmit}
-                    className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-                  >
-                    {t("flashcardCheckAnswer")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={skipContext}
-                  disabled={contextResult === "right"}
-                  className="text-sm text-zinc-500 underline-offset-2 hover:underline disabled:opacity-50"
-                >
-                  {t("flashcardSkipContext")}
-                </button>
-              </div>
-              {contextResult === "wrong" && (
-                <p className="text-sm text-red-600 dark:text-red-400">
-                  {t("flashcardTryAgain")}
-                </p>
-              )}
-              {contextResult === "right" && (
-                <p className="text-sm text-emerald-600 dark:text-emerald-400">
-                  {t("flashcardCorrect")}
-                </p>
-              )}
+              <McStepActions
+                revealed={contextResult !== "idle"}
+                onNext={advance}
+                nextLabel={t("flashcardDrillNext")}
+              />
             </div>
           )}
 
-          {!quizLoading && step === "context" && !contextQ && currentQuiz && (
+          {quizReady && activeStep === "context" && !contextQ && currentQuiz && (
             <SkipStepMessage
               message={t("flashcardNoContextSkip")}
               onContinue={advance}
@@ -494,7 +597,7 @@ export function FlashcardDailyReview({
             />
           )}
 
-          {!quizLoading && step === "sentence" && sentenceQ && (
+          {quizReady && activeStep === "sentence" && sentenceQ && (
             <DrillMcBlock
               prompt={sentenceQ.prompt}
               options={sentenceQ.options}
@@ -502,19 +605,14 @@ export function FlashcardDailyReview({
               pick={sentencePick}
               onSelect={selectSentence}
               result={sentenceResult}
-              onSubmit={handleSentenceSubmit}
               onNext={advance}
-              onSkip={skipSentence}
-              skipLabel={t("flashcardSkipSentencePick")}
-              checkLabel={t("flashcardCheckAnswer")}
               nextLabel={t("flashcardDrillNext")}
-              correctLabel={t("flashcardCorrect")}
-              tryAgainLabel={t("flashcardTryAgain")}
-              optionClassName="text-left text-sm leading-snug"
+              optionClassName="text-left text-sm leading-relaxed"
+              singleColumnOptions
             />
           )}
 
-          {!quizLoading && step === "sentence" && !sentenceQ && currentQuiz && (
+          {quizReady && activeStep === "sentence" && !sentenceQ && currentQuiz && (
             <SkipStepMessage
               message={t("flashcardNoSentenceSkip")}
               onContinue={advance}
@@ -522,115 +620,60 @@ export function FlashcardDailyReview({
             />
           )}
 
-          {!quizLoading && step === "gap" && gapQ && current && gapMc && (
-            <DrillMcBlock
-              prompt={
-                /type the missing/i.test(gapQ.prompt)
-                  ? t("flashcardGapMcPrompt")
-                  : gapQ.prompt || t("flashcardGapMcPrompt")
-              }
-              promptDetail={`${gapQ.before} ______ ${gapQ.after}`}
-              options={gapQ.options}
-              correctId={gapQ.correctId}
-              pick={gapPick}
-              onSelect={selectGap}
-              result={gapResult}
-              onSubmit={handleGapSubmit}
+          {quizReady && activeStep === "gap" && gapQ && current && (
+            <GapTypedStep
+              gapQ={gapQ}
+              card={current}
+              gapAnswer={gapAnswer}
+              setGapAnswer={setGapAnswer}
+              gapResult={gapResult}
+              onGrade={handleGapTypedGrade}
               onNext={advance}
-              onSkip={advance}
-              skipLabel={t("flashcardSkipGap")}
-              checkLabel={t("flashcardCheckAnswer")}
-              nextLabel={t("flashcardDrillNext")}
-              correctLabel={t("flashcardCorrect")}
-              tryAgainLabel={t("flashcardTryAgain")}
+              t={t}
             />
           )}
 
-          {!quizLoading && step === "gap" && gapQ && current && !gapMc && (
-            <div className="space-y-3">
-              <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
-                {t("flashcardGapPrompt")}
-              </p>
-              <p className="text-base leading-relaxed text-zinc-800 dark:text-zinc-100">
-                {gapQ.before}
-                {gapResult === "right" ? (
-                  <span className="mx-1 inline-block border-b-2 border-emerald-500/90 px-1 font-semibold text-emerald-800 dark:text-emerald-300">
-                    {gapExpectedAnswer(gapQ, current)}
-                  </span>
-                ) : (
-                  <input
-                    type="text"
-                    value={gapAnswer}
-                    onChange={(e) => {
-                      setGapAnswer(e.target.value);
-                      if (gapResult === "wrong") setGapResult("idle");
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && gapAnswer.trim()) {
-                        e.preventDefault();
-                        handleGapSubmit();
-                      }
-                    }}
-                    autoComplete="off"
-                    spellCheck={false}
-                    className={`mx-1 inline-block min-w-[6rem] max-w-[14rem] border-b-2 bg-transparent px-1 text-center font-semibold outline-none transition ${
-                      gapResult === "wrong"
-                        ? "border-red-400 text-red-800 dark:text-red-300"
-                        : "border-amber-500/80 text-amber-900 dark:text-amber-200"
-                    }`}
-                    aria-label={t("flashcardGapPrompt")}
-                  />
-                )}
-                {gapQ.after}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {gapResult === "right" ? (
-                  <button
-                    type="button"
-                    onClick={advance}
-                    className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-                  >
-                    {t("flashcardDrillNext")}
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!gapAnswer.trim()}
-                    onClick={handleGapSubmit}
-                    className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-                  >
-                    {t("flashcardCheckAnswer")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={advance}
-                  disabled={gapResult === "right"}
-                  className="text-sm text-zinc-500 underline-offset-2 hover:underline disabled:opacity-50"
-                >
-                  {t("flashcardSkipGap")}
-                </button>
-              </div>
-              {gapResult === "wrong" && (
-                <div className="space-y-1 text-sm text-red-600 dark:text-red-400">
-                  <p>{t("flashcardTryAgain")}</p>
-                  <p className="text-zinc-600 dark:text-zinc-400">
-                    {fillTemplate(t("flashcardGapHint"), {
-                      answer: gapExpectedAnswer(gapQ, current),
-                    })}
-                  </p>
-                </div>
-              )}
-              {gapResult === "right" && (
-                <p className="text-sm text-emerald-600 dark:text-emerald-400">
-                  {t("flashcardCorrect")}
-                </p>
-              )}
-            </div>
+          {quizReady && activeStep === "order" && orderQ && (
+            <OrderPhraseStep
+              orderQ={orderQ}
+              picked={orderTokens}
+              setPicked={setOrderTokens}
+              result={orderResult}
+              onComplete={completeOrder}
+              onNext={advance}
+              t={t}
+            />
           )}
 
-          {!quizLoading && step === "gap" && !gapQ && currentQuiz && (
+          {quizReady && activeStep === "order" && !orderQ && currentQuiz && (
+            <SkipStepMessage
+              message={t("flashcardNoOrderSkip")}
+              onContinue={advance}
+              continueLabel={t("flashcardContinue")}
+            />
+          )}
+
+          {quizReady && activeStep === "passage" && passageQ && (
+            <PassageClozeStep
+              passageQ={passageQ}
+              picks={passagePicks}
+              results={passageResults}
+              onPick={pickPassageBlank}
+              onNext={advance}
+              onSkip={skipPassage}
+              t={t}
+            />
+          )}
+
+          {quizReady && activeStep === "passage" && !passageQ && currentQuiz && (
+            <SkipStepMessage
+              message={t("flashcardNoPassageSkip")}
+              onContinue={advance}
+              continueLabel={t("flashcardContinue")}
+            />
+          )}
+
+          {quizReady && activeStep === "gap" && !gapQ && currentQuiz && (
             <SkipStepMessage
               message={t("flashcardNoGapSkip")}
               onContinue={advance}
@@ -639,6 +682,16 @@ export function FlashcardDailyReview({
           )}
         </div>
       )}
+
+      {sessionDone && !open && !dailyTaskQualified && hideLauncher ? (
+        <div className="border-t border-zinc-100 px-4 py-3 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+          {fillTemplate(t("flashcardPracticeDailyIncomplete"), {
+            min: String(
+              Math.min(PRACTICE_DAILY_MIN_ANSWERED, drillCards.length || 1),
+            ),
+          })}
+        </div>
+      ) : null}
 
       {open && !current && (
         <div className="px-4 py-6 text-center text-sm text-zinc-500">
@@ -711,45 +764,99 @@ function OptionGrid({
   onSelect,
   result,
   optionClassName = "",
+  singleColumn = false,
 }: {
-  options: { id: string; label: string }[];
+  options: { id: string; label: string; explanation?: string }[];
   correctId: string;
   pick: string | null;
   onSelect: (id: string) => void;
   result: "idle" | "right" | "wrong";
   optionClassName?: string;
+  singleColumn?: boolean;
 }) {
+  const revealed = result !== "idle";
+
   return (
-    <ul className="grid gap-2 sm:grid-cols-2">
+    <ul
+      className={`grid gap-2 ${singleColumn ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"}`}
+    >
       {options.map((opt) => {
-        const selected = pick === opt.id;
-        const showSelectedResult = result !== "idle" && selected;
-        const showCorrectAfterWrong =
-          result === "wrong" && opt.id === correctId;
+        const isCorrect = opt.id === correctId;
+        const isPick = pick === opt.id;
+        let boxClass =
+          "border-zinc-200 bg-white dark:border-zinc-600 dark:bg-zinc-900/40";
+        if (revealed) {
+          if (isCorrect) {
+            boxClass =
+              "border-emerald-500 bg-emerald-50/90 dark:border-emerald-600 dark:bg-emerald-950/35";
+          } else if (isPick) {
+            boxClass =
+              "border-red-400 bg-red-50/90 dark:border-red-500 dark:bg-red-950/30";
+          } else {
+            boxClass =
+              "border-zinc-200 bg-zinc-50/80 dark:border-zinc-700 dark:bg-zinc-900/50";
+          }
+        } else if (isPick) {
+          boxClass =
+            "border-zinc-400 bg-zinc-50 dark:border-zinc-500 dark:bg-zinc-800";
+        }
+
         return (
           <li key={opt.id}>
             <button
               type="button"
-              disabled={result === "right"}
+              disabled={revealed}
               onClick={() => onSelect(opt.id)}
-              className={`w-full rounded-lg border px-3 py-2.5 text-left text-sm transition ${optionClassName} ${
-                showSelectedResult
-                  ? opt.id === correctId
-                    ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40"
-                    : "border-red-400 bg-red-50 dark:bg-red-950/30"
-                  : showCorrectAfterWrong
-                    ? "border-emerald-500/80 bg-emerald-50/60 dark:bg-emerald-950/25"
-                    : selected
-                      ? "border-zinc-900 bg-zinc-50 dark:border-zinc-300 dark:bg-zinc-800"
-                      : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-600"
+              className={`w-full rounded-lg border px-3 py-2.5 text-left transition ${optionClassName} ${boxClass} ${
+                revealed ? "cursor-default" : "hover:border-zinc-400"
               }`}
             >
-              {opt.label}
+              <span className="block whitespace-normal break-words text-sm leading-relaxed text-zinc-800 dark:text-zinc-100">
+                {opt.label}
+              </span>
+              {revealed && opt.explanation ? (
+                <span
+                  className={`mt-1.5 block text-xs leading-relaxed ${
+                    isCorrect
+                      ? "text-emerald-800 dark:text-emerald-300"
+                      : isPick
+                        ? "text-red-800 dark:text-red-300"
+                        : "text-zinc-600 dark:text-zinc-400"
+                  }`}
+                >
+                  {opt.explanation}
+                </span>
+              ) : null}
             </button>
           </li>
         );
       })}
     </ul>
+  );
+}
+
+function McStepActions({
+  revealed,
+  onNext,
+  nextLabel,
+}: {
+  revealed: boolean;
+  onNext: () => void;
+  nextLabel: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {revealed ? (
+        <button
+          type="button"
+          onClick={onNext}
+          className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+        >
+          {nextLabel}
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -761,43 +868,33 @@ function DrillMcBlock({
   pick,
   onSelect,
   result,
-  onSubmit,
   onNext,
-  onSkip,
-  skipLabel,
-  checkLabel,
   nextLabel,
-  correctLabel,
-  tryAgainLabel,
   optionClassName = "",
+  singleColumnOptions = false,
 }: {
   prompt: string;
   promptDetail?: string;
-  options: { id: string; label: string }[];
+  options: { id: string; label: string; explanation?: string }[];
   correctId: string;
   pick: string | null;
   onSelect: (id: string) => void;
   result: "idle" | "right" | "wrong";
-  onSubmit: () => void;
   onNext: () => void;
-  onSkip: () => void;
-  skipLabel: string;
-  checkLabel: string;
   nextLabel: string;
-  correctLabel: string;
-  tryAgainLabel: string;
   optionClassName?: string;
+  singleColumnOptions?: boolean;
 }) {
   return (
     <div className="space-y-3">
       <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
         {prompt}
       </p>
-      {promptDetail && (
+      {promptDetail ? (
         <p className="rounded-lg border border-zinc-100 bg-zinc-50/80 px-3 py-2 text-sm leading-relaxed text-zinc-700 dark:border-zinc-800 dark:bg-zinc-800/50 dark:text-zinc-300">
           {promptDetail}
         </p>
-      )}
+      ) : null}
       <OptionGrid
         options={options}
         correctId={correctId}
@@ -805,44 +902,13 @@ function DrillMcBlock({
         onSelect={onSelect}
         result={result}
         optionClassName={optionClassName}
+        singleColumn={singleColumnOptions}
       />
-      <div className="flex flex-wrap gap-2">
-        {result === "right" ? (
-          <button
-            type="button"
-            onClick={onNext}
-            className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            {nextLabel}
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={!pick}
-            onClick={onSubmit}
-            className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            {checkLabel}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={onSkip}
-          disabled={result === "right"}
-          className="text-sm text-zinc-500 underline-offset-2 hover:underline disabled:opacity-50"
-        >
-          {skipLabel}
-        </button>
-      </div>
-      {result === "wrong" && (
-        <p className="text-sm text-red-600 dark:text-red-400">{tryAgainLabel}</p>
-      )}
-      {result === "right" && (
-        <p className="text-sm text-emerald-600 dark:text-emerald-400">
-          {correctLabel}
-        </p>
-      )}
+      <McStepActions
+        revealed={result !== "idle"}
+        onNext={onNext}
+        nextLabel={nextLabel}
+      />
     </div>
   );
 }

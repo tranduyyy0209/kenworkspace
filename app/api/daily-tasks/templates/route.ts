@@ -177,7 +177,7 @@ export async function GET(req: Request) {
     await db.from("daily_task_templates").insert({
       user_id: user.id,
       id: "vocab_sentence_5",
-      label: "Check 5 sentences",
+      label: "5 correct sentences",
       href: "/flashcards",
       sort_order: insertAt,
       target_count: 5,

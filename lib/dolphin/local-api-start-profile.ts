@@ -1,9 +1,25 @@
+import { chromium } from "playwright-core";
 import { DOLPHIN_API_TOKEN_ENV } from "@/lib/dolphin/constants";
 import {
   dolphinLocalApiV1Base,
   fetchDolphinLocalApi,
   localApiOriginLabel,
 } from "@/lib/dolphin/local-api-origin";
+
+export type StartDolphinBrowserProfileResult = {
+  wsEndpoint: string;
+  /** Profile was already running — attached to existing browser, did not relaunch. */
+  reusedRunningProfile?: boolean;
+  /** Dolphin said "running" but CDP was dead — stopped and relaunched once automatically. */
+  recoveredZombieProfile?: boolean;
+};
+
+export type AttachDolphinBrowserProfileOptions = {
+  /** Client-cached CDP URL from a prior successful run in this browser session. */
+  knownWsEndpoint?: string;
+  /** Profile is already open in Dolphin — resolve CDP without calling /start when possible. */
+  profileAlreadyOpen?: boolean;
+};
 
 export const START_PROFILE_RETRY_ATTEMPTS = 5;
 export const START_PROFILE_RETRY_DELAY_MS = 2_000;
@@ -73,6 +89,169 @@ export async function materializeDolphinBrowserProfile(
   }
 }
 
+function normalizeDolphinWsEndpoint(
+  wsEndpoint: string,
+  port?: number,
+): string {
+  if (wsEndpoint.startsWith("ws://") || wsEndpoint.startsWith("wss://")) {
+    return wsEndpoint;
+  }
+  if (!port) {
+    throw new Error("Automation port missing from Dolphin response.");
+  }
+  return `ws://127.0.0.1:${port}/${wsEndpoint.replace(/^\/+/, "")}`;
+}
+
+/** Dolphin Local API error when the profile process is still up. */
+export function isDolphinProfileAlreadyRunningError(
+  status: number,
+  body: string,
+): boolean {
+  const b = body.toLowerCase();
+  return (
+    /profile\s+id\s+is\s+already\s+running/i.test(body) ||
+    /profile\s+is\s+already\s+running/i.test(body) ||
+    /already\s+(running|started|open|launched)/i.test(body) ||
+    /browser\s+profile\s+.*\s+running/i.test(body) ||
+    /e_browser.*running/i.test(b) ||
+    (status === 400 && /running/i.test(b)) ||
+    (status === 409 && /running/i.test(b)) ||
+    (status === 500 && /already\s+running/i.test(b))
+  );
+}
+
+function extractAutomationFromPayload(
+  data: unknown,
+): { wsEndpoint: string; port?: number } | null {
+  if (!data || typeof data !== "object") return null;
+  const record = data as Record<string, unknown>;
+  const automation = record.automation;
+  if (automation && typeof automation === "object") {
+    const a = automation as Record<string, unknown>;
+    const ws = a.wsEndpoint;
+    const port = typeof a.port === "number" ? a.port : undefined;
+    if (typeof ws === "string" && ws.length > 0) {
+      return { wsEndpoint: ws, port };
+    }
+  }
+  const directWs = record.wsEndpoint ?? record.ws_endpoint;
+  const port =
+    typeof record.port === "number"
+      ? record.port
+      : typeof record.automationPort === "number"
+        ? record.automationPort
+        : undefined;
+  if (typeof directWs === "string" && directWs.length > 0) {
+    return { wsEndpoint: directWs, port };
+  }
+  return null;
+}
+
+function deepFindAutomationInJson(
+  node: unknown,
+  depth = 0,
+): { wsEndpoint: string; port?: number } | null {
+  if (depth > 8 || node == null) return null;
+  const direct = extractAutomationFromPayload(node);
+  if (direct) return direct;
+  if (typeof node !== "object") return null;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = deepFindAutomationInJson(item, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  }
+  for (const value of Object.values(node as Record<string, unknown>)) {
+    const found = deepFindAutomationInJson(value, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+async function verifyDolphinWsEndpoint(wsEndpoint: string): Promise<boolean> {
+  try {
+    const browser = await chromium.connectOverCDP(wsEndpoint, {
+      timeout: 12_000,
+    });
+    await browser.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Dolphin UI shows "running" but automation port is dead — reset once via Local API stop. */
+async function recoverZombieRunningProfile(
+  profileId: string,
+): Promise<StartDolphinBrowserProfileResult | null> {
+  await stopDolphinBrowserProfileLoose(profileId);
+  await new Promise<void>((r) => setTimeout(r, 1_600));
+  const fresh = await startProfileOnce(profileId);
+  if (!fresh.ok) return null;
+  const ws = normalizeDolphinWsEndpoint(fresh.wsEndpoint, fresh.port);
+  if (!(await verifyDolphinWsEndpoint(ws))) return null;
+  return { wsEndpoint: ws, recoveredZombieProfile: true };
+}
+
+async function fetchRunningProfileAutomation(
+  profileId: string,
+): Promise<string | null> {
+  const id = encodeURIComponent(profileId.trim());
+  const base = dolphinLocalApiV1Base();
+  const paths = [
+    `/browser_profiles/${id}`,
+    `/browser_profiles/${id}/automation`,
+    `/browser_profiles/${id}/active`,
+  ];
+  for (const path of paths) {
+    try {
+      const res = await fetchDolphinLocalApi(`${base}${path}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) continue;
+      const data: unknown = await res.json().catch(() => null);
+      const found = deepFindAutomationInJson(data);
+      if (!found) continue;
+      const ws = normalizeDolphinWsEndpoint(found.wsEndpoint, found.port);
+      if (await verifyDolphinWsEndpoint(ws)) return ws;
+    } catch {
+      /* try next path */
+    }
+  }
+
+  try {
+    const res = await fetchDolphinLocalApi(
+      `${base}/browser_profiles?limit=200`,
+      { cache: "no-store" },
+    );
+    if (!res.ok) return null;
+    const data: unknown = await res.json().catch(() => null);
+    const rows = Array.isArray(data)
+      ? data
+      : data && typeof data === "object"
+        ? ((data as Record<string, unknown>).data ??
+          (data as Record<string, unknown>).browserProfiles ??
+          (data as Record<string, unknown>).browser_profiles)
+        : null;
+    if (!Array.isArray(rows)) return null;
+    const idStr = profileId.trim();
+    for (const row of rows) {
+      if (!row || typeof row !== "object") continue;
+      const r = row as Record<string, unknown>;
+      const rowId = String(r.id ?? r.browserProfileId ?? r.profileId ?? "");
+      if (rowId !== idStr) continue;
+      const found = deepFindAutomationInJson(row);
+      if (!found) continue;
+      const ws = normalizeDolphinWsEndpoint(found.wsEndpoint, found.port);
+      if (await verifyDolphinWsEndpoint(ws)) return ws;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
 async function startProfileOnce(profileId: string): Promise<
   | { ok: true; wsEndpoint: string; port?: number }
   | { ok: false; status: number; body: string }
@@ -120,29 +299,94 @@ async function startProfileOnce(profileId: string): Promise<
   return { ok: true, wsEndpoint, port };
 }
 
+async function reuseRunningDolphinProfile(
+  profileId: string,
+  lastError: { status: number; body: string } | null,
+): Promise<StartDolphinBrowserProfileResult | null> {
+  const status = lastError?.status ?? 0;
+  const body = lastError?.body ?? "";
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(body) as unknown;
+  } catch {
+    /* not JSON */
+  }
+  const embedded = deepFindAutomationInJson(parsed);
+  if (embedded) {
+    const ws = normalizeDolphinWsEndpoint(embedded.wsEndpoint, embedded.port);
+    if (await verifyDolphinWsEndpoint(ws)) {
+      return { wsEndpoint: ws, reusedRunningProfile: true };
+    }
+  }
+
+  if (!isDolphinProfileAlreadyRunningError(status, body)) return null;
+
+  const fromApi = await fetchRunningProfileAutomation(profileId);
+  if (fromApi) {
+    return { wsEndpoint: fromApi, reusedRunningProfile: true };
+  }
+
+  const retry = await startProfileOnce(profileId);
+  if (retry.ok) {
+    return {
+      wsEndpoint: normalizeDolphinWsEndpoint(retry.wsEndpoint, retry.port),
+      reusedRunningProfile: true,
+    };
+  }
+
+  return recoverZombieRunningProfile(profileId);
+}
+
+/**
+ * Attach Playwright/CDP to a profile: reuse client cache, running profile, or fresh start.
+ * Used by login, warm-profile, start-profile, and paired Preply flows.
+ */
+export async function attachDolphinBrowserProfile(
+  profileId: string,
+  opts?: AttachDolphinBrowserProfileOptions,
+): Promise<StartDolphinBrowserProfileResult> {
+  const known = opts?.knownWsEndpoint?.trim();
+  if (known) {
+    if (await verifyDolphinWsEndpoint(known)) {
+      return { wsEndpoint: known, reusedRunningProfile: true };
+    }
+    // Stale cache — fall through to Local API attach / zombie recovery.
+  }
+
+  if (opts?.profileAlreadyOpen) {
+    const runningWs = await fetchRunningProfileAutomation(profileId);
+    if (runningWs) {
+      return { wsEndpoint: runningWs, reusedRunningProfile: true };
+    }
+  }
+
+  return startDolphinBrowserProfile(profileId);
+}
+
 /**
  * Starts a Dolphin Anty browser profile via Local API (`…/start?automation=1`).
  * Dolphin desktop must be running with Local API enabled.
+ * If the profile is already running, reuses its CDP endpoint instead of failing.
  */
 export async function startDolphinBrowserProfile(
   profileId: string,
-): Promise<{ wsEndpoint: string }> {
+): Promise<StartDolphinBrowserProfileResult> {
   let lastError: { status: number; body: string } | null = null;
   for (let attempt = 1; attempt <= START_PROFILE_RETRY_ATTEMPTS; attempt++) {
     const result = await startProfileOnce(profileId);
     if (result.ok) {
-      const { wsEndpoint, port } = result;
-      if (wsEndpoint.startsWith("ws://") || wsEndpoint.startsWith("wss://")) {
-        return { wsEndpoint };
-      }
-      if (!port) {
-        throw new Error("Automation port missing from Dolphin response.");
-      }
       return {
-        wsEndpoint: `ws://127.0.0.1:${port}/${wsEndpoint.replace(/^\/+/, "")}`,
+        wsEndpoint: normalizeDolphinWsEndpoint(
+          result.wsEndpoint,
+          result.port,
+        ),
       };
     }
     lastError = { status: result.status, body: result.body };
+
+    const reused = await reuseRunningDolphinProfile(profileId, lastError);
+    if (reused) return reused;
+
     if (
       (result.status === 404 || result.status === 500) &&
       /basic browser profile not found/i.test(result.body) &&
@@ -159,9 +403,17 @@ export async function startDolphinBrowserProfile(
     }
     break;
   }
+  if (isDolphinProfileAlreadyRunningError(
+    lastError?.status ?? 0,
+    lastError?.body ?? "",
+  )) {
+    const recovered = await recoverZombieRunningProfile(profileId);
+    if (recovered) return recovered;
+  }
+
   const detail = lastError?.body ? ` - ${lastError.body}` : "";
   throw new Error(
-    `Dolphin Local API returned HTTP ${lastError?.status ?? "?"} after ${START_PROFILE_RETRY_ATTEMPTS} attempts.${detail} If the error mentions 'basic browser profile not found', wait for Cloud sync in Dolphin Anty, refresh profiles, then try again.`,
+    `Dolphin Local API could not attach to profile ${profileId} after ${START_PROFILE_RETRY_ATTEMPTS} attempts.${detail} Tried reusing a running profile and one automatic stop/restart. If it still fails, use Stop in Dolphin or here, then try again. If the error mentions 'basic browser profile not found', wait for Cloud sync in Dolphin Anty, refresh profiles, then try again.`,
   );
 }
 
@@ -204,6 +456,23 @@ export async function stopDolphinBrowserProfileLoose(
   } catch {
     /* ignore */
   }
+}
+
+/**
+ * Sequential starts without stopping existing profiles first. Use when tutor
+ * may already be running from an earlier staggered open.
+ */
+export async function startDolphinBrowserProfilePairSequential(params: {
+  tutorProfileId: string;
+  studentProfileId: string;
+}): Promise<{ tutorWsEndpoint: string; studentWsEndpoint: string }> {
+  const { tutorProfileId, studentProfileId } = params;
+  const tutorWsEndpoint =
+    (await startDolphinBrowserProfile(tutorProfileId)).wsEndpoint;
+  await new Promise<void>((r) => setTimeout(r, 900));
+  const studentWsEndpoint =
+    (await startDolphinBrowserProfile(studentProfileId)).wsEndpoint;
+  return { tutorWsEndpoint, studentWsEndpoint };
 }
 
 /**

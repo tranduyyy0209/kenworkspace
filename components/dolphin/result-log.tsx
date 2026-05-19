@@ -11,6 +11,22 @@ function formatLogLine(entry: LogEntry): {
   toneClass: string;
   text: string;
 } {
+  if (entry.kind === "tutor_prep") {
+    if (entry.ok) {
+      return {
+        sign: "★",
+        toneClass: "text-amber-400",
+        text: `Tutor prep · id ${entry.profileId}${
+          entry.madeVisible ? " · visible" : ""
+        }`,
+      };
+    }
+    return {
+      sign: "✗",
+      toneClass: "text-rose-400",
+      text: `Tutor prep failed · id ${entry.profileId} · ${entry.reason ?? "unknown"}`,
+    };
+  }
   if (entry.kind === "create") {
     const proxyStr = entry.proxy
       ? `${entry.proxy.host}:${entry.proxy.port}`
@@ -28,17 +44,24 @@ function formatLogLine(entry: LogEntry): {
       text: `${entry.name} create failed · proxy: ${proxyStr} · ${entry.reason}`,
     };
   }
-  if (entry.ok) {
+  if (entry.kind === "login") {
+    if (entry.ok) {
+      return {
+        sign: "→",
+        toneClass: "text-blue-400",
+        text: `${entry.name} logged in · ${entry.email}`,
+      };
+    }
     return {
-      sign: "→",
-      toneClass: "text-blue-400",
-      text: `${entry.name} logged in · ${entry.email}`,
+      sign: "✗",
+      toneClass: "text-rose-400",
+      text: `${entry.name} login failed · ${entry.reason}`,
     };
   }
   return {
-    sign: "✗",
-    toneClass: "text-rose-400",
-    text: `${entry.name} login failed · ${entry.reason}`,
+    sign: "?",
+    toneClass: "text-zinc-400",
+    text: "Unknown log entry",
   };
 }
 
@@ -70,16 +93,10 @@ export function DolphinResultLog() {
   const createEntries = state.results.filter((e) => e.kind === "create");
   const loginEntries = state.results.filter((e) => e.kind === "login");
   const done = createEntries.length;
-  const success = createEntries.reduce(
-    (acc, r) => acc + (r.ok ? 1 : 0),
-    0,
-  );
+  const success = createEntries.reduce((acc, r) => acc + (r.ok ? 1 : 0), 0);
   const failed = done - success;
   const loginAttempted = loginEntries.length;
-  const loginSuccess = loginEntries.reduce(
-    (acc, r) => acc + (r.ok ? 1 : 0),
-    0,
-  );
+  const loginSuccess = loginEntries.reduce((acc, r) => acc + (r.ok ? 1 : 0), 0);
   const hasResults = state.results.length > 0;
 
   const summary = useMemo(() => {
@@ -109,13 +126,8 @@ export function DolphinResultLog() {
           state.results.map((r, i) => {
             const { sign, toneClass, text } = formatLogLine(r);
             return (
-              <div
-                key={i}
-                className="whitespace-pre-wrap break-words"
-              >
-                <span className={`${toneClass} mr-2 select-none`}>
-                  {sign}
-                </span>
+              <div key={i} className="whitespace-pre-wrap break-words">
+                <span className={`${toneClass} mr-2 select-none`}>{sign}</span>
                 <span>{text}</span>
               </div>
             );

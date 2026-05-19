@@ -12,19 +12,18 @@ async function sleepHuman(msMin: number, msMax: number): Promise<void> {
 
 /** Curved mouse path + short idle; call before/after sensitive steps. */
 export async function wiggleMouseHuman(page: Page): Promise<void> {
-  const n = randInt(1, 5);
+  const n = randInt(2, 6);
   for (let i = 0; i < n; i++) {
     const x = randInt(32, 1_180);
     const y = randInt(48, 760);
-    const steps = randInt(4, 22);
+    const steps = randInt(5, 28);
     await page.mouse.move(x, y, { steps }).catch(() => {});
     await new Promise((r) =>
-      setTimeout(r, randomPauseMs(60, 980)),
+      setTimeout(r, randomPauseMs(80, 1_200)),
     );
   }
 }
 
-/** Adjacent-key mistype (low rate); only for non-secret text. */
 const NEIGHBOR_QWERTY: Partial<Record<string, string>> = {
   a: "s",
   e: "r",
@@ -43,116 +42,381 @@ const NEIGHBOR_QWERTY: Partial<Record<string, string>> = {
   d: "s",
   p: "o",
   b: "v",
+  w: "q",
+  q: "w",
+  z: "x",
+  x: "z",
 };
 
-function nextCredentialKeyDelayMs(prev: string, ch: string): number {
-  const scale = randFloat(0.82, 1.28);
-  let lo = Math.round(55 * scale);
-  let hi = Math.round(215 * scale);
+type TypingProfile = {
+  allowTypos: boolean;
+  allowPasteBurst: boolean;
+  typoProb: [number, number];
+  pasteProb: [number, number];
+  /** Inter-key delay sampling (ms) before each character. */
+  delayLo: [number, number];
+  delayHi: [number, number];
+  /** Occasional long “thinking” pause between keys. */
+  longPauseProb: [number, number];
+  longPauseMs: [number, number];
+  /** Extra pause at word/symbol boundaries (@, ., space). */
+  boundaryPauseProb: [number, number];
+  /** Short burst of faster keys, then slow again. */
+  burstProb: [number, number];
+  burstKeysMin: number;
+  burstKeysMax: number;
+  burstDelayScale: number;
+  wiggleEveryKeys: [number, number];
+  wiggleChance: [number, number];
+};
+
+const PROFILE_EMAIL: TypingProfile = {
+  allowTypos: true,
+  allowPasteBurst: true,
+  typoProb: [0.012, 0.028],
+  pasteProb: [0.008, 0.022],
+  delayLo: [95, 145],
+  delayHi: [280, 520],
+  longPauseProb: [0.08, 0.16],
+  longPauseMs: [420, 2_800],
+  boundaryPauseProb: [0.22, 0.38],
+  burstProb: [0.18, 0.32],
+  burstKeysMin: 2,
+  burstKeysMax: 5,
+  burstDelayScale: 0.55,
+  wiggleEveryKeys: [4, 11],
+  wiggleChance: [0.12, 0.28],
+};
+
+const PROFILE_PASSWORD: TypingProfile = {
+  allowTypos: false,
+  allowPasteBurst: false,
+  typoProb: [0, 0],
+  pasteProb: [0, 0],
+  delayLo: [120, 185],
+  delayHi: [340, 620],
+  longPauseProb: [0.14, 0.26],
+  longPauseMs: [380, 2_400],
+  boundaryPauseProb: [0.1, 0.2],
+  burstProb: [0.1, 0.2],
+  burstKeysMin: 2,
+  burstKeysMax: 4,
+  burstDelayScale: 0.62,
+  wiggleEveryKeys: [3, 8],
+  wiggleChance: [0.1, 0.24],
+};
+
+const PROFILE_OTP: TypingProfile = {
+  allowTypos: false,
+  allowPasteBurst: false,
+  typoProb: [0, 0],
+  pasteProb: [0, 0],
+  delayLo: [110, 165],
+  delayHi: [380, 720],
+  longPauseProb: [0.18, 0.32],
+  longPauseMs: [280, 1_650],
+  boundaryPauseProb: [0.08, 0.16],
+  burstProb: [0.06, 0.14],
+  burstKeysMin: 2,
+  burstKeysMax: 3,
+  burstDelayScale: 0.7,
+  wiggleEveryKeys: [2, 5],
+  wiggleChance: [0.08, 0.18],
+};
+
+export type HumanTypingPace = "fast" | "normal" | "careful";
+
+/** Default `fast` for bulk; set `DOLPHIN_HUMAN_TYPING_PACE=careful` for Google anti-bot. */
+export function resolveHumanTypingPace(): HumanTypingPace {
+  const v = process.env.DOLPHIN_HUMAN_TYPING_PACE?.trim().toLowerCase();
+  if (v === "careful" || v === "slow") return "careful";
+  if (v === "normal") return "normal";
+  return "fast";
+}
+
+function scaleProfile(base: TypingProfile, pace: HumanTypingPace): TypingProfile {
+  if (pace === "careful") return base;
+  const scale = pace === "normal" ? 0.62 : 0.36;
+  const mul = (n: number) => Math.max(12, Math.round(n * scale));
+  return {
+    ...base,
+    typoProb:
+      pace === "fast" && base.allowTypos
+        ? [0.004, 0.012]
+        : base.typoProb,
+    pasteProb:
+      pace === "fast" && base.allowPasteBurst
+        ? [0.003, 0.01]
+        : base.pasteProb,
+    delayLo: [mul(base.delayLo[0]), mul(base.delayLo[1])],
+    delayHi: [mul(base.delayHi[0]), mul(base.delayHi[1])],
+    longPauseProb: [
+      base.longPauseProb[0] * (pace === "fast" ? 0.35 : 0.55),
+      base.longPauseProb[1] * (pace === "fast" ? 0.45 : 0.65),
+    ],
+    longPauseMs: [
+      mul(base.longPauseMs[0]),
+      mul(base.longPauseMs[1]),
+    ],
+    boundaryPauseProb: [
+      base.boundaryPauseProb[0] * (pace === "fast" ? 0.4 : 0.65),
+      base.boundaryPauseProb[1] * (pace === "fast" ? 0.5 : 0.75),
+    ],
+    burstProb: [
+      base.burstProb[0] * (pace === "fast" ? 0.5 : 0.75),
+      base.burstProb[1] * (pace === "fast" ? 0.65 : 0.85),
+    ],
+    wiggleChance: [
+      base.wiggleChance[0] * (pace === "fast" ? 0.35 : 0.6),
+      base.wiggleChance[1] * (pace === "fast" ? 0.45 : 0.7),
+    ],
+  };
+}
+
+function profileEmail() {
+  return scaleProfile(PROFILE_EMAIL, resolveHumanTypingPace());
+}
+function profilePassword() {
+  return scaleProfile(PROFILE_PASSWORD, resolveHumanTypingPace());
+}
+function profileOtp() {
+  return scaleProfile(PROFILE_OTP, resolveHumanTypingPace());
+}
+
+function sampleInterKeyDelayMs(
+  profile: TypingProfile,
+  prev: string,
+  ch: string,
+  inBurst: boolean,
+): number {
+  let lo = randInt(profile.delayLo[0], profile.delayLo[1]);
+  let hi = randInt(profile.delayHi[0], profile.delayHi[1]);
+  if (inBurst) {
+    lo = Math.round(lo * profile.burstDelayScale);
+    hi = Math.round(hi * profile.burstDelayScale);
+  }
   if (ch === " " || ch === "@") {
-    lo = Math.round(88 * scale);
-    hi = Math.round(295 * scale);
+    lo += randInt(40, 120);
+    hi += randInt(80, 280);
   }
   if (/[._-]/.test(ch)) {
-    lo = Math.round(62 * scale);
-    hi = Math.round(215 * scale);
+    lo += randInt(25, 90);
+    hi += randInt(60, 200);
   }
   if (/[.,;:!?]/.test(prev)) {
-    lo += randInt(25, 95);
-    hi += randInt(55, 220);
+    lo += randInt(30, 110);
+    hi += randInt(70, 240);
+  }
+  if (/[0-9]/.test(ch) && /[0-9]/.test(prev)) {
+    lo = Math.max(70, lo - randInt(10, 45));
+    hi = Math.max(lo + 40, hi - randInt(20, 80));
   }
   const u = Math.random();
-  if (u < randFloat(0.06, 0.12)) return randInt(22, 135);
-  if (u < randFloat(0.14, 0.22)) return randInt(320, 1_650);
-  if (u < randFloat(0.22, 0.3)) return randInt(200, 1_120);
-  return randInt(lo, hi);
+  if (u < randFloat(0.04, 0.09)) return randInt(35, 160);
+  if (u < randFloat(0.1, 0.18)) return randInt(520, 2_200);
+  return randomPauseMs(lo, hi);
+}
+
+async function selectAllShortcut(page: Page): Promise<void> {
+  const mod = process.platform === "darwin" ? "Meta" : "Control";
+  await page.keyboard.press(`${mod}+a`).catch(() => {});
+}
+
+async function focusFieldHuman(field: Locator, page?: Page): Promise<void> {
+  if (page) {
+    const box = await field.boundingBox().catch(() => null);
+    if (box && randomChance(0.45, 0.88)) {
+      const tx = Math.max(
+        4,
+        Math.min(
+          box.x + box.width - 4,
+          box.x + randInt(4, Math.max(8, Math.floor(box.width * 0.85))),
+        ),
+      );
+      const ty = Math.max(
+        4,
+        Math.min(
+          box.y + box.height - 4,
+          box.y + randInt(3, Math.max(6, Math.floor(box.height * 0.7))),
+        ),
+      );
+      await page.mouse.move(tx, ty, { steps: randInt(8, 26) }).catch(() => {});
+      await sleepHuman(60, 520);
+    }
+  }
+  if (randomChance(0.05, 0.12)) {
+    await field.dblclick({ timeout: 6_000 }).catch(() => field.click());
+  } else {
+    await field.click({ timeout: 6_000 }).catch(() => {});
+  }
+  await sleepHuman(90, 780);
+  if (page && randomChance(0.08, 0.2)) {
+    await field.blur().catch(() => {});
+    await sleepHuman(120, 640);
+    await field.click({ timeout: 5_000 }).catch(() => {});
+    await sleepHuman(70, 420);
+  }
+}
+
+/** Clear without instant `.fill("")` when possible (Google watches input timing). */
+async function clearFieldHuman(
+  field: Locator,
+  page?: Page,
+): Promise<void> {
+  const mode = Math.random();
+  if (page && mode < 0.42) {
+    await selectAllShortcut(page);
+    await sleepHuman(50, 320);
+    await page.keyboard.press("Backspace").catch(() => {});
+    await sleepHuman(40, 280);
+    return;
+  }
+  if (mode < 0.72) {
+    const n = randInt(4, 14);
+    for (let i = 0; i < n; i++) {
+      await field.press("Backspace").catch(() => {});
+      await sleepHuman(28, 190);
+    }
+    return;
+  }
+  await field.fill("");
+  await sleepHuman(40, 220);
+}
+
+async function pressCharHuman(field: Locator, ch: string): Promise<void> {
+  if (ch === "\n") {
+    await field.press("Enter").catch(() => {});
+    return;
+  }
+  await field.pressSequentially(ch, { delay: 0 });
 }
 
 /**
- * Human-ish typing for email / display name: variable pace, occasional
- * thinking pauses, rare adjacent-key typo + fix, optional short burst
- * (paste-like). Not for passwords or OTP.
+ * Core keystroke loop: per-key delay (not fixed-interval pressSequentially),
+ * typos, paste-like bursts, mouse wiggles, boundary pauses.
+ */
+async function typeTextHuman(
+  field: Locator,
+  text: string,
+  page: Page | undefined,
+  profile: TypingProfile,
+): Promise<void> {
+  if (!text) return;
+
+  if (page && randomChance(0.38, 0.82)) {
+    await wiggleMouseHuman(page);
+  }
+  await focusFieldHuman(field, page);
+  await clearFieldHuman(field, page);
+  await sleepHuman(120, 920);
+
+  let prev = " ";
+  let burstLeft = 0;
+  let keysSinceWiggle = 0;
+  const wiggleEvery = randInt(
+    profile.wiggleEveryKeys[0],
+    profile.wiggleEveryKeys[1],
+  );
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+
+    if (burstLeft <= 0 && randomChance(...profile.burstProb)) {
+      burstLeft = randInt(profile.burstKeysMin, profile.burstKeysMax);
+    }
+
+    if (
+      profile.allowPasteBurst &&
+      text.length >= 12 &&
+      i >= 3 &&
+      i < text.length - 3 &&
+      randomChance(...profile.pasteProb)
+    ) {
+      const room = Math.min(22, text.length - i);
+      const chunkLen =
+        room >= 9 ? randInt(6, Math.min(16, room)) : 0;
+      if (chunkLen >= 6) {
+        const chunk = text.slice(i, i + chunkLen);
+        for (let j = 0; j < chunk.length; j++) {
+          await sleepHuman(18, 95);
+          await pressCharHuman(field, chunk[j]!);
+        }
+        await sleepHuman(280, 1_400);
+        if (Math.random() < randFloat(0.2, 0.42) && chunkLen >= 4) {
+          await field.press("Backspace").catch(() => {});
+          await sleepHuman(60, 380);
+          await sleepHuman(90, 520);
+          await pressCharHuman(field, text[i + chunkLen - 1]!);
+        }
+        i += chunkLen - 1;
+        prev = text[i] ?? " ";
+        burstLeft = 0;
+        continue;
+      }
+    }
+
+    if (randomChance(...profile.longPauseProb)) {
+      await sleepHuman(profile.longPauseMs[0], profile.longPauseMs[1]);
+    }
+
+    if (
+      (ch === "@" || ch === "." || ch === " ") &&
+      randomChance(...profile.boundaryPauseProb)
+    ) {
+      await sleepHuman(180, 1_350);
+    }
+
+    if (
+      profile.allowTypos &&
+      /[a-z]/i.test(ch) &&
+      NEIGHBOR_QWERTY[ch.toLowerCase()] &&
+      randomChance(...profile.typoProb)
+    ) {
+      const wrong = NEIGHBOR_QWERTY[ch.toLowerCase()]!;
+      await sleepHuman(40, 280);
+      await pressCharHuman(field, wrong);
+      await sleepHuman(70, 420);
+      await field.press("Backspace").catch(() => {});
+      await sleepHuman(50, 320);
+    }
+
+    const inBurst = burstLeft > 0;
+    await new Promise((r) =>
+      setTimeout(
+        r,
+        sampleInterKeyDelayMs(profile, prev, ch, inBurst),
+      ),
+    );
+    await pressCharHuman(field, ch);
+    prev = ch;
+    if (burstLeft > 0) burstLeft -= 1;
+
+    keysSinceWiggle += 1;
+    if (
+      page &&
+      keysSinceWiggle >= wiggleEvery &&
+      randomChance(...profile.wiggleChance)
+    ) {
+      await wiggleMouseHuman(page);
+      keysSinceWiggle = 0;
+    }
+  }
+
+  await sleepHuman(160, 1_100);
+  if (page && randomChance(0.12, 0.32)) {
+    await wiggleMouseHuman(page);
+  }
+}
+
+/**
+ * Human-ish typing for email / display name (Google identifier, Preply name).
  */
 export async function typeEmailOrDisplayNameHuman(
   field: Locator,
   text: string,
   page?: Page,
 ): Promise<void> {
-  if (page && randomChance(0.35, 0.82)) {
-    await wiggleMouseHuman(page);
-  }
-  await field.click({ timeout: 5_000 }).catch(() => {});
-  await field.fill("");
-
-  let prev = " ";
-  let burstLeft = randInt(2, 7);
-  const pasteProb = randFloat(0.018, 0.042);
-  const typoProb = randFloat(0.0028, 0.0065);
-
-  for (let i = 0; i < text.length; i++) {
-    if (
-      text.length >= 14 &&
-      i >= 4 &&
-      i < text.length - 4 &&
-      Math.random() < pasteProb
-    ) {
-      const room = Math.min(26, text.length - i);
-      const chunkLen =
-        room >= 10 ? randInt(7, Math.min(20, room)) : 0;
-      if (chunkLen >= 8) {
-        const chunk = text.slice(i, i + chunkLen);
-        await field.pressSequentially(chunk, {
-          delay: randInt(8, 52),
-        });
-        await sleepHuman(95, 920);
-        if (Math.random() < randFloat(0.25, 0.48) && chunkLen >= 4) {
-          await field.press("Backspace");
-          await sleepHuman(48, 240);
-          await field.pressSequentially(text[i + chunkLen - 1]!, {
-            delay: randInt(80, 380),
-          });
-        }
-        i += chunkLen - 1;
-        prev = text[i] ?? " ";
-        continue;
-      }
-    }
-
-    const ch = text[i]!;
-
-    if (burstLeft <= 0) {
-      await sleepHuman(randInt(320, 520), randInt(1_800, 3_200));
-      burstLeft = randInt(2, 8);
-    }
-
-    if (i > 0 && Math.random() < randFloat(0.04, 0.09)) {
-      await sleepHuman(240, 2_600);
-    }
-
-    if (
-      /[a-z]/.test(ch) &&
-      NEIGHBOR_QWERTY[ch] &&
-      Math.random() < typoProb
-    ) {
-      const wrong = NEIGHBOR_QWERTY[ch]!;
-      await field.pressSequentially(wrong, { delay: randInt(28, 150) });
-      await sleepHuman(55, 280);
-      await field.press("Backspace");
-      await sleepHuman(38, 220);
-    }
-
-    let delay = nextCredentialKeyDelayMs(prev, ch);
-    if (burstLeft > 0) {
-      delay = Math.min(delay, randInt(42, 210));
-    }
-    await field.pressSequentially(ch, { delay });
-    burstLeft -= 1;
-    prev = ch;
-
-    if (page && i > 0 && i % randInt(5, 14) === 0 && randomChance(0.08, 0.22)) {
-      await wiggleMouseHuman(page);
-    }
-  }
+  await typeTextHuman(field, text, page, profileEmail());
 }
 
 /** Slower, uneven rhythm; never injects wrong characters. */
@@ -161,52 +425,14 @@ export async function typePasswordHuman(
   text: string,
   page?: Page,
 ): Promise<void> {
-  if (page && randomChance(0.28, 0.72)) {
-    await wiggleMouseHuman(page);
-  }
-  await field.click({ timeout: 5_000 }).catch(() => {});
-  await field.fill("");
-
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!;
-    if (i > 0 && Math.random() < randFloat(0.1, 0.2)) {
-      await sleepHuman(180, 1_350);
-    }
-    if (
-      i > 0 &&
-      i % randInt(2, 9) === 0 &&
-      Math.random() < randFloat(0.28, 0.52)
-    ) {
-      await sleepHuman(120, 780);
-    }
-    const delay = randInt(
-      Math.round(58 * randFloat(0.9, 1.25)),
-      Math.round(225 * randFloat(0.85, 1.35)),
-    );
-    await field.pressSequentially(ch, { delay });
-  }
+  await typeTextHuman(field, text, page, profilePassword());
 }
 
-/** Short numeric / secret code: steady, no typos. */
+/** TOTP / numeric code: uneven timing, no typos. */
 export async function typeOtpHuman(
   field: Locator,
   text: string,
   page?: Page,
 ): Promise<void> {
-  if (page && randomChance(0.2, 0.55)) {
-    await wiggleMouseHuman(page);
-  }
-  await field.click({ timeout: 5_000 }).catch(() => {});
-  await field.fill("");
-  await sleepHuman(140, 820);
-
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!;
-    if (i > 0 && Math.random() < randFloat(0.15, 0.32)) {
-      await sleepHuman(70, 520);
-    }
-    await field.pressSequentially(ch, {
-      delay: randInt(78, 310),
-    });
-  }
+  await typeTextHuman(field, text, page, profileOtp());
 }

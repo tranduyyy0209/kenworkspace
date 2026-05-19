@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_NAME_PREFIX,
   DEFAULT_START_INDEX,
@@ -10,12 +10,9 @@ import {
   parseNotesList,
   parseProfileNamesList,
   parseProxyList,
-  parseUrlList,
+  parsePreplyRefLinkList,
 } from "@/lib/dolphin/parsers";
-import type {
-  BulkCreateFormValues,
-  ProfilePair,
-} from "@/lib/dolphin/types";
+import type { BulkCreateFormValues, ProfilePair } from "@/lib/dolphin/types";
 import { FormFields } from "@/components/dolphin/form-fields";
 import { RunControls } from "@/components/dolphin/run-controls";
 
@@ -30,9 +27,69 @@ const INITIAL_FORM: BulkCreateFormValues = {
   preplyRefLinksText: "",
 };
 
+const BULK_CREATE_FORM_STORAGE_KEY = "dolphin-bulk-create-form-v1";
+
+function loadBulkCreateFormDraft(): BulkCreateFormValues {
+  if (typeof window === "undefined") return INITIAL_FORM;
+  try {
+    const raw = localStorage.getItem(BULK_CREATE_FORM_STORAGE_KEY);
+    if (!raw) return INITIAL_FORM;
+    const d = JSON.parse(raw) as Partial<BulkCreateFormValues>;
+    return {
+      ...INITIAL_FORM,
+      tag: typeof d.tag === "string" ? d.tag : INITIAL_FORM.tag,
+      proxiesText:
+        typeof d.proxiesText === "string"
+          ? d.proxiesText
+          : INITIAL_FORM.proxiesText,
+      profileNamesText:
+        typeof d.profileNamesText === "string"
+          ? d.profileNamesText
+          : INITIAL_FORM.profileNamesText,
+      notesText:
+        typeof d.notesText === "string" ? d.notesText : INITIAL_FORM.notesText,
+      preplyRefLinksText:
+        typeof d.preplyRefLinksText === "string"
+          ? d.preplyRefLinksText
+          : INITIAL_FORM.preplyRefLinksText,
+    };
+  } catch {
+    return INITIAL_FORM;
+  }
+}
+
+function saveBulkCreateFormDraft(values: BulkCreateFormValues): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(
+      BULK_CREATE_FORM_STORAGE_KEY,
+      JSON.stringify({
+        tag: values.tag,
+        proxiesText: values.proxiesText,
+        profileNamesText: values.profileNamesText,
+        notesText: values.notesText,
+        preplyRefLinksText: values.preplyRefLinksText,
+      }),
+    );
+  } catch {
+    /* quota / private mode */
+  }
+}
+
 export function BulkCreateForm() {
   const [values, setValues] = useState<BulkCreateFormValues>(INITIAL_FORM);
+  const [hydrated, setHydrated] = useState(false);
   const { state } = useDolphin();
+
+  useEffect(() => {
+    setValues(loadBulkCreateFormDraft());
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    saveBulkCreateFormDraft(values);
+  }, [hydrated, values]);
 
   const { parsed: parsedProxies, errors: proxyErrors } = useMemo(
     () => parseProxyList(values.proxiesText),
@@ -47,7 +104,7 @@ export function BulkCreateForm() {
     [values.notesText],
   );
   const { parsed: parsedRefLinks, errors: refLinkErrors } = useMemo(
-    () => parseUrlList(values.preplyRefLinksText),
+    () => parsePreplyRefLinkList(values.preplyRefLinksText),
     [values.preplyRefLinksText],
   );
 
@@ -59,26 +116,26 @@ export function BulkCreateForm() {
       notes: parsedNotes[i],
       preplyRefLink: parsedRefLinks[i],
     }));
-  }, [
-    parsedNames,
-    parsedProxies,
-    parsedNotes,
-    parsedRefLinks,
-  ]);
+  }, [parsedNames, parsedProxies, parsedNotes, parsedRefLinks]);
 
   const preflightError = useMemo<string | null>(() => {
     if (proxyErrors.length > 0) return "Fix proxy parse errors first.";
     if (nameErrors.length > 0) return "Fix name parse errors first.";
     if (refLinkErrors.length > 0) return "Fix Preply ref link errors first.";
-    if (parsedNames.length === 0) return "Add at least one profile name.";
-    if (parsedProxies.length === 0) return "Add at least one proxy.";
+    if (parsedNames.length === 0) return null;
+    if (parsedProxies.length === 0) {
+      return "Add one ISP proxy line per account (Fetch proxies).";
+    }
     if (parsedNames.length !== parsedProxies.length) {
-      return `Names (${parsedNames.length}) and proxies (${parsedProxies.length}) count must match.`;
+      return `Names (${parsedNames.length}) and proxies (${parsedProxies.length}) must match — one line per account.`;
     }
     if (parsedNotes.length > 0 && parsedNotes.length !== parsedNames.length) {
       return `Notes (${parsedNotes.length}) and names (${parsedNames.length}) count must match (or notes empty).`;
     }
-    if (parsedRefLinks.length > 0 && parsedRefLinks.length !== parsedNames.length) {
+    if (
+      parsedRefLinks.length > 0 &&
+      parsedRefLinks.length !== parsedNames.length
+    ) {
       return `Preply ref links (${parsedRefLinks.length}) and names (${parsedNames.length}) count must match (or links empty).`;
     }
     return null;

@@ -2,11 +2,11 @@ import type { Subject } from "@/lib/preply-chat-scenario";
 import { SUBJECT_VALUES } from "@/lib/preply-chat-scenario";
 
 /**
- * Default filters (price band, sort, country-of-birth) — same intent as the old
- * hard-coded English URL; applied on top of any subject slug.
+ * Default filters (price band, sort) — applied on top of any subject slug.
+ * No country-of-birth (`CoB`) filter.
  */
 export const PREPLY_TUTOR_SEARCH_DEFAULT_QUERY =
-  "priceRange=7-20&cf=1&sort=price_lowest&CoB=NE%2CNG%2CZA" as const;
+  "priceRange=7-20&cf=1&sort=price_lowest" as const;
 
 /**
  * Coherent Preply pairs: `online/{slug}-tutors` search ↔ tutor profile IDs that
@@ -120,6 +120,28 @@ export function pickRandomCoherentTutorProfileUrls(
   count: number,
 ): string[] {
   return pickRandomCoherentPreplyTabSession(locale, count).tutorProfileUrls;
+}
+
+/** Catalog search aligned with a known campaign tutor (bulk create — no random track per student). */
+export function coherentPreplyTabSessionForTutorId(
+  locale: string,
+  tutorId: string,
+  query: string = PREPLY_TUTOR_SEARCH_DEFAULT_QUERY,
+): CoherentPreplyTabSession {
+  const id = tutorId.trim();
+  const track = PREPLY_TUTOR_TRACKS.find((t) =>
+    (t.tutorIds as readonly string[]).includes(id),
+  );
+  const slug = track?.slug ?? "computer";
+  const subject =
+    TRACK_SLUG_TO_SUBJECT[slug as PreplyTutorTrack["slug"]] ??
+    "computer_science";
+  return {
+    subject,
+    catalogSlug: slug,
+    catalogSearchUrl: preplyOnlineTutorSearchUrl(locale, subject, query),
+    tutorProfileUrls: [tutorProfileUrl(locale, id)],
+  };
 }
 
 /**

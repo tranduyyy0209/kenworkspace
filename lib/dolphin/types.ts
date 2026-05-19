@@ -41,6 +41,7 @@ export type UrlParseError = {
 
 export type ProfilePair = {
   name: string;
+  /** ISP proxy — Dolphin profile, Preply, and Gmail share one line. */
   proxy: ParsedProxy | null;
   notes?: string;
   preplyRefLink?: string;
@@ -49,7 +50,10 @@ export type ProfilePair = {
 export type Validation = { ok: true } | { ok: false; reason: string };
 
 export type WebglFingerprint = Record<string, unknown>;
-export type UserAgentFingerprint = { useragent: string } & Record<string, unknown>;
+export type UserAgentFingerprint = { useragent: string } & Record<
+  string,
+  unknown
+>;
 
 export type DolphinFingerprintBundle = {
   useragent: string;
@@ -137,7 +141,17 @@ export type LoginResultFailure = {
 
 export type LoginResult = LoginResultSuccess | LoginResultFailure;
 
+export type TutorPrepLogEntry = {
+  kind: "tutor_prep";
+  ok: boolean;
+  profileId: string;
+  madeVisible?: boolean;
+  heartSaved?: boolean;
+  reason?: string;
+};
+
 export type LogEntry =
+  | TutorPrepLogEntry
   | ({ kind: "create" } & CreateResult)
   | ({ kind: "login" } & LoginResult);
 

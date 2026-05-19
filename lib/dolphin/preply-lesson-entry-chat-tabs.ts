@@ -1,18 +1,15 @@
-import { chromium, type Page } from "playwright-core";
+import { chromium } from "playwright-core";
 import {
   PREPLY_HELLO_AUTOMATION_MAX_CHARS,
   normalizeMessageForPreplyComposer,
 } from "@/lib/dolphin/preply-hello-composer-shared";
-import { randInt, randomPauseMs } from "@/lib/dolphin/human-random";
-import {
-  approachClickLocator,
-  dwellReadPage,
-} from "@/lib/dolphin/playwright-human-macro";
-import { wiggleMouseHuman } from "@/lib/dolphin/playwright-human-typing";
+import { randomPauseMs } from "@/lib/dolphin/human-random";
+import { resolvePreplyAutomationContext } from "@/lib/dolphin/preply-automation-context";
+import { enterPreplyClassroomWithChat } from "@/lib/dolphin/preply-classroom-chat";
 import {
   type PreplyHelloTypingBehavior,
-  runPreplyFlowOnce,
   runPreplyInLessonBubbleSequence,
+  sendPreplyClassroomChatBubble,
 } from "@/lib/dolphin/preply-recent-hello-automation";
 
 const MAX_ATTEMPTS = 2;
@@ -44,39 +41,8 @@ export function defaultPreplyMessagesUrl(locale: string): string {
 }
 
 /**
- * Preply home lesson card CTA — wording is not role-stable: tutors sometimes see
- * "Join lesson", students sometimes "Enter classroom" first, etc. Match either.
- */
-function lessonHubLiveCta(page: Page) {
-  const name = /join lesson|enter classroom/i;
-  return page
-    .getByRole("button", { name })
-    .or(page.getByRole("link", { name }))
-    .first();
-}
-
-async function tapLessonHubLiveTwice(page: Page): Promise<void> {
-  await approachClickLocator(page, lessonHubLiveCta(page), {
-    timeout: 52_000,
-  });
-  await humanWait(
-    randInt(1_400, 2_200),
-    randInt(4_800, 7_500),
-  );
-  if (Math.random() < 0.62) {
-    await wiggleMouseHuman(page).catch(() => {});
-  }
-  await approachClickLocator(page, lessonHubLiveCta(page), {
-    timeout: 72_000,
-  });
-}
-
-/**
- * Tab 1: Preply home (`/{locale}/home`) → two taps on the live-lesson CTA
- * (Join lesson or Enter classroom — whichever Preply shows; tutor vs student
- * use the same resilient sequence). Tab 2: Messages (left open).
- * Optionally runs one DM (`runPreplyFlowOnce`) or a timed in-lesson bubble list
- * (`runPreplyInLessonBubbleSequence`, compressed timeline for serverless).
+ * Preply home → Join lesson / Enter classroom (×2) on one tab; chat stays in the
+ * live lesson UI (classroom chat panel, not the separate /messages product).
  */
 export async function runPreplyLessonTabsAndOptionalHello(params: {
   wsEndpoint: string;
@@ -91,10 +57,10 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
   preplyInLessonBubbles?: readonly PreplyInLessonBubble[];
   preplyLessonDurationSec?: number;
   preplyLessonTimelineAnchorMs?: number;
+  /** Dolphin profile id — passed through for logging / future profile-scoped hooks. */
+  dolphinProfileId?: string;
 }): Promise<void> {
   const lo = sanitizeLocale(params.locale);
-  const messagesUrl =
-    params.messagesUrl?.trim() || defaultPreplyMessagesUrl(lo);
   const startUrl =
     params.lessonEntryStartUrl?.trim() ||
     defaultPreplyLessonStartUrl(params.lessonEntryRole, lo);
@@ -131,27 +97,16 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const browser = await chromium.connectOverCDP(params.wsEndpoint);
     try {
-      const context = browser.contexts()[0] ?? (await browser.newContext());
+      const context = await resolvePreplyAutomationContext(browser);
       const lessonPage = await context.newPage();
       lessonPage.setDefaultTimeout(120_000);
       await lessonPage.goto(startUrl, {
         waitUntil: "domcontentloaded",
         timeout: 92_000,
       });
-      await humanWait(randInt(1_100, 2_400), randInt(2_800, 4_200));
-      if (Math.random() < 0.55) {
-        await dwellReadPage(lessonPage, { weight: "light" }).catch(() => {});
-      }
+      await humanWait(1_100, 2_400);
 
-      await tapLessonHubLiveTwice(lessonPage);
-
-      const chatPage = await context.newPage();
-      chatPage.setDefaultTimeout(120_000);
-      await chatPage.goto(messagesUrl, {
-        waitUntil: "domcontentloaded",
-        timeout: 88_000,
-      });
-      await humanWait(700, 2_400);
+      const classroomPage = await enterPreplyClassroomWithChat(lessonPage);
 
       if (params.openHello) {
         if (
@@ -161,15 +116,19 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
           params.preplyLessonTimelineAnchorMs != null
         ) {
           await runPreplyInLessonBubbleSequence(
-            chatPage,
-            messagesUrl,
+            classroomPage,
+            undefined,
             params.preplyLessonTimelineAnchorMs,
             params.preplyLessonDurationSec,
             params.preplyInLessonBubbles,
             params.typing,
           );
         } else {
-          await runPreplyFlowOnce(chatPage, raw, messagesUrl, params.typing);
+          await sendPreplyClassroomChatBubble(
+            classroomPage,
+            raw,
+            params.typing,
+          );
         }
       }
       return;

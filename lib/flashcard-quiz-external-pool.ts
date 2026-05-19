@@ -1,0 +1,409 @@
+import type { Flashcard } from "@/lib/flashcard-storage";
+import type {
+  AiCardQuiz,
+  AiContextQuestion,
+  AiGapQuestion,
+  AiPassageClozeQuestion,
+  AiQuizOption,
+} from "@/lib/flashcard-quiz-ai";
+import { cardLemma } from "@/lib/flashcard-quiz";
+
+/** B2–C1 distractors — not tied to the learner's saved list. */
+const EXTERNAL_VOCAB: ReadonlyArray<{ lemma: string; gloss: string }> = [
+  { lemma: "mitigate", gloss: "make something less harmful or severe" },
+  { lemma: "ubiquitous", gloss: "seeming to be everywhere at once" },
+  { lemma: "paradigm", gloss: "a typical pattern or model of something" },
+  { lemma: "feasible", gloss: "possible and practical to do" },
+  { lemma: "inherent", gloss: "existing as a basic part of something" },
+  { lemma: "scrutiny", gloss: "careful and detailed examination" },
+  { lemma: "coherent", gloss: "logical and easy to understand" },
+  { lemma: "ambiguous", gloss: "having more than one possible meaning" },
+  { lemma: "plausible", gloss: "seeming reasonable or believable" },
+  { lemma: "reluctant", gloss: "unwilling and hesitant to act" },
+  { lemma: "substantial", gloss: "large in amount, size, or importance" },
+  { lemma: "preliminary", gloss: "coming before the main part" },
+  { lemma: "compelling", gloss: "very convincing or interesting" },
+  { lemma: "deteriorate", gloss: "become steadily worse" },
+  { lemma: "fluctuate", gloss: "change frequently up and down" },
+  { lemma: "alleviate", gloss: "make pain or a problem less severe" },
+  { lemma: "undermine", gloss: "weaken something gradually" },
+  { lemma: "facilitate", gloss: "make an action or process easier" },
+  { lemma: "predominant", gloss: "more noticeable than anything else" },
+  { lemma: "tentative", gloss: "not certain or fixed yet" },
+  { lemma: "resilient", gloss: "able to recover quickly from difficulty" },
+  { lemma: "arbitrary", gloss: "based on random choice, not reason" },
+  { lemma: "empirical", gloss: "based on observation or experiment" },
+  { lemma: "hypothesis", gloss: "an idea tested by investigation" },
+  { lemma: "correlate", gloss: "have a mutual relationship or connection" },
+  { lemma: "discrepancy", gloss: "a difference that should not be there" },
+  { lemma: "consolidate", gloss: "combine into a single stronger whole" },
+  { lemma: "detrimental", gloss: "causing harm or damage" },
+  { lemma: "exacerbate", gloss: "make a bad situation worse" },
+  { lemma: "jurisdiction", gloss: "official power to make legal decisions" },
+  { lemma: "legitimate", gloss: "reasonable, fair, or legally acceptable" },
+  { lemma: "notion", gloss: "a belief or idea about something" },
+  { lemma: "implication", gloss: "a possible effect or meaning involved" },
+  { lemma: "inference", gloss: "a conclusion drawn from evidence" },
+  { lemma: "analogy", gloss: "a comparison to explain an idea" },
+  { lemma: "rhetoric", gloss: "language used to persuade" },
+  { lemma: "advocate", gloss: "publicly support a cause or policy" },
+  { lemma: "allocate", gloss: "distribute for a particular purpose" },
+  { lemma: "comply", gloss: "act according to a rule or request" },
+  { lemma: "constrain", gloss: "limit or restrict severely" },
+  { lemma: "contemplate", gloss: "think about carefully for a long time" },
+  { lemma: "contradict", gloss: "say the opposite of something else" },
+  { lemma: "convene", gloss: "come together for a formal meeting" },
+  { lemma: "corroborate", gloss: "confirm with supporting evidence" },
+  { lemma: "culminate", gloss: "reach a final climactic point" },
+  { lemma: "deplete", gloss: "use up the supply of something" },
+  { lemma: "devise", gloss: "invent a plan or method carefully" },
+  { lemma: "disperse", gloss: "spread over a wide area" },
+  { lemma: "elicit", gloss: "draw out a reaction or answer" },
+  { lemma: "encompass", gloss: "include a wide range of things" },
+  { lemma: "endeavor", gloss: "try hard to achieve something" },
+  { lemma: "equate", gloss: "consider two things as equal" },
+  { lemma: "erode", gloss: "gradually wear away or weaken" },
+  { lemma: "evoke", gloss: "bring a feeling or image to mind" },
+  { lemma: "exempt", gloss: "free from an obligation or rule" },
+  { lemma: "explicit", gloss: "stated clearly, leaving no doubt" },
+  { lemma: "formulate", gloss: "create or express an idea precisely" },
+  { lemma: "foster", gloss: "encourage development of something" },
+  { lemma: "gauge", gloss: "measure or judge the amount of something" },
+  { lemma: "hinder", gloss: "make it difficult for progress" },
+  { lemma: "incur", gloss: "become subject to something unpleasant" },
+  { lemma: "indigenous", gloss: "originating naturally in a place" },
+  { lemma: "invoke", gloss: "cite or appeal to as authority" },
+  { lemma: "jeopardize", gloss: "put something at risk of harm" },
+  { lemma: "manifest", gloss: "show clearly through signs or actions" },
+  { lemma: "marginal", gloss: "small and not very important" },
+  { lemma: "mediate", gloss: "help settle a dispute between sides" },
+  { lemma: "negate", gloss: "make something ineffective" },
+  { lemma: "nuance", gloss: "a subtle difference in meaning" },
+  { lemma: "offset", gloss: "counterbalance one thing with another" },
+  { lemma: "orient", gloss: "align or adapt to circumstances" },
+  { lemma: "perceive", gloss: "become aware of through the senses" },
+  { lemma: "persist", gloss: "continue firmly despite difficulty" },
+  { lemma: "pertinent", gloss: "relevant to the matter at hand" },
+  { lemma: "preclude", gloss: "prevent from happening" },
+  { lemma: "presume", gloss: "suppose something is true without proof" },
+  { lemma: "proliferate", gloss: "increase rapidly in number" },
+  { lemma: "prone", gloss: "likely to suffer from something" },
+  { lemma: "reconcile", gloss: "make two conflicting ideas consistent" },
+  { lemma: "reinforce", gloss: "strengthen with extra support" },
+  { lemma: "relinquish", gloss: "give up power or possession" },
+  { lemma: "replicate", gloss: "copy or repeat a process exactly" },
+  { lemma: "retain", gloss: "continue to have or keep" },
+  { lemma: "scrutinize", gloss: "examine closely and critically" },
+  { lemma: "simulate", gloss: "imitate conditions for study or training" },
+  { lemma: "stipulate", gloss: "demand as part of an agreement" },
+  { lemma: "subordinate", gloss: "lower in rank or importance" },
+  { lemma: "supersede", gloss: "replace something older" },
+  { lemma: "surpass", gloss: "be greater or better than" },
+  { lemma: "sustain", gloss: "keep going over time" },
+  { lemma: "tangible", gloss: "clear enough to touch or measure" },
+  { lemma: "terminate", gloss: "bring to an end" },
+  { lemma: "transient", gloss: "lasting only for a short time" },
+  { lemma: "underpin", gloss: "support from below; justify" },
+  { lemma: "unprecedented", gloss: "never done or known before" },
+  { lemma: "validate", gloss: "check or prove something is correct" },
+  { lemma: "versatile", gloss: "able to adapt to many uses" },
+  { lemma: "viable", gloss: "capable of working successfully" },
+  { lemma: "volatile", gloss: "likely to change suddenly" },
+  { lemma: "warrant", gloss: "justify or make an action necessary" },
+];
+
+function shuffle<T>(arr: readonly T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
+}
+
+function normalizeKey(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/\s*\([^)]*\)\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function shortGlossFromCard(c: Flashcard, max = 72): string {
+  const d = (c.definition || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  if (!d) return "";
+  if (d.length <= max) return d;
+  return `${d.slice(0, max - 1)}…`;
+}
+
+/** Lemmas / words already in the learner's collection (exclude from distractors). */
+export function learnerPoolLemmaSet(pool: Flashcard[]): Set<string> {
+  const set = new Set<string>();
+  for (const c of pool) {
+    const lemma = normalizeKey(cardLemma(c));
+    if (lemma) set.add(lemma);
+    const raw = normalizeKey(c.word);
+    if (raw) set.add(raw);
+    const first = raw.split(/\s+/)[0];
+    if (first && first.length > 2) set.add(first);
+  }
+  return set;
+}
+
+function learnerPoolGlossSet(pool: Flashcard[]): Set<string> {
+  const set = new Set<string>();
+  for (const c of pool) {
+    const g = normalizeKey(shortGlossFromCard(c, 200));
+    if (g && g !== "—") set.add(g);
+  }
+  return set;
+}
+
+/** Learner-facing gloss for a word from the external B2–C1 pool. */
+export function lookupExternalGlossForLemma(lemma: string): string | null {
+  const key = normalizeKey(lemma);
+  if (!key) return null;
+  for (const entry of EXTERNAL_VOCAB) {
+    if (normalizeKey(entry.lemma) === key) return entry.gloss;
+  }
+  return null;
+}
+
+/** Wrong-option lemmas from outside the learner list (for gap / passage MC). */
+export function pickExternalLemmaDistractors(opts: {
+  correct: string;
+  pool: Flashcard[];
+  count: number;
+}): string[] {
+  const banned = learnerPoolLemmaSet(opts.pool);
+  banned.add(normalizeKey(opts.correct));
+  const out: string[] = [];
+
+  for (const entry of shuffle(EXTERNAL_VOCAB)) {
+    const lemma = entry.lemma.trim();
+    const key = normalizeKey(lemma);
+    if (!key || banned.has(key)) continue;
+    if (out.some((x) => normalizeKey(x) === key)) continue;
+    out.push(lemma);
+    if (out.length >= opts.count) break;
+  }
+  return out;
+}
+
+/** Other saved cards' lemmas (plausible wrong answers — not easy elimination). */
+export function pickPoolLemmaDistractors(opts: {
+  correct: string;
+  card: Flashcard;
+  pool: Flashcard[];
+  count: number;
+}): string[] {
+  const banned = learnerPoolLemmaSet(opts.pool);
+  banned.add(normalizeKey(opts.correct));
+  const out: string[] = [];
+
+  for (const c of shuffle(opts.pool.filter((p) => p.id !== opts.card.id))) {
+    const lemma = cardLemma(c).replace(/\s*\([^)]*\)\s*/g, " ").trim();
+    const key = normalizeKey(lemma);
+    if (!key || banned.has(key)) continue;
+    if (out.some((x) => normalizeKey(x) === key)) continue;
+    out.push(lemma);
+    if (out.length >= opts.count) break;
+  }
+  return out;
+}
+
+/** Other saved cards' glosses (for context-meaning MC). */
+export function pickPoolGlossDistractors(opts: {
+  correctGloss: string;
+  card: Flashcard;
+  pool: Flashcard[];
+  count: number;
+}): string[] {
+  const banned = learnerPoolGlossSet(opts.pool);
+  banned.add(normalizeKey(opts.correctGloss));
+  const out: string[] = [];
+
+  for (const c of shuffle(opts.pool.filter((p) => p.id !== opts.card.id))) {
+    const gloss = shortGlossFromCard(c, 56);
+    const key = normalizeKey(gloss);
+    if (!gloss || gloss === "—" || banned.has(key)) continue;
+    if (out.some((x) => normalizeKey(x) === key)) continue;
+    out.push(gloss);
+    if (out.length >= opts.count) break;
+  }
+  return out;
+}
+
+function preferNounLikeLemma(lemma: string): boolean {
+  const w = lemma.trim().split(/\s+/).pop() ?? lemma;
+  return !/(ate|ify|ize|ish)$/i.test(w);
+}
+
+/**
+ * 2 wrong options from the learner list + 1 from outside (harder than “pick the word I saved”).
+ */
+export function pickMixedLemmaDistractors(
+  correct: string,
+  card: Flashcard,
+  pool: Flashcard[],
+): string[] {
+  const poolWrong = pickPoolLemmaDistractors({
+    correct,
+    card,
+    pool,
+    count: 2,
+  });
+  const wantNounish = preferNounLikeLemma(correct);
+  const external = pickExternalLemmaDistractors({ correct, pool, count: 12 });
+  const ranked = wantNounish
+    ? [...external.filter(preferNounLikeLemma), ...external]
+  : external;
+
+  const out = [...poolWrong];
+  for (const e of ranked) {
+    if (out.length >= 3) break;
+    if (out.some((x) => x.toLowerCase() === e.toLowerCase())) continue;
+    out.push(e);
+  }
+  return shuffle(out).slice(0, 3);
+}
+
+/** 2 wrong glosses from the learner list + 1 external gloss. */
+export function pickMixedGlossDistractors(
+  correctGloss: string,
+  card: Flashcard,
+  pool: Flashcard[],
+): string[] {
+  const poolWrong = pickPoolGlossDistractors({
+    correctGloss,
+    card,
+    pool,
+    count: 2,
+  });
+  const external = pickExternalGlossDistractors({
+    correctGloss,
+    pool,
+    count: 6,
+  });
+  const out = [...poolWrong];
+  for (const e of external) {
+    if (out.length >= 3) break;
+    if (out.some((x) => normalizeKey(x) === normalizeKey(e))) continue;
+    out.push(e);
+  }
+  return shuffle(out).slice(0, 3);
+}
+
+/** Wrong-option glosses from outside the learner list (for context meaning MC). */
+export function pickExternalGlossDistractors(opts: {
+  correctGloss: string;
+  pool: Flashcard[];
+  count: number;
+}): string[] {
+  const banned = learnerPoolGlossSet(opts.pool);
+  banned.add(normalizeKey(opts.correctGloss));
+  const out: string[] = [];
+
+  for (const entry of shuffle(EXTERNAL_VOCAB)) {
+    const gloss = entry.gloss.trim();
+    const key = normalizeKey(gloss);
+    if (!key || banned.has(key)) continue;
+    if (out.some((x) => normalizeKey(x) === key)) continue;
+    out.push(gloss);
+    if (out.length >= opts.count) break;
+  }
+  return out;
+}
+
+const MC_IDS = ["a", "b", "c", "d"] as const;
+
+function rebuildLemmaMcOptions(
+  correctLabel: string,
+  correctId: string,
+  distractors: string[],
+  wrongIdPrefix: string,
+): { options: AiQuizOption[]; correctId: string } {
+  const options = shuffle([
+    { id: correctId, label: correctLabel },
+    ...distractors.slice(0, 3).map((label, i) => ({
+      id: `${wrongIdPrefix}${i}`,
+      label,
+    })),
+  ]).map((o, i) => ({ ...o, id: MC_IDS[i] ?? o.id }));
+  const correctIdOut =
+    options.find((o) => o.label.trim() === correctLabel.trim())?.id ??
+    options[0]!.id;
+  return { options, correctId: correctIdOut };
+}
+
+/** Re-mix MC distractors: 2 from learner list + 1 external (rule-based / fallback). */
+export function externalizeQuizDistractors(
+  quiz: AiCardQuiz,
+  card: Flashcard,
+  pool: Flashcard[],
+  opts?: { remixContextMc?: boolean },
+): AiCardQuiz {
+  const remixContext = opts?.remixContextMc !== false;
+  const correctGloss = (card.definition || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 72);
+
+  const context: AiContextQuestion | null = quiz.context
+    ? remixContext
+      ? (() => {
+          const correctLabel =
+            quiz.context!.options.find((o) => o.id === quiz.context!.correctId)
+              ?.label ?? correctGloss;
+          const { options, correctId } = rebuildLemmaMcOptions(
+            correctLabel,
+            quiz.context!.correctId,
+            pickMixedGlossDistractors(correctLabel, card, pool),
+            "ctx-d",
+          );
+          return { ...quiz.context!, options, correctId };
+        })()
+      : quiz.context
+    : null;
+
+  const gap: AiGapQuestion | null =
+    quiz.gap && quiz.gap.options.length > 0
+      ? (() => {
+          const correctLabel = quiz.gap!.answer.trim() || cardLemma(card);
+          const { options, correctId } = rebuildLemmaMcOptions(
+            correctLabel,
+            card.id,
+            pickMixedLemmaDistractors(correctLabel, card, pool),
+            "gap-d",
+          );
+          return { ...quiz.gap!, options, correctId };
+        })()
+      : quiz.gap;
+
+  let passage: AiPassageClozeQuestion | null = quiz.passage;
+  if (passage) {
+    const blanks = passage.blanks.map((blank) => {
+      const correctLabel =
+        blank.options.find((o) => o.id === blank.correctId)?.label.trim() ??
+        "";
+      if (!correctLabel) return blank;
+      const { options, correctId } = rebuildLemmaMcOptions(
+        correctLabel,
+        blank.correctId,
+        pickMixedLemmaDistractors(correctLabel, card, pool),
+        `p${blank.id}-`,
+      );
+      return { ...blank, options, correctId };
+    });
+    passage = { ...passage, blanks };
+  }
+
+  return {
+    context,
+    sentence: quiz.sentence,
+    gap,
+    order: quiz.order,
+    passage,
+  };
+}

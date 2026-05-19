@@ -1,162 +1,70 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { chromium } from "playwright-core";
-import { DOLPHIN_WARM_PROFILE_URLS_MAX } from "@/lib/dolphin/constants";
-import {
-  randomChance,
-  randomPauseMs,
-} from "@/lib/dolphin/human-random";
+import { randInt, randomPauseMs } from "@/lib/dolphin/human-random";
 import { assertDolphinAutomationHostAllowed } from "@/lib/dolphin/local-api-origin";
-import { dwellReadPage } from "@/lib/dolphin/playwright-human-macro";
 import {
+  attachDolphinBrowserProfile,
   authenticateDolphinLocalApi,
   materializeDolphinBrowserProfile,
-  startDolphinBrowserProfile,
 } from "@/lib/dolphin/local-api-start-profile";
-import { wiggleMouseHuman } from "@/lib/dolphin/playwright-human-typing";
 
-/** Long runs: many URLs × long dwells (local / self-hosted). */
-export const maxDuration = 300;
+/** Single homepage scroll — local / self-hosted. */
+export const maxDuration = 120;
 export const runtime = "nodejs";
+
+const DEFAULT_HOMEPAGE_URL = "https://preply.com/en/";
 
 const bodySchema = z.object({
   profileId: z.string().trim().min(1).max(64),
-  urls: z
-    .array(z.string().url())
-    .max(DOLPHIN_WARM_PROFILE_URLS_MAX)
-    .optional(),
+  /** Optional override; only one homepage is opened (no multi-tab warm). */
+  homepageUrl: z.string().url().optional(),
+  knownWsEndpoint: z.string().min(1).optional(),
 });
 
-type Ok = { ok: true; profileId: string };
+type Ok = {
+  ok: true;
+  profileId: string;
+  wsEndpoint: string;
+  reusedRunningProfile?: boolean;
+  recoveredZombieProfile?: boolean;
+};
 type Err = { ok: false; profileId: string; reason: string };
 
-function shuffleInPlace<T>(arr: T[]): void {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const t = arr[i]!;
-    arr[i] = arr[j]!;
-    arr[j] = t;
-  }
-}
-
-const DEFAULT_WARM_URLS = [
-  "https://www.google.com/",
-  "https://preply.com/en/",
-] as const;
-
-function isPreplyUrl(url: string): boolean {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "").endsWith("preply.com");
-  } catch {
-    return false;
-  }
-}
-
-function isGoogleUrl(url: string): boolean {
-  try {
-    const h = new URL(url).hostname.replace(/^www\./, "");
-    return h === "google.com" || h.endsWith(".google.com");
-  } catch {
-    return false;
-  }
-}
-
-/** Bias toward heavier dwell on Preply; still varied on Google. */
-function dwellWeightForUrl(url: string): "light" | "medium" | "heavy" {
-  if (isPreplyUrl(url)) {
-    const r = Math.random();
-    if (r < 0.72) return "heavy";
-    if (r < 0.94) return "medium";
-    return "light";
-  }
-  if (isGoogleUrl(url)) {
-    const r = Math.random();
-    if (r < 0.42) return "heavy";
-    if (r < 0.82) return "medium";
-    return "light";
-  }
-  const r = Math.random();
-  if (r < 0.55) return "medium";
-  if (r < 0.88) return "heavy";
-  return "light";
-}
-
 /**
- * Slow, high-contact warm: each URL opens in a **new tab** and tabs are left
- * open (no Playwright tab closes). Optional extra tab revisits a random URL.
- * Caller should run this after Gmail + Preply signup so the session is warm.
+ * One tab, one homepage: passive scroll + idle only (no clicks, no extra tabs).
  */
 async function warmSession(
   wsEndpoint: string,
-  urls: string[],
-  hadExplicitUrls: boolean,
+  homepageUrl: string,
 ): Promise<void> {
-  const visit =
-    urls.length > 0
-      ? urls.slice(0, DOLPHIN_WARM_PROFILE_URLS_MAX)
-      : [...DEFAULT_WARM_URLS];
-  if (visit.length === 0) return;
-  // Only shuffle the tiny default pair — explicit lists keep intentional order.
-  if (!hadExplicitUrls && visit.length >= 2 && Math.random() < 0.18) {
-    shuffleInPlace(visit);
-  }
-
   const browser = await chromium.connectOverCDP(wsEndpoint);
   try {
     const context = browser.contexts()[0] ?? (await browser.newContext());
+    const page =
+      context.pages().find((p) => !p.isClosed()) ?? (await context.newPage());
+    page.setDefaultTimeout(60_000);
 
-    const warmOnePage = async (
-      page: import("playwright-core").Page,
-      url: string,
-      loadTimeoutMs: number,
-    ): Promise<void> => {
-      await page
-        .goto(url, { waitUntil: "domcontentloaded", timeout: loadTimeoutMs })
-        .catch(() => {});
-      await page.waitForLoadState("load", { timeout: 14_000 }).catch(() => {});
-      await page.waitForTimeout(randomPauseMs(1_200, 5_800));
+    await page
+      .goto(homepageUrl, {
+        waitUntil: "domcontentloaded",
+        timeout: 60_000,
+      })
+      .catch(() => {});
+    await page.waitForLoadState("load", { timeout: 12_000 }).catch(() => {});
+    await page.waitForTimeout(randomPauseMs(900, 2_400));
 
-      if (randomChance(0.9, 0.98)) {
-        await dwellReadPage(page, { weight: dwellWeightForUrl(url) }).catch(
-          () => {},
-        );
+    const scrollPasses = randInt(3, 6);
+    for (let i = 0; i < scrollPasses; i++) {
+      await page.mouse.wheel(0, randInt(140, 480)).catch(() => {});
+      await page.waitForTimeout(randomPauseMs(700, 2_600));
+      if (Math.random() < 0.22) {
+        await page.mouse.wheel(0, -randInt(90, 280)).catch(() => {});
+        await page.waitForTimeout(randomPauseMs(500, 1_800));
       }
-      if (isPreplyUrl(url) && randomChance(0.48, 0.78)) {
-        await dwellReadPage(page, {
-          weight: Math.random() < 0.55 ? "medium" : "light",
-        }).catch(() => {});
-      }
-      if (randomChance(0.82, 0.96)) {
-        await wiggleMouseHuman(page).catch(() => {});
-      }
-      await page.waitForTimeout(randomPauseMs(520, 4_800));
-
-      if (randomChance(0.22, 0.48)) {
-        await wiggleMouseHuman(page).catch(() => {});
-        await page.waitForTimeout(randomPauseMs(380, 2_400));
-      }
-    };
-
-    let lastWarmPage: import("playwright-core").Page | null = null;
-    for (const url of visit) {
-      const page = await context.newPage();
-      page.setDefaultTimeout(92_000);
-      await warmOnePage(page, url, 88_000);
-      lastWarmPage = page;
     }
 
-    if (visit.length >= 2 && randomChance(0.48, 0.78)) {
-      const pick = visit[Math.floor(Math.random() * visit.length)]!;
-      const tab = await context.newPage();
-      tab.setDefaultTimeout(88_000);
-      await warmOnePage(tab, pick, 82_000);
-      await tab.waitForTimeout(randomPauseMs(420, 3_600));
-      lastWarmPage = tab;
-    }
-
-    if (lastWarmPage) {
-      await lastWarmPage.waitForTimeout(randomPauseMs(400, 2_800));
-    }
+    await page.waitForTimeout(randomPauseMs(500, 1_600));
   } finally {
     await browser.close().catch(() => {});
   }
@@ -179,22 +87,22 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
-  const { profileId, urls } = parsed.data;
-  const raw = urls ?? [];
-  const hadExplicit = raw.length > 0;
-  const list = hadExplicit
-    ? raw.slice(0, DOLPHIN_WARM_PROFILE_URLS_MAX)
-    : [];
+  const { profileId, homepageUrl, knownWsEndpoint } = parsed.data;
+  const url = homepageUrl?.trim() || DEFAULT_HOMEPAGE_URL;
 
   try {
     assertDolphinAutomationHostAllowed();
     await authenticateDolphinLocalApi();
     await materializeDolphinBrowserProfile(profileId);
-    const { wsEndpoint } = await startDolphinBrowserProfile(profileId);
-    await warmSession(wsEndpoint, list, hadExplicit);
+    const { wsEndpoint, reusedRunningProfile, recoveredZombieProfile } =
+      await attachDolphinBrowserProfile(profileId, { knownWsEndpoint });
+    await warmSession(wsEndpoint, url);
     return NextResponse.json({
       ok: true,
       profileId,
+      wsEndpoint,
+      ...(reusedRunningProfile ? { reusedRunningProfile: true } : {}),
+      ...(recoveredZombieProfile ? { recoveredZombieProfile: true } : {}),
     } satisfies Ok);
   } catch (err) {
     const reason = err instanceof Error ? err.message : "Unknown error";

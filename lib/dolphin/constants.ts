@@ -25,8 +25,7 @@ export const RETRY_MAX_ATTEMPTS = 3;
 export const RETRY_BACKOFF_MS = [1_000, 2_000, 4_000] as const;
 export const RATE_LIMIT_PAUSE_MS = 30_000;
 
-export const PROXY_REGEX =
-  /^(?:https?:\/\/)?([0-9.]+):(\d+):([^:]+):([^:]+)$/;
+export const PROXY_REGEX = /^(?:https?:\/\/)?([0-9.]+):(\d+):([^:]+):([^:]+)$/;
 
 export const NAME_PREFIX_REGEX = /^[A-Za-z0-9_-]+$/;
 export const NAME_PREFIX_MAX_LEN = 32;
@@ -36,8 +35,8 @@ export const TAG_MAX_LEN = 64;
 /** Optional post-login URLs opened in new tabs (bulk Dolphin flow). */
 export const DOLPHIN_EXTRA_TAB_URLS_MAX = 2;
 
-/** Max URLs opened (each in its own tab) during `/api/dolphin/warm-profile` after bulk login. */
-export const DOLPHIN_WARM_PROFILE_URLS_MAX = 8;
+/** Warm-profile opens a single homepage tab (scroll only, no multi-tab list). */
+export const DOLPHIN_WARM_PROFILE_URLS_MAX = 1;
 
 export {
   PREPLY_TUTOR_PROFILE_POOL,

@@ -21,40 +21,41 @@ const pick = <T,>(arr: readonly T[]): T =>
 
 /**
  * 30 tutor welcome messages — semi-templated "thanks for booking + what to
- * expect" style real Preply tutors send. Subject-agnostic. Em dashes / "!" are
+ * expect" style real Preply tutors send. Subject-agnostic. Avoid "Label: list"
+ * colons (use "we'll…", em dashes, or "with…" instead). Em dashes / "!" are
  * normal in human-written formal welcomes and not an AI tell.
  */
 export const TUTOR_WELCOME_TEMPLATES: readonly string[] = [
   "Hi,\nThank you for booking a trial lesson with me! What can you expect from our first lesson? I'll assess your level and get a better understanding of your needs, demonstrate my teaching style and develop a personalized learning plan for you. See you soon.",
   "Hello,\nThanks for scheduling a trial class! In our first session, I'll evaluate where you are, learn more about your goals, show you how I teach, and outline a study plan tailored to you. Looking forward to meeting you.",
   "Hi there,\nI'm glad you booked a trial lesson. We'll start by checking your level and what you want to achieve, you'll see how my lessons work, and we'll sketch a personalized roadmap together. See you in class!",
-  "Thank you for choosing a trial lesson with me. First lesson: quick level check, discussion of your needs, a sample of my teaching approach, and a custom plan so you know what comes next. Can't wait!",
+  "Thank you for choosing a trial lesson with me. In our first lesson we'll do a quick level check, discuss your needs, sample my teaching approach, and sketch a custom plan so you know what comes next. Can't wait!",
   "Hi!\nYou've booked a trial with me — great. Expect an informal assessment, clarity on your goals, a taste of my teaching style, and a learning plan built around you. See you soon.",
   "Thanks for your trial booking. Our first meeting will cover your current level, priorities, how I structure lessons, and next steps in a plan made for you. Excited to get started.",
   "Hello and thank you for the trial lesson reservation. I'll gauge your proficiency, listen to what you need, demonstrate my method, and propose a personalized path forward. See you then.",
   "Hi,\nWelcome — your trial lesson is confirmed. We'll assess your skills, align on objectives, experience a short sample of my teaching, and agree on a tailored plan. Talk soon!",
   "Thank you for booking a trial. In session one I assess your level, understand your context, show my teaching style in action, and draft a learning plan that fits you. See you!",
-  "Hi there,\nAppreciate you signing up for a trial. Expect: level evaluation, needs conversation, teaching demo, and a personalized roadmap so every following lesson counts. See you soon.",
+  "Hi there,\nAppreciate you signing up for a trial. You can expect level evaluation, a needs conversation, a teaching demo, and a personalized roadmap so every following lesson counts. See you soon.",
   "Good morning,\nYour trial slot is saved on my calendar. In our first lesson we'll map your goals, run a friendly skills check, and agree on how we can work together week to week. I'm looking forward to meeting you.",
-  "Hi!\nThanks for reserving a trial with me. We'll keep the first session practical: a short diagnostic, a realistic mini-task, and clear recommendations so you know what progress could look like. Speak soon.",
+  "Hi!\nThanks for reserving a trial with me. We'll keep the first session practical with a short diagnostic, a realistic mini-task, and clear recommendations so you know what progress could look like. Speak soon.",
   "Hello,\nI'm pleased you booked a trial lesson. We'll clarify your priorities, review strengths and gaps, and you'll get a feel for how feedback and practice fit into my lessons. See you at the scheduled time.",
-  "Hi there,\nTrial confirmed! First meeting is about understanding you: your background, your targets, and the habits that will help you improve fastest. I'll also show you what a 'normal' lesson looks like with me.",
+  "Hi there,\nTrial confirmed! First meeting is about understanding you — your background, your targets, and the habits that will help you improve fastest. I'll also show you what a 'normal' lesson looks like with me.",
   "Thank you for booking a trial.\nI'll use the first session to listen carefully to how you communicate now, then suggest a simple plan with milestones you can actually sustain. Excited to begin.",
   "Hi,\nGreat to see a trial on the schedule. We'll balance conversation with targeted practice so you can feel progress without overwhelm — and we'll end with a clear idea of what to focus on next.",
   "Hello and thanks for choosing a trial lesson.\nWe'll start with a warm-up chat, then a few focused tasks so I can see how you handle the subject in context. Then we'll talk next steps.",
-  "Hi!\nYour trial is booked. Expect a supportive first lesson: I'll ask about your goals, observe how you work under light pressure, and suggest a routine that matches your schedule and motivation.",
-  "Thanks for scheduling a trial with me.\nI'll keep the session structured but relaxed: goals, quick assessment, a sample activity, and a roadmap you can follow whether you continue with me or study independently for a while.",
+  "Hi!\nYour trial is booked. Expect a supportive first lesson where I'll ask about your goals, observe how you work under light pressure, and suggest a routine that matches your schedule and motivation.",
+  "Thanks for scheduling a trial with me.\nI'll keep the session structured but relaxed — goals, quick assessment, a sample activity, and a roadmap you can follow whether you continue with me or study independently for a while.",
   "Hi there,\nLooking forward to our trial lesson. We'll identify what 'success' means for you, check your current comfort level, and try one exercise that matches your main objective.",
   "Hello,\nTrial lesson locked in. I'll assess your skills in a natural way, explain how I give corrections and homework, and outline a weekly rhythm that fits your lifestyle. See you soon.",
-  "Hi,\nAppreciate your trial booking. Our first meeting will help us both decide if we're a good match: you'll experience my teaching, and I'll understand the support you need to reach your goals confidently.",
+  "Hi,\nAppreciate your trial booking. Our first meeting will help us both decide if we're a good match — you'll experience my teaching, and I'll understand the support you need to reach your goals confidently.",
   "Thank you for booking a trial session.\nWe'll spend a few minutes on logistics and goals, then move into activities that show how you process the material in real time. I'll finish with concrete suggestions tailored to you.",
   "Hi!\nYour trial is on my calendar. Expect a friendly diagnostic, clear explanations when something is tricky, and a plan that respects both ambition and realism — consistency beats intensity every time.",
   "Hello,\nThanks for trusting me with a trial lesson. I'll combine conversation with targeted feedback so you can see how small adjustments quickly make a difference.",
   "Hi there,\nTrial confirmed — wonderful. We'll explore what you already do well, what slows you down, and what practice style keeps you motivated. Then we'll align on a direction that feels doable.",
-  "Good afternoon,\nI'm glad you booked a trial. First lesson: we'll clarify outcomes, run a short skills snapshot, and discuss how accountability and review can help you improve without burning out.",
+  "Good afternoon,\nI'm glad you booked a trial. In the first lesson we'll clarify outcomes, run a short skills snapshot, and discuss how accountability and review can help you improve without burning out.",
   "Hi,\nThanks for signing up for a trial. I'll show you how I blend explanation with practice, and we'll co-create a mini-plan so you leave the session knowing exactly what to work on first.",
   "Hello,\nYour trial lesson reservation is all set. We'll talk about your timeline, your biggest frustrations, and the habits that will help you improve steadily — not just during class, but between classes too.",
-  "Hi!\nLooking forward to meeting you for the trial. We'll keep energy high and pressure low: a few questions, a short task, and honest feedback — plus a roadmap that matches your real life, not an imaginary perfect schedule.",
+  "Hi!\nLooking forward to meeting you for the trial. We'll keep energy high and pressure low with a few questions, a short task, and honest feedback — plus a roadmap that matches your real life, not an imaginary perfect schedule.",
 ];
 
 /**
@@ -249,11 +250,11 @@ const STUDENT_CONCERN_BY_SUBJECT: Record<Subject, readonly string[]> = {
   ],
   accounting: [
     "Hi, debits and credits still scramble my brain. Is it normal to need lots of drill practice before journal entries feel automatic?",
-    "Hello, im in intro accounting and my trial balance never ties. Do you usually debug common mistakes in the first lesson or assign prep before?",
+    "Hello, I'm in intro accounting and my trial balance never ties. Do you usually debug common mistakes in the first lesson or assign prep before?",
     "Hi, thanks. I run a tiny side business and my categories are a mess in spreadsheets. Is bookkeeping basics something you cover vs full financial accounting?",
-    "Hi! Quick question, managerial vs financial accounting — my uni splits them. Which track should i mention if my weak spot is break-even and costing?",
-    "Hi, im prepping for intermediate accounting final. leases and revenue recognition kill me. Is exam-style MCQ practice something you do in trials?",
-    "Hello, payroll and bank reconciliation are what i need for work. Hope thats ok even if its less textbook and more practical bookkeeping.",
+    "Hi! Quick question, managerial vs financial accounting — my uni splits them. Which track should I mention if my weak spot is break-even and costing?",
+    "Hi, I'm prepping for intermediate accounting final. Leases and revenue recognition kill me. Is exam-style MCQ practice something you do in trials?",
+    "Hello, I need payroll and bank reconciliation for work. I hope that's ok even if we focus more on practical bookkeeping than textbook material.",
   ],
   geography: [
     "Hi, contour lines and topographic maps confuse me. Im a visual learner but somehow these dont click. Hoping that finally lands.",

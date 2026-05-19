@@ -8,19 +8,37 @@ import {
   getCachedAiQuiz,
   setCachedAiQuiz,
 } from "@/lib/flashcard-quiz-cache";
-import { ensureGapMcOptions } from "@/lib/flashcard-gap-mc";
+import { flashcardQuizWordLabel } from "@/lib/flashcard-display";
 import {
   buildContextMeaningMc,
-  buildGapMcQuestion,
+  buildGapQuestion,
   buildSentencePickMc,
   cardLemma,
   examplePlainText,
+  sanitizeSentencePickLabels,
 } from "@/lib/flashcard-quiz";
+import { externalizeQuizDistractors } from "@/lib/flashcard-quiz-external-pool";
+import { enrichQuizOptionExplanations } from "@/lib/flashcard-quiz-explanations";
+import { buildOrderQuestion } from "@/lib/flashcard-quiz-order";
+import {
+  buildPassageCloze,
+  passageUsesLegacyBoilerplate,
+} from "@/lib/flashcard-quiz-passage";
+import { quizHasAnyStep } from "@/lib/flashcard-quiz-practice";
+import { shuffleQuizMcOptions } from "@/lib/flashcard-quiz-present";
+import {
+  isValidOrderQuestion,
+  isValidSentencePickQuestion,
+} from "@/lib/flashcard-quiz-validate";
+
+export type FlashcardQuizSource = "ai" | "cache" | "fallback";
 
 function ruleBasedQuiz(card: Flashcard, pool: Flashcard[]): AiCardQuiz {
   const ctx = buildContextMeaningMc(card, pool);
   const sent = buildSentencePickMc(card, pool);
-  const gapMc = buildGapMcQuestion(card, pool);
+  const gapBase = buildGapQuestion(card);
+  const order = buildOrderQuestion(card, pool);
+  const passage = buildPassageCloze(card, pool);
 
   const raw: AiCardQuiz = {
     context: ctx
@@ -42,51 +60,145 @@ function ruleBasedQuiz(card: Flashcard, pool: Flashcard[]): AiCardQuiz {
           correctId: sent.correctId,
         }
       : null,
-    gap: gapMc
+    gap: gapBase
       ? {
           type: "gap",
-          prompt: "Which phrase fits the blank?",
-          before: gapMc.before,
-          after: gapMc.after,
-          answer:
-            gapMc.options.find((o) => o.id === gapMc.correctId)?.label ?? "",
-          options: gapMc.options.map((o) => ({ id: o.id, label: o.label })),
-          correctId: gapMc.correctId,
+          prompt: "Type the missing phrase:",
+          before: gapBase.before,
+          after: gapBase.after,
+          answer: gapBase.answer,
+          options: [],
+          correctId: "",
         }
       : null,
+    order,
+    passage,
   };
-  return ensureGapMcOptions(card, pool, raw);
+  return enrichQuizOptionExplanations(
+    shuffleQuizMcOptions(externalizeQuizDistractors(raw, card, pool)),
+    card,
+    pool,
+  );
 }
 
-function withGapMc(card: Flashcard, pool: Flashcard[], quiz: AiCardQuiz): AiCardQuiz {
-  return ensureGapMcOptions(card, pool, quiz);
+function normalizeQuiz(quiz: AiCardQuiz): AiCardQuiz {
+  return {
+    context: quiz.context ?? null,
+    sentence: quiz.sentence ?? null,
+    gap: quiz.gap ?? null,
+    order: quiz.order ?? null,
+    passage: quiz.passage ?? null,
+  };
 }
 
-function hasAnyQuestion(quiz: AiCardQuiz): boolean {
-  return Boolean(quiz.context || quiz.sentence || quiz.gap);
+function resolvePassage(
+  card: Flashcard,
+  pool: Flashcard[],
+  passage: AiCardQuiz["passage"],
+): AiCardQuiz["passage"] {
+  if (passage && !passageUsesLegacyBoilerplate(passage)) return passage;
+  return buildPassageCloze(card, pool);
+}
+
+function resolveSentence(
+  card: Flashcard,
+  pool: Flashcard[],
+  sentence: AiCardQuiz["sentence"],
+): AiCardQuiz["sentence"] {
+  if (isValidSentencePickQuestion(sentence)) {
+    return {
+      ...sentence,
+      lemma: flashcardQuizWordLabel(card.word, card.partOfSpeech),
+      options: sanitizeSentencePickLabels(sentence.options, card),
+    };
+  }
+  const built = buildSentencePickMc(card, pool);
+  if (built) {
+    return {
+      type: "sentence",
+      prompt: "Which sentence uses this word correctly?",
+      lemma: built.lemma,
+      options: built.options,
+      correctId: built.correctId,
+    };
+  }
+  return null;
+}
+
+function resolveOrder(
+  card: Flashcard,
+  pool: Flashcard[],
+  order: AiCardQuiz["order"],
+): AiCardQuiz["order"] {
+  if (isValidOrderQuestion(order)) return order;
+  return buildOrderQuestion(card, pool) ?? order ?? null;
+}
+
+function finalizeQuiz(
+  card: Flashcard,
+  pool: Flashcard[],
+  quiz: AiCardQuiz,
+  source: FlashcardQuizSource,
+): AiCardQuiz {
+  const base = normalizeQuiz(quiz);
+  const remixContextMc = source === "fallback";
+  const withFallbacks: AiCardQuiz = {
+    ...base,
+    sentence: resolveSentence(card, pool, base.sentence),
+    order: resolveOrder(card, pool, base.order),
+    passage: resolvePassage(card, pool, base.passage),
+    gap:
+      base.gap ??
+      (() => {
+        const g = buildGapQuestion(card);
+        if (!g) return null;
+        return {
+          type: "gap" as const,
+          prompt: "Type the missing phrase:",
+          before: g.before,
+          after: g.after,
+          answer: g.answer,
+          options: [],
+          correctId: "",
+        };
+      })(),
+  };
+  return enrichQuizOptionExplanations(
+    shuffleQuizMcOptions(
+      externalizeQuizDistractors(withFallbacks, card, pool, {
+        remixContextMc,
+      }),
+    ),
+    card,
+    pool,
+  );
 }
 
 export async function fetchCardQuiz(
   card: Flashcard,
   pool: Flashcard[],
-): Promise<{ quiz: AiCardQuiz; source: "ai" | "cache" | "fallback" }> {
+): Promise<{ quiz: AiCardQuiz; source: FlashcardQuizSource }> {
   const contentKey = cardQuizContentKey({
     word: card.word,
     definition: card.definition,
     example: card.example,
+    partOfSpeech: card.partOfSpeech,
   });
 
   const cached = getCachedAiQuiz(card.id, contentKey);
-  if (cached && hasAnyQuestion(cached)) {
-    return { quiz: withGapMc(card, pool, cached), source: "cache" };
+  if (cached && quizHasAnyStep(cached)) {
+    return {
+      quiz: finalizeQuiz(card, pool, cached, "cache"),
+      source: "cache",
+    };
   }
 
-  const others = pool
+  const topicHints = pool
     .filter((c) => c.id !== card.id)
-    .slice(0, 8)
+    .slice(0, 24)
     .map((c) => ({
       word: cardLemma(c),
-      definition: (c.definition || "").replace(/<[^>]+>/g, " ").slice(0, 200),
+      definition: (c.definition || "").replace(/<[^>]+>/g, " ").slice(0, 120),
     }));
 
   try {
@@ -100,14 +212,14 @@ export async function fetchCardQuiz(
           example: examplePlainText(card.example) || card.example,
           partOfSpeech: card.partOfSpeech,
         },
-        poolHints: others,
+        poolHints: topicHints,
       }),
     });
 
     if (res.ok) {
       const data = (await res.json()) as { quiz?: AiCardQuiz };
-      if (data.quiz && hasAnyQuestion(data.quiz)) {
-        const quiz = withGapMc(card, pool, data.quiz);
+      if (data.quiz && quizHasAnyStep(data.quiz)) {
+        const quiz = finalizeQuiz(card, pool, data.quiz, "ai");
         setCachedAiQuiz(card.id, contentKey, quiz);
         return { quiz, source: "ai" };
       }
@@ -116,5 +228,8 @@ export async function fetchCardQuiz(
     /* fallback */
   }
 
-  return { quiz: ruleBasedQuiz(card, pool), source: "fallback" };
+  return {
+    quiz: finalizeQuiz(card, pool, ruleBasedQuiz(card, pool), "fallback"),
+    source: "fallback",
+  };
 }

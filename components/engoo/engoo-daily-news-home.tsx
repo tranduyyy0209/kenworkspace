@@ -739,25 +739,19 @@ export function EngooDailyNewsHomeInner({
     featured !== null || spotlights.length > 0 ? 3 + idx : idx;
 
   const engooKindleSelectProps = useCallback(
-    (masterId: string) =>
-      kindleSelectMode
-        ? {
-            checked: isEngooSelected(masterId),
-            onToggle: () => {
-              toggleEngooKindle(masterId);
-            },
-            checkboxDisabled:
-              kindleAtMax && !isEngooSelected(masterId),
-            ariaLabel: t("dailyNewsKindleSelectArticleAria"),
-          }
-        : undefined,
-    [
-      kindleSelectMode,
-      isEngooSelected,
-      kindleAtMax,
-      toggleEngooKindle,
-      t,
-    ],
+    (masterId: string) => {
+      const selected = isEngooSelected(masterId);
+      if (!kindleSelectMode && !selected) return undefined;
+      return {
+        checked: selected,
+        onToggle: () => {
+          toggleEngooKindle(masterId);
+        },
+        checkboxDisabled: kindleSelectMode && kindleAtMax && !selected,
+        ariaLabel: t("dailyNewsKindleSelectArticleAria"),
+      };
+    },
+    [kindleSelectMode, isEngooSelected, kindleAtMax, toggleEngooKindle, t],
   );
 
   return (

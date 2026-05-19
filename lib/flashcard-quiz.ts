@@ -1,7 +1,14 @@
 import type { Flashcard } from "@/lib/flashcard-storage";
-import { flashcardHeading } from "@/lib/flashcard-display";
+import {
+  flashcardQuizWordLabel,
+  flashcardSurfaceLemma,
+} from "@/lib/flashcard-display";
 import type { AiGapQuestion } from "@/lib/flashcard-quiz-ai";
 import { buildWrongUsageSentences } from "@/lib/flashcard-sentence-distractors";
+import {
+  pickMixedGlossDistractors,
+  pickMixedLemmaDistractors,
+} from "@/lib/flashcard-quiz-external-pool";
 
 /** Plain text from flashcard example HTML. */
 export function examplePlainText(example: string): string {
@@ -14,7 +21,7 @@ export function examplePlainText(example: string): string {
 }
 
 export function cardLemma(card: Flashcard): string {
-  return flashcardHeading(card.word, card.partOfSpeech).lemma;
+  return flashcardSurfaceLemma(card.word, card.partOfSpeech);
 }
 
 function shortDef(card: Flashcard, max = 72): string {
@@ -25,10 +32,8 @@ function shortDef(card: Flashcard, max = 72): string {
   return `${plain.slice(0, max - 1)}…`;
 }
 
-function truncateSentence(s: string, max = 110): string {
-  if (s.length <= max) return s;
-  return `${s.slice(0, max - 1)}…`;
-}
+/** Sentence-pick options: keep full example text (no mid-sentence chop). */
+const SENTENCE_PICK_LABEL_MAX = 480;
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -41,6 +46,44 @@ function shuffle<T>(arr: T[]): T[] {
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Split learner example into sentences (for gap scoping and passage). */
+export function splitExampleSentences(text: string): string[] {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (!t) return [];
+  const parts = t
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9"'(])/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 8);
+  return parts.length > 0 ? parts : [t];
+}
+
+/** Keep gap fill on the single sentence that contains the blank (not the whole example). */
+function gapScopeInExampleSentence(
+  ex: string,
+  idx: number,
+  answerLen: number,
+): { before: string; after: string } | null {
+  const sentences = splitExampleSentences(ex);
+  let searchFrom = 0;
+  for (const sent of sentences) {
+    const start = ex.indexOf(sent, searchFrom);
+    if (start < 0) {
+      searchFrom += sent.length;
+      continue;
+    }
+    const end = start + sent.length;
+    if (idx >= start && idx + answerLen <= end) {
+      const local = idx - start;
+      return {
+        before: sent.slice(0, local),
+        after: sent.slice(local + answerLen),
+      };
+    }
+    searchFrom = end;
+  }
+  return null;
 }
 
 /** Sentence with the target word emphasized for display (plain text). */
@@ -85,13 +128,8 @@ export function buildContextMeaningMc(
   const correct = shortDef(target);
   if (!contextSentence || correct === "—") return null;
 
-  const distractors = pool
-    .filter((c) => c.id !== target.id)
-    .map((c) => shortDef(c, 56))
-    .filter((d) => d !== "—" && d.toLowerCase() !== correct.toLowerCase());
-
-  const unique = [...new Set(distractors)];
-  const picks = shuffle(unique).slice(0, 3);
+  const picks = pickMixedGlossDistractors(correct, target, pool);
+  if (picks.length < 2) return null;
   const options = shuffle([
     { id: target.id, label: correct },
     ...picks.map((label, i) => ({ id: `ctx-d${i}`, label })),
@@ -130,19 +168,46 @@ export function buildSentencePickMc(
   const options = shuffle([
     {
       id: target.id,
-      label: truncateSentence(correctEx, 120),
+      label:
+        correctEx.length <= SENTENCE_PICK_LABEL_MAX
+          ? correctEx
+          : `${correctEx.slice(0, SENTENCE_PICK_LABEL_MAX - 1)}…`,
     },
     ...picks.map((label, i) => ({
       id: `sent-d${i}`,
-      label: truncateSentence(label, 120),
+      label:
+        label.length <= SENTENCE_PICK_LABEL_MAX
+          ? label
+          : `${label.slice(0, SENTENCE_PICK_LABEL_MAX - 1)}…`,
     })),
   ]);
 
   return {
-    lemma: cardLemma(target),
+    lemma: flashcardQuizWordLabel(target.word, target.partOfSpeech),
     options,
     correctId: target.id,
   };
+}
+
+/** Remove `word(pos) = gloss` artifacts from AI sentence options. */
+export function sanitizeSentencePickLabels(
+  options: { id: string; label: string }[],
+  card: Flashcard,
+): { id: string; label: string }[] {
+  const raw = card.word.trim();
+  const surface = flashcardSurfaceLemma(card.word, card.partOfSpeech);
+  if (!raw || !surface) return options;
+  return options.map((o) => {
+    let label = o.label;
+    if (raw.length > 2 && raw !== surface) {
+      label = label.split(raw).join(surface);
+    }
+    const messy = raw.replace(/\s*=\s*.*$/, "").trim();
+    if (messy.length > 2 && messy !== surface) {
+      label = label.split(messy).join(surface);
+    }
+    return { ...o, label: label.replace(/\s+/g, " ").trim() };
+  });
 }
 
 /** Build gap-fill from example; returns null if no suitable sentence. */
@@ -170,9 +235,10 @@ export function buildGapQuestion(
 
   const answer = match[0]!;
   const idx = match.index!;
+  const scoped = gapScopeInExampleSentence(ex, idx, answer.length);
   return {
-    before: ex.slice(0, idx),
-    after: ex.slice(idx + answer.length),
+    before: scoped?.before ?? ex.slice(0, idx),
+    after: scoped?.after ?? ex.slice(idx + answer.length),
     answer,
     full: ex,
   };
@@ -192,17 +258,8 @@ export function buildGapMcQuestion(
   if (!gap) return null;
 
   const correctLabel = gap.answer;
-  const distractors = pool
-    .filter((c) => c.id !== target.id)
-    .map((c) => cardLemma(c))
-    .filter(
-      (l) =>
-        l.toLowerCase() !== correctLabel.toLowerCase() &&
-        l.length > 0,
-    );
-
-  const unique = [...new Set(distractors)];
-  const picks = shuffle(unique).slice(0, 3);
+  const picks = pickMixedLemmaDistractors(correctLabel, target, pool);
+  if (picks.length < 2) return null;
   const options = shuffle([
     { id: target.id, label: correctLabel },
     ...picks.map((label, i) => ({ id: `gap-d${i}`, label })),

@@ -9,20 +9,28 @@ const MODEL = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
 
 const bodySchema = z.object({
   word: z.string().min(1).max(120),
-  sentence: z.string().min(3).max(500),
+  sentence: z.string().min(3).max(1200),
   definition: z.string().max(800).optional(),
 });
 
 const responseSchema = z.object({
   status: z.enum(["good", "minor", "wrong"]),
   headline: z.string().min(1).max(100),
-  corrected: z.string().max(500),
+  corrected: z.string().max(1200),
+  tip: z.string().max(240),
 });
 
 function clampHeadline(s: string): string {
   const t = s.trim();
   if (t.length <= 100) return t;
   return `${t.slice(0, 99)}…`;
+}
+
+function clampTip(s: string): string {
+  const t = s.trim();
+  if (!t) return "";
+  if (t.length <= 240) return t;
+  return `${t.slice(0, 239)}…`;
 }
 
 export async function POST(req: Request) {
@@ -60,28 +68,39 @@ Respond with ONLY valid JSON:
 {
   "status": "good" | "minor" | "wrong",
   "headline": "max 12 words, brutal and specific",
-  "corrected": "fixed sentence if minor/wrong and fix is clear; else copy learner sentence if good"
+  "corrected": "full natural sentence",
+  "tip": "max 25 words, or empty string"
 }
 
 status rules:
 - "good": word/phrase used naturally; no important errors.
-- "minor": word usage OK but small grammar/spelling/punctuation fix (comma, article, tense).
+- "minor": word usage OK but small grammar/spelling/punctuation fix.
 - "wrong": wrong word sense, unnatural collocation, or word not used correctly.
 
 headline examples (style only):
 - good → "Natural usage"
 - minor → "Comma after \\"Sorry\\""
-- wrong → "\\"secure\\" sounds unnatural here"
+- wrong → "\\"comprehensive\\" misused for a person"
 
-Forbidden in headline: "Good job", "Keep practicing", "well done", multiple sentences.
-corrected: minimal edit; keep learner meaning.`;
+corrected rules (important):
+- If status is "good": copy the learner sentence unchanged (fix only obvious typos like dont→don't).
+- If status is "minor": minimal edit only — fix articles/grammar/word form and keep the SAME length and ideas. Do NOT add new clauses, examples, or extra sentences the learner did not write.
+- If status is "wrong": output a FULLY natural B2 sentence — fix vocabulary AND grammar (subjects, articles, tense, apostrophes). You may rephrase, but do not invent a long new story.
+- For multi-sentence input: fix each part; preserve the learner's structure unless clearly broken.
+- Keep the learner's intended meaning.
+
+tip rules:
+- If status is "good": use "" (empty string).
+- If status is "minor" or "wrong": one short learning line — typical collocations or what the word pairs with (e.g. "comprehensive + list/plan/understanding, not + person"). No fluff.
+
+Forbidden in headline: "Good job", "Keep practicing", "well done", multiple sentences.`;
 
   try {
     const resp = await openai.chat.completions.create({
       model: MODEL,
       messages: [{ role: "user", content: prompt }],
       temperature: 0.15,
-      max_tokens: 120,
+      max_tokens: 200,
     });
 
     const raw = resp.choices[0]?.message?.content?.trim() ?? "{}";
@@ -91,11 +110,13 @@ corrected: minimal edit; keep learner meaning.`;
     const status = parsed.status as SentenceCheckStatus;
     const corrected =
       parsed.corrected.trim() || (status === "good" ? sentence : sentence);
+    const tip = status === "good" ? "" : clampTip(parsed.tip);
 
     return NextResponse.json({
       status,
       headline: clampHeadline(parsed.headline),
       corrected,
+      tip,
       overallOk: status === "good",
     });
   } catch (e) {

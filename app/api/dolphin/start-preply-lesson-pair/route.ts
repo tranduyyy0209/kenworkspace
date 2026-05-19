@@ -14,6 +14,7 @@ import {
   authenticateDolphinLocalApi,
   materializeDolphinBrowserProfile,
   startDolphinBrowserProfilePair,
+  startDolphinBrowserProfilePairSequential,
   stopDolphinBrowserProfileLoose,
 } from "@/lib/dolphin/local-api-start-profile";
 import { getAuthUser } from "@/lib/get-auth-user";
@@ -37,7 +38,21 @@ const bodySchema = z.object({
   preplyInLessonTimeline: z.array(timelineBubbleSchema).min(1).max(96),
   preplyLessonDurationSec: z.number().int().min(60).max(12_000),
   preplyLessonTimelineAnchorMs: z.number().int(),
-});
+  /** Tutor (or both) may already be running — do not stop profiles before start. */
+  staggeredProfileOpens: z.boolean().optional(),
+  /** Client already opened both profiles via Local API — run automation only. */
+  profilesAlreadyRunning: z.boolean().optional(),
+  tutorWsEndpoint: z.string().min(1).optional(),
+  studentWsEndpoint: z.string().min(1).optional(),
+}).refine(
+  (data) =>
+    !data.profilesAlreadyRunning ||
+    (Boolean(data.tutorWsEndpoint) && Boolean(data.studentWsEndpoint)),
+  {
+    message:
+      "profilesAlreadyRunning requires tutorWsEndpoint and studentWsEndpoint.",
+  },
+);
 
 type Ok = {
   ok: true;
@@ -123,11 +138,11 @@ export async function POST(req: Request) {
   const typoResolved =
     preplyHelloTypingTypoSim !== undefined
       ? Boolean(preplyHelloTypingTypoSim)
-      : Math.random() < 0.9;
+      : false;
   const pasteResolved =
     preplyHelloTypingPasteSim !== undefined
       ? Boolean(preplyHelloTypingPasteSim)
-      : Math.random() < 0.86;
+      : false;
 
   try {
     assertDolphinAutomationHostAllowed();
@@ -138,16 +153,28 @@ export async function POST(req: Request) {
       materializeDolphinBrowserProfile(studentProfileId),
     ]);
 
-    const { tutorWsEndpoint, studentWsEndpoint } =
-      await startDolphinBrowserProfilePair({
-        tutorProfileId,
-        studentProfileId,
-      });
+    const { tutorWsEndpoint, studentWsEndpoint } = parsed.data
+      .profilesAlreadyRunning
+      ? {
+          tutorWsEndpoint: parsed.data.tutorWsEndpoint!,
+          studentWsEndpoint: parsed.data.studentWsEndpoint!,
+        }
+      : parsed.data.staggeredProfileOpens
+        ? await startDolphinBrowserProfilePairSequential({
+            tutorProfileId,
+            studentProfileId,
+          })
+        : await startDolphinBrowserProfilePair({
+            tutorProfileId,
+            studentProfileId,
+          });
 
     try {
       await runPreplyInLessonPairedInterleaved({
         tutorWsEndpoint,
         studentWsEndpoint,
+        tutorProfileId,
+        studentProfileId,
         tutorStartUrl,
         studentStartUrl,
         messagesUrl,

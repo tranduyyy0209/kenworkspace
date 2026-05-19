@@ -168,6 +168,7 @@ export function FlashcardCardItem({
       const data = (await res.json()) as {
         status?: string;
         headline?: string;
+        tip?: string;
         corrected?: string;
         overallOk?: boolean;
         error?: string;
@@ -177,6 +178,7 @@ export function FlashcardCardItem({
           status: "wrong",
           headline: data.error ?? t("flashcardGrammarError"),
           corrected: trimmed,
+          tip: "",
           overallOk: false,
         });
         return;
@@ -185,12 +187,14 @@ export function FlashcardCardItem({
         status: "wrong" as const,
         headline: t("flashcardGrammarError"),
         corrected: trimmed,
+        tip: "",
         overallOk: false,
       };
       setGrammarFb(fb);
       setSentenceFeedback(card.id, {
         status: fb.status,
         headline: fb.headline,
+        tip: fb.tip,
         corrected: fb.corrected,
         overallOk: fb.overallOk,
       });
@@ -201,7 +205,7 @@ export function FlashcardCardItem({
       if (explicitSubmit) {
         void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
           ({ tryIncrementVocabSentenceCounter }) =>
-            tryIncrementVocabSentenceCounter(trimmed),
+            tryIncrementVocabSentenceCounter(trimmed, fb.status),
         );
       }
       refreshLocal();
@@ -210,6 +214,7 @@ export function FlashcardCardItem({
         status: "wrong",
         headline: t("flashcardGrammarError"),
         corrected: trimmed,
+        tip: "",
         overallOk: false,
       });
     } finally {
@@ -373,10 +378,15 @@ export function FlashcardCardItem({
                       submitSentenceCheck();
                     }
                   }}
-                  placeholder={t("flashcardYourSentencePlaceholderShort")}
-                  rows={1}
-                  className="w-full resize-none rounded-md border border-zinc-100 bg-zinc-50/80 px-2.5 py-1.5 text-sm text-zinc-800 placeholder:text-xs placeholder:text-zinc-400 focus:border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-200 dark:border-zinc-700/80 dark:bg-zinc-800/50 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:ring-zinc-700"
+                  placeholder={t("flashcardYourSentencePlaceholder")}
+                  rows={4}
+                  maxLength={1200}
+                  spellCheck
+                  className="max-h-48 min-h-[5.5rem] w-full resize-y rounded-md border border-zinc-100 bg-zinc-50/80 px-2.5 py-2 text-sm leading-relaxed text-zinc-800 placeholder:text-xs placeholder:text-zinc-400 focus:border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-200 dark:border-zinc-700/80 dark:bg-zinc-800/50 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:ring-zinc-700"
                 />
+                <p className="mt-1 text-[10px] text-zinc-400 dark:text-zinc-500">
+                  {t("flashcardSentenceEnterHint")}
+                </p>
                 {userSentence.trim().length > 0 &&
                   userSentence.trim().length < 8 && (
                     <p className="mt-1 text-[10px] text-zinc-400">
@@ -528,6 +538,12 @@ function SentenceFeedbackPanel({
         </span>
       </div>
       <p className="mt-0.5 text-[11px] leading-snug">{fb.headline}</p>
+      {fb.tip.trim() ? (
+        <p className="mt-1 text-[11px] leading-snug text-current/85">
+          <span className="font-semibold">{t("flashcardSentenceTip")}: </span>
+          {fb.tip}
+        </p>
+      ) : null}
       {showSuggestion && (
         <button
           type="button"
@@ -535,7 +551,9 @@ function SentenceFeedbackPanel({
           className="mt-1.5 w-full rounded border border-current/15 bg-white/50 px-2 py-1 text-left text-[11px] leading-snug transition hover:bg-white/80 dark:bg-black/20 dark:hover:bg-black/30"
         >
           <span className="font-medium">{t("flashcardApplySuggestion")}</span>
-          <span className="mt-0.5 block text-current/90">{fb.corrected}</span>
+          <span className="mt-0.5 block whitespace-pre-wrap text-current/90 leading-relaxed">
+            {fb.corrected}
+          </span>
         </button>
       )}
     </div>

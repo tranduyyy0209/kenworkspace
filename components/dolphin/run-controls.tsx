@@ -9,10 +9,7 @@ import type {
   ProxyParseError,
 } from "@/lib/dolphin/types";
 
-function formatPauseBanner(
-  remainingMs: number,
-  reason: string | null,
-): string {
+function formatPauseBanner(remainingMs: number, reason: string | null): string {
   const seconds = Math.ceil(remainingMs / 1000);
   if (reason && reason.trim().length > 0) {
     return `${reason} — resuming in ${seconds}s.`;
@@ -41,8 +38,7 @@ export function RunControls({
     state.status === "done" ||
     state.status === "cancelled" ||
     state.status === "failed";
-  const canRun =
-    isTerminal && pairs.length > 0 && preflightError === null;
+  const canRun = isTerminal && pairs.length > 0 && preflightError === null;
   const showReset = isTerminal && state.results.length > 0;
   const parseErrorCount = nameErrors.length + proxyErrors.length;
 
@@ -101,16 +97,11 @@ export function RunControls({
         </div>
       ) : null}
 
-      {state.status === "failed" && state.errorMessage ? (
-        <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200">
-          {state.errorMessage}
-        </div>
-      ) : null}
-
       {nameErrors.length > 0 ? (
         <details className="rounded-lg border border-zinc-200 bg-zinc-50 p-2 text-xs dark:border-zinc-700 dark:bg-zinc-900/40">
           <summary className="cursor-pointer text-zinc-600 dark:text-zinc-400">
-            {nameErrors.length} name parse error{nameErrors.length === 1 ? "" : "s"}
+            {nameErrors.length} name parse error
+            {nameErrors.length === 1 ? "" : "s"}
           </summary>
           <ul className="mt-2 space-y-1 text-zinc-600 dark:text-zinc-400">
             {nameErrors.slice(0, 10).map((e, i) => (
@@ -128,7 +119,8 @@ export function RunControls({
       {proxyErrors.length > 0 ? (
         <details className="rounded-lg border border-zinc-200 bg-zinc-50 p-2 text-xs dark:border-zinc-700 dark:bg-zinc-900/40">
           <summary className="cursor-pointer text-zinc-600 dark:text-zinc-400">
-            {proxyErrors.length} proxy parse error{proxyErrors.length === 1 ? "" : "s"}
+            {proxyErrors.length} proxy parse error
+            {proxyErrors.length === 1 ? "" : "s"}
           </summary>
           <ul className="mt-2 space-y-1 text-zinc-600 dark:text-zinc-400">
             {proxyErrors.slice(0, 10).map((e, i) => (
@@ -142,7 +134,6 @@ export function RunControls({
           </ul>
         </details>
       ) : null}
-
     </div>
   );
 }

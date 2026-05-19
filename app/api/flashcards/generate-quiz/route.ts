@@ -2,11 +2,15 @@ import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import { z } from "zod";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { checkFlashcardQuizRateLimit } from "@/lib/flashcard-quiz-rate-limit";
 import { stripMarkdownEmphasis, type AiCardQuiz } from "@/lib/flashcard-quiz-ai";
 import {
   optionContainsTargetPhrase,
   quizTargetPhrases,
 } from "@/lib/flashcard-sentence-distractors";
+import { passageBlankIds } from "@/lib/flashcard-passage-render";
+import { quizHasAnyStep } from "@/lib/flashcard-quiz-practice";
+import { shuffleQuizMcOptions } from "@/lib/flashcard-quiz-present";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const MODEL = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
@@ -34,6 +38,7 @@ const bodySchema = z.object({
 const optionSchema = z.object({
   id: z.string().min(1).max(8),
   label: z.string().min(1).max(220),
+  explanation: z.string().min(8).max(320),
 });
 
 const quizSchema = z.object({
@@ -60,8 +65,28 @@ const quizSchema = z.object({
       before: z.string().max(300),
       after: z.string().max(300),
       answer: z.string().min(1).max(80),
-      options: z.array(optionSchema).max(4).optional(),
-      correctId: z.string().max(8).optional(),
+    })
+    .nullable(),
+  order: z
+    .object({
+      prompt: z.string().min(1).max(300),
+      phrase: z.string().min(1).max(480),
+      bank: z.array(z.string().min(1).max(48)).min(4).max(16),
+      correctTokens: z.array(z.string().min(1).max(48)).min(4).max(14),
+    })
+    .nullable(),
+  passage: z
+    .object({
+      instruction: z.string().min(1).max(400),
+      title: z.string().max(120).optional(),
+      passage: z.string().min(80).max(1200),
+      blanks: z.array(
+        z.object({
+          id: z.string().min(1).max(4),
+          options: z.array(optionSchema).min(3).max(4),
+          correctId: z.string().min(1).max(8),
+        }),
+      ),
     })
     .nullable(),
 });
@@ -106,27 +131,72 @@ function validateSentencePick(
   return base;
 }
 
-function validateGap(
+function validateTypedGap(
   block: {
     prompt: string;
     before: string;
     after: string;
     answer: string;
-    options?: { id: string; label: string }[];
-    correctId?: string;
   } | null,
 ): typeof block {
   if (!block) return null;
   const answer = block.answer.trim();
   if (!answer) return null;
   if (!block.before.trim() && !block.after.trim()) return null;
-  if (!block.options || block.options.length < 3) return null;
-  const mc = validateMc({
-    options: block.options,
-    correctId: block.correctId ?? "a",
-  });
-  if (!mc) return null;
-  return { ...block, options: mc.options, correctId: mc.correctId };
+  return block;
+}
+
+function tokenMultiset(tokens: string[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const t of tokens) {
+    const k = t.toLowerCase();
+    m.set(k, (m.get(k) ?? 0) + 1);
+  }
+  return m;
+}
+
+function validateOrder(
+  block: {
+    prompt: string;
+    phrase: string;
+    bank: string[];
+    correctTokens: string[];
+  } | null,
+): typeof block {
+  if (!block) return null;
+  if (block.correctTokens.length < 4) return null;
+  const bankM = tokenMultiset(block.bank);
+  const needM = tokenMultiset(block.correctTokens);
+  if (bankM.size !== needM.size) return null;
+  for (const [k, n] of needM) {
+    if (bankM.get(k) !== n) return null;
+  }
+  return block;
+}
+
+function validatePassage(
+  block: {
+    instruction: string;
+    title?: string;
+    passage: string;
+    blanks: {
+      id: string;
+      options: { id: string; label: string }[];
+      correctId: string;
+    }[];
+  } | null,
+): typeof block {
+  if (!block) return null;
+  const ids = passageBlankIds(block.passage);
+  if (ids.length < 2 || ids.length > 4) return null;
+  if (block.blanks.length !== ids.length) return null;
+  for (const id of ids) {
+    if (!block.blanks.some((b) => b.id === id)) return null;
+  }
+  for (const blank of block.blanks) {
+    if (!validateMc(blank)) return null;
+  }
+  return block;
 }
 
 export async function POST(req: Request) {
@@ -138,6 +208,17 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { error: "Quiz generation unavailable (missing API key)" },
       { status: 503 },
+    );
+  }
+
+  const rate = checkFlashcardQuizRateLimit(user.id);
+  if (!rate.ok) {
+    return NextResponse.json(
+      {
+        error: "Too many quiz requests — try again shortly",
+        retryAfterMs: rate.retryAfterMs,
+      },
+      { status: 429 },
     );
   }
 
@@ -159,99 +240,134 @@ export async function POST(req: Request) {
     }))
     .filter((h) => h.word.length > 0);
 
-  const prompt = `You create varied English vocabulary practice for a single learner card.
+  const prompt = `You create IELTS-style English vocabulary practice (B2–C1) for one learner card. Avoid clichés, textbook tone, and obvious giveaways.
 
 TARGET CARD:
 - Word/phrase: ${word}
 ${pos ? `- Part of speech: ${pos}` : ""}
-${definition ? `- Learner's gloss (paraphrase, do NOT copy verbatim as the only correct option): ${definition.slice(0, 500)}` : ""}
-${example ? `- Reference example (may adapt, do not always reuse verbatim): ${example.slice(0, 400)}` : ""}
+${definition ? `- Learner gloss (paraphrase; do NOT copy verbatim as the only correct answer): ${definition.slice(0, 500)}` : ""}
+${example ? `- Reference example (adapt; do not always paste verbatim): ${example.slice(0, 400)}` : ""}
 
-OTHER WORDS IN THE SET (use only for wrong options / distractors — do not test these as the answer):
-${poolHints.length > 0 ? poolHints.map((h) => `• ${h.word}${h.definition ? `: ${h.definition}` : ""}`).join("\n") : "• (none provided)"}
+LEARNER SET (topic context only — do NOT copy these as wrong MC options):
+${poolHints.length > 0 ? poolHints.map((h) => `• ${h.word}${h.definition ? `: ${h.definition}` : ""}`).join("\n") : "• (none)"}
 
-Generate THREE multiple-choice exercises as JSON. Use ids "a","b","c","d". Exactly one correct option per exercise.
+DISTRACTOR RULE (critical for every MC block with 4 options):
+- Exactly ONE option is the correct answer for the TARGET card.
+- TWO wrong options should reuse other words/glosses from the learner set (plausible but wrong in this context).
+- ONE wrong option should be new B2–C1 vocabulary they have not saved (still grammatically plausible in the blank).
+- Do not make the three wrong options obviously absurd (e.g. verbs in a noun idiom slot).
 
-1) "context" — NEW natural sentence using the target word/phrase. Put ONLY the target phrase in "highlight" (plain text, no markdown). Do NOT use ** or other markup in "sentence" or "highlight". Ask what it means IN THAT SENTENCE. Options: 4 short paraphrases (8–18 words); correct must match the sentence meaning; wrong options plausible but wrong for THIS sentence (not random unrelated words).
+Generate FIVE exercise blocks as JSON. Use option ids "a","b","c","d". Every MC option needs "explanation" (14–30 words): why it fits or fails in THIS context.
 
-2) "sentence" — lemma field = how to show the target (e.g. "missing out (phr.)"). Four FULL sentences that ALL contain the target phrase (same wording as in lemma). Exactly one correct usage; the other three must misuse it (wrong grammar, wrong collocation, or wrong sense) while still including the target phrase. Do NOT use sentences about other vocabulary words. Do NOT leave the target out of wrong options. Do NOT reuse the definition text as an option.
+1) "context" — One NEW sentence with the target in "highlight". Ask meaning IN THAT sentence. Four distinct paraphrases; wrong ones plausible but wrong for this sentence.
 
-3) "gap" — One sentence with the target phrase removed. Split at the blank into "before" and "after". Set "answer" to the exact missing phrase. Include 4 multiple-choice "options" (ids a–d): the correct phrase plus 3 distractors (other words from the set or wrong forms). Prompt: ask which phrase fits the blank. Do NOT ask the learner to type without options.
+2) "sentence" — "lemma" = display form (e.g. "comprehensive (adj.)"). Four FULL sentences each containing the target; exactly one correct usage; three clearly wrong (collocation/register/sense).
+
+3) "gap" — TYPED gap only (no options array). One sentence split into "before" / "after" with "answer" = exact missing phrase. Medium difficulty; distractors are NOT needed here.
+
+4) "order" — Rebuild ONE example sentence: "correctTokens" = every word of that sentence in order; "bank" = the same words shuffled (same multiset, no extra words). "phrase" = the full sentence joined with spaces. Skip if the example has fewer than 4 words.
+
+5) "passage" — IELTS Reading style: 90–140 words, academic/general tone, ONE short paragraph or two linked sentences. Use placeholders {{1}}, {{2}}, {{3}} (2–3 gaps). At least one gap must test the TARGET phrase; other gaps test related vocabulary (collocation, contrast, or reference). Each blank: four options (a–d), one correct. Options must be parallel in form (e.g. all phrases or all single words). Wrong options plausible in isolation but wrong in the passage. "instruction" like IELTS ("Choose the correct answer for each gap").
 
 Rules:
-- Be creative; avoid copying the learner's definition word-for-word in prompts or correct option.
-- All content in English.
-- If impossible (no definition and no example), set that section to null.
-- options labels must be unique.
+- Medium–hard: no duplicate option wording; vary correct letters; avoid "all of the above" patterns.
+- Do not reuse the learner definition verbatim.
+- English only.
+- Set a block to null only if impossible.
+- Unique option labels per blank.
 
-Respond with ONLY valid JSON:
+JSON only:
 {
-  "context": { "prompt", "sentence", "highlight", "options": [{"id","label"}], "correctId" } | null,
-  "sentence": { "prompt", "lemma", "options", "correctId" } | null,
-  "gap": { "prompt", "before", "after", "answer", "options": [{"id","label"}], "correctId" } | null
+  "context": { "prompt", "sentence", "highlight", "options": [{"id","label","explanation"}], "correctId" } | null,
+  "sentence": { "prompt", "lemma", "options": [{"id","label","explanation"}], "correctId" } | null,
+  "gap": { "prompt", "before", "after", "answer" } | null,
+  "order": { "prompt", "phrase", "bank": ["..."], "correctTokens": ["..."] } | null,
+  "passage": { "instruction", "title"?, "passage": "... {{1}} ... {{2}} ...", "blanks": [{"id":"1","options":[...],"correctId"}] } | null
 }`;
 
   try {
     const resp = await openai.chat.completions.create({
       model: MODEL,
       messages: [{ role: "user", content: prompt }],
-      temperature: 0.65,
-      max_tokens: 1400,
+      temperature: 0.78,
+      max_tokens: 2200,
     });
 
     const raw = resp.choices[0]?.message?.content?.trim() ?? "{}";
     const json = raw.replace(/^```(?:json)?\n?/i, "").replace(/\n?```$/i, "");
     const parsed = quizSchema.parse(JSON.parse(json));
 
-    const ctxBlock = parsed.context;
-    const sentBlock = parsed.sentence;
-    const gapBlock = parsed.gap;
-
-    const quiz: AiCardQuiz = {
+    const rawQuiz: AiCardQuiz = {
       context:
-        ctxBlock && validateMc(ctxBlock)
+        parsed.context && validateMc(parsed.context)
           ? {
               type: "context",
-              prompt: ctxBlock.prompt,
-              sentence: stripMarkdownEmphasis(ctxBlock.sentence),
-              highlight: stripMarkdownEmphasis(ctxBlock.highlight),
-              options: ctxBlock.options,
-              correctId: ctxBlock.correctId,
+              prompt: parsed.context.prompt,
+              sentence: stripMarkdownEmphasis(parsed.context.sentence),
+              highlight: stripMarkdownEmphasis(parsed.context.highlight),
+              options: parsed.context.options,
+              correctId: parsed.context.correctId,
             }
           : null,
       sentence:
-        sentBlock && validateSentencePick(sentBlock, word, pos)
+        parsed.sentence && validateSentencePick(parsed.sentence, word, pos)
           ? {
               type: "sentence",
-              prompt: sentBlock.prompt,
-              lemma: sentBlock.lemma,
-              options: sentBlock.options.map((o) => ({
+              prompt: parsed.sentence.prompt,
+              lemma: parsed.sentence.lemma,
+              options: parsed.sentence.options.map((o) => ({
                 ...o,
                 label: stripMarkdownEmphasis(o.label),
               })),
-              correctId: sentBlock.correctId,
+              correctId: parsed.sentence.correctId,
             }
           : null,
       gap:
-        gapBlock && validateGap(gapBlock)
+        parsed.gap && validateTypedGap(parsed.gap)
           ? {
               type: "gap",
-              prompt: /type the missing/i.test(gapBlock.prompt)
-                ? "Which phrase fits the blank?"
-                : gapBlock.prompt,
-              before: stripMarkdownEmphasis(gapBlock.before),
-              after: stripMarkdownEmphasis(gapBlock.after),
-              answer: stripMarkdownEmphasis(gapBlock.answer).trim(),
-              options: (gapBlock.options ?? []).map((o) => ({
-                ...o,
-                label: stripMarkdownEmphasis(o.label),
+              prompt: "Type the missing phrase:",
+              before: stripMarkdownEmphasis(parsed.gap.before),
+              after: stripMarkdownEmphasis(parsed.gap.after),
+              answer: stripMarkdownEmphasis(parsed.gap.answer).trim(),
+              options: [],
+              correctId: "",
+            }
+          : null,
+      order:
+        parsed.order && validateOrder(parsed.order)
+          ? {
+              type: "order",
+              prompt: parsed.order.prompt,
+              phrase: stripMarkdownEmphasis(parsed.order.phrase),
+              bank: parsed.order.bank.map((t) => stripMarkdownEmphasis(t)),
+              correctTokens: parsed.order.correctTokens.map((t) =>
+                stripMarkdownEmphasis(t),
+              ),
+            }
+          : null,
+      passage:
+        parsed.passage && validatePassage(parsed.passage)
+          ? {
+              type: "passage",
+              instruction: parsed.passage.instruction,
+              title: parsed.passage.title,
+              passage: stripMarkdownEmphasis(parsed.passage.passage),
+              blanks: parsed.passage.blanks.map((b) => ({
+                id: b.id,
+                options: b.options.map((o) => ({
+                  ...o,
+                  label: stripMarkdownEmphasis(o.label),
+                })),
+                correctId: b.correctId,
               })),
-              correctId: gapBlock.correctId ?? "a",
             }
           : null,
     };
 
-    if (!quiz.context && !quiz.sentence && !quiz.gap) {
+    const quiz = shuffleQuizMcOptions(rawQuiz);
+
+    if (!quizHasAnyStep(quiz)) {
       return NextResponse.json(
         { error: "Could not generate quiz for this card" },
         { status: 422 },

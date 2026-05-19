@@ -68,7 +68,8 @@ export function parseProxyList(text: string): {
       errors.push({
         line: i + 1,
         raw: trimmed,
-        reason: "Duplicate of an earlier proxy (same type, credentials, host, port)",
+        reason:
+          "Duplicate of an earlier proxy (same type, credentials, host, port)",
       });
       return;
     }
@@ -135,6 +136,105 @@ export function parseNotesList(text: string): string[] {
   return parsed;
 }
 
+/** Student referral invite (e.g. `?pref=…&id=…&ep=w1`), not `preply.com/en/` homepage. */
+export function validatePreplyReferralLink(url: URL): string | null {
+  const host = url.hostname.replace(/^www\./i, "").toLowerCase();
+  if (host !== "preply.com") {
+    return "Preply ref link must be on preply.com";
+  }
+  if (!url.searchParams.has("pref")) {
+    return "Use your referral URL with pref= in the query string (not the homepage).";
+  }
+  return null;
+}
+
+function preplyLocaleFromUrl(u: URL, fallback = "en"): string {
+  const pathLo = u.pathname.match(/^\/([a-z]{2})(?:\/|$)/i)?.[1]?.toLowerCase();
+  if (pathLo && pathLo.length === 2) return pathLo;
+  return (fallback.trim().toLowerCase() || "en").slice(0, 2);
+}
+
+/** Tutor slug from ref URL path or `id=` when it is digits only (not `1779155857.615038` referral token). */
+export function preplyTutorIdFromRefLink(refLink: string): string | null {
+  const trimmed = refLink.trim();
+  if (!trimmed) return null;
+  const pathMatch = trimmed.match(/\/tutor\/(\d{5,12})\b/i);
+  if (pathMatch?.[1]) return pathMatch[1];
+  try {
+    const u = new URL(trimmed);
+    const pathId = u.pathname.match(/\/tutor\/(\d{5,12})\b/i)?.[1];
+    if (pathId) return pathId;
+    const id = u.searchParams.get("id")?.trim();
+    if (id && /^\d{5,12}$/.test(id)) return id;
+  } catch {
+    /* invalid URL */
+  }
+  return null;
+}
+
+/** `…?pref=…&id=7828966…` or `…/tutor/7828966` → public profile URL for tag lookup + student heart. */
+export function preplyTutorPublicUrlFromReferralLink(
+  refLink: string,
+  locale = "en",
+): string | null {
+  const tutorId = preplyTutorIdFromRefLink(refLink);
+  if (!tutorId) return null;
+  try {
+    const lo = preplyLocaleFromUrl(new URL(refLink.trim()), locale);
+    return `https://preply.com/${lo}/tutor/${tutorId}`;
+  } catch {
+    return `https://preply.com/${(locale.trim().toLowerCase() || "en").slice(0, 2)}/tutor/${tutorId}`;
+  }
+}
+
+/** First ref link in the list that yields a tutor public profile URL. */
+export function preplyTutorPublicUrlFromRefLinks(
+  refLinks: readonly (string | undefined)[],
+  locale = "en",
+): string | null {
+  for (const ref of refLinks) {
+    if (!ref?.trim()) continue;
+    const url = preplyTutorPublicUrlFromReferralLink(ref, locale);
+    if (url) return url;
+  }
+  return null;
+}
+
+export function parsePreplyRefLinkList(text: string): {
+  parsed: (string | undefined)[];
+  errors: UrlParseError[];
+} {
+  const lines = text.split(/\r?\n/);
+  const parsed: (string | undefined)[] = [];
+  const errors: UrlParseError[] = [];
+
+  lines.forEach((line, i) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    try {
+      const url = new URL(trimmed);
+      if (url.protocol !== "http:" && url.protocol !== "https:") {
+        errors.push({
+          line: i + 1,
+          raw: trimmed,
+          reason: "URL must start with http:// or https://",
+        });
+        return;
+      }
+      const preplyErr = validatePreplyReferralLink(url);
+      if (preplyErr) {
+        errors.push({ line: i + 1, raw: trimmed, reason: preplyErr });
+        return;
+      }
+      parsed.push(url.toString());
+    } catch {
+      errors.push({ line: i + 1, raw: trimmed, reason: "Invalid URL" });
+    }
+  });
+
+  return { parsed, errors };
+}
+
 export function parseUrlList(text: string): {
   parsed: (string | undefined)[];
   errors: UrlParseError[];
@@ -171,7 +271,9 @@ export function parseExtraTabUrlsList(text: string): {
   errors: UrlParseError[];
 } {
   const { parsed: lines, errors } = parseUrlList(text);
-  const parsed = lines.filter((u): u is string => typeof u === "string" && u.length > 0);
+  const parsed = lines.filter(
+    (u): u is string => typeof u === "string" && u.length > 0,
+  );
   if (parsed.length > DOLPHIN_EXTRA_TAB_URLS_MAX) {
     return {
       parsed: [],
