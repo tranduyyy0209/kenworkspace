@@ -279,6 +279,41 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const [availableQualities, setAvailableQualities] = useState<string[]>([]);
   const [ccEnabled, setCcEnabled] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [watchControlsVisible, setWatchControlsVisible] = useState(false);
+  const watchControlsHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const watchControlsPinned =
+    scrubbing || showSettings || showSubtitleMenu;
+
+  const revealWatchControls = useCallback(() => {
+    if (watchControlsHideTimerRef.current) {
+      clearTimeout(watchControlsHideTimerRef.current);
+      watchControlsHideTimerRef.current = null;
+    }
+    setWatchControlsVisible(true);
+  }, []);
+
+  const concealWatchControls = useCallback(() => {
+    if (watchControlsPinned) return;
+    if (watchControlsHideTimerRef.current) {
+      clearTimeout(watchControlsHideTimerRef.current);
+    }
+    watchControlsHideTimerRef.current = setTimeout(() => {
+      setWatchControlsVisible(false);
+      watchControlsHideTimerRef.current = null;
+    }, 350);
+  }, [watchControlsPinned]);
+
+  useEffect(() => {
+    if (watchControlsPinned) revealWatchControls();
+  }, [watchControlsPinned, revealWatchControls]);
+
+  useEffect(() => {
+    return () => {
+      if (watchControlsHideTimerRef.current) {
+        clearTimeout(watchControlsHideTimerRef.current);
+      }
+    };
+  }, []);
   type YoutubeSyncMsg = Extract<WatchSyncEnvelope, { kind: "state" }> & {
     source: "youtube";
     youtubeId: string;
@@ -2205,7 +2240,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                   </div>
                 </div>
 
-                <div className="watch-party-video-area relative flex min-h-0 flex-1 items-stretch bg-black">
+                <div className="watch-party-video-area relative flex min-h-0 flex-1 items-center justify-center bg-black">
                   {showEmptyStage ? (
                     <div
                       className="pointer-events-none absolute inset-0 z-[1] flex flex-col items-center justify-center gap-2 rounded-[inherit] bg-zinc-950/95 px-6 text-center"
@@ -2303,11 +2338,36 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       ) : null}
                     </video>
                   ) : null}
-                </div>
 
-                <div className="watch-party-controls shrink-0 border-t border-zinc-800 bg-zinc-900 px-3 pt-2 flex flex-col gap-1.5" style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom, 0.5rem))" }}>
+                <div
+                  className={`absolute inset-x-0 bottom-0 z-30 flex flex-col justify-end ${
+                    watchControlsVisible || watchControlsPinned ? "" : "h-10"
+                  }`}
+                  onMouseEnter={revealWatchControls}
+                  onMouseLeave={concealWatchControls}
+                  onFocusCapture={revealWatchControls}
+                  onBlurCapture={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                      concealWatchControls();
+                    }
+                  }}
+                >
+                  <div
+                    className={`overflow-hidden transition-[max-height,opacity] duration-300 ease-out ${
+                      watchControlsVisible || watchControlsPinned
+                        ? "max-h-36 opacity-100"
+                        : "max-h-0 opacity-0"
+                    }`}
+                  >
+                  <div
+                    className="watch-party-controls flex flex-col gap-2 border-t border-zinc-800/90 bg-zinc-950/95 px-3 py-2 backdrop-blur-md"
+                    style={{
+                      paddingBottom:
+                        "max(0.5rem, env(safe-area-inset-bottom, 0.5rem))",
+                    }}
+                  >
                   {/* Seek bar row */}
-                  <div className="flex items-center gap-2">
+                  <div className="watch-party-seek-row">
                     <span className="tabular-nums text-[10px] text-zinc-400 shrink-0 w-10 text-right">
                       {formatWatchTime(displayTime)}
                     </span>
@@ -2347,15 +2407,15 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         setScrubTime(x);
                         v.currentTime = x;
                       }}
-                      className="flex-1 h-1 accent-red-500 cursor-pointer disabled:opacity-40"
+                      className="watch-party-range watch-party-range--seek disabled:opacity-40"
                     />
-                    <span className="tabular-nums text-[10px] text-zinc-400 shrink-0 w-10">
+                    <span className="tabular-nums text-[10px] leading-none text-zinc-400 shrink-0 w-10 text-left">
                       {formatWatchTime(durationSafe)}
                     </span>
                   </div>
 
                   {/* Buttons row */}
-                  <div className="flex items-center gap-1.5">
+                  <div className="watch-party-transport-row">
                     {/* Rewind */}
                     <button
                       type="button"
@@ -2415,7 +2475,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                           if (v?.src) { v.volume = x; v.muted = x === 0; }
                         }
                       }}
-                      className="w-16 h-1 accent-zinc-400 cursor-pointer max-sm:hidden"
+                      className="watch-party-range watch-party-range--volume max-sm:hidden w-16 min-w-0 shrink-0"
                     />
 
                     {/* Spacer */}
@@ -2666,6 +2726,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       {stageFullscreen ? <Minimize2 className="h-4 w-4 " /> : <Maximize2 className="h-4 w-4 " />}
                     </button>
                   </div>
+                  </div>
+                  </div>
+                </div>
                 </div>
               </div>
             </div>

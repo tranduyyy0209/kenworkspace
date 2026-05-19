@@ -241,10 +241,19 @@ export async function addFlashcard(
         ipa?: string;
         isActive?: boolean;
         createdAt: string;
+        vocabDailyCount?: number | null;
+        vocabDailyCompleted?: boolean;
     }>(res);
-    import("@/components/daily-tasks/daily-tasks-auto-detect")
-        .then(({ incrementVocabCounter }) => incrementVocabCounter())
-        .catch(() => {});
+    if (typeof r.vocabDailyCount === "number") {
+        import("@/components/daily-tasks/daily-tasks-auto-detect")
+            .then(({ publishVocabCounterFromServer }) =>
+                publishVocabCounterFromServer(
+                    r.vocabDailyCount!,
+                    r.vocabDailyCompleted === true,
+                ),
+            )
+            .catch(() => {});
+    }
     return {
         id: r.id,
         setId: r.setId,

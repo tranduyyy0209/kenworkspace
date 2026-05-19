@@ -1,4 +1,5 @@
 import { authFetch } from "@/lib/auth-context";
+import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
 import {
   IELTS_WATCH_COUNTER_KEY,
   IELTS_WATCH_TASK_ID,
@@ -60,20 +61,14 @@ async function postCounter(
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { value: number; completed: boolean };
-    window.dispatchEvent(
-      new CustomEvent("daily-counter-updated", {
-        detail: { counterKey, value: data.value },
-      }),
-    );
-    if (data.completed) {
-      const key = `${localDate()}:${taskKey}`;
-      marked.add(key);
-      window.dispatchEvent(
-        new CustomEvent("daily-task-auto-detected", {
-          detail: { taskKey, completedAt: new Date().toISOString() },
-        }),
-      );
-    }
+    const key = `${localDate()}:${taskKey}`;
+    if (data.completed) marked.add(key);
+    broadcastDailyCounterUpdate({
+      counterKey,
+      value: data.value,
+      taskKey,
+      completed: data.completed,
+    });
     return data;
   } catch {
     return null;
@@ -103,6 +98,21 @@ export function addIeltsWatchSeconds(seconds: number): void {
 
 export function incrementVocabCounter(): void {
   void incrementDailyCounter("vocab", "vocab_10");
+}
+
+/** After server already incremented (e.g. flashcard API), sync all open Ken tabs. */
+export function publishVocabCounterFromServer(
+  value: number,
+  completed: boolean,
+): void {
+  const key = `${localDate()}:vocab_10`;
+  if (completed) marked.add(key);
+  broadcastDailyCounterUpdate({
+    counterKey: "vocab",
+    value,
+    taskKey: "vocab_10",
+    completed,
+  });
 }
 
 /** One completed global practice round counts toward the daily practice task. */

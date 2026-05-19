@@ -2,6 +2,10 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth, authFetch } from "@/lib/auth-context";
+import {
+  DAILY_COUNTER_BC,
+  DAILY_COUNTER_STORAGE_PING,
+} from "@/lib/daily-task-counter-broadcast";
 import { DailyShutdownModal } from "./daily-shutdown-modal";
 
 export type TaskTemplate = {
@@ -186,14 +190,55 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   useEffect(() => {
+    const applyCounter = (counterKey: string, value: number) => {
+      setCounters((prev) => ({ ...prev, [counterKey]: value }));
+    };
+
     const handler = (e: Event) => {
       const { counterKey, value } = (e as CustomEvent).detail ?? {};
       if (typeof counterKey !== "string" || typeof value !== "number") return;
-      setCounters((prev) => ({ ...prev, [counterKey]: value }));
+      applyCounter(counterKey, value);
     };
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === DAILY_COUNTER_STORAGE_PING) void fetchCounters();
+    };
+
     window.addEventListener("daily-counter-updated", handler);
-    return () => window.removeEventListener("daily-counter-updated", handler);
-  }, []);
+    window.addEventListener("storage", onStorage);
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      bc = new BroadcastChannel(DAILY_COUNTER_BC);
+      bc.onmessage = (ev: MessageEvent) => {
+        const { counterKey, value, completed, taskKey } = (ev.data ?? {}) as {
+          counterKey?: string;
+          value?: number;
+          completed?: boolean;
+          taskKey?: string;
+        };
+        if (typeof counterKey === "string" && typeof value === "number") {
+          applyCounter(counterKey, value);
+        }
+        if (completed && taskKey) {
+          const now = new Date().toISOString();
+          setTasks((prev) =>
+            prev.map((t) =>
+              t.taskKey === taskKey && !t.completedAt ? { ...t, completedAt: now } : t,
+            ),
+          );
+        }
+      };
+    } catch {
+      /* BroadcastChannel unsupported */
+    }
+
+    return () => {
+      window.removeEventListener("daily-counter-updated", handler);
+      window.removeEventListener("storage", onStorage);
+      bc?.close();
+    };
+  }, [fetchCounters]);
 
   const applyStreakResponse = useCallback((d: { streak?: unknown }) => {
     if (d.streak && typeof d.streak === "object") {

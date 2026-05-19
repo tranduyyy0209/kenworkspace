@@ -14,6 +14,7 @@ export const SHUTDOWN_NUDGE_START_HOUR = 8;
 const SNOOZE_KEY = "kfc_shutdown_snooze_until";
 const LAST_NUDGE_PREFIX = "kfc_shutdown_last_nudge_";
 const EVENING_AUTO_PREFIX = "kfc_shutdown_evening_auto_";
+const REMINDERS_OFF_PREFIX = "kfc_shutdown_reminders_off_";
 
 function localDateKey(now: Date = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -39,6 +40,18 @@ export function setShutdownSnooze(untilMs: number): void {
 export function clearShutdownSnooze(): void {
   if (typeof window === "undefined") return;
   localStorage.removeItem(SNOOZE_KEY);
+}
+
+/** Per-user opt-out of auto shutdown / check-in popups (this browser). */
+export function isShutdownRemindersDisabled(userId: string): boolean {
+  if (typeof window === "undefined" || !userId) return false;
+  return localStorage.getItem(`${REMINDERS_OFF_PREFIX}${userId}`) === "1";
+}
+
+export function setShutdownRemindersDisabled(userId: string): void {
+  if (typeof window === "undefined" || !userId) return;
+  localStorage.setItem(`${REMINDERS_OFF_PREFIX}${userId}`, "1");
+  clearShutdownSnooze();
 }
 
 export function getLastShutdownNudge(dateKey: string): number {
@@ -79,10 +92,18 @@ export function shouldAutoShowShutdown(opts: {
   dismissedTonight: boolean;
   completedToday: boolean;
   dayComplete: boolean;
+  remindersDisabled?: boolean;
   now?: Date;
 }): boolean {
   const now = opts.now ?? new Date();
-  if (opts.dayComplete || opts.dismissedTonight || opts.completedToday) return false;
+  if (
+    opts.remindersDisabled ||
+    opts.dayComplete ||
+    opts.dismissedTonight ||
+    opts.completedToday
+  ) {
+    return false;
+  }
 
   const snoozeUntil = getShutdownSnoozeUntil();
   if (snoozeUntil > now.getTime()) return false;

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { incrementDailyTaskCounterServer } from "@/lib/daily-task-counter-server";
 import { normalizeFlashcardIpa } from "@/lib/flashcard-ipa";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -101,6 +102,14 @@ export async function POST(req: Request, { params }: {
             .single();
         if (error)
             throw error;
+
+        const vocabCounter = await incrementDailyTaskCounterServer(
+            supabaseServer,
+            user.id,
+            "vocab",
+            "vocab_10",
+        );
+
         return NextResponse.json({
             id: data.id,
             setId: data.set_id,
@@ -111,6 +120,8 @@ export async function POST(req: Request, { params }: {
             ipa: data.ipa ?? undefined,
             isActive: data.is_active === true,
             createdAt: data.created_at,
+            vocabDailyCount: vocabCounter?.value ?? null,
+            vocabDailyCompleted: vocabCounter?.completed ?? false,
         });
     }
     catch (e) {

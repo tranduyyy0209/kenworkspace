@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { incrementDailyTaskCounterServer } from "@/lib/daily-task-counter-server";
 import { supabaseServer } from "@/lib/supabase-server";
 
 export async function POST(
@@ -44,7 +45,27 @@ export async function POST(
 
     if (error) throw error;
 
-    return NextResponse.json({ inserted: data?.length ?? rows.length });
+    const inserted = data?.length ?? rows.length;
+    let vocabDailyCount: number | null = null;
+    let vocabDailyCompleted = false;
+    for (let i = 0; i < inserted; i++) {
+      const c = await incrementDailyTaskCounterServer(
+        supabaseServer,
+        user.id,
+        "vocab",
+        "vocab_10",
+      );
+      if (c) {
+        vocabDailyCount = c.value;
+        vocabDailyCompleted = c.completed;
+      }
+    }
+
+    return NextResponse.json({
+      inserted,
+      vocabDailyCount,
+      vocabDailyCompleted,
+    });
   } catch (e) {
     console.error("flashcards bulk POST", e);
     return NextResponse.json({ error: "Failed to insert cards" }, { status: 500 });

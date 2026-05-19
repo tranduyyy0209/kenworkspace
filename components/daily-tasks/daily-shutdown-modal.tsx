@@ -12,8 +12,10 @@ import {
 } from "@/lib/daily-midnight-urgency";
 import {
   getShutdownNudgeMode,
+  isShutdownRemindersDisabled,
   markEveningShutdownAutoShown,
   markShutdownNudged,
+  setShutdownRemindersDisabled,
   setShutdownSnooze,
   shouldAutoShowShutdown,
   SHUTDOWN_SNOOZE_MS,
@@ -66,6 +68,7 @@ export function DailyShutdownModal() {
     if (!user || loading || total === 0 || day.dayComplete) return;
     if (typeof window === "undefined") return;
     if (document.visibilityState === "hidden") return;
+    const remindersDisabled = isShutdownRemindersDisabled(user.id);
     const dismissedTonight = Boolean(
       localStorage.getItem(`${DISMISS_KEY_PREFIX}${dateKey}`),
     );
@@ -77,6 +80,7 @@ export function DailyShutdownModal() {
         dismissedTonight,
         completedToday,
         dayComplete: day.dayComplete,
+        remindersDisabled,
       })
     ) {
       return;
@@ -122,6 +126,11 @@ export function DailyShutdownModal() {
 
   const snoozeLater = () => {
     setShutdownSnooze(Date.now() + SHUTDOWN_SNOOZE_MS);
+    setOpen(false);
+  };
+
+  const dismissForever = () => {
+    if (user) setShutdownRemindersDisabled(user.id);
     setOpen(false);
   };
 
@@ -305,6 +314,13 @@ export function DailyShutdownModal() {
               {isVi ? "Nhắc lại sau 2 giờ" : "Remind me in 2 hours"}
             </button>
           )}
+          <button
+            type="button"
+            onClick={dismissForever}
+            className="text-center text-[11px] text-zinc-400 underline-offset-2 hover:text-zinc-600 hover:underline dark:text-zinc-500 dark:hover:text-zinc-300"
+          >
+            {isVi ? "Không nhắc lại nữa" : "Don't remind me again"}
+          </button>
         </div>
       </div>
     </div>

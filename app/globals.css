@@ -513,6 +513,84 @@ body {
   display: block !important;
 }
 
+/* Watch Together: căn seek + nút thẳng hàng (tránh thumb range lệch) */
+.watch-party-seek-row {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem;
+  align-items: center;
+  column-gap: 0.5rem;
+  min-height: 1.25rem;
+}
+
+.watch-party-transport-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+}
+
+.watch-party-controls .watch-party-range {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  background: rgb(63 63 70);
+  cursor: pointer;
+}
+
+.watch-party-controls .watch-party-range--seek {
+  accent-color: #ef4444;
+}
+
+.watch-party-controls .watch-party-range--volume {
+  accent-color: rgb(161 161 170);
+  width: 4rem;
+}
+
+.watch-party-controls .watch-party-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 0;
+  border-radius: 9999px;
+  background: #fafafa;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+
+.watch-party-controls .watch-party-range--seek::-webkit-slider-thumb {
+  background: #ef4444;
+}
+
+.watch-party-controls .watch-party-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+.watch-party-controls .watch-party-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 9999px;
+  background: #fafafa;
+}
+
+.watch-party-controls .watch-party-range--seek::-moz-range-thumb {
+  background: #ef4444;
+}
+
+.watch-party-controls .watch-party-range::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
 /* Videos hub / dock: same IFrame API sizing — mobile WebKit often leaves a 0-height iframe without this */
 .youtube-app-player-host {
   position: absolute;
@@ -564,8 +642,8 @@ body {
   align-items: stretch;
   justify-content: flex-start;
 }
-.watch-party-video-stage:fullscreen .watch-party-controls {
-  flex-shrink: 0;
+.watch-party-video-stage:fullscreen .watch-party-video-area {
+  position: relative;
 }
 
 .watch-party-video-stage:-webkit-full-screen {
@@ -587,8 +665,8 @@ body {
   align-items: stretch;
   justify-content: flex-start;
 }
-.watch-party-video-stage:-webkit-full-screen .watch-party-controls {
-  flex-shrink: 0;
+.watch-party-video-stage:-webkit-full-screen .watch-party-video-area {
+  position: relative;
 }
 
 .watch-party-video-stage:-moz-full-screen {
@@ -610,8 +688,8 @@ body {
   align-items: stretch;
   justify-content: flex-start;
 }
-.watch-party-video-stage:-moz-full-screen .watch-party-controls {
-  flex-shrink: 0;
+.watch-party-video-stage:-moz-full-screen .watch-party-video-area {
+  position: relative;
 }
 
 /* LiveKit meet: fullscreen the video stage without an empty band under floating controls */
