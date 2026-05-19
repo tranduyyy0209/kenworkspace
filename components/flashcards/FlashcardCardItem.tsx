@@ -178,6 +178,8 @@ export function FlashcardCardItem({
           status: "wrong",
           headline: data.error ?? t("flashcardGrammarError"),
           corrected: trimmed,
+          spelling: "",
+          grammar: "",
           tip: "",
           overallOk: false,
         });
@@ -187,6 +189,8 @@ export function FlashcardCardItem({
         status: "wrong" as const,
         headline: t("flashcardGrammarError"),
         corrected: trimmed,
+        spelling: "",
+        grammar: "",
         tip: "",
         overallOk: false,
       };
@@ -194,6 +198,8 @@ export function FlashcardCardItem({
       setSentenceFeedback(card.id, {
         status: fb.status,
         headline: fb.headline,
+        spelling: fb.spelling,
+        grammar: fb.grammar,
         tip: fb.tip,
         corrected: fb.corrected,
         overallOk: fb.overallOk,
@@ -214,6 +220,8 @@ export function FlashcardCardItem({
         status: "wrong",
         headline: t("flashcardGrammarError"),
         corrected: trimmed,
+        spelling: "",
+        grammar: "",
         tip: "",
         overallOk: false,
       });
@@ -538,6 +546,18 @@ function SentenceFeedbackPanel({
         </span>
       </div>
       <p className="mt-0.5 text-[11px] leading-snug">{fb.headline}</p>
+      {fb.spelling.trim() ? (
+        <p className="mt-1 text-[11px] leading-snug text-current/90">
+          <span className="font-semibold">{t("flashcardSpellingNotes")}: </span>
+          {fb.spelling}
+        </p>
+      ) : null}
+      {fb.grammar.trim() ? (
+        <p className="mt-1 text-[11px] leading-snug text-current/90">
+          <span className="font-semibold">{t("flashcardGrammarNotes")}: </span>
+          {fb.grammar}
+        </p>
+      ) : null}
       {fb.tip.trim() ? (
         <p className="mt-1 text-[11px] leading-snug text-current/85">
           <span className="font-semibold">{t("flashcardSentenceTip")}: </span>
@@ -550,7 +570,7 @@ function SentenceFeedbackPanel({
           onClick={onApplySuggestion}
           className="mt-1.5 w-full rounded border border-current/15 bg-white/50 px-2 py-1 text-left text-[11px] leading-snug transition hover:bg-white/80 dark:bg-black/20 dark:hover:bg-black/30"
         >
-          <span className="font-medium">{t("flashcardApplySuggestion")}</span>
+          <span className="font-medium">{t("flashcardBetterSentence")}</span>
           <span className="mt-0.5 block whitespace-pre-wrap text-current/90 leading-relaxed">
             {fb.corrected}
           </span>

@@ -9,6 +9,11 @@ import type {
 } from "@/lib/flashcard-quiz-ai";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { splitPassageWithBlanks } from "@/lib/flashcard-passage-render";
+
+/** Drop literal underscore blanks from stored examples — UI draws one line via border-b. */
+function cleanPassageText(text: string): string {
+  return text.replace(/_{2,}/g, " ").replace(/\s{2,}/g, " ");
+}
 import {
   gapExpectedAnswer,
   gapTypedAnswerCorrect,
@@ -281,7 +286,7 @@ export function PassageClozeStep({
       <p className="rounded-lg border border-zinc-100 bg-zinc-50/90 px-4 py-3 text-base leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-100">
         {segments.map((seg, i) => {
           if (seg.kind === "text") {
-            return <span key={`t-${i}`}>{seg.text}</span>;
+            return <span key={`t-${i}`}>{cleanPassageText(seg.text)}</span>;
           }
           const blankId = seg.blankId;
           const blank = passageQ.blanks.find((b) => b.id === blankId);
@@ -303,7 +308,7 @@ export function PassageClozeStep({
               >
                 {pick
                   ? (blank.options.find((o) => o.id === pick)?.label ?? "…")
-                  : "______"}
+                  : "\u00a0"}
               </span>
             </span>
           );

@@ -33,6 +33,8 @@ const bodySchema = z.object({
     )
     .max(10)
     .optional(),
+  /** Client practice session id — forces new sentences each round. */
+  sessionKey: z.string().max(80).optional(),
 });
 
 const optionSchema = z.object({
@@ -240,8 +242,18 @@ export async function POST(req: Request) {
     }))
     .filter((h) => h.word.length > 0);
 
-  const prompt = `You create IELTS-style English vocabulary practice (B2–C1) for one learner card. Avoid clichés, textbook tone, and obvious giveaways.
+  const sessionKey = (body.sessionKey ?? "").trim();
+  const variationBlock = sessionKey
+    ? `
+PRACTICE SESSION (id: ${sessionKey}):
+- Generate wholly NEW sentences and passage wording for this request — do not reuse stock templates from prior runs.
+- Vary scenario, collocations, and supporting details; only the target word/phrase and learner meaning stay fixed.
+- For "order", rebuild a different sentence than the reference example when possible (same meaning, new surface form).
+`
+    : "";
 
+  const prompt = `You create IELTS-style English vocabulary practice (B2–C1) for one learner card. Avoid clichés, textbook tone, and obvious giveaways.
+${variationBlock}
 TARGET CARD:
 - Word/phrase: ${word}
 ${pos ? `- Part of speech: ${pos}` : ""}
@@ -289,7 +301,7 @@ JSON only:
     const resp = await openai.chat.completions.create({
       model: MODEL,
       messages: [{ role: "user", content: prompt }],
-      temperature: 0.78,
+      temperature: sessionKey ? 0.88 : 0.78,
       max_tokens: 2200,
     });
 

@@ -4,6 +4,10 @@ export type SentenceCheckResult = {
   status: SentenceCheckStatus;
   headline: string;
   corrected: string;
+  /** Spelling / punctuation fixes (empty when none). */
+  spelling: string;
+  /** Grammar / phrasing fixes (empty when none). */
+  grammar: string;
   /** Short collocation / usage note (empty when good). */
   tip: string;
   /** @deprecated use status === "good" */
@@ -22,6 +26,8 @@ export function normalizeSentenceFeedback(
     tip?: string;
     feedback?: string;
     corrected?: string;
+    spelling?: string;
+    grammar?: string;
     overallOk?: boolean;
   } | null,
 ): SentenceCheckResult | null {
@@ -36,6 +42,8 @@ export function normalizeSentenceFeedback(
       status: raw.status,
       headline: (raw.headline ?? "").trim() || "—",
       corrected: (raw.corrected ?? "").trim(),
+      spelling: (raw.spelling ?? "").trim(),
+      grammar: (raw.grammar ?? "").trim(),
       tip: (raw.tip ?? "").trim(),
       overallOk: raw.status === "good",
     };
@@ -47,6 +55,8 @@ export function normalizeSentenceFeedback(
     status: overallOk ? "good" : "minor",
     headline: text.slice(0, 120) || "Needs a small fix.",
     corrected: (raw.corrected ?? "").trim(),
+    spelling: "",
+    grammar: "",
     tip: "",
     overallOk,
   };

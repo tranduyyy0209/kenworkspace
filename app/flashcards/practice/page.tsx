@@ -10,7 +10,7 @@ export default function FlashcardPracticePage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8">
-      <h1 className="mb-4 flex items-center gap-2.5 text-2xl font-bold text-zinc-900 dark:text-zinc-100">
+      <h1 className="mb-4 flex items-center gap-2.5 text-2xl font-bold text-zinc-900 no-underline decoration-transparent dark:text-zinc-100">
         <NotebookText className="h-6 w-6" />
         {t("ieltsVocabNotes")}
       </h1>

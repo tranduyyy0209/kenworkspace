@@ -33,6 +33,13 @@ import {
 
 export type FlashcardQuizSource = "ai" | "cache" | "fallback";
 
+export type FetchCardQuizOptions = {
+  /** Practice sessions: skip localStorage cache so each round gets new AI content. */
+  fresh?: boolean;
+  /** Passed to the API to vary wording between sessions. */
+  sessionKey?: string;
+};
+
 function ruleBasedQuiz(card: Flashcard, pool: Flashcard[]): AiCardQuiz {
   const ctx = buildContextMeaningMc(card, pool);
   const sent = buildSentencePickMc(card, pool);
@@ -174,25 +181,11 @@ function finalizeQuiz(
   );
 }
 
-export async function fetchCardQuiz(
+async function requestAiQuiz(
   card: Flashcard,
   pool: Flashcard[],
-): Promise<{ quiz: AiCardQuiz; source: FlashcardQuizSource }> {
-  const contentKey = cardQuizContentKey({
-    word: card.word,
-    definition: card.definition,
-    example: card.example,
-    partOfSpeech: card.partOfSpeech,
-  });
-
-  const cached = getCachedAiQuiz(card.id, contentKey);
-  if (cached && quizHasAnyStep(cached)) {
-    return {
-      quiz: finalizeQuiz(card, pool, cached, "cache"),
-      source: "cache",
-    };
-  }
-
+  sessionKey?: string,
+): Promise<AiCardQuiz | null> {
   const topicHints = pool
     .filter((c) => c.id !== card.id)
     .slice(0, 24)
@@ -201,31 +194,68 @@ export async function fetchCardQuiz(
       definition: (c.definition || "").replace(/<[^>]+>/g, " ").slice(0, 120),
     }));
 
-  try {
-    const res = await authFetch("/api/flashcards/generate-quiz", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        card: {
-          word: card.word,
-          definition: card.definition,
-          example: examplePlainText(card.example) || card.example,
-          partOfSpeech: card.partOfSpeech,
-        },
-        poolHints: topicHints,
-      }),
-    });
+  const payload = {
+    card: {
+      word: card.word,
+      definition: card.definition,
+      example: examplePlainText(card.example) || card.example,
+      partOfSpeech: card.partOfSpeech,
+    },
+    poolHints: topicHints,
+    sessionKey: sessionKey?.trim() || undefined,
+  };
 
-    if (res.ok) {
-      const data = (await res.json()) as { quiz?: AiCardQuiz };
-      if (data.quiz && quizHasAnyStep(data.quiz)) {
-        const quiz = finalizeQuiz(card, pool, data.quiz, "ai");
-        setCachedAiQuiz(card.id, contentKey, quiz);
-        return { quiz, source: "ai" };
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const res = await authFetch("/api/flashcards/generate-quiz", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as { quiz?: AiCardQuiz };
+        if (data.quiz && quizHasAnyStep(data.quiz)) {
+          return data.quiz;
+        }
       }
+    } catch {
+      /* retry */
     }
-  } catch {
-    /* fallback */
+  }
+  return null;
+}
+
+export async function fetchCardQuiz(
+  card: Flashcard,
+  pool: Flashcard[],
+  options?: FetchCardQuizOptions,
+): Promise<{ quiz: AiCardQuiz; source: FlashcardQuizSource }> {
+  const fresh = options?.fresh === true;
+  const contentKey = cardQuizContentKey({
+    word: card.word,
+    definition: card.definition,
+    example: card.example,
+    partOfSpeech: card.partOfSpeech,
+  });
+
+  if (!fresh) {
+    const cached = getCachedAiQuiz(card.id, contentKey);
+    if (cached && quizHasAnyStep(cached)) {
+      return {
+        quiz: finalizeQuiz(card, pool, cached, "cache"),
+        source: "cache",
+      };
+    }
+  }
+
+  const aiQuiz = await requestAiQuiz(card, pool, options?.sessionKey);
+  if (aiQuiz) {
+    const quiz = finalizeQuiz(card, pool, aiQuiz, "ai");
+    if (!fresh) {
+      setCachedAiQuiz(card.id, contentKey, quiz);
+    }
+    return { quiz, source: "ai" };
   }
 
   return {

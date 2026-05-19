@@ -15,22 +15,26 @@ const bodySchema = z.object({
 
 const responseSchema = z.object({
   status: z.enum(["good", "minor", "wrong"]),
+  spelling: z.string().max(200),
+  grammar: z.string().max(280),
   headline: z.string().min(1).max(100),
   corrected: z.string().max(1200),
   tip: z.string().max(240),
 });
 
-function clampHeadline(s: string): string {
+function clampField(s: string, max: number): string {
   const t = s.trim();
-  if (t.length <= 100) return t;
-  return `${t.slice(0, 99)}…`;
+  if (!t) return "";
+  if (t.length <= max) return t;
+  return `${t.slice(0, max - 1)}…`;
+}
+
+function clampHeadline(s: string): string {
+  return clampField(s, 100);
 }
 
 function clampTip(s: string): string {
-  const t = s.trim();
-  if (!t) return "";
-  if (t.length <= 240) return t;
-  return `${t.slice(0, 239)}…`;
+  return clampField(s, 240);
 }
 
 export async function POST(req: Request) {
@@ -56,7 +60,7 @@ export async function POST(req: Request) {
   const sentence = body.sentence.trim();
   const def = (body.definition ?? "").trim();
 
-  const prompt = `You judge ONE learner practice sentence for vocabulary production. Be brief and direct — no encouragement, no paragraphs.
+  const prompt = `Check this English learner sentence. You must evaluate spelling, grammar, and whether the target word is used correctly.
 
 Target word/phrase: "${word}"
 ${def ? `Intended meaning: ${def.slice(0, 280)}` : ""}
@@ -67,40 +71,52 @@ Learner sentence:
 Respond with ONLY valid JSON:
 {
   "status": "good" | "minor" | "wrong",
-  "headline": "max 12 words, brutal and specific",
-  "corrected": "full natural sentence",
-  "tip": "max 25 words, or empty string"
+  "spelling": "short note on spelling/punctuation/capitalization errors, or empty string",
+  "grammar": "short note on grammar, word order, articles, prepositions, awkward phrasing, or empty string",
+  "headline": "max 12 words — summary for the learner",
+  "corrected": "the best natural B2 sentence(s) they should write",
+  "tip": "max 30 words — vocabulary/collocation note about the target word, or empty string"
 }
 
-status rules:
-- "good": word/phrase used naturally; no important errors.
-- "minor": word usage OK but small grammar/spelling/punctuation fix.
-- "wrong": wrong word sense, unnatural collocation, or word not used correctly.
+Evaluation order:
+1) Spelling & punctuation: contractions (Im→I'm), typos, capitalization, missing apostrophes. Put findings in "spelling".
+2) Grammar & fluency: subject-verb, tense, articles, prepositions, run-ons, unnatural chunks (e.g. "makes me too much eye strain" → explain in "grammar"). Put findings in "grammar".
+3) Target word "${word}": natural collocation and correct sense? This drives "status".
 
-headline examples (style only):
-- good → "Natural usage"
-- minor → "Comma after \\"Sorry\\""
-- wrong → "\\"comprehensive\\" misused for a person"
+status:
+- "good": target word OK; at most tiny spelling fixes.
+- "minor": target word OK but spelling and/or grammar need fixes.
+- "wrong": target word misused, wrong sense, or missing.
 
-corrected rules (important):
-- If status is "good": copy the learner sentence unchanged (fix only obvious typos like dont→don't).
-- If status is "minor": minimal edit only — fix articles/grammar/word form and keep the SAME length and ideas. Do NOT add new clauses, examples, or extra sentences the learner did not write.
-- If status is "wrong": output a FULLY natural B2 sentence — fix vocabulary AND grammar (subjects, articles, tense, apostrophes). You may rephrase, but do not invent a long new story.
-- For multi-sentence input: fix each part; preserve the learner's structure unless clearly broken.
-- Keep the learner's intended meaning.
+corrected (critical — must sound natural):
+- Write what a fluent B2 speaker would actually say, not a clumsy minimal patch.
+- Fix ALL spelling and grammar issues in the corrected sentence.
+- Keep the learner's ideas and rough length; you may split run-ons or use a semicolon.
+- Bad: only adding an apostrophe while leaving broken phrasing.
+- Good: "I'm a freelancer who works online and spends most of my time on my computer, which often gives me a lot of eye strain."
+- For "good" with no real issues: copy the learner sentence (fix only obvious typos).
 
-tip rules:
-- If status is "good": use "" (empty string).
-- If status is "minor" or "wrong": one short learning line — typical collocations or what the word pairs with (e.g. "comprehensive + list/plan/understanding, not + person"). No fluff.
+tip:
+- Empty when status is "good".
+- Otherwise: one line about how "${word}" is typically used (collocations), not generic praise.
 
-Forbidden in headline: "Good job", "Keep practicing", "well done", multiple sentences.`;
+headline style: specific, e.g. "Spelling + eye strain phrasing" or "Natural usage". No "Good job".
+
+Forbidden: encouragement fluff, multiple paragraphs in corrected, inventing new facts the learner did not imply.`;
 
   try {
     const resp = await openai.chat.completions.create({
       model: MODEL,
-      messages: [{ role: "user", content: prompt }],
-      temperature: 0.15,
-      max_tokens: 200,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You are a concise English teacher. Output only valid JSON. Corrected sentences must be natural and idiomatic.",
+        },
+        { role: "user", content: prompt },
+      ],
+      temperature: 0.2,
+      max_tokens: 450,
     });
 
     const raw = resp.choices[0]?.message?.content?.trim() ?? "{}";
@@ -111,9 +127,13 @@ Forbidden in headline: "Good job", "Keep practicing", "well done", multiple sent
     const corrected =
       parsed.corrected.trim() || (status === "good" ? sentence : sentence);
     const tip = status === "good" ? "" : clampTip(parsed.tip);
+    const spelling = clampField(parsed.spelling, 200);
+    const grammar = clampField(parsed.grammar, 280);
 
     return NextResponse.json({
       status,
+      spelling,
+      grammar,
       headline: clampHeadline(parsed.headline),
       corrected,
       tip,

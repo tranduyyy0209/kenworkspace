@@ -66,6 +66,11 @@ function shuffleCards(cards: Flashcard[]): Flashcard[] {
   return a;
 }
 
+/** Same card can appear twice in one round — separate quiz per slot. */
+function quizSlotKey(cardId: string, index: number): string {
+  return `${cardId}@${index}`;
+}
+
 export function FlashcardDailyReview({
   cards,
   distractorPool,
@@ -99,7 +104,6 @@ export function FlashcardDailyReview({
   const [correctCount, setCorrectCount] = useState(0);
   const [sessionDone, setSessionDone] = useState(false);
   const [dailyTaskQualified, setDailyTaskQualified] = useState(true);
-  const [usedFallbackQuiz, setUsedFallbackQuiz] = useState(false);
   const [drillOrder, setDrillOrder] = useState<Flashcard[]>([]);
   const [quizByCardId, setQuizByCardId] = useState<Record<string, AiCardQuiz>>(
     {},
@@ -113,11 +117,10 @@ export function FlashcardDailyReview({
   const correctCountRef = useRef(0);
   const answeredCountRef = useRef(0);
   const servedCountRef = useRef(0);
-  const hadFallbackRef = useRef(false);
   const currentCardIdRef = useRef<string | null>(null);
 
-  function storeQuizForCard(
-    id: string,
+  function storeQuizForSlot(
+    slotKey: string,
     quiz: AiCardQuiz,
     gen: number,
   ): AiCardQuiz | null {
@@ -130,7 +133,7 @@ export function FlashcardDailyReview({
     if (quizStepKinds(prepared).length > 0) {
       servedCountRef.current += 1;
     }
-    setQuizByCardId((prev) => ({ ...prev, [id]: prepared }));
+    setQuizByCardId((prev) => ({ ...prev, [slotKey]: prepared }));
     return prepared;
   }
 
@@ -142,7 +145,12 @@ export function FlashcardDailyReview({
   );
   const current = drillCards[wordIndex] ?? null;
   currentCardIdRef.current = current?.id ?? null;
-  const currentQuiz = current ? quizByCardId[current.id] : undefined;
+  const currentSlotKey = current
+    ? quizSlotKey(current.id, wordIndex)
+    : null;
+  const currentQuiz = currentSlotKey
+    ? quizByCardId[currentSlotKey]
+    : undefined;
   const contextQ = currentQuiz?.context ?? null;
   const sentenceQ = currentQuiz?.sentence ?? null;
   const activeStep = resolveActiveDrillStep(step, currentQuiz);
@@ -168,42 +176,51 @@ export function FlashcardDailyReview({
     answeredCountRef.current += 1;
   }
 
-  function loadQuizForCard(card: Flashcard, opts?: { prefetch?: boolean }) {
+  function loadQuizForCard(
+    card: Flashcard,
+    slotIndex: number,
+    opts?: { prefetch?: boolean },
+  ) {
     const id = card.id;
+    const slotKey = quizSlotKey(id, slotIndex);
     const gen = sessionGenRef.current;
-    if (quizLoadInFlightRef.current.has(id)) return;
+    if (quizLoadInFlightRef.current.has(slotKey)) return;
 
-    const existing = quizByCardId[id];
+    const existing = quizByCardId[slotKey];
     if (existing && quizStepKinds(existing).length > 0) {
-      if (!opts?.prefetch && card.id === currentCardIdRef.current) {
+      if (
+        !opts?.prefetch &&
+        card.id === currentCardIdRef.current &&
+        slotIndex === wordIndex
+      ) {
         syncStepToQuiz(existing);
       }
       return;
     }
 
-    quizLoadInFlightRef.current.add(id);
+    quizLoadInFlightRef.current.add(slotKey);
     if (!opts?.prefetch) {
       setLoadingCardId(id);
     }
 
-    void fetchCardQuiz(card, pool)
-      .then(({ quiz, source }) => {
+    void fetchCardQuiz(card, pool, {
+      fresh: true,
+      sessionKey: `${gen}-${slotIndex}-${id}`,
+    })
+      .then(({ quiz }) => {
         if (gen !== sessionGenRef.current) return;
-        if (source === "fallback") {
-          hadFallbackRef.current = true;
-          setUsedFallbackQuiz(true);
-        }
-        const prepared = storeQuizForCard(id, quiz, gen);
+        const prepared = storeQuizForSlot(slotKey, quiz, gen);
         if (
           prepared &&
           !opts?.prefetch &&
-          card.id === currentCardIdRef.current
+          card.id === currentCardIdRef.current &&
+          slotIndex === wordIndex
         ) {
           syncStepToQuiz(prepared);
         }
       })
       .finally(() => {
-        quizLoadInFlightRef.current.delete(id);
+        quizLoadInFlightRef.current.delete(slotKey);
         setLoadingCardId((lid) => (lid === id ? null : lid));
       });
   }
@@ -211,12 +228,12 @@ export function FlashcardDailyReview({
   useEffect(() => {
     if (!open || !current) return;
 
-    loadQuizForCard(current);
+    loadQuizForCard(current, wordIndex);
 
     const ordered = drillOrder.length > 0 ? drillOrder : cards;
     const next = ordered[wordIndex + 1];
     if (next) {
-      loadQuizForCard(next, { prefetch: true });
+      loadQuizForCard(next, wordIndex + 1, { prefetch: true });
     }
   }, [open, current?.id, wordIndex, cardIdsKey, drillOrder, cards]);
 
@@ -249,7 +266,7 @@ export function FlashcardDailyReview({
     if (wordIndex + 1 < drillCards.length) {
       const nextCard = drillCards[wordIndex + 1]!;
       setWordIndex(wordIndex + 1);
-      const nextQuiz = quizByCardId[nextCard.id];
+      const nextQuiz = quizByCardId[quizSlotKey(nextCard.id, wordIndex + 1)];
       setStep(nextQuiz ? firstStepForQuiz(nextQuiz) : "gap");
       resetStepState();
       return;
@@ -342,7 +359,7 @@ export function FlashcardDailyReview({
     if (wordIndex + 1 < drillCards.length) {
       const nextCard = drillCards[wordIndex + 1]!;
       setWordIndex(wordIndex + 1);
-      const nextQuiz = quizByCardId[nextCard.id];
+      const nextQuiz = quizByCardId[quizSlotKey(nextCard.id, wordIndex + 1)];
       setStep(nextQuiz ? firstStepForQuiz(nextQuiz) : "gap");
       resetStepState();
       return;
@@ -420,8 +437,6 @@ export function FlashcardDailyReview({
     correctCountRef.current = 0;
     answeredCountRef.current = 0;
     servedCountRef.current = 0;
-    hadFallbackRef.current = false;
-    setUsedFallbackQuiz(false);
     setLoadingCardId(null);
     setOpen(true);
     setWordIndex(0);
@@ -550,11 +565,6 @@ export function FlashcardDailyReview({
               </>
             ) : null}
           </p>
-          {usedFallbackQuiz ? (
-            <p className="mb-2 text-xs text-amber-700 dark:text-amber-300">
-              {t("flashcardQuizFallbackNotice")}
-            </p>
-          ) : null}
           {showLemma && sentenceQ ? (
             <p className="-mt-1 mb-3 text-sm text-zinc-500 dark:text-zinc-400">
               {sentenceQ.lemma}

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>Preply — đo phút nói trong lesson</title>
+  </head>
+  <body>
+    <h1>Đo phút nói trực tiếp trên Preply</h1>
+    <p>
+      <strong>Preply chặn script từ localhost (CSP).</strong> Không dùng
+      <code>script src=127.0.0.1</code> — copy <strong>toàn bộ</strong> khối dưới và dán vào Console.
+    </p>
+    <ol>
+      <li>Mở classroom Preply, <strong>bật mic</strong> (đang trong call, không chỉ lịch hẹn)</li>
+      <li>F12 → Console trên tab <code>preply.com</code></li>
+      <li>Gõ tay <code>allow pasting</code> → Enter (Chrome)</li>
+      <li>Bấm <strong>Copy toàn bộ</strong> → dán Console → Enter</li>
+    </ol>
+
+    <p>
+      <button type="button" id="copy">Copy toàn bộ script</button>
+      <span id="copyStatus"></span>
+    </p>
+    <textarea
+      id="snippet"
+      readonly
+      style="width: 100%; height: 320px; font: 11px/1.35 monospace"
+    >Đang tải script…</textarea>
+
+    <p>
+      Góc phải: hộp đen <strong>Preply phút nói</strong>. Dừng:
+      <code>__preplySpeakingMeterStop()</code>
+    </p>
+    <hr />
+    <p>
+      Test mic ngoài Preply:
+      <a href="/speaking-minutes-test.html">speaking-minutes-test.html</a>
+    </p>
+
+    <script>
+      const ta = document.getElementById("snippet");
+      const status = document.getElementById("copyStatus");
+      fetch("/preply-speaking-meter.js")
+        .then((r) => r.text())
+        .then((t) => {
+          ta.value = t;
+        })
+        .catch(() => {
+          ta.value =
+            "Không tải được /preply-speaking-meter.js — chạy npm run dev rồi refresh trang này.";
+        });
+
+      document.getElementById("copy").onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(ta.value);
+          status.textContent = " Đã copy.";
+        } catch {
+          ta.select();
+          document.execCommand("copy");
+          status.textContent = " Đã copy (fallback).";
+        }
+      };
+    </script>
+  </body>
+</html>

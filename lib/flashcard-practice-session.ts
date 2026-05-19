@@ -16,17 +16,49 @@ export function getPracticeEligibleCards<T extends Flashcard>(
   return active.length > 0 ? active : cards;
 }
 
-export function buildRandomPracticeSession(
-  cards: FlashcardWithSet[],
-): FlashcardWithSet[] {
-  const eligible = getPracticeEligibleCards(cards);
-  if (eligible.length === 0) return [];
-  const copy = [...eligible];
+function shuffleCopy<T>(arr: T[]): T[] {
+  const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
     [copy[i], copy[j]] = [copy[j]!, copy[i]!];
   }
-  return copy.slice(0, PRACTICE_SESSION_WORD_COUNT);
+  return copy;
+}
+
+/**
+ * Up to {@link PRACTICE_SESSION_WORD_COUNT} questions per round.
+ * Repeats words if the library is smaller; pulls inactive cards if the active queue is short.
+ */
+export function buildRandomPracticeSession(
+  cards: FlashcardWithSet[],
+): FlashcardWithSet[] {
+  if (cards.length === 0) return [];
+
+  let pool = [...getPracticeEligibleCards(cards)];
+  if (pool.length === 0) pool = [...cards];
+  if (pool.length === 0) return [];
+
+  if (pool.length < PRACTICE_SESSION_WORD_COUNT && cards.length > pool.length) {
+    const seen = new Set(pool.map((c) => c.id));
+    const extras = shuffleCopy(cards.filter((c) => !seen.has(c.id)));
+    pool = [...pool, ...extras];
+  }
+
+  const target = PRACTICE_SESSION_WORD_COUNT;
+  const session: FlashcardWithSet[] = [];
+  let deck = shuffleCopy(pool);
+  let idx = 0;
+
+  while (session.length < target) {
+    if (idx >= deck.length) {
+      deck = shuffleCopy(pool);
+      idx = 0;
+    }
+    session.push(deck[idx]!);
+    idx += 1;
+  }
+
+  return session;
 }
 
 export type PracticeSessionHintKey =

@@ -12,7 +12,10 @@
     "data:download": "bash scripts/download-puzzles.sh",
     "data:import": "tsx scripts/import-puzzles.ts",
     "data:setup": "npm run data:download && npm run data:import",
-    "data:build-prod": "tsx scripts/build-puzzles-prod.ts"
+    "data:build-prod": "tsx scripts/build-puzzles-prod.ts",
+    "blackhole:setup": "bash scripts/setup-blackhole-macos.sh",
+    "blackhole:feed": "bash scripts/blackhole-feed.sh",
+    "blackhole:diagnose": "bash scripts/blackhole-loopback-test.sh"
   },
   "dependencies": {
     "@aws-sdk/lib-storage": "^3.1022.0",

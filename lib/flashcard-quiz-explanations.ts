@@ -12,7 +12,7 @@ import { cardLemma } from "@/lib/flashcard-quiz";
 import { lookupExternalGlossForLemma } from "@/lib/flashcard-quiz-external-pool";
 
 const GENERIC_PASSAGE_EXPL =
-  /fits this gap in the passage|does not fit this gap in context|wrong sense or collocation/i;
+  /fits this gap in the passage|does not fit this gap in context|wrong sense or collocation|not what this blank needs|does not fit this blank|not the meaning here|does not complete the idiom/i;
 
 function plainDef(html: string, max = 120): string {
   const d = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -103,15 +103,9 @@ function explainPassageCorrect(
 function explainPassageWrong(label: string, pool: Flashcard[]): string {
   const gloss = glossForLemma(label, pool);
   if (gloss) {
-    return truncate(
-      `“${label}” means: ${gloss}. That is not what this blank needs in this sentence.`,
-      180,
-    );
+    return truncate(`“${label}” means: ${gloss}`, 180);
   }
-  return truncate(
-    `“${label}” does not complete the idiom or meaning of this sentence.`,
-    120,
-  );
+  return truncate(`“${label}” — wrong sense or collocation for this gap.`, 100);
 }
 
 function explainPassageOption(
@@ -146,9 +140,9 @@ function explainContextOption(
   }
   const gloss = glossForLemma(opt.label, pool);
   if (gloss) {
-    return truncate(`This option means: ${gloss}. Not the meaning here.`, 140);
+    return truncate(`“${opt.label}” means: ${gloss}`, 140);
   }
-  return "This meaning does not match the highlighted phrase in this sentence.";
+  return `“${opt.label}” — wrong sense for the highlighted phrase.`;
 }
 
 function explainSentenceOption(
@@ -186,9 +180,9 @@ function explainGapOption(
   }
   const gloss = glossForLemma(opt.label, pool);
   if (gloss) {
-    return truncate(`“${opt.label}” means: ${gloss}. It does not fit this blank.`, 140);
+    return truncate(`“${opt.label}” means: ${gloss}`, 140);
   }
-  return `“${opt.label}” does not fit the grammar or meaning of this sentence.`;
+  return `“${opt.label}” — wrong sense or collocation for this gap.`;
 }
 
 function enrichMcBlock<T extends { options: AiQuizOption[]; correctId: string }>(

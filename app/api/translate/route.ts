@@ -97,7 +97,12 @@ const DETAILED_JSON_SCHEMA = {
             type: "string",
             description: "Natural translation of the context sentence, or empty string",
         },
-        relatedWords: { type: "array", items: { type: "string" } },
+        relatedWords: {
+            type: "array",
+            items: { type: "string" },
+            description:
+                "2–5 English synonyms, collocations, or near-phrases for the headword (English only, not translated)",
+        },
         register: {
             type: "string",
             description: "Formality or usage note in target language, or empty string",
@@ -171,7 +176,7 @@ async function translateDetailed(
                         : "If multiple common senses exist, list up to 3 (one per part of speech when relevant).",
                     learnerNote,
                     "Include ipaUs only when the source is English.",
-                    "relatedWords: 2–5 useful alternatives or collocations in the target language.",
+                    "relatedWords: 2–5 useful English synonyms, collocations, or set phrases for the headword — ALWAYS in English (never Vietnamese), even when translation and senses are in Vietnamese.",
                 ].join(" "),
             },
             { role: "user", content: userContent },
@@ -222,7 +227,7 @@ export async function POST(req: Request) {
         }
 
         const useDetailed = detailed === true;
-        const cacheKey = `${useDetailed ? "detail:" : ""}${sourceLang}→${targetLang}:${trimmed}${context ? `:ctx:${context.slice(0, 100)}` : ""}`;
+        const cacheKey = `${useDetailed ? "detail:v2:" : ""}${sourceLang}→${targetLang}:${trimmed}${context ? `:ctx:${context.slice(0, 100)}` : ""}`;
         const hit = cacheGet(cacheKey);
         if (hit != null) {
             if (typeof hit === "string") {

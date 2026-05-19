@@ -34,6 +34,8 @@ type DailyProduction = {
 type SentenceFeedback = {
   status?: "good" | "minor" | "wrong";
   headline?: string;
+  spelling?: string;
+  grammar?: string;
   tip?: string;
   /** @deprecated */
   feedback?: string;

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>Speaking minutes test</title>
+  </head>
+  <body>
+    <h1>Đo phút nói (local mic)</h1>
+    <p>
+      <button type="button" id="start">Start đo phút</button>
+      <button type="button" id="stop" disabled>Stop</button>
+    </p>
+    <p>Level: <strong id="level">—</strong> · ngưỡng ≥ <strong id="thresholdLabel">0.032</strong></p>
+    <p>
+      Đang nói: <strong id="speakingFlag">no</strong> ·
+      <strong id="speakingMin">0.00</strong> phút (<span id="speakingSec">0</span> s)
+    </p>
+    <p id="status">Ổ khóa URL → chọn mic → Start. Ngưỡng cố định, không tự đổi.</p>
+
+    <script>
+      /** Một số cố định — so Level ≥ ngưỡng thì cộng phút (không hiệu chỉnh theo noise). */
+      const THRESHOLD = 0.032;
+      const ONSET_MS = 280;
+      const HOLD_MS = 320;
+      const OFF_DELTA = 0.01;
+      const LEVEL_GAIN = 18;
+
+      const offThreshold = Math.max(0.02, THRESHOLD - OFF_DELTA);
+
+      let raf = 0;
+      let micStream = null;
+      let audioCtx = null;
+      let analyser = null;
+      let speakingMs = 0;
+      let isCounting = false;
+      let aboveSince = 0;
+      let belowSince = 0;
+      let lastTick = 0;
+
+      const $ = (id) => document.getElementById(id);
+
+      function setStatus(msg) {
+        $("status").textContent = msg;
+      }
+
+      function stopMic() {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        if (micStream) {
+          micStream.getTracks().forEach((t) => t.stop());
+          micStream = null;
+        }
+        if (audioCtx) {
+          void audioCtx.close();
+          audioCtx = null;
+        }
+        analyser = null;
+        $("start").disabled = false;
+        $("stop").disabled = true;
+        $("level").textContent = "—";
+        $("speakingFlag").textContent = "no";
+        setStatus("Stopped.");
+      }
+
+      function tick(now) {
+        if (!analyser) return;
+        const data = new Uint8Array(analyser.fftSize);
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) {
+          const v = (data[i] - 128) / 128;
+          sum += v * v;
+        }
+        const level01 = Math.min(1, Math.sqrt(sum / data.length) * LEVEL_GAIN);
+
+        if (lastTick > 0) {
+          const dt = now - lastTick;
+          if (level01 >= THRESHOLD) {
+            belowSince = 0;
+            if (!aboveSince) aboveSince = now;
+            if (now - aboveSince >= ONSET_MS) isCounting = true;
+          } else if (level01 < offThreshold) {
+            aboveSince = 0;
+            if (isCounting) {
+              if (!belowSince) belowSince = now;
+              if (now - belowSince >= HOLD_MS) {
+                isCounting = false;
+                belowSince = 0;
+              }
+            }
+          }
+          if (isCounting) speakingMs += dt;
+        }
+
+        lastTick = now;
+        $("level").textContent = level01.toFixed(3);
+        $("speakingFlag").textContent = isCounting ? "yes" : "no";
+        $("speakingSec").textContent = (speakingMs / 1000).toFixed(1);
+        $("speakingMin").textContent = (speakingMs / 60_000).toFixed(2);
+        raf = requestAnimationFrame(tick);
+      }
+
+      async function startMic() {
+        stopMic();
+        try {
+          micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          audioCtx = new AudioContext();
+          const source = audioCtx.createMediaStreamSource(micStream);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.38;
+          source.connect(analyser);
+          await audioCtx.resume();
+
+          speakingMs = 0;
+          isCounting = false;
+          aboveSince = 0;
+          belowSince = 0;
+          lastTick = 0;
+
+          $("start").disabled = true;
+          $("stop").disabled = false;
+          const label = micStream.getAudioTracks()[0]?.label || "mic";
+          setStatus(
+            "Input: " +
+              label +
+              " — ngưỡng cố định " +
+              THRESHOLD +
+              "; Level ≥ ngưỡng ~" +
+              ONSET_MS +
+              "ms thì cộng phút."
+          );
+          raf = requestAnimationFrame(tick);
+        } catch (e) {
+          setStatus("Lỗi: " + (e && e.message ? e.message : String(e)));
+        }
+      }
+
+      $("start").onclick = () => void startMic();
+      $("stop").onclick = () => stopMic();
+    </script>
+  </body>
+</html>
