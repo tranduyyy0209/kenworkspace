@@ -15,9 +15,18 @@ import {
 import type { DictionaryEntry, PartOfSpeech } from "@/lib/types";
 import { dictionaryPosToFlashcardDb, formatWordWithPosShort } from "@/lib/dictionary-pos";
 import { formatFlashcardIpa } from "@/lib/flashcard-display";
+import { TranslatePopupPanel } from "@/components/lookup/translate-popup-panel";
 import { useI18n } from "@/components/i18n-provider";
 
-function DefinePopupInner() {
+function DefinePopupRouter() {
+    const searchParams = useSearchParams();
+    if (searchParams.get("mode") === "translate") {
+        return <TranslatePopupPanel />;
+    }
+    return <DefineVocabPopupInner />;
+}
+
+function DefineVocabPopupInner() {
     const { t } = useI18n();
     const searchParams = useSearchParams();
     const initialWord = searchParams.get("word")?.trim() ?? "";
@@ -345,7 +354,7 @@ function DefinePopupInner() {
 export default function DefinePopupPage() {
     return (
         <Suspense>
-            <DefinePopupInner />
+            <DefinePopupRouter />
         </Suspense>
     );
 }

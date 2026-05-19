@@ -1,5 +1,6 @@
 "use client";
-import { Highlighter, Layers } from "lucide-react";
+import { useLookupStackDragOptional } from "@/components/lookup/lookup-stack-drag-context";
+import { Highlighter, Layers, Move } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { Tooltip } from "@/components/ui/Tooltip";
 type Props = {
@@ -17,6 +18,8 @@ type Props = {
     showHighlightButtons?: boolean;
     /** Keeps editor text selected so document mouseup does not clear the toolbar before click. */
     preserveEditorSelectionOnToolbarMouseDown?: boolean;
+    /** Render inline (no fixed positioning) inside SelectionLookupFloating. */
+    embedded?: boolean;
 };
 export function HighlightToolbar({
     x,
@@ -31,10 +34,15 @@ export function HighlightToolbar({
     onTranslate,
     showHighlightButtons = true,
     preserveEditorSelectionOnToolbarMouseDown = false,
+    embedded = false,
 }: Props) {
     const { t } = useI18n();
+    const stackDrag = useLookupStackDragOptional();
     const word = (flashcardText ?? selectedText).trim();
-    return (<div className="fixed z-50 flex -translate-x-1/2 -translate-y-full gap-1 rounded-lg border border-zinc-200 bg-white py-1 pl-1 pr-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-800" style={{ left: x, top: y }} onMouseDown={preserveEditorSelectionOnToolbarMouseDown ? (e) => e.preventDefault() : undefined}>
+    const className = embedded
+        ? "flex gap-1 rounded-lg border border-zinc-200 bg-white py-1 pl-1 pr-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-800"
+        : "fixed z-50 flex -translate-x-1/2 -translate-y-full gap-1 rounded-lg border border-zinc-200 bg-white py-1 pl-1 pr-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-800";
+    return (<div data-lookup-ui="toolbar" className={className} style={embedded ? undefined : { left: x, top: y }} onMouseDown={preserveEditorSelectionOnToolbarMouseDown ? (e) => e.preventDefault() : undefined}>
       {showHighlightButtons && (<>
           <Tooltip content={t("highlightButton")}>
             <button type="button" onClick={onHighlight} className="flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-amber-100 dark:text-zinc-200 dark:hover:bg-amber-500/30">
@@ -78,5 +86,23 @@ export function HighlightToolbar({
           {t("flashcardButton")}
         </button>
       </Tooltip>
+      {embedded && stackDrag ? (
+        <Tooltip content="Move">
+          <button
+            type="button"
+            className="flex cursor-grab touch-none items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-zinc-700 active:cursor-grabbing hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-500/30"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              stackDrag.onPointerDown(e);
+            }}
+            onPointerMove={stackDrag.onPointerMove}
+            onPointerUp={stackDrag.onPointerUp}
+            onPointerCancel={stackDrag.onPointerUp}
+          >
+            <Move className="h-3.5 w-3.5" />
+            Move
+          </button>
+        </Tooltip>
+      ) : null}
     </div>);
 }

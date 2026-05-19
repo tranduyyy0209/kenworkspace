@@ -70,6 +70,15 @@ const nextConfig: NextConfig = {
         "playwright-core",
     ],
     turbopack: {},
+    async redirects() {
+        return [
+            {
+                source: "/translate-popup",
+                destination: "/define-popup?mode=translate",
+                permanent: false,
+            },
+        ];
+    },
     async headers() {
         return [
             {

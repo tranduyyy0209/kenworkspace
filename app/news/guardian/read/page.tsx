@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ExternalLink, Languages, Layers, Search } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EngooReadingTutorPanel } from "@/components/engoo/engoo-reading-tutor-panel";
 import { useI18n } from "@/components/i18n-provider";
@@ -10,12 +10,19 @@ import { AddFlashcardModal } from "@/components/ielts";
 import { storeEngooCallContext } from "@/lib/engoo-call-context";
 import { buildGuardianEngooTutorPayload } from "@/lib/guardian-engoo-tutor-payload";
 import { ARTICLE_READ_BODY_CLASS } from "@/lib/article-read-body-class";
-import type { DictionaryEntry } from "@/lib/types";
+import { shouldDismissSelectionLookup } from "@/components/lookup/selection-lookup-floating";
+import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
+import { SelectionLookupStackShell } from "@/components/lookup/selection-lookup-stack-shell";
+import { SelectionLookupToolbar } from "@/components/lookup/selection-lookup-toolbar";
+import { getSelectionAnchor } from "@/lib/selection-anchor";
+import { TranslationDetailContent } from "@/components/lookup/translation-detail-content";
+import { createAsyncGenerationGuard } from "@/lib/async-generation-guard";
+import type { DictionaryEntry, TranslationLookupResult } from "@/lib/types";
 
 type ClientCacheEntry<T> = { at: number; value: T };
 const LOOKUP_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 3; // 3 days
 const defineClientCache = new Map<string, ClientCacheEntry<DictionaryEntry>>();
-const translateClientCache = new Map<string, ClientCacheEntry<string>>();
+const translateClientCache = new Map<string, ClientCacheEntry<TranslationLookupResult>>();
 function getClientCache<T>(m: Map<string, ClientCacheEntry<T>>, k: string): T | null {
   const hit = m.get(k);
   if (!hit) return null;
@@ -65,7 +72,8 @@ function GuardianReadInner() {
   const [selectionTooltip, setSelectionTooltip] = useState<{
     text: string;
     x: number;
-    y: number;
+    top: number;
+    bottom: number;
     sentenceContext?: string | null;
   } | null>(null);
   const [defineOpen, setDefineOpen] = useState(false);
@@ -76,10 +84,11 @@ function GuardianReadInner() {
   const [translateOpen, setTranslateOpen] = useState(false);
   const [translateLoading, setTranslateLoading] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
-  const [translateResult, setTranslateResult] = useState<string>("");
-  const selectionTooltipRef = useRef<HTMLDivElement>(null);
+  const [translateResult, setTranslateResult] = useState<TranslationLookupResult | null>(null);
+  const selectionLookupRef = useRef<HTMLDivElement>(null);
   const defineAbortRef = useRef<AbortController | null>(null);
   const translateAbortRef = useRef<AbortController | null>(null);
+  const translateGenGuard = useRef(createAsyncGenerationGuard());
 
   useEffect(() => {
     const onMouseUp = () => {
@@ -100,9 +109,8 @@ function GuardianReadInner() {
         }
         const text = sel.toString().trim();
         if (!text) return;
-        const rect = range.getBoundingClientRect();
-        const x = rect.left + rect.width / 2;
-        const y = rect.top;
+        const anchor = getSelectionAnchor(range);
+        if (!anchor) return;
         let sentenceContext: string | null = null;
         try {
           const c = range.commonAncestorContainer;
@@ -112,34 +120,60 @@ function GuardianReadInner() {
           const txt = el?.textContent?.trim();
           sentenceContext = txt && txt.length > 2 ? txt : null;
         } catch { /* ignore */ }
-        setSelectionTooltip({ text, x, y, sentenceContext });
+        setSelectionTooltip({
+          text,
+          x: anchor.x,
+          top: anchor.top,
+          bottom: anchor.bottom,
+          sentenceContext,
+        });
       }, 0);
     };
     document.addEventListener("mouseup", onMouseUp);
     return () => document.removeEventListener("mouseup", onMouseUp);
   }, []);
 
+  const closeSelectionLookup = useCallback(() => {
+    window.getSelection()?.removeAllRanges();
+    setSelectionTooltip(null);
+    setDefineOpen(false);
+    setTranslateOpen(false);
+  }, []);
+
+  const lookupPositionKey = selectionTooltip
+    ? `${selectionTooltip.text}:${selectionTooltip.x}:${selectionTooltip.top}:${selectionTooltip.bottom}`
+    : "";
+
   useEffect(() => {
+    if (!selectionTooltip) return;
     const onDown = (e: MouseEvent) => {
-      const el = selectionTooltipRef.current;
-      if (!el) {
-        setSelectionTooltip(null);
-        setDefineOpen(false);
-        setTranslateOpen(false);
+      if (
+        !shouldDismissSelectionLookup(
+          e.target,
+          selectionLookupRef.current,
+          articleBodyRef.current,
+        )
+      ) {
         return;
       }
-      if (e.target instanceof Node && el.contains(e.target)) return;
-      setSelectionTooltip(null);
-      setDefineOpen(false);
-      setTranslateOpen(false);
+      closeSelectionLookup();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeSelectionLookup();
     };
     document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, []);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [selectionTooltip, closeSelectionLookup]);
 
   const runDefine = useCallback(async (word: string) => {
     const w = word.trim();
     if (!w) return;
+    translateAbortRef.current?.abort();
+    setTranslateOpen(false);
     const cacheKey = w.toLowerCase();
     const cached = getClientCache(defineClientCache, cacheKey);
     if (cached) {
@@ -185,48 +219,86 @@ function GuardianReadInner() {
   const runTranslate = useCallback(async (text: string, context?: string | null) => {
     const t = text.trim();
     if (!t) return;
+    const gen = translateGenGuard.current.start();
     const hasVietnamese = /[\u0102\u0103\u00C2\u00E2\u00CA\u00EA\u00D4\u00F4\u01A0\u01A1\u01AF\u01B0\u0110\u0111\u1EA0-\u1EF9]/.test(t);
     const sourceLang = hasVietnamese ? "Vietnamese" : "English";
     const targetLang = hasVietnamese ? "English" : "Vietnamese";
     const cacheKey = `${sourceLang}→${targetLang}:${t}${context ? `:ctx:${context.slice(0, 100)}` : ""}`;
+    const apply = (fn: () => void) => {
+      if (!translateGenGuard.current.isStale(gen)) fn();
+    };
+
+    setTranslateOpen(true);
+    setDefineOpen(false);
+    setTranslateError(null);
+    setTranslateResult(null);
+
     const cached = getClientCache(translateClientCache, cacheKey);
     if (cached != null) {
-      setTranslateOpen(true);
-      setTranslateLoading(false);
-      setTranslateError(null);
-      setTranslateResult(cached);
+      apply(() => {
+        setTranslateLoading(false);
+        setTranslateResult(cached);
+      });
       return;
     }
 
     translateAbortRef.current?.abort();
     const ctrl = new AbortController();
     translateAbortRef.current = ctrl;
-    setTranslateOpen(true);
-    setTranslateLoading(true);
-    setTranslateError(null);
-    setTranslateResult("");
+    apply(() => setTranslateLoading(true));
     try {
       const res = await fetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: t, sourceLang, targetLang, ...(context ? { context } : {}) }),
+        body: JSON.stringify({
+          text: t,
+          sourceLang,
+          targetLang,
+          detailed: true,
+          ...(context ? { context } : {}),
+        }),
         signal: ctrl.signal,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setTranslateError((data as { error?: string }).error ?? "Translation failed.");
+        apply(() => setTranslateError((data as { error?: string }).error ?? "Translation failed."));
         return;
       }
-      const out = (data as { translation?: string }).translation ?? "";
-      setTranslateResult(out);
-      setClientCache(translateClientCache, cacheKey, out);
+      const out = data as TranslationLookupResult;
+      if (!out.translation?.trim()) {
+        apply(() => setTranslateError("Translation failed."));
+        return;
+      }
+      apply(() => {
+        setTranslateResult(out);
+        setClientCache(translateClientCache, cacheKey, out);
+      });
     } catch (e) {
       if ((e as Error)?.name === "AbortError") return;
-      setTranslateError("Translation failed.");
+      apply(() => setTranslateError("Translation failed."));
     } finally {
-      if (!ctrl.signal.aborted) setTranslateLoading(false);
+      if (!ctrl.signal.aborted) {
+        apply(() => setTranslateLoading(false));
+      }
     }
   }, []);
+
+  useEffect(() => {
+    if (!selectionTooltip) {
+      translateAbortRef.current?.abort();
+      translateGenGuard.current.start();
+      setTranslateOpen(false);
+      setTranslateResult(null);
+      setTranslateLoading(false);
+      setTranslateError(null);
+      return;
+    }
+    const text = selectionTooltip.text.trim();
+    if (!text) return;
+    setDefineOpen(false);
+    setDefineResult(null);
+    void runTranslate(text, selectionTooltip.sentenceContext);
+  }, [selectionTooltip?.text, selectionTooltip?.sentenceContext, runTranslate]);
 
   useEffect(() => {
     setTutorOpen(false);
@@ -463,93 +535,49 @@ function GuardianReadInner() {
       />
 
       {selectionTooltip ? (
-        <div
-          ref={selectionTooltipRef}
-          className="pointer-events-none fixed z-[90] -translate-x-1/2 -translate-y-full"
-          style={{ left: selectionTooltip.x, top: selectionTooltip.y }}
+        <SelectionLookupStackShell
+          stackRef={selectionLookupRef}
+          anchor={{
+            x: selectionTooltip.x,
+            top: selectionTooltip.top,
+            bottom: selectionTooltip.bottom,
+          }}
+          positionKey={lookupPositionKey}
+          remeasureDeps={[defineOpen, defineResult, translateResult, translateLoading]}
         >
-          <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-zinc-200 bg-white/95 px-1.5 py-1 shadow-lg backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-900/95">
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-              title="Search definition"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void runDefine(selectionTooltip.text)}
-            >
-              <Search className="h-3.5 w-3.5" />
-              Search
-            </button>
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-sky-50 hover:text-sky-900 dark:text-zinc-200 dark:hover:bg-sky-950/30 dark:hover:text-sky-200"
-              title="Translate"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void runTranslate(selectionTooltip.text, selectionTooltip.sentenceContext)}
-            >
-              <Languages className="h-3.5 w-3.5" />
-              Translate
-            </button>
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-emerald-50 hover:text-emerald-800 dark:text-zinc-200 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-200"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                const t = selectionTooltip.text.trim();
-                if (!t) return;
-                setSelectionTooltip(null);
-                setFlashcardWord(t);
-              }}
-              title="Add to vocabulary notes"
-            >
-              <Layers className="h-3.5 w-3.5" />
-              Add
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {selectionTooltip && (defineOpen || translateOpen) ? (
-        <div
-          className="fixed z-[89] w-[min(92vw,420px)] -translate-x-1/2"
-          style={{ left: selectionTooltip.x, top: selectionTooltip.y + 10 }}
-        >
-          <div className="pointer-events-auto rounded-2xl border border-zinc-200 bg-white p-3 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  {selectionTooltip.text}
-                </p>
-                {defineOpen && defineResult?.senses?.[0] ? (
-                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    {defineResult.senses[0].partOfSpeech} · {defineResult.senses[0].level} · {defineResult.senses[0].ipaUs}
-                  </p>
-                ) : null}
-                {translateOpen ? (
-                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    Translate
-                  </p>
-                ) : null}
-              </div>
-              <div className="flex shrink-0 gap-1">
-                <button
-                  type="button"
-                  className="rounded-lg px-2 py-1 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setDefineOpen(false);
-                    setTranslateOpen(false);
-                  }}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-
+          <SelectionLookupToolbar
+            onSearch={() => void runDefine(selectionTooltip.text)}
+            onTranslate={() => void runTranslate(selectionTooltip.text, selectionTooltip.sentenceContext)}
+            onAdd={() => {
+              const t = selectionTooltip.text.trim();
+              if (!t) return;
+              setSelectionTooltip(null);
+              setFlashcardWord(t);
+            }}
+          />
+          <div className="flex w-[min(92vw,420px)] max-h-[min(70vh,480px)] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+            <LookupPanelHeader
+              word={selectionTooltip.text}
+              ipa={defineOpen ? defineResult?.senses?.[0]?.ipaUs : translateResult?.ipaUs}
+              partOfSpeech={
+                defineOpen
+                  ? defineResult?.senses?.[0]?.partOfSpeech
+                  : translateResult?.senses?.[0]?.partOfSpeech
+              }
+              meaning={
+                defineOpen
+                  ? defineResult?.senses?.[0]?.meaning
+                  : translateResult?.translation
+              }
+              loading={defineOpen ? defineLoading : translateLoading}
+              onClose={closeSelectionLookup}
+            />
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
             {defineOpen ? (
               defineLoading ? (
-                <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Loading…</p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">Loading…</p>
               ) : defineError ? (
-                <p className="mt-2 text-xs text-red-600 dark:text-red-300">{defineError}</p>
+                <p className="text-xs text-red-600 dark:text-red-300">{defineError}</p>
               ) : defineResult?.senses?.length ? (
                 <div className="mt-2 space-y-2">
                   {defineResult.senses
@@ -588,19 +616,18 @@ function GuardianReadInner() {
               ) : null
             ) : null}
 
-            {translateOpen ? (
+            {!defineOpen ? (
               translateLoading ? (
                 <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Translating…</p>
               ) : translateError ? (
                 <p className="mt-2 text-xs text-red-600 dark:text-red-300">{translateError}</p>
               ) : translateResult ? (
-                <div className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-950 dark:bg-sky-950/30 dark:text-sky-100">
-                  <p className="whitespace-pre-wrap font-semibold">{translateResult}</p>
-                </div>
+                <TranslationDetailContent result={translateResult} omitPrimary />
               ) : null
             ) : null}
+            </div>
           </div>
-        </div>
+        </SelectionLookupStackShell>
       ) : null}
 
       {flashcardWord ? (

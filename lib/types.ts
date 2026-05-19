@@ -16,6 +16,21 @@ export type DictionaryEntry = {
     senses: DictionarySense[];
     wordFamily?: string[];
 };
+/** Vietnamese/English lookup from selection translate (rich mode). */
+export type TranslationSense = {
+    partOfSpeech: PartOfSpeech;
+    meaning: string;
+    note?: string;
+    examples: string[];
+};
+export type TranslationLookupResult = {
+    translation: string;
+    ipaUs?: string;
+    senses?: TranslationSense[];
+    contextTranslation?: string;
+    relatedWords?: string[];
+    register?: string;
+};
 export type WordRow = {
     id: string;
     word: string;

@@ -22,12 +22,18 @@ import {
   useHighlights,
   type Highlight,
 } from "@/components/ielts";
-import type { DictionaryEntry } from "@/lib/types";
+import { TranslationDetailContent } from "@/components/lookup/translation-detail-content";
+import { shouldDismissSelectionLookup } from "@/components/lookup/selection-lookup-floating";
+import { createAsyncGenerationGuard } from "@/lib/async-generation-guard";
+import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
+import { SelectionLookupStackShell } from "@/components/lookup/selection-lookup-stack-shell";
+import { getSelectionAnchor } from "@/lib/selection-anchor";
+import type { DictionaryEntry, TranslationLookupResult } from "@/lib/types";
 
 type ClientCacheEntry<T> = { at: number; value: T };
 const LOOKUP_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 3; // 3 days
 const defineClientCache = new Map<string, ClientCacheEntry<DictionaryEntry>>();
-const translateClientCache = new Map<string, ClientCacheEntry<string>>();
+const translateClientCache = new Map<string, ClientCacheEntry<TranslationLookupResult>>();
 function getClientCache<T>(m: Map<string, ClientCacheEntry<T>>, k: string): T | null {
   const hit = m.get(k);
   if (!hit) return null;
@@ -201,7 +207,8 @@ function VocabExampleSegment({
 
 type ToolbarState = {
   x: number;
-  y: number;
+  top: number;
+  bottom: number;
   segmentId: string;
   start: number;
   end: number;
@@ -389,9 +396,11 @@ function EngooLessonBody({
   const [defineExpanded, setDefineExpanded] = useState(false);
   const [translateLoading, setTranslateLoading] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
-  const [translateResult, setTranslateResult] = useState("");
+  const [translateResult, setTranslateResult] = useState<TranslationLookupResult | null>(null);
   const defineAbortRef = useRef<AbortController | null>(null);
   const translateAbortRef = useRef<AbortController | null>(null);
+  const translateGenGuard = useRef(createAsyncGenerationGuard());
+  const lessonLookupRef = useRef<HTMLDivElement>(null);
   const [showFlashcardModal, setShowFlashcardModal] = useState(false);
   const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
   const selectableRootRef = useRef<HTMLDivElement>(null);
@@ -474,61 +483,93 @@ function EngooLessonBody({
 
   useEffect(() => {
     const onMouseUp = () => {
-      const sel = window.getSelection();
-      if (!sel || sel.isCollapsed) {
-        setToolbar(null);
-        return;
-      }
-      const range = sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
-      const root = selectableRootRef.current;
-      if (
-        !root ||
-        !range ||
-        (!root.contains(range.startContainer) &&
-          !root.contains(range.endContainer))
-      ) {
-        setToolbar(null);
-        return;
-      }
-      const info = getSelectionSegmentInfo();
-      if (!info) {
-        setToolbar(null);
-        return;
-      }
-      let sentenceContext: string | null = null;
-      try {
-        const c = range.commonAncestorContainer;
-        let el: Element | null = c.nodeType === Node.TEXT_NODE ? c.parentElement : (c as Element);
-        const blockTags = new Set(["P", "DIV", "LI", "TD", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6"]);
-        while (el && !blockTags.has(el.tagName)) el = el.parentElement;
-        const txt = el?.textContent?.trim();
-        sentenceContext = txt && txt.length > 2 ? txt : null;
-      } catch { /* ignore */ }
-      setToolbar({
-        x: info.x,
-        y: info.y,
-        segmentId: info.segmentId,
-        start: info.start,
-        end: info.end,
-        highlightId: info.highlightId,
-        selectedText: sel.toString(),
-        sentenceContext,
-      });
+      setTimeout(() => {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed) {
+          setToolbar(null);
+          return;
+        }
+        const range = sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+        const root = selectableRootRef.current;
+        if (
+          !root ||
+          !range ||
+          (!root.contains(range.startContainer) &&
+            !root.contains(range.endContainer))
+        ) {
+          setToolbar(null);
+          return;
+        }
+        const info = getSelectionSegmentInfo();
+        if (!info) {
+          setToolbar(null);
+          return;
+        }
+        let sentenceContext: string | null = null;
+        try {
+          const c = range.commonAncestorContainer;
+          let el: Element | null = c.nodeType === Node.TEXT_NODE ? c.parentElement : (c as Element);
+          const blockTags = new Set(["P", "DIV", "LI", "TD", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6"]);
+          while (el && !blockTags.has(el.tagName)) el = el.parentElement;
+          const txt = el?.textContent?.trim();
+          sentenceContext = txt && txt.length > 2 ? txt : null;
+        } catch { /* ignore */ }
+        const anchor = getSelectionAnchor(range);
+        if (!anchor) {
+          setToolbar(null);
+          return;
+        }
+        setToolbar({
+          x: anchor.x,
+          top: anchor.top,
+          bottom: anchor.bottom,
+          segmentId: info.segmentId,
+          start: info.start,
+          end: info.end,
+          highlightId: info.highlightId,
+          selectedText: sel.toString(),
+          sentenceContext,
+        });
+      }, 0);
     };
     document.addEventListener("mouseup", onMouseUp);
     return () => document.removeEventListener("mouseup", onMouseUp);
   }, [getSelectionSegmentInfo]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setToolbar(null);
-        setLookupOpen(null);
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+  const closeLessonLookup = useCallback(() => {
+    window.getSelection()?.removeAllRanges();
+    setToolbar(null);
+    setLookupOpen(null);
   }, []);
+
+  const lookupPositionKey = toolbar
+    ? `${toolbar.selectedText}:${toolbar.x}:${toolbar.top}:${toolbar.bottom}`
+    : "";
+
+  useEffect(() => {
+    if (!toolbar) return;
+    const onDown = (e: MouseEvent) => {
+      if (
+        !shouldDismissSelectionLookup(
+          e.target,
+          lessonLookupRef.current,
+          selectableRootRef.current,
+        )
+      ) {
+        return;
+      }
+      closeLessonLookup();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeLessonLookup();
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [toolbar, closeLessonLookup]);
 
   const handleHighlightClick = useCallback(() => {
     if (!toolbar) return;
@@ -555,6 +596,7 @@ function EngooLessonBody({
   const runDefine = useCallback(async (text: string) => {
     const w = text.trim();
     if (!w) return;
+    translateAbortRef.current?.abort();
     const cacheKey = w.toLowerCase();
     const cached = getClientCache(defineClientCache, cacheKey);
     if (cached) {
@@ -600,48 +642,86 @@ function EngooLessonBody({
   const runTranslate = useCallback(async (text: string, context?: string | null) => {
     const t = text.trim();
     if (!t) return;
+    const gen = translateGenGuard.current.start();
     const hasVietnamese = /[\u0102\u0103\u00C2\u00E2\u00CA\u00EA\u00D4\u00F4\u01A0\u01A1\u01AF\u01B0\u0110\u0111\u1EA0-\u1EF9]/.test(t);
     const sourceLang = hasVietnamese ? "Vietnamese" : "English";
     const targetLang = hasVietnamese ? "English" : "Vietnamese";
     const cacheKey = `${sourceLang}→${targetLang}:${t}${context ? `:ctx:${context.slice(0, 100)}` : ""}`;
+    const apply = (fn: () => void) => {
+      if (!translateGenGuard.current.isStale(gen)) fn();
+    };
+
+    setLookupOpen("translate");
+    setTranslateError(null);
+    setTranslateResult(null);
+
     const cached = getClientCache(translateClientCache, cacheKey);
     if (cached != null) {
-      setLookupOpen("translate");
-      setTranslateLoading(false);
-      setTranslateError(null);
-      setTranslateResult(cached);
+      apply(() => {
+        setTranslateLoading(false);
+        setTranslateResult(cached);
+      });
       return;
     }
 
     translateAbortRef.current?.abort();
     const ctrl = new AbortController();
     translateAbortRef.current = ctrl;
-    setLookupOpen("translate");
-    setTranslateLoading(true);
-    setTranslateError(null);
-    setTranslateResult("");
+    apply(() => setTranslateLoading(true));
     try {
       const res = await fetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: t, sourceLang, targetLang, ...(context ? { context } : {}) }),
+        body: JSON.stringify({
+          text: t,
+          sourceLang,
+          targetLang,
+          detailed: true,
+          ...(context ? { context } : {}),
+        }),
         signal: ctrl.signal,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setTranslateError((data as { error?: string }).error ?? "Translation failed.");
+        apply(() => setTranslateError((data as { error?: string }).error ?? "Translation failed."));
         return;
       }
-      const out = (data as { translation?: string }).translation ?? "";
-      setTranslateResult(out);
-      setClientCache(translateClientCache, cacheKey, out);
+      const out = data as TranslationLookupResult;
+      if (!out.translation?.trim()) {
+        apply(() => setTranslateError("Translation failed."));
+        return;
+      }
+      apply(() => {
+        setTranslateResult(out);
+        setClientCache(translateClientCache, cacheKey, out);
+      });
     } catch (e) {
       if ((e as Error)?.name === "AbortError") return;
-      setTranslateError("Translation failed.");
+      apply(() => setTranslateError("Translation failed."));
     } finally {
-      if (!ctrl.signal.aborted) setTranslateLoading(false);
+      if (!ctrl.signal.aborted) {
+        apply(() => setTranslateLoading(false));
+      }
     }
   }, []);
+
+  useEffect(() => {
+    if (!toolbar) {
+      translateAbortRef.current?.abort();
+      translateGenGuard.current.start();
+      setLookupOpen(null);
+      setTranslateResult(null);
+      setTranslateLoading(false);
+      setTranslateError(null);
+      return;
+    }
+    const text = toolbar.selectedText.trim();
+    if (!text) return;
+    setLookupOpen("translate");
+    setDefineResult(null);
+    setDefineError(null);
+    void runTranslate(text, toolbar.sentenceContext);
+  }, [toolbar?.selectedText, toolbar?.sentenceContext, runTranslate]);
 
   return (
     <>
@@ -887,52 +967,53 @@ function EngooLessonBody({
       </HighlightsContext.Provider>
 
       {toolbar ? (
-        <HighlightToolbar
-          x={toolbar.x}
-          y={toolbar.y}
-          hasHighlightId={Boolean(toolbar.highlightId)}
-          selectedText={toolbar.selectedText}
-          onHighlight={handleHighlightClick}
-          onUnhighlight={handleUnhighlightClick}
-          onSearch={(t) => void runDefine(t)}
-          onTranslate={(t) => void runTranslate(t, toolbar.sentenceContext)}
-          onFlashcard={handleFlashcardClick}
-        />
-      ) : null}
-
-      {toolbar && lookupOpen ? (
-        <div
-          className="fixed z-[49] w-[min(92vw,460px)] -translate-x-1/2"
-          style={{ left: toolbar.x, top: toolbar.y + 10 }}
+        <SelectionLookupStackShell
+          stackRef={lessonLookupRef}
+          anchor={{
+            x: toolbar.x,
+            top: toolbar.top,
+            bottom: toolbar.bottom,
+          }}
+          positionKey={lookupPositionKey}
+          zIndex={49}
+          remeasureDeps={[lookupOpen, defineResult, translateResult, translateLoading, defineLoading]}
         >
-          <div className="rounded-2xl border border-zinc-200 bg-white p-3 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  {toolbar.selectedText}
-                </p>
-                {lookupOpen === "define" && defineResult?.senses?.[0] ? (
-                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    {defineResult.senses[0].partOfSpeech} · {defineResult.senses[0].level} · {defineResult.senses[0].ipaUs}
-                  </p>
-                ) : null}
-                {lookupOpen === "translate" ? (
-                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">Translate</p>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                className="rounded-lg px-2 py-1 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setLookupOpen(null)}
-              >
-                Close
-              </button>
-            </div>
-
+            <HighlightToolbar
+              embedded
+              x={0}
+              y={0}
+              hasHighlightId={Boolean(toolbar.highlightId)}
+              selectedText={toolbar.selectedText}
+              onHighlight={handleHighlightClick}
+              onUnhighlight={handleUnhighlightClick}
+              onSearch={(t) => void runDefine(t)}
+              onTranslate={(t) => void runTranslate(t, toolbar.sentenceContext)}
+              onFlashcard={handleFlashcardClick}
+            />
+            <div
+              data-lookup-ui="panel"
+              className="flex w-[min(92vw,460px)] max-h-[min(70vh,480px)] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+            >
+              <LookupPanelHeader
+                word={toolbar.selectedText}
+                ipa={lookupOpen === "define" ? defineResult?.senses?.[0]?.ipaUs : translateResult?.ipaUs}
+                partOfSpeech={
+                  lookupOpen === "define"
+                    ? defineResult?.senses?.[0]?.partOfSpeech
+                    : translateResult?.senses?.[0]?.partOfSpeech
+                }
+                meaning={
+                  lookupOpen === "define"
+                    ? defineResult?.senses?.[0]?.meaning
+                    : translateResult?.translation
+                }
+                loading={lookupOpen === "define" ? defineLoading : translateLoading}
+                onClose={closeLessonLookup}
+              />
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
             {lookupOpen === "define" ? (
               defineLoading ? (
-                <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Loading…</p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">Loading…</p>
               ) : defineError ? (
                 <p className="mt-2 text-xs text-red-600 dark:text-red-300">{defineError}</p>
               ) : defineResult?.senses?.length ? (
@@ -971,19 +1052,18 @@ function EngooLessonBody({
               ) : null
             ) : null}
 
-            {lookupOpen === "translate" ? (
+            {lookupOpen !== "define" ? (
               translateLoading ? (
                 <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Translating…</p>
               ) : translateError ? (
                 <p className="mt-2 text-xs text-red-600 dark:text-red-300">{translateError}</p>
               ) : translateResult ? (
-                <div className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-950 dark:bg-sky-950/30 dark:text-sky-100">
-                  <p className="whitespace-pre-wrap font-semibold">{translateResult}</p>
-                </div>
+                <TranslationDetailContent result={translateResult} omitPrimary />
               ) : null
             ) : null}
+            </div>
           </div>
-        </div>
+        </SelectionLookupStackShell>
       ) : null}
 
       {showFlashcardModal ? (
