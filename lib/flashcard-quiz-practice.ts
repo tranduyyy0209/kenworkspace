@@ -58,7 +58,7 @@ export function narrowQuizToPracticeStep(
   return {
     context: pick === "context" ? quiz.context : null,
     sentence: pick === "sentence" ? quiz.sentence : null,
-    gap: pick === "gap" && quiz.gap ? stripGapMcOptions(quiz.gap) : null,
+    gap: pick === "gap" ? quiz.gap : null,
     order: pick === "order" ? quiz.order : null,
     passage: pick === "passage" ? quiz.passage : null,
   };

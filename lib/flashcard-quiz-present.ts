@@ -7,10 +7,12 @@ import type {
   DrillStepKind,
 } from "@/lib/flashcard-quiz-ai";
 import { shufflePassageBlanks } from "@/lib/flashcard-quiz-passage";
+import { enrichQuizOptionExplanations } from "@/lib/flashcard-quiz-explanations";
+import { gapUsesTypingInput, prepareGapForPractice } from "@/lib/flashcard-gap-typing";
+import type { Flashcard } from "@/lib/flashcard-storage";
 import {
   narrowQuizToPracticeStep,
   pickWeightedPracticeStep,
-  stripGapMcOptions,
 } from "@/lib/flashcard-quiz-practice";
 
 const MC_IDS = ["a", "b", "c", "d"] as const;
@@ -140,8 +142,29 @@ export function resolveActiveDrillStep(
 export function prepareQuizForPracticeRound(
   quiz: AiCardQuiz,
   opts?: { avoidCorrectLabels?: Set<string> | null },
+  card?: Flashcard,
+  pool: Flashcard[] = [],
 ): AiCardQuiz {
-  return shuffleQuizMcOptions(narrowQuizToOneRandomStep(quiz), opts);
+  let prepared = shuffleQuizMcOptions(narrowQuizToOneRandomStep(quiz), opts);
+  if (card && prepared.gap) {
+    const gap = prepareGapForPractice(prepared.gap, card);
+    prepared = { ...prepared, gap };
+    if (gap && !gapUsesTypingInput(gap)) {
+      const enriched = enrichQuizOptionExplanations(
+        {
+          context: null,
+          sentence: null,
+          gap,
+          order: null,
+          passage: null,
+        },
+        card,
+        pool,
+      );
+      prepared = { ...prepared, gap: enriched.gap };
+    }
+  }
+  return prepared;
 }
 
 export function correctOptionLabel(

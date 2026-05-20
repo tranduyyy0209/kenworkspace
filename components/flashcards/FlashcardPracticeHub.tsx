@@ -1,14 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronRight, Loader2, Play } from "lucide-react";
+import { Loader2, Play, Sparkles } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { FlashcardDailyReview } from "@/components/flashcards/FlashcardDailyReview";
 import { getAllFlashcards, type FlashcardWithSetName } from "@/lib/flashcard-storage";
 import {
   buildRandomPracticeSession,
-  getPracticeEligibleCards,
-  practiceSessionHintKey,
   PRACTICE_SESSION_WORD_COUNT,
 } from "@/lib/flashcard-practice-session";
 import { fillTemplate } from "@/lib/fill-template";
@@ -37,17 +35,6 @@ export function FlashcardPracticeHub() {
     };
   }, []);
 
-  const eligibleCards = getPracticeEligibleCards(allCards);
-  const activeCount = allCards.filter((c) => c.isActive).length;
-  const previewSessionSize = Math.min(
-    PRACTICE_SESSION_WORD_COUNT,
-    eligibleCards.length,
-  );
-  const hintKey = practiceSessionHintKey(
-    eligibleCards.length,
-    previewSessionSize,
-  );
-
   function startSession() {
     const session = buildRandomPracticeSession(allCards);
     if (session.length === 0) return;
@@ -61,8 +48,8 @@ export function FlashcardPracticeHub() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center gap-2 py-20 text-sm text-zinc-500">
-        <Loader2 className="h-5 w-5 animate-spin" />
+      <div className="flex w-full items-center justify-center gap-2 rounded-2xl border border-zinc-200/80 bg-white py-16 text-sm text-zinc-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <Loader2 className="h-4 w-4 animate-spin" />
         {t("flashcardPracticeLoading")}
       </div>
     );
@@ -70,11 +57,14 @@ export function FlashcardPracticeHub() {
 
   if (allCards.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-16 text-center dark:border-zinc-700 dark:bg-zinc-900">
-        <p className="text-base font-semibold text-zinc-700 dark:text-zinc-300">
+      <div className="w-full rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/50 px-6 py-14 text-center dark:border-zinc-700 dark:bg-zinc-900/50">
+        <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-100 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500">
+          <Sparkles className="h-5 w-5" strokeWidth={1.75} />
+        </div>
+        <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
           {t("flashcardPracticeEmptyTitle")}
         </p>
-        <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+        <p className="mt-1.5 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
           {t("flashcardPracticeEmptyHint")}
         </p>
       </div>
@@ -105,39 +95,39 @@ export function FlashcardPracticeHub() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-          {t("flashcardPracticeHubTitle")}
-        </h2>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-          {t("flashcardPracticeHubSubtitle")}
-        </p>
-        <p className="mt-3 text-xs text-zinc-400 dark:text-zinc-500">
-          {fillTemplate(t("flashcardPracticeHubStats"), {
-            total: String(allCards.length),
-            active: String(activeCount),
-          })}
-        </p>
-        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-          {hintKey === "flashcardPracticeHintEmpty"
-            ? t("flashcardPracticeHintEmpty")
-            : fillTemplate(t(hintKey), {
-                session: String(previewSessionSize),
-                total: String(eligibleCards.length),
+    <div className="w-full">
+      <div className="flex w-full flex-col gap-4 rounded-2xl border border-zinc-200/90 bg-gradient-to-b from-white to-zinc-50/90 p-5 shadow-[0_1px_3px_rgba(0,0,0,0.06)] sm:flex-row sm:items-center sm:justify-between sm:gap-6 dark:border-zinc-800 dark:from-zinc-900 dark:to-zinc-900/80 dark:shadow-none">
+        <div className="flex min-w-0 flex-1 items-start gap-3.5">
+          <div
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 ring-1 ring-rose-100/80 dark:bg-rose-950/40 dark:text-rose-400 dark:ring-rose-900/50"
+            aria-hidden
+          >
+            <Sparkles className="h-5 w-5" strokeWidth={1.75} />
+          </div>
+          <div className="min-w-0 flex-1 pt-0.5">
+            <h2 className="text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+              {t("flashcardPracticeHubTitle")}
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
+              {t("flashcardPracticeHubSubtitle")}
+            </p>
+            <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500">
+              {fillTemplate(t("flashcardPracticeHubLibrary"), {
+                n: String(allCards.length),
+                round: String(PRACTICE_SESSION_WORD_COUNT),
               })}
-        </p>
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={startSession}
+          className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/50 sm:w-auto dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+        >
+          <Play className="h-4 w-4 fill-current" aria-hidden />
+          {t("flashcardPracticeStart")}
+        </button>
       </div>
-
-      <button
-        type="button"
-        onClick={startSession}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 py-3.5 text-base font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 sm:w-auto sm:px-8"
-      >
-        <Play className="h-5 w-5" />
-        {t("flashcardPracticeStart")}
-        <ChevronRight className="h-5 w-5" />
-      </button>
     </div>
   );
 }

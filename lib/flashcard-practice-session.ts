@@ -61,20 +61,6 @@ export function buildRandomPracticeSession(
   return session;
 }
 
-export type PracticeSessionHintKey =
-  | "flashcardPracticeHintEmpty"
-  | "flashcardPracticeHintSample"
-  | "flashcardPracticeHintFull";
-
-export function practiceSessionHintKey(
-  eligibleTotal: number,
-  sessionSize: number,
-): PracticeSessionHintKey {
-  if (eligibleTotal === 0) return "flashcardPracticeHintEmpty";
-  if (sessionSize < eligibleTotal) return "flashcardPracticeHintSample";
-  return "flashcardPracticeHintFull";
-}
-
 export function qualifiesForDailyPracticeTask(
   correctCount: number,
   answeredCount: number,

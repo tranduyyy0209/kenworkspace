@@ -32,7 +32,6 @@ import {
   normalizeMessageForPreplyComposer,
 } from "@/lib/dolphin/preply-hello-composer-shared";
 import { randomChance, randomPauseMs } from "@/lib/dolphin/human-random";
-import { preplyOnlineTutorSearchUrl } from "@/lib/dolphin/preply-tutor-urls";
 import { schedulePreplyInLessonTimeline } from "@/lib/dolphin/preply-in-lesson-client-schedule";
 import {
   clearCachedDolphinWsEndpoint,
@@ -77,7 +76,8 @@ function splitInLessonBubbles(
     }));
 }
 
-const MAX_HASH_RING = 48;
+/** Client-side backup dedupe (server registry is authoritative across accounts). */
+const MAX_HASH_RING = 500;
 
 /** Per-run typing sim flags (high entropy; avoids identical API payloads). */
 function samplePreplyHelloTyping(): { typoSim: boolean; pasteSim: boolean } {
@@ -980,8 +980,7 @@ export function DolphinOpenProfilePairPanel({
     const knownWsEndpoint = readCachedDolphinWsEndpoint(profileId);
     const pretrialLaunch = !alwaysLessonChatTabs;
     /** Lesson chats must still run home → classroom even when not sending hello yet. */
-    const attachOnly =
-      assumeProfileOpen && !openHello && !alwaysLessonChatTabs;
+    const attachOnly = assumeProfileOpen && !openHello && !alwaysLessonChatTabs;
     const messagesOnly = pretrialLaunch && assumeProfileOpen && openHello;
     const res = await authFetch("/api/dolphin/start-profile", {
       method: "POST",
@@ -1032,18 +1031,21 @@ export function DolphinOpenProfilePairPanel({
   ): Promise<boolean> {
     if (!message.trim()) return true;
     const preplyLocale = locale === "vi" ? "vi" : "en";
-    const catalogUrl = preplyOnlineTutorSearchUrl(preplyLocale, subject);
     try {
-      const catalogRes = await authFetch("/api/dolphin/preply-catalog-outreach", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          profileId: sid,
-          catalogUrl,
-          message,
-          ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
-        }),
-      });
+      const catalogRes = await authFetch(
+        "/api/dolphin/preply-catalog-outreach",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            profileId: sid,
+            subject,
+            preplyLocale,
+            message,
+            ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
+          }),
+        },
+      );
       const catalogJson = (await catalogRes.json().catch(() => null)) as {
         ok?: boolean;
         reason?: string;
@@ -1498,8 +1500,7 @@ export function DolphinOpenProfilePairPanel({
             lessonStartInput,
             pair: pairSnap,
             plannedStudentCatalogAt:
-              pretrialCatalogAt?.toISOString() ??
-              prev?.plannedStudentCatalogAt,
+              pretrialCatalogAt?.toISOString() ?? prev?.plannedStudentCatalogAt,
             plannedTutorAt: rolled.tutorAt.toISOString(),
             plannedStudentAt: rolled.studentAt.toISOString(),
             catalogSent: true,

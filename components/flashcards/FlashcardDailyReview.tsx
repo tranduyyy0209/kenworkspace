@@ -3,20 +3,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Loader2, RotateCcw, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
+import { QuizOptionFeedback } from "@/components/flashcards/QuizOptionFeedback";
+import type { AiQuizOption } from "@/lib/flashcard-quiz-ai";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { fetchCardQuiz } from "@/lib/flashcard-fetch-quiz";
 import {
-  aiContextDisplaySentence,
   type AiCardQuiz,
   type DrillStepKind,
 } from "@/lib/flashcard-quiz-ai";
 import { fillTemplate } from "@/lib/fill-template";
 import {
+  GapMcStep,
   GapTypedStep,
   OrderPhraseStep,
   PassageClozeStep,
   gradeGapTyped,
 } from "@/components/flashcards/FlashcardDrillSteps";
+import { gapUsesTypingInput } from "@/lib/flashcard-gap-typing";
 import {
   correctOptionLabel,
   prepareQuizForPracticeRound,
@@ -92,6 +95,7 @@ export function FlashcardDailyReview({
     "idle" | "right" | "wrong"
   >("idle");
   const [gapAnswer, setGapAnswer] = useState("");
+  const [gapPick, setGapPick] = useState<string | null>(null);
   const [gapResult, setGapResult] = useState<"idle" | "right" | "wrong">("idle");
   const [orderTokens, setOrderTokens] = useState<string[]>([]);
   const [orderResult, setOrderResult] = useState<"idle" | "right" | "wrong">(
@@ -123,12 +127,16 @@ export function FlashcardDailyReview({
     slotKey: string,
     quiz: AiCardQuiz,
     gen: number,
+    cardForGap: Flashcard,
   ): AiCardQuiz | null {
     if (gen !== sessionGenRef.current) return null;
     const prepared = oneQuestionPerWord
-      ? prepareQuizForPracticeRound(quiz, {
-          avoidCorrectLabels: usedCorrectLabelsRef.current,
-        })
+      ? prepareQuizForPracticeRound(
+          quiz,
+          { avoidCorrectLabels: usedCorrectLabelsRef.current },
+          cardForGap,
+          pool,
+        )
       : quiz;
     if (quizStepKinds(prepared).length > 0) {
       servedCountRef.current += 1;
@@ -209,7 +217,7 @@ export function FlashcardDailyReview({
     })
       .then(({ quiz }) => {
         if (gen !== sessionGenRef.current) return;
-        const prepared = storeQuizForSlot(slotKey, quiz, gen);
+        const prepared = storeQuizForSlot(slotKey, quiz, gen, card);
         if (
           prepared &&
           !opts?.prefetch &&
@@ -304,6 +312,7 @@ export function FlashcardDailyReview({
     setSentencePick(null);
     setSentenceResult("idle");
     setGapAnswer("");
+    setGapPick(null);
     setGapResult("idle");
     setOrderTokens([]);
     setOrderResult("idle");
@@ -400,6 +409,11 @@ export function FlashcardDailyReview({
     if (right) markStepCorrect();
   }
 
+  function selectGapMc(id: string) {
+    if (!gapQ || gapResult !== "idle" || !gapQ.correctId) return;
+    gradeMcPick(id, gapQ.correctId, setGapPick, setGapResult);
+  }
+
   function completeOrder(right: boolean) {
     if (orderResult !== "idle") return;
     setOrderResult(right ? "right" : "wrong");
@@ -463,7 +477,9 @@ export function FlashcardDailyReview({
       : activeStep === "sentence"
         ? t("flashcardDrillStepSentence")
         : activeStep === "gap"
-          ? t("flashcardDrillStepGap")
+          ? gapQ && !gapUsesTypingInput(gapQ)
+            ? t("flashcardDrillStepGapMc")
+            : t("flashcardDrillStepGap")
           : activeStep === "order"
             ? t("flashcardDrillStepOrder")
             : t("flashcardDrillStepPassage");
@@ -583,14 +599,25 @@ export function FlashcardDailyReview({
               <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
                 {contextQ.prompt}
               </p>
-              <ContextSentence text={aiContextDisplaySentence(contextQ)} />
+              <ContextSentence
+                sentence={contextQ.sentence}
+                highlight={contextQ.highlight}
+              />
               <OptionGrid
                 options={contextQ.options}
                 correctId={contextQ.correctId}
                 pick={contextPick}
                 onSelect={selectContext}
                 result={contextResult}
+                singleColumn
+                t={t}
               />
+              {contextResult !== "idle" && contextQ.contextClue ? (
+                <p className="rounded-lg border border-amber-200/80 bg-amber-50/90 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
+                  <span className="font-semibold">{t("flashcardContextClue")}</span>{" "}
+                  {contextQ.contextClue}
+                </p>
+              ) : null}
               <McStepActions
                 revealed={contextResult !== "idle"}
                 onNext={advance}
@@ -631,16 +658,27 @@ export function FlashcardDailyReview({
           )}
 
           {quizReady && activeStep === "gap" && gapQ && current && (
-            <GapTypedStep
-              gapQ={gapQ}
-              card={current}
-              gapAnswer={gapAnswer}
-              setGapAnswer={setGapAnswer}
-              gapResult={gapResult}
-              onGrade={handleGapTypedGrade}
-              onNext={advance}
-              t={t}
-            />
+            gapUsesTypingInput(gapQ) ? (
+              <GapTypedStep
+                gapQ={gapQ}
+                card={current}
+                gapAnswer={gapAnswer}
+                setGapAnswer={setGapAnswer}
+                gapResult={gapResult}
+                onGrade={handleGapTypedGrade}
+                onNext={advance}
+                t={t}
+              />
+            ) : (
+              <GapMcStep
+                gapQ={gapQ}
+                pick={gapPick}
+                result={gapResult}
+                onSelect={selectGapMc}
+                onNext={advance}
+                t={t}
+              />
+            )
           )}
 
           {quizReady && activeStep === "order" && orderQ && (
@@ -713,33 +751,31 @@ export function FlashcardDailyReview({
   );
 }
 
-function ContextSentence({ text }: { text: string }) {
-  const parts = text.split(/(\[[^\]]+\]|\*\*[^*]+\*\*)/g);
+function ContextSentence({
+  sentence,
+  highlight,
+}: {
+  sentence: string;
+  highlight: string;
+}) {
+  const plain = sentence.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\[|\]/g, "");
+  const h = highlight.trim();
+  const idx =
+    h.length > 0 ? plain.toLowerCase().indexOf(h.toLowerCase()) : -1;
+
   return (
-    <p className="rounded-lg border border-zinc-100 bg-zinc-50/90 px-3 py-3 text-base italic leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-100">
-      {parts.map((part, i) => {
-        if (part.startsWith("[") && part.endsWith("]")) {
-          return (
-            <strong
-              key={i}
-              className="font-semibold not-italic text-zinc-900 dark:text-zinc-50"
-            >
-              {part.slice(1, -1)}
-            </strong>
-          );
-        }
-        if (part.startsWith("**") && part.endsWith("**")) {
-          return (
-            <strong
-              key={i}
-              className="font-semibold not-italic text-zinc-900 dark:text-zinc-50"
-            >
-              {part.slice(2, -2)}
-            </strong>
-          );
-        }
-        return <span key={i}>{part}</span>;
-      })}
+    <p className="rounded-lg border border-zinc-100 bg-zinc-50/90 px-3 py-3 text-base leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-100">
+      {idx >= 0 ? (
+        <>
+          {plain.slice(0, idx)}
+          <mark className="rounded-sm bg-amber-200/90 px-0.5 font-semibold text-amber-950 underline decoration-amber-600 decoration-2 underline-offset-2 dark:bg-amber-400/25 dark:text-amber-50 dark:decoration-amber-400">
+            {plain.slice(idx, idx + h.length)}
+          </mark>
+          {plain.slice(idx + h.length)}
+        </>
+      ) : (
+        plain
+      )}
     </p>
   );
 }
@@ -776,13 +812,14 @@ function OptionGrid({
   optionClassName = "",
   singleColumn = false,
 }: {
-  options: { id: string; label: string; explanation?: string }[];
+  options: AiQuizOption[];
   correctId: string;
   pick: string | null;
   onSelect: (id: string) => void;
   result: "idle" | "right" | "wrong";
   optionClassName?: string;
   singleColumn?: boolean;
+  t: (key: import("@/lib/i18n").TranslationKey) => string;
 }) {
   const revealed = result !== "idle";
 
@@ -825,17 +862,20 @@ function OptionGrid({
                 {opt.label}
               </span>
               {revealed && opt.explanation ? (
-                <span
-                  className={`mt-1.5 block text-xs leading-relaxed ${
+                <QuizOptionFeedback
+                  gloss={opt.feedbackGloss}
+                  summary={opt.explanation}
+                  detail={opt.explanationDetail}
+                  reasonType={isCorrect ? undefined : opt.reasonType}
+                  tone={
                     isCorrect
-                      ? "text-emerald-800 dark:text-emerald-300"
+                      ? "correct"
                       : isPick
-                        ? "text-red-800 dark:text-red-300"
-                        : "text-zinc-600 dark:text-zinc-400"
-                  }`}
-                >
-                  {opt.explanation}
-                </span>
+                        ? "wrong-pick"
+                        : "muted"
+                  }
+                  t={t}
+                />
               ) : null}
             </button>
           </li>
@@ -895,6 +935,7 @@ function DrillMcBlock({
   optionClassName?: string;
   singleColumnOptions?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <div className="space-y-3">
       <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
@@ -913,6 +954,7 @@ function DrillMcBlock({
         result={result}
         optionClassName={optionClassName}
         singleColumn={singleColumnOptions}
+        t={t}
       />
       <McStepActions
         revealed={result !== "idle"}

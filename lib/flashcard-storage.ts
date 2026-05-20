@@ -308,29 +308,47 @@ export async function deleteFlashcard(id: string): Promise<void> {
     const res = await authFetch(`${API}/cards/${id}`, { method: "DELETE" });
     await getJson(res);
 }
-export async function updateFlashcard(id: string, word: string, definition: string, example: string = ""): Promise<Flashcard | null> {
+export async function updateFlashcard(
+    id: string,
+    word: string,
+    definition: string,
+    example: string = "",
+    ipa?: string,
+): Promise<Flashcard | null> {
+    const body: Record<string, string> = {
+        word: word.trim(),
+        definition: definition.trim(),
+        example: example.trim(),
+        ipa: ipa?.trim() ?? "",
+    };
     const res = await authFetch(`${API}/cards/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ word: word.trim(), definition: definition.trim(), example: example.trim() }),
+        body: JSON.stringify(body),
     });
     if (res.status === 404)
         return null;
     const r = await getJson<{
         id: string;
-        set_id: string;
+        setId: string;
         word: string;
         definition: string;
         example: string;
-        created_at: string;
+        partOfSpeech?: string;
+        ipa?: string;
+        isActive?: boolean;
+        createdAt: string;
     }>(res);
     return {
         id: r.id,
-        setId: r.set_id,
+        setId: r.setId,
         word: r.word,
         definition: r.definition ?? "",
         example: r.example ?? "",
-        createdAt: r.created_at,
+        partOfSpeech: r.partOfSpeech ?? "other",
+        ipa: r.ipa?.trim() || undefined,
+        isActive: r.isActive === true,
+        createdAt: r.createdAt,
     };
 }
 export async function moveFlashcardToSet(

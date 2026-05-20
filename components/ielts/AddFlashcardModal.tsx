@@ -20,7 +20,6 @@ import {
   dictionaryPosToFlashcardDb,
   formatWordWithPosShort,
 } from "@/lib/dictionary-pos";
-import { formatFlashcardIpa } from "@/lib/flashcard-display";
 
 const RichTextEditor = dynamic(
   () =>
@@ -361,20 +360,26 @@ export function AddFlashcardModal({
             <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
               {t("wordOrPhrase")}
             </label>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-600 dark:bg-zinc-800">
-              <input
-                type="text"
-                value={word}
-                onChange={(e) => setWord(e.target.value)}
-                className="min-w-[8rem] flex-1 bg-transparent text-sm text-zinc-900 outline-none dark:text-zinc-100"
-                placeholder={t("wordOrPhrase")}
-              />
-              {formatFlashcardIpa(ipa) ? (
-                <span className="shrink-0 text-sm font-normal text-zinc-500 dark:text-zinc-400">
-                  {formatFlashcardIpa(ipa)}
-                </span>
-              ) : null}
-            </div>
+            <input
+              type="text"
+              value={word}
+              onChange={(e) => setWord(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+              placeholder={t("wordOrPhrase")}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              {t("flashcardIpaLabel")}
+            </label>
+            <input
+              type="text"
+              value={ipa}
+              onChange={(e) => setIpa(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+              placeholder={t("flashcardIpaPlaceholder")}
+            />
           </div>
 
           <div>

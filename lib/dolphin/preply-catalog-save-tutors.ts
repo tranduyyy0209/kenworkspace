@@ -279,10 +279,216 @@ export async function saveTutorHeartOnPublicProfilePage(
   }
 }
 
-function sendMessageButtons(page: Page): Locator {
+/** “Contact tutor” overlay — not the Send message buttons on listing cards. */
+function catalogContactModal(page: Page): Locator {
   return page
+    .locator('[role="dialog"]')
+    .filter({
+      has: page
+        .getByPlaceholder(/your message/i)
+        .or(page.locator("textarea")),
+    })
+    .first();
+}
+
+/** Listing cards only (exclude modal submit so index 0 is always a tutor card). */
+function sendMessageButtons(page: Page): Locator {
+  const xpath =
+    "//button[translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')='send message'" +
+    " and not(ancestor::*[@role='dialog'])]" +
+    " | //a[translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')='send message'" +
+    " and not(ancestor::*[@role='dialog'])]";
+  return page.locator(`xpath=${xpath}`);
+}
+
+async function dismissCatalogContactModalIfOpen(
+  page: Page,
+  log: (...args: unknown[]) => void,
+): Promise<void> {
+  const modal = catalogContactModal(page);
+  const open = await modal.isVisible({ timeout: 900 }).catch(() => false);
+  if (!open) return;
+  log("Preply catalog outreach: closing contact modal");
+  await page.keyboard.press("Escape").catch(() => {});
+  await humanPause(page, 350, 900);
+  if (await modal.isVisible({ timeout: 800 }).catch(() => false)) {
+    await modal
+      .getByRole("button", { name: /^close$/i })
+      .first()
+      .click({ timeout: 4_000 })
+      .catch(() =>
+        modal.locator("button").first().click({ timeout: 3_000 }).catch(() => {}),
+      );
+  }
+  await modal.waitFor({ state: "hidden", timeout: 12_000 }).catch(() => {});
+  await humanPause(page, 400, 1_100);
+}
+
+async function submitCatalogContactModal(
+  page: Page,
+  log: (...args: unknown[]) => void,
+): Promise<boolean> {
+  const modal = catalogContactModal(page);
+  const visible = await modal.isVisible({ timeout: 2_500 }).catch(() => false);
+  if (!visible) {
+    log("Preply catalog outreach: contact modal not open for submit");
+    return false;
+  }
+
+  const submitInModal = modal
     .getByRole("button", { name: /^send message$/i })
-    .or(page.getByRole("link", { name: /^send message$/i }));
+    .first();
+  const submitFallback = modal.locator('button[type="submit"]').first();
+
+  for (const btn of [submitInModal, submitFallback]) {
+    if (!(await btn.isVisible({ timeout: 2_500 }).catch(() => false))) {
+      continue;
+    }
+    try {
+      await approachClickLocator(page, btn, { timeout: 14_000 });
+      await modal.waitFor({ state: "hidden", timeout: 28_000 }).catch(() => {});
+      log("Preply catalog outreach: clicked Send message in contact modal");
+      await humanPause(page, 800, 2_200);
+      return true;
+    } catch (err) {
+      log(
+        "Preply catalog outreach: modal Send message click failed",
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+
+  const composer = modal
+    .getByPlaceholder(/your message/i)
+    .or(modal.locator("textarea"))
+    .first();
+  await composer.press("Enter").catch(() => {});
+  await humanPause(page, 1_200, 2_800);
+  const closed = !(await modal.isVisible({ timeout: 1_500 }).catch(() => false));
+  if (closed) {
+    log("Preply catalog outreach: submitted contact modal via Enter");
+  }
+  return closed;
+}
+
+/** Stable tutor id from catalog card (for deduping Send message clicks). */
+export async function tutorIdFromSendButton(
+  btn: Locator,
+): Promise<string | null> {
+  const href = await btn
+    .locator(
+      'xpath=ancestor::*[.//a[contains(@href,"/tutor/")]][1]//a[contains(@href,"/tutor/")]',
+    )
+    .first()
+    .getAttribute("href")
+    .catch(() => null);
+  if (!href) return null;
+  const m = href.match(/\/tutor\/(\d+)/i);
+  return m?.[1] ?? null;
+}
+
+export type CatalogSendTargetAudit = {
+  index: number;
+  tutorId: string | null;
+  visible: boolean;
+  /** Same tutorId already seen at this index (DOM duplicate). */
+  duplicateOfIndex: number | null;
+};
+
+/**
+ * Read-only scan: how many Send message controls exist and which tutor each maps to.
+ * Call on catalog page before outreach to verify the click plan (no typing).
+ */
+export async function auditCatalogSendTargets(
+  page: Page,
+): Promise<CatalogSendTargetAudit[]> {
+  page.setDefaultTimeout(45_000);
+  await page.waitForLoadState("domcontentloaded").catch(() => {});
+  await dismissPreplyCookieBanner(page);
+  await humanPause(page, 600, 1_400);
+
+  const buttons = sendMessageButtons(page);
+  const total = await buttons.count().catch(() => 0);
+  const seen = new Map<string, number>();
+  const out: CatalogSendTargetAudit[] = [];
+
+  for (let i = 0; i < total; i++) {
+    const btn = buttons.nth(i);
+    await btn.scrollIntoViewIfNeeded({ timeout: 6_000 }).catch(() => {});
+    const tutorId = await tutorIdFromSendButton(btn);
+    const visible = await btn.isVisible({ timeout: 2_000 }).catch(() => false);
+    let duplicateOfIndex: number | null = null;
+    if (tutorId !== null) {
+      const prev = seen.get(tutorId);
+      if (prev !== undefined) {
+        duplicateOfIndex = prev;
+      } else {
+        seen.set(tutorId, i);
+      }
+    }
+    out.push({ index: i, tutorId, visible, duplicateOfIndex });
+  }
+
+  return out;
+}
+
+function normalizeCatalogListingUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    u.hash = "";
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+/** F5-equivalent: back to catalog listing so the next Send message targets a fresh card. */
+async function reloadCatalogListing(
+  page: Page,
+  log: (...args: unknown[]) => void,
+  catalogListingUrl: string,
+): Promise<void> {
+  log("Preply catalog outreach: reload catalog listing");
+  await dismissCatalogContactModalIfOpen(page, log);
+  await page
+    .reload({ waitUntil: "domcontentloaded", timeout: 60_000 })
+    .catch(() =>
+      page.goto(catalogListingUrl, {
+        waitUntil: "domcontentloaded",
+        timeout: 60_000,
+      }),
+    );
+  await dismissPreplyCookieBanner(page);
+  await humanPause(page, 900, 2_200);
+  await sendMessageButtons(page)
+    .first()
+    .waitFor({ state: "visible", timeout: 35_000 })
+    .catch(() => {});
+}
+
+async function findNextUnmessagedSendButton(
+  page: Page,
+  messaged: Set<string>,
+  startIndex: number,
+): Promise<{ btn: Locator; index: number; tutorKey: string } | null> {
+  const buttons = sendMessageButtons(page);
+  const total = await buttons.count().catch(() => 0);
+
+  for (let i = startIndex; i < total; i++) {
+    const btn = buttons.nth(i);
+    await btn.scrollIntoViewIfNeeded({ timeout: 8_000 }).catch(() => {});
+    if (!(await btn.isVisible({ timeout: 3_500 }).catch(() => false))) {
+      continue;
+    }
+    const tutorId = await tutorIdFromSendButton(btn);
+    const tutorKey = tutorId ?? `card-${i}`;
+    if (messaged.has(tutorKey)) {
+      continue;
+    }
+    return { btn, index: i, tutorKey };
+  }
+
+  return null;
 }
 
 function resendConfirmationEmailControl(page: Page): Locator {
@@ -363,37 +569,13 @@ export async function preplyCatalogSendMessageAndResendVerification(
 }
 
 function catalogMessageComposer(page: Page): Locator {
-  return page
+  const modal = catalogContactModal(page);
+  return modal
     .getByPlaceholder(/your message/i)
+    .or(modal.locator("textarea"))
+    .or(page.getByPlaceholder(/your message/i))
     .or(page.locator("textarea:visible"))
     .first();
-}
-
-async function dismissCatalogMessageModalByOutsideClick(
-  page: Page,
-): Promise<void> {
-  const dialog = page.locator('[role="dialog"]').first();
-  const hasDialog = await dialog
-    .isVisible({ timeout: 1_500 })
-    .catch(() => false);
-  if (hasDialog) {
-    const box = await dialog.boundingBox().catch(() => null);
-    if (box) {
-      await page.mouse.click(
-        Math.max(8, box.x - randInt(14, 42)),
-        Math.max(8, box.y - randInt(14, 42)),
-      );
-    } else {
-      await page.mouse.click(randInt(12, 56), randInt(12, 56));
-    }
-  } else {
-    await page.mouse.click(randInt(18, 80), randInt(18, 80));
-  }
-  await humanPause(page, 450, 1_300);
-  if (await dialog.isVisible({ timeout: 900 }).catch(() => false)) {
-    await page.keyboard.press("Escape").catch(() => {});
-    await humanPause(page, 350, 900);
-  }
 }
 
 async function tryResendConfirmationOnCatalogModal(
@@ -416,7 +598,7 @@ async function tryResendConfirmationOnCatalogModal(
 }
 
 /**
- * One catalog card: Send message → type DM → submit → dismiss modal by clicking outside.
+ * One catalog card: Send message → type DM → submit (caller reloads listing after).
  */
 async function sendCatalogMessageOnCard(
   page: Page,
@@ -425,6 +607,8 @@ async function sendCatalogMessageOnCard(
   cardIndex: number,
   messageText: string,
 ): Promise<boolean> {
+  await dismissCatalogContactModalIfOpen(page, log);
+
   await btn.scrollIntoViewIfNeeded({ timeout: 8_000 }).catch(() => {});
   if (!(await btn.isVisible({ timeout: 4_500 }).catch(() => false))) {
     return false;
@@ -450,33 +634,24 @@ async function sendCatalogMessageOnCard(
     await composer.waitFor({ state: "visible", timeout: 28_000 });
   } catch {
     log("Preply catalog outreach: composer did not appear");
-    await dismissCatalogMessageModalByOutsideClick(page);
     return false;
   }
 
   await approachClickLocator(page, composer, { timeout: 12_000 }).catch(() => {});
+  await composer.press("Control+a").catch(() => composer.press("Meta+a").catch(() => {}));
   await composer.fill("").catch(() => {});
   await humanPause(page, 400, 1_100);
   await typeEmailOrDisplayNameHuman(composer, messageText, page);
   await humanPause(page, 500, 2_600);
 
-  const sendBtn = page.getByRole("button", { name: /^send$/i }).first();
-  if (await sendBtn.isVisible({ timeout: 2_500 }).catch(() => false)) {
-    await approachClickLocator(page, sendBtn, { timeout: 10_000 }).catch(() =>
-      composer.press("Enter").catch(() => {}),
-    );
-  } else {
-    await composer.press("Enter").catch(() => {});
+  const submitted = await submitCatalogContactModal(page, log);
+  if (!submitted) {
+    log("Preply catalog outreach: could not submit contact modal");
+    await dismissCatalogContactModalIfOpen(page, log);
+    return false;
   }
 
-  await humanPause(page, 1_200, 3_200);
   await tryResendConfirmationOnCatalogModal(page, log);
-  await dismissCatalogMessageModalByOutsideClick(page);
-
-  if (randomChance(0.45, 0.75)) {
-    await page.mouse.wheel(0, randInt(320, 720)).catch(() => {});
-    await humanPause(page, 800, 2_400);
-  }
 
   return true;
 }
@@ -486,6 +661,8 @@ export type PreplyCatalogOutreachResult = {
   messagesSent: number;
   targetHearts: number;
   targetMessages: number;
+  /** Tutor ids (or synthetic card keys) messaged this run — for logs / API checks. */
+  messagedTutorKeys: string[];
 };
 
 /**
@@ -520,57 +697,93 @@ export async function runPreplyCatalogHeartsAndMessages(
     await humanPause(page, 900, 2_400);
   }
 
+  const catalogListingUrl = normalizeCatalogListingUrl(page.url());
+  if (!isPreplyOnlineTutorCatalogUrl(catalogListingUrl)) {
+    log(
+      "Preply catalog outreach: not on tutor catalog, skipping messages",
+      page.url(),
+    );
+    return {
+      saved,
+      messagesSent: 0,
+      targetHearts,
+      targetMessages,
+      messagedTutorKeys: [],
+    };
+  }
+
+  log("Preply catalog outreach: catalog URL", catalogListingUrl);
+
   let messagesSent = 0;
-  let msgCardIndex = randomChance(0.2, 0.45) ? randInt(0, 1) : 0;
+  const messagedTutorKeys: string[] = [];
+  const messaged = new Set<string>();
+  let searchFromIndex = 0;
   let scrollPasses = 0;
   const maxScrollPasses = 8;
 
   while (messagesSent < targetMessages && scrollPasses <= maxScrollPasses) {
     if (!messageText) break;
 
-    const buttons = sendMessageButtons(page);
-    const total = await buttons.count().catch(() => 0);
+    const next = await findNextUnmessagedSendButton(
+      page,
+      messaged,
+      searchFromIndex,
+    );
 
-    if (total === 0) {
-      log("Preply catalog outreach: no Send message buttons; scrolling");
-      await page.mouse.wheel(0, randInt(360, 760)).catch(() => {});
-      await humanPause(page, 900, 2_500);
-      scrollPasses += 1;
-      continue;
-    }
-
-    if (msgCardIndex >= total) {
+    if (!next) {
+      log(
+        "Preply catalog outreach: no further unique Send message targets, scrolling",
+        { messaged: [...messaged], searchFromIndex },
+      );
       await page.mouse.wheel(0, randInt(400, 820)).catch(() => {});
       await humanPause(page, 900, 2_600);
       scrollPasses += 1;
-      if (scrollPasses > 2) {
-        msgCardIndex = 0;
-      }
+      searchFromIndex = 0;
       continue;
     }
 
-    const btn = buttons.nth(msgCardIndex);
-    const index = msgCardIndex;
-    msgCardIndex += 1;
+    log(
+      "Preply catalog outreach: targeting card",
+      next.index,
+      "tutor",
+      next.tutorKey,
+    );
 
     const sent = await sendCatalogMessageOnCard(
       page,
       log,
-      btn,
-      index,
+      next.btn,
+      next.index,
       messageText,
     );
+
+    searchFromIndex = next.index + 1;
+
     if (sent) {
+      messaged.add(next.tutorKey);
+      messagedTutorKeys.push(next.tutorKey);
       messagesSent += 1;
       log(
         `Preply catalog outreach: message ${messagesSent}/${targetMessages}`,
+        "tutor",
+        next.tutorKey,
       );
+      if (messagesSent < targetMessages) {
+        await reloadCatalogListing(page, log, catalogListingUrl);
+        searchFromIndex = 0;
+        scrollPasses = 0;
+      }
+    } else {
+      await reloadCatalogListing(page, log, catalogListingUrl).catch(() => {});
+      searchFromIndex = 0;
     }
   }
 
   if (messagesSent < targetMessages) {
     log(
       `Preply catalog outreach: only ${messagesSent}/${targetMessages} messages sent`,
+      "messaged tutors",
+      messagedTutorKeys,
     );
   }
 
@@ -579,5 +792,6 @@ export async function runPreplyCatalogHeartsAndMessages(
     messagesSent,
     targetHearts,
     targetMessages,
+    messagedTutorKeys,
   };
 }

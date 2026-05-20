@@ -43,6 +43,7 @@ export default function FlashcardsPage() {
         word: string;
         definition: string;
         example: string;
+        ipa: string;
     } | null>(null);
     const [savingCard, setSavingCard] = useState(false);
     const [movingCardId, setMovingCardId] = useState<string | null>(null);
@@ -175,7 +176,13 @@ export default function FlashcardsPage() {
             return;
         setSavingCard(true);
         try {
-            await updateFlashcard(editingCard.id, editingCard.word, editingCard.definition, editingCard.example);
+            await updateFlashcard(
+                editingCard.id,
+                editingCard.word,
+                editingCard.definition,
+                editingCard.example,
+                editingCard.ipa,
+            );
             if (selectedSetId) {
                 const next = await getFlashcardsBySet(selectedSetId);
                 setCards(next);
@@ -446,6 +453,7 @@ export default function FlashcardsPage() {
                               word: c.word,
                               definition: c.definition,
                               example: c.example,
+                              ipa: c.ipa ?? "",
                             });
                           }}
                           onCancelEdit={() => setEditingCard(null)}

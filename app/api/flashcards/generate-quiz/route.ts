@@ -9,6 +9,7 @@ import {
   quizTargetPhrases,
 } from "@/lib/flashcard-sentence-distractors";
 import { passageBlankIds } from "@/lib/flashcard-passage-render";
+import { passageCopiesLearnerExample } from "@/lib/flashcard-passage-validate";
 import { quizHasAnyStep } from "@/lib/flashcard-quiz-practice";
 import { shuffleQuizMcOptions } from "@/lib/flashcard-quiz-present";
 
@@ -35,12 +36,24 @@ const bodySchema = z.object({
     .optional(),
   /** Client practice session id — forces new sentences each round. */
   sessionKey: z.string().max(80).optional(),
+  /** When true, only generate the passage cloze block (retry after full quiz). */
+  passageOnly: z.boolean().optional(),
 });
+
+const feedbackReasonSchema = z.enum([
+  "category",
+  "collocation",
+  "grammar",
+  "unnatural",
+]);
 
 const optionSchema = z.object({
   id: z.string().min(1).max(8),
   label: z.string().min(1).max(220),
-  explanation: z.string().min(8).max(320),
+  /** Short: collocation / why wrong (max ~15 words). */
+  explanation: z.string().min(6).max(120),
+  explanationDetail: z.string().max(220).optional(),
+  reasonType: feedbackReasonSchema.optional(),
 });
 
 const quizSchema = z.object({
@@ -49,6 +62,7 @@ const quizSchema = z.object({
       prompt: z.string().min(1).max(300),
       sentence: z.string().min(8).max(400),
       highlight: z.string().min(1).max(80),
+      contextClue: z.string().max(200).optional(),
       options: z.array(optionSchema).min(3).max(4),
       correctId: z.string().min(1).max(8),
     })
@@ -187,10 +201,11 @@ function validatePassage(
       correctId: string;
     }[];
   } | null,
+  example: string,
 ): typeof block {
   if (!block) return null;
   const ids = passageBlankIds(block.passage);
-  if (ids.length < 2 || ids.length > 4) return null;
+  if (ids.length < 1 || ids.length > 4) return null;
   if (block.blanks.length !== ids.length) return null;
   for (const id of ids) {
     if (!block.blanks.some((b) => b.id === id)) return null;
@@ -198,6 +213,7 @@ function validatePassage(
   for (const blank of block.blanks) {
     if (!validateMc(blank)) return null;
   }
+  if (example && passageCopiesLearnerExample(block.passage, example)) return null;
   return block;
 }
 
@@ -243,6 +259,7 @@ export async function POST(req: Request) {
     .filter((h) => h.word.length > 0);
 
   const sessionKey = (body.sessionKey ?? "").trim();
+  const passageOnly = body.passageOnly === true;
   const variationBlock = sessionKey
     ? `
 PRACTICE SESSION (id: ${sessionKey}):
@@ -252,26 +269,111 @@ PRACTICE SESSION (id: ${sessionKey}):
 `
     : "";
 
+  const poolList =
+    poolHints.length > 0
+      ? poolHints.map((h) => `• ${h.word}${h.definition ? `: ${h.definition}` : ""}`).join("\n")
+      : "• (none)";
+
+  if (passageOnly) {
+    const passagePrompt = `You write ONE IELTS Reading-style cloze passage for vocabulary practice (B2–C1).
+${variationBlock}
+TARGET CARD:
+- Word/phrase: ${word}
+${pos ? `- Part of speech: ${pos}` : ""}
+${definition ? `- Meaning: ${definition.slice(0, 500)}` : ""}
+${example ? `- Reference example (for meaning only — do NOT paste this sentence into the passage): ${example.slice(0, 400)}` : ""}
+
+LEARNER SET (use these words as wrong MC options when plausible):
+${poolList}
+
+PASSAGE RULES (critical):
+- Write a NEW 90–140 word paragraph (academic/general tone). The passage text must not copy the reference example sentence.
+- Use {{1}}, {{2}}, and optionally {{3}} (1–3 gaps). At least one gap tests the TARGET word/phrase.
+- Per blank: four options (a–d), one correct. Wrong options must be the SAME semantic field (e.g. garage / gas station / parking lot / repair shop for a fuel blank — NOT unrelated words like fiancé or mystery).
+- Do NOT pull wrong options from a learner vocabulary list; invent near-miss words in the same category. No IPA in option labels.
+- Each option: "explanation" = ONE concrete human line (e.g. "❌ a person, not a place"). No jargon like "collocation" or "meaning mismatch". Optional "explanationDetail". Wrong "reasonType": category | collocation | grammar | unnatural.
+- "instruction": e.g. "Read the passage and choose the best answer for each gap (A–D)."
+
+Return JSON only:
+{
+  "context": null,
+  "sentence": null,
+  "gap": null,
+  "order": null,
+  "passage": { "instruction", "title"?, "passage": "... {{1}} ...", "blanks": [{"id":"1","options":[{"id","label","explanation"}], "correctId"}] }
+}`;
+
+    try {
+      const resp = await openai.chat.completions.create({
+        model: MODEL,
+        messages: [{ role: "user", content: passagePrompt }],
+        temperature: sessionKey ? 0.9 : 0.82,
+        max_tokens: 1400,
+      });
+      const raw = resp.choices[0]?.message?.content?.trim() ?? "{}";
+      const json = raw.replace(/^```(?:json)?\n?/i, "").replace(/\n?```$/i, "");
+      const parsed = quizSchema.parse(JSON.parse(json));
+      const passage =
+        parsed.passage && validatePassage(parsed.passage, example)
+          ? {
+              type: "passage" as const,
+              instruction: parsed.passage.instruction,
+              title: parsed.passage.title,
+              passage: stripMarkdownEmphasis(parsed.passage.passage),
+              blanks: parsed.passage.blanks.map((b) => ({
+                id: b.id,
+                options: b.options.map((o) => ({
+                  ...o,
+                  label: stripMarkdownEmphasis(o.label),
+                })),
+                correctId: b.correctId,
+              })),
+            }
+          : null;
+      if (!passage) {
+        return NextResponse.json(
+          { error: "Could not generate passage" },
+          { status: 422 },
+        );
+      }
+      const quiz = shuffleQuizMcOptions({
+        context: null,
+        sentence: null,
+        gap: null,
+        order: null,
+        passage,
+      });
+      return NextResponse.json({ quiz, source: "ai" as const });
+    } catch (e) {
+      console.error("flashcards generate-quiz passageOnly", e);
+      return NextResponse.json(
+        { error: "Passage generation failed" },
+        { status: 500 },
+      );
+    }
+  }
+
   const prompt = `You create IELTS-style English vocabulary practice (B2–C1) for one learner card. Avoid clichés, textbook tone, and obvious giveaways.
 ${variationBlock}
 TARGET CARD:
 - Word/phrase: ${word}
 ${pos ? `- Part of speech: ${pos}` : ""}
 ${definition ? `- Learner gloss (paraphrase; do NOT copy verbatim as the only correct answer): ${definition.slice(0, 500)}` : ""}
-${example ? `- Reference example (adapt; do not always paste verbatim): ${example.slice(0, 400)}` : ""}
+${example ? `- Reference example (for meaning only — NEVER paste verbatim into "passage"): ${example.slice(0, 400)}` : ""}
 
-LEARNER SET (topic context only — do NOT copy these as wrong MC options):
-${poolHints.length > 0 ? poolHints.map((h) => `• ${h.word}${h.definition ? `: ${h.definition}` : ""}`).join("\n") : "• (none)"}
+LEARNER SET (use for wrong MC options — words the learner has saved):
+${poolList}
 
 DISTRACTOR RULE (critical for every MC block with 4 options):
 - Exactly ONE option is the correct answer for the TARGET card.
-- TWO wrong options should reuse other words/glosses from the learner set (plausible but wrong in this context).
-- ONE wrong option should be new B2–C1 vocabulary they have not saved (still grammatically plausible in the blank).
-- Do not make the three wrong options obviously absurd (e.g. verbs in a noun idiom slot).
+- Wrong options must be the SAME semantic field / usage type (similar verbs, similar nouns) — not obviously unrelated words.
+- THREE wrong options from the learner set when possible; at most ONE unfamiliar B2–C1 word.
+- Do not make wrong options absurd (e.g. "manifest" for a storage-space blank).
 
-Generate FIVE exercise blocks as JSON. Use option ids "a","b","c","d". Every MC option needs "explanation" (14–30 words): why it fits or fails in THIS context.
+Generate FIVE exercise blocks as JSON. Use option ids "a","b","c","d".
+FEEDBACK: "explanation" = short, human, specific to THIS sentence (✅/❌ ok). Wrong options: "reasonType" = category | collocation | grammar | unnatural. No IPA in labels.
 
-1) "context" — One NEW sentence with the target in "highlight". Ask meaning IN THAT sentence. Four distinct paraphrases; wrong ones plausible but wrong for this sentence.
+1) "context" — One NEW sentence with the target in "highlight". Four SHORT meaning paraphrases (max ~12 words each), SAME semantic category (e.g. all about dates/celebrations/events — not war, risk, or unrelated topics). Wrong options = near-misses a careful reader might consider. Add "contextClue" (one sentence): what in the sentence hints at the answer (e.g. “special dinner” → celebration/date). Never paste full dictionary entries as option labels.
 
 2) "sentence" — "lemma" = display form (e.g. "comprehensive (adj.)"). Four FULL sentences each containing the target; exactly one correct usage; three clearly wrong (collocation/register/sense).
 
@@ -279,7 +381,7 @@ Generate FIVE exercise blocks as JSON. Use option ids "a","b","c","d". Every MC 
 
 4) "order" — Rebuild ONE example sentence: "correctTokens" = every word of that sentence in order; "bank" = the same words shuffled (same multiset, no extra words). "phrase" = the full sentence joined with spaces. Skip if the example has fewer than 4 words.
 
-5) "passage" — IELTS Reading style: 90–140 words, academic/general tone, ONE short paragraph or two linked sentences. Use placeholders {{1}}, {{2}}, {{3}} (2–3 gaps). At least one gap must test the TARGET phrase; other gaps test related vocabulary (collocation, contrast, or reference). Each blank: four options (a–d), one correct. Options must be parallel in form (e.g. all phrases or all single words). Wrong options plausible in isolation but wrong in the passage. "instruction" like IELTS ("Choose the correct answer for each gap").
+5) "passage" — IELTS Reading style: 90–140 words, NEW paragraph (not the reference example). Academic/general tone. Use {{1}}, {{2}}, optionally {{3}} (1–3 gaps). At least one gap tests the TARGET phrase. Each blank: four options (a–d); wrong options mostly from the LEARNER SET. "instruction" like IELTS ("Read the passage and choose the best answer for each gap").
 
 Rules:
 - Medium–hard: no duplicate option wording; vary correct letters; avoid "all of the above" patterns.
@@ -294,7 +396,7 @@ JSON only:
   "sentence": { "prompt", "lemma", "options": [{"id","label","explanation"}], "correctId" } | null,
   "gap": { "prompt", "before", "after", "answer" } | null,
   "order": { "prompt", "phrase", "bank": ["..."], "correctTokens": ["..."] } | null,
-  "passage": { "instruction", "title"?, "passage": "... {{1}} ... {{2}} ...", "blanks": [{"id":"1","options":[...],"correctId"}] } | null
+  "passage": { "instruction", "title"?, "passage": "... {{1}} ... {{2}} ...", "blanks": [{"id":"1","options":[{"id","label","explanation","explanationDetail"?,"reasonType"?}],"correctId"}] } | null
 }`;
 
   try {
@@ -317,6 +419,9 @@ JSON only:
               prompt: parsed.context.prompt,
               sentence: stripMarkdownEmphasis(parsed.context.sentence),
               highlight: stripMarkdownEmphasis(parsed.context.highlight),
+              contextClue: parsed.context.contextClue
+                ? stripMarkdownEmphasis(parsed.context.contextClue)
+                : undefined,
               options: parsed.context.options,
               correctId: parsed.context.correctId,
             }
@@ -359,7 +464,7 @@ JSON only:
             }
           : null,
       passage:
-        parsed.passage && validatePassage(parsed.passage)
+        parsed.passage && validatePassage(parsed.passage, example)
           ? {
               type: "passage",
               instruction: parsed.passage.instruction,

@@ -87,20 +87,20 @@ const pickN = <T,>(arr: readonly T[], n: number): T[] => {
 // A. TUTOR_OPENER_POOL, Phase 1, before voice starts
 // =============================================================================
 const TUTOR_OPENER_POOL: readonly string[] = [
-  "Ready when you are, and I will paste the first exercise into chat in a moment.",
+  "Ready when you are, and I will paste the first exercise here in a moment.",
   "We will keep formulas and steps typed here while voice carries the explanation.",
   "Tell me when you are set, and I will drop the opening problem into this thread.",
-  "Quick check that you can see this chat box, then I will send exercise one.",
-  "I have the worksheet loaded, and the first drill lands in chat right after you answer here.",
+  "Quick check that you can see the lesson thread, then I will send exercise one.",
+  "I have the worksheet loaded, and the first drill follows right after you answer here.",
   "If you need a few seconds to open notes, reply once, and I will paste the starter question.",
-  "Symbols stay in chat so we do not mishear each other, and the first task follows immediately.",
+  "Symbols stay typed here so we do not mishear each other, and the first task follows immediately.",
   "Same topic as your booking, and I will start with a short diagnostic paste.",
   "When you are ready for written work, answer here and I will post the first line to solve.",
-  "We will run several short exercises in chat today, beginning with the warm up below.",
-  "Voice covers intuition, and chat holds the actual problems, so I will paste number one now.",
+  "We will run several short exercises here today, beginning with the warm up below.",
+  "Voice covers intuition, and typed work holds the actual problems, so I will paste number one now.",
   "Confirm you are in the lesson thread, and I will send the first calculation.",
   "I will keep prompts in one line each, and here comes the opening exercise.",
-  "No long intro on chat, just reply ready and I will paste the first task.",
+  "No long intro here, just reply ready and I will paste the first task.",
   "Starting with applied practice, and the first question appears in your next bubble from me.",
 ];
 
@@ -108,19 +108,19 @@ const TUTOR_OPENER_POOL: readonly string[] = [
 // B. STUDENT_OPENER_POOL, Phase 1 reactions
 // =============================================================================
 const STUDENT_OPENER_POOL: readonly string[] = [
-  "I can hear you clearly, and I have this chat open for whatever you paste.",
+  "I can hear you clearly, and I have this thread open for whatever you paste.",
   "Sound is fine on my laptop, and I am ready for the first exercise.",
-  "I am logged in and waiting for the first problem in chat.",
+  "I am logged in and waiting for the first problem here.",
   "I have notes beside me, and I am ready when you paste the opening task.",
   "Connection feels steady here, so send the first drill whenever you want.",
-  "I will keep answers typed in chat like you asked.",
+  "I will keep answers typed here like you asked.",
   "I can read everything in this thread, and I am ready for question one.",
   "I am here with video off, and I am watching for the first paste.",
   "Setup is done, and I am waiting for the first snippet.",
   "Formulas can stay typed here, and I am ready for the warm up.",
   "The lesson link works on my side, and I am idle until you send work.",
   "Headphones are on, and I will answer in writing as each exercise arrives.",
-  "Volume is comfortable, and I will put written steps in chat.",
+  "Volume is comfortable, and I will put written steps here.",
   "I am ready on my end, so start the first exercise when you want.",
   "I have paper nearby if I need scratch work, and I am ready for the first task.",
 ];
@@ -130,55 +130,55 @@ const STUDENT_OPENER_POOL: readonly string[] = [
 // =============================================================================
 const TUTOR_FRAMING_POOL: Record<FramingHint, readonly string[]> = {
   code: [
-    "Here is a short snippet to read in chat, Spot what is wrong or missing before you run it mentally.",
-    "Next task stays in the editor style you already use, Predict the output if this runs as written.",
-    "I want to see how you trace control flow, Walk through this line by line in chat when you answer.",
-    "This one is about fixing a small bug, not rewriting the whole file, Type the corrected line or block here.",
-    "Treat this like a whiteboard line you would copy, What is the time complexity in big-O terms?",
-    "Assume standard Python 3 unless I say otherwise, Complete the missing part so the program behaves as described.",
-    "Read the block carefully before you answer, What happens at runtime if we execute exactly this?",
-    "Short exercise only, no extra libraries, Fill in the blank so the data structure behaves as intended.",
-    "Same bug muscle different wrapper, Minimal patch only paste corrected lines here.",
-    "Trace mentally before typing, Note stdout shape without running interpreter.",
-    "Tiny snippet, deliberate; don't pad, Whatever the scenario asks, send only that depth.",
+    "Short snippet next, spot what is wrong or missing before you run it mentally.",
+    "Next task stays in the editor style you already use, predict the output if this runs as written.",
+    "Trace control flow, walk through this line by line when you answer.",
+    "Small bug fix only, not a full rewrite, type the corrected line or block here.",
+    "Whiteboard style line, what is the time complexity in big O terms?",
+    "Assume standard Python 3 unless I say otherwise, complete the missing part so the program behaves as described.",
+    "Read the block carefully before you answer, what happens at runtime if we execute exactly this?",
+    "Short exercise only, no extra libraries, fill in the blank so the data structure behaves as intended.",
+    "Same kind of bug, different code, minimal patch only, paste corrected lines here.",
+    "Trace mentally before typing, note stdout shape without running the interpreter.",
+    "Tiny snippet, deliberate, no padding, send only the depth the scenario asks for.",
   ],
   math: [
-    "We stay with the same skill as the last line, just a new surface form, Solve for x and type your final line in chat.",
-    "This is a quick arithmetic check before we go deeper, Simplify and give the result as one expression or number.",
-    "Ratio wording on purpose so you translate into algebra, Set up what you need, then answer in chat.",
-    "Read every word before you compute, What is being asked, and what is the value you get?",
-    "I will keep symbols in chat so we do not mishear each other, Evaluate exactly as written, then send your work.",
-    "If you need two bubbles for scratch and answer, that is fine, Start from this equation and isolate x.",
-    "This one often hides a sign mistake, Expand or factor as instructed, then paste the cleaned form.",
-    "Picture this as exam-style brevity, Give the key step plus the final answer in chat.",
-    "Same skeleton uglier constants, Isolate whatever variable scenario demands line by line.",
-    "Sign discipline again before you simplify, Expand carefully then drop cleaned form.",
-    "Parallel setup to what we just typed, Translate wording into symbols then solve.",
-    "Quick rep keep symbols here so mic stays clean, Scenario body follows.",
+    "Same type of problem as before, solve for x and type your final line.",
+    "Quick arithmetic check, simplify to one expression or number.",
+    "Word problem, set up what you need, then type your answer.",
+    "Read the question carefully, what value do you get?",
+    "Type your steps, evaluate exactly as written, then send the result.",
+    "Scratch and answer can be one message if you want, start from this equation and isolate x.",
+    "Watch for a sign mistake, expand or factor as instructed, then paste the simplified form.",
+    "Short answer is fine, give the main step plus the final answer.",
+    "Similar problem, different numbers, isolate the variable the question asks for.",
+    "Check signs when you simplify, expand carefully then paste the cleaned form.",
+    "Same setup as the last one, turn the words into symbols then solve.",
+    "Next one, type the work here so we do not mishear symbols on voice.",
   ],
   language: [
-    "I pulled one sentence that needs tightening, Fix the grammar but keep the meaning the student intended.",
-    "Same tense family as what we drilled on voice, Rewrite the line so the time reference is consistent.",
-    "You can answer in one line if it is clean, Which tense fits the blank and why, in a short note?",
-    "This is a translation check, not a long essay, Type the natural equivalent in the target language here.",
-    "Read aloud on your side if it helps, then type the fix, What is wrong with the agreement or word order?",
-    "Treat the chat box like an exam answer sheet line, Complete the sentence with the best single word or short phrase.",
-    "I want a before and after in one chat line, paste the broken sentence and your corrected version separated by a comma if needed.",
-    "Keep tone informal if the prompt is informal, Match register, not only grammar rules.",
-    "Same tense puzzle different vocabulary, Fix lightly unless scenario demands rewrite.",
-    "One bubble answer is fine if grammar lands, otherwise put before and after in the same line separated by a comma.",
-    "Honest micro rewrite, don't lecture yourself, Just ship the corrected line the scenario expects.",
+    "One sentence needs tightening, fix the grammar but keep the meaning the student intended.",
+    "Same tense family as what we drilled on voice, rewrite the line so the time reference is consistent.",
+    "One clean line is fine, which tense fits the blank and why, in a short note?",
+    "Translation check, not a long essay, type the natural equivalent in the target language here.",
+    "Read aloud on your side if it helps, then type the fix, what is wrong with agreement or word order?",
+    "Exam answer sheet style, complete the sentence with the best single word or short phrase.",
+    "Before and after in one line, paste the broken sentence and your corrected version separated by a comma if needed.",
+    "Keep tone informal if the prompt is informal, match register, not only grammar rules.",
+    "Same tense puzzle, different vocabulary, fix lightly unless the scenario demands a rewrite.",
+    "One bubble is fine if grammar lands, otherwise put before and after in the same line separated by a comma.",
+    "Honest micro rewrite, no self lecture, ship the corrected line the scenario expects.",
   ],
   generic: [
-    "We move to a related micro-task so I can see how you think under time pressure, Answer in chat with the same care as the last item.",
-    "This one is short but easy to misread, State your answer, then one line on why you chose that path.",
-    "Same sub-topic as before, different angle, Give the result plus any label the prompt asks for.",
-    "I will stay quiet on voice while you type, Use chat for anything you want me to grade line by line.",
-    "If you are unsure, still commit to an attempt, We can correct from a visible mistake faster than from a blank.",
-    "Think of this as the next row on a worksheet, Type the answer you want on the record.",
-    "Same drill spine new surface, Answer plus label only if prompt asks.",
-    "Another angle same skill cluster, Commit visible attempt even if messy.",
-    "Okay, continuation thread, skip recap, scenario instructions carry forward.",
+    "Related micro task under time pressure, answer with the same care as the last item.",
+    "Short but easy to misread, state your answer, then one line on why you chose that path.",
+    "Same sub topic, different angle, give the result plus any label the prompt asks for.",
+    "I will stay quiet on voice while you type, use this thread for anything you want graded line by line.",
+    "If you are unsure, still commit to an attempt, we can correct from a visible mistake faster than from a blank.",
+    "Next row on the worksheet, type the answer you want on the record.",
+    "Same type of question, new numbers, answer plus label only if the prompt asks.",
+    "Another angle on the same topic, type an attempt even if it is messy.",
+    "Continuation thread, skip recap, scenario instructions carry forward.",
   ],
 };
 
@@ -187,30 +187,21 @@ const TUTOR_FRAMING_POOL: Record<FramingHint, readonly string[]> = {
 // Avoid praise-lexicon spikes (rule A1): no "perfect", "great", "nice", "good"., casual bridges OK with standard grammar (capital I, clauses).
 // =============================================================================
 const TUTOR_REACTION_POOL = {
-  correct: [
-    "that works, next paste below with uglier coefficients",
-    "readable chain, keep the same discipline on the shuffle",
-    "closed enough for this stem, harder cousin coming next",
-    "recovery typed cleaner than the first pass, rolling forward",
-    "that is the move I wanted here, surface swap incoming",
-    "that closes what I asked, paste follows when you are ready",
-    "consistent handling versus your earlier slip, hold that pace",
-    "I buy that algebra chain, variant queued next",
-    "drift handled, next prompt incoming",
-  ],
+  /** Intentionally empty: after a correct answer the tutor pastes the next exercise only. */
+  correct: [] as readonly string[],
   wrong: [
-    "I am not convinced the last line follows from the step before it, Pause on voice if you want, then send a revised attempt in chat.",
-    "Something in the middle of your work does not line up with the prompt, Read the question again and post one corrected chain.",
-    "The magnitude is in the right neighborhood but the justification skips a case, Try once more without deleting your first attempt.",
-    "You reached an answer, but it does not satisfy the original condition, Check the wording and type a second try below.",
-    "I think a small algebra slip happened after your first correct move, Re-expand or re-distribute slowly and paste the new line.",
-    "The direction of your reasoning makes sense early, then it drifts, Isolate where it turns and fix from that point only.",
-    "Compare your final line to what the problem asked for specifically, They should match not only in number but in form if form matters.",
-    "You are close enough that one more careful pass should land it, Do not erase everything, adjust the weak link only.",
-    "I see two different stories in your scratch and your final line, Align them so the story is one continuous chain.",
-    "This is the kind of mistake people make when they hurry in chat, Take a breath, redo the critical step, send when ready.",
-    "The error is local, not a sign you forgot the whole topic, Re-read the term that couples two parts of the expression.",
-    "Not there yet, but the attempt is useful for diagnosis, Voice can cover intuition, chat should show the corrected algebra next.",
+    "I am not convinced the last line follows from the step before it, pause on voice if you want, then send a revised attempt here.",
+    "Something in the middle of your work does not line up with the prompt, read the question again and post one corrected chain.",
+    "The answer is close but a middle step is missing, try once more without deleting your first attempt.",
+    "You reached an answer, but it does not satisfy the original condition, check the wording and type a second try below.",
+    "I think a small algebra slip happened after your first correct move, re expand or re distribute slowly and paste the new line.",
+    "The direction of your reasoning makes sense early, then it drifts, isolate where it turns and fix from that point only.",
+    "Compare your final line to what the problem asked for specifically, they should match not only in number but in form if form matters.",
+    "You are close enough that one more careful pass should land it, do not erase everything, adjust the weak link only.",
+    "I see two different stories in your scratch and your final line, align them so the story is one continuous chain.",
+    "This is the kind of mistake people make when they hurry, take a breath, redo the critical step, send when ready.",
+    "The error is local, not a sign you forgot the whole topic, re read the term that couples two parts of the expression.",
+    "Not there yet, but the attempt is useful for diagnosis, voice can cover intuition, your next bubble should show corrected algebra.",
   ],
 } as const;
 
@@ -218,7 +209,7 @@ const TUTOR_REACTION_POOL = {
 // E. TUTOR_CLOSING_POOL, references {weakness} placeholder
 // =============================================================================
 const TUTOR_CLOSING_POOL: readonly string[] = [
-  "Yeah, solid push today, typed lanes helped, Next slot tilts harder into {weakness} until it feels boring.",
+  "Good work today, we will spend more time on {weakness} next lesson until it feels easy.",
   "We made solid progress today, Next session I want to spend extra minutes on {weakness} because that is still the fragile link.",
   "Yeah, the honest chat trail saves me from rehash on mic, Between lessons, tiny reps around {weakness} beat one cram night.",
   "I will plan the opening of our next meeting around {weakness}, Send a photo of any attempt that stalls so I can see the exact line.",
@@ -235,7 +226,7 @@ const TUTOR_CLOSING_POOL: readonly string[] = [
   "I liked how honest you were about what felt shaky, We will keep {weakness} visible on the plan until it feels boringly easy.",
   "Save one sticky question about {weakness} for the top of next lesson, We will clear it before moving to new material.",
   "I will adjust difficulty based on what I saw today, Expect {weakness} to reappear in milder forms at first, then faster.",
-  "If anything in {weakness} still feels fuzzy after practice, flag the exact step, We fix steps, not vague worry.",
+  "If anything in {weakness} still feels fuzzy after practice, flag the exact step so we can target it next time.",
   "Treat {weakness} like a muscle you load a little each day, Next class we add weight only if the form stays clean.",
 ];
 
@@ -248,7 +239,7 @@ const STUDENT_CLOSING_POOL: readonly string[] = [
   "Pacing helped today, I will skim what I typed later and circle wherever brain fog showed",
   "That last block finally clicked for me, I will redo two similar problems from the sheet so it sticks.",
   "Thanks for staying patient while I corrected mistakes, I will send a short message if homework stalls on one line.",
-  "I liked having the symbols written where I can see them, I will keep using chat that way between sessions too.",
+  "I liked having the symbols written where I can see them, I will keep typing work that way between sessions too.",
   "I will block thirty minutes tomorrow for practice, Focus will be the area you flagged at the end.",
   "I will print the chat transcript when possible, Having the steps on paper helps me slower than typing live.",
   "Thank you for the concrete next steps, I will try not to skip the middle algebra when I practice alone.",
@@ -257,7 +248,7 @@ const STUDENT_CLOSING_POOL: readonly string[] = [
   "Thanks for the feedback on my written work, I will compare my wrong attempt to your model line side by side.",
   "I will treat the homework as non-optional this week, If work gets heavy I will still do the shortest subset you named.",
   "I appreciate the time, I will show up next session with the practice page filled as far as I could get.",
-  "I will re-read the closing notes you gave in chat, That way I do not rely on memory alone from voice.",
+  "I will re read the closing notes you gave here, that way I do not rely on memory alone from voice.",
   "Thank you, I will prepare one specific question about the hardest line so we do not waste the opening minutes.",
 ];
 
@@ -275,11 +266,11 @@ const STUDENT_REACTION_POOL = {
     "I want to answer but I do not trust my sign yet, I will post the expression before I simplify so the error is visible if it is there.",
     "This is the same mistake family as last week for me, I will say which step I fear and then still submit an attempt.",
     "I am translating the story problem into symbols first, If my variable names look odd, tell me and I will rename before solving.",
-    "I hear your voice hint but I still want the line in chat, I will type what I think the next transformation is.",
+    "I hear your voice hint but I still want the line typed here, I will type what I think the next transformation is.",
     "I need to slow down because I rushed the last item, I will read the new prompt twice before I hit send.",
     "I am not confident about notation here, I will mirror the style from your example even if it feels heavy.",
-    "I've got brain fog, I'm deciding reorder versus distribute first; I'm sending a dumb guess anyway (roast me after if needed).",
-    "I probably mangled the exponent while rewriting and skipped the middle line; I'm typing a salvage bubble next.",
+    "I have brain fog, I am deciding reorder versus distribute first, and I am sending a rough guess anyway.",
+    "I probably mangled the exponent while rewriting and skipped the middle line, I am typing a salvage bubble next.",
     "My quotient-rule gut reaction may be wrong, I'm dropping a messy attempt before a cleaner redo.",
   ],
   writtenFollowup: [
@@ -287,7 +278,7 @@ const STUDENT_REACTION_POOL = {
     "I see where my chain broke compared to yours, I will redo only from that step downward to save time.",
     "The pattern is clearer now that the numbers changed once, I will try to state the rule in my own words after this exercise.",
     "I understand why my first answer was too fast, I will label intermediate results so you can skim for logic errors.",
-    "That explanation on voice plus the line in chat together helped, I will summarize the rule in one sentence after class for myself.",
+    "That explanation on voice plus the typed line together helped, I will summarize the rule in one sentence after class for myself.",
     "I was mixing two definitions before, I will keep them in two separate bullets in my notes tonight.",
     "I think I confused necessary and sufficient conditions here, I will rewrite the implication arrow on paper then type the clean version.",
     "The diagram you described matches what I drew, I will upload or describe angles next time if chat is not enough.",
@@ -304,21 +295,21 @@ const STUDENT_REACTION_POOL = {
 // 2 threads, well below the previous 7-item pool's 14%.
 // =============================================================================
 const TUTOR_HOMEWORK_OPENERS: readonly string[] = [
-  "That short set after last class, what's the furthest row you cleared before it fought you, and where did it die?",
-  "Honest skim on homework: which numbers were autopilot versus where you stared longest?",
-  "The sheet was chunked on purpose, so tell me what you finished versus what you skipped.",
-  "I'm not grading rn, I'm just diagnosing: which lines typed easy versus needed Google or hints?",
-  "Life happens between sessions, partial path still counts if you say where momentum stopped.",
+  "That short set after last class, what is the furthest row you cleared before it fought you, and where did it stop?",
+  "Honest skim on homework, which numbers were autopilot versus where you stared longest?",
+  "The sheet was chunked on purpose, tell me what you finished versus what you skipped.",
+  "I am not grading right now, I am diagnosing, which lines were easy versus needed hints?",
+  "Life happens between sessions, a partial path still counts if you say where momentum stopped.",
   "Does the wording on those problems feel like what we did live, or did anything read alien?",
-  "Print fail / PDF glitch, shout that; otherwise which exercise number ate the clock?",
+  "Print fail or PDF glitch, say so, otherwise which exercise number ate the clock?",
   "I care less about final digit match than scribbled steps, which middle step felt slippery even if the answer matched?",
-  "Late-night fatigue homework happens, flag mistakes you think are tired brain versus skill gap.",
-  "Optional stretch line at the bottom, touch it at all? If not, that's totally fine; just note so I don't hallucinate.",
-  "Is the file open ok, or are you fighting the platform before content even?",
-  "Which proof row on that sheet is strongest, one you'd let me photocopy later as a model?",
-  "Did you redo anything after peeking answers? I want to hear the recovery path, not a virgin-ink fantasy.",
-  "Did you time yourself anywhere, faster sloppy versus slow clean; which pattern showed up?",
-  "One screenshot line from homework, if you had sixty seconds left, which scribble proves where you stalled?",
+  "Late night fatigue homework happens, flag mistakes you think are tired brain versus skill gap.",
+  "Optional stretch line at the bottom, did you touch it at all, if not just note that.",
+  "Is the file open okay, or are you fighting the platform before content even?",
+  "Which proof row on that sheet is strongest, one you would let me photocopy later as a model?",
+  "Did you redo anything after peeking answers, I want the recovery path you actually took.",
+  "Did you time yourself anywhere, faster sloppy versus slow clean, which pattern showed up?",
+  "One line from homework, if you had sixty seconds left, which scribble shows where you stalled?",
 ];
 
 // =============================================================================
@@ -351,7 +342,7 @@ export function pickPhrases(input: PickedPhrasesInput): PickedPhrases {
   const primaryHint = input.framingHints[0] ?? "generic";
   const primaryPool = TUTOR_FRAMING_POOL[primaryHint] ?? TUTOR_FRAMING_POOL.generic;
   const tutorFramings = pickN(primaryPool, 5);
-  const tutorCorrectReactions = pickN(TUTOR_REACTION_POOL.correct, 4);
+  const tutorCorrectReactions: string[] = [];
   const tutorWrongReactions = pickN(TUTOR_REACTION_POOL.wrong, 2);
   const studentReactions = [
     ...pickN(STUDENT_REACTION_POOL.thinking, 1),
@@ -393,7 +384,7 @@ export function renderPhraseConstraints(p: PickedPhrases): string {
   }
   lines.push(
     `- Tutor framings - pick ONE per exercise from this pool, choose whichever fits the exercise content best. Don't reuse the same framing twice. Pool: ${p.tutorFramings.map((f) => `"${f}"`).join(", ")}`,
-    `- Tutor after-correct POOL (SKIP when student nails it — paste next drill with no bridge; if needed ONE verbatim pool line, comma-linked, no period at end, never two sentences): ${p.tutorCorrectReactions.map((r) => `"${r}"`).join(", ")}`,
+    `- Tutor after-correct: NEVER add a reaction bubble when the student is right, paste the next exercise immediately (no "rolling forward", "variant queued", or similar).`,
     `- Tutor reactions (OPTIONAL, keep rare, use verbatim if you use one) - wrong / partial: ${p.tutorWrongReactions.map((r) => `"${r}"`).join(", ")}`,
     `- Student mid-thread POOL lines (never required - use AT MOST ONCE whole thread verbatim, ONLY about confusion on CURRENT exercise payload, NEVER small talk/life pings; commas ok, forbid "sentence, sentence."): ${p.studentReactions.map((r) => `"${r}"`).join(", ")}`,
     `- Tutor closing (Phase 3, second-to-last bubble): "${p.tutorClosing}"`,
@@ -427,6 +418,10 @@ const IN_LESSON_ABBREV: readonly [RegExp, string][] = [
   [/\bimo\b/gi, "in my opinion"],
   [/\bidk\b/gi, "I do not know"],
   [/\bngl\b/gi, "to be honest"],
+  [/\bi'm\b/gi, "I am"],
+  [/\bi've\b/gi, "I have"],
+  [/\bdon't\b/gi, "do not"],
+  [/\bdidn't\b/gi, "did not"],
 ];
 
 function expandInLessonAbbreviations(text: string): string {
@@ -437,33 +432,67 @@ function expandInLessonAbbreviations(text: string): string {
   return out.replace(/\s{2,}/g, " ").trim();
 }
 
-/** Bubbles with pasted work may keep math decimals; prose bridges may not. */
+/**
+ * Long pasted drills or code blocks: keep decimals and semicolons inside source.
+ * Short student arithmetic lines still get comma-first prose cleanup.
+ */
 function isLikelyExercisePayload(text: string): boolean {
-  return (
-    /[=+\-*/()[\]{};]/.test(text) ||
-    /\d\.\d/.test(text) ||
-    text.length > 160
-  );
+  if (text.length > 220) return true;
+  if (/\b(def|class|import|function|return|print)\b/i.test(text)) return true;
+  if (/[{}]/.test(text)) return true;
+  const eqCount = (text.match(/=/g) ?? []).length;
+  if (eqCount >= 2 && text.length > 90) return true;
+  if (/;\s*(?:print|for|while|if)\b/i.test(text)) return true;
+  return false;
 }
 
-/** Drop fake tutor ping lines; caller should paste next drill instead. */
+/** Tutor bubble that actually contains a drill (not just commentary). */
+function tutorMessageHasDrillPayload(text: string): boolean {
+  const hasTaskVerb =
+    /\b(solve|expand|factor|simplify|evaluate|compute|calculate|find|prove|rewrite|fix|complete|isolate|derive|graph|check|expand|multiply|divide)\b/i.test(
+      text,
+    );
+  const hasMathOrCode =
+    /[=<>]/.test(text) ||
+    /\b\d+\s*%/.test(text) ||
+    /\(\s*[x\d]/.test(text) ||
+    /\bx\s*[\^+\-]/.test(text) ||
+    /\bdef\s+\w+/.test(text);
+  return hasTaskVerb && hasMathOrCode;
+}
+
+/** Drop tutor ping / coaching screenplay lines with no exercise body. */
 function isFakeTutorBridgeLine(text: string): boolean {
   const t = text.trim().toLowerCase();
   if (t.length < 4) return true;
+  if (tutorMessageHasDrillPayload(text)) return false;
   if (/^ok,?\s*yeah\b/.test(t)) return true;
   if (/^mm,\s/.test(t)) return true;
   if (/moving on\.?$/.test(t)) return true;
   if (/sharp eye on that coefficient/.test(t)) return true;
   if (/aligned with the prompt/.test(t)) return true;
   if (/^yeah,?\s*that'?s the move\b/.test(t)) return true;
+  if (/variant queued|rolling forward|drift handled|next prompt incoming/.test(t))
+    return true;
+  if (/readable chain|recovery typed|surface swap|harder cousin/.test(t))
+    return true;
+  if (/quick rep\b|same skeleton|uglier constant|typed lanes helped|tilts harder/.test(t))
+    return true;
+  if (/i buy that algebra|closed enough for this stem|that closes what i asked/.test(t))
+    return true;
+  if (/consistent handling versus your earlier slip/.test(t)) return true;
+  if (/that works, next paste below/.test(t)) return true;
   return false;
 }
 
-/** Chat prose: no period line-break feel; commas instead of ". Next". */
+/** Chat prose: one bubble prefers commas over sentence splitting periods. */
 function normalizeInLessonPeriods(text: string): string {
   let out = text.replace(/\s*\n+\s*/g, " ");
 
-  if (!isLikelyExercisePayload(out)) {
+  const proseLike = !isLikelyExercisePayload(out);
+  if (proseLike) {
+    out = out.replace(/\.\s+So\b/gi, ", so");
+    out = out.replace(/\.\s+Then\b/gi, ", then");
     out = out.replace(/(?<=[a-z])\.\s+([A-Z][a-z])/g, (_, c) => `, ${c.toLowerCase()}`);
     out = out.replace(/(?<=[a-z])\.\s+([A-Z]{2,})/g, ", $1");
   }
@@ -475,7 +504,79 @@ function normalizeInLessonPeriods(text: string): string {
   return out.replace(/\s{2,}/g, " ").trim();
 }
 
-function postProcessBubble(text: string): string {
+/** Remove speaking-channel meta; chat is already the channel. */
+function stripInLessonSpeakingMeta(text: string): string {
+  return text
+    .replace(/\bshow your (?:calculation )?steps in chat\b/gi, "show your calculation steps")
+    .replace(/\bpaste(?:d)?\s+(?:it\s+)?into chat\b/gi, "paste it here")
+    .replace(/\binto (?:this\s+)?chat\b/gi, "here")
+    .replace(/\bin (?:this\s+)?chat\b/gi, "here")
+    .replace(/\bthe chat box\b/gi, "the lesson thread")
+    .replace(/\bchat box\b/gi, "lesson thread")
+    .replace(/,?\s*we fix steps, not vague worry\.?/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/** Compound words: open minded not open-minded (not inside math). */
+function normalizeInLessonHyphenatedWords(text: string): string {
+  if (isLikelyExercisePayload(text)) return text;
+  return text.replace(
+    /(?<![0-9(])([a-z]{2,})-([a-z]{2,})(?![0-9)])/gi,
+    "$1 $2",
+  );
+}
+
+function normalizeInLessonSemicolons(text: string): string {
+  if (isLikelyExercisePayload(text)) return text;
+  return text.replace(/;/g, ",");
+}
+
+const BARE_STUDENT_SUBJECT_FIX: readonly [RegExp, string][] = [
+  [/^did\b/i, "I did"],
+  [/^got through\b/i, "I got through"],
+  [/^barely started\b/i, "I barely started"],
+  [/^forgot until\b/i, "I forgot until"],
+  [/^sending\b/i, "I am sending"],
+];
+
+function ensureStudentExplicitSubject(text: string, role: "teacher" | "student"): string {
+  if (role !== "student") return text;
+  const t = text.trim();
+  if (!t || /^I\b/.test(t)) return text;
+  for (const [re, rep] of BARE_STUDENT_SUBJECT_FIX) {
+    if (re.test(t)) return t.replace(re, rep);
+  }
+  return text;
+}
+
+/** Strip screenplay preambles; keep the drill clause. */
+function plainifyTutorDrillLine(text: string): string {
+  let out = text;
+  const stripPrefixes = [
+    /^same skeleton, uglier constants, isolate whatever variable the scenario demands,?\s*/i,
+    /^quick rep, symbols stay here so voice stays clean,?\s*(?:scenario body follows,?\s*)?/i,
+    /^same skill as the last line, new surface form,?\s*/i,
+    /^this one often hides a sign mistake, expand or factor as instructed, then paste the cleaned form,?\s*/i,
+    /^sign discipline again before you simplify, expand carefully then drop the cleaned form,?\s*/i,
+  ];
+  for (const re of stripPrefixes) {
+    out = out.replace(re, "");
+  }
+  return out.replace(/\s{2,}/g, " ").trim();
+}
+
+function isSpeakingAsideBubble(text: string, role: "teacher" | "student"): boolean {
+  const t = text.trim().toLowerCase();
+  if (role !== "teacher") return false;
+  if (/just kidding/.test(t)) return true;
+  if (/wait,?\s*are we in radians/.test(t)) return true;
+  if (/show your (?:calculation )?steps in chat/.test(t)) return true;
+  if (/we fix steps, not vague worry/.test(t)) return true;
+  return false;
+}
+
+function postProcessBubble(text: string, role: "teacher" | "student"): string {
   let out = text
     .replace(/\r\n/g, "\n")
     .replace(/[‘’]/g, "'")
@@ -488,11 +589,19 @@ function postProcessBubble(text: string): string {
   out = out.replace(/\s*[—–]\s*/g, ", ");
   out = out.replace(/\s+-\s+/g, ", ");
 
+  out = stripInLessonSpeakingMeta(out);
+  out = normalizeInLessonSemicolons(out);
+  out = normalizeInLessonHyphenatedWords(out);
   out = expandInLessonAbbreviations(out);
+  out = ensureStudentExplicitSubject(out, role);
 
   out = out.replace(/\bok\b/gi, "okay");
 
   out = normalizeInLessonPeriods(out);
+
+  if (role === "teacher" && tutorMessageHasDrillPayload(out)) {
+    out = plainifyTutorDrillLine(out);
+  }
 
   return out.replace(/\s{2,}/g, " ").trim();
 }
@@ -507,7 +616,7 @@ export function postProcessThread(
   let bangSeen = false;
   const out: { role: "teacher" | "student"; text: string }[] = [];
   for (const m of messages) {
-    let cleaned = postProcessBubble(m.text);
+    let cleaned = postProcessBubble(m.text, m.role);
     const compactedBangs = cleaned.replace(/!/g, () => {
       if (!bangSeen) {
         bangSeen = true;
@@ -516,11 +625,16 @@ export function postProcessThread(
       return ",";
     });
     cleaned = normalizeInLessonPeriods(compactedBangs);
+    if (isSpeakingAsideBubble(cleaned, m.role)) {
+      continue;
+    }
     if (m.role === "teacher" && isFakeTutorBridgeLine(cleaned)) {
       continue;
     }
     if (!cleaned.trim()) continue;
     out.push({ role: m.role, text: cleaned });
   }
-  return out.length >= 2 ? out : messages.map((m) => ({ ...m, text: postProcessBubble(m.text) }));
+  return out.length >= 2
+    ? out
+    : messages.map((m) => ({ ...m, text: postProcessBubble(m.text, m.role) }));
 }

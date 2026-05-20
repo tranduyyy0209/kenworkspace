@@ -49,6 +49,16 @@ export function flashcardHeading(
 }
 
 /** Learner-facing IPA, wrapped in slashes when missing them. */
+/** MC option text: no IPA, no slash phonetics. */
+export function sanitizeMcOptionLabel(label: string): string {
+  return label
+    .trim()
+    .replace(/\s*\/[^/\s][^/]*\/\s*/g, " ")
+    .replace(/\s*[''']\/[^/]+\/[''']?\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function formatFlashcardIpa(ipa?: string | null): string {
   const s = (ipa ?? "").trim();
   if (!s || /^n\/?a$/i.test(s)) return "";

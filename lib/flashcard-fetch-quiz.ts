@@ -20,10 +20,8 @@ import {
 import { externalizeQuizDistractors } from "@/lib/flashcard-quiz-external-pool";
 import { enrichQuizOptionExplanations } from "@/lib/flashcard-quiz-explanations";
 import { buildOrderQuestion } from "@/lib/flashcard-quiz-order";
-import {
-  buildPassageCloze,
-  passageUsesLegacyBoilerplate,
-} from "@/lib/flashcard-quiz-passage";
+import { buildPassageCloze } from "@/lib/flashcard-quiz-passage";
+import { isValidAiPassageBlock } from "@/lib/flashcard-passage-validate";
 import { quizHasAnyStep } from "@/lib/flashcard-quiz-practice";
 import { shuffleQuizMcOptions } from "@/lib/flashcard-quiz-present";
 import {
@@ -103,7 +101,7 @@ function resolvePassage(
   pool: Flashcard[],
   passage: AiCardQuiz["passage"],
 ): AiCardQuiz["passage"] {
-  if (passage && !passageUsesLegacyBoilerplate(passage)) return passage;
+  if (isValidAiPassageBlock(passage, card)) return passage;
   return buildPassageCloze(card, pool);
 }
 
@@ -148,7 +146,6 @@ function finalizeQuiz(
   source: FlashcardQuizSource,
 ): AiCardQuiz {
   const base = normalizeQuiz(quiz);
-  const remixContextMc = source === "fallback";
   const withFallbacks: AiCardQuiz = {
     ...base,
     sentence: resolveSentence(card, pool, base.sentence),
@@ -172,20 +169,19 @@ function finalizeQuiz(
   };
   return enrichQuizOptionExplanations(
     shuffleQuizMcOptions(
-      externalizeQuizDistractors(withFallbacks, card, pool, {
-        remixContextMc,
-      }),
+      externalizeQuizDistractors(withFallbacks, card, pool),
     ),
     card,
     pool,
   );
 }
 
-async function requestAiQuiz(
+function buildQuizPayload(
   card: Flashcard,
   pool: Flashcard[],
   sessionKey?: string,
-): Promise<AiCardQuiz | null> {
+  passageOnly?: boolean,
+) {
   const topicHints = pool
     .filter((c) => c.id !== card.id)
     .slice(0, 24)
@@ -194,7 +190,7 @@ async function requestAiQuiz(
       definition: (c.definition || "").replace(/<[^>]+>/g, " ").slice(0, 120),
     }));
 
-  const payload = {
+  return {
     card: {
       word: card.word,
       definition: card.definition,
@@ -203,22 +199,48 @@ async function requestAiQuiz(
     },
     poolHints: topicHints,
     sessionKey: sessionKey?.trim() || undefined,
+    passageOnly: passageOnly === true ? true : undefined,
   };
+}
 
+async function postGenerateQuiz(
+  payload: ReturnType<typeof buildQuizPayload>,
+): Promise<AiCardQuiz | null> {
+  const res = await authFetch("/api/flashcards/generate-quiz", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as { quiz?: AiCardQuiz };
+  if (!data.quiz || !quizHasAnyStep(data.quiz)) return null;
+  return data.quiz;
+}
+
+async function requestAiQuiz(
+  card: Flashcard,
+  pool: Flashcard[],
+  sessionKey?: string,
+): Promise<AiCardQuiz | null> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const res = await authFetch("/api/flashcards/generate-quiz", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const quiz = await postGenerateQuiz(
+        buildQuizPayload(card, pool, sessionKey),
+      );
+      if (!quiz) continue;
 
-      if (res.ok) {
-        const data = (await res.json()) as { quiz?: AiCardQuiz };
-        if (data.quiz && quizHasAnyStep(data.quiz)) {
-          return data.quiz;
-        }
+      if (isValidAiPassageBlock(quiz.passage, card)) return quiz;
+
+      const passageOnly = await postGenerateQuiz(
+        buildQuizPayload(card, pool, sessionKey, true),
+      );
+      if (
+        passageOnly?.passage &&
+        isValidAiPassageBlock(passageOnly.passage, card)
+      ) {
+        return { ...quiz, passage: passageOnly.passage };
       }
+      return quiz;
     } catch {
       /* retry */
     }

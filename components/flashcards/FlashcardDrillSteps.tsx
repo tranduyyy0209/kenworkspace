@@ -9,6 +9,7 @@ import type {
 } from "@/lib/flashcard-quiz-ai";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { splitPassageWithBlanks } from "@/lib/flashcard-passage-render";
+import { QuizOptionFeedback } from "@/components/flashcards/QuizOptionFeedback";
 
 /** Drop literal underscore blanks from stored examples — UI draws one line via border-b. */
 function cleanPassageText(text: string): string {
@@ -18,6 +19,12 @@ import {
   gapExpectedAnswer,
   gapTypedAnswerCorrect,
 } from "@/lib/flashcard-quiz";
+import {
+  firstTypingHint,
+  gapUsesTypingInput,
+  secondTypingHint,
+} from "@/lib/flashcard-gap-typing";
+import { gapHasMcOptions } from "@/lib/flashcard-gap-mc";
 import { orderAnswerMatches } from "@/lib/flashcard-quiz-order";
 import { fillTemplate } from "@/lib/fill-template";
 import type { TranslationKey } from "@/lib/i18n";
@@ -47,6 +54,23 @@ export function GapTypedStep({
 }: GapTypedProps) {
   const revealed = gapResult !== "idle";
   const expected = gapExpectedAnswer(gapQ, card);
+  const [hintLevel, setHintLevel] = useState(0);
+
+  useEffect(() => {
+    if (revealed || gapAnswer.trim()) {
+      setHintLevel(0);
+      return;
+    }
+    const t1 = window.setTimeout(() => setHintLevel(1), 3000);
+    const t2 = window.setTimeout(() => setHintLevel(2), 6500);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [revealed, gapAnswer, gapQ.before, gapQ.after]);
+
+  const letterHint = firstTypingHint(expected);
+  const meaningHint = secondTypingHint(card);
 
   return (
     <div className="space-y-3">
@@ -85,6 +109,18 @@ export function GapTypedStep({
         )}
         {gapQ.after}
       </p>
+      {!revealed && hintLevel >= 1 && letterHint ? (
+        <p className="rounded-lg border border-amber-200/80 bg-amber-50/90 px-3 py-2 text-xs text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/25 dark:text-amber-100">
+          <span className="font-semibold">{t("flashcardContextClue")}</span>{" "}
+          {fillTemplate(t("flashcardGapHintStarts"), { letter: letterHint })}
+          {hintLevel >= 2 && meaningHint ? (
+            <>
+              {" "}
+              · {fillTemplate(t("flashcardGapHintMeaning"), { hint: meaningHint })}
+            </>
+          ) : null}
+        </p>
+      ) : null}
       {revealed && gapResult === "wrong" ? (
         <p className="text-sm text-red-700 dark:text-red-300">
           {fillTemplate(t("flashcardGapHint"), { answer: expected })}
@@ -112,6 +148,103 @@ export function GapTypedStep({
           </button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+type GapMcProps = {
+  gapQ: AiGapQuestion;
+  pick: string | null;
+  result: "idle" | "right" | "wrong";
+  onSelect: (id: string) => void;
+  onNext: () => void;
+  t: (key: TranslationKey) => string;
+};
+
+export function GapMcStep({
+  gapQ,
+  pick,
+  result,
+  onSelect,
+  onNext,
+  t,
+}: GapMcProps) {
+  const revealed = result !== "idle";
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+        {gapQ.prompt || t("flashcardGapMcPrompt")}
+      </p>
+      <p className="text-base leading-relaxed text-zinc-800 dark:text-zinc-100">
+        {gapQ.before}
+        <span className="mx-1 inline-block min-w-[4rem] border-b-2 border-amber-500/80 px-1 font-semibold text-amber-900 dark:text-amber-200">
+          {revealed
+            ? (gapQ.options.find((o) => o.id === pick)?.label ?? "…")
+            : "\u00a0"}
+        </span>
+        {gapQ.after}
+      </p>
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {gapQ.options.map((opt) => {
+          const isCorrect = opt.id === gapQ.correctId;
+          const isPick = pick === opt.id;
+          let boxClass =
+            "border-zinc-200 bg-white dark:border-zinc-600 dark:bg-zinc-900/40";
+          if (revealed) {
+            if (isCorrect) {
+              boxClass =
+                "border-emerald-500 bg-emerald-50/90 dark:border-emerald-600 dark:bg-emerald-950/35";
+            } else if (isPick) {
+              boxClass =
+                "border-red-400 bg-red-50/90 dark:border-red-500 dark:bg-red-950/30";
+            }
+          } else if (isPick) {
+            boxClass =
+              "border-zinc-400 bg-zinc-50 dark:border-zinc-500 dark:bg-zinc-800";
+          }
+          return (
+            <li key={opt.id}>
+              <button
+                type="button"
+                disabled={revealed}
+                onClick={() => onSelect(opt.id)}
+                className={`w-full rounded-lg border px-3 py-2.5 text-left text-sm transition ${boxClass} ${
+                  revealed ? "cursor-default" : "hover:border-zinc-400"
+                }`}
+              >
+                {opt.label}
+                {revealed && opt.explanation ? (
+                  <QuizOptionFeedback
+                    gloss={opt.feedbackGloss}
+                    summary={opt.explanation}
+                    detail={opt.explanationDetail}
+                    reasonType={isCorrect ? undefined : opt.reasonType}
+                    tone={
+                      isCorrect
+                        ? "correct"
+                        : isPick
+                          ? "wrong-pick"
+                          : "muted"
+                    }
+                    t={t}
+                  />
+                ) : null}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {revealed ? (
+        <button
+          type="button"
+          onClick={onNext}
+          className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+        >
+          {t("flashcardDrillNext")}
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -362,17 +495,22 @@ export function PassageClozeStep({
                         </span>{" "}
                         {opt.label}
                         {blankRevealed && opt.explanation ? (
-                          <span
-                            className={`mt-1 block text-xs leading-relaxed ${
+                          <QuizOptionFeedback
+                            gloss={opt.feedbackGloss}
+                            summary={opt.explanation}
+                            detail={opt.explanationDetail}
+                            reasonType={
+                              isCorrect ? undefined : opt.reasonType
+                            }
+                            tone={
                               isCorrect
-                                ? "text-emerald-800 dark:text-emerald-300"
+                                ? "correct"
                                 : isPick
-                                  ? "text-red-800 dark:text-red-300"
-                                  : "text-zinc-600 dark:text-zinc-400"
-                            }`}
-                          >
-                            {opt.explanation}
-                          </span>
+                                  ? "wrong-pick"
+                                  : "muted"
+                            }
+                            t={t}
+                          />
                         ) : null}
                       </button>
                     </li>

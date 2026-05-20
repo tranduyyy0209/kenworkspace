@@ -12,16 +12,16 @@ import {
   type TrialScenario,
   type Session2Scenario,
 } from "@/lib/preply-chat-scenario";
-import { pickCatalogOutreachMessage } from "@/lib/preply-catalog-outreach-pool";
-import { pickPretrialPair } from "@/lib/preply-pretrial-pool";
 import {
-  catalogOutreachContentHash,
-  pretrialPairContentHash,
-} from "@/lib/preply-pretrial-hash";
+  loadPreplyContentRegistry,
+  mergeExcludeHashes,
+  registerPreplyContentUsage,
+} from "@/lib/dolphin/preply-content-registry";
 import {
-  sanitizePretrialStudentDmCopy,
-  sanitizePretrialTeacherDmCopy,
-} from "@/lib/dolphin/preply-hello-composer-shared";
+  pickUniqueCatalogOutreachContent,
+  pickUniquePretrialPairContent,
+  PreplyContentPoolExhaustedError,
+} from "@/lib/preply-unique-pick";
 import {
   bubbleRangeFor,
   SUBJECT_GROUP,
@@ -120,8 +120,8 @@ This chat is the IN-LESSON chat box that runs ALONGSIDE a voice call. Voice is t
 
 Voice (NOT in this thread): greetings, self-introduction, goal discussion, multi-paragraph explanation, encouragement, long transitions, detailed Q&A.
 
-Chat (THIS thread): typed side channel -
-- PRIMARY use: **applied work** pasted in chat — fuller tutor stems that bundle scenario + measurable ask + pasted core problem; student replies with substantive attempts (shown steps, rewritten paragraph, derivation lines) wherever the drill calls for reasoning.
+Chat (THIS thread): typed side channel for notes and exercises only.
+- PRIMARY use: **applied work** pasted here — exercise stem plus problem body; student replies with steps, rewritten lines, or answers. Keep tutor lines short: task plus numbers, not spoken classroom asides.
 - Technical terms / spelling / URLs remain fine inline.
 - language subjects: long enough faulty text or multi-clause prompts the student revises against explicit constraints typed in same bubble.
 
@@ -145,14 +145,14 @@ A. FEEDBACK DISCIPLINE
 A1. Praise / affirmation clichés across the WHOLE tutor+student thread - combined occurrences must stay at 0: "perfect", "great", "nice", "good", "excellent", "well done", "awesome", "amazing", "exactly", "correct" (standalone), "that's right", "spot on", "precisely", "nicely done", "lovely".
 
 A1b. **"Exactly" regime - tutor MUST NOT use "exactly" / "that's exactly" / "precisely" / "spot on" as shorthand agreement** — even absent from praise list they'd read as fake AI-tutor tic. Allowed exception ONLY inside unavoidable technical wording (e.g. "evaluate exactly as written", "exactly-once semantics") nested in an exercise phrase, NOT as tutor reaction filler.
-A2. SKIP bulky evaluator prose after a correct artifact — paste the **next applied task** with no tutor reaction bubble in between unless section K5 requires a micro repair. Do NOT use fake ping lines ("okay yeah", "moving on", "sharp eye on that coefficient", "aligned with the prompt"). If you must bridge, one comma clause with no period at the end. Still ZERO hits on A1 banned lemmas ("nice/good/great"...).
+A2. After a **correct** student answer, paste the **next exercise only**. ZERO tutor reaction bubbles in between (no "drift handled", "variant queued next", "rolling forward", "readable chain", "recovery typed cleaner", or any after-correct pool line). Do NOT stack multiple tutor bubbles back to back unless each one contains a new problem body. Still ZERO hits on A1 banned lemmas ("nice/good/great"...).
 A3. After a WRONG answer, do NOT immediately give the answer. Either ask ONE short guiding question or request a second attempt. Any explanation is spoken on mic, not typed.
 A4. At least once, leave a topic half-resolved: "we'll come back to that" / "ok we'll drill this next time" - but tied to the closing topic.
 A5. NEVER type a prose hint or partial explanation. Bubbles like "remember you need to track prev, curr, and next..." or "the trick here is..." are FORBIDDEN. Voice covers all explanation. Chat shows framings + exercise payloads, student attempts, rare thin tutor bridges, closing pair - not faux-texting filler.
 
 B. STUDENT VOICE
-B1. For conversational student bubbles (everything except bare answer lines, bare steps, or pasted exercises): typed English should feel like real chat but stay **grammatical**: **capital I**, sentence openings capitalized after . ? ! and when starting a new sentence after a line break; prefer **explicit subject + finite verb** in full sentences (for example write "I am sending..." rather than bare "sending..."). Prefer ONE continuous message using commas / "and" / "..." where it stays readable.
-B2. PUNCTUATION - CONVERSATIONAL BUBBLES ONLY: Avoid the fake "telegram" look of TWO short declarative sentences in one bubble each ending with "." especially across a newline ("Line one.\nLine two." reads AI-staged). If you split across newline inside one bubble, do NOT put a period at the end of the first fragment, OR merge into one line with commas instead.
+B1. For conversational student bubbles (everything except bare answer lines, bare steps, or pasted exercises): typed English should feel like real chat but stay **grammatical** and **formal enough for a tutor**: always **capital I**, always **explicit subject + finite verb** (write "I did it but I am unsure about #3", NEVER bare "did it but..."). Prefer ONE continuous message using commas / "and" where it stays readable.
+B2. PUNCTUATION - CONVERSATIONAL BUBBLES ONLY: Within ONE bubble, join clauses with **commas**, not a second sentence ending in "." (bad: "15% of 80 means 0.15 times 80. So 0.15 × 80 = 12." good: "15% of 80 means 0.15 times 80, so 0.15 × 80 = 12"). Never stack "Line one. Line two." in one bubble.
 B3. Student avoids polished exam-register jargon when the scenario marks them as weaker, but they still TYPE like a person in chat, not like muttering "got it" on mic.
 B4. Prefer **developed student answers** when reasoning/debug drills demand visibility — commas ok — while honoring section **K4** (occasionally bare minimal replies when mechanics allow). Wrong-attempt explanations should read like scratch streamed into chat — one extended breath beats three micro fragments. Keep **capital I** and clear subjects in any English prose (not inside pasted code).
 
@@ -162,6 +162,8 @@ C1. Tutor conversational bubbles remain rare — exercise framings usually carry
 C2. Lead-in wording can run long IF it stays task-specific; pasted code/math/sentence payloads follow on their own lines when that keeps the bubble readable without splitting into meaningless micro-bubbles.
 
 C3. Tutor keeps interpretive sermon on mic; chat still avoids multi-paragraph essay — dense task statements are GOOD, fluff reactions are BAD.
+
+C4. **PLAIN WORKSHEET TUTOR**, not coaching screenplay: type like a normal math tutor posting the next problem. FORBIDDEN tutor register: "variant queued", "rolling forward", "same skeleton uglier constants", "quick rep", "readable chain", "drift handled", "surface swap", "typed lanes helped", "I buy that algebra chain". Prefer blunt task lines ("solve for x", "expand and simplify", "same inequality again") over meta commentary about the lesson arc.
 
 D. RHYTHM
 D1. Phase 2 should be MOSTLY tutor task -> student attempt -> tutor task chains. Skip extra social ping-pong entirely.
@@ -183,13 +185,15 @@ F2. NEVER end with "Looking forward to...", "Talk soon", "See you next time!", o
 G. PUNCTUATION + CAPITALIZATION
 G1. Total "!" across thread: <= 1. Most threads ZERO.
 G2. Total emoji: 0-2. Allowed: 😊 🙏 👍 😅. Banned: 🎉 ✨ 💪 🚀 🔥 ❤️.
-G3. NEVER use em dash or en dash. NEVER use spaced hyphen as a clause break (forbidden: "now - shout", "same skill - new numbers"). Use comma, period, or "and" instead. Unary minus in math like 3(x-2) is fine when glued to symbols with no spaces.
+G3. NEVER use em dash, en dash, semicolon, or hyphen anywhere in conversational prose (forbidden: "now - shout", "step; next step", "open-minded" → write "open minded" or rephrase). NEVER use spaced hyphen as a clause break. Use comma or "and" instead. Unary minus in math like 3(x-2) is fine when glued to symbols with no spaces.
 G4. **Capital I** always for the English first-person pronoun. Normal sentence-case: capitalize the first word of each sentence and after a period, question mark, or exclamation point when the next segment is a new sentence. Keep proper nouns capitalized: weekdays, languages, country/city names, people's names, brand names. Inside pasted **code or math**, follow source conventions (loop indices such as i in Python snippets stay lowercase).
 G5. Conversational prose in chat: prioritize exercise-adjacent content; mundane health-of-connection or homework-wellness pings belong on voice only, almost never typed in this thread.
 
 G6. LENGTH BIAS: prefer **developed** wording for MOST tutor task bubbles and student answer bubbles — but section K requires deliberate **verbosity variance** (some genuinely minimal student replies allowed even when longer replies exist elsewhere).
 
-G8. **ONE LINE PER BUBBLE**: never put newline characters inside a message. One bubble is one continuous line (a long single sentence is fine). Paste exercise bodies inline; separate steps with commas or semicolons, not line breaks.
+G8. **ONE LINE PER BUBBLE**: never put newline characters inside a message. One bubble is one continuous line (a long single sentence is fine). Paste exercise bodies inline; separate steps with commas only, never semicolons, not line breaks.
+
+G12. **NOT SPOKEN VOICE IN CHAT**: Do not type mic jokes, classroom asides, or meta about the channel ("in chat", "paste into chat", "show steps in chat", "this chat box", "We fix steps, not vague worry"). Humor and long spoken transitions stay on voice. Typed tutor lines = exercise stem + problem; typed student lines = work + short status, concise.
 
 G9. **NO ABBREVIATIONS** in conversational prose: write full words (okay not ok, you not u, minutes not mins, because not bc). Code variable names stay as written.
 
@@ -206,16 +210,17 @@ H. FORBIDDEN PHRASES + BENCHMARK STEMS
 - "common area to work on" / "that's a common one"
 - tutor standalone "Exactly" / "that's exactly right" / "precisely" / "spot on" as feedback (technical exercise phrases MAY contain "exactly" only when unavoidable per A1b)
 - tutor imperative stems that sound like exam-rubric copypasta: pairing **"clearly"** with **"applying/applying the [named rule]"** in one clause (e.g. "rewrite applying the chain rule clearly") — prefer informal chore verbs ("chain this", "derive whats below", "messy scratch ok just land clean final line")
+- coaching/cinematic tutor bridges (section C4): "variant queued", "rolling forward", "drift handled", "readable chain", "quick rep", "same skeleton", "uglier constants", "recovery typed cleaner", "I buy that algebra chain"
 
 I. PRE-PICKED PHRASES
 You will receive a PRE-PICKED PHRASES block in the user prompt. Use those phrases VERBATIM in their assigned slots. The whole point is to lock surface form so threads don't repeat across runs - paraphrasing them defeats the purpose.
 
 K. BEHAVIORAL VARIANCE (distribution realism across threads — avoid templated fingerprints)
-K1. Tutor PHASE-2 intros MUST MIX shapes: at least TWO exercise lead-ins are **short or fragmented** (under ~95 characters before the first newline OR opening clause ends incomplete like "ok same backbone though").
+K1. Tutor PHASE-2 intros MUST MIX shapes: at least TWO exercise lead-ins are **short** (under ~95 characters, e.g. "next one, solve for x" or "same inequality again, show the division step").
 K2. Do NOT paste rubric instructions before EVERY drill (avoid repeating "final numeric result only", "paste steps only", "show every differentiation step" as habits across cycles — AT MOST ONE such formatting-heavy mandate per ENTIRE thread; often ZERO).
-K3. **Stateful callbacks**: include at least TWO brief phrases anywhere in PHASE 2 that rely on mutual chat memory WITHOUT restating the full problem setup ("same sign headache again?", "like that distribution row but uglier numbers", "still speeding through the middle line?", "inner derivative same headache").
+K3. **Stateful callbacks** (plain words only): at least TWO brief references to earlier work WITHOUT screenplay phrasing ("same sign issue as before?", "like the last distribution problem but harder numbers", "check the inequality direction again").
 K4. **Student verbosity must swing**: include at least ONE genuinely minimal bubble where mechanics allow (final answer line only, or bare intermediate plus answer), plus elsewhere maintain chunky workings — avoid locking every reply at identical elaboration depth.
-K5. Add ONE micro repair beat distinct from the required wrong-answer-no-spoiler beat — tutor fragment pushback ("nah check where the coefficient landed"), clarity pivot ("wait are we in radians here"), OR student "uh scratch that" with corrected bubble immediately after **same speaker** - bundles substantive typing per rule D4 prohibitions on hollow fillers alone.
+K5. Add ONE micro repair beat distinct from the required wrong-answer-no-spoiler beat — tutor fragment pushback ("check where the coefficient landed") OR student "I will scratch that" with corrected bubble immediately after **same speaker**. NO spoken jokes in chat (no "just kidding", no radians gag); those belong on voice only.
 K6. Tutor chat MAY stay informal in tone but MUST obey **G4** (capital **I**, sentence-case, subject + finite verb in full English clauses). Soft restarts use comma or period ("Actually, rewrite that...") — never spaced hyphen or em dash; not all-lowercase telegrams.
 K7. **Student cooperation realism**: forbid uniformly earnest/coachable narrator tone across EVERY reply — include at least ONE PHASE-2 moment with humble drift without lesson-meta essays ("Wait, do I reorder first or distribute? I'm typing anyway."), blunt shrug toward notation ("I messed up the exponent while rewriting."), or half-formed guess held briefly before correction bubble — NOT every student turn mirrors tutoring-blog etiquette. Still use **capital I** and grammatical clauses (see G4).
 
@@ -226,11 +231,11 @@ Before output: zero hits on A1 + A1b affirmation patterns (includes reactive "ex
 // FEW-SHOT EXAMPLES — match the written in-lesson chat model
 // =============================================================================
 
-const FEW_SHOT_EXAMPLES = `Examples: PHASE 2 is mostly pasted applied work + chunky student workings in ONE line per bubble; tutors jump to next problem instead of tossing "nice/exactly". Use capital I and clear subjects; no abbreviations; no spaced hyphen clause breaks; chit-chat obeys B2 + G4 + G8 + G9.
+const FEW_SHOT_EXAMPLES = `Examples: PHASE 2 is mostly pasted applied work + chunky student workings in ONE line per bubble; after a correct answer the tutor posts the NEXT problem only (no "variant queued" bridges). Use capital I and explicit subjects (I did..., not did...); plain worksheet tutor voice (C4); no semicolons or hyphens in prose; one bubble uses commas not ". So"; chit-chat obeys B2 + G4 + G8 + G9 + G12.
 
 EXAMPLE 1 - Trial CS:
 teacher: I will paste the first drill now, so reply when you see it.
-student: I am ready, and I have chat open for written answers.
+student: I am ready, and I have this thread open for written answers.
 teacher: Dict mutation drill: paste one line altering this literal only, my_dict = {'name': 'alex'}
 student: my_dict['age'] = 25, I kept the same dict and only added the age key in place.
 teacher: Interpreter trace warmup, predict stdout order in one line if you are unsure, for i in range(5): print(i, end=',')
@@ -245,10 +250,12 @@ student: Yesterday I went downtown and bought two shirts because of the sale.
 EXAMPLE 3 - Session 2 math:
 teacher: We are revisiting worksheet C3, which exercise number stalled you on distribution with negatives?
 student: Problem 7 mixed signs, everything above that felt automatic.
+teacher: Quick arithmetic check, what is 15% of 80, show your calculation steps
+student: 15% of 80 means 0.15 times 80, so 0.15 × 80 = 12
 teacher: Same backbone with messy coefficients, solve for x in one bubble with scratch allowed inline, 3(x-2) = 2x + 5
 student: x = 11, I expanded to 3x-6 = 2x+5, subtracted 2x, added 6.
-teacher: Next line compact, 5(x+1) = 3(x-2)+8
-student: x = -1.5, I distributed both sides and compared coefficients.
+teacher: Next one, 5(x+1) = 3(x-2)+8, solve for x
+student: x = -1.5, I distributed both sides and compared coefficients
 teacher: Inequalities stay the weak spot, and we will reopen interval notation next hour.
 student: I will brute force the mixed sign column on the worksheet tonight.`;
 
@@ -400,43 +407,28 @@ export async function POST(req: Request) {
     // code is copy-paste. ~30 tutor templates × ~64 student phrasings = ~1920
     // unique pairs, all human-written.
     if (kind === "pretrial_pair") {
-      const excludePair = new Set(pretrialExcludeHashes ?? []);
-      const excludeCatalog = new Set(catalogExcludeHashes ?? []);
+      const globalRegistry = await loadPreplyContentRegistry();
+      const excludePair = mergeExcludeHashes(
+        pretrialExcludeHashes,
+        globalRegistry.pretrial,
+      );
+      const excludeCatalog = mergeExcludeHashes(
+        catalogExcludeHashes,
+        globalRegistry.catalog,
+      );
 
-      let teacher = "";
-      let student = "";
-      for (let attempt = 0; attempt < 56; attempt++) {
-        const base = pickPretrialPair(subject);
-        const t = sanitizePretrialTeacherDmCopy(base.teacher);
-        const s = sanitizePretrialStudentDmCopy(base.student);
-        const h = pretrialPairContentHash(t, s);
-        if (!excludePair.has(h)) {
-          teacher = t;
-          student = s;
-          break;
-        }
-      }
-      if (!teacher) {
-        const base = pickPretrialPair(subject);
-        teacher = sanitizePretrialTeacherDmCopy(base.teacher);
-        student = sanitizePretrialStudentDmCopy(base.student);
-      }
+      const { teacher, student, pretrialContentHash } =
+        pickUniquePretrialPairContent(subject, excludePair);
+      const { catalog, catalogContentHash } = pickUniqueCatalogOutreachContent(
+        subject,
+        excludeCatalog,
+      );
 
-      let catalog = "";
-      for (let attempt = 0; attempt < 56; attempt++) {
-        const c = pickCatalogOutreachMessage(subject);
-        const h = catalogOutreachContentHash(c);
-        if (!excludeCatalog.has(h)) {
-          catalog = c;
-          break;
-        }
-      }
-      if (!catalog) {
-        catalog = pickCatalogOutreachMessage(subject);
-      }
+      await registerPreplyContentUsage({
+        pretrialHash: pretrialContentHash,
+        catalogHash: catalogContentHash,
+      });
 
-      const pretrialContentHash = pretrialPairContentHash(teacher, student);
-      const catalogContentHash = catalogOutreachContentHash(catalog);
       return NextResponse.json({
         pretrialContentHash,
         catalogContentHash,
@@ -525,6 +517,12 @@ export async function POST(req: Request) {
     const durationOverride = kind === "session2" ? session2DurationSec : undefined;
     return NextResponse.json(addTimelineWithDuration(kind, cleaned, durationOverride));
   } catch (error) {
+    if (error instanceof PreplyContentPoolExhaustedError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code, subject: error.subject },
+        { status: 509 },
+      );
+    }
     console.error("Preply chat API failed:", error);
     return NextResponse.json(
       { error: "Could not generate chat" },

@@ -1,10 +1,21 @@
 /** AI-generated practice questions for one flashcard. */
 
+export type QuizFeedbackReason =
+  | "category"
+  | "collocation"
+  | "grammar"
+  | "unnatural";
+
 export type AiQuizOption = {
   id: string;
   label: string;
-  /** Shown after the learner picks an answer (why right or wrong). */
+  /** Short feedback after answer (concrete reason in this sentence). */
   explanation?: string;
+  /** One-line gloss shown above the reason (wrong options). */
+  feedbackGloss?: string;
+  /** Extra detail when learner taps "Why?". */
+  explanationDetail?: string;
+  reasonType?: QuizFeedbackReason;
 };
 
 export type AiContextQuestion = {
@@ -14,6 +25,8 @@ export type AiContextQuestion = {
   highlight: string;
   options: AiQuizOption[];
   correctId: string;
+  /** Shown after answering — reading skill, not just definition. */
+  contextClue?: string;
 };
 
 export type AiSentencePickQuestion = {
@@ -87,7 +100,7 @@ export function cardQuizContentKey(card: {
     card.definition,
     card.example,
     card.partOfSpeech ?? "",
-    "quiz-v14",
+    "quiz-v18",
   ].join("\n");
 }
 

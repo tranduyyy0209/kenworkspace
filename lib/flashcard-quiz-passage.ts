@@ -9,7 +9,8 @@ import {
   examplePlainText,
   splitExampleSentences,
 } from "@/lib/flashcard-quiz";
-import { pickMixedLemmaDistractors } from "@/lib/flashcard-quiz-external-pool";
+import { sanitizeMcOptionLabel } from "@/lib/flashcard-display";
+import { pickPassageCategoryDistractors } from "@/lib/flashcard-passage-distractors";
 import { passageBlankIds } from "@/lib/flashcard-passage-render";
 
 const MC_IDS = ["a", "b", "c", "d"] as const;
@@ -123,9 +124,16 @@ export function buildPassageCloze(
   const gap = buildGapQuestion(card);
   if (!gap) return null;
 
-  const target = gap.answer.trim();
+  const target = sanitizeMcOptionLabel(gap.answer.trim());
   const others = shuffle(pool.filter((c) => c.id !== card.id));
-  const blank1Distractors = pickMixedLemmaDistractors(target, card, pool);
+  const blank1Surround = {
+    before: gap.before.trim(),
+    after: gap.after.trim(),
+  };
+  const blank1Distractors = pickPassageCategoryDistractors(
+    target,
+    blank1Surround,
+  );
   if (blank1Distractors.length < 2) return null;
 
   const ex = examplePlainText(card.example);
@@ -153,7 +161,14 @@ export function buildPassageCloze(
           sentenceWithGap(sent, hit.index, hit.length, `{{${id}}}`),
         ),
       );
-      const blank2Distractors = pickMixedLemmaDistractors(hit.lemma, card, pool);
+      const blank2Surround = {
+        before: sent.slice(0, hit.index).replace(/\s+/g, " ").trim(),
+        after: sent.slice(hit.index + hit.length).replace(/\s+/g, " ").trim(),
+      };
+      const blank2Distractors = pickPassageCategoryDistractors(
+        sanitizeMcOptionLabel(hit.lemma),
+        blank2Surround,
+      );
       const b = buildBlankMc(
         hit.lemma,
         blank2Distractors.length >= 2 ? blank2Distractors : blank1Distractors,
@@ -171,8 +186,8 @@ export function buildPassageCloze(
 
   const instruction =
     blanks.length > 1
-      ? "Read your example passage. For each gap, choose the best option (A–D)."
-      : "Read your example sentence. Choose the best option for the gap (A–D).";
+      ? "Choose the best word or phrase for each gap (A–D)."
+      : "Choose the best word or phrase for the gap (A–D).";
 
   return {
     type: "passage",

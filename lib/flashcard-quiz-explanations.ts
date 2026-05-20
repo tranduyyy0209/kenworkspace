@@ -9,6 +9,17 @@ import type {
 } from "@/lib/flashcard-quiz-ai";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { cardLemma } from "@/lib/flashcard-quiz";
+import {
+  aiExplanationToFeedback,
+  blankSurround,
+  buildContextCorrectFeedback,
+  buildContextWrongFeedback,
+  buildPassageCorrectFeedback,
+  buildPassageWrongFeedback,
+  inferContextClue,
+  isGenericContextExplanation,
+  isVerbosePassageExplanation,
+} from "@/lib/flashcard-quiz-feedback";
 import { lookupExternalGlossForLemma } from "@/lib/flashcard-quiz-external-pool";
 
 const GENERIC_PASSAGE_EXPL =
@@ -21,14 +32,6 @@ function plainDef(html: string, max = 120): string {
   return `${d.slice(0, max - 1)}…`;
 }
 
-function normalizeLemmaKey(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/\s*\([^)]*\)\s*/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function truncate(s: string, max: number): string {
   const t = s.replace(/\s+/g, " ").trim();
   if (t.length <= max) return t;
@@ -36,12 +39,19 @@ function truncate(s: string, max: number): string {
 }
 
 function glossForLemma(label: string, pool: Flashcard[]): string | null {
-  const key = normalizeLemmaKey(label);
+  const key = label
+    .toLowerCase()
+    .replace(/\s*\([^)]*\)\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!key) return null;
 
   for (const c of pool) {
-    const lemma = normalizeLemmaKey(cardLemma(c));
-    if (lemma === key || key === normalizeLemmaKey(c.word)) {
+    const lemma = cardLemma(c)
+      .toLowerCase()
+      .replace(/\s*\([^)]*\)\s*/g, " ")
+      .trim();
+    if (lemma === key || key === c.word.toLowerCase().trim()) {
       const g = plainDef(c.definition ?? "", 100);
       if (g) return g;
     }
@@ -49,100 +59,88 @@ function glossForLemma(label: string, pool: Flashcard[]): string | null {
   return lookupExternalGlossForLemma(label);
 }
 
-function fillPassageBlank(
-  passage: string,
-  blankId: string,
-  word: string,
-): string {
-  return passage
-    .replace(new RegExp(`\\{\\{${blankId}\\}\\}`, "g"), word)
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function textBeforeBlank(passage: string, blankId: string): string {
-  const marker = `{{${blankId}}}`;
-  const idx = passage.indexOf(marker);
-  if (idx < 0) return passage;
-  return passage.slice(0, idx).replace(/\s+/g, " ").trim();
-}
-
-function explainPassageCorrect(
-  passage: string,
-  blankId: string,
-  word: string,
-  card: Flashcard,
-): string {
-  const filled = fillPassageBlank(passage, blankId, word);
-  const before = textBeforeBlank(passage, blankId);
-
-  if (/\bout of all\s*$/i.test(before) || /\bbeyond all\s*$/i.test(before)) {
-    return truncate(
-      `“Out of all ${word}” = the place had changed so much it was almost unrecognizable. Here: “${filled}”`,
-      200,
-    );
-  }
-
-  const cardLemmaKey = normalizeLemmaKey(cardLemma(card));
-  if (normalizeLemmaKey(word) === cardLemmaKey) {
-    const def = plainDef(card.definition ?? "", 80);
-    if (def) {
-      return truncate(
-        `With “${word}” in the blank, the line means: “${filled}” (${def}).`,
-        200,
-      );
-    }
-  }
-
-  return truncate(
-    `With “${word}” in the blank, the sentence means: “${filled}”`,
-    200,
-  );
-}
-
-function explainPassageWrong(label: string, pool: Flashcard[]): string {
-  const gloss = glossForLemma(label, pool);
-  if (gloss) {
-    return truncate(`“${label}” means: ${gloss}`, 180);
-  }
-  return truncate(`“${label}” — wrong sense or collocation for this gap.`, 100);
-}
-
-function explainPassageOption(
+function applyPassageFeedback(
   opt: AiQuizOption,
   blank: PassageClozeBlank,
   passage: string,
   card: Flashcard,
   pool: Flashcard[],
-): string {
-  if (opt.explanation?.trim() && !GENERIC_PASSAGE_EXPL.test(opt.explanation)) {
-    return opt.explanation.trim();
+): AiQuizOption {
+  const isCorrect = opt.id === blank.correctId;
+  const fromAi = opt.explanation?.trim()
+    ? aiExplanationToFeedback(
+        opt.explanation,
+        opt.explanationDetail,
+        isCorrect ? undefined : opt.reasonType,
+      )
+    : null;
+
+  if (
+    fromAi &&
+    !GENERIC_PASSAGE_EXPL.test(fromAi.summary) &&
+    !isVerbosePassageExplanation(fromAi.summary)
+  ) {
+    return {
+      ...opt,
+      explanation: fromAi.summary,
+      explanationDetail: fromAi.detail,
+      reasonType: isCorrect ? undefined : fromAi.reasonType,
+    };
   }
-  if (opt.id === blank.correctId) {
-    return explainPassageCorrect(passage, blank.id, opt.label.trim(), card);
-  }
-  return explainPassageWrong(opt.label.trim(), pool);
+
+  const { before, after } = blankSurround(passage, blank.id);
+  const fb = isCorrect
+    ? buildPassageCorrectFeedback(opt.label.trim(), before, after, card)
+    : buildPassageWrongFeedback(opt.label.trim(), before, after, pool);
+
+  return {
+    ...opt,
+    feedbackGloss: fb.miniGloss,
+    explanation: fb.summary,
+    explanationDetail: fb.detail,
+    reasonType: fb.reasonType,
+  };
 }
 
-function explainContextOption(
+function applyContextFeedback(
   opt: AiQuizOption,
-  correctId: string,
-  pool: Flashcard[],
-): string {
-  if (opt.explanation?.trim() && !GENERIC_PASSAGE_EXPL.test(opt.explanation)) {
-    return opt.explanation.trim();
+  block: AiContextQuestion,
+  card: Flashcard,
+  contextClue: string | undefined,
+): AiQuizOption {
+  const isCorrect = opt.id === block.correctId;
+  const fromAi = opt.explanation?.trim()
+    ? aiExplanationToFeedback(
+        opt.explanation,
+        opt.explanationDetail,
+        isCorrect ? undefined : opt.reasonType,
+      )
+    : null;
+
+  if (fromAi && !isGenericContextExplanation(fromAi.summary)) {
+    return {
+      ...opt,
+      explanation: fromAi.summary,
+      explanationDetail: isCorrect ? fromAi.detail ?? contextClue : fromAi.detail,
+      reasonType: isCorrect ? undefined : fromAi.reasonType,
+    };
   }
-  if (opt.id === correctId) {
-    return truncate(
-      `This is the right sense for the highlighted phrase in this sentence.`,
-      120,
-    );
-  }
-  const gloss = glossForLemma(opt.label, pool);
-  if (gloss) {
-    return truncate(`“${opt.label}” means: ${gloss}`, 140);
-  }
-  return `“${opt.label}” — wrong sense for the highlighted phrase.`;
+
+  const highlight =
+    block.highlight?.trim() ||
+    cardLemma(card).replace(/\s*\([^)]*\)\s*/g, "").trim();
+
+  const fb = isCorrect
+    ? buildContextCorrectFeedback(highlight, card, contextClue)
+    : buildContextWrongFeedback(opt.label.trim(), block.sentence, highlight);
+
+  return {
+    ...opt,
+    feedbackGloss: fb.miniGloss,
+    explanation: fb.summary,
+    explanationDetail: fb.detail,
+    reasonType: fb.reasonType,
+  };
 }
 
 function explainSentenceOption(
@@ -150,17 +148,13 @@ function explainSentenceOption(
   correctId: string,
   lemma: string,
 ): string {
-  if (opt.explanation?.trim()) return opt.explanation.trim();
-  if (opt.id === correctId) {
-    return truncate(
-      `This sentence uses “${lemma}” with correct grammar and natural meaning.`,
-      140,
-    );
+  if (opt.explanation?.trim() && !isVerbosePassageExplanation(opt.explanation)) {
+    return opt.explanation.trim();
   }
-  return truncate(
-    `This sentence misuses “${lemma}” (wrong grammar, collocation, or sense).`,
-    120,
-  );
+  if (opt.id === correctId) {
+    return truncate(`Natural use of “${lemma}” here.`, 80);
+  }
+  return truncate(`Misuses “${lemma}” (grammar, collocation, or sense).`, 90);
 }
 
 function explainGapOption(
@@ -175,26 +169,32 @@ function explainGapOption(
     return opt.explanation.trim();
   }
   if (opt.id === correctId) {
-    const filled = `${before}${answer}${after}`.replace(/\s+/g, " ").trim();
-    return truncate(`Correct — the sentence reads: “${filled}”`, 160);
+    const tail = after.trim().split(/\s+/).slice(0, 4).join(" ");
+    if (tail) {
+      return truncate(`“${answer}” fits naturally with “${tail}…”.`, 100);
+    }
+    return truncate(`Correct — fits this blank.`, 80);
   }
   const gloss = glossForLemma(opt.label, pool);
   if (gloss) {
-    return truncate(`“${opt.label}” means: ${gloss}`, 140);
+    return truncate(`Wrong fit — not this sense in context.`, 90);
   }
-  return `“${opt.label}” — wrong sense or collocation for this gap.`;
+  return `Wrong sense or collocation for this gap.`;
 }
 
 function enrichMcBlock<T extends { options: AiQuizOption[]; correctId: string }>(
   block: T,
-  explain: (opt: AiQuizOption) => string,
+  explain: (opt: AiQuizOption) => AiQuizOption | string,
 ): T {
   return {
     ...block,
-    options: block.options.map((opt) => ({
-      ...opt,
-      explanation: explain(opt),
-    })),
+    options: block.options.map((opt) => {
+      const out = explain(opt);
+      if (typeof out === "string") {
+        return { ...opt, explanation: out };
+      }
+      return out;
+    }),
   };
 }
 
@@ -207,13 +207,33 @@ function enrichPassage(
     ...block,
     blanks: block.blanks.map((blank) =>
       enrichMcBlock(blank, (opt) =>
-        explainPassageOption(opt, blank, block.passage, card, pool),
+        applyPassageFeedback(opt, blank, block.passage, card, pool),
       ),
     ),
   };
 }
 
-/** Meaningful feedback: wrong = word gloss; passage correct = sentence meaning with blank filled. */
+function enrichContext(
+  block: AiContextQuestion,
+  card: Flashcard,
+): AiContextQuestion {
+  const highlight =
+    block.highlight?.trim() ||
+    cardLemma(card).replace(/\s*\([^)]*\)\s*/g, "").trim();
+  const contextClue =
+    block.contextClue?.trim() ||
+    inferContextClue(block.sentence, highlight);
+
+  return {
+    ...block,
+    contextClue,
+    options: block.options.map((opt) =>
+      applyContextFeedback(opt, block, card, contextClue),
+    ),
+  };
+}
+
+/** Short, semantic feedback — discrimination, not dictionary walls. */
 export function enrichQuizOptionExplanations(
   quiz: AiCardQuiz,
   card: Flashcard,
@@ -224,9 +244,7 @@ export function enrichQuizOptionExplanations(
   const gapAfter = quiz.gap?.after ?? "";
 
   const context: AiContextQuestion | null = quiz.context
-    ? enrichMcBlock(quiz.context, (opt) =>
-        explainContextOption(opt, quiz.context!.correctId, pool),
-      )
+    ? enrichContext(quiz.context, card)
     : null;
 
   const sentence: AiSentencePickQuestion | null = quiz.sentence

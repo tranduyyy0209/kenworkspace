@@ -68,7 +68,73 @@ export function sanitizePretrialStudentDmCopy(text: string): string {
   return s.replace(/\s{2,}/g, " ").trim();
 }
 
-/** Catalog cold DM (student → unknown tutor): same light sanitization as student pretrial. */
+const CATALOG_SCHEDULE_STRIP: readonly RegExp[] = [
+  /\bI am (?:available|free|usually free)[^.]*(?:GMT\+7|weekday evenings|weeknights|evenings|timezone|my timezone)[^.]*\.?\s*/gi,
+  /\b[^.]*\bGMT\+7\b[^.]*\.?\s*/gi,
+  /\b(?:Weekday|Weeknight) evenings[^.]*\.?\s*/gi,
+  /\bI can attend twice a week[^.]*\.?\s*/gi,
+  /\bTwice weekly[^.]*\.?\s*/gi,
+  /\bEvenings (?:are|in|GMT)[^.]*\.?\s*/gi,
+];
+
+/** Catalog prose: no semicolon, colon, or hyphen (reads AI if overused). */
+function normalizeCatalogPunctuation(text: string): string {
+  let s = text
+    .replace(/\u2014/g, ", ")
+    .replace(/\u2013/g, ", ")
+    .replace(/(?<![0-9])\s*;\s*/g, ", ")
+    .replace(/(?<![0-9])\s*:\s*/g, ", ")
+    .replace(/(?<![0-9(])([a-z]{2,})-([a-z]{2,})(?![0-9)])/gi, "$1 $2")
+    .replace(/(?<=\s)-(?=\s)/g, ", ");
+  for (const re of CATALOG_SCHEDULE_STRIP) {
+    s = s.replace(re, "");
+  }
+  return s
+    .replace(/,{2,}/g, ",")
+    .replace(/\s+,/g, ",")
+    .replace(/,\s+/g, ", ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+const CATALOG_HUMAN_TYPO: readonly [RegExp, string][] = [
+  [/\bprogramming\b/i, "programing"],
+  [/\bavailable\b/i, "availble"],
+  [/\bunderstand\b/i, "undestand"],
+  [/\bstruggle\b/i, "strugle"],
+  [/\bstruggling\b/i, "strugling"],
+  [/\bexercises\b/i, "excercises"],
+  [/\bintermediate\b/i, "intermedate"],
+  [/\bdefinitely\b/i, "definately"],
+  [/\brecommend\b/i, "reccomend"],
+  [/\bbeginner\b/i, "beginer"],
+];
+
+/** At most one light typo per catalog DM (~40% of messages). */
+export function maybeApplyCatalogHumanTypo(text: string): string {
+  if (Math.random() > 0.4) return text;
+  const hits = CATALOG_HUMAN_TYPO.filter(([re]) => re.test(text));
+  if (!hits.length) return text;
+  const [re, rep] = hits[Math.floor(Math.random() * hits.length)]!;
+  return text.replace(re, rep);
+}
+
+/**
+ * Catalog cold DM (student → unknown tutor): formal clauses, no schedule boilerplate,
+ * no ; : - punctuation tics, optional single human typo.
+ */
 export function sanitizeCatalogOutreachCopy(text: string): string {
-  return sanitizePretrialStudentDmCopy(text);
+  let s = normalizeCatalogPunctuation(text);
+  s = s.replace(/\byour profile stood out\b/gi, "I am writing after seeing your profile");
+  s = s.replace(/\bcomparing a few tutors\b/gi, "I am looking for a tutor");
+  s = s.replace(/\bgood fit\b/gi, "suitable for my needs");
+  s = s.replace(/\balign expectations\b/gi, "discuss how you teach");
+  s = s.replace(/\bpersonalized (learning )?roadmap\b/gi, "a study plan");
+  s = s.replace(/\baccountability\b/gi, "regular practice");
+  s = s.replace(/^i\s+/i, "I ");
+  s = s.replace(/\s+i\s+(am|would|need|have|can)\b/gi, " I $1");
+  if (s.endsWith(".")) {
+    s = s.slice(0, -1).trim();
+  }
+  return s.replace(/\s{2,}/g, " ").trim();
 }

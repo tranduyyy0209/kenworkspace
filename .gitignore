@@ -72,6 +72,9 @@ data/puzzles.sqlite
 data/puzzles.sqlite-*
 data/progress.sqlite
 data/progress.sqlite-*
+# Dolphin / Preply copy fingerprints (one hash per account — local only)
+data/dolphin-preply-used-hashes.json
+data/dolphin-preply-used-hashes.json.*
 # `puzzles-prod.sqlite` is the deployable subset built by
 # scripts/build-puzzles-prod.ts — small enough to commit and bundle into
 # Netlify Functions. Only the matching journal/wal sidecars are excluded.

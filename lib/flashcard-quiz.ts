@@ -6,9 +6,10 @@ import {
 import type { AiGapQuestion } from "@/lib/flashcard-quiz-ai";
 import { buildWrongUsageSentences } from "@/lib/flashcard-sentence-distractors";
 import {
-  pickMixedGlossDistractors,
   pickMixedLemmaDistractors,
+  pickSemanticGlossDistractors,
 } from "@/lib/flashcard-quiz-external-pool";
+import { formatContextOptionLabel } from "@/lib/flashcard-quiz-feedback";
 
 /** Plain text from flashcard example HTML. */
 export function examplePlainText(example: string): string {
@@ -125,10 +126,11 @@ export function buildContextMeaningMc(
   correctId: string;
 } | null {
   const contextSentence = highlightWordInExample(target.example, target);
-  const correct = shortDef(target);
+  const correct = formatContextOptionLabel(shortDef(target), 78);
   if (!contextSentence || correct === "—") return null;
 
-  const picks = pickMixedGlossDistractors(correct, target, pool);
+  const plainSentence = contextSentence.replace(/\[|\]/g, "");
+  const picks = pickSemanticGlossDistractors(correct, target, pool, plainSentence);
   if (picks.length < 2) return null;
   const options = shuffle([
     { id: target.id, label: correct },
@@ -292,6 +294,7 @@ export function gapAnswerMatches(input: string, expected: string): boolean {
   const aw = a.split(" ");
   const bw = b.split(" ");
   if (aw.length === bw.length && aw.every((w, i) => w === bw[i])) return true;
+  if (aw.length === 1 && bw.length >= 2 && aw[0] === bw[0]) return true;
   return false;
 }
 

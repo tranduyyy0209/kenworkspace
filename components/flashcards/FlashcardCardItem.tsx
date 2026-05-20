@@ -50,6 +50,7 @@ export type FlashcardCardItemProps = {
     word: string;
     definition: string;
     example: string;
+    ipa: string;
   } | null;
   savingCard: boolean;
   movingCardId: string | null;
@@ -64,6 +65,7 @@ export type FlashcardCardItemProps = {
       word: string;
       definition: string;
       example: string;
+      ipa: string;
     }>,
   ) => void;
   onDelete: () => void;
@@ -258,6 +260,14 @@ export function FlashcardCardItem({
             onChange={(e) => onEditChange({ word: e.target.value })}
             placeholder={t("wordLabel")}
             className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm font-semibold text-zinc-900 focus:border-zinc-500 focus:outline-none dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+          />
+          <input
+            type="text"
+            value={editingCard.ipa}
+            onChange={(e) => onEditChange({ ipa: e.target.value })}
+            placeholder={t("flashcardIpaPlaceholder")}
+            aria-label={t("flashcardIpaLabel")}
+            className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 font-mono text-sm text-zinc-700 focus:border-zinc-500 focus:outline-none dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
           />
           <input
             type="text"

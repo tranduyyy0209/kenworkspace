@@ -461,6 +461,16 @@ export const translations = {
     dolphinOpenProfileStudentMessagesOpenLabel: "Messages (reply to tutor)",
     dolphinOpenProfileCatalogOutreachWarn:
       "Preply catalog outreach failed (non-fatal). Tutor/student Messages may still run.",
+    dolphinOpenProfileCatalogTestHint:
+      "Test catalog without waiting for schedule. Needs student profile id; Dolphin opens the catalog tab if needed.",
+    dolphinOpenProfileCatalogScan: "Scan catalog",
+    dolphinOpenProfileCatalogRunNow: "Run catalog now",
+    dolphinOpenProfileCatalogTestNeedStudent: "Enter student profile id first.",
+    dolphinOpenProfileCatalogTestNeedPair: "Wait for pretrial messages to load.",
+    dolphinOpenProfileCatalogScanOk:
+      "Scan done: {buttons} Send message buttons, {unique} unique tutors, {dupes} DOM duplicates.",
+    dolphinOpenProfileCatalogRunOk:
+      "Catalog sent to {count} tutor(s): {ids}",
     dolphinOpenProfileLessonChatStartNotFeasible:
       "Lesson time is in the past or too soon (need at least ~10 minutes from now to open profiles before class). Pick a later lesson start.",
     dolphinOpenProfileLessonOpenNow:
@@ -1323,10 +1333,6 @@ export const translations = {
     flashcardPasteInDiary: "Paste into diary →",
     flashcardPracticeTitle: "Practice",
     flashcardPracticeSubtitle: "{total} words — quizzes cached on device",
-    flashcardPracticeHintEmpty: "No active words to practice yet.",
-    flashcardPracticeHintSample:
-      "{session} random active words (one question each) from {total} saved.",
-    flashcardPracticeHintFull: "{session} active words — one question each.",
     flashcardPracticeScoreProgress: "{correct} / {total} correct",
     flashcardQuizFallbackNotice:
       "Using offline-style questions (AI unavailable for some cards).",
@@ -1343,8 +1349,18 @@ export const translations = {
     flashcardPracticeSessionTitle: "Practice session",
     flashcardPracticeHubTitle: "Practice your words",
     flashcardPracticeHubSubtitle:
-      "Up to 10 random active words — one question per word.",
-    flashcardPracticeHubStats: "{total} words saved · {active} in active queue",
+      "Up to 10 random words — one question per word.",
+    flashcardPracticeHubLibrary:
+      "{n} words in your library · {round} per round",
+    flashcardIpaLabel: "IPA pronunciation",
+    flashcardIpaPlaceholder: "e.g. /ˈrelɪ.ɡeɪt/ or relɪˈɡeɪt",
+    flashcardFeedbackWhy: "Why?",
+    flashcardFeedbackHide: "Hide",
+    flashcardFeedbackReasonCategory: "Wrong category",
+    flashcardFeedbackReasonCollocation: "Unnatural here",
+    flashcardFeedbackReasonGrammar: "Wrong grammar",
+    flashcardFeedbackReasonUnnatural: "Sounds odd here",
+    flashcardContextClue: "Clue:",
     flashcardPracticeFilterLabel: "Focus",
     flashcardPracticeLoading: "Loading your words…",
     flashcardPracticeEmptyTitle: "No words to practice yet",
@@ -1356,6 +1372,9 @@ export const translations = {
     flashcardDrillStepContext: "Meaning in context",
     flashcardDrillStepSentence: "Pick the sentence",
     flashcardDrillStepGap: "Gap fill (type)",
+    flashcardDrillStepGapMc: "Gap fill (choose)",
+    flashcardGapHintStarts: "Starts with “{letter}”",
+    flashcardGapHintMeaning: "{hint}",
     flashcardDrillStepOrder: "Word order",
     flashcardDrillStepPassage: "Passage (IELTS-style)",
     flashcardOrderLemma: "Target phrase",
@@ -2238,6 +2257,16 @@ export const translations = {
     dolphinOpenProfileStudentMessagesOpenLabel: "Messages (trả lời gia sư)",
     dolphinOpenProfileCatalogOutreachWarn:
       "Catalog Preply lỗi (không chặn). Messages gia sư/học viên vẫn có thể chạy.",
+    dolphinOpenProfileCatalogTestHint:
+      "Thử catalog không cần đợi lịch Start profile. Cần profile id học viên, Dolphin sẽ mở tab catalog nếu chưa mở.",
+    dolphinOpenProfileCatalogScan: "Quét catalog",
+    dolphinOpenProfileCatalogRunNow: "Chạy catalog ngay",
+    dolphinOpenProfileCatalogTestNeedStudent: "Nhập profile id học viên trước.",
+    dolphinOpenProfileCatalogTestNeedPair: "Đợi tin pretrial load xong.",
+    dolphinOpenProfileCatalogScanOk:
+      "Quét xong: {buttons} nút Send message, {unique} tutor khác nhau, {dupes} trùng trên DOM.",
+    dolphinOpenProfileCatalogRunOk:
+      "Đã nhắn {count} tutor: {ids}",
     dolphinOpenProfileLessonChatStartNotFeasible:
       "Giờ học đã qua hoặc quá sát (cần ít nhất ~10 phút từ bây giờ để mở profile trước giờ học). Chọn giờ học muộn hơn.",
     dolphinOpenProfileLessonOpenNow:
@@ -3090,10 +3119,6 @@ export const translations = {
     flashcardPasteInDiary: "Dán vào nhật ký →",
     flashcardPracticeTitle: "Luyện tập",
     flashcardPracticeSubtitle: "{total} từ — quiz lưu cache trên máy",
-    flashcardPracticeHintEmpty: "Chưa có từ active để luyện.",
-    flashcardPracticeHintSample:
-      "{session} từ active ngẫu nhiên (mỗi từ một câu) trong {total} từ đã lưu.",
-    flashcardPracticeHintFull: "{session} từ active — mỗi từ một câu.",
     flashcardPracticeScoreProgress: "{correct} / {total} đúng",
     flashcardQuizFallbackNotice:
       "Đang dùng câu hỏi dạng offline (AI không khả dụng cho một số thẻ).",
@@ -3110,8 +3135,18 @@ export const translations = {
     flashcardPracticeSessionTitle: "Phiên luyện",
     flashcardPracticeHubTitle: "Luyện từ vựng",
     flashcardPracticeHubSubtitle:
-      "Tối đa 10 từ active ngẫu nhiên — mỗi từ một câu.",
-    flashcardPracticeHubStats: "{total} từ đã lưu · {active} trong hàng active",
+      "Tối đa 10 từ ngẫu nhiên — mỗi từ một câu.",
+    flashcardPracticeHubLibrary:
+      "{n} từ trong thư viện · {round} câu mỗi lượt",
+    flashcardIpaLabel: "Phiên âm IPA",
+    flashcardIpaPlaceholder: "vd. /ˈrelɪ.ɡeɪt/ hoặc relɪˈɡeɪt",
+    flashcardFeedbackWhy: "Vì sao?",
+    flashcardFeedbackHide: "Thu gọn",
+    flashcardFeedbackReasonCategory: "Sai nhóm nghĩa",
+    flashcardFeedbackReasonCollocation: "Không tự nhiên",
+    flashcardFeedbackReasonGrammar: "Sai ngữ pháp",
+    flashcardFeedbackReasonUnnatural: "Nghe lạ trong câu",
+    flashcardContextClue: "Manh mối:",
     flashcardPracticeFilterLabel: "Trọng tâm",
     flashcardPracticeLoading: "Đang tải từ…",
     flashcardPracticeEmptyTitle: "Chưa có từ để luyện",
@@ -3123,6 +3158,9 @@ export const translations = {
     flashcardDrillStepContext: "Nghĩa trong câu",
     flashcardDrillStepSentence: "Chọn câu đúng",
     flashcardDrillStepGap: "Điền chỗ trống (gõ)",
+    flashcardDrillStepGapMc: "Điền chỗ trống (chọn)",
+    flashcardGapHintStarts: "Bắt đầu bằng “{letter}”",
+    flashcardGapHintMeaning: "{hint}",
     flashcardDrillStepOrder: "Sắp xếp từ",
     flashcardDrillStepPassage: "Đoạn văn (kiểu IELTS)",
     flashcardOrderLemma: "Cụm cần học",
