@@ -9,7 +9,6 @@ import type {
 import { sanitizeMcOptionLabel } from "@/lib/flashcard-display";
 import { cardLemma } from "@/lib/flashcard-quiz";
 import { pickPassageCategoryDistractors } from "@/lib/flashcard-passage-distractors";
-import type { AiContextQuestion } from "@/lib/flashcard-quiz-ai";
 import {
   blankSurround,
   formatContextOptionLabel,
@@ -604,7 +603,7 @@ export function pickExternalGlossDistractors(opts: {
 
 const MC_IDS = ["a", "b", "c", "d"] as const;
 
-function rebuildLemmaMcOptions(
+export function rebuildLemmaMcOptions(
   correctLabel: string,
   correctId: string,
   distractors: string[],

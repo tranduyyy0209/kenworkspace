@@ -224,7 +224,7 @@ export function buildPassageWrongFeedback(
       reasonType = "category";
     }
   } else if (/special dinner|anniversary|celebration/.test(ctx)) {
-    if (/war|fight|ceasefire|conflict|harm|risk/.test(l + g)) {
+    if (/war|fight|ceasefire|conflict|harm|risk/.test(l + (gloss ?? ""))) {
       summary = "❌ About conflict — not a celebration.";
       reasonType = "category";
     } else {
