@@ -3,8 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { deleteWordFromStorage, getHistoryWordsFromStorage, getSensesFromRow, setSavedStatusById, updateTagsById, } from "@/lib/library-storage";
 import { WordRow } from "@/lib/types";
-import { ChevronLeft, ChevronRight, Star, Volume2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Star, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
+import { WordPronounceButton } from "@/components/word-pronounce-button";
 import type { TranslationKey } from "@/lib/i18n";
 const PAGE_SIZE = 20;
 const POS_KEYS: Record<string, TranslationKey> = {
@@ -20,16 +21,6 @@ const POS_KEYS: Record<string, TranslationKey> = {
     phrase: "posPhrase",
     other: "posOther",
 };
-function speakWord(word: string) {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        return;
-    }
-    const utterance = new SpeechSynthesisUtterance(word);
-    utterance.lang = "en-US";
-    utterance.rate = 0.92;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
-}
 export default function HistoryPage() {
     const { t } = useI18n();
     const [historyWords, setHistoryWords] = useState<WordRow[]>([]);
@@ -173,9 +164,12 @@ export default function HistoryPage() {
             return (<article key={word.id} className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
                 <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                   <div>
-                    <Link href={`/dictionary?word=${encodeURIComponent(word.word)}`} className="inline-block text-2xl font-semibold tracking-tight text-zinc-900 transition hover:text-zinc-600 dark:text-zinc-100 dark:hover:text-zinc-300">
-                      {word.word}
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={`/dictionary?word=${encodeURIComponent(word.word)}`} className="inline-block text-2xl font-semibold tracking-tight text-zinc-900 transition hover:text-zinc-600 dark:text-zinc-100 dark:hover:text-zinc-300">
+                        {word.word}
+                      </Link>
+                      <WordPronounceButton text={word.word} label={t("pronounceWord")} size="md" />
+                    </div>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {(word.tags ?? []).map((tag) => (<span key={tag} className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
                           {tag}
@@ -202,10 +196,6 @@ export default function HistoryPage() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => speakWord(word.word)} className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800">
-                      <Volume2 className="h-4 w-4"/>
-                      {t("listenButton")}
-                    </button>
                     <button type="button" onClick={() => onToggleSave(word)} className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800">
                       <Star className={`h-4 w-4 ${word.is_saved ? "fill-current" : ""}`}/>
                       {word.is_saved ? t("saved") : t("saveButton")}
@@ -229,9 +219,15 @@ export default function HistoryPage() {
                           IPA (US): {sense.ipaUs}
                         </span>)}
                     </div>
-                    <p className="mt-2 text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
-                      {sense.meaning}
-                    </p>
+                    <div className="mt-2 flex items-start gap-2">
+                      <p className="min-w-0 flex-1 text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
+                        {sense.meaning}
+                      </p>
+                      <WordPronounceButton
+                        text={sense.meaning}
+                        label={t("pronounceMeaning")}
+                      />
+                    </div>
                     {(sense.synonyms.length > 0 ||
                         sense.antonyms.length > 0 ||
                         sense.examples.length > 0) && (<div className="mt-3 space-y-2">

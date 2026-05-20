@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getHistoryWordsFromStorage, getWordFromStorage, getWordEntryFromStorage, setSavedStatusByWord, upsertSearchedWord, getSavedWordsFromStorage, } from "@/lib/library-storage";
 import { DictionaryEntry, DictionarySense, WordRow } from "@/lib/types";
-import { Copy, Languages, Star, Volume2 } from "lucide-react";
+import { Copy, Languages, Star } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
+import { WordPronounceButton } from "@/components/word-pronounce-button";
 import type { TranslationKey } from "@/lib/i18n";
 const POS_KEYS: Record<string, TranslationKey> = {
     n: "posNoun",
@@ -29,17 +30,14 @@ function renderInlineOrFallback(items: string[], naLabel: string) {
         </span>))}
     </div>);
 }
-function speakWord(word: string) {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        return;
-    }
-    const utterance = new SpeechSynthesisUtterance(word);
-    utterance.lang = "en-US";
-    utterance.rate = 0.92;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
-}
-function SenseBlock({ sense, hideTags, t, posLabel, }: {
+function SenseBlock({
+    headword,
+    sense,
+    hideTags,
+    t,
+    posLabel,
+}: {
+    headword: string;
     sense: DictionarySense;
     hideTags?: boolean;
     t: (k: TranslationKey) => string;
@@ -61,9 +59,12 @@ function SenseBlock({ sense, hideTags, t, posLabel, }: {
         <p className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
           {t("meaning")}
         </p>
-        <p className="mt-2 text-lg leading-8 text-zinc-900 dark:text-zinc-100">
-          {sense.meaning}
-        </p>
+        <div className="mt-2 flex items-start gap-2">
+          <p className="min-w-0 flex-1 text-lg leading-8 text-zinc-900 dark:text-zinc-100">
+            {sense.meaning}
+          </p>
+          <WordPronounceButton text={sense.meaning} label={t("pronounceMeaning")} />
+        </div>
       </div>
       <div>
         <p className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
@@ -250,10 +251,7 @@ export default function Home() {
               {result.wordFamily.join(" • ")}
             </p>)}
           <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" onClick={() => speakWord(result.word)} className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
-              <Volume2 className="h-4 w-4"/>
-              {t("listenButton")}
-            </button>
+            <WordPronounceButton text={result.word} label={t("pronounceWord")} size="md" />
             <button type="button" onClick={copyDefinition} className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
               <Copy className="h-4 w-4"/>
               {copyFeedback ? t("copied") : t("copyButton")}
@@ -266,7 +264,7 @@ export default function Home() {
           <div className="my-5 h-px bg-zinc-200 dark:bg-zinc-800"/>
 
           {result.senses.map((sense, idx) => (<div key={`${sense.partOfSpeech}-${idx}`}>
-              <SenseBlock sense={sense} hideTags={idx === 0} t={t} posLabel={posLabel}/>
+              <SenseBlock headword={result.word} sense={sense} hideTags={idx === 0} t={t} posLabel={posLabel}/>
               {idx < result.senses.length - 1 && (<div className="my-4 h-px bg-zinc-200 dark:bg-zinc-800"/>)}
             </div>))}
 

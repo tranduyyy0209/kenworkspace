@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseServer } from "@/lib/supabase-server";
+import { incrementVocabSaveCountersServer } from "@/lib/vocab-save-daily-counter";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const MODEL = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
@@ -159,10 +160,19 @@ export async function POST(
 
     if (insertErr) throw insertErr;
 
+    const inserted = data?.length ?? rows.length;
+    const vocabCounter = await incrementVocabSaveCountersServer(
+      supabaseServer,
+      user.id,
+      inserted,
+    );
+
     return NextResponse.json({
-      inserted: data?.length ?? rows.length,
+      inserted,
       skipped,
       enriched: enrichedAll.filter((e) => e.definition).length,
+      vocabDailyCount: vocabCounter?.vocabDailyCount ?? null,
+      vocabDailyCompleted: vocabCounter?.vocabDailyCompleted ?? false,
     });
   } catch (e) {
     console.error("bulk-enrich: insert", e);

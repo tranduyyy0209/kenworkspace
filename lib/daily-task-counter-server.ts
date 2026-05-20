@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { DEFAULT_DAILY_TASK_TEMPLATES } from "@/lib/daily-task-defaults";
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -18,6 +19,11 @@ async function resolveThreshold(
 
   const fromDb = tmpl?.target_count;
   if (typeof fromDb === "number" && fromDb > 0) return fromDb;
+
+  const seed = DEFAULT_DAILY_TASK_TEMPLATES.find((t) => t.id === taskKey);
+  if (typeof seed?.target_count === "number" && seed.target_count > 0) {
+    return seed.target_count;
+  }
   return null;
 }
 

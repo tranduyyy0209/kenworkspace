@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { incrementDailyTaskCounterServer } from "@/lib/daily-task-counter-server";
+import { incrementVocabSaveCountersServer } from "@/lib/vocab-save-daily-counter";
 import { supabaseServer } from "@/lib/supabase-server";
 
 export async function POST(
@@ -46,25 +46,16 @@ export async function POST(
     if (error) throw error;
 
     const inserted = data?.length ?? rows.length;
-    let vocabDailyCount: number | null = null;
-    let vocabDailyCompleted = false;
-    for (let i = 0; i < inserted; i++) {
-      const c = await incrementDailyTaskCounterServer(
-        supabaseServer,
-        user.id,
-        "vocab",
-        "vocab_10",
-      );
-      if (c) {
-        vocabDailyCount = c.value;
-        vocabDailyCompleted = c.completed;
-      }
-    }
+    const vocabCounter = await incrementVocabSaveCountersServer(
+      supabaseServer,
+      user.id,
+      inserted,
+    );
 
     return NextResponse.json({
       inserted,
-      vocabDailyCount,
-      vocabDailyCompleted,
+      vocabDailyCount: vocabCounter?.vocabDailyCount ?? null,
+      vocabDailyCompleted: vocabCounter?.vocabDailyCompleted ?? false,
     });
   } catch (e) {
     console.error("flashcards bulk POST", e);

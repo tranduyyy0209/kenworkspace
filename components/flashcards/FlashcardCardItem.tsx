@@ -15,7 +15,9 @@ import { authFetch } from "@/lib/auth-context";
 import { cardLemma } from "@/lib/flashcard-quiz";
 import { useI18n } from "@/components/i18n-provider";
 import type { Flashcard } from "@/lib/flashcard-storage";
+import { WordPronounceButton } from "@/components/word-pronounce-button";
 import { flashcardHeadingLine } from "@/lib/flashcard-display";
+import { plainTextForSpeech } from "@/lib/english-speech";
 import { sanitizeFlashcardDefinitionHtml } from "@/lib/sanitize-html-app";
 import {
   normalizeSentenceFeedback,
@@ -324,7 +326,7 @@ export function FlashcardCardItem({
               />
             )}
             <p
-              className={`text-base font-semibold tracking-tight ${
+              className={`min-w-0 flex-1 text-base font-semibold tracking-tight ${
                 completed
                   ? "text-emerald-950 dark:text-emerald-100"
                   : "text-zinc-900 dark:text-zinc-100"
@@ -332,6 +334,10 @@ export function FlashcardCardItem({
             >
               {heading}
             </p>
+            <WordPronounceButton
+              text={cardLemma(card) || card.word}
+              label={t("pronounceWord")}
+            />
             {completed && (
               <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
                 {t("flashcardUsedToday")}
@@ -352,9 +358,18 @@ export function FlashcardCardItem({
               {meaningOpen ? (
                 <div className="space-y-2">
                   {card.definition ? (
-                    <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                      {card.definition}
-                    </p>
+                    <div className="flex items-start gap-2">
+                      <div
+                        className="prose prose-sm min-w-0 flex-1 max-w-none text-zinc-600 dark:prose-invert dark:text-zinc-400"
+                        dangerouslySetInnerHTML={{
+                          __html: sanitizeFlashcardDefinitionHtml(card.definition),
+                        }}
+                      />
+                      <WordPronounceButton
+                        text={card.definition}
+                        label={t("pronounceMeaning")}
+                      />
+                    </div>
                   ) : (
                     <p className="text-sm text-zinc-400">—</p>
                   )}

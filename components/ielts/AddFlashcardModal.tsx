@@ -13,6 +13,7 @@ import {
 } from "@/lib/flashcard-storage";
 import type { SuggestPlacementResult } from "@/lib/flashcard-set-ai";
 import { useI18n } from "@/components/i18n-provider";
+import { WordPronounceButton } from "@/components/word-pronounce-button";
 import { authFetch } from "@/lib/auth-context";
 import { upsertSearchedWord } from "@/lib/library-storage";
 import type { DictionaryEntry, PartOfSpeech } from "@/lib/types";
@@ -360,13 +361,16 @@ export function AddFlashcardModal({
             <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
               {t("wordOrPhrase")}
             </label>
-            <input
-              type="text"
-              value={word}
-              onChange={(e) => setWord(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
-              placeholder={t("wordOrPhrase")}
-            />
+            <div className="mt-1 flex gap-2">
+              <input
+                type="text"
+                value={word}
+                onChange={(e) => setWord(e.target.value)}
+                className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                placeholder={t("wordOrPhrase")}
+              />
+              <WordPronounceButton text={word} label={t("pronounceWord")} />
+            </div>
           </div>
 
           <div>
@@ -397,13 +401,19 @@ export function AddFlashcardModal({
                 </span>
               ) : null}
             </label>
-            <input
-              type="text"
-              value={definition}
-              onChange={(e) => setDefinition(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
-              placeholder={t("definitionPlaceholder")}
-            />
+            <div className="mt-1 flex gap-2">
+              <input
+                type="text"
+                value={definition}
+                onChange={(e) => setDefinition(e.target.value)}
+                className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                placeholder={t("definitionPlaceholder")}
+              />
+              <WordPronounceButton
+                text={definition}
+                label={t("pronounceMeaning")}
+              />
+            </div>
           </div>
 
           <div>

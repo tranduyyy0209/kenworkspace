@@ -167,11 +167,18 @@ export function KindleImportModal({ setId, setName, onClose, onImported }: Props
           throw new Error(j.error ?? "Import failed");
         }
 
-        const { inserted, skipped, enriched } = (await res.json()) as {
+        const payload = (await res.json()) as {
           inserted: number;
           skipped: number;
           enriched: number;
+          vocabDailyCount?: number | null;
+          vocabDailyCompleted?: boolean;
         };
+        const { inserted, skipped, enriched } = payload;
+        const { applyVocabSaveDailyCounterFromResponse } = await import(
+          "@/lib/vocab-save-daily-counter"
+        );
+        applyVocabSaveDailyCounterFromResponse(payload, inserted);
         setProgress(null);
         onImported(inserted);
 
@@ -196,8 +203,16 @@ export function KindleImportModal({ setId, setName, onClose, onImported }: Props
           throw new Error(j.error ?? "Import failed");
         }
 
-        const { inserted } = (await res.json()) as { inserted: number };
-        onImported(inserted);
+        const payload = (await res.json()) as {
+          inserted: number;
+          vocabDailyCount?: number | null;
+          vocabDailyCompleted?: boolean;
+        };
+        const { applyVocabSaveDailyCounterFromResponse } = await import(
+          "@/lib/vocab-save-daily-counter"
+        );
+        applyVocabSaveDailyCounterFromResponse(payload, payload.inserted);
+        onImported(payload.inserted);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Import failed");

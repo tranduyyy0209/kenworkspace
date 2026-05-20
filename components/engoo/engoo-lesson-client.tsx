@@ -87,14 +87,7 @@ function EngooHighlightPlain({
     </HighlightableSegment>
   );
 }
-function speakEnglish(text: string) {
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-US";
-  u.rate = 0.92;
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(u);
-}
+import { speakEnglish } from "@/lib/english-speech";
 
 let lastEngooVocabAudio: HTMLAudioElement | null = null;
 

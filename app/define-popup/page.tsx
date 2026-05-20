@@ -15,6 +15,7 @@ import {
 import type { DictionaryEntry, PartOfSpeech } from "@/lib/types";
 import { dictionaryPosToFlashcardDb, formatWordWithPosShort } from "@/lib/dictionary-pos";
 import { TranslatePopupPanel } from "@/components/lookup/translate-popup-panel";
+import { WordPronounceButton } from "@/components/word-pronounce-button";
 import { useI18n } from "@/components/i18n-provider";
 
 function DefinePopupRouter() {
@@ -271,12 +272,15 @@ function DefineVocabPopupInner() {
                     <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
                         Word or phrase
                     </label>
-                    <input
-                        type="text"
-                        value={word}
-                        onChange={(e) => setWord(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
-                    />
+                    <div className="mt-1 flex gap-2">
+                        <input
+                            type="text"
+                            value={word}
+                            onChange={(e) => setWord(e.target.value)}
+                            className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                        />
+                        <WordPronounceButton text={word} label={t("pronounceWord")} />
+                    </div>
                 </div>
 
                 <div>
@@ -305,13 +309,19 @@ function DefineVocabPopupInner() {
                             <span className="ml-2 text-red-500">{defError}</span>
                         ) : null}
                     </label>
-                    <input
-                        type="text"
-                        value={definition}
-                        onChange={(e) => setDefinition(e.target.value)}
-                        placeholder="Enter definition…"
-                        className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
-                    />
+                    <div className="mt-1 flex gap-2">
+                        <input
+                            type="text"
+                            value={definition}
+                            onChange={(e) => setDefinition(e.target.value)}
+                            placeholder="Enter definition…"
+                            className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                        />
+                        <WordPronounceButton
+                            text={definition}
+                            label={t("pronounceMeaning")}
+                        />
+                    </div>
                 </div>
 
                 {/* Example */}

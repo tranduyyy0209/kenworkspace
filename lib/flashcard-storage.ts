@@ -244,16 +244,11 @@ export async function addFlashcard(
         vocabDailyCount?: number | null;
         vocabDailyCompleted?: boolean;
     }>(res);
-    if (typeof r.vocabDailyCount === "number") {
-        import("@/components/daily-tasks/daily-tasks-auto-detect")
-            .then(({ publishVocabCounterFromServer }) =>
-                publishVocabCounterFromServer(
-                    r.vocabDailyCount!,
-                    r.vocabDailyCompleted === true,
-                ),
-            )
-            .catch(() => {});
-    }
+    import("@/lib/vocab-save-daily-counter")
+        .then(({ applyVocabSaveDailyCounterFromResponse }) =>
+            applyVocabSaveDailyCounterFromResponse(r, 1),
+        )
+        .catch(() => {});
     return {
         id: r.id,
         setId: r.setId,

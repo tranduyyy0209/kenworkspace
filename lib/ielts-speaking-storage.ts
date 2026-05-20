@@ -267,8 +267,10 @@ export async function addTopicVocabItem(topicId: string, word: string, explanati
         example: example?.trim() ?? "",
     });
     if (typeof window !== "undefined") {
-        import("@/components/daily-tasks/daily-tasks-auto-detect")
-            .then(({ incrementVocabCounter }) => incrementVocabCounter())
+        import("@/lib/vocab-save-daily-counter")
+            .then(({ fallbackIncrementVocabSaveCounterClient }) =>
+                fallbackIncrementVocabSaveCounterClient(1),
+            )
             .catch(() => {});
     }
 }
