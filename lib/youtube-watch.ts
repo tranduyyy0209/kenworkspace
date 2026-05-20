@@ -29,6 +29,29 @@ export type YtPlayerApi = {
     setOption: (module: string, option: string, value: unknown) => void;
 };
 
+/** Turn YouTube captions on/off (IFrame API). Off = unload modules + clear track. */
+export function applyYoutubeCaptionsPreference(
+    p: YtPlayerApi,
+    enabled: boolean,
+): void {
+    try {
+        if (enabled) {
+            p.loadModule("captions");
+            p.setOption("captions", "track", { languageCode: "en" });
+        } else {
+            p.unloadModule("captions");
+            p.unloadModule("cc");
+            try {
+                p.setOption("captions", "track", {});
+            } catch {
+                /* some builds reject empty track */
+            }
+        }
+    } catch {
+        /* ignore */
+    }
+}
+
 type YtPlayerOptions = {
     videoId: string;
     /** Kích thước player (API mặc định 640×360 nếu không truyền) */

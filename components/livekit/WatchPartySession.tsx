@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { useDebounce } from "use-debounce";
 import { useRouter } from "next/navigation";
@@ -65,6 +71,7 @@ import {
 } from "@/lib/watch-party-protocol";
 import {
   applyRemoteYoutubeState,
+  applyYoutubeCaptionsPreference,
   loadYoutubeIframeApi,
   parseYouTubeVideoId,
   YT_STATE_PAUSED,
@@ -73,6 +80,7 @@ import {
 } from "@/lib/youtube-watch";
 import { useMeetsLocalMicLevel } from "@/lib/use-meets-local-mic-level";
 import { MEETS_LIVEKIT_ROOM_OPTIONS } from "@/lib/meets-livekit-options";
+import type { TranslationKey } from "@/lib/i18n";
 
 type SessionProps = {
   token: string;
@@ -173,18 +181,20 @@ export function WatchPartySession({
 }
 
 const SEEK_BROADCAST_MS = 220;
+/** After pointer leaves the control strip, hide chrome this fast (ms). */
+const WATCH_CONTROLS_HIDE_DELAY_MS = 100;
 const WATCH_SKIP_SECONDS = 10;
 const SPEED_OPTIONS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-const QUALITY_OPTIONS: { key: string; label: string }[] = [
-  { key: "hd2160", label: "2160p (4K)" },
-  { key: "hd1440", label: "1440p (2K)" },
-  { key: "hd1080", label: "1080p" },
-  { key: "hd720", label: "720p" },
-  { key: "large", label: "480p" },
-  { key: "medium", label: "360p" },
-  { key: "small", label: "240p" },
-  { key: "tiny", label: "144p" },
-  { key: "auto", label: "Auto" },
+const WATCH_QUALITY_ROWS: { key: string; labelKey: TranslationKey }[] = [
+  { key: "hd2160", labelKey: "watchQualityHd2160" },
+  { key: "hd1440", labelKey: "watchQualityHd1440" },
+  { key: "hd1080", labelKey: "watchQualityHd1080" },
+  { key: "hd720", labelKey: "watchQualityHd720" },
+  { key: "large", labelKey: "watchQualityLarge" },
+  { key: "medium", labelKey: "watchQualityMedium" },
+  { key: "small", labelKey: "watchQualitySmall" },
+  { key: "tiny", labelKey: "watchQualityTiny" },
+  { key: "auto", labelKey: "watchQualityAuto" },
 ];
 
 function getDocumentFullscreenElement(): Element | null {
@@ -266,6 +276,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const [showSubtitleMenu, setShowSubtitleMenu] = useState(false);
   const subtitleRawRef = useRef<string | null>(null);
   const subtitleMenuRef = useRef<HTMLDivElement>(null);
+  const settingsMenuRef = useRef<HTMLDivElement>(null);
   const standaloneSubInputRef = useRef<HTMLInputElement>(null);
   const [ytReady, setYtReady] = useState(false);
   const [fileDropActive, setFileDropActive] = useState(false);
@@ -278,6 +289,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const [quality, setQuality] = useState("default");
   const [availableQualities, setAvailableQualities] = useState<string[]>([]);
   const [ccEnabled, setCcEnabled] = useState(false);
+  const ccEnabledRef = useRef(false);
+  ccEnabledRef.current = ccEnabled;
   const [showSettings, setShowSettings] = useState(false);
   const [watchControlsVisible, setWatchControlsVisible] = useState(false);
   const watchControlsHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -300,7 +313,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
     watchControlsHideTimerRef.current = setTimeout(() => {
       setWatchControlsVisible(false);
       watchControlsHideTimerRef.current = null;
-    }, 350);
+    }, WATCH_CONTROLS_HIDE_DELAY_MS);
   }, [watchControlsPinned]);
 
   useEffect(() => {
@@ -399,6 +412,25 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [showSubtitleMenu]);
+
+  /** Close playback settings on outside click or Escape (avoid flaky touch / mouseleave). */
+  useEffect(() => {
+    if (!showSettings) return;
+    const onDown = (e: MouseEvent) => {
+      if (settingsMenuRef.current && !settingsMenuRef.current.contains(e.target as Node)) {
+        setShowSettings(false);
+      }
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setShowSettings(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [showSettings]);
 
   const onStandaloneSubtitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -812,6 +844,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
           modestbranding: 1,
           playsinline: 1,
           iv_load_policy: 3,
+          /** Do not force captions on at embed time */
+          cc_load_policy: 0,
           /** Giảm phím tắt trong iframe; tránh focus UI phụ */
           disablekb: 1,
           origin: window.location.origin,
@@ -834,6 +868,16 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             } catch {
               /* ignore */
             }
+            window.requestAnimationFrame(() => {
+              try {
+                applyYoutubeCaptionsPreference(
+                  e.target,
+                  ccEnabledRef.current,
+                );
+              } catch {
+                /* ignore */
+              }
+            });
             const pending = pendingYoutubeSyncRef.current;
             if (
               pending &&
@@ -865,6 +909,13 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             setPlaying(st === YT_STATE_PLAYING);
             if (st === YT_STATE_PLAYING) {
               clearPartnerPlayGate();
+              if (!ccEnabledRef.current) {
+                try {
+                  applyYoutubeCaptionsPreference(ev.target, false);
+                } catch {
+                  /* ignore */
+                }
+              }
             }
             try {
               const qs = ev.target.getAvailableQualityLevels();
@@ -934,6 +985,23 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
     }, 300);
     return () => window.clearInterval(id);
   }, [youtubeId, ytReady]);
+
+  /** YouTube sometimes re-enables auto-captions mid-play; keep them off unless CC is on. */
+  useEffect(() => {
+    if (!youtubeId || !ytReady || ccEnabled) {
+      return;
+    }
+    const id = window.setInterval(() => {
+      const p = ytPlayerRef.current;
+      if (!p) return;
+      try {
+        applyYoutubeCaptionsPreference(p, false);
+      } catch {
+        /* ignore */
+      }
+    }, 2800);
+    return () => window.clearInterval(id);
+  }, [youtubeId, ytReady, ccEnabled]);
 
   /** Khi đã có nguồn phát và có người trong phòng — xin state để bắt kịp play/pause */
   useEffect(() => {
@@ -1664,16 +1732,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const toggleCc = () => {
     const p = ytPlayerRef.current;
     if (!p) return;
-    try {
-      if (ccEnabled) {
-        p.unloadModule("cc");
-        p.unloadModule("captions");
-      } else {
-        p.loadModule("cc");
-        p.setOption("captions", "track", { languageCode: "en" });
-      }
-      setCcEnabled((v) => !v);
-    } catch { /* ignore */ }
+    const next = !ccEnabled;
+    setCcEnabled(next);
+    applyYoutubeCaptionsPreference(p, next);
   };
 
   const toggleStageFullscreen = () => {
@@ -1881,6 +1942,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
               void toggleMic();
             }}
             disabled={!connected}
+            aria-label={
+              isMicrophoneEnabled ? t("meetsMuteMic") : t("meetsUnmuteMic")
+            }
             title={
               isMicrophoneEnabled ? t("meetsMuteMic") : t("meetsUnmuteMic")
             }
@@ -1905,14 +1969,17 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
           {isMicrophoneEnabled && (
             <input
               type="range"
-              aria-label="Mic volume"
+              aria-label={t("watchMicVolumeAria")}
               min={0}
               max={2}
               step={0.05}
               value={micGain}
               onChange={(e) => setMicGain(Number(e.target.value))}
-              className="hidden h-1 w-16 accent-emerald-500 cursor-pointer sm:block"
-              title={`Mic volume: ${Math.round(micGain * 100)}%`}
+              className="h-1 w-14 shrink-0 cursor-pointer accent-emerald-500 sm:w-16"
+              title={t("watchMicVolumeTitle").replace(
+                "{pct}",
+                String(Math.round(micGain * 100)),
+              )}
             />
           )}
           <button
@@ -1926,6 +1993,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
           <button
             type="button"
             onClick={() => void leave()}
+            aria-label={t("meetsLeaveRoom")}
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-800 sm:w-auto sm:gap-1 sm:px-2.5 sm:text-xs"
           >
             <LogOut
@@ -2076,21 +2144,25 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
 
           {cloudDraft && typeof document !== "undefined" ? createPortal(
             <div
-              className="fixed inset-0 z-[210] flex items-center justify-center bg-black/40 p-4"
+              className="fixed inset-0 z-[210] flex items-center justify-center bg-black/50 p-4 dark:bg-black/60"
               role="dialog"
               aria-modal="true"
+              aria-labelledby="watch-cloud-save-title"
             >
-              <div className="w-full max-w-md rounded-xl bg-white p-4 shadow-[0_20px_70px_rgba(0,0,0,0.25)]">
-                <div className="mb-3 text-sm font-semibold text-zinc-900">
+              <div className="w-full max-w-md rounded-xl border border-zinc-200 bg-white p-4 shadow-[0_20px_70px_rgba(0,0,0,0.25)] dark:border-zinc-700 dark:bg-zinc-900 dark:shadow-[0_20px_70px_rgba(0,0,0,0.45)]">
+                <div
+                  id="watch-cloud-save-title"
+                  className="mb-3 text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+                >
                   {t("watchCloudSaveModalTitle")}
                 </div>
-                <label className="block text-[11px] font-semibold text-zinc-600">
+                <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                   {t("watchPlaylistFolder")}
                 </label>
                 <select
                   value={cloudFolder}
                   onChange={(e) => setCloudFolder(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-md border border-zinc-200 bg-white px-2 text-xs"
+                  className="mt-1 h-9 w-full rounded-md border border-zinc-200 bg-white px-2 text-xs text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
                 >
                   {cloudFolders.map((f) => (
                     <option key={f} value={f}>
@@ -2098,13 +2170,13 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                     </option>
                   ))}
                 </select>
-                <label className="mt-3 block text-[11px] font-semibold text-zinc-600">
+                <label className="mt-3 block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                   {t("watchPlaylistTitle")}
                 </label>
                 <input
                   value={cloudTitle}
                   onChange={(e) => setCloudTitle(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-md border border-zinc-200 bg-white px-2 text-xs"
+                  className="mt-1 h-9 w-full rounded-md border border-zinc-200 bg-white px-2 text-xs text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   placeholder={cloudDraft.suggestedTitle}
                 />
                 <div className="mt-3">
@@ -2120,7 +2192,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       type="button"
                       disabled={subtitleUploading}
                       onClick={() => subtitleInputRef.current?.click()}
-                      className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                      className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                     >
                       {t("watchSubtitleUpload")}
                     </button>
@@ -2131,28 +2203,28 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         setSubtitleSearchOpen((v) => !v);
                         setSubtitleQuery((q) => q || cloudTitle || cloudDraft.suggestedTitle);
                       }}
-                      className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                      className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                     >
                       {t("watchSubtitleSearch")}
                     </button>
-                    <div className="min-w-0 flex-1 truncate text-right text-[11px] text-zinc-600">
+                    <div className="min-w-0 flex-1 truncate text-right text-[11px] text-zinc-600 dark:text-zinc-400">
                       {subtitleDraft?.name ? (
                         <span className="font-medium">{subtitleDraft.name}</span>
                       ) : (
-                        <span className="text-zinc-400">{t("watchSubtitleOptional")}</span>
+                        <span className="text-zinc-400 dark:text-zinc-500">{t("watchSubtitleOptional")}</span>
                       )}
                     </div>
                   </div>
                   {subtitleSearchOpen ? (
-                    <div className="mt-2 rounded-md border border-zinc-200 bg-white p-2">
+                    <div className="mt-2 rounded-md border border-zinc-200 bg-white p-2 dark:border-zinc-600 dark:bg-zinc-800/80">
                       <div className="flex items-center gap-2">
                         <input
                           value={subtitleQuery}
                           onChange={(e) => setSubtitleQuery(e.target.value)}
                           placeholder={t("watchSubtitleSearchPlaceholder")}
-                          className="h-9 flex-1 rounded-md border border-zinc-200 bg-white px-2 text-xs"
+                          className="h-9 flex-1 rounded-md border border-zinc-200 bg-white px-2 text-xs text-zinc-900 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
                         />
-                        <div className="shrink-0 px-2 text-[11px] font-semibold text-zinc-500">
+                        <div className="shrink-0 px-2 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                           {subtitleSearching ? t("loading") : null}
                         </div>
                       </div>
@@ -2162,10 +2234,10 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                             {subtitleResults.map((r) => (
                               <li key={r.fileId} className="flex items-center justify-between gap-2">
                                 <div className="min-w-0 flex-1">
-                                  <div className="truncate text-[11px] font-semibold text-zinc-800">
+                                  <div className="truncate text-[11px] font-semibold text-zinc-800 dark:text-zinc-100">
                                     {r.title}
                                   </div>
-                                  <div className="text-[10px] text-zinc-500">
+                                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400">
                                     {r.lang.toUpperCase()} · {t("watchSubtitleDownloads").replace("{n}", String(r.downloads))}
                                   </div>
                                 </div>
@@ -2173,7 +2245,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                                   type="button"
                                   disabled={subtitleSearching}
                                   onClick={() => void importSubtitle(r.fileId)}
-                                  className="shrink-0 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                                  className="shrink-0 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                                 >
                                   {t("watchSubtitleUse")}
                                 </button>
@@ -2186,13 +2258,13 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                   ) : null}
                   {subtitleUploading ? (
                     <div className="mt-2">
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-200">
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
                         <div
-                          className="h-full bg-zinc-900 transition-[width]"
+                          className="h-full bg-zinc-900 transition-[width] dark:bg-zinc-100"
                           style={{ width: `${subtitlePct}%` }}
                         />
                       </div>
-                      <div className="mt-1 text-[11px] font-medium text-zinc-600">
+                      <div className="mt-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
                         {t("watchSubtitleUploading").replace("{pct}", String(subtitlePct))}
                       </div>
                     </div>
@@ -2203,7 +2275,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                     type="button"
                     disabled={cloudSaving}
                     onClick={() => setCloudDraft(null)}
-                    className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                    className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                   >
                     {t("watchPlaylistCancel")}
                   </button>
@@ -2211,7 +2283,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                     type="button"
                     disabled={cloudSaving}
                     onClick={saveCloudClip}
-                    className="rounded-md bg-zinc-900 px-3 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
+                    className="rounded-md bg-zinc-900 px-3 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
                   >
                     {t("watchPlaylistSave")}
                   </button>
@@ -2225,7 +2297,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:min-w-0">
               <div
                 ref={videoStageRef}
-                className={`watch-party-video-stage relative flex min-h-[38svh] flex-1 flex-col overflow-hidden rounded-lg border border-zinc-200/80 bg-zinc-950 shadow-none lg:min-h-0 ${
+                className={`watch-party-video-stage relative flex min-h-[38svh] flex-1 flex-col overflow-visible rounded-lg border border-zinc-200/80 bg-zinc-950 shadow-none lg:min-h-0 ${
                   fileDropActive
                     ? "ring-2 ring-zinc-500 ring-offset-1 ring-offset-[#f9fafb]"
                     : ""
@@ -2240,7 +2312,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                   </div>
                 </div>
 
-                <div className="watch-party-video-area relative flex min-h-0 flex-1 items-center justify-center bg-black">
+                <div className="watch-party-video-area relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-t-lg bg-black">
                   {showEmptyStage ? (
                     <div
                       className="pointer-events-none absolute inset-0 z-[1] flex flex-col items-center justify-center gap-2 rounded-[inherit] bg-zinc-950/95 px-6 text-center"
@@ -2338,9 +2410,10 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       ) : null}
                     </video>
                   ) : null}
+                </div>
 
                 <div
-                  className={`absolute inset-x-0 bottom-0 z-30 flex flex-col justify-end ${
+                  className={`watch-party-controls-dock relative z-30 flex w-full shrink-0 flex-col justify-end overflow-visible rounded-b-lg ${
                     watchControlsVisible || watchControlsPinned ? "" : "h-10"
                   }`}
                   onMouseEnter={revealWatchControls}
@@ -2353,7 +2426,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                   }}
                 >
                   <div
-                    className={`overflow-hidden transition-[max-height,opacity] duration-300 ease-out ${
+                    className={`overflow-visible transition-[max-height,opacity] duration-150 ease-out ${
                       watchControlsVisible || watchControlsPinned
                         ? "max-h-36 opacity-100"
                         : "max-h-0 opacity-0"
@@ -2421,6 +2494,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       type="button"
                       disabled={!hasMedia}
                       onClick={() => skipSeconds(-WATCH_SKIP_SECONDS)}
+                      aria-label={t("watchSkipBack10")}
                       title={t("watchSkipBack10")}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors "
                     >
@@ -2432,6 +2506,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       type="button"
                       disabled={!hasMedia}
                       onClick={togglePlay}
+                      aria-label={playing ? t("watchPlayerPause") : t("watchPlayerPlay")}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors "
                     >
                       {playing ? <Pause className="h-4 w-4 " /> : <Play className="h-4 w-4 " />}
@@ -2442,6 +2517,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       type="button"
                       disabled={!hasMedia}
                       onClick={() => skipSeconds(WATCH_SKIP_SECONDS)}
+                      aria-label={t("watchSkipForward10")}
                       title={t("watchSkipForward10")}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors "
                     >
@@ -2452,6 +2528,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                     <button
                       type="button"
                       onClick={toggleMute}
+                      aria-label={muted || volume === 0 ? t("watchPlayerUnmute") : t("watchPlayerMute")}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 transition-colors "
                     >
                       {muted || volume === 0 ? <VolumeX className="h-4 w-4 " /> : <Volume2 className="h-4 w-4 " />}
@@ -2475,7 +2552,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                           if (v?.src) { v.volume = x; v.muted = x === 0; }
                         }
                       }}
-                      className="watch-party-range watch-party-range--volume max-sm:hidden w-16 min-w-0 shrink-0"
+                      className="watch-party-range watch-party-range--volume w-14 min-w-0 shrink-0 sm:w-16"
                     />
 
                     {/* Spacer */}
@@ -2486,6 +2563,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       type="button"
                       disabled={!connected}
                       onClick={() => { void publishRequest(); }}
+                      aria-label={t("watchSyncNowTooltip")}
                       title={t("watchSyncNowTooltip")}
                       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors sm:h-7 sm:w-auto sm:gap-1 sm:px-2"
                     >
@@ -2501,7 +2579,11 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         type="button"
                         onClick={toggleCc}
                         disabled={!ytReady}
-                        title="Subtitles"
+                        aria-pressed={ccEnabled}
+                        aria-label={
+                          ccEnabled ? t("watchSubtitlesCcOn") : t("watchSubtitlesCcOff")
+                        }
+                        title={t("watchSubtitlesCc")}
                         className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-40 sm:h-7 sm:px-2 sm:w-auto ${
                           ccEnabled
                             ? "border-white bg-white text-zinc-900"
@@ -2525,7 +2607,10 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         <button
                           type="button"
                           onClick={() => setShowSubtitleMenu((v) => !v)}
-                          title="Subtitle"
+                          aria-expanded={showSubtitleMenu}
+                          aria-haspopup="dialog"
+                          aria-label={t("watchSubtitleTrackMenu")}
+                          title={t("watchSubtitleTrackMenu")}
                           className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors sm:h-7 sm:px-2 sm:w-auto ${
                             subtitleUrl
                               ? "border-amber-400 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30"
@@ -2536,12 +2621,17 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         </button>
 
                         {showSubtitleMenu && (
-                          <div className="absolute bottom-10 right-0 z-30 w-60 rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl overflow-hidden">
+                          <div
+                            className="absolute bottom-10 right-0 z-40 w-60 overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl"
+                            role="dialog"
+                            aria-label={t("watchSubtitleMenuTitle")}
+                          >
                             <div className="flex items-center justify-between border-b border-zinc-700 px-3 py-2">
-                              <span className="text-[11px] font-semibold text-zinc-300">Subtitle</span>
+                              <span className="text-[11px] font-semibold text-zinc-300">{t("watchSubtitleMenuTitle")}</span>
                               <button
                                 type="button"
                                 onClick={() => setShowSubtitleMenu(false)}
+                                aria-label={t("watchSubtitleCloseMenu")}
                                 className="rounded p-0.5 text-zinc-500 hover:text-zinc-300"
                               >
                                 <X className="h-3.5 w-3.5" />
@@ -2550,19 +2640,19 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
 
                             {/* Delay control */}
                             <div className="border-b border-zinc-700 px-3 py-2.5">
-                              <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Delay</p>
+                              <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">{t("watchSubtitleDelaySection")}</p>
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => adjustSubtitleDelay(-5)}
                                   className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-zinc-700"
-                                  title="-5s"
+                                  title={t("watchSubtitleDelayMinus5")}
                                 >−5s</button>
                                 <button
                                   type="button"
                                   onClick={() => adjustSubtitleDelay(-1)}
                                   className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-zinc-700"
-                                  title="-1s"
+                                  title={t("watchSubtitleDelayMinus1")}
                                 >−1s</button>
                                 <span className="min-w-[3.5rem] text-center text-xs font-mono font-semibold text-zinc-100">
                                   {subtitleDelay > 0 ? `+${subtitleDelay.toFixed(1)}` : subtitleDelay.toFixed(1)}s
@@ -2571,22 +2661,23 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                                   type="button"
                                   onClick={() => adjustSubtitleDelay(1)}
                                   className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-zinc-700"
-                                  title="+1s"
+                                  title={t("watchSubtitleDelayPlus1")}
                                 >+1s</button>
                                 <button
                                   type="button"
                                   onClick={() => adjustSubtitleDelay(5)}
                                   className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-zinc-700"
-                                  title="+5s"
+                                  title={t("watchSubtitleDelayPlus5")}
                                 >+5s</button>
                               </div>
                               <div className="mt-2 flex items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => adjustSubtitleDelay(-0.1)}
+                                  aria-label={t("watchSubtitleFineTuneDown")}
                                   className="inline-flex h-6 w-6 items-center justify-center rounded border border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
                                 >
-                                  <Minus className="h-3 w-3" />
+                                  <Minus className="h-3 w-3" aria-hidden />
                                 </button>
                                 <input
                                   type="number"
@@ -2601,21 +2692,22 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                                 <button
                                   type="button"
                                   onClick={() => adjustSubtitleDelay(0.1)}
+                                  aria-label={t("watchSubtitleFineTuneUp")}
                                   className="inline-flex h-6 w-6 items-center justify-center rounded border border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
                                 >
-                                  <Plus className="h-3 w-3" />
+                                  <Plus className="h-3 w-3" aria-hidden />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setSubtitleDelay(0)}
                                   className="ml-auto rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400 hover:text-zinc-200"
                                 >
-                                  Reset
+                                  {t("watchSubtitleResetDelay")}
                                 </button>
                               </div>
                               {!subtitleRawRef.current && subtitleUrl && (
                                 <p className="mt-1.5 text-[10px] text-zinc-500">
-                                  Delay unavailable — subtitle loaded via sync from peer.
+                                  {t("watchSubtitleDelayPeerSync")}
                                 </p>
                               )}
                             </div>
@@ -2628,7 +2720,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                                 className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
                               >
                                 <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-                                {subtitleUrl ? "Load different .srt / .vtt" : "Load .srt / .vtt file"}
+                                {subtitleUrl ? t("watchSubtitleLoadDifferent") : t("watchSubtitleLoadSrtVtt")}
                               </button>
                               {subtitleUrl && (
                                 <button
@@ -2636,8 +2728,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                                   onClick={removeSubtitle}
                                   className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] text-red-400 hover:bg-zinc-800"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                                  Remove subtitle
+                                  <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                                  {t("watchSubtitleRemove")}
                                 </button>
                               )}
                             </div>
@@ -2647,37 +2739,43 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                     )}
 
                     {/* Settings (speed + quality) */}
-                    <div className="relative">
+                    <div ref={settingsMenuRef} className="relative">
                       <button
                         type="button"
                         onClick={() => setShowSettings((v) => !v)}
                         disabled={!hasMedia}
-                        title="Settings"
+                        aria-expanded={showSettings}
+                        aria-haspopup="dialog"
+                        aria-label={t("watchPlayerSettings")}
+                        title={t("watchPlayerSettings")}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors "
                       >
-                        <Settings className="h-4 w-4 " />
+                        <Settings className="h-4 w-4 " aria-hidden />
                       </button>
 
                       {showSettings && (
                         <div
-                          className="absolute bottom-9 right-0 z-30 w-52 rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl overflow-hidden"
-                          onMouseLeave={() => setShowSettings(false)}
+                          className="absolute bottom-9 right-0 z-40 w-52 overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl"
+                          role="dialog"
+                          aria-label={t("watchPlayerSettings")}
                         >
                           {/* Speed */}
-                          <div className="px-3 py-2 border-b border-zinc-700">
-                            <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wide mb-1.5">Speed</p>
+                          <div className="border-b border-zinc-700 px-3 py-2">
+                            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">{t("watchPlaybackSpeed")}</p>
                             <div className="flex flex-wrap gap-1">
                               {SPEED_OPTIONS.map((r) => (
                                 <button
                                   key={r}
+                                  type="button"
                                   onClick={() => handleSpeedChange(r)}
+                                  aria-pressed={speed === r}
                                   className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
                                     speed === r
                                       ? "bg-white text-zinc-900"
                                       : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
                                   }`}
                                 >
-                                  {r === 1 ? "Normal" : `${r}×`}
+                                  {r === 1 ? t("watchSpeedNormal") : `${r}×`}
                                 </button>
                               ))}
                             </div>
@@ -2686,25 +2784,29 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                           {/* Quality */}
                           {youtubeId && (
                             <div className="px-3 py-2">
-                              <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wide mb-1.5">Quality</p>
+                              <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">{t("watchPlaybackQuality")}</p>
                               <div className="flex flex-col gap-0.5">
-                                {QUALITY_OPTIONS.map(({ key: q, label }) => {
+                                {WATCH_QUALITY_ROWS.map(({ key: q, labelKey }) => {
                                   const available = availableQualities.length === 0 || availableQualities.includes(q) || q === "auto";
+                                  const selected =
+                                    quality === q || (q === "auto" && quality === "default");
                                   return (
                                     <button
                                       key={q}
+                                      type="button"
                                       onClick={() => handleQualityChange(q === "auto" ? "default" : q)}
                                       disabled={!available}
+                                      aria-pressed={selected}
                                       className={`flex items-center justify-between rounded px-2 py-1 text-[11px] transition-colors ${
-                                        (quality === q || (q === "auto" && quality === "default"))
-                                          ? "bg-white text-zinc-900 font-medium"
+                                        selected
+                                          ? "bg-white font-medium text-zinc-900"
                                           : available
                                             ? "text-zinc-300 hover:bg-zinc-800"
-                                            : "text-zinc-600 opacity-50 cursor-not-allowed"
+                                            : "cursor-not-allowed text-zinc-600 opacity-50"
                                       }`}
                                     >
-                                      <span>{label}</span>
-                                      {(quality === q || (q === "auto" && quality === "default")) && <span className="text-[9px] opacity-60">✓</span>}
+                                      <span>{t(labelKey)}</span>
+                                      {selected && <span className="text-[9px] opacity-60">✓</span>}
                                     </button>
                                   );
                                 })}
@@ -2720,15 +2822,15 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       type="button"
                       disabled={!hasMedia}
                       onClick={toggleStageFullscreen}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors "
+                      aria-label={stageFullscreen ? t("watchExitFullscreen") : t("watchPlayerFullscreen")}
                       title={stageFullscreen ? t("watchExitFullscreen") : t("watchPlayerFullscreen")}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors "
                     >
                       {stageFullscreen ? <Minimize2 className="h-4 w-4 " /> : <Maximize2 className="h-4 w-4 " />}
                     </button>
                   </div>
                   </div>
                   </div>
-                </div>
                 </div>
               </div>
             </div>
