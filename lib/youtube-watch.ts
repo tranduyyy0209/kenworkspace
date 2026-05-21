@@ -15,6 +15,7 @@ export type YtPlayerApi = {
     unMute: () => void;
     isMuted: () => boolean;
     destroy: () => void;
+    setSize?: (width: number, height: number) => void;
     // Playback rate
     setPlaybackRate: (rate: number) => void;
     getPlaybackRate: () => number;

@@ -857,6 +857,19 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             }
             ytPlayerRef.current = e.target;
             setYtReady(true);
+            window.requestAnimationFrame(() => {
+              const host = ytHostRef.current;
+              if (!host) return;
+              const w = host.clientWidth;
+              const h = host.clientHeight;
+              if (w > 0 && h > 0) {
+                try {
+                  e.target.setSize?.(w, h);
+                } catch {
+                  /* ignore */
+                }
+              }
+            });
             try {
               const d = e.target.getDuration();
               if (Number.isFinite(d) && d > 0) {
@@ -950,6 +963,37 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       cleanupTarget.current = null;
     };
   }, [youtubeId, notifyRemotePlayBlocked, clearPartnerPlayGate]);
+
+  /** Keep IFrame API player dimensions matched to the 16:9 frame (avoids letterboxing). */
+  useEffect(() => {
+    if (!youtubeId || !ytReady) {
+      return;
+    }
+    const host = ytHostRef.current;
+    const player = ytPlayerRef.current;
+    if (!host || !player) {
+      return;
+    }
+    const sync = () => {
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      if (w > 0 && h > 0) {
+        try {
+          player.setSize?.(w, h);
+        } catch {
+          /* ignore */
+        }
+      }
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(host);
+    document.addEventListener("fullscreenchange", sync);
+    return () => {
+      ro.disconnect();
+      document.removeEventListener("fullscreenchange", sync);
+    };
+  }, [youtubeId, ytReady, stageFullscreen]);
 
   /** Cập nhật thời gian / duration từ YouTube player */
   useEffect(() => {
@@ -2332,17 +2376,19 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       </p>
                     </div>
                   ) : null}
-                  <div
-                    ref={ytHostRef}
-                    className={`watch-party-yt-host absolute inset-0 z-0 min-h-[12rem] w-full min-w-0 ${youtubeId ? "" : "hidden"}`}
-                    aria-hidden={!youtubeId}
-                  />
-                  {youtubeId && !ytReady ? (
-                    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/80 px-4 text-center text-xs text-zinc-300 sm:text-sm">
-                      {t("watchYoutubeLoading")}
-                    </div>
-                  ) : null}
-                  {objectUrl && !youtubeId ? (
+                  {!showEmptyStage ? (
+                    <div className="watch-party-video-frame">
+                      <div
+                        ref={ytHostRef}
+                        className={`watch-party-yt-host absolute inset-0 z-0 ${youtubeId ? "" : "hidden"}`}
+                        aria-hidden={!youtubeId}
+                      />
+                      {youtubeId && !ytReady ? (
+                        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/80 px-4 text-center text-xs text-zinc-300 sm:text-sm">
+                          {t("watchYoutubeLoading")}
+                        </div>
+                      ) : null}
+                      {objectUrl && !youtubeId ? (
                       <video
                       ref={videoRef}
                       className="absolute inset-0 z-[2] h-full w-full object-contain"
@@ -2409,6 +2455,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         />
                       ) : null}
                     </video>
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
 

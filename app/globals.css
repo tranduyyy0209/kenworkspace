@@ -480,7 +480,33 @@ body {
   }
 }
 
-/* Watch Together: IFrame API mặc định 640×360 — ép iframe full ô `.watch-party-yt-host` */
+/* Watch Together: fit 16:9 inside the stage (avoids tall letterbox bars) */
+.watch-party-video-area {
+  container-type: size;
+  container-name: watch-video;
+}
+
+.watch-party-video-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  height: min(100cqh, calc(100cqw * 9 / 16));
+  max-width: 100%;
+  max-height: 100%;
+  flex: 0 0 auto;
+  overflow: hidden;
+  background: #000;
+}
+
+@supports not (width: 1cqw) {
+  .watch-party-video-frame {
+    width: 100%;
+    height: auto;
+    max-height: 100%;
+  }
+}
+
+/* IFrame API mặc định 640×360 — ép iframe full ô frame 16:9 */
 .watch-party-yt-host {
   position: absolute;
   inset: 0;
@@ -511,6 +537,8 @@ body {
   max-height: none !important;
   border: 0 !important;
   display: block !important;
+  /* Custom transport bar only — block YouTube’s in-frame play UI */
+  pointer-events: none !important;
 }
 
 /* Watch Together: căn seek + nút thẳng hàng (tránh thumb range lệch) */
@@ -519,7 +547,7 @@ body {
   grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem;
   align-items: center;
   column-gap: 0.5rem;
-  min-height: 1.25rem;
+  min-height: 12px;
 }
 
 .watch-party-transport-row {
@@ -535,14 +563,13 @@ body {
   appearance: none;
   display: block;
   width: 100%;
-  /* Room for 12px thumb so it sits on the 4px track (not “floating” above it) */
-  height: 1.125rem;
+  height: 12px;
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: 9999px;
   background: transparent;
   cursor: pointer;
+  line-height: 0;
 }
 
 .watch-party-controls .watch-party-range--seek {
@@ -552,11 +579,12 @@ body {
 .watch-party-controls .watch-party-range--volume {
   accent-color: rgb(161 161 170);
   width: 4rem;
+  flex-shrink: 0;
 }
 
 .watch-party-controls .watch-party-range::-webkit-slider-runnable-track {
   height: 4px;
-  margin-top: calc((1.125rem - 4px) / 2);
+  border: none;
   border-radius: 9999px;
   background: rgb(63 63 70);
 }
@@ -565,7 +593,9 @@ body {
   -webkit-appearance: none;
   width: 12px;
   height: 12px;
-  margin-top: calc((1.125rem - 12px) / 2);
+  /* Center 12px thumb on 4px track: (track − thumb) / 2 */
+  margin-top: -4px;
+  border: none;
   border-radius: 9999px;
   background: #fafafa;
   box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
@@ -578,6 +608,7 @@ body {
 
 .watch-party-controls .watch-party-range::-moz-range-track {
   height: 4px;
+  border: none;
   border-radius: 9999px;
   background: rgb(63 63 70);
 }
@@ -644,11 +675,14 @@ body {
   min-height: 0;
   min-width: 0;
   display: flex;
-  align-items: stretch;
-  justify-content: flex-start;
-}
-.watch-party-video-stage:fullscreen .watch-party-video-area {
+  align-items: center;
+  justify-content: center;
   position: relative;
+}
+
+.watch-party-video-stage:fullscreen .watch-party-video-frame {
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  height: min(100cqh, calc(100cqw * 9 / 16));
 }
 
 .watch-party-video-stage:-webkit-full-screen {
@@ -667,11 +701,14 @@ body {
   min-height: 0;
   min-width: 0;
   display: flex;
-  align-items: stretch;
-  justify-content: flex-start;
-}
-.watch-party-video-stage:-webkit-full-screen .watch-party-video-area {
+  align-items: center;
+  justify-content: center;
   position: relative;
+}
+
+.watch-party-video-stage:-webkit-full-screen .watch-party-video-frame {
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  height: min(100cqh, calc(100cqw * 9 / 16));
 }
 
 .watch-party-video-stage:-moz-full-screen {
@@ -690,11 +727,14 @@ body {
   min-height: 0;
   min-width: 0;
   display: flex;
-  align-items: stretch;
-  justify-content: flex-start;
-}
-.watch-party-video-stage:-moz-full-screen .watch-party-video-area {
+  align-items: center;
+  justify-content: center;
   position: relative;
+}
+
+.watch-party-video-stage:-moz-full-screen .watch-party-video-frame {
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  height: min(100cqh, calc(100cqw * 9 / 16));
 }
 
 .watch-party-video-stage:fullscreen .watch-party-controls-dock {
