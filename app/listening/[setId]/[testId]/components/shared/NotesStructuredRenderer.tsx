@@ -60,7 +60,13 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
       </span>
     </span>);
 }
-function renderNode(node: NotesNode, nodeIndex: number, segmentIdPrefix: string, inlineProps: Parameters<typeof renderInlinePart>[3]): React.ReactNode {
+function renderNode(
+    node: NotesNode,
+    nodeIndex: number,
+    segmentIdPrefix: string,
+    inlineProps: Parameters<typeof renderInlinePart>[3],
+    bulletStyle?: import("@/lib/listening-notes-schema").NotesBulletStyle,
+): React.ReactNode {
     const segId = `${segmentIdPrefix}-${nodeIndex}`;
     switch (node.type) {
         case "title":
@@ -72,13 +78,18 @@ function renderNode(node: NotesNode, nodeIndex: number, segmentIdPrefix: string,
           {node.parts.map((p, i) => renderInlinePart(p, i, `${segId}-p${i}`, inlineProps))}
         </p>);
         case "bullet": {
+            const hyphenPlus = bulletStyle === "hyphen-plus";
             const isSub = node.level === 1;
             const stripLead = (parts: typeof node.parts) => {
                 if (parts.length === 0 || parts[0].type !== "text")
                     return parts;
-                const re = isSub
-                    ? /^(?:\u2013|-|\u2022|●|•)\s+/
-                    : /^(?:●|•|\u2022)\s+/;
+                const re = hyphenPlus
+                    ? isSub
+                        ? /^\+\s*/
+                        : /^-\s*/
+                    : isSub
+                      ? /^(?:\u2013|-|\u2022|●|•)\s+/
+                      : /^(?:●|•|\u2022)\s+/;
                 const t = parts[0].text.replace(re, "");
                 if (t === parts[0].text)
                     return parts;
@@ -90,9 +101,10 @@ function renderNode(node: NotesNode, nodeIndex: number, segmentIdPrefix: string,
                 return next;
             };
             const displayParts = stripLead(node.parts);
+            const marker = hyphenPlus ? (isSub ? "+" : "-") : isSub ? "–" : null;
             return (<div key={nodeIndex} className={`flex items-baseline gap-2 leading-6 ${isSub ? "pl-3 sm:pl-5" : ""}`}>
-          {isSub ? (<span className="shrink-0 select-none text-zinc-800 dark:text-zinc-200" aria-hidden>
-              –
+          {marker ? (<span className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200" aria-hidden>
+              {marker}
             </span>) : null}
           <span className="min-w-0 flex-1">
             {displayParts.map((p, i) => renderInlinePart(p, i, `${segId}-p${i}`, inlineProps))}
@@ -119,17 +131,23 @@ export function NotesStructuredRenderer({ section, sectionIndex, answers, update
         badgeVariant,
     };
     const romanMajor = isRomanMajorSectionTitle(section.sectionTitle);
+    const hyphenPlus = section.bulletStyle === "hyphen-plus";
     const titleCentered = isFirstSection || romanMajor;
+    const subsectionTitleClass = hyphenPlus
+        ? "mb-1 text-left text-base font-bold text-zinc-900 dark:text-zinc-100"
+        : "mb-1 text-left text-base font-bold uppercase tracking-wide text-zinc-900 dark:text-zinc-100";
     return (<div className={sectionIndex > 0 ? notesSectionGapClass : ""}>
       {section.sectionTitle && (<p className={titleCentered
                 ? `${notesTitleCenteredClass} mb-1${romanMajor && !isFirstSection ? " uppercase tracking-wide" : ""}`
-                : "mb-1 text-left text-base font-bold uppercase tracking-wide text-zinc-900 dark:text-zinc-100"}>
+                : subsectionTitleClass}>
           <HighlightableSegment id={`${prefix}-title`}>
             {section.sectionTitle}
           </HighlightableSegment>
         </p>)}
       <div className={section.sectionTitle ? "mt-1 " + notesContentClass : notesContentClass}>
-        {section.nodes.map((node, i) => renderNode(node, i, `${prefix}-node`, inlineProps))}
+        {section.nodes.map((node, i) =>
+            renderNode(node, i, `${prefix}-node`, inlineProps, section.bulletStyle),
+          )}
       </div>
     </div>);
 }

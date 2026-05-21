@@ -7,8 +7,20 @@ import { AddFlashcardModal, HighlightableSegment, HighlightsContext, IeltsExamLo
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { getReadingTest } from "@/lib/reading-data";
-import { getReadingContent, type ReadingContentMap } from "@/lib/reading-content";
+import {
+    buildReadingAnswerLocators,
+    getReadingContent,
+    type ReadingContentMap,
+} from "@/lib/reading-content";
 import { getNormalizedAnswer } from "@/lib/ielts-utils";
+import {
+    READING_PART_COUNTS,
+    READING_PART_STARTS,
+    computeBandFromAnswers,
+    parseStoredAnswers,
+    upsertReadingProgress,
+} from "@/lib/reading-progress";
+import { authFetch } from "@/lib/auth-context";
 import { IeltsResultModal } from "@/components/ielts-result-modal";
 import { useI18n } from "@/components/i18n-provider";
 import type { TranslationKey } from "@/lib/i18n";
@@ -22,8 +34,7 @@ const READING_PART_KEYS: Record<number, TranslationKey> = {
     2: "readingPart2",
     3: "readingPart3",
 };
-const READING_PART_STARTS = [1, 14, 27] as const;
-const READING_PART_COUNTS = [13, 13, 14] as const;
+const AUTOSAVE_MS = 1400;
 export default function ReadingTestPage() {
     const { t } = useI18n();
     const params = useParams<{
@@ -48,8 +59,13 @@ export default function ReadingTestPage() {
     >(null);
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
+    const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
     const [showQuestionBoard, setShowQuestionBoard] = useState(false);
     const dailyTaskMarkedRef = useRef(false);
+    const progressReadyRef = useRef(false);
+    const skipAutosaveRef = useRef(true);
+    const setId = params.setId ?? "";
+    const testId = params.testId ?? "";
     const { isFullscreen, toggleFullscreen } = useFullscreen();
     const passageRef = useRef<HTMLDivElement>(null);
     const questionsRef = useRef<HTMLDivElement>(null);
@@ -136,10 +152,11 @@ export default function ReadingTestPage() {
     }, [toolbar, removeHighlight]);
     const handleFlashcardClick = useCallback((word: string) => {
         setFlashcardInitialWord(word);
+        setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
         setShowFlashcardModal(true);
         window.getSelection()?.removeAllRanges();
         setToolbar(null);
-    }, []);
+    }, [toolbar?.sentenceContext]);
     const highlightsValue = useMemo(() => ({ highlights, addHighlight, removeHighlight }), [highlights, addHighlight, removeHighlight]);
     const updateAnswer = useCallback((qNum: number, value: string) => {
         setAnswers((prev) => ({ ...prev, [qNum]: value }));
@@ -166,7 +183,79 @@ export default function ReadingTestPage() {
         setToolbar(null);
         setSubmitted(true);
         setShowResultModal(true);
-    }, []);
+        if (!setId || !testId) return;
+        if (correctAnswers) {
+            const { correctCount, totalCount, band } = computeBandFromAnswers(
+                answers,
+                correctAnswers,
+            );
+            void upsertReadingProgress({
+                setId,
+                testId,
+                answers,
+                currentPart,
+                submitted: true,
+                correctCount,
+                totalCount,
+                band,
+            });
+        } else {
+            void upsertReadingProgress({
+                setId,
+                testId,
+                answers,
+                currentPart,
+                submitted: true,
+            });
+        }
+    }, [answers, correctAnswers, currentPart, setId, testId]);
+    useEffect(() => {
+        if (!setId || !testId) return;
+        progressReadyRef.current = false;
+        skipAutosaveRef.current = true;
+        let cancelled = false;
+        void (async () => {
+            try {
+                const res = await authFetch(
+                    `/api/reading/progress?setId=${encodeURIComponent(setId)}&testId=${encodeURIComponent(testId)}`,
+                );
+                if (!res.ok || cancelled) return;
+                const row = await res.json();
+                if (!row || cancelled) return;
+                const restored = parseStoredAnswers(row.answers);
+                setAnswers(restored);
+                const part = Number(row.currentPart);
+                if (part >= 1 && part <= 3) {
+                    setCurrentPart(part as 1 | 2 | 3);
+                }
+                setSubmitted(Boolean(row.submittedAt));
+            } catch {
+                /* guest or offline */
+            } finally {
+                if (!cancelled) {
+                    progressReadyRef.current = true;
+                    skipAutosaveRef.current = false;
+                }
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [setId, testId]);
+    useEffect(() => {
+        if (!progressReadyRef.current || skipAutosaveRef.current) return;
+        if (!setId || !testId || submitted) return;
+        const timer = window.setTimeout(() => {
+            void upsertReadingProgress({
+                setId,
+                testId,
+                answers,
+                currentPart,
+                submitted: false,
+            });
+        }, AUTOSAVE_MS);
+        return () => window.clearTimeout(timer);
+    }, [answers, currentPart, submitted, setId, testId]);
     useEffect(() => {
         if (submitted || dailyTaskMarkedRef.current) return;
         const start = READING_PART_STARTS[currentPart - 1];
@@ -182,6 +271,10 @@ export default function ReadingTestPage() {
                 dailyTaskMarkedRef.current = false;
             });
     }, [answers, currentPart, submitted]);
+    const answerLocators = useMemo(() => {
+        if (!content || !("passages" in content)) return {};
+        return buildReadingAnswerLocators(content as ReadingContentMap, currentPart);
+    }, [content, currentPart]);
     if (!data)
         notFound();
     if (!hasContent || !content) {
@@ -308,7 +401,7 @@ export default function ReadingTestPage() {
               <div className="flex-1 overflow-y-auto p-6 pt-2">
                 <div className="whitespace-pre-line text-base leading-relaxed text-zinc-700 dark:text-zinc-300 select-text">
                 {submitted ? (<div data-segment-id={`passage-${currentPart}`} className="highlight-segment">
-                    <PassageWithAnswerHighlights content={passage?.content ?? ""} correctAnswers={correctAnswers} partStart={READING_PART_STARTS[currentPart - 1]} partCount={READING_PART_COUNTS[currentPart - 1]} submitted={submitted}/>
+                    <PassageWithAnswerHighlights content={passage?.content ?? ""} correctAnswers={correctAnswers} partStart={READING_PART_STARTS[currentPart - 1]} partCount={READING_PART_COUNTS[currentPart - 1]} submitted={submitted} answerLocators={answerLocators}/>
                   </div>) : (<HighlightableSegment id={`passage-${currentPart}`}>
                     {passage?.content ?? ""}
                   </HighlightableSegment>)}
@@ -383,6 +476,20 @@ export default function ReadingTestPage() {
                 setCurrentPart(1);
                 setHighlights([]);
                 dailyTaskMarkedRef.current = false;
+                skipAutosaveRef.current = true;
+                if (setId && testId) {
+                    void upsertReadingProgress({
+                        setId,
+                        testId,
+                        answers: {},
+                        currentPart: 1,
+                        submitted: false,
+                    }).finally(() => {
+                        skipAutosaveRef.current = false;
+                    });
+                } else {
+                    skipAutosaveRef.current = false;
+                }
             }} className="cursor-pointer rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
                   ↺ {t("retake")}
                 </button>
@@ -461,6 +568,9 @@ export default function ReadingTestPage() {
 
       {showResultModal && correctAnswers && (<IeltsResultModal onClose={() => setShowResultModal(false)} correctAnswers={correctAnswers} answers={answers} isCorrect={isCorrect} totalCount={Object.keys(correctAnswers).length}/>)}
 
-      {showFlashcardModal && (<AddFlashcardModal initialWord={flashcardInitialWord} onClose={() => setShowFlashcardModal(false)}/>)}
+      {showFlashcardModal && (<AddFlashcardModal initialWord={flashcardInitialWord} initialExample={flashcardInitialExample} onClose={() => {
+                setShowFlashcardModal(false);
+                setFlashcardInitialExample("");
+            }}/>)}
     </div>);
 }

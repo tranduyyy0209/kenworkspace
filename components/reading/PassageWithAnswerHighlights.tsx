@@ -1,5 +1,7 @@
 "use client";
+
 import { useMemo } from "react";
+
 const SKIP_ANSWERS = new Set([
   "TRUE",
   "FALSE",
@@ -22,17 +24,16 @@ const SKIP_ANSWERS = new Set([
   "vi",
   "vii",
 ]);
+
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
 function expandToSentence(
   text: string,
   start: number,
   end: number,
-): {
-  start: number;
-  end: number;
-} {
+): { start: number; end: number } {
   let s = start;
   let e = end;
   const before = text.slice(0, start);
@@ -49,13 +50,14 @@ function expandToSentence(
     s = Math.max(...sentenceStarts) + 2;
   }
   const after = text.slice(end);
-  const delimiters: Array<{
-    idx: number;
-    len: number;
-  }> = [". ", "! ", "? ", ".\n", "!\n", "?\n"].map((d) => ({
-    idx: after.indexOf(d),
-    len: d.length,
-  }));
+  const delimiters: Array<{ idx: number; len: number }> = [
+    ". ",
+    "! ",
+    "? ",
+    ".\n",
+    "!\n",
+    "?\n",
+  ].map((d) => ({ idx: after.indexOf(d), len: d.length }));
   const paraBreak = after.indexOf("\n\n");
   if (paraBreak >= 0) delimiters.push({ idx: paraBreak, len: 1 });
   const sentenceEnds = delimiters
@@ -68,72 +70,111 @@ function expandToSentence(
   }
   return { start: s, end: e };
 }
+
+function rangesOverlap(
+  a: { start: number; end: number },
+  b: { start: number; end: number },
+): boolean {
+  return a.start < b.end && b.start < a.end;
+}
+
+function scoreMatchContext(
+  passage: string,
+  start: number,
+  end: number,
+  locator?: string,
+): number {
+  if (!locator?.trim()) return 0;
+  const window = passage
+    .slice(Math.max(0, start - 140), Math.min(passage.length, end + 140))
+    .toLowerCase();
+  const terms = locator.toLowerCase().match(/[a-z0-9]{4,}/g) ?? [];
+  let score = 0;
+  for (const term of terms) {
+    if (window.includes(term)) score += term.length;
+  }
+  return score;
+}
+
+function findAllMatches(passage: string, answer: string): Array<{ start: number; end: number }> {
+  const esc = escapeRegex(answer);
+  const re = new RegExp(`\\b${esc}\\b`, "gi");
+  const out: Array<{ start: number; end: number }> = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(passage)) !== null) {
+    out.push({ start: m.index, end: m.index + m[0].length });
+  }
+  return out;
+}
+
 function getAnswerHighlights(
   passage: string,
   correctAnswers: Record<number, string | string[]>,
   partStart: number,
   partCount: number,
+  locators: Record<number, string>,
   expandToFullSentence: boolean,
-): Array<{
-  start: number;
-  end: number;
-  qNums: number[];
-}> {
-  const rawRanges: Array<{
-    start: number;
-    end: number;
-    qNum: number;
-  }> = [];
+): Array<{ start: number; end: number; qNums: number[] }> {
+  const used: Array<{ start: number; end: number }> = [];
+  const result: Array<{ start: number; end: number; qNums: number[] }> = [];
+
   for (let i = 0; i < partCount; i++) {
     const qNum = partStart + i;
     const ans = correctAnswers[qNum];
     if (!ans || Array.isArray(ans)) continue;
-    const s = String(ans).trim();
-    if (!s || SKIP_ANSWERS.has(s)) continue;
-    const esc = escapeRegex(s);
-    const re = new RegExp(`\\b${esc}\\b`, "gi");
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(passage)) !== null) {
-      const r = { start: m.index, end: m.index + m[0].length, qNum };
+    const answer = String(ans).trim();
+    if (!answer || SKIP_ANSWERS.has(answer)) continue;
+
+    const matches = findAllMatches(passage, answer);
+    if (matches.length === 0) continue;
+
+    const locator = locators[qNum];
+    let best: { start: number; end: number } | null = null;
+    let bestScore = -1;
+
+    for (const m of matches) {
       const expanded = expandToFullSentence
-        ? expandToSentence(passage, r.start, r.end)
-        : { start: r.start, end: r.end };
-      rawRanges.push({ ...expanded, qNum });
-    }
-  }
-  rawRanges.sort((a, b) => a.start - b.start);
-  const merged: Array<{
-    start: number;
-    end: number;
-    qNums: number[];
-  }> = [];
-  for (const r of rawRanges) {
-    if (merged.length && r.start <= merged[merged.length - 1].end) {
-      merged[merged.length - 1].end = Math.max(
-        merged[merged.length - 1].end,
-        r.end,
+        ? expandToSentence(passage, m.start, m.end)
+        : m;
+      if (used.some((u) => rangesOverlap(u, expanded))) continue;
+
+      const ctxScore = scoreMatchContext(
+        passage,
+        expanded.start,
+        expanded.end,
+        locator,
       );
-      if (!merged[merged.length - 1].qNums.includes(r.qNum)) {
-        merged[merged.length - 1].qNums.push(r.qNum);
+      const tieBreak = -expanded.start;
+      const total = ctxScore * 1000 + tieBreak;
+      if (total > bestScore) {
+        bestScore = total;
+        best = expanded;
       }
-    } else {
-      merged.push({ start: r.start, end: r.end, qNums: [r.qNum] });
     }
+
+    if (!best) continue;
+    used.push(best);
+    result.push({ start: best.start, end: best.end, qNums: [qNum] });
   }
-  return merged;
+
+  result.sort((a, b) => a.start - b.start);
+  return result;
 }
+
 export function PassageWithAnswerHighlights({
   content,
   correctAnswers,
   partStart,
   partCount,
   submitted,
+  answerLocators = {},
 }: {
   content: string;
   correctAnswers?: Record<number, string | string[]>;
   partStart: number;
   partCount: number;
   submitted: boolean;
+  answerLocators?: Record<number, string>;
 }) {
   const parts = useMemo(() => {
     if (
@@ -142,28 +183,22 @@ export function PassageWithAnswerHighlights({
       !content ||
       Object.keys(correctAnswers).length === 0
     ) {
-      return [{ text: content, highlight: false }];
+      return [{ text: content, highlight: false as const }];
     }
     const ranges = getAnswerHighlights(
       content,
       correctAnswers,
       partStart,
       partCount,
+      answerLocators,
       true,
     );
     if (ranges.length === 0) {
-      return [{ text: content, highlight: false }];
+      return [{ text: content, highlight: false as const }];
     }
     const result: Array<
-      | {
-          text: string;
-          highlight: false;
-        }
-      | {
-          text: string;
-          highlight: true;
-          qNums: number[];
-        }
+      | { text: string; highlight: false }
+      | { text: string; highlight: true; qNum: number }
     > = [];
     let pos = 0;
     for (const r of ranges) {
@@ -173,7 +208,7 @@ export function PassageWithAnswerHighlights({
       result.push({
         text: content.slice(r.start, r.end),
         highlight: true,
-        qNums: r.qNums,
+        qNum: r.qNums[0]!,
       });
       pos = r.end;
     }
@@ -181,7 +216,8 @@ export function PassageWithAnswerHighlights({
       result.push({ text: content.slice(pos), highlight: false });
     }
     return result;
-  }, [content, correctAnswers, partStart, partCount, submitted]);
+  }, [content, correctAnswers, partStart, partCount, submitted, answerLocators]);
+
   return (
     <>
       {parts.map((p, i) =>
@@ -189,22 +225,16 @@ export function PassageWithAnswerHighlights({
           <span key={i} className="inline">
             <mark
               className="rounded bg-amber-200/90 px-0.5 text-inherit dark:bg-amber-500/40"
-              id={
-                "qNums" in p && p.qNums.length
-                  ? `reading-answer-${p.qNums[0]}`
-                  : undefined
-              }
+              id={`reading-answer-${p.qNum}`}
             >
               {p.text}
             </mark>
-            {"qNums" in p && p.qNums.length > 0 && (
-              <span
-                className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-zinc-600 px-1 text-[10px] font-semibold text-white dark:bg-zinc-500"
-                aria-hidden
-              >
-                {p.qNums.join(",")}
-              </span>
-            )}
+            <span
+              className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-zinc-600 px-1 text-[10px] font-semibold text-white dark:bg-zinc-500"
+              aria-hidden
+            >
+              {p.qNum}
+            </span>
           </span>
         ) : (
           <span key={i}>{p.text}</span>

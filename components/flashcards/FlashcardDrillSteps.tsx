@@ -216,10 +216,7 @@ export function GapMcStep({
                 {opt.label}
                 {revealed && opt.explanation ? (
                   <QuizOptionFeedback
-                    gloss={opt.feedbackGloss}
-                    summary={opt.explanation}
-                    detail={opt.explanationDetail}
-                    reasonType={isCorrect ? undefined : opt.reasonType}
+                    summary={opt.explanation ?? ""}
                     tone={
                       isCorrect
                         ? "correct"
@@ -227,7 +224,6 @@ export function GapMcStep({
                           ? "wrong-pick"
                           : "muted"
                     }
-                    t={t}
                   />
                 ) : null}
               </button>
@@ -496,12 +492,7 @@ export function PassageClozeStep({
                         {opt.label}
                         {blankRevealed && opt.explanation ? (
                           <QuizOptionFeedback
-                            gloss={opt.feedbackGloss}
-                            summary={opt.explanation}
-                            detail={opt.explanationDetail}
-                            reasonType={
-                              isCorrect ? undefined : opt.reasonType
-                            }
+                            summary={opt.explanation ?? ""}
                             tone={
                               isCorrect
                                 ? "correct"
@@ -509,7 +500,6 @@ export function PassageClozeStep({
                                   ? "wrong-pick"
                                   : "muted"
                             }
-                            t={t}
                           />
                         ) : null}
                       </button>

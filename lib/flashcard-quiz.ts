@@ -126,7 +126,7 @@ export function buildContextMeaningMc(
   correctId: string;
 } | null {
   const contextSentence = highlightWordInExample(target.example, target);
-  const correct = formatContextOptionLabel(shortDef(target), 78);
+  const correct = formatContextOptionLabel(shortDef(target));
   if (!contextSentence || correct === "—") return null;
 
   const plainSentence = contextSentence.replace(/\[|\]/g, "");

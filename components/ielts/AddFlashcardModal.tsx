@@ -13,12 +13,10 @@ import {
 } from "@/lib/flashcard-storage";
 import type { SuggestPlacementResult } from "@/lib/flashcard-set-ai";
 import { useI18n } from "@/components/i18n-provider";
-import { WordPronounceButton } from "@/components/word-pronounce-button";
-import { FlashcardIpaInput } from "@/components/flashcard-ipa-input";
+import { FlashcardHeadwordField } from "@/components/flashcard-headword-field";
 import {
-  flashcardHeadingLine,
   formatFlashcardIpa,
-  flashcardWordWithoutGloss,
+  preserveLemmaCasingFromSelection,
 } from "@/lib/flashcard-display";
 import { authFetch } from "@/lib/auth-context";
 import { upsertSearchedWord } from "@/lib/library-storage";
@@ -51,12 +49,15 @@ function plainExampleToRteHtml(text: string): string {
 
 type Props = {
   initialWord: string;
+  /** Highlighted sentence from the page (preferred over dictionary example). */
+  initialExample?: string;
   onClose: () => void;
   onSaved?: () => void;
 };
 
 export function AddFlashcardModal({
   initialWord,
+  initialExample,
   onClose,
   onSaved,
 }: Props) {
@@ -77,6 +78,15 @@ export function AddFlashcardModal({
   const [placementLoading, setPlacementLoading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const placementAbortRef = useRef<AbortController | null>(null);
+  const contextExampleRef = useRef(initialExample?.trim() ?? "");
+
+  useEffect(() => {
+    contextExampleRef.current = initialExample?.trim() ?? "";
+    const ctx = contextExampleRef.current;
+    if (ctx) {
+      setExample(plainExampleToRteHtml(ctx));
+    }
+  }, [initialExample]);
 
   useEffect(() => {
     getFlashcardSets().then((loaded) => {
@@ -126,10 +136,18 @@ export function AddFlashcardModal({
           return;
         }
         const sense = parsed.senses[0];
-        const lemma = (parsed.word?.trim() || w);
+        const lemma = preserveLemmaCasingFromSelection(
+          w,
+          parsed.word?.trim() || w,
+        );
         setWord(formatWordWithPosShort(lemma, sense.partOfSpeech));
         setDefinition(sense.meaning ?? "");
-        setExample(plainExampleToRteHtml(sense.examples?.[0] ?? ""));
+        const ctx = contextExampleRef.current;
+        setExample(
+          plainExampleToRteHtml(
+            ctx || sense.examples?.[0] || "",
+          ),
+        );
         setPosCode(sense.partOfSpeech);
         setIpa(formatFlashcardIpa(sense.ipaUs) || "");
         upsertSearchedWord(parsed).catch(() => {});
@@ -367,34 +385,18 @@ export function AddFlashcardModal({
             <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
               {t("wordOrPhrase")}
             </label>
-            <div className="mt-1 flex gap-2">
-              <input
-                type="text"
-                value={word}
-                onChange={(e) => setWord(e.target.value)}
-                className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
-                placeholder={t("wordOrPhrase")}
-              />
-              <WordPronounceButton
-                text={word}
-                label={t("pronounceWord")}
-                headwordOnly
-              />
-            </div>
-            <FlashcardIpaInput
-              className="mt-1.5"
-              value={ipa}
-              onChange={setIpa}
+            <FlashcardHeadwordField
+              className="mt-1"
+              word={word}
+              ipa={ipa}
+              partOfSpeech={
+                posCode ? dictionaryPosToFlashcardDb(posCode) : undefined
+              }
+              posCode={posCode}
+              onWordChange={setWord}
+              onIpaChange={setIpa}
+              onPosCodeChange={setPosCode}
             />
-            {word.trim() ? (
-              <p className="mt-1.5 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-                {flashcardHeadingLine(
-                  flashcardWordWithoutGloss(word),
-                  posCode ? dictionaryPosToFlashcardDb(posCode) : undefined,
-                  ipa,
-                )}
-              </p>
-            ) : null}
           </div>
 
           <div>

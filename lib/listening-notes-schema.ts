@@ -23,14 +23,26 @@ export type NotesNode = {
 };
 export type NotesSection = {
     sectionTitle?: string;
+    bulletStyle?: NotesBulletStyle;
     nodes: NotesNode[];
 };
 function trimLine(s: string): string {
     return s.trim();
 }
-/** Dòng bullet dạng sách Cambridge: en-dash (–) hoặc gạch ngang ASCII (-). */
-function getBulletLevel(line: string, keepDashBullet: boolean): number | null {
+export type NotesBulletStyle = "default" | "hyphen-plus";
+
+/** Dòng bullet: default (• / –) hoặc Cambridge carers notes (- / +). */
+function getBulletLevel(
+    line: string,
+    keepDashBullet: boolean,
+    bulletStyle: NotesBulletStyle,
+): number | null {
     const t = line.trimStart();
+    if (bulletStyle === "hyphen-plus") {
+        if (/^\+/.test(t)) return 1;
+        if (/^-\s/.test(t)) return 0;
+        return null;
+    }
     if (keepDashBullet && /^(?:\u2013|-)\s/.test(t))
         return 1;
     if (/^(●|•)\s/.test(t) || /^\s*(●|•)\s/.test(line))
@@ -53,7 +65,12 @@ function splitLabelAndTail(line: string): [
         return null;
     return [labelPart + ":", afterColon.trim() ? " " + afterColon.trim() : ""];
 }
-function toStream(content: Part1CellPart[], keepDashBullet: boolean, bulletChar: "•" | "●"): Array<{
+function toStream(
+    content: Part1CellPart[],
+    keepDashBullet: boolean,
+    bulletChar: "•" | "●",
+    bulletStyle: NotesBulletStyle,
+): Array<{
     kind: "text";
     line: string;
 } | {
@@ -73,7 +90,7 @@ function toStream(content: Part1CellPart[], keepDashBullet: boolean, bulletChar:
             continue;
         }
         let text = part.text;
-        if (!keepDashBullet) {
+        if (!keepDashBullet && bulletStyle !== "hyphen-plus") {
             text = text.replace(/(^|\n)–\s*/g, `$1${bulletChar} `);
         }
         const lines = text.split("\n");
@@ -87,11 +104,13 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
     sectionTitle?: string;
     bulletChar?: "•" | "●";
     keepDashBullet?: boolean;
+    bulletStyle?: NotesBulletStyle;
 }): NotesSection {
     const keepDashBullet = options?.keepDashBullet ?? false;
     const bulletChar = options?.bulletChar ?? "•";
+    const bulletStyle = options?.bulletStyle ?? "default";
     const sectionTitle = options?.sectionTitle?.trim();
-    const stream = toStream(content, keepDashBullet, bulletChar);
+    const stream = toStream(content, keepDashBullet, bulletChar, bulletStyle);
     const nodes: NotesNode[] = [];
     let i = 0;
     while (i < stream.length) {
@@ -113,7 +132,7 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
             i++;
             continue;
         }
-        const bulletLevel = getBulletLevel(line, keepDashBullet);
+        const bulletLevel = getBulletLevel(line, keepDashBullet, bulletStyle);
         if (bulletLevel !== null) {
             const parts: InlinePart[] = [{ type: "text", text: line }];
             i++;
@@ -125,7 +144,10 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
             const next2 = stream[i];
             if (i < stream.length && next2.kind === "text") {
                 const nextTrimmed = trimLine(next2.line);
-                if (nextTrimmed && getBulletLevel(next2.line, keepDashBullet) === null) {
+                if (
+                    nextTrimmed &&
+                    getBulletLevel(next2.line, keepDashBullet, bulletStyle) === null
+                ) {
                     parts.push({ type: "text", text: " " + next2.line.trim() });
                     i++;
                 }
@@ -150,7 +172,10 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
             const next2 = stream[i];
             if (i < stream.length && next2.kind === "text") {
                 const nextTrimmed = trimLine(next2.line);
-                if (nextTrimmed && getBulletLevel(next2.line, keepDashBullet) === null) {
+                if (
+                    nextTrimmed &&
+                    getBulletLevel(next2.line, keepDashBullet, bulletStyle) === null
+                ) {
                     parts.push({ type: "text", text: " " + next2.line.trim() });
                     i++;
                 }
@@ -168,12 +193,19 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
         const next2 = stream[i];
         if (i < stream.length && next2.kind === "text") {
             const nextTrimmed = trimLine(next2.line);
-            if (nextTrimmed && getBulletLevel(next2.line, keepDashBullet) === null) {
+            if (
+                nextTrimmed &&
+                getBulletLevel(next2.line, keepDashBullet, bulletStyle) === null
+            ) {
                 parts.push({ type: "text", text: " " + next2.line.trim() });
                 i++;
             }
         }
         nodes.push({ type: "row", parts });
     }
-    return { sectionTitle: sectionTitle || undefined, nodes };
+    return {
+        sectionTitle: sectionTitle || undefined,
+        bulletStyle: bulletStyle === "default" ? undefined : bulletStyle,
+        nodes,
+    };
 }

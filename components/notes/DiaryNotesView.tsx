@@ -11,6 +11,7 @@ import {
     Trash2,
 } from "lucide-react";
 import { AddFlashcardModal, HighlightToolbar } from "@/components/ielts";
+import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { authFetch } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
 import { DiaryMotivationPanel } from "@/components/notes/DiaryMotivationPanel";
@@ -192,9 +193,11 @@ export function DiaryNotesView() {
         x: number;
         y: number;
         text: string;
+        sentenceContext?: string | null;
     } | null>(null);
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
+    const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
     const [promptOverride, setPromptOverride] = useState<DiaryPrompt | null>(null);
     const [contextTag, setContextTag] = useState<DiaryContextTag | null>(null);
     const [moodTick, setMoodTick] = useState(0);
@@ -341,7 +344,12 @@ export function DiaryNotesView() {
             }
             const x = rect.left + rect.width / 2;
             const y = rect.top;
-            setDiarySelToolbar({ x, y, text: raw });
+            setDiarySelToolbar({
+                x,
+                y,
+                text: raw,
+                sentenceContext: getSentenceContextFromRange(range),
+            });
         };
         document.addEventListener("mouseup", onMouseUp);
         return () => document.removeEventListener("mouseup", onMouseUp);
@@ -362,10 +370,11 @@ export function DiaryNotesView() {
 
     const openFlashcardFromSelection = useCallback((word: string) => {
         window.getSelection()?.removeAllRanges();
+        setFlashcardInitialExample(diarySelToolbar?.sentenceContext?.trim() ?? "");
         setDiarySelToolbar(null);
         setFlashcardInitialWord(word.trim());
         setShowFlashcardModal(true);
-    }, []);
+    }, [diarySelToolbar?.sentenceContext]);
 
     const finishHydrate = useCallback((noteId: string | null) => {
         setHydratedNoteId(noteId);
@@ -1157,9 +1166,11 @@ export function DiaryNotesView() {
             {showFlashcardModal ? (
                 <AddFlashcardModal
                     initialWord={flashcardInitialWord}
+                    initialExample={flashcardInitialExample}
                     onClose={() => {
                         setShowFlashcardModal(false);
                         setFlashcardInitialWord("");
+                        setFlashcardInitialExample("");
                     }}
                     onSaved={() => toast.success(t("flashcardSavedFromSelection"))}
                 />

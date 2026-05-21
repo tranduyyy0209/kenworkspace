@@ -17,11 +17,14 @@ import {
   getPartContent,
   getChooseTwoBlocksForPart,
 } from "@/lib/listening-part-content";
+import { markListeningPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
 import {
-  normalizeListeningAnswer,
-  rawScoreToBand,
-  saveListeningResultToHistory,
-} from "@/lib/listening-utils";
+  computeListeningBandFromAnswers,
+  parseStoredAnswers,
+  upsertListeningProgress,
+} from "@/lib/listening-progress";
+import { authFetch } from "@/lib/auth-context";
+import { normalizeListeningAnswer } from "@/lib/listening-utils";
 import { TOTAL_PARTS } from "./constants";
 import {
   getSelectionHighlightInfo,
@@ -108,8 +111,14 @@ export default function ListeningTestPage() {
   >(null);
   const [showFlashcardModal, setShowFlashcardModal] = useState(false);
   const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
+  const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
   const [showQuestionBoard, setShowQuestionBoard] = useState(false);
   const dailyTaskMarkedRef = useRef(false);
+  const progressReadyRef = useRef(false);
+  const skipAutosaveRef = useRef(true);
+  const setId = params.setId ?? "";
+  const testId = params.testId ?? "";
+  const AUTOSAVE_MS = 1400;
   const [pendingScrollToQuestion, setPendingScrollToQuestion] = useState<
     number | null
   >(null);
@@ -235,10 +244,11 @@ export default function ListeningTestPage() {
   }, [toolbar, removeHighlight]);
   const handleFlashcardClick = useCallback((word: string) => {
     setFlashcardInitialWord(word);
+    setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
     setShowFlashcardModal(true);
     window.getSelection()?.removeAllRanges();
     setToolbar(null);
-  }, []);
+  }, [toolbar?.sentenceContext]);
   const closeResultModal = useCallback(() => {
     setShowResultModal(false);
   }, []);
@@ -277,22 +287,81 @@ export default function ListeningTestPage() {
     setSubmitted(true);
     setCurrentPart(1);
     setShowResultModal(true);
-    if (correctAnswers && data) {
-      const totalCount = Object.keys(correctAnswers).length;
-      const correctCount = computeCorrectCount(answers);
-      const band = rawScoreToBand(correctCount);
-      saveListeningResultToHistory({
-        setId: data.set.id,
-        testId: data.id,
-        setLabel: data.set.examLabel,
-        testLabel: data.label,
+    if (markListeningPartDailyTaskIfComplete(answers, setId, testId)) {
+      dailyTaskMarkedRef.current = true;
+    }
+    if (!setId || !testId) return;
+    if (correctAnswers) {
+      const { correctCount, totalCount, band } = computeListeningBandFromAnswers(
+        answers,
+        correctAnswers,
+      );
+      void upsertListeningProgress({
+        setId,
+        testId,
+        answers,
+        currentPart: 1,
+        submitted: true,
         correctCount,
         totalCount,
         band,
-        date: new Date().toISOString(),
+      });
+    } else {
+      void upsertListeningProgress({
+        setId,
+        testId,
+        answers,
+        currentPart: 1,
+        submitted: true,
       });
     }
-  }, [correctAnswers, data, answers, computeCorrectCount]);
+  }, [answers, correctAnswers, setId, testId]);
+  useEffect(() => {
+    if (!setId || !testId) return;
+    progressReadyRef.current = false;
+    skipAutosaveRef.current = true;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await authFetch(
+          `/api/listening/progress?setId=${encodeURIComponent(setId)}&testId=${encodeURIComponent(testId)}`,
+        );
+        if (!res.ok || cancelled) return;
+        const row = await res.json();
+        if (!row || cancelled) return;
+        setAnswers(parseStoredAnswers(row.answers));
+        const part = Number(row.currentPart);
+        if (part >= 1 && part <= 4) {
+          setCurrentPart(part);
+        }
+        setSubmitted(Boolean(row.submittedAt));
+      } catch {
+        /* guest or offline */
+      } finally {
+        if (!cancelled) {
+          progressReadyRef.current = true;
+          skipAutosaveRef.current = false;
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [setId, testId]);
+  useEffect(() => {
+    if (!progressReadyRef.current || skipAutosaveRef.current) return;
+    if (!setId || !testId || submitted) return;
+    const timer = window.setTimeout(() => {
+      void upsertListeningProgress({
+        setId,
+        testId,
+        answers,
+        currentPart: currentPart as 1 | 2 | 3 | 4,
+        submitted: false,
+      });
+    }, AUTOSAVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [answers, currentPart, submitted, setId, testId]);
   const isCorrect = useCallback(
     (qNum: number): boolean | null => {
       if (!submitted || !correctAnswers || correctAnswers[qNum] === undefined)
@@ -435,23 +504,11 @@ export default function ListeningTestPage() {
     return items;
   }, [currentPart, partContent]);
   useEffect(() => {
-    if (submitted || dailyTaskMarkedRef.current) return;
-    const sectionComplete =
-      partQuestionButtons.length > 0 &&
-      partQuestionButtons.every((item) => {
-        if (item.type === "single") {
-          return (answers[item.qNum] ?? "").trim() !== "";
-        }
-        return item.qNums.every((n) => (answers[n] ?? "").trim() !== "");
-      });
-    if (!sectionComplete) return;
-    dailyTaskMarkedRef.current = true;
-    import("@/components/daily-tasks/daily-tasks-auto-detect")
-      .then(({ markDailyTask }) => markDailyTask("ielts_listening_part"))
-      .catch(() => {
-        dailyTaskMarkedRef.current = false;
-      });
-  }, [answers, currentPart, submitted, partQuestionButtons]);
+    if (dailyTaskMarkedRef.current) return;
+    if (markListeningPartDailyTaskIfComplete(answers, setId, testId)) {
+      dailyTaskMarkedRef.current = true;
+    }
+  }, [answers, setId, testId]);
   const transcriptBadgeHelpers = useMemo(() => {
     const chooseTwoBlocks = getChooseTwoBlocksForPart(
       partContent,
@@ -896,6 +953,20 @@ export default function ListeningTestPage() {
                       setHighlights([]);
                       setTranscriptPct(42);
                       dailyTaskMarkedRef.current = false;
+                      skipAutosaveRef.current = true;
+                      if (setId && testId) {
+                        void upsertListeningProgress({
+                          setId,
+                          testId,
+                          answers: {},
+                          currentPart: 1,
+                          submitted: false,
+                        }).finally(() => {
+                          skipAutosaveRef.current = false;
+                        });
+                      } else {
+                        skipAutosaveRef.current = false;
+                      }
                     }}
                     className="cursor-pointer rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                   >
@@ -1044,7 +1115,11 @@ export default function ListeningTestPage() {
       {showFlashcardModal && (
         <AddFlashcardModal
           initialWord={flashcardInitialWord}
-          onClose={() => setShowFlashcardModal(false)}
+          initialExample={flashcardInitialExample}
+          onClose={() => {
+            setShowFlashcardModal(false);
+            setFlashcardInitialExample("");
+          }}
         />
       )}
     </div>

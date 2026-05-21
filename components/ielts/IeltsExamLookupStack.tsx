@@ -62,6 +62,8 @@ export function IeltsExamLookupStack({
 
   const closeAll = useCallback(() => {
     resetLookup();
+    // Clear highlight so exam mouseup handlers do not reopen the stack.
+    window.getSelection()?.removeAllRanges();
     onClose();
   }, [onClose, resetLookup]);
 

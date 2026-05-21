@@ -181,9 +181,14 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
     const handler = (e: Event) => {
       const { taskKey, completedAt } = (e as CustomEvent).detail ?? {};
       if (!taskKey) return;
-      setTasks((prev) =>
-        prev.map((t) => (t.taskKey === taskKey && !t.completedAt ? { ...t, completedAt } : t))
-      );
+      const at = completedAt ?? new Date().toISOString();
+      setTasks((prev) => {
+        const has = prev.some((t) => t.taskKey === taskKey);
+        if (!has) return [...prev, { taskKey, completedAt: at }];
+        return prev.map((t) =>
+          t.taskKey === taskKey && !t.completedAt ? { ...t, completedAt: at } : t,
+        );
+      });
     };
     window.addEventListener("daily-task-auto-detected", handler);
     return () => window.removeEventListener("daily-task-auto-detected", handler);

@@ -10,6 +10,7 @@ import { getWritingContent } from "@/lib/writing-content";
 import { useI18n } from "@/components/i18n-provider";
 import { ExamTimer } from "@/components/exam-countdown";
 import { AddFlashcardModal, HighlightableSegment, HighlightToolbar, HighlightsContext, type Highlight, } from "@/components/ielts";
+import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 const RichTextEditor = dynamic(() => import("@/components/RichTextEditor").then((m) => m.RichTextEditor), { ssr: false, loading: () => <div className="min-h-[200px] animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800"/> });
 export default function WritingTestPage() {
     const { t } = useI18n();
@@ -34,9 +35,11 @@ export default function WritingTestPage() {
         end: number;
         highlightId?: string;
         selectedText: string;
+        sentenceContext?: string | null;
     } | null>(null);
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
+    const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
     const contentRef = useRef<HTMLDivElement>(null);
     const addHighlight = useCallback((segmentId: string, start: number, end: number) => {
         if (start >= end)
@@ -121,6 +124,7 @@ export default function WritingTestPage() {
                 setToolbar(null);
                 return;
             }
+            const range = sel.getRangeAt(0);
             setToolbar({
                 show: true,
                 x: info.x,
@@ -130,6 +134,7 @@ export default function WritingTestPage() {
                 end: info.end,
                 highlightId: info.highlightId,
                 selectedText: sel.toString(),
+                sentenceContext: getSentenceContextFromRange(range),
             });
         };
         document.addEventListener("mouseup", onMouseUp);
@@ -151,10 +156,11 @@ export default function WritingTestPage() {
     }, [toolbar, removeHighlight]);
     const handleFlashcardClick = useCallback((word: string) => {
         setFlashcardInitialWord(word);
+        setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
         setShowFlashcardModal(true);
         window.getSelection()?.removeAllRanges();
         setToolbar(null);
-    }, []);
+    }, [toolbar?.sentenceContext]);
     const highlightsValue = useMemo(() => ({ highlights, addHighlight, removeHighlight }), [highlights, addHighlight, removeHighlight]);
     const toggleFullscreen = useCallback(() => {
         if (typeof document === "undefined")
@@ -257,7 +263,7 @@ export default function WritingTestPage() {
             <RichTextEditor value={task2Html} onChange={setTask2Html} placeholder={t("writingTask2Placeholder")} minHeightClassName="min-h-[300px]"/>
           </section>
           {toolbar?.show && (<HighlightToolbar x={toolbar.x} y={toolbar.y} hasHighlightId={!!toolbar.highlightId} selectedText={toolbar.selectedText} onHighlight={handleHighlightClick} onUnhighlight={handleUnhighlightClick} onFlashcard={handleFlashcardClick}/>)}
-          {showFlashcardModal && (<AddFlashcardModal initialWord={flashcardInitialWord} onClose={() => { setShowFlashcardModal(false); setFlashcardInitialWord(""); }}/>)}
+          {showFlashcardModal && (<AddFlashcardModal initialWord={flashcardInitialWord} initialExample={flashcardInitialExample} onClose={() => { setShowFlashcardModal(false); setFlashcardInitialWord(""); setFlashcardInitialExample(""); }}/>)}
           </HighlightsContext.Provider>
         </div>) : (<div className="rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-zinc-900">
           <p className="text-zinc-600 dark:text-zinc-400">

@@ -139,6 +139,8 @@ export type Part1Table4ColContentData = {
 export type Part1NotesContentData = {
   instruction: string;
   instructionSub: string;
+  /** Cambridge carers-style notes: main `-`, sub `+`. */
+  bulletStyle?: "hyphen-plus";
   sections: Array<{
     title: string;
     content: Part1CellPart[];
@@ -816,15 +818,15 @@ const cambridge20Content: Record<string, PartContentMap> = {
   },
   "cambridge-20|test-2": {
     part1: {
-      instruction: "Complete the notes below.",
+      instruction: "Complete the table below.",
       instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer.",
+      bulletStyle: "hyphen-plus",
       sections: [
         {
-          title:
-            "Local Councils can Arrange Practical Support to Help those Caring for Elderly people at Home.",
+          title: "",
           content: [
             {
-              text: "This can give the carer:\n– time for other responsibilities\n– a ",
+              text: "Local councils can arrange practical support to help those caring for elderly people at home.\n\nThis can give the carer:\n- time for other responsibilities\n+ a ",
             },
             { blank: 1 },
             { text: "" },
@@ -833,29 +835,25 @@ const cambridge20Content: Record<string, PartContentMap> = {
         {
           title: "Assessment of mother's needs",
           content: [
-            { text: "This may include discussion of:\n– how much " },
+            {
+              text: "This may include discussion of:\n- how much ",
+            },
             { blank: 2 },
-            { text: " the caring involves" },
-          ],
-        },
-        {
-          title: "What types of tasks are involved, e.g.:",
-          content: [
-            { text: "– help with dressing\n– helping her have a " },
+            {
+              text: " the caring involves\n- what types of tasks are involved, e.g.\n+ help with dressing\n+ helping her have a ",
+            },
             { blank: 3 },
-            { text: "\n– shopping\n– helping with meals\n– dealing with " },
+            {
+              text: "\n+ shopping\n+ helping with meals\n+ dealing with ",
+            },
             { blank: 4 },
-            { text: "" },
-          ],
-        },
-        {
-          title: "Any aspects of caring that are especially difficult, e.g.:",
-          content: [
-            { text: "– loss of " },
+            {
+              text: "\n- any aspects of caring that are especially difficult, e.g.\n+ loss of ",
+            },
             { blank: 5 },
-            { text: "\n– " },
+            { text: "\n+ " },
             { blank: 6 },
-            { text: " her\n– preventing a " },
+            { text: " her\n+ preventing a " },
             { blank: 7 },
             { text: "" },
           ],
@@ -863,11 +861,11 @@ const cambridge20Content: Record<string, PartContentMap> = {
         {
           title: "Types of support that may be offered to carers",
           content: [
-            { text: "– transport costs, e.g. cost of a " },
+            { text: "- transport costs, e.g. cost of a " },
             { blank: 8 },
-            { text: "\n– car-related costs, e.g. fuel and " },
+            { text: "\n- car-related costs, e.g. fuel and " },
             { blank: 9 },
-            { text: "\n– help with housework\n– help to reduce " },
+            { text: "\n- help with housework\n- help to reduce " },
             { blank: 10 },
             { text: "" },
           ],

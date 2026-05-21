@@ -1,5 +1,6 @@
 import type { QuizFeedbackReason } from "@/lib/flashcard-quiz-ai";
 import type { Flashcard } from "@/lib/flashcard-storage";
+import { sanitizeMcOptionLabel } from "@/lib/flashcard-display";
 import { cardLemma } from "@/lib/flashcard-quiz";
 import { lookupExternalGlossForLemma } from "@/lib/flashcard-quiz-external-pool";
 
@@ -116,7 +117,9 @@ export function buildPassageCorrectFeedback(
 ): PassageOptionFeedback {
   const ctx = `${before} ${after}`.toLowerCase();
   const def = plainDef(card.definition ?? "", 88);
-  const miniGloss = def ? truncate(def.split(/[.;]/)[0] ?? def, 72) : undefined;
+  const miniGloss = def
+    ? sanitizeMcOptionLabel(truncate(def.split(/[.;]/)[0] ?? def, 72))
+    : undefined;
 
   let summary: string;
   if (/fill up|refuel|fuel|petrol|gas\b/.test(ctx) && /car|vehicle|tank/.test(ctx)) {
@@ -126,8 +129,17 @@ export function buildPassageCorrectFeedback(
     summary = `✅ Fits the idea of “${contextTail(after) || "this blank"}”.`;
   } else if (/\bout of all\s*$/i.test(before.trim())) {
     summary = "✅ Fits “out of all …” — a strong change or contrast.";
+  } else if (
+    /movie|film|book|show|meal|performance/.test(ctx) &&
+    /impression|remarkable|forgettable|memorable|ordinary|special/.test(ctx)
+  ) {
+    summary = miniGloss
+      ? `✅ ${miniGloss} — matches the idea that it didn’t stand out.`
+      : "✅ Describes how memorable or striking it was.";
   } else {
-    summary = "✅ Sounds right in this sentence.";
+    summary = miniGloss
+      ? `✅ ${miniGloss} — fits this spot in the sentence.`
+      : "✅ Fits this spot in the sentence.";
   }
 
   const detail = miniGloss
@@ -135,6 +147,88 @@ export function buildPassageCorrectFeedback(
     : undefined;
 
   return { miniGloss, summary: truncate(summary, 120), detail };
+}
+
+const PERSON_LEMMAS = new Set([
+  "friend",
+  "stranger",
+  "manager",
+  "boss",
+  "teacher",
+  "student",
+  "doctor",
+  "neighbor",
+  "neighbour",
+  "colleague",
+  "partner",
+  "parent",
+  "child",
+  "man",
+  "woman",
+  "people",
+  "person",
+  "employee",
+  "worker",
+  "customer",
+  "client",
+  "guest",
+  "host",
+  "fiancé",
+  "fiance",
+]);
+
+function shortGlossPhrase(gloss: string | null, max = 52): string | null {
+  if (!gloss?.trim()) return null;
+  return sanitizeMcOptionLabel(
+    truncate(gloss.split(/[.;]/)[0]?.trim() ?? gloss, max),
+  );
+}
+
+function plugInLine(before: string, after: string, fill: string): string {
+  const b = before.trim().split(/\s+/).slice(-5).join(" ");
+  const a = after.trim().split(/\s+/).slice(0, 6).join(" ");
+  return `${b} ${fill} ${a}`.replace(/\s+/g, " ").trim();
+}
+
+function extractSubjectBeforeWas(before: string): string | null {
+  const m = before.match(/\b((?:the|a|an)\s+[\w]+)\s+was\s*$/i);
+  if (m) return m[1]!.trim();
+  const m2 = before.match(/\b([\w]+)\s+was\s*$/i);
+  if (m2 && !/^(it|he|she|they|this|that|there)$/i.test(m2[1]!)) {
+    return m2[1]!.trim();
+  }
+  return null;
+}
+
+function isTraitOrQualitySlot(before: string, after: string): boolean {
+  const b = before.trim().toLowerCase();
+  const ctx = `${before} ${after}`.toLowerCase();
+  if (!/\b(was|were|is|are|seemed|felt|looked|sounded)\s*$/i.test(b)) {
+    return false;
+  }
+  return /impression|remarkable|unremarkable|forgettable|memorable|ordinary|special|interesting|boring|disappoint|dull|exciting|moving|powerful|weak|strong|amazing|awful|movie|film|book|show|meal|experience|performance|speech|music|concert|quality|stand out|leave much/i.test(
+    ctx,
+  );
+}
+
+function looksLikePersonWord(label: string, gloss: string | null): boolean {
+  const head = normalizeLemmaKey(label).split(/\s+/)[0] ?? "";
+  if (PERSON_LEMMAS.has(head)) return true;
+  if (
+    gloss &&
+    /\b(someone|somebody|person|people|friend|stranger|manager|boss|colleague|employee|partner|spouse|fianc)/i.test(
+      gloss,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function targetTraitHint(target: Flashcard): string {
+  const lemma = cardLemma(target).replace(/\s*\([^)]*\)\s*/g, "").trim();
+  const g = shortGlossPhrase(plainDef(target.definition ?? "", 100));
+  return g ? `“${lemma}” (${g})` : `“${lemma}”`;
 }
 
 function inferPassageWrongReason(
@@ -189,13 +283,16 @@ export function buildPassageWrongFeedback(
   before: string,
   after: string,
   pool: Flashcard[],
+  target: Flashcard,
 ): PassageOptionFeedback {
   const gloss = glossForLemma(label, pool);
   const ctx = `${before} ${after}`.toLowerCase();
   const l = label.toLowerCase();
-  const miniGloss = gloss
-    ? truncate(gloss.split(/[.;]/)[0]?.trim() ?? gloss, 72)
-    : undefined;
+  const word = label.trim().split(/\s+/)[0] ?? label.trim();
+  const mean = shortGlossPhrase(gloss);
+  const need = targetTraitHint(target);
+  const line = truncate(plugInLine(before, after, word), 72);
+  const subject = extractSubjectBeforeWas(before);
 
   let summary: string;
   let reasonType = inferPassageWrongReason(label, before, after, gloss);
@@ -205,40 +302,58 @@ export function buildPassageWrongFeedback(
     /fill up|fuel|car|vehicle/.test(ctx)
   ) {
     if (/fiancé|fiance|marry|engaged|spouse/.test(l)) {
-      summary = "❌ A person, not a place you'd stop at for fuel.";
+      summary = `❌ ${mean ? `“${word}” = ${mean}. ` : ""}“…${line}” — a person, not somewhere you stop for fuel.`;
       reasonType = "category";
     } else if (/mystery|abstract|concept/.test(l)) {
-      summary = "❌ Not a place related to cars or fuel.";
+      summary = `❌ ${mean ? `“${word}” = ${mean}. ` : ""}“…${line}” needs a place (station, garage), not an idea.`;
       reasonType = "category";
     } else if (/expose|reveal|^to\s+\w+/.test(l)) {
-      summary = "❌ A verb phrase, not a place.";
+      summary = `❌ “…${line}” needs a noun (place), not a verb phrase like “${word}”.`;
       reasonType = "grammar";
     } else if (/parking lot/.test(l) && !/park/.test(ctx)) {
-      summary = "❌ You park there — you don't usually buy fuel there.";
+      summary = `❌ “…${line}” — you park there; “fill up” means buying fuel, not parking.`;
       reasonType = "unnatural";
     } else if (/garage/.test(l) && /fill up/.test(ctx)) {
-      summary = "❌ Possible, but “fill up” strongly suggests buying fuel.";
+      summary = `❌ “…${line}” — a garage works, but “fill up” strongly points to a fuel station.`;
       reasonType = "unnatural";
     } else {
-      summary = "❌ Doesn't match what you do with a car here.";
+      summary = `❌ ${mean ? `“${word}” = ${mean}. ` : ""}“…${line}” doesn’t match stopping to refuel.`;
       reasonType = "category";
     }
   } else if (/special dinner|anniversary|celebration/.test(ctx)) {
     if (/war|fight|ceasefire|conflict|harm|risk/.test(l + (gloss ?? ""))) {
-      summary = "❌ About conflict — not a celebration.";
+      summary = `❌ ${mean ? `“${word}” = ${mean}. ` : ""}“…${line}” drags in conflict — the sentence is about a celebration.`;
       reasonType = "category";
     } else {
-      summary = "❌ Not the idea of a celebration or date here.";
+      summary = `❌ ${mean ? `“${word}” = ${mean}. ` : ""}“…${line}” clashes with a celebration/date; need ${need}.`;
       reasonType = "category";
     }
+  } else if (looksLikePersonWord(label, gloss) && isTraitOrQualitySlot(before, after)) {
+    const subj = subject ? `${subject} ` : "this ";
+    summary = mean
+      ? `❌ “${word}” = ${mean} — a person. “…${line}” makes ${subj}read as a person; need ${need}.`
+      : `❌ “${word}” is a person. “…${line}” doesn’t describe the ${subj}— need ${need}.`;
+    reasonType = "category";
+  } else if (
+    word.toLowerCase() === "stranger" &&
+    isTraitOrQualitySlot(before, after)
+  ) {
+    summary = `❌ “stranger” = someone unknown, not “more strange”. “…${line}” is about how memorable ${subject ?? "it"} was — need ${need}.`;
+    reasonType = "category";
+  } else if (/\bto\s*$/.test(before.trim()) && /^(to\s+)?[a-z]/i.test(label)) {
+    summary = `❌ After “to” you need a bare verb/phrase, not “${word}” as inserted: “…${line}”.`;
+    reasonType = "grammar";
+  } else if (mean) {
+    summary = `❌ “${word}” ≈ ${mean}. If you put it in: “…${line}” — that sense doesn’t match; need ${need}.`;
+    reasonType = reasonType ?? "collocation";
   } else {
-    summary = "❌ Doesn't fit what this sentence is about.";
+    summary = `❌ “…${line}” doesn’t work here — the blank needs ${need}.`;
     reasonType = "category";
   }
 
   return {
-    miniGloss,
-    summary: truncate(summary, 120),
+    miniGloss: undefined,
+    summary: truncate(summary, 168),
     detail: undefined,
     reasonType,
   };
@@ -295,7 +410,7 @@ export function tokenizeSentenceContext(sentence: string): Set<string> {
 }
 
 const GENERIC_CONTEXT_EXPL =
-  /wrong sense for the highlighted|right sense for the highlighted|this is the right sense|doesn't fit the meaning|doesn't collocate|meaning mismatch/i;
+  /wrong sense for the highlighted|right sense for the highlighted|this is the right sense|doesn't fit the meaning|doesn't collocate|meaning mismatch|not what the highlighted phrase means here|focus on how/i;
 
 const CONFLICT_GLOSS_HINTS =
   /war|fight|ceasefire|conflict|weapon|army|battle|harm|risk|jeopard/i;
@@ -311,13 +426,12 @@ const NEAR_MISS_PARAPHRASES = [
   "a special occasion people mark on the calendar",
 ] as const;
 
-/** Short option label for context MC (not a wall of dictionary text). */
-export function formatContextOptionLabel(raw: string, max = 78): string {
-  const plain = plainDef(raw, 240);
+/** Context MC label: first sentence/clause, full text (UI wraps; no mid-word chop). */
+export function formatContextOptionLabel(raw: string): string {
+  const plain = plainDef(raw, 1200);
   const first =
     plain.split(/[.;!?]/).find((s) => s.trim().length > 8)?.trim() ?? plain;
-  if (first.length <= max) return first;
-  return `${first.slice(0, max - 1)}…`;
+  return sanitizeMcOptionLabel(first.trim());
 }
 
 export function glossSemanticScore(
@@ -408,7 +522,9 @@ export function buildContextCorrectFeedback(
   const lemma = cardLemma(card).replace(/\s*\([^)]*\)\s*/g, "").trim();
   const def = plainDef(card.definition ?? "", 72);
   const miniGloss = def
-    ? truncate(def.split(/[.;]/)[0]?.trim() ?? def, 72)
+    ? sanitizeMcOptionLabel(
+        truncate(def.split(/[.;]/)[0]?.trim() ?? def, 72),
+      )
     : undefined;
   const summary = contextClue?.trim()
     ? `✅ ${contextClue.trim()}`
@@ -426,9 +542,8 @@ export function buildContextWrongFeedback(
   sentence: string,
   highlight: string,
 ): PassageOptionFeedback {
-  const miniGloss = truncate(
-    wrongLabel.split(/[.;]/)[0]?.trim() ?? wrongLabel,
-    72,
+  const miniGloss = sanitizeMcOptionLabel(
+    truncate(wrongLabel.split(/[.;]/)[0]?.trim() ?? wrongLabel, 72),
   );
   const domain = glossDomainMismatch(wrongLabel, sentence, highlight);
   if (domain) {

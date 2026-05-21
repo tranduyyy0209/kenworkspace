@@ -371,7 +371,7 @@ DISTRACTOR RULE (critical for every MC block with 4 options):
 - Do not make wrong options absurd (e.g. "manifest" for a storage-space blank).
 
 Generate FIVE exercise blocks as JSON. Use option ids "a","b","c","d".
-FEEDBACK: "explanation" = short, human, specific to THIS sentence (✅/❌ ok). Wrong options: "reasonType" = category | collocation | grammar | unnatural. No IPA in labels.
+FEEDBACK: "explanation" = short, human, specific to THIS sentence (✅/❌ ok). Wrong passage/gap options: give the word’s meaning, show the broken line if inserted (e.g. “The movie was **manager**…”), and why that clashes with the surrounding words — never only “doesn’t fit”. "reasonType" = category | collocation | grammar | unnatural. No IPA in labels.
 
 1) "context" — One NEW sentence with the target in "highlight". Four SHORT meaning paraphrases (max ~12 words each), SAME semantic category (e.g. all about dates/celebrations/events — not war, risk, or unrelated topics). Wrong options = near-misses a careful reader might consider. Add "contextClue" (one sentence): what in the sentence hints at the answer (e.g. “special dinner” → celebration/date). Never paste full dictionary entries as option labels.
 

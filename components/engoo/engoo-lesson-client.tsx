@@ -28,6 +28,7 @@ import { createAsyncGenerationGuard } from "@/lib/async-generation-guard";
 import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
 import { SelectionLookupStackShell } from "@/components/lookup/selection-lookup-stack-shell";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
+import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import type { DictionaryEntry, TranslationLookupResult } from "@/lib/types";
 
 type ClientCacheEntry<T> = { at: number; value: T };
@@ -393,6 +394,7 @@ function EngooLessonBody({
   const lessonLookupRef = useRef<HTMLDivElement>(null);
   const [showFlashcardModal, setShowFlashcardModal] = useState(false);
   const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
+  const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
   const selectableRootRef = useRef<HTMLDivElement>(null);
 
   const addHighlight = useCallback(
@@ -495,15 +497,7 @@ function EngooLessonBody({
           setToolbar(null);
           return;
         }
-        let sentenceContext: string | null = null;
-        try {
-          const c = range.commonAncestorContainer;
-          let el: Element | null = c.nodeType === Node.TEXT_NODE ? c.parentElement : (c as Element);
-          const blockTags = new Set(["P", "DIV", "LI", "TD", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6"]);
-          while (el && !blockTags.has(el.tagName)) el = el.parentElement;
-          const txt = el?.textContent?.trim();
-          sentenceContext = txt && txt.length > 2 ? txt : null;
-        } catch { /* ignore */ }
+        const sentenceContext = getSentenceContextFromRange(range);
         const anchor = getSelectionAnchor(range);
         if (!anchor) {
           setToolbar(null);
@@ -577,11 +571,12 @@ function EngooLessonBody({
 
   const handleFlashcardClick = useCallback((word: string) => {
     setFlashcardInitialWord(word);
+    setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
     setShowFlashcardModal(true);
     window.getSelection()?.removeAllRanges();
     setToolbar(null);
     setLookupOpen(null);
-  }, []);
+  }, [toolbar?.sentenceContext]);
 
   const runDefine = useCallback(async (text: string) => {
     const w = text.trim();
@@ -1068,7 +1063,11 @@ function EngooLessonBody({
       {showFlashcardModal ? (
         <AddFlashcardModal
           initialWord={flashcardInitialWord}
-          onClose={() => setShowFlashcardModal(false)}
+          initialExample={flashcardInitialExample}
+          onClose={() => {
+            setShowFlashcardModal(false);
+            setFlashcardInitialExample("");
+          }}
         />
       ) : null}
     </>

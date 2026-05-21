@@ -12,10 +12,9 @@ import { cardLemma } from "@/lib/flashcard-quiz";
 import {
   aiExplanationToFeedback,
   blankSurround,
-  buildContextCorrectFeedback,
-  buildContextWrongFeedback,
   buildPassageCorrectFeedback,
   buildPassageWrongFeedback,
+  formatContextOptionLabel,
   inferContextClue,
   isGenericContextExplanation,
   isVerbosePassageExplanation,
@@ -23,7 +22,7 @@ import {
 import { lookupExternalGlossForLemma } from "@/lib/flashcard-quiz-external-pool";
 
 const GENERIC_PASSAGE_EXPL =
-  /fits this gap in the passage|does not fit this gap in context|wrong sense or collocation|not what this blank needs|does not fit this blank|not the meaning here|does not complete the idiom/i;
+  /fits this gap in the passage|does not fit this gap in context|wrong sense or collocation|not what this blank needs|does not fit this blank|not the meaning here|does not complete the idiom|doesn't fit what this sentence|doesn't match what you do|sounds right in this sentence/i;
 
 function plainDef(html: string, max = 120): string {
   const d = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -82,8 +81,9 @@ function applyPassageFeedback(
   ) {
     return {
       ...opt,
+      feedbackGloss: undefined,
       explanation: fromAi.summary,
-      explanationDetail: fromAi.detail,
+      explanationDetail: undefined,
       reasonType: isCorrect ? undefined : fromAi.reasonType,
     };
   }
@@ -91,13 +91,13 @@ function applyPassageFeedback(
   const { before, after } = blankSurround(passage, blank.id);
   const fb = isCorrect
     ? buildPassageCorrectFeedback(opt.label.trim(), before, after, card)
-    : buildPassageWrongFeedback(opt.label.trim(), before, after, pool);
+    : buildPassageWrongFeedback(opt.label.trim(), before, after, pool, card);
 
   return {
     ...opt,
-    feedbackGloss: fb.miniGloss,
+    feedbackGloss: undefined,
     explanation: fb.summary,
-    explanationDetail: fb.detail,
+    explanationDetail: undefined,
     reasonType: fb.reasonType,
   };
 }
@@ -105,42 +105,26 @@ function applyPassageFeedback(
 function applyContextFeedback(
   opt: AiQuizOption,
   block: AiContextQuestion,
-  card: Flashcard,
-  contextClue: string | undefined,
 ): AiQuizOption {
   const isCorrect = opt.id === block.correctId;
+  const clear = {
+    feedbackGloss: undefined,
+    explanation: undefined,
+    explanationDetail: undefined,
+    reasonType: undefined,
+  };
+
+  if (!isCorrect) return { ...opt, ...clear };
+
   const fromAi = opt.explanation?.trim()
-    ? aiExplanationToFeedback(
-        opt.explanation,
-        opt.explanationDetail,
-        isCorrect ? undefined : opt.reasonType,
-      )
+    ? aiExplanationToFeedback(opt.explanation, undefined, undefined)
     : null;
 
   if (fromAi && !isGenericContextExplanation(fromAi.summary)) {
-    return {
-      ...opt,
-      explanation: fromAi.summary,
-      explanationDetail: isCorrect ? fromAi.detail ?? contextClue : fromAi.detail,
-      reasonType: isCorrect ? undefined : fromAi.reasonType,
-    };
+    return { ...opt, ...clear, explanation: fromAi.summary };
   }
 
-  const highlight =
-    block.highlight?.trim() ||
-    cardLemma(card).replace(/\s*\([^)]*\)\s*/g, "").trim();
-
-  const fb = isCorrect
-    ? buildContextCorrectFeedback(highlight, card, contextClue)
-    : buildContextWrongFeedback(opt.label.trim(), block.sentence, highlight);
-
-  return {
-    ...opt,
-    feedbackGloss: fb.miniGloss,
-    explanation: fb.summary,
-    explanationDetail: fb.detail,
-    reasonType: fb.reasonType,
-  };
+  return { ...opt, ...clear };
 }
 
 function explainSentenceOption(
@@ -228,7 +212,10 @@ function enrichContext(
     ...block,
     contextClue,
     options: block.options.map((opt) =>
-      applyContextFeedback(opt, block, card, contextClue),
+      applyContextFeedback(
+        { ...opt, label: formatContextOptionLabel(opt.label) },
+        block,
+      ),
     ),
   };
 }

@@ -5,6 +5,7 @@ import { useMemo, useCallback, useState, useEffect, useRef } from "react";
 import { notFound, useParams } from "next/navigation";
 import { ChevronLeft, MessageCircle, Mic, Maximize2, Minimize2 } from "lucide-react";
 import { AddFlashcardModal, HighlightableSegment, HighlightsContext, HighlightToolbar, type Highlight, } from "@/components/ielts";
+import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { getSpeakingCamTest } from "@/lib/speaking-cam-data";
 import { getSpeakingCamContent } from "@/lib/speaking-cam-content";
 import { useI18n } from "@/components/i18n-provider";
@@ -30,9 +31,11 @@ export default function SpeakingCamTestPage() {
         end: number;
         highlightId?: string;
         selectedText: string;
+        sentenceContext?: string | null;
     } | null>(null);
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
+    const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
     const contentRef = useRef<HTMLDivElement>(null);
     const addHighlight = useCallback((segmentId: string, start: number, end: number) => {
         if (start >= end)
@@ -117,6 +120,7 @@ export default function SpeakingCamTestPage() {
                 setToolbar(null);
                 return;
             }
+            const range = sel.getRangeAt(0);
             setToolbar({
                 show: true,
                 x: info.x,
@@ -126,6 +130,7 @@ export default function SpeakingCamTestPage() {
                 end: info.end,
                 highlightId: info.highlightId,
                 selectedText: sel.toString(),
+                sentenceContext: getSentenceContextFromRange(range),
             });
         };
         document.addEventListener("mouseup", onMouseUp);
@@ -147,10 +152,11 @@ export default function SpeakingCamTestPage() {
     }, [toolbar, removeHighlight]);
     const handleFlashcardClick = useCallback((word: string) => {
         setFlashcardInitialWord(word);
+        setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
         setShowFlashcardModal(true);
         window.getSelection()?.removeAllRanges();
         setToolbar(null);
-    }, []);
+    }, [toolbar?.sentenceContext]);
     const toggleFullscreen = useCallback(() => {
         if (typeof document === "undefined")
             return;
@@ -270,9 +276,10 @@ export default function SpeakingCamTestPage() {
 
           {toolbar?.show && (<HighlightToolbar x={toolbar.x} y={toolbar.y} hasHighlightId={!!toolbar.highlightId} selectedText={toolbar.selectedText} onHighlight={handleHighlightClick} onUnhighlight={handleUnhighlightClick} onFlashcard={handleFlashcardClick}/>)}
 
-          {showFlashcardModal && (<AddFlashcardModalLazy initialWord={flashcardInitialWord} onClose={() => {
+          {showFlashcardModal && (<AddFlashcardModalLazy initialWord={flashcardInitialWord} initialExample={flashcardInitialExample} onClose={() => {
                     setShowFlashcardModal(false);
                     setFlashcardInitialWord("");
+                    setFlashcardInitialExample("");
                 }}/>)}
         </HighlightsContext.Provider>) : (<div className="rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-zinc-900">
           <p className="text-zinc-600 dark:text-zinc-400">

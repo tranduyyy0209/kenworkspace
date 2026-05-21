@@ -16,7 +16,7 @@ import { cardLemma } from "@/lib/flashcard-quiz";
 import { useI18n } from "@/components/i18n-provider";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { WordPronounceButton } from "@/components/word-pronounce-button";
-import { FlashcardIpaInput } from "@/components/flashcard-ipa-input";
+import { FlashcardHeadwordField } from "@/components/flashcard-headword-field";
 import { flashcardHeading, flashcardHeadingParenthetical } from "@/lib/flashcard-display";
 import { plainTextForSpeech } from "@/lib/english-speech";
 import { sanitizeFlashcardDefinitionHtml } from "@/lib/sanitize-html-app";
@@ -132,6 +132,10 @@ export function FlashcardCardItem({
     (grammarFb != null && sentenceCheckCountsAsDone(grammarFb.status));
   const meaningToggleClass =
     "inline-flex rounded-md border border-dashed border-zinc-300 px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:border-zinc-400 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-500 dark:text-zinc-300 dark:hover:border-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-100";
+  const cardActionBtn =
+    "rounded p-1 text-zinc-400 hover:bg-white hover:text-zinc-700 dark:hover:bg-zinc-700/90 dark:hover:text-zinc-200";
+  const cardToolbarClass =
+    "inline-flex shrink-0 items-center gap-px rounded-md border border-zinc-200 bg-zinc-50/90 p-0.5 shadow-sm dark:border-zinc-600 dark:bg-zinc-800/90";
 
   function openExpanded() {
     setExpanded(true);
@@ -258,17 +262,12 @@ export function FlashcardCardItem({
     return (
       <li className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
         <div className="space-y-3">
-          <input
-            type="text"
-            value={editingCard.word}
-            onChange={(e) => onEditChange({ word: e.target.value })}
-            placeholder={t("wordLabel")}
-            className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm font-semibold text-zinc-900 focus:border-zinc-500 focus:outline-none dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
-          />
-          <FlashcardIpaInput
-            value={editingCard.ipa}
-            onChange={(ipa) => onEditChange({ ipa })}
-            className="mt-1.5"
+          <FlashcardHeadwordField
+            word={editingCard.word}
+            ipa={editingCard.ipa}
+            partOfSpeech={card.partOfSpeech}
+            onWordChange={(word) => onEditChange({ word })}
+            onIpaChange={(ipa) => onEditChange({ ipa })}
           />
           <input
             type="text"
@@ -313,11 +312,11 @@ export function FlashcardCardItem({
         completed
           ? "border-emerald-300/90 bg-emerald-50/25 shadow-sm shadow-emerald-100/80 ring-1 ring-emerald-200/60 dark:border-emerald-700/50 dark:bg-emerald-950/15 dark:shadow-emerald-950/40 dark:ring-emerald-900/40"
           : "border-zinc-200 dark:border-zinc-700"
-      } ${expanded ? "p-4" : "p-3"} hover:shadow-md`}
+      } p-2.5 ${expanded ? "shadow-sm" : ""} hover:shadow-md`}
     >
-      <div className="flex items-start gap-2">
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="flex min-w-0 items-center gap-1.5">
             {completed && (
               <Check
                 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
@@ -325,7 +324,7 @@ export function FlashcardCardItem({
               />
             )}
             <p
-              className={`min-w-0 flex-1 text-base font-semibold tracking-tight ${
+              className={`min-w-0 text-base font-semibold tracking-tight ${
                 completed
                   ? "text-emerald-950 dark:text-emerald-100"
                   : "text-zinc-900 dark:text-zinc-100"
@@ -339,28 +338,23 @@ export function FlashcardCardItem({
                 </span>
               ) : null}
             </p>
-            <WordPronounceButton
-              text={cardLemma(card) || card.word}
-              label={t("pronounceWord")}
-              headwordOnly
-            />
           </div>
 
           {!expanded ? (
             <button
               type="button"
               onClick={handleShowMeaning}
-              className={`mt-2 ${meaningToggleClass}`}
+              className={`mt-1.5 ${meaningToggleClass}`}
             >
               {t("flashcardShowMeaning")}
             </button>
           ) : (
-            <div className="mt-3 space-y-3">
+            <div className="mt-2 space-y-2">
               {meaningOpen ? (
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   {card.definition ? (
                     <div
-                      className="prose prose-sm max-w-none text-zinc-600 dark:prose-invert dark:text-zinc-400"
+                      className="prose prose-sm max-w-none text-zinc-600 prose-p:my-1 dark:prose-invert dark:text-zinc-400"
                       dangerouslySetInnerHTML={{
                         __html: sanitizeFlashcardDefinitionHtml(card.definition),
                       }}
@@ -394,7 +388,7 @@ export function FlashcardCardItem({
                 </button>
               )}
 
-              <div className="border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
+              <div className="w-full border-t border-zinc-100 pt-2 dark:border-zinc-800">
                 <textarea
                   value={userSentence}
                   onChange={(e) => setUserSentenceState(e.target.value)}
@@ -407,21 +401,18 @@ export function FlashcardCardItem({
                     }
                   }}
                   placeholder={t("flashcardYourSentencePlaceholder")}
-                  rows={4}
+                  rows={2}
                   maxLength={1200}
                   spellCheck
-                  className="max-h-48 min-h-[5.5rem] w-full resize-y rounded-md border border-zinc-100 bg-zinc-50/80 px-2.5 py-2 text-sm leading-relaxed text-zinc-800 placeholder:text-xs placeholder:text-zinc-400 focus:border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-200 dark:border-zinc-700/80 dark:bg-zinc-800/50 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:ring-zinc-700"
+                  className="max-h-32 min-h-[3.25rem] w-full resize-y rounded-md border border-zinc-100 bg-zinc-50/80 px-2 py-1.5 text-sm leading-snug text-zinc-800 placeholder:text-xs placeholder:text-zinc-400 focus:border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-200 dark:border-zinc-700/80 dark:bg-zinc-800/50 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:ring-zinc-700"
                 />
-                <p className="mt-1 text-[10px] text-zinc-400 dark:text-zinc-500">
-                  {t("flashcardSentenceEnterHint")}
-                </p>
                 {userSentence.trim().length > 0 &&
                   userSentence.trim().length < 8 && (
                     <p className="mt-1 text-[10px] text-zinc-400">
                       {t("flashcardSentenceTooShort")}
                     </p>
                   )}
-                <div className="mt-1.5 flex items-center gap-2">
+                <div className="mt-1 flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={submitSentenceCheck}
@@ -451,14 +442,24 @@ export function FlashcardCardItem({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+        <div
+          className={`${cardToolbarClass} ${
+            expanded ? "opacity-100" : "opacity-0 transition-opacity group-hover:opacity-100"
+          }`}
+        >
+          <WordPronounceButton
+            text={cardLemma(card) || card.word}
+            label={t("pronounceWord")}
+            headwordOnly
+            className="!h-7 !w-7 !rounded !border-0 !bg-transparent shadow-none hover:!bg-white dark:hover:!bg-zinc-700/90"
+          />
           <button
             type="button"
             onClick={onToggleMove}
-            className={`rounded-md p-1.5 ${
+            className={`${cardActionBtn} ${
               movingCardId === card.id
-                ? "bg-zinc-200 text-zinc-700 opacity-100 dark:bg-zinc-700 dark:text-zinc-100"
-                : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                ? "!bg-white text-zinc-700 dark:!bg-zinc-700 dark:text-zinc-100"
+                : ""
             }`}
             title={t("flashcardMoveTitle")}
           >
@@ -467,7 +468,7 @@ export function FlashcardCardItem({
           <button
             type="button"
             onClick={onStartEdit}
-            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+            className={cardActionBtn}
             title={t("editCardTitle")}
           >
             <Pencil className="h-3.5 w-3.5" />
@@ -475,7 +476,7 @@ export function FlashcardCardItem({
           <button
             type="button"
             onClick={onDelete}
-            className="rounded-md p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
+            className={`${cardActionBtn} hover:!bg-red-50 hover:!text-red-600 dark:hover:!bg-red-950/40 dark:hover:!text-red-400`}
             title={t("deleteCardTitle")}
           >
             <Trash2 className="h-3.5 w-3.5" />
@@ -555,46 +556,64 @@ function SentenceFeedbackPanel({
     fb.corrected.trim() !== userSentence &&
     fb.status !== "good";
 
+  const detailItems: Array<{ key: string; label: string; body: string }> = [];
+  if (fb.spelling.trim()) {
+    detailItems.push({
+      key: "spelling",
+      label: t("flashcardSpellingNotes"),
+      body: fb.spelling,
+    });
+  }
+  if (fb.grammar.trim()) {
+    detailItems.push({
+      key: "grammar",
+      label: t("flashcardGrammarNotes"),
+      body: fb.grammar,
+    });
+  }
+  if (fb.tip.trim()) {
+    detailItems.push({
+      key: "tip",
+      label: t("flashcardSentenceTip"),
+      body: fb.tip,
+    });
+  }
+
   return (
-    <div className={`mt-2 rounded-md border px-2 py-1.5 ${styles}`}>
-      <div className="flex items-center gap-1.5">
+    <div className={`mt-1.5 w-full rounded-md border px-2 py-1 ${styles}`}>
+      <div className="flex items-center gap-1">
         {fb.status === "good" && (
-          <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <Check className="h-3 w-3 shrink-0" aria-hidden />
         )}
-        <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">
+        <span className="text-[10px] font-bold uppercase tracking-wide opacity-80">
           {label}
         </span>
       </div>
       <p className="mt-0.5 text-[11px] leading-snug">{fb.headline}</p>
-      {fb.spelling.trim() ? (
-        <p className="mt-1 text-[11px] leading-snug text-current/90">
-          <span className="font-semibold">{t("flashcardSpellingNotes")}: </span>
-          {fb.spelling}
-        </p>
-      ) : null}
-      {fb.grammar.trim() ? (
-        <p className="mt-1 text-[11px] leading-snug text-current/90">
-          <span className="font-semibold">{t("flashcardGrammarNotes")}: </span>
-          {fb.grammar}
-        </p>
-      ) : null}
-      {fb.tip.trim() ? (
-        <p className="mt-1 text-[11px] leading-snug text-current/85">
-          <span className="font-semibold">{t("flashcardSentenceTip")}: </span>
-          {fb.tip}
-        </p>
-      ) : null}
-      {showSuggestion && (
-        <button
-          type="button"
-          onClick={onApplySuggestion}
-          className="mt-1.5 w-full rounded border border-current/15 bg-white/50 px-2 py-1 text-left text-[11px] leading-snug transition hover:bg-white/80 dark:bg-black/20 dark:hover:bg-black/30"
-        >
-          <span className="font-medium">{t("flashcardBetterSentence")}</span>
-          <span className="mt-0.5 block whitespace-pre-wrap text-current/90 leading-relaxed">
-            {fb.corrected}
-          </span>
-        </button>
+      {(detailItems.length > 0 || showSuggestion) && (
+        <div className="mt-1 space-y-1 rounded border border-current/20 bg-white/55 px-2 py-1.5 dark:bg-black/15">
+          {detailItems.map((item) => (
+            <p
+              key={item.key}
+              className="text-[11px] leading-snug text-current/90"
+            >
+              <span className="font-semibold">{item.label}: </span>
+              {item.body}
+            </p>
+          ))}
+          {showSuggestion && (
+            <button
+              type="button"
+              onClick={onApplySuggestion}
+              className="w-full rounded border border-current/15 bg-white/70 px-1.5 py-1 text-left text-[11px] leading-snug transition hover:bg-white dark:bg-zinc-900/40 dark:hover:bg-zinc-900/60"
+            >
+              <span className="font-medium">{t("flashcardBetterSentence")}</span>
+              <span className="mt-0.5 block whitespace-pre-wrap text-current/90 leading-snug">
+                {fb.corrected}
+              </span>
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

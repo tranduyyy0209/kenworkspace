@@ -612,12 +612,6 @@ export function FlashcardDailyReview({
                 singleColumn
                 t={t}
               />
-              {contextResult !== "idle" && contextQ.contextClue ? (
-                <p className="rounded-lg border border-amber-200/80 bg-amber-50/90 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
-                  <span className="font-semibold">{t("flashcardContextClue")}</span>{" "}
-                  {contextQ.contextClue}
-                </p>
-              ) : null}
               <McStepActions
                 revealed={contextResult !== "idle"}
                 onNext={advance}
@@ -864,10 +858,7 @@ function OptionGrid({
               </span>
               {revealed && opt.explanation ? (
                 <QuizOptionFeedback
-                  gloss={opt.feedbackGloss}
-                  summary={opt.explanation}
-                  detail={opt.explanationDetail}
-                  reasonType={isCorrect ? undefined : opt.reasonType}
+                  summary={opt.explanation ?? ""}
                   tone={
                     isCorrect
                       ? "correct"
@@ -875,7 +866,6 @@ function OptionGrid({
                         ? "wrong-pick"
                         : "muted"
                   }
-                  t={t}
                 />
               ) : null}
             </button>

@@ -15,9 +15,11 @@ import {
 import type { DictionaryEntry, PartOfSpeech } from "@/lib/types";
 import { dictionaryPosToFlashcardDb, formatWordWithPosShort } from "@/lib/dictionary-pos";
 import { TranslatePopupPanel } from "@/components/lookup/translate-popup-panel";
-import { WordPronounceButton } from "@/components/word-pronounce-button";
-import { FlashcardIpaInput } from "@/components/flashcard-ipa-input";
-import { formatFlashcardIpa } from "@/lib/flashcard-display";
+import { FlashcardHeadwordField } from "@/components/flashcard-headword-field";
+import {
+  formatFlashcardIpa,
+  preserveLemmaCasingFromSelection,
+} from "@/lib/flashcard-display";
 import { useI18n } from "@/components/i18n-provider";
 
 function DefinePopupRouter() {
@@ -32,11 +34,12 @@ function DefineVocabPopupInner() {
     const { t } = useI18n();
     const searchParams = useSearchParams();
     const initialWord = searchParams.get("word")?.trim() ?? "";
+    const initialContext = searchParams.get("context")?.trim() ?? "";
 
     // Form state
     const [word, setWord] = useState(initialWord);
     const [definition, setDefinition] = useState("");
-    const [example, setExample] = useState("");
+    const [example, setExample] = useState(initialContext);
     const [posCode, setPosCode] = useState<PartOfSpeech | null>(null);
     const [ipa, setIpa] = useState("");
 
@@ -104,10 +107,13 @@ function DefineVocabPopupInner() {
                     return;
                 }
                 const sense = parsed.senses[0];
-                const lemma = parsed.word?.trim() || initialWord.trim();
+                const lemma = preserveLemmaCasingFromSelection(
+                    initialWord,
+                    parsed.word?.trim() || initialWord.trim(),
+                );
                 setWord(formatWordWithPosShort(lemma, sense.partOfSpeech));
                 setDefinition(sense.meaning ?? "");
-                setExample(sense.examples?.[0] ?? "");
+                setExample(initialContext || sense.examples?.[0] || "");
                 setPosCode(sense.partOfSpeech);
                 setIpa(formatFlashcardIpa(sense.ipaUs) || "");
                 // Background upsert to dictionary history
@@ -122,7 +128,7 @@ function DefineVocabPopupInner() {
             });
 
         return () => ctrl.abort();
-    }, [initialWord, t]);
+    }, [initialWord, initialContext, t]);
 
     const handleCreateSet = async () => {
         const name = newSetName.trim() || "New set";
@@ -274,23 +280,17 @@ function DefineVocabPopupInner() {
                     <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
                         Word or phrase
                     </label>
-                    <div className="mt-1 flex gap-2">
-                        <input
-                            type="text"
-                            value={word}
-                            onChange={(e) => setWord(e.target.value)}
-                            className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
-                        />
-                        <WordPronounceButton
-                            text={word}
-                            label={t("pronounceWord")}
-                            headwordOnly
-                        />
-                    </div>
-                    <FlashcardIpaInput
-                        className="mt-1.5"
-                        value={ipa}
-                        onChange={setIpa}
+                    <FlashcardHeadwordField
+                        className="mt-1"
+                        word={word}
+                        ipa={ipa}
+                        partOfSpeech={
+                            posCode ? dictionaryPosToFlashcardDb(posCode) : undefined
+                        }
+                        posCode={posCode}
+                        onWordChange={setWord}
+                        onIpaChange={setIpa}
+                        onPosCodeChange={setPosCode}
                     />
                 </div>
 

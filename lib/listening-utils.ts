@@ -101,35 +101,14 @@ export type ListeningHistoryEntry = {
     band: number | null;
     date: string;
 };
-export async function saveListeningResultToHistory(entry: ListeningHistoryEntry): Promise<void> {
-    try {
-        await authFetch("/api/listening/history", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                setId: entry.setId,
-                testId: entry.testId,
-                setLabel: entry.setLabel,
-                testLabel: entry.testLabel,
-                correctCount: entry.correctCount,
-                totalCount: entry.totalCount,
-                band: entry.band,
-                date: entry.date,
-            }),
-        });
-    }
-    catch {
-    }
+/** @deprecated Use `upsertListeningProgress` from `@/lib/listening-progress`. */
+export async function saveListeningResultToHistory(
+  _entry: ListeningHistoryEntry,
+): Promise<void> {
+  /* no-op: progress is stored in listening_progress via upsertListeningProgress */
 }
+
+/** @deprecated Progress hub uses `getListeningProgressMap`. */
 export async function getListeningHistory(): Promise<ListeningHistoryEntry[]> {
-    try {
-        const res = await authFetch("/api/listening/history");
-        if (!res.ok)
-            return [];
-        const data = await res.json();
-        return Array.isArray(data) ? data : [];
-    }
-    catch {
-        return [];
-    }
+  return [];
 }

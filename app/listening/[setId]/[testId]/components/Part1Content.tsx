@@ -338,8 +338,9 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
                 return { ...part, text: t };
             });
             return parseNotesSection(normalizedContent, {
-                sectionTitle: section.title,
+                sectionTitle: section.title.trim() || undefined,
                 keepDashBullet: false,
+                bulletStyle: content.bulletStyle ?? "default",
             });
         });
         return (<>

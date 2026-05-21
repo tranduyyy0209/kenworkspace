@@ -70,20 +70,24 @@ export function ReadingBlockRenderer({ block, blockIndex, answers, updateAnswer,
                 <p className="text-base font-medium text-zinc-800 dark:text-zinc-100">
                   {qNum}. <HighlightableSegment id={seg("q", qNum)}>{text}</HighlightableSegment>
                 </p>
-                <div className="flex flex-wrap gap-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   {options.map(({ value, label }) => (<label key={value} className="flex items-center gap-2 text-base">
                       <input type="radio" name={`r-${qNum}`} value={value} checked={val === value} onChange={() => updateAnswer(qNum, value)} disabled={submitted} className="border-zinc-300 text-zinc-900 focus:ring-zinc-400"/>
                       {label}
                     </label>))}
-                </div>
-                {submitted && correct !== null && (<span className="inline-flex flex-wrap items-center gap-1.5">
-                    <span className={`text-sm font-medium ${tickClass(correct)}`}>
-                      {correct ? "✓" : "✗"}
+                  {submitted && correct !== null ? (
+                    <span className="inline-flex shrink-0 items-center gap-1.5">
+                      <span className={`text-sm font-medium ${tickClass(correct)}`}>
+                        {correct ? "✓" : "✗"}
+                      </span>
+                      {correct === false && getCorrectAnswerText?.(qNum) != null ? (
+                        <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                          Correct: {formatCorrectAnswer(getCorrectAnswerText(qNum))}
+                        </span>
+                      ) : null}
                     </span>
-                    {correct === false && getCorrectAnswerText?.(qNum) != null && (<span className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                        Correct: {formatCorrectAnswer(getCorrectAnswerText(qNum))}
-                      </span>)}
-                  </span>)}
+                  ) : null}
+                </div>
               </li>);
             })}
         </ul>

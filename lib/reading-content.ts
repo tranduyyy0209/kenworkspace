@@ -998,3 +998,41 @@ export function getReadingContent(setId: string, testId: string): ReadingContent
     const content = contentByTest[key] ?? engnovateReadingContent[key];
     return content ? (content as ReadingContentMap) : null;
 }
+
+/** Question wording around each blank — disambiguates passage highlights (e.g. feathers vs yellow-green feathers). */
+export function buildReadingAnswerLocators(
+    content: ReadingContentMap | null,
+    part: number,
+): Record<number, string> {
+    const locators: Record<number, string> = {};
+    const blocks = content?.parts?.[part as 1 | 2 | 3]?.blocks;
+    if (!blocks) return locators;
+
+    for (const block of blocks) {
+        if (block.type === "notes") {
+            for (const item of block.items) {
+                const hint = `${item.prefix ?? ""} ${item.suffix ?? ""}`
+                    .replace(/●/g, " ")
+                    .replace(/_+/g, " ")
+                    .replace(/\s+/g, " ")
+                    .trim();
+                if (hint.length > 10) locators[item.qNum] = hint;
+            }
+        } else if (block.type === "sentenceCompletion") {
+            for (const item of block.items) {
+                const hint = `${item.textBefore ?? ""} ${item.textAfter ?? ""}`
+                    .replace(/\s+/g, " ")
+                    .trim();
+                if (hint.length > 10) locators[item.qNum] = hint;
+            }
+        } else if (block.type === "summaryFromList") {
+            for (const item of block.items) {
+                const hint = `${item.prefix ?? ""} ${item.suffix ?? ""}`
+                    .replace(/\s+/g, " ")
+                    .trim();
+                if (hint.length > 10) locators[item.qNum] = hint;
+            }
+        }
+    }
+    return locators;
+}

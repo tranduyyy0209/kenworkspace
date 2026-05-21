@@ -1,0 +1,2 @@
+-- Superseded by scripts/sql/ielts_exam_progress.sql (Reading + Listening).
+-- Run ielts_exam_progress.sql once in Supabase SQL Editor.

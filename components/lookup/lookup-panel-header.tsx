@@ -55,8 +55,11 @@ export function LookupPanelHeader({
             <button
                 type="button"
                 className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={onClose}
+                onMouseDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onClose();
+                }}
             >
                 Close
             </button>

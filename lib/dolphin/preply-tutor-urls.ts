@@ -39,10 +39,7 @@ export const PREPLY_TUTOR_TRACKS = [
     slug: "physics",
     tutorIds: ["7804994"],
   },
-  {
-    slug: "accounting",
-    tutorIds: ["7316864"],
-  },
+
   {
     slug: "math",
     tutorIds: ["7419271", "7787020"],
@@ -60,7 +57,6 @@ const TRACK_SLUG_TO_SUBJECT: Record<PreplyTutorTrack["slug"], Subject> = {
   computer: "computer_science",
   vietnamese: "vietnamese",
   physics: "physics",
-  accounting: "accounting",
   math: "math",
   chemistry: "chemistry",
 };
@@ -214,7 +210,10 @@ export function preplyCatalogSlugFromUrl(url: string): string | null {
   }
 }
 
-export function catalogUrlMatchesSubject(url: string, subject: Subject): boolean {
+export function catalogUrlMatchesSubject(
+  url: string,
+  subject: Subject,
+): boolean {
   const slug = preplyCatalogSlugFromUrl(url);
   return slug !== null && slug === PREPLY_ONLINE_TUTOR_SLUG[subject];
 }

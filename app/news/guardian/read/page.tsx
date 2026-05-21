@@ -15,6 +15,7 @@ import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
 import { SelectionLookupStackShell } from "@/components/lookup/selection-lookup-stack-shell";
 import { SelectionLookupToolbar } from "@/components/lookup/selection-lookup-toolbar";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
+import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { TranslationDetailContent } from "@/components/lookup/translation-detail-content";
 import { createAsyncGenerationGuard } from "@/lib/async-generation-guard";
 import type { DictionaryEntry, TranslationLookupResult } from "@/lib/types";
@@ -69,6 +70,7 @@ function GuardianReadInner() {
 
   const articleBodyRef = useRef<HTMLDivElement>(null);
   const [flashcardWord, setFlashcardWord] = useState<string | null>(null);
+  const [flashcardExample, setFlashcardExample] = useState("");
   const [selectionTooltip, setSelectionTooltip] = useState<{
     text: string;
     x: number;
@@ -111,15 +113,7 @@ function GuardianReadInner() {
         if (!text) return;
         const anchor = getSelectionAnchor(range);
         if (!anchor) return;
-        let sentenceContext: string | null = null;
-        try {
-          const c = range.commonAncestorContainer;
-          let el: Element | null = c.nodeType === Node.TEXT_NODE ? c.parentElement : (c as Element);
-          const blockTags = new Set(["P", "DIV", "LI", "TD", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6"]);
-          while (el && !blockTags.has(el.tagName)) el = el.parentElement;
-          const txt = el?.textContent?.trim();
-          sentenceContext = txt && txt.length > 2 ? txt : null;
-        } catch { /* ignore */ }
+        const sentenceContext = getSentenceContextFromRange(range);
         setSelectionTooltip({
           text,
           x: anchor.x,
@@ -553,6 +547,7 @@ function GuardianReadInner() {
             onAdd={() => {
               const t = selectionTooltip.text.trim();
               if (!t) return;
+              setFlashcardExample(selectionTooltip.sentenceContext?.trim() ?? "");
               setSelectionTooltip(null);
               setFlashcardWord(t);
             }}
@@ -635,7 +630,11 @@ function GuardianReadInner() {
       {flashcardWord ? (
         <AddFlashcardModal
           initialWord={flashcardWord}
-          onClose={() => setFlashcardWord(null)}
+          initialExample={flashcardExample}
+          onClose={() => {
+            setFlashcardWord(null);
+            setFlashcardExample("");
+          }}
         />
       ) : null}
     </div>

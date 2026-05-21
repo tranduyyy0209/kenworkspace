@@ -234,7 +234,7 @@ export default function FlashcardsPage() {
             setMovingCardBusy(false);
         }
     }
-    return (<div className="mx-auto max-w-4xl px-4 py-8">
+    return (<div className="w-full min-w-0 px-4 py-8">
       
       <h1 className="mb-4 flex items-center gap-2.5 text-2xl font-bold text-zinc-900 no-underline decoration-transparent dark:text-zinc-100">
         <NotebookText className="h-6 w-6"/>
@@ -265,7 +265,7 @@ export default function FlashcardsPage() {
               }} placeholder={t("newSet")} className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100" autoFocus/>
               <p className="mt-1 text-[11px] text-zinc-400">{t("enterToSaveEscToCancel")}</p>
             </div>)}
-        </div>) : (<div className="flex flex-col gap-6 sm:flex-row sm:items-start">
+        </div>) : (<div className="flex w-full min-w-0 flex-col gap-6 sm:flex-row sm:items-start">
           
           <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white sm:h-[calc(100vh-7rem)] sm:w-60 dark:border-zinc-800 dark:bg-zinc-900">
             
@@ -375,10 +375,10 @@ export default function FlashcardsPage() {
           </aside>
 
           
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 w-full flex-1">
             {currentSet && (<>
                 
-                <div className="mb-5 border-b border-zinc-200 pb-4 dark:border-zinc-800">
+                <div className="mb-4 w-full border-b border-zinc-200 pb-3 dark:border-zinc-800">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
@@ -434,7 +434,7 @@ export default function FlashcardsPage() {
                       </button>
                     </div>
                   </div>) : (<>
-                    <ul className="space-y-3">
+                    <ul className="w-full space-y-2">
                       {cards.map((c) => (
                         <FlashcardCardItem
                           key={c.id}

@@ -239,7 +239,7 @@ export function pickPoolGlossDistractors(opts: {
   const out: string[] = [];
 
   for (const c of shuffle(opts.pool.filter((p) => p.id !== opts.card.id))) {
-    const gloss = shortGlossFromCard(c, 56);
+    const gloss = formatContextOptionLabel(shortGlossFromCard(c, 200));
     const key = normalizeKey(gloss);
     if (!gloss || gloss === "—" || banned.has(key)) continue;
     if (out.some((x) => normalizeKey(x) === key)) continue;
@@ -416,7 +416,7 @@ function pickSemanticPoolGlossDistractors(opts: {
     opts.pool.filter((p) => p.id !== opts.card.id),
   )
     .map((c) => {
-      const gloss = formatContextOptionLabel(shortGlossFromCard(c, 200), 78);
+      const gloss = formatContextOptionLabel(shortGlossFromCard(c, 200));
       return {
         gloss,
         score: glossSemanticScore(gloss, opts.sentenceTokens, anchorGloss),
@@ -502,7 +502,7 @@ export function pickSemanticGlossDistractors(
     for (const g of external) {
       if (out.length >= 3) break;
       if (out.some((x) => normalizeKey(x) === normalizeKey(g))) continue;
-      out.push(formatContextOptionLabel(g, 78));
+      out.push(formatContextOptionLabel(g));
     }
   }
   if (out.length < 3) {
@@ -523,7 +523,7 @@ export function rebuildContextMeaningMc(
   const rawCorrect =
     block.options.find((o) => o.id === block.correctId)?.label ??
     shortGlossFromCard(card, 200);
-  const correctLabel = formatContextOptionLabel(rawCorrect, 78);
+  const correctLabel = formatContextOptionLabel(rawCorrect);
   const distractors = pickSemanticGlossDistractors(
     correctLabel,
     card,
@@ -591,7 +591,7 @@ export function pickExternalGlossDistractors(opts: {
   const out: string[] = [];
 
   for (const entry of shuffle(EXTERNAL_VOCAB)) {
-    const gloss = entry.gloss.trim();
+    const gloss = formatContextOptionLabel(entry.gloss.trim());
     const key = normalizeKey(gloss);
     if (!key || banned.has(key)) continue;
     if (out.some((x) => normalizeKey(x) === key)) continue;
