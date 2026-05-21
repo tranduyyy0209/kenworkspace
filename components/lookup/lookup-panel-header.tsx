@@ -2,6 +2,7 @@
 
 import { WordPronounceButton } from "@/components/word-pronounce-button";
 import { useI18n } from "@/components/i18n-provider";
+import { flashcardHeadingParenthetical } from "@/lib/flashcard-display";
 
 type Props = {
     word: string;
@@ -21,35 +22,36 @@ export function LookupPanelHeader({
     onClose,
 }: Props) {
     const { t } = useI18n();
-    const meta: string[] = [];
-    if (ipa) meta.push(ipa);
-    if (partOfSpeech) meta.push(partOfSpeech);
-    if (meaning) meta.push(meaning);
-    else if (loading) meta.push("…");
+    const headingMeta = flashcardHeadingParenthetical(
+        partOfSpeech?.trim() ?? "",
+        ipa,
+    );
+    const tail: string[] = [];
+    if (meaning) tail.push(meaning);
+    else if (loading) tail.push("…");
 
     return (
         <div className="flex shrink-0 items-center gap-2 border-b border-zinc-100 px-3 py-2 dark:border-zinc-800">
             <p className="min-w-0 flex-1 truncate text-xs leading-snug">
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">{word}</span>
-                {meta.length > 0 ? (
+                {headingMeta ? (
+                    <span className="font-normal text-zinc-500 dark:text-zinc-400">
+                        {" "}
+                        ({headingMeta})
+                    </span>
+                ) : null}
+                {tail.length > 0 ? (
                     <span className="font-normal text-zinc-500 dark:text-zinc-400">
                         {" · "}
-                        {meta.join(" · ")}
+                        {tail.join(" · ")}
                     </span>
                 ) : null}
             </p>
-            <div className="flex shrink-0 items-center gap-1">
-                <WordPronounceButton
-                    text={word}
-                    label={t("pronounceWord")}
-                />
-                {meaning && !loading ? (
-                    <WordPronounceButton
-                        text={meaning}
-                        label={t("pronounceMeaning")}
-                    />
-                ) : null}
-            </div>
+            <WordPronounceButton
+                text={word}
+                label={t("pronounceWord")}
+                headwordOnly
+            />
             <button
                 type="button"
                 className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"

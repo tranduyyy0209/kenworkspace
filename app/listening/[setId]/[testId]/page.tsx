@@ -23,10 +23,16 @@ import {
   saveListeningResultToHistory,
 } from "@/lib/listening-utils";
 import { TOTAL_PARTS } from "./constants";
-import { getSelectionHighlightInfo, useFullscreen } from "@/components/ielts";
+import {
+  getSelectionHighlightInfo,
+  IeltsExamLookupStack,
+  useFullscreen,
+  type IeltsExamToolbarState,
+} from "@/components/ielts";
+import { getSelectionAnchor } from "@/lib/selection-anchor";
+import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import {
   AudioPlayer,
-  HighlightToolbar,
   HighlightsContext,
   Part1Content,
   TranscriptWithHighlights,
@@ -91,21 +97,19 @@ export default function ListeningTestPage() {
   const [showResultModal, setShowResultModal] = useState(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
-  const [toolbar, setToolbar] = useState<{
-    show: boolean;
-    x: number;
-    y: number;
-    segmentId: string;
-    start: number;
-    end: number;
-    highlightId?: string;
-    selectedText: string;
-    selectedTextWords?: string;
-    inTranscript?: boolean;
-  } | null>(null);
+  const [toolbar, setToolbar] = useState<
+    (IeltsExamToolbarState & {
+      segmentId: string;
+      start: number;
+      end: number;
+      highlightId?: string;
+      inTranscript?: boolean;
+    }) | null
+  >(null);
   const [showFlashcardModal, setShowFlashcardModal] = useState(false);
   const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
   const [showQuestionBoard, setShowQuestionBoard] = useState(false);
+  const dailyTaskMarkedRef = useRef(false);
   const [pendingScrollToQuestion, setPendingScrollToQuestion] = useState<
     number | null
   >(null);
@@ -150,47 +154,52 @@ export default function ListeningTestPage() {
         return;
       }
       if (!contentRef.current) return;
-      const sel = window.getSelection();
-      if (!sel || sel.isCollapsed) {
-        setToolbar(null);
-        return;
-      }
-      const info = getSelectionSegmentInfo();
-      const range = sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
-      const inContent =
-        range &&
-        (contentRef.current?.contains(range.startContainer) ||
-          contentRef.current?.contains(range.endContainer));
-      const inTranscript =
-        range &&
-        (transcriptRef.current?.contains(range.startContainer) ||
-          transcriptRef.current?.contains(range.endContainer));
-      if (!info || (!inContent && !inTranscript)) {
-        setToolbar(null);
-        return;
-      }
-      const segmentEl =
-        contentRef.current?.querySelector<HTMLElement>(
-          `[data-segment-id="${info.segmentId}"]`,
-        ) ??
-        transcriptRef.current?.querySelector<HTMLElement>(
-          `[data-segment-id="${info.segmentId}"]`,
-        );
-      const selectedTextWords = segmentEl
-        ? (segmentEl.textContent ?? "").slice(info.start, info.end).trim()
-        : sel.toString();
-      setToolbar({
-        show: true,
-        x: info.x,
-        y: info.y,
-        segmentId: info.segmentId,
-        start: info.start,
-        end: info.end,
-        highlightId: info.highlightId,
-        selectedText: sel.toString(),
-        selectedTextWords: selectedTextWords || sel.toString(),
-        inTranscript: !!inTranscript,
-      });
+      setTimeout(() => {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+          setToolbar(null);
+          return;
+        }
+        const range = sel.getRangeAt(0);
+        const info = getSelectionSegmentInfo();
+        const inContent =
+          contentRef.current?.contains(range.startContainer) ||
+          contentRef.current?.contains(range.endContainer);
+        const inTranscript =
+          transcriptRef.current?.contains(range.startContainer) ||
+          transcriptRef.current?.contains(range.endContainer);
+        if (!info || (!inContent && !inTranscript)) {
+          setToolbar(null);
+          return;
+        }
+        const anchor = getSelectionAnchor(range);
+        if (!anchor) {
+          setToolbar(null);
+          return;
+        }
+        const segmentEl =
+          contentRef.current?.querySelector<HTMLElement>(
+            `[data-segment-id="${info.segmentId}"]`,
+          ) ??
+          transcriptRef.current?.querySelector<HTMLElement>(
+            `[data-segment-id="${info.segmentId}"]`,
+          );
+        const selectedTextWords = segmentEl
+          ? (segmentEl.textContent ?? "").slice(info.start, info.end).trim()
+          : sel.toString();
+        setToolbar({
+          anchor,
+          segmentId: info.segmentId,
+          start: info.start,
+          end: info.end,
+          highlightId: info.highlightId,
+          selectedText: sel.toString(),
+          selectedTextWords: selectedTextWords || sel.toString(),
+          sentenceContext: getSentenceContextFromRange(range),
+          hasHighlightId: Boolean(info.highlightId),
+          inTranscript: !!inTranscript,
+        });
+      }, 0);
     };
     document.addEventListener("mouseup", onMouseUp);
     return () => document.removeEventListener("mouseup", onMouseUp);
@@ -425,6 +434,24 @@ export default function ListeningTestPage() {
     }
     return items;
   }, [currentPart, partContent]);
+  useEffect(() => {
+    if (submitted || dailyTaskMarkedRef.current) return;
+    const sectionComplete =
+      partQuestionButtons.length > 0 &&
+      partQuestionButtons.every((item) => {
+        if (item.type === "single") {
+          return (answers[item.qNum] ?? "").trim() !== "";
+        }
+        return item.qNums.every((n) => (answers[n] ?? "").trim() !== "");
+      });
+    if (!sectionComplete) return;
+    dailyTaskMarkedRef.current = true;
+    import("@/components/daily-tasks/daily-tasks-auto-detect")
+      .then(({ markDailyTask }) => markDailyTask("ielts_listening_part"))
+      .catch(() => {
+        dailyTaskMarkedRef.current = false;
+      });
+  }, [answers, currentPart, submitted, partQuestionButtons]);
   const transcriptBadgeHelpers = useMemo(() => {
     const chooseTwoBlocks = getChooseTwoBlocksForPart(
       partContent,
@@ -740,21 +767,17 @@ export default function ListeningTestPage() {
                 </div>
               )}
             </ScrollToAnswerContext.Provider>
-            {toolbar?.show && (
-              <HighlightToolbar
-                x={toolbar.x}
-                y={toolbar.y}
-                hasHighlightId={!!toolbar.highlightId}
-                selectedText={toolbar.selectedText}
-                flashcardText={
-                  toolbar.selectedTextWords ?? toolbar.selectedText
-                }
+            {toolbar ? (
+              <IeltsExamLookupStack
+                toolbar={toolbar}
+                dismissRootRef={contentRef}
+                showHighlightButtons={!submitted}
                 onHighlight={handleHighlightClick}
                 onUnhighlight={handleUnhighlightClick}
                 onFlashcard={handleFlashcardClick}
-                showHighlightButtons={!submitted}
+                onClose={() => setToolbar(null)}
               />
-            )}
+            ) : null}
           </HighlightsContext.Provider>
         </div>
 
@@ -872,6 +895,7 @@ export default function ListeningTestPage() {
                       setCurrentPart(1);
                       setHighlights([]);
                       setTranscriptPct(42);
+                      dailyTaskMarkedRef.current = false;
                     }}
                     className="cursor-pointer rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                   >

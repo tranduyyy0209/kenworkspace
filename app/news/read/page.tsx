@@ -12,7 +12,6 @@ import { buildHbrEngooTutorPayload } from "@/lib/guardian-engoo-tutor-payload";
 import { ARTICLE_READ_BODY_CLASS } from "@/lib/article-read-body-class";
 import { shouldDismissSelectionLookup } from "@/components/lookup/selection-lookup-floating";
 import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
-import { WordPronounceButton } from "@/components/word-pronounce-button";
 import { SelectionLookupStackShell } from "@/components/lookup/selection-lookup-stack-shell";
 import { SelectionLookupToolbar } from "@/components/lookup/selection-lookup-toolbar";
 import { TranslationDetailContent } from "@/components/lookup/translation-detail-content";
@@ -396,9 +395,6 @@ function HbrReadInner() {
         setTitle(data.title?.trim() || hintedTitle || "Article");
         setHtml(data.content ?? "");
         setSourceUrl(data.url ?? urlParam);
-        import("@/components/daily-tasks/daily-tasks-auto-detect")
-          .then(({ markDailyTask }) => markDailyTask("read_hbr"))
-          .catch(() => {});
       } catch {
         if (!cancelled) setError(t("networkErrorTryAgain"));
       } finally {
@@ -591,13 +587,7 @@ function HbrReadInner() {
                         <span className="opacity-80">{s.level}</span>
                         <span className="ml-1.5 font-normal opacity-70">{s.ipaUs}</span>
                       </p>
-                      <div className="mt-1 flex items-start gap-1.5">
-                        <p className="min-w-0 flex-1 font-medium">{s.meaning}</p>
-                        <WordPronounceButton
-                          text={s.meaning}
-                          label={t("pronounceMeaning")}
-                        />
-                      </div>
+                      <p className="mt-1 font-medium">{s.meaning}</p>
                       {s.examples?.[0] ? (
                         <p className="mt-1 text-zinc-600 dark:text-zinc-300">
                           “{s.examples[0]}”

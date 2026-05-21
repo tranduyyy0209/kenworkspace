@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
 import { ArrowLeft, BookText, ChevronLeft, ChevronRight, LayoutGrid, Maximize2, Minimize2, X } from "lucide-react";
-import { AddFlashcardModal, HighlightableSegment, HighlightsContext, HighlightToolbar, useFullscreen, getSelectionHighlightInfo, type Highlight, } from "@/components/ielts";
+import { AddFlashcardModal, HighlightableSegment, HighlightsContext, IeltsExamLookupStack, useFullscreen, getSelectionHighlightInfo, type Highlight, type IeltsExamToolbarState, } from "@/components/ielts";
+import { getSelectionAnchor } from "@/lib/selection-anchor";
+import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { getReadingTest } from "@/lib/reading-data";
 import { getReadingContent, type ReadingContentMap } from "@/lib/reading-content";
 import { getNormalizedAnswer } from "@/lib/ielts-utils";
@@ -36,22 +38,22 @@ export default function ReadingTestPage() {
     const [showResultModal, setShowResultModal] = useState(false);
     const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
     const [highlights, setHighlights] = useState<Highlight[]>([]);
-    const [toolbar, setToolbar] = useState<{
-        show: boolean;
-        x: number;
-        y: number;
-        segmentId: string;
-        start: number;
-        end: number;
-        highlightId?: string;
-        selectedText: string;
-    } | null>(null);
+    const [toolbar, setToolbar] = useState<
+        (IeltsExamToolbarState & {
+            segmentId: string;
+            start: number;
+            end: number;
+            highlightId?: string;
+        }) | null
+    >(null);
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
     const [showQuestionBoard, setShowQuestionBoard] = useState(false);
+    const dailyTaskMarkedRef = useRef(false);
     const { isFullscreen, toggleFullscreen } = useFullscreen();
     const passageRef = useRef<HTMLDivElement>(null);
     const questionsRef = useRef<HTMLDivElement>(null);
+    const examContentRef = useRef<HTMLDivElement>(null);
     const correctAnswers = data?.correctAnswers;
     const hasContent = content != null && "passages" in content && "parts" in content;
     const addHighlight = useCallback((segmentId: string, start: number, end: number) => {
@@ -74,39 +76,46 @@ export default function ReadingTestPage() {
                 setToolbar(null);
                 return;
             }
-            const sel = window.getSelection();
-            if (!sel || sel.isCollapsed) {
-                setToolbar(null);
-                return;
-            }
-            const range = sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
-            const inPassage = range &&
-                passageRef.current &&
-                (passageRef.current.contains(range.startContainer) ||
-                    passageRef.current.contains(range.endContainer));
-            const inQuestions = range &&
-                questionsRef.current &&
-                (questionsRef.current.contains(range.startContainer) ||
-                    questionsRef.current.contains(range.endContainer));
-            if (!inPassage && !inQuestions) {
-                setToolbar(null);
-                return;
-            }
-            const info = getSelectionSegmentInfo();
-            if (!info) {
-                setToolbar(null);
-                return;
-            }
-            setToolbar({
-                show: true,
-                x: info.x,
-                y: info.y,
-                segmentId: info.segmentId,
-                start: info.start,
-                end: info.end,
-                highlightId: info.highlightId,
-                selectedText: sel.toString(),
-            });
+            setTimeout(() => {
+                const sel = window.getSelection();
+                if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+                    setToolbar(null);
+                    return;
+                }
+                const range = sel.getRangeAt(0);
+                const inPassage =
+                    passageRef.current &&
+                    (passageRef.current.contains(range.startContainer) ||
+                        passageRef.current.contains(range.endContainer));
+                const inQuestions =
+                    questionsRef.current &&
+                    (questionsRef.current.contains(range.startContainer) ||
+                        questionsRef.current.contains(range.endContainer));
+                if (!inPassage && !inQuestions) {
+                    setToolbar(null);
+                    return;
+                }
+                const info = getSelectionSegmentInfo();
+                if (!info) {
+                    setToolbar(null);
+                    return;
+                }
+                const anchor = getSelectionAnchor(range);
+                if (!anchor) {
+                    setToolbar(null);
+                    return;
+                }
+                setToolbar({
+                    anchor,
+                    segmentId: info.segmentId,
+                    start: info.start,
+                    end: info.end,
+                    highlightId: info.highlightId,
+                    selectedText: sel.toString(),
+                    sentenceContext: getSentenceContextFromRange(range),
+                    hasHighlightId: Boolean(info.highlightId),
+                });
+            }, 0);
         };
         document.addEventListener("mouseup", onMouseUp);
         return () => document.removeEventListener("mouseup", onMouseUp);
@@ -158,6 +167,21 @@ export default function ReadingTestPage() {
         setSubmitted(true);
         setShowResultModal(true);
     }, []);
+    useEffect(() => {
+        if (submitted || dailyTaskMarkedRef.current) return;
+        const start = READING_PART_STARTS[currentPart - 1];
+        const count = READING_PART_COUNTS[currentPart - 1];
+        const sectionComplete = Array.from({ length: count }, (_, i) => start + i).every(
+            (q) => (answers[q] ?? "").trim() !== "",
+        );
+        if (!sectionComplete) return;
+        dailyTaskMarkedRef.current = true;
+        import("@/components/daily-tasks/daily-tasks-auto-detect")
+            .then(({ markDailyTask }) => markDailyTask("ielts_reading_passage"))
+            .catch(() => {
+                dailyTaskMarkedRef.current = false;
+            });
+    }, [answers, currentPart, submitted]);
     if (!data)
         notFound();
     if (!hasContent || !content) {
@@ -239,7 +263,7 @@ export default function ReadingTestPage() {
         </header>
 
         <HighlightsContext.Provider value={highlightsValue}>
-        <div className="flex flex-col gap-0 md:flex-row">
+        <div ref={examContentRef} className="relative flex flex-col gap-0 md:flex-row">
           <div ref={passageRef} className="relative flex min-h-[280px] flex-1 flex-col overflow-hidden border-b border-zinc-200 md:max-h-[70vh] md:border-b-0 md:border-r md:border-zinc-200">
               <div className="shrink-0 p-6 pb-0">
                 <div className="mb-5">
@@ -290,7 +314,6 @@ export default function ReadingTestPage() {
                   </HighlightableSegment>)}
                 </div>
               </div>
-              {toolbar?.show && (<HighlightToolbar x={toolbar.x} y={toolbar.y} hasHighlightId={!!toolbar.highlightId} selectedText={toolbar.selectedText} onHighlight={handleHighlightClick} onUnhighlight={handleUnhighlightClick} onFlashcard={handleFlashcardClick}/>)}
           </div>
           <div ref={questionsRef} className="flex-1 overflow-y-auto p-6 md:max-h-[65vh]">
             <div className="space-y-6">
@@ -302,6 +325,17 @@ export default function ReadingTestPage() {
             </div>
           </div>
         </div>
+        {toolbar ? (
+            <IeltsExamLookupStack
+                toolbar={toolbar}
+                dismissRootRef={examContentRef}
+                showHighlightButtons={!submitted}
+                onHighlight={handleHighlightClick}
+                onUnhighlight={handleUnhighlightClick}
+                onFlashcard={handleFlashcardClick}
+                onClose={() => setToolbar(null)}
+            />
+        ) : null}
         </HighlightsContext.Provider>
 
         {!submitted ? (<footer className="flex flex-col gap-3 border-t border-zinc-200 px-6 py-5 dark:border-zinc-800">
@@ -348,6 +382,7 @@ export default function ReadingTestPage() {
                 setShowResultModal(false);
                 setCurrentPart(1);
                 setHighlights([]);
+                dailyTaskMarkedRef.current = false;
             }} className="cursor-pointer rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
                   ↺ {t("retake")}
                 </button>

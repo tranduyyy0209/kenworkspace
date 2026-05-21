@@ -30,7 +30,12 @@ import {
   RealtimeSession,
 } from "@openai/agents-realtime";
 import { Phone, PhoneCall01, PhoneHangUp, X } from "@untitledui/icons";
+import { addEngooCallSeconds } from "@/components/daily-tasks/daily-tasks-auto-detect";
 import { useI18n } from "@/components/i18n-provider";
+import {
+  ENGOO_CALL_TICK_SECONDS,
+  isDailyNewsEngooCallMasterId,
+} from "@/lib/daily-engoo-call";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -332,6 +337,12 @@ export function CallKenPage({
   );
   const messageInputRef = useRef<MessageActionTextareaHandle>(null);
   const sessionRef = useRef<RealtimeSession | null>(null);
+  const tutorMasterId =
+    initialEngooMasterId?.trim() ||
+    engooPayloadOverride?.masterId?.trim() ||
+    "";
+  const isDailyNewsTutor =
+    layout === "embedded" && isDailyNewsEngooCallMasterId(tutorMasterId);
   const speakingOffTimerRef = useRef<number | null>(null);
   const clearSpeakingOffTimer = () => {
     if (speakingOffTimerRef.current !== null) {
@@ -379,6 +390,17 @@ export function CallKenPage({
     }
     setEngooArticle(readEngooCallContext(mid));
   }, [initialEngooMasterId, engooPayloadOverride]);
+
+  useEffect(() => {
+    if (!session || !isDailyNewsTutor) return;
+    const tick = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      addEngooCallSeconds(ENGOO_CALL_TICK_SECONDS);
+    };
+    tick();
+    const id = window.setInterval(tick, ENGOO_CALL_TICK_SECONDS * 1000);
+    return () => window.clearInterval(id);
+  }, [session, isDailyNewsTutor]);
 
   useEffect(() => {
     if (initialEngooMasterId?.trim() || engooPayloadOverride) {

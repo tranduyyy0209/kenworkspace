@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import type { TranslationLookupResult } from "@/lib/types";
+import {
+  flashcardHeadingParenthetical,
+  formatFlashcardIpa,
+} from "@/lib/flashcard-display";
 
 const POS_LABEL: Record<string, string> = {
   n: "noun",
@@ -56,10 +60,17 @@ export function TranslationDetailContent({
         >
           <p className={compact ? "font-semibold" : "text-sm font-semibold"}>
             {result.translation}
+            {result.ipaUs ? (
+              <span className="font-normal opacity-90">
+                {" "}
+                (
+                {flashcardHeadingParenthetical("", result.ipaUs) ||
+                  formatFlashcardIpa(result.ipaUs) ||
+                  result.ipaUs}
+                )
+              </span>
+            ) : null}
           </p>
-          {result.ipaUs ? (
-            <p className="mt-0.5 font-mono text-[10px] opacity-80">{result.ipaUs}</p>
-          ) : null}
           {result.register ? (
             <p className="mt-0.5 text-[10px] leading-snug opacity-90">{result.register}</p>
           ) : null}

@@ -80,8 +80,6 @@ export function TranslatePopupPanel() {
     }, [initialText, sentenceContext]);
 
     const meta: string[] = [];
-    if (result?.ipaUs) meta.push(result.ipaUs);
-    if (result?.senses?.[0]?.partOfSpeech) meta.push(result.senses[0].partOfSpeech);
     if (result?.translation) meta.push(result.translation);
 
     return (

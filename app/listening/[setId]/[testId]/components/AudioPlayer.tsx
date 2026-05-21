@@ -284,12 +284,6 @@ export function AudioPlayer({ src, onError }: Props) {
           </div>
         </Tooltip>
       </div>
-
-      {webAudioActive && displayVol > 1 && (
-        <p className="text-center text-[10px] text-amber-500">
-          🔊 Volume boost active ({Math.round(displayVol * 100)}%)
-        </p>
-      )}
     </div>
   );
 }

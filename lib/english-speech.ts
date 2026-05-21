@@ -1,4 +1,9 @@
-/** Browser TTS for English headwords and short definitions (US). */
+/** Browser TTS for English headwords (US). */
+
+import {
+  flashcardHeading,
+  flashcardWordWithoutGloss,
+} from "@/lib/flashcard-display";
 
 export type SpeakEnglishOptions = {
   lang?: string;
@@ -20,7 +25,14 @@ export function plainTextForSpeech(raw: string): string {
     .trim();
 }
 
-/** Speak English text (word, definition, example). No-op when unsupported or empty. */
+/** Lemma only — strips trailing POS like `(v.)` from `forage (v.)`. */
+export function headwordForSpeech(raw: string): string {
+  const plain = plainTextForSpeech(raw);
+  if (!plain) return "";
+  return flashcardHeading(flashcardWordWithoutGloss(plain)).lemma;
+}
+
+/** Speak English text (examples, sentences). No-op when unsupported or empty. */
 export function speakEnglish(
   text: string,
   opts: SpeakEnglishOptions = {},
@@ -34,4 +46,12 @@ export function speakEnglish(
   utterance.rate = opts.rate ?? 0.92;
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(utterance);
+}
+
+/** Speak headword only (no part-of-speech suffix). */
+export function speakEnglishHeadword(
+  text: string,
+  opts: SpeakEnglishOptions = {},
+): void {
+  speakEnglish(headwordForSpeech(text), opts);
 }

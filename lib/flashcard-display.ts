@@ -67,13 +67,26 @@ export function formatFlashcardIpa(ipa?: string | null): string {
   return `/${inner}/`;
 }
 
+/** Inside parentheses: `adj. - /noʊn/` or pos-only / ipa-only. */
+export function flashcardHeadingParenthetical(
+  posLabel: string,
+  ipa?: string | null,
+): string {
+  const pos = posLabel.trim();
+  const ipaLabel = formatFlashcardIpa(ipa);
+  if (pos && ipaLabel) return `${pos} - ${ipaLabel}`;
+  if (pos) return pos;
+  if (ipaLabel) return ipaLabel;
+  return "";
+}
+
+/** Display heading: `known (adj. - /noʊn/)` */
 export function flashcardHeadingLine(
   word: string,
   partOfSpeech?: string,
   ipa?: string | null,
 ): string {
   const { lemma, posLabel } = flashcardHeading(word, partOfSpeech);
-  const base = posLabel ? `${lemma} (${posLabel})` : lemma;
-  const ipaLabel = formatFlashcardIpa(ipa);
-  return ipaLabel ? `${base} ${ipaLabel}` : base;
+  const inner = flashcardHeadingParenthetical(posLabel, ipa);
+  return inner ? `${lemma} (${inner})` : lemma;
 }

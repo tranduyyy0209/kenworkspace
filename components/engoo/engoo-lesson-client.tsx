@@ -87,7 +87,7 @@ function EngooHighlightPlain({
     </HighlightableSegment>
   );
 }
-import { speakEnglish } from "@/lib/english-speech";
+import { speakEnglish, speakEnglishHeadword } from "@/lib/english-speech";
 
 let lastEngooVocabAudio: HTMLAudioElement | null = null;
 
@@ -213,9 +213,6 @@ type ToolbarState = {
 /** Tight vertical rhythm between exercises (reading flow, not landing sections). */
 const EXERCISE_SECTION_GAP =
   "mb-10 scroll-mt-6 border-t border-zinc-100/90 pt-6 first:border-t-0 first:pt-0 dark:border-zinc-800/70";
-
-/** Right padding so flow text never sits under the absolute vocab thumbnail (offset + size + ring + gap). */
-const VOCAB_THUMB_GUTTER_CLASS = "pr-[5.25rem] sm:pr-[6rem]";
 
 function ExerciseHeading({
   exerciseNum,
@@ -723,96 +720,105 @@ function EngooLessonBody({
           <section className={EXERCISE_SECTION_GAP}>
             <ExerciseHeading exerciseNum={1} title="Vocabulary" />
 
-            <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
+            <ul className="mt-3 list-none space-y-3 p-0">
               {vocabRows.map((v, idx) => {
                 const wordPlain = stripEngooPrnPlaceholders(v.word);
                 const defPlain = stripEngooPrnPlaceholders(v.definition);
                 const exPlain = stripEngooPrnPlaceholders(v.exampleSentence);
                 const phoneDisplay = formatEngooPhoneticForDisplay(v.phonetic);
+                const posLabel = v.partOfSpeech?.trim() || "";
                 return (
-                  <div
+                  <li
                     key={`${v.word}-${idx}`}
-                    className="relative overflow-hidden rounded-2xl bg-white p-5 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.06)] ring-1 ring-zinc-900/[0.04] transition hover:shadow-[0_8px_24px_-8px_rgba(15,23,42,0.1)] hover:ring-emerald-500/12 dark:bg-zinc-900/35 dark:ring-white/[0.06] dark:hover:ring-emerald-500/20 sm:p-6"
+                    className="flex gap-4 rounded-2xl bg-white px-4 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-zinc-900/[0.05] transition hover:ring-emerald-500/15 dark:bg-zinc-900/40 dark:ring-white/[0.06] dark:hover:ring-emerald-500/20 sm:gap-5 sm:px-5 sm:py-4"
                   >
                     {v.imageUrl ? (
-                      <div className="absolute right-5 top-5 z-[1] h-14 w-14 overflow-hidden rounded-xl bg-zinc-100 ring-1 ring-zinc-900/5 dark:bg-zinc-800 dark:ring-white/10 sm:right-6 sm:top-6 sm:h-16 sm:w-16">
+                      <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-zinc-100 ring-1 ring-zinc-900/5 dark:bg-zinc-800 dark:ring-white/10 sm:h-[4.5rem] sm:w-[4.5rem]">
                         <Image
                           src={v.imageUrl}
                           alt=""
                           fill
                           className="object-cover"
-                          sizes="64px"
+                          sizes="72px"
                           unoptimized
                         />
                       </div>
-                    ) : null}
-                    <div
-                      className={v.imageUrl ? VOCAB_THUMB_GUTTER_CLASS : ""}
-                    >
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                    ) : (
+                      <span
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-sm font-bold tabular-nums text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-200 sm:mt-0.5"
+                        aria-hidden
+                      >
+                        {idx + 1}
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <HighlightableSegment
                           id={`vocab-head-${idx}`}
-                          className="text-xl font-extrabold tracking-tight text-zinc-600 dark:text-zinc-400"
+                          className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50"
                         >
                           {wordPlain}
                         </HighlightableSegment>
-                        <button
-                          type="button"
-                          aria-label={`Play pronunciation of ${wordPlain}`}
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 transition hover:bg-emerald-50 hover:text-emerald-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-emerald-950/50 dark:hover:text-emerald-300"
-                          onClick={() =>
-                            v.audioUrl
-                              ? playEngooAssetAudio(v.audioUrl)
-                              : speakEnglish(wordPlain)
-                          }
-                        >
-                          <Volume2 className="h-[18px] w-[18px]" strokeWidth={2} />
-                        </button>
                         {phoneDisplay ? (
                           <HighlightableSegment
                             id={`vocab-phone-${idx}`}
                             as="span"
-                            className="text-[15px] font-bold tabular-nums text-amber-600 dark:text-amber-400"
+                            className="text-sm tabular-nums text-zinc-500 dark:text-zinc-400"
                           >
                             {phoneDisplay}
                           </HighlightableSegment>
                         ) : null}
-                        <span className="inline-flex shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold capitalize tracking-wide text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
-                          {v.partOfSpeech}
-                        </span>
+                        {posLabel ? (
+                          <span className="inline-flex shrink-0 rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                            {posLabel}
+                          </span>
+                        ) : null}
+                        <button
+                          type="button"
+                          aria-label={`Play pronunciation of ${wordPlain}`}
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-400 transition hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/50 dark:hover:text-emerald-300"
+                          onClick={() =>
+                            v.audioUrl
+                              ? playEngooAssetAudio(v.audioUrl)
+                              : speakEnglishHeadword(wordPlain)
+                          }
+                        >
+                          <Volume2 className="h-4 w-4" strokeWidth={2} />
+                        </button>
                       </div>
-                      <div className="mt-2 space-y-2">
-                        <p className="text-[15px] leading-6 text-zinc-700 dark:text-zinc-300">
-                          <HighlightableSegment
-                            id={`vocab-def-${idx}`}
-                            as="span"
-                            className="font-normal"
-                          >
-                            {defPlain}
-                          </HighlightableSegment>
-                        </p>
-                        <p className="flex flex-wrap items-center gap-2 text-[15px] leading-6 text-zinc-600 dark:text-zinc-400">
-                          <VocabExampleSegment
-                            id={`vocab-ex-${idx}`}
-                            sentence={exPlain}
-                            headword={wordPlain}
-                            className="italic"
-                          />
+                      <p className="mt-2 text-[15px] leading-relaxed text-zinc-700 dark:text-zinc-300">
+                        <HighlightableSegment
+                          id={`vocab-def-${idx}`}
+                          as="span"
+                        >
+                          {defPlain}
+                        </HighlightableSegment>
+                      </p>
+                      {exPlain ? (
+                        <div className="mt-2.5 flex gap-2 border-l-2 border-emerald-200/90 pl-3 dark:border-emerald-800/80">
+                          <p className="min-w-0 flex-1 text-[14px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+                            <VocabExampleSegment
+                              id={`vocab-ex-${idx}`}
+                              sentence={exPlain}
+                              headword={wordPlain}
+                              className="italic text-zinc-600 dark:text-zinc-400"
+                            />
+                          </p>
                           <button
                             type="button"
                             aria-label="Speak example sentence"
-                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-400 transition hover:bg-emerald-50 hover:text-emerald-700 dark:bg-zinc-800 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300"
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-400 transition hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300"
                             onClick={() => speakEnglish(exPlain)}
                           >
-                            <Volume2 className="h-4 w-4" strokeWidth={2} />
+                            <Volume2 className="h-3.5 w-3.5" strokeWidth={2} />
                           </button>
-                        </p>
-                      </div>
+                        </div>
+                      ) : null}
                     </div>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           </section>
 
           <section className={EXERCISE_SECTION_GAP}>
@@ -1142,12 +1148,6 @@ export function EngooLessonClient({ masterId }: { masterId: string }) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  // Auto-detect daily task: mark "Read Engoo" when article loads
-  useEffect(() => {
-    if (!data) return;
-    import("@/components/daily-tasks/daily-tasks-auto-detect").then(({ markDailyTask }) => markDailyTask("read_engoo")).catch(() => {});
-  }, [data]);
 
   const openReadingTutor = useCallback(() => {
     if (data) storeEngooCallContext(masterId, data);

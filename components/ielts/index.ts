@@ -1,6 +1,7 @@
 export { AddFlashcardModal, } from "./AddFlashcardModal";
 export { HighlightableSegment, HighlightsContext, useHighlights, type Highlight, type HighlightsContextValue, } from "./HighlightContext";
 export { HighlightToolbar } from "./HighlightToolbar";
+export { IeltsExamLookupStack, type IeltsExamToolbarState, } from "./IeltsExamLookupStack";
 export { getSelectionHighlightInfo, type SelectionHighlightInfo, } from "./getSelectionHighlightInfo";
 export { useFullscreen } from "./useFullscreen";
 export { inputClass, selectClass, tickClass, notesContentClass, notesSectionGapClass, notesTitleCenteredClass, notesSubtitleClass, ieltsTitleClass, ieltsQuestionTextClass, ieltsOptionClass, ieltsRadioClass, ieltsSectionCardClass, listeningTitleClass, listeningQuestionTextClass, listeningOptionClass, listeningRadioClass, listeningSectionCardClass, } from "./shared/questionStyles";

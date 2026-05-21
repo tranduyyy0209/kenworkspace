@@ -16,7 +16,8 @@ import { cardLemma } from "@/lib/flashcard-quiz";
 import { useI18n } from "@/components/i18n-provider";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { WordPronounceButton } from "@/components/word-pronounce-button";
-import { flashcardHeadingLine } from "@/lib/flashcard-display";
+import { FlashcardIpaInput } from "@/components/flashcard-ipa-input";
+import { flashcardHeading, flashcardHeadingParenthetical } from "@/lib/flashcard-display";
 import { plainTextForSpeech } from "@/lib/english-speech";
 import { sanitizeFlashcardDefinitionHtml } from "@/lib/sanitize-html-app";
 import {
@@ -124,7 +125,8 @@ export function FlashcardCardItem({
     return () => window.removeEventListener("flashcard-daily-updated", onDaily);
   }, [refreshLocal]);
 
-  const heading = flashcardHeadingLine(card.word, card.partOfSpeech, card.ipa);
+  const { lemma, posLabel } = flashcardHeading(card.word, card.partOfSpeech);
+  const headingMeta = flashcardHeadingParenthetical(posLabel, card.ipa);
   const completed =
     usedToday ||
     (grammarFb != null && sentenceCheckCountsAsDone(grammarFb.status));
@@ -263,13 +265,10 @@ export function FlashcardCardItem({
             placeholder={t("wordLabel")}
             className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm font-semibold text-zinc-900 focus:border-zinc-500 focus:outline-none dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
           />
-          <input
-            type="text"
+          <FlashcardIpaInput
             value={editingCard.ipa}
-            onChange={(e) => onEditChange({ ipa: e.target.value })}
-            placeholder={t("flashcardIpaPlaceholder")}
-            aria-label={t("flashcardIpaLabel")}
-            className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 font-mono text-sm text-zinc-700 focus:border-zinc-500 focus:outline-none dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+            onChange={(ipa) => onEditChange({ ipa })}
+            className="mt-1.5"
           />
           <input
             type="text"
@@ -332,17 +331,19 @@ export function FlashcardCardItem({
                   : "text-zinc-900 dark:text-zinc-100"
               }`}
             >
-              {heading}
+              {lemma}
+              {headingMeta ? (
+                <span className="font-medium text-zinc-500 dark:text-zinc-400">
+                  {" "}
+                  ({headingMeta})
+                </span>
+              ) : null}
             </p>
             <WordPronounceButton
               text={cardLemma(card) || card.word}
               label={t("pronounceWord")}
+              headwordOnly
             />
-            {completed && (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
-                {t("flashcardUsedToday")}
-              </span>
-            )}
           </div>
 
           {!expanded ? (
@@ -358,18 +359,12 @@ export function FlashcardCardItem({
               {meaningOpen ? (
                 <div className="space-y-2">
                   {card.definition ? (
-                    <div className="flex items-start gap-2">
-                      <div
-                        className="prose prose-sm min-w-0 flex-1 max-w-none text-zinc-600 dark:prose-invert dark:text-zinc-400"
-                        dangerouslySetInnerHTML={{
-                          __html: sanitizeFlashcardDefinitionHtml(card.definition),
-                        }}
-                      />
-                      <WordPronounceButton
-                        text={card.definition}
-                        label={t("pronounceMeaning")}
-                      />
-                    </div>
+                    <div
+                      className="prose prose-sm max-w-none text-zinc-600 dark:prose-invert dark:text-zinc-400"
+                      dangerouslySetInnerHTML={{
+                        __html: sanitizeFlashcardDefinitionHtml(card.definition),
+                      }}
+                    />
                   ) : (
                     <p className="text-sm text-zinc-400">—</p>
                   )}

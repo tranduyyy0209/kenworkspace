@@ -59,12 +59,9 @@ function SenseBlock({
         <p className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
           {t("meaning")}
         </p>
-        <div className="mt-2 flex items-start gap-2">
-          <p className="min-w-0 flex-1 text-lg leading-8 text-zinc-900 dark:text-zinc-100">
-            {sense.meaning}
-          </p>
-          <WordPronounceButton text={sense.meaning} label={t("pronounceMeaning")} />
-        </div>
+        <p className="mt-2 text-lg leading-8 text-zinc-900 dark:text-zinc-100">
+          {sense.meaning}
+        </p>
       </div>
       <div>
         <p className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
@@ -251,7 +248,12 @@ export default function Home() {
               {result.wordFamily.join(" • ")}
             </p>)}
           <div className="mt-2 flex flex-wrap gap-2">
-            <WordPronounceButton text={result.word} label={t("pronounceWord")} size="md" />
+            <WordPronounceButton
+              text={result.word}
+              label={t("pronounceWord")}
+              headwordOnly
+              size="md"
+            />
             <button type="button" onClick={copyDefinition} className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
               <Copy className="h-4 w-4"/>
               {copyFeedback ? t("copied") : t("copyButton")}

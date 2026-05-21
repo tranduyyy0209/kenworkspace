@@ -2,8 +2,10 @@
 
 import { Volume2 } from "lucide-react";
 import {
+  headwordForSpeech,
   plainTextForSpeech,
   speakEnglish,
+  speakEnglishHeadword,
   speechSynthesisSupported,
 } from "@/lib/english-speech";
 
@@ -11,6 +13,8 @@ type Props = {
   text: string;
   /** Accessible label (e.g. “Listen to word”). */
   label: string;
+  /** When true, speak lemma only (omit trailing `(v.)`, etc.). */
+  headwordOnly?: boolean;
   className?: string;
   size?: "sm" | "md";
 };
@@ -23,11 +27,13 @@ const sizeClass = {
 export function WordPronounceButton({
   text,
   label,
+  headwordOnly = false,
   className = "",
   size = "sm",
 }: Props) {
   if (!speechSynthesisSupported()) return null;
-  if (!plainTextForSpeech(text)) return null;
+  const spoken = headwordOnly ? headwordForSpeech(text) : plainTextForSpeech(text);
+  if (!spoken) return null;
 
   return (
     <button
@@ -37,7 +43,8 @@ export function WordPronounceButton({
       onClick={(e) => {
         e.stopPropagation();
         e.preventDefault();
-        speakEnglish(text);
+        if (headwordOnly) speakEnglishHeadword(text);
+        else speakEnglish(text);
       }}
       onMouseDown={(e) => e.preventDefault()}
       className={`inline-flex shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 ${sizeClass[size]} ${className}`}

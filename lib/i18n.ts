@@ -1731,7 +1731,7 @@ export const translations = {
     addFlashcardTooltip: "Save to vocabulary notes",
     highlightButton: "Highlight",
     unhighlightButton: "Unhighlight",
-    flashcardButton: "Vocab note",
+    flashcardButton: "Add",
     portfolioKicker: "Portfolio",
     portfolioHiIm: "Hi, I'm",
     portfolioHeroDegree:
@@ -3549,7 +3549,7 @@ export const translations = {
     addFlashcardTooltip: "Lưu vào ghi chú từ vựng",
     highlightButton: "Đánh dấu",
     unhighlightButton: "Bỏ đánh dấu",
-    flashcardButton: "Ghi từ",
+    flashcardButton: "Thêm",
     portfolioKicker: "Portfolio",
     portfolioHiIm: "Xin chào, mình là",
     portfolioHeroDegree: "Thạc sĩ CNTT @ Đại học Kỹ thuật Brno (BUT)",

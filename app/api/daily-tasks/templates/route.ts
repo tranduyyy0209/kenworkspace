@@ -210,16 +210,23 @@ export async function GET(req: Request) {
     }
   }
 
+  if (rows.some((r) => r.id === "read_hbr")) {
+    await db
+      .from("daily_task_templates")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("id", "read_hbr");
+    rows = rows.filter((r) => r.id !== "read_hbr");
+  }
+
   const hasGuardianRow = rows.some((r) => r.id === "read_guardian");
   const shouldInsertGuardian =
-    rows.some((r) => r.id === "read_engoo") &&
-    rows.some((r) => r.id === "read_hbr") &&
-    !hasGuardianRow;
+    rows.some((r) => r.id === "read_engoo") && !hasGuardianRow;
 
   if (shouldInsertGuardian) {
-    const hbrOrder =
-      rows.find((r) => r.id === "read_hbr")?.sort_order ?? 1;
-    const insertAt = hbrOrder + 1;
+    const engooOrder =
+      rows.find((r) => r.id === "read_engoo")?.sort_order ?? 0;
+    const insertAt = engooOrder + 1;
     const { data: bumpRows } = await db
       .from("daily_task_templates")
       .select("id, sort_order")
@@ -235,24 +242,50 @@ export async function GET(req: Request) {
     await db.from("daily_task_templates").insert({
       user_id: user.id,
       id: "read_guardian",
-      label: "The Guardian",
+      label: "The Guardian (2 articles)",
       href: dailyNewsHubHref("guardian"),
       sort_order: insertAt,
-      target_count: null,
+      target_count: 2,
       is_default: true,
     });
     rows = await fetchUserTemplates(db, user.id);
     return NextResponse.json(rows.map((r) => toClient(r)));
   }
 
-  const staleHbrLabel = rows.find((r) => r.id === "read_hbr" && r.label === "1 HBR article");
-  if (staleHbrLabel) {
-    await db
+  const hasIeltsReading = rows.some((r) => r.id === "ielts_reading_passage");
+  if (!hasIeltsReading) {
+    const readingAnchor =
+      rows.find((r) => r.id === "read_guardian") ??
+      rows.find((r) => r.id === "read_engoo");
+    const insertAt = (readingAnchor?.sort_order ?? -1) + 1;
+    const { data: bumpRows } = await db
       .from("daily_task_templates")
-      .update({ label: "HBR" })
+      .select("id, sort_order")
       .eq("user_id", user.id)
-      .eq("id", "read_hbr");
-    staleHbrLabel.label = "HBR";
+      .gte("sort_order", insertAt);
+    for (const r of bumpRows ?? []) {
+      await db
+        .from("daily_task_templates")
+        .update({ sort_order: r.sort_order + 2 })
+        .eq("user_id", user.id)
+        .eq("id", r.id);
+    }
+    const ieltsTasks = DEFAULT_DAILY_TASK_TEMPLATES.filter(
+      (t) => t.id === "ielts_reading_passage" || t.id === "ielts_listening_part",
+    );
+    for (const [i, t] of ieltsTasks.entries()) {
+      await db.from("daily_task_templates").insert({
+        user_id: user.id,
+        id: t.id,
+        label: t.label,
+        href: t.href,
+        sort_order: insertAt + i,
+        target_count: t.target_count,
+        is_default: true,
+      });
+    }
+    rows = await fetchUserTemplates(db, user.id);
+    return NextResponse.json(rows.map((r) => toClient(r)));
   }
 
   const diaryRow = rows.find((r) => r.id === "diary_write");
@@ -281,7 +314,7 @@ export async function GET(req: Request) {
     await db.from("daily_task_templates").insert({
       user_id: user.id,
       id: "ielts_watch",
-      label: "IELTS lesson (1h watch)",
+      label: "IELTS Writing",
       href: "/watch",
       sort_order: insertAt,
       target_count: 3600,
@@ -289,6 +322,47 @@ export async function GET(req: Request) {
     });
     rows = await fetchUserTemplates(db, user.id);
     return NextResponse.json(rows.map((r) => toClient(r)));
+  }
+
+  const engooRow = rows.find((r) => r.id === "read_engoo");
+  if (engooRow && (engooRow.target_count == null || engooRow.target_count < 300)) {
+    await db
+      .from("daily_task_templates")
+      .update({
+        target_count: 300,
+        label: "Daily News (5 min AI call)",
+      })
+      .eq("user_id", user.id)
+      .eq("id", "read_engoo");
+    engooRow.target_count = 300;
+    engooRow.label = "Daily News (5 min AI call)";
+  }
+
+  const guardianRow = rows.find((r) => r.id === "read_guardian");
+  if (
+    guardianRow &&
+    (guardianRow.target_count == null || guardianRow.target_count < 2)
+  ) {
+    await db
+      .from("daily_task_templates")
+      .update({ target_count: 2, label: "The Guardian (2 articles)" })
+      .eq("user_id", user.id)
+      .eq("id", "read_guardian");
+    guardianRow.target_count = 2;
+    guardianRow.label = "The Guardian (2 articles)";
+  }
+
+  const staleIeltsWatchLabels = new Set(["IELTS lesson (1h watch)"]);
+  const staleIeltsWatch = rows.find(
+    (r) => r.id === "ielts_watch" && staleIeltsWatchLabels.has(r.label),
+  );
+  if (staleIeltsWatch) {
+    await db
+      .from("daily_task_templates")
+      .update({ label: "IELTS Writing" })
+      .eq("user_id", user.id)
+      .eq("id", "ielts_watch");
+    staleIeltsWatch.label = "IELTS Writing";
   }
 
   return NextResponse.json(rows.map((r) => toClient(r)));

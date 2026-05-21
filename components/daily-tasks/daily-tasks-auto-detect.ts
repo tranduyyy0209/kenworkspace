@@ -1,6 +1,11 @@
 import { authFetch } from "@/lib/auth-context";
 import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
 import {
+  ENGOO_CALL_COUNTER_KEY,
+  ENGOO_CALL_TASK_ID,
+  ENGOO_CALL_TICK_SECONDS,
+} from "@/lib/daily-engoo-call";
+import {
   IELTS_WATCH_COUNTER_KEY,
   IELTS_WATCH_TASK_ID,
 } from "@/lib/daily-ielts-watch";
@@ -39,6 +44,8 @@ export type CounterTaskConfig = {
 
 /** Counter-backed tasks — threshold lives on template `target_count`. */
 export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
+  [ENGOO_CALL_TASK_ID]: { counterKey: ENGOO_CALL_COUNTER_KEY },
+  read_guardian: { counterKey: "guardian_read" },
   vocab_10: { counterKey: "vocab" },
   vocab_practice_daily: { counterKey: "vocab_practice" },
   vocab_sentence_5: { counterKey: "vocab_sentence" },
@@ -87,6 +94,15 @@ export function syncDiaryWordCounter(wordCount: number): void {
   });
 }
 
+/** Add seconds while Daily News reading tutor call is connected. */
+export function addEngooCallSeconds(seconds: number): void {
+  if (seconds <= 0) return;
+  void postCounter(ENGOO_CALL_COUNTER_KEY, ENGOO_CALL_TASK_ID, {
+    mode: "add",
+    delta: Math.floor(seconds),
+  });
+}
+
 /** Add play seconds while IELTS folder clip is playing. */
 export function addIeltsWatchSeconds(seconds: number): void {
   if (seconds <= 0) return;
@@ -94,6 +110,19 @@ export function addIeltsWatchSeconds(seconds: number): void {
     mode: "add",
     delta: Math.floor(seconds),
   });
+}
+
+const GUARDIAN_READ_COUNT_STORAGE_PREFIX = "guardian_read_counted_v1_";
+
+/** +1 toward Guardian daily read (2 distinct articles per day). */
+export function tryIncrementGuardianReadCounter(articleUrl: string): void {
+  if (typeof window === "undefined") return;
+  const trimmed = articleUrl.trim();
+  if (!trimmed) return;
+  const dedupeKey = `${GUARDIAN_READ_COUNT_STORAGE_PREFIX}${localDate()}:${trimmed.toLowerCase()}`;
+  if (sessionStorage.getItem(dedupeKey)) return;
+  sessionStorage.setItem(dedupeKey, "1");
+  void incrementDailyCounter("guardian_read", "read_guardian");
 }
 
 export function incrementVocabCounter(): void {

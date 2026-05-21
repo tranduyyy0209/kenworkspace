@@ -123,7 +123,12 @@ export default function LibraryPage() {
                     <Link href={`/dictionary?word=${encodeURIComponent(word.word)}`} className="inline-block text-2xl font-semibold tracking-tight text-zinc-900 transition hover:text-zinc-600 dark:text-zinc-100 dark:hover:text-zinc-300">
                       {word.word}
                     </Link>
-                    <WordPronounceButton text={word.word} label={t("pronounceWord")} size="md" />
+                    <WordPronounceButton
+                      text={word.word}
+                      label={t("pronounceWord")}
+                      headwordOnly
+                      size="md"
+                    />
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {(word.tags ?? []).map((tag) => (<span key={tag} className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
@@ -174,15 +179,9 @@ export default function LibraryPage() {
                         IPA (US): {sense.ipaUs}
                       </span>)}
                   </div>
-                  <div className="mt-2 flex items-start gap-2">
-                    <p className="min-w-0 flex-1 text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
-                      {sense.meaning}
-                    </p>
-                    <WordPronounceButton
-                      text={sense.meaning}
-                      label={t("pronounceMeaning")}
-                    />
-                  </div>
+                  <p className="mt-2 text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
+                    {sense.meaning}
+                  </p>
                   {(sense.synonyms.length > 0 ||
                         sense.antonyms.length > 0 ||
                         sense.examples.length > 0) && (<div className="mt-3 space-y-2">

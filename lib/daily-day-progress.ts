@@ -7,7 +7,7 @@ export type DailyDayProgress = {
   minRequired: number;
   /** Tasks still needed to hit streak threshold. */
   remainingForDay: number;
-  /** Incomplete task rows (any not ticked). */
+  /** Incomplete leaf task rows (sidebar uses top-level count instead). */
   remainingTasks: number;
 };
 

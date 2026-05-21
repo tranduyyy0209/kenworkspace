@@ -16,8 +16,11 @@ import { getDailyDayProgress } from "@/lib/daily-day-progress";
 import { useMidnightUrgency } from "@/hooks/use-midnight-urgency";
 import {
   CHESS_TASK_SET,
+  countTopLevelRemaining,
   DAILY_TASK_HREF_EDITABLE_IDS,
-  READ_ARTICLE_TASK_SET,
+  IELTS_TASK_SET,
+  ONE_SHOT_DAILY_TASK_IDS,
+  READING_TASK_SET,
   VOCAB_TASK_SET,
 } from "@/lib/daily-task-groups";
 
@@ -144,8 +147,12 @@ export function DailyTasksSidebar({
     () => [...templates].sort((a, b) => a.sortOrder - b.sortOrder),
     [templates],
   );
-  const articleTemplates = useMemo(
-    () => sortedTemplates.filter((t) => READ_ARTICLE_TASK_SET.has(t.id)),
+  const readingTemplates = useMemo(
+    () => sortedTemplates.filter((t) => READING_TASK_SET.has(t.id)),
+    [sortedTemplates],
+  );
+  const ieltsTemplates = useMemo(
+    () => sortedTemplates.filter((t) => IELTS_TASK_SET.has(t.id)),
     [sortedTemplates],
   );
   const chessTemplates = useMemo(
@@ -160,7 +167,8 @@ export function DailyTasksSidebar({
     () =>
       sortedTemplates.filter(
         (t) =>
-          !READ_ARTICLE_TASK_SET.has(t.id) &&
+          !READING_TASK_SET.has(t.id) &&
+          !IELTS_TASK_SET.has(t.id) &&
           !CHESS_TASK_SET.has(t.id) &&
           !VOCAB_TASK_SET.has(t.id),
       ),
@@ -175,13 +183,22 @@ export function DailyTasksSidebar({
     () => getDailyDayProgress(doneCount, total, minRequired),
     [doneCount, total, minRequired],
   );
+  const topRemaining = useMemo(
+    () => countTopLevelRemaining(templates, tasks),
+    [templates, tasks],
+  );
   const progressPct = day.progressPct;
   const allTasksDone = day.allTasksDone;
   const dayComplete = day.dayComplete;
   const showUrgency = !dayComplete && urgency.level !== "normal";
-  const readArticlesGroupDone =
-    articleTemplates.length > 0 &&
-    articleTemplates.every((tmpl) =>
+  const readingGroupDone =
+    readingTemplates.length > 0 &&
+    readingTemplates.every((tmpl) =>
+      Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt),
+    );
+  const ieltsGroupDone =
+    ieltsTemplates.length > 0 &&
+    ieltsTemplates.every((tmpl) =>
       Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt),
     );
   const chessGroupDone =
@@ -346,6 +363,12 @@ export function DailyTasksSidebar({
           </span>
         )}
 
+        {ONE_SHOT_DAILY_TASK_IDS.has(tmpl.id) && !done && (
+          <span className="shrink-0 tabular-nums text-xs font-medium text-zinc-400 dark:text-zinc-500">
+            0/1
+          </span>
+        )}
+
         <div className="invisible absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 bg-inherit group-hover/row:visible">
           <button
             type="button"
@@ -409,11 +432,11 @@ export function DailyTasksSidebar({
             >
               {isVi ? "Nhiệm vụ hôm nay" : "Daily Tasks"}
             </span>
-            {total > 0 && !allTasksDone && day.remainingTasks > 0 && (
+            {total > 0 && !allTasksDone && topRemaining > 0 && (
               <span className="ml-auto shrink-0 text-sm font-normal tabular-nums text-zinc-500 dark:text-zinc-400">
                 {isVi
-                  ? `${day.remainingTasks} còn lại`
-                  : `${day.remainingTasks} remaining`}
+                  ? `${topRemaining} còn lại`
+                  : `${topRemaining} remaining`}
               </span>
             )}
           </span>
@@ -511,16 +534,16 @@ export function DailyTasksSidebar({
             </p>
           ) : (
             <>
-              {articleTemplates.length > 0 ? (
+              {readingTemplates.length > 0 ? (
                 <div
                   className={`${rowBase} ${
-                    readArticlesGroupDone ? rowDone("pl-8") : rowPending("pl-8")
+                    readingGroupDone ? rowDone("pl-8") : rowPending("pl-8")
                   } select-none`}
                   role="group"
-                  aria-label={isVi ? "Nhóm đọc bài" : "Read articles group"}
+                  aria-label={isVi ? "Nhóm Reading" : "Reading group"}
                 >
                   <span className="shrink-0" aria-hidden>
-                    {readArticlesGroupDone ? (
+                    {readingGroupDone ? (
                       <CheckCircle2 className="h-4 w-4 text-zinc-400" />
                     ) : (
                       <Circle className="h-4 w-4 stroke-[2] text-rose-300 dark:text-rose-400/90" />
@@ -528,16 +551,43 @@ export function DailyTasksSidebar({
                   </span>
                   <span
                     className={`min-w-0 flex-1 break-words transition ${
-                      readArticlesGroupDone
+                      readingGroupDone
                         ? "font-normal text-zinc-400 line-through decoration-zinc-300/80 dark:text-zinc-500"
                         : "font-medium text-zinc-600 dark:text-zinc-300"
                     }`}
                   >
-                    {isVi ? "Đọc bài" : "Read articles"}
+                    Reading
                   </span>
                 </div>
               ) : null}
-              {articleTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-11", false))}
+              {readingTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-11", false))}
+              {ieltsTemplates.length > 0 ? (
+                <div
+                  className={`${rowBase} ${
+                    ieltsGroupDone ? rowDone("pl-8") : rowPending("pl-8")
+                  } select-none`}
+                  role="group"
+                  aria-label={isVi ? "Nhóm IELTS" : "IELTS group"}
+                >
+                  <span className="shrink-0" aria-hidden>
+                    {ieltsGroupDone ? (
+                      <CheckCircle2 className="h-4 w-4 text-zinc-400" />
+                    ) : (
+                      <Circle className="h-4 w-4 stroke-[2] text-rose-300 dark:text-rose-400/90" />
+                    )}
+                  </span>
+                  <span
+                    className={`min-w-0 flex-1 break-words transition ${
+                      ieltsGroupDone
+                        ? "font-normal text-zinc-400 line-through decoration-zinc-300/80 dark:text-zinc-500"
+                        : "font-medium text-zinc-600 dark:text-zinc-300"
+                    }`}
+                  >
+                    IELTS
+                  </span>
+                </div>
+              ) : null}
+              {ieltsTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-11", false))}
               {vocabTemplates.length > 0 ? (
                 <div
                   className={`${rowBase} ${
