@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Loader2, RotateCcw, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { QuizOptionFeedback } from "@/components/flashcards/QuizOptionFeedback";
+import { QuizOptionLabel } from "@/components/flashcards/QuizOptionLabel";
 import type { AiQuizOption } from "@/lib/flashcard-quiz-ai";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { fetchCardQuiz } from "@/lib/flashcard-fetch-quiz";
@@ -26,13 +27,22 @@ import {
   quizStepKinds,
   resolveActiveDrillStep,
 } from "@/lib/flashcard-quiz-present";
+import { FlashcardDrillHeadword } from "@/components/flashcards/FlashcardDrillHeadword";
+import { FlashcardPracticeWriteStep } from "@/components/flashcards/FlashcardPracticeWriteStep";
+import {
+  FLASHCARD_DRILL_BODY_CLASS,
+  FLASHCARD_DRILL_PROMPT_CLASS,
+} from "@/lib/flashcard-display";
+import { compactQuizSessionKey } from "@/lib/flashcard-quiz-session-key";
 import {
   PRACTICE_DAILY_MIN_ANSWERED,
   qualifiesForDailyPracticeTask,
+  rememberPracticeRoundCardIds,
+  type PracticeSlot,
 } from "@/lib/flashcard-practice-session";
 
 type Props = {
-  cards: Flashcard[];
+  slots: PracticeSlot[];
   /** Full library for distractors / pool hints (hub passes all saved cards). */
   distractorPool?: Flashcard[];
   /** Hide per-set practice launcher; use global Practice hub instead. */
@@ -41,6 +51,12 @@ type Props = {
   autoStart?: boolean;
   /** Hub / daily task: one random step per word (~10 questions per round). */
   oneQuestionPerWord?: boolean;
+  /** Slots required for daily task (defaults to min(10, session length)). */
+  dailyMinSteps?: number;
+  /** Unique per hub round — fresh AI quiz variation. */
+  roundSeed?: string;
+  /** Hub: rebuild word list + remount (not just reshuffle the same 20). */
+  onNewRound?: () => void;
   onSessionEnd?: () => void;
 };
 
@@ -60,8 +76,8 @@ function nextStepAfterQuiz(
   return steps[i + 1]!;
 }
 
-function shuffleCards(cards: Flashcard[]): Flashcard[] {
-  const a = [...cards];
+function shuffleSlots(slots: PracticeSlot[]): PracticeSlot[] {
+  const a = [...slots];
   for (let i = a.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
     [a[i], a[j]] = [a[j]!, a[i]!];
@@ -69,17 +85,20 @@ function shuffleCards(cards: Flashcard[]): Flashcard[] {
   return a;
 }
 
-/** Same card can appear twice in one round — separate quiz per slot. */
+/** Slot index distinguishes the same card if it ever appears twice in one round. */
 function quizSlotKey(cardId: string, index: number): string {
   return `${cardId}@${index}`;
 }
 
 export function FlashcardDailyReview({
-  cards,
+  slots,
   distractorPool,
   hideLauncher = false,
   autoStart = false,
   oneQuestionPerWord = false,
+  dailyMinSteps: dailyMinStepsProp,
+  roundSeed = "0",
+  onNewRound,
   onSessionEnd,
 }: Props) {
   const { t } = useI18n();
@@ -108,7 +127,7 @@ export function FlashcardDailyReview({
   const [correctCount, setCorrectCount] = useState(0);
   const [sessionDone, setSessionDone] = useState(false);
   const [dailyTaskQualified, setDailyTaskQualified] = useState(true);
-  const [drillOrder, setDrillOrder] = useState<Flashcard[]>([]);
+  const [drillSlots, setDrillSlots] = useState<PracticeSlot[]>([]);
   const [quizByCardId, setQuizByCardId] = useState<Record<string, AiCardQuiz>>(
     {},
   );
@@ -119,9 +138,12 @@ export function FlashcardDailyReview({
   const practiceDailyCountedRef = useRef(false);
   const usedCorrectLabelsRef = useRef(new Set<string>());
   const correctCountRef = useRef(0);
-  const answeredCountRef = useRef(0);
-  const servedCountRef = useRef(0);
+  const completedSlotIndicesRef = useRef(new Set<number>());
   const currentCardIdRef = useRef<string | null>(null);
+
+  const dailyMinSteps =
+    dailyMinStepsProp ??
+    Math.min(PRACTICE_DAILY_MIN_ANSWERED, slots.length || 1);
 
   function storeQuizForSlot(
     slotKey: string,
@@ -138,20 +160,19 @@ export function FlashcardDailyReview({
           pool,
         )
       : quiz;
-    if (quizStepKinds(prepared).length > 0) {
-      servedCountRef.current += 1;
-    }
     setQuizByCardId((prev) => ({ ...prev, [slotKey]: prepared }));
     return prepared;
   }
 
-  const pool = distractorPool ?? cards;
-  const drillCards = drillOrder.length > 0 ? drillOrder : cards;
-  const cardIdsKey = useMemo(
-    () => cards.map((c) => c.id).join(","),
-    [cards],
+  const pool = distractorPool ?? slots.map((s) => s.card);
+  const sessionSlots = drillSlots.length > 0 ? drillSlots : slots;
+  const slotIdsKey = useMemo(
+    () => slots.map((s) => `${s.kind}:${s.card.id}`).join(","),
+    [slots],
   );
-  const current = drillCards[wordIndex] ?? null;
+  const currentSlot = sessionSlots[wordIndex] ?? null;
+  const current = currentSlot?.card ?? null;
+  const currentSlotKind = currentSlot?.kind ?? "quiz";
   currentCardIdRef.current = current?.id ?? null;
   const currentSlotKey = current
     ? quizSlotKey(current.id, wordIndex)
@@ -165,12 +186,20 @@ export function FlashcardDailyReview({
   const gapQ = currentQuiz?.gap ?? null;
   const orderQ = currentQuiz?.order ?? null;
   const passageQ = currentQuiz?.passage ?? null;
+  const isWriteSlot = currentSlotKind === "write";
   const quizReady =
-    Boolean(currentQuiz) && quizStepKinds(currentQuiz!).length > 0;
+    isWriteSlot ||
+    (Boolean(currentQuiz) && quizStepKinds(currentQuiz!).length > 0);
   const quizLoading = Boolean(
-    open && current && !quizReady && loadingCardId === current.id,
+    open &&
+      current &&
+      !isWriteSlot &&
+      !quizReady &&
+      loadingCardId === current.id,
   );
-  const quizPending = Boolean(open && current && !quizReady && !quizLoading);
+  const quizPending = Boolean(
+    open && current && !isWriteSlot && !quizReady && !quizLoading,
+  );
 
   function syncStepToQuiz(prepared: AiCardQuiz) {
     const steps = quizStepKinds(prepared);
@@ -180,8 +209,35 @@ export function FlashcardDailyReview({
     );
   }
 
-  function recordAnswered() {
-    answeredCountRef.current += 1;
+  function finishCurrentSlot() {
+    const i = wordIndex;
+    if (completedSlotIndicesRef.current.has(i)) return;
+    completedSlotIndicesRef.current.add(i);
+    maybeCountDailyPracticeTask();
+  }
+
+  function maybeCountDailyPracticeTask() {
+    if (practiceDailyCountedRef.current) return;
+    const total = sessionSlots.length;
+    const completed = completedSlotIndicesRef.current.size;
+    if (completed < dailyMinSteps) return;
+    if (
+      !qualifiesForDailyPracticeTask(
+        correctCountRef.current,
+        completed,
+        total,
+      )
+    ) {
+      return;
+    }
+    practiceDailyCountedRef.current = true;
+    setDailyTaskQualified(true);
+    rememberPracticeRoundCardIds(
+      sessionSlots.map((s) => s.card.id),
+    );
+    void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
+      ({ incrementVocabPracticeCounter }) => incrementVocabPracticeCounter(),
+    );
   }
 
   function loadQuizForCard(
@@ -213,7 +269,12 @@ export function FlashcardDailyReview({
 
     void fetchCardQuiz(card, pool, {
       fresh: true,
-      sessionKey: `${gen}-${slotIndex}-${id}`,
+      sessionKey: compactQuizSessionKey({
+        roundSeed,
+        gen,
+        slotIndex,
+        cardId: id,
+      }),
     })
       .then(({ quiz }) => {
         if (gen !== sessionGenRef.current) return;
@@ -234,16 +295,16 @@ export function FlashcardDailyReview({
   }
 
   useEffect(() => {
-    if (!open || !current) return;
-
+    if (!open || !current || isWriteSlot) return;
     loadQuizForCard(current, wordIndex);
-
-    const ordered = drillOrder.length > 0 ? drillOrder : cards;
-    const next = ordered[wordIndex + 1];
-    if (next) {
-      loadQuizForCard(next, wordIndex + 1, { prefetch: true });
-    }
-  }, [open, current?.id, wordIndex, cardIdsKey, drillOrder, cards]);
+  }, [
+    open,
+    current?.id,
+    wordIndex,
+    slotIdsKey,
+    isWriteSlot,
+    roundSeed,
+  ]);
 
   useEffect(() => {
     if (!open || !current || quizLoading || quizPending) return;
@@ -264,18 +325,22 @@ export function FlashcardDailyReview({
   }, [open, currentQuiz, quizLoading, step]);
 
   useEffect(() => {
-    if (!autoStart || autoStartedRef.current || cards.length === 0) return;
+    if (!autoStart || autoStartedRef.current || slots.length === 0) return;
     autoStartedRef.current = true;
     startDrill();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once when hub mounts
-  }, [autoStart, cards.length]);
+  }, [autoStart, slots.length]);
 
   function skipEmptyCard() {
-    if (wordIndex + 1 < drillCards.length) {
-      const nextCard = drillCards[wordIndex + 1]!;
+    finishCurrentSlot();
+    if (wordIndex + 1 < sessionSlots.length) {
+      const nextSlot = sessionSlots[wordIndex + 1]!;
       setWordIndex(wordIndex + 1);
-      const nextQuiz = quizByCardId[quizSlotKey(nextCard.id, wordIndex + 1)];
-      setStep(nextQuiz ? firstStepForQuiz(nextQuiz) : "gap");
+      if (nextSlot.kind === "quiz") {
+        const nextQuiz =
+          quizByCardId[quizSlotKey(nextSlot.card.id, wordIndex + 1)];
+        setStep(nextQuiz ? firstStepForQuiz(nextQuiz) : "gap");
+      }
       resetStepState();
       return;
     }
@@ -283,26 +348,25 @@ export function FlashcardDailyReview({
   }
 
   function completePracticeRound() {
-    const total = drillCards.length;
-    const qualified =
-      servedCountRef.current > 0 &&
-      qualifiesForDailyPracticeTask(
-        correctCountRef.current,
-        answeredCountRef.current,
-        total,
-      );
+    finishCurrentSlot();
+    const total = sessionSlots.length;
+    const completed = completedSlotIndicesRef.current.size;
+    const qualified = qualifiesForDailyPracticeTask(
+      correctCountRef.current,
+      completed,
+      total,
+    );
     setDailyTaskQualified(qualified);
+    if (qualified) {
+      rememberPracticeRoundCardIds(sessionSlots.map((s) => s.card.id));
+    }
     setOpen(false);
     setWordIndex(0);
     setStep("gap");
     setSessionDone(true);
     resetStepState();
     if (qualified && !practiceDailyCountedRef.current) {
-      practiceDailyCountedRef.current = true;
-      void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
-        ({ incrementVocabPracticeCounter }) =>
-          incrementVocabPracticeCounter(),
-      );
+      maybeCountDailyPracticeTask();
     }
   }
 
@@ -350,8 +414,29 @@ export function FlashcardDailyReview({
     return nextStepAfterQuiz(currentQuiz, currentStep);
   }
 
+  function goToNextSlot() {
+    finishCurrentSlot();
+    if (wordIndex + 1 < sessionSlots.length) {
+      const nextSlot = sessionSlots[wordIndex + 1]!;
+      setWordIndex(wordIndex + 1);
+      if (nextSlot.kind === "quiz") {
+        const nextQuiz =
+          quizByCardId[quizSlotKey(nextSlot.card.id, wordIndex + 1)];
+        setStep(nextQuiz ? firstStepForQuiz(nextQuiz) : "gap");
+      }
+      resetStepState();
+      return;
+    }
+    completePracticeRound();
+  }
+
   function advance() {
     if (!current) return;
+
+    if (currentSlotKind === "write") {
+      goToNextSlot();
+      return;
+    }
 
     if (currentQuiz && quizStepKinds(currentQuiz).length === 0) {
       skipEmptyCard();
@@ -365,16 +450,15 @@ export function FlashcardDailyReview({
       return;
     }
 
-    if (wordIndex + 1 < drillCards.length) {
-      const nextCard = drillCards[wordIndex + 1]!;
-      setWordIndex(wordIndex + 1);
-      const nextQuiz = quizByCardId[quizSlotKey(nextCard.id, wordIndex + 1)];
-      setStep(nextQuiz ? firstStepForQuiz(nextQuiz) : "gap");
-      resetStepState();
-      return;
-    }
+    goToNextSlot();
+  }
 
-    completePracticeRound();
+  function handleWriteComplete(result: { countsAsCorrect: boolean }) {
+    if (result.countsAsCorrect) {
+      correctCountRef.current += 1;
+      setCorrectCount(correctCountRef.current);
+    }
+    advance();
   }
 
   function gradeMcPick(
@@ -386,7 +470,6 @@ export function FlashcardDailyReview({
     setPick(pick);
     const right = pick === correctId;
     setResult(right ? "right" : "wrong");
-    recordAnswered();
     if (right) markStepCorrect();
   }
 
@@ -405,7 +488,6 @@ export function FlashcardDailyReview({
     if (!gapAnswer.trim()) return;
     const right = gradeGapTyped(gapQ, current, gapAnswer);
     setGapResult(right ? "right" : "wrong");
-    recordAnswered();
     if (right) markStepCorrect();
   }
 
@@ -417,13 +499,11 @@ export function FlashcardDailyReview({
   function completeOrder(right: boolean) {
     if (orderResult !== "idle") return;
     setOrderResult(right ? "right" : "wrong");
-    recordAnswered();
     if (right) markStepCorrect();
   }
 
   function pickPassageBlank(blankId: string, optionId: string, right: boolean) {
     if (passageResults[blankId] || !passageQ) return;
-    recordAnswered();
     const nextResults = {
       ...passageResults,
       [blankId]: right ? ("right" as const) : ("wrong" as const),
@@ -440,6 +520,24 @@ export function FlashcardDailyReview({
     advance();
   }
 
+  function skipGap() {
+    advance();
+  }
+
+  function skipOrder() {
+    setOrderTokens([]);
+    setOrderResult("idle");
+    advance();
+  }
+
+  function handlePracticeAgain() {
+    if (hideLauncher && onNewRound) {
+      onNewRound();
+      return;
+    }
+    startDrill();
+  }
+
   function startDrill() {
     sessionGenRef.current += 1;
     setSessionDone(false);
@@ -449,13 +547,11 @@ export function FlashcardDailyReview({
     quizLoadInFlightRef.current.clear();
     usedCorrectLabelsRef.current = new Set();
     correctCountRef.current = 0;
-    answeredCountRef.current = 0;
-    servedCountRef.current = 0;
+    completedSlotIndicesRef.current = new Set();
     setLoadingCardId(null);
     setOpen(true);
     setWordIndex(0);
-    const ordered = shuffleCards(cards);
-    setDrillOrder(ordered);
+    setDrillSlots(shuffleSlots(slots));
     setStep("gap");
     setCorrectCount(0);
     resetStepState();
@@ -466,13 +562,10 @@ export function FlashcardDailyReview({
     onSessionEnd?.();
   }
 
-  const total = cards.length;
-
-  if (cards.length === 0) return null;
-  const showLemma = activeStep === "sentence" && Boolean(sentenceQ);
-
-  const stepLabel =
-    activeStep === "context"
+  if (slots.length === 0) return null;
+  const stepLabel = isWriteSlot
+    ? t("flashcardDrillStepWrite")
+    : activeStep === "context"
       ? t("flashcardDrillStepContext")
       : activeStep === "sentence"
         ? t("flashcardDrillStepSentence")
@@ -486,12 +579,25 @@ export function FlashcardDailyReview({
 
   const showLauncherBar = !hideLauncher || open || sessionDone;
 
+  const progressPct =
+    sessionSlots.length > 0
+      ? Math.round((wordIndex / sessionSlots.length) * 100)
+      : 0;
+
   return (
     <section
-      className={`rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900 ${hideLauncher ? "" : "mb-5"}`}
+      className={
+        hideLauncher
+          ? "overflow-hidden rounded-2xl border border-zinc-200/90 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.06)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none"
+          : "mb-5 rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+      }
     >
       {showLauncherBar ? (
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 dark:border-zinc-800 ${
+          hideLauncher ? "px-5 py-4 sm:px-6" : "px-4 py-3"
+        }`}
+      >
         <div>
           <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             {hideLauncher
@@ -500,21 +606,17 @@ export function FlashcardDailyReview({
           </p>
           <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
             {open
-              ? quizLoading || quizPending
+              ? !isWriteSlot && (quizLoading || quizPending)
                 ? t("flashcardQuizLoading")
                 : stepLabel
               : sessionDone
                 ? dailyTaskQualified
                   ? t("flashcardPracticeSessionDone")
                   : fillTemplate(t("flashcardPracticeDailyIncomplete"), {
-                      min: String(
-                        Math.min(
-                          PRACTICE_DAILY_MIN_ANSWERED,
-                          drillCards.length || 1,
-                        ),
-                      ),
+                      min: String(dailyMinSteps),
+                      total: String(sessionSlots.length || dailyMinSteps),
                     })
-                : fillTemplate(t("flashcardPracticeSubtitle"), { total })}
+                : fillTemplate(t("flashcardPracticeHubSubtitle"), {})}
           </p>
         </div>
         <div className="flex gap-2">
@@ -527,7 +629,7 @@ export function FlashcardDailyReview({
             !hideLauncher || sessionDone ? (
               <button
                 type="button"
-                onClick={startDrill}
+                onClick={handlePracticeAgain}
                 className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
               >
                 {sessionDone
@@ -550,55 +652,63 @@ export function FlashcardDailyReview({
       </div>
       ) : null}
 
+      {open && hideLauncher ? (
+        <div
+          className="h-1 bg-zinc-100 dark:bg-zinc-800"
+          role="progressbar"
+          aria-valuenow={progressPct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div
+            className="h-full bg-emerald-500/90 transition-[width] duration-300 ease-out dark:bg-emerald-500"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      ) : null}
+
       {open && current && (
-        <div className="px-4 py-4">
-          <p className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-zinc-600 dark:text-zinc-400">
+        <div
+          className={
+            hideLauncher ? "w-full px-5 py-5 sm:px-6 lg:px-8" : "px-4 py-4"
+          }
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
             <span className="font-medium text-zinc-800 dark:text-zinc-200">
               {fillTemplate(t("flashcardDailyReviewWord"), {
                 i: wordIndex + 1,
-                n: drillCards.length,
+                n: sessionSlots.length,
               })}
             </span>
-            {quizReady && activeStep !== "passage" ? (
-              <>
-                <span className="text-zinc-300 dark:text-zinc-600" aria-hidden>
-                  ·
-                </span>
-                <span>{stepLabel}</span>
-              </>
-            ) : null}
-            {open ? (
-              <>
-                <span className="text-zinc-300 dark:text-zinc-600" aria-hidden>
-                  ·
-                </span>
-                <span className="font-medium text-emerald-700 dark:text-emerald-400">
-                  {fillTemplate(t("flashcardPracticeScoreProgress"), {
-                    correct: String(correctCount),
-                    total: String(drillCards.length),
-                  })}
-                </span>
-              </>
-            ) : null}
-          </p>
-          {showLemma && sentenceQ ? (
-            <p className="-mt-1 mb-3 text-sm text-zinc-500 dark:text-zinc-400">
-              {sentenceQ.lemma}
-            </p>
+            <span className="tabular-nums text-emerald-700 dark:text-emerald-400">
+              {fillTemplate(t("flashcardPracticeScoreProgress"), {
+                correct: String(correctCount),
+                total: String(sessionSlots.length),
+              })}
+            </span>
+          </div>
+          {!isWriteSlot && current ? (
+            <FlashcardDrillHeadword card={current} className="mb-4" />
           ) : null}
 
-          {(quizLoading || quizPending) && (
+          {isWriteSlot ? (
+            <FlashcardPracticeWriteStep
+              key={`write-${current.id}-${wordIndex}`}
+              card={current}
+              onComplete={handleWriteComplete}
+            />
+          ) : null}
+
+          {!isWriteSlot && (quizLoading || quizPending) && (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-zinc-500">
               <Loader2 className="h-5 w-5 animate-spin" />
               {t("flashcardQuizLoading")}
             </div>
           )}
 
-          {quizReady && activeStep === "context" && contextQ && (
-            <div className="space-y-3">
-              <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
-                {contextQ.prompt}
-              </p>
+          {!isWriteSlot && quizReady && activeStep === "context" && contextQ && (
+            <div className="space-y-4">
+              <p className={FLASHCARD_DRILL_PROMPT_CLASS}>{contextQ.prompt}</p>
               <ContextSentence
                 sentence={contextQ.sentence}
                 highlight={contextQ.highlight}
@@ -620,7 +730,7 @@ export function FlashcardDailyReview({
             </div>
           )}
 
-          {quizReady && activeStep === "context" && !contextQ && currentQuiz && (
+          {!isWriteSlot && quizReady && activeStep === "context" && !contextQ && currentQuiz && (
             <SkipStepMessage
               message={t("flashcardNoContextSkip")}
               onContinue={advance}
@@ -628,7 +738,7 @@ export function FlashcardDailyReview({
             />
           )}
 
-          {quizReady && activeStep === "sentence" && sentenceQ && (
+          {!isWriteSlot && quizReady && activeStep === "sentence" && sentenceQ && (
             <DrillMcBlock
               prompt={sentenceQ.prompt}
               options={sentenceQ.options}
@@ -643,7 +753,7 @@ export function FlashcardDailyReview({
             />
           )}
 
-          {quizReady && activeStep === "sentence" && !sentenceQ && currentQuiz && (
+          {!isWriteSlot && quizReady && activeStep === "sentence" && !sentenceQ && currentQuiz && (
             <SkipStepMessage
               message={t("flashcardNoSentenceSkip")}
               onContinue={advance}
@@ -651,7 +761,7 @@ export function FlashcardDailyReview({
             />
           )}
 
-          {quizReady && activeStep === "gap" && gapQ && current && (
+          {!isWriteSlot && quizReady && activeStep === "gap" && gapQ && current && (
             gapUsesTypingInput(gapQ) ? (
               <GapTypedStep
                 gapQ={gapQ}
@@ -661,6 +771,7 @@ export function FlashcardDailyReview({
                 gapResult={gapResult}
                 onGrade={handleGapTypedGrade}
                 onNext={advance}
+                onSkip={skipGap}
                 t={t}
               />
             ) : (
@@ -675,7 +786,7 @@ export function FlashcardDailyReview({
             )
           )}
 
-          {quizReady && activeStep === "order" && orderQ && (
+          {!isWriteSlot && quizReady && activeStep === "order" && orderQ && (
             <OrderPhraseStep
               orderQ={orderQ}
               picked={orderTokens}
@@ -683,11 +794,12 @@ export function FlashcardDailyReview({
               result={orderResult}
               onComplete={completeOrder}
               onNext={advance}
+              onSkip={skipOrder}
               t={t}
             />
           )}
 
-          {quizReady && activeStep === "order" && !orderQ && currentQuiz && (
+          {!isWriteSlot && quizReady && activeStep === "order" && !orderQ && currentQuiz && (
             <SkipStepMessage
               message={t("flashcardNoOrderSkip")}
               onContinue={advance}
@@ -695,7 +807,7 @@ export function FlashcardDailyReview({
             />
           )}
 
-          {quizReady && activeStep === "passage" && passageQ && (
+          {!isWriteSlot && quizReady && activeStep === "passage" && passageQ && (
             <PassageClozeStep
               passageQ={passageQ}
               picks={passagePicks}
@@ -707,7 +819,7 @@ export function FlashcardDailyReview({
             />
           )}
 
-          {quizReady && activeStep === "passage" && !passageQ && currentQuiz && (
+          {!isWriteSlot && quizReady && activeStep === "passage" && !passageQ && currentQuiz && (
             <SkipStepMessage
               message={t("flashcardNoPassageSkip")}
               onContinue={advance}
@@ -715,7 +827,7 @@ export function FlashcardDailyReview({
             />
           )}
 
-          {quizReady && activeStep === "gap" && !gapQ && currentQuiz && (
+          {!isWriteSlot && quizReady && activeStep === "gap" && !gapQ && currentQuiz && (
             <SkipStepMessage
               message={t("flashcardNoGapSkip")}
               onContinue={advance}
@@ -728,9 +840,8 @@ export function FlashcardDailyReview({
       {sessionDone && !open && !dailyTaskQualified && hideLauncher ? (
         <div className="border-t border-zinc-100 px-4 py-3 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
           {fillTemplate(t("flashcardPracticeDailyIncomplete"), {
-            min: String(
-              Math.min(PRACTICE_DAILY_MIN_ANSWERED, drillCards.length || 1),
-            ),
+            min: String(dailyMinSteps),
+            total: String(sessionSlots.length || dailyMinSteps),
           })}
         </div>
       ) : null}
@@ -758,19 +869,23 @@ function ContextSentence({
     h.length > 0 ? plain.toLowerCase().indexOf(h.toLowerCase()) : -1;
 
   return (
-    <p className="rounded-lg border border-zinc-100 bg-zinc-50/90 px-3 py-3 text-base leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-100">
+    <blockquote className="relative rounded-xl border border-zinc-200/80 bg-zinc-50/60 py-3.5 pl-5 pr-4 text-[15px] leading-[1.65] text-zinc-700 dark:border-zinc-700/80 dark:bg-zinc-800/40 dark:text-zinc-200">
+      <span
+        className="pointer-events-none absolute bottom-3 left-0 top-3 w-0.5 rounded-full bg-zinc-300 dark:bg-zinc-600"
+        aria-hidden
+      />
       {idx >= 0 ? (
         <>
           {plain.slice(0, idx)}
-          <mark className="rounded-sm bg-amber-200/90 px-0.5 font-semibold text-amber-950 underline decoration-amber-600 decoration-2 underline-offset-2 dark:bg-amber-400/25 dark:text-amber-50 dark:decoration-amber-400">
+          <span className="rounded-md bg-amber-100 px-1.5 py-0.5 font-semibold text-zinc-900 dark:bg-amber-500/20 dark:text-amber-50">
             {plain.slice(idx, idx + h.length)}
-          </mark>
+          </span>
           {plain.slice(idx + h.length)}
         </>
       ) : (
         plain
       )}
-    </p>
+    </blockquote>
   );
 }
 
@@ -820,27 +935,27 @@ function OptionGrid({
 
   return (
     <ul
-      className={`grid gap-2 ${singleColumn ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"}`}
+      className={`grid gap-2.5 ${singleColumn ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"}`}
     >
       {options.map((opt) => {
         const isCorrect = opt.id === correctId;
         const isPick = pick === opt.id;
         let boxClass =
-          "border-zinc-200 bg-white dark:border-zinc-600 dark:bg-zinc-900/40";
+          "border-zinc-200/90 bg-white dark:border-zinc-600/80 dark:bg-zinc-900/50";
         if (revealed) {
           if (isCorrect) {
             boxClass =
-              "border-emerald-500 bg-emerald-50/90 dark:border-emerald-600 dark:bg-emerald-950/35";
+              "border-emerald-400/90 bg-emerald-50/80 ring-1 ring-emerald-200/60 dark:border-emerald-600 dark:bg-emerald-950/35 dark:ring-emerald-900/40";
           } else if (isPick) {
             boxClass =
-              "border-red-400 bg-red-50/90 dark:border-red-500 dark:bg-red-950/30";
+              "border-red-300/90 bg-red-50/80 ring-1 ring-red-200/50 dark:border-red-500 dark:bg-red-950/30 dark:ring-red-900/30";
           } else {
             boxClass =
-              "border-zinc-200 bg-zinc-50/80 dark:border-zinc-700 dark:bg-zinc-900/50";
+              "border-zinc-200/70 bg-zinc-50/60 opacity-80 dark:border-zinc-700 dark:bg-zinc-900/40";
           }
         } else if (isPick) {
           boxClass =
-            "border-zinc-400 bg-zinc-50 dark:border-zinc-500 dark:bg-zinc-800";
+            "border-zinc-400 bg-zinc-50 ring-1 ring-zinc-200/80 dark:border-zinc-500 dark:bg-zinc-800 dark:ring-zinc-700";
         }
 
         return (
@@ -849,16 +964,26 @@ function OptionGrid({
               type="button"
               disabled={revealed}
               onClick={() => onSelect(opt.id)}
-              className={`w-full rounded-lg border px-3 py-2.5 text-left transition ${optionClassName} ${boxClass} ${
-                revealed ? "cursor-default" : "hover:border-zinc-400"
+              className={`w-full rounded-xl border px-4 py-3 text-left transition ${optionClassName} ${boxClass} ${
+                revealed
+                  ? "cursor-default"
+                  : "hover:border-zinc-300 hover:bg-zinc-50 hover:shadow-sm active:scale-[0.995] dark:hover:border-zinc-500 dark:hover:bg-zinc-800/80"
               }`}
             >
-              <span className="block whitespace-normal break-words text-sm leading-relaxed text-zinc-800 dark:text-zinc-100">
-                {opt.label}
+              <span className={`block whitespace-normal break-words ${FLASHCARD_DRILL_BODY_CLASS}`}>
+                <QuizOptionLabel
+                  label={opt.label}
+                  highlight={
+                    revealed && !isCorrect ? opt.wrongHighlight : undefined
+                  }
+                />
               </span>
               {revealed && opt.explanation ? (
                 <QuizOptionFeedback
                   summary={opt.explanation ?? ""}
+                  detail={opt.explanationDetail}
+                  microTip={isCorrect ? opt.microTip : undefined}
+                  reasonType={opt.reasonType}
                   tone={
                     isCorrect
                       ? "correct"
@@ -928,10 +1053,8 @@ function DrillMcBlock({
 }) {
   const { t } = useI18n();
   return (
-    <div className="space-y-3">
-      <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
-        {prompt}
-      </p>
+    <div className="space-y-4">
+      <p className={FLASHCARD_DRILL_PROMPT_CLASS}>{prompt}</p>
       {promptDetail ? (
         <p className="rounded-lg border border-zinc-100 bg-zinc-50/80 px-3 py-2 text-sm leading-relaxed text-zinc-700 dark:border-zinc-800 dark:bg-zinc-800/50 dark:text-zinc-300">
           {promptDetail}

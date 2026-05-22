@@ -8,7 +8,8 @@ import { ChevronLeft, BookText, Maximize2, Minimize2 } from "lucide-react";
 import { getWritingTest } from "@/lib/writing-data";
 import { getWritingContent } from "@/lib/writing-content";
 import { useI18n } from "@/components/i18n-provider";
-import { ExamTimer } from "@/components/exam-countdown";
+import { WritingTask1WordCount } from "@/components/exam-countdown";
+import { getWritingProgress, upsertWritingProgress } from "@/lib/writing-progress";
 import { AddFlashcardModal, HighlightableSegment, HighlightToolbar, HighlightsContext, type Highlight, } from "@/components/ielts";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 const RichTextEditor = dynamic(() => import("@/components/RichTextEditor").then((m) => m.RichTextEditor), { ssr: false, loading: () => <div className="min-h-[200px] animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800"/> });
@@ -41,6 +42,10 @@ export default function WritingTestPage() {
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
     const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
     const contentRef = useRef<HTMLDivElement>(null);
+    const progressReadyRef = useRef(false);
+    const skipAutosaveRef = useRef(true);
+    const AUTOSAVE_MS = 1400;
+    const [saveHint, setSaveHint] = useState<"idle" | "saving" | "saved">("idle");
     const addHighlight = useCallback((segmentId: string, start: number, end: number) => {
         if (start >= end)
             return;
@@ -140,6 +145,60 @@ export default function WritingTestPage() {
         document.addEventListener("mouseup", onMouseUp);
         return () => document.removeEventListener("mouseup", onMouseUp);
     }, [getSelectionSegmentInfo]);
+    useEffect(() => {
+        if (!setId || !testId) return;
+        progressReadyRef.current = false;
+        skipAutosaveRef.current = true;
+        let cancelled = false;
+        void (async () => {
+            try {
+                const row = await getWritingProgress(setId, testId);
+                if (!row || cancelled) return;
+                setTask1Html(row.task1Html);
+                setTask2Html(row.task2Html);
+                if (row.highlights.length > 0) {
+                    setHighlights(row.highlights);
+                }
+            } catch {
+                /* guest or offline */
+            } finally {
+                if (!cancelled) {
+                    progressReadyRef.current = true;
+                    skipAutosaveRef.current = false;
+                }
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [setId, testId]);
+    useEffect(() => {
+        if (!progressReadyRef.current || skipAutosaveRef.current) return;
+        if (!setId || !testId) return;
+        setSaveHint("saving");
+        const timer = window.setTimeout(() => {
+            void upsertWritingProgress({
+                setId,
+                testId,
+                task1Html,
+                task2Html,
+                highlights,
+            }).then((result) => {
+                if (!result.ok) return;
+                setSaveHint("saved");
+                if (result.dailyWritingWords != null) {
+                    void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
+                        ({ publishIeltsWritingWordsCounter }) =>
+                            publishIeltsWritingWordsCounter(
+                                result.dailyWritingWords!,
+                                result.dailyWritingCompleted,
+                            ),
+                    );
+                }
+            });
+        }, AUTOSAVE_MS);
+        return () => window.clearTimeout(timer);
+    }, [task1Html, task2Html, highlights, setId, testId]);
     const handleHighlightClick = useCallback(() => {
         if (!toolbar)
             return;
@@ -205,7 +264,17 @@ export default function WritingTestPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <ExamTimer totalMinutes={60}/>
+          <WritingTask1WordCount
+            html={task1Html}
+            targetWords={150}
+            label={t("writingWordCountUnit")}
+            ariaLabel={t("writingTask1WordCountAria")}
+          />
+          {saveHint === "saved" && (
+            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              {t("writingSavedToCloud")}
+            </span>
+          )}
           <button type="button" onClick={toggleFullscreen} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200" aria-label={t("ariaToggleFullscreen")} title={t("ariaToggleFullscreen")}>
             {isFullscreen ? <Minimize2 className="h-4 w-4"/> : <Maximize2 className="h-4 w-4"/>}
           </button>

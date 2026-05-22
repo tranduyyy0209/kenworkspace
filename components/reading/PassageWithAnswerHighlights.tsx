@@ -224,13 +224,13 @@ export function PassageWithAnswerHighlights({
         p.highlight ? (
           <span key={i} className="inline">
             <mark
-              className="rounded bg-amber-200/90 px-0.5 text-inherit dark:bg-amber-500/40"
+              className="rounded-sm bg-emerald-200/95 px-1 py-0.5 font-medium text-emerald-950 ring-1 ring-emerald-400/60 dark:bg-emerald-500/35 dark:text-emerald-50 dark:ring-emerald-400/50"
               id={`reading-answer-${p.qNum}`}
             >
               {p.text}
             </mark>
             <span
-              className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-zinc-600 px-1 text-[10px] font-semibold text-white dark:bg-zinc-500"
+              className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1 text-[11px] font-bold text-white shadow-sm dark:bg-emerald-500"
               aria-hidden
             >
               {p.qNum}

@@ -1052,7 +1052,7 @@ export const engnovateReadingAnswers: Record<string, Record<number, string | str
     "cambridge-20|test-2": {
         "1": "tail",
         "2": "flippers",
-        "3": "hair",
+        "3": "hairs",
         "4": "seagrasses",
         "5": "lips",
         "6": "buoyancy",

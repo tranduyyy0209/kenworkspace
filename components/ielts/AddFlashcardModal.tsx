@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { toast } from "react-toastify";
-import { Loader2, X } from "lucide-react";
+import { Loader2, Search, X } from "lucide-react";
 import {
   addFlashcard,
   createFlashcardSet,
@@ -13,7 +13,9 @@ import {
 } from "@/lib/flashcard-storage";
 import type { SuggestPlacementResult } from "@/lib/flashcard-set-ai";
 import { useI18n } from "@/components/i18n-provider";
-import { FlashcardHeadwordField } from "@/components/flashcard-headword-field";
+import { DictionaryEntryPanel } from "@/components/dictionary/DictionaryEntryPanel";
+import { dictionaryPosLabel } from "@/lib/dictionary-pos-labels";
+import { flashcardTopicLabel } from "@/lib/flashcard-set-topics";
 import {
   formatFlashcardIpa,
   preserveLemmaCasingFromSelection,
@@ -21,6 +23,11 @@ import {
 import { authFetch } from "@/lib/auth-context";
 import { upsertSearchedWord } from "@/lib/library-storage";
 import type { DictionaryEntry, PartOfSpeech } from "@/lib/types";
+import { plainTextFromExampleHtml } from "@/lib/flashcard-examples";
+import {
+  buildSenseSnapshotFromEntry,
+  getSelectedSense,
+} from "@/lib/flashcard-sense-snapshot";
 import {
   dictionaryPosToFlashcardDb,
   formatWordWithPosShort,
@@ -62,13 +69,14 @@ export function AddFlashcardModal({
   onSaved,
 }: Props) {
   const { t } = useI18n();
+  const posLabel = (pos: string) => dictionaryPosLabel(pos, t);
   const [sets, setSets] = useState<FlashcardSet[]>([]);
   const [selectedSetId, setSelectedSetId] = useState<string>("");
-  const [word, setWord] = useState(initialWord);
+  const [entry, setEntry] = useState<DictionaryEntry | null>(null);
+  const [selectedSenseIndex, setSelectedSenseIndex] = useState(0);
+  const [searchInput, setSearchInput] = useState(() => initialWord.trim());
+  const [word, setWord] = useState("");
   const [example, setExample] = useState("");
-  const [definition, setDefinition] = useState("");
-  const [posCode, setPosCode] = useState<PartOfSpeech | null>(null);
-  const [ipa, setIpa] = useState("");
   const [defLoading, setDefLoading] = useState(false);
   const [defError, setDefError] = useState<string | null>(null);
   const [showCreateSet, setShowCreateSet] = useState(false);
@@ -79,6 +87,17 @@ export function AddFlashcardModal({
   const abortRef = useRef<AbortController | null>(null);
   const placementAbortRef = useRef<AbortController | null>(null);
   const contextExampleRef = useRef(initialExample?.trim() ?? "");
+  const skipDefineDebounceRef = useRef(false);
+  const [lookupVersion, setLookupVersion] = useState(0);
+
+  const selectedSense = entry ? getSelectedSense(
+    buildSenseSnapshotFromEntry(entry, selectedSenseIndex, contextExampleRef.current),
+  ) : null;
+  const definitionPlain = selectedSense?.meaning ?? "";
+
+  useEffect(() => {
+    setSearchInput(initialWord.trim());
+  }, [initialWord]);
 
   useEffect(() => {
     contextExampleRef.current = initialExample?.trim() ?? "";
@@ -96,72 +115,90 @@ export function AddFlashcardModal({
   }, []);
 
   useEffect(() => {
-    const w = initialWord.trim();
-    if (!w) {
+    const w = searchInput.trim();
+    if (w.length < 2) {
       abortRef.current?.abort();
+      setEntry(null);
       setWord("");
-      setDefinition("");
-      setExample("");
-      setPosCode(null);
-      setIpa("");
+      setSelectedSenseIndex(0);
       setDefLoading(false);
       setDefError(null);
       return;
     }
 
-    setWord(w);
-    setDefLoading(true);
     setDefError(null);
-    setPosCode(null);
-    abortRef.current?.abort();
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
+    const delay = skipDefineDebounceRef.current ? 0 : 550;
+    skipDefineDebounceRef.current = false;
 
-    authFetch("/api/define", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ word: w }),
-      signal: ctrl.signal,
-    } as RequestInit)
-      .then((r) => r.json())
-      .then((data) => {
-        if (ctrl.signal.aborted) return;
-        const parsed = data as DictionaryEntry;
-        if (!parsed?.senses?.length) {
+    const timer = setTimeout(() => {
+      setDefLoading(true);
+      setEntry(null);
+      setSelectedSenseIndex(0);
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+
+      authFetch("/api/define", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ word: w }),
+        signal: ctrl.signal,
+      } as RequestInit)
+        .then((r) => r.json())
+        .then((data) => {
+          if (ctrl.signal.aborted) return;
+          const parsed = data as DictionaryEntry & { error?: string };
+          if (parsed?.error || !parsed?.senses?.length) {
+            setDefError(t("flashcardDefineLoadError"));
+            setEntry(null);
+            return;
+          }
+          const lemma = preserveLemmaCasingFromSelection(
+            w,
+            parsed.word?.trim() || w,
+          );
+          const normalized: DictionaryEntry = {
+            ...parsed,
+            word: lemma,
+          };
+          setEntry(normalized);
+          applySenseToHeading(normalized, 0);
+          upsertSearchedWord(normalized).catch(() => {});
+        })
+        .catch((e) => {
+          if ((e as Error)?.name === "AbortError") return;
           setDefError(t("flashcardDefineLoadError"));
-          setDefinition("");
-          setExample("");
-          setPosCode(null);
-          setIpa("");
-          return;
-        }
-        const sense = parsed.senses[0];
-        const lemma = preserveLemmaCasingFromSelection(
-          w,
-          parsed.word?.trim() || w,
-        );
-        setWord(formatWordWithPosShort(lemma, sense.partOfSpeech));
-        setDefinition(sense.meaning ?? "");
-        const ctx = contextExampleRef.current;
-        setExample(
-          plainExampleToRteHtml(
-            ctx || sense.examples?.[0] || "",
-          ),
-        );
-        setPosCode(sense.partOfSpeech);
-        setIpa(formatFlashcardIpa(sense.ipaUs) || "");
-        upsertSearchedWord(parsed).catch(() => {});
-      })
-      .catch((e) => {
-        if ((e as Error)?.name === "AbortError") return;
-        setDefError(t("flashcardDefineLoadError"));
-      })
-      .finally(() => {
-        if (!ctrl.signal.aborted) setDefLoading(false);
-      });
+        })
+        .finally(() => {
+          if (!ctrl.signal.aborted) setDefLoading(false);
+        });
+    }, delay);
 
-    return () => ctrl.abort();
-  }, [initialWord, t]);
+    return () => {
+      clearTimeout(timer);
+      abortRef.current?.abort();
+    };
+  }, [searchInput, lookupVersion, t]);
+
+  function runDefineNow() {
+    const w = searchInput.trim();
+    if (w.length < 2) return;
+    if (w !== searchInput) setSearchInput(w);
+    skipDefineDebounceRef.current = true;
+    setLookupVersion((v) => v + 1);
+  }
+
+  function applySenseToHeading(
+    dict: DictionaryEntry,
+    senseIdx: number,
+  ) {
+    const sense = dict.senses[
+      Math.min(Math.max(0, senseIdx), dict.senses.length - 1)
+    ];
+    if (!sense) return;
+    setWord(formatWordWithPosShort(dict.word, sense.partOfSpeech));
+    setSelectedSenseIndex(senseIdx);
+  }
 
   useEffect(() => {
     const w = word.trim();
@@ -170,7 +207,7 @@ export function AddFlashcardModal({
       placementAbortRef.current?.abort();
       return;
     }
-    const defPlain = definition.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const defPlain = definitionPlain.trim();
     const ctrl = new AbortController();
     placementAbortRef.current = ctrl;
     const timer = setTimeout(() => {
@@ -190,7 +227,7 @@ export function AddFlashcardModal({
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [word, definition]);
+  }, [word, definitionPlain]);
 
   const applyPlacement = async () => {
     if (!placement) return;
@@ -206,25 +243,13 @@ export function AddFlashcardModal({
         setSelectedSetId(existing.id);
         return;
       }
-      const created = await createFlashcardSet(placement.setName);
+      const created = await createFlashcardSet(
+        placement.setName,
+        placement.register,
+      );
       const loaded = await getFlashcardSets();
       setSets(loaded);
       setSelectedSetId(created.id);
-    } catch {
-      toast.error(t("toastVocabNotesError"));
-    }
-  };
-
-  const handleCreateSet = async () => {
-    const name = newSetName.trim() || t("newSet");
-    try {
-      const newSet = await createFlashcardSet(name);
-      const loaded = await getFlashcardSets();
-      setSets(loaded);
-      setSelectedSetId(newSet.id);
-      setShowCreateSet(false);
-      setNewSetName("");
-      toast.success(t("toastSetCreated"));
     } catch {
       toast.error(t("toastVocabNotesError"));
     }
@@ -243,15 +268,30 @@ export function AddFlashcardModal({
         return;
       }
     }
+    const sense = selectedSense;
+    if (!sense) {
+      toast.error(t("flashcardDefineLoadError"));
+      return;
+    }
+    const contextPlain = plainTextFromExampleHtml(example);
+    const snapshot = entry
+      ? buildSenseSnapshotFromEntry(
+          entry,
+          selectedSenseIndex,
+          contextPlain || contextExampleRef.current || undefined,
+        )
+      : null;
+
     setSaving(true);
     try {
       await addFlashcard(
         setId,
         word,
-        definition,
+        sense.meaning,
         example,
-        posCode ? dictionaryPosToFlashcardDb(posCode) : undefined,
-        ipa.trim() || undefined,
+        dictionaryPosToFlashcardDb(sense.partOfSpeech as PartOfSpeech),
+        formatFlashcardIpa(sense.ipaUs) || undefined,
+        snapshot ?? undefined,
       );
       onSaved?.();
       onClose();
@@ -262,7 +302,22 @@ export function AddFlashcardModal({
     }
   };
 
-  const canSave = word.trim().length > 0;
+  const canSave = word.trim().length > 0 && !!selectedSense;
+
+  const handleCreateSet = async () => {
+    const name = newSetName.trim() || t("newSet");
+    try {
+      const newSet = await createFlashcardSet(name);
+      const loaded = await getFlashcardSets();
+      setSets(loaded);
+      setSelectedSetId(newSet.id);
+      setShowCreateSet(false);
+      setNewSetName("");
+      toast.success(t("toastSetCreated"));
+    } catch {
+      toast.error(t("toastVocabNotesError"));
+    }
+  };
 
   return (
     <div
@@ -273,10 +328,10 @@ export function AddFlashcardModal({
       aria-labelledby="add-flashcard-title"
     >
       <div
-        className="w-full max-w-md rounded-xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+        className="flex max-h-[min(92vh,900px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between">
+        <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">
           <h2
             id="add-flashcard-title"
             className="text-lg font-semibold text-zinc-900 dark:text-zinc-100"
@@ -293,163 +348,204 @@ export function AddFlashcardModal({
           </button>
         </div>
 
-        <div className="mt-4 space-y-4">
-          {(placementLoading || placement) && (
-            <div className="rounded-lg border border-amber-200/80 bg-amber-50/50 px-3 py-2.5 dark:border-amber-800/40 dark:bg-amber-950/20">
-              <p className="text-xs font-semibold uppercase tracking-wide text-amber-900 dark:text-amber-200">
-                Suggested collection
-              </p>
-              {placementLoading ? (
-                <p className="mt-1 flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Picking a folder…
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          <div className="space-y-4">
+            {(placementLoading || placement) && (
+              <div className="rounded-lg border border-amber-200/80 bg-amber-50/50 px-3 py-2.5 dark:border-amber-800/40 dark:bg-amber-950/20">
+                <p className="text-xs font-semibold uppercase tracking-wide text-amber-900 dark:text-amber-200">
+                  {t("selectSet")}
                 </p>
-              ) : placement ? (
-                <>
+                {placementLoading ? (
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Picking a folder…
+                  </p>
+                ) : placement ? (
+                  <>
                   <p className="mt-1 text-sm font-medium text-zinc-900 dark:text-zinc-100">
                     {placement.setName}
-                    <span className="ml-1.5 font-normal text-zinc-500">
-                      ({placement.register})
-                    </span>
                   </p>
-                  <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-                    {placement.reason}
+                  <p className="mt-0.5 text-xs text-amber-900/90 dark:text-amber-200/90">
+                    {t("flashcardPlacementTopic")}:{" "}
+                    {flashcardTopicLabel(placement.register, t)}
+                    {placement.action === "existing" ? (
+                      <span className="text-zinc-600 dark:text-zinc-400">
+                        {" "}
+                        · {t("flashcardPlacementExisting")}
+                      </span>
+                    ) : null}
                   </p>
+                    <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+                      {placement.reason}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void applyPlacement()}
+                      className="mt-2 text-sm font-medium text-amber-900 underline-offset-2 hover:underline dark:text-amber-200"
+                    >
+                      Use this collection
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                {t("selectSet")}
+              </label>
+              {showCreateSet ? (
+                <div className="mt-1 flex gap-2">
+                  <input
+                    type="text"
+                    value={newSetName}
+                    onChange={(e) => setNewSetName(e.target.value)}
+                    placeholder={t("setName")}
+                    className="flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                    autoFocus
+                  />
                   <button
                     type="button"
-                    onClick={() => void applyPlacement()}
-                    className="mt-2 text-sm font-medium text-amber-900 underline-offset-2 hover:underline dark:text-amber-200"
+                    onClick={handleCreateSet}
+                    className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
                   >
-                    Use this collection
+                    {t("createSet")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateSet(false)}
+                    className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-600"
+                  >
+                    {t("cancel")}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <select
+                    value={selectedSetId}
+                    onChange={(e) => setSelectedSetId(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                  >
+                    <option value="">{t("selectSet")}</option>
+                    {sets.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateSet(true)}
+                    className="mt-2 text-sm text-zinc-700 hover:underline dark:text-zinc-400"
+                  >
+                    {t("orCreateNewSet")}
                   </button>
                 </>
-              ) : null}
+              )}
             </div>
-          )}
 
-          <div>
-            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-              {t("selectSet")}
-            </label>
-            {showCreateSet ? (
+            <div>
+              <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                {t("wordOrPhrase")}
+              </label>
               <div className="mt-1 flex gap-2">
                 <input
                   type="text"
-                  value={newSetName}
-                  onChange={(e) => setNewSetName(e.target.value)}
-                  placeholder={t("setName")}
-                  className="flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
-                  autoFocus
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      runDefineNow();
+                    }
+                  }}
+                  placeholder={t("searchPlaceholder")}
+                  className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                  autoFocus={!initialWord.trim()}
                 />
                 <button
                   type="button"
-                  onClick={handleCreateSet}
-                  className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                  onClick={runDefineNow}
+                  disabled={searchInput.trim().length < 2 || defLoading}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
                 >
-                  {t("createSet")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowCreateSet(false)}
-                  className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-600 dark:text-zinc-300"
-                >
-                  {t("cancel")}
+                  {defLoading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Search className="h-4 w-4" />
+                  )}
+                  {t("searchButton")}
                 </button>
               </div>
-            ) : (
-              <>
-                <select
-                  value={selectedSetId}
-                  onChange={(e) => setSelectedSetId(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
-                >
-                  <option value="">{t("selectSet")}</option>
-                  {sets.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => setShowCreateSet(true)}
-                  className="mt-2 text-sm text-zinc-700 hover:underline dark:text-zinc-400"
-                >
-                  {t("orCreateNewSet")}
-                </button>
-              </>
-            )}
-          </div>
+              <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                {searchInput.trim().length < 2
+                  ? t("flashcardAddWordMin")
+                  : t("flashcardAddWordHint")}
+              </p>
+            </div>
 
-          <div>
-            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-              {t("wordOrPhrase")}
-            </label>
-            <FlashcardHeadwordField
-              className="mt-1"
-              word={word}
-              ipa={ipa}
-              partOfSpeech={
-                posCode ? dictionaryPosToFlashcardDb(posCode) : undefined
-              }
-              posCode={posCode}
-              onWordChange={setWord}
-              onIpaChange={setIpa}
-              onPosCodeChange={setPosCode}
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-              {t("definitionLabel")}
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50/40 p-3 dark:border-zinc-700 dark:bg-zinc-800/25">
               {defLoading ? (
-                <span className="ml-2 inline-flex items-center gap-1 text-zinc-400">
-                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                <p className="flex items-center gap-2 text-sm text-zinc-500">
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   {t("flashcardAutoDefining")}
-                </span>
-              ) : null}
-              {defError ? (
-                <span className="ml-2 text-red-600 dark:text-red-400">
+                </p>
+              ) : defError ? (
+                <p className="text-sm text-red-600 dark:text-red-400">
                   {defError}
-                </span>
-              ) : null}
-            </label>
-            <input
-              type="text"
-              value={definition}
-              onChange={(e) => setDefinition(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
-              placeholder={t("definitionPlaceholder")}
-            />
-          </div>
+                </p>
+              ) : entry ? (
+                <DictionaryEntryPanel
+                  entry={entry}
+                  t={t}
+                  posLabel={posLabel}
+                  selectedSenseIndex={selectedSenseIndex}
+                  onSelectSense={(idx) => applySenseToHeading(entry, idx)}
+                  selectableSenses={entry.senses.length > 1}
+                  dense
+                />
+              ) : searchInput.trim().length >= 2 ? null : (
+                <p className="text-xs text-zinc-400 dark:text-zinc-500">
+                  {t("flashcardAddWordMin")}
+                </p>
+              )}
+            </div>
 
-          <div>
-            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-              {t("example")}
-            </label>
-            <RichTextEditor
-              value={example}
-              onChange={setExample}
-              placeholder={`${t("example")}…`}
-              className="mt-1"
-              minHeightClassName="min-h-[80px]"
-            />
+            <div>
+              <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                {initialExample?.trim()
+                  ? t("flashcardFromReading")
+                  : t("flashcardExampleOptional")}
+              </label>
+              {entry ? (
+                <p className="mt-1 text-[11px] text-zinc-400 dark:text-zinc-500">
+                  {t("flashcardDictionaryExamplesHint")}
+                </p>
+              ) : null}
+              <RichTextEditor
+                value={example}
+                onChange={setExample}
+                placeholder={`${t("example")}…`}
+                className="mt-1"
+                minHeightClassName="min-h-[64px]"
+              />
+            </div>
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col gap-3">
+        <div className="shrink-0 border-t border-zinc-200 px-5 py-4 dark:border-zinc-700">
           <button
             type="button"
             onClick={handleSave}
-            disabled={!canSave || saving}
-            className="w-full rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50 dark:bg-red-600 dark:hover:bg-red-700"
+            disabled={!canSave || saving || defLoading}
+            className="w-full rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
           >
-            {t("saveButton")}
+            {saving ? t("saving") : t("saveButton")}
           </button>
           <Link
             href="/flashcards"
             onClick={onClose}
-            className="block text-center text-sm text-zinc-600 hover:underline dark:text-zinc-400"
+            className="mt-3 block text-center text-sm text-zinc-600 hover:underline dark:text-zinc-400"
           >
             {t("goToFlashcards")}
           </Link>

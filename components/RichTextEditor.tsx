@@ -63,12 +63,12 @@ import {
   Quote,
   Code,
   Table as TableIcon,
-  Grid2x2,
+  TableProperties,
   Minus,
   Trash2,
-  BetweenVerticalEnd,
-  BetweenHorizontalEnd,
-  X,
+  ListPlus,
+  Rows3,
+  Columns3,
   Undo2,
   Redo2,
   Plus,
@@ -698,6 +698,50 @@ export function RichTextEditor({
       </button>
     </Tooltip>
   );
+  const RTE_TABLE_ICON = { size: 16, strokeWidth: 2 } as const;
+  const RteTableTBtn = ({
+    label,
+    caption,
+    disabled,
+    danger,
+    onClick,
+    children,
+  }: {
+    label: string;
+    caption: string;
+    disabled?: boolean;
+    danger?: boolean;
+    onClick: () => void;
+    children: ReactNode;
+  }) => (
+    <Tooltip
+      content={label}
+      delayShow={RTE_TOOLTIP_DELAY}
+      delayHide={RTE_TOOLTIP_HIDE}
+      placement="bottom"
+      offset={RTE_TOOLTIP_OFFSET}
+    >
+      <button
+        type="button"
+        aria-label={label}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onClick}
+        disabled={disabled}
+        className={[
+          "inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs font-semibold transition",
+          "disabled:cursor-not-allowed disabled:opacity-40",
+          danger
+            ? "border-red-200 bg-white text-red-700 hover:border-red-300 hover:bg-red-50 dark:border-red-900/50 dark:bg-zinc-800 dark:text-red-400 dark:hover:bg-red-950/50"
+            : "border-zinc-200 bg-white text-zinc-800 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-zinc-500 dark:hover:bg-zinc-700",
+        ].join(" ")}
+      >
+        <span className="flex shrink-0 items-center justify-center [&_svg]:shrink-0">
+          {children}
+        </span>
+        <span className="whitespace-nowrap leading-none">{caption}</span>
+      </button>
+    </Tooltip>
+  );
   const applyInsertTable = () => {
     const rows = clampInt(tableRows, 1, 20);
     const cols = clampInt(tableCols, 1, 20);
@@ -991,64 +1035,79 @@ export function RichTextEditor({
                 </RteTBtn>
 
                 {tb.table && (
-                  <>
-                    <div className="mx-1 h-5 w-px shrink-0 bg-zinc-300 dark:bg-zinc-600" />
-                    <RteTBtn
+                  <div
+                    className="mx-1 flex shrink-0 flex-nowrap items-center gap-1 rounded-lg border border-amber-300/90 bg-amber-50 px-1.5 py-1 shadow-sm dark:border-amber-800/70 dark:bg-amber-950/35"
+                    role="group"
+                    aria-label={t("rteTableToolbarGroup")}
+                  >
+                    <span className="hidden shrink-0 px-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-900 dark:text-amber-200 sm:inline">
+                      {t("rteTableToolbarGroup")}
+                    </span>
+                    <RteTableTBtn
                       label={t("rteTableSelectAll")}
-                      active={false}
+                      caption={t("rteTableBtnAll")}
                       disabled={readOnly}
                       onClick={() => {
                         editor.chain().focus().run();
                         selectWholeTable(editor);
                       }}
                     >
-                      <Grid2x2 size={14} />
-                    </RteTBtn>
-                    <RteTBtn
+                      <TableProperties {...RTE_TABLE_ICON} />
+                    </RteTableTBtn>
+                    <RteTableTBtn
                       label={t("rteTableDelete")}
-                      active={false}
+                      caption={t("rteTableBtnDel")}
+                      danger
                       disabled={!tb.canDeleteTable}
                       onClick={() => editor.chain().focus().deleteTable().run()}
                     >
-                      <Trash2 size={14} />
-                    </RteTBtn>
-                    <RteTBtn
+                      <Trash2 {...RTE_TABLE_ICON} />
+                    </RteTableTBtn>
+                    <div
+                      className="mx-0.5 h-6 w-px shrink-0 bg-amber-300/80 dark:bg-amber-800/80"
+                      aria-hidden
+                    />
+                    <RteTableTBtn
                       label={t("rteTableAddRow")}
-                      active={false}
+                      caption={t("rteTableBtnRowAdd")}
                       disabled={!tb.canAddRowAfter}
                       onClick={() => editor.chain().focus().addRowAfter().run()}
                     >
-                      <BetweenVerticalEnd size={14} />
-                    </RteTBtn>
-                    <RteTBtn
+                      <ListPlus {...RTE_TABLE_ICON} />
+                    </RteTableTBtn>
+                    <RteTableTBtn
                       label={t("rteTableDeleteRow")}
-                      active={false}
+                      caption={t("rteTableBtnRowDel")}
                       disabled={!tb.canDeleteRow}
                       onClick={() => editor.chain().focus().deleteRow().run()}
                     >
-                      <Minus size={14} />
-                    </RteTBtn>
-                    <RteTBtn
+                      <Rows3 {...RTE_TABLE_ICON} />
+                    </RteTableTBtn>
+                    <div
+                      className="mx-0.5 h-6 w-px shrink-0 bg-amber-300/80 dark:bg-amber-800/80"
+                      aria-hidden
+                    />
+                    <RteTableTBtn
                       label={t("rteTableAddColumn")}
-                      active={false}
+                      caption={t("rteTableBtnColAdd")}
                       disabled={!tb.canAddColumnAfter}
                       onClick={() =>
                         editor.chain().focus().addColumnAfter().run()
                       }
                     >
-                      <BetweenHorizontalEnd size={14} />
-                    </RteTBtn>
-                    <RteTBtn
+                      <Columns3 {...RTE_TABLE_ICON} />
+                    </RteTableTBtn>
+                    <RteTableTBtn
                       label={t("rteTableDeleteColumn")}
-                      active={false}
+                      caption={t("rteTableBtnColDel")}
                       disabled={!tb.canDeleteColumn}
                       onClick={() =>
                         editor.chain().focus().deleteColumn().run()
                       }
                     >
-                      <X size={14} />
-                    </RteTBtn>
-                  </>
+                      <Columns3 {...RTE_TABLE_ICON} />
+                    </RteTableTBtn>
+                  </div>
                 )}
 
                 <div className="mx-1 h-5 w-px shrink-0 bg-zinc-300 dark:bg-zinc-600" />

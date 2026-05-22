@@ -17,8 +17,10 @@ export const ONE_SHOT_DAILY_TASK_IDS = new Set<string>([
 export const VOCAB_TASK_IDS = [
   "vocab_10",
   "vocab_practice_daily",
-  "vocab_sentence_5",
 ] as const;
+
+/** Removed from defaults — purged on template fetch for existing users. */
+export const RETIRED_DAILY_TASK_IDS = ["vocab_sentence_5"] as const;
 
 export const CHESS_TASK_IDS = [
   "chess_game_15_10",

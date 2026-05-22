@@ -19,7 +19,11 @@ import {
 } from "@/lib/flashcard-quiz";
 import { externalizeQuizDistractors } from "@/lib/flashcard-quiz-external-pool";
 import { enrichQuizOptionExplanations } from "@/lib/flashcard-quiz-explanations";
-import { buildOrderQuestion } from "@/lib/flashcard-quiz-order";
+import {
+  buildOrderQuestion,
+  exampleSentenceForOrder,
+  orderCopiesCardExample,
+} from "@/lib/flashcard-quiz-order";
 import { buildPassageCloze } from "@/lib/flashcard-quiz-passage";
 import { isValidAiPassageBlock } from "@/lib/flashcard-passage-validate";
 import { quizHasAnyStep } from "@/lib/flashcard-quiz-practice";
@@ -134,9 +138,14 @@ function resolveOrder(
   card: Flashcard,
   pool: Flashcard[],
   order: AiCardQuiz["order"],
+  opts?: { allowStaticFallback?: boolean },
 ): AiCardQuiz["order"] {
-  if (isValidOrderQuestion(order)) return order;
-  return buildOrderQuestion(card, pool) ?? order ?? null;
+  const rejectPhrase = exampleSentenceForOrder(card);
+  if (isValidOrderQuestion(order, { rejectPhrase })) return order;
+  if (opts?.allowStaticFallback === false) return null;
+  const fallback = buildOrderQuestion(card, pool);
+  if (fallback && isValidOrderQuestion(fallback, { rejectPhrase })) return fallback;
+  return order ?? fallback ?? null;
 }
 
 function finalizeQuiz(
@@ -144,12 +153,15 @@ function finalizeQuiz(
   pool: Flashcard[],
   quiz: AiCardQuiz,
   source: FlashcardQuizSource,
+  opts?: { allowStaticOrderFallback?: boolean },
 ): AiCardQuiz {
   const base = normalizeQuiz(quiz);
   const withFallbacks: AiCardQuiz = {
     ...base,
     sentence: resolveSentence(card, pool, base.sentence),
-    order: resolveOrder(card, pool, base.order),
+    order: resolveOrder(card, pool, base.order, {
+      allowStaticFallback: opts?.allowStaticOrderFallback !== false,
+    }),
     passage: resolvePassage(card, pool, base.passage),
     gap:
       base.gap ??
@@ -180,7 +192,7 @@ function buildQuizPayload(
   card: Flashcard,
   pool: Flashcard[],
   sessionKey?: string,
-  passageOnly?: boolean,
+  mode?: "passageOnly" | "orderOnly",
 ) {
   const topicHints = pool
     .filter((c) => c.id !== card.id)
@@ -199,8 +211,34 @@ function buildQuizPayload(
     },
     poolHints: topicHints,
     sessionKey: sessionKey?.trim() || undefined,
-    passageOnly: passageOnly === true ? true : undefined,
+    passageOnly: mode === "passageOnly" ? true : undefined,
+    orderOnly: mode === "orderOnly" ? true : undefined,
   };
+}
+
+function orderNeedsFreshAi(
+  card: Flashcard,
+  order: AiCardQuiz["order"] | null | undefined,
+): boolean {
+  if (!order) return true;
+  return orderCopiesCardExample(card, order);
+}
+
+async function requestFreshOrderBlock(
+  card: Flashcard,
+  pool: Flashcard[],
+  sessionKey?: string,
+): Promise<AiCardQuiz["order"] | null> {
+  const res = await postGenerateQuiz(
+    buildQuizPayload(card, pool, sessionKey, "orderOnly"),
+  );
+  const order = res?.order ?? null;
+  if (!order || orderCopiesCardExample(card, order)) return null;
+  return isValidOrderQuestion(order, {
+    rejectPhrase: exampleSentenceForOrder(card),
+  })
+    ? order
+    : null;
 }
 
 async function postGenerateQuiz(
@@ -221,6 +259,7 @@ async function requestAiQuiz(
   card: Flashcard,
   pool: Flashcard[],
   sessionKey?: string,
+  opts?: { fresh?: boolean },
 ): Promise<AiCardQuiz | null> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
@@ -229,18 +268,29 @@ async function requestAiQuiz(
       );
       if (!quiz) continue;
 
-      if (isValidAiPassageBlock(quiz.passage, card)) return quiz;
+      let merged = quiz;
+
+      if (opts?.fresh && orderNeedsFreshAi(card, merged.order)) {
+        const freshOrder = await requestFreshOrderBlock(
+          card,
+          pool,
+          sessionKey ? `${sessionKey}-ord${attempt}` : undefined,
+        );
+        if (freshOrder) merged = { ...merged, order: freshOrder };
+      }
+
+      if (isValidAiPassageBlock(merged.passage, card)) return merged;
 
       const passageOnly = await postGenerateQuiz(
-        buildQuizPayload(card, pool, sessionKey, true),
+        buildQuizPayload(card, pool, sessionKey, "passageOnly"),
       );
       if (
         passageOnly?.passage &&
         isValidAiPassageBlock(passageOnly.passage, card)
       ) {
-        return { ...quiz, passage: passageOnly.passage };
+        return { ...merged, passage: passageOnly.passage };
       }
-      return quiz;
+      return merged;
     } catch {
       /* retry */
     }
@@ -271,17 +321,37 @@ export async function fetchCardQuiz(
     }
   }
 
-  const aiQuiz = await requestAiQuiz(card, pool, options?.sessionKey);
+  const aiQuiz = await requestAiQuiz(card, pool, options?.sessionKey, {
+    fresh,
+  });
   if (aiQuiz) {
-    const quiz = finalizeQuiz(card, pool, aiQuiz, "ai");
+    const quiz = finalizeQuiz(card, pool, aiQuiz, "ai", {
+      allowStaticOrderFallback: !fresh,
+    });
     if (!fresh) {
       setCachedAiQuiz(card.id, contentKey, quiz);
     }
     return { quiz, source: "ai" };
   }
 
+  if (fresh) {
+    const orderOnly = await requestFreshOrderBlock(card, pool, options?.sessionKey);
+    if (orderOnly) {
+      const quiz = finalizeQuiz(
+        card,
+        pool,
+        { ...ruleBasedQuiz(card, pool), order: orderOnly },
+        "ai",
+        { allowStaticOrderFallback: false },
+      );
+      return { quiz, source: "ai" };
+    }
+  }
+
   return {
-    quiz: finalizeQuiz(card, pool, ruleBasedQuiz(card, pool), "fallback"),
+    quiz: finalizeQuiz(card, pool, ruleBasedQuiz(card, pool), "fallback", {
+      allowStaticOrderFallback: !fresh,
+    }),
     source: "fallback",
   };
 }

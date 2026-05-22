@@ -6,9 +6,9 @@ import {
   ENGOO_CALL_TICK_SECONDS,
 } from "@/lib/daily-engoo-call";
 import {
-  IELTS_WATCH_COUNTER_KEY,
-  IELTS_WATCH_TASK_ID,
-} from "@/lib/daily-ielts-watch";
+  IELTS_WRITING_DAILY_TASK_ID,
+  IELTS_WRITING_WORDS_COUNTER_KEY,
+} from "@/lib/daily-ielts-writing-task";
 
 const marked = new Set<string>();
 
@@ -48,10 +48,9 @@ export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
   read_guardian: { counterKey: "guardian_read" },
   vocab_10: { counterKey: "vocab" },
   vocab_practice_daily: { counterKey: "vocab_practice" },
-  vocab_sentence_5: { counterKey: "vocab_sentence" },
   chess_puzzles_15: { counterKey: "chess" },
   diary_write: { counterKey: "diary_words" },
-  [IELTS_WATCH_TASK_ID]: { counterKey: IELTS_WATCH_COUNTER_KEY },
+  [IELTS_WRITING_DAILY_TASK_ID]: { counterKey: IELTS_WRITING_WORDS_COUNTER_KEY },
 };
 
 async function postCounter(
@@ -103,12 +102,18 @@ export function addEngooCallSeconds(seconds: number): void {
   });
 }
 
-/** Add play seconds while IELTS folder clip is playing. */
-export function addIeltsWatchSeconds(seconds: number): void {
-  if (seconds <= 0) return;
-  void postCounter(IELTS_WATCH_COUNTER_KEY, IELTS_WATCH_TASK_ID, {
-    mode: "add",
-    delta: Math.floor(seconds),
+/** Publish Task 1 word total after writing autosave (server already set counter). */
+export function publishIeltsWritingWordsCounter(
+  value: number,
+  completed: boolean,
+): void {
+  const key = `${localDate()}:${IELTS_WRITING_DAILY_TASK_ID}`;
+  if (completed) marked.add(key);
+  broadcastDailyCounterUpdate({
+    counterKey: IELTS_WRITING_WORDS_COUNTER_KEY,
+    value,
+    taskKey: IELTS_WRITING_DAILY_TASK_ID,
+    completed,
   });
 }
 
@@ -147,26 +152,6 @@ export function publishVocabCounterFromServer(
 /** One completed global practice round counts toward the daily practice task. */
 export function incrementVocabPracticeCounter(): void {
   void incrementDailyCounter("vocab_practice", "vocab_practice_daily");
-}
-
-const SENTENCE_COUNT_STORAGE_PREFIX = "vocab_sentence_counted_v1_";
-
-/**
- * +1 toward "5 correct sentences" only on explicit Check when status is good/minor.
- * Skips duplicate counts for the same sentence text on the same day.
- */
-export function tryIncrementVocabSentenceCounter(
-  sentence: string,
-  status: "good" | "minor" | "wrong",
-): void {
-  if (typeof window === "undefined") return;
-  if (status === "wrong") return;
-  const trimmed = sentence.trim();
-  if (trimmed.length < 8) return;
-  const dedupeKey = `${SENTENCE_COUNT_STORAGE_PREFIX}${localDate()}:${trimmed.toLowerCase()}`;
-  if (sessionStorage.getItem(dedupeKey)) return;
-  sessionStorage.setItem(dedupeKey, "1");
-  void incrementDailyCounter("vocab_sentence", "vocab_sentence_5");
 }
 
 export function incrementChessPuzzleCounter(): void {

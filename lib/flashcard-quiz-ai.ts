@@ -15,6 +15,10 @@ export type AiQuizOption = {
   feedbackGloss?: string;
   /** Extra detail when learner taps "Why?". */
   explanationDetail?: string;
+  /** Substring of `label` to highlight when the option is wrong. */
+  wrongHighlight?: string;
+  /** Pattern / similar phrases (usually on the correct option). */
+  microTip?: string;
   reasonType?: QuizFeedbackReason;
 };
 
@@ -100,7 +104,7 @@ export function cardQuizContentKey(card: {
     card.definition,
     card.example,
     card.partOfSpeech ?? "",
-    "quiz-v18",
+    "quiz-v19",
   ].join("\n");
 }
 

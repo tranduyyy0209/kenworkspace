@@ -1,5 +1,7 @@
 import type { PartOfSpeech } from "@/lib/types";
 import { formatWordWithPosShort } from "@/lib/dictionary-pos";
+import { getSelectedSense } from "@/lib/flashcard-sense-snapshot";
+import type { FlashcardSenseSnapshot } from "@/lib/flashcard-sense-snapshot";
 
 const POS_SHORT: Record<string, string> = {
   noun: "n.",
@@ -9,6 +11,13 @@ const POS_SHORT: Record<string, string> = {
   phrase: "phr.",
   other: "",
 };
+
+/** UI labels: first letter uppercase (Routine, Places, Problems). */
+export function capitalizeDisplayLabel(text: string): string {
+  const t = text.trim();
+  if (!t) return t;
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
 
 /** Strip learner gloss suffixes like `Whereas(conj) = While` → `Whereas(conj)`. */
 export function flashcardWordWithoutGloss(word: string): string {
@@ -116,6 +125,26 @@ export function sanitizeMcOptionLabel(label: string): string {
   s = trimDanglingMcPunctuation(s);
   s = normalizeMcGlossCase(s);
   return s.trim();
+}
+
+/** Drill / practice prompt lines (readable body, not bold UI chrome). */
+export const FLASHCARD_DRILL_PROMPT_CLASS =
+  "text-[15px] font-normal leading-[1.65] text-zinc-800 dark:text-zinc-200";
+
+/** Built sentence / example lines in drills. */
+export const FLASHCARD_DRILL_BODY_CLASS =
+  "text-[15px] font-normal leading-[1.65] text-zinc-800 dark:text-zinc-100";
+
+/** IPA from `card.ipa`, else selected sense in `sense_snapshot`. */
+export function resolveFlashcardIpa(card: {
+  ipa?: string | null;
+  senseSnapshot?: FlashcardSenseSnapshot | null;
+}): string | undefined {
+  const direct = (card.ipa ?? "").trim();
+  if (direct && !/^n\/?a$/i.test(direct)) return direct;
+  const sense = getSelectedSense(card.senseSnapshot ?? undefined);
+  const fromSense = sense?.ipaUs?.trim();
+  return fromSense || undefined;
 }
 
 export function formatFlashcardIpa(ipa?: string | null): string {

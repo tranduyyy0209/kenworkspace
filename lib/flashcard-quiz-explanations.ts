@@ -14,9 +14,12 @@ import {
   blankSurround,
   buildPassageCorrectFeedback,
   buildPassageWrongFeedback,
+  buildSentenceCorrectFeedback,
+  buildSentenceWrongFeedback,
   formatContextOptionLabel,
   inferContextClue,
   isGenericContextExplanation,
+  isGenericSentenceExplanation,
   isVerbosePassageExplanation,
 } from "@/lib/flashcard-quiz-feedback";
 import { lookupExternalGlossForLemma } from "@/lib/flashcard-quiz-external-pool";
@@ -127,18 +130,65 @@ function applyContextFeedback(
   return { ...opt, ...clear };
 }
 
-function explainSentenceOption(
+function applySentenceFeedback(
   opt: AiQuizOption,
-  correctId: string,
-  lemma: string,
-): string {
-  if (opt.explanation?.trim() && !isVerbosePassageExplanation(opt.explanation)) {
-    return opt.explanation.trim();
+  block: AiSentencePickQuestion,
+  card: Flashcard,
+): AiQuizOption {
+  const isCorrect = opt.id === block.correctId;
+  const fromAi = opt.explanation?.trim()
+    ? aiExplanationToFeedback(
+        opt.explanation,
+        opt.explanationDetail,
+        isCorrect ? undefined : opt.reasonType,
+      )
+    : null;
+
+  const aiOk =
+    fromAi &&
+    !isGenericSentenceExplanation(fromAi.summary) &&
+    !isVerbosePassageExplanation(fromAi.summary);
+
+  if (aiOk) {
+    return {
+      ...opt,
+      feedbackGloss: undefined,
+      explanation: fromAi.summary,
+      explanationDetail: fromAi.detail ?? opt.explanationDetail,
+      microTip: isCorrect ? opt.microTip : undefined,
+      wrongHighlight: isCorrect ? undefined : opt.wrongHighlight,
+      reasonType: isCorrect ? undefined : fromAi.reasonType ?? opt.reasonType,
+    };
   }
-  if (opt.id === correctId) {
-    return truncate(`Natural use of “${lemma}” here.`, 80);
+
+  if (isCorrect) {
+    const fb = buildSentenceCorrectFeedback(card, block.lemma);
+    return {
+      ...opt,
+      feedbackGloss: undefined,
+      explanation: fb.summary,
+      explanationDetail: fb.detail,
+      microTip: fb.microTip,
+      wrongHighlight: undefined,
+      reasonType: undefined,
+    };
   }
-  return truncate(`Misuses “${lemma}” (grammar, collocation, or sense).`, 90);
+
+  const fb = buildSentenceWrongFeedback(
+    opt.label,
+    block.lemma,
+    card,
+    opt.reasonType,
+  );
+  return {
+    ...opt,
+    feedbackGloss: undefined,
+    explanation: fb.summary,
+    explanationDetail: fb.detail,
+    microTip: undefined,
+    wrongHighlight: fb.wrongHighlight ?? opt.wrongHighlight,
+    reasonType: fb.reasonType,
+  };
 }
 
 function explainGapOption(
@@ -226,7 +276,6 @@ export function enrichQuizOptionExplanations(
   card: Flashcard,
   pool: Flashcard[] = [],
 ): AiCardQuiz {
-  const lemma = cardLemma(card);
   const gapBefore = quiz.gap?.before ?? "";
   const gapAfter = quiz.gap?.after ?? "";
 
@@ -236,7 +285,7 @@ export function enrichQuizOptionExplanations(
 
   const sentence: AiSentencePickQuestion | null = quiz.sentence
     ? enrichMcBlock(quiz.sentence, (opt) =>
-        explainSentenceOption(opt, quiz.sentence!.correctId, lemma),
+        applySentenceFeedback(opt, quiz.sentence!, card),
       )
     : null;
 

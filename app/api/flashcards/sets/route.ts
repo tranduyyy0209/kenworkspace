@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import {
+    inferTopicFromSetName,
+    normalizeFlashcardTopic,
+    resolveSetTopic,
+} from "@/lib/flashcard-set-topics";
 import { supabaseServer } from "@/lib/supabase-server";
 export async function GET(req: Request) {
     const user = await getAuthUser(req);
@@ -8,7 +13,7 @@ export async function GET(req: Request) {
     try {
         const { data, error } = await supabaseServer
             .from("flashcard_sets")
-            .select("id,name,created_at,pinned")
+            .select("id,name,created_at,pinned,topic")
             .eq("user_id", user.id)
             .order("pinned", { ascending: false })
             .order("created_at", { ascending: false });
@@ -51,6 +56,7 @@ export async function GET(req: Request) {
                 name: r.name,
                 createdAt: r.created_at,
                 pinned: r.pinned ?? false,
+                topic: resolveSetTopic(r.name as string, r.topic as string | null),
                 cardCount: c.cardCount,
                 activeCount: c.activeCount,
             };
@@ -69,10 +75,14 @@ export async function POST(req: Request) {
     try {
         const body = await req.json();
         const name = typeof body?.name === "string" ? body.name.trim() || "New set" : "New set";
+        const topic =
+            body?.topic != null
+                ? normalizeFlashcardTopic(body.topic)
+                : inferTopicFromSetName(name);
         const { data, error } = await supabaseServer
             .from("flashcard_sets")
-            .insert({ user_id: user.id, name })
-            .select("id,name,created_at,pinned")
+            .insert({ user_id: user.id, name, topic })
+            .select("id,name,created_at,pinned,topic")
             .single();
         if (error)
             throw error;
@@ -81,6 +91,7 @@ export async function POST(req: Request) {
             name: data.name,
             createdAt: data.created_at,
             pinned: data.pinned ?? false,
+            topic: resolveSetTopic(data.name, data.topic),
         });
     }
     catch (e) {

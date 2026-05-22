@@ -46,24 +46,28 @@ export function buildWrongUsageSentences(
     "i",
   );
 
-  if (/\bmissing out on\b/i.test(correct)) {
-    wrongs.push(correct.replace(/\bmissing out on\b/gi, "missing out"));
-  } else if (/\bmissing out\b/i.test(correct)) {
+  if (/\bget\s+rid\s+of\b/i.test(surface)) {
     wrongs.push(
-      correct.replace(/\bmissing out\b/gi, "missing out on the"),
+      `The documents were get rid of in the archive for several years.`,
+    );
+    wrongs.push(`She tried getting rid for the meeting notes before the manager arrived.`);
+    wrongs.push(
+      correct.replace(/\bget\s+rid\s+of\b/gi, "get rid"),
+    );
+  } else if (/\bmissing out on\b/i.test(correct)) {
+    wrongs.push(correct.replace(/\bmissing out on\b/gi, "missing out"));
+    wrongs.push(
+      correct.replace(/\bmissing out on\b/gi, "missing out on the"),
+    );
+  } else {
+    wrongs.push(correct.replace(reLemma, `to ${inSentence}`));
+    wrongs.push(
+      `The documents were ${inSentence} in the archive for several years.`,
+    );
+    wrongs.push(
+      correct.replace(reLemma, `${inSentence} ${inSentence}`),
     );
   }
-
-  wrongs.push(correct.replace(reLemma, `to ${inSentence}`));
-  wrongs.push(
-    `She tried to ${inSentence} the meeting notes before the manager arrived.`,
-  );
-  wrongs.push(
-    `The documents were ${inSentence} in the archive for several years.`,
-  );
-  wrongs.push(
-    correct.replace(reLemma, `${inSentence} ${inSentence}`),
-  );
 
   const unique = [...new Set(wrongs.map((s) => s.replace(/\s+/g, " ").trim()))];
   return unique

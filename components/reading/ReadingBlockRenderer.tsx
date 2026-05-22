@@ -1,6 +1,7 @@
 "use client";
 import { HighlightableSegment, tickClass, inputClass, selectClass } from "@/components/ielts";
 import type { ReadingQuestionBlock } from "@/lib/reading-content";
+import { ReadingNotesRenderer } from "@/components/reading/ReadingNotesRenderer";
 function formatCorrectAnswer(ans: string | string[] | undefined): string {
     if (ans == null)
         return "";
@@ -19,32 +20,17 @@ export type ReadingBlockRendererProps = {
 export function ReadingBlockRenderer({ block, blockIndex, answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText, }: ReadingBlockRendererProps) {
     const seg = (suffix: string, qNum?: number) => `reading-b${blockIndex}${qNum != null ? `-q${qNum}` : ""}-${suffix}`;
     if (block.type === "notes") {
-        return (<div className="space-y-3">
-        <p className="font-semibold text-base text-zinc-700 dark:text-zinc-300">
-          <HighlightableSegment id={seg("inst")}>{block.instruction}</HighlightableSegment>
-        </p>
-        <p className="text-base text-zinc-600 dark:text-zinc-400">
-          <HighlightableSegment id={seg("instsub")}>{block.instructionSub}</HighlightableSegment>
-        </p>
-        <p className="font-semibold text-base text-zinc-800 dark:text-zinc-100">
-          <HighlightableSegment id={seg("title")}>{block.title}</HighlightableSegment>
-        </p>
-        <div className="space-y-4 text-base leading-relaxed">
-          {block.items.map(({ qNum, prefix, suffix }) => (<p key={qNum} className="leading-8">
-              <HighlightableSegment id={seg("pre", qNum)}>{prefix}</HighlightableSegment>
-              <input type="text" value={answers[qNum] ?? ""} onChange={(e) => updateAnswer(qNum, e.target.value)} disabled={submitted} className={`mr-2 ${readingInputClass(isCorrect(qNum))}`}/>
-              {suffix}
-              {submitted && isCorrect(qNum) !== null && (<span className="ml-1.5 inline-flex flex-wrap items-center gap-1.5">
-                  <span className={`text-sm font-medium ${tickClass(isCorrect(qNum))}`}>
-                    {isCorrect(qNum) ? "✓" : "✗"}
-                  </span>
-                  {isCorrect(qNum) === false && getCorrectAnswerText?.(qNum) != null && (<span className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                      Correct: {formatCorrectAnswer(getCorrectAnswerText(qNum))}
-                    </span>)}
-                </span>)}
-            </p>))}
-        </div>
-      </div>);
+        return (
+            <ReadingNotesRenderer
+                block={block}
+                blockIndex={blockIndex}
+                answers={answers}
+                updateAnswer={updateAnswer}
+                isCorrect={isCorrect}
+                submitted={submitted}
+                getCorrectAnswerText={getCorrectAnswerText}
+            />
+        );
     }
     if (block.type === "trueFalseNg") {
         const options = block.variant === "yesNoNg"

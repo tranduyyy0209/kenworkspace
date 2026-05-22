@@ -14,10 +14,9 @@ const COUNTER_KEY_FOR_TASK: Record<string, string> = {
   read_guardian: "guardian_read",
   vocab_10: "vocab",
   vocab_practice_daily: "vocab_practice",
-  vocab_sentence_5: "vocab_sentence",
   chess_puzzles_15: "chess",
   diary_write: "diary_words",
-  ielts_watch: "ielts_watch_sec",
+  ielts_watch: "ielts_writing_words",
 };
 
 /** PATCH — update label, target_count, sort_order; href only for manual_* rows. */

@@ -1,5 +1,6 @@
 const WINDOW_MS = 60_000;
-const MAX_REQUESTS = 40;
+/** Full round (~20 cards) + occasional order/passage retries. */
+const MAX_REQUESTS = 90;
 
 const hitsByUser = new Map<string, number[]>();
 

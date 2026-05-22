@@ -29,8 +29,12 @@ const BUCKET_MATCH_RULES: { suggested: RegExp; existing: RegExp }[] = [
     existing: /world\s*news|^news$|geopolit/i,
   },
   {
-    suggested: /ielts|writing task|task\s*1|task1|chart|graph|academic writing/i,
-    existing: /ielts|writing task/i,
+    suggested: /ielts|writing task|task\s*1|task1|task\s*2|chart|graph|academic writing|cambridge/i,
+    existing: /ielts/i,
+  },
+  {
+    suggested: /ielts\s*writing|writing\s*task|task\s*1|charts?|graphs?/i,
+    existing: /ielts.*writing|writing.*task/i,
   },
   {
     suggested: /workplace|office|work\s*problem|career|colleague|professional/i,
@@ -139,8 +143,48 @@ function normalizeSetName(name: string): string {
   return name
     .toLowerCase()
     .replace(/\s*·\s*/g, " ")
+    .replace(/[–—]/g, "-")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** "IELTS Writing" vs "IELTS Writing Task 1", "Relationships" vs "Relationships & Marriage". */
+export function areNearDuplicateSetNames(a: string, b: string): boolean {
+  const na = normalizeSetName(a);
+  const nb = normalizeSetName(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  const shorter = na.length <= nb.length ? na : nb;
+  const longer = na.length <= nb.length ? nb : na;
+  if (longer.startsWith(shorter) && longer.length - shorter.length <= 14) {
+    return true;
+  }
+  if (shorter.length >= 4 && longer.includes(shorter)) {
+    return true;
+  }
+  const tokens = (s: string) =>
+    new Set(s.split(/[\s-]+/).filter((t) => t.length > 2));
+  const ta = tokens(na);
+  const tb = tokens(nb);
+  if (ta.size === 0 || tb.size === 0) return false;
+  let shared = 0;
+  for (const t of ta) {
+    if (tb.has(t)) shared++;
+  }
+  const ratio = shared / Math.min(ta.size, tb.size);
+  return ratio >= 0.8;
+}
+
+export function findNearDuplicateSet(
+  name: string,
+  sets: SetSnapshot[],
+  excludeId?: string,
+): SetSnapshot | null {
+  const matches = sets.filter(
+    (s) => s.id !== excludeId && areNearDuplicateSetNames(name, s.name),
+  );
+  if (matches.length === 0) return null;
+  return pickLargestSet(matches);
 }
 
 function pickLargestSet(candidates: SetSnapshot[]): SetSnapshot {
@@ -223,6 +267,11 @@ export function enforcePlacementMerge(
     return { action: "existing", setId: bucket.id, setName: bucket.name };
   }
 
+  const nearDup = findNearDuplicateSet(name, sets, setId ?? undefined);
+  if (nearDup) {
+    return { action: "existing", setId: nearDup.id, setName: nearDup.name };
+  }
+
   return {
     action: action === "create" ? "create" : action,
     setId: action === "create" ? null : setId,
@@ -231,7 +280,11 @@ export function enforcePlacementMerge(
 }
 
 /** Accept only short, human-style collection titles. */
-export function isMeaningfulSetRename(currentName: string, suggestedName: string): boolean {
+export function isMeaningfulSetRename(
+  currentName: string,
+  suggestedName: string,
+  otherSetNames: string[] = [],
+): boolean {
   const cur = currentName.trim();
   const sug = suggestedName.trim();
   if (!cur || !sug || cur.toLowerCase() === sug.toLowerCase()) return false;
@@ -258,8 +311,29 @@ export function isMeaningfulSetRename(currentName: string, suggestedName: string
     .filter((t) => t.length > 2 && !curT.has(t));
   if (newWords.length === 0) return false;
 
+  for (const other of otherSetNames) {
+    const o = other.trim();
+    if (!o || o.toLowerCase() === curLower) continue;
+    if (areNearDuplicateSetNames(sug, o)) return false;
+  }
+
   return true;
 }
+
+export const ANTI_DUPLICATE_NAMING = `
+Anti-duplicate naming (critical):
+- NEVER create a collection whose name is almost the same as one that already exists.
+- BAD pairs: "IELTS Writing" + "IELTS Writing Task 1", "World news" + "News", "Relationships" + "Relationships & Marriage", "Travel" + "Travel & places".
+- If a near-duplicate already exists, action MUST be "existing" — put the card in the larger matching pile.
+- Renames must not introduce a second pile that overlaps an existing name.
+- Do NOT tweak a name by adding 1–3 words to a sibling set (e.g. do not rename into "IELTS Writing Task 1" when "IELTS Writing" exists).
+`;
+
+export const CREATIVE_NEW_SET_NAMES = `
+When you must create (rare): pick a SHORT, DISTINCT folder name (2–4 words) that clearly differs from every existing name.
+Good NEW names (when no bucket fits): "Chart vocabulary", "Office conflicts", "Airport & flights", "Cooking verbs".
+BAD new names: generic "Vocabulary", "IELTS Writing" (when any IELTS set exists), "World news 2", copying topic headers like "Travel & general".
+`;
 
 export const MERGE_FIRST_RULES = `
 Merge-first (soft clustering — NOT an ontology):
@@ -268,8 +342,9 @@ Merge-first (soft clustering — NOT an ontology):
 - Target library size: about 5–${TARGET_LIBRARY_SET_COUNT} broad buckets total, not 30 micro-categories.
 - NEVER suggest creating a new collection in moves/outliers — only exact names from the provided list.
 - Only suggest a brand-new collection name when placing a lone new card AND nothing existing fits at all.
-- Prefer BROAD names: World news, IELTS, Workplace, Relationships, Daily routine, Movies.
+- Prefer BROAD names: World news, IELTS Writing, Workplace, Relationships, Daily routine, Movies.
 - NO middle dot "·". NO "Mode · scene" pattern. Max ~32 characters.
+${ANTI_DUPLICATE_NAMING}
 `;
 
 export const SET_RENAME_PROMPT_RULES = `
@@ -304,10 +379,11 @@ Existing collections (${setCount} total — reuse before creating):
 ${setLines}
 
 ${MERGE_FIRST_RULES}
+${CREATIVE_NEW_SET_NAMES}
 
 Pick the best home:
 - DEFAULT: action "existing" — merge into the broadest matching collection (e.g. ceasefire/sanctions/diplomatic → "World news", not a new Geopolitics set).
-- action "create" ONLY if no existing bucket fits even loosely AND you are highly confident; use a BROAD name (e.g. "World news", not "News · geopolitics").
+- action "create" ONLY if no existing bucket fits even loosely; name must be DISTINCT from every existing collection (see anti-duplicate rules).
 - register: one of ${FLASHCARD_REGISTERS.join(", ")}
 
 Return ONLY JSON:
@@ -346,8 +422,10 @@ Other sets (move targets):
 ${otherLines}
 
 ${SET_RENAME_PROMPT_RULES}
-- suggestedSetName: widen vague/fragmented names only (e.g. taxonomy → "World news"). If already broad, return null.
+${ANTI_DUPLICATE_NAMING}
+- suggestedSetName: widen vague/fragmented names only (e.g. taxonomy → "World news"). If already broad, return null. Never rename into a near-duplicate of another existing set.
 - outliers: cards that fit better in ANOTHER listed collection (max 6). suggestedSetName MUST be an exact name from "Other sets" — never invent a new collection.
+- If this set overlaps another (e.g. two IELTS Writing folders), prefer moving outliers into the larger sibling set instead of inventing a third similar name.
 - Do NOT list cards that fit the majority.
 - register per outlier: one of ${FLASHCARD_REGISTERS.join(", ")}
 
@@ -388,9 +466,11 @@ ${MERGE_FIRST_RULES}
 
 Existing collection names (moves MUST use one of these exactly): ${existingNames}
 
+${ANTI_DUPLICATE_NAMING}
+
 Tasks:
-1) setRenames: Widen fragmented/robotic names only (max 4). Example: "News · geopolitics & conflicts" → "World news". Never narrow a broad bucket.
-2) moves: Cards sitting in the WRONG pile — merge into a better EXISTING collection (max 15). Prioritize tiny fragmented sets (1–3 cards) that belong in a larger neighbor (e.g. move geopolitics cards into "World news"). suggestedSetName = exact name from the list above — NEVER a new collection name.
+1) setRenames: Widen fragmented/robotic names only (max 4). Example: "News · geopolitics & conflicts" → "World news". Never narrow a broad bucket. Never rename into a name that is a near-duplicate of another existing set.
+2) moves: Cards sitting in the WRONG pile — merge into a better EXISTING collection (max 15). Prioritize: (a) tiny sets (1–3 cards), (b) near-duplicate sibling sets (e.g. move cards from the smaller "IELTS Writing" pile into "IELTS Writing Task 1"). suggestedSetName = exact name from the list above — NEVER a new collection name.
 3) summary: one friendly sentence, assistive tone (e.g. "6 words may fit better in World news").
 
 - Do NOT suggest moves for cards that already fit their set.

@@ -1,6 +1,52 @@
 import { Extension, findParentNode } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
+import type { EditorState, Transaction } from "@tiptap/pm/state";
+
+function isEmptyParagraph(node: ProseMirrorNode | null | undefined): boolean {
+  return node?.type.name === "paragraph" && node.content.size === 0;
+}
+
+/** Giữ tối đa một đoạn trống ngay sau bảng; trả về vị trí đặt cursor. */
+function focusAfterTable(
+  state: EditorState,
+  tableEndPos: number,
+): { tr: Transaction; cursorPos: number } | null {
+  const p = state.schema.nodes.paragraph;
+  if (!p) return null;
+
+  let tr = state.tr;
+  let pos = tableEndPos;
+  let $pos = tr.doc.resolve(pos);
+  const emptyParagraphs: { from: number; to: number }[] = [];
+
+  while (isEmptyParagraph($pos.nodeAfter)) {
+    const node = $pos.nodeAfter!;
+    emptyParagraphs.push({ from: pos, to: pos + node.nodeSize });
+    pos += node.nodeSize;
+    $pos = tr.doc.resolve(pos);
+  }
+
+  if (emptyParagraphs.length > 1) {
+    for (let i = emptyParagraphs.length - 1; i >= 1; i--) {
+      const { from, to } = emptyParagraphs[i]!;
+      tr = tr.delete(from, to);
+    }
+    pos = emptyParagraphs[0]!.from;
+  }
+
+  $pos = tr.doc.resolve(pos);
+  const after = $pos.nodeAfter;
+
+  if (after?.isTextblock) {
+    return { tr, cursorPos: pos + 1 };
+  }
+
+  const paragraph = p.create();
+  tr = tr.insert(pos, paragraph);
+  return { tr, cursorPos: pos + 1 };
+}
 
 /**
  * Trong bảng TipTap, cursor dễ “kẹt” — không ra được đoạn phía dưới.
@@ -21,14 +67,13 @@ export const TiptapTableExit = Extension.create({
         if (!table) {
           return false;
         }
-        const insertPos = table.pos + table.node.nodeSize;
-        const p = state.schema.nodes.paragraph?.create();
-        if (!p) {
+        const tableEndPos = table.pos + table.node.nodeSize;
+        const result = focusAfterTable(state, tableEndPos);
+        if (!result) {
           return false;
         }
-        const tr = state.tr.insert(insertPos, p);
-        const selPos = insertPos + 1;
-        tr.setSelection(TextSelection.near(tr.doc.resolve(selPos)));
+        const { tr, cursorPos } = result;
+        tr.setSelection(TextSelection.near(tr.doc.resolve(cursorPos)));
         editor.view.dispatch(tr);
         return true;
       },
@@ -43,13 +88,13 @@ export const TiptapTableExit = Extension.create({
         if (!table) {
           return false;
         }
-        const insertPos = table.pos + table.node.nodeSize;
-        const p = state.schema.nodes.paragraph?.create();
-        if (!p) {
+        const tableEndPos = table.pos + table.node.nodeSize;
+        const result = focusAfterTable(state, tableEndPos);
+        if (!result) {
           return false;
         }
-        const tr = state.tr.insert(insertPos, p);
-        tr.setSelection(TextSelection.near(tr.doc.resolve(insertPos + 1)));
+        const { tr, cursorPos } = result;
+        tr.setSelection(TextSelection.near(tr.doc.resolve(cursorPos)));
         editor.view.dispatch(tr);
         return true;
       },
@@ -91,11 +136,11 @@ export const TiptapTableExit = Extension.create({
               // create a paragraph after table so cursor can escape immediately.
               if (event.clientY <= rect.bottom + 2) return false;
 
-              const insertPos = tablePos + tableNode.nodeSize;
-              const p = view.state.schema.nodes.paragraph?.create();
-              if (!p) return false;
-              const tr = view.state.tr.insert(insertPos, p);
-              tr.setSelection(TextSelection.near(tr.doc.resolve(insertPos + 1)));
+              const tableEndPos = tablePos + tableNode.nodeSize;
+              const result = focusAfterTable(view.state, tableEndPos);
+              if (!result) return false;
+              const { tr, cursorPos } = result;
+              tr.setSelection(TextSelection.near(tr.doc.resolve(cursorPos)));
               view.dispatch(tr);
               event.preventDefault();
               return true;

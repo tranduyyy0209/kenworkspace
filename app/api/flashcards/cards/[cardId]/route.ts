@@ -2,6 +2,16 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { normalizeFlashcardIpa } from "@/lib/flashcard-ipa";
 import { supabaseServer } from "@/lib/supabase-server";
+import {
+    FLASHCARD_CARD_SELECT,
+    mapFlashcardRow,
+    normalizeCardPartOfSpeech,
+    type FlashcardApiRow,
+} from "@/lib/flashcard-api-map";
+import {
+    legacyFieldsFromSnapshot,
+    parseFlashcardSenseSnapshot,
+} from "@/lib/flashcard-sense-snapshot";
 
 const MAX_ACTIVE_PER_SET = 5;
 
@@ -29,18 +39,27 @@ export async function PATCH(req: Request, { params }: {
             typeof isActiveRaw === "boolean" ? isActiveRaw : undefined;
         const ipaProvided = Object.prototype.hasOwnProperty.call(body ?? {}, "ipa");
         const ipa = ipaProvided ? normalizeFlashcardIpa(body?.ipa) : undefined;
+        const snapshotProvided =
+            Object.prototype.hasOwnProperty.call(body ?? {}, "sense_snapshot") ||
+            Object.prototype.hasOwnProperty.call(body ?? {}, "senseSnapshot");
+        const snapshot = snapshotProvided
+            ? parseFlashcardSenseSnapshot(
+                  body?.sense_snapshot ?? body?.senseSnapshot,
+              )
+            : undefined;
         if (
             word === undefined &&
             definition === undefined &&
             example === undefined &&
             setId === undefined &&
             isActive === undefined &&
-            !ipaProvided
+            !ipaProvided &&
+            !snapshotProvided
         ) {
             return NextResponse.json(
                 {
                     error:
-                        "word, definition, example, ipa, setId, or isActive required",
+                        "word, definition, example, ipa, setId, isActive, or sense_snapshot required",
                 },
                 { status: 400 },
             );
@@ -52,6 +71,9 @@ export async function PATCH(req: Request, { params }: {
             ipa?: string | null;
             set_id?: string;
             is_active?: boolean;
+            sense_snapshot?: unknown;
+            part_of_speech?: string;
+            short_definition?: string;
         } = {};
         if (word !== undefined)
             updates.word = word;
@@ -61,6 +83,24 @@ export async function PATCH(req: Request, { params }: {
             updates.example = example;
         if (ipaProvided)
             updates.ipa = ipa;
+        if (snapshot) {
+            updates.sense_snapshot = snapshot;
+            const legacy = legacyFieldsFromSnapshot(snapshot);
+            if (definition === undefined)
+                updates.definition = legacy.definition;
+            if (!body?.part_of_speech)
+                updates.part_of_speech = legacy.part_of_speech;
+            if (!ipaProvided && legacy.ipa)
+                updates.ipa = legacy.ipa;
+            updates.short_definition = legacy.shortMeaning;
+        } else if (snapshotProvided) {
+            updates.sense_snapshot = null;
+        }
+        if (typeof body?.part_of_speech === "string") {
+            updates.part_of_speech = normalizeCardPartOfSpeech(
+                body.part_of_speech,
+            );
+        }
         if (setId !== undefined) {
             const { data: targetSet, error: setErr } = await supabaseServer
                 .from("flashcard_sets")
@@ -114,9 +154,7 @@ export async function PATCH(req: Request, { params }: {
             .update(updates)
             .eq("id", cardId)
             .eq("user_id", user.id)
-            .select(
-                "id,set_id,word,definition,example,part_of_speech,ipa,is_active,created_at",
-            )
+            .select(FLASHCARD_CARD_SELECT)
             .single();
         if (error) {
             if (error.code === "23505") {
@@ -127,17 +165,7 @@ export async function PATCH(req: Request, { params }: {
             }
             throw error;
         }
-        return NextResponse.json({
-            id: data.id,
-            setId: data.set_id,
-            word: data.word,
-            definition: data.definition ?? "",
-            example: data.example ?? "",
-            partOfSpeech: data.part_of_speech ?? "other",
-            ipa: data.ipa ?? undefined,
-            isActive: data.is_active === true,
-            createdAt: data.created_at,
-        });
+        return NextResponse.json(mapFlashcardRow(data as FlashcardApiRow));
     }
     catch (e) {
         console.error("flashcards card PATCH", e);

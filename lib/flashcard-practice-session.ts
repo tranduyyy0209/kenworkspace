@@ -2,11 +2,42 @@ import type { Flashcard } from "@/lib/flashcard-storage";
 
 export type FlashcardWithSet = Flashcard & { setName: string };
 
-/** Words per practice round (daily task + Practice hub). */
-export const PRACTICE_SESSION_WORD_COUNT = 10;
+export type PracticeSlotKind = "quiz" | "write";
 
-/** Minimum answered cards (right or wrong) to count toward daily practice task. */
-export const PRACTICE_DAILY_MIN_ANSWERED = 3;
+export type PracticeSlot<T extends Flashcard = Flashcard> = {
+  kind: PracticeSlotKind;
+  card: T;
+};
+
+/** Target MC quiz steps per practice round. */
+export const PRACTICE_QUIZ_COUNT = 10;
+
+/** Target write-your-own-sentence steps per round. */
+export const PRACTICE_WRITE_COUNT = 10;
+
+/** Target total when the library is large enough. */
+export const PRACTICE_SESSION_TOTAL =
+  PRACTICE_QUIZ_COUNT + PRACTICE_WRITE_COUNT;
+
+/** @deprecated Use {@link PRACTICE_SESSION_TOTAL}. */
+export const PRACTICE_SESSION_WORD_COUNT = PRACTICE_SESSION_TOTAL;
+
+/** Completed slots (cards) needed to mark the daily vocab practice task done. */
+export const PRACTICE_DAILY_MIN_ANSWERED = 10;
+
+const LAST_PRACTICE_IDS_KEY = "flashcard_practice_last_ids_v1";
+
+/** Minimum active cards before we restrict practice to the active queue only. */
+const MIN_ACTIVE_POOL_FOR_QUEUE = PRACTICE_DAILY_MIN_ANSWERED;
+
+export type PracticeSessionPlan<T extends Flashcard = Flashcard> = {
+  slots: PracticeSlot<T>[];
+  stepCount: number;
+  quizSteps: number;
+  writeSteps: number;
+  /** Min slots to finish for daily task (≤ stepCount). */
+  dailyMinSteps: number;
+};
 
 /** Cards eligible for random practice (active queue, or all if none active). */
 export function getPracticeEligibleCards<T extends Flashcard>(
@@ -14,6 +45,16 @@ export function getPracticeEligibleCards<T extends Flashcard>(
 ): T[] {
   const active = cards.filter((c) => c.isActive);
   return active.length > 0 ? active : cards;
+}
+
+/**
+ * Pool for drawing practice words: prefer active queue, but use the full
+ * library when too few cards are active (avoids repeating the same 3–5 words).
+ */
+export function practiceSelectionPool<T extends Flashcard>(cards: T[]): T[] {
+  const active = cards.filter((c) => c.isActive);
+  if (active.length >= MIN_ACTIVE_POOL_FOR_QUEUE) return active;
+  return cards.length > 0 ? cards : active;
 }
 
 function shuffleCopy<T>(arr: T[]): T[] {
@@ -25,49 +66,113 @@ function shuffleCopy<T>(arr: T[]): T[] {
   return copy;
 }
 
+function getLastPracticeCardIds(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = sessionStorage.getItem(LAST_PRACTICE_IDS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(
+      parsed.filter((x): x is string => typeof x === "string" && x.length > 0),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+/** Call when a round actually finishes (or daily threshold met) — not on Start. */
+export function rememberPracticeRoundCardIds(cardIds: string[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.setItem(
+      LAST_PRACTICE_IDS_KEY,
+      JSON.stringify([...new Set(cardIds)].slice(0, 48)),
+    );
+  } catch {
+    /* quota / private mode */
+  }
+}
+
 /**
- * Up to {@link PRACTICE_SESSION_WORD_COUNT} questions per round.
- * Repeats words if the library is smaller; pulls inactive cards if the active queue is short.
+ * Up to `maxCount` distinct cards; never duplicates within the returned list.
+ * Prefers words not used in the previous completed hub round.
+ */
+function pickDistinctCards<T extends Flashcard>(
+  cards: T[],
+  maxCount: number,
+): T[] {
+  if (cards.length === 0 || maxCount <= 0) return [];
+
+  const pool = practiceSelectionPool(cards);
+  if (pool.length === 0) return [];
+
+  const target = Math.min(maxCount, pool.length);
+  const lastIds = getLastPracticeCardIds();
+  const fresh = shuffleCopy(pool.filter((c) => !lastIds.has(c.id)));
+  const repeat = shuffleCopy(pool.filter((c) => lastIds.has(c.id)));
+  const ordered = [...fresh, ...repeat];
+
+  const picked: T[] = [];
+  const seen = new Set<string>();
+  for (const card of ordered) {
+    if (picked.length >= target) break;
+    if (seen.has(card.id)) continue;
+    seen.add(card.id);
+    picked.push(card);
+  }
+
+  return picked;
+}
+
+/**
+ * @deprecated Use {@link buildPracticeSession}. Kept for callers that only need quiz words.
  */
 export function buildRandomPracticeSession(
   cards: FlashcardWithSet[],
 ): FlashcardWithSet[] {
-  if (cards.length === 0) return [];
+  return pickDistinctCards(cards, PRACTICE_QUIZ_COUNT);
+}
 
-  let pool = [...getPracticeEligibleCards(cards)];
-  if (pool.length === 0) pool = [...cards];
-  if (pool.length === 0) return [];
-
-  if (pool.length < PRACTICE_SESSION_WORD_COUNT && cards.length > pool.length) {
-    const seen = new Set(pool.map((c) => c.id));
-    const extras = shuffleCopy(cards.filter((c) => !seen.has(c.id)));
-    pool = [...pool, ...extras];
-  }
-
-  const target = PRACTICE_SESSION_WORD_COUNT;
-  const session: FlashcardWithSet[] = [];
-  let deck = shuffleCopy(pool);
-  let idx = 0;
-
-  while (session.length < target) {
-    if (idx >= deck.length) {
-      deck = shuffleCopy(pool);
-      idx = 0;
-    }
-    session.push(deck[idx]!);
-    idx += 1;
-  }
-
-  return session;
+/**
+ * One round: unique words only — split quiz / write (no overlap). Step count
+ * scales down when the library is smaller than {@link PRACTICE_SESSION_TOTAL}.
+ */
+export function buildPracticeSession(
+  cards: FlashcardWithSet[],
+): PracticeSessionPlan<FlashcardWithSet> {
+  const unique = pickDistinctCards(cards, PRACTICE_SESSION_TOTAL);
+  const stepCount = unique.length;
+  const quizSteps = Math.min(
+    PRACTICE_QUIZ_COUNT,
+    stepCount,
+    Math.ceil(stepCount / 2),
+  );
+  const writeSteps = Math.min(
+    PRACTICE_WRITE_COUNT,
+    Math.max(0, stepCount - quizSteps),
+  );
+  const quizCards = unique.slice(0, quizSteps);
+  const writeCards = unique.slice(quizSteps, quizSteps + writeSteps);
+  const slots: PracticeSlot<FlashcardWithSet>[] = [
+    ...quizCards.map((card) => ({ kind: "quiz" as const, card })),
+    ...writeCards.map((card) => ({ kind: "write" as const, card })),
+  ];
+  return {
+    slots,
+    stepCount: slots.length,
+    quizSteps,
+    writeSteps,
+    dailyMinSteps: Math.min(PRACTICE_DAILY_MIN_ANSWERED, slots.length),
+  };
 }
 
 export function qualifiesForDailyPracticeTask(
-  correctCount: number,
-  answeredCount: number,
+  _correctCount: number,
+  completedSlots: number,
   sessionSize: number,
 ): boolean {
   if (sessionSize === 0) return false;
-  if (correctCount >= 1) return true;
-  const minAnswered = Math.min(PRACTICE_DAILY_MIN_ANSWERED, sessionSize);
-  return answeredCount >= minAnswered;
+  const minCompleted = Math.min(PRACTICE_DAILY_MIN_ANSWERED, sessionSize);
+  return completedSlots >= minCompleted;
 }

@@ -6,8 +6,8 @@ import { useI18n } from "@/components/i18n-provider";
 import { FlashcardDailyReview } from "@/components/flashcards/FlashcardDailyReview";
 import { getAllFlashcards, type FlashcardWithSetName } from "@/lib/flashcard-storage";
 import {
-  buildRandomPracticeSession,
-  PRACTICE_SESSION_WORD_COUNT,
+  buildPracticeSession,
+  type PracticeSessionPlan,
 } from "@/lib/flashcard-practice-session";
 import { fillTemplate } from "@/lib/fill-template";
 
@@ -15,10 +15,11 @@ export function FlashcardPracticeHub() {
   const { t } = useI18n();
   const [allCards, setAllCards] = useState<FlashcardWithSetName[]>([]);
   const [loading, setLoading] = useState(true);
-  const [sessionCards, setSessionCards] = useState<FlashcardWithSetName[] | null>(
-    null,
-  );
+  const [sessionPlan, setSessionPlan] = useState<
+    PracticeSessionPlan<FlashcardWithSetName> | null
+  >(null);
   const [sessionKey, setSessionKey] = useState(0);
+  const [roundSeed, setRoundSeed] = useState(() => String(Date.now()));
 
   useEffect(() => {
     let cancelled = false;
@@ -36,14 +37,15 @@ export function FlashcardPracticeHub() {
   }, []);
 
   function startSession() {
-    const session = buildRandomPracticeSession(allCards);
-    if (session.length === 0) return;
-    setSessionCards(session);
+    const plan = buildPracticeSession(allCards);
+    if (plan.slots.length === 0) return;
+    setRoundSeed(`${Date.now()}-${Math.random().toString(36).slice(2, 9)}`);
+    setSessionPlan(plan);
     setSessionKey((k) => k + 1);
   }
 
   function endSession() {
-    setSessionCards(null);
+    setSessionPlan(null);
   }
 
   if (loading) {
@@ -71,25 +73,30 @@ export function FlashcardPracticeHub() {
     );
   }
 
-  if (sessionCards && sessionCards.length > 0) {
+  if (sessionPlan && sessionPlan.slots.length > 0) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3">
         <FlashcardDailyReview
           key={sessionKey}
-          cards={sessionCards}
+          slots={sessionPlan.slots}
+          dailyMinSteps={sessionPlan.dailyMinSteps}
           distractorPool={allCards}
           hideLauncher
           autoStart
           oneQuestionPerWord
+          roundSeed={roundSeed}
+          onNewRound={startSession}
           onSessionEnd={endSession}
         />
-        <button
-          type="button"
-          onClick={endSession}
-          className="text-sm text-zinc-500 underline-offset-2 hover:text-zinc-800 hover:underline dark:hover:text-zinc-300"
-        >
-          {t("flashcardPracticeBackToHub")}
-        </button>
+        <div className="flex justify-center px-1">
+          <button
+            type="button"
+            onClick={endSession}
+            className="rounded-lg px-3 py-2 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          >
+            {t("flashcardPracticeBackToHub")}
+          </button>
+        </div>
       </div>
     );
   }
@@ -114,7 +121,7 @@ export function FlashcardPracticeHub() {
             <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500">
               {fillTemplate(t("flashcardPracticeHubLibrary"), {
                 n: String(allCards.length),
-                round: String(PRACTICE_SESSION_WORD_COUNT),
+                round: String(Math.min(20, allCards.length)),
               })}
             </p>
           </div>

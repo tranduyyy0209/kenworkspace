@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import {
+    normalizeFlashcardTopic,
+    resolveSetTopic,
+} from "@/lib/flashcard-set-topics";
 import { supabaseServer } from "@/lib/supabase-server";
 export async function PATCH(req: Request, { params }: {
     params: Promise<{
@@ -14,7 +18,11 @@ export async function PATCH(req: Request, { params }: {
         const body = await req.json();
         const name = typeof body?.name === "string" ? body.name.trim() : undefined;
         const pinned = typeof body?.pinned === "boolean" ? body.pinned : undefined;
-        if (name === undefined && pinned === undefined) {
+        const topicProvided = Object.prototype.hasOwnProperty.call(body ?? {}, "topic");
+        const topic = topicProvided
+            ? normalizeFlashcardTopic(body?.topic)
+            : undefined;
+        if (name === undefined && pinned === undefined && !topicProvided) {
             return NextResponse.json({ error: "nothing to update" }, { status: 400 });
         }
         const updates: Record<string, unknown> = {};
@@ -22,12 +30,14 @@ export async function PATCH(req: Request, { params }: {
             updates.name = name;
         if (pinned !== undefined)
             updates.pinned = pinned;
+        if (topicProvided)
+            updates.topic = topic;
         const { data, error } = await supabaseServer
             .from("flashcard_sets")
             .update(updates)
             .eq("id", setId)
             .eq("user_id", user.id)
-            .select("id,name,created_at,pinned")
+            .select("id,name,created_at,pinned,topic")
             .single();
         if (error)
             throw error;
@@ -36,6 +46,7 @@ export async function PATCH(req: Request, { params }: {
             name: data.name,
             createdAt: data.created_at,
             pinned: data.pinned ?? false,
+            topic: resolveSetTopic(data.name, data.topic),
         });
     }
     catch (e) {

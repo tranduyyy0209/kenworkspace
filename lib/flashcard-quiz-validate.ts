@@ -1,4 +1,5 @@
 import type { AiOrderQuestion, AiSentencePickQuestion } from "@/lib/flashcard-quiz-ai";
+import { normalizeOrderPhrase } from "@/lib/flashcard-quiz-order";
 
 function tokenMultiset(tokens: string[]): Map<string, number> {
   const m = new Map<string, number>();
@@ -11,6 +12,7 @@ function tokenMultiset(tokens: string[]): Map<string, number> {
 
 export function isValidOrderQuestion(
   block: AiOrderQuestion | null | undefined,
+  opts?: { rejectPhrase?: string | null },
 ): block is AiOrderQuestion {
   if (!block) return false;
   if (block.correctTokens.length < 4) return false;
@@ -19,6 +21,12 @@ export function isValidOrderQuestion(
   if (bankM.size !== needM.size) return false;
   for (const [k, n] of needM) {
     if (bankM.get(k) !== n) return false;
+  }
+  const reject = opts?.rejectPhrase?.trim();
+  if (reject) {
+    const phrase = normalizeOrderPhrase(block.phrase);
+    const ref = normalizeOrderPhrase(reject);
+    if (phrase && ref && phrase === ref) return false;
   }
   return true;
 }

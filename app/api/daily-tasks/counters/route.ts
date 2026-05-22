@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { IELTS_WRITING_DAILY_TARGET_WORDS } from "@/lib/daily-ielts-writing-task";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 function getLocalDate(req: Request, body?: { date?: string }): string {
@@ -25,7 +26,15 @@ async function resolveThreshold(
     .maybeSingle();
 
   const fromDb = tmpl?.target_count;
-  if (typeof fromDb === "number" && fromDb > 0) return fromDb;
+  if (typeof fromDb === "number" && fromDb > 0) {
+    if (
+      taskKey === "ielts_watch" &&
+      fromDb > IELTS_WRITING_DAILY_TARGET_WORDS
+    ) {
+      return IELTS_WRITING_DAILY_TARGET_WORDS;
+    }
+    return fromDb;
+  }
   if (typeof fallback === "number" && Number.isFinite(fallback) && fallback > 0) {
     return fallback;
   }

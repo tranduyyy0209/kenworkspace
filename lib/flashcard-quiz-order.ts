@@ -22,8 +22,17 @@ function tokenizeSentence(sentence: string): string[] {
     .filter((t) => t.length > 0);
 }
 
+export function normalizeOrderPhrase(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[''']/g, "'")
+    .replace(/[^a-z0-9'\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** Example sentence with the target word in place (same source as gap fill). */
-function exampleSentenceForOrder(card: Flashcard): string | null {
+export function exampleSentenceForOrder(card: Flashcard): string | null {
   const gap = buildGapQuestion(card);
   if (!gap) return null;
   return `${gap.before}${gap.answer}${gap.after}`.replace(/\s+/g, " ").trim();
@@ -53,6 +62,18 @@ export function buildOrderQuestion(
     bank: shuffle(correctTokens),
     correctTokens,
   };
+}
+
+/** True when the order task repeats the card's stored example verbatim. */
+export function orderCopiesCardExample(
+  card: Flashcard,
+  order: { phrase: string },
+): boolean {
+  const reference = exampleSentenceForOrder(card);
+  if (!reference) return false;
+  return (
+    normalizeOrderPhrase(order.phrase) === normalizeOrderPhrase(reference)
+  );
 }
 
 export function orderAnswerMatches(

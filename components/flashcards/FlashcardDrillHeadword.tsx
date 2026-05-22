@@ -1,0 +1,28 @@
+"use client";
+
+import { flashcardHeading } from "@/lib/flashcard-display";
+import type { Flashcard } from "@/lib/flashcard-storage";
+
+type Props = {
+  card: Pick<Flashcard, "word" | "partOfSpeech">;
+  className?: string;
+};
+
+/** Practice drills: lemma + short POS only (no IPA). */
+export function FlashcardDrillHeadword({ card, className = "" }: Props) {
+  const { lemma, posLabel } = flashcardHeading(card.word, card.partOfSpeech);
+
+  return (
+    <p
+      className={`text-[15px] font-semibold leading-snug tracking-tight text-zinc-900 dark:text-zinc-100 ${className}`.trim()}
+    >
+      {lemma}
+      {posLabel ? (
+        <span className="text-sm font-normal text-zinc-500 dark:text-zinc-400">
+          {" "}
+          ({posLabel})
+        </span>
+      ) : null}
+    </p>
+  );
+}

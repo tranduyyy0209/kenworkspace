@@ -55,12 +55,8 @@ import { CallChatPanel } from "@/components/livekit/CallChatPanel";
 import { MicLevelBars } from "@/components/livekit/MicLevelBars";
 import { WatchPlaylistMenu, type WatchPlaylistClip } from "@/components/livekit/WatchPlaylistMenu";
 import { useI18n } from "@/components/i18n-provider";
-import { addIeltsWatchSeconds } from "@/components/daily-tasks/daily-tasks-auto-detect";
 import { authFetch, getAuthToken, useAuth } from "@/lib/auth-context";
-import {
-  IELTS_WATCH_TICK_SECONDS,
-  isIeltsWatchFolder,
-} from "@/lib/daily-ielts-watch";
+import { isIeltsWatchFolder } from "@/lib/daily-ielts-watch";
 import {
   applyRemoteVideoState,
   encodeWatchSync,
@@ -1281,31 +1277,6 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
     },
     [ingestCloudUrl, loadYoutubeFromRaw],
   );
-
-  /** Count toward daily IELTS task: Ielts playlist clip, playing, not pause/scrub/hidden tab. */
-  useEffect(() => {
-    if (!user || !playing || scrubbing) {
-      return;
-    }
-    if (!isIeltsWatchFolder(activePlaylistFolderRef.current)) {
-      return;
-    }
-    if (typeof document !== "undefined" && document.hidden) {
-      return;
-    }
-    const hasMedia = Boolean(objectUrl) || (youtubeId != null && ytReady);
-    if (!hasMedia) {
-      return;
-    }
-
-    const tick = () => {
-      if (scrubbingRef.current) return;
-      addIeltsWatchSeconds(IELTS_WATCH_TICK_SECONDS);
-    };
-    tick();
-    const id = window.setInterval(tick, IELTS_WATCH_TICK_SECONDS * 1000);
-    return () => window.clearInterval(id);
-  }, [user, playing, scrubbing, objectUrl, youtubeId, ytReady]);
 
   const leave = async () => {
     await room.disconnect();

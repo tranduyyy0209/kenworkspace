@@ -2,103 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getHistoryWordsFromStorage, getWordFromStorage, getWordEntryFromStorage, setSavedStatusByWord, upsertSearchedWord, getSavedWordsFromStorage, } from "@/lib/library-storage";
-import { DictionaryEntry, DictionarySense, WordRow } from "@/lib/types";
+import { DictionaryEntry, WordRow } from "@/lib/types";
 import { Copy, Languages, Star } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
-import { WordPronounceButton } from "@/components/word-pronounce-button";
-import type { TranslationKey } from "@/lib/i18n";
-const POS_KEYS: Record<string, TranslationKey> = {
-    n: "posNoun",
-    v: "posVerb",
-    adj: "posAdj",
-    adv: "posAdv",
-    prep: "posPrep",
-    pron: "posPron",
-    conj: "posConj",
-    det: "posDet",
-    interj: "posInterj",
-    phrase: "posPhrase",
-    other: "posOther",
-};
-function renderInlineOrFallback(items: string[], naLabel: string) {
-    if (items.length === 0) {
-        return <span className="text-zinc-500 dark:text-zinc-400">{naLabel}</span>;
-    }
-    return (<div className="flex flex-wrap gap-2">
-      {items.map((item) => (<span key={item} className="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-sm text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-          {item}
-        </span>))}
-    </div>);
-}
-function SenseBlock({
-    headword,
-    sense,
-    hideTags,
-    t,
-    posLabel,
-}: {
-    headword: string;
-    sense: DictionarySense;
-    hideTags?: boolean;
-    t: (k: TranslationKey) => string;
-    posLabel: (pos: string) => string;
-}) {
-    return (<div className="space-y-4 py-4 first:pt-0">
-      {!hideTags && (<div className="flex flex-wrap gap-2">
-          <span className="rounded-full bg-zinc-900 px-3 py-1 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900">
-            {sense.level}
-          </span>
-          <span className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-sm font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-            {posLabel(sense.partOfSpeech)}
-          </span>
-          <span className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-sm font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-            IPA (US): {sense.ipaUs}
-          </span>
-        </div>)}
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          {t("meaning")}
-        </p>
-        <p className="mt-2 text-lg leading-8 text-zinc-900 dark:text-zinc-100">
-          {sense.meaning}
-        </p>
-      </div>
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          {t("collocations")}
-        </p>
-        <div className="mt-1">{renderInlineOrFallback(sense.collocations ?? [], t("na"))}</div>
-      </div>
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          {t("phrasalVerbs")}
-        </p>
-        <div className="mt-1">{renderInlineOrFallback(sense.phrasalVerbs ?? [], t("na"))}</div>
-      </div>
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          {t("synonyms")}
-        </p>
-        <div className="mt-1">{renderInlineOrFallback(sense.synonyms, t("na"))}</div>
-      </div>
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          {t("antonyms")}
-        </p>
-        <div className="mt-1">{renderInlineOrFallback(sense.antonyms, t("na"))}</div>
-      </div>
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          {t("example")}
-        </p>
-        <ul className="mt-2 space-y-2 rounded-xl border border-zinc-200 bg-zinc-50/70 p-5 text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800/70 dark:text-zinc-100">
-          {(sense.examples.length > 0 ? sense.examples : [t("na")]).map((example) => (<li key={example} className="text-sm leading-relaxed">
-              {example}
-            </li>))}
-        </ul>
-      </div>
-    </div>);
-}
+import { DictionaryEntryPanel } from "@/components/dictionary/DictionaryEntryPanel";
+import { dictionaryPosLabel } from "@/lib/dictionary-pos-labels";
 export default function Home() {
     const { t } = useI18n();
     const [query, setQuery] = useState("");
@@ -110,7 +18,7 @@ export default function Home() {
     const [savedWords, setSavedWords] = useState<WordRow[]>([]);
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
     const [copyFeedback, setCopyFeedback] = useState(false);
-    const posLabel = (pos: string) => t(POS_KEYS[pos] ?? "posOther");
+    const posLabel = (pos: string) => dictionaryPosLabel(pos, t);
     async function refreshLists() {
         const [history, saved] = await Promise.all([
             getHistoryWordsFromStorage(),
@@ -228,32 +136,11 @@ export default function Home() {
       </section>
 
       {result && result.senses.length > 0 && (<section className="rounded-2xl border border-zinc-200 bg-white p-7 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-          
-          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-            {result.word}
-          </h2>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
-            <span className="rounded-full bg-zinc-900 px-2.5 py-0.5 font-medium text-white dark:bg-zinc-100 dark:text-zinc-900">
-              {result.senses[0].level}
-            </span>
-            <span className="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-              {posLabel(result.senses[0].partOfSpeech)}
-            </span>
-            <span className="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-              IPA (US): {result.senses[0].ipaUs}
-            </span>
-          </div>
-          {result.wordFamily && result.wordFamily.length > 0 && (<p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-              <span className="font-medium text-zinc-700 dark:text-zinc-300">{t("wordFamily")}</span>{" "}
-              {result.wordFamily.join(" • ")}
-            </p>)}
-          <div className="mt-2 flex flex-wrap gap-2">
-            <WordPronounceButton
-              text={result.word}
-              label={t("pronounceWord")}
-              headwordOnly
-              size="md"
-            />
+          <DictionaryEntryPanel
+            entry={result}
+            t={t}
+            posLabel={posLabel}
+            headerActions={(<>
             <button type="button" onClick={copyDefinition} className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
               <Copy className="h-4 w-4"/>
               {copyFeedback ? t("copied") : t("copyButton")}
@@ -262,14 +149,8 @@ export default function Home() {
               <Star className={`h-4 w-4 ${resultSaved ? "fill-current" : ""}`}/>
               {resultSaved ? t("saved") : t("saveButton")}
             </button>
-          </div>
-          <div className="my-5 h-px bg-zinc-200 dark:bg-zinc-800"/>
-
-          {result.senses.map((sense, idx) => (<div key={`${sense.partOfSpeech}-${idx}`}>
-              <SenseBlock headword={result.word} sense={sense} hideTags={idx === 0} t={t} posLabel={posLabel}/>
-              {idx < result.senses.length - 1 && (<div className="my-4 h-px bg-zinc-200 dark:bg-zinc-800"/>)}
-            </div>))}
-
+          </>)}
+          />
         </section>)}
 
       <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">

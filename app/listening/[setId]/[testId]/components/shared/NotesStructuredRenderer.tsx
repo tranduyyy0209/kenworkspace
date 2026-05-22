@@ -23,6 +23,8 @@ type RendererProps = {
     defaultWidth?: string;
     badgeVariant?: "badge" | "outline";
     isFirstSection?: boolean;
+    /** Reading notes: keep blank + badge on same line as surrounding text. */
+    compactInlineBlank?: boolean;
 };
 function renderInlinePart(part: InlinePart, key: string | number, textSegmentId: string, props: {
     answers: Record<number, string>;
@@ -32,6 +34,7 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
     getCorrectAnswerText?: (qNum: number) => string | null;
     defaultWidth: string;
     badgeVariant: "badge" | "outline";
+    compactInlineBlank?: boolean;
 }): React.ReactNode {
     if (part.type === "text") {
         if (part.boldLabel) {
@@ -50,6 +53,39 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
         props.getCorrectAnswerText
         ? props.getCorrectAnswerText(qNum)
         : null;
+    if (props.compactInlineBlank) {
+        return (
+            <span
+                key={key}
+                id={`reading-answer-${qNum}`}
+                className="mx-0.5 inline-flex items-baseline gap-1 align-baseline whitespace-normal"
+                data-question-number={qNum}
+            >
+                <QBadge qNum={qNum} correct={correct} variant={props.badgeVariant} />
+                <input
+                    type="text"
+                    value={props.answers[qNum] ?? ""}
+                    onChange={(e) => props.updateAnswer(qNum, e.target.value)}
+                    disabled={props.submitted}
+                    aria-label={`Answer ${qNum}`}
+                    className={inputClass(correct, props.defaultWidth)}
+                />
+                {correctText ? (
+                    <>
+                        <span
+                            className="mx-0.5 text-sm font-medium text-zinc-400 dark:text-zinc-500"
+                            aria-hidden
+                        >
+                            →
+                        </span>
+                        <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+                            {correctText}
+                        </span>
+                    </>
+                ) : null}
+            </span>
+        );
+    }
     return (<span key={key} className="ml-2 mr-2 mb-2 inline-flex items-baseline gap-2 align-baseline" data-question-number={qNum}>
       <QBadge qNum={qNum} correct={correct} variant={props.badgeVariant}/>
       <span className="flex flex-col">
@@ -119,7 +155,7 @@ function renderNode(
             return null;
     }
 }
-export function NotesStructuredRenderer({ section, sectionIndex, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "min-w-[6.5rem]", badgeVariant = "outline", isFirstSection = false, }: RendererProps) {
+export function NotesStructuredRenderer({ section, sectionIndex, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "min-w-[6.5rem]", badgeVariant = "outline", isFirstSection = false, compactInlineBlank = false, }: RendererProps) {
     const prefix = `${segmentIdPrefix}-sec-${sectionIndex}`;
     const inlineProps = {
         answers,
@@ -129,6 +165,7 @@ export function NotesStructuredRenderer({ section, sectionIndex, answers, update
         getCorrectAnswerText,
         defaultWidth,
         badgeVariant,
+        compactInlineBlank,
     };
     const romanMajor = isRomanMajorSectionTitle(section.sectionTitle);
     const hyphenPlus = section.bulletStyle === "hyphen-plus";

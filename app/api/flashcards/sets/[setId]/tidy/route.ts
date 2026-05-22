@@ -159,10 +159,15 @@ export async function POST(req: Request, { params }: Ctx) {
     if (suggestedSetName && looksLikeTaxonomySetName(suggestedSetName)) {
       suggestedSetName = humanizeSetNameSuggestion(suggestedSetName);
     }
+    const otherNames = otherSets.map((s) => s.name);
     if (
       suggestedSetName &&
       (isFragmentationRename(setRow.name as string, suggestedSetName) ||
-        !isMeaningfulSetRename(setRow.name as string, suggestedSetName))
+        !isMeaningfulSetRename(
+          setRow.name as string,
+          suggestedSetName,
+          otherNames,
+        ))
     ) {
       suggestedSetName = null;
     }

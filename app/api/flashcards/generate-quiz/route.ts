@@ -10,6 +10,8 @@ import {
 } from "@/lib/flashcard-sentence-distractors";
 import { passageBlankIds } from "@/lib/flashcard-passage-render";
 import { passageCopiesLearnerExample } from "@/lib/flashcard-passage-validate";
+import { buildGapQuestion } from "@/lib/flashcard-quiz";
+import { normalizeOrderPhrase } from "@/lib/flashcard-quiz-order";
 import { quizHasAnyStep } from "@/lib/flashcard-quiz-practice";
 import { shuffleQuizMcOptions } from "@/lib/flashcard-quiz-present";
 
@@ -38,7 +40,23 @@ const bodySchema = z.object({
   sessionKey: z.string().max(80).optional(),
   /** When true, only generate the passage cloze block (retry after full quiz). */
   passageOnly: z.boolean().optional(),
+  /** When true, only generate a fresh word-order sentence (practice retry). */
+  orderOnly: z.boolean().optional(),
 });
+
+function referenceOrderSentence(card: z.infer<typeof cardSchema>): string | null {
+  const gap = buildGapQuestion({
+    id: "",
+    setId: "",
+    word: card.word,
+    definition: card.definition ?? "",
+    example: card.example ?? "",
+    partOfSpeech: card.partOfSpeech,
+    createdAt: "",
+  });
+  if (!gap) return null;
+  return `${gap.before}${gap.answer}${gap.after}`.replace(/\s+/g, " ").trim();
+}
 
 const feedbackReasonSchema = z.enum([
   "category",
@@ -50,9 +68,11 @@ const feedbackReasonSchema = z.enum([
 const optionSchema = z.object({
   id: z.string().min(1).max(8),
   label: z.string().min(1).max(220),
-  /** Short: collocation / why wrong (max ~15 words). */
-  explanation: z.string().min(6).max(120),
-  explanationDetail: z.string().max(220).optional(),
+  /** One concrete line — name the exact mistake (✅/❌ ok). */
+  explanation: z.string().min(8).max(160),
+  explanationDetail: z.string().max(280).optional(),
+  wrongHighlight: z.string().max(80).optional(),
+  microTip: z.string().max(120).optional(),
   reasonType: feedbackReasonSchema.optional(),
 });
 
@@ -178,6 +198,7 @@ function validateOrder(
     bank: string[];
     correctTokens: string[];
   } | null,
+  rejectReferencePhrase?: string | null,
 ): typeof block {
   if (!block) return null;
   if (block.correctTokens.length < 4) return null;
@@ -186,6 +207,12 @@ function validateOrder(
   if (bankM.size !== needM.size) return null;
   for (const [k, n] of needM) {
     if (bankM.get(k) !== n) return null;
+  }
+  const reject = rejectReferencePhrase?.trim();
+  if (reject) {
+    const phrase = normalizeOrderPhrase(block.phrase);
+    const ref = normalizeOrderPhrase(reject);
+    if (phrase && ref && phrase === ref) return null;
   }
   return block;
 }
@@ -260,6 +287,8 @@ export async function POST(req: Request) {
 
   const sessionKey = (body.sessionKey ?? "").trim();
   const passageOnly = body.passageOnly === true;
+  const orderOnly = body.orderOnly === true;
+  const orderReferencePhrase = referenceOrderSentence(body.card);
   const variationBlock = sessionKey
     ? `
 PRACTICE SESSION (id: ${sessionKey}):
@@ -273,6 +302,68 @@ PRACTICE SESSION (id: ${sessionKey}):
     poolHints.length > 0
       ? poolHints.map((h) => `• ${h.word}${h.definition ? `: ${h.definition}` : ""}`).join("\n")
       : "• (none)";
+
+  if (orderOnly) {
+    const orderPrompt = `You write ONE new English sentence for a word-order drill (B2–C1).
+${variationBlock}
+TARGET CARD:
+- Word/phrase: ${word}
+${pos ? `- Part of speech: ${pos}` : ""}
+${definition ? `- Meaning: ${definition.slice(0, 400)}` : ""}
+${example ? `- Reference example (meaning only — do NOT copy or lightly edit this sentence): ${example.slice(0, 350)}` : ""}
+
+Rules:
+- Write a NEW sentence (4–14 words) that uses the target naturally in a different situation than the reference example.
+- "correctTokens" = every word in order; "bank" = same words shuffled; "phrase" = full sentence with spaces.
+- English only. JSON only:
+{ "order": { "prompt": "Put the words in order to make a correct sentence (tap each word).", "phrase": "...", "bank": ["..."], "correctTokens": ["..."] } }`;
+
+    try {
+      const resp = await openai.chat.completions.create({
+        model: MODEL,
+        messages: [{ role: "user", content: orderPrompt }],
+        temperature: sessionKey ? 0.92 : 0.85,
+        max_tokens: 500,
+      });
+      const raw = resp.choices[0]?.message?.content?.trim() ?? "{}";
+      const json = raw.replace(/^```(?:json)?\n?/i, "").replace(/\n?```$/i, "");
+      const parsed = quizSchema.parse(JSON.parse(json));
+      const order =
+        parsed.order && validateOrder(parsed.order, orderReferencePhrase)
+          ? {
+              type: "order" as const,
+              prompt: parsed.order.prompt,
+              phrase: stripMarkdownEmphasis(parsed.order.phrase),
+              bank: parsed.order.bank.map((t) => stripMarkdownEmphasis(t)),
+              correctTokens: parsed.order.correctTokens.map((t) =>
+                stripMarkdownEmphasis(t),
+              ),
+            }
+          : null;
+      if (!order) {
+        return NextResponse.json(
+          { error: "Could not generate order sentence" },
+          { status: 422 },
+        );
+      }
+      return NextResponse.json({
+        quiz: shuffleQuizMcOptions({
+          context: null,
+          sentence: null,
+          gap: null,
+          order,
+          passage: null,
+        }),
+        source: "ai" as const,
+      });
+    } catch (e) {
+      console.error("flashcards generate-quiz orderOnly", e);
+      return NextResponse.json(
+        { error: "Order generation failed" },
+        { status: 500 },
+      );
+    }
+  }
 
   if (passageOnly) {
     const passagePrompt = `You write ONE IELTS Reading-style cloze passage for vocabulary practice (B2–C1).
@@ -371,15 +462,21 @@ DISTRACTOR RULE (critical for every MC block with 4 options):
 - Do not make wrong options absurd (e.g. "manifest" for a storage-space blank).
 
 Generate FIVE exercise blocks as JSON. Use option ids "a","b","c","d".
-FEEDBACK: "explanation" = short, human, specific to THIS sentence (✅/❌ ok). Wrong passage/gap options: give the word’s meaning, show the broken line if inserted (e.g. “The movie was **manager**…”), and why that clashes with the surrounding words — never only “doesn’t fit”. "reasonType" = category | collocation | grammar | unnatural. No IPA in labels.
+FEEDBACK (every MC option):
+- "explanation" = ONE specific line (✅/❌ ok). Wrong: state WHAT is wrong (tense, missing preposition, wrong object) — never "grammar, collocation, or sense" or "misuses X".
+- "wrongHighlight" (wrong only): exact broken substring from "label" (e.g. "were get rid of", "get rid the").
+- "reasonType" (wrong only): grammar | collocation | unnatural | category — pick ONE.
+- "explanationDetail" (optional): second line with the fix or contrast.
+- Correct options: explain meaning/use; optional "microTip" (pattern + similar phrases, e.g. "Pattern: get rid of + noun · Similar: dispose of · remove").
+- Passage/gap wrong options: show how the line breaks if inserted; never only "doesn't fit". No IPA in labels.
 
 1) "context" — One NEW sentence with the target in "highlight". Four SHORT meaning paraphrases (max ~12 words each), SAME semantic category (e.g. all about dates/celebrations/events — not war, risk, or unrelated topics). Wrong options = near-misses a careful reader might consider. Add "contextClue" (one sentence): what in the sentence hints at the answer (e.g. “special dinner” → celebration/date). Never paste full dictionary entries as option labels.
 
-2) "sentence" — "lemma" = display form (e.g. "comprehensive (adj.)"). Four FULL sentences each containing the target; exactly one correct usage; three clearly wrong (collocation/register/sense).
+2) "sentence" — "lemma" = display form (e.g. "get rid of (phr.)"). Four FULL sentences each containing the target phrase; exactly ONE natural correct sentence; THREE clearly wrong with obvious errors (e.g. "were get rid of", missing "of", wrong preposition) — not borderline-awkward sentences that are grammatically fine. Each wrong option needs wrongHighlight + reasonType + a unique explanation (no copy-paste).
 
 3) "gap" — TYPED gap only (no options array). One sentence split into "before" / "after" with "answer" = exact missing phrase. Medium difficulty; distractors are NOT needed here.
 
-4) "order" — Rebuild ONE example sentence: "correctTokens" = every word of that sentence in order; "bank" = the same words shuffled (same multiset, no extra words). "phrase" = the full sentence joined with spaces. Skip if the example has fewer than 4 words.
+4) "order" — Write ONE NEW sentence (4–14 words) using the target naturally. Do NOT copy or paraphrase the reference example — new situation and wording. "correctTokens" = words in order; "bank" = shuffled multiset; "phrase" = joined sentence. null if impossible.
 
 5) "passage" — IELTS Reading style: 90–140 words, NEW paragraph (not the reference example). Academic/general tone. Use {{1}}, {{2}}, optionally {{3}} (1–3 gaps). At least one gap tests the TARGET phrase. Each blank: four options (a–d); wrong options mostly from the LEARNER SET. "instruction" like IELTS ("Read the passage and choose the best answer for each gap").
 
@@ -393,7 +490,7 @@ Rules:
 JSON only:
 {
   "context": { "prompt", "sentence", "highlight", "options": [{"id","label","explanation"}], "correctId" } | null,
-  "sentence": { "prompt", "lemma", "options": [{"id","label","explanation"}], "correctId" } | null,
+  "sentence": { "prompt", "lemma", "options": [{"id","label","explanation","explanationDetail"?,"wrongHighlight"?,"microTip"?,"reasonType"?}], "correctId" } | null,
   "gap": { "prompt", "before", "after", "answer" } | null,
   "order": { "prompt", "phrase", "bank": ["..."], "correctTokens": ["..."] } | null,
   "passage": { "instruction", "title"?, "passage": "... {{1}} ... {{2}} ...", "blanks": [{"id":"1","options":[{"id","label","explanation","explanationDetail"?,"reasonType"?}],"correctId"}] } | null
@@ -452,7 +549,7 @@ JSON only:
             }
           : null,
       order:
-        parsed.order && validateOrder(parsed.order)
+        parsed.order && validateOrder(parsed.order, orderReferencePhrase)
           ? {
               type: "order",
               prompt: parsed.order.prompt,

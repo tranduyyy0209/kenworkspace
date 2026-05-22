@@ -3,6 +3,11 @@ import type { Flashcard } from "@/lib/flashcard-storage";
 import { sanitizeMcOptionLabel } from "@/lib/flashcard-display";
 import { cardLemma } from "@/lib/flashcard-quiz";
 import { lookupExternalGlossForLemma } from "@/lib/flashcard-quiz-external-pool";
+import { quizTargetPhrases } from "@/lib/flashcard-sentence-distractors";
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 export type PassageOptionFeedback = {
   /** Tiny definition (wrong options). */
@@ -95,9 +100,9 @@ export function aiExplanationToFeedback(
   const summary = explanation.trim();
   if (!summary || isVerbosePassageExplanation(summary)) return null;
   return {
-    summary: truncate(summary, 110),
+    summary: truncate(summary, 150),
     detail: explanationDetail?.trim()
-      ? truncate(explanationDetail.trim(), 200)
+      ? truncate(explanationDetail.trim(), 280)
       : undefined,
     reasonType,
   };
@@ -567,6 +572,230 @@ export function buildContextWrongFeedback(
     miniGloss,
     summary: "❌ Not what the highlighted phrase means here.",
     reasonType: "category",
+  };
+}
+
+const GENERIC_SENTENCE_EXPL =
+  /Misuses\s+[“"']?.+[”"']?\s*\(grammar|grammar, collocation, or sense|Natural use of\s+[“"']|Natural use here|doesn't fit|does not fit|wrong usage|incorrect usage/i;
+
+export function isGenericSentenceExplanation(text: string): boolean {
+  return GENERIC_SENTENCE_EXPL.test(text) || isVerbosePassageExplanation(text);
+}
+
+export type SentenceOptionFeedback = PassageOptionFeedback & {
+  wrongHighlight?: string;
+  microTip?: string;
+};
+
+function findPhraseSpan(sentence: string, phrases: string[]): string | undefined {
+  const lower = sentence.toLowerCase();
+  for (const p of phrases) {
+    const needle = p.toLowerCase();
+    const idx = lower.indexOf(needle);
+    if (idx >= 0) return sentence.slice(idx, idx + needle.length);
+  }
+  return undefined;
+}
+
+/** Rule-based diagnosis for sentence-pick wrong options. */
+export function detectSentenceUsageIssue(
+  sentence: string,
+  phrases: string[],
+): SentenceOptionFeedback | null {
+  const s = sentence.replace(/\s+/g, " ").trim();
+  if (!s) return null;
+
+  const passiveBase = s.match(/\b(was|were)\s+(get\s+rid\s+of)\b/i);
+  if (passiveBase) {
+    return {
+      reasonType: "grammar",
+      wrongHighlight: passiveBase[0],
+      summary: `❌ After “${passiveBase[1]}”, use a past participle (“got rid of” / “were removed”), not “${passiveBase[2]}”.`,
+    };
+  }
+
+  const missingOf = s.match(/\b(get\s+rid)\s+(?!of\b)(\w+)/i);
+  if (missingOf && phrases.some((p) => /get\s+rid/i.test(p))) {
+    return {
+      reasonType: "grammar",
+      wrongHighlight: missingOf[0],
+      summary: `❌ Missing “of” — the phrasal verb is “get rid of”, not “get rid ${missingOf[2]}”.`,
+    };
+  }
+
+  const wrongPrepFor = s.match(/\b(getting\s+rid\s+for)\b/i);
+  if (wrongPrepFor) {
+    return {
+      reasonType: "grammar",
+      wrongHighlight: wrongPrepFor[0],
+      summary: '❌ Wrong preposition: say “getting rid of”, not “getting rid for”.',
+    };
+  }
+
+  const wrongPrepIn = s.match(/\b(get\s+rid\s+in)\b/i);
+  if (wrongPrepIn) {
+    return {
+      reasonType: "grammar",
+      wrongHighlight: wrongPrepIn[0],
+      summary: '❌ Wrong preposition: “get rid of” + object, not “get rid in”.',
+    };
+  }
+
+  for (const p of phrases) {
+    const re = new RegExp(`(${escapeRegex(p)}\\s+){2,}`, "i");
+    const m = s.match(re);
+    if (m) {
+      return {
+        reasonType: "grammar",
+        wrongHighlight: m[0].trim(),
+        summary: `❌ Repeated phrase — use “${p.trim()}” only once.`,
+      };
+    }
+  }
+
+  const toAfterBe = s.match(/\b(was|were)\s+to\s+([a-z][\w\s]{0,40})/i);
+  if (toAfterBe && phrases.some((p) => toAfterBe[2]!.toLowerCase().includes(p.toLowerCase().split(/\s+/)[0]!))) {
+    return {
+      reasonType: "grammar",
+      wrongHighlight: toAfterBe[0],
+      summary: `❌ After “${toAfterBe[1]}” you need a participle or adjective, not “to …” here.`,
+    };
+  }
+
+  if (/\bmissing out\b/i.test(s) && !/\bmissing out on\b/i.test(s) && phrases.some((p) => /missing out/i.test(p))) {
+    const span = s.match(/\bmissing out\b/i)?.[0];
+    return {
+      reasonType: "collocation",
+      wrongHighlight: span,
+      summary: '❌ Incomplete phrase — say “missing out on” + something, not “missing out” alone.',
+    };
+  }
+
+  if (/\bmissing out on the\b/i.test(s) && phrases.some((p) => /missing out/i.test(p))) {
+    return {
+      reasonType: "grammar",
+      wrongHighlight: "missing out on the",
+      summary: '❌ Extra “the” — “missing out on” is usually followed by a specific thing (e.g. “missing out on the chance”).',
+    };
+  }
+
+  if (
+    /\btried\s+to\s+get\s+rid\s+of\s+(?:the\s+)?\w*\s*notes\b/i.test(s) ||
+    /\btried\s+to\s+get\s+rid\s+of\s+(?:the\s+)?meeting\s+notes\b/i.test(s)
+  ) {
+    return {
+      reasonType: "unnatural",
+      wrongHighlight: findPhraseSpan(s, ["get rid of"]),
+      summary:
+        '❌ Sounds unnatural — we usually “delete” or “destroy” notes, not “get rid of” them in this context.',
+    };
+  }
+
+  if (/\b(?:the\s+)?documents\s+were\s+get\s+rid\b/i.test(s)) {
+    return {
+      reasonType: "grammar",
+      wrongHighlight: s.match(/\bwere\s+get\s+rid(?:\s+of)?\b/i)?.[0],
+      summary:
+        '❌ Passive needs “were got rid of” (rare) or, more naturally, “were removed” / “were disposed of”.',
+    };
+  }
+
+  const insertedTo = s.match(
+    new RegExp(
+      `\\bto\\s+(${phrases.map(escapeRegex).join("|")})\\b`,
+      "i",
+    ),
+  );
+  if (
+    insertedTo &&
+    /\b(?:documents|files|items|data)\s+were\s+to\b/i.test(s)
+  ) {
+    return {
+      reasonType: "grammar",
+      wrongHighlight: insertedTo[0],
+      summary: `❌ “${insertedTo[0]}” cannot follow “were” — wrong verb form after a passive subject.`,
+    };
+  }
+
+  return null;
+}
+
+function sentenceMicroTip(surface: string, card: Flashcard): string | undefined {
+  const key = surface.toLowerCase();
+  if (/\bget\s+rid\s+of\b/.test(key)) {
+    return "Pattern: get rid of + noun · Similar: dispose of · throw away · remove";
+  }
+  if (/\bmissing out on\b/.test(key)) {
+    return "Pattern: miss out on + opportunity/event · Similar: lose out on";
+  }
+  if (/\bcomprehensive\b/.test(key)) {
+    return "Pattern: comprehensive + noun (review, plan) · Similar: thorough · complete";
+  }
+  const def = plainDef(card.definition ?? "", 60);
+  if (surface.includes(" ") && def) {
+    return `Pattern: ${surface} + …`;
+  }
+  return undefined;
+}
+
+export function buildSentenceCorrectFeedback(
+  card: Flashcard,
+  lemma: string,
+): SentenceOptionFeedback {
+  const surface = cardLemma(card).replace(/\s*\([^)]*\)\s*/g, "").trim();
+  const def = plainDef(card.definition ?? "", 100);
+  const gloss = def
+    ? sanitizeMcOptionLabel(truncate(def.split(/[.;]/)[0]?.trim() ?? def, 80))
+    : null;
+
+  let summary: string;
+  if (gloss) {
+    summary = `✅ Used naturally — means ${gloss.toLowerCase()}.`;
+  } else {
+    summary = `✅ Natural, correct use of “${surface || lemma}” in this sentence.`;
+  }
+
+  const microTip = sentenceMicroTip(surface, card);
+  const detail = gloss ? truncate(`In this card: ${gloss}.`, 180) : undefined;
+
+  return {
+    summary: truncate(summary, 150),
+    detail,
+    microTip,
+  };
+}
+
+export function buildSentenceWrongFeedback(
+  label: string,
+  lemma: string,
+  card: Flashcard,
+  hintReason?: QuizFeedbackReason,
+): SentenceOptionFeedback {
+  const phrases = quizTargetPhrases(card.word, card.partOfSpeech);
+  const detected = detectSentenceUsageIssue(label, phrases);
+  if (detected) return detected;
+
+  const span = findPhraseSpan(label, phrases);
+  const surface = cardLemma(card).replace(/\s*\([^)]*\)\s*/g, "").trim();
+
+  const reason = hintReason ?? "collocation";
+  const templates: Record<QuizFeedbackReason, string> = {
+    grammar: span
+      ? `❌ Grammar breaks around “${span}” — check tense, preposition, or verb form with “${surface}”.`
+      : `❌ Grammar doesn’t work with “${lemma}” in this sentence.`,
+    collocation: span
+      ? `❌ “${span}” doesn’t collocate naturally with the rest of this sentence.`
+      : `❌ Unnatural collocation for “${surface}” here.`,
+    unnatural: span
+      ? `❌ “${span}” is grammatically possible but sounds odd in this context.`
+      : `❌ Possible grammar, but this sentence doesn’t sound natural with “${surface}”.`,
+    category: `❌ Wrong sense — this sentence doesn’t match how “${surface}” is normally used.`,
+  };
+
+  return {
+    reasonType: reason,
+    wrongHighlight: span,
+    summary: truncate(templates[reason], 168),
   };
 }
 

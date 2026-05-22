@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseServer } from "@/lib/supabase-server";
 import {
+  areNearDuplicateSetNames,
   buildTidyAllPrompt,
   coerceMoveToExistingSet,
   FLASHCARD_REGISTERS,
@@ -13,6 +14,7 @@ import {
   looksLikeTaxonomySetName,
   parseJsonFromModel,
   type SetSnapshot,
+  type TidyAllMove,
   type TidyAllResult,
 } from "@/lib/flashcard-set-ai";
 
@@ -40,6 +42,33 @@ const responseSchema = z.object({
   moves: z.array(moveSchema).max(25),
   summary: z.string(),
 });
+
+/** Merge cards from near-duplicate folders (e.g. IELTS Writing → IELTS Writing Task 1). */
+function buildNearDuplicateConsolidationMoves(
+  sets: { id: string; name: string; cards: { id: string; word: string }[] }[],
+): TidyAllMove[] {
+  const out: TidyAllMove[] = [];
+  for (let i = 0; i < sets.length; i++) {
+    for (let j = i + 1; j < sets.length; j++) {
+      const a = sets[i]!;
+      const b = sets[j]!;
+      if (!areNearDuplicateSetNames(a.name, b.name)) continue;
+      const [small, large] =
+        a.cards.length <= b.cards.length ? [a, b] : [b, a];
+      for (const c of small.cards) {
+        out.push({
+          cardId: c.id,
+          word: c.word,
+          fromSetName: small.name,
+          suggestedSetName: large.name,
+          register: "other",
+          reason: `Same topic as “${large.name}” — merge piles`,
+        });
+      }
+    }
+  }
+  return out;
+}
 
 /** POST — analyze ALL sets: renames + cross-set moves in one pass. */
 export async function POST(req: Request) {
@@ -119,6 +148,8 @@ export async function POST(req: Request) {
     const raw = resp.choices[0]?.message?.content?.trim() ?? "{}";
     const parsed = responseSchema.parse(parseJsonFromModel(raw));
 
+    const allNames = sets.map((s) => s.name);
+
     const setRenames = parsed.setRenames
       .filter((r) => {
         if (!setNameById.has(r.setId)) return false;
@@ -129,7 +160,10 @@ export async function POST(req: Request) {
         }
         if (suggested.toLowerCase() === current.toLowerCase()) return false;
         if (isFragmentationRename(current, suggested)) return false;
-        return isMeaningfulSetRename(current, suggested);
+        const others = allNames.filter(
+          (n) => n.toLowerCase() !== current.toLowerCase(),
+        );
+        return isMeaningfulSetRename(current, suggested, others);
       })
       .map((r) => {
         let suggested = r.suggestedSetName.trim();
@@ -144,7 +178,7 @@ export async function POST(req: Request) {
       };
       });
 
-    const moves = parsed.moves
+    const aiMoves = parsed.moves
       .filter((m) => validCardIds.has(m.cardId))
       .flatMap((m) => {
         const target = coerceMoveToExistingSet(m.suggestedSetName, setSnapshots);
@@ -160,17 +194,28 @@ export async function POST(req: Request) {
             register: FLASHCARD_REGISTERS.includes(
               m.register as (typeof FLASHCARD_REGISTERS)[number],
             )
-              ? (m.register as TidyAllResult["moves"][0]["register"])
+              ? (m.register as TidyAllMove["register"])
               : "other",
             reason: m.reason.trim(),
           },
         ];
       });
 
+    const aiCardIds = new Set(aiMoves.map((m) => m.cardId));
+    const consolidation = buildNearDuplicateConsolidationMoves(sets).filter(
+      (m) => validCardIds.has(m.cardId) && !aiCardIds.has(m.cardId),
+    );
+
+    const moves = [...consolidation, ...aiMoves];
+
     const result: TidyAllResult = {
       setRenames,
       moves,
-      summary: parsed.summary.trim(),
+      summary:
+        parsed.summary.trim() ||
+        (consolidation.length > 0
+          ? `Found ${consolidation.length} words in overlapping folders to merge.`
+          : ""),
     };
 
     return NextResponse.json(result);

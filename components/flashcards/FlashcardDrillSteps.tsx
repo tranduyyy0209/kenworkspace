@@ -10,6 +10,7 @@ import type {
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { splitPassageWithBlanks } from "@/lib/flashcard-passage-render";
 import { QuizOptionFeedback } from "@/components/flashcards/QuizOptionFeedback";
+import { QuizOptionLabel } from "@/components/flashcards/QuizOptionLabel";
 
 /** Drop literal underscore blanks from stored examples — UI draws one line via border-b. */
 function cleanPassageText(text: string): string {
@@ -27,6 +28,10 @@ import {
 import { gapHasMcOptions } from "@/lib/flashcard-gap-mc";
 import { orderAnswerMatches } from "@/lib/flashcard-quiz-order";
 import { fillTemplate } from "@/lib/fill-template";
+import {
+  FLASHCARD_DRILL_BODY_CLASS,
+  FLASHCARD_DRILL_PROMPT_CLASS,
+} from "@/lib/flashcard-display";
 import type { TranslationKey } from "@/lib/i18n";
 
 type GapTypedProps = {
@@ -74,7 +79,7 @@ export function GapTypedStep({
 
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+      <p className={FLASHCARD_DRILL_PROMPT_CLASS}>
         {gapQ.prompt || t("flashcardGapPrompt")}
       </p>
       <p className="text-base leading-relaxed text-zinc-800 dark:text-zinc-100">
@@ -173,7 +178,7 @@ export function GapMcStep({
 
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+      <p className={FLASHCARD_DRILL_PROMPT_CLASS}>
         {gapQ.prompt || t("flashcardGapMcPrompt")}
       </p>
       <p className="text-base leading-relaxed text-zinc-800 dark:text-zinc-100">
@@ -213,10 +218,18 @@ export function GapMcStep({
                   revealed ? "cursor-default" : "hover:border-zinc-400"
                 }`}
               >
-                {opt.label}
+                <QuizOptionLabel
+                  label={opt.label}
+                  highlight={
+                    revealed && !isCorrect ? opt.wrongHighlight : undefined
+                  }
+                />
                 {revealed && opt.explanation ? (
                   <QuizOptionFeedback
                     summary={opt.explanation ?? ""}
+                    detail={opt.explanationDetail}
+                    microTip={isCorrect ? opt.microTip : undefined}
+                    reasonType={opt.reasonType}
                     tone={
                       isCorrect
                         ? "correct"
@@ -278,13 +291,17 @@ export function OrderPhraseStep({
   function addToken(tok: string, bankIndex: number) {
     if (revealed || pickedSlots.includes(bankIndex)) return;
     const nextSlots = [...pickedSlots, bankIndex];
-    const next = nextSlots.map((i) => orderQ.bank[i]!);
     setPickedSlots(nextSlots);
-    setPicked(next);
-    if (next.length === orderQ.correctTokens.length) {
-      onComplete(orderAnswerMatches(next, orderQ.correctTokens));
-    }
+    setPicked(nextSlots.map((i) => orderQ.bank[i]!));
   }
+
+  function submitOrder() {
+    if (revealed || picked.length !== orderQ.correctTokens.length) return;
+    onComplete(orderAnswerMatches(picked, orderQ.correctTokens));
+  }
+
+  const readyToCheck =
+    !revealed && picked.length === orderQ.correctTokens.length;
 
   function removeLast() {
     if (revealed || pickedSlots.length === 0) return;
@@ -295,16 +312,9 @@ export function OrderPhraseStep({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
-        {orderQ.prompt}
-      </p>
-      {!revealed ? (
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          {t("flashcardOrderTapHint")}
-        </p>
-      ) : null}
+      <p className={FLASHCARD_DRILL_PROMPT_CLASS}>{orderQ.prompt}</p>
       <div
-        className={`min-h-[2.75rem] rounded-lg border px-3 py-2 text-base leading-relaxed ${
+        className={`min-h-[3rem] rounded-xl border px-4 py-3 ${FLASHCARD_DRILL_BODY_CLASS} ${
           revealed
             ? result === "right"
               ? "border-emerald-500 bg-emerald-50/80 dark:border-emerald-600 dark:bg-emerald-950/30"
@@ -312,21 +322,37 @@ export function OrderPhraseStep({
             : "border-dashed border-zinc-300 bg-zinc-50/80 dark:border-zinc-600 dark:bg-zinc-900/40"
         }`}
       >
-        {picked.length === 0 ? (
-          <span className="text-sm text-zinc-400">{t("flashcardOrderTapHint")}</span>
-        ) : (
-          picked.join(" ")
-        )}
+        {picked.length > 0 ? picked.join(" ") : null}
       </div>
       {!revealed ? (
-        <button
-          type="button"
-          onClick={removeLast}
-          disabled={picked.length === 0}
-          className="text-xs text-zinc-500 underline-offset-2 hover:underline disabled:opacity-40"
-        >
-          {t("flashcardOrderUndo")}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={removeLast}
+            disabled={picked.length === 0}
+            className="rounded-lg px-3 py-2 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 disabled:opacity-40 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          >
+            {t("flashcardOrderUndo")}
+          </button>
+          {readyToCheck ? (
+            <button
+              type="button"
+              onClick={submitOrder}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+            >
+              {t("flashcardCheckAnswer")}
+            </button>
+          ) : null}
+          {onSkip ? (
+            <button
+              type="button"
+              onClick={onSkip}
+              className="rounded-lg px-3 py-2 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            >
+              {t("flashcardSkipOrder")}
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {revealed && result === "wrong" ? (
         <p className="text-sm text-red-700 dark:text-red-300">
@@ -357,16 +383,6 @@ export function OrderPhraseStep({
           >
             {t("flashcardDrillNext")}
             <ChevronRight className="h-4 w-4" />
-          </button>
-        ) : null}
-        {onSkip ? (
-          <button
-            type="button"
-            onClick={onSkip}
-            disabled={revealed}
-            className="text-sm text-zinc-500 underline-offset-2 hover:underline disabled:opacity-40"
-          >
-            {t("flashcardSkipOrder")}
           </button>
         ) : null}
       </div>
@@ -404,7 +420,7 @@ export function PassageClozeStep({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+      <p className={FLASHCARD_DRILL_PROMPT_CLASS}>
         {passageQ.instruction}
       </p>
       {passageQ.title ? (
@@ -489,10 +505,20 @@ export function PassageClozeStep({
                         <span className="font-medium text-zinc-600 dark:text-zinc-400">
                           {opt.id.toUpperCase()}.
                         </span>{" "}
-                        {opt.label}
+                        <QuizOptionLabel
+                          label={opt.label}
+                          highlight={
+                            blankRevealed && !isCorrect
+                              ? opt.wrongHighlight
+                              : undefined
+                          }
+                        />
                         {blankRevealed && opt.explanation ? (
                           <QuizOptionFeedback
                             summary={opt.explanation ?? ""}
+                            detail={opt.explanationDetail}
+                            microTip={isCorrect ? opt.microTip : undefined}
+                            reasonType={opt.reasonType}
                             tone={
                               isCorrect
                                 ? "correct"

@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseServer } from "@/lib/supabase-server";
+import {
+  FLASHCARD_CARD_SELECT,
+  mapFlashcardRow,
+  type FlashcardApiRow,
+} from "@/lib/flashcard-api-map";
 
 /** GET — all vocabulary cards for the user (for global practice). */
 export async function GET(req: Request) {
@@ -24,9 +29,7 @@ export async function GET(req: Request) {
 
     const { data: cardRows, error: cardErr } = await supabaseServer
       .from("flashcard_cards")
-      .select(
-        "id,set_id,word,definition,example,part_of_speech,ipa,is_active,created_at",
-      )
+      .select(FLASHCARD_CARD_SELECT)
       .eq("user_id", user.id)
       .in("set_id", setIds)
       .order("is_active", { ascending: false })
@@ -34,18 +37,13 @@ export async function GET(req: Request) {
 
     if (cardErr) throw cardErr;
 
-    const cards = (cardRows ?? []).map((r) => ({
-      id: r.id as string,
-      setId: r.set_id as string,
-      setName: setNameById.get(r.set_id as string) ?? "",
-      word: (r.word as string).trim(),
-      definition: (r.definition as string) ?? "",
-      example: (r.example as string) ?? "",
-      partOfSpeech: (r.part_of_speech as string) ?? "other",
-      ipa: (r.ipa as string)?.trim() || undefined,
-      isActive: r.is_active === true,
-      createdAt: r.created_at as string,
-    }));
+    const cards = (cardRows ?? []).map((r) => {
+      const mapped = mapFlashcardRow(r as FlashcardApiRow);
+      return {
+        ...mapped,
+        setName: setNameById.get(mapped.setId) ?? "",
+      };
+    });
 
     return NextResponse.json({ cards });
   } catch (e) {

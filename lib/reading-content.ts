@@ -1,18 +1,26 @@
+import type { NotesSection } from "@/lib/listening-notes-schema";
+import { engnovateReadingContent } from "./engnovate-reading-generated/content";
+import { normalizeReadingContent } from "@/lib/reading-normalize";
+
 export type ReadingPassage = {
     part: 1 | 2 | 3;
     title: string;
     content: string;
 };
+
 export type ReadingNotesCompletionBlock = {
     type: "notes";
     instruction: string;
     instructionSub: string;
     title: string;
-    items: Array<{
+    /** Flat legacy items (one paragraph per blank). */
+    items?: Array<{
         qNum: number;
         prefix: string;
         suffix?: string;
     }>;
+    /** Structured sections with hanging-indent bullets (Youpass-style). */
+    sections?: NotesSection[];
 };
 export type ReadingTrueFalseNgBlock = {
     type: "trueFalseNg";
@@ -399,13 +407,126 @@ I decided to email Alva Noë, a professor at Berkeley University and a baseball 
                         instruction: "Complete the notes below.",
                         instructionSub: "Choose ONE WORD AND/OR A NUMBER from the passage for each answer.",
                         title: "Manatees",
-                        items: [
-                            { qNum: 1, prefix: "Appearance: look similar to dugongs, but with a differently shaped ", suffix: "" },
-                            { qNum: 2, prefix: "Movement: need to use their ", suffix: " to help to turn their bodies around in order to look sideways" },
-                            { qNum: 3, prefix: "Movement: sense vibrations in the water by means of ", suffix: " on their skin" },
-                            { qNum: 4, prefix: "Feeding: eat mainly aquatic vegetation, such as ", suffix: "" },
-                            { qNum: 5, prefix: "Feeding: grasp and pull up plants with their ", suffix: "" },
-                            { qNum: 6, prefix: "Breathing: may regulate the ", suffix: " of their bodies by using muscles of diaphragm to store air internally" },
+                        sections: [
+                            {
+                                sectionTitle: "Appearance",
+                                bulletStyle: "hyphen-plus",
+                                nodes: [
+                                    {
+                                        type: "bullet",
+                                        level: 0,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "look similar to dugongs, but with a differently shaped ",
+                                            },
+                                            { type: "blank", qNum: 1 },
+                                        ],
+                                    },
+                                ],
+                            },
+                            {
+                                sectionTitle: "Movement",
+                                bulletStyle: "hyphen-plus",
+                                nodes: [
+                                    {
+                                        type: "bullet",
+                                        level: 0,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "have fewer neck bones than most mammals",
+                                            },
+                                        ],
+                                    },
+                                    {
+                                        type: "bullet",
+                                        level: 0,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "need to use their ",
+                                            },
+                                            { type: "blank", qNum: 2 },
+                                            {
+                                                type: "text",
+                                                text: " to help to turn their bodies around in order to look sideways",
+                                            },
+                                        ],
+                                    },
+                                    {
+                                        type: "bullet",
+                                        level: 0,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "sense vibrations in the water by means of ",
+                                            },
+                                            { type: "blank", qNum: 3 },
+                                            { type: "text", text: " on their skin" },
+                                        ],
+                                    },
+                                ],
+                            },
+                            {
+                                sectionTitle: "Feeding",
+                                bulletStyle: "hyphen-plus",
+                                nodes: [
+                                    {
+                                        type: "bullet",
+                                        level: 0,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "eat mainly aquatic vegetation, such as ",
+                                            },
+                                            { type: "blank", qNum: 4 },
+                                        ],
+                                    },
+                                    {
+                                        type: "bullet",
+                                        level: 0,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "grasp and pull up plants with their ",
+                                            },
+                                            { type: "blank", qNum: 5 },
+                                        ],
+                                    },
+                                ],
+                            },
+                            {
+                                sectionTitle: "Breathing",
+                                bulletStyle: "hyphen-plus",
+                                nodes: [
+                                    {
+                                        type: "bullet",
+                                        level: 0,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "come to the surface for air every 2-4 minutes when awake and every 15-20 while sleeping",
+                                            },
+                                        ],
+                                    },
+                                    {
+                                        type: "bullet",
+                                        level: 0,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "may regulate the ",
+                                            },
+                                            { type: "blank", qNum: 6 },
+                                            {
+                                                type: "text",
+                                                text: " of their bodies by using muscles of diaphragm to store air internally",
+                                            },
+                                        ],
+                                    },
+                                ],
+                            },
                         ],
                     },
                     {
@@ -988,15 +1109,16 @@ G. The evidence so far, however, indicates that these consequences aren't always
         },
     },
 };
-import { engnovateReadingContent } from "./engnovate-reading-generated/content";
 export function hasTestContent(setId: string, testId: string): boolean {
     const key = `${setId}|${testId}`;
     return key in contentByTest || key in engnovateReadingContent;
 }
+
 export function getReadingContent(setId: string, testId: string): ReadingContentMap | null {
     const key = `${setId}|${testId}`;
-    const content = contentByTest[key] ?? engnovateReadingContent[key];
-    return content ? (content as ReadingContentMap) : null;
+    const raw = contentByTest[key] ?? engnovateReadingContent[key];
+    if (!raw) return null;
+    return normalizeReadingContent(raw as ReadingContentMap, setId, testId);
 }
 
 /** Question wording around each blank — disambiguates passage highlights (e.g. feathers vs yellow-green feathers). */
@@ -1010,7 +1132,24 @@ export function buildReadingAnswerLocators(
 
     for (const block of blocks) {
         if (block.type === "notes") {
-            for (const item of block.items) {
+            const noteItems =
+                block.items ??
+                block.sections?.flatMap((sec) =>
+                    sec.nodes.flatMap((node) => {
+                        if (node.type === "bullet" || node.type === "row") {
+                            return node.parts
+                                .filter((p) => p.type === "blank")
+                                .map((p) => ({
+                                    qNum: p.qNum,
+                                    prefix: "",
+                                    suffix: "",
+                                }));
+                        }
+                        return [];
+                    }),
+                ) ??
+                [];
+            for (const item of noteItems) {
                 const hint = `${item.prefix ?? ""} ${item.suffix ?? ""}`
                     .replace(/●/g, " ")
                     .replace(/_+/g, " ")

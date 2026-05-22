@@ -1,14 +1,19 @@
 "use client";
 import { authFetch } from "@/lib/auth-context";
+import type { FlashcardSenseSnapshot } from "@/lib/flashcard-sense-snapshot";
+import type { FlashcardRegister } from "@/lib/flashcard-set-topics";
 import type {
   SuggestPlacementResult,
   TidyAllResult,
   TidySetResult,
 } from "@/lib/flashcard-set-ai";
+
+export type { FlashcardSenseSnapshot };
 export type FlashcardSet = {
     id: string;
     name: string;
     createdAt: string;
+    topic?: FlashcardRegister;
     pinned?: boolean;
     cardCount?: number;
     activeCount?: number;
@@ -23,7 +28,34 @@ export type Flashcard = {
     partOfSpeech?: string;
     ipa?: string;
     isActive?: boolean;
+    senseSnapshot?: FlashcardSenseSnapshot;
 };
+
+function mapFlashcardFromApi(r: {
+    id: string;
+    setId: string;
+    word: string;
+    definition?: string;
+    example?: string;
+    partOfSpeech?: string;
+    ipa?: string;
+    isActive?: boolean;
+    createdAt: string;
+    senseSnapshot?: FlashcardSenseSnapshot;
+}): Flashcard {
+    return {
+        id: r.id,
+        setId: r.setId,
+        word: r.word,
+        definition: r.definition ?? "",
+        example: r.example ?? "",
+        partOfSpeech: r.partOfSpeech ?? "other",
+        ipa: r.ipa?.trim() || undefined,
+        isActive: r.isActive === true,
+        createdAt: r.createdAt,
+        ...(r.senseSnapshot ? { senseSnapshot: r.senseSnapshot } : {}),
+    };
+}
 const API = "/api/flashcards";
 async function getJson<T>(res: Response): Promise<T> {
     const data = await res.json();
@@ -60,7 +92,9 @@ export async function getFlashcardSets(): Promise<FlashcardSet[]> {
     const data = await getJson<Array<{
         id: string;
         name: string;
-        created_at: string;
+        createdAt?: string;
+        created_at?: string;
+        topic?: FlashcardRegister;
         pinned?: boolean;
         cardCount?: number;
         activeCount?: number;
@@ -68,7 +102,8 @@ export async function getFlashcardSets(): Promise<FlashcardSet[]> {
     return data.map((r) => ({
         id: r.id,
         name: r.name,
-        createdAt: r.created_at,
+        createdAt: r.createdAt ?? r.created_at ?? "",
+        topic: r.topic,
         pinned: r.pinned ?? false,
         cardCount: r.cardCount ?? 0,
         activeCount: r.activeCount ?? 0,
@@ -90,19 +125,12 @@ export async function getAllFlashcards(): Promise<FlashcardWithSetName[]> {
             ipa?: string;
             isActive?: boolean;
             createdAt: string;
+            senseSnapshot?: FlashcardSenseSnapshot;
         }>;
     }>(res);
     return (data.cards ?? []).map((r) => ({
-        id: r.id,
-        setId: r.setId,
+        ...mapFlashcardFromApi(r),
         setName: r.setName,
-        word: r.word,
-        definition: r.definition ?? "",
-        example: r.example ?? "",
-        partOfSpeech: r.partOfSpeech ?? "other",
-        ipa: r.ipa?.trim() || undefined,
-        isActive: r.isActive === true,
-        createdAt: r.createdAt,
     }));
 }
 
@@ -110,56 +138,97 @@ export async function getFlashcardsBySet(setId: string): Promise<Flashcard[]> {
     const res = await authFetch(`${API}/sets/${setId}/cards`);
     const data = await getJson<Array<{
         id: string;
-        set_id: string;
+        setId?: string;
+        set_id?: string;
         word: string;
         definition: string;
         example: string;
         partOfSpeech?: string;
         ipa?: string;
         isActive?: boolean;
-        created_at: string;
+        createdAt?: string;
+        created_at?: string;
+        senseSnapshot?: FlashcardSenseSnapshot;
     }>>(res);
-    return data.map((r) => ({
-        id: r.id,
-        setId: r.set_id,
-        word: r.word,
-        definition: r.definition ?? "",
-        example: r.example ?? "",
-        partOfSpeech: r.partOfSpeech ?? "other",
-        ipa: r.ipa?.trim() || undefined,
-        isActive: r.isActive === true,
-        createdAt: r.created_at,
-    }));
+    return data.map((r) =>
+        mapFlashcardFromApi({
+            id: r.id,
+            setId: r.setId ?? r.set_id ?? "",
+            word: r.word,
+            definition: r.definition,
+            example: r.example,
+            partOfSpeech: r.partOfSpeech,
+            ipa: r.ipa,
+            isActive: r.isActive,
+            createdAt: r.createdAt ?? r.created_at ?? "",
+            senseSnapshot: r.senseSnapshot,
+        }),
+    );
 }
-export async function createFlashcardSet(name: string): Promise<FlashcardSet> {
+export async function createFlashcardSet(
+    name: string,
+    topic?: FlashcardRegister,
+): Promise<FlashcardSet> {
     const res = await authFetch(API + "/sets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim() || "New set" }),
+        body: JSON.stringify({
+            name: name.trim() || "New set",
+            ...(topic ? { topic } : {}),
+        }),
     });
     const r = await getJson<{
         id: string;
         name: string;
-        created_at: string;
+        createdAt?: string;
+        created_at?: string;
+        topic?: FlashcardRegister;
         pinned?: boolean;
     }>(res);
-    return { id: r.id, name: r.name, createdAt: r.created_at, pinned: r.pinned ?? false };
+    return {
+        id: r.id,
+        name: r.name,
+        createdAt: r.createdAt ?? r.created_at ?? "",
+        topic: r.topic,
+        pinned: r.pinned ?? false,
+    };
 }
-export async function updateFlashcardSet(setId: string, name: string): Promise<FlashcardSet | null> {
+
+export async function updateFlashcardSet(
+    setId: string,
+    patch: string | { name?: string; topic?: FlashcardRegister },
+): Promise<FlashcardSet | null> {
+    const body =
+        typeof patch === "string"
+            ? { name: patch.trim() || patch }
+            : {
+                  ...(patch.name !== undefined
+                      ? { name: patch.name.trim() || patch.name }
+                      : {}),
+                  ...(patch.topic !== undefined ? { topic: patch.topic } : {}),
+              };
     const res = await authFetch(`${API}/sets/${setId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim() || name }),
+        body: JSON.stringify(body),
     });
     if (res.status === 404)
         return null;
     const r = await getJson<{
         id: string;
         name: string;
-        created_at: string;
+        createdAt?: string;
+        created_at?: string;
+        topic?: FlashcardRegister;
         pinned?: boolean;
     }>(res);
-    return { id: r.id, name: r.name, createdAt: r.created_at, pinned: r.pinned ?? false };
+    return {
+        id: r.id,
+        name: r.name,
+        createdAt: r.createdAt ?? r.created_at ?? "",
+        topic: r.topic,
+        pinned: r.pinned ?? false,
+    };
 }
 export async function setFlashcardPinned(setId: string, pinned: boolean): Promise<FlashcardSet | null> {
     const res = await authFetch(`${API}/sets/${setId}`, {
@@ -216,8 +285,9 @@ export async function addFlashcard(
     example: string = "",
     partOfSpeech?: string,
     ipa?: string,
+    senseSnapshot?: FlashcardSenseSnapshot,
 ): Promise<Flashcard> {
-    const body: Record<string, string> = {
+    const body: Record<string, unknown> = {
         word: word.trim(),
         definition: definition.trim(),
         example: example.trim(),
@@ -226,6 +296,7 @@ export async function addFlashcard(
         body.part_of_speech = partOfSpeech.trim().toLowerCase();
     const ipaTrim = ipa?.trim();
     if (ipaTrim) body.ipa = ipaTrim;
+    if (senseSnapshot) body.sense_snapshot = senseSnapshot;
     const res = await authFetch(`${API}/sets/${setId}/cards`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -241,6 +312,7 @@ export async function addFlashcard(
         ipa?: string;
         isActive?: boolean;
         createdAt: string;
+        senseSnapshot?: FlashcardSenseSnapshot;
         vocabDailyCount?: number | null;
         vocabDailyCompleted?: boolean;
     }>(res);
@@ -249,17 +321,7 @@ export async function addFlashcard(
             applyVocabSaveDailyCounterFromResponse(r, 1),
         )
         .catch(() => {});
-    return {
-        id: r.id,
-        setId: r.setId,
-        word: r.word,
-        definition: r.definition ?? "",
-        example: r.example ?? "",
-        partOfSpeech: r.partOfSpeech ?? "other",
-        ipa: r.ipa?.trim() || undefined,
-        isActive: r.isActive === true,
-        createdAt: r.createdAt,
-    };
+    return mapFlashcardFromApi(r);
 }
 
 export async function setFlashcardActive(
@@ -286,18 +348,9 @@ export async function setFlashcardActive(
         ipa?: string;
         isActive?: boolean;
         createdAt: string;
+        senseSnapshot?: FlashcardSenseSnapshot;
     }>(res);
-    return {
-        id: r.id,
-        setId: r.setId,
-        word: r.word,
-        definition: r.definition ?? "",
-        example: r.example ?? "",
-        partOfSpeech: r.partOfSpeech ?? "other",
-        ipa: r.ipa?.trim() || undefined,
-        isActive: r.isActive === true,
-        createdAt: r.createdAt,
-    };
+    return mapFlashcardFromApi(r);
 }
 export async function deleteFlashcard(id: string): Promise<void> {
     const res = await authFetch(`${API}/cards/${id}`, { method: "DELETE" });
@@ -333,18 +386,9 @@ export async function updateFlashcard(
         ipa?: string;
         isActive?: boolean;
         createdAt: string;
+        senseSnapshot?: FlashcardSenseSnapshot;
     }>(res);
-    return {
-        id: r.id,
-        setId: r.setId,
-        word: r.word,
-        definition: r.definition ?? "",
-        example: r.example ?? "",
-        partOfSpeech: r.partOfSpeech ?? "other",
-        ipa: r.ipa?.trim() || undefined,
-        isActive: r.isActive === true,
-        createdAt: r.createdAt,
-    };
+    return mapFlashcardFromApi(r);
 }
 export async function moveFlashcardToSet(
     cardId: string,
@@ -380,16 +424,7 @@ export async function moveFlashcardToSet(
         ipa?: string;
         isActive?: boolean;
         createdAt: string;
+        senseSnapshot?: FlashcardSenseSnapshot;
     };
-    return {
-        id: r.id,
-        setId: r.setId,
-        word: r.word,
-        definition: r.definition ?? "",
-        example: r.example ?? "",
-        partOfSpeech: r.partOfSpeech ?? "other",
-        ipa: r.ipa?.trim() || undefined,
-        isActive: r.isActive === true,
-        createdAt: r.createdAt,
-    };
+    return mapFlashcardFromApi(r);
 }

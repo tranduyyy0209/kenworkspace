@@ -25,6 +25,11 @@ import {
 import { TranslationDetailContent } from "@/components/lookup/translation-detail-content";
 import { shouldDismissSelectionLookup } from "@/components/lookup/selection-lookup-floating";
 import { createAsyncGenerationGuard } from "@/lib/async-generation-guard";
+import {
+  findActiveArticleSentenceIndex,
+  getArticleTimedTimelineEnd,
+  mapAudioTimeToArticleTimeline,
+} from "@/lib/engoo-article-audio-sync";
 import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
 import { SelectionLookupStackShell } from "@/components/lookup/selection-lookup-stack-shell";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
@@ -436,23 +441,30 @@ function EngooLessonBody({
   const articleAudioRef = useRef<HTMLAudioElement>(null);
   const articleSentenceScrollRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const prevActiveArticleSentence = useRef(-1);
+  const articleTimelineEndRef = useRef(0);
   const [activeArticleSentence, setActiveArticleSentence] = useState(-1);
 
-  const onArticleAudioTimeUpdate = useCallback(() => {
+  useEffect(() => {
+    articleTimelineEndRef.current = getArticleTimedTimelineEnd(flatArticleTimed);
+  }, [flatArticleTimed]);
+
+  const syncArticleHighlightToAudio = useCallback(() => {
     const el = articleAudioRef.current;
     if (!el || !flatArticleTimed.length) return;
-    const t = el.currentTime;
-    let found = -1;
-    for (let i = 0; i < flatArticleTimed.length; i++) {
-      const s = flatArticleTimed[i];
-      const endPad = i === flatArticleTimed.length - 1 ? 0.08 : 0;
-      if (t >= s.startTime && t < s.endTime + endPad) {
-        found = s.index;
-        break;
-      }
-    }
-    setActiveArticleSentence(found);
+    const timelineEnd = articleTimelineEndRef.current;
+    const timelineT = mapAudioTimeToArticleTimeline(
+      el.currentTime,
+      el.duration,
+      timelineEnd,
+    );
+    setActiveArticleSentence(
+      findActiveArticleSentenceIndex(timelineT, flatArticleTimed),
+    );
   }, [flatArticleTimed]);
+
+  const onArticleAudioLoadedMetadata = useCallback(() => {
+    syncArticleHighlightToAudio();
+  }, [syncArticleHighlightToAudio]);
 
   useEffect(() => {
     prevActiveArticleSentence.current = -1;
@@ -838,9 +850,11 @@ function EngooLessonBody({
                   controls
                   className="h-11 w-full accent-emerald-600 dark:accent-emerald-500"
                   src={data.audio}
-                  onTimeUpdate={onArticleAudioTimeUpdate}
-                  onSeeking={onArticleAudioTimeUpdate}
-                  onPlay={onArticleAudioTimeUpdate}
+                  onLoadedMetadata={onArticleAudioLoadedMetadata}
+                  onDurationChange={onArticleAudioLoadedMetadata}
+                  onTimeUpdate={syncArticleHighlightToAudio}
+                  onSeeking={syncArticleHighlightToAudio}
+                  onPlay={syncArticleHighlightToAudio}
                   onEnded={() => {
                     setActiveArticleSentence(-1);
                     prevActiveArticleSentence.current = -1;

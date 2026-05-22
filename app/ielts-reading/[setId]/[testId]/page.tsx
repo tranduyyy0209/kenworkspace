@@ -28,6 +28,7 @@ import { ExamTimer } from "@/components/exam-countdown";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { PassageWithAnswerHighlights } from "@/components/reading/PassageWithAnswerHighlights";
 import { ReadingBlockRenderer } from "@/components/reading/ReadingBlockRenderer";
+import { IeltsExamColResizer } from "@/components/ielts/IeltsExamColResizer";
 const TOTAL_PARTS = 3;
 const READING_PART_KEYS: Record<number, TranslationKey> = {
     1: "readingPart1",
@@ -35,6 +36,9 @@ const READING_PART_KEYS: Record<number, TranslationKey> = {
     3: "readingPart3",
 };
 const AUTOSAVE_MS = 1400;
+const PASSAGE_SPLIT_DEFAULT = 52;
+const PASSAGE_SPLIT_MIN = 24;
+const PASSAGE_SPLIT_MAX = 76;
 export default function ReadingTestPage() {
     const { t } = useI18n();
     const params = useParams<{
@@ -67,9 +71,12 @@ export default function ReadingTestPage() {
     const setId = params.setId ?? "";
     const testId = params.testId ?? "";
     const { isFullscreen, toggleFullscreen } = useFullscreen();
-    const passageRef = useRef<HTMLDivElement>(null);
+    const passageScrollRef = useRef<HTMLDivElement>(null);
     const questionsRef = useRef<HTMLDivElement>(null);
     const examContentRef = useRef<HTMLDivElement>(null);
+    const splitContainerRef = useRef<HTMLDivElement>(null);
+    const isDraggingSplitRef = useRef(false);
+    const [passagePct, setPassagePct] = useState(PASSAGE_SPLIT_DEFAULT);
     const correctAnswers = data?.correctAnswers;
     const hasContent = content != null && "passages" in content && "parts" in content;
     const addHighlight = useCallback((segmentId: string, start: number, end: number) => {
@@ -100,9 +107,9 @@ export default function ReadingTestPage() {
                 }
                 const range = sel.getRangeAt(0);
                 const inPassage =
-                    passageRef.current &&
-                    (passageRef.current.contains(range.startContainer) ||
-                        passageRef.current.contains(range.endContainer));
+                    passageScrollRef.current &&
+                    (passageScrollRef.current.contains(range.startContainer) ||
+                        passageScrollRef.current.contains(range.endContainer));
                 const inQuestions =
                     questionsRef.current &&
                     (questionsRef.current.contains(range.startContainer) ||
@@ -271,6 +278,25 @@ export default function ReadingTestPage() {
                 dailyTaskMarkedRef.current = false;
             });
     }, [answers, currentPart, submitted]);
+    useEffect(() => {
+        const onMouseMove = (e: MouseEvent) => {
+            if (!isDraggingSplitRef.current || !splitContainerRef.current) return;
+            const rect = splitContainerRef.current.getBoundingClientRect();
+            const pct = ((e.clientX - rect.left) / rect.width) * 100;
+            setPassagePct(
+                Math.max(PASSAGE_SPLIT_MIN, Math.min(PASSAGE_SPLIT_MAX, pct)),
+            );
+        };
+        const onMouseUp = () => {
+            isDraggingSplitRef.current = false;
+        };
+        document.addEventListener("mousemove", onMouseMove);
+        document.addEventListener("mouseup", onMouseUp);
+        return () => {
+            document.removeEventListener("mousemove", onMouseMove);
+            document.removeEventListener("mouseup", onMouseUp);
+        };
+    }, []);
     const answerLocators = useMemo(() => {
         if (!content || !("passages" in content)) return {};
         return buildReadingAnswerLocators(content as ReadingContentMap, currentPart);
@@ -297,6 +323,105 @@ export default function ReadingTestPage() {
     const typedContent = content as ReadingContentMap;
     const passage = typedContent.passages.find((p) => p.part === currentPart);
     const partBlocks = typedContent.parts[currentPart].blocks;
+    const partStart = READING_PART_STARTS[currentPart - 1];
+    const partEnd = partStart + READING_PART_COUNTS[currentPart - 1] - 1;
+    const sectionQuestionsLabel = t("readingSectionQuestions")
+        .replace("{section}", String(currentPart))
+        .replace("{start}", String(partStart))
+        .replace("{end}", String(partEnd));
+    const passageHeader = (
+        <div className="shrink-0 border-b border-zinc-200 bg-zinc-50/80 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950/80">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                {sectionQuestionsLabel}
+            </p>
+            <h3 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                {passage?.title}
+            </h3>
+            {submitted && correctAnswers ? (
+                <div className="mt-1.5 flex gap-1 overflow-x-auto pb-0.5">
+                    {Array.from({ length: READING_PART_COUNTS[currentPart - 1] }, (_, i) => {
+                        const qNum = partStart + i;
+                        const correct = isCorrect(qNum);
+                        const base =
+                            "flex h-6 min-w-6 shrink-0 items-center justify-center rounded border px-1 text-[10px] font-semibold transition hover:opacity-90";
+                        const color =
+                            correct === true
+                                ? "border-emerald-600 bg-emerald-600 text-white"
+                                : correct === false
+                                  ? "border-rose-600 bg-rose-600 text-white"
+                                  : "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
+                        return (
+                            <Tooltip
+                                key={qNum}
+                                content={t("scrollToQuestionTooltip").replace(
+                                    "{n}",
+                                    String(qNum),
+                                )}
+                            >
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const el = document.getElementById(
+                                            `reading-answer-${qNum}`,
+                                        );
+                                        el?.scrollIntoView({
+                                            behavior: "smooth",
+                                            block: "center",
+                                        });
+                                    }}
+                                    className={`${base} ${color}`}
+                                >
+                                    {qNum}
+                                </button>
+                            </Tooltip>
+                        );
+                    })}
+                </div>
+            ) : null}
+        </div>
+    );
+    const passageBody = (
+        <div className="whitespace-pre-line text-base leading-relaxed text-zinc-700 select-text dark:text-zinc-300">
+            {submitted ? (
+                <div data-segment-id={`passage-${currentPart}`} className="highlight-segment">
+                    <PassageWithAnswerHighlights
+                        content={passage?.content ?? ""}
+                        correctAnswers={correctAnswers}
+                        partStart={partStart}
+                        partCount={READING_PART_COUNTS[currentPart - 1]}
+                        submitted={submitted}
+                        answerLocators={answerLocators}
+                    />
+                </div>
+            ) : (
+                <HighlightableSegment id={`passage-${currentPart}`}>
+                    {passage?.content ?? ""}
+                </HighlightableSegment>
+            )}
+        </div>
+    );
+    const questionsBody = (
+        <div className="space-y-6">
+            {partBlocks.map((block, i) => (
+                <div
+                    key={i}
+                    className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-5 dark:border-zinc-800 dark:bg-zinc-950/50"
+                >
+                    <ReadingBlockRenderer
+                        block={block}
+                        blockIndex={i}
+                        answers={answers}
+                        updateAnswer={updateAnswer}
+                        isCorrect={isCorrect}
+                        submitted={submitted}
+                        getCorrectAnswerText={
+                            correctAnswers ? (q) => correctAnswers[q] : undefined
+                        }
+                    />
+                </div>
+            ))}
+        </div>
+    );
     return (<div className="ielts-exam mx-auto max-w-6xl space-y-4">
       <nav className="flex items-center justify-between rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-5 py-3 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
         <div className="flex items-center gap-3">
@@ -356,65 +481,35 @@ export default function ReadingTestPage() {
         </header>
 
         <HighlightsContext.Provider value={highlightsValue}>
-        <div ref={examContentRef} className="relative flex flex-col gap-0 md:flex-row">
-          <div ref={passageRef} className="relative flex min-h-[280px] flex-1 flex-col overflow-hidden border-b border-zinc-200 md:max-h-[70vh] md:border-b-0 md:border-r md:border-zinc-200">
-              <div className="shrink-0 p-6 pb-0">
-                <div className="mb-5">
-                  <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">
-                    SECTION {currentPart}
-                  </p>
-                  <p className="mt-2 text-base font-bold text-zinc-900 dark:text-zinc-100">
-                    Questions {READING_PART_STARTS[currentPart - 1]} –{" "}
-                    {READING_PART_STARTS[currentPart - 1] + READING_PART_COUNTS[currentPart - 1] - 1}
-                  </p>
-                </div>
-                {submitted && (<div className="mb-2 text-sm font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                    Passage
-                  </div>)}
-                <h3 className="mb-4 text-xl font-semibold text-zinc-900 dark:text-zinc-100">
-                  {passage?.title}
-                </h3>
-                {submitted && correctAnswers && (<div className="mb-4 flex flex-wrap gap-1.5">
-                    {Array.from({ length: READING_PART_COUNTS[currentPart - 1] }, (_, i) => {
-                const qNum = READING_PART_STARTS[currentPart - 1] + i;
-                const correct = isCorrect(qNum);
-                const base = "flex h-7 w-7 shrink-0 items-center justify-center rounded border text-xs font-semibold transition hover:opacity-90";
-                const color = correct === true
-                    ? "border-emerald-600 bg-emerald-600 text-white"
-                    : correct === false
-                        ? "border-rose-600 bg-rose-600 text-white"
-                        : "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
-                return (<Tooltip key={qNum} content={t("scrollToQuestionTooltip").replace("{n}", String(qNum))}>
-                            <button type="button" onClick={() => {
-                        const el = document.getElementById(`reading-answer-${qNum}`);
-                        el?.scrollIntoView({
-                            behavior: "smooth",
-                            block: "center",
-                        });
-                    }} className={`${base} ${color}`}>
-                              {qNum}
-                            </button>
-                          </Tooltip>);
-            })}
-                  </div>)}
+        <div ref={examContentRef} className="relative">
+          <div
+            ref={splitContainerRef}
+            className="flex min-h-[280px] flex-col overflow-hidden md:h-[calc(100dvh-13.5rem)] md:max-h-[calc(100dvh-9rem)] md:flex-row"
+            style={{ ["--passage-pane-w" as string]: `${passagePct}%` }}
+          >
+            <div className="flex min-h-0 w-full min-w-0 flex-col overflow-hidden border-b border-zinc-200 md:w-[var(--passage-pane-w)] md:shrink-0 md:border-b-0 md:border-r dark:border-zinc-700">
+              {passageHeader}
+              <div
+                ref={passageScrollRef}
+                className="max-h-[min(42vh,360px)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 md:max-h-none"
+              >
+                {passageBody}
               </div>
-              <div className="flex-1 overflow-y-auto p-6 pt-2">
-                <div className="whitespace-pre-line text-base leading-relaxed text-zinc-700 dark:text-zinc-300 select-text">
-                {submitted ? (<div data-segment-id={`passage-${currentPart}`} className="highlight-segment">
-                    <PassageWithAnswerHighlights content={passage?.content ?? ""} correctAnswers={correctAnswers} partStart={READING_PART_STARTS[currentPart - 1]} partCount={READING_PART_COUNTS[currentPart - 1]} submitted={submitted} answerLocators={answerLocators}/>
-                  </div>) : (<HighlightableSegment id={`passage-${currentPart}`}>
-                    {passage?.content ?? ""}
-                  </HighlightableSegment>)}
-                </div>
+            </div>
+            <IeltsExamColResizer
+              className="hidden md:flex"
+              ariaLabel={t("readingExamSplitResize")}
+              onDragStart={() => {
+                isDraggingSplitRef.current = true;
+              }}
+            />
+            <div
+              ref={questionsRef}
+              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+            >
+              <div className="max-h-[min(52vh,480px)] min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 md:max-h-none md:pl-2">
+                {questionsBody}
               </div>
-          </div>
-          <div ref={questionsRef} className="flex-1 overflow-y-auto p-6 md:max-h-[65vh]">
-            <div className="space-y-6">
-              {partBlocks.map((block, i) => (<div key={i} className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-5 dark:border-zinc-800 dark:bg-zinc-950/50">
-                  <ReadingBlockRenderer block={block} blockIndex={i} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={correctAnswers
-                ? (q) => correctAnswers[q]
-                : undefined}/>
-                </div>))}
             </div>
           </div>
         </div>

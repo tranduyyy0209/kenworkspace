@@ -11,6 +11,8 @@
     "hash-password": "node scripts/hash-password.mjs",
     "data:download": "bash scripts/download-puzzles.sh",
     "data:import": "tsx scripts/import-puzzles.ts",
+    "flashcards:backfill-sense": "tsx scripts/backfill-flashcard-sense-snapshots.ts",
+    "flashcards:backfill-topics": "tsx scripts/backfill-flashcard-set-topics.ts",
     "data:setup": "npm run data:download && npm run data:import",
     "data:build-prod": "tsx scripts/build-puzzles-prod.ts",
     "blackhole:setup": "bash scripts/setup-blackhole-macos.sh",
