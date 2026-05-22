@@ -9,7 +9,10 @@ import {
   pickMixedLemmaDistractors,
   pickSemanticGlossDistractors,
 } from "@/lib/flashcard-quiz-external-pool";
-import { formatContextOptionLabel } from "@/lib/flashcard-quiz-feedback";
+import {
+  cardContextGloss,
+  formatContextOptionLabel,
+} from "@/lib/flashcard-context-gloss";
 
 /** Plain text from flashcard example HTML. */
 export function examplePlainText(example: string): string {
@@ -23,14 +26,6 @@ export function examplePlainText(example: string): string {
 
 export function cardLemma(card: Flashcard): string {
   return flashcardSurfaceLemma(card.word, card.partOfSpeech);
-}
-
-function shortDef(card: Flashcard, max = 72): string {
-  const d = (card.definition || "").trim();
-  if (!d) return "—";
-  const plain = d.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-  if (plain.length <= max) return plain;
-  return `${plain.slice(0, max - 1)}…`;
 }
 
 /** Sentence-pick options: keep full example text (no mid-sentence chop). */
@@ -126,8 +121,8 @@ export function buildContextMeaningMc(
   correctId: string;
 } | null {
   const contextSentence = highlightWordInExample(target.example, target);
-  const correct = formatContextOptionLabel(shortDef(target));
-  if (!contextSentence || correct === "—") return null;
+  const correct = cardContextGloss(target);
+  if (!contextSentence || !correct) return null;
 
   const plainSentence = contextSentence.replace(/\[|\]/g, "");
   const picks = pickSemanticGlossDistractors(correct, target, pool, plainSentence);

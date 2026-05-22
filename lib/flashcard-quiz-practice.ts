@@ -63,3 +63,8 @@ export function narrowQuizToPracticeStep(
     passage: pick === "passage" ? quiz.passage : null,
   };
 }
+
+/** Steps that already surface the target in the prompt (highlight, options, bank). */
+export function drillStepShowsHeadword(step: DrillStepKind): boolean {
+  return step === "sentence" || step === "order";
+}

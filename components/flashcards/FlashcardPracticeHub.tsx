@@ -6,7 +6,9 @@ import { useI18n } from "@/components/i18n-provider";
 import { FlashcardDailyReview } from "@/components/flashcards/FlashcardDailyReview";
 import { getAllFlashcards, type FlashcardWithSetName } from "@/lib/flashcard-storage";
 import {
+  PRACTICE_DAILY_MIN_ANSWERED,
   buildPracticeSession,
+  plannedPracticeRoundSteps,
   type PracticeSessionPlan,
 } from "@/lib/flashcard-practice-session";
 import { fillTemplate } from "@/lib/fill-template";
@@ -116,12 +118,14 @@ export function FlashcardPracticeHub() {
               {t("flashcardPracticeHubTitle")}
             </h2>
             <p className="mt-1 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
-              {t("flashcardPracticeHubSubtitle")}
+              {fillTemplate(t("flashcardPracticeHubSubtitle"), {
+                round: String(plannedPracticeRoundSteps(allCards.length)),
+                daily: String(PRACTICE_DAILY_MIN_ANSWERED),
+              })}
             </p>
             <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500">
               {fillTemplate(t("flashcardPracticeHubLibrary"), {
                 n: String(allCards.length),
-                round: String(Math.min(20, allCards.length)),
               })}
             </p>
           </div>

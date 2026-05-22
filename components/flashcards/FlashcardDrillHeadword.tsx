@@ -1,6 +1,6 @@
 "use client";
 
-import { flashcardHeading } from "@/lib/flashcard-display";
+import { flashcardDrillLemma } from "@/lib/flashcard-display";
 import type { Flashcard } from "@/lib/flashcard-storage";
 
 type Props = {
@@ -10,7 +10,7 @@ type Props = {
 
 /** Practice drills: lemma + short POS only (no IPA). */
 export function FlashcardDrillHeadword({ card, className = "" }: Props) {
-  const { lemma, posLabel } = flashcardHeading(card.word, card.partOfSpeech);
+  const { lemma, posLabel } = flashcardDrillLemma(card.word, card.partOfSpeech);
 
   return (
     <p

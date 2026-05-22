@@ -9,8 +9,7 @@ import type {
 } from "@/lib/flashcard-quiz-ai";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { splitPassageWithBlanks } from "@/lib/flashcard-passage-render";
-import { QuizOptionFeedback } from "@/components/flashcards/QuizOptionFeedback";
-import { QuizOptionLabel } from "@/components/flashcards/QuizOptionLabel";
+import { FlashcardMcOption } from "@/components/flashcards/FlashcardMcOption";
 
 /** Drop literal underscore blanks from stored examples — UI draws one line via border-b. */
 function cleanPassageText(text: string): string {
@@ -163,6 +162,7 @@ type GapMcProps = {
   result: "idle" | "right" | "wrong";
   onSelect: (id: string) => void;
   onNext: () => void;
+  onSkip?: () => void;
   t: (key: TranslationKey) => string;
 };
 
@@ -172,6 +172,7 @@ export function GapMcStep({
   result,
   onSelect,
   onNext,
+  onSkip,
   t,
 }: GapMcProps) {
   const revealed = result !== "idle";
@@ -209,51 +210,49 @@ export function GapMcStep({
               "border-zinc-400 bg-zinc-50 dark:border-zinc-500 dark:bg-zinc-800";
           }
           return (
-            <li key={opt.id}>
-              <button
-                type="button"
-                disabled={revealed}
-                onClick={() => onSelect(opt.id)}
-                className={`w-full rounded-lg border px-3 py-2.5 text-left text-sm transition ${boxClass} ${
+            <li key={opt.id} className="space-y-0">
+              <FlashcardMcOption
+                label={opt.label}
+                explanation={opt.explanation}
+                explanationDetail={opt.explanationDetail}
+                microTip={opt.microTip}
+                reasonType={opt.reasonType}
+                revealed={revealed}
+                isCorrect={isCorrect}
+                isPick={isPick}
+                boxClass={boxClass}
+                buttonClassName={`w-full rounded-lg border px-3 py-2.5 text-left text-sm transition ${boxClass} ${
                   revealed ? "cursor-default" : "hover:border-zinc-400"
                 }`}
-              >
-                <QuizOptionLabel
-                  label={opt.label}
-                  highlight={
-                    revealed && !isCorrect ? opt.wrongHighlight : undefined
-                  }
-                />
-                {revealed && opt.explanation ? (
-                  <QuizOptionFeedback
-                    summary={opt.explanation ?? ""}
-                    detail={opt.explanationDetail}
-                    microTip={isCorrect ? opt.microTip : undefined}
-                    reasonType={opt.reasonType}
-                    tone={
-                      isCorrect
-                        ? "correct"
-                        : isPick
-                          ? "wrong-pick"
-                          : "muted"
-                    }
-                  />
-                ) : null}
-              </button>
+                disabled={revealed}
+                onSelect={() => onSelect(opt.id)}
+              />
             </li>
           );
         })}
       </ul>
-      {revealed ? (
-        <button
-          type="button"
-          onClick={onNext}
-          className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          {t("flashcardDrillNext")}
-          <ChevronRight className="h-4 w-4" />
-        </button>
-      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        {revealed ? (
+          <button
+            type="button"
+            onClick={onNext}
+            className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            {t("flashcardDrillNext")}
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        ) : null}
+        {onSkip ? (
+          <button
+            type="button"
+            onClick={onSkip}
+            disabled={revealed}
+            className="text-sm text-zinc-500 underline-offset-2 hover:underline disabled:opacity-40"
+          >
+            {t("flashcardSkipGap")}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -491,44 +490,28 @@ export function PassageClozeStep({
                       "border-zinc-400 bg-zinc-50 dark:border-zinc-500 dark:bg-zinc-800";
                   }
                   return (
-                    <li key={opt.id}>
-                      <button
-                        type="button"
+                    <li key={opt.id} className="space-y-0">
+                      <FlashcardMcOption
+                        label={opt.label}
+                        explanation={opt.explanation}
+                        explanationDetail={opt.explanationDetail}
+                        microTip={opt.microTip}
+                        reasonType={opt.reasonType}
+                        revealed={blankRevealed}
+                        isCorrect={isCorrect}
+                        isPick={isPick}
+                        boxClass={rowClass}
+                        idPrefix={`${opt.id.toUpperCase()}.`}
+                        buttonClassName={`w-full rounded-lg border px-3 py-2 text-left text-sm transition ${rowClass} ${
+                          blankRevealed
+                            ? "cursor-default"
+                            : "hover:border-zinc-400"
+                        }`}
                         disabled={blankRevealed}
-                        onClick={() =>
+                        onSelect={() =>
                           onPick(blank.id, opt.id, opt.id === blank.correctId)
                         }
-                        className={`w-full rounded-lg border px-3 py-2 text-left text-sm transition ${rowClass} ${
-                          blankRevealed ? "cursor-default" : "hover:border-zinc-400"
-                        }`}
-                      >
-                        <span className="font-medium text-zinc-600 dark:text-zinc-400">
-                          {opt.id.toUpperCase()}.
-                        </span>{" "}
-                        <QuizOptionLabel
-                          label={opt.label}
-                          highlight={
-                            blankRevealed && !isCorrect
-                              ? opt.wrongHighlight
-                              : undefined
-                          }
-                        />
-                        {blankRevealed && opt.explanation ? (
-                          <QuizOptionFeedback
-                            summary={opt.explanation ?? ""}
-                            detail={opt.explanationDetail}
-                            microTip={isCorrect ? opt.microTip : undefined}
-                            reasonType={opt.reasonType}
-                            tone={
-                              isCorrect
-                                ? "correct"
-                                : isPick
-                                  ? "wrong-pick"
-                                  : "muted"
-                            }
-                          />
-                        ) : null}
-                      </button>
+                      />
                     </li>
                   );
                 })}

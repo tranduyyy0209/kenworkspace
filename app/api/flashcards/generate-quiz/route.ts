@@ -8,6 +8,8 @@ import {
   optionContainsTargetPhrase,
   quizTargetPhrases,
 } from "@/lib/flashcard-sentence-distractors";
+import { isValidContextOptionLabel } from "@/lib/flashcard-context-gloss";
+import { isPlausibleSentencePickOption } from "@/lib/flashcard-sentence-pick-quality";
 import { passageBlankIds } from "@/lib/flashcard-passage-render";
 import { passageCopiesLearnerExample } from "@/lib/flashcard-passage-validate";
 import { buildGapQuestion } from "@/lib/flashcard-quiz";
@@ -67,7 +69,7 @@ const feedbackReasonSchema = z.enum([
 
 const optionSchema = z.object({
   id: z.string().min(1).max(8),
-  label: z.string().min(1).max(220),
+  label: z.string().min(1).max(320),
   /** One concrete line — name the exact mistake (✅/❌ ok). */
   explanation: z.string().min(8).max(160),
   explanationDetail: z.string().max(280).optional(),
@@ -148,6 +150,18 @@ function validateMc(
   return block;
 }
 
+function validateContext(
+  block: {
+    options: { id: string; label: string }[];
+    correctId: string;
+  } | null,
+): typeof block {
+  const base = validateMc(block);
+  if (!base) return null;
+  if (!base.options.every((o) => isValidContextOptionLabel(o.label))) return null;
+  return base;
+}
+
 function validateSentencePick(
   block: {
     options: { id: string; label: string }[];
@@ -164,7 +178,11 @@ function validateSentencePick(
     optionContainsTargetPhrase(stripMarkdownEmphasis(o.label), phrases),
   );
   if (!allIncludeTarget) return null;
-  return base;
+  return base.options.every((o) =>
+    isPlausibleSentencePickOption(stripMarkdownEmphasis(o.label), phrases),
+  )
+    ? base
+    : null;
 }
 
 function validateTypedGap(
@@ -463,16 +481,16 @@ DISTRACTOR RULE (critical for every MC block with 4 options):
 
 Generate FIVE exercise blocks as JSON. Use option ids "a","b","c","d".
 FEEDBACK (every MC option):
-- "explanation" = ONE specific line (✅/❌ ok). Wrong: state WHAT is wrong (tense, missing preposition, wrong object) — never "grammar, collocation, or sense" or "misuses X".
-- "wrongHighlight" (wrong only): exact broken substring from "label" (e.g. "were get rid of", "get rid the").
+- "explanation" = ONE specific line (✅/❌ ok). Wrong: state WHAT is wrong (tense, missing preposition, wrong object) — never "grammar, collocation, or sense" or "misuses X". Never quote or repeat the full option sentence (the UI shows the sentence separately).
+- "wrongHighlight" (wrong only, internal): exact broken substring from "label" — not shown in the app; keep explanations outside the sentence text.
 - "reasonType" (wrong only): grammar | collocation | unnatural | category — pick ONE.
 - "explanationDetail" (optional): second line with the fix or contrast.
-- Correct options: explain meaning/use; optional "microTip" (pattern + similar phrases, e.g. "Pattern: get rid of + noun · Similar: dispose of · remove").
+- Correct options: no "explanation" / "explanationDetail" (green feedback is visual only). Optional "microTip" only for phrasal verbs (pattern line, not a definition).
 - Passage/gap wrong options: show how the line breaks if inserted; never only "doesn't fit". No IPA in labels.
 
-1) "context" — One NEW sentence with the target in "highlight". Four SHORT meaning paraphrases (max ~12 words each), SAME semantic category (e.g. all about dates/celebrations/events — not war, risk, or unrelated topics). Wrong options = near-misses a careful reader might consider. Add "contextClue" (one sentence): what in the sentence hints at the answer (e.g. “special dinner” → celebration/date). Never paste full dictionary entries as option labels.
+1) "context" — One NEW sentence with the target in "highlight". Four SHORT meaning paraphrases (max 14 words each, complete phrases), SAME semantic category. Wrong options = near-misses a careful reader might consider. Add "contextClue" (one sentence): what in the sentence hints at the answer. Option "label" must be a full short definition — never truncate with "…" or "...", never paste an entire multi-sentence dictionary entry.
 
-2) "sentence" — "lemma" = display form (e.g. "get rid of (phr.)"). Four FULL sentences each containing the target phrase; exactly ONE natural correct sentence; THREE clearly wrong with obvious errors (e.g. "were get rid of", missing "of", wrong preposition) — not borderline-awkward sentences that are grammatically fine. Each wrong option needs wrongHighlight + reasonType + a unique explanation (no copy-paste).
+2) "sentence" — "lemma" = display form (e.g. "get rid of (phr.)"). Four FULL, grammatical sentences (14–220 chars), each containing the target phrase exactly once (no "anniversary anniversary", no "on our to anniversary", no "documents were anniversary"). Exactly ONE natural correct sentence; THREE clearly wrong with obvious errors. Wrong options: wrongHighlight + reasonType + one-line explanation (mistake only, no dictionary definition). Correct option: omit "explanation" or leave it empty — do not paste the card definition.
 
 3) "gap" — TYPED gap only (no options array). One sentence split into "before" / "after" with "answer" = exact missing phrase. Medium difficulty; distractors are NOT needed here.
 
@@ -510,7 +528,7 @@ JSON only:
 
     const rawQuiz: AiCardQuiz = {
       context:
-        parsed.context && validateMc(parsed.context)
+        parsed.context && validateContext(parsed.context)
           ? {
               type: "context",
               prompt: parsed.context.prompt,

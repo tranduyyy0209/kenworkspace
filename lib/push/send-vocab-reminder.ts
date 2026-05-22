@@ -1,4 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  flashcardHeading,
+  flashcardWordWithoutGloss,
+} from "@/lib/flashcard-display";
 import { formatInTimeZone } from "date-fns-tz";
 import {
   ensureWebPushConfigured,
@@ -70,23 +74,13 @@ export type VocabItem = {
   isActive?: boolean;
 };
 
-/** Abbreviate part-of-speech for notification title. */
-function posAbbrev(pos: string): string {
-  const p = pos.trim().toLowerCase();
-  if (p === "noun" || p === "n") return "N";
-  if (p === "verb" || p === "v") return "V";
-  if (p === "adjective" || p === "adj") return "Adj";
-  if (p === "adverb" || p === "adv") return "Adv";
-  if (p === "preposition" || p === "prep") return "Prep";
-  if (p === "conjunction" || p === "conj") return "Conj";
-  if (p === "pronoun" || p === "pron") return "Pron";
-  if (p === "interjection" || p === "interj") return "Interj";
-  if (p === "determiner" || p === "det") return "Det";
-  if (p === "phrase") return "Phrase";
-  if (p === "idiom") return "Idiom";
-  if (p === "other" || p === "others" || p === "") return "";
-  // Already abbreviated or unknown — capitalize first letter
-  return pos.charAt(0).toUpperCase() + pos.slice(1).toLowerCase();
+/** One POS tag in the title — same rules as flashcard UI (no `(n.)` + `(N)`). */
+function formatVocabPushTitle(word: string, partOfSpeech?: string): string {
+  const { lemma, posLabel } = flashcardHeading(
+    flashcardWordWithoutGloss(word),
+    partOfSpeech,
+  );
+  return posLabel ? `${lemma} (${posLabel})` : lemma;
 }
 
 function normalizeWordKey(word: string): string {
@@ -479,9 +473,7 @@ function pickVocabPayloadStrings(
   return words.map((w, slot) => {
     const path = w.pushOpenFlashcards ? "/flashcards" : "/ielts-speaking";
 
-    const posAbbr = w.partOfSpeech ? posAbbrev(w.partOfSpeech) : "";
-    const posLabel = posAbbr ? ` (${posAbbr})` : "";
-    const title = `${w.word}${posLabel}`;
+    const title = formatVocabPushTitle(w.word, w.partOfSpeech);
     const body = pickBodyForPush(w, cursor + slot);
 
     return JSON.stringify({

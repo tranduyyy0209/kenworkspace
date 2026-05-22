@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Loader2, RotateCcw, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
-import { QuizOptionFeedback } from "@/components/flashcards/QuizOptionFeedback";
-import { QuizOptionLabel } from "@/components/flashcards/QuizOptionLabel";
+import { FlashcardMcOption } from "@/components/flashcards/FlashcardMcOption";
 import type { AiQuizOption } from "@/lib/flashcard-quiz-ai";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { fetchCardQuiz } from "@/lib/flashcard-fetch-quiz";
@@ -36,10 +35,12 @@ import {
 import { compactQuizSessionKey } from "@/lib/flashcard-quiz-session-key";
 import {
   PRACTICE_DAILY_MIN_ANSWERED,
+  plannedPracticeRoundSteps,
   qualifiesForDailyPracticeTask,
   rememberPracticeRoundCardIds,
   type PracticeSlot,
 } from "@/lib/flashcard-practice-session";
+import { drillStepShowsHeadword } from "@/lib/flashcard-quiz-practice";
 
 type Props = {
   slots: PracticeSlot[];
@@ -213,7 +214,7 @@ export function FlashcardDailyReview({
     const i = wordIndex;
     if (completedSlotIndicesRef.current.has(i)) return;
     completedSlotIndicesRef.current.add(i);
-    maybeCountDailyPracticeTask();
+    reportVocabPracticeProgress();
   }
 
   function maybeCountDailyPracticeTask() {
@@ -235,9 +236,16 @@ export function FlashcardDailyReview({
     rememberPracticeRoundCardIds(
       sessionSlots.map((s) => s.card.id),
     );
+  }
+
+  function reportVocabPracticeProgress() {
+    const completed = completedSlotIndicesRef.current.size;
     void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
-      ({ incrementVocabPracticeCounter }) => incrementVocabPracticeCounter(),
+      ({ syncVocabPracticeCounter }) => syncVocabPracticeCounter(completed),
     );
+    if (completed >= dailyMinSteps) {
+      maybeCountDailyPracticeTask();
+    }
   }
 
   function loadQuizForCard(
@@ -530,6 +538,14 @@ export function FlashcardDailyReview({
     advance();
   }
 
+  function skipWrite() {
+    goToNextSlot();
+  }
+
+  function skipQuizStep() {
+    advance();
+  }
+
   function handlePracticeAgain() {
     if (hideLauncher && onNewRound) {
       onNewRound();
@@ -616,7 +632,14 @@ export function FlashcardDailyReview({
                       min: String(dailyMinSteps),
                       total: String(sessionSlots.length || dailyMinSteps),
                     })
-                : fillTemplate(t("flashcardPracticeHubSubtitle"), {})}
+                : fillTemplate(t("flashcardPracticeHubSubtitle"), {
+                    round: String(
+                      plannedPracticeRoundSteps(
+                        sessionSlots.length || dailyMinSteps,
+                      ),
+                    ),
+                    daily: String(dailyMinSteps),
+                  })}
           </p>
         </div>
         <div className="flex gap-2">
@@ -687,7 +710,10 @@ export function FlashcardDailyReview({
               })}
             </span>
           </div>
-          {!isWriteSlot && current ? (
+          {!isWriteSlot &&
+          current &&
+          quizReady &&
+          drillStepShowsHeadword(activeStep) ? (
             <FlashcardDrillHeadword card={current} className="mb-4" />
           ) : null}
 
@@ -696,6 +722,7 @@ export function FlashcardDailyReview({
               key={`write-${current.id}-${wordIndex}`}
               card={current}
               onComplete={handleWriteComplete}
+              onSkip={skipWrite}
             />
           ) : null}
 
@@ -726,6 +753,8 @@ export function FlashcardDailyReview({
                 revealed={contextResult !== "idle"}
                 onNext={advance}
                 nextLabel={t("flashcardDrillNext")}
+                onSkip={contextResult === "idle" ? skipQuizStep : undefined}
+                skipLabel={t("flashcardSkipContext")}
               />
             </div>
           )}
@@ -748,6 +777,8 @@ export function FlashcardDailyReview({
               result={sentenceResult}
               onNext={advance}
               nextLabel={t("flashcardDrillNext")}
+              onSkip={sentenceResult === "idle" ? skipQuizStep : undefined}
+              skipLabel={t("flashcardSkipSentencePick")}
               optionClassName="text-left text-sm leading-relaxed"
               singleColumnOptions
             />
@@ -781,6 +812,7 @@ export function FlashcardDailyReview({
                 result={gapResult}
                 onSelect={selectGapMc}
                 onNext={advance}
+                onSkip={gapResult === "idle" ? skipGap : undefined}
                 t={t}
               />
             )
@@ -959,41 +991,22 @@ function OptionGrid({
         }
 
         return (
-          <li key={opt.id}>
-            <button
-              type="button"
+          <li key={opt.id} className="space-y-0">
+            <FlashcardMcOption
+              label={opt.label}
+              explanation={opt.explanation}
+              explanationDetail={opt.explanationDetail}
+              microTip={opt.microTip}
+              reasonType={opt.reasonType}
+              revealed={revealed}
+              isCorrect={isCorrect}
+              isPick={isPick}
+              boxClass={boxClass}
+              optionClassName={optionClassName}
+              labelClassName={`block whitespace-normal break-words ${FLASHCARD_DRILL_BODY_CLASS}`}
               disabled={revealed}
-              onClick={() => onSelect(opt.id)}
-              className={`w-full rounded-xl border px-4 py-3 text-left transition ${optionClassName} ${boxClass} ${
-                revealed
-                  ? "cursor-default"
-                  : "hover:border-zinc-300 hover:bg-zinc-50 hover:shadow-sm active:scale-[0.995] dark:hover:border-zinc-500 dark:hover:bg-zinc-800/80"
-              }`}
-            >
-              <span className={`block whitespace-normal break-words ${FLASHCARD_DRILL_BODY_CLASS}`}>
-                <QuizOptionLabel
-                  label={opt.label}
-                  highlight={
-                    revealed && !isCorrect ? opt.wrongHighlight : undefined
-                  }
-                />
-              </span>
-              {revealed && opt.explanation ? (
-                <QuizOptionFeedback
-                  summary={opt.explanation ?? ""}
-                  detail={opt.explanationDetail}
-                  microTip={isCorrect ? opt.microTip : undefined}
-                  reasonType={opt.reasonType}
-                  tone={
-                    isCorrect
-                      ? "correct"
-                      : isPick
-                        ? "wrong-pick"
-                        : "muted"
-                  }
-                />
-              ) : null}
-            </button>
+              onSelect={() => onSelect(opt.id)}
+            />
           </li>
         );
       })}
@@ -1005,10 +1018,14 @@ function McStepActions({
   revealed,
   onNext,
   nextLabel,
+  onSkip,
+  skipLabel,
 }: {
   revealed: boolean;
   onNext: () => void;
   nextLabel: string;
+  onSkip?: () => void;
+  skipLabel?: string;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -1020,6 +1037,16 @@ function McStepActions({
         >
           {nextLabel}
           <ChevronRight className="h-4 w-4" />
+        </button>
+      ) : null}
+      {onSkip ? (
+        <button
+          type="button"
+          onClick={onSkip}
+          disabled={revealed}
+          className="text-sm text-zinc-500 underline-offset-2 hover:underline disabled:opacity-40"
+        >
+          {skipLabel}
         </button>
       ) : null}
     </div>
@@ -1036,6 +1063,8 @@ function DrillMcBlock({
   result,
   onNext,
   nextLabel,
+  onSkip,
+  skipLabel,
   optionClassName = "",
   singleColumnOptions = false,
 }: {
@@ -1048,6 +1077,8 @@ function DrillMcBlock({
   result: "idle" | "right" | "wrong";
   onNext: () => void;
   nextLabel: string;
+  onSkip?: () => void;
+  skipLabel?: string;
   optionClassName?: string;
   singleColumnOptions?: boolean;
 }) {
@@ -1074,6 +1105,8 @@ function DrillMcBlock({
         revealed={result !== "idle"}
         onNext={onNext}
         nextLabel={nextLabel}
+        onSkip={onSkip}
+        skipLabel={skipLabel}
       />
     </div>
   );

@@ -169,13 +169,28 @@ export async function GET(req: Request) {
     await db.from("daily_task_templates").insert({
       user_id: user.id,
       id: "vocab_practice_daily",
-      label: "1 vocab practice",
+      label: "Vocab practice",
       href: "/flashcards/practice",
       sort_order: insertAt,
-      target_count: 1,
+      target_count: 10,
       is_default: true,
     });
     rows = await fetchUserTemplates(db, user.id);
+  }
+
+  const practiceTask = rows.find((r) => r.id === "vocab_practice_daily");
+  if (
+    practiceTask &&
+    (practiceTask.target_count !== 10 ||
+      practiceTask.label === "1 vocab practice")
+  ) {
+    await db
+      .from("daily_task_templates")
+      .update({ label: "Vocab practice", target_count: 10 })
+      .eq("user_id", user.id)
+      .eq("id", "vocab_practice_daily");
+    practiceTask.label = "Vocab practice";
+    practiceTask.target_count = 10;
   }
 
   const staleChessLabels: Record<string, string> = {

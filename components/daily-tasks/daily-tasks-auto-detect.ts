@@ -149,9 +149,13 @@ export function publishVocabCounterFromServer(
   });
 }
 
-/** One completed global practice round counts toward the daily practice task. */
-export function incrementVocabPracticeCounter(): void {
-  void incrementDailyCounter("vocab_practice", "vocab_practice_daily");
+/** Sync practice progress (0–10 completed slots) toward the daily vocab practice task. */
+export function syncVocabPracticeCounter(completedSlots: number): void {
+  const value = Math.max(0, Math.floor(completedSlots));
+  void postCounter("vocab_practice", "vocab_practice_daily", {
+    mode: "setMax",
+    value,
+  });
 }
 
 export function incrementChessPuzzleCounter(): void {

@@ -98,13 +98,24 @@ export function rememberPracticeRoundCardIds(cardIds: string[]): void {
  * Up to `maxCount` distinct cards; never duplicates within the returned list.
  * Prefers words not used in the previous completed hub round.
  */
+/** Draw up to 20 distinct words; use full library when large enough. */
+function practiceSessionDrawPool<T extends Flashcard>(cards: T[]): T[] {
+  if (cards.length >= PRACTICE_SESSION_TOTAL) return cards;
+  return practiceSelectionPool(cards);
+}
+
+/** Max steps in one round (hub copy); actual round uses {@link buildPracticeSession}. */
+export function plannedPracticeRoundSteps(librarySize: number): number {
+  return Math.min(PRACTICE_SESSION_TOTAL, Math.max(0, librarySize));
+}
+
 function pickDistinctCards<T extends Flashcard>(
   cards: T[],
   maxCount: number,
 ): T[] {
   if (cards.length === 0 || maxCount <= 0) return [];
 
-  const pool = practiceSelectionPool(cards);
+  const pool = practiceSessionDrawPool(cards);
   if (pool.length === 0) return [];
 
   const target = Math.min(maxCount, pool.length);

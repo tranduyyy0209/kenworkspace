@@ -14,8 +14,14 @@ export type SentenceCheckResult = {
   overallOk: boolean;
 };
 
+/** Practice write step may advance only on a fully correct sentence. */
+export function sentenceCheckPassesPractice(status: SentenceCheckStatus): boolean {
+  return status === "good";
+}
+
+/** @deprecated Use {@link sentenceCheckPassesPractice}. */
 export function sentenceCheckCountsAsDone(status: SentenceCheckStatus): boolean {
-  return status === "good" || status === "minor";
+  return sentenceCheckPassesPractice(status);
 }
 
 /** Map legacy stored feedback (paragraph era) to structured UI. */

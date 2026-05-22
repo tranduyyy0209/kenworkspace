@@ -1426,9 +1426,9 @@ export const translations = {
     flashcardPracticeSessionTitle: "Practice session",
     flashcardPracticeHubTitle: "Practice your words",
     flashcardPracticeHubSubtitle:
-      "20 steps per round — 10 quiz questions and 10 write-your-own sentences (random words).",
+      "Up to {round} steps per round (10 quiz + 10 write) · {daily} steps complete today’s vocab practice task.",
     flashcardPracticeHubLibrary:
-      "{n} words in your library · {round} steps per round",
+      "{n} words in your library",
     flashcardDrillStepWrite: "Write a sentence",
     flashcardPracticeWritePrompt:
       "Write one or more sentences using “{word}”, then check with AI.",
@@ -3308,9 +3308,9 @@ export const translations = {
     flashcardPracticeSessionTitle: "Phiên luyện",
     flashcardPracticeHubTitle: "Luyện từ vựng",
     flashcardPracticeHubSubtitle:
-      "20 bước mỗi lượt — 10 câu trắc nghiệm và 10 câu tự viết (từ ngẫu nhiên).",
+      "Tối đa {round} bước mỗi lượt (10 trắc nghiệm + 10 tự viết) · {daily} bước để xong nhiệm vụ luyện từ hôm nay.",
     flashcardPracticeHubLibrary:
-      "{n} từ trong thư viện · {round} bước mỗi lượt",
+      "{n} từ trong thư viện",
     flashcardDrillStepWrite: "Viết câu",
     flashcardPracticeWritePrompt:
       "Viết một hoặc vài câu có “{word}”, rồi bấm Chấm để AI nhận xét.",

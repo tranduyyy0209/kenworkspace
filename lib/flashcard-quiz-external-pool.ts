@@ -10,8 +10,12 @@ import { sanitizeMcOptionLabel } from "@/lib/flashcard-display";
 import { cardLemma } from "@/lib/flashcard-quiz";
 import { pickPassageCategoryDistractors } from "@/lib/flashcard-passage-distractors";
 import {
-  blankSurround,
+  cardContextGloss,
   formatContextOptionLabel,
+  trimContextOptionLabel,
+} from "@/lib/flashcard-context-gloss";
+import {
+  blankSurround,
   glossSemanticScore,
   pickNearMissParaphrases,
   semanticSimilarityScore,
@@ -144,11 +148,13 @@ function normalizeKey(s: string): string {
     .trim();
 }
 
-function shortGlossFromCard(c: Flashcard, max = 72): string {
-  const d = (c.definition || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+function shortGlossFromCard(c: Flashcard): string {
+  const d = (c.definition || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!d) return "";
-  if (d.length <= max) return d;
-  return `${d.slice(0, max - 1)}…`;
+  return trimContextOptionLabel(d);
 }
 
 /** Lemmas / words already in the learner's collection (exclude from distractors). */
@@ -168,7 +174,7 @@ export function learnerPoolLemmaSet(pool: Flashcard[]): Set<string> {
 function learnerPoolGlossSet(pool: Flashcard[]): Set<string> {
   const set = new Set<string>();
   for (const c of pool) {
-    const g = normalizeKey(shortGlossFromCard(c, 200));
+    const g = normalizeKey(shortGlossFromCard(c));
     if (g && g !== "—") set.add(g);
   }
   return set;
@@ -239,7 +245,7 @@ export function pickPoolGlossDistractors(opts: {
   const out: string[] = [];
 
   for (const c of shuffle(opts.pool.filter((p) => p.id !== opts.card.id))) {
-    const gloss = formatContextOptionLabel(shortGlossFromCard(c, 200));
+      const gloss = formatContextOptionLabel(shortGlossFromCard(c));
     const key = normalizeKey(gloss);
     if (!gloss || gloss === "—" || banned.has(key)) continue;
     if (out.some((x) => normalizeKey(x) === key)) continue;
@@ -416,7 +422,7 @@ function pickSemanticPoolGlossDistractors(opts: {
     opts.pool.filter((p) => p.id !== opts.card.id),
   )
     .map((c) => {
-      const gloss = formatContextOptionLabel(shortGlossFromCard(c, 200));
+      const gloss = formatContextOptionLabel(shortGlossFromCard(c));
       return {
         gloss,
         score: glossSemanticScore(gloss, opts.sentenceTokens, anchorGloss),
@@ -520,10 +526,7 @@ export function rebuildContextMeaningMc(
   card: Flashcard,
   pool: Flashcard[],
 ): AiContextQuestion {
-  const rawCorrect =
-    block.options.find((o) => o.id === block.correctId)?.label ??
-    shortGlossFromCard(card, 200);
-  const correctLabel = formatContextOptionLabel(rawCorrect);
+  const correctLabel = cardContextGloss(card);
   const distractors = pickSemanticGlossDistractors(
     correctLabel,
     card,

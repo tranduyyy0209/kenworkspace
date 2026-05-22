@@ -14,14 +14,14 @@ import {
   blankSurround,
   buildPassageCorrectFeedback,
   buildPassageWrongFeedback,
-  buildSentenceCorrectFeedback,
   buildSentenceWrongFeedback,
-  formatContextOptionLabel,
+  externalizeWrongExplanation,
   inferContextClue,
   isGenericContextExplanation,
   isGenericSentenceExplanation,
   isVerbosePassageExplanation,
 } from "@/lib/flashcard-quiz-feedback";
+import { formatContextOptionLabel } from "@/lib/flashcard-context-gloss";
 import { lookupExternalGlossForLemma } from "@/lib/flashcard-quiz-external-pool";
 
 const GENERIC_PASSAGE_EXPL =
@@ -74,6 +74,7 @@ function applyPassageFeedback(
         opt.explanation,
         opt.explanationDetail,
         isCorrect ? undefined : opt.reasonType,
+        isCorrect ? undefined : opt.label,
       )
     : null;
 
@@ -141,10 +142,12 @@ function applySentenceFeedback(
         opt.explanation,
         opt.explanationDetail,
         isCorrect ? undefined : opt.reasonType,
+        isCorrect ? undefined : opt.label,
       )
     : null;
 
   const aiOk =
+    !isCorrect &&
     fromAi &&
     !isGenericSentenceExplanation(fromAi.summary) &&
     !isVerbosePassageExplanation(fromAi.summary);
@@ -155,20 +158,19 @@ function applySentenceFeedback(
       feedbackGloss: undefined,
       explanation: fromAi.summary,
       explanationDetail: fromAi.detail ?? opt.explanationDetail,
-      microTip: isCorrect ? opt.microTip : undefined,
-      wrongHighlight: isCorrect ? undefined : opt.wrongHighlight,
-      reasonType: isCorrect ? undefined : fromAi.reasonType ?? opt.reasonType,
+      microTip: undefined,
+      wrongHighlight: undefined,
+      reasonType: fromAi.reasonType ?? opt.reasonType,
     };
   }
 
   if (isCorrect) {
-    const fb = buildSentenceCorrectFeedback(card, block.lemma);
     return {
       ...opt,
       feedbackGloss: undefined,
-      explanation: fb.summary,
-      explanationDetail: fb.detail,
-      microTip: fb.microTip,
+      explanation: undefined,
+      explanationDetail: undefined,
+      microTip: undefined,
       wrongHighlight: undefined,
       reasonType: undefined,
     };
@@ -183,10 +185,10 @@ function applySentenceFeedback(
   return {
     ...opt,
     feedbackGloss: undefined,
-    explanation: fb.summary,
+    explanation: externalizeWrongExplanation(fb.summary, opt.label),
     explanationDetail: fb.detail,
     microTip: undefined,
-    wrongHighlight: fb.wrongHighlight ?? opt.wrongHighlight,
+    wrongHighlight: undefined,
     reasonType: fb.reasonType,
   };
 }

@@ -1,4 +1,5 @@
 import { flashcardSurfaceLemma } from "@/lib/flashcard-display";
+import { isPlausibleSentencePickOption } from "@/lib/flashcard-sentence-pick-quality";
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -75,7 +76,8 @@ export function buildWrongUsageSentences(
       (s) =>
         s.length >= 12 &&
         s.toLowerCase() !== correct.toLowerCase() &&
-        optionContainsTargetPhrase(s, phrases),
+        optionContainsTargetPhrase(s, phrases) &&
+        isPlausibleSentencePickOption(s, phrases),
     )
     .slice(0, count);
 }

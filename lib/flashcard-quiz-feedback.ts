@@ -92,13 +92,62 @@ export function isVerbosePassageExplanation(text: string): boolean {
   return VERBOSE_CORRECT.test(t) || VERBOSE_WRONG.test(t);
 }
 
+/** Strip full-sentence quotes from wrong-option lines (sentence already shown above). */
+export function externalizeWrongExplanation(
+  explanation: string,
+  optionLabel?: string,
+): string {
+  let s = explanation.replace(/\s+/g, " ").trim();
+  if (!s) return s;
+
+  s = s.replace(
+    /^Misuses\s+["'""].+?["'""]\s*\([^)]+\)\s*\.?\s*/i,
+    "❌ ",
+  );
+
+  const inQuoted = /^In\s+["'""].+?["'""]\s*,\s*/i;
+  if (inQuoted.test(s)) {
+    s = s.replace(inQuoted, "❌ ");
+  }
+
+  const label = optionLabel?.replace(/\s+/g, " ").trim() ?? "";
+  if (label.length >= 28) {
+    const leadQuote = s.match(/^["'""](.+?)["'""]\s*[-–—:]\s*/);
+    if (leadQuote && leadQuote[1]!.length >= 24) {
+      const rest = s.slice(leadQuote[0].length).trim();
+      if (rest) s = rest.startsWith("❌") ? rest : `❌ ${rest}`;
+    }
+    const lower = label.toLowerCase();
+    if (s.toLowerCase().includes(lower.slice(0, Math.min(48, lower.length)))) {
+      const split = s.split(/\s+[-–—]\s+/);
+      if (split.length > 1) {
+        const tail = split.slice(1).join(" — ").trim();
+        if (tail.length >= 12) {
+          s = tail.startsWith("❌") ? tail : `❌ ${tail}`;
+        }
+      }
+    }
+  }
+
+  if (!s.startsWith("✅") && !s.startsWith("❌")) {
+    s = `❌ ${s}`;
+  }
+  return truncate(s, 150);
+}
+
 export function aiExplanationToFeedback(
   explanation: string,
   explanationDetail?: string,
   reasonType?: QuizFeedbackReason,
+  optionLabel?: string,
 ): PassageOptionFeedback | null {
-  const summary = explanation.trim();
+  let summary = explanation.trim();
   if (!summary || isVerbosePassageExplanation(summary)) return null;
+  if (optionLabel && reasonType) {
+    summary = externalizeWrongExplanation(summary, optionLabel);
+  } else if (optionLabel && !summary.startsWith("✅")) {
+    summary = externalizeWrongExplanation(summary, optionLabel);
+  }
   return {
     summary: truncate(summary, 150),
     detail: explanationDetail?.trim()
@@ -431,13 +480,11 @@ const NEAR_MISS_PARAPHRASES = [
   "a special occasion people mark on the calendar",
 ] as const;
 
-/** Context MC label: first sentence/clause, full text (UI wraps; no mid-word chop). */
-export function formatContextOptionLabel(raw: string): string {
-  const plain = plainDef(raw, 1200);
-  const first =
-    plain.split(/[.;!?]/).find((s) => s.trim().length > 8)?.trim() ?? plain;
-  return sanitizeMcOptionLabel(first.trim());
-}
+export {
+  cardContextGloss,
+  formatContextOptionLabel,
+  isValidContextOptionLabel,
+} from "@/lib/flashcard-context-gloss";
 
 export function glossSemanticScore(
   gloss: string,
@@ -738,29 +785,30 @@ function sentenceMicroTip(surface: string, card: Flashcard): string | undefined 
   return undefined;
 }
 
+export function isDefinitionDumpCorrectExplanation(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  return (
+    /used naturally\s*[—–-]\s*means/i.test(t) ||
+    /^in this card:/i.test(t) ||
+    /\bmeans\s+(a|an|the)\s+/i.test(t) ||
+    t.length > 72
+  );
+}
+
 export function buildSentenceCorrectFeedback(
   card: Flashcard,
   lemma: string,
 ): SentenceOptionFeedback {
   const surface = cardLemma(card).replace(/\s*\([^)]*\)\s*/g, "").trim();
-  const def = plainDef(card.definition ?? "", 100);
-  const gloss = def
-    ? sanitizeMcOptionLabel(truncate(def.split(/[.;]/)[0]?.trim() ?? def, 80))
-    : null;
-
-  let summary: string;
-  if (gloss) {
-    summary = `✅ Used naturally — means ${gloss.toLowerCase()}.`;
-  } else {
-    summary = `✅ Natural, correct use of “${surface || lemma}” in this sentence.`;
-  }
-
+  const summary = surface
+    ? `✅ Correct — natural use of “${surface}”.`
+    : `✅ Correct — natural use of “${lemma}”.`;
   const microTip = sentenceMicroTip(surface, card);
-  const detail = gloss ? truncate(`In this card: ${gloss}.`, 180) : undefined;
 
   return {
-    summary: truncate(summary, 150),
-    detail,
+    summary: truncate(summary, 80),
+    detail: undefined,
     microTip,
   };
 }

@@ -32,7 +32,7 @@ export function flashcardSurfaceLemma(
   word: string,
   partOfSpeech?: string,
 ): string {
-  return flashcardHeading(flashcardWordWithoutGloss(word), partOfSpeech).lemma;
+  return flashcardDrillLemma(word, partOfSpeech).lemma;
 }
 
 /** Label above drills: `whereas (conj.)` — not the full `word = definition` line. */
@@ -68,6 +68,38 @@ export function flashcardHeading(
   if (paren) {
     return { lemma: paren[1]!.trim(), posLabel: paren[2]!.trim() };
   }
+  const pos = (partOfSpeech ?? "").trim().toLowerCase();
+  const short = POS_SHORT[pos] ?? (pos && pos !== "other" ? `${pos}.` : "");
+  return { lemma: w, posLabel: short };
+}
+
+const DRILL_GLOSS_TAIL =
+  /\s+(?:between|meaning|refers?\s+to|is\s+when|is\s+defined|=\s|:)\s+.+/i;
+
+/**
+ * Practice / API lemma only — strips IPA, inline (pos/ipa) blocks, and trailing gloss
+ * like `ceasefire (/ˈsiːsfaɪər/ N) between A and B` → `ceasefire` + `n.` from column.
+ */
+export function flashcardDrillLemma(
+  word: string,
+  partOfSpeech?: string,
+): { lemma: string; posLabel: string } {
+  let w = flashcardWordWithoutGloss(word).trim();
+  if (!w) return { lemma: "", posLabel: "" };
+
+  w = (w.split("><")[0] ?? w).trim();
+  w = w.replace(/\/[^/]+\//g, " ");
+  while (/\([^)]*\)/.test(w)) {
+    w = w.replace(/\s*\([^)]*\)/g, " ").trim();
+  }
+  w = w.replace(/[\p{Extended_Pictographic}]/gu, "").replace(/\s+/g, " ").trim();
+  w = w.replace(DRILL_GLOSS_TAIL, "").trim();
+
+  const parts = w.split(/\s+/).filter(Boolean);
+  if (parts.length > 5) {
+    w = parts.slice(0, 4).join(" ");
+  }
+
   const pos = (partOfSpeech ?? "").trim().toLowerCase();
   const short = POS_SHORT[pos] ?? (pos && pos !== "other" ? `${pos}.` : "");
   return { lemma: w, posLabel: short };

@@ -114,7 +114,12 @@ function resolveSentence(
   pool: Flashcard[],
   sentence: AiCardQuiz["sentence"],
 ): AiCardQuiz["sentence"] {
-  if (isValidSentencePickQuestion(sentence)) {
+  if (
+    isValidSentencePickQuestion(sentence, {
+      targetWord: card.word,
+      partOfSpeech: card.partOfSpeech,
+    })
+  ) {
     return {
       ...sentence,
       lemma: flashcardQuizWordLabel(card.word, card.partOfSpeech),

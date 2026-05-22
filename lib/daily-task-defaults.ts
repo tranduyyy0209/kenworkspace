@@ -45,10 +45,10 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   { id: "vocab_10", label: "Save 5 words", href: "/flashcards", sort_order: 4, target_count: 5, is_default: true },
   {
     id: "vocab_practice_daily",
-    label: "1 vocab practice",
+    label: "Vocab practice",
     href: "/flashcards/practice",
     sort_order: 5,
-    target_count: 1,
+    target_count: 10,
     is_default: true,
   },
   { id: "chess_game_15_10", label: "1 game 15|10", href: "/chess/play", sort_order: 6, target_count: null, is_default: true },
