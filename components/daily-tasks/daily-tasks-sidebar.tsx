@@ -196,11 +196,17 @@ export function DailyTasksSidebar({
     readingTemplates.every((tmpl) =>
       Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt),
     );
+  const isCounterTaskDone = (tmpl: TaskTemplate) => {
+    const counterCfg = COUNTER_TASKS[tmpl.id];
+    if (counterCfg && tmpl.targetCount != null) {
+      const raw = counters[counterCfg.counterKey] ?? 0;
+      return raw >= tmpl.targetCount;
+    }
+    return Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt);
+  };
   const ieltsGroupDone =
     ieltsTemplates.length > 0 &&
-    ieltsTemplates.every((tmpl) =>
-      Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt),
-    );
+    ieltsTemplates.every((tmpl) => isCounterTaskDone(tmpl));
   const chessGroupDone =
     chessTemplates.length > 0 &&
     chessTemplates.every((tmpl) =>
@@ -260,7 +266,6 @@ export function DailyTasksSidebar({
     draggableRow: boolean,
   ): ReactNode {
     const task = tasks.find((t) => t.taskKey === tmpl.id);
-    const done = !!task?.completedAt;
     const counterCfg = COUNTER_TASKS[tmpl.id];
     const counterRaw =
       counterCfg && tmpl.targetCount != null
@@ -268,6 +273,11 @@ export function DailyTasksSidebar({
         : null;
     const counterMet =
       counterRaw != null && tmpl.targetCount != null && counterRaw >= tmpl.targetCount;
+    /** Counter tasks: only show done when progress meets target (ignore stale DB ticks). */
+    const done =
+      counterCfg && tmpl.targetCount != null
+        ? counterMet
+        : Boolean(task?.completedAt);
     const isDragging = draggedId === tmpl.id;
     const isDropOver = dropOverId === tmpl.id;
 

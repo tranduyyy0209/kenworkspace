@@ -293,11 +293,15 @@ function catalogContactModal(page: Page): Locator {
 
 /** Listing cards only (exclude modal submit so index 0 is always a tutor card). */
 function sendMessageButtons(page: Page): Locator {
+  const notInDialog = "not(ancestor::*[@role='dialog'])";
+  // Preply catalog: icon-only control (`data-qa-group`, aria-label) — no visible text node.
   const xpath =
-    "//button[translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')='send message'" +
-    " and not(ancestor::*[@role='dialog'])]" +
+    `//button[@data-qa-group='search-send-msg-icon-btns' and ${notInDialog}]` +
+    ` | //button[contains(translate(@aria-label,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'send message') and ${notInDialog}]` +
+    " | //button[translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')='send message'" +
+    ` and ${notInDialog}]` +
     " | //a[translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')='send message'" +
-    " and not(ancestor::*[@role='dialog'])]";
+    ` and ${notInDialog}]`;
   return page.locator(`xpath=${xpath}`);
 }
 
@@ -515,6 +519,7 @@ export async function preplyCatalogSendMessageAndResendVerification(
 
   const buttons = sendMessageButtons(page);
   const total = await buttons.count().catch(() => 0);
+  log(`Preply catalog: ${total} Send message control(s) in DOM (icon + text)`);
   for (let i = 0; i < total; i++) {
     const btn = buttons.nth(i);
     await btn.scrollIntoViewIfNeeded({ timeout: 8_000 }).catch(() => {});

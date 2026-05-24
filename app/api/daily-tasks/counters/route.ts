@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
+import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { IELTS_WRITING_DAILY_TARGET_WORDS } from "@/lib/daily-ielts-writing-task";
+import {
+  IELTS_WRITING_DAILY_TARGET_WORDS,
+  reconcileIeltsWritingDailyCompletion,
+} from "@/lib/daily-ielts-writing-task";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 function getLocalDate(req: Request, body?: { date?: string }): string {
@@ -41,28 +45,6 @@ async function resolveThreshold(
   return null;
 }
 
-async function maybeCompleteTask(
-  db: ReturnType<typeof supabaseForUserData>,
-  userId: string,
-  today: string,
-  taskKey: string,
-  value: number,
-  threshold: number,
-): Promise<boolean> {
-  if (value < threshold) return false;
-  const { error } = await db.from("daily_tasks").upsert(
-    {
-      user_id: userId,
-      task_date: today,
-      task_key: taskKey,
-      completed_at: new Date().toISOString(),
-      auto_detected: true,
-    },
-    { onConflict: "user_id,task_date,task_key", ignoreDuplicates: false },
-  );
-  return !error;
-}
-
 /** GET /api/daily-tasks/counters?date=YYYY-MM-DD — today's counters for this user. */
 export async function GET(req: Request) {
   const user = await getAuthUser(req);
@@ -81,6 +63,8 @@ export async function GET(req: Request) {
   for (const r of rows ?? []) {
     counters[r.counter_key as string] = r.value as number;
   }
+
+  await reconcileIeltsWritingDailyCompletion(db, user.id, today).catch(() => {});
 
   return NextResponse.json({ counters, date: today });
 }
@@ -174,7 +158,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: rpcErr.message }, { status: 500 });
   }
 
-  const completed = await maybeCompleteTask(db, user.id, today, taskKey, value, threshold);
+  const completed = await syncCounterTaskCompletion(
+    db,
+    user.id,
+    today,
+    taskKey,
+    value,
+    threshold,
+  );
 
   return NextResponse.json({ value, completed, threshold });
 }

@@ -2,9 +2,9 @@ import { localDateYmd } from "@/lib/diary-note-utils";
 import { splitDiaryPromptBlock } from "@/lib/diary-prompts";
 
 /** Minimum words for daily task completion (synced to diary_words counter). */
-export const DIARY_WORD_GOAL = 50;
+export const DIARY_WORD_GOAL = 150;
 /** Stretch goal — bonus dopamine, not required */
-export const DIARY_WORD_BONUS = 80;
+export const DIARY_WORD_BONUS = 240;
 
 function prevYmd(ymd: string): string | null {
   const parts = ymd.split("-").map(Number);
@@ -26,7 +26,7 @@ function htmlToPlainText(html: string): string {
     .trim();
 }
 
-/** Labels from quick-mode templates — not counted toward the 50-word goal. */
+/** Labels from quick-mode templates — not counted toward the word goal. */
 const DIARY_TEMPLATE_LABEL_PATTERNS = [
   /Today in 3 bullets:\s*/gi,
   /Today in one line:\s*/gi,
@@ -58,7 +58,7 @@ export function countWordsFromHtml(html: string): number {
 }
 
 /**
- * Words that count toward the daily task (50). Excludes the prompt line and
+ * Words that count toward the daily task goal. Excludes the prompt line and
  * quick-mode labels (bullets / mood / one line); keeps what you type under them.
  */
 export function countDiaryGoalWords(html: string): number {

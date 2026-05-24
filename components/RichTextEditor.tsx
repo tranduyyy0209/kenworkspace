@@ -160,6 +160,10 @@ type Props = {
   lineHeightStorageKey?: string;
   /** Initial line height when nothing stored yet. */
   defaultLineHeight?: string;
+  /** Browser underline for typos (diary). */
+  spellCheck?: boolean;
+  /** BCP 47 language for spellcheck, e.g. "en". */
+  spellCheckLang?: string;
 };
 function readImageFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -180,6 +184,8 @@ export function RichTextEditor({
   compactSpacing = false,
   lineHeightStorageKey = LINE_HEIGHT_LS,
   defaultLineHeight = "1.65",
+  spellCheck = false,
+  spellCheckLang,
 }: Props) {
   const { t } = useI18n();
   const editorRef = useRef<Editor | null>(null);
@@ -333,6 +339,8 @@ export function RichTextEditor({
           "break-words px-3 py-3 text-sm text-zinc-900 dark:text-zinc-100 md:px-4",
           minHeightClassName,
         ].join(" "),
+        ...(spellCheck ? { spellcheck: "true" } : { spellcheck: "false" }),
+        ...(spellCheckLang ? { lang: spellCheckLang } : {}),
       },
       handleDOMEvents: {
         mousedown(view, event) {

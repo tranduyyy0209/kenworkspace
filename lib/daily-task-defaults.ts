@@ -69,7 +69,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     is_default: true,
   },
   { id: "chess_puzzles_15", label: "Solve 15 puzzles", href: "/chess/puzzles", sort_order: 9, target_count: 15, is_default: true },
-  { id: "diary_write", label: "Write diary (50 words)", href: "/notes/diary", sort_order: 10, target_count: 50, is_default: true },
+  { id: "diary_write", label: "Write diary (150 words)", href: "/notes/diary", sort_order: 10, target_count: 150, is_default: true },
   {
     id: "ielts_watch",
     label: "IELTS Writing",

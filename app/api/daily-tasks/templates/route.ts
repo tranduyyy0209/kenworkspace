@@ -9,6 +9,7 @@ import {
   CHESS_DAILY_TASK_TEMPLATES,
 } from "@/lib/daily-task-defaults";
 import { LEGACY_CHESS_TASK_IDS, RETIRED_DAILY_TASK_IDS } from "@/lib/daily-task-groups";
+import { reconcileIeltsWritingDailyCompletion } from "@/lib/daily-ielts-writing-task";
 
 type TemplateRow = {
   id: string;
@@ -304,14 +305,14 @@ export async function GET(req: Request) {
   }
 
   const diaryRow = rows.find((r) => r.id === "diary_write");
-  if (diaryRow && (diaryRow.target_count == null || diaryRow.target_count < 50)) {
+  if (diaryRow && (diaryRow.target_count == null || diaryRow.target_count < 150)) {
     await db
       .from("daily_task_templates")
-      .update({ target_count: 50, label: "Write diary (50 words)" })
+      .update({ target_count: 150, label: "Write diary (150 words)" })
       .eq("user_id", user.id)
       .eq("id", "diary_write");
-    diaryRow.target_count = 50;
-    diaryRow.label = "Write diary (50 words)";
+    diaryRow.target_count = 150;
+    diaryRow.label = "Write diary (150 words)";
   }
 
   const hasIeltsWatch = rows.some((r) => r.id === "ielts_watch");
@@ -393,6 +394,7 @@ export async function GET(req: Request) {
   }
 
   rows = await purgeRetiredTemplates(db, user.id, rows);
+  await reconcileIeltsWritingDailyCompletion(db, user.id).catch(() => {});
   return NextResponse.json(rows.map((r) => toClient(r)));
 }
 

@@ -6,6 +6,7 @@ import {
   ENGOO_CALL_TICK_SECONDS,
 } from "@/lib/daily-engoo-call";
 import {
+  IELTS_WRITING_DAILY_TARGET_WORDS,
   IELTS_WRITING_DAILY_TASK_ID,
   IELTS_WRITING_WORDS_COUNTER_KEY,
 } from "@/lib/daily-ielts-writing-task";
@@ -108,12 +109,15 @@ export function publishIeltsWritingWordsCounter(
   completed: boolean,
 ): void {
   const key = `${localDate()}:${IELTS_WRITING_DAILY_TASK_ID}`;
-  if (completed) marked.add(key);
+  const metGoal = value >= IELTS_WRITING_DAILY_TARGET_WORDS;
+  const completedNow = completed && metGoal;
+  if (completedNow) marked.add(key);
+  else marked.delete(key);
   broadcastDailyCounterUpdate({
     counterKey: IELTS_WRITING_WORDS_COUNTER_KEY,
     value,
     taskKey: IELTS_WRITING_DAILY_TASK_ID,
-    completed,
+    completed: completedNow,
   });
 }
 

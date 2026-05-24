@@ -5,6 +5,7 @@ import { chromium } from "playwright-core";
 import { TOTP, NobleCryptoPlugin, ScureBase32Plugin } from "otplib";
 import { DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX } from "@/lib/dolphin/constants";
 import { randInt, randomPauseMs } from "@/lib/dolphin/human-random";
+import { isPreplyTutorPublicProfileUrl } from "@/lib/dolphin/preply-catalog-save-tutors";
 import {
   resolveHumanTypingPace,
   typeEmailOrDisplayNameHuman,
@@ -23,13 +24,6 @@ import {
   materializeDolphinBrowserProfile,
   attachDolphinBrowserProfile,
 } from "@/lib/dolphin/local-api-start-profile";
-import {
-  isPreplyOnlineTutorCatalogUrl,
-  isPreplyTutorPublicProfileUrl,
-  preplyCatalogSendMessageAndResendVerification,
-  saveTutorHeartOnPublicProfilePage,
-  saveTutorsOnPreplyCatalog,
-} from "@/lib/dolphin/preply-catalog-save-tutors";
 import { validatePreplyReferralLink } from "@/lib/dolphin/parsers";
 import { openPreplyRefAndWaitForCloudflare } from "@/lib/dolphin/preply-login-proxy-swap";
 import { waitForCloudflareClear } from "@/lib/dolphin/preply-cloudflare-wait";
@@ -50,11 +44,12 @@ const bodySchema = z.object({
   totp: z.string().trim().min(1),
   preplyRefLink: z.string().url().optional(),
   preplyDisplayName: z.string().trim().min(1).max(120).optional(),
+  /** Post-signup: open catalog search tabs (price filter URL), navigate only. */
   afterPreplyUrls: z
     .array(z.string().url())
     .max(DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX)
     .optional(),
-  /** Student visits this tutor public page after signup and clicks Save to my list. */
+  /** Post-signup: open campaign tutor public profile (navigate only, no heart). */
   preplyTutorPublicProfileUrl: z.string().url().optional(),
   knownWsEndpoint: z.string().min(1).optional(),
 });
@@ -1030,32 +1025,16 @@ async function openPreplyPostSignupTabs(
   log: (...args: unknown[]) => void,
 ): Promise<void> {
   if (urls.length === 0) return;
-  log(`Preply post-signup: ${urls.length} catalog tab(s)`, urls);
-  for (let i = 0; i < urls.length; i++) {
-    const url = urls[i]!;
+  log(`Preply post-signup: opening ${urls.length} tab(s)`, urls);
+  for (const url of urls) {
     try {
       const tab = await context.newPage();
-      tab.setDefaultTimeout(60_000);
+      tab.setDefaultTimeout(20_000);
       log("Preply post-signup navigate", url);
-      await tab.goto(url, { waitUntil: "domcontentloaded" }).catch(() => {});
-      if (isPreplyOnlineTutorCatalogUrl(url)) {
-        await saveTutorsOnPreplyCatalog(tab, log).catch((err) => {
-          log(
-            "Preply catalog save error (non-fatal)",
-            err instanceof Error ? err.message : err,
-          );
-        });
-        await preplyCatalogSendMessageAndResendVerification(tab, log).catch(
-          (err) => {
-            log(
-              "Preply catalog send message / resend email error (non-fatal)",
-              err instanceof Error ? err.message : err,
-            );
-          },
-        );
-      } else {
-        await humanPause(tab, 350, 900).catch(() => {});
-      }
+      await tab.goto(url, {
+        waitUntil: "domcontentloaded",
+        timeout: 18_000,
+      });
     } catch (err) {
       log(
         "Preply post-signup tab error (non-fatal)",
@@ -1067,7 +1046,7 @@ async function openPreplyPostSignupTabs(
 }
 
 /**
- * Phase 1: Preply — ref/signup tab, then separate tabs for tutor heart + catalog.
+ * Phase 1: Preply — ref/signup, then catalog (price filter) + tutor profile tabs.
  * Phase 2: Gmail tab — login only.
  */
 async function loginGmail(
@@ -1103,6 +1082,7 @@ async function loginGmail(
       profileId: opts.profileId,
       hasPreplyRef: Boolean(preplyRefLink),
       afterPreplyTabCount: afterPreplyUrls.length,
+      hasTutorPublicUrl: Boolean(opts.preplyTutorPublicProfileUrl?.trim()),
       typingPace: resolveHumanTypingPace(),
     });
 
@@ -1142,22 +1122,20 @@ async function loginGmail(
 
       const tutorPublic = opts.preplyTutorPublicProfileUrl?.trim();
       if (tutorPublic && isPreplyTutorPublicProfileUrl(tutorPublic)) {
-        log(
-          "Phase 1 — Student: tutor public profile (new tab, heart)",
-          tutorPublic,
-        );
+        log("Phase 1 — Student: tutor public profile tab", tutorPublic);
         const tutorTab = await context.newPage();
-        tutorTab.setDefaultTimeout(60_000);
+        tutorTab.setDefaultTimeout(20_000);
         await tutorTab
-          .goto(tutorPublic, { waitUntil: "domcontentloaded" })
-          .catch(() => {});
-        await tutorTab.waitForLoadState("load", { timeout: 14_000 }).catch(() => {});
-        await saveTutorHeartOnPublicProfilePage(tutorTab, log).catch((err) => {
-          log(
-            "Preply tutor public heart error (non-fatal)",
-            err instanceof Error ? err.message : err,
-          );
-        });
+          .goto(tutorPublic, {
+            waitUntil: "domcontentloaded",
+            timeout: 18_000,
+          })
+          .catch((err) => {
+            log(
+              "Preply tutor public profile navigate error (non-fatal)",
+              err instanceof Error ? err.message : err,
+            );
+          });
       }
 
       await openPreplyPostSignupTabs(context, afterPreplyUrls, log);

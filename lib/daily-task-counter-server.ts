@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
 import { DEFAULT_DAILY_TASK_TEMPLATES } from "@/lib/daily-task-defaults";
+import { IELTS_WRITING_DAILY_TARGET_WORDS } from "@/lib/daily-ielts-writing-task";
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -18,35 +20,21 @@ async function resolveThreshold(
     .maybeSingle();
 
   const fromDb = tmpl?.target_count;
-  if (typeof fromDb === "number" && fromDb > 0) return fromDb;
+  if (typeof fromDb === "number" && fromDb > 0) {
+    if (
+      taskKey === "ielts_watch" &&
+      fromDb > IELTS_WRITING_DAILY_TARGET_WORDS
+    ) {
+      return IELTS_WRITING_DAILY_TARGET_WORDS;
+    }
+    return fromDb;
+  }
 
   const seed = DEFAULT_DAILY_TASK_TEMPLATES.find((t) => t.id === taskKey);
   if (typeof seed?.target_count === "number" && seed.target_count > 0) {
     return seed.target_count;
   }
   return null;
-}
-
-async function maybeCompleteTask(
-  db: SupabaseClient,
-  userId: string,
-  taskDate: string,
-  taskKey: string,
-  value: number,
-  threshold: number,
-): Promise<boolean> {
-  if (value < threshold) return false;
-  const { error } = await db.from("daily_tasks").upsert(
-    {
-      user_id: userId,
-      task_date: taskDate,
-      task_key: taskKey,
-      completed_at: new Date().toISOString(),
-      auto_detected: true,
-    },
-    { onConflict: "user_id,task_date,task_key", ignoreDuplicates: false },
-  );
-  return !error;
 }
 
 /** Server-side +1 for daily task counters (flashcard save, etc.). */
@@ -72,6 +60,13 @@ export async function incrementDailyTaskCounterServer(
   }
 
   const value = typeof data === "number" ? data : 0;
-  const completed = await maybeCompleteTask(db, userId, date, taskKey, value, threshold);
+  const completed = await syncCounterTaskCompletion(
+    db,
+    userId,
+    date,
+    taskKey,
+    value,
+    threshold,
+  );
   return { value, completed, threshold };
 }

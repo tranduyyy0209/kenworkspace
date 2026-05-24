@@ -1,9 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { pickRandomPreplyFallbackLoaiproxy } from "@/lib/dolphin/proxyvn-fallback";
+import {
+  PROXYVN_DEFAULT_LOAIPROXY,
+  type ProxyVnLoaiproxy,
+} from "@/lib/dolphin/proxyvn";
+import {
+  loadSavedProxyLoaiproxy,
+  PROXYVN_LOAIPROXY_GROUPS,
+  proxyLoaiproxyLabel,
+  saveProxyLoaiproxy,
+} from "@/lib/dolphin/proxyvn-ui";
 import type { BulkCreateFormValues } from "@/lib/dolphin/types";
-import { DOLPHIN_INPUT_CLASS, Field } from "@/components/dolphin/shared/field";
+import {
+  DOLPHIN_INPUT_CLASS,
+  DOLPHIN_SELECT_COMPACT_CLASS,
+  Field,
+} from "@/components/dolphin/shared/field";
 
 export function FormFields({
   values,
@@ -17,16 +31,53 @@ export function FormFields({
   const [proxyvn, setProxyvn] = useState({ qty: 1, days: 1 });
   const [proxyFetchLoading, setProxyFetchLoading] = useState(false);
   const [proxyFetchError, setProxyFetchError] = useState<string | null>(null);
+  const [loaiproxy, setLoaiproxy] = useState<ProxyVnLoaiproxy>(
+    PROXYVN_DEFAULT_LOAIPROXY,
+  );
+  const [loaiproxyUndo, setLoaiproxyUndo] = useState<ProxyVnLoaiproxy | null>(
+    null,
+  );
+  const proxiesTextUndoRef = useRef<string | null>(null);
+  const [canUndoProxyFetch, setCanUndoProxyFetch] = useState(false);
+
+  useEffect(() => {
+    setLoaiproxy(loadSavedProxyLoaiproxy());
+  }, []);
+
+  function selectLoaiproxy(next: ProxyVnLoaiproxy): void {
+    setLoaiproxy((prev) => {
+      if (prev !== next) setLoaiproxyUndo(prev);
+      return next;
+    });
+    saveProxyLoaiproxy(next);
+  }
+
+  function undoLoaiproxySelection(): void {
+    if (loaiproxyUndo == null) return;
+    const prev = loaiproxyUndo;
+    setLoaiproxy(prev);
+    setLoaiproxyUndo(null);
+    saveProxyLoaiproxy(prev);
+  }
+
+  function undoLastProxyFetch(): void {
+    if (proxiesTextUndoRef.current === null) return;
+    set("proxiesText", proxiesTextUndoRef.current);
+    proxiesTextUndoRef.current = null;
+    setCanUndoProxyFetch(false);
+  }
 
   const set = <K extends keyof BulkCreateFormValues>(
     key: K,
     value: BulkCreateFormValues[K],
   ) => onChange({ ...values, [key]: value });
 
-  async function fetchProxies(): Promise<void> {
+  async function fetchProxies(loaiproxyOverride?: ProxyVnLoaiproxy): Promise<void> {
     setProxyFetchError(null);
     setProxyFetchLoading(true);
-    const loaiproxy = pickRandomPreplyFallbackLoaiproxy();
+    proxiesTextUndoRef.current = values.proxiesText;
+    setCanUndoProxyFetch(true);
+    const chosen = loaiproxyOverride ?? loaiproxy;
     try {
       const res = await fetch("/api/proxyvn/buy", {
         method: "POST",
@@ -34,7 +85,7 @@ export function FormFields({
         body: JSON.stringify({
           qty: proxyvn.qty,
           days: proxyvn.days,
-          loaiproxy,
+          loaiproxy: chosen,
         }),
       });
       const data: unknown = await res.json().catch(() => ({}));
@@ -159,16 +210,75 @@ export function FormFields({
                 className={`${DOLPHIN_INPUT_CLASS} w-20 rounded-lg px-2 py-1.5 text-xs`}
               />
             </label>
+            <label className="flex items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-300">
+              <span>Type</span>
+              <select
+                value={loaiproxy}
+                onChange={(e) =>
+                  selectLoaiproxy(e.target.value as ProxyVnLoaiproxy)
+                }
+                disabled={disabled || proxyFetchLoading}
+                title="Proxy.vn line type"
+                className={DOLPHIN_SELECT_COMPACT_CLASS}
+              >
+                {PROXYVN_LOAIPROXY_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.types.map((type) => (
+                      <option key={type} value={type}>
+                        {proxyLoaiproxyLabel(type)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
           </div>
-          <button
-            type="button"
-            onClick={() => void fetchProxies()}
-            disabled={disabled || proxyFetchLoading}
-            className="rounded-lg bg-zinc-900 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-          >
-            {proxyFetchLoading ? "Fetching…" : "Fetch proxies"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void fetchProxies()}
+              disabled={disabled || proxyFetchLoading}
+              className="rounded-lg bg-zinc-900 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+            >
+              {proxyFetchLoading ? "Fetching…" : "Fetch proxies"}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void fetchProxies(pickRandomPreplyFallbackLoaiproxy())
+              }
+              disabled={disabled || proxyFetchLoading}
+              title="Random FPT, VNPT, or Viettel"
+              className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+            >
+              Random ISP
+            </button>
+          </div>
         </div>
+        {loaiproxyUndo != null || canUndoProxyFetch ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {loaiproxyUndo != null ? (
+              <button
+                type="button"
+                onClick={undoLoaiproxySelection}
+                disabled={disabled || proxyFetchLoading}
+                className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+              >
+                Undo type → {proxyLoaiproxyLabel(loaiproxyUndo)}
+              </button>
+            ) : null}
+            {canUndoProxyFetch ? (
+              <button
+                type="button"
+                onClick={undoLastProxyFetch}
+                disabled={disabled || proxyFetchLoading}
+                className="rounded-lg border border-amber-300/80 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 transition hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-950/70"
+              >
+                Undo last fetch
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {proxyFetchError ? (
           <p className="text-xs text-rose-600 dark:text-rose-400">
             {proxyFetchError}

@@ -151,9 +151,11 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
       if (res.ok) {
         const data = await res.json() as { counters: Record<string, number> };
         setCounters(data.counters ?? {});
+        // Server may uncomplete counter tasks (e.g. IELTS writing below 150 words).
+        await fetchTasks();
       }
     } catch { /* ignore */ }
-  }, [user]);
+  }, [user, fetchTasks]);
 
   // Load on mount
   useEffect(() => {
@@ -225,11 +227,35 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
         if (typeof counterKey === "string" && typeof value === "number") {
           applyCounter(counterKey, value);
         }
-        if (completed && taskKey) {
+        if (!taskKey || typeof value !== "number") return;
+        const tmpl = templatesRef.current.find((t) => t.id === taskKey);
+        const target = tmpl?.targetCount;
+        if (target != null && target > 0) {
+          if (value >= target) {
+            const now = new Date().toISOString();
+            setTasks((prev) =>
+              prev.map((t) =>
+                t.taskKey === taskKey && !t.completedAt
+                  ? { ...t, completedAt: now }
+                  : t,
+              ),
+            );
+          } else {
+            setTasks((prev) =>
+              prev.map((t) =>
+                t.taskKey === taskKey ? { ...t, completedAt: null } : t,
+              ),
+            );
+          }
+          return;
+        }
+        if (completed) {
           const now = new Date().toISOString();
           setTasks((prev) =>
             prev.map((t) =>
-              t.taskKey === taskKey && !t.completedAt ? { ...t, completedAt: now } : t,
+              t.taskKey === taskKey && !t.completedAt
+                ? { ...t, completedAt: now }
+                : t,
             ),
           );
         }

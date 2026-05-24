@@ -136,6 +136,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
 
       let tutorId: string;
       let tutorPublicUrl: string;
+      let bulkCatalogSession: CoherentPreplyTabSession;
       const tutorPublicUrlFromRef = preplyTutorPublicUrlFromRefLinks(refLinks);
       try {
         const listRes = await authFetch("/api/dolphin/list-tutor-profiles", {
@@ -221,6 +222,14 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         }
         tutorId = resolveJson.profileId.trim();
         tutorPublicUrl = resolveJson.tutorPublicUrl.trim();
+        const campaignTutorPreplyId =
+          tutorPublicUrl.match(/\/tutor\/(\d{5,12})/i)?.[1] ?? "";
+        bulkCatalogSession = campaignTutorPreplyId
+          ? coherentPreplyTabSessionForTutorId("en", campaignTutorPreplyId)
+          : pickRandomCoherentPreplyTabSession(
+              "en",
+              PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
+            );
         console.info(
           "[bulk-create] tutor rotation:",
           rotation.picked.profileName,
@@ -248,15 +257,6 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const campaignTutorPreplyId =
-        tutorPublicUrl.match(/\/tutor\/(\d{5,12})/i)?.[1] ?? "";
-      const bulkCatalogSession: CoherentPreplyTabSession = campaignTutorPreplyId
-        ? coherentPreplyTabSessionForTutorId("en", campaignTutorPreplyId)
-        : pickRandomCoherentPreplyTabSession(
-            "en",
-            PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
-          );
-
       setState((s) => ({
         ...s,
         pauseReason: "Step 1 — tutor profile: Make visible…",
@@ -272,6 +272,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
               profileId: tutorProfileId,
               preplyTutorMakeVisibleOnly: true,
               preplyLocale: "en",
+              profileAlreadyOpen: true,
             }),
             signal,
           });
@@ -317,6 +318,27 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             return;
           }
 
+          if (!prepJson.preplyTutorMadeVisible) {
+            const reason =
+              "Tutor profile still hidden — open the tutor Dolphin profile on Preply home and click Make visible manually, then retry.";
+            setState((s) => ({
+              ...s,
+              status: "failed",
+              pauseReason: null,
+              errorMessage: reason,
+              results: [
+                {
+                  kind: "tutor_prep",
+                  ok: false,
+                  profileId: tutorProfileId,
+                  reason,
+                },
+              ],
+            }));
+            runRef.current = null;
+            return;
+          }
+
           setState((s) => ({
             ...s,
             pauseReason: null,
@@ -325,7 +347,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
                 kind: "tutor_prep",
                 ok: true,
                 profileId: tutorProfileId,
-                madeVisible: Boolean(prepJson.preplyTutorMadeVisible),
+                madeVisible: true,
               },
             ],
           }));
@@ -781,11 +803,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           loginLimit(async () => {
             const profileId = pair.name.trim();
             if (!profileId) return;
-            const loginResult = await tryLogin(
-              pair,
-              profileId,
-              bulkCatalogSession,
-            );
+            const loginResult = await tryLogin(pair, profileId, bulkCatalogSession);
             if (loginResult) {
               setState((s) => ({
                 ...s,

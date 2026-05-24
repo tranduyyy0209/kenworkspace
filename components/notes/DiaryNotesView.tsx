@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import {
     CalendarDays,
+    ClipboardCheck,
     Loader2,
     Pencil,
     PenLine,
@@ -14,6 +15,7 @@ import { AddFlashcardModal, HighlightToolbar } from "@/components/ielts";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { authFetch } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
+import { DiaryCheckPanel } from "@/components/notes/DiaryCheckPanel";
 import { DiaryMotivationPanel } from "@/components/notes/DiaryMotivationPanel";
 import {
     diaryMonthLabel,
@@ -41,8 +43,15 @@ import {
     computeWeeklyDiaryStats,
     countDiaryGoalWords,
     countWordsFromHtml,
-    DIARY_WORD_GOAL,
 } from "@/lib/diary-stats";
+import {
+    applyDiaryCheckHighlights,
+    DIARY_CHECK_MIN_WORDS,
+    diaryCheckWordCount,
+    diaryHtmlToCheckText,
+} from "@/lib/diary-check-text";
+import { normalizeDiaryCheckFeedback } from "@/lib/diary-check-feedback";
+import type { DiaryCheckResult } from "@/lib/diary-check-feedback";
 import {
     detectUsedQuickModesFromHtml,
     diaryQuickModeHtml,
@@ -201,6 +210,10 @@ export function DiaryNotesView() {
     const [promptOverride, setPromptOverride] = useState<DiaryPrompt | null>(null);
     const [contextTag, setContextTag] = useState<DiaryContextTag | null>(null);
     const [moodTick, setMoodTick] = useState(0);
+    const [diaryCheckBusy, setDiaryCheckBusy] = useState(false);
+    const [diaryCheckResult, setDiaryCheckResult] =
+        useState<DiaryCheckResult | null>(null);
+    const diaryCheckInFlight = useRef(false);
     const diaryCounterSyncRef = useRef<number | null>(null);
 
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -749,10 +762,82 @@ export function DiaryNotesView() {
             compareToYesterday(entries, todayYmd, editorWordCount),
         [entries, todayYmd, editorWordCount],
     );
+    const diaryCheckTextWords = useMemo(
+        () =>
+            selectedId && isEditorReady ? diaryCheckWordCount(body) : 0,
+        [selectedId, isEditorReady, body],
+    );
+    const diaryCheckCanSubmit =
+        diaryCheckTextWords >= DIARY_CHECK_MIN_WORDS && !diaryCheckBusy;
+
+    useEffect(() => {
+        setDiaryCheckResult(null);
+    }, [body, selectedId]);
 
     useEffect(() => {
         setPromptOverride(null);
     }, [promptDateYmd]);
+
+    const runDiaryCheck = useCallback(async () => {
+        const plain = diaryHtmlToCheckText(body);
+        if (diaryCheckWordCount(body) < DIARY_CHECK_MIN_WORDS || !plain) {
+            toast.info(
+                t("notesDiaryCheckTooShort").replace(
+                    "{n}",
+                    String(DIARY_CHECK_MIN_WORDS),
+                ),
+            );
+            return;
+        }
+        if (diaryCheckInFlight.current) return;
+        diaryCheckInFlight.current = true;
+        setDiaryCheckBusy(true);
+        setDiaryCheckResult(null);
+        try {
+            const res = await authFetch("/api/diary/check", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text: plain.slice(0, 8000) }),
+            });
+            const data = (await res.json()) as Record<string, unknown>;
+            if (!res.ok) {
+                toast.error(
+                    typeof data.error === "string"
+                        ? data.error
+                        : t("notesDiaryCheckError"),
+                );
+                return;
+            }
+            const fb = normalizeDiaryCheckFeedback(data);
+            if (!fb) {
+                toast.error(t("notesDiaryCheckError"));
+                return;
+            }
+            setDiaryCheckResult(fb);
+        } catch {
+            toast.error(t("notesDiaryCheckError"));
+        } finally {
+            setDiaryCheckBusy(false);
+            diaryCheckInFlight.current = false;
+        }
+    }, [body, t]);
+
+    const applyDiaryCheckFixes = useCallback(() => {
+        if (!diaryCheckResult?.highlights.length) return;
+        const { html, appliedCount } = applyDiaryCheckHighlights(
+            body,
+            diaryCheckResult.highlights,
+        );
+        if (appliedCount === 0) {
+            toast.info(t("notesDiaryCheckApplyNone"));
+            return;
+        }
+        setBody(html);
+        setDiaryCheckResult(null);
+        toast.success(
+            t("notesDiaryCheckApplied").replace("{n}", String(appliedCount)),
+        );
+    }, [body, diaryCheckResult, t]);
 
     useEffect(() => {
         if (selected?.diaryDate !== todayYmd || !selectedId || !isEditorReady) {
@@ -1126,17 +1211,56 @@ export function DiaryNotesView() {
                                     />
                                 </div>
                                 {isEditorReady ? (
-                                    <RichTextEditor
-                                        key={selectedId}
-                                        value={body}
-                                        onChange={setBody}
-                                        readOnly={false}
-                                        placeholder={t("bodyPlaceholder")}
-                                        minHeightClassName="min-h-[min(45dvh,280px)] md:min-h-[260px]"
-                                        compactSpacing
-                                        defaultLineHeight="1.5"
-                                        lineHeightStorageKey="ken-diary-editor-line-height"
-                                    />
+                                    <>
+                                        <RichTextEditor
+                                            key={selectedId}
+                                            value={body}
+                                            onChange={setBody}
+                                            readOnly={false}
+                                            placeholder={t("bodyPlaceholder")}
+                                            minHeightClassName="min-h-[min(45dvh,280px)] md:min-h-[260px]"
+                                            compactSpacing
+                                            defaultLineHeight="1.5"
+                                            lineHeightStorageKey="ken-diary-editor-line-height"
+                                            spellCheck
+                                            spellCheckLang="en"
+                                        />
+                                        <div className="mt-3 flex flex-col gap-0">
+                                            <button
+                                                type="button"
+                                                disabled={!diaryCheckCanSubmit}
+                                                onClick={() => void runDiaryCheck()}
+                                                className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 shadow-sm transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 sm:w-auto sm:min-w-[14rem]"
+                                            >
+                                                {diaryCheckBusy ? (
+                                                    <Loader2
+                                                        className="h-4 w-4 shrink-0 animate-spin"
+                                                        aria-hidden
+                                                    />
+                                                ) : (
+                                                    <ClipboardCheck
+                                                        className="h-4 w-4 shrink-0"
+                                                        strokeWidth={2}
+                                                        aria-hidden
+                                                    />
+                                                )}
+                                                {diaryCheckBusy
+                                                    ? t("notesDiaryChecking")
+                                                    : t("notesDiaryCheckSubmit")}
+                                            </button>
+                                            {diaryCheckResult ? (
+                                                <DiaryCheckPanel
+                                                    result={diaryCheckResult}
+                                                    onApply={
+                                                        diaryCheckResult.highlights
+                                                            .length > 0
+                                                            ? applyDiaryCheckFixes
+                                                            : undefined
+                                                    }
+                                                />
+                                            ) : null}
+                                        </div>
+                                    </>
                                 ) : (
                                     <div
                                         className="min-h-[min(45dvh,280px)] animate-pulse rounded-lg bg-zinc-100 md:min-h-[260px] dark:bg-zinc-800/60"

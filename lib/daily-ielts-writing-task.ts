@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
 import { countWordsFromHtml } from "@/lib/diary-stats";
 import { DEFAULT_DAILY_TASK_TEMPLATES } from "@/lib/daily-task-defaults";
 
@@ -65,27 +66,6 @@ async function resolveThreshold(
   return seed?.target_count ?? IELTS_WRITING_DAILY_TARGET_WORDS;
 }
 
-async function maybeCompleteTask(
-  db: SupabaseClient,
-  userId: string,
-  taskDate: string,
-  value: number,
-  threshold: number,
-): Promise<boolean> {
-  if (value < threshold) return false;
-  const { error } = await db.from("daily_tasks").upsert(
-    {
-      user_id: userId,
-      task_date: taskDate,
-      task_key: IELTS_WRITING_DAILY_TASK_ID,
-      completed_at: new Date().toISOString(),
-      auto_detected: true,
-    },
-    { onConflict: "user_id,task_date,task_key", ignoreDuplicates: false },
-  );
-  return !error;
-}
-
 /** Sync sidebar counter from all Task 1 drafts saved today. */
 export async function syncIeltsWritingWordsDailyCounter(
   db: SupabaseClient,
@@ -108,6 +88,43 @@ export async function syncIeltsWritingWordsDailyCounter(
   }
 
   const value = typeof data === "number" ? data : total;
-  const completed = await maybeCompleteTask(db, userId, date, value, threshold);
+  const completed = await syncCounterTaskCompletion(
+    db,
+    userId,
+    date,
+    IELTS_WRITING_DAILY_TASK_ID,
+    value,
+    threshold,
+  );
   return { value, completed, threshold };
+}
+
+/** Drop stale ticks when counter is below today's word goal (e.g. legacy watch task). */
+export async function reconcileIeltsWritingDailyCompletion(
+  db: SupabaseClient,
+  userId: string,
+  date = todayIso(),
+): Promise<void> {
+  const threshold = await resolveThreshold(db, userId);
+  const { data: row } = await db
+    .from("daily_task_counters")
+    .select("value")
+    .eq("user_id", userId)
+    .eq("counter_date", date)
+    .eq("counter_key", IELTS_WRITING_WORDS_COUNTER_KEY)
+    .maybeSingle();
+
+  const stored =
+    typeof row?.value === "number" && Number.isFinite(row.value) ? row.value : null;
+  const value =
+    stored != null ? stored : await computeDailyTask1WordsTotal(db, userId, date);
+
+  await syncCounterTaskCompletion(
+    db,
+    userId,
+    date,
+    IELTS_WRITING_DAILY_TASK_ID,
+    value,
+    threshold,
+  );
 }
