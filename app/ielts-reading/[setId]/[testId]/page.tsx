@@ -332,10 +332,7 @@ export default function ReadingTestPage() {
         .replace("{start}", String(partStart))
         .replace("{end}", String(partEnd));
     const passageHeader = (
-        <div className="shrink-0 border-b border-zinc-200 bg-zinc-50/80 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950/80">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                {sectionQuestionsLabel}
-            </p>
+        <div className="shrink-0 border-b border-zinc-200 bg-zinc-50/80 px-3 py-1.5 dark:border-zinc-700 dark:bg-zinc-950/80">
             <h3 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 {passage?.title}
             </h3>
@@ -425,98 +422,110 @@ export default function ReadingTestPage() {
         </div>
     );
     return (<IeltsExamPageShell>
-      <nav className="shrink-0 flex items-center justify-between rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-5 py-3 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded bg-zinc-700 text-zinc-100 dark:bg-zinc-600">
-            <BookText className="h-5 w-5"/>
-          </div>
-          <div className="leading-tight">
-            <p className="font-semibold uppercase tracking-wide text-zinc-900 dark:text-zinc-100">
-              {t("ieltsReadingTest")}
-            </p>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              {data.set.examLabel} – {data.label}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <ExamTimer totalMinutes={60}/>
-          <Tooltip content={t("ariaToggleFullscreen")}>
-            <button type="button" onClick={toggleFullscreen} className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200" aria-label={t("ariaToggleFullscreen")}>
-              {isFullscreen ? <Minimize2 className="h-4 w-4"/> : <Maximize2 className="h-4 w-4"/>}
-            </button>
-          </Tooltip>
-          <Tooltip content={t("ariaBackToTestList")}>
-            <Link href="/ielts-reading" className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-zinc-200 px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600" aria-label={t("ariaBackToTestList")}>
-              <ChevronLeft className="h-4 w-4"/>
-              <span>{t("testList")}</span>
-            </Link>
-          </Tooltip>
-        </div>
-      </nav>
-
-      <IeltsExamSectionFrame
-        header={
-        <header className="shrink-0 flex flex-col gap-3 border-b border-zinc-200 bg-zinc-50 px-6 py-4 text-sm text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <Tooltip content={t("questionBoard")}>
-                <button type="button" onClick={() => setShowQuestionBoard(true)} className="flex h-9 w-9 cursor-pointer items-center justify-center rounded border border-zinc-300 bg-white text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800" aria-label={t("questionBoard")}>
-                  <LayoutGrid className="h-5 w-5"/>
-                </button>
-              </Tooltip>
-              <Tooltip content={t("ariaPreviousPart")}>
-                <button type="button" aria-label={t("ariaPreviousPart")} disabled={currentPart === 1} onClick={() => setCurrentPart((p) => Math.max(1, p - 1) as 1 | 2 | 3)} className="flex h-9 w-9 cursor-pointer items-center justify-center rounded border border-zinc-300 bg-white text-zinc-600 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800">
-                  <ChevronLeft className="h-4 w-4"/>
-                </button>
-              </Tooltip>
-              <span className="rounded bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-50 dark:bg-zinc-100 dark:text-zinc-900">
-                {t("partLabel").replace("{n}", String(currentPart))}
-              </span>
-              <span className="font-semibold">{t(READING_PART_KEYS[currentPart])}</span>
-              <Tooltip content={t("ariaNextPart")}>
-                <button type="button" aria-label={t("ariaNextPart")} disabled={currentPart === TOTAL_PARTS} onClick={() => setCurrentPart((p) => Math.min(TOTAL_PARTS, p + 1) as 1 | 2 | 3)} className="flex h-9 w-9 cursor-pointer items-center justify-center rounded border border-zinc-300 bg-white text-zinc-600 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800">
-                  <ChevronRight className="h-4 w-4"/>
-                </button>
-              </Tooltip>
+      <nav className="shrink-0 flex flex-col gap-2 rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-4 py-2 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-zinc-700 text-zinc-100 dark:bg-zinc-600">
+              <BookText className="h-4 w-4"/>
+            </div>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate font-semibold uppercase tracking-wide text-zinc-900 dark:text-zinc-100">
+                {t("ieltsReadingTest")}
+              </p>
+              <p className="truncate text-xs text-zinc-600 dark:text-zinc-400">
+                {data.set.examLabel} – {data.label}
+              </p>
             </div>
           </div>
-        </header>
-        }
-        footer={
-        !submitted ? (<footer className="shrink-0 flex flex-col gap-3 border-t border-zinc-200 px-6 py-5 dark:border-zinc-800">
-            <div className="flex flex-wrap justify-center gap-2">
-              {Array.from({ length: READING_PART_COUNTS[currentPart - 1] }, (_, i) => {
-                const qNum = READING_PART_STARTS[currentPart - 1] + i;
-                const answered = (answers[qNum] ?? "").trim() !== "";
-                return (<span key={qNum} className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border text-sm font-medium ${answered
-                        ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:border-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-200"
-                        : "border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"}`}>
-                    {qNum}
-                  </span>);
-            })}
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-3">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <ExamTimer totalMinutes={60}/>
+            <Tooltip content={t("ariaToggleFullscreen")}>
+              <button type="button" onClick={toggleFullscreen} className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200" aria-label={t("ariaToggleFullscreen")}>
+                {isFullscreen ? <Minimize2 className="h-4 w-4"/> : <Maximize2 className="h-4 w-4"/>}
+              </button>
+            </Tooltip>
+            <Tooltip content={t("ariaBackToTestList")}>
+              <Link href="/ielts-reading" className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-zinc-200 px-2.5 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600" aria-label={t("ariaBackToTestList")}>
+                <ChevronLeft className="h-4 w-4"/>
+                <span>{t("testList")}</span>
+              </Link>
+            </Tooltip>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/80 pt-2 dark:border-zinc-700/80">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Tooltip content={t("questionBoard")}>
+              <button type="button" onClick={() => setShowQuestionBoard(true)} className="flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-zinc-300 bg-white text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800" aria-label={t("questionBoard")}>
+                <LayoutGrid className="h-4 w-4"/>
+              </button>
+            </Tooltip>
+            <Tooltip content={t("ariaPreviousPart")}>
+              <button type="button" aria-label={t("ariaPreviousPart")} disabled={currentPart === 1} onClick={() => setCurrentPart((p) => Math.max(1, p - 1) as 1 | 2 | 3)} className="flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-zinc-300 bg-white text-zinc-600 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800">
+                <ChevronLeft className="h-4 w-4"/>
+              </button>
+            </Tooltip>
+            <span className="rounded bg-zinc-900 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-50 dark:bg-zinc-100 dark:text-zinc-900">
+              {t("partLabel").replace("{n}", String(currentPart))}
+            </span>
+            <span className="text-sm font-semibold">{sectionQuestionsLabel}</span>
+            <Tooltip content={t("ariaNextPart")}>
+              <button type="button" aria-label={t("ariaNextPart")} disabled={currentPart === TOTAL_PARTS} onClick={() => setCurrentPart((p) => Math.min(TOTAL_PARTS, p + 1) as 1 | 2 | 3)} className="flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-zinc-300 bg-white text-zinc-600 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800">
+                <ChevronRight className="h-4 w-4"/>
+              </button>
+            </Tooltip>
+          </div>
+          {!submitted ? (
+            <div className="flex flex-wrap items-center gap-1.5">
               {[1, 2, 3].map((section) => {
                 const start = READING_PART_STARTS[section - 1];
                 const count = READING_PART_COUNTS[section - 1];
                 const done = Array.from({ length: count }, (_, i) => start + i).filter((q) => (answers[q] ?? "").trim() !== "").length;
                 const isCurrent = currentPart === section;
-                return (<div key={section} className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm ${isCurrent
+                return (
+                  <Tooltip key={section} content={t("goToSectionTooltip").replace("{n}", String(section))}>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPart(section as 1 | 2 | 3)}
+                      className={`flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors hover:opacity-90 ${isCurrent
                         ? "border-red-500 bg-red-50 text-red-800 dark:border-red-600 dark:bg-red-950/50 dark:text-red-200"
-                        : "border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"}`}>
-                    <span className="font-medium">{t("sectionLabel").replace("{n}", String(section))}</span>
-                    <span className="text-zinc-500 dark:text-zinc-400">|</span>
-                    <span>{t("doneCount").replace("{done}", String(done)).replace("{total}", String(count))}</span>
-                  </div>);
-            })}
+                        : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"}`}
+                      aria-current={isCurrent ? "true" : undefined}
+                    >
+                      <span className="font-medium">{t("sectionLabel").replace("{n}", String(section))}</span>
+                      <span className="text-zinc-400">|</span>
+                      <span>{t("doneCount").replace("{done}", String(done)).replace("{total}", String(count))}</span>
+                    </button>
+                  </Tooltip>
+                );
+              })}
               <Tooltip content={t("submit")}>
-                <button type="button" onClick={() => setShowSubmitConfirm(true)} className="cursor-pointer rounded-xl bg-zinc-900 px-6 py-3 text-base font-semibold text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200">
+                <button type="button" onClick={() => setShowSubmitConfirm(true)} className="cursor-pointer rounded-lg bg-zinc-900 px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200">
                   {t("submit")}
                 </button>
               </Tooltip>
             </div>
-          </footer>) : (<div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 px-6 py-5 dark:border-zinc-800">
+          ) : null}
+        </div>
+        {!submitted ? (
+          <div className="flex flex-wrap gap-1 border-t border-zinc-200/80 pt-2 dark:border-zinc-700/80">
+            {Array.from({ length: READING_PART_COUNTS[currentPart - 1] }, (_, i) => {
+              const qNum = READING_PART_STARTS[currentPart - 1] + i;
+              const answered = (answers[qNum] ?? "").trim() !== "";
+              return (
+                <span key={qNum} className={`inline-flex h-7 w-7 items-center justify-center rounded-md border text-xs font-medium ${answered
+                  ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:border-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-200"
+                  : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"}`}>
+                  {qNum}
+                </span>
+              );
+            })}
+          </div>
+        ) : null}
+      </nav>
+
+      <IeltsExamSectionFrame
+        footer={
+        submitted ? (<div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
             <p className="text-base text-zinc-600 dark:text-zinc-400">
               {resultText}
             </p>
@@ -553,7 +562,7 @@ export default function ReadingTestPage() {
                 </button>
               </Tooltip>
             </div>
-          </div>)
+          </div>) : undefined
         }
       >
         <HighlightsContext.Provider value={highlightsValue}>
