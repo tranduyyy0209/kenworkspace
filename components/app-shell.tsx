@@ -65,7 +65,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     path.startsWith("/watch/");
   const mainClass = [
     "relative flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden",
-    isStandaloneAuth ? "overflow-hidden" : "md:overflow-hidden",
+    isIeltsExam
+      ? "min-h-0 overflow-hidden"
+      : isStandaloneAuth
+        ? "overflow-hidden"
+        : "md:overflow-hidden",
     noOuterMainPadding
       ? "bg-[#F6F7F9] p-0 text-[#111827] antialiased dark:bg-[#0a0a0b] dark:text-zinc-100"
       : isPortfolioLanding && !isStandaloneAuth

@@ -82,13 +82,13 @@ export function MainScrollShell({ children }: PropsWithChildren) {
             </div>
         );
     }
-    /** IELTS reading/listening tests: fill width beside sidebar; inner panes scroll. */
+    /** IELTS reading/listening: fixed viewport shell; only inner panes scroll. */
     if (isIeltsExamPath(pathname)) {
         return (
             <div
                 ref={containerRef}
                 data-main-scroll
-                className="flex h-full min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-hidden"
+                className="flex h-full min-h-0 min-w-0 w-full max-w-full flex-1 flex-col"
             >
                 {children}
             </div>

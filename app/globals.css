@@ -1075,10 +1075,13 @@ body {
 
 /* IELTS exam pages — use full main column (especially when app sidebar is collapsed) */
 .ielts-exam {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   width: 100%;
   max-width: none;
-  flex: 1 1 auto;
   min-height: 0;
+  height: 100%;
 }
 
 html[data-sidebar-open="false"] .ielts-exam {
@@ -1092,23 +1095,38 @@ html[data-sidebar-open="false"] .ielts-exam {
 
 .ielts-exam-section {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
   flex: 1 1 auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
-  overflow: hidden;
 }
 
 .ielts-exam-section-body {
-  min-height: 0;
-  overflow: hidden;
   display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+}
+
+.ielts-exam-split-row {
+  min-height: 0;
+}
+
+@media (min-width: 768px) {
+  .ielts-exam-split-row {
+    align-items: stretch;
+  }
+}
+
+.ielts-exam-split-pane {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
   flex-direction: column;
 }
 
-.ielts-exam > section:last-of-type:not(.ielts-exam-section) {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
+.ielts-exam-split-scroll {
   min-height: 0;
-  overflow: hidden;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }

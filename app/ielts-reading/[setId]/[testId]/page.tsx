@@ -557,17 +557,17 @@ export default function ReadingTestPage() {
         }
       >
         <HighlightsContext.Provider value={highlightsValue}>
-        <div ref={examContentRef} className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div ref={examContentRef} className="ielts-exam-split-pane">
           <div
             ref={splitContainerRef}
-            className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row"
+            className="ielts-exam-split-row flex min-h-0 flex-1 flex-col md:flex-row"
             style={{ ["--passage-pane-w" as string]: `${passagePct}%` }}
           >
-            <div className="flex min-h-0 w-full min-w-0 flex-col overflow-hidden border-b border-zinc-200 md:w-[var(--passage-pane-w)] md:shrink-0 md:border-b-0 md:border-r dark:border-zinc-700">
+            <div className="ielts-exam-split-pane border-b border-zinc-200 md:w-[var(--passage-pane-w)] md:shrink-0 md:border-b-0 md:border-r dark:border-zinc-700">
               {passageHeader}
               <div
                 ref={passageScrollRef}
-                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
+                className="ielts-exam-split-scroll px-4 py-3"
               >
                 {passageBody}
               </div>
@@ -579,11 +579,8 @@ export default function ReadingTestPage() {
                 isDraggingSplitRef.current = true;
               }}
             />
-            <div
-              ref={questionsRef}
-              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-            >
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 pb-4">
+            <div ref={questionsRef} className="ielts-exam-split-pane min-w-0 flex-1">
+              <div className="ielts-exam-split-scroll px-3 py-3 pb-4">
                 {questionsBody}
               </div>
             </div>
