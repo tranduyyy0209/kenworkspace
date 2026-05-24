@@ -4,41 +4,11 @@ import type {
     ReadingNotesCompletionBlock,
     ReadingQuestionBlock,
 } from "@/lib/reading-content";
-import type { InlinePart, NotesNode, NotesSection } from "@/lib/listening-notes-schema";
 import {
     parseMangledNotesInstruction,
     parseNotesFromPassageContent,
     parseTrueFalseFromPassageContent,
 } from "@/lib/reading-notes-parse";
-
-function sectionsFromFlatItems(
-    items: NonNullable<ReadingNotesCompletionBlock["items"]>,
-): NotesSection[] {
-    const map = new Map<string, NotesNode[]>();
-    for (const item of items) {
-        const m = item.prefix.match(/^([A-Za-z][A-Za-z ]*?):\s*(.*)$/);
-        const sectionTitle = m?.[1]?.trim() ?? "Notes";
-        const before = (m?.[2] ?? item.prefix).trim();
-        const suffix = (item.suffix ?? "").trim();
-        const parts: InlinePart[] = [];
-        const line = [before, suffix].filter(Boolean).join(before.endsWith(" ") ? "" : " ");
-        if (line) {
-            parts.push({
-                type: "text",
-                text: line.endsWith(" ") ? line : `${line} `,
-            });
-        }
-        parts.push({ type: "blank", qNum: item.qNum });
-        const nodes = map.get(sectionTitle) ?? [];
-        nodes.push({ type: "bullet", level: 0, parts });
-        map.set(sectionTitle, nodes);
-    }
-    return [...map.entries()].map(([sectionTitle, nodes]) => ({
-        sectionTitle,
-        bulletStyle: "hyphen-plus" as const,
-        nodes,
-    }));
-}
 
 function upgradeNotesBlock(
     block: ReadingNotesCompletionBlock,
@@ -60,10 +30,7 @@ function upgradeNotesBlock(
     }
 
     if (block.items?.length) {
-        const sections = sectionsFromFlatItems(block.items);
-        if (sections.length > 0) {
-            return { ...block, sections };
-        }
+        return block;
     }
     return block;
 }

@@ -1,5 +1,8 @@
 "use client";
 import { HighlightableSegment, tickClass, inputClass, selectClass } from "@/components/ielts";
+import { QBadge } from "@/app/listening/[setId]/[testId]/components/shared/QBadge";
+import { ReadingQuestionIntro } from "@/components/reading/ReadingQuestionIntro";
+import type { ReadingIntroLine } from "@/components/reading/ReadingQuestionIntro";
 import type { ReadingQuestionBlock } from "@/lib/reading-content";
 import { ReadingNotesRenderer } from "@/components/reading/ReadingNotesRenderer";
 function formatCorrectAnswer(ans: string | string[] | undefined): string {
@@ -8,6 +11,23 @@ function formatCorrectAnswer(ans: string | string[] | undefined): string {
     return Array.isArray(ans) ? ans.join(" / ") : String(ans);
 }
 const readingInputClass = (correct: boolean | null) => inputClass(correct, "min-w-[7rem]");
+
+function parseTfngInstruction(instruction: string): {
+    lead: string;
+    rules: string[];
+} {
+    const writeMatch = instruction.match(/^([\s\S]*?)\s*Write\s+([\s\S]+)$/i);
+    if (!writeMatch) {
+        return { lead: instruction.trim(), rules: [] };
+    }
+    const lead = writeMatch[1]!.trim();
+    const tail = writeMatch[2]!.trim();
+    const rules = tail
+        .split(/\s+(?=(?:TRUE|FALSE|NOT GIVEN|YES|NO)\s+if\s)/i)
+        .map((part) => part.replace(/,\s*$/, "").trim())
+        .filter(Boolean);
+    return { lead, rules: rules.length > 0 ? rules : [tail] };
+}
 export type ReadingBlockRendererProps = {
     block: ReadingQuestionBlock;
     blockIndex: number;
@@ -44,30 +64,71 @@ export function ReadingBlockRenderer({ block, blockIndex, answers, updateAnswer,
                 { value: "FALSE", label: "FALSE" },
                 { value: "NOT GIVEN", label: "NOT GIVEN" },
             ];
-        return (<div className="space-y-3">
-        <p className="text-base text-zinc-600 dark:text-zinc-400">
-          <HighlightableSegment id={seg("inst")}>{block.instruction}</HighlightableSegment>
-        </p>
-        <ul className="space-y-4">
+        const qNums = block.questions.map((q) => q.qNum);
+        const qStart = qNums[0];
+        const qEnd = qNums[qNums.length - 1];
+        const { lead, rules } = parseTfngInstruction(block.instruction);
+        const introLines: ReadingIntroLine[] = [
+            { id: "inst", text: lead },
+            ...(rules.length > 0
+                ? [
+                      { id: "write", text: "Write", emphasis: true as const },
+                      ...rules.map((rule, i) => ({
+                          id: `rule-${i}`,
+                          text: rule,
+                      })),
+                  ]
+                : []),
+        ];
+        return (<div className="ielts-reading-tfng-block space-y-3">
+        {qStart != null && qEnd != null ? (
+          <ReadingQuestionIntro
+            qStart={qStart}
+            qEnd={qEnd}
+            lines={introLines}
+            segmentIdPrefix={`reading-b${blockIndex}`}
+          />
+        ) : null}
+        <ul className="ielts-reading-tfng-questions">
           {block.questions.map(({ qNum, text }) => {
                 const correct = isCorrect(qNum);
                 const val = answers[qNum] ?? "";
-                return (<li key={qNum} className="space-y-2">
-                <p className="text-base font-medium text-zinc-800 dark:text-zinc-100">
-                  {qNum}. <HighlightableSegment id={seg("q", qNum)}>{text}</HighlightableSegment>
-                </p>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {options.map(({ value, label }) => (<label key={value} className="flex items-center gap-2 text-base">
-                      <input type="radio" name={`r-${qNum}`} value={value} checked={val === value} onChange={() => updateAnswer(qNum, value)} disabled={submitted} className="border-zinc-300 text-zinc-900 focus:ring-zinc-400"/>
+                return (<li
+                key={qNum}
+                id={`reading-answer-${qNum}`}
+                className="ielts-reading-tfng-row"
+                data-question-number={qNum}
+              >
+                <QBadge qNum={qNum} correct={correct} variant="badge" />
+                <select
+                  value={val}
+                  onChange={(e) => updateAnswer(qNum, e.target.value)}
+                  disabled={submitted}
+                  aria-label={`Answer ${qNum}`}
+                  className={`${selectClass(correct)} ielts-reading-tfng-select`}
+                >
+                  <option value=""> </option>
+                  {options.map(({ value, label }) => (
+                    <option key={value} value={value}>
                       {label}
-                    </label>))}
+                    </option>
+                  ))}
+                </select>
+                <div className="ielts-reading-tfng-statement-wrap">
+                  <HighlightableSegment
+                    id={seg("q", qNum)}
+                    className="ielts-reading-tfng-statement"
+                  >
+                    {text}
+                  </HighlightableSegment>
                   {submitted && correct !== null ? (
-                    <span className="inline-flex shrink-0 items-center gap-1.5">
+                    <span className="ielts-reading-tfng-feedback">
                       <span className={`text-sm font-medium ${tickClass(correct)}`}>
                         {correct ? "✓" : "✗"}
                       </span>
                       {correct === false && getCorrectAnswerText?.(qNum) != null ? (
                         <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                          {" "}
                           Correct: {formatCorrectAnswer(getCorrectAnswerText(qNum))}
                         </span>
                       ) : null}

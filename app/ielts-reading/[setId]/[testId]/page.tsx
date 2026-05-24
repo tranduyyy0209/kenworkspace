@@ -29,6 +29,8 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { PassageWithAnswerHighlights } from "@/components/reading/PassageWithAnswerHighlights";
 import { ReadingBlockRenderer } from "@/components/reading/ReadingBlockRenderer";
 import { IeltsExamColResizer } from "@/components/ielts/IeltsExamColResizer";
+import { IeltsExamPageShell } from "@/components/ielts/IeltsExamPageShell";
+import { IeltsExamSectionFrame } from "@/components/ielts/IeltsExamSectionFrame";
 const TOTAL_PARTS = 3;
 const READING_PART_KEYS: Record<number, TranslationKey> = {
     1: "readingPart1",
@@ -405,7 +407,7 @@ export default function ReadingTestPage() {
             {partBlocks.map((block, i) => (
                 <div
                     key={i}
-                    className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-5 dark:border-zinc-800 dark:bg-zinc-950/50"
+                    className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-3 sm:p-4 dark:border-zinc-800 dark:bg-zinc-950/50"
                 >
                     <ReadingBlockRenderer
                         block={block}
@@ -422,8 +424,8 @@ export default function ReadingTestPage() {
             ))}
         </div>
     );
-    return (<div className="ielts-exam mx-auto max-w-6xl space-y-4">
-      <nav className="flex items-center justify-between rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-5 py-3 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+    return (<IeltsExamPageShell>
+      <nav className="shrink-0 flex items-center justify-between rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-5 py-3 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded bg-zinc-700 text-zinc-100 dark:bg-zinc-600">
             <BookText className="h-5 w-5"/>
@@ -453,8 +455,9 @@ export default function ReadingTestPage() {
         </div>
       </nav>
 
-      <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <header className="flex flex-col gap-3 border-b border-zinc-200 bg-zinc-50 px-6 py-4 text-sm text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
+      <IeltsExamSectionFrame
+        header={
+        <header className="shrink-0 flex flex-col gap-3 border-b border-zinc-200 bg-zinc-50 px-6 py-4 text-sm text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <Tooltip content={t("questionBoard")}>
@@ -479,54 +482,9 @@ export default function ReadingTestPage() {
             </div>
           </div>
         </header>
-
-        <HighlightsContext.Provider value={highlightsValue}>
-        <div ref={examContentRef} className="relative">
-          <div
-            ref={splitContainerRef}
-            className="flex min-h-[280px] flex-col overflow-hidden md:h-[calc(100dvh-13.5rem)] md:max-h-[calc(100dvh-9rem)] md:flex-row"
-            style={{ ["--passage-pane-w" as string]: `${passagePct}%` }}
-          >
-            <div className="flex min-h-0 w-full min-w-0 flex-col overflow-hidden border-b border-zinc-200 md:w-[var(--passage-pane-w)] md:shrink-0 md:border-b-0 md:border-r dark:border-zinc-700">
-              {passageHeader}
-              <div
-                ref={passageScrollRef}
-                className="max-h-[min(42vh,360px)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 md:max-h-none"
-              >
-                {passageBody}
-              </div>
-            </div>
-            <IeltsExamColResizer
-              className="hidden md:flex"
-              ariaLabel={t("readingExamSplitResize")}
-              onDragStart={() => {
-                isDraggingSplitRef.current = true;
-              }}
-            />
-            <div
-              ref={questionsRef}
-              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-            >
-              <div className="max-h-[min(52vh,480px)] min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 md:max-h-none md:pl-2">
-                {questionsBody}
-              </div>
-            </div>
-          </div>
-        </div>
-        {toolbar ? (
-            <IeltsExamLookupStack
-                toolbar={toolbar}
-                dismissRootRef={examContentRef}
-                showHighlightButtons={!submitted}
-                onHighlight={handleHighlightClick}
-                onUnhighlight={handleUnhighlightClick}
-                onFlashcard={handleFlashcardClick}
-                onClose={() => setToolbar(null)}
-            />
-        ) : null}
-        </HighlightsContext.Provider>
-
-        {!submitted ? (<footer className="flex flex-col gap-3 border-t border-zinc-200 px-6 py-5 dark:border-zinc-800">
+        }
+        footer={
+        !submitted ? (<footer className="shrink-0 flex flex-col gap-3 border-t border-zinc-200 px-6 py-5 dark:border-zinc-800">
             <div className="flex flex-wrap justify-center gap-2">
               {Array.from({ length: READING_PART_COUNTS[currentPart - 1] }, (_, i) => {
                 const qNum = READING_PART_STARTS[currentPart - 1] + i;
@@ -558,7 +516,7 @@ export default function ReadingTestPage() {
                 </button>
               </Tooltip>
             </div>
-          </footer>) : (<div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 px-6 py-5 dark:border-zinc-800">
+          </footer>) : (<div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 px-6 py-5 dark:border-zinc-800">
             <p className="text-base text-zinc-600 dark:text-zinc-400">
               {resultText}
             </p>
@@ -595,8 +553,55 @@ export default function ReadingTestPage() {
                 </button>
               </Tooltip>
             </div>
-          </div>)}
-      </section>
+          </div>)
+        }
+      >
+        <HighlightsContext.Provider value={highlightsValue}>
+        <div ref={examContentRef} className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div
+            ref={splitContainerRef}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row"
+            style={{ ["--passage-pane-w" as string]: `${passagePct}%` }}
+          >
+            <div className="flex min-h-0 w-full min-w-0 flex-col overflow-hidden border-b border-zinc-200 md:w-[var(--passage-pane-w)] md:shrink-0 md:border-b-0 md:border-r dark:border-zinc-700">
+              {passageHeader}
+              <div
+                ref={passageScrollRef}
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
+              >
+                {passageBody}
+              </div>
+            </div>
+            <IeltsExamColResizer
+              className="hidden md:flex"
+              ariaLabel={t("readingExamSplitResize")}
+              onDragStart={() => {
+                isDraggingSplitRef.current = true;
+              }}
+            />
+            <div
+              ref={questionsRef}
+              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+            >
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 pb-4">
+                {questionsBody}
+              </div>
+            </div>
+          </div>
+        </div>
+        {toolbar ? (
+            <IeltsExamLookupStack
+                toolbar={toolbar}
+                dismissRootRef={examContentRef}
+                showHighlightButtons={!submitted}
+                onHighlight={handleHighlightClick}
+                onUnhighlight={handleUnhighlightClick}
+                onFlashcard={handleFlashcardClick}
+                onClose={() => setToolbar(null)}
+            />
+        ) : null}
+        </HighlightsContext.Provider>
+      </IeltsExamSectionFrame>
 
       {showQuestionBoard && (<div className="fixed inset-0 z-40 flex items-end justify-center bg-black/30 sm:items-center" onClick={() => setShowQuestionBoard(false)} role="dialog" aria-modal="true" aria-labelledby="question-board-title">
           <div className="w-full max-w-md rounded-t-2xl bg-white shadow-xl dark:bg-zinc-900 sm:max-h-[85vh] sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
@@ -667,5 +672,5 @@ export default function ReadingTestPage() {
                 setShowFlashcardModal(false);
                 setFlashcardInitialExample("");
             }}/>)}
-    </div>);
+    </IeltsExamPageShell>);
 }

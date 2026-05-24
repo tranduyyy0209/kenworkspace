@@ -32,6 +32,8 @@ import {
   useFullscreen,
   type IeltsExamToolbarState,
 } from "@/components/ielts";
+import { IeltsExamPageShell } from "@/components/ielts/IeltsExamPageShell";
+import { IeltsExamSectionFrame } from "@/components/ielts/IeltsExamSectionFrame";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import {
@@ -586,8 +588,8 @@ export default function ListeningTestPage() {
     toggleChooseTwo,
   ]);
   return (
-    <div className="ielts-exam mx-auto max-w-6xl space-y-4">
-      <nav className="flex items-center justify-between rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-5 py-3 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+    <IeltsExamPageShell>
+      <nav className="shrink-0 flex items-center justify-between rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-5 py-3 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded bg-zinc-700 text-zinc-100 dark:bg-zinc-600">
             <Headphones className="h-5 w-5" />
@@ -630,8 +632,9 @@ export default function ListeningTestPage() {
         </div>
       </nav>
 
-      <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <header className="flex flex-col gap-3 border-b border-zinc-200 bg-zinc-50 px-6 py-4 text-sm text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
+      <IeltsExamSectionFrame
+        header={
+        <header className="shrink-0 flex flex-col gap-3 border-b border-zinc-200 bg-zinc-50 px-6 py-4 text-sm text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <Tooltip content={t("questionBoard")}>
@@ -690,155 +693,9 @@ export default function ListeningTestPage() {
             <p className="text-zinc-500 dark:text-zinc-400">{t("noAudio")}</p>
           )}
         </header>
-
-        <div
-          ref={contentRef}
-          className="relative border-t border-zinc-100 px-6 py-6 text-base text-zinc-800 dark:border-zinc-800 dark:text-zinc-100"
-        >
-          <HighlightsContext.Provider value={highlightsValue}>
-            <ScrollToAnswerContext.Provider
-              value={submitted && transcriptHtml ? scrollToAnswer : null}
-            >
-              {submitted && transcriptHtml ? (
-                <div
-                  ref={splitContainerRef}
-                  className="flex h-[70vh] overflow-hidden"
-                >
-                  <div
-                    className="flex flex-col overflow-hidden"
-                    style={{ width: `${transcriptPct}%` }}
-                  >
-                    <div className="mb-2 shrink-0 text-sm font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                      Transcript
-                    </div>
-                    <div className="mb-2 flex shrink-0 flex-wrap gap-1.5">
-                      {partQuestionButtons.map((item) => {
-                        const qNum =
-                          item.type === "single" ? item.qNum : item.qNums[0];
-                        const correct =
-                          item.type === "single"
-                            ? isCorrect(item.qNum)
-                            : isCorrect(item.qNums[0]);
-                        const label =
-                          item.type === "single"
-                            ? String(item.qNum)
-                            : `${item.qNums[0]}–${item.qNums[1]}`;
-                        const base =
-                          "flex h-7 min-w-7 items-center justify-center rounded-md border px-1 text-xs font-semibold cursor-pointer transition-colors hover:opacity-90";
-                        const color =
-                          correct === true
-                            ? "border-emerald-600 bg-emerald-600 text-white"
-                            : correct === false
-                              ? "border-red-600 bg-red-600 text-white"
-                              : "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
-                        return (
-                          <Tooltip
-                            key={label}
-                            content={t(
-                              "scrollToQuestionInTranscriptTooltip",
-                            ).replace("{n}", label)}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!transcriptRef.current) return;
-                                const el =
-                                  transcriptRef.current.querySelector<HTMLElement>(
-                                    `[id^="ielts-listening-explanation-number-${qNum}-"]`,
-                                  );
-                                el?.scrollIntoView({
-                                  behavior: "smooth",
-                                  block: "center",
-                                });
-                              }}
-                              className={`${base} ${color}`}
-                            >
-                              {label}
-                            </button>
-                          </Tooltip>
-                        );
-                      })}
-                    </div>
-                    <TranscriptWithHighlights
-                      ref={transcriptRef}
-                      transcriptHtml={transcriptHtml}
-                      segmentId={`transcript-${currentPart}`}
-                      highlights={highlights}
-                      removeHighlight={removeHighlight}
-                      answers={answers}
-                      correctAnswers={correctAnswers}
-                      isCorrect={isCorrect}
-                      getCorrectAnswerText={getCorrectAnswerText}
-                      getBadgeLabel={transcriptBadgeHelpers.getBadgeLabel}
-                      getBadgeCorrect={transcriptBadgeHelpers.getBadgeCorrect}
-                    />
-                  </div>
-
-                  <div
-                    onMouseDown={(e) => {
-                      isDraggingRef.current = true;
-                      e.preventDefault();
-                    }}
-                    className="group relative mx-1 flex shrink-0 cursor-col-resize flex-col items-center justify-center"
-                    style={{ width: 12 }}
-                  >
-                    <div className="h-full w-px bg-zinc-200 group-hover:bg-zinc-300 dark:bg-zinc-700 dark:group-hover:bg-zinc-600" />
-                    <div className="absolute flex h-8 w-4 items-center justify-center rounded border border-zinc-300 bg-white shadow-sm group-hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:group-hover:bg-zinc-700">
-                      <svg
-                        viewBox="0 0 8 16"
-                        fill="currentColor"
-                        className="h-4 w-2 text-zinc-400"
-                      >
-                        <circle cx="2" cy="4" r="1" />
-                        <circle cx="6" cy="4" r="1" />
-                        <circle cx="2" cy="8" r="1" />
-                        <circle cx="6" cy="8" r="1" />
-                        <circle cx="2" cy="12" r="1" />
-                        <circle cx="6" cy="12" r="1" />
-                      </svg>
-                    </div>
-                  </div>
-
-                  <div
-                    ref={questionsPanelRef}
-                    className="flex-1 overflow-y-auto pl-3"
-                  >
-                    <div className="space-y-4">
-                      <div className="mb-5">
-                        <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">
-                          SECTION {currentPart}
-                        </p>
-                      </div>
-                      {currentPartJsx}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div ref={questionsPanelRef} className="space-y-4">
-                  <div className="mb-5">
-                    <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">
-                      SECTION {currentPart}
-                    </p>
-                  </div>
-                  {currentPartJsx}
-                </div>
-              )}
-            </ScrollToAnswerContext.Provider>
-            {toolbar ? (
-              <IeltsExamLookupStack
-                toolbar={toolbar}
-                dismissRootRef={contentRef}
-                showHighlightButtons={!submitted}
-                onHighlight={handleHighlightClick}
-                onUnhighlight={handleUnhighlightClick}
-                onFlashcard={handleFlashcardClick}
-                onClose={() => setToolbar(null)}
-              />
-            ) : null}
-          </HighlightsContext.Provider>
-        </div>
-
-        <footer className="flex flex-col gap-3 border-t border-zinc-200 px-6 py-5 dark:border-zinc-800">
+        }
+        footer={
+        <footer className="shrink-0 flex flex-col gap-3 border-t border-zinc-200 px-6 py-5 dark:border-zinc-800">
           {!submitted ? (
             <>
               <div className="flex flex-wrap justify-center gap-2">
@@ -986,7 +843,156 @@ export default function ListeningTestPage() {
             </div>
           )}
         </footer>
-      </section>
+        }
+      >
+        <div
+          ref={contentRef}
+          className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-6 py-4 text-base text-zinc-800 dark:text-zinc-100"
+        >
+          <HighlightsContext.Provider value={highlightsValue}>
+            <ScrollToAnswerContext.Provider
+              value={submitted && transcriptHtml ? scrollToAnswer : null}
+            >
+              {submitted && transcriptHtml ? (
+                <div
+                  ref={splitContainerRef}
+                  className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row"
+                >
+                  <div
+                    className="flex flex-col overflow-hidden"
+                    style={{ width: `${transcriptPct}%` }}
+                  >
+                    <div className="mb-2 shrink-0 text-sm font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                      Transcript
+                    </div>
+                    <div className="mb-2 flex shrink-0 flex-wrap gap-1.5">
+                      {partQuestionButtons.map((item) => {
+                        const qNum =
+                          item.type === "single" ? item.qNum : item.qNums[0];
+                        const correct =
+                          item.type === "single"
+                            ? isCorrect(item.qNum)
+                            : isCorrect(item.qNums[0]);
+                        const label =
+                          item.type === "single"
+                            ? String(item.qNum)
+                            : `${item.qNums[0]}–${item.qNums[1]}`;
+                        const base =
+                          "flex h-7 min-w-7 items-center justify-center rounded-md border px-1 text-xs font-semibold cursor-pointer transition-colors hover:opacity-90";
+                        const color =
+                          correct === true
+                            ? "border-emerald-600 bg-emerald-600 text-white"
+                            : correct === false
+                              ? "border-red-600 bg-red-600 text-white"
+                              : "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
+                        return (
+                          <Tooltip
+                            key={label}
+                            content={t(
+                              "scrollToQuestionInTranscriptTooltip",
+                            ).replace("{n}", label)}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!transcriptRef.current) return;
+                                const el =
+                                  transcriptRef.current.querySelector<HTMLElement>(
+                                    `[id^="ielts-listening-explanation-number-${qNum}-"]`,
+                                  );
+                                el?.scrollIntoView({
+                                  behavior: "smooth",
+                                  block: "center",
+                                });
+                              }}
+                              className={`${base} ${color}`}
+                            >
+                              {label}
+                            </button>
+                          </Tooltip>
+                        );
+                      })}
+                    </div>
+                    <TranscriptWithHighlights
+                      ref={transcriptRef}
+                      transcriptHtml={transcriptHtml}
+                      segmentId={`transcript-${currentPart}`}
+                      highlights={highlights}
+                      removeHighlight={removeHighlight}
+                      answers={answers}
+                      correctAnswers={correctAnswers}
+                      isCorrect={isCorrect}
+                      getCorrectAnswerText={getCorrectAnswerText}
+                      getBadgeLabel={transcriptBadgeHelpers.getBadgeLabel}
+                      getBadgeCorrect={transcriptBadgeHelpers.getBadgeCorrect}
+                    />
+                  </div>
+
+                  <div
+                    onMouseDown={(e) => {
+                      isDraggingRef.current = true;
+                      e.preventDefault();
+                    }}
+                    className="group relative mx-1 flex shrink-0 cursor-col-resize flex-col items-center justify-center"
+                    style={{ width: 12 }}
+                  >
+                    <div className="h-full w-px bg-zinc-200 group-hover:bg-zinc-300 dark:bg-zinc-700 dark:group-hover:bg-zinc-600" />
+                    <div className="absolute flex h-8 w-4 items-center justify-center rounded border border-zinc-300 bg-white shadow-sm group-hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:group-hover:bg-zinc-700">
+                      <svg
+                        viewBox="0 0 8 16"
+                        fill="currentColor"
+                        className="h-4 w-2 text-zinc-400"
+                      >
+                        <circle cx="2" cy="4" r="1" />
+                        <circle cx="6" cy="4" r="1" />
+                        <circle cx="2" cy="8" r="1" />
+                        <circle cx="6" cy="8" r="1" />
+                        <circle cx="2" cy="12" r="1" />
+                        <circle cx="6" cy="12" r="1" />
+                      </svg>
+                    </div>
+                  </div>
+
+                  <div
+                    ref={questionsPanelRef}
+                    className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pl-3"
+                  >
+                    <div className="space-y-4">
+                      <div className="mb-5">
+                        <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">
+                          SECTION {currentPart}
+                        </p>
+                      </div>
+                      {currentPartJsx}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div ref={questionsPanelRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-4">
+                  <div className="mb-5">
+                    <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">
+                      SECTION {currentPart}
+                    </p>
+                  </div>
+                  {currentPartJsx}
+                </div>
+              )}
+            </ScrollToAnswerContext.Provider>
+            {toolbar ? (
+              <IeltsExamLookupStack
+                toolbar={toolbar}
+                dismissRootRef={contentRef}
+                showHighlightButtons={!submitted}
+                onHighlight={handleHighlightClick}
+                onUnhighlight={handleUnhighlightClick}
+                onFlashcard={handleFlashcardClick}
+                onClose={() => setToolbar(null)}
+              />
+            ) : null}
+          </HighlightsContext.Provider>
+        </div>
+
+      </IeltsExamSectionFrame>
 
       {showQuestionBoard && (
         <div
@@ -1122,6 +1128,6 @@ export default function ListeningTestPage() {
           }}
         />
       )}
-    </div>
+    </IeltsExamPageShell>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 import { PropsWithChildren, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { isIeltsExamPath } from "@/hooks/use-app-sidebar-open";
 const scrollPositions = new Map<string, number>();
 export function MainScrollShell({ children }: PropsWithChildren) {
     const pathname = usePathname() ?? "";
@@ -77,6 +78,18 @@ export function MainScrollShell({ children }: PropsWithChildren) {
     if (pathname === "/chess" || pathname.startsWith("/chess/")) {
         return (
             <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden md:h-full md:overflow-hidden">
+                {children}
+            </div>
+        );
+    }
+    /** IELTS reading/listening tests: fill width beside sidebar; inner panes scroll. */
+    if (isIeltsExamPath(pathname)) {
+        return (
+            <div
+                ref={containerRef}
+                data-main-scroll
+                className="flex h-full min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-hidden"
+            >
                 {children}
             </div>
         );

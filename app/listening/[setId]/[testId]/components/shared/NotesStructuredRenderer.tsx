@@ -58,10 +58,9 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
             <span
                 key={key}
                 id={`reading-answer-${qNum}`}
-                className="mx-0.5 inline-flex items-baseline gap-1 align-baseline whitespace-normal"
+                className="mx-0.5 inline align-baseline whitespace-normal"
                 data-question-number={qNum}
             >
-                <QBadge qNum={qNum} correct={correct} variant={props.badgeVariant} />
                 <input
                     type="text"
                     value={props.answers[qNum] ?? ""}
@@ -114,14 +113,17 @@ function renderNode(
           {node.parts.map((p, i) => renderInlinePart(p, i, `${segId}-p${i}`, inlineProps))}
         </p>);
         case "bullet": {
-            const hyphenPlus = bulletStyle === "hyphen-plus";
+            const hyphenPlus =
+                bulletStyle === "hyphen-plus" || bulletStyle === "hyphen-circle";
             const isSub = node.level === 1;
             const stripLead = (parts: typeof node.parts) => {
                 if (parts.length === 0 || parts[0].type !== "text")
                     return parts;
                 const re = hyphenPlus
                     ? isSub
-                        ? /^\+\s*/
+                        ? bulletStyle === "hyphen-circle"
+                            ? /^[○◦]\s*/
+                            : /^\+\s*/
                         : /^-\s*/
                     : isSub
                       ? /^(?:\u2013|-|\u2022|●|•)\s+/
@@ -137,7 +139,17 @@ function renderNode(
                 return next;
             };
             const displayParts = stripLead(node.parts);
-            const marker = hyphenPlus ? (isSub ? "+" : "-") : isSub ? "–" : null;
+            const marker = hyphenPlus
+                ? bulletStyle === "hyphen-circle"
+                    ? isSub
+                        ? "○"
+                        : "-"
+                    : isSub
+                      ? "+"
+                      : "-"
+                : isSub
+                  ? "–"
+                  : null;
             return (<div key={nodeIndex} className={`flex items-baseline gap-2 leading-6 ${isSub ? "pl-3 sm:pl-5" : ""}`}>
           {marker ? (<span className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200" aria-hidden>
               {marker}
@@ -168,7 +180,9 @@ export function NotesStructuredRenderer({ section, sectionIndex, answers, update
         compactInlineBlank,
     };
     const romanMajor = isRomanMajorSectionTitle(section.sectionTitle);
-    const hyphenPlus = section.bulletStyle === "hyphen-plus";
+    const hyphenPlus =
+        section.bulletStyle === "hyphen-plus" ||
+        section.bulletStyle === "hyphen-circle";
     const titleCentered = isFirstSection || romanMajor;
     const subsectionTitleClass = hyphenPlus
         ? "mb-1 text-left text-base font-bold text-zinc-900 dark:text-zinc-100"

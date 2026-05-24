@@ -6,6 +6,10 @@ import { MainScrollShell } from "@/components/main-scroll-shell";
 import { AuthGate } from "@/components/auth-gate";
 import { useMeetCall } from "@/lib/meet-call-context";
 import { meetPathMatchesRoom } from "@/lib/meet-call-path";
+import {
+  isIeltsExamPath,
+  useAppSidebarOpen,
+} from "@/hooks/use-app-sidebar-open";
 
 const MeetPersistentLayer = dynamic(
   () =>
@@ -29,6 +33,7 @@ const STANDALONE_AUTH_PATHS = new Set([
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const path = pathname ?? "";
+  const sidebarOpen = useAppSidebarOpen();
   const { session, micPrecheckDone } = useMeetCall();
   const fullMeet = Boolean(
     session &&
@@ -44,8 +49,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isHubGreyShell = isDailyNewsRoute;
   const isPortfolioLanding = path === "/" || path === "/portfolio";
   const isChessPath = path === "/chess" || path.startsWith("/chess/");
+  const isIeltsExam = isIeltsExamPath(path);
   const noOuterMainPadding =
     !isStandaloneAuth && (fullMeet || isWatchPartyRoom);
+  const ieltsExamMainPadding = isIeltsExam
+    ? sidebarOpen
+      ? "px-3 py-3 md:px-4 md:py-4"
+      : "px-1.5 py-2 md:px-2 md:py-3"
+    : null;
 
   const isMeetShell =
     path === "/call" ||
@@ -65,6 +76,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ? "bg-[#F6F7F9] px-4 py-6 text-[#111827] antialiased sm:px-6 md:px-8 md:py-7 dark:bg-zinc-950 dark:text-zinc-100"
             : !isStandaloneAuth && isChessPath
             ? "bg-zinc-50 p-0 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100"
+            : !isStandaloneAuth && ieltsExamMainPadding
+              ? ieltsExamMainPadding
             : !isStandaloneAuth
               ? "px-4 py-6 md:px-8 md:py-8"
               : "",

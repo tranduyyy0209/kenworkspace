@@ -176,52 +176,10 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        const resolveRes = await authFetch("/api/dolphin/resolve-tutor-profile", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            refLinks,
-            profileId: rotation.picked.profileId,
-            tutorPublicUrl: rotation.picked.tutorPublicUrl,
-          }),
-          signal,
-        });
-        const resolveJson = (await resolveRes.json().catch(() => null)) as
-          | {
-              ok: true;
-              profileId: string;
-              profileName?: string;
-              tutorPublicUrl: string;
-            }
-          | { ok: false; reason: string }
-          | null;
-
-        if (signal.aborted) {
-          runRef.current = null;
-          setState((s) => ({
-            ...s,
-            status: "cancelled",
-            pauseReason: null,
-          }));
-          return;
-        }
-
-        if (!resolveRes.ok || !resolveJson?.ok) {
-          const reason =
-            resolveJson && "reason" in resolveJson
-              ? resolveJson.reason
-              : "Could not find Dolphin tutor profile by tag.";
-          setState({
-            ...INITIAL_STATE,
-            status: "failed",
-            totalCount: pairs.length,
-            errorMessage: reason,
-          });
-          runRef.current = null;
-          return;
-        }
-        tutorId = resolveJson.profileId.trim();
-        tutorPublicUrl = resolveJson.tutorPublicUrl.trim();
+        // list-tutor-profiles already validated tags; resolve would re-fetch the
+        // same Dolphin cloud list — skip it and open the tutor browser immediately.
+        tutorId = rotation.picked.profileId.trim();
+        tutorPublicUrl = rotation.picked.tutorPublicUrl.trim();
         const campaignTutorPreplyId =
           tutorPublicUrl.match(/\/tutor\/(\d{5,12})/i)?.[1] ?? "";
         bulkCatalogSession = campaignTutorPreplyId
@@ -259,7 +217,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
 
       setState((s) => ({
         ...s,
-        pauseReason: "Step 1 — tutor profile: Make visible…",
+        pauseReason: "Step 1 — opening tutor Dolphin profile…",
       }));
 
       {
@@ -272,7 +230,6 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
               profileId: tutorProfileId,
               preplyTutorMakeVisibleOnly: true,
               preplyLocale: "en",
-              profileAlreadyOpen: true,
             }),
             signal,
           });

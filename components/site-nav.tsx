@@ -62,6 +62,7 @@ import {
 } from "@/lib/daily-news-hub-src";
 import { useAuth } from "@/lib/auth-context";
 import { DailyTasksSidebar } from "@/components/daily-tasks/daily-tasks-sidebar";
+import { notifyAppSidebarOpenChange } from "@/hooks/use-app-sidebar-open";
 import { useMeetCallOptional } from "@/lib/meet-call-context";
 import { CLEAR_NAV_QUICK_SEARCH_EVENT } from "@/lib/nav-quick-search-events";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
@@ -803,7 +804,13 @@ function SiteNavInner() {
   }, []);
   useEffect(() => {
     const saved = window.localStorage.getItem("sidebarOpen");
-    if (saved !== null) setSidebarOpen(saved === "true");
+    if (saved !== null) {
+      const open = saved === "true";
+      setSidebarOpen(open);
+      notifyAppSidebarOpenChange(open);
+    } else {
+      notifyAppSidebarOpenChange(true);
+    }
   }, []);
   useEffect(() => {
     const saved = window.localStorage.getItem("ieltsSectionOpen");
@@ -908,6 +915,7 @@ function SiteNavInner() {
     const next = !sidebarOpen;
     setSidebarOpen(next);
     window.localStorage.setItem("sidebarOpen", String(next));
+    notifyAppSidebarOpenChange(next);
   }
   function toggleTheme() {
     const next = !isDark;

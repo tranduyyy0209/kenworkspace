@@ -758,14 +758,145 @@ Finally, on the question of science fiction, Richardson pointed out that in mode
                         instruction: "Complete the notes below.",
                         instructionSub: "Choose ONE WORD ONLY from the passage for each answer.",
                         title: "The history of frozen food",
-                        items: [
-                            { qNum: 1, prefix: "2,000 years ago, South America: People conserved the nutritional value of ", suffix: ", using a method of freezing then drying." },
-                            { qNum: 2, prefix: "1851, USA: ", suffix: " was kept cool by ice during transportation in specially adapted trains." },
-                            { qNum: 3, prefix: "1880, Australia: Two kinds of ", suffix: " were the first frozen food shipped to England." },
-                            { qNum: 4, prefix: "1917 onwards, USA: Clarence Birdseye introduced innovations including quick-freezing methods, so that ", suffix: " did not spoil the food." },
-                            { qNum: 5, prefix: "1917 onwards, USA: packaging products with ", suffix: " so the product was visible." },
-                            { qNum: 6, prefix: "Early 1940s, USA: Frozen food became popular because of a shortage of ", suffix: "" },
-                            { qNum: 7, prefix: "1950s, USA: A large number of homes now had a ", suffix: "" },
+                        sections: [
+                            {
+                                sectionTitle: "2,000 years ago, South America",
+                                bulletStyle: "hyphen-plus",
+                                nodes: [
+                                    {
+                                        type: "bullet",
+                                        level: 0,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "People conserved the nutritional value of ",
+                                            },
+                                            { type: "blank", qNum: 1 },
+                                            {
+                                                type: "text",
+                                                text: ", using a method of freezing then drying.",
+                                            },
+                                        ],
+                                    },
+                                ],
+                            },
+                            {
+                                sectionTitle: "1851, USA",
+                                bulletStyle: "hyphen-plus",
+                                nodes: [
+                                    {
+                                        type: "bullet",
+                                        level: 0,
+                                        parts: [
+                                            { type: "blank", qNum: 2 },
+                                            {
+                                                type: "text",
+                                                text: " was kept cool by ice during transportation in specially adapted trains.",
+                                            },
+                                        ],
+                                    },
+                                ],
+                            },
+                            {
+                                sectionTitle: "1880, Australia",
+                                bulletStyle: "hyphen-plus",
+                                nodes: [
+                                    {
+                                        type: "bullet",
+                                        level: 0,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "Two kinds of ",
+                                            },
+                                            { type: "blank", qNum: 3 },
+                                            {
+                                                type: "text",
+                                                text: " were the first frozen food shipped to England.",
+                                            },
+                                        ],
+                                    },
+                                ],
+                            },
+                            {
+                                sectionTitle: "1917 onwards, USA",
+                                bulletStyle: "hyphen-circle",
+                                nodes: [
+                                    {
+                                        type: "paragraph",
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "Clarence Birdseye introduced innovations including:",
+                                            },
+                                        ],
+                                    },
+                                    {
+                                        type: "bullet",
+                                        level: 1,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "quick-freezing methods, so that ",
+                                            },
+                                            { type: "blank", qNum: 4 },
+                                            {
+                                                type: "text",
+                                                text: " did not spoil the food.",
+                                            },
+                                        ],
+                                    },
+                                    {
+                                        type: "bullet",
+                                        level: 1,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "packaging products with ",
+                                            },
+                                            { type: "blank", qNum: 5 },
+                                            {
+                                                type: "text",
+                                                text: ", so the product was visible.",
+                                            },
+                                        ],
+                                    },
+                                ],
+                            },
+                            {
+                                sectionTitle: "Early 1940s, USA",
+                                bulletStyle: "hyphen-plus",
+                                nodes: [
+                                    {
+                                        type: "bullet",
+                                        level: 0,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "Frozen food became popular because of a shortage of ",
+                                            },
+                                            { type: "blank", qNum: 6 },
+                                        ],
+                                    },
+                                ],
+                            },
+                            {
+                                sectionTitle: "1950s, USA",
+                                bulletStyle: "hyphen-plus",
+                                nodes: [
+                                    {
+                                        type: "bullet",
+                                        level: 0,
+                                        parts: [
+                                            {
+                                                type: "text",
+                                                text: "A large number of homes now had a ",
+                                            },
+                                            { type: "blank", qNum: 7 },
+                                        ],
+                                    },
+                                ],
+                            },
                         ],
                     },
                     {

@@ -29,7 +29,7 @@ export type NotesSection = {
 function trimLine(s: string): string {
     return s.trim();
 }
-export type NotesBulletStyle = "default" | "hyphen-plus";
+export type NotesBulletStyle = "default" | "hyphen-plus" | "hyphen-circle";
 
 /** Dòng bullet: default (• / –) hoặc Cambridge carers notes (- / +). */
 function getBulletLevel(
