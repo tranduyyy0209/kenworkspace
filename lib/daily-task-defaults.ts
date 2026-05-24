@@ -12,7 +12,7 @@ export type DailyTaskDefaultSeed = {
 export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   {
     id: "read_engoo",
-    label: "Daily News (1 article)",
+    label: "Daily News",
     href: dailyNewsHubHref("engoo"),
     sort_order: 0,
     target_count: 1,
@@ -20,7 +20,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   },
   {
     id: "read_guardian",
-    label: "The Guardian (2 articles)",
+    label: "The Guardian",
     href: dailyNewsHubHref("guardian"),
     sort_order: 1,
     target_count: 2,
@@ -44,7 +44,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   },
   {
     id: "vocab_10",
-    label: "10 words with AI",
+    label: "Vocabulary",
     href: "/flashcards",
     sort_order: 4,
     target_count: 10,
@@ -76,7 +76,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     is_default: true,
   },
   { id: "chess_puzzles_15", label: "Solve 15 puzzles", href: "/chess/puzzles", sort_order: 9, target_count: 15, is_default: true },
-  { id: "diary_write", label: "Write diary (150 words)", href: "/notes/diary", sort_order: 10, target_count: 150, is_default: true },
+  { id: "diary_write", label: "Diary", href: "/notes/diary", sort_order: 10, target_count: 150, is_default: true },
   {
     id: "ielts_watch",
     label: "IELTS Writing",

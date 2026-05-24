@@ -154,10 +154,10 @@ export async function GET(req: Request) {
   if (staleVocab) {
     await db
       .from("daily_task_templates")
-      .update({ label: "10 words with AI", target_count: 10 })
+      .update({ label: "Vocabulary", target_count: 10 })
       .eq("user_id", user.id)
       .eq("id", "vocab_10");
-    staleVocab.label = "10 words with AI";
+    staleVocab.label = "Vocabulary";
     staleVocab.target_count = 10;
   }
 
@@ -260,7 +260,7 @@ export async function GET(req: Request) {
     await db.from("daily_task_templates").insert({
       user_id: user.id,
       id: "read_guardian",
-      label: "The Guardian (2 articles)",
+      label: "The Guardian",
       href: dailyNewsHubHref("guardian"),
       sort_order: insertAt,
       target_count: 2,
@@ -318,11 +318,23 @@ export async function GET(req: Request) {
   if (diaryRow && (diaryRow.target_count == null || diaryRow.target_count < 150)) {
     await db
       .from("daily_task_templates")
-      .update({ target_count: 150, label: "Write diary (150 words)" })
+      .update({ target_count: 150, label: "Diary" })
       .eq("user_id", user.id)
       .eq("id", "diary_write");
     diaryRow.target_count = 150;
-    diaryRow.label = "Write diary (150 words)";
+    diaryRow.label = "Diary";
+  }
+
+  const diaryLabelStale = rows.find(
+    (r) => r.id === "diary_write" && r.label?.includes("word"),
+  );
+  if (diaryLabelStale) {
+    await db
+      .from("daily_task_templates")
+      .update({ label: "Diary" })
+      .eq("user_id", user.id)
+      .eq("id", "diary_write");
+    diaryLabelStale.label = "Diary";
   }
 
   const hasIeltsWatch = rows.some((r) => r.id === "ielts_watch");
@@ -366,12 +378,48 @@ export async function GET(req: Request) {
       .from("daily_task_templates")
       .update({
         target_count: 1,
-        label: "Daily News (1 article)",
+        label: "Daily News",
       })
       .eq("user_id", user.id)
       .eq("id", "read_engoo");
     engooRow.target_count = 1;
-    engooRow.label = "Daily News (1 article)";
+    engooRow.label = "Daily News";
+  }
+
+  const engooLabelStale = rows.find(
+    (r) =>
+      r.id === "read_engoo" &&
+      r.label &&
+      (r.label.includes("article") ||
+        r.label.includes("AI call") ||
+        r.label.includes("phút")),
+  );
+  if (engooLabelStale) {
+    await db
+      .from("daily_task_templates")
+      .update({ label: "Daily News", target_count: 1 })
+      .eq("user_id", user.id)
+      .eq("id", "read_engoo");
+    engooLabelStale.label = "Daily News";
+    engooLabelStale.target_count = 1;
+  }
+
+  const vocabLabelStale = rows.find(
+    (r) =>
+      r.id === "vocab_10" &&
+      r.label &&
+      (r.label.includes("words with AI") ||
+        r.label.includes("Save 5") ||
+        r.label === "10 words with AI"),
+  );
+  if (vocabLabelStale) {
+    await db
+      .from("daily_task_templates")
+      .update({ label: "Vocabulary", target_count: 10 })
+      .eq("user_id", user.id)
+      .eq("id", "vocab_10");
+    vocabLabelStale.label = "Vocabulary";
+    vocabLabelStale.target_count = 10;
   }
 
   const guardianRow = rows.find((r) => r.id === "read_guardian");
@@ -381,11 +429,23 @@ export async function GET(req: Request) {
   ) {
     await db
       .from("daily_task_templates")
-      .update({ target_count: 2, label: "The Guardian (2 articles)" })
+      .update({ target_count: 2, label: "The Guardian" })
       .eq("user_id", user.id)
       .eq("id", "read_guardian");
     guardianRow.target_count = 2;
-    guardianRow.label = "The Guardian (2 articles)";
+    guardianRow.label = "The Guardian";
+  }
+
+  const guardianLabelStale = rows.find(
+    (r) => r.id === "read_guardian" && r.label?.includes("article"),
+  );
+  if (guardianLabelStale) {
+    await db
+      .from("daily_task_templates")
+      .update({ label: "The Guardian" })
+      .eq("user_id", user.id)
+      .eq("id", "read_guardian");
+    guardianLabelStale.label = "The Guardian";
   }
 
   const ieltsWritingRow = rows.find((r) => r.id === "ielts_watch");
