@@ -1150,6 +1150,10 @@ export function EngooLessonClient({ masterId }: { masterId: string }) {
       const payload = (await res.json()) as EngooArticlePayload;
       setData(payload);
       storeEngooCallContext(masterId, payload);
+      void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
+        ({ tryIncrementEngooReadCounter }) =>
+          tryIncrementEngooReadCounter(masterId),
+      );
     } catch {
       setError("Network error.");
       setData(null);

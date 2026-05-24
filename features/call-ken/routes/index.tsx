@@ -30,12 +30,7 @@ import {
   RealtimeSession,
 } from "@openai/agents-realtime";
 import { Phone, PhoneCall01, PhoneHangUp, X } from "@untitledui/icons";
-import { addEngooCallSeconds } from "@/components/daily-tasks/daily-tasks-auto-detect";
 import { useI18n } from "@/components/i18n-provider";
-import {
-  ENGOO_CALL_TICK_SECONDS,
-  isDailyNewsEngooCallMasterId,
-} from "@/lib/daily-engoo-call";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -294,6 +289,8 @@ export function CallKenPage({
   initialArticleId = null,
   initialEngooMasterId = null,
   engooPayloadOverride = null,
+  instructionPreambleOverride = null,
+  embeddedTitle = null,
   layout = "page",
 }: {
   getApiKey: () => Promise<{
@@ -305,6 +302,9 @@ export function CallKenPage({
   initialEngooMasterId?: string | null;
   /** In-page lesson: use live payload so tutor matches the article on screen. */
   engooPayloadOverride?: EngooArticlePayload | null;
+  /** Vocab tutor / custom: replaces engoo/article preamble. */
+  instructionPreambleOverride?: string | null;
+  embeddedTitle?: string | null;
   /** `embedded` = right panel / sheet on reading page; `page` = standalone route. */
   layout?: "page" | "embedded";
 }) {
@@ -341,8 +341,6 @@ export function CallKenPage({
     initialEngooMasterId?.trim() ||
     engooPayloadOverride?.masterId?.trim() ||
     "";
-  const isDailyNewsTutor =
-    layout === "embedded" && isDailyNewsEngooCallMasterId(tutorMasterId);
   const speakingOffTimerRef = useRef<number | null>(null);
   const clearSpeakingOffTimer = () => {
     if (speakingOffTimerRef.current !== null) {
@@ -390,17 +388,6 @@ export function CallKenPage({
     }
     setEngooArticle(readEngooCallContext(mid));
   }, [initialEngooMasterId, engooPayloadOverride]);
-
-  useEffect(() => {
-    if (!session || !isDailyNewsTutor) return;
-    const tick = () => {
-      if (typeof document !== "undefined" && document.hidden) return;
-      addEngooCallSeconds(ENGOO_CALL_TICK_SECONDS);
-    };
-    tick();
-    const id = window.setInterval(tick, ENGOO_CALL_TICK_SECONDS * 1000);
-    return () => window.clearInterval(id);
-  }, [session, isDailyNewsTutor]);
 
   useEffect(() => {
     if (initialEngooMasterId?.trim() || engooPayloadOverride) {
@@ -521,7 +508,7 @@ export function CallKenPage({
               />
               <div className="min-w-0 flex-1 pt-0.5">
                 <p className="text-sm font-semibold leading-tight text-zinc-900 dark:text-zinc-100">
-                  Your English Tutor
+                  {embeddedTitle?.trim() || "Your English Tutor"}
                 </p>
                 <p
                   className="mt-1 text-xs leading-snug text-zinc-500 dark:text-zinc-400"
@@ -742,11 +729,13 @@ export function CallKenPage({
                     level,
                     goal,
                   });
-                  const engooPreamble = engooArticle
-                    ? buildEngooTutorInstructionPreamble(engooArticle)
-                    : "";
+                  const customPreamble = instructionPreambleOverride?.trim() ?? "";
+                  const engooPreamble =
+                    !customPreamble && engooArticle
+                      ? buildEngooTutorInstructionPreamble(engooArticle)
+                      : "";
                   const articlePreamble =
-                    !engooArticle && discussionArticle
+                    !customPreamble && !engooArticle && discussionArticle
                       ? buildArticleInstructionPreamble({
                           title: discussionArticle.title,
                           content: discussionArticle.content,
@@ -758,7 +747,7 @@ export function CallKenPage({
                     engooArticle || discussionArticle
                       ? buildArticleLessonSessionOverrides()
                       : "";
-                  const instructions = `${engooPreamble}${articlePreamble}${baseInstructions}
+                  const instructions = `${customPreamble}${engooPreamble}${articlePreamble}${baseInstructions}
 
 When speaking aloud:
 - Match this speaking speed: ${speakingSpeed}.

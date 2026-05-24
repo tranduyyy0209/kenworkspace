@@ -1434,6 +1434,15 @@ export const translations = {
     flashcardPracticeSessionDone: "Round complete",
     flashcardNavCollections: "Collections",
     flashcardNavPractice: "Practice",
+    vocabAiTutorTitle: "Vocabulary · AI tutor",
+    vocabAiTutorCallTitle: "Vocab tutor",
+    vocabAiTutorProgress: "Word {current} of {total}",
+    vocabAiTutorNextWord: "Done — next word",
+    vocabAiTutorFinish: "Finish session",
+    vocabAiTutorEmpty: "Save some words first, then practice speaking with AI.",
+    vocabAiTutorOpen: "Discuss 10 words with AI",
+    vocabAiTutorOpenHint:
+      "Speak example sentences; AI checks meaning and whether your examples sound natural.",
     flashcardPracticeSessionTitle: "Practice session",
     flashcardPracticeHubTitle: "Practice your words",
     flashcardPracticeHubSubtitle:
@@ -3327,6 +3336,15 @@ export const translations = {
     flashcardPracticeSessionDone: "Xong một vòng",
     flashcardNavCollections: "Bộ từ",
     flashcardNavPractice: "Luyện tập",
+    vocabAiTutorTitle: "Từ vựng · gọi AI",
+    vocabAiTutorCallTitle: "Tutor từ vựng",
+    vocabAiTutorProgress: "Từ {current}/{total}",
+    vocabAiTutorNextWord: "Xong — từ tiếp",
+    vocabAiTutorFinish: "Kết thúc",
+    vocabAiTutorEmpty: "Hãy lưu vài từ trước, rồi luyện nói với AI.",
+    vocabAiTutorOpen: "Trao đổi 10 từ với AI",
+    vocabAiTutorOpenHint:
+      "Nói câu ví dụ; AI góp ý nghĩa và xem câu của bạn có tự nhiên không.",
     flashcardPracticeSessionTitle: "Phiên luyện",
     flashcardPracticeHubTitle: "Luyện từ vựng",
     flashcardPracticeHubSubtitle:

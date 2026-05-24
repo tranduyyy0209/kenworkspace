@@ -1,10 +1,9 @@
 import { authFetch } from "@/lib/auth-context";
 import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
 import {
-  ENGOO_CALL_COUNTER_KEY,
-  ENGOO_CALL_TASK_ID,
-  ENGOO_CALL_TICK_SECONDS,
-} from "@/lib/daily-engoo-call";
+  ENGOO_READ_COUNTER_KEY,
+  ENGOO_READ_TASK_ID,
+} from "@/lib/daily-engoo-read";
 import {
   IELTS_WRITING_DAILY_TARGET_WORDS,
   IELTS_WRITING_DAILY_TASK_ID,
@@ -45,9 +44,9 @@ export type CounterTaskConfig = {
 
 /** Counter-backed tasks — threshold lives on template `target_count`. */
 export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
-  [ENGOO_CALL_TASK_ID]: { counterKey: ENGOO_CALL_COUNTER_KEY },
+  [ENGOO_READ_TASK_ID]: { counterKey: ENGOO_READ_COUNTER_KEY },
   read_guardian: { counterKey: "guardian_read" },
-  vocab_10: { counterKey: "vocab" },
+  vocab_10: { counterKey: "vocab_ai" },
   vocab_practice_daily: { counterKey: "vocab_practice" },
   chess_puzzles_15: { counterKey: "chess" },
   diary_write: { counterKey: "diary_words" },
@@ -94,13 +93,17 @@ export function syncDiaryWordCounter(wordCount: number): void {
   });
 }
 
-/** Add seconds while Daily News reading tutor call is connected. */
-export function addEngooCallSeconds(seconds: number): void {
-  if (seconds <= 0) return;
-  void postCounter(ENGOO_CALL_COUNTER_KEY, ENGOO_CALL_TASK_ID, {
-    mode: "add",
-    delta: Math.floor(seconds),
-  });
+const ENGOO_READ_COUNT_STORAGE_PREFIX = "engoo_read_counted_v1_";
+
+/** +1 toward Daily News daily read (one Engoo article per day). */
+export function tryIncrementEngooReadCounter(masterId: string): void {
+  if (typeof window === "undefined") return;
+  const trimmed = masterId.trim();
+  if (!trimmed) return;
+  const dedupeKey = `${ENGOO_READ_COUNT_STORAGE_PREFIX}${localDate()}:${trimmed.toLowerCase()}`;
+  if (sessionStorage.getItem(dedupeKey)) return;
+  sessionStorage.setItem(dedupeKey, "1");
+  void incrementDailyCounter(ENGOO_READ_COUNTER_KEY, ENGOO_READ_TASK_ID);
 }
 
 /** Publish Task 1 word total after writing autosave (server already set counter). */
@@ -134,19 +137,20 @@ export function tryIncrementGuardianReadCounter(articleUrl: string): void {
   void incrementDailyCounter("guardian_read", "read_guardian");
 }
 
-export function incrementVocabCounter(): void {
-  void incrementDailyCounter("vocab", "vocab_10");
+/** +1 after discussing one word with the vocab AI tutor. */
+export function incrementVocabAiCounter(): void {
+  void incrementDailyCounter("vocab_ai", "vocab_10");
 }
 
 /** After server already incremented (e.g. flashcard API), sync all open Ken tabs. */
-export function publishVocabCounterFromServer(
+export function publishVocabAiCounterFromServer(
   value: number,
   completed: boolean,
 ): void {
   const key = `${localDate()}:vocab_10`;
   if (completed) marked.add(key);
   broadcastDailyCounterUpdate({
-    counterKey: "vocab",
+    counterKey: "vocab_ai",
     value,
     taskKey: "vocab_10",
     completed,

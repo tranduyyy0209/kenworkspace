@@ -1,7 +1,7 @@
 import {
-  ENGOO_CALL_TARGET_SECONDS,
-  ENGOO_CALL_TASK_ID,
-} from "@/lib/daily-engoo-call";
+  ENGOO_READ_TARGET_ARTICLES,
+  ENGOO_READ_TASK_ID,
+} from "@/lib/daily-engoo-read";
 import {
   IELTS_WRITING_DAILY_TARGET_WORDS,
   IELTS_WRITING_DAILY_TASK_ID,
@@ -14,13 +14,15 @@ export function formatDailyTaskCounter(
   target: number,
   isVi: boolean,
 ): string {
-  if (taskId === ENGOO_CALL_TASK_ID) {
-    const mins = Math.min(
-      Math.floor(value / 60),
-      Math.ceil(ENGOO_CALL_TARGET_SECONDS / 60),
-    );
-    const targetMins = Math.ceil(ENGOO_CALL_TARGET_SECONDS / 60);
-    return isVi ? `${mins}/${targetMins} phút gọi AI` : `${mins}/${targetMins} min AI call`;
+  if (taskId === ENGOO_READ_TASK_ID) {
+    const goal = target > 0 ? target : ENGOO_READ_TARGET_ARTICLES;
+    const n = Math.min(value, goal);
+    return isVi ? `${n}/${goal} bài` : `${n}/${goal} article${goal === 1 ? "" : "s"}`;
+  }
+  if (taskId === "vocab_10") {
+    return isVi
+      ? `${value}/${target} từ với AI`
+      : `${value}/${target} words with AI`;
   }
   if (taskId === IELTS_WRITING_DAILY_TASK_ID) {
     const goal =

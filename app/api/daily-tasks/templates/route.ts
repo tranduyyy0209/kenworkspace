@@ -138,17 +138,27 @@ export async function GET(req: Request) {
   rows = await fetchUserTemplates(db, user.id);
   rows = await purgeRetiredTemplates(db, user.id, rows);
 
-  const staleVocabLabels = new Set(["10 vocab", "5 vocab"]);
+  const staleVocabLabels = new Set([
+    "10 vocab",
+    "5 vocab",
+    "Save 5 words",
+    "Save 5 words ",
+  ]);
   const staleVocab = rows.find(
-    (r) => r.id === "vocab_10" && staleVocabLabels.has(r.label),
+    (r) =>
+      r.id === "vocab_10" &&
+      (staleVocabLabels.has(r.label) ||
+        r.label?.includes("Save 5") ||
+        r.target_count === 5),
   );
   if (staleVocab) {
     await db
       .from("daily_task_templates")
-      .update({ label: "Save 5 words" })
+      .update({ label: "10 words with AI", target_count: 10 })
       .eq("user_id", user.id)
       .eq("id", "vocab_10");
-    staleVocab.label = "Save 5 words";
+    staleVocab.label = "10 words with AI";
+    staleVocab.target_count = 10;
   }
 
   const hasPracticeTask = rows.some((r) => r.id === "vocab_practice_daily");
@@ -345,17 +355,23 @@ export async function GET(req: Request) {
   }
 
   const engooRow = rows.find((r) => r.id === "read_engoo");
-  if (engooRow && (engooRow.target_count == null || engooRow.target_count < 300)) {
+  if (
+    engooRow &&
+    (engooRow.target_count == null ||
+      engooRow.target_count > 10 ||
+      engooRow.label?.includes("AI call") ||
+      engooRow.label?.includes("phút"))
+  ) {
     await db
       .from("daily_task_templates")
       .update({
-        target_count: 300,
-        label: "Daily News (5 min AI call)",
+        target_count: 1,
+        label: "Daily News (1 article)",
       })
       .eq("user_id", user.id)
       .eq("id", "read_engoo");
-    engooRow.target_count = 300;
-    engooRow.label = "Daily News (5 min AI call)";
+    engooRow.target_count = 1;
+    engooRow.label = "Daily News (1 article)";
   }
 
   const guardianRow = rows.find((r) => r.id === "read_guardian");

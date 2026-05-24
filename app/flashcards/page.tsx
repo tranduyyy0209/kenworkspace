@@ -30,7 +30,8 @@ import {
     displaySetNameInTopicGroup,
     resolveSetTopic,
 } from "@/lib/flashcard-set-topics";
-import { Layers, NotebookText, Plus, Sparkles } from "lucide-react";
+import { Layers, NotebookText, Phone, Plus, Sparkles } from "lucide-react";
+import { VocabAiTutorPanel } from "@/components/flashcards/VocabAiTutorPanel";
 import { FlashcardOrganizeAllModal } from "@/components/flashcards/FlashcardOrganizeAllModal";
 import { FlashcardTidyModal } from "@/components/flashcards/FlashcardTidyModal";
 import { useI18n } from "@/components/i18n-provider";
@@ -67,6 +68,7 @@ export default function FlashcardsPage() {
     const [showKindleImport, setShowKindleImport] = useState(false);
     const [showTidyModal, setShowTidyModal] = useState(false);
     const [showOrganizeAll, setShowOrganizeAll] = useState(false);
+    const [showVocabAiTutor, setShowVocabAiTutor] = useState(false);
     useEffect(() => {
         getFlashcardSets().then((loaded) => {
             setSets(loaded);
@@ -278,6 +280,32 @@ export default function FlashcardsPage() {
       </h1>
 
       <FlashcardsSubnav />
+
+      {totalCards > 0 ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-4 py-3 dark:border-emerald-900/50 dark:bg-emerald-950/30">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
+              {t("vocabAiTutorOpen")}
+            </p>
+            <p className="mt-0.5 text-xs text-emerald-900/80 dark:text-emerald-200/80">
+              {t("vocabAiTutorOpenHint")}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              void getAllFlashcards().then((loaded) => {
+                setAllCards(loaded);
+                setShowVocabAiTutor(true);
+              });
+            }}
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600"
+          >
+            <Phone className="h-4 w-4" />
+            {t("vocabAiTutorOpen")}
+          </button>
+        </div>
+      ) : null}
 
       {sets.length === 0 ? (<div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-white py-20 text-center dark:border-zinc-700 dark:bg-zinc-900">
           <Layers className="mb-4 h-10 w-10 text-zinc-300 dark:text-zinc-600"/>
@@ -525,5 +553,10 @@ export default function FlashcardsPage() {
           onApplied={() => void reloadSetsAndCards()}
         />
       )}
+      <VocabAiTutorPanel
+        open={showVocabAiTutor}
+        onClose={() => setShowVocabAiTutor(false)}
+        allCards={allCards}
+      />
     </div>);
 }

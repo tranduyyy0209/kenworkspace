@@ -12,10 +12,10 @@ export type DailyTaskDefaultSeed = {
 export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   {
     id: "read_engoo",
-    label: "Daily News (5 min AI call)",
+    label: "Daily News (1 article)",
     href: dailyNewsHubHref("engoo"),
     sort_order: 0,
-    target_count: 300,
+    target_count: 1,
     is_default: true,
   },
   {
@@ -42,7 +42,14 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     target_count: null,
     is_default: true,
   },
-  { id: "vocab_10", label: "Save 5 words", href: "/flashcards", sort_order: 4, target_count: 5, is_default: true },
+  {
+    id: "vocab_10",
+    label: "10 words with AI",
+    href: "/flashcards",
+    sort_order: 4,
+    target_count: 10,
+    is_default: true,
+  },
   {
     id: "vocab_practice_daily",
     label: "Vocab practice",
