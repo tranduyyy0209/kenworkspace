@@ -66,7 +66,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const mainClass = [
     "relative flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden",
     isIeltsExam
-      ? "min-h-0 overflow-hidden"
+      ? "min-h-0"
       : isStandaloneAuth
         ? "overflow-hidden"
         : "md:overflow-hidden",

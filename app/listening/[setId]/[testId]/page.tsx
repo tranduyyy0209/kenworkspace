@@ -847,7 +847,7 @@ export default function ListeningTestPage() {
       >
         <div
           ref={contentRef}
-          className="ielts-exam-split-pane relative px-6 py-4 text-base text-zinc-800 dark:text-zinc-100"
+          className="ielts-exam-split-row px-6 py-4 text-base text-zinc-800 dark:text-zinc-100"
         >
           <HighlightsContext.Provider value={highlightsValue}>
             <ScrollToAnswerContext.Provider
@@ -856,10 +856,10 @@ export default function ListeningTestPage() {
               {submitted && transcriptHtml ? (
                 <div
                   ref={splitContainerRef}
-                  className="ielts-exam-split-row flex min-h-0 flex-1 flex-col md:flex-row"
+                  className="ielts-exam-split-row-inner flex h-full min-h-0 flex-col md:flex-row"
                 >
                   <div
-                    className="ielts-exam-split-pane flex flex-col min-w-0"
+                    className="ielts-exam-split-pane min-w-0"
                     style={{ width: `${transcriptPct}%` }}
                   >
                     <div className="mb-2 shrink-0 text-sm font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
@@ -968,13 +968,15 @@ export default function ListeningTestPage() {
                   </div>
                 </div>
               ) : (
-                <div ref={questionsPanelRef} className="ielts-exam-split-scroll space-y-4">
-                  <div className="mb-5">
-                    <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">
-                      SECTION {currentPart}
-                    </p>
+                <div className="ielts-exam-split-pane min-w-0 flex-1">
+                  <div ref={questionsPanelRef} className="ielts-exam-split-scroll space-y-4">
+                    <div className="mb-5">
+                      <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">
+                        SECTION {currentPart}
+                      </p>
+                    </div>
+                    {currentPartJsx}
                   </div>
-                  {currentPartJsx}
                 </div>
               )}
             </ScrollToAnswerContext.Provider>

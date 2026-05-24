@@ -560,7 +560,7 @@ export default function ReadingTestPage() {
         <div ref={examContentRef} className="ielts-exam-split-pane">
           <div
             ref={splitContainerRef}
-            className="ielts-exam-split-row flex min-h-0 flex-1 flex-col md:flex-row"
+            className="ielts-exam-split-row"
             style={{ ["--passage-pane-w" as string]: `${passagePct}%` }}
           >
             <div className="ielts-exam-split-pane border-b border-zinc-200 md:w-[var(--passage-pane-w)] md:shrink-0 md:border-b-0 md:border-r dark:border-zinc-700">
