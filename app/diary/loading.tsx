@@ -1,4 +1,4 @@
-export default function NotesDiaryLoading() {
+export default function DiaryLoading() {
     return (
         <div className="flex min-h-[min(100dvh,100vh)] items-center justify-center rounded-none border-0 bg-zinc-50 dark:bg-zinc-950 md:min-h-[calc(100vh-2rem)] md:rounded-xl md:border md:border-zinc-200 md:dark:border-zinc-800">
             <div

@@ -1,4 +1,5 @@
 import { localDateYmd } from "@/lib/diary-note-utils";
+import type { TranslationKey } from "@/lib/i18n";
 
 export type DiaryMoodId =
   | "great"
@@ -8,14 +9,39 @@ export type DiaryMoodId =
   | "stressed"
   | "low";
 
-export const DIARY_MOODS: { id: DiaryMoodId; emoji: string }[] = [
-  { id: "great", emoji: "😄" },
-  { id: "good", emoji: "🙂" },
-  { id: "okay", emoji: "😐" },
-  { id: "tired", emoji: "😴" },
-  { id: "stressed", emoji: "😣" },
-  { id: "low", emoji: "😔" },
+/** Richer glyphs that match macOS Apple Color Emoji (less flat than 🙂😐). */
+export const DIARY_MOODS: {
+  id: DiaryMoodId;
+  emoji: string;
+  labelKey: TranslationKey;
+}[] = [
+  { id: "great", emoji: "😁", labelKey: "notesDiaryMoodGreat" },
+  { id: "good", emoji: "😊", labelKey: "notesDiaryMoodGood" },
+  { id: "okay", emoji: "🫤", labelKey: "notesDiaryMoodOkay" },
+  { id: "tired", emoji: "🥱", labelKey: "notesDiaryMoodTired" },
+  { id: "stressed", emoji: "😩", labelKey: "notesDiaryMoodStressed" },
+  { id: "low", emoji: "😢", labelKey: "notesDiaryMoodLow" },
 ];
+
+export const DIARY_MOOD_EMOJI: Record<DiaryMoodId, string> = Object.fromEntries(
+  DIARY_MOODS.map((m) => [m.id, m.emoji]),
+) as Record<DiaryMoodId, string>;
+
+const DIARY_MOOD_EMOJI_FONT =
+  '[font-family:"Apple_Color_Emoji","Segoe_UI_Emoji","Noto_Color_Emoji",sans-serif]';
+
+/** Native color emoji — keep small so toolbar/header stay balanced. */
+export function diaryMoodEmojiClass(
+  size: "toolbar" | "picker" | "sm" = "picker",
+): string {
+  const sizeClass =
+    size === "toolbar"
+      ? "text-[15px] leading-none"
+      : size === "sm"
+        ? "text-[12px] leading-none"
+        : "text-[1.125rem] leading-none";
+  return `${sizeClass} ${DIARY_MOOD_EMOJI_FONT}`;
+}
 
 const STORAGE_KEY = "diary-moods-v1";
 

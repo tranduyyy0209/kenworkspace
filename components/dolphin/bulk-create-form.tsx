@@ -25,6 +25,7 @@ const INITIAL_FORM: BulkCreateFormValues = {
   profileNamesText: "",
   notesText: "",
   preplyRefLinksText: "",
+  selectedTutorProfileId: "",
 };
 
 const BULK_CREATE_FORM_STORAGE_KEY = "dolphin-bulk-create-form-v1";
@@ -52,6 +53,10 @@ function loadBulkCreateFormDraft(): BulkCreateFormValues {
         typeof d.preplyRefLinksText === "string"
           ? d.preplyRefLinksText
           : INITIAL_FORM.preplyRefLinksText,
+      selectedTutorProfileId:
+        typeof d.selectedTutorProfileId === "string"
+          ? d.selectedTutorProfileId
+          : INITIAL_FORM.selectedTutorProfileId,
     };
   } catch {
     return INITIAL_FORM;
@@ -69,6 +74,7 @@ function saveBulkCreateFormDraft(values: BulkCreateFormValues): void {
         profileNamesText: values.profileNamesText,
         notesText: values.notesText,
         preplyRefLinksText: values.preplyRefLinksText,
+        selectedTutorProfileId: values.selectedTutorProfileId,
       }),
     );
   } catch {

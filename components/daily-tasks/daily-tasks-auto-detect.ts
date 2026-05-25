@@ -138,8 +138,11 @@ export function tryIncrementGuardianReadCounter(articleUrl: string): void {
 }
 
 /** +1 after discussing one word with the vocab AI tutor. */
-export function incrementVocabAiCounter(): void {
-  void incrementDailyCounter("vocab_ai", "vocab_10");
+export async function incrementVocabAiCounter(): Promise<{
+  value: number;
+  completed: boolean;
+} | null> {
+  return postCounter("vocab_ai", "vocab_10", { mode: "increment" });
 }
 
 /** After server already incremented (e.g. flashcard API), sync all open Ken tabs. */

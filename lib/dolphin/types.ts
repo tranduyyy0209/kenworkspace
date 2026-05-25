@@ -164,6 +164,8 @@ export type BulkCreateFormValues = {
   profileNamesText: string;
   notesText: string;
   preplyRefLinksText: string;
+  /** Empty = auto-rotate unique Preply tutors; otherwise fixed Dolphin tutor profile. */
+  selectedTutorProfileId: string;
 };
 
 export type DolphinFetchError =

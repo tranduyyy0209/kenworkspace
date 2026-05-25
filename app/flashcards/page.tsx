@@ -19,7 +19,10 @@ import {
     type FlashcardWithSetName,
 } from "@/lib/flashcard-storage";
 import { FlashcardAllCardsView } from "@/components/flashcards/FlashcardAllCardsView";
-import { FlashcardCardItem } from "@/components/flashcards/FlashcardCardItem";
+import {
+    FlashcardCardItem,
+    type FlashcardSavePayload,
+} from "@/components/flashcards/FlashcardCardItem";
 import {
     FLASHCARD_ALL_SET_ID,
     isFlashcardAllSetId,
@@ -30,7 +33,7 @@ import {
     displaySetNameInTopicGroup,
     resolveSetTopic,
 } from "@/lib/flashcard-set-topics";
-import { Layers, NotebookText, Phone, Plus, Sparkles } from "lucide-react";
+import { Layers, NotebookText, Plus, Sparkles } from "lucide-react";
 import { VocabAiTutorPanel } from "@/components/flashcards/VocabAiTutorPanel";
 import { FlashcardOrganizeAllModal } from "@/components/flashcards/FlashcardOrganizeAllModal";
 import { FlashcardTidyModal } from "@/components/flashcards/FlashcardTidyModal";
@@ -54,13 +57,6 @@ export default function FlashcardsPage() {
     const [openMenuId, setOpenMenuId] = useState<string | null>(null);
     const [isAddingSet, setIsAddingSet] = useState(false);
     const [newSetName, setNewSetName] = useState("");
-    const [editingCard, setEditingCard] = useState<{
-        id: string;
-        word: string;
-        definition: string;
-        example: string;
-        ipa: string;
-    } | null>(null);
     const [savingCard, setSavingCard] = useState(false);
     const [movingCardId, setMovingCardId] = useState<string | null>(null);
     const [moveTargetSetId, setMoveTargetSetId] = useState("");
@@ -68,7 +64,12 @@ export default function FlashcardsPage() {
     const [showKindleImport, setShowKindleImport] = useState(false);
     const [showTidyModal, setShowTidyModal] = useState(false);
     const [showOrganizeAll, setShowOrganizeAll] = useState(false);
-    const [showVocabAiTutor, setShowVocabAiTutor] = useState(false);
+    const [aiTutorSession, setAiTutorSession] = useState<Flashcard[] | null>(
+        null,
+    );
+    const openAiSpeak = (card: Flashcard) => {
+        setAiTutorSession([card]);
+    };
     useEffect(() => {
         getFlashcardSets().then((loaded) => {
             setSets(loaded);
@@ -212,20 +213,18 @@ export default function FlashcardsPage() {
             toast.error(t("toastVocabNotesError"));
         }
     }
-    async function handleSaveCard() {
-        if (!editingCard)
-            return;
+    async function handleSaveCard(payload: FlashcardSavePayload) {
         setSavingCard(true);
         try {
             await updateFlashcard(
-                editingCard.id,
-                editingCard.word,
-                editingCard.definition,
-                editingCard.example,
-                editingCard.ipa,
+                payload.id,
+                payload.word,
+                payload.definition,
+                payload.example,
+                payload.ipa,
+                payload.senseSnapshot,
             );
             await reloadSetsAndCards();
-            setEditingCard(null);
             toast.success(t("toastCardUpdated"));
         }
         catch {
@@ -280,32 +279,6 @@ export default function FlashcardsPage() {
       </h1>
 
       <FlashcardsSubnav />
-
-      {totalCards > 0 ? (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-4 py-3 dark:border-emerald-900/50 dark:bg-emerald-950/30">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
-              {t("vocabAiTutorOpen")}
-            </p>
-            <p className="mt-0.5 text-xs text-emerald-900/80 dark:text-emerald-200/80">
-              {t("vocabAiTutorOpenHint")}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              void getAllFlashcards().then((loaded) => {
-                setAllCards(loaded);
-                setShowVocabAiTutor(true);
-              });
-            }}
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600"
-          >
-            <Phone className="h-4 w-4" />
-            {t("vocabAiTutorOpen")}
-          </button>
-        </div>
-      ) : null}
 
       {sets.length === 0 ? (<div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-white py-20 text-center dark:border-zinc-700 dark:bg-zinc-900">
           <Layers className="mb-4 h-10 w-10 text-zinc-300 dark:text-zinc-600"/>
@@ -418,28 +391,11 @@ export default function FlashcardsPage() {
                   <FlashcardAllCardsView
                     cards={allCards}
                     sets={sets}
-                    editingCard={editingCard}
                     savingCard={savingCard}
                     movingCardId={movingCardId}
                     moveTargetSetId={moveTargetSetId}
                     movingCardBusy={movingCardBusy}
-                    onStartEdit={(c) => {
-                      setMovingCardId(null);
-                      setEditingCard({
-                        id: c.id,
-                        word: c.word,
-                        definition: c.definition,
-                        example: c.example,
-                        ipa: c.ipa ?? "",
-                      });
-                    }}
-                    onCancelEdit={() => setEditingCard(null)}
-                    onSaveEdit={() => void handleSaveCard()}
-                    onEditChange={(patch) =>
-                      setEditingCard((prev) =>
-                        prev ? { ...prev, ...patch } : prev,
-                      )
-                    }
+                    onSave={(payload) => void handleSaveCard(payload)}
                     onDelete={(id) => {
                       if (confirm(t("confirmDeleteCard")))
                         void handleDeleteCard(id);
@@ -454,6 +410,7 @@ export default function FlashcardsPage() {
                     onMoveTargetChange={setMoveTargetSetId}
                     onConfirmMove={(id) => void handleConfirmMoveCard(id)}
                     onCancelMove={() => setMovingCardId(null)}
+                    onAiSpeak={(card) => openAiSpeak(card)}
                   />
                 ) : cards.length === 0 ? (<div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 py-16 text-center dark:border-zinc-700 dark:bg-zinc-900/50">
                     <Layers className="mb-4 h-10 w-10 text-zinc-300 dark:text-zinc-600"/>
@@ -478,30 +435,12 @@ export default function FlashcardsPage() {
                         <FlashcardCardItem
                           key={c.id}
                           card={c}
-                          isEditing={editingCard?.id === c.id}
-                          editingCard={editingCard}
                           savingCard={savingCard}
                           movingCardId={movingCardId}
                           moveTargetSetId={moveTargetSetId}
                           movingCardBusy={movingCardBusy}
                           otherSets={sets.filter((s) => s.id !== selectedSetId)}
-                          onStartEdit={() => {
-                            setMovingCardId(null);
-                            setEditingCard({
-                              id: c.id,
-                              word: c.word,
-                              definition: c.definition,
-                              example: c.example,
-                              ipa: c.ipa ?? "",
-                            });
-                          }}
-                          onCancelEdit={() => setEditingCard(null)}
-                          onSaveEdit={() => void handleSaveCard()}
-                          onEditChange={(patch) =>
-                            setEditingCard((prev) =>
-                              prev ? { ...prev, ...patch } : prev,
-                            )
-                          }
+                          onSave={(payload) => void handleSaveCard(payload)}
                           onDelete={() => {
                             if (confirm(t("confirmDeleteCard")))
                               void handleDeleteCard(c.id);
@@ -513,6 +452,7 @@ export default function FlashcardsPage() {
                           onMoveTargetChange={setMoveTargetSetId}
                           onConfirmMove={() => void handleConfirmMoveCard(c.id)}
                           onCancelMove={() => setMovingCardId(null)}
+                          onAiSpeak={() => openAiSpeak(c)}
                         />
                       ))}
                     </ul>
@@ -554,9 +494,9 @@ export default function FlashcardsPage() {
         />
       )}
       <VocabAiTutorPanel
-        open={showVocabAiTutor}
-        onClose={() => setShowVocabAiTutor(false)}
-        allCards={allCards}
+        open={aiTutorSession !== null}
+        onClose={() => setAiTutorSession(null)}
+        sessionCards={aiTutorSession ?? []}
       />
     </div>);
 }

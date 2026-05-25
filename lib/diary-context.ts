@@ -91,9 +91,7 @@ export function suggestContextTagFromPath(
   if (/\/ielts|\/vocab|\/flashcard|\/engoo/.test(p)) return "ielts";
   if (/\/chess/.test(p)) return "chess";
   if (
-    /\/study-kit|\/preply|\/portfolio|\/watch|\/livekit|\/meets|\/notes(?!\/diary)/.test(
-      p,
-    )
+    /\/study-kit|\/preply|\/portfolio|\/watch|\/livekit|\/meets|\/notes/.test(p)
   ) {
     return "coding";
   }

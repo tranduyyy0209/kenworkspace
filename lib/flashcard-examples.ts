@@ -1,5 +1,5 @@
 /** Dictionary examples shown on flashcard “Show meaning” (matches /api/define cap). */
-export const FLASHCARD_DICTIONARY_EXAMPLES_MAX = 3;
+export const FLASHCARD_DICTIONARY_EXAMPLES_MAX = 2;
 
 export function plainTextFromExampleHtml(html: string): string {
   return html

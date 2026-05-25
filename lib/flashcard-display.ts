@@ -58,6 +58,21 @@ export function preserveLemmaCasingFromSelection(
   return dict;
 }
 
+/** Remove IPA in slashes that was saved inside `word` (e.g. `decent /ˈdiː.sənt/`). */
+export function stripInlineIpaFromHeadword(text: string): string {
+  return text
+    .replace(/\s*\/[^/\s][^/]*\/\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** `(adj. - /noʊn/)` → `adj.` so IPA is shown once via `resolveFlashcardIpa`. */
+function posLabelFromParenInner(inner: string): string {
+  let s = stripInlineIpaFromHeadword(inner);
+  s = s.replace(/\s*-\s*$/g, "").trim();
+  return s;
+}
+
 /** Display heading: `missing out (phr.)` */
 export function flashcardHeading(
   word: string,
@@ -66,11 +81,14 @@ export function flashcardHeading(
   const w = flashcardWordWithoutGloss(word);
   const paren = w.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
   if (paren) {
-    return { lemma: paren[1]!.trim(), posLabel: paren[2]!.trim() };
+    return {
+      lemma: stripInlineIpaFromHeadword(paren[1]!.trim()),
+      posLabel: posLabelFromParenInner(paren[2]!.trim()),
+    };
   }
   const pos = (partOfSpeech ?? "").trim().toLowerCase();
   const short = POS_SHORT[pos] ?? (pos && pos !== "other" ? `${pos}.` : "");
-  return { lemma: w, posLabel: short };
+  return { lemma: stripInlineIpaFromHeadword(w), posLabel: short };
 }
 
 const DRILL_GLOSS_TAIL =

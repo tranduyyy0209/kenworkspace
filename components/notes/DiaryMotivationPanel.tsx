@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import {
   Flame,
@@ -15,7 +16,11 @@ import {
   DIARY_CONTEXT_TAG_LABELS,
 } from "@/lib/diary-context";
 import type { DiaryMoodId } from "@/lib/diary-mood";
-import { DIARY_MOODS, getDiaryMoodsLastDays } from "@/lib/diary-mood";
+import {
+  DIARY_MOOD_EMOJI,
+  diaryMoodEmojiClass,
+  getDiaryMoodsLastDays,
+} from "@/lib/diary-mood";
 import type { DiaryPrompt, DiaryPromptTier } from "@/lib/diary-prompts";
 import {
   DIARY_WORD_BONUS,
@@ -24,6 +29,7 @@ import {
   type YesterdayCompare,
 } from "@/lib/diary-stats";
 import type { DiaryQuickModeId } from "@/lib/diary-templates";
+import { DIARY_TOOLBAR_BTN, DIARY_TOOLBAR_ICON_BTN } from "@/lib/diary-toolbar";
 import type { TranslationKey } from "@/lib/i18n";
 
 const TIER_STYLES: Record<DiaryPromptTier, string> = {
@@ -43,10 +49,6 @@ const TIER_I18N: Record<DiaryPromptTier, TranslationKey> = {
   context: "notesDiaryTierContext",
 };
 
-const MOOD_EMOJI: Record<DiaryMoodId, string> = Object.fromEntries(
-  DIARY_MOODS.map((m) => [m.id, m.emoji]),
-) as Record<DiaryMoodId, string>;
-
 type Props = {
   prompt: DiaryPrompt;
   streak: number;
@@ -63,6 +65,8 @@ type Props = {
   quickModeDisabled?: boolean;
   usedQuickModes?: ReadonlySet<DiaryQuickModeId>;
   compact?: boolean;
+  /** Speak-to-text, spelling check, etc. — same row as prompt actions. */
+  editorActions?: ReactNode;
   t: (key: TranslationKey) => string;
 };
 
@@ -82,6 +86,7 @@ export function DiaryMotivationPanel({
   quickModeDisabled,
   usedQuickModes,
   compact = false,
+  editorActions,
   t,
 }: Props) {
   const goalMet = wordCount >= DIARY_WORD_GOAL;
@@ -167,20 +172,26 @@ export function DiaryMotivationPanel({
 
   const moodDots = (
     <div
-      className="flex shrink-0 gap-px"
+      className="inline-flex shrink-0 gap-px rounded border border-zinc-200/70 bg-zinc-100/90 p-px dark:border-zinc-600/70 dark:bg-zinc-800/90"
       title={t("notesDiaryMoodCalendar")}
       aria-label={t("notesDiaryMoodCalendar")}
     >
       {moodWeek.map(({ ymd, mood }) => (
         <span
           key={ymd}
-          className={`flex h-5 w-5 items-center justify-center rounded text-[10px] ${
+          className={`flex h-4 w-4 items-center justify-center rounded-[3px] ${
             mood
-              ? "bg-amber-100 dark:bg-amber-900/40"
-              : "bg-zinc-100/80 text-zinc-300 dark:bg-zinc-800"
+              ? "bg-white dark:bg-zinc-700/80"
+              : "text-zinc-300 dark:text-zinc-600"
           }`}
         >
-          {mood ? MOOD_EMOJI[mood] : "·"}
+          {mood ? (
+            <span className={diaryMoodEmojiClass("sm")} aria-hidden>
+              {DIARY_MOOD_EMOJI[mood]}
+            </span>
+          ) : (
+            <span className="text-[8px] font-bold leading-none">·</span>
+          )}
         </span>
       ))}
     </div>
@@ -244,24 +255,23 @@ export function DiaryMotivationPanel({
     </div>
   );
 
-  const actionClass =
-    "inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold";
   const promptActions = (
-    <div className="flex w-full flex-wrap items-center gap-1">
+    <div className="flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
       <button
         type="button"
         onClick={onUsePrompt}
-        className={`${actionClass} bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900`}
+        className={`${DIARY_TOOLBAR_BTN} bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900`}
+        title={t("notesDiaryUsePrompt")}
       >
-        {t("notesDiaryUsePrompt")}
+        {compact ? t("notesDiaryUsePromptShort") : t("notesDiaryUsePrompt")}
       </button>
       <button
         type="button"
         onClick={onShufflePrompt}
-        className={`${actionClass} border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200`}
+        className={`${DIARY_TOOLBAR_ICON_BTN} border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200`}
         title={t("notesDiaryAnotherPrompt")}
       >
-        <RefreshCw className="h-3 w-3" aria-hidden />
+        <RefreshCw className="h-3.5 w-3.5" aria-hidden />
         <span className="sr-only">{t("notesDiaryAnotherPrompt")}</span>
       </button>
       <DiaryQuickModes
@@ -271,6 +281,7 @@ export function DiaryMotivationPanel({
         usedQuickModes={usedQuickModes}
         inline
       />
+      {editorActions}
     </div>
   );
 

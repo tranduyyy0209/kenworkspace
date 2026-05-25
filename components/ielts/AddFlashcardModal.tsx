@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
+import { FlashcardHeadwordField } from "@/components/flashcard-headword-field";
 import { toast } from "react-toastify";
 import { Loader2, Search, X } from "lucide-react";
 import {
@@ -13,7 +13,7 @@ import {
 } from "@/lib/flashcard-storage";
 import type { SuggestPlacementResult } from "@/lib/flashcard-set-ai";
 import { useI18n } from "@/components/i18n-provider";
-import { DictionaryEntryPanel } from "@/components/dictionary/DictionaryEntryPanel";
+import { EditableSenseFields } from "@/components/flashcards/EditableSenseFields";
 import { dictionaryPosLabel } from "@/lib/dictionary-pos-labels";
 import { flashcardTopicLabel } from "@/lib/flashcard-set-topics";
 import {
@@ -25,24 +25,14 @@ import { upsertSearchedWord } from "@/lib/library-storage";
 import type { DictionaryEntry, PartOfSpeech } from "@/lib/types";
 import { plainTextFromExampleHtml } from "@/lib/flashcard-examples";
 import {
-  buildSenseSnapshotFromEntry,
-  getSelectedSense,
-} from "@/lib/flashcard-sense-snapshot";
+  entryToEditableDraft,
+  snapshotFromEntryDraft,
+  type EditableSenseDraft,
+} from "@/lib/flashcard-sense-edit";
 import {
   dictionaryPosToFlashcardDb,
   formatWordWithPosShort,
 } from "@/lib/dictionary-pos";
-
-const RichTextEditor = dynamic(
-  () =>
-    import("@/components/RichTextEditor").then((m) => m.RichTextEditor),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="min-h-[80px] animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800" />
-    ),
-  },
-);
 
 function plainExampleToRteHtml(text: string): string {
   const raw = text.trim();
@@ -84,16 +74,14 @@ export function AddFlashcardModal({
   const [saving, setSaving] = useState(false);
   const [placement, setPlacement] = useState<SuggestPlacementResult | null>(null);
   const [placementLoading, setPlacementLoading] = useState(false);
+  const [draft, setDraft] = useState<EditableSenseDraft | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const placementAbortRef = useRef<AbortController | null>(null);
   const contextExampleRef = useRef(initialExample?.trim() ?? "");
   const skipDefineDebounceRef = useRef(false);
   const [lookupVersion, setLookupVersion] = useState(0);
 
-  const selectedSense = entry ? getSelectedSense(
-    buildSenseSnapshotFromEntry(entry, selectedSenseIndex, contextExampleRef.current),
-  ) : null;
-  const definitionPlain = selectedSense?.meaning ?? "";
+  const definitionPlain = draft?.sense.meaning ?? "";
 
   useEffect(() => {
     setSearchInput(initialWord.trim());
@@ -119,6 +107,7 @@ export function AddFlashcardModal({
     if (w.length < 2) {
       abortRef.current?.abort();
       setEntry(null);
+      setDraft(null);
       setWord("");
       setSelectedSenseIndex(0);
       setDefLoading(false);
@@ -133,6 +122,7 @@ export function AddFlashcardModal({
     const timer = setTimeout(() => {
       setDefLoading(true);
       setEntry(null);
+      setDraft(null);
       setSelectedSenseIndex(0);
       abortRef.current?.abort();
       const ctrl = new AbortController();
@@ -162,7 +152,7 @@ export function AddFlashcardModal({
             word: lemma,
           };
           setEntry(normalized);
-          applySenseToHeading(normalized, 0);
+          applySenseToHeading(normalized, 0, example);
           upsertSearchedWord(normalized).catch(() => {});
         })
         .catch((e) => {
@@ -191,13 +181,23 @@ export function AddFlashcardModal({
   function applySenseToHeading(
     dict: DictionaryEntry,
     senseIdx: number,
+    readingHtml?: string,
   ) {
     const sense = dict.senses[
       Math.min(Math.max(0, senseIdx), dict.senses.length - 1)
     ];
     if (!sense) return;
-    setWord(formatWordWithPosShort(dict.word, sense.partOfSpeech));
+    const heading = formatWordWithPosShort(dict.word, sense.partOfSpeech);
+    setWord(heading);
     setSelectedSenseIndex(senseIdx);
+    setDraft(
+      entryToEditableDraft(
+        dict,
+        senseIdx,
+        heading,
+        readingHtml ?? example,
+      ),
+    );
   }
 
   useEffect(() => {
@@ -268,29 +268,26 @@ export function AddFlashcardModal({
         return;
       }
     }
-    const sense = selectedSense;
-    if (!sense) {
+    if (!entry || !draft) {
       toast.error(t("flashcardDefineLoadError"));
       return;
     }
-    const contextPlain = plainTextFromExampleHtml(example);
-    const snapshot = entry
-      ? buildSenseSnapshotFromEntry(
-          entry,
-          selectedSenseIndex,
-          contextPlain || contextExampleRef.current || undefined,
-        )
-      : null;
+    const contextPlain = plainTextFromExampleHtml(draft.readingExampleHtml);
+    const snapshot = snapshotFromEntryDraft(
+      entry,
+      draft,
+      contextPlain || contextExampleRef.current || undefined,
+    );
 
     setSaving(true);
     try {
       await addFlashcard(
         setId,
-        word,
-        sense.meaning,
-        example,
-        dictionaryPosToFlashcardDb(sense.partOfSpeech as PartOfSpeech),
-        formatFlashcardIpa(sense.ipaUs) || undefined,
+        draft.word.trim(),
+        draft.sense.meaning.trim(),
+        draft.readingExampleHtml,
+        dictionaryPosToFlashcardDb(draft.sense.partOfSpeech as PartOfSpeech),
+        formatFlashcardIpa(draft.ipa || draft.sense.ipaUs) || undefined,
         snapshot ?? undefined,
       );
       onSaved?.();
@@ -302,7 +299,8 @@ export function AddFlashcardModal({
     }
   };
 
-  const canSave = word.trim().length > 0 && !!selectedSense;
+  const canSave =
+    !!draft?.word.trim() && !!draft.sense.meaning.trim() && !!entry;
 
   const handleCreateSet = async () => {
     const name = newSetName.trim() || t("newSet");
@@ -494,16 +492,61 @@ export function AddFlashcardModal({
                 <p className="text-sm text-red-600 dark:text-red-400">
                   {defError}
                 </p>
-              ) : entry ? (
-                <DictionaryEntryPanel
-                  entry={entry}
-                  t={t}
-                  posLabel={posLabel}
-                  selectedSenseIndex={selectedSenseIndex}
-                  onSelectSense={(idx) => applySenseToHeading(entry, idx)}
-                  selectableSenses={entry.senses.length > 1}
-                  dense
-                />
+              ) : entry && draft ? (
+                <div className="space-y-3">
+                  {entry.senses.length > 1 ? (
+                    <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                      {t("flashcardSelectSense")}
+                    </p>
+                  ) : null}
+                  {entry.senses.length > 1 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {entry.senses.map((sense, idx) => (
+                        <button
+                          key={`${sense.partOfSpeech}-${idx}`}
+                          type="button"
+                          onClick={() =>
+                            applySenseToHeading(entry, idx, draft.readingExampleHtml)
+                          }
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                            idx === selectedSenseIndex
+                              ? "border-red-400 bg-red-50 text-red-900 dark:border-red-600 dark:bg-red-950/40 dark:text-red-100"
+                              : "border-zinc-200 text-zinc-600 hover:bg-white dark:border-zinc-600 dark:text-zinc-300"
+                          }`}
+                        >
+                          {posLabel(sense.partOfSpeech)} · {sense.level}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  <FlashcardHeadwordField
+                    word={draft.word}
+                    ipa={draft.ipa}
+                    partOfSpeech={draft.sense.partOfSpeech}
+                    onWordChange={(w) => {
+                      setWord(w);
+                      setDraft((d) => (d ? { ...d, word: w } : d));
+                    }}
+                    onIpaChange={(ipa) =>
+                      setDraft((d) => (d ? { ...d, ipa } : d))
+                    }
+                  />
+                  <EditableSenseFields
+                    sense={draft.sense}
+                    wordFamily={draft.wordFamily}
+                    readingExampleHtml={draft.readingExampleHtml}
+                    onSenseChange={(sense) =>
+                      setDraft((d) => (d ? { ...d, sense } : d))
+                    }
+                    onWordFamilyChange={(wordFamily) =>
+                      setDraft((d) => (d ? { ...d, wordFamily } : d))
+                    }
+                    onReadingExampleChange={(readingExampleHtml) => {
+                      setExample(readingExampleHtml);
+                      setDraft((d) => (d ? { ...d, readingExampleHtml } : d));
+                    }}
+                  />
+                </div>
               ) : searchInput.trim().length >= 2 ? null : (
                 <p className="text-xs text-zinc-400 dark:text-zinc-500">
                   {t("flashcardAddWordMin")}
@@ -511,25 +554,11 @@ export function AddFlashcardModal({
               )}
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                {initialExample?.trim()
-                  ? t("flashcardFromReading")
-                  : t("flashcardExampleOptional")}
-              </label>
-              {entry ? (
-                <p className="mt-1 text-[11px] text-zinc-400 dark:text-zinc-500">
-                  {t("flashcardDictionaryExamplesHint")}
-                </p>
-              ) : null}
-              <RichTextEditor
-                value={example}
-                onChange={setExample}
-                placeholder={`${t("example")}…`}
-                className="mt-1"
-                minHeightClassName="min-h-[64px]"
-              />
-            </div>
+            {entry && draft ? (
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                {t("flashcardDictionaryExamplesHint")}
+              </p>
+            ) : null}
           </div>
         </div>
 

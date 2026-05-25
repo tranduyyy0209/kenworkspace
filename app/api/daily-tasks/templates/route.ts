@@ -404,14 +404,17 @@ export async function GET(req: Request) {
     engooLabelStale.target_count = 1;
   }
 
-  const vocabLabelStale = rows.find(
-    (r) =>
-      r.id === "vocab_10" &&
-      r.label &&
-      (r.label.includes("words with AI") ||
-        r.label.includes("Save 5") ||
-        r.label === "10 words with AI"),
-  );
+  const vocabLabelStale = rows.find((r) => {
+    if (r.id !== "vocab_10" || !r.label) return false;
+    const label = r.label.trim();
+    if (staleVocabLabels.has(label)) return true;
+    if (label.includes("Save 5")) return true;
+    if (/words with ai/i.test(label)) return true;
+    if (/discuss.*10.*word/i.test(label)) return true;
+    if (/trao đổi.*10.*từ/i.test(label)) return true;
+    if (/^call\s*ai$/i.test(label)) return true;
+    return false;
+  });
   if (vocabLabelStale) {
     await db
       .from("daily_task_templates")

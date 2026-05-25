@@ -1,12 +1,15 @@
 "use client";
 import {
+  forwardRef,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
+import { insertDictationInTipTap } from "@/lib/diary-dictation-insert";
 import { createPortal } from "react-dom";
 import { Nunito } from "next/font/google";
 import type { Editor } from "@tiptap/core";
@@ -165,6 +168,13 @@ type Props = {
   /** BCP 47 language for spellcheck, e.g. "en". */
   spellCheckLang?: string;
 };
+
+export type RichTextEditorHandle = {
+  /** Insert speech-to-text at the caret (diary). */
+  insertDictation: (plainText: string) => boolean;
+  focus: () => void;
+};
+
 function readImageFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -174,19 +184,23 @@ function readImageFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
-export function RichTextEditor({
-  value,
-  onChange,
-  placeholder = "Write something...",
-  className,
-  minHeightClassName = "min-h-[260px]",
-  readOnly = false,
-  compactSpacing = false,
-  lineHeightStorageKey = LINE_HEIGHT_LS,
-  defaultLineHeight = "1.65",
-  spellCheck = false,
-  spellCheckLang,
-}: Props) {
+export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
+  function RichTextEditor(
+    {
+      value,
+      onChange,
+      placeholder = "Write something...",
+      className,
+      minHeightClassName = "min-h-[260px]",
+      readOnly = false,
+      compactSpacing = false,
+      lineHeightStorageKey = LINE_HEIGHT_LS,
+      defaultLineHeight = "1.65",
+      spellCheck = false,
+      spellCheckLang,
+    },
+    ref,
+  ) {
   const { t } = useI18n();
   const editorRef = useRef<Editor | null>(null);
   /** Tránh onChange đẩy HTML rỗng/sai lên parent khi setContent từ props (remount / đổi note). */
@@ -422,6 +436,21 @@ export function RichTextEditor({
       editorRef.current = null;
     };
   }, [editor]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      insertDictation: (plainText: string) => {
+        const ed = editorRef.current;
+        if (!ed || readOnly) return false;
+        return insertDictationInTipTap(ed, plainText);
+      },
+      focus: () => {
+        editorRef.current?.chain().focus().run();
+      },
+    }),
+    [readOnly],
+  );
   useEffect(() => {
     if (!tablePickerOpen) {
       setTablePopoverPos(null);
@@ -666,12 +695,16 @@ export function RichTextEditor({
     );
   }
   const tb = editorState ?? RTE_TOOLBAR_IDLE;
-  const activeBtn =
-    "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900";
-  const inactiveBtn =
-    "text-zinc-700 hover:bg-zinc-200 dark:text-zinc-200 dark:hover:bg-zinc-700";
-  const baseBtn =
-    "rounded-md p-1.5 transition disabled:opacity-40 flex items-center justify-center";
+  const rteCompact = compactSpacing;
+  const activeBtn = rteCompact
+    ? "bg-zinc-200 text-zinc-900 shadow-sm ring-1 ring-inset ring-zinc-300/90 dark:bg-zinc-600 dark:text-zinc-50 dark:ring-zinc-500"
+    : "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900";
+  const inactiveBtn = rteCompact
+    ? "text-zinc-600 hover:bg-zinc-200/90 dark:text-zinc-300 dark:hover:bg-zinc-700/80"
+    : "text-zinc-700 hover:bg-zinc-200 dark:text-zinc-200 dark:hover:bg-zinc-700";
+  const baseBtn = rteCompact
+    ? "flex h-7 w-7 min-w-[1.75rem] items-center justify-center rounded-md p-0 transition disabled:opacity-40"
+    : "flex items-center justify-center rounded-md p-1.5 transition disabled:opacity-40";
   const btn = (active: boolean) =>
     `${baseBtn} ${active ? activeBtn : inactiveBtn}`;
   const RteTBtn = ({
@@ -777,7 +810,9 @@ export function RichTextEditor({
   return (
     <div className={`${nunito.className} ${className ?? ""}`}>
       {!readOnly ? (
-        <div className="sticky top-0 z-20 rounded-t-xl border border-zinc-300 border-b-zinc-200/80 bg-zinc-50 py-1.5 pl-1 pr-0 shadow-sm dark:border-zinc-700 dark:border-b-zinc-600 dark:bg-zinc-900 relative">
+        <div
+          className={`sticky top-0 z-20 relative rounded-t-xl border border-zinc-300 border-b-zinc-200/80 bg-zinc-50 pl-1 pr-0 shadow-sm dark:border-zinc-700 dark:border-b-zinc-600 dark:bg-zinc-900 ${rteCompact ? "py-1" : "py-1.5"}`}
+        >
           {selectionStats.active && (
             <div className="pointer-events-none absolute right-2 top-1.5 text-[11px] font-semibold tabular-nums text-zinc-500 dark:text-zinc-400">
               {selectionStats.words} words
@@ -790,7 +825,9 @@ export function RichTextEditor({
                 selectionStats.active ? "pr-20" : "pr-2",
               ].join(" ")}
             >
-              <div className="flex w-max flex-nowrap items-center gap-0.5">
+              <div
+                className={`flex w-max flex-nowrap items-center gap-0.5 ${rteCompact ? "diary-rte-toolbar-icons" : ""}`}
+              >
                 <RteTBtn
                   label={t("rteUndo")}
                   active={false}
@@ -1348,6 +1385,17 @@ export function RichTextEditor({
           margin-top: 0.45em !important;
         }
 
+        .diary-rte-toolbar-icons button svg {
+          width: 15px;
+          height: 15px;
+        }
+
+        .tiptap-notes-editor-wrap .diary-rte-toolbar-icons label select {
+          height: 1.75rem;
+          max-width: 3.25rem;
+          font-size: 10px;
+        }
+
         .tiptap-notes-editor-wrap .tiptap [data-diary-quick] > * + * {
           margin-top: 0.25em !important;
         }
@@ -1795,4 +1843,5 @@ export function RichTextEditor({
       `}</style>
     </div>
   );
-}
+},
+);

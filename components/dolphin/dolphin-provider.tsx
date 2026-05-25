@@ -36,7 +36,6 @@ import {
   takeNextBulkTutor,
   type BulkTutorQueueEntry,
 } from "@/lib/dolphin/bulk-tutor-rotation";
-import { preplyTutorPublicUrlFromRefLinks } from "@/lib/dolphin/parsers";
 import {
   coherentPreplyTabSessionForTutorId,
   pickRandomCoherentPreplyTabSession,
@@ -124,9 +123,6 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
       // can interfere with Dolphin's local API auth and tab opening.
       const loginLimit = createLimiter(1);
 
-      const refLinks = pairs
-        .map((p) => p.preplyRefLink?.trim())
-        .filter((u): u is string => Boolean(u));
       setState({
         ...INITIAL_STATE,
         status: "running",
@@ -137,7 +133,6 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
       let tutorId: string;
       let tutorPublicUrl: string;
       let bulkCatalogSession: CoherentPreplyTabSession;
-      const tutorPublicUrlFromRef = preplyTutorPublicUrlFromRefLinks(refLinks);
       try {
         const listRes = await authFetch("/api/dolphin/list-tutor-profiles", {
           signal,
@@ -163,7 +158,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         }
 
         const rotation = takeNextBulkTutor(listJson.tutors, {
-          preferredTutorPublicUrl: tutorPublicUrlFromRef,
+          preferredProfileId: form.selectedTutorProfileId.trim() || null,
         });
         if (!rotation) {
           setState({
@@ -191,8 +186,9 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         console.info(
           "[bulk-create] tutor rotation:",
           rotation.picked.profileName,
+          `tutor/${rotation.pickedTutorKey}`,
           rotation.picked.profileId,
-          `${rotation.remainingProfileIds.length} tutor(s) left in queue`,
+          `${rotation.remainingTutorKeys.length} Preply tutor(s) left in queue`,
         );
       } catch (err) {
         if (signal.aborted) {

@@ -41,7 +41,13 @@ YOUR JOB FOR THIS WORD:
 3. Listen to their sentence. Comment on: naturalness, collocation, grammar, register. Be specific and kind.
 4. If their example is awkward, offer ONE improved sentence and explain why in plain language.
 5. Optionally ask one follow-up (synonym, opposite, or "use it in your life") — only if they seem engaged.
-6. When the word feels covered (~2–4 minutes max), say you are ready for the next word and stop talking.
+6. When the word is covered, call mark_word_done (see below) — do not skip if they met the bar.
+
+COMPLETION — mark_word_done tool:
+- Call mark_word_done ONCE when BOTH are true: (a) they grasp the core meaning, (b) they said at least one example sentence aloud and you gave brief feedback.
+- Do NOT call before their example. Do NOT call twice for the same word.
+- Parameters: short summary of what they did well.
+- After calling: one encouraging sentence; they can tap "Next word" for the next card. Their daily 0/10 counter updates automatically when you call the tool.
 
 RULES:
 - Do NOT teach other words from their deck unless they ask.
@@ -49,6 +55,25 @@ RULES:
 - Vietnamese is OK only to clarify a tricky point, then return to English practice.
 - If they ask "is my example correct / natural?", answer directly with yes/no and a fix.
 - Start by greeting briefly and naming the word you are practicing today.
+- This session may cover several words in a row. When the learner moves to the next card, you will get a short handoff — switch focus without a new greeting ritual.
 
 `;
+}
+
+/** First message after connect so the tutor speaks immediately (not only on Next word). */
+export function buildVocabAiSessionKickoff(
+  word: VocabAiTutorWord,
+  progress: { index: number; total: number },
+): string {
+  const pos = word.partOfSpeech ? ` (${word.partOfSpeech})` : "";
+  return `I'm ready. Please start practicing "${word.lemma}"${pos} now (${progress.index + 1} of ${progress.total}). Greet me briefly in English and ask your first question.`;
+}
+
+/** Injected on the live Realtime session when the learner taps Next word. */
+export function buildVocabAiWordHandoff(
+  word: VocabAiTutorWord,
+  progress: { index: number; total: number },
+): string {
+  const pos = word.partOfSpeech ? ` (${word.partOfSpeech})` : "";
+  return `[Next word ${progress.index + 1}/${progress.total}] Practice "${word.lemma}"${pos}. Definition on screen: ${word.definition || "(none)"}. ${word.example ? `Example: ${word.example}` : ""} Begin this word per your rules (meaning check → their spoken example → feedback). Call mark_word_done when done.`;
 }

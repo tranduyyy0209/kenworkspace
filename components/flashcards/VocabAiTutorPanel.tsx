@@ -1,20 +1,30 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "react-toastify";
 import { ChevronRight, X } from "lucide-react";
 import type { Flashcard } from "@/lib/flashcard-storage";
+import { useDailyTasks } from "@/components/daily-tasks/daily-tasks-context";
 import { useI18n } from "@/components/i18n-provider";
+import { incrementVocabAiCounter } from "@/components/daily-tasks/daily-tasks-auto-detect";
 import {
+  flashcardHeadingParenthetical,
+  resolveFlashcardIpa,
+} from "@/lib/flashcard-display";
+import { cardLemma } from "@/lib/flashcard-quiz";
+import {
+  buildVocabAiSessionKickoff,
   buildVocabAiTutorPreamble,
+  buildVocabAiWordHandoff,
   flashcardToVocabAiWord,
-  type VocabAiTutorWord,
 } from "@/lib/vocab-ai-tutor-context";
 import {
-  pickVocabAiSessionCards,
-  VOCAB_AI_SESSION_SIZE,
-} from "@/lib/vocab-ai-tutor-queue";
-import { incrementVocabAiCounter } from "@/components/daily-tasks/daily-tasks-auto-detect";
+  canIncrementVocabAiDaily,
+  VOCAB_AI_COUNTER_KEY,
+  VOCAB_AI_DAILY_TARGET,
+} from "@/lib/vocab-ai-daily";
+import { plainTextForSpeech } from "@/lib/english-speech";
 
 const CallKenPage = dynamic(
   () =>
@@ -22,9 +32,7 @@ const CallKenPage = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex flex-1 items-center justify-center p-6 text-sm text-zinc-500 dark:text-zinc-400">
-        Loading tutor…
-      </div>
+      <div className="py-3 text-center text-[11px] text-zinc-500">…</div>
     ),
   },
 );
@@ -32,34 +40,68 @@ const CallKenPage = dynamic(
 export function VocabAiTutorPanel({
   open,
   onClose,
-  allCards,
+  sessionCards,
 }: {
   open: boolean;
   onClose: () => void;
-  allCards: Flashcard[];
+  sessionCards: Flashcard[];
 }) {
   const { t } = useI18n();
-  const sessionCards = useMemo(
-    () => pickVocabAiSessionCards(allCards),
-    [allCards],
-  );
+  const { counters } = useDailyTasks();
   const [wordIndex, setWordIndex] = useState(0);
-  const [callKey, setCallKey] = useState(0);
+  const [wordCountedForDaily, setWordCountedForDaily] = useState(false);
+  const dailyCountedWordKeysRef = useRef<Set<string>>(new Set());
+
+  const vocabAiCount = counters[VOCAB_AI_COUNTER_KEY] ?? 0;
+  const dailyGoalDone = !canIncrementVocabAiDaily(vocabAiCount);
 
   useEffect(() => {
     if (!open) return;
     setWordIndex(0);
-    setCallKey(0);
+    dailyCountedWordKeysRef.current = new Set();
+    setWordCountedForDaily(false);
   }, [open, sessionCards]);
 
   const currentCard = sessionCards[wordIndex] ?? null;
-  const currentWord: VocabAiTutorWord | null = currentCard
-    ? flashcardToVocabAiWord(currentCard)
-    : null;
+  const currentWordKey = currentCard?.id ?? `idx-${wordIndex}`;
+  const multiWord = sessionCards.length > 1;
+
+  useEffect(() => {
+    setWordCountedForDaily(dailyCountedWordKeysRef.current.has(currentWordKey));
+  }, [currentWordKey]);
+
+  const currentWord = currentCard ? flashcardToVocabAiWord(currentCard) : null;
+  const lemma = currentCard ? cardLemma(currentCard) || currentCard.word : "";
+  const headingMeta = currentCard
+    ? flashcardHeadingParenthetical(
+        currentCard.partOfSpeech ?? "",
+        resolveFlashcardIpa(currentCard),
+      )
+    : "";
+  const definition = currentWord?.definition?.trim() ?? "";
+  const examplePlain = currentCard
+    ? plainTextForSpeech(currentCard.example).trim()
+    : "";
 
   const tutorPreamble = useMemo(() => {
     if (!currentWord) return "";
     return buildVocabAiTutorPreamble(currentWord, {
+      index: wordIndex,
+      total: sessionCards.length,
+    });
+  }, [currentWord, wordIndex, sessionCards.length]);
+
+  const vocabSessionKickoff = useMemo(() => {
+    if (!currentWord) return "";
+    return buildVocabAiSessionKickoff(currentWord, {
+      index: wordIndex,
+      total: sessionCards.length,
+    });
+  }, [currentWord, wordIndex, sessionCards.length]);
+
+  const vocabWordHandoff = useMemo(() => {
+    if (!currentWord) return "";
+    return buildVocabAiWordHandoff(currentWord, {
       index: wordIndex,
       total: sessionCards.length,
     });
@@ -72,109 +114,159 @@ export function VocabAiTutorPanel({
     return { apiKey: data.apiKey };
   }, []);
 
-  const handleWordDone = useCallback(() => {
-    incrementVocabAiCounter();
+  const tryCountDailyWord = useCallback(async () => {
+    if (dailyCountedWordKeysRef.current.has(currentWordKey)) return false;
+    dailyCountedWordKeysRef.current.add(currentWordKey);
+
+    if (!canIncrementVocabAiDaily(vocabAiCount)) {
+      setWordCountedForDaily(true);
+      return false;
+    }
+
+    const result = await incrementVocabAiCounter();
+    setWordCountedForDaily(true);
+    return result != null;
+  }, [currentWordKey, vocabAiCount]);
+
+  const handleAiMarkWordDone = useCallback(() => {
+    void tryCountDailyWord().then((counted) => {
+      if (counted) {
+        toast.success(t("vocabAiTutorCountedByAi"));
+      }
+    });
+  }, [tryCountDailyWord, t]);
+
+  const advanceToNextWord = useCallback(() => {
     if (wordIndex + 1 >= sessionCards.length) {
       onClose();
       return;
     }
     setWordIndex((i) => i + 1);
-    setCallKey((k) => k + 1);
+    setWordCountedForDaily(false);
   }, [wordIndex, sessionCards.length, onClose]);
+
+  const handleWordDone = useCallback(() => {
+    void tryCountDailyWord();
+    advanceToNextWord();
+  }, [tryCountDailyWord, advanceToNextWord]);
 
   if (!open) return null;
 
   const empty = sessionCards.length === 0;
 
   return (
-    <>
+    <div
+      className="fixed inset-0 z-[90] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="vocab-ai-tutor-title"
+    >
       <button
         type="button"
-        aria-label="Close vocab tutor"
-        className="fixed inset-0 z-[84] bg-black/30 md:hidden"
+        aria-label="Close"
+        className="absolute inset-0 bg-black/40 backdrop-blur-[1px]"
         onClick={onClose}
       />
-      <aside
-        className="fixed bottom-0 right-0 z-[90] flex max-h-[min(92vh,900px)] w-full flex-col overflow-hidden rounded-t-2xl border border-zinc-200 border-b-0 bg-zinc-50 shadow-[0_-12px_40px_rgba(15,23,42,0.15)] dark:border-zinc-700 dark:bg-zinc-950 md:top-0 md:h-full md:max-h-none md:w-[440px] md:rounded-none md:rounded-l-2xl md:border-b md:border-l md:border-t md:shadow-2xl"
-        aria-label="Vocabulary AI tutor"
-      >
-        <div className="flex shrink-0 flex-col gap-2 border-b border-zinc-200 bg-white px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-900 md:px-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              {t("vocabAiTutorTitle")}
-            </span>
-            <button
-              type="button"
-              onClick={onClose}
-              className="shrink-0 rounded-lg p-2 text-zinc-500 transition hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              aria-label="Close"
+      <div className="relative flex max-h-[min(88vh,480px)] w-full max-w-sm flex-col overflow-hidden rounded-2xl border border-zinc-200/90 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-950">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-100 px-4 py-2.5 dark:border-zinc-800">
+          <div className="min-w-0">
+            <h2
+              id="vocab-ai-tutor-title"
+              className="text-[13px] font-medium text-zinc-900 dark:text-zinc-50"
             >
-              <X className="h-5 w-5" strokeWidth={2} />
-            </button>
-          </div>
-          {!empty ? (
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              {t("vocabAiTutorProgress")
-                .replace("{current}", String(wordIndex + 1))
-                .replace("{total}", String(sessionCards.length))}
+              {t("vocabAiTutorModalTitle")}
+            </h2>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              {t("vocabAiTutorDailyProgress")
+                .replace("{current}", String(Math.min(vocabAiCount, VOCAB_AI_DAILY_TARGET)))
+                .replace("{total}", String(VOCAB_AI_DAILY_TARGET))}
+              {dailyGoalDone ? ` · ${t("vocabAiTutorDailyGoalDoneHint")}` : ""}
             </p>
-          ) : null}
-        </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800"
+            aria-label="Close"
+          >
+            <X className="h-4 w-4" strokeWidth={2} />
+          </button>
+        </header>
 
         {empty ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          <div className="px-4 py-8 text-center">
+            <p className="text-[13px] text-zinc-600 dark:text-zinc-400">
               {t("vocabAiTutorEmpty")}
             </p>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-            >
-              {t("ariaClose")}
-            </button>
           </div>
         ) : (
           <>
-            <div className="shrink-0 border-b border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
-              <p className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                {currentWord?.lemma}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+              <p className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+                {lemma}
               </p>
-              {currentWord?.partOfSpeech ? (
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {currentWord.partOfSpeech}
+              {headingMeta ? (
+                <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {headingMeta}
                 </p>
               ) : null}
-              {currentWord?.definition ? (
-                <p className="mt-2 line-clamp-3 text-sm text-zinc-600 dark:text-zinc-300">
-                  {currentWord.definition}
+              {definition ? (
+                <p className="mt-2 text-[13px] leading-snug text-zinc-600 dark:text-zinc-300">
+                  {definition}
                 </p>
               ) : null}
-              <button
-                type="button"
-                onClick={handleWordDone}
-                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600"
-              >
-                {wordIndex + 1 >= sessionCards.length
-                  ? t("vocabAiTutorFinish")
-                  : t("vocabAiTutorNextWord")}
-                <ChevronRight className="h-4 w-4" />
-              </button>
+              {examplePlain ? (
+                <p className="mt-1.5 text-[11px] italic text-zinc-500 dark:text-zinc-400">
+                  {examplePlain}
+                </p>
+              ) : null}
+
+              <div className="mt-3">
+                <CallKenPage
+                  getApiKey={getApiKey}
+                  layout="embedded"
+                  embeddedVariant="vocab"
+                  instructionPreambleOverride={tutorPreamble}
+                  vocabWordKey={currentWordKey}
+                  vocabSessionKickoffText={vocabSessionKickoff}
+                  vocabWordHandoffText={vocabWordHandoff}
+                  onVocabWordMarkedDone={handleAiMarkWordDone}
+                />
+              </div>
             </div>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              <CallKenPage
-                key={callKey}
-                getApiKey={getApiKey}
-                layout="embedded"
-                instructionPreambleOverride={tutorPreamble}
-                embeddedTitle={t("vocabAiTutorCallTitle")}
-              />
-            </div>
+
+            <footer className="shrink-0 border-t border-zinc-100 px-4 py-2 dark:border-zinc-800">
+              {wordCountedForDaily ? (
+                <p className="mb-1.5 text-center text-[10px] text-emerald-700 dark:text-emerald-400/90">
+                  {dailyGoalDone
+                    ? t("vocabAiTutorPracticedNoMoreDaily")
+                    : t("vocabAiTutorDailyCountedHint")}
+                </p>
+              ) : null}
+              {multiWord ? (
+                <button
+                  type="button"
+                  onClick={handleWordDone}
+                  className="flex w-full items-center justify-center gap-0.5 text-[11px] font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                >
+                  {wordIndex + 1 >= sessionCards.length
+                    ? t("vocabAiTutorFinish")
+                    : t("vocabAiTutorNextWord")}
+                  <ChevronRight className="h-3.5 w-3.5 opacity-60" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex w-full items-center justify-center text-[11px] font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
+                >
+                  {t("ariaClose")}
+                </button>
+              )}
+            </footer>
           </>
         )}
-      </aside>
-    </>
+      </div>
+    </div>
   );
 }
-
-export { VOCAB_AI_SESSION_SIZE };

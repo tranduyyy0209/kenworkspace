@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
-import { FlashcardCardItem } from "@/components/flashcards/FlashcardCardItem";
+import {
+  FlashcardCardItem,
+  type FlashcardSavePayload,
+} from "@/components/flashcards/FlashcardCardItem";
 import { Pagination } from "@/components/pagination";
 import { capitalizeDisplayLabel } from "@/lib/flashcard-display";
 import { fillTemplate } from "@/lib/fill-template";
@@ -14,50 +17,36 @@ import {
 } from "@/lib/flashcard-card-search";
 import type { FlashcardSet, FlashcardWithSetName } from "@/lib/flashcard-storage";
 
-type EditingCard = {
-  id: string;
-  word: string;
-  definition: string;
-  example: string;
-  ipa: string;
-};
-
 type Props = {
   cards: FlashcardWithSetName[];
   sets: FlashcardSet[];
-  editingCard: EditingCard | null;
   savingCard: boolean;
   movingCardId: string | null;
   moveTargetSetId: string;
   movingCardBusy: boolean;
-  onStartEdit: (card: FlashcardWithSetName) => void;
-  onCancelEdit: () => void;
-  onSaveEdit: () => void;
-  onEditChange: (patch: Partial<EditingCard>) => void;
+  onSave: (payload: FlashcardSavePayload) => void;
   onDelete: (id: string) => void;
   onToggleMove: (cardId: string) => void;
   onMoveTargetChange: (setId: string) => void;
   onConfirmMove: (cardId: string) => void;
   onCancelMove: () => void;
+  onAiSpeak: (card: FlashcardWithSetName) => void;
 };
 
 export function FlashcardAllCardsView({
   cards,
   sets,
-  editingCard,
   savingCard,
   movingCardId,
   moveTargetSetId,
   movingCardBusy,
-  onStartEdit,
-  onCancelEdit,
-  onSaveEdit,
-  onEditChange,
+  onSave,
   onDelete,
   onToggleMove,
   onMoveTargetChange,
   onConfirmMove,
   onCancelMove,
+  onAiSpeak,
 }: Props) {
   const { t } = useI18n();
   const [search, setSearch] = useState("");
@@ -143,22 +132,18 @@ export function FlashcardAllCardsView({
                 key={c.id}
                 card={c}
                 setName={capitalizeDisplayLabel(c.setName)}
-                isEditing={editingCard?.id === c.id}
-                editingCard={editingCard}
                 savingCard={savingCard}
                 movingCardId={movingCardId}
                 moveTargetSetId={moveTargetSetId}
                 movingCardBusy={movingCardBusy}
                 otherSets={sets.filter((s) => s.id !== c.setId)}
-                onStartEdit={() => onStartEdit(c)}
-                onCancelEdit={onCancelEdit}
-                onSaveEdit={onSaveEdit}
-                onEditChange={onEditChange}
+                onSave={onSave}
                 onDelete={() => onDelete(c.id)}
                 onToggleMove={() => onToggleMove(c.id)}
                 onMoveTargetChange={onMoveTargetChange}
                 onConfirmMove={() => onConfirmMove(c.id)}
                 onCancelMove={onCancelMove}
+                onAiSpeak={() => onAiSpeak(c)}
               />
             ))}
           </ul>
@@ -174,3 +159,4 @@ export function FlashcardAllCardsView({
     </div>
   );
 }
+

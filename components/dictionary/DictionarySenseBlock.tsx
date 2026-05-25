@@ -4,6 +4,7 @@ import type { DictionarySense } from "@/lib/types";
 import type { TranslationKey } from "@/lib/i18n";
 import { DictionaryInlineChips } from "@/components/dictionary/DictionaryInlineChips";
 import { dictionaryExamplesForDisplay } from "@/lib/flashcard-examples";
+import { hasChipItems } from "@/lib/flashcard-chip-fields";
 
 function sectionLabelClass(dense: boolean, compact: boolean): string {
   if (dense) {
@@ -22,6 +23,7 @@ export function DictionarySenseBlock({
   posLabel,
   compact,
   dense,
+  hideEmptySections,
 }: {
   sense: DictionarySense;
   hideTags?: boolean;
@@ -31,6 +33,8 @@ export function DictionarySenseBlock({
   compact?: boolean;
   /** Flashcard list: smaller type, no shouty labels. */
   dense?: boolean;
+  /** Omit collocation / phrasal / synonym / antonym / example blocks when empty. */
+  hideEmptySections?: boolean;
 }) {
   const tight = dense || compact;
   const space = dense
@@ -55,8 +59,18 @@ export function DictionarySenseBlock({
   const displayExamples = dense
     ? dictionaryExamplesForDisplay(sense.examples)
     : sense.examples.length > 0
-      ? sense.examples
+      ? sense.examples.slice(0, 2)
       : [];
+  const showCollocations =
+    !hideEmptySections || hasChipItems(sense.collocations);
+  const showPhrasal =
+    !hideEmptySections || hasChipItems(sense.phrasalVerbs);
+  const showSynonyms =
+    !hideEmptySections || hasChipItems(sense.synonyms);
+  const showAntonyms =
+    !hideEmptySections || hasChipItems(sense.antonyms);
+  const showExamples =
+    !hideEmptySections || displayExamples.length > 0;
 
   return (
     <div className={`${space} first:pt-0`}>
@@ -77,58 +91,70 @@ export function DictionarySenseBlock({
         <p className={labelClass}>{t("meaning")}</p>
         <p className={meaningClass}>{sense.meaning}</p>
       </div>
-      <div>
-        <p className={labelClass}>{t("collocations")}</p>
-        <div className={dense ? "mt-0.5" : "mt-1"}>
-          <DictionaryInlineChips
-            items={sense.collocations ?? []}
-            naLabel={t("na")}
-            dense={dense}
-          />
+      {showCollocations ? (
+        <div>
+          <p className={labelClass}>{t("collocations")}</p>
+          <div className={dense ? "mt-0.5" : "mt-1"}>
+            <DictionaryInlineChips
+              items={sense.collocations ?? []}
+              naLabel={t("na")}
+              dense={dense}
+              hideWhenEmpty={hideEmptySections}
+            />
+          </div>
         </div>
-      </div>
-      <div>
-        <p className={labelClass}>{t("phrasalVerbs")}</p>
-        <div className={dense ? "mt-0.5" : "mt-1"}>
-          <DictionaryInlineChips
-            items={sense.phrasalVerbs ?? []}
-            naLabel={t("na")}
-            dense={dense}
-          />
+      ) : null}
+      {showPhrasal ? (
+        <div>
+          <p className={labelClass}>{t("phrasalVerbs")}</p>
+          <div className={dense ? "mt-0.5" : "mt-1"}>
+            <DictionaryInlineChips
+              items={sense.phrasalVerbs ?? []}
+              naLabel={t("na")}
+              dense={dense}
+              hideWhenEmpty={hideEmptySections}
+            />
+          </div>
         </div>
-      </div>
-      <div>
-        <p className={labelClass}>{t("synonyms")}</p>
-        <div className={dense ? "mt-0.5" : "mt-1"}>
-          <DictionaryInlineChips
-            items={sense.synonyms}
-            naLabel={t("na")}
-            dense={dense}
-          />
+      ) : null}
+      {showSynonyms ? (
+        <div>
+          <p className={labelClass}>{t("synonyms")}</p>
+          <div className={dense ? "mt-0.5" : "mt-1"}>
+            <DictionaryInlineChips
+              items={sense.synonyms}
+              naLabel={t("na")}
+              dense={dense}
+              hideWhenEmpty={hideEmptySections}
+            />
+          </div>
         </div>
-      </div>
-      <div>
-        <p className={labelClass}>{t("antonyms")}</p>
-        <div className={dense ? "mt-0.5" : "mt-1"}>
-          <DictionaryInlineChips
-            items={sense.antonyms}
-            naLabel={t("na")}
-            dense={dense}
-          />
+      ) : null}
+      {showAntonyms ? (
+        <div>
+          <p className={labelClass}>{t("antonyms")}</p>
+          <div className={dense ? "mt-0.5" : "mt-1"}>
+            <DictionaryInlineChips
+              items={sense.antonyms}
+              naLabel={t("na")}
+              dense={dense}
+              hideWhenEmpty={hideEmptySections}
+            />
+          </div>
         </div>
-      </div>
-      <div>
-        <p className={labelClass}>{t("example")}</p>
-        <ul className={exampleListClass}>
-          {(displayExamples.length > 0 ? displayExamples : [t("na")]).map(
-            (example) => (
+      ) : null}
+      {showExamples ? (
+        <div>
+          <p className={labelClass}>{t("example")}</p>
+          <ul className={exampleListClass}>
+            {displayExamples.map((example) => (
               <li key={example} className={exampleItemClass}>
                 {example}
               </li>
-            ),
-          )}
-        </ul>
-      </div>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </div>
   );
 }

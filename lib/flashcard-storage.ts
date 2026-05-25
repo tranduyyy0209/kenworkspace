@@ -362,13 +362,17 @@ export async function updateFlashcard(
     definition: string,
     example: string = "",
     ipa?: string,
+    senseSnapshot?: FlashcardSenseSnapshot | null,
 ): Promise<Flashcard | null> {
-    const body: Record<string, string> = {
+    const body: Record<string, unknown> = {
         word: word.trim(),
         definition: definition.trim(),
         example: example.trim(),
         ipa: ipa?.trim() ?? "",
     };
+    if (senseSnapshot !== undefined) {
+        body.sense_snapshot = senseSnapshot;
+    }
     const res = await authFetch(`${API}/cards/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

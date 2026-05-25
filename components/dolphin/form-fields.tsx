@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { authFetch } from "@/lib/auth-context";
+import {
+  formatBulkTutorOptionLabel,
+  type BulkTutorQueueEntry,
+  uniqueBulkTutorQueueKeys,
+} from "@/lib/dolphin/bulk-tutor-rotation";
 import { pickRandomPreplyFallbackLoaiproxy } from "@/lib/dolphin/proxyvn-fallback";
 import {
   PROXYVN_DEFAULT_LOAIPROXY,
@@ -126,8 +132,86 @@ export function FormFields({
     }
   }
 
+  const [tutorOptions, setTutorOptions] = useState<BulkTutorQueueEntry[]>([]);
+  const [tutorListLoading, setTutorListLoading] = useState(false);
+  const [tutorListError, setTutorListError] = useState<string | null>(null);
+
+  const loadTutorOptions = useCallback(async () => {
+    setTutorListError(null);
+    setTutorListLoading(true);
+    try {
+      const res = await authFetch("/api/dolphin/list-tutor-profiles");
+      const json = (await res.json().catch(() => null)) as
+        | { ok: true; tutors: BulkTutorQueueEntry[] }
+        | { ok: false; reason: string }
+        | null;
+      if (!res.ok || !json?.ok) {
+        setTutorOptions([]);
+        setTutorListError(
+          json && "reason" in json ? json.reason : "Could not load tutors.",
+        );
+        return;
+      }
+      const sorted = [...json.tutors].sort((a, b) =>
+        formatBulkTutorOptionLabel(a).localeCompare(
+          formatBulkTutorOptionLabel(b),
+          undefined,
+          { sensitivity: "base" },
+        ),
+      );
+      setTutorOptions(sorted);
+    } catch (e) {
+      setTutorOptions([]);
+      setTutorListError(e instanceof Error ? e.message : "Could not load tutors.");
+    } finally {
+      setTutorListLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTutorOptions();
+  }, [loadTutorOptions]);
+
+  const uniqueTutorCount = uniqueBulkTutorQueueKeys(tutorOptions).length;
+
   return (
     <div className="space-y-5">
+      <Field label="Tutor (optional)" htmlFor="dolphin-bulk-tutor">
+        <select
+          id="dolphin-bulk-tutor"
+          value={values.selectedTutorProfileId}
+          onChange={(e) => set("selectedTutorProfileId", e.target.value)}
+          disabled={disabled || tutorListLoading}
+          className={DOLPHIN_INPUT_CLASS}
+        >
+          <option value="">
+            {tutorListLoading
+              ? "Loading tutors…"
+              : uniqueTutorCount > 0
+                ? `Auto rotate (${uniqueTutorCount} tutors)`
+                : "Auto rotate"}
+          </option>
+          {tutorOptions.map((t) => (
+            <option key={t.profileId} value={t.profileId}>
+              {formatBulkTutorOptionLabel(t)}
+            </option>
+          ))}
+        </select>
+        {tutorListError ? (
+          <p className="text-xs text-rose-600 dark:text-rose-400">
+            {tutorListError}{" "}
+            <button
+              type="button"
+              onClick={() => void loadTutorOptions()}
+              disabled={disabled || tutorListLoading}
+              className="font-medium underline"
+            >
+              Retry
+            </button>
+          </p>
+        ) : null}
+      </Field>
+
       <Field label="Profile names" htmlFor="dolphin-names">
         <textarea
           id="dolphin-names"

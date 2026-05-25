@@ -77,6 +77,16 @@ const nextConfig: NextConfig = {
                 destination: "/define-popup?mode=translate",
                 permanent: false,
             },
+            {
+                source: "/notes/diary",
+                destination: "/diary",
+                permanent: true,
+            },
+            {
+                source: "/notes/diary/:path*",
+                destination: "/diary/:path*",
+                permanent: true,
+            },
         ];
     },
     async headers() {

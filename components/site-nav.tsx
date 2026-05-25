@@ -60,6 +60,7 @@ import {
   dailyNewsHubHref,
   parseDailyNewsHubSrc,
 } from "@/lib/daily-news-hub-src";
+import { DIARY_PATH } from "@/lib/diary-route";
 import { useAuth } from "@/lib/auth-context";
 import { DailyTasksSidebar } from "@/components/daily-tasks/daily-tasks-sidebar";
 import { notifyAppSidebarOpenChange } from "@/hooks/use-app-sidebar-open";
@@ -154,7 +155,7 @@ const entertainmentSectionLinks: {
   { href: "/watch", labelKey: "watchTogetherNav", icon: Clapperboard },
   { href: "/videos", labelKey: "youtubeVideosNav", icon: Youtube },
   { href: "/chess", labelKey: "chessNav", icon: ChessKing },
-  { href: "/notes/diary", labelKey: "notesDiary", icon: BookHeart },
+  { href: DIARY_PATH, labelKey: "notesDiary", icon: BookHeart },
 ];
 const scheduleSectionLinks: {
   href: string;
@@ -267,8 +268,7 @@ function isEntertainmentPath(pathname: string) {
     pathname.startsWith("/watch/") ||
     pathname === "/videos" ||
     pathname.startsWith("/videos/") ||
-    pathname === "/notes/diary" ||
-    pathname.startsWith("/notes/diary/")
+    pathname === DIARY_PATH || pathname.startsWith(`${DIARY_PATH}/`)
   );
 }
 function isChessPath(pathname: string) {

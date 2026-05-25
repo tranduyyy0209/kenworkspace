@@ -77,6 +77,7 @@ export function FlashcardSenseDetail({
       <DictionarySenseBlock
         sense={sense}
         hideTags
+        hideEmptySections
         t={t}
         posLabel={posLabel}
         dense

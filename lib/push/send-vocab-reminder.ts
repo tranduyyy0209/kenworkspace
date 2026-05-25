@@ -1,8 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   flashcardHeading,
+  flashcardHeadingParenthetical,
   flashcardWordWithoutGloss,
+  resolveFlashcardIpa,
 } from "@/lib/flashcard-display";
+import { parseFlashcardSenseSnapshot } from "@/lib/flashcard-sense-snapshot";
 import { formatInTimeZone } from "date-fns-tz";
 import {
   ensureWebPushConfigured,
@@ -68,19 +71,26 @@ export type VocabItem = {
   sentences?: string[];
   /** Part of speech abbreviation (N, V, Adj, Adv, etc.) */
   partOfSpeech?: string;
+  /** US IPA for push title (flashcards / enriched topic items). */
+  ipa?: string;
   /** From vocabulary notes (`flashcard_cards`); notification opens `/flashcards`. */
   pushOpenFlashcards?: boolean;
   /** User-marked active queue — prioritized in push rotation. */
   isActive?: boolean;
 };
 
-/** One POS tag in the title — same rules as flashcard UI (no `(n.)` + `(N)`). */
-function formatVocabPushTitle(word: string, partOfSpeech?: string): string {
+/** Push title — same shape as flashcard list: `lemma (pos. - /ipa/)`. */
+function formatVocabPushTitle(
+  word: string,
+  partOfSpeech?: string,
+  ipa?: string | null,
+): string {
   const { lemma, posLabel } = flashcardHeading(
     flashcardWordWithoutGloss(word),
     partOfSpeech,
   );
-  return posLabel ? `${lemma} (${posLabel})` : lemma;
+  const inner = flashcardHeadingParenthetical(posLabel, ipa);
+  return inner ? `${lemma} (${inner})` : lemma;
 }
 
 function normalizeWordKey(word: string): string {
@@ -387,15 +397,23 @@ function flashcardRowToVocabItem(
   partOfSpeech?: string,
   shortDefinition?: string,
   isActive?: boolean,
+  ipa?: string | null,
+  senseSnapshotRaw?: unknown,
 ): VocabItem | null {
   const w = typeof word === "string" ? word.trim() : "";
   if (!w) return null;
+  const snapshot = parseFlashcardSenseSnapshot(senseSnapshotRaw);
+  const resolvedIpa = resolveFlashcardIpa({
+    ipa: ipa ?? undefined,
+    senseSnapshot: snapshot ?? undefined,
+  });
   const item: VocabItem = {
     word: w,
     pushOpenFlashcards: true,
     isActive: isActive === true,
     partOfSpeech: (partOfSpeech && partOfSpeech.toLowerCase() !== "other" && partOfSpeech.toLowerCase() !== "others") ? partOfSpeech : undefined,
     shortDefinition: shortDefinition || undefined,
+    ipa: resolvedIpa,
   };
   // Persist definition so pushes can show "definition + example".
   const def = typeof definition === "string" ? definition.trim() : "";
@@ -424,7 +442,7 @@ async function loadUserFlashcardVocabByUserId(
     const { data, error } = await db
       .from("flashcard_cards")
       .select(
-        "user_id,id,created_at,word,definition,example,part_of_speech,short_definition,is_active",
+        "user_id,id,created_at,word,definition,example,part_of_speech,short_definition,is_active,ipa,sense_snapshot",
       )
       .in("user_id", chunk)
       .order("user_id", { ascending: true })
@@ -440,6 +458,8 @@ async function loadUserFlashcardVocabByUserId(
         (row.part_of_speech as string) ?? undefined,
         (row.short_definition as string) ?? undefined,
         row.is_active === true,
+        (row.ipa as string) ?? undefined,
+        row.sense_snapshot,
       );
       if (!item) continue;
       const list = byUser.get(uid);
@@ -473,7 +493,7 @@ function pickVocabPayloadStrings(
   return words.map((w, slot) => {
     const path = w.pushOpenFlashcards ? "/flashcards" : "/ielts-speaking";
 
-    const title = formatVocabPushTitle(w.word, w.partOfSpeech);
+    const title = formatVocabPushTitle(w.word, w.partOfSpeech, w.ipa);
     const body = pickBodyForPush(w, cursor + slot);
 
     return JSON.stringify({

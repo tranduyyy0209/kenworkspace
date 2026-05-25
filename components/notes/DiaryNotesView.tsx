@@ -17,6 +17,10 @@ import { authFetch } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
 import { DiaryCheckPanel } from "@/components/notes/DiaryCheckPanel";
 import { DiaryMotivationPanel } from "@/components/notes/DiaryMotivationPanel";
+import { DIARY_TOOLBAR_ICON_BTN } from "@/lib/diary-toolbar";
+import { DiaryVoiceDictationButton } from "@/components/notes/DiaryVoiceDictationButton";
+import { appendDictationToDiaryHtmlAtEnd } from "@/lib/diary-dictation-insert";
+import type { RichTextEditorHandle } from "@/components/RichTextEditor";
 import {
     diaryMonthLabel,
     isDefaultDiaryTitle,
@@ -198,6 +202,7 @@ export function DiaryNotesView() {
     const listRenameCommittingRef = useRef(false);
     const skipRenameBlurRef = useRef(false);
     const diaryEditorRootRef = useRef<HTMLDivElement | null>(null);
+    const diaryRteRef = useRef<RichTextEditorHandle | null>(null);
     const [diarySelToolbar, setDiarySelToolbar] = useState<{
         x: number;
         y: number;
@@ -903,6 +908,61 @@ export function DiaryNotesView() {
         [body, selected?.diaryDate, todayYmd, selectedId, writeToday],
     );
 
+    const handleDiaryDictation = useCallback((text: string) => {
+        if (diaryRteRef.current?.insertDictation(text)) return;
+        setBody((prev) => appendDictationToDiaryHtmlAtEnd(prev, text));
+    }, []);
+
+    const diaryEditorToolbar = useMemo(() => {
+        if (!isEditorReady) return null;
+        return (
+            <>
+                <DiaryVoiceDictationButton
+                    compact
+                    onBeforeRecord={() => diaryRteRef.current?.focus()}
+                    onDictated={handleDiaryDictation}
+                />
+                <button
+                    type="button"
+                    disabled={!diaryCheckCanSubmit}
+                    onClick={() => void runDiaryCheck()}
+                    className={`${DIARY_TOOLBAR_ICON_BTN} border border-zinc-300 bg-white text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800`}
+                    title={
+                        diaryCheckBusy
+                            ? t("notesDiaryChecking")
+                            : t("notesDiaryCheckSubmit")
+                    }
+                    aria-label={t("notesDiaryCheckSubmit")}
+                >
+                    {diaryCheckBusy ? (
+                        <Loader2
+                            className="h-3.5 w-3.5 shrink-0 animate-spin"
+                            aria-hidden
+                        />
+                    ) : (
+                        <ClipboardCheck
+                            className="h-3.5 w-3.5 shrink-0"
+                            strokeWidth={2}
+                            aria-hidden
+                        />
+                    )}
+                    <span className="sr-only">
+                        {diaryCheckBusy
+                            ? t("notesDiaryChecking")
+                            : t("notesDiaryCheckSubmitShort")}
+                    </span>
+                </button>
+            </>
+        );
+    }, [
+        isEditorReady,
+        diaryCheckCanSubmit,
+        diaryCheckBusy,
+        handleDiaryDictation,
+        runDiaryCheck,
+        t,
+    ]);
+
     const motivationPanelProps = {
         prompt: displayPrompt,
         streak: streakInfo.streak,
@@ -918,6 +978,7 @@ export function DiaryNotesView() {
             void applyQuickMode(mode, moodId),
         quickModeDisabled: writeBusy,
         usedQuickModes,
+        editorActions: diaryEditorToolbar,
         t,
     };
 
@@ -1213,6 +1274,7 @@ export function DiaryNotesView() {
                                 {isEditorReady ? (
                                     <>
                                         <RichTextEditor
+                                            ref={diaryRteRef}
                                             key={selectedId}
                                             value={body}
                                             onChange={setBody}
@@ -1225,41 +1287,20 @@ export function DiaryNotesView() {
                                             spellCheck
                                             spellCheckLang="en"
                                         />
-                                        <div className="mt-3 flex flex-col gap-0">
-                                            <button
-                                                type="button"
-                                                disabled={!diaryCheckCanSubmit}
-                                                onClick={() => void runDiaryCheck()}
-                                                className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 shadow-sm transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 sm:w-auto sm:min-w-[14rem]"
-                                            >
-                                                {diaryCheckBusy ? (
-                                                    <Loader2
-                                                        className="h-4 w-4 shrink-0 animate-spin"
-                                                        aria-hidden
-                                                    />
-                                                ) : (
-                                                    <ClipboardCheck
-                                                        className="h-4 w-4 shrink-0"
-                                                        strokeWidth={2}
-                                                        aria-hidden
-                                                    />
-                                                )}
-                                                {diaryCheckBusy
-                                                    ? t("notesDiaryChecking")
-                                                    : t("notesDiaryCheckSubmit")}
-                                            </button>
-                                            {diaryCheckResult ? (
+                                        {diaryCheckResult ? (
+                                            <div className="mt-2">
                                                 <DiaryCheckPanel
                                                     result={diaryCheckResult}
                                                     onApply={
-                                                        diaryCheckResult.highlights
-                                                            .length > 0
+                                                        diaryCheckResult
+                                                            .highlights.length >
+                                                        0
                                                             ? applyDiaryCheckFixes
                                                             : undefined
                                                     }
                                                 />
-                                            ) : null}
-                                        </div>
+                                            </div>
+                                        ) : null}
                                     </>
                                 ) : (
                                     <div

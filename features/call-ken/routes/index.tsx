@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { VocabSpeakingBar } from "@/components/flashcards/VocabSpeakingBar";
 import { AgentSpeakingAvatar } from "@/features/call-ken/components/agent-speaking-avatar";
 import { MessageItem } from "@/features/call-ken/components/application/messaging/messaging";
 import { Button } from "@/features/call-ken/components/base/buttons/button";
@@ -24,6 +26,12 @@ import {
   buildArticleInstructionPreamble,
   getSavedArticle,
 } from "@/lib/saved-articles";
+import { createVocabMarkWordDoneTool } from "@/features/call-ken/lib/tools/vocab-mark-word-done";
+import {
+  realtimeSessionAudioConfig,
+  VOCAB_REALTIME_KICKOFF_FALLBACK,
+  vocabRealtimeSessionConfig,
+} from "@/lib/vocab-realtime-session-config";
 import {
   RealtimeAgent,
   RealtimeItem,
@@ -32,7 +40,7 @@ import {
 import { Phone, PhoneCall01, PhoneHangUp, X } from "@untitledui/icons";
 import { useI18n } from "@/components/i18n-provider";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 function AttachmentPreviewPane({
   preview,
@@ -291,6 +299,15 @@ export function CallKenPage({
   engooPayloadOverride = null,
   instructionPreambleOverride = null,
   embeddedTitle = null,
+  embeddedVariant = "default",
+  embeddedIdleHint = null,
+  vocabHero = null,
+  vocabWordKey = null,
+  vocabSessionKickoffText = null,
+  vocabWordHandoffText = null,
+  vocabConversationTitle = null,
+  onVocabActivityChange = null,
+  onVocabWordMarkedDone = null,
   layout = "page",
 }: {
   getApiKey: () => Promise<{
@@ -305,6 +322,24 @@ export function CallKenPage({
   /** Vocab tutor / custom: replaces engoo/article preamble. */
   instructionPreambleOverride?: string | null;
   embeddedTitle?: string | null;
+  embeddedVariant?: "default" | "vocab";
+  embeddedIdleHint?: string | null;
+  /** Short hint above Start (vocab panel, first word only). */
+  vocabHero?: ReactNode | null;
+  /** Changes when learner goes to the next flashcard — keeps one Realtime session. */
+  vocabWordKey?: string | null;
+  /** First user message after connect so the tutor speaks immediately. */
+  vocabSessionKickoffText?: string | null;
+  vocabWordHandoffText?: string | null;
+  vocabConversationTitle?: string | null;
+  onVocabActivityChange?: ((state: {
+    hasSession: boolean;
+    hasMessages: boolean;
+    isAgentSpeaking: boolean;
+    isConnecting: boolean;
+  }) => void) | null;
+  /** AI called mark_word_done — parent increments daily counter (deduped there). */
+  onVocabWordMarkedDone?: (() => void) | null;
   /** `embedded` = right panel / sheet on reading page; `page` = standalone route. */
   layout?: "page" | "embedded";
 }) {
@@ -440,29 +475,268 @@ export function CallKenPage({
     window.localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(sessions));
   };
   const isEmbedded = layout === "embedded";
+  const isVocabEmbed = isEmbedded && embeddedVariant === "vocab";
+  const vocabAutoStartedRef = useRef(false);
+  const onVocabWordMarkedDoneRef = useRef(onVocabWordMarkedDone);
+  useEffect(() => {
+    onVocabWordMarkedDoneRef.current = onVocabWordMarkedDone;
+  }, [onVocabWordMarkedDone]);
+  const vocabMarkWordDoneTool = useMemo(
+    () =>
+      createVocabMarkWordDoneTool(() => {
+        onVocabWordMarkedDoneRef.current?.();
+      }),
+    [],
+  );
+  const vocabRealtimeTools =
+    isVocabEmbed && onVocabWordMarkedDone ? [vocabMarkWordDoneTool] : [];
+  const prevVocabWordKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!session) prevVocabWordKeyRef.current = null;
+  }, [session]);
+
+  useEffect(() => {
+    if (!isVocabEmbed) return;
+    const active = sessionRef.current;
+    const key = vocabWordKey?.trim() ?? "";
+    if (!active || !key) return;
+
+    if (prevVocabWordKeyRef.current === null) {
+      prevVocabWordKeyRef.current = key;
+      return;
+    }
+    if (prevVocabWordKeyRef.current === key) return;
+    prevVocabWordKeyRef.current = key;
+
+    const handoff = vocabWordHandoffText?.trim();
+    const preamble = instructionPreambleOverride?.trim();
+    if (!handoff || !preamble) return;
+
+    void (async () => {
+      try {
+        const selectedMode =
+          LEARNING_MODES.find((m) => m.id === modeId) ?? LEARNING_MODES[0];
+        const baseInstructions = selectedMode.buildInstructions({
+          level,
+          goal,
+        });
+        const instructions = `${preamble}${baseInstructions}
+
+When speaking aloud:
+- Match this speaking speed: ${speakingSpeed}.
+- Wait about 1–2 seconds after the user finishes before you start talking.
+- Keep answers short (1–3 sentences) and ask only one question at a time.
+- If the user starts speaking while you're talking, immediately stop and let them finish.`;
+        const agent = new RealtimeAgent({
+          name: "Agent",
+          instructions,
+          tools: vocabRealtimeTools,
+        });
+        await active.updateAgent(agent);
+        active.sendMessage({
+          role: "user",
+          type: "message",
+          content: [{ type: "input_text", text: handoff }],
+        });
+      } catch (err) {
+        setRuntimeError(
+          err instanceof Error ? err.message : "Could not switch word.",
+        );
+      }
+    })();
+  }, [
+    isVocabEmbed,
+    vocabWordKey,
+    vocabWordHandoffText,
+    instructionPreambleOverride,
+    level,
+    goal,
+    modeId,
+    speakingSpeed,
+    vocabRealtimeTools,
+  ]);
+
+  const startVocabSession = useCallback(async () => {
+    if (!isVocabEmbed || sessionRef.current) return;
+    const audio = createAudio(sounds.dialing, { loop: true });
+    setRuntimeError(null);
+    setLoading(true);
+    setIsAgentSpeaking(false);
+    audio.play();
+    try {
+      if (typeof navigator !== "undefined" && navigator.mediaDevices) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+          });
+          stream.getTracks().forEach((track) => track.stop());
+        } catch {
+          setRuntimeError(
+            "Microphone permission is blocked. Voice input will not work.",
+          );
+        }
+      }
+      const selectedMode =
+        LEARNING_MODES.find((m) => m.id === modeId) ?? LEARNING_MODES[0];
+      const baseInstructions = selectedMode.buildInstructions({ level, goal });
+      const customPreamble = instructionPreambleOverride?.trim() ?? "";
+      const instructions = `${customPreamble}${baseInstructions}
+
+When speaking aloud:
+- Match this speaking speed: ${speakingSpeed}.
+- Wait about 1–2 seconds after the user finishes before you start talking.
+- Keep answers short (1–3 sentences) and ask only one question at a time.
+- If the user starts speaking while you're talking, immediately stop and let them finish.`;
+      const agent = new RealtimeAgent({
+        name: "Agent",
+        instructions,
+        tools: vocabRealtimeTools,
+      });
+      void playBeep(880, 90, 0.02);
+      const nextSession = new RealtimeSession(agent, {
+        config: vocabRealtimeSessionConfig(speakingSpeed),
+      });
+      setSession(nextSession);
+      nextSession.on("error", (event) => {
+        const details =
+          event?.error instanceof Error
+            ? event.error.message
+            : typeof event?.error === "string"
+              ? event.error
+              : JSON.stringify(event?.error ?? event);
+        setRuntimeError(`Realtime error: ${details}`);
+      });
+      nextSession.on("audio_start", () => markAgentSpeaking());
+      nextSession.on("audio_stopped", () => markAgentSilent());
+      nextSession.on("audio_interrupted", () => markAgentSilent(0));
+      nextSession.on("transport_event", (event: unknown) => {
+        if (!event || typeof event !== "object") return;
+        const payload = event as Record<string, unknown>;
+        const type = typeof payload.type === "string" ? payload.type : "";
+        const speakingStartTypes = new Set([
+          "response.output_audio.delta",
+          "response.audio.delta",
+          "output_audio_buffer.started",
+        ]);
+        const speakingStopTypes = new Set([
+          "response.output_audio.done",
+          "response.audio.done",
+          "output_audio_buffer.stopped",
+          "response.cancelled",
+        ]);
+        if (speakingStartTypes.has(type)) {
+          markAgentSpeaking();
+          return;
+        }
+        if (speakingStopTypes.has(type)) markAgentSilent();
+      });
+      nextSession.on("history_updated", (event) => {
+        setHistory(event);
+      });
+      await nextSession.connect({
+        apiKey: (await getApiKey()).apiKey,
+      });
+      createAudio(sounds.connected, { volume: 0.7 }).play();
+      const kickoff =
+        vocabSessionKickoffText?.trim() ||
+        vocabWordHandoffText?.trim() ||
+        VOCAB_REALTIME_KICKOFF_FALLBACK;
+      nextSession.sendMessage({
+        role: "user",
+        type: "message",
+        content: [{ type: "input_text", text: kickoff }],
+      });
+      prevVocabWordKeyRef.current = vocabWordKey?.trim() ?? null;
+    } catch (error) {
+      setRuntimeError(
+        error instanceof Error
+          ? error.message
+          : "Could not start the realtime session.",
+      );
+      markAgentSilent(0);
+    } finally {
+      setLoading(false);
+      audio.stop();
+    }
+  }, [
+    isVocabEmbed,
+    modeId,
+    level,
+    goal,
+    speakingSpeed,
+    instructionPreambleOverride,
+    getApiKey,
+    vocabRealtimeTools,
+    vocabSessionKickoffText,
+    vocabWordHandoffText,
+    vocabWordKey,
+  ]);
+
+  useEffect(() => {
+    if (!isVocabEmbed) {
+      vocabAutoStartedRef.current = false;
+      return;
+    }
+    if (session || vocabAutoStartedRef.current) return;
+    if (!instructionPreambleOverride?.trim()) return;
+    vocabAutoStartedRef.current = true;
+    void startVocabSession();
+  }, [isVocabEmbed, session, instructionPreambleOverride, startVocabSession]);
+
+  useEffect(() => {
+    if (!isVocabEmbed || !onVocabActivityChange) return;
+    onVocabActivityChange({
+      hasSession: Boolean(session),
+      hasMessages: Boolean(
+        session?.history?.some((item) => item.type === "message"),
+      ),
+      isAgentSpeaking,
+      isConnecting: loading,
+    });
+  }, [isVocabEmbed, onVocabActivityChange, session, isAgentSpeaking, loading]);
   const outerShellClass = isEmbedded
-    ? "flex h-full min-h-0 w-full min-w-0 flex-col bg-zinc-50 dark:bg-zinc-950"
+    ? isVocabEmbed
+      ? "flex h-full min-h-0 w-full min-w-0 flex-col bg-transparent"
+      : "flex h-full min-h-0 w-full min-w-0 flex-col bg-zinc-50 dark:bg-zinc-950"
     : "flex w-full min-w-0 flex-1 flex-col justify-start bg-zinc-50 p-2 pb-24 dark:bg-zinc-950 sm:pb-28";
   const innerRowClass = isEmbedded
     ? "flex h-full min-h-0 w-full min-w-0 flex-col"
     : "mx-auto flex w-full min-w-0 max-w-full flex-col gap-4 lg:max-w-6xl lg:flex-row lg:items-stretch lg:gap-5";
   const mainCardClass = isEmbedded
-    ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-0 bg-white dark:bg-zinc-900"
+    ? isVocabEmbed
+      ? "flex w-full shrink-0 flex-col overflow-visible border-0 bg-transparent p-0 shadow-none dark:bg-transparent"
+      : "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-0 bg-white dark:bg-zinc-900"
     : "flex min-w-0 flex-1 flex-col rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-4";
   const headerAreaClass = isEmbedded
-    ? "relative z-10 flex shrink-0 flex-col items-stretch gap-2.5 rounded-lg border-b border-zinc-200 bg-zinc-50 px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-800/50"
+    ? isVocabEmbed
+      ? "relative z-10 flex shrink-0 flex-col items-center gap-2 bg-transparent px-0 py-0"
+      : "relative z-10 flex shrink-0 flex-col items-stretch gap-2.5 rounded-lg border-b border-zinc-200 bg-zinc-50 px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-800/50"
     : "relative z-10 flex flex-col items-center justify-between gap-4 rounded-lg bg-zinc-50 p-4 sm:p-8 dark:bg-zinc-800/50";
-  const embeddedStatusText = loading
-    ? "Connecting…"
-    : session && isAgentSpeaking
-      ? "AI is speaking…"
-      : session
-        ? "Listening…"
-        : "Start speaking about this article";
+  const embeddedStatusText = isVocabEmbed
+    ? loading
+      ? t("vocabAiTutorConnecting")
+      : session && isAgentSpeaking
+        ? t("vocabAiTutorAiSpeaking")
+        : session
+          ? t("vocabAiTutorListening")
+          : t("vocabAiTutorSpeakIdle")
+    : loading
+      ? "Connecting…"
+      : session && isAgentSpeaking
+        ? "AI is speaking…"
+        : session
+          ? "Listening…"
+          : embeddedIdleHint?.trim() || "Start speaking about this article";
+  const embeddedStartClass =
+    "z-10 w-auto max-w-full self-start !rounded-lg !bg-zinc-900 !px-3 !py-1.5 !text-xs !font-semibold !text-white !shadow-none !transition hover:!bg-zinc-800 disabled:!opacity-50 dark:!bg-zinc-100 dark:!text-zinc-900 dark:hover:!bg-zinc-200";
+  const embeddedEndClass =
+    "z-10 w-auto max-w-full self-start !rounded-lg !bg-red-600 !px-3 !py-1.5 !text-xs !font-semibold !text-white !shadow-none hover:!bg-red-700 dark:!bg-red-600 dark:hover:!bg-red-700";
   return (
     <div className={outerShellClass}>
       <div className={innerRowClass}>
         <div className={mainCardClass}>
+        {!isVocabEmbed ? (
         <div className={headerAreaClass}>
           {!isEmbedded ? (
             <h1 className="z-10 text-center text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 sm:text-3xl">
@@ -498,7 +772,7 @@ export function CallKenPage({
             </div>
           ) : null}
 
-          {isEmbedded ? (
+          {isEmbedded && !isVocabEmbed ? (
             <div className="flex w-full items-start gap-3">
               <AgentSpeakingAvatar
                 size="compact"
@@ -518,7 +792,7 @@ export function CallKenPage({
                 </p>
               </div>
             </div>
-          ) : (
+          ) : isEmbedded ? null : (
             <>
               <div className="z-10 grid w-full grid-cols-2 gap-2 sm:gap-3 text-xs text-zinc-600 dark:text-zinc-400 md:grid-cols-4">
                 <label className="flex flex-col gap-1">
@@ -663,7 +937,7 @@ export function CallKenPage({
               color="primary-destructive"
               className={
                 isEmbedded
-                  ? "z-10 w-auto max-w-full self-start !rounded-lg !bg-red-600 !px-3 !py-1.5 !text-xs !font-semibold !text-white !shadow-none hover:!bg-red-700 dark:!bg-red-600 dark:hover:!bg-red-700"
+                  ? embeddedEndClass
                   : "z-10 !rounded-xl !bg-red-600 !px-5 !py-3 !text-sm !font-semibold !text-white hover:!bg-red-700 dark:!bg-red-600 dark:hover:!bg-red-700"
               }
               size={isEmbedded ? "sm" : "lg"}
@@ -672,17 +946,19 @@ export function CallKenPage({
                 setSession(null);
                 setIsAgentSpeaking(false);
               }}
-              iconLeading={<PhoneHangUp data-icon />}
+              iconLeading={
+                isVocabEmbed && session ? undefined : <PhoneHangUp data-icon />
+              }
             >
               {isEmbedded ? "End" : "End Call"}
             </Button>
           ) : (
             <Button
               isDisabled={loading}
-              size={isEmbedded ? "sm" : "lg"}
+              size={isEmbedded ? (isVocabEmbed ? "md" : "sm") : "lg"}
               className={
                 isEmbedded
-                  ? "z-10 w-auto max-w-full self-start !rounded-lg !bg-zinc-900 !px-3 !py-1.5 !text-xs !font-semibold !text-white !shadow-none !transition hover:!bg-zinc-800 disabled:!opacity-50 dark:!bg-zinc-100 dark:!text-zinc-900 dark:hover:!bg-zinc-200"
+                  ? embeddedStartClass
                   : "z-10 !rounded-xl !bg-zinc-900 !px-5 !py-3 !text-sm !font-semibold !text-white !transition hover:!bg-zinc-800 disabled:!opacity-50 dark:!bg-zinc-100 dark:!text-zinc-900 dark:hover:!bg-zinc-200"
               }
               onClick={async () => {
@@ -713,15 +989,17 @@ export function CallKenPage({
                     typeof crypto !== "undefined" && "randomUUID" in crypto
                       ? crypto.randomUUID()
                       : String(Date.now());
-                  const startedAt = new Date().toISOString();
-                  setSavedSessions((prev) => {
-                    const next: SavedSession[] = [
-                      ...prev,
-                      { id: sessionId, startedAt, messages: [] },
-                    ];
-                    persistSessions(next);
-                    return next;
-                  });
+                  if (!isVocabEmbed) {
+                    const startedAt = new Date().toISOString();
+                    setSavedSessions((prev) => {
+                      const next: SavedSession[] = [
+                        ...prev,
+                        { id: sessionId, startedAt, messages: [] },
+                      ];
+                      persistSessions(next);
+                      return next;
+                    });
+                  }
                   const selectedMode =
                     LEARNING_MODES.find((m) => m.id === modeId) ??
                     LEARNING_MODES[0];
@@ -761,44 +1039,24 @@ When speaking aloud:
                   const agent = new RealtimeAgent({
                     name: "Agent",
                     instructions,
-                    tools: [],
+                    tools: vocabRealtimeTools,
                   });
                   // Keep VAD patience separate from TTS speaking speed: short silence_ms + low threshold
                   // makes rustle/noise look like “user spoke” and steals the turn from the assistant.
-                  const silenceDurationMs =
-                    speakingSpeed === "slow"
-                      ? 2600
-                      : speakingSpeed === "normal"
-                        ? 2100
-                        : 1500;
+                  const transcriptionPrompt =
+                    modeId === "networking"
+                      ? "User speaks English; computer networking and IT vocabulary."
+                      : engooArticle
+                        ? "User speaks English; structured reading lesson with vocabulary, article, and discussion questions."
+                        : discussionArticle
+                          ? "User speaks English; discussing a reading or news article with the tutor."
+                          : "User speaks English.";
                   void playBeep(880, 90, 0.02);
                   const session = new RealtimeSession(agent, {
-                    config: {
-                      audio: {
-                        input: {
-                          turnDetection: {
-                            type: "server_vad",
-                            createResponse: true,
-                            silenceDurationMs,
-                            threshold: 0.68,
-                            prefixPaddingMs: 400,
-                            interruptResponse: false,
-                          },
-                          transcription: {
-                            model: "whisper-1",
-                            language: "en",
-                            prompt:
-                              modeId === "networking"
-                                ? "User speaks English; computer networking and IT vocabulary."
-                                : engooArticle
-                                  ? "User speaks English; structured reading lesson with vocabulary, article, and discussion questions."
-                                  : discussionArticle
-                                    ? "User speaks English; discussing a reading or news article with the tutor."
-                                    : "User speaks English.",
-                          },
-                        },
-                      },
-                    },
+                    config: realtimeSessionAudioConfig(
+                      speakingSpeed,
+                      transcriptionPrompt,
+                    ),
                   });
                   setSession(session);
                   const sessionAny = session as unknown as {
@@ -851,6 +1109,7 @@ When speaking aloud:
                   });
                   session.on("history_updated", (event) => {
                     setHistory(event);
+                    if (isVocabEmbed) return;
                     const messages: SavedMessage[] = event
                       .filter((item) => item.type === "message")
                       .map((item) => {
@@ -905,12 +1164,34 @@ When speaking aloud:
             </Button>
           )}
 
-          {runtimeError && (
+          {runtimeError ? (
             <p className="z-10 text-xs text-red-600 dark:text-red-400">
               {runtimeError}
             </p>
-          )}
+          ) : null}
         </div>
+        ) : isVocabEmbed ? (
+          <VocabSpeakingBar
+            phase="live"
+            loading={!session || loading}
+            isAgentSpeaking={isAgentSpeaking}
+            statusText={embeddedStatusText}
+            error={runtimeError}
+            onEnd={() => {
+              sessionRef.current?.close();
+              setSession(null);
+              setIsAgentSpeaking(false);
+            }}
+            onStart={
+              runtimeError && !session
+                ? () => {
+                    vocabAutoStartedRef.current = false;
+                    void startVocabSession();
+                  }
+                : undefined
+            }
+          />
+        ) : null}
 
         {!isEmbedded && attachmentPreview ? (
           <div className="border-t border-zinc-200 px-4 py-3 dark:border-zinc-700 lg:hidden">
@@ -922,6 +1203,7 @@ When speaking aloud:
           </div>
         ) : null}
 
+        {!isVocabEmbed && (
         <ol
           className={
             isEmbedded
@@ -930,11 +1212,12 @@ When speaking aloud:
           }
         >
           {isEmbedded &&
+          !isVocabEmbed &&
           !(session?.history ?? []).some((item) => item.type === "message") ? (
-            <li className="list-none rounded-xl border border-dashed border-zinc-200 bg-zinc-50/80 px-4 py-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
-              Conversation transcript will appear here as you speak with the
-              tutor.
-            </li>
+              <li className="list-none rounded-xl border border-dashed border-zinc-200 bg-zinc-50/80 px-4 py-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
+                Conversation transcript will appear here as you speak with the
+                tutor.
+              </li>
           ) : null}
           {session?.history.map((item) => {
             if (item.type === "message") {
@@ -1001,6 +1284,7 @@ When speaking aloud:
             }
           })}
         </ol>
+        )}
 
         {!isEmbedded && savedSessions.length > 0 && (
           <div className="mt-4 border-t border-zinc-200 pt-4 dark:border-zinc-700">
