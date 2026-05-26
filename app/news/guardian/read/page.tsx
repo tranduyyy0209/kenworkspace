@@ -9,7 +9,8 @@ import { useI18n } from "@/components/i18n-provider";
 import { AddFlashcardModal } from "@/components/ielts";
 import { storeEngooCallContext } from "@/lib/engoo-call-context";
 import { buildGuardianEngooTutorPayload } from "@/lib/guardian-engoo-tutor-payload";
-import { ARTICLE_READ_BODY_CLASS } from "@/lib/article-read-body-class";
+import { ArticleReadBody } from "@/components/articles/article-read-body";
+import { createArticleReadLoadGeneration } from "@/lib/article-read-load-generation";
 import { shouldDismissSelectionLookup } from "@/components/lookup/selection-lookup-floating";
 import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
 import { SelectionLookupStackShell } from "@/components/lookup/selection-lookup-stack-shell";
@@ -91,6 +92,7 @@ function GuardianReadInner() {
   const defineAbortRef = useRef<AbortController | null>(null);
   const translateAbortRef = useRef<AbortController | null>(null);
   const translateGenGuard = useRef(createAsyncGenerationGuard());
+  const articleLoadGen = useRef(createArticleReadLoadGeneration());
 
   useEffect(() => {
     const onMouseUp = () => {
@@ -320,7 +322,7 @@ function GuardianReadInner() {
       return;
     }
 
-    let cancelled = false;
+    const loadGen = articleLoadGen.current.start();
     setLoading(true);
     setError(null);
     setTitle(null);
@@ -350,7 +352,7 @@ function GuardianReadInner() {
         try {
           data = JSON.parse(text) as typeof data;
         } catch (parseErr) {
-          if (!cancelled) {
+          if (!articleLoadGen.current.isStale(loadGen)) {
             const preview = text.replace(/\s+/g, " ").trim().slice(0, 300);
             console.warn("[guardian-read:client] non-JSON body", {
               status: res.status,
@@ -369,7 +371,7 @@ function GuardianReadInner() {
           }
           return;
         }
-        if (cancelled) return;
+        if (articleLoadGen.current.isStale(loadGen)) return;
         if (!res.ok) {
           const code =
             typeof data.code === "string" && data.code.length > 0
@@ -399,15 +401,13 @@ function GuardianReadInner() {
           )
           .catch(() => {});
       } catch {
-        if (!cancelled) setError(t("networkErrorTryAgain"));
+        if (!articleLoadGen.current.isStale(loadGen)) {
+          setError(t("networkErrorTryAgain"));
+        }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!articleLoadGen.current.isStale(loadGen)) setLoading(false);
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [urlParam, t]);
 
   if (!urlParam) {
@@ -492,10 +492,10 @@ function GuardianReadInner() {
                   {t("guardianReadKicker")}
                 </p>
                 <hr className="my-8 border-0 border-t border-zinc-200/80 dark:border-zinc-700/80 sm:my-10" />
-                <div
-                  ref={articleBodyRef}
-                  className={ARTICLE_READ_BODY_CLASS}
-                  dangerouslySetInnerHTML={{ __html: html ?? "" }}
+                <ArticleReadBody
+                  key={urlParam}
+                  html={html ?? ""}
+                  bodyRef={articleBodyRef}
                 />
               </article>
             </div>
@@ -641,6 +641,11 @@ function GuardianReadInner() {
   );
 }
 
+function GuardianReadKeyed() {
+  const urlParam = useSearchParams().get("url")?.trim() ?? "";
+  return <GuardianReadInner key={urlParam} />;
+}
+
 export default function GuardianReadPage() {
   const { t } = useI18n();
   return (
@@ -651,7 +656,7 @@ export default function GuardianReadPage() {
         </div>
       }
     >
-      <GuardianReadInner />
+      <GuardianReadKeyed />
     </Suspense>
   );
 }

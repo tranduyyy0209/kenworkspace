@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Loader2, RotateCcw, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
+import { useDailyTasks } from "@/components/daily-tasks/daily-tasks-context";
 import { FlashcardMcOption } from "@/components/flashcards/FlashcardMcOption";
 import type { AiQuizOption } from "@/lib/flashcard-quiz-ai";
 import type { Flashcard } from "@/lib/flashcard-storage";
@@ -36,7 +37,6 @@ import { compactQuizSessionKey } from "@/lib/flashcard-quiz-session-key";
 import {
   PRACTICE_DAILY_MIN_ANSWERED,
   plannedPracticeRoundSteps,
-  qualifiesForDailyPracticeTask,
   rememberPracticeRoundCardIds,
   type PracticeSlot,
 } from "@/lib/flashcard-practice-session";
@@ -103,6 +103,7 @@ export function FlashcardDailyReview({
   onSessionEnd,
 }: Props) {
   const { t } = useI18n();
+  const { counters } = useDailyTasks();
   const [open, setOpen] = useState(false);
   const [wordIndex, setWordIndex] = useState(0);
   const [step, setStep] = useState<DrillStep>("gap");
@@ -127,7 +128,7 @@ export function FlashcardDailyReview({
   >({});
   const [correctCount, setCorrectCount] = useState(0);
   const [sessionDone, setSessionDone] = useState(false);
-  const [dailyTaskQualified, setDailyTaskQualified] = useState(true);
+  const [dailyTaskQualified, setDailyTaskQualified] = useState(false);
   const [drillSlots, setDrillSlots] = useState<PracticeSlot[]>([]);
   const [quizByCardId, setQuizByCardId] = useState<Record<string, AiCardQuiz>>(
     {},
@@ -217,36 +218,32 @@ export function FlashcardDailyReview({
     reportVocabPracticeProgress();
   }
 
-  function maybeCountDailyPracticeTask() {
-    if (practiceDailyCountedRef.current) return;
-    const total = sessionSlots.length;
-    const completed = completedSlotIndicesRef.current.size;
-    if (completed < dailyMinSteps) return;
-    if (
-      !qualifiesForDailyPracticeTask(
-        correctCountRef.current,
-        completed,
-        total,
-      )
-    ) {
-      return;
+  function onDailyPracticeCounterUpdate(value: number, completed: boolean) {
+    if (completed || value >= dailyMinSteps) {
+      practiceDailyCountedRef.current = true;
+      setDailyTaskQualified(true);
+      rememberPracticeRoundCardIds(
+        sessionSlots.map((s) => s.card.id),
+      );
     }
-    practiceDailyCountedRef.current = true;
-    setDailyTaskQualified(true);
-    rememberPracticeRoundCardIds(
-      sessionSlots.map((s) => s.card.id),
-    );
   }
 
   function reportVocabPracticeProgress() {
-    const completed = completedSlotIndicesRef.current.size;
     void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
-      ({ syncVocabPracticeCounter }) => syncVocabPracticeCounter(completed),
+      async ({ incrementVocabPracticeCounter }) => {
+        const data = await incrementVocabPracticeCounter();
+        if (data) onDailyPracticeCounterUpdate(data.value, data.completed);
+      },
     );
-    if (completed >= dailyMinSteps) {
-      maybeCountDailyPracticeTask();
-    }
   }
+
+  useEffect(() => {
+    const today = counters.vocab_practice ?? 0;
+    if (today >= dailyMinSteps) {
+      practiceDailyCountedRef.current = true;
+      setDailyTaskQualified(true);
+    }
+  }, [counters.vocab_practice, dailyMinSteps]);
 
   function loadQuizForCard(
     card: Flashcard,
@@ -357,25 +354,11 @@ export function FlashcardDailyReview({
 
   function completePracticeRound() {
     finishCurrentSlot();
-    const total = sessionSlots.length;
-    const completed = completedSlotIndicesRef.current.size;
-    const qualified = qualifiesForDailyPracticeTask(
-      correctCountRef.current,
-      completed,
-      total,
-    );
-    setDailyTaskQualified(qualified);
-    if (qualified) {
-      rememberPracticeRoundCardIds(sessionSlots.map((s) => s.card.id));
-    }
     setOpen(false);
     setWordIndex(0);
     setStep("gap");
     setSessionDone(true);
     resetStepState();
-    if (qualified && !practiceDailyCountedRef.current) {
-      maybeCountDailyPracticeTask();
-    }
   }
 
   function resetStepState() {
@@ -557,8 +540,9 @@ export function FlashcardDailyReview({
   function startDrill() {
     sessionGenRef.current += 1;
     setSessionDone(false);
-    setDailyTaskQualified(true);
-    practiceDailyCountedRef.current = false;
+    const todayCount = counters.vocab_practice ?? 0;
+    setDailyTaskQualified(todayCount >= dailyMinSteps);
+    practiceDailyCountedRef.current = todayCount >= dailyMinSteps;
     setQuizByCardId({});
     quizLoadInFlightRef.current.clear();
     usedCorrectLabelsRef.current = new Set();

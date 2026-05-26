@@ -74,6 +74,7 @@ create table if not exists public.writing_progress (
   task2_html text not null default '',
   tasks_completed smallint not null default 0 check (tasks_completed between 0 and 3),
   highlights jsonb not null default '[]'::jsonb,
+  is_public boolean not null default true,
   updated_at timestamptz not null default now(),
   primary key (user_id, set_id, test_id)
 );
@@ -87,6 +88,9 @@ comment on table public.writing_progress is
 comment on column public.writing_progress.tasks_completed is
   'Bitmask: bit0=Task 1 ≥150 words, bit1=Task 2 ≥250 words.';
 
+comment on column public.writing_progress.is_public is
+  'When true, any logged-in user can read this draft via /api/writing/public.';
+
 alter table public.writing_progress enable row level security;
 
 -- If the table already exists without tasks_completed:
@@ -99,3 +103,10 @@ alter table public.writing_progress
 alter table public.writing_progress
   add constraint writing_progress_tasks_completed_check
   check (tasks_completed between 0 and 3);
+
+alter table public.writing_progress
+  add column if not exists is_public boolean not null default true;
+
+create index if not exists writing_progress_public_updated_idx
+  on public.writing_progress (updated_at desc)
+  where is_public = true;

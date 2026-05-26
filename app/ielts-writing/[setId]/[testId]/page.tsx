@@ -4,7 +4,8 @@ import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 import { notFound, useParams } from "next/navigation";
-import { ChevronLeft, BookText, Maximize2, Minimize2 } from "lucide-react";
+import { ChevronLeft, BookText, Link2, Maximize2, Minimize2 } from "lucide-react";
+import { useAuth } from "@/lib/auth-context";
 import { getWritingTest } from "@/lib/writing-data";
 import { getWritingContent } from "@/lib/writing-content";
 import { useI18n } from "@/components/i18n-provider";
@@ -13,8 +14,13 @@ import { getWritingProgress, upsertWritingProgress } from "@/lib/writing-progres
 import { AddFlashcardModal, HighlightableSegment, HighlightToolbar, HighlightsContext, type Highlight, } from "@/components/ielts";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 const RichTextEditor = dynamic(() => import("@/components/RichTextEditor").then((m) => m.RichTextEditor), { ssr: false, loading: () => <div className="min-h-[200px] animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800"/> });
+function writingViewPath(username: string, setId: string, testId: string) {
+    return `/ielts-writing/view/${encodeURIComponent(username)}/${setId}/${testId}`;
+}
+
 export default function WritingTestPage() {
     const { t } = useI18n();
+    const { user } = useAuth();
     const params = useParams<{
         setId: string;
         testId: string;
@@ -25,6 +31,8 @@ export default function WritingTestPage() {
     const content = useMemo(() => getWritingContent(setId, testId), [setId, testId]);
     const [task1Html, setTask1Html] = useState("");
     const [task2Html, setTask2Html] = useState("");
+    const [isPublic, setIsPublic] = useState(true);
+    const [shareCopied, setShareCopied] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [highlights, setHighlights] = useState<Highlight[]>([]);
     const [toolbar, setToolbar] = useState<{
@@ -156,6 +164,7 @@ export default function WritingTestPage() {
                 if (!row || cancelled) return;
                 setTask1Html(row.task1Html);
                 setTask2Html(row.task2Html);
+                setIsPublic(row.isPublic);
                 if (row.highlights.length > 0) {
                     setHighlights(row.highlights);
                 }
@@ -183,6 +192,7 @@ export default function WritingTestPage() {
                 task1Html,
                 task2Html,
                 highlights,
+                isPublic,
             }).then((result) => {
                 if (!result.ok) return;
                 setSaveHint("saved");
@@ -198,7 +208,20 @@ export default function WritingTestPage() {
             });
         }, AUTOSAVE_MS);
         return () => window.clearTimeout(timer);
-    }, [task1Html, task2Html, highlights, setId, testId]);
+    }, [task1Html, task2Html, highlights, isPublic, setId, testId]);
+
+    const shareUrl =
+        typeof window !== "undefined" && user?.username && isPublic
+            ? `${window.location.origin}${writingViewPath(user.username, setId, testId)}`
+            : "";
+
+    const copyShareLink = useCallback(() => {
+        if (!shareUrl) return;
+        void navigator.clipboard.writeText(shareUrl).then(() => {
+            setShareCopied(true);
+            window.setTimeout(() => setShareCopied(false), 2000);
+        });
+    }, [shareUrl]);
     const handleHighlightClick = useCallback(() => {
         if (!toolbar)
             return;
@@ -275,6 +298,16 @@ export default function WritingTestPage() {
               {t("writingSavedToCloud")}
             </span>
           )}
+          {isPublic && shareUrl ? (
+            <button
+              type="button"
+              onClick={copyShareLink}
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+            >
+              <Link2 className="h-3.5 w-3.5" />
+              {shareCopied ? t("writingShareLinkCopied") : t("writingShareLink")}
+            </button>
+          ) : null}
           <button type="button" onClick={toggleFullscreen} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200" aria-label={t("ariaToggleFullscreen")} title={t("ariaToggleFullscreen")}>
             {isFullscreen ? <Minimize2 className="h-4 w-4"/> : <Maximize2 className="h-4 w-4"/>}
           </button>
@@ -286,6 +319,22 @@ export default function WritingTestPage() {
       </nav>
 
       {content ? (<div ref={contentRef} className="relative space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-800/50">
+            <input
+              type="checkbox"
+              checked={isPublic}
+              onChange={(e) => setIsPublic(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-zinc-300"
+            />
+            <span>
+              <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                {t("writingPublicToggle")}
+              </span>
+              <span className="mt-0.5 block text-xs text-zinc-600 dark:text-zinc-400">
+                {t("writingPublicHint")}
+              </span>
+            </span>
+          </label>
           <HighlightsContext.Provider value={highlightsValue}>
           
           <section className="border-b border-zinc-200 pb-8 dark:border-zinc-700">

@@ -6,7 +6,7 @@ const ListeningListContent = dynamic(() => import("./ListeningListContent").then
 function ListeningListSkeleton() {
     return (<section className="space-y-4">
       <div className="h-5 w-32 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700"/>
-      <ul className="grid gap-4 sm:grid-cols-2">
+      <ul className="flex flex-col gap-4">
         {[1, 2].map((i) => (<li key={i} className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
             <div className="h-3 w-24 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700"/>
             <div className="h-5 w-40 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700"/>
@@ -19,7 +19,7 @@ function ListeningListSkeleton() {
 }
 export default function ListeningHomePage() {
     const { t } = useI18n();
-    return (<div className="mx-auto max-w-4xl space-y-8">
+    return (<div className="w-full space-y-8">
       <section className="rounded-2xl border border-zinc-200 bg-white p-7 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center gap-2">
           <Headphones className="h-6 w-6 text-zinc-600 dark:text-zinc-400"/>

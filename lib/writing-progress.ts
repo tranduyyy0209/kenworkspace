@@ -15,7 +15,28 @@ export type WritingProgressEntry = {
   task2Html: string;
   tasksCompleted: number;
   highlights: Highlight[];
+  isPublic: boolean;
   updatedAt: string;
+};
+
+export type PublicWritingListItem = {
+  username: string;
+  setId: string;
+  testId: string;
+  tasksCompleted: number;
+  updatedAt: string;
+};
+
+export type PublicWritingDetail = {
+  username: string;
+  userId: string;
+  setId: string;
+  testId: string;
+  task1Html: string;
+  task2Html: string;
+  tasksCompleted: number;
+  updatedAt: string;
+  isOwner: boolean;
 };
 
 export type UpsertWritingProgressInput = {
@@ -24,6 +45,7 @@ export type UpsertWritingProgressInput = {
   task1Html: string;
   task2Html: string;
   highlights?: Highlight[];
+  isPublic?: boolean;
 };
 
 export const WRITING_TASK_COUNT = 2;
@@ -91,8 +113,56 @@ function mapRow(row: Record<string, unknown>): WritingProgressEntry {
     task2Html: typeof row.task2Html === "string" ? row.task2Html : "",
     tasksCompleted: Number(row.tasksCompleted) || 0,
     highlights: parseHighlights(row.highlights),
+    isPublic: row.isPublic !== false,
     updatedAt: String(row.updatedAt ?? ""),
   };
+}
+
+export async function getPublicWritingList(): Promise<PublicWritingListItem[]> {
+  try {
+    const res = await authFetch("/api/writing/public");
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data)) return [];
+    return data.filter(
+      (r): r is PublicWritingListItem =>
+        r != null &&
+        typeof r === "object" &&
+        typeof (r as PublicWritingListItem).username === "string" &&
+        typeof (r as PublicWritingListItem).setId === "string" &&
+        typeof (r as PublicWritingListItem).testId === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+export async function getPublicWritingByUsername(
+  username: string,
+  setId: string,
+  testId: string,
+): Promise<PublicWritingDetail | null> {
+  try {
+    const q = new URLSearchParams({ username, setId, testId });
+    const res = await authFetch(`/api/writing/public?${q}`);
+    if (!res.ok) return null;
+    const row = await res.json();
+    if (!row || typeof row !== "object") return null;
+    const r = row as Record<string, unknown>;
+    return {
+      username: String(r.username ?? ""),
+      userId: String(r.userId ?? ""),
+      setId: String(r.setId ?? ""),
+      testId: String(r.testId ?? ""),
+      task1Html: typeof r.task1Html === "string" ? r.task1Html : "",
+      task2Html: typeof r.task2Html === "string" ? r.task2Html : "",
+      tasksCompleted: Number(r.tasksCompleted) || 0,
+      updatedAt: String(r.updatedAt ?? ""),
+      isOwner: Boolean(r.isOwner),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function getWritingProgress(
@@ -156,6 +226,9 @@ export async function upsertWritingProgress(
         task1Html: input.task1Html,
         task2Html: input.task2Html,
         highlights: input.highlights ?? [],
+        ...(typeof input.isPublic === "boolean"
+          ? { isPublic: input.isPublic }
+          : {}),
       }),
     });
     if (!res.ok) return fail;

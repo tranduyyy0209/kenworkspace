@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
+import { ArticleReadBody } from "@/components/articles/article-read-body";
+import { createArticleReadLoadGeneration } from "@/lib/article-read-load-generation";
 import { FOOTBALL_READ_BODY_CLASS } from "@/lib/football-read-body-class";
 
 function safeReturnTo(raw: string | null): string {
@@ -30,6 +32,7 @@ function FootballReadInner() {
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const articleLoadGen = useRef(createArticleReadLoadGeneration());
 
   useEffect(() => {
     if (!urlParam) {
@@ -38,7 +41,7 @@ function FootballReadInner() {
       return;
     }
 
-    let cancelled = false;
+    const loadGen = articleLoadGen.current.start();
     setLoading(true);
     setError(null);
     setTitle(null);
@@ -56,7 +59,7 @@ function FootballReadInner() {
           html?: string;
           url?: string;
         };
-        if (cancelled) return;
+        if (articleLoadGen.current.isStale(loadGen)) return;
         if (!res.ok) {
           setError(data.error ?? "Could not load article.");
           return;
@@ -65,15 +68,13 @@ function FootballReadInner() {
         setHtml(data.html ?? "");
         setSourceUrl(data.url ?? urlParam);
       } catch {
-        if (!cancelled) setError("Network error.");
+        if (!articleLoadGen.current.isStale(loadGen)) {
+          setError("Network error.");
+        }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!articleLoadGen.current.isStale(loadGen)) setLoading(false);
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [urlParam]);
 
   if (!urlParam) {
@@ -152,9 +153,10 @@ function FootballReadInner() {
                   Reader view · BBC Sport
                 </p>
                 <hr className="my-8 border-0 border-t border-zinc-200/80 dark:border-zinc-700/80 sm:my-10" />
-                <div
+                <ArticleReadBody
+                  key={urlParam}
+                  html={html ?? ""}
                   className={FOOTBALL_READ_BODY_CLASS}
-                  dangerouslySetInnerHTML={{ __html: html ?? "" }}
                 />
               </article>
             </div>
@@ -163,6 +165,11 @@ function FootballReadInner() {
       </div>
     </div>
   );
+}
+
+function FootballReadKeyed() {
+  const urlParam = useSearchParams().get("url")?.trim() ?? "";
+  return <FootballReadInner key={urlParam} />;
 }
 
 export default function FootballReadPage() {
@@ -174,7 +181,7 @@ export default function FootballReadPage() {
         </div>
       }
     >
-      <FootballReadInner />
+      <FootballReadKeyed />
     </Suspense>
   );
 }

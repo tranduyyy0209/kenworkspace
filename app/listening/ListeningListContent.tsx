@@ -95,7 +95,7 @@ export function ListeningListContent() {
         </h2>
       </div>
 
-      <ul className="grid gap-4 sm:grid-cols-2">
+      <ul className="flex flex-col gap-4">
         {listeningSets.map((set) => (
           <li
             key={set.id}

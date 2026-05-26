@@ -67,7 +67,7 @@ export default function IeltsSpeakingPage() {
             }
         }
     }
-    return (<div className="mx-auto max-w-4xl space-y-8">
+    return (<div className="w-full space-y-8">
       <section className="rounded-2xl border border-zinc-200 bg-white p-7 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center gap-2">
           <Mic className="h-6 w-6 text-zinc-600 dark:text-zinc-400"/>
@@ -110,7 +110,7 @@ export default function IeltsSpeakingPage() {
             {t("noTopicsYet")}
           </p>)}
 
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+        <ul className="mt-4 flex flex-col gap-3">
           {loading ? (<p className="mt-4 text-sm text-zinc-500">{t("loadingDots")}</p>) : (topics.map((topic) => (<TopicFolder key={topic.id} topic={topic} questionCount={counts[topic.id] ?? 0} onRename={(newName) => handleRenameTopic(topic.id, newName)} onDelete={() => handleDeleteTopic(topic.id)} t={t}/>)))}
         </ul>
       </section>
@@ -123,7 +123,7 @@ export default function IeltsSpeakingPage() {
           </h2>
         </div>
 
-        <ul className="grid gap-4 sm:grid-cols-2">
+        <ul className="flex flex-col gap-4">
           {speakingCamSets.map((set) => (<li key={set.id} className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
               <div>
                 <p className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">

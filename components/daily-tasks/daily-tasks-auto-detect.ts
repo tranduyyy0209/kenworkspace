@@ -160,12 +160,13 @@ export function publishVocabAiCounterFromServer(
   });
 }
 
-/** Sync practice progress (0–10 completed slots) toward the daily vocab practice task. */
-export function syncVocabPracticeCounter(completedSlots: number): void {
-  const value = Math.max(0, Math.floor(completedSlots));
-  void postCounter("vocab_practice", "vocab_practice_daily", {
-    mode: "setMax",
-    value,
+/** +1 per completed practice card (cumulative across sessions today). */
+export async function incrementVocabPracticeCounter(): Promise<{
+  value: number;
+  completed: boolean;
+} | null> {
+  return postCounter("vocab_practice", "vocab_practice_daily", {
+    mode: "increment",
   });
 }
 

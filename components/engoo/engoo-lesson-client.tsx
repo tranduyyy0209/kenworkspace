@@ -69,6 +69,7 @@ import {
   stripEngooPrnPlaceholders,
 } from "@/lib/engoo-format-text";
 import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
+import { createArticleReadLoadGeneration } from "@/lib/article-read-load-generation";
 
 function EngooHighlightPlain({
   id,
@@ -1133,21 +1134,28 @@ export function EngooLessonClient({ masterId }: { masterId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tutorOpen, setTutorOpen] = useState(false);
+  const lessonLoadGen = useRef(createArticleReadLoadGeneration());
 
   const load = useCallback(async () => {
+    const loadGen = lessonLoadGen.current.start();
     setLoading(true);
     setError(null);
+    setData(null);
+    setTutorOpen(false);
     try {
       const res = await fetch(
         `/api/engoo/lesson?masterId=${encodeURIComponent(masterId)}`,
       );
+      if (lessonLoadGen.current.isStale(loadGen)) return;
       if (!res.ok) {
         const j = (await res.json()) as { error?: string };
+        if (lessonLoadGen.current.isStale(loadGen)) return;
         setError(j.error ?? "Could not load lesson.");
         setData(null);
         return;
       }
       const payload = (await res.json()) as EngooArticlePayload;
+      if (lessonLoadGen.current.isStale(loadGen)) return;
       setData(payload);
       storeEngooCallContext(masterId, payload);
       void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
@@ -1155,10 +1163,12 @@ export function EngooLessonClient({ masterId }: { masterId: string }) {
           tryIncrementEngooReadCounter(masterId),
       );
     } catch {
-      setError("Network error.");
-      setData(null);
+      if (!lessonLoadGen.current.isStale(loadGen)) {
+        setError("Network error.");
+        setData(null);
+      }
     } finally {
-      setLoading(false);
+      if (!lessonLoadGen.current.isStale(loadGen)) setLoading(false);
     }
   }, [masterId]);
 

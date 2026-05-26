@@ -5,7 +5,7 @@ import { computeWritingTasksBitmask } from "@/lib/writing-progress";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 const SELECT_COLS =
-  "set_id,test_id,task1_html,task2_html,tasks_completed,highlights,updated_at";
+  "set_id,test_id,task1_html,task2_html,tasks_completed,highlights,is_public,updated_at";
 
 function mapApiRow(r: {
   set_id: string;
@@ -14,6 +14,7 @@ function mapApiRow(r: {
   task2_html: string | null;
   tasks_completed: number | null;
   highlights: unknown;
+  is_public: boolean | null;
   updated_at: string;
 }) {
   return {
@@ -23,6 +24,7 @@ function mapApiRow(r: {
     task2Html: r.task2_html ?? "",
     tasksCompleted: r.tasks_completed ?? 0,
     highlights: Array.isArray(r.highlights) ? r.highlights : [],
+    isPublic: r.is_public !== false,
     updatedAt: r.updated_at,
   };
 }
@@ -76,6 +78,22 @@ export async function PUT(req: Request) {
     const now = new Date().toISOString();
 
     const db = supabaseForUserData();
+    let isPublic = true;
+    if (typeof body?.isPublic === "boolean") {
+      isPublic = body.isPublic;
+    } else {
+      const { data: existing } = await db
+        .from("writing_progress")
+        .select("is_public")
+        .eq("user_id", user.id)
+        .eq("set_id", setId)
+        .eq("test_id", testId)
+        .maybeSingle();
+      if (existing && typeof existing.is_public === "boolean") {
+        isPublic = existing.is_public;
+      }
+    }
+
     const { error } = await db.from("writing_progress").upsert(
       {
         user_id: user.id,
@@ -85,6 +103,7 @@ export async function PUT(req: Request) {
         task2_html: task2Html,
         tasks_completed: tasksCompleted,
         highlights,
+        is_public: isPublic,
         updated_at: now,
       },
       { onConflict: "user_id,set_id,test_id" },

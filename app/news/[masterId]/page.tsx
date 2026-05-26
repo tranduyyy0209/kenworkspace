@@ -21,7 +21,7 @@ export default async function NewsLessonPage({
       </div>
     );
   }
-  return <EngooLessonClient masterId={masterId} />;
+  return <EngooLessonClient key={masterId} masterId={masterId} />;
 }
 
 export async function generateMetadata({
