@@ -389,24 +389,54 @@ export function FormFields({
         />
       </Field>
 
-      <Field label="Notes" htmlFor="dolphin-notes">
-        <textarea
-          id="dolphin-notes"
-          value={values.notesText}
-          onChange={(e) => set("notesText", e.target.value)}
-          disabled={disabled}
-          rows={3}
-          spellCheck={false}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          data-1p-ignore="true"
-          data-lpignore="true"
-          data-form-type="other"
-          placeholder="username|password|recovery|2fa"
-          className={`${DOLPHIN_INPUT_CLASS} font-mono`}
-        />
-      </Field>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label
+            htmlFor="dolphin-notes-mail-provider"
+            className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
+          >
+            Notes mail
+          </label>
+          <select
+            id="dolphin-notes-mail-provider"
+            value={values.notesMailProvider}
+            onChange={(e) =>
+              set(
+                "notesMailProvider",
+                e.target.value === "hotmail" ? "hotmail" : "gmail",
+              )
+            }
+            disabled={disabled}
+            className={DOLPHIN_SELECT_COMPACT_CLASS}
+            title="Gmail: Preply → Gmail login. Hotmail/Outlook: Preply → smail1s.com."
+          >
+            <option value="gmail">Gmail</option>
+            <option value="hotmail">Hotmail / Outlook</option>
+          </select>
+        </div>
+        <Field label="Notes" htmlFor="dolphin-notes">
+          <textarea
+            id="dolphin-notes"
+            value={values.notesText}
+            onChange={(e) => set("notesText", e.target.value)}
+            disabled={disabled}
+            rows={3}
+            spellCheck={false}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            data-form-type="other"
+            placeholder={
+              values.notesMailProvider === "hotmail"
+                ? "email|pass|refresh_token|client_id"
+                : "email|password|recovery|2fa"
+            }
+            className={`${DOLPHIN_INPUT_CLASS} font-mono`}
+          />
+        </Field>
+      </div>
     </div>
   );
 }

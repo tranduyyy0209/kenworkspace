@@ -53,3 +53,6 @@ export const PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE = 1;
 /** Hard cap on the number of URLs the login API will accept for `afterPreplyUrls`. */
 export const DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX =
   DOLPHIN_EXTRA_TAB_URLS_MAX + PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE;
+
+/** Hotmail/Outlook reader opened after Preply signup (Notes → Hotmail/Outlook). */
+export const DOLPHIN_HOTMAIL_READER_URL = "https://smail1s.com/";

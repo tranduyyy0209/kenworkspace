@@ -1,14 +1,11 @@
 "use client";
 
-import { HighlightableSegment } from "@/components/ielts";
-import { formatReadingQuestionRange } from "@/components/reading/reading-question-utils";
+import {
+    IeltsQuestionIntro,
+    type IeltsIntroLine,
+} from "@/components/ielts/IeltsQuestionIntro";
 
-export type ReadingIntroLine = {
-    id: string;
-    text: string;
-    /** e.g. "Write" — slightly bolder lead-in before option lines. */
-    emphasis?: boolean;
-};
+export type ReadingIntroLine = IeltsIntroLine;
 
 type Props = {
     qStart: number;
@@ -18,7 +15,7 @@ type Props = {
     segmentIdPrefix: string;
 };
 
-/** YouPass-style question block header: blue instruction panel + optional centered title. */
+/** @deprecated Use `IeltsQuestionIntro` — kept for reading imports. */
 export function ReadingQuestionIntro({
     qStart,
     qEnd,
@@ -27,33 +24,12 @@ export function ReadingQuestionIntro({
     segmentIdPrefix,
 }: Props) {
     return (
-        <header className="ielts-reading-qblock-intro">
-            <div className="ielts-reading-qblock-instructions">
-                <p className="ielts-reading-qblock-range">
-                    {formatReadingQuestionRange(qStart, qEnd)}
-                </p>
-                {lines.map(({ id, text, emphasis }) => (
-                    <p
-                        key={id}
-                        className={
-                            emphasis
-                                ? "ielts-reading-qblock-line ielts-reading-qblock-line-emphasis"
-                                : "ielts-reading-qblock-line"
-                        }
-                    >
-                        <HighlightableSegment id={`${segmentIdPrefix}-${id}`}>
-                            {text}
-                        </HighlightableSegment>
-                    </p>
-                ))}
-            </div>
-            {title ? (
-                <p className="ielts-reading-qblock-title">
-                    <HighlightableSegment id={`${segmentIdPrefix}-title`}>
-                        {title}
-                    </HighlightableSegment>
-                </p>
-            ) : null}
-        </header>
+        <IeltsQuestionIntro
+            qStart={qStart}
+            qEnd={qEnd}
+            lines={lines}
+            title={title}
+            segmentIdPrefix={segmentIdPrefix}
+        />
     );
 }

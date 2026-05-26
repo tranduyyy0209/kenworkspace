@@ -8,7 +8,6 @@ import { SingleChoiceSection } from "./shared/SingleChoiceSection";
 import { MatchingSection } from "./shared/MatchingSection";
 import { NotesCellParts } from "./shared/NotesCellParts";
 import { QBadge } from "./shared/QBadge";
-import { InstructionSubBold } from "./shared/InstructionSubBold";
 import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";
 import { listeningSectionCardClass, notesContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass, selectClass, tickClass } from "./shared/questionStyles";
 type Props = {
@@ -68,16 +67,8 @@ function Part2ContentInner(props: Props) {
             minQ,
             maxQ,
             key: "table",
-            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ}>
-          <div className="space-y-1.5 text-base text-zinc-800 dark:text-zinc-200">
-            <p className="font-semibold">
-              <HighlightableSegment id={seg("table-inst")}>{tableCompletion.instruction}</HighlightableSegment>
-            </p>
-            <p className="text-zinc-700 dark:text-zinc-300">
-              <InstructionSubBold text={tableCompletion.instructionSub}/>
-            </p>
-          </div>
-          <section className={`mt-4 overflow-x-auto ${listeningSectionCardClass}`}>
+            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={tableCompletion.instruction} instructionSub={tableCompletion.instructionSub} segmentIdPrefix={seg("table-inst")}>
+          <section className={`overflow-x-auto ${listeningSectionCardClass}`}>
               {(() => {
                     const titleRedundant = tableCompletion.columns.join(" / ") === tableCompletion.title.trim();
                     if (!titleRedundant) {
@@ -120,16 +111,8 @@ function Part2ContentInner(props: Props) {
             minQ,
             maxQ,
             key: "notes",
-            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ}>
-          <div className="space-y-1.5 text-base text-zinc-800 dark:text-zinc-200">
-            <p className="font-semibold">
-              <HighlightableSegment id={seg("notes-inst")}>{notesCompletion.instruction}</HighlightableSegment>
-            </p>
-            <p className="text-zinc-700 dark:text-zinc-300">
-              <InstructionSubBold text={notesCompletion.instructionSub}/>
-            </p>
-          </div>
-          <section className={`mt-3 ${listeningSectionCardClass} px-5 py-3`}>
+            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={notesCompletion.instruction} instructionSub={notesCompletion.instructionSub} segmentIdPrefix={seg("notes-inst")}>
+          <section className={`${listeningSectionCardClass} px-5 py-3`}>
             {notesCompletion.sections.map((section, i) => {
                     const titleLines = section.title ? section.title.split(/\n/) : [];
                     const mainTitle = titleLines[0]?.trim() ?? "";
@@ -160,8 +143,8 @@ function Part2ContentInner(props: Props) {
             minQ,
             maxQ,
             key: "matchrole",
-            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ}>
-        <MatchingSection instruction={matchingRole.instruction} title={matchingRole.title} options={matchingRole.options} items={matchingRole.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("matchrole")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText}/>
+            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={matchingRole.instruction} segmentIdPrefix={seg("matchrole-inst")}>
+        <MatchingSection instruction={matchingRole.instruction} title={matchingRole.title} options={matchingRole.options} items={matchingRole.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("matchrole")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
         </QuestionBlockHeading>),
         });
     }
@@ -173,11 +156,8 @@ function Part2ContentInner(props: Props) {
             minQ,
             maxQ,
             key: "map",
-            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ}>
-          <p className="mb-2 text-base font-semibold text-zinc-800 dark:text-zinc-200">
-            <HighlightableSegment id={seg("map-inst")}>{mapLabeling.instruction}</HighlightableSegment>
-          </p>
-        <section key="map" className={`mt-4 ${listeningSectionCardClass}`}>
+            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={mapLabeling.instruction} segmentIdPrefix={seg("map-inst")}>
+        <section key="map" className={listeningSectionCardClass}>
           {mapLabeling.imageUrl && (<figure className="mb-4">
               <img src={mapLabeling.imageUrl} alt="Map for labelling" className="max-h-[420px] w-full rounded border border-zinc-200 object-contain dark:border-zinc-700"/>
             </figure>)}
@@ -214,8 +194,8 @@ function Part2ContentInner(props: Props) {
             minQ,
             maxQ,
             key: "single",
-            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ}>
-        <SingleChoiceSection instruction={singleChoice.instruction} questions={singleChoice.questions} segmentIdPrefix={seg("single")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} radioNamePrefix="p2" getCorrectAnswerText={getCorrectAnswerText}/>
+            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={singleChoice.instruction} segmentIdPrefix={seg("single-inst")}>
+        <SingleChoiceSection instruction={singleChoice.instruction} questions={singleChoice.questions} segmentIdPrefix={seg("single")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} radioNamePrefix="p2" getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
         </QuestionBlockHeading>),
         });
     }
@@ -226,8 +206,8 @@ function Part2ContentInner(props: Props) {
             minQ,
             maxQ,
             key: `ct2-${i}`,
-            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ}>
-        <ChooseTwoSection key={i} block={block} segmentIdPrefix={seg(`ct2`)} isCorrect={isCorrect} submitted={submitted} getChooseTwoSelection={props.getChooseTwoSelection} toggleChooseTwo={props.toggleChooseTwo} getCorrectAnswerText={getCorrectAnswerText}/>
+            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={block.instruction} segmentIdPrefix={seg(`ct2-${i}-inst`)}>
+        <ChooseTwoSection key={i} block={block} segmentIdPrefix={seg(`ct2`)} isCorrect={isCorrect} submitted={submitted} getChooseTwoSelection={props.getChooseTwoSelection} toggleChooseTwo={props.toggleChooseTwo} getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
         </QuestionBlockHeading>),
         });
     });
@@ -239,8 +219,8 @@ function Part2ContentInner(props: Props) {
             minQ,
             maxQ,
             key: "match",
-            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ}>
-        <MatchingSection instruction={matching.instruction} title={matching.title} options={matching.events} items={matching.years.map((y) => ({ qNum: y.qNum, label: y.year }))} segmentIdPrefix={seg("match")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText}/>
+            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={matching.instruction} segmentIdPrefix={seg("match-inst")}>
+        <MatchingSection instruction={matching.instruction} title={matching.title} options={matching.events} items={matching.years.map((y) => ({ qNum: y.qNum, label: y.year }))} segmentIdPrefix={seg("match")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
         </QuestionBlockHeading>),
         });
     }

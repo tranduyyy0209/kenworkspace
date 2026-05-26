@@ -904,58 +904,66 @@ body {
   animation: chess-gentle-pulse 1.5s ease-in-out infinite;
 }
 
-/* IELTS Reading — YouPass-style question block headers */
+/* IELTS Listening/Reading — YouPass-style compact question block headers */
+.ielts-qblock-intro,
 .ielts-reading-qblock-intro {
-  margin-bottom: 0.875rem;
+  margin-bottom: 0.625rem;
 }
 
+.ielts-qblock-instructions,
 .ielts-reading-qblock-instructions {
   background: #d6ebff;
   padding: 0.5rem 0.625rem;
   color: #111827;
-  font-size: 1rem;
-  line-height: 1.625;
+  font-size: 0.9375rem;
+  line-height: 1.5;
   border-radius: 2px;
 }
 
+.dark .ielts-qblock-instructions,
 .dark .ielts-reading-qblock-instructions {
   background: rgba(14, 116, 144, 0.22);
   color: #f4f4f5;
 }
 
+.ielts-qblock-range,
 .ielts-reading-qblock-range {
   margin: 0;
   padding: 0;
   font-weight: 700;
-  font-size: 1rem;
-  line-height: 1.625;
+  font-size: 0.9375rem;
+  line-height: 1.5;
   letter-spacing: -0.01em;
 }
 
+.ielts-qblock-line,
 .ielts-reading-qblock-line {
   margin: 0;
   padding: 0;
-  font-size: 1rem;
-  line-height: 1.625;
+  font-size: 0.9375rem;
+  line-height: 1.5;
   letter-spacing: -0.01em;
 }
 
+.ielts-qblock-line-emphasis,
 .ielts-reading-qblock-line-emphasis {
   font-weight: 600;
   margin-top: 0.125rem;
 }
 
+.ielts-qblock-title,
 .ielts-reading-qblock-title {
-  margin: 0.625rem 0 0.375rem;
+  margin: 0.5rem 0 0.25rem;
   padding: 0;
   text-align: center;
   font-weight: 700;
-  font-size: 1rem;
-  line-height: 1.5;
+  font-size: 0.9375rem;
+  line-height: 1.45;
   letter-spacing: -0.01em;
   color: #111827;
 }
 
+.dark .ielts-qblock-title,
 .dark .ielts-reading-qblock-title {
   color: #fafafa;
 }
@@ -1118,6 +1126,20 @@ html[data-sidebar-open="false"] .ielts-exam {
   flex: 1 1 0%;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 767px) {
+  .ielts-exam-split-row > .ielts-exam-split-pane:first-of-type {
+    flex: 0 1 44%;
+    min-height: 10rem;
+    max-height: 48%;
+  }
+
+  .ielts-exam-split-row > .ielts-exam-split-pane:last-of-type {
+    flex: 1 1 56%;
+    min-height: 12rem;
+  }
 }
 
 @media (min-width: 768px) {
@@ -1153,8 +1175,17 @@ html[data-sidebar-open="false"] .ielts-exam {
 .ielts-exam-split-scroll {
   flex: 1 1 0%;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-gutter: stable;
+  scroll-behavior: smooth;
+}
+
+@media (min-width: 768px) {
+  .ielts-exam-split-scroll {
+    scroll-padding-top: 0.5rem;
+    scroll-padding-bottom: 1rem;
+  }
 }

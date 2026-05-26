@@ -34,8 +34,9 @@ type Props = {
     getChooseTwoSelection: (primaryQ: number, secondaryQ?: number) => string[];
     toggleChooseTwo: (primaryQ: number, secondaryQ: number, letter: string) => void;
     getCorrectAnswerText?: (qNum: number) => string | null;
+    instructionOutside?: boolean;
 };
-export function ChooseTwoSection({ block, segmentIdPrefix, isCorrect, submitted, getChooseTwoSelection, toggleChooseTwo, getCorrectAnswerText, }: Props) {
+export function ChooseTwoSection({ block, segmentIdPrefix, isCorrect, submitted, getChooseTwoSelection, toggleChooseTwo, getCorrectAnswerText, instructionOutside, }: Props) {
     const [primary, secondary] = block.qNums;
     const key = `${segmentIdPrefix}-${primary}-${secondary}`;
     const correct = !submitted
@@ -48,9 +49,11 @@ export function ChooseTwoSection({ block, segmentIdPrefix, isCorrect, submitted,
             .filter(Boolean)
         : [];
     return (<>
+      {!instructionOutside ? (
       <p className="mb-2 text-base font-semibold text-zinc-800 dark:text-zinc-200">
         <HighlightableSegment id={`${key}-inst`}>{block.instruction}</HighlightableSegment>
       </p>
+      ) : null}
       <div className="mb-2 flex flex-wrap items-baseline gap-2">
         <span className="inline-flex items-center gap-1" data-question-number={primary}>
           <QBadge qNum={primary} correct={correct} variant="border" label={block.qNums.length === 2 ? `${block.qNums[0]}–${block.qNums[1]}` : undefined}/>

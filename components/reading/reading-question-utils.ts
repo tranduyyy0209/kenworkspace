@@ -1,10 +1,9 @@
 import type { ReadingNotesCompletionBlock } from "@/lib/reading-content";
 
-/** YouPass-style: `Questions 1 - 7 :` (spaces around dash, space before colon). */
-export function formatReadingQuestionRange(start: number, end: number): string {
-    if (start === end) return `Questions ${start} :`;
-    return `Questions ${start} - ${end} :`;
-}
+import { formatIeltsQuestionRange } from "@/lib/ielts-question-utils";
+
+/** @deprecated Use `formatIeltsQuestionRange`. */
+export const formatReadingQuestionRange = formatIeltsQuestionRange;
 
 export function collectQuestionNumbersFromNotes(
     block: ReadingNotesCompletionBlock,

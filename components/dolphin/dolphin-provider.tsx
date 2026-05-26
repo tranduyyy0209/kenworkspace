@@ -702,6 +702,10 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             body: JSON.stringify({
               profileId,
               ...loginFields,
+              mailProvider: form.notesMailProvider,
+              ...(pair.notes?.trim()
+                ? { mailReaderLine: pair.notes.trim() }
+                : {}),
               preplyRefLink: pair.preplyRefLink,
               preplyTutorPublicProfileUrl: tutorPublicUrl,
               ...(preplyDisplayName ? { preplyDisplayName } : {}),

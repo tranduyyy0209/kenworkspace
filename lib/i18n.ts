@@ -484,6 +484,8 @@ export const translations = {
       "Student open was cancelled (tab closed, Stop, or schedule inputs changed).",
     dolphinOpenProfileScheduleCancelledCatalog:
       "Student catalog step was cancelled (tab closed, Stop, or schedule inputs changed).",
+    dolphinOpenProfileScheduleBusy:
+      "A schedule is already running — press Stop before starting again.",
     dolphinOpenProfileStudentCatalogOpenLabel: "Catalog (save + message)",
     dolphinOpenProfileStudentMessagesOpenLabel: "Messages (reply to tutor)",
     dolphinOpenProfileCatalogOutreachWarn:
@@ -2434,6 +2436,8 @@ export const translations = {
       "Đã hủy mở học viên (đóng tab, Stop, hoặc đổi giờ/môn).",
     dolphinOpenProfileScheduleCancelledCatalog:
       "Đã hủy bước catalog học viên (đóng tab, Stop, hoặc đổi lịch).",
+    dolphinOpenProfileScheduleBusy:
+      "Đang chạy lịch rồi — bấm Stop trước khi start lại.",
     dolphinOpenProfileStudentCatalogOpenLabel: "Catalog (tim + nhắn)",
     dolphinOpenProfileStudentMessagesOpenLabel: "Messages (trả lời gia sư)",
     dolphinOpenProfileCatalogOutreachWarn:

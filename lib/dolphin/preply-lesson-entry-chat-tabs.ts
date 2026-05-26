@@ -93,17 +93,18 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
     }
   }
 
+  const { acquirePreplyLessonPage } = await import(
+    "@/lib/dolphin/preply-automation-page"
+  );
+
   let lastError: unknown;
+  let lessonPage: import("playwright-core").Page | null = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const browser = await chromium.connectOverCDP(params.wsEndpoint);
     try {
       const context = await resolvePreplyAutomationContext(browser);
-      const lessonPage = await context.newPage();
+      lessonPage = await acquirePreplyLessonPage(context, startUrl, lessonPage);
       lessonPage.setDefaultTimeout(120_000);
-      await lessonPage.goto(startUrl, {
-        waitUntil: "domcontentloaded",
-        timeout: 92_000,
-      });
       await humanWait(1_100, 2_400);
 
       const classroomPage = await enterPreplyClassroomWithChat(lessonPage);

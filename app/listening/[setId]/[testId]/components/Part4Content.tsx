@@ -6,7 +6,6 @@ import { GenericPartContent } from "./GenericPartContent";
 import { parseNotesSection } from "@/lib/listening-notes-schema";
 import { NotesStructuredRenderer } from "./shared/NotesStructuredRenderer";
 import { QBadge } from "./shared/QBadge";
-import { InstructionSubBold } from "./shared/InstructionSubBold";
 import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";
 import { SingleChoiceSection } from "./shared/SingleChoiceSection";
 import { inputClass, listeningSectionCardClass, notesTitleCenteredClass, } from "./shared/questionStyles";
@@ -45,25 +44,12 @@ function Part4ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
         const notesMin = notesBlanks.length > 0 ? Math.min(...notesBlanks) : 34;
         const notesMax = notesBlanks.length > 0 ? Math.max(...notesBlanks) : 40;
         return (<>
-        <QuestionBlockHeading startQ={scMin} endQ={scMax} className="mt-4">
-          <div className="space-y-1.5 text-base text-zinc-800 dark:text-zinc-200">
-            <p className="font-semibold">
-              <HighlightableSegment id={seg("single-inst")}>{singleChoice.instruction}</HighlightableSegment>
-            </p>
-          </div>
+        <QuestionBlockHeading startQ={scMin} endQ={scMax} className="mt-4" instruction={singleChoice.instruction} segmentIdPrefix={seg("single-inst")}>
           <SingleChoiceSection instruction={singleChoice.instruction} questions={singleChoice.questions} segmentIdPrefix={seg("single")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} radioNamePrefix="p4" getCorrectAnswerText={getCorrectAnswerText} instructionOutside title={singleChoice.title} titleSegmentId={seg("single-title")}/>
         </QuestionBlockHeading>
 
-        <QuestionBlockHeading startQ={notesMin} endQ={notesMax} className="mt-8">
-          <div className="space-y-1.5 text-base text-zinc-800 dark:text-zinc-200">
-            <p className="font-semibold">
-              <HighlightableSegment id={seg("notes-inst")}>{notes.instruction}</HighlightableSegment>
-            </p>
-            <p className="text-zinc-700 dark:text-zinc-300">
-              <InstructionSubBold text={notes.instructionSub}/>
-            </p>
-          </div>
-          <section className={`mt-3 ${listeningSectionCardClass} px-5 py-3`}>
+        <QuestionBlockHeading startQ={notesMin} endQ={notesMax} className="mt-8" instruction={notes.instruction} instructionSub={notes.instructionSub} segmentIdPrefix={seg("notes-inst")}>
+          <section className={`${listeningSectionCardClass} px-5 py-3`}>
             {notes.title && (<p className={`${notesTitleCenteredClass} mb-2`}>
                 <HighlightableSegment id={seg("notes-title")}>{notes.title}</HighlightableSegment>
               </p>)}
@@ -92,19 +78,8 @@ function Part4ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
         const blanks = content.sections.flatMap((s) => s.content.map((p) => ("blank" in p ? p.blank : null)).filter((n): n is number => n !== null && n < 99));
         const minQ = blanks.length > 0 ? Math.min(...blanks) : 31;
         const maxQ = blanks.length > 0 ? Math.max(...blanks) : 40;
-        return (<QuestionBlockHeading startQ={minQ} endQ={maxQ} className="mt-4">
-        <div className="space-y-1.5 text-base text-zinc-800 dark:text-zinc-200">
-          <p className="font-semibold">
-            <HighlightableSegment id={seg("inst1")}>
-              {content.instruction}
-            </HighlightableSegment>
-          </p>
-          <p className="text-zinc-700 dark:text-zinc-300">
-            <InstructionSubBold text={content.instructionSub}/>
-          </p>
-        </div>
-
-        <section className={`mt-3 ${listeningSectionCardClass} px-5 py-3`}>
+        return (<QuestionBlockHeading startQ={minQ} endQ={maxQ} className="mt-4" instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("inst")}>
+        <section className={`${listeningSectionCardClass} px-5 py-3`}>
           {content.title != null && content.title !== "" && (<p className={`${notesTitleCenteredClass} mb-2`}>
               <HighlightableSegment id={seg("title")}>{content.title}</HighlightableSegment>
             </p>)}

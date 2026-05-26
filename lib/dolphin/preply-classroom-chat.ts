@@ -133,6 +133,10 @@ export async function findPreplyClassroomPage(context: {
       return page;
     }
   }
+  for (const page of pages) {
+    if (isPreplyMessagesUrl(page.url())) continue;
+    if (isPreplyClassroomUrl(page.url())) return page;
+  }
   return null;
 }
 
@@ -171,12 +175,11 @@ export async function preparePreplyClassroomChatSurface(
   startUrl: string,
 ): Promise<Page> {
   const context = await resolvePreplyAutomationContext(browser);
-  const lessonPage = await context.newPage();
+  const { acquirePreplyLessonPage } = await import(
+    "@/lib/dolphin/preply-automation-page"
+  );
+  const lessonPage = await acquirePreplyLessonPage(context, startUrl);
   lessonPage.setDefaultTimeout(120_000);
-  await lessonPage.goto(startUrl, {
-    waitUntil: "domcontentloaded",
-    timeout: 92_000,
-  });
   await humanWait(randInt(1_100, 2_400), randInt(2_800, 4_200));
   if (Math.random() < 0.55) {
     await dwellReadPage(lessonPage, { weight: "light" }).catch(() => {});

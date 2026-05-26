@@ -85,15 +85,32 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
             </span>
         );
     }
-    return (<span key={key} className="ml-2 mr-2 mb-2 inline-flex items-baseline gap-2 align-baseline" data-question-number={qNum}>
-      <QBadge qNum={qNum} correct={correct} variant={props.badgeVariant}/>
-      <span className="flex flex-col">
-        <input type="text" value={props.answers[qNum] ?? ""} onChange={(e) => props.updateAnswer(qNum, e.target.value)} disabled={props.submitted} className={inputClass(correct, props.defaultWidth)}/>
-        {correctText && (<span className="mt-0.5 block text-xs font-medium text-rose-600 dark:text-rose-400">
-            Correct: {correctText}
-          </span>)}
-      </span>
-    </span>);
+    return (
+        <span
+            key={key}
+            className="mx-0.5 inline-flex items-baseline gap-1.5 align-baseline whitespace-nowrap"
+            data-question-number={qNum}
+        >
+            <QBadge
+                qNum={qNum}
+                correct={correct}
+                variant={props.badgeVariant}
+            />
+            <input
+                type="text"
+                value={props.answers[qNum] ?? ""}
+                onChange={(e) => props.updateAnswer(qNum, e.target.value)}
+                disabled={props.submitted}
+                aria-label={`Answer ${qNum}`}
+                className={inputClass(correct, props.defaultWidth)}
+            />
+            {correctText ? (
+                <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                    ({correctText})
+                </span>
+            ) : null}
+        </span>
+    );
 }
 function renderNode(
     node: NotesNode,
@@ -150,7 +167,7 @@ function renderNode(
                 : isSub
                   ? "–"
                   : null;
-            return (<div key={nodeIndex} className={`flex items-baseline gap-2 leading-6 ${isSub ? "pl-3 sm:pl-5" : ""}`}>
+            return (<div key={nodeIndex} className={`flex items-baseline gap-2 leading-7 ${isSub ? "pl-3 sm:pl-5" : ""}`}>
           {marker ? (<span className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200" aria-hidden>
               {marker}
             </span>) : null}
@@ -159,10 +176,43 @@ function renderNode(
           </span>
         </div>);
         }
-        case "row":
-            return (<div key={nodeIndex} className="leading-6">
-          {node.parts.map((p, i) => renderInlinePart(p, i, `${segId}-p${i}`, inlineProps))}
-        </div>);
+        case "row": {
+            const hasLeadingBlank =
+                node.parts[0]?.type === "blank" ||
+                (node.parts.length > 1 && node.parts.some((p) => p.type === "blank"));
+            if (hasLeadingBlank) {
+                return (
+                    <div
+                        key={nodeIndex}
+                        className="flex items-baseline gap-2 leading-7"
+                    >
+                        <span
+                            className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200"
+                            aria-hidden
+                        >
+                            •
+                        </span>
+                        <span className="min-w-0 flex-1">
+                            {node.parts.map((p, i) =>
+                                renderInlinePart(
+                                    p,
+                                    i,
+                                    `${segId}-p${i}`,
+                                    inlineProps,
+                                ),
+                            )}
+                        </span>
+                    </div>
+                );
+            }
+            return (
+                <div key={nodeIndex} className="leading-7">
+                    {node.parts.map((p, i) =>
+                        renderInlinePart(p, i, `${segId}-p${i}`, inlineProps),
+                    )}
+                </div>
+            );
+        }
         default:
             return null;
     }
@@ -184,9 +234,8 @@ export function NotesStructuredRenderer({ section, sectionIndex, answers, update
         section.bulletStyle === "hyphen-plus" ||
         section.bulletStyle === "hyphen-circle";
     const titleCentered = isFirstSection || romanMajor;
-    const subsectionTitleClass = hyphenPlus
-        ? "mb-1 text-left text-base font-bold text-zinc-900 dark:text-zinc-100"
-        : "mb-1 text-left text-base font-bold uppercase tracking-wide text-zinc-900 dark:text-zinc-100";
+    const subsectionTitleClass =
+        "mb-1 text-left text-base font-bold text-zinc-900 dark:text-zinc-100";
     return (<div className={sectionIndex > 0 ? notesSectionGapClass : ""}>
       {section.sectionTitle && (<p className={titleCentered
                 ? `${notesTitleCenteredClass} mb-1${romanMajor && !isFirstSection ? " uppercase tracking-wide" : ""}`

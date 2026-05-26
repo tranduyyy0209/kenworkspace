@@ -116,14 +116,60 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
     while (i < stream.length) {
         const item = stream[i];
         if (item.kind === "blank") {
-            nodes.push({
-                type: "row",
-                parts: [
-                    { type: "text", text: "" },
-                    { type: "blank", qNum: item.qNum },
-                ],
-            });
+            const qNum = item.qNum;
             i++;
+            const parts: InlinePart[] = [{ type: "blank", qNum }];
+            while (i < stream.length) {
+                const next = stream[i];
+                if (next.kind === "blank") {
+                    parts.push({ type: "blank", qNum: next.qNum });
+                    i++;
+                    continue;
+                }
+                if (next.kind !== "text") break;
+                const trimmed = trimLine(next.line);
+                if (!trimmed) {
+                    i++;
+                    continue;
+                }
+                if (getBulletLevel(next.line, keepDashBullet, bulletStyle) !== null) {
+                    break;
+                }
+                const labelTail = splitLabelAndTail(trimmed);
+                if (labelTail && parts.length === 1) {
+                    const [labelText, sameLineTail] = labelTail;
+                    parts.unshift({
+                        type: "text",
+                        text: labelText,
+                        boldLabel: true,
+                    });
+                    if (sameLineTail) {
+                        parts.push({ type: "text", text: sameLineTail });
+                    }
+                    i++;
+                    break;
+                }
+                parts.push({
+                    type: "text",
+                    text: next.line.startsWith("\n")
+                        ? next.line
+                        : next.line.startsWith(" ")
+                          ? next.line
+                          : ` ${next.line.trimStart()}`,
+                });
+                i++;
+            }
+            const startsBullet =
+                parts[0]?.type === "text" &&
+                /^(?:●|•|\u2022)\s*$/.test(parts[0].text.trim());
+            if (startsBullet || parts.some((p) => p.type === "blank")) {
+                const bulletParts = startsBullet
+                    ? parts
+                    : [{ type: "text" as const, text: "• " }, ...parts];
+                nodes.push({ type: "bullet", level: 0, parts: bulletParts });
+            } else {
+                nodes.push({ type: "row", parts });
+            }
             continue;
         }
         const line = item.line;

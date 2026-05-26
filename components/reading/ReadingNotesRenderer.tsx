@@ -2,7 +2,7 @@
 
 import { NotesStructuredRenderer } from "@/app/listening/[setId]/[testId]/components/shared/NotesStructuredRenderer";
 import { HighlightableSegment, tickClass, inputClass } from "@/components/ielts";
-import { ReadingQuestionIntro } from "@/components/reading/ReadingQuestionIntro";
+import { IeltsQuestionIntro } from "@/components/ielts/IeltsQuestionIntro";
 import {
     collectQuestionNumbersFromNotes,
     questionRangeFromNumbers,
@@ -50,20 +50,14 @@ export function ReadingNotesRenderer({
     const qRange = questionRangeFromNumbers(
         collectQuestionNumbersFromNotes(block),
     );
-    const introLines = [
-        { id: "inst", text: block.instruction },
-        ...(block.instructionSub
-            ? [{ id: "instsub", text: block.instructionSub }]
-            : []),
-    ];
-
     return (
         <div className="ielts-reading-notes-block">
             {qRange ? (
-                <ReadingQuestionIntro
+                <IeltsQuestionIntro
                     qStart={qRange.start}
                     qEnd={qRange.end}
-                    lines={introLines}
+                    instruction={block.instruction}
+                    instructionSub={block.instructionSub}
                     title={block.title || undefined}
                     segmentIdPrefix={`reading-b${blockIndex}`}
                 />

@@ -167,15 +167,28 @@ function renderInputPart(part: Extract<Part1CellPart, {
     const correctText = submitted && correct === false && getCorrectAnswerText
         ? getCorrectAnswerText(qNum)
         : null;
-    return (<span key={`blank-${qNum}`} className="mx-2 mb-2 inline-flex items-baseline gap-2 align-baseline" data-question-number={qNum}>
-      <QBadge qNum={qNum} correct={correct} variant={badgeVariant}/>
-      <span className="flex flex-col">
-        <input type="text" value={answers[qNum] ?? ""} onChange={(e) => updateAnswer(qNum, e.target.value)} disabled={submitted} className={inputClass(correct, defaultWidth)}/>
-        {correctText && (<span className="mt-0.5 block text-xs font-medium text-rose-600 dark:text-rose-400">
-            Correct: {correctText}
-          </span>)}
-      </span>
-    </span>);
+    return (
+        <span
+            key={`blank-${qNum}`}
+            className="mx-0.5 inline-flex items-baseline gap-1.5 align-baseline whitespace-nowrap"
+            data-question-number={qNum}
+        >
+            <QBadge qNum={qNum} correct={correct} variant={badgeVariant} />
+            <input
+                type="text"
+                value={answers[qNum] ?? ""}
+                onChange={(e) => updateAnswer(qNum, e.target.value)}
+                disabled={submitted}
+                aria-label={`Answer ${qNum}`}
+                className={inputClass(correct, defaultWidth)}
+            />
+            {correctText ? (
+                <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                    ({correctText})
+                </span>
+            ) : null}
+        </span>
+    );
 }
 export function NotesCellParts({ parts, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "w-28", badgeVariant = "badge", bulletChar = "•", keepDashBullet = false, }: Props) {
     const lines = splitPartsIntoLines(parts, bulletChar, keepDashBullet);

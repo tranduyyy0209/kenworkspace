@@ -305,24 +305,26 @@ export async function runPreplySendOneInLessonBubble(params: {
   typing?: PreplyHelloTypingBehavior;
   preplyLocale?: string;
 }): Promise<void> {
+  const { acquirePreplyLessonPage } = await import(
+    "@/lib/dolphin/preply-automation-page"
+  );
+  const lo = (params.preplyLocale ?? "en")
+    .replace(/[^a-z]/gi, "")
+    .slice(0, 2)
+    .toLowerCase();
+  const locale = lo.length === 2 ? lo : "en";
+  const startUrl = `https://preply.com/${locale}/home`;
+
   const browser = await chromium.connectOverCDP(params.wsEndpoint);
   try {
     const context = await resolvePreplyAutomationContext(browser);
     let page = await findPreplyClassroomPage(context);
     if (!page) {
-      const lo = (params.preplyLocale ?? "en")
-        .replace(/[^a-z]/gi, "")
-        .slice(0, 2)
-        .toLowerCase();
-      const locale = lo.length === 2 ? lo : "en";
-      const startUrl = `https://preply.com/${locale}/home`;
-      page = await context.newPage();
-      await page.goto(startUrl, {
-        waitUntil: "domcontentloaded",
-        timeout: 92_000,
-      });
+      page = await acquirePreplyLessonPage(context, startUrl);
       await humanWait(randInt(1_100, 2_400), randInt(2_800, 4_200));
       page = await enterPreplyClassroomWithChat(page);
+    } else {
+      await ensurePreplyClassroomChatOpen(page).catch(() => {});
     }
 
     await sendPreplyClassroomChatBubble(page, params.text, params.typing);
@@ -584,20 +586,25 @@ export async function runPreplyRecentThreadHello(params: {
     );
   }
 
+  const { acquirePreplyMessagesPage } = await import(
+    "@/lib/dolphin/preply-automation-page"
+  );
+
   const browser = await chromium.connectOverCDP(wsEndpoint);
   let lastError: unknown;
+  let messagesPage: Page | null = null;
   try {
     for (let attempt = 1; attempt <= MAX_AUTOMATION_ATTEMPTS; attempt++) {
       try {
         const context = await resolvePreplyAutomationContext(browser);
-        const page = await context.newPage();
-        page.setDefaultTimeout(120_000);
-        try {
-          await runPreplyFlowOnce(page, raw, messagesUrl, typing);
-          return;
-        } finally {
-          await page.close().catch(() => {});
-        }
+        messagesPage = await acquirePreplyMessagesPage(
+          context,
+          messagesUrl,
+          messagesPage,
+        );
+        messagesPage.setDefaultTimeout(120_000);
+        await runPreplyFlowOnce(messagesPage, raw, messagesUrl, typing);
+        return;
       } catch (e) {
         lastError = e;
         if (attempt < MAX_AUTOMATION_ATTEMPTS) {

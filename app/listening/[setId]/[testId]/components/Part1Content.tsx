@@ -8,7 +8,7 @@ import { parseNotesSection } from "@/lib/listening-notes-schema";
 import { NotesCellParts } from "./shared/NotesCellParts";
 import { NotesStructuredRenderer } from "./shared/NotesStructuredRenderer";
 import { QBadge } from "./shared/QBadge";
-import { InstructionSubBold } from "./shared/InstructionSubBold";
+import { IeltsQuestionIntro } from "@/components/ielts/IeltsQuestionIntro";
 import { inputClass, listeningSectionCardClass, notesContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass, selectClass } from "./shared/questionStyles";
 type Props = {
     answers: Record<number, string>;
@@ -53,16 +53,8 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
         const minQ = blanks.length ? Math.min(...blanks) : 1;
         const maxQ = blanks.length ? Math.max(...blanks) : 10;
         return (<>
-        <p className="text-base font-bold text-zinc-900 dark:text-zinc-100">Questions {minQ} – {maxQ}</p>
-        <div className="mt-2 space-y-1.5 text-base text-zinc-800 dark:text-zinc-200">
-          <p className="font-semibold">
-            <HighlightableSegment id={seg("inst1")}>{content.instruction}</HighlightableSegment>
-          </p>
-          <p className="text-zinc-700 dark:text-zinc-300">
-            <InstructionSubBold text={content.instructionSub}/>
-          </p>
-        </div>
-        <section className={`mt-4 overflow-x-auto ${listeningSectionCardClass}`}>
+        <IeltsQuestionIntro qStart={minQ} qEnd={maxQ} instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("inst")} />
+        <section className={`mt-2 overflow-x-auto ${listeningSectionCardClass}`}>
           {content.columns.join(" / ") !== (content.title || "").trim() && content.title ? (<p className="border-b border-zinc-200 px-4 py-3 text-center text-lg font-bold uppercase tracking-wide text-zinc-900 dark:border-zinc-700 dark:text-zinc-100">
               <HighlightableSegment id={seg("title")}>{content.title}</HighlightableSegment>
             </p>) : null}
@@ -97,16 +89,8 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
         const minQ = blanks.length ? Math.min(...blanks) : 1;
         const maxQ = blanks.length ? Math.max(...blanks) : 10;
         return (<>
-        <p className="text-base font-bold text-zinc-900 dark:text-zinc-100">Questions {minQ} – {maxQ}</p>
-        <div className="mt-2 space-y-1.5 text-base text-zinc-800 dark:text-zinc-200">
-          <p className="font-semibold">
-            <HighlightableSegment id={seg("inst1")}>{content.instruction}</HighlightableSegment>
-          </p>
-          <p className="text-zinc-700 dark:text-zinc-300">
-            <InstructionSubBold text={content.instructionSub}/>
-          </p>
-        </div>
-        <section className={`mt-4 overflow-x-auto ${listeningSectionCardClass}`}>
+        <IeltsQuestionIntro qStart={minQ} qEnd={maxQ} instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("inst")} />
+        <section className={`mt-2 overflow-x-auto ${listeningSectionCardClass}`}>
           {content.columns.join(" / ") !== (content.title || "").trim() && content.title ? (<p className="border-b border-zinc-200 px-4 py-3 text-center text-lg font-bold uppercase tracking-wide text-zinc-900 dark:border-zinc-700 dark:text-zinc-100">
               <HighlightableSegment id={seg("title")}>{content.title}</HighlightableSegment>
             </p>) : null}
@@ -193,14 +177,8 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
             parts.push({
                 minQ: minS,
                 el: (<div key="notes" className="mt-2">
-            <p className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              Questions {minS} – {maxS}
-            </p>
-            <p className="mt-0.5 text-sm text-zinc-700 dark:text-zinc-300">{content.instruction}</p>
-            <p className="text-sm text-zinc-700 dark:text-zinc-300">
-              <InstructionSubBold text={content.instructionSub}/>
-            </p>
-            <div className={`mt-1.5 ${listeningSectionCardClass} px-5 py-2.5`}>
+            <IeltsQuestionIntro qStart={minS} qEnd={maxS} instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("notes-inst")} />
+            <div className={`mt-2 ${listeningSectionCardClass} px-5 py-2.5`}>
               {sections.map((section, i) => {
                         const normalizedContent = section.content.map((part, j) => {
                             if (!("text" in part) || typeof part.text !== "string")
@@ -236,14 +214,8 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
             parts.push({
                 minQ: tableMin,
                 el: (<div key="table" className="mt-8">
-            <p className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              Questions {tableMin} – {tableMax}
-            </p>
-            <p className="mt-0.5 text-sm text-zinc-700 dark:text-zinc-300">Complete the table below.</p>
-            <p className="text-sm text-zinc-700 dark:text-zinc-300">
-              <InstructionSubBold text={content.instructionSub}/>
-            </p>
-            <div className={`mt-4 overflow-x-auto ${listeningSectionCardClass}`}>
+            <IeltsQuestionIntro qStart={tableMin} qEnd={tableMax} instruction="Complete the table below." instructionSub={content.instructionSub} segmentIdPrefix={seg("table-inst")} />
+            <div className={`mt-2 overflow-x-auto ${listeningSectionCardClass}`}>
             {(() => {
                         const titleRedundant = table.title && table.columns.join(" / ") === table.title.trim();
                         if (table.title && !titleRedundant) {
@@ -344,19 +316,20 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
             });
         });
         return (<>
-        <p className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-          Questions {minQ} – {maxQ}
-        </p>
-        <div className="mt-2 space-y-1 text-base text-zinc-800 dark:text-zinc-200">
-          <p className="font-semibold">
-            <HighlightableSegment id={seg("inst1")}>{content.instruction}</HighlightableSegment>
-          </p>
-          <p className="text-zinc-700 dark:text-zinc-300">
-            <InstructionSubBold text={content.instructionSub}/>
-          </p>
-        </div>
+        <IeltsQuestionIntro qStart={minQ} qEnd={maxQ} instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("inst")} />
         <section className={`mt-2 ${listeningSectionCardClass} px-5 py-3`}>
-          {parsedSections.map((section, i) => (<NotesStructuredRenderer key={i} section={section} sectionIndex={i} segmentIdPrefix={seg(`sec-${i}`)} isFirstSection={i === 0} {...cellProps} defaultWidth="min-w-[6.5rem]" badgeVariant="outline"/>))}
+          {parsedSections.map((section, i) => (
+            <NotesStructuredRenderer
+              key={i}
+              section={section}
+              sectionIndex={i}
+              segmentIdPrefix={seg(`sec-${i}`)}
+              isFirstSection={i === 0}
+              {...cellProps}
+              defaultWidth="min-w-[7rem]"
+              badgeVariant="outline"
+            />
+          ))}
         </section>
       </>);
     }

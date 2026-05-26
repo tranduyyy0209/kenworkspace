@@ -501,6 +501,7 @@ export function DolphinOpenProfilePairPanel({
 
   /** Bump to cancel in-flight waits when subject or lesson time changes. */
   const scheduleGenRef = useRef(0);
+  const postStartInFlightRef = useRef<Set<string>>(new Set());
   const prevLessonStartInputRef = useRef<string | null>(null);
   const lessonAutoResumedRef = useRef(false);
   const wsTutorRef = useRef<string | null>(null);
@@ -974,6 +975,15 @@ export function DolphinOpenProfilePairPanel({
     /** false = classroom + Messages tabs only (staggered Dolphin opens). */
     openHello = true,
   ): Promise<StartOk | StartErr> {
+    if (postStartInFlightRef.current.has(profileId)) {
+      return {
+        ok: false,
+        profileId,
+        reason: "Preply automation already running for this profile.",
+      };
+    }
+    postStartInFlightRef.current.add(profileId);
+    try {
     await new Promise<void>((r) => setTimeout(r, randomPauseMs(80, 1_400)));
     const preplyLocale = locale === "vi" ? "vi" : "en";
     const useInLesson = Boolean(inLesson?.bubbles.length);
@@ -1020,6 +1030,9 @@ export function DolphinOpenProfilePairPanel({
       clearCachedDolphinWsEndpoint(profileId);
     }
     return data;
+    } finally {
+      postStartInFlightRef.current.delete(profileId);
+    }
   }
 
   type ScheduleMode = "fresh" | "resume";
@@ -1371,58 +1384,62 @@ export function DolphinOpenProfilePairPanel({
           },
           sendBubble: async (bubble) => {
             try {
-              const profileId = bubble.role === "teacher" ? tid : sid;
-              const ws =
-                bubble.role === "teacher"
-                  ? wsTutorRef.current
-                  : wsStudentRef.current;
-              if (!ws) {
-                throw new Error(t("dolphinOpenProfileFailed"));
+            const profileId = bubble.role === "teacher" ? tid : sid;
+            const ws =
+              bubble.role === "teacher"
+                ? wsTutorRef.current
+                : wsStudentRef.current;
+            if (!ws) {
+              throw new Error(t("dolphinOpenProfileFailed"));
+            }
+            const res = await authFetch("/api/dolphin/send-in-lesson-bubble", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                profileId,
+                wsEndpoint: ws,
+                text: bubble.text,
+                preplyLocale,
+                ...(typingPair.typoSim
+                  ? { preplyHelloTypingTypoSim: true }
+                  : {}),
+                ...(typingPair.pasteSim
+                  ? { preplyHelloTypingPasteSim: true }
+                  : {}),
+              }),
+            });
+            const json = (await res.json().catch(() => null)) as
+              | { ok: true; wsEndpoint?: string }
+              | { ok: false; reason?: string }
+              | null;
+            if (!res.ok || !json || !json.ok) {
+              const reason =
+                json && "reason" in json && typeof json.reason === "string"
+                  ? json.reason
+                  : t("dolphinOpenProfileFailed");
+              throw new Error(reason);
+            }
+            if (json.wsEndpoint) {
+              writeCachedDolphinWsEndpoint(profileId, json.wsEndpoint);
+              if (bubble.role === "teacher") {
+                wsTutorRef.current = json.wsEndpoint;
+                setWsTutor(json.wsEndpoint);
+              } else {
+                wsStudentRef.current = json.wsEndpoint;
+                setWsStudent(json.wsEndpoint);
               }
-              const res = await authFetch(
-                "/api/dolphin/send-in-lesson-bubble",
-                {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    profileId,
-                    wsEndpoint: ws,
-                    text: bubble.text,
-                    preplyLocale,
-                    ...(typingPair.typoSim
-                      ? { preplyHelloTypingTypoSim: true }
-                      : {}),
-                    ...(typingPair.pasteSim
-                      ? { preplyHelloTypingPasteSim: true }
-                      : {}),
-                  }),
-                },
-              );
-              const json = (await res.json().catch(() => null)) as
-                | { ok: true; wsEndpoint?: string }
-                | { ok: false; reason?: string }
-                | null;
-              if (!res.ok || !json || !json.ok) {
-                const reason =
-                  json && "reason" in json && typeof json.reason === "string"
-                    ? json.reason
-                    : t("dolphinOpenProfileFailed");
-                throw new Error(reason);
-              }
-              if (json.wsEndpoint) {
-                writeCachedDolphinWsEndpoint(profileId, json.wsEndpoint);
-                if (bubble.role === "teacher") {
-                  wsTutorRef.current = json.wsEndpoint;
-                  setWsTutor(json.wsEndpoint);
-                } else {
-                  wsStudentRef.current = json.wsEndpoint;
-                  setWsStudent(json.wsEndpoint);
-                }
-              }
+            }
             } catch (e) {
+              scheduleGenRef.current += 1;
+              inLessonScheduleCancelRef.current?.();
+              inLessonScheduleCancelRef.current = null;
+              lessonTimelineActiveRef.current = false;
+              setBusy(false);
+              setPlannedLessonOpens(null);
               const reason =
                 e instanceof Error ? e.message : t("dolphinOpenProfileFailed");
               toast.error(reason);
+              throw e;
             }
           },
         });
@@ -1563,6 +1580,7 @@ export function DolphinOpenProfilePairPanel({
 
   async function handleStopProfiles() {
     scheduleGenRef.current += 1;
+    postStartInFlightRef.current.clear();
     lessonTimelineActiveRef.current = false;
     inLessonScheduleCancelRef.current?.();
     inLessonScheduleCancelRef.current = null;
@@ -1686,6 +1704,10 @@ export function DolphinOpenProfilePairPanel({
    */
   async function handleStartBoth() {
     if (!allowed) return;
+    if (busy) {
+      toast.warning(t("dolphinOpenProfileScheduleBusy"));
+      return;
+    }
     const tid = tutorProfileId.trim();
     const sid = studentProfileId.trim();
     if (!tid || !sid) {

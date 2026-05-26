@@ -3,9 +3,22 @@ import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { chromium } from "playwright-core";
 import { TOTP, NobleCryptoPlugin, ScureBase32Plugin } from "otplib";
-import { DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX } from "@/lib/dolphin/constants";
+import {
+  DOLPHIN_HOTMAIL_READER_URL,
+  DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX,
+} from "@/lib/dolphin/constants";
+import type { NotesMailProvider } from "@/lib/dolphin/types";
 import { randInt, randomPauseMs } from "@/lib/dolphin/human-random";
-import { isPreplyTutorPublicProfileUrl } from "@/lib/dolphin/preply-catalog-save-tutors";
+import {
+  isPreplyOnlineTutorCatalogUrl,
+  isPreplyTutorPublicProfileUrl,
+  preplyCatalogSendMessageAndResendVerification,
+} from "@/lib/dolphin/preply-catalog-save-tutors";
+import {
+  isSmail1sReaderUrl,
+  runSmail1sMailboxCheckInContext,
+  submitSmail1sMailboxCheck,
+} from "@/lib/dolphin/smail1s-hotmail-reader";
 import {
   resolveHumanTypingPace,
   typeEmailOrDisplayNameHuman,
@@ -51,6 +64,9 @@ const bodySchema = z.object({
     .optional(),
   /** Post-signup: open campaign tutor public profile (navigate only, no heart). */
   preplyTutorPublicProfileUrl: z.string().url().optional(),
+  mailProvider: z.enum(["gmail", "hotmail"]).optional().default("gmail"),
+  /** Raw Notes line (OAuth: email|pass|refresh_token|client_id) for smail1s.com. */
+  mailReaderLine: z.string().trim().min(1).optional(),
   knownWsEndpoint: z.string().min(1).optional(),
 });
 
@@ -1023,18 +1039,40 @@ async function openPreplyPostSignupTabs(
   context: import("playwright-core").BrowserContext,
   urls: string[],
   log: (...args: unknown[]) => void,
+  opts?: { mailReaderLine?: string },
 ): Promise<void> {
   if (urls.length === 0) return;
   log(`Preply post-signup: opening ${urls.length} tab(s)`, urls);
   for (const url of urls) {
     try {
       const tab = await context.newPage();
-      tab.setDefaultTimeout(20_000);
+      const isCatalog = isPreplyOnlineTutorCatalogUrl(url);
+      const isSmail1s = isSmail1sReaderUrl(url);
+      tab.setDefaultTimeout(isCatalog ? 60_000 : 30_000);
       log("Preply post-signup navigate", url);
       await tab.goto(url, {
         waitUntil: "domcontentloaded",
-        timeout: 18_000,
+        timeout: isCatalog ? 45_000 : 22_000,
       });
+      if (isCatalog) {
+        await preplyCatalogSendMessageAndResendVerification(tab, log).catch(
+          (err) => {
+            log(
+              "Preply catalog send message / resend email error (non-fatal)",
+              err instanceof Error ? err.message : err,
+            );
+          },
+        );
+      } else if (isSmail1s && opts?.mailReaderLine?.trim()) {
+        await submitSmail1sMailboxCheck(tab, opts.mailReaderLine, log).catch(
+          (err) => {
+            log(
+              "smail1s mailbox check error (non-fatal)",
+              err instanceof Error ? err.message : err,
+            );
+          },
+        );
+      }
     } catch (err) {
       log(
         "Preply post-signup tab error (non-fatal)",
@@ -1045,19 +1083,40 @@ async function openPreplyPostSignupTabs(
   }
 }
 
+function resolveAfterPreplyUrls(
+  mailProvider: NotesMailProvider,
+  afterPreplyUrls: string[],
+): string[] {
+  const trimmed = afterPreplyUrls
+    .map((u) => u.trim())
+    .filter((u) => u.length > 0);
+  if (mailProvider !== "hotmail") return trimmed;
+  if (trimmed.includes(DOLPHIN_HOTMAIL_READER_URL)) return trimmed;
+  const withReader = [...trimmed, DOLPHIN_HOTMAIL_READER_URL];
+  if (withReader.length <= DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX) {
+    return withReader;
+  }
+  return [
+    ...trimmed.slice(0, DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX - 1),
+    DOLPHIN_HOTMAIL_READER_URL,
+  ];
+}
+
 /**
  * Phase 1: Preply — ref/signup, then catalog (price filter) + tutor profile tabs.
- * Phase 2: Gmail tab — login only.
+ * Phase 2: Gmail login, or Hotmail/Outlook reader tab (smail1s.com) only.
  */
-async function loginGmail(
+async function runProfileMailOnboarding(
   wsEndpoint: string,
   creds: { email: string; password: string; totp: string },
   opts: {
     profileId: string;
+    mailProvider: NotesMailProvider;
     preplyRefLink?: string;
     preplyDisplayName?: string;
     afterPreplyUrls?: string[];
     preplyTutorPublicProfileUrl?: string;
+    mailReaderLine?: string;
   },
 ): Promise<void> {
   const log = (...args: unknown[]) => console.log("[login]", ...args);
@@ -1069,8 +1128,11 @@ async function loginGmail(
       throw new Error(refErr);
     }
   }
-  const afterPreplyUrls = (opts.afterPreplyUrls ?? []).filter(
-    (u) => typeof u === "string" && u.trim().length > 0,
+  const afterPreplyUrls = resolveAfterPreplyUrls(
+    opts.mailProvider,
+    (opts.afterPreplyUrls ?? []).filter(
+      (u) => typeof u === "string" && u.trim().length > 0,
+    ),
   );
 
   const browser = await chromium.connectOverCDP(wsEndpoint);
@@ -1080,6 +1142,7 @@ async function loginGmail(
 
     log("Profile onboarding start", {
       profileId: opts.profileId,
+      mailProvider: opts.mailProvider,
       hasPreplyRef: Boolean(preplyRefLink),
       afterPreplyTabCount: afterPreplyUrls.length,
       hasTutorPublicUrl: Boolean(opts.preplyTutorPublicProfileUrl?.trim()),
@@ -1138,17 +1201,41 @@ async function loginGmail(
           });
       }
 
-      await openPreplyPostSignupTabs(context, afterPreplyUrls, log);
+      await openPreplyPostSignupTabs(context, afterPreplyUrls, log, {
+        mailReaderLine: opts.mailReaderLine,
+      });
       log("Phase 1 — Preply: done");
     } else if (afterPreplyUrls.length > 0) {
-      await openPreplyPostSignupTabs(context, afterPreplyUrls, log);
+      await openPreplyPostSignupTabs(context, afterPreplyUrls, log, {
+        mailReaderLine: opts.mailReaderLine,
+      });
     }
 
-    log("Phase 2 — Gmail: new tab (login only, for confirm mail later)");
-    const gmailTab = await context.newPage();
-    gmailTab.setDefaultTimeout(30_000);
-    await loginGoogleInPage(gmailTab, creds, log, typingFast);
-    log("Phase 2 — Gmail: session saved in profile");
+    if (opts.mailProvider === "hotmail") {
+      const readerLine = opts.mailReaderLine?.trim();
+      const smail1sHandledInPostTabs = afterPreplyUrls.some((u) =>
+        isSmail1sReaderUrl(u),
+      );
+      if (readerLine && !smail1sHandledInPostTabs) {
+        log("Phase 2 — Hotmail/Outlook: smail1s Kiểm tra hộp thư");
+        await runSmail1sMailboxCheckInContext(context, readerLine, log).catch(
+          (err) => {
+            log(
+              "Hotmail reader error (non-fatal)",
+              err instanceof Error ? err.message : err,
+            );
+          },
+        );
+      } else if (!readerLine) {
+        log("Phase 2 — Hotmail/Outlook: skipped (no mailReaderLine)");
+      }
+    } else {
+      log("Phase 2 — Gmail: new tab (login only, for confirm mail later)");
+      const gmailTab = await context.newPage();
+      gmailTab.setDefaultTimeout(30_000);
+      await loginGoogleInPage(gmailTab, creds, log, typingFast);
+      log("Phase 2 — Gmail: session saved in profile");
+    }
   } finally {
     await browser.close().catch(() => {});
   }
@@ -1174,6 +1261,8 @@ export async function POST(req: NextRequest) {
     preplyDisplayName,
     afterPreplyUrls,
     preplyTutorPublicProfileUrl,
+    mailProvider,
+    mailReaderLine,
     knownWsEndpoint,
   } = parsed.data;
 
@@ -1184,15 +1273,17 @@ export async function POST(req: NextRequest) {
     const attached = await attachDolphinBrowserProfile(profileId, {
       knownWsEndpoint,
     });
-    await loginGmail(
+    await runProfileMailOnboarding(
       attached.wsEndpoint,
       { email, password, totp },
       {
         profileId,
+        mailProvider,
         preplyRefLink,
         preplyDisplayName,
         afterPreplyUrls,
         preplyTutorPublicProfileUrl,
+        mailReaderLine,
       },
     );
     return NextResponse.json({

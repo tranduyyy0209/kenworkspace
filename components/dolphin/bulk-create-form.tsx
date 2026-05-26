@@ -24,6 +24,7 @@ const INITIAL_FORM: BulkCreateFormValues = {
   proxiesText: "",
   profileNamesText: "",
   notesText: "",
+  notesMailProvider: "gmail",
   preplyRefLinksText: "",
   selectedTutorProfileId: "",
 };
@@ -49,6 +50,10 @@ function loadBulkCreateFormDraft(): BulkCreateFormValues {
           : INITIAL_FORM.profileNamesText,
       notesText:
         typeof d.notesText === "string" ? d.notesText : INITIAL_FORM.notesText,
+      notesMailProvider:
+        d.notesMailProvider === "hotmail" || d.notesMailProvider === "gmail"
+          ? d.notesMailProvider
+          : INITIAL_FORM.notesMailProvider,
       preplyRefLinksText:
         typeof d.preplyRefLinksText === "string"
           ? d.preplyRefLinksText
@@ -73,6 +78,7 @@ function saveBulkCreateFormDraft(values: BulkCreateFormValues): void {
         proxiesText: values.proxiesText,
         profileNamesText: values.profileNamesText,
         notesText: values.notesText,
+        notesMailProvider: values.notesMailProvider,
         preplyRefLinksText: values.preplyRefLinksText,
         selectedTutorProfileId: values.selectedTutorProfileId,
       }),

@@ -155,6 +155,8 @@ export type LogEntry =
   | ({ kind: "create" } & CreateResult)
   | ({ kind: "login" } & LoginResult);
 
+export type NotesMailProvider = "gmail" | "hotmail";
+
 export type BulkCreateFormValues = {
   useExistingProfiles: boolean;
   namePrefix: string;
@@ -163,6 +165,8 @@ export type BulkCreateFormValues = {
   proxiesText: string;
   profileNamesText: string;
   notesText: string;
+  /** Gmail vs Hotmail/Outlook — controls post-Preply mail flow. */
+  notesMailProvider: NotesMailProvider;
   preplyRefLinksText: string;
   /** Empty = auto-rotate unique Preply tutors; otherwise fixed Dolphin tutor profile. */
   selectedTutorProfileId: string;

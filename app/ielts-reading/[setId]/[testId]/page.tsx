@@ -28,7 +28,13 @@ import { ExamTimer } from "@/components/exam-countdown";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { PassageWithAnswerHighlights } from "@/components/reading/PassageWithAnswerHighlights";
 import { ReadingBlockRenderer } from "@/components/reading/ReadingBlockRenderer";
-import { IeltsExamColResizer } from "@/components/ielts/IeltsExamColResizer";
+import {
+    IELTS_EXAM_SPLIT_DEFAULT_PCT,
+    IELTS_EXAM_SPLIT_MAX_PCT,
+    IELTS_EXAM_SPLIT_MIN_PCT,
+    IeltsExamSplitLayout,
+} from "@/components/ielts/IeltsExamSplitLayout";
+import { useIeltsExamSplitResize } from "@/components/ielts/useIeltsExamSplitResize";
 import { IeltsExamPageShell } from "@/components/ielts/IeltsExamPageShell";
 import { IeltsExamSectionFrame } from "@/components/ielts/IeltsExamSectionFrame";
 const TOTAL_PARTS = 3;
@@ -38,9 +44,6 @@ const READING_PART_KEYS: Record<number, TranslationKey> = {
     3: "readingPart3",
 };
 const AUTOSAVE_MS = 1400;
-const PASSAGE_SPLIT_DEFAULT = 52;
-const PASSAGE_SPLIT_MIN = 24;
-const PASSAGE_SPLIT_MAX = 76;
 export default function ReadingTestPage() {
     const { t } = useI18n();
     const params = useParams<{
@@ -78,7 +81,7 @@ export default function ReadingTestPage() {
     const examContentRef = useRef<HTMLDivElement>(null);
     const splitContainerRef = useRef<HTMLDivElement>(null);
     const isDraggingSplitRef = useRef(false);
-    const [passagePct, setPassagePct] = useState(PASSAGE_SPLIT_DEFAULT);
+    const [passagePct, setPassagePct] = useState(IELTS_EXAM_SPLIT_DEFAULT_PCT);
     const correctAnswers = data?.correctAnswers;
     const hasContent = content != null && "passages" in content && "parts" in content;
     const addHighlight = useCallback((segmentId: string, start: number, end: number) => {
@@ -280,25 +283,13 @@ export default function ReadingTestPage() {
                 dailyTaskMarkedRef.current = false;
             });
     }, [answers, currentPart, submitted]);
-    useEffect(() => {
-        const onMouseMove = (e: MouseEvent) => {
-            if (!isDraggingSplitRef.current || !splitContainerRef.current) return;
-            const rect = splitContainerRef.current.getBoundingClientRect();
-            const pct = ((e.clientX - rect.left) / rect.width) * 100;
-            setPassagePct(
-                Math.max(PASSAGE_SPLIT_MIN, Math.min(PASSAGE_SPLIT_MAX, pct)),
-            );
-        };
-        const onMouseUp = () => {
-            isDraggingSplitRef.current = false;
-        };
-        document.addEventListener("mousemove", onMouseMove);
-        document.addEventListener("mouseup", onMouseUp);
-        return () => {
-            document.removeEventListener("mousemove", onMouseMove);
-            document.removeEventListener("mouseup", onMouseUp);
-        };
-    }, []);
+    useIeltsExamSplitResize(
+        splitContainerRef,
+        isDraggingSplitRef,
+        setPassagePct,
+        IELTS_EXAM_SPLIT_MIN_PCT,
+        IELTS_EXAM_SPLIT_MAX_PCT,
+    );
     const answerLocators = useMemo(() => {
         if (!content || !("passages" in content)) return {};
         return buildReadingAnswerLocators(content as ReadingContentMap, currentPart);
@@ -566,35 +557,20 @@ export default function ReadingTestPage() {
         }
       >
         <HighlightsContext.Provider value={highlightsValue}>
-        <div ref={examContentRef} className="ielts-exam-split-pane">
-          <div
-            ref={splitContainerRef}
-            className="ielts-exam-split-row"
-            style={{ ["--passage-pane-w" as string]: `${passagePct}%` }}
-          >
-            <div className="ielts-exam-split-pane border-b border-zinc-200 md:w-[var(--passage-pane-w)] md:shrink-0 md:border-b-0 md:border-r dark:border-zinc-700">
-              {passageHeader}
-              <div
-                ref={passageScrollRef}
-                className="ielts-exam-split-scroll px-4 py-3"
-              >
-                {passageBody}
-              </div>
-            </div>
-            <IeltsExamColResizer
-              className="hidden md:flex"
-              ariaLabel={t("readingExamSplitResize")}
-              onDragStart={() => {
-                isDraggingSplitRef.current = true;
-              }}
-            />
-            <div ref={questionsRef} className="ielts-exam-split-pane min-w-0 flex-1">
-              <div className="ielts-exam-split-scroll px-3 py-3 pb-4">
-                {questionsBody}
-              </div>
-            </div>
-          </div>
-        </div>
+        <IeltsExamSplitLayout
+          contentRef={examContentRef}
+          splitRef={splitContainerRef}
+          leftWidthPct={passagePct}
+          resizerAriaLabel={t("readingExamSplitResize")}
+          onResizerDragStart={() => {
+            isDraggingSplitRef.current = true;
+          }}
+          leftHeader={passageHeader}
+          leftScroll={passageBody}
+          leftScrollRef={passageScrollRef}
+          rightScroll={questionsBody}
+          rightScrollRef={questionsRef}
+        />
         {toolbar ? (
             <IeltsExamLookupStack
                 toolbar={toolbar}

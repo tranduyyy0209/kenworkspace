@@ -32,6 +32,13 @@ import {
   useFullscreen,
   type IeltsExamToolbarState,
 } from "@/components/ielts";
+import {
+  IELTS_EXAM_TRANSCRIPT_SPLIT_DEFAULT_PCT,
+  IELTS_EXAM_TRANSCRIPT_SPLIT_MAX_PCT,
+  IELTS_EXAM_TRANSCRIPT_SPLIT_MIN_PCT,
+  IeltsExamSplitLayout,
+} from "@/components/ielts/IeltsExamSplitLayout";
+import { useIeltsExamSplitResize } from "@/components/ielts/useIeltsExamSplitResize";
 import { IeltsExamPageShell } from "@/components/ielts/IeltsExamPageShell";
 import { IeltsExamSectionFrame } from "@/components/ielts/IeltsExamSectionFrame";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
@@ -128,7 +135,9 @@ export default function ListeningTestPage() {
   /** Index into getListeningAudioUrls (R2 first, then Engnovate fallbacks). */
   const [audioTryIndex, setAudioTryIndex] = useState(0);
   const { isFullscreen, toggleFullscreen } = useFullscreen();
-  const [transcriptPct, setTranscriptPct] = useState(42);
+  const [transcriptPct, setTranscriptPct] = useState(
+    IELTS_EXAM_TRANSCRIPT_SPLIT_DEFAULT_PCT,
+  );
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef(false);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
@@ -215,23 +224,13 @@ export default function ListeningTestPage() {
     document.addEventListener("mouseup", onMouseUp);
     return () => document.removeEventListener("mouseup", onMouseUp);
   }, [getSelectionSegmentInfo, submitted]);
-  useEffect(() => {
-    const onMouseMove = (e: MouseEvent) => {
-      if (!isDraggingRef.current || !splitContainerRef.current) return;
-      const rect = splitContainerRef.current.getBoundingClientRect();
-      const pct = ((e.clientX - rect.left) / rect.width) * 100;
-      setTranscriptPct(Math.max(20, Math.min(75, pct)));
-    };
-    const onMouseUp = () => {
-      isDraggingRef.current = false;
-    };
-    document.addEventListener("mousemove", onMouseMove);
-    document.addEventListener("mouseup", onMouseUp);
-    return () => {
-      document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseup", onMouseUp);
-    };
-  }, []);
+  useIeltsExamSplitResize(
+    splitContainerRef,
+    isDraggingRef,
+    setTranscriptPct,
+    IELTS_EXAM_TRANSCRIPT_SPLIT_MIN_PCT,
+    IELTS_EXAM_TRANSCRIPT_SPLIT_MAX_PCT,
+  );
   const handleHighlightClick = useCallback(() => {
     if (!toolbar) return;
     addHighlight(toolbar.segmentId, toolbar.start, toolbar.end);
@@ -587,6 +586,68 @@ export default function ListeningTestPage() {
     getChooseTwoSelection,
     toggleChooseTwo,
   ]);
+  const questionsPanel = (
+    <div className="space-y-4">{currentPartJsx}</div>
+  );
+
+  const showTranscriptSplit = Boolean(submitted && transcriptHtml);
+
+  const transcriptLeftHeader = showTranscriptSplit ? (
+    <>
+      <div className="shrink-0 border-b border-zinc-200 bg-zinc-50/80 px-3 py-1.5 text-sm font-medium uppercase tracking-wide text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950/80 dark:text-zinc-400">
+        Transcript
+      </div>
+      <div className="shrink-0 flex flex-wrap gap-1.5 border-b border-zinc-200/80 px-3 py-2 dark:border-zinc-700/80">
+        {partQuestionButtons.map((item) => {
+          const qNum = item.type === "single" ? item.qNum : item.qNums[0];
+          const correct =
+            item.type === "single"
+              ? isCorrect(item.qNum)
+              : isCorrect(item.qNums[0]);
+          const label =
+            item.type === "single"
+              ? String(item.qNum)
+              : `${item.qNums[0]}–${item.qNums[1]}`;
+          const base =
+            "flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md border px-1 text-xs font-semibold transition-colors hover:opacity-90";
+          const color =
+            correct === true
+              ? "border-emerald-600 bg-emerald-600 text-white"
+              : correct === false
+                ? "border-red-600 bg-red-600 text-white"
+                : "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
+          return (
+            <Tooltip
+              key={label}
+              content={t("scrollToQuestionInTranscriptTooltip").replace(
+                "{n}",
+                label,
+              )}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  if (!transcriptRef.current) return;
+                  const el =
+                    transcriptRef.current.querySelector<HTMLElement>(
+                      `[id^="ielts-listening-explanation-number-${qNum}-"]`,
+                    );
+                  el?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "center",
+                  });
+                }}
+                className={`${base} ${color}`}
+              >
+                {label}
+              </button>
+            </Tooltip>
+          );
+        })}
+      </div>
+    </>
+  ) : null;
+
   return (
     <IeltsExamPageShell>
       <nav className="shrink-0 flex flex-col gap-2 rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-4 py-2 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
@@ -838,154 +899,55 @@ export default function ListeningTestPage() {
           ) : undefined
         }
       >
-        <div
-          ref={contentRef}
-          className="ielts-exam-split-row px-6 py-4 text-base text-zinc-800 dark:text-zinc-100"
-        >
-          <HighlightsContext.Provider value={highlightsValue}>
-            <ScrollToAnswerContext.Provider
-              value={submitted && transcriptHtml ? scrollToAnswer : null}
-            >
-              {submitted && transcriptHtml ? (
-                <div
-                  ref={splitContainerRef}
-                  className="ielts-exam-split-row-inner flex h-full min-h-0 flex-col md:flex-row"
-                >
-                  <div
-                    className="ielts-exam-split-pane min-w-0"
-                    style={{ width: `${transcriptPct}%` }}
-                  >
-                    <div className="mb-2 shrink-0 text-sm font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                      Transcript
-                    </div>
-                    <div className="mb-2 flex shrink-0 flex-wrap gap-1.5">
-                      {partQuestionButtons.map((item) => {
-                        const qNum =
-                          item.type === "single" ? item.qNum : item.qNums[0];
-                        const correct =
-                          item.type === "single"
-                            ? isCorrect(item.qNum)
-                            : isCorrect(item.qNums[0]);
-                        const label =
-                          item.type === "single"
-                            ? String(item.qNum)
-                            : `${item.qNums[0]}–${item.qNums[1]}`;
-                        const base =
-                          "flex h-7 min-w-7 items-center justify-center rounded-md border px-1 text-xs font-semibold cursor-pointer transition-colors hover:opacity-90";
-                        const color =
-                          correct === true
-                            ? "border-emerald-600 bg-emerald-600 text-white"
-                            : correct === false
-                              ? "border-red-600 bg-red-600 text-white"
-                              : "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
-                        return (
-                          <Tooltip
-                            key={label}
-                            content={t(
-                              "scrollToQuestionInTranscriptTooltip",
-                            ).replace("{n}", label)}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!transcriptRef.current) return;
-                                const el =
-                                  transcriptRef.current.querySelector<HTMLElement>(
-                                    `[id^="ielts-listening-explanation-number-${qNum}-"]`,
-                                  );
-                                el?.scrollIntoView({
-                                  behavior: "smooth",
-                                  block: "center",
-                                });
-                              }}
-                              className={`${base} ${color}`}
-                            >
-                              {label}
-                            </button>
-                          </Tooltip>
-                        );
-                      })}
-                    </div>
-                    <TranscriptWithHighlights
-                      ref={transcriptRef}
-                      transcriptHtml={transcriptHtml}
-                      segmentId={`transcript-${currentPart}`}
-                      highlights={highlights}
-                      removeHighlight={removeHighlight}
-                      answers={answers}
-                      correctAnswers={correctAnswers}
-                      isCorrect={isCorrect}
-                      getCorrectAnswerText={getCorrectAnswerText}
-                      getBadgeLabel={transcriptBadgeHelpers.getBadgeLabel}
-                      getBadgeCorrect={transcriptBadgeHelpers.getBadgeCorrect}
-                    />
-                  </div>
-
-                  <div
-                    onMouseDown={(e) => {
-                      isDraggingRef.current = true;
-                      e.preventDefault();
-                    }}
-                    className="group relative mx-1 flex shrink-0 cursor-col-resize flex-col items-center justify-center"
-                    style={{ width: 12 }}
-                  >
-                    <div className="h-full w-px bg-zinc-200 group-hover:bg-zinc-300 dark:bg-zinc-700 dark:group-hover:bg-zinc-600" />
-                    <div className="absolute flex h-8 w-4 items-center justify-center rounded border border-zinc-300 bg-white shadow-sm group-hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:group-hover:bg-zinc-700">
-                      <svg
-                        viewBox="0 0 8 16"
-                        fill="currentColor"
-                        className="h-4 w-2 text-zinc-400"
-                      >
-                        <circle cx="2" cy="4" r="1" />
-                        <circle cx="6" cy="4" r="1" />
-                        <circle cx="2" cy="8" r="1" />
-                        <circle cx="6" cy="8" r="1" />
-                        <circle cx="2" cy="12" r="1" />
-                        <circle cx="6" cy="12" r="1" />
-                      </svg>
-                    </div>
-                  </div>
-
-                  <div
-                    ref={questionsPanelRef}
-                    className="ielts-exam-split-pane min-w-0 flex-1 pl-3"
-                  >
-                    <div className="ielts-exam-split-scroll space-y-4">
-                      <div className="mb-5">
-                        <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">
-                          SECTION {currentPart}
-                        </p>
-                      </div>
-                      {currentPartJsx}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="ielts-exam-split-pane min-w-0 flex-1">
-                  <div ref={questionsPanelRef} className="ielts-exam-split-scroll space-y-4">
-                    <div className="mb-5">
-                      <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">
-                        SECTION {currentPart}
-                      </p>
-                    </div>
-                    {currentPartJsx}
-                  </div>
-                </div>
-              )}
-            </ScrollToAnswerContext.Provider>
-            {toolbar ? (
-              <IeltsExamLookupStack
-                toolbar={toolbar}
-                dismissRootRef={contentRef}
-                showHighlightButtons={!submitted}
-                onHighlight={handleHighlightClick}
-                onUnhighlight={handleUnhighlightClick}
-                onFlashcard={handleFlashcardClick}
-                onClose={() => setToolbar(null)}
-              />
-            ) : null}
-          </HighlightsContext.Provider>
-        </div>
+        <HighlightsContext.Provider value={highlightsValue}>
+          <ScrollToAnswerContext.Provider
+            value={showTranscriptSplit ? scrollToAnswer : null}
+          >
+            <IeltsExamSplitLayout
+              contentRef={contentRef}
+              splitRef={splitContainerRef}
+              singleColumn={!showTranscriptSplit}
+              leftWidthPct={transcriptPct}
+              resizerAriaLabel={t("readingExamSplitResize")}
+              onResizerDragStart={() => {
+                isDraggingRef.current = true;
+              }}
+              leftHeader={transcriptLeftHeader}
+              leftScroll={
+                showTranscriptSplit && transcriptHtml ? (
+                  <TranscriptWithHighlights
+                    ref={transcriptRef}
+                    transcriptHtml={transcriptHtml}
+                    segmentId={`transcript-${currentPart}`}
+                    highlights={highlights}
+                    removeHighlight={removeHighlight}
+                    answers={answers}
+                    correctAnswers={correctAnswers}
+                    isCorrect={isCorrect}
+                    getCorrectAnswerText={getCorrectAnswerText}
+                    getBadgeLabel={transcriptBadgeHelpers.getBadgeLabel}
+                    getBadgeCorrect={transcriptBadgeHelpers.getBadgeCorrect}
+                  />
+                ) : null
+              }
+              rightScroll={questionsPanel}
+              rightScrollRef={questionsPanelRef}
+              rightScrollClassName="space-y-4 px-3 py-3 pb-4 text-base text-zinc-800 dark:text-zinc-100"
+              leftScrollClassName="px-4 py-3 text-base text-zinc-800 dark:text-zinc-100"
+            />
+          </ScrollToAnswerContext.Provider>
+          {toolbar ? (
+            <IeltsExamLookupStack
+              toolbar={toolbar}
+              dismissRootRef={contentRef}
+              showHighlightButtons={!submitted}
+              onHighlight={handleHighlightClick}
+              onUnhighlight={handleUnhighlightClick}
+              onFlashcard={handleFlashcardClick}
+              onClose={() => setToolbar(null)}
+            />
+          ) : null}
+        </HighlightsContext.Provider>
 
       </IeltsExamSectionFrame>
 

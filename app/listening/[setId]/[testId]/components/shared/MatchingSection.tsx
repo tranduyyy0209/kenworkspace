@@ -23,13 +23,16 @@ type Props = {
     getCorrectAnswerText?: (qNum: number) => string | null;
     /** Không dùng list-disc (chỉ bật cho từng bài cần). */
     optionsPlainList?: boolean;
+    instructionOutside?: boolean;
 };
-export function MatchingSection({ instruction, title, options, items, segmentIdPrefix, answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText, optionsPlainList = false, }: Props) {
+export function MatchingSection({ instruction, title, options, items, segmentIdPrefix, answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText, optionsPlainList = false, instructionOutside, }: Props) {
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
     return (<>
+      {!instructionOutside ? (
       <p className="mb-2 text-base font-semibold text-zinc-800 dark:text-zinc-200">
         <HighlightableSegment id={seg("inst")}>{instruction}</HighlightableSegment>
       </p>
+      ) : null}
       {title && (<p className="mb-2 font-semibold text-zinc-700 dark:text-zinc-300">
           <HighlightableSegment id={seg("title")}>{title}</HighlightableSegment>
         </p>)}
