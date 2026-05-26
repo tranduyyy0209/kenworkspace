@@ -8,6 +8,14 @@ import {
 /** Node runtime so `process.env.GUARDIAN_API_KEY` matches Netlify server env (not Edge). */
 export const runtime = "nodejs";
 
+/** Netlify CDN must not reuse one tab's JSON for every `?section=` (same bug as Engoo list). */
+const CACHE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate",
+  "CDN-Cache-Control": "no-store",
+  "Netlify-CDN-Cache-Control": "no-store",
+  Vary: "*",
+} as const;
+
 /** Allowlist of sections this route exposes (matches Daily News tab → Guardian map). */
 const ALLOWED_SECTIONS: ReadonlySet<GuardianListSection> = new Set([
   "world",
@@ -37,7 +45,7 @@ export async function GET(req: Request) {
         code: "missing_api_key",
         items: [] as GuardianListItem[],
       },
-      { status: 503 },
+      { status: 503, headers: CACHE_HEADERS },
     );
   }
 
@@ -52,14 +60,7 @@ export async function GET(req: Request) {
 
   try {
     const items = await fetchGuardianListItems(section, pageSize);
-    return NextResponse.json(
-      { items, section },
-      {
-        headers: {
-          "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
-        },
-      },
-    );
+    return NextResponse.json({ items, section }, { headers: CACHE_HEADERS });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("[guardian/list] fetch failed", { message: msg });
@@ -69,7 +70,7 @@ export async function GET(req: Request) {
         code: "upstream_error",
         items: [] as GuardianListItem[],
       },
-      { status: 502 },
+      { status: 502, headers: CACHE_HEADERS },
     );
   }
 }

@@ -217,6 +217,7 @@ export function GuardianDailyNewsPanel({
         const text = await res.text();
         let json: {
           items?: GuardianListItem[];
+          section?: GuardianListSection;
           error?: string;
           code?: string;
         };
@@ -254,6 +255,20 @@ export function GuardianDailyNewsPanel({
           setItemsBySection((prev) => ({ ...prev, [section]: [] }));
           return;
         }
+        if (json.section && json.section !== section) {
+          if (process.env.NODE_ENV === "development") {
+            console.warn("[guardian/list:client] section mismatch", {
+              requested: section,
+              got: json.section,
+            });
+          }
+          setErrorBySection((prev) => ({
+            ...prev,
+            [section]: t("dailyNewsGuardianLoadError"),
+          }));
+          setItemsBySection((prev) => ({ ...prev, [section]: [] }));
+          return;
+        }
         setItemsBySection((prev) => ({
           ...prev,
           [section]: json.items ?? [],
@@ -273,10 +288,15 @@ export function GuardianDailyNewsPanel({
 
   const itemsBySectionRef = useRef(itemsBySection);
   itemsBySectionRef.current = itemsBySection;
+  const prevActiveSectionRef = useRef(activeSection);
 
   useEffect(() => {
+    const sectionChanged = prevActiveSectionRef.current !== activeSection;
+    prevActiveSectionRef.current = activeSection;
+
     const items = itemsBySectionRef.current[activeSection];
-    if (items.length > 0) {
+    // Refetch whenever the tab changes — CDN used to return Sport for every section.
+    if (!sectionChanged && items.length > 0) {
       setLoadingBySection((prev) => ({ ...prev, [activeSection]: false }));
       return;
     }

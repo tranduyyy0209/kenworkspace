@@ -78,21 +78,6 @@ export async function PUT(req: Request) {
     const now = new Date().toISOString();
 
     const db = supabaseForUserData();
-    let isPublic = true;
-    if (typeof body?.isPublic === "boolean") {
-      isPublic = body.isPublic;
-    } else {
-      const { data: existing } = await db
-        .from("writing_progress")
-        .select("is_public")
-        .eq("user_id", user.id)
-        .eq("set_id", setId)
-        .eq("test_id", testId)
-        .maybeSingle();
-      if (existing && typeof existing.is_public === "boolean") {
-        isPublic = existing.is_public;
-      }
-    }
 
     const { error } = await db.from("writing_progress").upsert(
       {
@@ -103,7 +88,7 @@ export async function PUT(req: Request) {
         task2_html: task2Html,
         tasks_completed: tasksCompleted,
         highlights,
-        is_public: isPublic,
+        is_public: true,
         updated_at: now,
       },
       { onConflict: "user_id,set_id,test_id" },

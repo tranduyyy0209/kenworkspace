@@ -16,6 +16,11 @@ function isDailyNewsPublicPath(pathname: string) {
     return false;
 }
 
+/** Shared IELTS Writing link — anyone with the URL can read (no login). */
+function isWritingShareViewPath(pathname: string) {
+    return /^\/ielts-writing\/view\/[^/]+\/[^/]+\/[^/]+$/.test(pathname);
+}
+
 function isPublicPath(pathname: string | null) {
     if (!pathname)
         return false;
@@ -24,6 +29,8 @@ function isPublicPath(pathname: string | null) {
     if (AUTH_FLOW_PUBLIC.has(pathname))
         return true;
     if (isDailyNewsPublicPath(pathname))
+        return true;
+    if (isWritingShareViewPath(pathname))
         return true;
     if (pathname === "/call" || pathname.startsWith("/call/"))
         return true;

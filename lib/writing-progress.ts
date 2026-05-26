@@ -45,7 +45,6 @@ export type UpsertWritingProgressInput = {
   task1Html: string;
   task2Html: string;
   highlights?: Highlight[];
-  isPublic?: boolean;
 };
 
 export const WRITING_TASK_COUNT = 2;
@@ -120,7 +119,7 @@ function mapRow(row: Record<string, unknown>): WritingProgressEntry {
 
 export async function getPublicWritingList(): Promise<PublicWritingListItem[]> {
   try {
-    const res = await authFetch("/api/writing/public");
+    const res = await fetch("/api/writing/public", { cache: "no-store" });
     if (!res.ok) return [];
     const data = await res.json();
     if (!Array.isArray(data)) return [];
@@ -144,7 +143,7 @@ export async function getPublicWritingByUsername(
 ): Promise<PublicWritingDetail | null> {
   try {
     const q = new URLSearchParams({ username, setId, testId });
-    const res = await authFetch(`/api/writing/public?${q}`);
+    const res = await fetch(`/api/writing/public?${q}`, { cache: "no-store" });
     if (!res.ok) return null;
     const row = await res.json();
     if (!row || typeof row !== "object") return null;
@@ -226,9 +225,6 @@ export async function upsertWritingProgress(
         task1Html: input.task1Html,
         task2Html: input.task2Html,
         highlights: input.highlights ?? [],
-        ...(typeof input.isPublic === "boolean"
-          ? { isPublic: input.isPublic }
-          : {}),
       }),
     });
     if (!res.ok) return fail;

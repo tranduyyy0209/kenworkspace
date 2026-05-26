@@ -83,9 +83,6 @@ export default function WritingPublicViewPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
-            {t("writingReadOnly")}
-          </span>
           <Link
             href="/ielts-writing"
             className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-200 px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600"

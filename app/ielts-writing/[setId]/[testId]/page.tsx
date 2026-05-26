@@ -31,7 +31,6 @@ export default function WritingTestPage() {
     const content = useMemo(() => getWritingContent(setId, testId), [setId, testId]);
     const [task1Html, setTask1Html] = useState("");
     const [task2Html, setTask2Html] = useState("");
-    const [isPublic, setIsPublic] = useState(true);
     const [shareCopied, setShareCopied] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [highlights, setHighlights] = useState<Highlight[]>([]);
@@ -164,7 +163,6 @@ export default function WritingTestPage() {
                 if (!row || cancelled) return;
                 setTask1Html(row.task1Html);
                 setTask2Html(row.task2Html);
-                setIsPublic(row.isPublic);
                 if (row.highlights.length > 0) {
                     setHighlights(row.highlights);
                 }
@@ -192,7 +190,6 @@ export default function WritingTestPage() {
                 task1Html,
                 task2Html,
                 highlights,
-                isPublic,
             }).then((result) => {
                 if (!result.ok) return;
                 setSaveHint("saved");
@@ -208,10 +205,10 @@ export default function WritingTestPage() {
             });
         }, AUTOSAVE_MS);
         return () => window.clearTimeout(timer);
-    }, [task1Html, task2Html, highlights, isPublic, setId, testId]);
+    }, [task1Html, task2Html, highlights, setId, testId]);
 
     const shareUrl =
-        typeof window !== "undefined" && user?.username && isPublic
+        typeof window !== "undefined" && user?.username
             ? `${window.location.origin}${writingViewPath(user.username, setId, testId)}`
             : "";
 
@@ -298,7 +295,7 @@ export default function WritingTestPage() {
               {t("writingSavedToCloud")}
             </span>
           )}
-          {isPublic && shareUrl ? (
+          {shareUrl ? (
             <button
               type="button"
               onClick={copyShareLink}
@@ -319,22 +316,6 @@ export default function WritingTestPage() {
       </nav>
 
       {content ? (<div ref={contentRef} className="relative space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-800/50">
-            <input
-              type="checkbox"
-              checked={isPublic}
-              onChange={(e) => setIsPublic(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-zinc-300"
-            />
-            <span>
-              <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                {t("writingPublicToggle")}
-              </span>
-              <span className="mt-0.5 block text-xs text-zinc-600 dark:text-zinc-400">
-                {t("writingPublicHint")}
-              </span>
-            </span>
-          </label>
           <HighlightsContext.Provider value={highlightsValue}>
           
           <section className="border-b border-zinc-200 pb-8 dark:border-zinc-700">

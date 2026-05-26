@@ -10,12 +10,9 @@ function hasDraft(task1: string, task2: string) {
   return countWordsFromHtml(task1) > 0 || countWordsFromHtml(task2) > 0;
 }
 
-/** List or fetch public IELTS writing (requires login). */
+/** List or fetch shared IELTS writing — no login (link = access, like Drive share). */
 export async function GET(req: Request) {
   const viewer = await getAuthUser(req);
-  if (!viewer) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
 
   const url = new URL(req.url);
   const username = url.searchParams.get("username")?.trim() ?? "";
@@ -42,7 +39,6 @@ export async function GET(req: Request) {
         .eq("user_id", author.id)
         .eq("set_id", setId)
         .eq("test_id", testId)
-        .eq("is_public", true)
         .maybeSingle();
       if (error) throw error;
       if (!row || !hasDraft(row.task1_html ?? "", row.task2_html ?? "")) {
@@ -61,14 +57,13 @@ export async function GET(req: Request) {
         task2Html: row.task2_html ?? "",
         tasksCompleted: row.tasks_completed ?? 0,
         updatedAt: row.updated_at,
-        isOwner: author.id === viewer.id,
+        isOwner: viewer != null && author.id === viewer.id,
       });
     }
 
     const { data: rows, error } = await db
       .from("writing_progress")
       .select(SELECT_COLS)
-      .eq("is_public", true)
       .order("updated_at", { ascending: false })
       .limit(80);
     if (error) throw error;
