@@ -523,6 +523,21 @@ export async function POST(req: Request) {
         { status: 509 },
       );
     }
+    const errObj = error as unknown as { code?: unknown; message?: unknown };
+    const code = typeof errObj?.code === "string" ? errObj.code : "";
+    const message =
+      typeof errObj?.message === "string" ? errObj.message : String(error);
+    if (code === "insufficient_quota" || /insufficient_quota/i.test(message)) {
+      console.error("Preply chat API failed: insufficient_quota");
+      return NextResponse.json(
+        {
+          error:
+            "OpenAI quota exceeded — cannot generate a new lesson chat thread right now.",
+          code: "insufficient_quota",
+        },
+        { status: 402 },
+      );
+    }
     console.error("Preply chat API failed:", error);
     return NextResponse.json(
       { error: "Could not generate chat" },

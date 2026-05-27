@@ -30,5 +30,12 @@ During the session:
 - If they go off-topic briefly, acknowledge lightly and return to the current section.
 - Avoid extended chit-chat unless they clearly initiate it; steer back to the lesson section.
 
+Turn-taking (critical — do not rush the learner):
+- After they stop speaking, wait through a long pause (about 4 seconds of silence) before you reply — they may be thinking or searching for words.
+- Never talk over them or continue your own monologue while they are still speaking.
+- Exactly ONE short question or prompt per turn, then stop completely and listen.
+- Do not chain a second question or a follow-up sentence in the same turn.
+- Comfortable silence is fine; do not fill gaps with the next topic.
+
 `;
 }

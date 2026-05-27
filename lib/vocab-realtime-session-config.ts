@@ -2,9 +2,20 @@
 export function realtimeSessionAudioConfig(
   speakingSpeed: "slow" | "normal" | "fast",
   transcriptionPrompt = "User speaks English.",
+  options?: { patientTurnTaking?: boolean },
 ) {
-  const silenceDurationMs =
-    speakingSpeed === "slow" ? 2600 : speakingSpeed === "normal" ? 2100 : 1500;
+  const patient = options?.patientTurnTaking === true;
+  const silenceDurationMs = patient
+    ? speakingSpeed === "slow"
+      ? 4500
+      : speakingSpeed === "normal"
+        ? 3800
+        : 3000
+    : speakingSpeed === "slow"
+      ? 2600
+      : speakingSpeed === "normal"
+      ? 2100
+      : 1500;
 
   return {
     outputModalities: ["audio"] as ("text" | "audio")[],
@@ -14,8 +25,8 @@ export function realtimeSessionAudioConfig(
           type: "server_vad" as const,
           createResponse: true,
           silenceDurationMs,
-          threshold: 0.68,
-          prefixPaddingMs: 400,
+          threshold: patient ? 0.76 : 0.68,
+          prefixPaddingMs: patient ? 500 : 400,
           interruptResponse: false,
         },
         transcription: {

@@ -42,6 +42,22 @@ import { useI18n } from "@/components/i18n-provider";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+const CONNECT_TIMEOUT_MS = 15_000;
+
+async function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      p,
+      new Promise<T>((_, reject) => {
+        t = setTimeout(() => reject(new Error(`${label} timed out`)), ms);
+      }),
+    ]);
+  } finally {
+    if (t) clearTimeout(t);
+  }
+}
+
 function AttachmentPreviewPane({
   preview,
   onClose,
@@ -322,7 +338,7 @@ export function CallKenPage({
   /** Vocab tutor / custom: replaces engoo/article preamble. */
   instructionPreambleOverride?: string | null;
   embeddedTitle?: string | null;
-  embeddedVariant?: "default" | "vocab";
+  embeddedVariant?: "default" | "vocab" | "compact";
   embeddedIdleHint?: string | null;
   /** Short hint above Start (vocab panel, first word only). */
   vocabHero?: ReactNode | null;
@@ -349,6 +365,8 @@ export function CallKenPage({
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [session, setSession] = useState<RealtimeSession | null>(null);
   const [history, setHistory] = useState<RealtimeItem[]>([]);
+  const [lastHeard, setLastHeard] = useState<string | null>(null);
+  const lastHeardTimerRef = useRef<number | null>(null);
   const [savedSessions, setSavedSessions] = useState<SavedSession[]>([]);
   const [modeId, setModeId] = useState<LearningModeId>("casual");
   const [level, setLevel] = useState<LearningLevel>("band_5_6");
@@ -383,6 +401,19 @@ export function CallKenPage({
       speakingOffTimerRef.current = null;
     }
   };
+
+  const bumpLastHeard = useCallback((text: string) => {
+    const t = text.trim();
+    if (!t) return;
+    setLastHeard(t);
+    if (lastHeardTimerRef.current !== null) {
+      window.clearTimeout(lastHeardTimerRef.current);
+    }
+    lastHeardTimerRef.current = window.setTimeout(() => {
+      setLastHeard(null);
+      lastHeardTimerRef.current = null;
+    }, 2200);
+  }, []);
   const markAgentSpeaking = () => {
     clearSpeakingOffTimer();
     setIsAgentSpeaking(true);
@@ -457,6 +488,10 @@ export function CallKenPage({
       } catch {
         /* ignore */
       }
+      if (lastHeardTimerRef.current !== null) {
+        window.clearTimeout(lastHeardTimerRef.current);
+        lastHeardTimerRef.current = null;
+      }
     };
   }, []);
   useEffect(() => {
@@ -476,6 +511,11 @@ export function CallKenPage({
   };
   const isEmbedded = layout === "embedded";
   const isVocabEmbed = isEmbedded && embeddedVariant === "vocab";
+  const isCompactEmbed =
+    isEmbedded &&
+    (embeddedVariant === "vocab" || embeddedVariant === "compact");
+  const isReadingCompactEmbed =
+    isEmbedded && embeddedVariant === "compact" && !isVocabEmbed;
   const vocabAutoStartedRef = useRef(false);
   const onVocabWordMarkedDoneRef = useRef(onVocabWordMarkedDone);
   useEffect(() => {
@@ -525,8 +565,8 @@ export function CallKenPage({
 
 When speaking aloud:
 - Match this speaking speed: ${speakingSpeed}.
-- Wait about 1–2 seconds after the user finishes before you start talking.
-- Keep answers short (1–3 sentences) and ask only one question at a time.
+- Wait at least 3–4 seconds after the user clearly finishes before you start talking (they may need thinking time).
+- Keep answers short (1–2 sentences) and ask only one question at a time, then stop and listen.
 - If the user starts speaking while you're talking, immediately stop and let them finish.`;
         const agent = new RealtimeAgent({
           name: "Agent",
@@ -575,6 +615,8 @@ When speaking aloud:
           setRuntimeError(
             "Microphone permission is blocked. Voice input will not work.",
           );
+          // In this flow voice is the whole point; don't keep “dialing”.
+          return;
         }
       }
       const selectedMode =
@@ -585,8 +627,8 @@ When speaking aloud:
 
 When speaking aloud:
 - Match this speaking speed: ${speakingSpeed}.
-- Wait about 1–2 seconds after the user finishes before you start talking.
-- Keep answers short (1–3 sentences) and ask only one question at a time.
+- Wait at least 3–4 seconds after the user clearly finishes before you start talking (they may need thinking time).
+- Keep answers short (1–2 sentences) and ask only one question at a time, then stop and listen.
 - If the user starts speaking while you're talking, immediately stop and let them finish.`;
       const agent = new RealtimeAgent({
         name: "Agent",
@@ -633,10 +675,22 @@ When speaking aloud:
       });
       nextSession.on("history_updated", (event) => {
         setHistory(event);
+        const latestUser = [...event]
+          .reverse()
+          .find((it) => it.type === "message" && it.role === "user");
+        if (latestUser && typeof (latestUser as { content?: unknown }).content !== "undefined") {
+          const content = (latestUser as { content: MessageContentPart[] }).content;
+          const t = extractUserMessageText(content);
+          if (t.trim()) bumpLastHeard(t);
+        }
       });
-      await nextSession.connect({
-        apiKey: (await getApiKey()).apiKey,
-      });
+      await withTimeout(
+        nextSession.connect({
+          apiKey: (await getApiKey()).apiKey,
+        }),
+        CONNECT_TIMEOUT_MS,
+        "Connecting",
+      );
       createAudio(sounds.connected, { volume: 0.7 }).play();
       const kickoff =
         vocabSessionKickoffText?.trim() ||
@@ -673,6 +727,205 @@ When speaking aloud:
     vocabWordKey,
   ]);
 
+  const startEmbeddedCall = useCallback(async () => {
+    const audio = createAudio(sounds.dialing, { loop: true });
+    setRuntimeError(null);
+    setLoading(true);
+    setIsAgentSpeaking(false);
+    audio.play();
+    try {
+      if (typeof navigator !== "undefined" && navigator.mediaDevices) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+          });
+          stream.getTracks().forEach((track) => track.stop());
+        } catch {
+          setRuntimeError(
+            isEmbedded
+              ? "Microphone permission is blocked. Voice input will not work."
+              : "Microphone permission is blocked. You can still type, but voice input will not work.",
+          );
+          if (isReadingCompactEmbed) return;
+        }
+      }
+      const sessionId =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : String(Date.now());
+      if (!isCompactEmbed) {
+        const startedAt = new Date().toISOString();
+        setSavedSessions((prev) => {
+          const next: SavedSession[] = [
+            ...prev,
+            { id: sessionId, startedAt, messages: [] },
+          ];
+          persistSessions(next);
+          return next;
+        });
+      }
+      const selectedMode =
+        LEARNING_MODES.find((m) => m.id === modeId) ?? LEARNING_MODES[0];
+      const baseInstructions = selectedMode.buildInstructions({
+        level,
+        goal,
+      });
+      const customPreamble = instructionPreambleOverride?.trim() ?? "";
+      const engooPreamble =
+        !customPreamble && engooArticle
+          ? buildEngooTutorInstructionPreamble(engooArticle)
+          : "";
+      const articlePreamble =
+        !customPreamble && !engooArticle && discussionArticle
+          ? buildArticleInstructionPreamble({
+              title: discussionArticle.title,
+              content: discussionArticle.content,
+              sourceUrl: discussionArticle.sourceUrl,
+              sourceLabel: discussionArticle.sourceLabel,
+            })
+          : "";
+      const articleLessonOverrides =
+        engooArticle || discussionArticle
+          ? buildArticleLessonSessionOverrides()
+          : "";
+      const instructions = `${customPreamble}${engooPreamble}${articlePreamble}${baseInstructions}
+
+When speaking aloud:
+- Match this speaking speed: ${speakingSpeed}.
+- Wait at least 3–4 seconds after the user clearly finishes before you start talking (they may need thinking time).
+- ${
+        modeId === "networking"
+          ? "Keep each turn concise by default (about 3–6 sentences unless they ask for more); ask only one question at a time and wait for their answer."
+          : "Keep answers short (1–2 sentences) and ask only one question at a time, then stop and listen."
+      }
+- If the user starts speaking while you're talking, immediately stop and let them finish.${articleLessonOverrides}`;
+      const agent = new RealtimeAgent({
+        name: "Agent",
+        instructions,
+        tools: vocabRealtimeTools,
+      });
+      const transcriptionPrompt =
+        modeId === "networking"
+          ? "User speaks English; computer networking and IT vocabulary."
+          : engooArticle
+            ? "User speaks English; structured reading lesson with vocabulary, article, and discussion questions."
+            : discussionArticle
+              ? "User speaks English; discussing a reading or news article with the tutor."
+              : "User speaks English.";
+      const patientTurnTaking = Boolean(
+        engooArticle || discussionArticle || isReadingCompactEmbed,
+      );
+      void playBeep(880, 90, 0.02);
+      const nextSession = new RealtimeSession(agent, {
+        config: realtimeSessionAudioConfig(speakingSpeed, transcriptionPrompt, {
+          patientTurnTaking,
+        }),
+      });
+      setSession(nextSession);
+      nextSession.on("error", (event) => {
+        const details =
+          event?.error instanceof Error
+            ? event.error.message
+            : typeof event?.error === "string"
+              ? event.error
+              : JSON.stringify(event?.error ?? event);
+        setRuntimeError(`Realtime error: ${details}`);
+      });
+      nextSession.on("audio_start", () => markAgentSpeaking());
+      nextSession.on("audio_stopped", () => markAgentSilent());
+      nextSession.on("audio_interrupted", () => markAgentSilent(0));
+      nextSession.on("transport_event", (event: unknown) => {
+        if (!event || typeof event !== "object") return;
+        const payload = event as Record<string, unknown>;
+        const type = typeof payload.type === "string" ? payload.type : "";
+        const speakingStartTypes = new Set([
+          "response.output_audio.delta",
+          "response.audio.delta",
+          "output_audio_buffer.started",
+        ]);
+        const speakingStopTypes = new Set([
+          "response.output_audio.done",
+          "response.audio.done",
+          "output_audio_buffer.stopped",
+          "response.cancelled",
+        ]);
+        if (speakingStartTypes.has(type)) {
+          markAgentSpeaking();
+          return;
+        }
+        if (speakingStopTypes.has(type)) markAgentSilent();
+      });
+      nextSession.on("history_updated", (event) => {
+        setHistory(event);
+        const latestUser = [...event]
+          .reverse()
+          .find((it) => it.type === "message" && it.role === "user");
+        if (latestUser && typeof (latestUser as { content?: unknown }).content !== "undefined") {
+          const content = (latestUser as { content: MessageContentPart[] }).content;
+          const t = extractUserMessageText(content);
+          if (t.trim()) bumpLastHeard(t);
+        }
+        if (isCompactEmbed) return;
+        const messages: SavedMessage[] = event
+          .filter((item) => item.type === "message")
+          .map((item) => {
+            const content = item.content as MessageContentPart[];
+            const extractedText =
+              item.role === "assistant"
+                ? extractAssistantMessageText(content)
+                : extractUserMessageText(content);
+            return {
+              id: item.itemId,
+              text: extractedText,
+              me: item.role === "user",
+              name: item.role === "user" ? "You" : "Agent",
+            };
+          });
+        setSavedSessions((prev) => {
+          const next = [...prev];
+          const idx = next.findIndex((s) => s.id === sessionId);
+          if (idx === -1) return prev;
+          next[idx] = { ...next[idx], messages };
+          persistSessions(next);
+          return next;
+        });
+      });
+      await withTimeout(
+        nextSession.connect({
+          apiKey: (await getApiKey()).apiKey,
+        }),
+        CONNECT_TIMEOUT_MS,
+        "Connecting",
+      );
+      createAudio(sounds.connected, { volume: 0.7 }).play();
+    } catch (error) {
+      setRuntimeError(
+        error instanceof Error
+          ? error.message
+          : "Could not start the realtime session.",
+      );
+      markAgentSilent(0);
+    } finally {
+      setLoading(false);
+      audio.stop();
+    }
+  }, [
+    isEmbedded,
+    isCompactEmbed,
+    isReadingCompactEmbed,
+    modeId,
+    level,
+    goal,
+    speakingSpeed,
+    instructionPreambleOverride,
+    engooArticle,
+    discussionArticle,
+    vocabRealtimeTools,
+    getApiKey,
+    markAgentSpeaking,
+    markAgentSilent,
+  ]);
+
   useEffect(() => {
     if (!isVocabEmbed) {
       vocabAutoStartedRef.current = false;
@@ -696,7 +949,7 @@ When speaking aloud:
     });
   }, [isVocabEmbed, onVocabActivityChange, session, isAgentSpeaking, loading]);
   const outerShellClass = isEmbedded
-    ? isVocabEmbed
+    ? isCompactEmbed
       ? "flex h-full min-h-0 w-full min-w-0 flex-col bg-transparent"
       : "flex h-full min-h-0 w-full min-w-0 flex-col bg-zinc-50 dark:bg-zinc-950"
     : "flex w-full min-w-0 flex-1 flex-col justify-start bg-zinc-50 p-2 pb-24 dark:bg-zinc-950 sm:pb-28";
@@ -704,12 +957,12 @@ When speaking aloud:
     ? "flex h-full min-h-0 w-full min-w-0 flex-col"
     : "mx-auto flex w-full min-w-0 max-w-full flex-col gap-4 lg:max-w-6xl lg:flex-row lg:items-stretch lg:gap-5";
   const mainCardClass = isEmbedded
-    ? isVocabEmbed
+    ? isCompactEmbed
       ? "flex w-full shrink-0 flex-col overflow-visible border-0 bg-transparent p-0 shadow-none dark:bg-transparent"
       : "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-0 bg-white dark:bg-zinc-900"
     : "flex min-w-0 flex-1 flex-col rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-4";
   const headerAreaClass = isEmbedded
-    ? isVocabEmbed
+    ? isCompactEmbed
       ? "relative z-10 flex shrink-0 flex-col items-center gap-2 bg-transparent px-0 py-0"
       : "relative z-10 flex shrink-0 flex-col items-stretch gap-2.5 rounded-lg border-b border-zinc-200 bg-zinc-50 px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-800/50"
     : "relative z-10 flex flex-col items-center justify-between gap-4 rounded-lg bg-zinc-50 p-4 sm:p-8 dark:bg-zinc-800/50";
@@ -719,14 +972,18 @@ When speaking aloud:
       : session && isAgentSpeaking
         ? t("vocabAiTutorAiSpeaking")
         : session
-          ? t("vocabAiTutorListening")
+          ? lastHeard
+            ? `Heard: ${lastHeard}`
+            : t("vocabAiTutorListening")
           : t("vocabAiTutorSpeakIdle")
     : loading
       ? "Connecting…"
       : session && isAgentSpeaking
         ? "AI is speaking…"
         : session
-          ? "Listening…"
+          ? lastHeard
+            ? `Heard: ${lastHeard}`
+            : "Listening…"
           : embeddedIdleHint?.trim() || "Start speaking about this article";
   const embeddedStartClass =
     "z-10 w-auto max-w-full self-start !rounded-lg !bg-zinc-900 !px-3 !py-1.5 !text-xs !font-semibold !text-white !shadow-none !transition hover:!bg-zinc-800 disabled:!opacity-50 dark:!bg-zinc-100 dark:!text-zinc-900 dark:hover:!bg-zinc-200";
@@ -736,7 +993,7 @@ When speaking aloud:
     <div className={outerShellClass}>
       <div className={innerRowClass}>
         <div className={mainCardClass}>
-        {!isVocabEmbed ? (
+        {!isCompactEmbed ? (
         <div className={headerAreaClass}>
           {!isEmbedded ? (
             <h1 className="z-10 text-center text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 sm:text-3xl">
@@ -772,7 +1029,7 @@ When speaking aloud:
             </div>
           ) : null}
 
-          {isEmbedded && !isVocabEmbed ? (
+          {isEmbedded && !isCompactEmbed ? (
             <div className="flex w-full items-start gap-3">
               <AgentSpeakingAvatar
                 size="compact"
@@ -961,195 +1218,7 @@ When speaking aloud:
                   ? embeddedStartClass
                   : "z-10 !rounded-xl !bg-zinc-900 !px-5 !py-3 !text-sm !font-semibold !text-white !transition hover:!bg-zinc-800 disabled:!opacity-50 dark:!bg-zinc-100 dark:!text-zinc-900 dark:hover:!bg-zinc-200"
               }
-              onClick={async () => {
-                const audio = createAudio(sounds.dialing, { loop: true });
-                setRuntimeError(null);
-                setLoading(true);
-                setIsAgentSpeaking(false);
-                audio.play();
-                try {
-                  if (
-                    typeof navigator !== "undefined" &&
-                    navigator.mediaDevices
-                  ) {
-                    try {
-                      const stream = await navigator.mediaDevices.getUserMedia({
-                        audio: true,
-                      });
-                      stream.getTracks().forEach((track) => track.stop());
-                    } catch {
-                      setRuntimeError(
-                        isEmbedded
-                          ? "Microphone permission is blocked. Voice input will not work."
-                          : "Microphone permission is blocked. You can still type, but voice input will not work.",
-                      );
-                    }
-                  }
-                  const sessionId =
-                    typeof crypto !== "undefined" && "randomUUID" in crypto
-                      ? crypto.randomUUID()
-                      : String(Date.now());
-                  if (!isVocabEmbed) {
-                    const startedAt = new Date().toISOString();
-                    setSavedSessions((prev) => {
-                      const next: SavedSession[] = [
-                        ...prev,
-                        { id: sessionId, startedAt, messages: [] },
-                      ];
-                      persistSessions(next);
-                      return next;
-                    });
-                  }
-                  const selectedMode =
-                    LEARNING_MODES.find((m) => m.id === modeId) ??
-                    LEARNING_MODES[0];
-                  const baseInstructions = selectedMode.buildInstructions({
-                    level,
-                    goal,
-                  });
-                  const customPreamble = instructionPreambleOverride?.trim() ?? "";
-                  const engooPreamble =
-                    !customPreamble && engooArticle
-                      ? buildEngooTutorInstructionPreamble(engooArticle)
-                      : "";
-                  const articlePreamble =
-                    !customPreamble && !engooArticle && discussionArticle
-                      ? buildArticleInstructionPreamble({
-                          title: discussionArticle.title,
-                          content: discussionArticle.content,
-                          sourceUrl: discussionArticle.sourceUrl,
-                          sourceLabel: discussionArticle.sourceLabel,
-                        })
-                      : "";
-                  const articleLessonOverrides =
-                    engooArticle || discussionArticle
-                      ? buildArticleLessonSessionOverrides()
-                      : "";
-                  const instructions = `${customPreamble}${engooPreamble}${articlePreamble}${baseInstructions}
-
-When speaking aloud:
-- Match this speaking speed: ${speakingSpeed}.
-- Wait about 1–2 seconds after the user finishes before you start talking.
-- ${
-                    modeId === "networking"
-                      ? "Keep each turn concise by default (about 3–6 sentences unless they ask for more); ask only one question at a time and wait for their answer."
-                      : "Keep answers short (1–3 sentences) and ask only one question at a time."
-                  }
-- If the user starts speaking while you're talking, immediately stop and let them finish.${articleLessonOverrides}`;
-                  const agent = new RealtimeAgent({
-                    name: "Agent",
-                    instructions,
-                    tools: vocabRealtimeTools,
-                  });
-                  // Keep VAD patience separate from TTS speaking speed: short silence_ms + low threshold
-                  // makes rustle/noise look like “user spoke” and steals the turn from the assistant.
-                  const transcriptionPrompt =
-                    modeId === "networking"
-                      ? "User speaks English; computer networking and IT vocabulary."
-                      : engooArticle
-                        ? "User speaks English; structured reading lesson with vocabulary, article, and discussion questions."
-                        : discussionArticle
-                          ? "User speaks English; discussing a reading or news article with the tutor."
-                          : "User speaks English.";
-                  void playBeep(880, 90, 0.02);
-                  const session = new RealtimeSession(agent, {
-                    config: realtimeSessionAudioConfig(
-                      speakingSpeed,
-                      transcriptionPrompt,
-                    ),
-                  });
-                  setSession(session);
-                  const sessionAny = session as unknown as {
-                    on: (
-                      eventName: string,
-                      listener: (...args: unknown[]) => void,
-                    ) => void;
-                  };
-                  session.on("error", (event) => {
-                    const details =
-                      event?.error instanceof Error
-                        ? event.error.message
-                        : typeof event?.error === "string"
-                          ? event.error
-                          : JSON.stringify(event?.error ?? event);
-                    setRuntimeError(`Realtime error: ${details}`);
-                  });
-                  session.on("audio_start", () => {
-                    markAgentSpeaking();
-                  });
-                  session.on("audio_stopped", () => {
-                    markAgentSilent();
-                  });
-                  session.on("audio_interrupted", () => {
-                    markAgentSilent(0);
-                  });
-                  session.on("transport_event", (event: unknown) => {
-                    if (!event || typeof event !== "object") return;
-                    const payload = event as Record<string, unknown>;
-                    const type =
-                      typeof payload.type === "string" ? payload.type : "";
-                    const speakingStartTypes = new Set([
-                      "response.output_audio.delta",
-                      "response.audio.delta",
-                      "output_audio_buffer.started",
-                    ]);
-                    const speakingStopTypes = new Set([
-                      "response.output_audio.done",
-                      "response.audio.done",
-                      "output_audio_buffer.stopped",
-                      "response.cancelled",
-                    ]);
-                    if (speakingStartTypes.has(type)) {
-                      markAgentSpeaking();
-                      return;
-                    }
-                    if (speakingStopTypes.has(type)) {
-                      markAgentSilent();
-                    }
-                  });
-                  session.on("history_updated", (event) => {
-                    setHistory(event);
-                    if (isVocabEmbed) return;
-                    const messages: SavedMessage[] = event
-                      .filter((item) => item.type === "message")
-                      .map((item) => {
-                        const content = item.content as MessageContentPart[];
-                        const extractedText =
-                          item.role === "assistant"
-                            ? extractAssistantMessageText(content)
-                            : extractUserMessageText(content);
-                        return {
-                          id: item.itemId,
-                          text: item.role === "user" ? "" : extractedText,
-                          me: item.role === "user",
-                          name: item.role === "user" ? "You" : "Agent",
-                        };
-                      });
-                    setSavedSessions((prev) => {
-                      const next = [...prev];
-                      const idx = next.findIndex((s) => s.id === sessionId);
-                      if (idx === -1) return prev;
-                      next[idx] = { ...next[idx], messages };
-                      persistSessions(next);
-                      return next;
-                    });
-                  });
-                  await session.connect({
-                    apiKey: (await getApiKey()).apiKey,
-                  });
-                  createAudio(sounds.connected, { volume: 0.7 }).play();
-                } catch (error) {
-                  setRuntimeError(
-                    error instanceof Error
-                      ? error.message
-                      : "Could not start the realtime session.",
-                  );
-                  markAgentSilent(0);
-                } finally {
-                  setLoading(false);
-                  audio.stop();
-                }
-              }}
+              onClick={() => void startEmbeddedCall()}
               iconLeading={
                 loading ? <PhoneCall01 data-icon /> : <Phone data-icon />
               }
@@ -1170,12 +1239,20 @@ When speaking aloud:
             </p>
           ) : null}
         </div>
-        ) : isVocabEmbed ? (
+        ) : isCompactEmbed ? (
           <VocabSpeakingBar
-            phase="live"
-            loading={!session || loading}
+            phase={isVocabEmbed ? "live" : session ? "live" : "prep"}
+            loading={isVocabEmbed ? !session || loading : loading}
             isAgentSpeaking={isAgentSpeaking}
             statusText={embeddedStatusText}
+            idleLabel={
+              !isVocabEmbed ? embeddedIdleHint?.trim() || undefined : undefined
+            }
+            startLabel={!isVocabEmbed ? "Start call" : undefined}
+            startIconOnly={
+              embeddedVariant === "compact" && !isVocabEmbed && !isReadingCompactEmbed
+            }
+            minimal={isReadingCompactEmbed}
             error={runtimeError}
             onEnd={() => {
               sessionRef.current?.close();
@@ -1183,12 +1260,16 @@ When speaking aloud:
               setIsAgentSpeaking(false);
             }}
             onStart={
-              runtimeError && !session
-                ? () => {
-                    vocabAutoStartedRef.current = false;
-                    void startVocabSession();
-                  }
-                : undefined
+              isVocabEmbed
+                ? runtimeError && !session
+                  ? () => {
+                      vocabAutoStartedRef.current = false;
+                      void startVocabSession();
+                    }
+                  : undefined
+                : !session
+                  ? () => void startEmbeddedCall()
+                  : undefined
             }
           />
         ) : null}
@@ -1203,7 +1284,7 @@ When speaking aloud:
           </div>
         ) : null}
 
-        {!isVocabEmbed && (
+        {!isCompactEmbed && (
         <ol
           className={
             isEmbedded
@@ -1212,7 +1293,7 @@ When speaking aloud:
           }
         >
           {isEmbedded &&
-          !isVocabEmbed &&
+          !isCompactEmbed &&
           !(session?.history ?? []).some((item) => item.type === "message") ? (
               <li className="list-none rounded-xl border border-dashed border-zinc-200 bg-zinc-50/80 px-4 py-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
                 Conversation transcript will appear here as you speak with the

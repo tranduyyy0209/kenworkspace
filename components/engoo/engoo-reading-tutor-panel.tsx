@@ -11,9 +11,7 @@ const CallKenPage = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex flex-1 items-center justify-center p-6 text-sm text-zinc-500 dark:text-zinc-400">
-        Loading tutor…
-      </div>
+      <div className="h-8 w-8 animate-pulse rounded-full bg-zinc-200 dark:bg-zinc-700" />
     ),
   },
 );
@@ -56,40 +54,29 @@ export function EngooReadingTutorPanel({
       <button
         type="button"
         aria-label="Close tutor"
-        className="fixed inset-0 z-[84] bg-black/30 md:hidden"
+        className="fixed inset-0 z-[84] bg-black/20 md:hidden"
         onClick={onClose}
       />
       <aside
-        className="fixed bottom-0 right-0 z-[90] flex max-h-[58vh] w-full flex-col overflow-hidden rounded-t-2xl border border-zinc-200 border-b-0 bg-zinc-50 shadow-[0_-12px_40px_rgba(15,23,42,0.15)] dark:border-zinc-700 dark:bg-zinc-950 md:top-0 md:max-h-none md:h-full md:w-[440px] md:rounded-none md:rounded-l-2xl md:border-b md:border-l md:border-t md:shadow-2xl"
+        className="fixed bottom-5 right-5 z-[90] flex items-center gap-1 rounded-full border border-zinc-200/90 bg-white/95 py-1 pl-1 pr-0.5 shadow-lg ring-1 ring-black/[0.04] backdrop-blur-sm dark:border-zinc-600 dark:bg-zinc-900/95 dark:ring-white/[0.06]"
         aria-label="AI reading tutor"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 bg-white px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-900 md:px-4">
-          <span className="min-w-0 truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-            {payload?.title ? (
-              <span className="line-clamp-1" title={payload.title}>
-                Tutor · {payload.title}
-              </span>
-            ) : (
-              "Reading tutor"
-            )}
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="ml-2 shrink-0 rounded-lg p-2 text-zinc-500 transition hover:bg-zinc-100 dark:hover:bg-zinc-800"
-            aria-label="Close tutor panel"
-          >
-            <X className="h-5 w-5" strokeWidth={2} />
-          </button>
-        </div>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <CallKenPage
-            getApiKey={getApiKey}
-            initialEngooMasterId={masterId}
-            engooPayloadOverride={payload}
-            layout="embedded"
-          />
-        </div>
+        <CallKenPage
+          getApiKey={getApiKey}
+          initialEngooMasterId={masterId}
+          engooPayloadOverride={payload}
+          layout="embedded"
+          embeddedVariant="compact"
+          embeddedIdleHint="Discuss this article"
+        />
+        <button
+          type="button"
+          onClick={onClose}
+          className="mr-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          aria-label="Close tutor"
+        >
+          <X className="h-3.5 w-3.5" strokeWidth={2.25} />
+        </button>
       </aside>
     </>
   );
