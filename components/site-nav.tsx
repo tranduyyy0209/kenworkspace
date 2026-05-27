@@ -50,7 +50,6 @@ import {
   Search,
   Sparkles,
   Sun,
-  Table2,
   UserCircle,
   X,
   Youtube,
@@ -170,7 +169,6 @@ const preplySectionLinks: {
   labelKey: TranslationKey;
   icon: LucideIcon;
 }[] = [
-  { href: "/study-schedule", labelKey: "studySchedule", icon: Table2 },
   { href: "/preply-chats", labelKey: "preplyChats", icon: MessagesSquare },
   { href: "/dolphin/bulk-create", labelKey: "dolphin", icon: Sparkles },
   { href: "/dolphin/open-profile", labelKey: "dolphinOpenProfile", icon: MonitorPlay },
@@ -719,7 +717,6 @@ function SiteNavInner() {
       : !fq
         ? preplySectionLinks
         : match(navT("navPreplySection")) ||
-            match(navT("studySchedule")) ||
             match(navT("dolphinOpenProfile"))
           ? preplySectionLinks
           : preplySectionLinks.filter((l) => match(navT(l.labelKey)));
@@ -727,7 +724,6 @@ function SiteNavInner() {
       allowPreplyNav &&
       (!fq ||
         match(navT("navPreplySection")) ||
-        match(navT("studySchedule")) ||
         match(navT("dolphinOpenProfile")) ||
       match(navT("dolphinOpenProfileColumnTutor")) ||
       match(navT("dolphinOpenProfileColumnStudent")) ||

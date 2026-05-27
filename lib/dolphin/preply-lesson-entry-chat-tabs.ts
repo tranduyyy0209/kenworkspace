@@ -104,10 +104,13 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
     try {
       const context = await resolvePreplyAutomationContext(browser);
       lessonPage = await acquirePreplyLessonPage(context, startUrl, lessonPage);
-      lessonPage.setDefaultTimeout(120_000);
-      await humanWait(1_100, 2_400);
+      lessonPage.setDefaultTimeout(60_000);
+      await humanWait(600, 1_400);
 
-      const classroomPage = await enterPreplyClassroomWithChat(lessonPage);
+      const classroomPage = await enterPreplyClassroomWithChat(lessonPage, {
+        locale: lo,
+        maxAttempts: 3,
+      });
 
       if (params.openHello) {
         if (

@@ -11,6 +11,10 @@ import {
   type Subject,
 } from "@/lib/preply-chat-scenario";
 import {
+  DolphinProfileIdSelect,
+  type DolphinProfileOption,
+} from "@/components/dolphin/dolphin-profile-id-select";
+import {
   PreplyInLessonThreadPreview,
   PreplyPretrialPairPreview,
   type LessonLengthMode,
@@ -358,6 +362,9 @@ export type DolphinOpenProfilePairPanelProps = {
   alwaysLessonChatTabs?: boolean;
   /** Stagger default schedule (e.g. pair B +2h on lesson chats page). */
   scheduleSlotOffsetMs?: number;
+  dolphinProfiles?: DolphinProfileOption[] | null;
+  dolphinProfilesLoading?: boolean;
+  dolphinProfilesError?: string | null;
 };
 
 export function DolphinOpenProfilePairPanel({
@@ -367,6 +374,9 @@ export function DolphinOpenProfilePairPanel({
   panelTitle,
   alwaysLessonChatTabs = false,
   scheduleSlotOffsetMs = 0,
+  dolphinProfiles = null,
+  dolphinProfilesLoading = false,
+  dolphinProfilesError = null,
 }: DolphinOpenProfilePairPanelProps) {
   const { t, locale } = useI18n();
 
@@ -501,7 +511,6 @@ export function DolphinOpenProfilePairPanel({
 
   /** Bump to cancel in-flight waits when subject or lesson time changes. */
   const scheduleGenRef = useRef(0);
-  const postStartInFlightRef = useRef<Set<string>>(new Set());
   const prevLessonStartInputRef = useRef<string | null>(null);
   const lessonAutoResumedRef = useRef(false);
   const wsTutorRef = useRef<string | null>(null);
@@ -972,26 +981,18 @@ export function DolphinOpenProfilePairPanel({
     typing: { typoSim: boolean; pasteSim: boolean },
     lessonEntryRole: "tutor" | "student",
     inLesson?: PostStartInLesson,
-    /** false = classroom + Messages tabs only (staggered Dolphin opens). */
+    /** false = home → Join / Enter classroom only (no hello in Messages). */
     openHello = true,
   ): Promise<StartOk | StartErr> {
-    if (postStartInFlightRef.current.has(profileId)) {
-      return {
-        ok: false,
-        profileId,
-        reason: "Preply automation already running for this profile.",
-      };
-    }
-    postStartInFlightRef.current.add(profileId);
     try {
     await new Promise<void>((r) => setTimeout(r, randomPauseMs(80, 1_400)));
     const preplyLocale = locale === "vi" ? "vi" : "en";
     const useInLesson = Boolean(inLesson?.bubbles.length);
     const knownWsEndpoint = readCachedDolphinWsEndpoint(profileId);
     const pretrialLaunch = !alwaysLessonChatTabs;
-    /** Lesson chats must still run home → classroom even when not sending hello yet. */
     const attachOnly = assumeProfileOpen && !openHello && !alwaysLessonChatTabs;
     const messagesOnly = pretrialLaunch && assumeProfileOpen && openHello;
+    const browserOnly = attachOnly;
     const res = await authFetch("/api/dolphin/start-profile", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -999,16 +1000,17 @@ export function DolphinOpenProfilePairPanel({
         profileId,
         ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
         ...(assumeProfileOpen ? { profileAlreadyOpen: true } : {}),
-        ...(attachOnly ? { browserOnly: true } : {}),
+        ...(browserOnly ? { browserOnly: true } : {}),
         ...(messagesOnly ? { messagesOnly: true } : {}),
         openRecentPreplyHello: openHello,
         preplyHelloMessage: useInLesson ? "." : preplyHelloMessage,
         ...(typing.typoSim ? { preplyHelloTypingTypoSim: true } : {}),
         ...(typing.pasteSim ? { preplyHelloTypingPasteSim: true } : {}),
-        /** Launch Dolphin profile: Messages + hello only. Lesson/classroom tabs only on Preply lesson chats. */
-        ...(alwaysLessonChatTabs
-          ? { preplyLessonEntryRole: lessonEntryRole, preplyLocale }
-          : { preplyLocale }),
+        ...(browserOnly
+          ? { preplyLocale }
+          : alwaysLessonChatTabs
+            ? { preplyLessonEntryRole: lessonEntryRole, preplyLocale }
+            : { preplyLocale }),
         ...(useInLesson && inLesson
           ? {
               preplyInLessonBubbles: inLesson.bubbles,
@@ -1030,8 +1032,12 @@ export function DolphinOpenProfilePairPanel({
       clearCachedDolphinWsEndpoint(profileId);
     }
     return data;
-    } finally {
-      postStartInFlightRef.current.delete(profileId);
+    } catch (e) {
+      return {
+        ok: false,
+        profileId,
+        reason: e instanceof Error ? e.message : t("dolphinOpenProfileFailed"),
+      };
     }
   }
 
@@ -1268,9 +1274,10 @@ export function DolphinOpenProfilePairPanel({
           if (!tutorRes.ok) {
             const reason = tutorRes.reason || t("dolphinOpenProfileFailed");
             setTutorStartError(reason);
-            toast.error(reason);
-            return;
-          }
+            toast.warning(
+              `${t("dolphinOpenProfileColumnTutor")}: ${reason}. ${t("dolphinOpenProfileLessonTutorOpenFailedContinue")}`,
+            );
+          } else {
           setWsTutor(tutorRes.wsEndpoint);
           wsTutorRef.current = tutorRes.wsEndpoint;
           if (!lessonOpenNow) {
@@ -1291,6 +1298,7 @@ export function DolphinOpenProfilePairPanel({
             typoSim: typingTutorOpen.typoSim,
             pasteSim: typingTutorOpen.pasteSim,
           });
+          }
         }
 
         if (Date.now() < rolled.studentAt.getTime()) {
@@ -1302,6 +1310,27 @@ export function DolphinOpenProfilePairPanel({
         await new Promise<void>((r) =>
           setTimeout(r, randomPauseMs(100, 2_400)),
         );
+
+        const typingStudentOpen = samplePreplyHelloTyping();
+        const studentRes = await postStart(
+          sid,
+          ".",
+          typingStudentOpen,
+          "student",
+          undefined,
+          false,
+        );
+        if (isCancelled()) return;
+        if (!studentRes.ok) {
+          const reason = studentRes.reason || t("dolphinOpenProfileFailed");
+          setStudentStartError(reason);
+          toast.error(reason);
+          return;
+        }
+        setWsStudent(studentRes.wsEndpoint);
+        wsStudentRef.current = studentRes.wsEndpoint;
+        setStudentStartError(null);
+        toast.info(t("dolphinOpenProfileLessonStudentDolphinOpened"));
 
         if (inLessonThreadPromise) {
           const resolved = await inLessonThreadPromise;
@@ -1334,26 +1363,6 @@ export function DolphinOpenProfilePairPanel({
           });
         }
 
-        const typingStudentOpen = samplePreplyHelloTyping();
-        const studentRes = await postStart(
-          sid,
-          ".",
-          typingStudentOpen,
-          "student",
-          undefined,
-          false,
-        );
-        if (isCancelled()) return;
-        if (!studentRes.ok) {
-          const reason = studentRes.reason || t("dolphinOpenProfileFailed");
-          setStudentStartError(reason);
-          toast.error(reason);
-          return;
-        }
-        setWsStudent(studentRes.wsEndpoint);
-        wsStudentRef.current = studentRes.wsEndpoint;
-        setStudentStartError(null);
-
         const lessonStartParsed = parseDatetimeLocalInput(lessonStartInput);
         const lessonStartMs = lessonStartParsed?.getTime() ?? Date.now();
         const tutorWs = wsTutorRef.current;
@@ -1362,7 +1371,6 @@ export function DolphinOpenProfilePairPanel({
           return;
         }
 
-        const typingPair = samplePreplyHelloTyping();
         const timeline = ilThread.messages.map((m) => ({
           role: m.role,
           atSec: typeof m.atSec === "number" ? m.atSec : 0,
@@ -1375,6 +1383,7 @@ export function DolphinOpenProfilePairPanel({
         inLessonScheduleCancelRef.current = schedulePreplyInLessonTimeline({
           lessonStartMs,
           timeline,
+          catchUpGapMs: 18_000,
           onComplete: () => {
             lessonTimelineActiveRef.current = false;
             setBusy(false);
@@ -1400,12 +1409,6 @@ export function DolphinOpenProfilePairPanel({
                 wsEndpoint: ws,
                 text: bubble.text,
                 preplyLocale,
-                ...(typingPair.typoSim
-                  ? { preplyHelloTypingTypoSim: true }
-                  : {}),
-                ...(typingPair.pasteSim
-                  ? { preplyHelloTypingPasteSim: true }
-                  : {}),
               }),
             });
             const json = (await res.json().catch(() => null)) as
@@ -1430,16 +1433,13 @@ export function DolphinOpenProfilePairPanel({
               }
             }
             } catch (e) {
-              scheduleGenRef.current += 1;
-              inLessonScheduleCancelRef.current?.();
-              inLessonScheduleCancelRef.current = null;
-              lessonTimelineActiveRef.current = false;
-              setBusy(false);
-              setPlannedLessonOpens(null);
               const reason =
                 e instanceof Error ? e.message : t("dolphinOpenProfileFailed");
-              toast.error(reason);
-              throw e;
+              const who =
+                bubble.role === "teacher"
+                  ? t("dolphinOpenProfileColumnTutor")
+                  : t("dolphinOpenProfileColumnStudent");
+              toast.warning(`${who}: ${reason}`);
             }
           },
         });
@@ -1580,7 +1580,6 @@ export function DolphinOpenProfilePairPanel({
 
   async function handleStopProfiles() {
     scheduleGenRef.current += 1;
-    postStartInFlightRef.current.clear();
     lessonTimelineActiveRef.current = false;
     inLessonScheduleCancelRef.current?.();
     inLessonScheduleCancelRef.current = null;
@@ -1782,6 +1781,12 @@ export function DolphinOpenProfilePairPanel({
 
     persistFormDraft();
 
+    scheduleGenRef.current += 1;
+    setTutorStartError(null);
+    setStudentStartError(null);
+    dismissArmedResume();
+    lessonAutoResumedRef.current = true;
+
     const myGen = scheduleGenRef.current;
     const pairSnap = alwaysLessonChatTabs
       ? { teacher: "", student: "", catalog: "" }
@@ -1816,9 +1821,15 @@ export function DolphinOpenProfilePairPanel({
 
   const tableColSpan = showPretrialScheduleUi ? 3 : 2;
 
-  /** Running, scheduled resume, or Dolphin WS still attached — show Stop only. */
+  const runFailed = Boolean(tutorStartError || studentStartError);
+  /** Running schedule — show Stop. After errors, allow Start again (F5 or retry). */
   const profileRunActive =
-    busy || armedResume !== null || Boolean(wsTutor) || Boolean(wsStudent);
+    !runFailed &&
+    (busy ||
+      lessonTimelineActiveRef.current ||
+      armedResume !== null ||
+      Boolean(wsTutor) ||
+      Boolean(wsStudent));
 
   return (
     <section aria-labelledby={`${idPrefix}-heading`} className="scroll-mt-4">
@@ -1959,15 +1970,19 @@ export function DolphinOpenProfilePairPanel({
                   {t("dolphinOpenProfileColumnTutor")}
                 </td>
                 <td className="px-4 py-3">
-                  <input
+                  <DolphinProfileIdSelect
                     id={`${idPrefix}-id-tutor`}
-                    type="text"
-                    autoComplete="off"
                     value={tutorProfileId}
-                    onChange={(e) => setTutorProfileId(e.target.value)}
-                    placeholder={t("dolphinOpenProfileIdPlaceholder")}
+                    onChange={setTutorProfileId}
                     disabled={!allowed || busy}
-                    className={inputClass}
+                    profiles={dolphinProfiles}
+                    loading={dolphinProfilesLoading}
+                    error={dolphinProfilesError}
+                    roleHint="tutor"
+                    pickLabel={t("dolphinOpenProfilePickProfile")}
+                    pickFromListLabel={t("dolphinOpenProfilePickFromList")}
+                    manualPlaceholder={t("dolphinOpenProfileIdPlaceholder")}
+                    inputClassName={inputClass}
                   />
                 </td>
                 {showPretrialScheduleUi ? (
@@ -1991,15 +2006,19 @@ export function DolphinOpenProfilePairPanel({
                   {t("dolphinOpenProfileColumnStudent")}
                 </td>
                 <td className="px-4 py-3">
-                  <input
+                  <DolphinProfileIdSelect
                     id={`${idPrefix}-id-student`}
-                    type="text"
-                    autoComplete="off"
                     value={studentProfileId}
-                    onChange={(e) => setStudentProfileId(e.target.value)}
-                    placeholder={t("dolphinOpenProfileIdPlaceholder")}
+                    onChange={setStudentProfileId}
                     disabled={!allowed || busy}
-                    className={inputClass}
+                    profiles={dolphinProfiles}
+                    loading={dolphinProfilesLoading}
+                    error={dolphinProfilesError}
+                    roleHint="student"
+                    pickLabel={t("dolphinOpenProfilePickProfile")}
+                    pickFromListLabel={t("dolphinOpenProfilePickFromList")}
+                    manualPlaceholder={t("dolphinOpenProfileIdPlaceholder")}
+                    inputClassName={inputClass}
                   />
                 </td>
                 {showPretrialScheduleUi ? (
@@ -2149,17 +2168,12 @@ export function DolphinOpenProfilePairPanel({
           ) : null}
 
           {tutorStartError ? (
-            <div className="space-y-1">
-              <p className="text-xs text-red-600 dark:text-red-400">
-                <span className="font-medium">
-                  {t("dolphinOpenProfileColumnTutor")}:
-                </span>{" "}
-                {tutorStartError}
-              </p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {t("dolphinOpenProfileStudentSkippedAfterTutorFail")}
-              </p>
-            </div>
+            <p className="text-xs text-red-600 dark:text-red-400">
+              <span className="font-medium">
+                {t("dolphinOpenProfileColumnTutor")}:
+              </span>{" "}
+              {tutorStartError}
+            </p>
           ) : null}
           {studentStartError ? (
             <p className="text-xs text-red-600 dark:text-red-400">

@@ -3,7 +3,7 @@ import type { Handler } from "@netlify/functions";
 
 /**
  * Netlify does not run Vercel Cron (`vercel.json`). This scheduled function
- * calls the same Next route as production would on Vercel: calendar + study grid + vocab push.
+ * calls the same Next route as production would on Vercel: calendar + vocab + daily tasks push.
  *
  * Env (Netlify UI → Site configuration → Environment variables):
  * - CRON_SECRET — must match what GET /api/cron/calendar-reminders expects (Bearer).
@@ -58,7 +58,7 @@ const inner: Handler = async () => {
 };
 
 /**
- * Every 15 minutes — calendar/study reminder pushes.
+ * Every 15 minutes — reminder pushes.
  * To stop all reminder traffic (e.g. Supabase overload): set DISABLE_CALENDAR_REMINDERS_CRON=1 in Netlify env.
  */
 export const handler = schedule("*/15 * * * *", inner);

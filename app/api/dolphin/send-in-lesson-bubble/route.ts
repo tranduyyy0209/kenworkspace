@@ -89,10 +89,13 @@ export async function POST(req: Request) {
   const lo = (preplyLocale ?? "en").replace(/[^a-z]/gi, "").slice(0, 2).toLowerCase();
   const locale = lo.length === 2 ? lo : "en";
 
+  /** In-lesson chat must be exact copy — typo/paste sim corrupts React composers. */
   const typing = {
-    simulateTypoCorrections: Boolean(preplyHelloTypingTypoSim),
-    simulatePasteLikeBurst: Boolean(preplyHelloTypingPasteSim),
+    simulateTypoCorrections: false,
+    simulatePasteLikeBurst: false,
   };
+  void preplyHelloTypingTypoSim;
+  void preplyHelloTypingPasteSim;
 
   async function sendWithWs(activeWs: string): Promise<void> {
     await runPreplySendOneInLessonBubble({

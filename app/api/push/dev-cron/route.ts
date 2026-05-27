@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { runCalendarReminderSweep } from "@/lib/push/send-calendar-reminder";
-import { runStudyScheduleReminderSweep } from "@/lib/push/send-study-schedule-reminder";
 import { runVocabReminderSweep } from "@/lib/push/send-vocab-reminder";
 import { runDailyTasksReminderSweep } from "@/lib/push/send-daily-tasks-reminder";
 import { getSiteUrl } from "@/lib/site-url";
@@ -22,13 +21,9 @@ export async function POST() {
     );
   }
   const siteUrl = getSiteUrl();
-  const [calendar, studySchedule, vocab, dailyTasks] = await Promise.all([
+  const [calendar, vocab, dailyTasks] = await Promise.all([
     runCalendarReminderSweep(db, siteUrl).catch((e) => {
       console.error("dev-cron: calendar sweep", e);
-      return { checked: 0, sent: 0, errors: 0 };
-    }),
-    runStudyScheduleReminderSweep(db, siteUrl).catch((e) => {
-      console.error("dev-cron: study schedule sweep", e);
       return { checked: 0, sent: 0, errors: 0 };
     }),
     runVocabReminderSweep(db, siteUrl).catch((e) => {
@@ -40,5 +35,5 @@ export async function POST() {
       return { sent: 0, errors: 0, skipped: `error: ${e instanceof Error ? e.message : String(e)}` };
     }),
   ]);
-  return NextResponse.json({ ok: true, calendar, studySchedule, vocab, dailyTasks });
+  return NextResponse.json({ ok: true, calendar, vocab, dailyTasks });
 }

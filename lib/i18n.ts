@@ -415,6 +415,11 @@ export const translations = {
     dolphinOpenProfilePairSlot2: "Tutor / student — pair B",
     dolphinOpenProfileIdLabel: "Profile ID",
     dolphinOpenProfileIdPlaceholder: "Paste Dolphin profile id",
+    dolphinOpenProfilePickProfile: "Select profile…",
+    dolphinOpenProfilePickFromList: "Pick from Dolphin list",
+    dolphinOpenProfileManualId: "Enter ID manually",
+    dolphinOpenProfileListLoadError:
+      "Could not load Dolphin profiles — paste ID or check DOLPHIN_API_TOKEN.",
     dolphinOpenProfileSubmit: "Start profile",
     dolphinOpenProfileStop: "Cancel schedule",
     dolphinOpenProfileStopSuccess:
@@ -508,6 +513,12 @@ export const translations = {
       "Tutor: opening Dolphin → Join lesson → classroom chat…",
     dolphinOpenProfileLessonTutorDolphinOpened:
       "Tutor: Join lesson + classroom chat ready. Student + paired chat at the next scheduled time.",
+    dolphinOpenProfileLessonTutorOpenFailedContinue:
+      "Continuing with student profile — you can press Start profile again after.",
+    dolphinOpenProfileLessonEnteringTutor:
+      "Tutor: reload if needed, then Enter classroom…",
+    dolphinOpenProfileLessonEnteringStudent:
+      "Student: reload if needed, then Join lesson…",
     dolphinOpenProfileLessonPairAutomationStarting:
       "Both profiles: Join lesson → in-classroom chat (may take 1–3 minutes)…",
     dolphinOpenProfileLessonChatOnLessonClock:
@@ -2379,6 +2390,11 @@ export const translations = {
     dolphinOpenProfilePairSlot2: "Gia sư / học viên — cặp B",
     dolphinOpenProfileIdLabel: "Profile ID",
     dolphinOpenProfileIdPlaceholder: "Dán id profile Dolphin",
+    dolphinOpenProfilePickProfile: "Chọn profile…",
+    dolphinOpenProfilePickFromList: "Chọn từ danh sách Dolphin",
+    dolphinOpenProfileManualId: "Nhập ID thủ công",
+    dolphinOpenProfileListLoadError:
+      "Không tải được danh sách Dolphin — dán ID hoặc kiểm tra DOLPHIN_API_TOKEN.",
     dolphinOpenProfileSubmit: "Chạy profile",
     dolphinOpenProfileStop: "Hủy lịch",
     dolphinOpenProfileStopSuccess:
@@ -2470,6 +2486,12 @@ export const translations = {
       "Gia sư: mở Dolphin → Join lesson → chat trong classroom…",
     dolphinOpenProfileLessonTutorDolphinOpened:
       "Gia sư: đã Join lesson + chat classroom. Học viên + chat cặp ở mốc tiếp theo.",
+    dolphinOpenProfileLessonTutorOpenFailedContinue:
+      "Vẫn mở profile học viên — sau đó bấm Start profile lại nếu cần.",
+    dolphinOpenProfileLessonEnteringTutor:
+      "Gia sư: reload (nếu cần) rồi Enter classroom…",
+    dolphinOpenProfileLessonEnteringStudent:
+      "Học viên: reload (nếu cần) rồi Join lesson…",
     dolphinOpenProfileLessonPairAutomationStarting:
       "Cả hai: Join lesson → chat in-classroom (có thể 1–3 phút)…",
     dolphinOpenProfileLessonChatOnLessonClock:

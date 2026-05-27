@@ -1,7 +1,9 @@
 "use client";
 
-import { useAuth } from "@/lib/auth-context";
+import { useCallback, useEffect, useState } from "react";
+import { authFetch, useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
+import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 import {
   DolphinOpenProfilePairPanel,
@@ -21,6 +23,46 @@ export function DolphinOpenProfileView({
   const { t } = useI18n();
   const { user } = useAuth();
   const allowed = Boolean(user) && userHasPreplyFeatureAccess(user?.username);
+
+  const [dolphinProfiles, setDolphinProfiles] = useState<
+    DolphinProfileOption[] | null
+  >(null);
+  const [dolphinProfilesLoading, setDolphinProfilesLoading] = useState(false);
+  const [dolphinProfilesError, setDolphinProfilesError] = useState<
+    string | null
+  >(null);
+
+  const loadDolphinProfiles = useCallback(async () => {
+    if (!allowed) return;
+    setDolphinProfilesError(null);
+    setDolphinProfilesLoading(true);
+    try {
+      const res = await authFetch("/api/dolphin/list-profiles");
+      const json = (await res.json().catch(() => null)) as
+        | { ok: true; profiles: DolphinProfileOption[] }
+        | { ok: false; reason: string }
+        | null;
+      if (!res.ok || !json?.ok) {
+        setDolphinProfiles(null);
+        setDolphinProfilesError(
+          json && "reason" in json
+            ? json.reason
+            : t("dolphinOpenProfileListLoadError"),
+        );
+        return;
+      }
+      setDolphinProfiles(json.profiles);
+    } catch {
+      setDolphinProfiles(null);
+      setDolphinProfilesError(t("dolphinOpenProfileListLoadError"));
+    } finally {
+      setDolphinProfilesLoading(false);
+    }
+  }, [allowed, t]);
+
+  useEffect(() => {
+    void loadDolphinProfiles();
+  }, [loadDolphinProfiles]);
 
   const headingClass =
     variant === "embedded"
@@ -101,20 +143,9 @@ export function DolphinOpenProfileView({
             panelTitle={t("dolphinOpenProfilePairSlot1")}
             alwaysLessonChatTabs={preplyLessonChatsLayout}
             scheduleSlotOffsetMs={0}
-          />
-          <DolphinOpenProfilePairPanel
-            keys={
-              preplyLessonChatsLayout
-                ? dolphinProfilePanelKeys("lesson-b")
-                : dolphinProfilePanelKeys("p2")
-            }
-            idPrefix={preplyLessonChatsLayout ? "preply-lesson-b" : "dolphin-open-b"}
-            allowed={allowed}
-            panelTitle={t("dolphinOpenProfilePairSlot2")}
-            alwaysLessonChatTabs={preplyLessonChatsLayout}
-            scheduleSlotOffsetMs={
-              preplyLessonChatsLayout ? 2 * 60 * 60 * 1000 : 0
-            }
+            dolphinProfiles={dolphinProfiles}
+            dolphinProfilesLoading={dolphinProfilesLoading}
+            dolphinProfilesError={dolphinProfilesError}
           />
         </div>
       )}

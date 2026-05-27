@@ -39,7 +39,8 @@ export function schedulePreplyInLessonTimeline(
   let cancelled = false;
   let completed = false;
   let nextIndex = 0;
-  let catchUpChain = Promise.resolve();
+  /** One bubble at a time — parallel CDP typing garbles Preply's React composer. */
+  let sendChain = Promise.resolve();
   let pollId: ReturnType<typeof setInterval> | null = null;
 
   function targetMsFor(bubble: PreplyInLessonScheduledBubble): number {
@@ -47,13 +48,12 @@ export function schedulePreplyInLessonTimeline(
   }
 
   function dispatchBubble(bubble: PreplyInLessonScheduledBubble, late: boolean) {
-    if (late) {
-      catchUpChain = catchUpChain
-        .then(() => new Promise((r) => setTimeout(r, catchUpGapMs)))
-        .then(() => params.sendBubble(bubble));
-    } else {
-      void params.sendBubble(bubble);
-    }
+    sendChain = sendChain.then(async () => {
+      if (late) {
+        await new Promise((r) => setTimeout(r, catchUpGapMs));
+      }
+      await params.sendBubble(bubble);
+    });
   }
 
   function tick() {

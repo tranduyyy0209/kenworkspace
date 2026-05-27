@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { runCalendarReminderSweep } from "@/lib/push/send-calendar-reminder";
-import { runStudyScheduleReminderSweep } from "@/lib/push/send-study-schedule-reminder";
 import { runVocabReminderSweep } from "@/lib/push/send-vocab-reminder";
 import { runDailyTasksReminderSweep } from "@/lib/push/send-daily-tasks-reminder";
 import { isWebPushConfigured } from "@/lib/push/web-push-config";
@@ -47,13 +46,9 @@ export async function GET(req: Request) {
     }
     const siteUrl = getSiteUrl();
     // Isolated sweeps: one throwing (DB blip, bad row) must not take down the others.
-    const [calendar, studySchedule, vocab, dailyTasks] = await Promise.all([
+    const [calendar, vocab, dailyTasks] = await Promise.all([
       runCalendarReminderSweep(db, siteUrl).catch((e) => {
         console.error("calendar-reminders: calendar sweep", e);
-        return { checked: 0, sent: 0, errors: 0 };
-      }),
-      runStudyScheduleReminderSweep(db, siteUrl).catch((e) => {
-        console.error("calendar-reminders: study schedule sweep", e);
         return { checked: 0, sent: 0, errors: 0 };
       }),
       runVocabReminderSweep(db, siteUrl).catch((e) => {
@@ -69,11 +64,10 @@ export async function GET(req: Request) {
       ok: true,
       // If false on Netlify, sweeps no-op — still HTTP 200. Set NEXT_PUBLIC_VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY + VAPID_SUBJECT and redeploy.
       webPushConfigured: isWebPushConfigured(),
-      checked: calendar.checked + studySchedule.checked,
-      sent: calendar.sent + studySchedule.sent + vocab.sent + dailyTasks.sent,
-      errors: calendar.errors + studySchedule.errors + vocab.errors + dailyTasks.errors,
+      checked: calendar.checked,
+      sent: calendar.sent + vocab.sent + dailyTasks.sent,
+      errors: calendar.errors + vocab.errors + dailyTasks.errors,
       calendar,
-      studySchedule,
       vocab,
       dailyTasks,
     });

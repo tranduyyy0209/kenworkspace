@@ -1,9 +1,6 @@
 import type { Browser, Locator, Page } from "playwright-core";
 import { randInt, randomPauseMs } from "@/lib/dolphin/human-random";
-import {
-  approachClickLocator,
-  dwellReadPage,
-} from "@/lib/dolphin/playwright-human-macro";
+import { approachClickLocator } from "@/lib/dolphin/playwright-human-macro";
 import { wiggleMouseHuman } from "@/lib/dolphin/playwright-human-typing";
 import { resolvePreplyAutomationContext } from "@/lib/dolphin/preply-automation-context";
 
@@ -19,6 +16,15 @@ export const PREPLY_CLASSROOM_MESSAGE_FIELD_QA_ID = "message_field";
 
 export function isPreplyMessagesUrl(url: string): boolean {
   return /\/messages/i.test(url);
+}
+
+/** Pre-join lobby (`classroom-v2`) — Enter classroom, no in-lesson chat yet. */
+export function isPreplyClassroomV2Lobby(url: string): boolean {
+  try {
+    return /\/classroom-v2\//i.test(new URL(url).pathname);
+  } catch {
+    return /\/classroom-v2\//i.test(url);
+  }
 }
 
 /** Live lesson UI (not the separate Messages product area). */
@@ -89,10 +95,14 @@ async function clickPreplyClassroomChatToggle(page: Page): Promise<boolean> {
 }
 
 /** Open the in-classroom chat drawer/panel if the composer is not visible yet. */
-export async function ensurePreplyClassroomChatOpen(page: Page): Promise<Locator> {
-  page.setDefaultTimeout(60_000);
+export async function ensurePreplyClassroomChatOpen(
+  page: Page,
+  opts?: { composerTimeoutMs?: number },
+): Promise<Locator> {
+  const composerTimeoutMs = opts?.composerTimeoutMs ?? 22_000;
+  page.setDefaultTimeout(Math.min(60_000, composerTimeoutMs + 8_000));
   let composer = preplyClassroomChatComposer(page);
-  if (await composer.isVisible({ timeout: 4_000 }).catch(() => false)) {
+  if (await composer.isVisible({ timeout: 3_000 }).catch(() => false)) {
     return composer;
   }
 
@@ -102,10 +112,10 @@ export async function ensurePreplyClassroomChatOpen(page: Page): Promise<Locator
       `Classroom chat icon not found ([data-qa-id="${PREPLY_CLASSROOM_CHAT_TOGGLE_QA_ID}"]).`,
     );
   }
-  await humanWait(600, 2_200);
+  await humanWait(400, 1_200);
 
   composer = preplyClassroomChatComposer(page);
-  await composer.waitFor({ state: "visible", timeout: 55_000 });
+  await composer.waitFor({ state: "visible", timeout: composerTimeoutMs });
   return composer;
 }
 
@@ -133,41 +143,151 @@ export async function findPreplyClassroomPage(context: {
       return page;
     }
   }
-  for (const page of pages) {
-    if (isPreplyMessagesUrl(page.url())) continue;
-    if (isPreplyClassroomUrl(page.url())) return page;
-  }
   return null;
 }
 
-/** Home hub → Join lesson / Enter classroom (×2) on the same tab. */
-export async function tapPreplyLiveLessonCtaTwice(page: Page): Promise<void> {
+/**
+ * Home hub sometimes opens Agenda / schedule drawers that cover Join lesson.
+ * Best-effort dismiss before tapping the live-lesson CTA.
+ */
+export async function dismissPreplyHomeObstructions(page: Page): Promise<void> {
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press("Escape").catch(() => {});
+    await humanWait(180, 520);
+  }
+  const close = page
+    .getByRole("button", { name: /^(close|back|dismiss|not now|maybe later)$/i })
+    .or(page.locator('[aria-label*="close" i]'))
+    .first();
+  if (await close.isVisible({ timeout: 900 }).catch(() => false)) {
+    await close.click({ timeout: 4_000 }).catch(() => {});
+    await humanWait(280, 900);
+  }
+}
+
+function preplyEnterClassroomCta(page: Page): Locator {
+  return page
+    .getByRole("button", { name: /enter classroom/i })
+    .or(page.getByRole("link", { name: /enter classroom/i }))
+    .or(page.locator("button").filter({ hasText: /^enter classroom$/i }))
+    .or(page.locator("a").filter({ hasText: /^enter classroom$/i }))
+    .first();
+}
+
+function preplyJoinLessonCta(page: Page): Locator {
   const name = /join lesson|enter classroom/i;
-  const cta = page
+  return page
     .getByRole("button", { name })
     .or(page.getByRole("link", { name }))
     .first();
-  await approachClickLocator(page, cta, { timeout: 52_000 });
-  await humanWait(randInt(1_400, 2_200), randInt(4_800, 7_500));
-  if (Math.random() < 0.62) {
+}
+
+/** F5 / reload lesson tab before retrying Join or Enter classroom. */
+export async function reloadPreplyLessonTab(
+  page: Page,
+  homeUrl: string,
+): Promise<void> {
+  const current = page.url();
+  const target =
+    /preply\.com/i.test(current) &&
+    (isPreplyClassroomV2Lobby(current) || /\/home/i.test(current))
+      ? current
+      : homeUrl;
+  try {
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 55_000 });
+  } catch {
+    await page.goto(target, {
+      waitUntil: "domcontentloaded",
+      timeout: 55_000,
+    });
+  }
+  await humanWait(700, 1_600);
+  await dismissPreplyHomeObstructions(page);
+}
+
+/** `classroom-v2` lobby — single Enter classroom (not the home double-tap). */
+async function tapPreplyEnterClassroomOnce(page: Page): Promise<void> {
+  const cta = preplyEnterClassroomCta(page);
+  await cta.waitFor({ state: "visible", timeout: 22_000 });
+  await cta.scrollIntoViewIfNeeded({ timeout: 12_000 }).catch(() => {});
+  try {
+    await approachClickLocator(page, cta, { timeout: 18_000, approach: false });
+  } catch {
+    await cta.click({ timeout: 12_000, force: true });
+  }
+  await humanWait(1_000, 2_400);
+}
+
+/** Home hub → Join lesson / Enter classroom (×2 on home; once on lobby). */
+export async function tapPreplyLiveLessonCtaTwice(
+  page: Page,
+  opts?: { fast?: boolean },
+): Promise<void> {
+  if (isPreplyClassroomV2Lobby(page.url())) {
+    await dismissPreplyHomeObstructions(page);
+    await tapPreplyEnterClassroomOnce(page);
+    return;
+  }
+
+  await dismissPreplyHomeObstructions(page);
+  const cta = preplyJoinLessonCta(page);
+  await cta.waitFor({ state: "visible", timeout: 22_000 });
+  await cta.scrollIntoViewIfNeeded({ timeout: 12_000 }).catch(() => {});
+  const clickTimeout = opts?.fast ? 28_000 : 52_000;
+  await approachClickLocator(page, cta, { timeout: clickTimeout });
+  await humanWait(
+    opts?.fast ? randInt(500, 1_100) : randInt(1_400, 2_200),
+    opts?.fast ? randInt(1_200, 2_400) : randInt(4_800, 7_500),
+  );
+  if (!opts?.fast && Math.random() < 0.62) {
     await wiggleMouseHuman(page).catch(() => {});
   }
-  await approachClickLocator(page, cta, { timeout: 72_000 });
-  await humanWait(randInt(900, 2_400), randInt(2_600, 5_200));
+  await approachClickLocator(page, cta, {
+    timeout: opts?.fast ? 32_000 : 72_000,
+  });
+  await humanWait(
+    opts?.fast ? randInt(600, 1_400) : randInt(900, 2_400),
+    opts?.fast ? randInt(1_400, 2_800) : randInt(2_600, 5_200),
+  );
 }
 
 /**
- * `lessonPage` should already be on Preply home; returns that tab in the classroom with chat open.
+ * Home / classroom-v2 lobby → live lesson + chat. Reloads and retries on failure.
  */
 export async function enterPreplyClassroomWithChat(
   lessonPage: Page,
+  opts?: { locale?: string; maxAttempts?: number },
 ): Promise<Page> {
-  await tapPreplyLiveLessonCtaTwice(lessonPage);
-  await ensurePreplyClassroomChatOpen(lessonPage);
-  if (Math.random() < 0.44) {
-    await dwellReadPage(lessonPage, { weight: "light" }).catch(() => {});
+  const lo = (opts?.locale ?? "en").replace(/[^a-z]/gi, "").slice(0, 2).toLowerCase();
+  const locale = lo.length === 2 ? lo : "en";
+  const homeUrl = `https://preply.com/${locale}/home`;
+  const maxAttempts = opts?.maxAttempts ?? 3;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const hasComposer = await preplyClassroomChatComposer(lessonPage)
+        .isVisible({ timeout: 2_500 })
+        .catch(() => false);
+
+      if (!hasComposer) {
+        await tapPreplyLiveLessonCtaTwice(lessonPage, { fast: true });
+        await humanWait(1_200, 2_800);
+      }
+      await ensurePreplyClassroomChatOpen(lessonPage, {
+        composerTimeoutMs: 18_000,
+      });
+      return lessonPage;
+    } catch (e) {
+      lastError = e;
+      if (attempt >= maxAttempts) break;
+      await reloadPreplyLessonTab(lessonPage, homeUrl);
+    }
   }
-  return lessonPage;
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error(String(lastError));
 }
 
 export async function preparePreplyClassroomChatSurface(
@@ -179,10 +299,7 @@ export async function preparePreplyClassroomChatSurface(
     "@/lib/dolphin/preply-automation-page"
   );
   const lessonPage = await acquirePreplyLessonPage(context, startUrl);
-  lessonPage.setDefaultTimeout(120_000);
-  await humanWait(randInt(1_100, 2_400), randInt(2_800, 4_200));
-  if (Math.random() < 0.55) {
-    await dwellReadPage(lessonPage, { weight: "light" }).catch(() => {});
-  }
+  lessonPage.setDefaultTimeout(60_000);
+  await humanWait(randInt(600, 1_400), randInt(1_200, 2_200));
   return enterPreplyClassroomWithChat(lessonPage);
 }

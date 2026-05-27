@@ -28,7 +28,7 @@ Learning a language daily means constantly switching contexts: you read an artic
 
 - **Ambient Sounds** (floating widget, every page) generates Rain, Café, and Ocean noise entirely in the browser using Web Audio API — three layered noise sources (white/pink/brown) with per-layer EQ filters and convolution reverb. No external audio files, no network requests. Good for focusing without lyrics.
 
-- **Notes, Calendar, Study Schedule** (`/notes`, `/calendar`, `/study-schedule`) are the planning layer — Supabase-backed so changes sync across devices.
+- **Notes, Calendar** (`/notes`, `/calendar`) are the planning layer — Supabase-backed so changes sync across devices.
 
 - **Google Drive** (`/drive`) lets you browse and open your own Drive files without leaving the app. OAuth scoped to read-only.
 
@@ -107,7 +107,6 @@ Opens at **http://127.0.0.1:3000** (bound to `127.0.0.1` by default).
 | `/spotify` | Spotify player — full Web Playback SDK integration |
 | `/notes` | Markdown notes (Supabase) |
 | `/calendar` | Study calendar (Supabase) |
-| `/study-schedule` | Weekly study planner |
 | `/drive` | Google Drive browser (OAuth, read-only) |
 | `/profile` | User settings and avatar |
 

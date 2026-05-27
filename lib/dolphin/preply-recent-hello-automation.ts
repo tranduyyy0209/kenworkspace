@@ -113,11 +113,17 @@ export async function typeLikeHuman(
   const wpm = randFloat(40, 55);
   const baseMs = msPerKeyFromWpm(wpm);
   const typoOn = Boolean(behavior?.simulateTypoCorrections);
-  const typoProb = typoOn ? randFloat(0.003, 0.008) : 0;
 
   await composer.focus();
   await humanWait(80, 220);
 
+  if (!typoOn) {
+    const delay = Math.max(42, Math.min(98, baseMs));
+    await composer.pressSequentially(text, { delay });
+    return;
+  }
+
+  const typoProb = randFloat(0.003, 0.008);
   const tokens = text.split(/(\s+)/);
   let prev = " ";
 
@@ -318,13 +324,29 @@ export async function runPreplySendOneInLessonBubble(params: {
   const browser = await chromium.connectOverCDP(params.wsEndpoint);
   try {
     const context = await resolvePreplyAutomationContext(browser);
+    const { findPreplyLessonShellPage } = await import(
+      "@/lib/dolphin/preply-automation-page"
+    );
     let page = await findPreplyClassroomPage(context);
     if (!page) {
-      page = await acquirePreplyLessonPage(context, startUrl);
-      await humanWait(randInt(1_100, 2_400), randInt(2_800, 4_200));
-      page = await enterPreplyClassroomWithChat(page);
+      page =
+        findPreplyLessonShellPage(context) ??
+        (await acquirePreplyLessonPage(context, startUrl));
+      page = await enterPreplyClassroomWithChat(page, {
+        locale,
+        maxAttempts: 3,
+      });
     } else {
-      await ensurePreplyClassroomChatOpen(page).catch(() => {});
+      try {
+        await ensurePreplyClassroomChatOpen(page, {
+          composerTimeoutMs: 18_000,
+        });
+      } catch {
+        page = await enterPreplyClassroomWithChat(page, {
+          locale,
+          maxAttempts: 3,
+        });
+      }
     }
 
     await sendPreplyClassroomChatBubble(page, params.text, params.typing);
