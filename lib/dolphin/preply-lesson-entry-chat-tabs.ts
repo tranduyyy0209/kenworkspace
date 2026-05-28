@@ -5,7 +5,10 @@ import {
 } from "@/lib/dolphin/preply-hello-composer-shared";
 import { randomPauseMs } from "@/lib/dolphin/human-random";
 import { resolvePreplyAutomationContext } from "@/lib/dolphin/preply-automation-context";
-import { enterPreplyClassroomWithChat } from "@/lib/dolphin/preply-classroom-chat";
+import {
+  enterPreplyClassroomWithChat,
+  findPreplyClassroomPage,
+} from "@/lib/dolphin/preply-classroom-chat";
 import {
   type PreplyHelloTypingBehavior,
   runPreplyInLessonBubbleSequence,
@@ -38,6 +41,51 @@ export function defaultPreplyLessonStartUrl(
 
 export function defaultPreplyMessagesUrl(locale: string): string {
   return `https://preply.com/${sanitizeLocale(locale)}/messages`;
+}
+
+/**
+ * Profile already open: refresh the live lesson tab or reuse an existing Preply tab.
+ * Does not stop/relaunch Dolphin and avoids Join lesson / Enter classroom clicks.
+ */
+export async function runPreplyLessonTabRefreshOnly(params: {
+  wsEndpoint: string;
+  locale?: string;
+  lessonEntryStartUrl?: string;
+}): Promise<void> {
+  const lo = sanitizeLocale(params.locale);
+  const startUrl =
+    params.lessonEntryStartUrl?.trim() ||
+    defaultPreplyLessonStartUrl("tutor", lo);
+
+  const { acquirePreplyLessonPage, findPreplyLessonShellPage } = await import(
+    "@/lib/dolphin/preply-automation-page"
+  );
+
+  const browser = await chromium.connectOverCDP(params.wsEndpoint);
+  try {
+    const context = await resolvePreplyAutomationContext(browser);
+    const classroom = await findPreplyClassroomPage(context);
+    if (classroom) {
+      await classroom.reload({
+        waitUntil: "domcontentloaded",
+        timeout: 92_000,
+      });
+      return;
+    }
+
+    const shell = findPreplyLessonShellPage(context);
+    if (shell) {
+      await shell.goto(startUrl, {
+        waitUntil: "domcontentloaded",
+        timeout: 92_000,
+      });
+      return;
+    }
+
+    await acquirePreplyLessonPage(context, startUrl);
+  } finally {
+    await browser.close().catch(() => {});
+  }
 }
 
 /**

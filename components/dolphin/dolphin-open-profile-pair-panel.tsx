@@ -990,8 +990,10 @@ export function DolphinOpenProfilePairPanel({
     const useInLesson = Boolean(inLesson?.bubbles.length);
     const knownWsEndpoint = readCachedDolphinWsEndpoint(profileId);
     const pretrialLaunch = !alwaysLessonChatTabs;
-    const attachOnly = assumeProfileOpen && !openHello && !alwaysLessonChatTabs;
-    const messagesOnly = pretrialLaunch && assumeProfileOpen && openHello;
+    const profileAlreadyOpen =
+      assumeProfileOpen || Boolean(knownWsEndpoint);
+    const attachOnly = profileAlreadyOpen && !openHello && !alwaysLessonChatTabs;
+    const messagesOnly = pretrialLaunch && profileAlreadyOpen && openHello;
     const browserOnly = attachOnly;
     const res = await authFetch("/api/dolphin/start-profile", {
       method: "POST",
@@ -999,7 +1001,7 @@ export function DolphinOpenProfilePairPanel({
       body: JSON.stringify({
         profileId,
         ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
-        ...(assumeProfileOpen ? { profileAlreadyOpen: true } : {}),
+        ...(profileAlreadyOpen ? { profileAlreadyOpen: true } : {}),
         ...(browserOnly ? { browserOnly: true } : {}),
         ...(messagesOnly ? { messagesOnly: true } : {}),
         openRecentPreplyHello: openHello,
@@ -1243,7 +1245,6 @@ export function DolphinOpenProfilePairPanel({
       if (usePairedInLesson) {
         const typingTutorOpen = samplePreplyHelloTyping();
 
-        /** Tutor always enters classroom before student (even if WS was cached). */
         const needTutorClassroomEntry =
           lessonOpenNow || !tutorAlreadySent || !wsTutorRef.current;
 
@@ -1301,36 +1302,44 @@ export function DolphinOpenProfilePairPanel({
           }
         }
 
-        if (Date.now() < rolled.studentAt.getTime()) {
-          if (!(await waitUntil(rolled.studentAt, isCancelled))) {
-            abortWait("student");
+        const needStudentClassroomEntry =
+          lessonOpenNow || !wsStudentRef.current;
+
+        if (needStudentClassroomEntry) {
+          if (Date.now() < rolled.studentAt.getTime()) {
+            if (!(await waitUntil(rolled.studentAt, isCancelled))) {
+              abortWait("student");
+              return;
+            }
+          }
+          await new Promise<void>((r) =>
+            setTimeout(r, randomPauseMs(100, 2_400)),
+          );
+
+          const typingStudentOpen = samplePreplyHelloTyping();
+          const studentRes = await postStart(
+            sid,
+            ".",
+            typingStudentOpen,
+            "student",
+            undefined,
+            false,
+          );
+          if (isCancelled()) return;
+          if (!studentRes.ok) {
+            const reason = studentRes.reason || t("dolphinOpenProfileFailed");
+            setStudentStartError(reason);
+            toast.error(reason);
             return;
           }
+          setWsStudent(studentRes.wsEndpoint);
+          wsStudentRef.current = studentRes.wsEndpoint;
+          setStudentStartError(null);
+          toast.info(t("dolphinOpenProfileLessonStudentDolphinOpened"));
+        } else if (cachedStudentWs) {
+          setWsStudent(cachedStudentWs);
+          wsStudentRef.current = cachedStudentWs;
         }
-        await new Promise<void>((r) =>
-          setTimeout(r, randomPauseMs(100, 2_400)),
-        );
-
-        const typingStudentOpen = samplePreplyHelloTyping();
-        const studentRes = await postStart(
-          sid,
-          ".",
-          typingStudentOpen,
-          "student",
-          undefined,
-          false,
-        );
-        if (isCancelled()) return;
-        if (!studentRes.ok) {
-          const reason = studentRes.reason || t("dolphinOpenProfileFailed");
-          setStudentStartError(reason);
-          toast.error(reason);
-          return;
-        }
-        setWsStudent(studentRes.wsEndpoint);
-        wsStudentRef.current = studentRes.wsEndpoint;
-        setStudentStartError(null);
-        toast.info(t("dolphinOpenProfileLessonStudentDolphinOpened"));
 
         if (inLessonThreadPromise) {
           const resolved = await inLessonThreadPromise;
@@ -1678,24 +1687,6 @@ export function DolphinOpenProfilePairPanel({
     if (!snap) return;
     await resumeFromSnap(snap);
   }
-
-  useEffect(() => {
-    if (
-      !allowed ||
-      !alwaysLessonChatTabs ||
-      busy ||
-      lessonAutoResumedRef.current
-    ) {
-      return;
-    }
-    const snap = loadArmedKeys(keys.armedKey);
-    const kind = snap?.kind ?? (snap?.inLesson ? "lesson" : "pretrial");
-    if (!snap || kind !== "lesson") return;
-    lessonAutoResumedRef.current = true;
-    toast.info(t("dolphinOpenProfileLessonScheduleResuming"));
-    void resumeFromSnap(snap);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- resume once per mount
-  }, [allowed, alwaysLessonChatTabs, keys.armedKey, busy]);
 
   /**
    * Pretrial: catalog (student) → tutor Messages → student Messages (first inbox).

@@ -302,6 +302,7 @@ async function startProfileOnce(profileId: string): Promise<
 async function reuseRunningDolphinProfile(
   profileId: string,
   lastError: { status: number; body: string } | null,
+  opts?: AttachDolphinBrowserProfileOptions,
 ): Promise<StartDolphinBrowserProfileResult | null> {
   const status = lastError?.status ?? 0;
   const body = lastError?.body ?? "";
@@ -334,6 +335,8 @@ async function reuseRunningDolphinProfile(
     };
   }
 
+  if (opts?.profileAlreadyOpen) return null;
+
   return recoverZombieRunningProfile(profileId);
 }
 
@@ -358,6 +361,12 @@ export async function attachDolphinBrowserProfile(
     if (runningWs) {
       return { wsEndpoint: runningWs, reusedRunningProfile: true };
     }
+    /**
+     * "Assume open" is a hint, not a guarantee. If Local API cannot find an
+     * active automation port, treat it as "not running yet" and start it
+     * normally (no stop/restart).
+     */
+    return startDolphinBrowserProfile(profileId);
   }
 
   return startDolphinBrowserProfile(profileId);
@@ -370,6 +379,7 @@ export async function attachDolphinBrowserProfile(
  */
 export async function startDolphinBrowserProfile(
   profileId: string,
+  opts?: AttachDolphinBrowserProfileOptions,
 ): Promise<StartDolphinBrowserProfileResult> {
   let lastError: { status: number; body: string } | null = null;
   for (let attempt = 1; attempt <= START_PROFILE_RETRY_ATTEMPTS; attempt++) {
@@ -384,7 +394,7 @@ export async function startDolphinBrowserProfile(
     }
     lastError = { status: result.status, body: result.body };
 
-    const reused = await reuseRunningDolphinProfile(profileId, lastError);
+    const reused = await reuseRunningDolphinProfile(profileId, lastError, opts);
     if (reused) return reused;
 
     if (
@@ -403,10 +413,13 @@ export async function startDolphinBrowserProfile(
     }
     break;
   }
-  if (isDolphinProfileAlreadyRunningError(
-    lastError?.status ?? 0,
-    lastError?.body ?? "",
-  )) {
+  if (
+    !opts?.profileAlreadyOpen &&
+    isDolphinProfileAlreadyRunningError(
+      lastError?.status ?? 0,
+      lastError?.body ?? "",
+    )
+  ) {
     const recovered = await recoverZombieRunningProfile(profileId);
     if (recovered) return recovered;
   }
@@ -503,22 +516,35 @@ export async function startDolphinBrowserProfilePair(params: {
   } catch (parallelErr) {
     const parallelMsg =
       parallelErr instanceof Error ? parallelErr.message : String(parallelErr);
-    await stopBothLoose();
-    await new Promise<void>((r) => setTimeout(r, 900));
 
     try {
       const tutorWsEndpoint =
         (await startDolphinBrowserProfile(tutorProfileId)).wsEndpoint;
+      await new Promise<void>((r) => setTimeout(r, 900));
       const studentWsEndpoint =
         (await startDolphinBrowserProfile(studentProfileId)).wsEndpoint;
       return { tutorWsEndpoint, studentWsEndpoint };
     } catch (seqErr) {
       await stopBothLoose();
-      const seqMsg =
-        seqErr instanceof Error ? seqErr.message : String(seqErr);
-      throw new Error(
-        `Could not start both Dolphin profiles. Parallel attempt: ${parallelMsg} Sequential retry: ${seqMsg}`,
-      );
+      await new Promise<void>((r) => setTimeout(r, 900));
+      try {
+        const tutorWsEndpoint =
+          (await startDolphinBrowserProfile(tutorProfileId)).wsEndpoint;
+        const studentWsEndpoint =
+          (await startDolphinBrowserProfile(studentProfileId)).wsEndpoint;
+        return { tutorWsEndpoint, studentWsEndpoint };
+      } catch (seqRetryErr) {
+        await stopBothLoose();
+        const seqMsg =
+          seqRetryErr instanceof Error
+            ? seqRetryErr.message
+            : String(seqRetryErr);
+        const firstSeqMsg =
+          seqErr instanceof Error ? seqErr.message : String(seqErr);
+        throw new Error(
+          `Could not start both Dolphin profiles. Parallel attempt: ${parallelMsg} Sequential retry: ${firstSeqMsg} After stop/restart: ${seqMsg}`,
+        );
+      }
     }
   }
 }

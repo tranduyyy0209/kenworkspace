@@ -187,10 +187,15 @@ export async function POST(req: Request) {
         },
       });
     } catch (automationErr) {
-      await Promise.all([
-        stopDolphinBrowserProfileLoose(tutorProfileId),
-        stopDolphinBrowserProfileLoose(studentProfileId),
-      ]);
+      if (
+        !parsed.data.profilesAlreadyRunning &&
+        !parsed.data.staggeredProfileOpens
+      ) {
+        await Promise.all([
+          stopDolphinBrowserProfileLoose(tutorProfileId),
+          stopDolphinBrowserProfileLoose(studentProfileId),
+        ]);
+      }
       throw automationErr;
     }
 

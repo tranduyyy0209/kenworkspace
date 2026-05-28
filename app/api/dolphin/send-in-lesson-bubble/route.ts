@@ -127,6 +127,7 @@ export async function POST(req: Request) {
       await materializeDolphinBrowserProfile(profileId);
       const attached = await attachDolphinBrowserProfile(profileId, {
         knownWsEndpoint: wsEndpoint,
+        profileAlreadyOpen: true,
       });
       activeWs = attached.wsEndpoint;
       await sendWithWs(activeWs);

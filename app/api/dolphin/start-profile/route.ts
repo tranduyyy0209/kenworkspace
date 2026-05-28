@@ -5,6 +5,7 @@ import { assertDolphinAutomationHostAllowed } from "@/lib/dolphin/local-api-orig
 import { makeTutorProfileVisibleOnDescriptions } from "@/lib/dolphin/preply-tutor-make-profile-visible";
 import {
   defaultPreplyMessagesUrl,
+  runPreplyLessonTabRefreshOnly,
   runPreplyLessonTabsAndOptionalHello,
 } from "@/lib/dolphin/preply-lesson-entry-chat-tabs";
 import { runPreplyRecentThreadHello } from "@/lib/dolphin/preply-recent-hello-automation";
@@ -236,9 +237,13 @@ export async function POST(req: Request) {
       } satisfies Ok);
     }
 
+    const reuseAttachOnly =
+      (reusedRunningProfile || recoveredZombieProfile || profileAlreadyOpen) &&
+      !forcePreplyAutomation;
+
     const skipPreplyAutomation =
-      (reusedRunningProfile || recoveredZombieProfile) &&
-      !forcePreplyAutomation &&
+      reuseAttachOnly &&
+      !openRecentPreplyHello &&
       !preplyLessonEntryRole &&
       (preplyInLessonBubbles?.length ?? 0) === 0;
 
@@ -259,6 +264,19 @@ export async function POST(req: Request) {
         (preplyInLessonBubbles?.length ?? 0) > 0 &&
         preplyLessonDurationSec != null &&
         preplyLessonTimelineAnchorMs != null;
+      const lessonRefreshOnly =
+        reuseAttachOnly &&
+        !openRecentPreplyHello &&
+        !useInLesson;
+
+      if (lessonRefreshOnly) {
+        await runPreplyLessonTabRefreshOnly({
+          wsEndpoint,
+          locale: preplyLocale,
+          lessonEntryStartUrl: preplyLessonEntryStartUrl,
+        });
+        preplyLessonTabsOpened = true;
+      } else {
       await runPreplyLessonTabsAndOptionalHello({
         wsEndpoint,
         dolphinProfileId: profileId,
@@ -282,6 +300,7 @@ export async function POST(req: Request) {
       });
       preplyLessonTabsOpened = true;
       preplyHelloSent = openRecentPreplyHello;
+      }
     } else if (openRecentPreplyHello) {
       const messagesUrl =
         preplyMessagesUrl?.trim() ||
