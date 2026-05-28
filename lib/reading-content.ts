@@ -1,6 +1,8 @@
 import type { NotesSection } from "@/lib/listening-notes-schema";
+import type { Part1CellPart } from "@/lib/listening-part-content";
 import { engnovateReadingContent } from "./engnovate-reading-generated/content";
 import { normalizeReadingContent } from "@/lib/reading-normalize";
+import { formatReadingPassageContent } from "@/lib/reading-passage-format";
 
 export type ReadingPassage = {
     part: 1 | 2 | 3;
@@ -21,6 +23,21 @@ export type ReadingNotesCompletionBlock = {
     }>;
     /** Structured sections with hanging-indent bullets (Youpass-style). */
     sections?: NotesSection[];
+    /** When true, blanks sit inline without question badges (table-style cells). */
+    compactInlineBlank?: boolean;
+};
+export type ReadingTableCompletionBlock = {
+    type: "tableCompletion";
+    instruction: string;
+    instructionSub: string;
+    title?: string;
+    columns: [string, string, string, string];
+    rows: Array<{
+        stepwells: Part1CellPart[];
+        date: Part1CellPart[];
+        features: Part1CellPart[];
+        otherNotes: Part1CellPart[];
+    }>;
 };
 export type ReadingTrueFalseNgBlock = {
     type: "trueFalseNg";
@@ -35,6 +52,8 @@ export type ReadingParagraphMatchBlock = {
     type: "paragraphMatch";
     instruction: string;
     letters: string[];
+    listTitle?: string;
+    exampleText?: string;
     headings?: Array<{
         letter: string;
         text: string;
@@ -104,7 +123,16 @@ export type ReadingSummaryFromListBlock = {
         suffix?: string;
     }>;
 };
-export type ReadingQuestionBlock = ReadingNotesCompletionBlock | ReadingTrueFalseNgBlock | ReadingParagraphMatchBlock | ReadingSentenceCompletionBlock | ReadingMatchPersonBlock | ReadingSummaryCompletionBlock | ReadingMultipleChoiceBlock | ReadingSummaryFromListBlock;
+export type ReadingQuestionBlock =
+    | ReadingNotesCompletionBlock
+    | ReadingTableCompletionBlock
+    | ReadingTrueFalseNgBlock
+    | ReadingParagraphMatchBlock
+    | ReadingSentenceCompletionBlock
+    | ReadingMatchPersonBlock
+    | ReadingSummaryCompletionBlock
+    | ReadingMultipleChoiceBlock
+    | ReadingSummaryFromListBlock;
 export type ReadingContentMap = {
     passages: ReadingPassage[];
     parts: {
@@ -1249,7 +1277,18 @@ export function getReadingContent(setId: string, testId: string): ReadingContent
     const key = `${setId}|${testId}`;
     const raw = contentByTest[key] ?? engnovateReadingContent[key];
     if (!raw) return null;
-    return normalizeReadingContent(raw as ReadingContentMap, setId, testId);
+    const normalized = normalizeReadingContent(
+        raw as ReadingContentMap,
+        setId,
+        testId,
+    );
+    return {
+        ...normalized,
+        passages: normalized.passages.map((p) => ({
+            ...p,
+            content: formatReadingPassageContent(p.content),
+        })),
+    };
 }
 
 /** Question wording around each blank — disambiguates passage highlights (e.g. feathers vs yellow-green feathers). */
@@ -1280,6 +1319,31 @@ export function buildReadingAnswerLocators(
                     }),
                 ) ??
                 [];
+            if (block.sections?.length) {
+                for (const sec of block.sections) {
+                    for (const node of sec.nodes) {
+                        if (
+                            node.type !== "bullet" &&
+                            node.type !== "row" &&
+                            node.type !== "paragraph"
+                        ) {
+                            continue;
+                        }
+                        let context = "";
+                        for (const part of node.parts) {
+                            if (part.type === "text") {
+                                context += part.text + " ";
+                            } else {
+                                const hint = context
+                                    .replace(/\s+/g, " ")
+                                    .trim();
+                                if (hint.length > 10) locators[part.qNum] = hint;
+                                context = "";
+                            }
+                        }
+                    }
+                }
+            }
             for (const item of noteItems) {
                 const hint = `${item.prefix ?? ""} ${item.suffix ?? ""}`
                     .replace(/●/g, " ")
@@ -1287,6 +1351,26 @@ export function buildReadingAnswerLocators(
                     .replace(/\s+/g, " ")
                     .trim();
                 if (hint.length > 10) locators[item.qNum] = hint;
+            }
+        } else if (block.type === "tableCompletion") {
+            for (const row of block.rows) {
+                for (const parts of [
+                    row.stepwells,
+                    row.date,
+                    row.features,
+                    row.otherNotes,
+                ]) {
+                    let context = "";
+                    for (const part of parts) {
+                        if ("text" in part) {
+                            context += part.text + " ";
+                        } else {
+                            const hint = context.replace(/\s+/g, " ").trim();
+                            if (hint.length > 10) locators[part.blank] = hint;
+                            context = "";
+                        }
+                    }
+                }
             }
         } else if (block.type === "sentenceCompletion") {
             for (const item of block.items) {

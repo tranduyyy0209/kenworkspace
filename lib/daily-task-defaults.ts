@@ -29,7 +29,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   },
   {
     id: "ielts_reading_passage",
-    label: "IELTS Reading (1 Passage)",
+    label: "IELTS Reading (full test)",
     href: "/ielts-reading",
     sort_order: 2,
     target_count: null,
@@ -37,7 +37,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   },
   {
     id: "ielts_listening_part",
-    label: "IELTS Listening (1 Part)",
+    label: "IELTS Listening (full test)",
     href: "/listening",
     sort_order: 3,
     target_count: null,

@@ -8,7 +8,7 @@ import { NotesStructuredRenderer } from "./shared/NotesStructuredRenderer";
 import { QBadge } from "./shared/QBadge";
 import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";
 import { SingleChoiceSection } from "./shared/SingleChoiceSection";
-import { inputClass, listeningSectionCardClass, notesTitleCenteredClass, } from "./shared/questionStyles";
+import { inputClass, listeningSectionCardClass, notesSectionGapClass, notesTitleCenteredClass, } from "./shared/questionStyles";
 type Props = {
     answers: Record<number, string>;
     updateAnswer: (qNum: number, value: string) => void;
@@ -49,8 +49,8 @@ function Part4ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
         </QuestionBlockHeading>
 
         <QuestionBlockHeading startQ={notesMin} endQ={notesMax} className="mt-8" instruction={notes.instruction} instructionSub={notes.instructionSub} segmentIdPrefix={seg("notes-inst")}>
-          <section className={`${listeningSectionCardClass} px-5 py-3`}>
-            {notes.title && (<p className={`${notesTitleCenteredClass} mb-2`}>
+          <section className={`${listeningSectionCardClass} px-5 py-4`}>
+            {notes.title && (<p className={notesTitleCenteredClass}>
                 <HighlightableSegment id={seg("notes-title")}>{notes.title}</HighlightableSegment>
               </p>)}
             {(function () {
@@ -66,7 +66,7 @@ function Part4ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
                         keepDashBullet: true,
                     });
                 });
-                return parsedSections.map((section, i) => (<div key={i} className={i > 0 ? "mt-3 border-t border-zinc-200 pt-2 dark:border-zinc-700" : ""}>
+                return parsedSections.map((section, i) => (<div key={i} className={i > 0 ? notesSectionGapClass : ""}>
                   <NotesStructuredRenderer section={section} sectionIndex={i} segmentIdPrefix={seg(`notes-sec-${i}`)} isFirstSection={i === 0} {...cellProps} defaultWidth="min-w-[6.5rem]" badgeVariant="outline"/>
                 </div>));
             })()}
@@ -80,7 +80,7 @@ function Part4ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
         const maxQ = blanks.length > 0 ? Math.max(...blanks) : 40;
         return (<QuestionBlockHeading startQ={minQ} endQ={maxQ} className="mt-4" instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("inst")}>
         <section className={`${listeningSectionCardClass} px-5 py-3`}>
-          {content.title != null && content.title !== "" && (<p className={`${notesTitleCenteredClass} mb-2`}>
+          {content.title != null && content.title !== "" && (<p className={notesTitleCenteredClass}>
               <HighlightableSegment id={seg("title")}>{content.title}</HighlightableSegment>
             </p>)}
           {(function () {
@@ -96,7 +96,7 @@ function Part4ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
                         keepDashBullet: true,
                     });
                 });
-                return parsedSections.map((section, i) => (<div key={i} className={i > 0 ? "mt-3 border-t border-zinc-200 pt-2 dark:border-zinc-700" : ""}>
+                return parsedSections.map((section, i) => (<div key={i} className={i > 0 ? notesSectionGapClass : ""}>
                 <NotesStructuredRenderer section={section} sectionIndex={i} segmentIdPrefix={seg(`sec-${i}`)} isFirstSection={i === 0} {...cellProps} defaultWidth="min-w-[6.5rem]" badgeVariant="outline"/>
               </div>));
             })()}

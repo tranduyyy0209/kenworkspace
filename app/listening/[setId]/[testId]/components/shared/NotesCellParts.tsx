@@ -192,12 +192,12 @@ function renderInputPart(part: Extract<Part1CellPart, {
 }
 export function NotesCellParts({ parts, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "w-28", badgeVariant = "badge", bulletChar = "•", keepDashBullet = false, }: Props) {
     const lines = splitPartsIntoLines(parts, bulletChar, keepDashBullet);
-    return (<div className="w-full">
+    return (<div className="w-full space-y-2.5">
       {lines.map((line, lineIdx) => {
             const centeredTitle = isCenteredTitleLine(line);
             return (<div key={lineIdx} className={centeredTitle
-                    ? "w-full text-center leading-6"
-                    : "w-full leading-6"}>
+                    ? "w-full text-center leading-8"
+                    : "w-full leading-8"}>
             {line.map((part, partIdx) => {
                     if ("text" in part) {
                         const text = part.text;

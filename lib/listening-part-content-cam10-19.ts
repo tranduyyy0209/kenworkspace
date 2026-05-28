@@ -1,25 +1,74 @@
 export const listeningPartContentCam1019 = {
     "cambridge-10|test-1": {
-        part1: {
-            instruction: "Complete the notes below.",
-            instructionSub: "Write ONE WORD for each answer",
-            sections: [
-                {
-                    title: "SELF-DRIVE TOURS IN THE USA",
-                    content: [{ text: "Complete the notes below. Write ONE WORD for each answer. SELF-DRIVE TOURS IN THE USA Example Name : Andrea ……… Brown ………. Address : 24" }, { blank: 1 }, { text: "Road Postcode : BH5 2OP Phone : (mobile) 077 8664 3091 Heard about company from :" }, { blank: 2 }, { text: "Possible self-drive tours Trip One: Los Angeles: customer wants to visit some" }, { blank: 3 }, { text: "parks with her children Yosemite Park: customer wants to stay in a lodge, not a" }, { blank: 4 }, { text: "Trip Two: Customer wants to see the" }, { blank: 5 }, { text: "on the way to Cambria At Santa Monica: not interested in shopping At San Diego, wants to spend time on the" }, { blank: 6 }, { text: "Complete the table below. Write ONE WORD AND/OR A NUMBER for each answer. Number of days Total distance Price (per person) Includes Trip One 12 days" }, { blank: 7 }, { text: "km £525 accommodation car one" }, { blank: 8 }, { text: "Trip Two 9 days 980 km £" }, { blank: 9 }, { text: "accommodation car" }, { blank: 10 }, { text: "" }],
-                }
-            ],
-        },
         part4: {
             instruction: "Complete the notes below.",
-            instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer",
+            instructionSub: "Write ONE WORD ONLY for each answer.",
+            title: "THE SPIRIT BEAR",
             sections: [
                 {
-                    title: "THE SPIRIT BEAR",
-                    content: [{ text: "Complete the notes below. Write ONE WORD ONLY for each answer. THE SPIRIT BEAR General facts It is a white bear belonging to the black bear family. Its colour comes from an uncommon" }, { blank: 31 }, { text: ". Local people believe that it has unusual" }, { blank: 32 }, { text: ". They protect the bear from" }, { blank: 33 }, { text: ". Habitat The bear’s relationship with the forest is complex. Tree roots stop" }, { blank: 34 }, { text: "along salmon streams. The bears’ feeding habits provide nutrients for forest vegetation. It is currently found on a small number of" }, { blank: 35 }, { text: ". Threats Habitat is being lost due to deforestation and construction of" }, { blank: 36 }, { text: "by logging companies. Unrestricted" }, { blank: 37 }, { text: "is affecting the salmon supply. The bears’ existence is also threatened by their low rate of" }, { blank: 38 }, { text: ". Going forward Interested parties are working together. Logging companies must improve their" }, { blank: 39 }, { text: "of logging. Maintenance and" }, { blank: 40 }, { text: ". of the spirit bears’ territory is needed." }],
-                }
+                    title: "General facts",
+                    content: [
+                        { text: "• It is a white bear belonging to the black bear family." },
+                        { text: "\n• Its colour comes from an uncommon " },
+                        { blank: 31 },
+                        { text: "." },
+                        { text: "\n• Local people believe that it has unusual " },
+                        { blank: 32 },
+                        { text: "." },
+                        { text: "\n• They protect the bear from " },
+                        { blank: 33 },
+                        { text: "." },
+                    ],
+                },
+                {
+                    title: "Habitat",
+                    content: [
+                        {
+                            text: "• The bear's relationship with the forest is complex.",
+                        },
+                        { text: "\n• Tree roots stop " },
+                        { blank: 34 },
+                        { text: " along salmon streams." },
+                        {
+                            text: "\n• The bears' feeding habits provide nutrients for forest vegetation.",
+                        },
+                        { text: "\n• It is currently found on a small number of " },
+                        { blank: 35 },
+                        { text: "." },
+                    ],
+                },
+                {
+                    title: "Threats",
+                    content: [
+                        {
+                            text: "• Habitat is being lost due to deforestation and construction of ",
+                        },
+                        { blank: 36 },
+                        { text: " by logging companies." },
+                        { text: "\n• Unrestricted " },
+                        { blank: 37 },
+                        { text: " is affecting the salmon supply." },
+                        {
+                            text: "\n• The bears' existence is also threatened by their low rate of ",
+                        },
+                        { blank: 38 },
+                        { text: "." },
+                    ],
+                },
+                {
+                    title: "Going forward",
+                    content: [
+                        { text: "• Interested parties are working together." },
+                        { text: "\n• Logging companies must improve their " },
+                        { blank: 39 },
+                        { text: " of logging." },
+                        { text: "\n• Maintenance and " },
+                        { blank: 40 },
+                        { text: " of the spirit bears' territory is needed." },
+                    ],
+                },
             ],
-        }
+        },
     },
     "cambridge-10|test-2": {
         part1: {

@@ -9,7 +9,6 @@ interface Props {
   onError?: () => void;
 }
 
-// ── Time formatter ────────────────────────────────────────────────────────────
 function fmt(s: number) {
   if (!isFinite(s)) return "0:00";
   const m = Math.floor(s / 60);
@@ -25,7 +24,7 @@ export function AudioPlayer({ src, onError }: Props) {
   const setupDone = useRef(false);
   const barRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
-  const [dragPct, setDragPct] = useState<number | null>(null); // preview % while dragging
+  const [dragPct, setDragPct] = useState<number | null>(null);
 
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -34,7 +33,6 @@ export function AudioPlayer({ src, onError }: Props) {
   const [muted, setMuted] = useState(false);
   const [webAudioActive, setWebAudioActive] = useState(false);
 
-  // ── Web Audio boost setup ────────────────────────────────────────────────────
   const ensureWebAudio = useCallback(() => {
     if (setupDone.current) return;
     const audio = audioRef.current;
@@ -74,7 +72,6 @@ export function AudioPlayer({ src, onError }: Props) {
     }
   };
 
-  // ── Playback controls ────────────────────────────────────────────────────────
   const togglePlay = async () => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -93,8 +90,6 @@ export function AudioPlayer({ src, onError }: Props) {
     );
   };
 
-  // ── Seek helpers ─────────────────────────────────────────────────────────────
-  /** Convert a PointerEvent/MouseEvent clientX to a 0–1 ratio within the bar. */
   function clientXToRatio(clientX: number): number {
     const bar = barRef.current;
     if (!bar) return 0;
@@ -109,38 +104,34 @@ export function AudioPlayer({ src, onError }: Props) {
     setCurrentTime(audio.currentTime);
   }
 
-  // ── Pointer drag handlers ────────────────────────────────────────────────────
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     e.currentTarget.setPointerCapture(e.pointerId);
     draggingRef.current = true;
-    const ratio = clientXToRatio(e.clientX);
-    setDragPct(ratio * 100);
+    setDragPct(clientXToRatio(e.clientX) * 100);
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     if (!draggingRef.current) return;
-    const ratio = clientXToRatio(e.clientX);
-    setDragPct(ratio * 100);         // live preview — does NOT seek yet
+    setDragPct(clientXToRatio(e.clientX) * 100);
   }
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
     if (!draggingRef.current) return;
     draggingRef.current = false;
-    const ratio = clientXToRatio(e.clientX);
-    commitSeek(ratio);               // commit seek on release
+    commitSeek(clientXToRatio(e.clientX));
     setDragPct(null);
   }
 
-  // Displayed % — drag preview takes priority over real position
   const displayPct =
     dragPct !== null ? dragPct : duration ? (currentTime / duration) * 100 : 0;
 
   const displayVol = muted ? 0 : volume;
   const maxVol = webAudioActive ? 3 : 1;
+  const displayTime =
+    dragPct !== null ? (dragPct / 100) * duration : currentTime;
 
   return (
-    <div className="flex w-full max-w-2xl flex-col gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
-      {/* Hidden audio element — events drive state */}
+    <div className="listening-audio-bar flex w-full min-w-0 flex-nowrap items-center gap-2">
       <audio
         ref={audioRef}
         src={src}
@@ -158,51 +149,14 @@ export function AudioPlayer({ src, onError }: Props) {
         onEnded={() => setPlaying(false)}
       />
 
-      {/* ── Seek bar ──────────────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2">
-        {/* Current time */}
-        <span className="w-9 shrink-0 text-right text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">
-          {fmt(dragPct !== null ? (dragPct / 100) * duration : currentTime)}
-        </span>
-
-        {/* Track */}
-        <div
-          ref={barRef}
-          className="group relative h-3 flex-1 cursor-pointer"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-        >
-          {/* Background rail */}
-          <div className="absolute inset-y-[5px] w-full rounded-full bg-zinc-200 dark:bg-zinc-700" />
-          {/* Filled progress */}
-          <div
-            className="absolute inset-y-[5px] rounded-full bg-zinc-700 dark:bg-zinc-300"
-            style={{ width: `${displayPct}%` }}
-          />
-          {/* Handle knob */}
-          <div
-            className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-zinc-800 shadow transition-transform duration-75 group-hover:scale-125 dark:bg-white"
-            style={{ left: `${displayPct}%` }}
-          />
-        </div>
-
-        {/* Duration */}
-        <span className="w-9 shrink-0 text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">
-          {fmt(duration)}
-        </span>
-      </div>
-
-      {/* ── Controls row ──────────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-0.5">
         <Tooltip content={t("audioBack10s")}>
           <button
             type="button"
             onClick={() => skip(-10)}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-200/80 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
           >
-            <RotateCcw className="h-4 w-4" />
+            <RotateCcw className="h-3.5 w-3.5" />
           </button>
         </Tooltip>
 
@@ -210,10 +164,10 @@ export function AudioPlayer({ src, onError }: Props) {
           <button
             type="button"
             onClick={togglePlay}
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-zinc-900 text-white hover:bg-zinc-800 active:scale-95 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-zinc-900 text-white hover:bg-zinc-800 active:scale-95 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
           >
             {playing ? (
-              <svg viewBox="0 0 16 16" fill="currentColor" className="h-4 w-4">
+              <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5">
                 <rect x="3" y="2" width="4" height="12" rx="1" />
                 <rect x="9" y="2" width="4" height="12" rx="1" />
               </svg>
@@ -221,7 +175,7 @@ export function AudioPlayer({ src, onError }: Props) {
               <svg
                 viewBox="0 0 16 16"
                 fill="currentColor"
-                className="h-4 w-4 translate-x-[1px]"
+                className="h-3.5 w-3.5 translate-x-px"
               >
                 <path d="M4 2.5l9 5.5-9 5.5V2.5z" />
               </svg>
@@ -233,24 +187,53 @@ export function AudioPlayer({ src, onError }: Props) {
           <button
             type="button"
             onClick={() => skip(10)}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-200/80 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
           >
-            <RotateCw className="h-4 w-4" />
+            <RotateCw className="h-3.5 w-3.5" />
           </button>
         </Tooltip>
+      </div>
 
-        <div className="flex-1" />
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="w-8 shrink-0 text-right text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+          {fmt(displayTime)}
+        </span>
 
+        <div
+          ref={barRef}
+          className="group relative h-2.5 min-w-0 flex-1 cursor-pointer"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+        >
+          <div className="absolute inset-y-[4px] w-full rounded-full bg-zinc-200 dark:bg-zinc-700" />
+          <div
+            className="absolute inset-y-[4px] rounded-full bg-zinc-700 dark:bg-zinc-300"
+            style={{ width: `${displayPct}%` }}
+          />
+          <div
+            className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-zinc-800 shadow group-hover:scale-110 dark:bg-white"
+            style={{ left: `${displayPct}%` }}
+          />
+        </div>
+
+        <span className="w-8 shrink-0 text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+          {fmt(duration)}
+        </span>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-0.5">
         <Tooltip content={t("audioMuteTooltip")}>
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-200/80 dark:text-zinc-400 dark:hover:bg-zinc-800"
           >
             {muted ? (
-              <VolumeX className="h-4 w-4" />
+              <VolumeX className="h-3.5 w-3.5" />
             ) : (
-              <Volume2 className="h-4 w-4" />
+              <Volume2 className="h-3.5 w-3.5" />
             )}
           </button>
         </Tooltip>
@@ -270,10 +253,10 @@ export function AudioPlayer({ src, onError }: Props) {
                 if (v > 1) ensureWebAudio();
               }}
               aria-label={t("audioVolumeTooltip")}
-              className="h-1.5 w-20 cursor-pointer accent-zinc-500"
+              className="h-1 w-16 cursor-pointer accent-zinc-600"
             />
             <span
-              className={`w-9 text-right text-[11px] tabular-nums ${
+              className={`w-8 text-right text-[10px] tabular-nums ${
                 displayVol > 1
                   ? "font-semibold text-amber-500"
                   : "text-zinc-400 dark:text-zinc-500"

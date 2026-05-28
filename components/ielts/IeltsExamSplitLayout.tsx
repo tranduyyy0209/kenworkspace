@@ -3,6 +3,24 @@
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import { IeltsExamColResizer } from "@/components/ielts/IeltsExamColResizer";
 
+function ExamScrollPane({
+  scrollRef,
+  className = "",
+  children,
+}: {
+  scrollRef?: RefObject<HTMLDivElement | null>;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="ielts-exam-split-scroll-host">
+      <div ref={scrollRef} className={`ielts-exam-split-scroll ${className}`}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export const IELTS_EXAM_SPLIT_DEFAULT_PCT = 52;
 export const IELTS_EXAM_SPLIT_MIN_PCT = 24;
 export const IELTS_EXAM_SPLIT_MAX_PCT = 76;
@@ -63,12 +81,12 @@ export function IeltsExamSplitLayout({
           <div
             className={`ielts-exam-split-pane min-h-0 min-w-0 flex-1 ${rightPaneClassName}`}
           >
-            <div
-              ref={rightScrollRef}
-              className={`ielts-exam-split-scroll ${rightScrollClassName}`}
+            <ExamScrollPane
+              scrollRef={rightScrollRef}
+              className={rightScrollClassName}
             >
               {rightScroll}
-            </div>
+            </ExamScrollPane>
           </div>
         </div>
       </div>
@@ -83,15 +101,15 @@ export function IeltsExamSplitLayout({
         style={splitStyle}
       >
         <div
-          className={`ielts-exam-split-pane border-b border-zinc-200 md:w-[var(--ielts-split-left-w)] md:max-h-none md:shrink-0 md:border-b-0 md:border-r dark:border-zinc-700 ${leftPaneClassName}`}
+          className={`ielts-exam-split-pane min-h-0 border-b border-zinc-200 md:w-[var(--ielts-split-left-w)] md:shrink-0 md:border-b-0 md:border-r dark:border-zinc-700 ${leftPaneClassName}`}
         >
           {leftHeader}
-          <div
-            ref={leftScrollRef}
-            className={`ielts-exam-split-scroll ${leftScrollClassName}`}
+          <ExamScrollPane
+            scrollRef={leftScrollRef}
+            className={leftScrollClassName}
           >
             {leftScroll}
-          </div>
+          </ExamScrollPane>
         </div>
         {onResizerDragStart && resizerAriaLabel ? (
           <IeltsExamColResizer
@@ -103,12 +121,12 @@ export function IeltsExamSplitLayout({
         <div
           className={`ielts-exam-split-pane min-h-0 min-w-0 flex-1 ${rightPaneClassName}`}
         >
-          <div
-            ref={rightScrollRef}
-            className={`ielts-exam-split-scroll ${rightScrollClassName}`}
+          <ExamScrollPane
+            scrollRef={rightScrollRef}
+            className={rightScrollClassName}
           >
             {rightScroll}
-          </div>
+          </ExamScrollPane>
         </div>
       </div>
     </div>

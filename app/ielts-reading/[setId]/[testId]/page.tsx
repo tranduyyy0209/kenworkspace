@@ -20,6 +20,7 @@ import {
     parseStoredAnswers,
     upsertReadingProgress,
 } from "@/lib/reading-progress";
+import { markReadingTestDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
 import { authFetch } from "@/lib/auth-context";
 import { IeltsResultModal } from "@/components/ielts-result-modal";
 import { useI18n } from "@/components/i18n-provider";
@@ -195,6 +196,9 @@ export default function ReadingTestPage() {
         setToolbar(null);
         setSubmitted(true);
         setShowResultModal(true);
+        if (markReadingTestDailyTaskIfComplete(answers)) {
+            dailyTaskMarkedRef.current = true;
+        }
         if (!setId || !testId) return;
         if (correctAnswers) {
             const { correctCount, totalCount, band } = computeBandFromAnswers(
@@ -268,21 +272,6 @@ export default function ReadingTestPage() {
         }, AUTOSAVE_MS);
         return () => window.clearTimeout(timer);
     }, [answers, currentPart, submitted, setId, testId]);
-    useEffect(() => {
-        if (submitted || dailyTaskMarkedRef.current) return;
-        const start = READING_PART_STARTS[currentPart - 1];
-        const count = READING_PART_COUNTS[currentPart - 1];
-        const sectionComplete = Array.from({ length: count }, (_, i) => start + i).every(
-            (q) => (answers[q] ?? "").trim() !== "",
-        );
-        if (!sectionComplete) return;
-        dailyTaskMarkedRef.current = true;
-        import("@/components/daily-tasks/daily-tasks-auto-detect")
-            .then(({ markDailyTask }) => markDailyTask("ielts_reading_passage"))
-            .catch(() => {
-                dailyTaskMarkedRef.current = false;
-            });
-    }, [answers, currentPart, submitted]);
     useIeltsExamSplitResize(
         splitContainerRef,
         isDraggingSplitRef,

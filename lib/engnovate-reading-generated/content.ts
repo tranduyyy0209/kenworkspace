@@ -22,40 +22,150 @@ export const engnovateReadingContent: Record<string, any> = {
                 "blocks": [
                     {
                         "type": "trueFalseNg",
-                        "instruction": "Do the following statements agree with the information given in the Reading Passage? In boxes on your answer sheet, write TRUE if the statement agrees with the information FALSE if the statement contradicts the information NOT GIVEN if there is no information on this",
-                        "instructionSub": "",
+                        "instruction": "Do the following statements agree with the information given in Reading Passage 1?\n\nIn boxes 1-5 on your answer sheet,\n\nWrite\n\nTRUE if the statement agrees with the information\nFALSE if the statement contradicts the information\nNOT GIVEN if there is no information on this",
                         "questions": [
                             {
                                 "qNum": 1,
-                                "text": "NOT GIVEN"
+                                "text": "Examples of ancient stepwells can be found all over the world."
                             },
                             {
                                 "qNum": 2,
-                                "text": "NOT GIVEN"
+                                "text": "Stepwells had a range of functions, in addition to those related to water collection."
                             },
                             {
                                 "qNum": 3,
-                                "text": "NOT GIVEN"
+                                "text": "The few existing stepwells in Delhi are more attractive than those found elsewhere."
                             },
                             {
                                 "qNum": 4,
-                                "text": "NOT GIVEN"
+                                "text": "It took workers many years to build the stone steps characteristic of stepwells."
                             },
                             {
                                 "qNum": 5,
-                                "text": "NOT GIVEN"
+                                "text": "The number of steps above the water level in a stepwell altered during the course of a year."
+                            }
+                        ]
+                    },
+                    {
+                        "type": "notes",
+                        "instruction": "Answer the questions below.",
+                        "instructionSub": "Choose ONE WORD ONLY from the passage for each answer. Write your answers in boxes 6-8 on your answer sheet.",
+                        "title": "",
+                        "sections": [
+                            {
+                                "nodes": [
+                                    {
+                                        "type": "bullet",
+                                        "level": 0,
+                                        "parts": [
+                                            {
+                                                "type": "text",
+                                                "text": "Which part of some stepwells provided shade for people?"
+                                            },
+                                            { "type": "blank", "qNum": 6 }
+                                        ]
+                                    },
+                                    {
+                                        "type": "bullet",
+                                        "level": 0,
+                                        "parts": [
+                                            {
+                                                "type": "text",
+                                                "text": "What type of serious climatic event, which took place in southern Rajasthan, is mentioned in the article?"
+                                            },
+                                            { "type": "blank", "qNum": 7 }
+                                        ]
+                                    },
+                                    {
+                                        "type": "bullet",
+                                        "level": 0,
+                                        "parts": [
+                                            {
+                                                "type": "text",
+                                                "text": "Who are frequent visitors to stepwells nowadays?"
+                                            },
+                                            { "type": "blank", "qNum": 8 }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "tableCompletion",
+                        "instruction": "Complete the table below.",
+                        "instructionSub": "Choose ONE WORD AND/OR A NUMBER from the passage for each answer. Write your answers in boxes 9-13 on your answer sheet.",
+                        "title": "Stepwells",
+                        "columns": [
+                            "Stepwells",
+                            "Date",
+                            "Features",
+                            "Other notes"
+                        ],
+                        "rows": [
+                            {
+                                "stepwells": [{ "text": "Rani Ki Vav" }],
+                                "date": [{ "text": "Late 11th century" }],
+                                "features": [
+                                    {
+                                        "text": "As many as 500 sculptures decorate the monument"
+                                    }
+                                ],
+                                "otherNotes": [
+                                    { "text": "Restored in the 1990s. Excellent condition, despite the " },
+                                    { "blank": 9 },
+                                    { "text": " of 2001." }
+                                ]
                             },
                             {
-                                "qNum": 6,
-                                "text": "Which part of some stepwells provided shade for people?"
+                                "stepwells": [{ "text": "Surya Kund" }],
+                                "date": [{ "text": "1026" }],
+                                "features": [
+                                    { "text": "Steps on the " },
+                                    { "blank": 10 },
+                                    { "text": " produce a geometric pattern. Carved shrines." }
+                                ],
+                                "otherNotes": [
+                                    { "text": "Looks more like a " },
+                                    { "blank": 11 },
+                                    { "text": " than a well." }
+                                ]
                             },
                             {
-                                "qNum": 7,
-                                "text": "What type of serious climatic event, which took place in southern Rajasthan, is mentioned in the article?"
+                                "stepwells": [{ "text": "Raniji Ki Baori" }],
+                                "date": [{ "text": "1699" }],
+                                "features": [
+                                    { "text": "Intricately carved monument" }
+                                ],
+                                "otherNotes": [
+                                    {
+                                        "text": "One of 21 baoris in the area commissioned by Queen Nathavatji"
+                                    }
+                                ]
                             },
                             {
-                                "qNum": 8,
-                                "text": "Who are frequent visitors to stepwells nowadays?"
+                                "stepwells": [{ "text": "Chand Baori" }],
+                                "date": [{ "text": "850 AD" }],
+                                "features": [
+                                    {
+                                        "text": "Steps take you down 11 storeys to the bottom"
+                                    }
+                                ],
+                                "otherNotes": [
+                                    { "text": "Old, deep and very dramatic. Has " },
+                                    { "blank": 12 },
+                                    { "text": " which provide a view to the steps." }
+                                ]
+                            },
+                            {
+                                "stepwells": [{ "text": "Neemrana Ki Baori" }],
+                                "date": [{ "text": "1700" }],
+                                "features": [
+                                    { "text": "Has two " },
+                                    { "blank": 13 },
+                                    { "text": " levels." }
+                                ],
+                                "otherNotes": [{ "text": "Used by public today" }]
                             }
                         ]
                     }
@@ -64,61 +174,103 @@ export const engnovateReadingContent: Record<string, any> = {
             "2": {
                 "blocks": [
                     {
+                        "type": "paragraphMatch",
+                        "instruction": "Reading Passage 2 has nine paragraphs, A-I.\n\nChoose the correct heading for paragraphs A-E and G-I from the list of headings below.\n\nWrite the correct number, i-xi, in boxes 14-21 on your answer sheet.",
+                        "listTitle": "List of Headings",
+                        "exampleText": "Example\nParagraph F  vii",
+                        "letters": [
+                            "i",
+                            "ii",
+                            "iii",
+                            "iv",
+                            "v",
+                            "vi",
+                            "vii",
+                            "viii",
+                            "ix",
+                            "x",
+                            "xi"
+                        ],
+                        "headings": [
+                            {
+                                "letter": "i",
+                                "text": "A fresh and important long-term goal"
+                            },
+                            {
+                                "letter": "ii",
+                                "text": "Charging for roads and improving other transport methods"
+                            },
+                            {
+                                "letter": "iii",
+                                "text": "Changes affecting the distances goods may be transported"
+                            },
+                            {
+                                "letter": "iv",
+                                "text": "Taking all the steps necessary to change transport patterns"
+                            },
+                            {
+                                "letter": "v",
+                                "text": "The environmental costs of road transport"
+                            },
+                            {
+                                "letter": "vi",
+                                "text": "The escalating cost of rail transport"
+                            },
+                            {
+                                "letter": "vii",
+                                "text": "The need to achieve transport rebalance"
+                            },
+                            {
+                                "letter": "viii",
+                                "text": "The rapid growth of private transport"
+                            },
+                            {
+                                "letter": "ix",
+                                "text": "Plans to develop major road networks"
+                            },
+                            {
+                                "letter": "x",
+                                "text": "Restricting road use through charging policies alone"
+                            },
+                            {
+                                "letter": "xi",
+                                "text": "Transport trends in countries awaiting EU admission"
+                            }
+                        ],
+                        "items": [
+                            { "qNum": 14, "text": "Paragraph A" },
+                            { "qNum": 15, "text": "Paragraph B" },
+                            { "qNum": 16, "text": "Paragraph C" },
+                            { "qNum": 17, "text": "Paragraph D" },
+                            { "qNum": 18, "text": "Paragraph E" },
+                            { "qNum": 19, "text": "Paragraph G" },
+                            { "qNum": 20, "text": "Paragraph H" },
+                            { "qNum": 21, "text": "Paragraph I" }
+                        ]
+                    },
+                    {
                         "type": "trueFalseNg",
-                        "instruction": "The Reading Passage has nine paragraphs, A-I . Choose the correct heading for paragraphs A-E and G-I from the list of headings below. Write the correct number, i-xi , in boxes on your answer sheet. List of Headings i A fresh and important long-term goal ii Charging for roads and improving other transport methods iii Changes affecting the distances goods may be transported iv Taking all the steps necessary to change transport patterns v The environmental costs of road transport vi The escalating cost of rail transport vii The need to achieve transport rebalance viii The rapid growth of private transport ix Plans to develop major road networks x Restricting road use through charging policies alone xi Transport trends in countries awaiting EU admission Example Answer Paragraph F vii",
-                        "instructionSub": "",
+                        "instruction": "Do the following statements agree with the information given in Reading Passage 2?\n\nIn boxes 22-26 on your answer sheet,\n\nWrite\n\nTRUE if the statement agrees with the information\nFALSE if the statement contradicts the information\nNOT GIVEN if there is no information on this",
                         "questions": [
                             {
-                                "qNum": 14,
-                                "text": "Paragraph A"
-                            },
-                            {
-                                "qNum": 15,
-                                "text": "Paragraph B"
-                            },
-                            {
-                                "qNum": 16,
-                                "text": "Paragraph C"
-                            },
-                            {
-                                "qNum": 17,
-                                "text": "Paragraph D"
-                            },
-                            {
-                                "qNum": 18,
-                                "text": "Paragraph E"
-                            },
-                            {
-                                "qNum": 19,
-                                "text": "Paragraph G"
-                            },
-                            {
-                                "qNum": 20,
-                                "text": "Paragraph H"
-                            },
-                            {
-                                "qNum": 21,
-                                "text": "Paragraph I"
-                            },
-                            {
                                 "qNum": 22,
-                                "text": "NOT GIVEN"
+                                "text": "The need for transport is growing, despite technological developments."
                             },
                             {
                                 "qNum": 23,
-                                "text": "NOT GIVEN"
+                                "text": "To reduce production costs, some industries have been moved closer to their relevant consumers."
                             },
                             {
                                 "qNum": 24,
-                                "text": "NOT GIVEN"
+                                "text": "Cars are prohibitively expensive in some EU candidate countries."
                             },
                             {
                                 "qNum": 25,
-                                "text": "NOT GIVEN"
+                                "text": "The Gothenburg European Council was set up 30 years ago."
                             },
                             {
                                 "qNum": 26,
-                                "text": "NOT GIVEN"
+                                "text": "By the end of this decade, CO2 emissions from transport are predicted to reach 739 billion tonnes."
                             }
                         ]
                     }
@@ -127,26 +279,92 @@ export const engnovateReadingContent: Record<string, any> = {
             "3": {
                 "blocks": [
                     {
-                        "type": "trueFalseNg",
-                        "instruction": "Choose the correct letter, A , B , C or D . Write the correct letter in boxes on your answer sheet.",
-                        "instructionSub": "",
+                        "type": "multipleChoice",
+                        "instruction": "Choose the correct letter, A, B, C or D.\n\nWrite the correct letter in boxes 27-30 on your answer sheet.",
                         "questions": [
                             {
                                 "qNum": 27,
-                                "text": "being an effective leader."
+                                "text": "The example of the ‘million-dollar quartet’ underlines the writer’s point about",
+                                "options": [
+                                    { "letter": "A", "text": "recognising talent." },
+                                    { "letter": "B", "text": "working as a team." },
+                                    { "letter": "C", "text": "having a shared objective." },
+                                    { "letter": "D", "text": "being an effective leader." }
+                                ]
                             },
                             {
                                 "qNum": 28,
-                                "text": "encouraged each other to realise their joint ambition."
+                                "text": "James Watson suggests that he and Francis Crick won the race to discover the DNA code because they",
+                                "options": [
+                                    {
+                                        "letter": "A",
+                                        "text": "were conscious of their own limitations."
+                                    },
+                                    {
+                                        "letter": "B",
+                                        "text": "brought complementary skills to their partnership."
+                                    },
+                                    {
+                                        "letter": "C",
+                                        "text": "were determined to outperform their brighter rivals."
+                                    },
+                                    {
+                                        "letter": "D",
+                                        "text": "encouraged each other to realise their joint ambition."
+                                    }
+                                ]
                             },
                             {
                                 "qNum": 29,
-                                "text": "strengthen commitment to an idea."
+                                "text": "The writer mentions competitions on breakfast cereal packets as an example of how to",
+                                "options": [
+                                    { "letter": "A", "text": "inspire creative thinking." },
+                                    { "letter": "B", "text": "generate concise writing." },
+                                    { "letter": "C", "text": "promote loyalty to a group." },
+                                    {
+                                        "letter": "D",
+                                        "text": "strengthen commitment to an idea."
+                                    }
+                                ]
                             },
                             {
                                 "qNum": 30,
-                                "text": "understand why certain management decisions are made."
-                            },
+                                "text": "In the last paragraph, the writer suggests that it is important for employees to",
+                                "options": [
+                                    {
+                                        "letter": "A",
+                                        "text": "be aware of their company’s goals."
+                                    },
+                                    {
+                                        "letter": "B",
+                                        "text": "feel that their contributions are valued."
+                                    },
+                                    {
+                                        "letter": "C",
+                                        "text": "have respect for their co-workers’ achievements."
+                                    },
+                                    {
+                                        "letter": "D",
+                                        "text": "understand why certain management decisions are made."
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "matchPerson",
+                        "instruction": "Complete each sentence with the correct ending, A-G, below.\n\nWrite the correct letter, A-G, in boxes 31-35 on your answer sheet.",
+                        "listLabel": "List of Endings",
+                        "people": [
+                            { "letter": "A", "name": "take chances." },
+                            { "letter": "B", "name": "share their ideas." },
+                            { "letter": "C", "name": "become competitive." },
+                            { "letter": "D", "name": "get promotion." },
+                            { "letter": "E", "name": "avoid risk." },
+                            { "letter": "F", "name": "ignore their duties." },
+                            { "letter": "G", "name": "remain in their jobs." }
+                        ],
+                        "items": [
                             {
                                 "qNum": 31,
                                 "text": "Employees whose values match those of their employers are more likely to"
@@ -166,26 +384,33 @@ export const engnovateReadingContent: Record<string, any> = {
                             {
                                 "qNum": 35,
                                 "text": "Employees working in organisations with few rules are more likely to"
-                            },
+                            }
+                        ]
+                    },
+                    {
+                        "type": "trueFalseNg",
+                        "variant": "yesNoNg",
+                        "instruction": "Do the following statements agree with the claims of the writer in Reading Passage 3?\n\nIn boxes 36-40 on your answer sheet,\n\nWrite\n\nYES if the statement agrees with the claims of the writer\nNO if the statement contradicts the claims of the writer\nNOT GIVEN if it is impossible to say what the writer thinks about this",
+                        "questions": [
                             {
                                 "qNum": 36,
-                                "text": "NOT GIVEN"
+                                "text": "The physical surroundings in which a person works play a key role in determining their creativity."
                             },
                             {
                                 "qNum": 37,
-                                "text": "NOT GIVEN"
+                                "text": "Most people have the potential to be creative."
                             },
                             {
                                 "qNum": 38,
-                                "text": "NOT GIVEN"
+                                "text": "Teams work best when their members are of equally matched intelligence."
                             },
                             {
                                 "qNum": 39,
-                                "text": "NOT GIVEN"
+                                "text": "It is easier for smaller companies to be innovative."
                             },
                             {
                                 "qNum": 40,
-                                "text": "NOT GIVEN"
+                                "text": "A manager’s approval of an idea is more persuasive than that of a colleague."
                             }
                         ]
                     }

@@ -79,7 +79,7 @@ export function ChooseTwoSection({ block, segmentIdPrefix, isCorrect, submitted,
           </span>)}
       </div>
       <section className={`mt-4 ${listeningSectionCardClass}`}>
-      <ul className="space-y-3 pl-1">
+      <ul className="space-y-3.5 pl-1">
         {block.options.map(({ letter, text }) => {
             const selected = getChooseTwoSelection(primary, secondary).includes(letter);
             const isCorrectOption = correctLetters.includes(letter);

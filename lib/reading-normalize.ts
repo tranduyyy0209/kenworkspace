@@ -44,6 +44,16 @@ function passageForPart(
     return test?.passages.find((p) => p.part === part)?.content;
 }
 
+function questionsTextForPart(
+    setId: string,
+    testId: string,
+    part: 1 | 2 | 3,
+): string | undefined {
+    const test = readingTestsWithPassages[`${setId}|${testId}`];
+    const passage = test?.passages.find((p) => p.part === part);
+    return passage?.questionsText;
+}
+
 function normalizeBlock(
     block: ReadingQuestionBlock,
     passageContent?: string,
@@ -52,7 +62,9 @@ function normalizeBlock(
         return upgradeNotesBlock(block, passageContent);
     }
     if (block.type === "trueFalseNg") {
-        const isNotesMashup = /complete the notes below/i.test(block.instruction);
+        const isNotesMashup = /complete the (?:notes|table) below/i.test(
+            block.instruction,
+        );
         const placeholderQuestions =
             block.questions.length > 0 &&
             block.questions.every(
@@ -100,9 +112,11 @@ export function normalizeReadingContent(
     const parts = { ...content.parts };
     for (const part of [1, 2, 3] as const) {
         const passage = passageForPart(setId, testId, part);
+        const questionsText = questionsTextForPart(setId, testId, part);
+        const parseSource = questionsText ?? passage;
         parts[part] = {
             blocks: parts[part].blocks.map((b) =>
-                normalizeBlock(b, passage),
+                normalizeBlock(b, parseSource),
             ),
         };
     }

@@ -149,6 +149,8 @@ export type Part1NotesContentData = {
 export type Part1TablePlusNotesContentData = {
   instruction: string;
   instructionSub: string;
+  /** When set, used for the table block (e.g. Q7–10); notes use `instructionSub`. */
+  tableInstructionSub?: string;
   table?: {
     title: string;
     columns: [string, string, string] | [string, string, string, string];
@@ -1410,35 +1412,31 @@ const cam10Test1Override: Record<string, Partial<PartContentMap>> = {
   "cambridge-10|test-1": {
     part1: {
       instruction: "Complete the notes below.",
-      instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer.",
+      instructionSub: "Write ONE WORD ONLY for each answer.",
+      tableInstructionSub: "Write ONE WORD AND/OR A NUMBER for each answer.",
       sections: [
         {
           title: "SELF-DRIVE TOURS IN THE USA",
           content: [
-            { text: "Example\nName: Andrea Brown\n\nDetails:\n" },
-            { text: "Address: 24 " },
+            { text: "Example\nName: Andrea Brown\n\n" },
+            { text: "• Address: 24 " },
             { blank: 1 },
             {
-              text: " Road\nPostcode: BH5 2QP\nPhone: (mobile) 077 8684 3091\nHeard about company from: ",
+              text: " Road\n• Postcode: BH5 2OP\n• Phone: (mobile) 077 8664 3091\n• Heard about company from: ",
             },
             { blank: 2 },
-            {
-              text: "\n\nPossible self-drive tours:\n\nTrip One:\nLos Angeles: customer wants to visit some ",
-            },
+            { text: "\n\nTrip One:\n• Los Angeles: customer wants to visit some " },
             { blank: 3 },
             {
-              text: " parks with her children\nYosemite Park: customer wants to stay in a lodge, not a ",
+              text: " parks with her children\n• Yosemite Park: customer wants to stay in a lodge, not a ",
             },
             { blank: 4 },
-            {
-              text: "\n\nTrip Two:\nCustomer wants to see the ",
-            },
+            { text: "\n\nTrip Two:\n• Customer wants to see the " },
             { blank: 5 },
             {
-              text: " on the way to Cumbria\nAt Santa Monica: not interested in shopping\nAt San Diego, wants to spend time on the ",
+              text: " on the way to Cambria\n• At Santa Monica: not interested in shopping\n• At San Diego, wants to spend time on the ",
             },
             { blank: 6 },
-            { text: "\n\n" },
           ],
         },
       ],
@@ -1454,7 +1452,7 @@ const cam10Test1Override: Record<string, Partial<PartContentMap>> = {
           {
             name: [{ text: "Trip One" }],
             location: [{ text: "12 days" }],
-            reason: [{ text: "" }, { blank: 7 }, { text: " km" }],
+            reason: [{ blank: 7 }, { text: " km" }],
             other: [{ text: "£525\n• accommodation\n• car\n• " }, { blank: 8 }],
           },
           {
@@ -1472,6 +1470,21 @@ const cam10Test1Override: Record<string, Partial<PartContentMap>> = {
       },
     },
     part2: {
+      chooseTwoBlocks: [
+        {
+          instruction: "Choose TWO letters, A-E.",
+          question:
+            "Which TWO facilities at the leisure club have recently been improved?",
+          options: [
+            { letter: "A", text: "the gym" },
+            { letter: "B", text: "the tracks" },
+            { letter: "C", text: "the indoor pool" },
+            { letter: "D", text: "the outdoor pool" },
+            { letter: "E", text: "the sports training for children" },
+          ],
+          qNums: [11, 12],
+        },
+      ],
       notesCompletion: {
         instruction: "Complete the notes below.",
         instructionSub: "Write NO MORE THAN TWO WORDS for each answer.",
@@ -1479,13 +1492,15 @@ const cam10Test1Override: Record<string, Partial<PartContentMap>> = {
           {
             title: "Joining the leisure club – Personal Assessment",
             content: [
-              { text: "New members should describe any " },
+              { text: "• New members should describe any " },
               { blank: 13 },
-              { text: ".\nThe " },
+              { text: "." },
+              { text: "\n• The " },
               { blank: 14 },
               {
-                text: " will be explained to you before you use the equipment.\nYou will be given a six-week ",
+                text: " will be explained to you before you use the equipment.",
               },
+              { text: "\n• You will be given a six-week " },
               { blank: 15 },
               { text: "." },
             ],
@@ -1493,17 +1508,19 @@ const cam10Test1Override: Record<string, Partial<PartContentMap>> = {
           {
             title: "Types of membership",
             content: [
-              { text: "There is a compulsory £90 " },
+              { text: "• There is a compulsory £90 " },
               { blank: 16 },
-              { text: " fee for members.\nGold members are given " },
+              { text: " fee for members." },
+              { text: "\n• Gold members are given " },
               { blank: 17 },
-              {
-                text: " to all the LP clubs.\nPremier members are given priority during ",
-              },
+              { text: " to all the LP clubs." },
+              { text: "\n• Premier members are given priority during " },
               { blank: 18 },
-              { text: " hours.\nPremier members can bring some " },
+              { text: " hours." },
+              { text: "\n• Premier members can bring some " },
               { blank: 19 },
-              { text: " every month.\nMembers should always take their " },
+              { text: " every month." },
+              { text: "\n• Members should always take their " },
               { blank: 20 },
               { text: " with them." },
             ],
@@ -1512,6 +1529,62 @@ const cam10Test1Override: Record<string, Partial<PartContentMap>> = {
       },
     },
     part3: {
+      singleChoice: {
+        instruction: "Choose the correct letter, A, B or C.",
+        questions: [
+          {
+            qNum: 21,
+            text: "Students entering the design competition have to",
+            options: [
+              { letter: "A", text: "produce an energy-efficient design." },
+              {
+                letter: "B",
+                text: "adapt an existing energy-saving appliance.",
+              },
+              {
+                letter: "C",
+                text: "develop a new use for current technology.",
+              },
+            ],
+          },
+          {
+            qNum: 22,
+            text: "John chose a dishwasher because he wanted to make dishwashers",
+            options: [
+              { letter: "A", text: "more appealing." },
+              { letter: "B", text: "more common." },
+              { letter: "C", text: "more economical." },
+            ],
+          },
+          {
+            qNum: 23,
+            text: "The stone in John's 'Rockpool' design is used",
+            options: [
+              { letter: "A", text: "for decoration." },
+              { letter: "B", text: "to switch it on." },
+              { letter: "C", text: "to stop water escaping." },
+            ],
+          },
+          {
+            qNum: 24,
+            text: "In the holding chamber, the carbon dioxide",
+            options: [
+              { letter: "A", text: "changes back to a gas." },
+              { letter: "B", text: "dries the dishes." },
+              { letter: "C", text: "is allowed to cool." },
+            ],
+          },
+          {
+            qNum: 25,
+            text: "At the end of the cleaning process, the carbon dioxide",
+            options: [
+              { letter: "A", text: "is released into the air." },
+              { letter: "B", text: "is disposed of with the waste." },
+              { letter: "C", text: "is collected ready to be re-used." },
+            ],
+          },
+        ],
+      },
       notesCompletion: {
         instruction: "Complete the notes below.",
         instructionSub: "Write ONE WORD ONLY for each answer.",
@@ -1519,17 +1592,19 @@ const cam10Test1Override: Record<string, Partial<PartContentMap>> = {
           {
             title: "",
             content: [
-              { text: "John needs help preparing for his " },
+              { text: "• John needs help preparing for his " },
               { blank: 26 },
-              { text: ".\nThe professor advises John to make a " },
+              { text: "." },
+              { text: "\n• The professor advises John to make a " },
               { blank: 27 },
-              {
-                text: " of his design.\nJohn's main problem is getting good quality ",
-              },
+              { text: " of his design." },
+              { text: "\n• John's main problem is getting good quality " },
               { blank: 28 },
-              { text: ".\nThe professor suggests John apply for a " },
+              { text: "." },
+              { text: "\n• The professor suggests John apply for a " },
               { blank: 29 },
-              { text: ".\nThe professor will check the " },
+              { text: "." },
+              { text: "\n• The professor will check the " },
               { blank: 30 },
               { text: " information in John's written report." },
             ],

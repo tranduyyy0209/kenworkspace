@@ -178,7 +178,7 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
                 minQ: minS,
                 el: (<div key="notes" className="mt-2">
             <IeltsQuestionIntro qStart={minS} qEnd={maxS} instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("notes-inst")} />
-            <div className={`mt-2 ${listeningSectionCardClass} px-5 py-2.5`}>
+            <div className={`mt-2 ${listeningSectionCardClass} px-5 py-4`}>
               {sections.map((section, i) => {
                         const normalizedContent = section.content.map((part, j) => {
                             if (!("text" in part) || typeof part.text !== "string")
@@ -199,7 +199,7 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
                           <HighlightableSegment id={seg(`sec-${i}-sub`)}>{subtitle}</HighlightableSegment>
                         </p>) : null}
                     </>) : null}
-                  <div className={section.title ? "mt-1 " + notesContentClass : notesContentClass}>
+                  <div className={section.title ? "mt-2 " + notesContentClass : notesContentClass}>
                     <NotesCellParts parts={normalizedContent} segmentIdPrefix={seg(`sec-${i}-content`)} defaultWidth="min-w-[6.5rem]" badgeVariant="outline" bulletChar="•" {...cellProps}/>
                   </div>
                 </div>);
@@ -214,7 +214,7 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
             parts.push({
                 minQ: tableMin,
                 el: (<div key="table" className="mt-8">
-            <IeltsQuestionIntro qStart={tableMin} qEnd={tableMax} instruction="Complete the table below." instructionSub={content.instructionSub} segmentIdPrefix={seg("table-inst")} />
+            <IeltsQuestionIntro qStart={tableMin} qEnd={tableMax} instruction="Complete the table below." instructionSub={content.tableInstructionSub ?? content.instructionSub} segmentIdPrefix={seg("table-inst")} />
             <div className={`mt-2 overflow-x-auto ${listeningSectionCardClass}`}>
             {(() => {
                         const titleRedundant = table.title && table.columns.join(" / ") === table.title.trim();
@@ -317,7 +317,7 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
         });
         return (<>
         <IeltsQuestionIntro qStart={minQ} qEnd={maxQ} instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("inst")} />
-        <section className={`mt-2 ${listeningSectionCardClass} px-5 py-3`}>
+        <section className={`mt-2 ${listeningSectionCardClass} px-5 py-4`}>
           {parsedSections.map((section, i) => (
             <NotesStructuredRenderer
               key={i}

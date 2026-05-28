@@ -472,6 +472,26 @@ export async function GET(req: Request) {
     ieltsWritingRow.target_count = 150;
   }
 
+  const ieltsLabelUpdates: Record<string, string> = {
+    ielts_reading_passage: "IELTS Reading (full test)",
+    ielts_listening_part: "IELTS Listening (full test)",
+  };
+  const staleIeltsLabels = new Set([
+    "IELTS Reading (1 Passage)",
+    "IELTS Listening (1 Part)",
+  ]);
+  for (const row of rows) {
+    const nextLabel = ieltsLabelUpdates[row.id];
+    if (nextLabel && staleIeltsLabels.has(row.label)) {
+      await db
+        .from("daily_task_templates")
+        .update({ label: nextLabel })
+        .eq("user_id", user.id)
+        .eq("id", row.id);
+      row.label = nextLabel;
+    }
+  }
+
   rows = await purgeRetiredTemplates(db, user.id, rows);
   await reconcileIeltsWritingDailyCompletion(db, user.id).catch(() => {});
   return NextResponse.json(rows.map((r) => toClient(r)));

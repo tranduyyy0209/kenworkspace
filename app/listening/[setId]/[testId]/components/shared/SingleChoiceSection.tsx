@@ -50,7 +50,7 @@ export function SingleChoiceSection({ instruction, questions, segmentIdPrefix, a
         {title && (<p className="mb-4 text-center text-lg font-bold uppercase text-zinc-900 dark:text-zinc-100">
             <HighlightableSegment id={titleSegmentId ?? seg("title")}>{title}</HighlightableSegment>
           </p>)}
-      <ul className="space-y-5">
+      <ul className="space-y-6">
         {[...questions].sort((a, b) => a.qNum - b.qNum).map(({ qNum, text, options }) => {
             const correct = isCorrect(qNum);
             const selected = answers[qNum] ?? "";
@@ -77,7 +77,7 @@ export function SingleChoiceSection({ instruction, questions, segmentIdPrefix, a
                   </span>
                 )}
               </div>
-              <ul className="space-y-3 pl-1">
+              <ul className="space-y-3.5 pl-1">
                 {options.map(({ letter, text: optText }) => {
                     const isWrongChoice = submitted && correct === false && selected === letter;
                     const isCorrectChoice = submitted && correct === true && selected === letter;

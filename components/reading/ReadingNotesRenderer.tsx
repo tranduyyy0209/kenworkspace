@@ -2,11 +2,7 @@
 
 import { NotesStructuredRenderer } from "@/app/listening/[setId]/[testId]/components/shared/NotesStructuredRenderer";
 import { HighlightableSegment, tickClass, inputClass } from "@/components/ielts";
-import { IeltsQuestionIntro } from "@/components/ielts/IeltsQuestionIntro";
-import {
-    collectQuestionNumbersFromNotes,
-    questionRangeFromNumbers,
-} from "@/components/reading/reading-question-utils";
+import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
 import type { ReadingNotesCompletionBlock } from "@/lib/reading-content";
 
 function formatCorrectAnswer(ans: string | string[] | undefined): string {
@@ -47,43 +43,9 @@ export function ReadingNotesRenderer({
         return v == null ? null : formatCorrectAnswer(v);
     };
 
-    const qRange = questionRangeFromNumbers(
-        collectQuestionNumbersFromNotes(block),
-    );
     return (
         <div className="ielts-reading-notes-block">
-            {qRange ? (
-                <IeltsQuestionIntro
-                    qStart={qRange.start}
-                    qEnd={qRange.end}
-                    instruction={block.instruction}
-                    instructionSub={block.instructionSub}
-                    title={block.title || undefined}
-                    segmentIdPrefix={`reading-b${blockIndex}`}
-                />
-            ) : (
-                <>
-                    <p className="text-base font-semibold text-zinc-700 dark:text-zinc-300">
-                        <HighlightableSegment id={seg("inst")}>
-                            {block.instruction}
-                        </HighlightableSegment>
-                    </p>
-                    {block.instructionSub ? (
-                        <p className="text-base text-zinc-600 dark:text-zinc-400">
-                            <HighlightableSegment id={seg("instsub")}>
-                                {block.instructionSub}
-                            </HighlightableSegment>
-                        </p>
-                    ) : null}
-                    {block.title ? (
-                        <p className="text-base font-semibold text-zinc-800 dark:text-zinc-100">
-                            <HighlightableSegment id={seg("title")}>
-                                {block.title}
-                            </HighlightableSegment>
-                        </p>
-                    ) : null}
-                </>
-            )}
+            <ReadingBlockIntro block={block} blockIndex={blockIndex} />
 
             {block.sections && block.sections.length > 0 ? (
                 <div className="reading-notes-structured text-base">
@@ -101,7 +63,7 @@ export function ReadingNotesRenderer({
                             defaultWidth="min-w-[6.5rem]"
                             badgeVariant="badge"
                             isFirstSection={sectionIndex === 0 && !block.title}
-                            compactInlineBlank
+                            compactInlineBlank={block.compactInlineBlank ?? false}
                         />
                     ))}
                 </div>

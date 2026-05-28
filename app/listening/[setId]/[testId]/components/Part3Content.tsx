@@ -53,7 +53,7 @@ function Part3ContentInner(props: Props) {
             maxQ,
             key: "notes",
             el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={notesCompletion.instruction} instructionSub={notesCompletion.instructionSub} segmentIdPrefix={seg("notes-inst")}>
-          <section className={`${listeningSectionCardClass} px-5 py-3`}>
+          <section className={`${listeningSectionCardClass} px-5 py-4`}>
             {notesCompletion.sections.map((section, i) => {
                     const titleLines = section.title ? section.title.split(/\n/) : [];
                     const mainTitle = titleLines[0]?.trim() ?? "";
@@ -67,7 +67,7 @@ function Part3ContentInner(props: Props) {
                         <HighlightableSegment id={seg(`notes-sec-${i}-sub`)}>{subtitle}</HighlightableSegment>
                       </p>) : null}
                   </>) : null}
-                <div className={section.title ? "mt-1 " + notesContentClass : notesContentClass}>
+                <div className={section.title ? "mt-2 " + notesContentClass : notesContentClass}>
                   <NotesCellParts parts={section.content} segmentIdPrefix={seg(`notes-sec-${i}-content`)} defaultWidth="min-w-[6.5rem]" badgeVariant="outline" {...cellProps}/>
                 </div>
               </div>);

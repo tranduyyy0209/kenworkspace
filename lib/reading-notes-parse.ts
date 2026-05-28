@@ -49,7 +49,7 @@ export function parseNotesFromPassageContent(
         ),
     ];
     const notesChunk = chunks.find((c) =>
-        /complete the notes below/i.test(c[3] ?? ""),
+        /complete the (?:notes|table) below/i.test(c[3] ?? ""),
     );
     if (!notesChunk) return null;
 

@@ -11,9 +11,12 @@ export const selectClass = (correct: boolean | null) => `h-10 min-w-[3.5rem] rou
 export const tickClass = (correct: boolean | null) => correct === true
     ? "text-emerald-600 dark:text-emerald-400"
     : "text-rose-600 dark:text-rose-400";
-export const notesContentClass = "text-base leading-relaxed text-zinc-900 dark:text-zinc-50 [&_input]:h-8 [&_input]:min-w-[6.5rem] [&_input]:border-zinc-300 [&_input]:bg-white [&>span]:align-baseline dark:[&_input]:border-zinc-600 dark:[&_input]:bg-zinc-950 [&_.whitespace-pre-line]:leading-6 [&>*:first-child]:mt-0 [&>*:first-child]:pt-0";
-export const notesSectionGapClass = "mt-1.5 border-t border-zinc-200 pt-1 dark:border-zinc-700";
-export const notesTitleCenteredClass = "text-center text-xl font-bold text-zinc-900 dark:text-zinc-100";
+export const notesContentClass =
+    "text-base leading-8 text-zinc-900 dark:text-zinc-50 [&_input]:h-8 [&_input]:min-w-[6.5rem] [&_input]:border-zinc-300 [&_input]:bg-white [&>span]:align-baseline dark:[&_input]:border-zinc-600 dark:[&_input]:bg-zinc-950 [&_.whitespace-pre-line]:leading-8 [&>*:first-child]:mt-0 [&>*:first-child]:pt-0 [&>*+*]:mt-2.5";
+export const notesSectionGapClass =
+    "mt-4 border-t border-zinc-200 pt-3 dark:border-zinc-700";
+export const notesTitleCenteredClass =
+    "mb-1 text-center text-xl font-bold text-zinc-900 dark:text-zinc-100";
 export const notesSubtitleClass = "text-center text-sm italic text-zinc-700 dark:text-zinc-300 mt-0.5";
 export const ieltsTitleClass = "font-semibold text-zinc-800 dark:text-zinc-200";
 export const ieltsQuestionTextClass = "font-normal text-zinc-600 dark:text-zinc-300";

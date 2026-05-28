@@ -126,7 +126,7 @@ function renderNode(
           <HighlightableSegment id={segId}>{node.text}</HighlightableSegment>
         </p>);
         case "paragraph":
-            return (<p key={nodeIndex} className="leading-6">
+            return (<p key={nodeIndex} className="leading-8">
           {node.parts.map((p, i) => renderInlinePart(p, i, `${segId}-p${i}`, inlineProps))}
         </p>);
         case "bullet": {
@@ -167,7 +167,7 @@ function renderNode(
                 : isSub
                   ? "–"
                   : null;
-            return (<div key={nodeIndex} className={`flex items-baseline gap-2 leading-7 ${isSub ? "pl-3 sm:pl-5" : ""}`}>
+            return (<div key={nodeIndex} className={`flex items-baseline gap-2 leading-8 ${isSub ? "pl-3 sm:pl-5" : ""}`}>
           {marker ? (<span className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200" aria-hidden>
               {marker}
             </span>) : null}
@@ -184,7 +184,7 @@ function renderNode(
                 return (
                     <div
                         key={nodeIndex}
-                        className="flex items-baseline gap-2 leading-7"
+                        className="flex items-baseline gap-2 leading-8"
                     >
                         <span
                             className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200"
@@ -206,7 +206,7 @@ function renderNode(
                 );
             }
             return (
-                <div key={nodeIndex} className="leading-7">
+                <div key={nodeIndex} className="leading-8">
                     {node.parts.map((p, i) =>
                         renderInlinePart(p, i, `${segId}-p${i}`, inlineProps),
                     )}
@@ -235,16 +235,16 @@ export function NotesStructuredRenderer({ section, sectionIndex, answers, update
         section.bulletStyle === "hyphen-circle";
     const titleCentered = isFirstSection || romanMajor;
     const subsectionTitleClass =
-        "mb-1 text-left text-base font-bold text-zinc-900 dark:text-zinc-100";
+        "mb-2 text-left text-base font-bold text-zinc-900 dark:text-zinc-100";
     return (<div className={sectionIndex > 0 ? notesSectionGapClass : ""}>
       {section.sectionTitle && (<p className={titleCentered
-                ? `${notesTitleCenteredClass} mb-1${romanMajor && !isFirstSection ? " uppercase tracking-wide" : ""}`
+                ? `${notesTitleCenteredClass} mb-2${romanMajor && !isFirstSection ? " uppercase tracking-wide" : ""}`
                 : subsectionTitleClass}>
           <HighlightableSegment id={`${prefix}-title`}>
             {section.sectionTitle}
           </HighlightableSegment>
         </p>)}
-      <div className={section.sectionTitle ? "mt-1 " + notesContentClass : notesContentClass}>
+      <div className={section.sectionTitle ? "mt-2 " + notesContentClass : notesContentClass}>
         {section.nodes.map((node, i) =>
             renderNode(node, i, `${prefix}-node`, inlineProps, section.bulletStyle),
           )}

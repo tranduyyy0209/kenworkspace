@@ -88,7 +88,8 @@ export function MainScrollShell({ children }: PropsWithChildren) {
             <div
                 ref={containerRef}
                 data-main-scroll
-                className="flex h-full max-h-[100dvh] min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-hidden md:max-h-none"
+                data-ielts-exam-viewport
+                className="flex h-full max-h-[100dvh] min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-hidden md:h-full md:max-h-full"
             >
                 {children}
             </div>

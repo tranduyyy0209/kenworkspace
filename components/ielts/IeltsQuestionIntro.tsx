@@ -64,12 +64,12 @@ export function IeltsQuestionIntro({
                                 : "ielts-qblock-line"
                         }
                     >
-                        {id === "instsub" && instructionSub != null ? (
+                        {id === "instsub" ? (
                             <span
                                 data-segment-id={`${segmentIdPrefix}-${id}`}
                                 className="highlight-segment"
                             >
-                                <InstructionSubBold text={instructionSub} />
+                                <InstructionSubBold text={text} />
                             </span>
                         ) : (
                             <HighlightableSegment id={`${segmentIdPrefix}-${id}`}>

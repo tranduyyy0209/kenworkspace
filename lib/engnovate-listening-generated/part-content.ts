@@ -2,52 +2,72 @@ export const engnovatePartContent = {
     "cambridge-10|test-1": {
         part1: {
             instruction: "Complete the notes below.",
-            instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer",
+            instructionSub: "Write ONE WORD ONLY for each answer.",
+            tableInstructionSub: "Write ONE WORD AND/OR A NUMBER for each answer.",
             sections: [
                 {
                     title: "SELF-DRIVE TOURS IN THE USA",
                     content: [
-                        {
-                            text: `SELF-DRIVE TOURS IN THE USA\n\nExample\nName :                                           Andrea  ……… Brown ……….\n\nAddress :                                      24`,
-                        },
+                        { text: "Example\nName: Andrea Brown\n\n" },
+                        { text: "• Address: 24 " },
                         { blank: 1 },
                         {
-                            text: `Road\nPostcode :                                    BH5 2OP\nPhone :                                         (mobile) 077 8664 3091\nHeard   about   company   from :`,
+                            text: " Road\n• Postcode: BH5 2OP\n• Phone: (mobile) 077 8664 3091\n• Heard about company from: ",
                         },
                         { blank: 2 },
-                        {
-                            text: `\nPossible   self-drive   tours\nTrip One:\n\nLos Angeles: customer wants to visit some`,
-                        },
+                        { text: "\n\nTrip One:\n• Los Angeles: customer wants to visit some " },
                         { blank: 3 },
                         {
-                            text: `parks with her children\nYosemite Park: customer wants to stay in a lodge, not a`,
+                            text: " parks with her children\n• Yosemite Park: customer wants to stay in a lodge, not a ",
                         },
                         { blank: 4 },
-                        { text: `\n\nTrip Two:\n\nCustomer wants to see the` },
+                        { text: "\n\nTrip Two:\n• Customer wants to see the " },
                         { blank: 5 },
                         {
-                            text: `on the way to Cambria\nAt Santa Monica: not interested in shopping\nAt San Diego, wants to spend time on the`,
+                            text: " on the way to Cambria\n• At Santa Monica: not interested in shopping\n• At San Diego, wants to spend time on the ",
                         },
                         { blank: 6 },
-                        {
-                            text: `\n\nNumber\nof days\nTotal distance\nPrice\n(per person)\nIncludes\n\nTrip One\n12 days\n`,
-                        },
-                        { blank: 7 },
-                        { text: `km\n£525\n\naccommodation\ncar\none` },
-                        { blank: 8 },
-                        { text: `\n\nTrip Two\n9 days\n980 km\n£` },
-                        { blank: 9 },
-                        { text: `\n\naccommodation\ncar\n` },
-                        { blank: 10 },
                     ],
                 },
             ],
+            table: {
+                title: "",
+                columns: [
+                    "",
+                    "Number of days",
+                    "Total distance",
+                    "Price (per person) / Includes",
+                ],
+                rows: [
+                    {
+                        name: [{ text: "Trip One" }],
+                        location: [{ text: "12 days" }],
+                        reason: [{ blank: 7 }, { text: " km" }],
+                        other: [
+                            { text: "£525\n• accommodation\n• car\n• " },
+                            { blank: 8 },
+                        ],
+                    },
+                    {
+                        name: [{ text: "Trip Two" }],
+                        location: [{ text: "9 days" }],
+                        reason: [{ text: "980 km" }],
+                        other: [
+                            { text: "£" },
+                            { blank: 9 },
+                            { text: "\n• accommodation\n• " },
+                            { blank: 10 },
+                        ],
+                    },
+                ],
+            },
         },
         part2: {
             chooseTwoBlocks: [
                 {
-                    instruction: "Choose TWO letters.",
-                    question: "Which  TWO  facilities at the leisure club have recently been improved?",
+                    instruction: "Choose TWO letters, A-E.",
+                    question:
+                        "Which TWO facilities at the leisure club have recently been improved?",
                     options: [
                         { letter: "A", text: "the gym" },
                         { letter: "B", text: "the tracks" },
@@ -119,62 +139,69 @@ export const engnovatePartContent = {
         },
         part4: {
             instruction: "Complete the notes below.",
-            instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer",
+            instructionSub: "Write ONE WORD ONLY for each answer.",
+            title: "THE SPIRIT BEAR",
             sections: [
                 {
                     title: "General facts",
                     content: [
-                        {
-                            text: `\n\nIt is a white bear belonging to the black bear family.\nIts colour comes from an uncommon`,
-                        },
+                        { text: "• It is a white bear belonging to the black bear family." },
+                        { text: "\n• Its colour comes from an uncommon " },
                         { blank: 31 },
-                        { text: `.\nLocal people believe that it has unusual` },
+                        { text: "." },
+                        { text: "\n• Local people believe that it has unusual " },
                         { blank: 32 },
-                        { text: `.\nThey protect the bear from` },
+                        { text: "." },
+                        { text: "\n• They protect the bear from " },
                         { blank: 33 },
-                        { text: `.\n\n` },
+                        { text: "." },
                     ],
                 },
                 {
                     title: "Habitat",
                     content: [
                         {
-                            text: `\n\nThe bear’s relationship with the forest is complex.\nTree roots stop`,
+                            text: "• The bear's relationship with the forest is complex.",
                         },
+                        { text: "\n• Tree roots stop " },
                         { blank: 34 },
+                        { text: " along salmon streams." },
                         {
-                            text: `along salmon streams.\nThe bears’ feeding habits provide nutrients for forest vegetation.\nIt is currently found on a small number of`,
+                            text: "\n• The bears' feeding habits provide nutrients for forest vegetation.",
                         },
+                        { text: "\n• It is currently found on a small number of " },
                         { blank: 35 },
-                        { text: `.\n\n` },
+                        { text: "." },
                     ],
                 },
                 {
                     title: "Threats",
                     content: [
                         {
-                            text: `\n\nHabitat is being lost due to deforestation and construction of`,
+                            text: "• Habitat is being lost due to deforestation and construction of ",
                         },
                         { blank: 36 },
-                        { text: `by logging companies.\nUnrestricted` },
+                        { text: " by logging companies." },
+                        { text: "\n• Unrestricted " },
                         { blank: 37 },
+                        { text: " is affecting the salmon supply." },
                         {
-                            text: `is affecting the salmon supply.\nThe bears’ existence is also threatened by their low rate of`,
+                            text: "\n• The bears' existence is also threatened by their low rate of ",
                         },
                         { blank: 38 },
-                        { text: `.\n\n` },
+                        { text: "." },
                     ],
                 },
                 {
                     title: "Going forward",
                     content: [
-                        {
-                            text: `\n\nInterested parties are working together.\nLogging companies must improve their`,
-                        },
+                        { text: "• Interested parties are working together." },
+                        { text: "\n• Logging companies must improve their " },
                         { blank: 39 },
-                        { text: `of logging.\nMaintenance and` },
+                        { text: " of logging." },
+                        { text: "\n• Maintenance and " },
                         { blank: 40 },
-                        { text: `. of the spirit bears’ territory is needed.\n\n` },
+                        { text: " of the spirit bears' territory is needed." },
                     ],
                 },
             ],

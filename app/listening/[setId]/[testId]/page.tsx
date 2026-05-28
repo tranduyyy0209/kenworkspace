@@ -17,7 +17,7 @@ import {
   getPartContent,
   getChooseTwoBlocksForPart,
 } from "@/lib/listening-part-content";
-import { markListeningPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
+import { markListeningTestDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
 import {
   computeListeningBandFromAnswers,
   parseStoredAnswers,
@@ -288,7 +288,7 @@ export default function ListeningTestPage() {
     setSubmitted(true);
     setCurrentPart(1);
     setShowResultModal(true);
-    if (markListeningPartDailyTaskIfComplete(answers, setId, testId)) {
+    if (markListeningTestDailyTaskIfComplete(answers, setId, testId)) {
       dailyTaskMarkedRef.current = true;
     }
     if (!setId || !testId) return;
@@ -504,12 +504,6 @@ export default function ListeningTestPage() {
     }
     return items;
   }, [currentPart, partContent]);
-  useEffect(() => {
-    if (dailyTaskMarkedRef.current) return;
-    if (markListeningPartDailyTaskIfComplete(answers, setId, testId)) {
-      dailyTaskMarkedRef.current = true;
-    }
-  }, [answers, setId, testId]);
   const transcriptBadgeHelpers = useMemo(() => {
     const chooseTwoBlocks = getChooseTwoBlocksForPart(
       partContent,
@@ -587,7 +581,7 @@ export default function ListeningTestPage() {
     toggleChooseTwo,
   ]);
   const questionsPanel = (
-    <div className="space-y-4">{currentPartJsx}</div>
+    <div className="space-y-5">{currentPartJsx}</div>
   );
 
   const showTranscriptSplit = Boolean(submitted && transcriptHtml);
@@ -693,8 +687,8 @@ export default function ListeningTestPage() {
             </Tooltip>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/80 pt-2 dark:border-zinc-700/80">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-3 border-t border-zinc-200/80 pt-2 dark:border-zinc-700/80">
+          <div className="flex shrink-0 items-center gap-1.5">
             <Tooltip content={t("questionBoard")}>
               <button
                 type="button"
@@ -736,8 +730,27 @@ export default function ListeningTestPage() {
               </button>
             </Tooltip>
           </div>
+          <div className="listening-nav-audio min-w-0 flex-1 px-1">
+            {audioUrls.length > 0 ? (
+              audioTryIndex < audioUrls.length ? (
+                <AudioPlayer
+                  key={`${currentPart}-${audioTryIndex}-${audioUrls[audioTryIndex]}`}
+                  src={audioUrls[audioTryIndex]}
+                  onError={() => setAudioTryIndex((i) => i + 1)}
+                />
+              ) : (
+                <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                  {t("noAudio")}
+                </p>
+              )
+            ) : (
+              <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                {t("noAudio")}
+              </p>
+            )}
+          </div>
           {!submitted ? (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               {[1, 2, 3, 4].map((section) => {
                 const start = (section - 1) * 10 + 1;
                 const done = Array.from(
@@ -831,23 +844,6 @@ export default function ListeningTestPage() {
       </nav>
 
       <IeltsExamSectionFrame
-        header={
-        <header className="shrink-0 border-b border-zinc-200 bg-zinc-50 px-4 py-2 text-sm dark:border-zinc-800 dark:bg-zinc-950">
-          {audioUrls.length > 0 ? (
-            audioTryIndex < audioUrls.length ? (
-              <AudioPlayer
-                key={`${currentPart}-${audioTryIndex}-${audioUrls[audioTryIndex]}`}
-                src={audioUrls[audioTryIndex]}
-                onError={() => setAudioTryIndex((i) => i + 1)}
-              />
-            ) : (
-              <p className="text-zinc-500 dark:text-zinc-400">{t("noAudio")}</p>
-            )
-          ) : (
-            <p className="text-zinc-500 dark:text-zinc-400">{t("noAudio")}</p>
-          )}
-        </header>
-        }
         footer={
         submitted ? (
             <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
@@ -932,7 +928,7 @@ export default function ListeningTestPage() {
               }
               rightScroll={questionsPanel}
               rightScrollRef={questionsPanelRef}
-              rightScrollClassName="space-y-4 px-3 py-3 pb-4 text-base text-zinc-800 dark:text-zinc-100"
+              rightScrollClassName="space-y-5 px-4 py-4 pb-5 text-base text-zinc-800 dark:text-zinc-100"
               leftScrollClassName="px-4 py-3 text-base text-zinc-800 dark:text-zinc-100"
             />
           </ScrollToAnswerContext.Provider>
