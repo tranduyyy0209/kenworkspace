@@ -35,7 +35,7 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
     submitted: boolean;
     getCorrectAnswerText?: (qNum: number) => string | null;
     defaultWidth: string;
-    badgeVariant: "badge" | "outline";
+    badgeVariant: "badge" | "outline" | "pdf";
     compactInlineBlank?: boolean;
     pdfMode?: boolean;
 }): React.ReactNode {
