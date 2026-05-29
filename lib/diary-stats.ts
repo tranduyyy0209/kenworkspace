@@ -16,7 +16,7 @@ function prevYmd(ymd: string): string | null {
   return localDateYmd(d);
 }
 
-function htmlToPlainText(html: string): string {
+export function htmlToPlainText(html: string): string {
   return html
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/<[^>]+>/g, " ")

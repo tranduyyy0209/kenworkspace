@@ -9,6 +9,10 @@ import {
   IELTS_WRITING_DAILY_TASK_ID,
   IELTS_WRITING_WORDS_COUNTER_KEY,
 } from "@/lib/daily-ielts-writing-task";
+import {
+  VOCAB_ADD_TASK_ID,
+  VOCAB_SAVE_COUNTER_KEY,
+} from "@/lib/vocab-save-daily-counter";
 
 const marked = new Set<string>();
 
@@ -46,6 +50,7 @@ export type CounterTaskConfig = {
 export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
   [ENGOO_READ_TASK_ID]: { counterKey: ENGOO_READ_COUNTER_KEY },
   read_guardian: { counterKey: "guardian_read" },
+  [VOCAB_ADD_TASK_ID]: { counterKey: VOCAB_SAVE_COUNTER_KEY },
   vocab_10: { counterKey: "vocab_ai" },
   vocab_practice_daily: { counterKey: "vocab_practice" },
   chess_puzzles_15: { counterKey: "chess" },

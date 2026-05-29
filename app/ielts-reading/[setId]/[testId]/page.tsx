@@ -24,7 +24,7 @@ import {
     parseStoredAnswers,
     upsertReadingProgress,
 } from "@/lib/reading-progress";
-import { markReadingTestDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
+import { markReadingPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
 import { authFetch } from "@/lib/auth-context";
 import { IeltsResultModal } from "@/components/ielts-result-modal";
 import { useI18n } from "@/components/i18n-provider";
@@ -202,7 +202,7 @@ export default function ReadingTestPage() {
         setToolbar(null);
         setSubmitted(true);
         setShowResultModal(true);
-        if (markReadingTestDailyTaskIfComplete(answers)) {
+        if (markReadingPartDailyTaskIfComplete(answers)) {
             dailyTaskMarkedRef.current = true;
         }
         if (!setId || !testId) return;
@@ -268,6 +268,11 @@ export default function ReadingTestPage() {
         if (!progressReadyRef.current || skipAutosaveRef.current) return;
         if (!setId || !testId || submitted) return;
         const timer = window.setTimeout(() => {
+            if (!dailyTaskMarkedRef.current) {
+                if (markReadingPartDailyTaskIfComplete(answers)) {
+                    dailyTaskMarkedRef.current = true;
+                }
+            }
             void upsertReadingProgress({
                 setId,
                 testId,

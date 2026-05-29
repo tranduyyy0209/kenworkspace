@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { addQuestions, addTopicVocabItem, deleteQuestion, getQuestions, getTopic, getTopicVocab, removeTopicVocabItem, updateQuestion, updateTopicVocabItem, type SpeakingPart, type SpeakingQuestion, type Topic, type VocabItem, } from "@/lib/ielts-speaking-storage";
+import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
 import { PracticeModal } from "@/components/ielts-speaking/practice-modal";
 import { ArrowLeft, BookOpen, Check, Mic, Pencil, Plus, Search, Trash2, X, } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
@@ -407,28 +408,28 @@ export default function IeltsSpeakingTopicPage() {
         await refresh();
     }
     if (!topicId) {
-        return (<div className="mx-auto max-w-4xl p-8">
+        return (<IeltsPracticePageShell className="p-8">
         <p className="text-zinc-500">{t("invalidTopic")}</p>
         <Link href="/ielts-speaking" className="mt-4 inline-block text-sm text-zinc-600 underline dark:text-zinc-400">
           {t("topics")}
         </Link>
-      </div>);
+      </IeltsPracticePageShell>);
     }
     if (loading) {
-        return (<div className="mx-auto max-w-4xl p-8">
+        return (<IeltsPracticePageShell className="p-8">
         <p className="text-zinc-500">{t("loadingDots")}</p>
         <Link href="/ielts-speaking" className="mt-4 inline-block text-sm text-zinc-600 underline dark:text-zinc-400">
           {t("topics")}
         </Link>
-      </div>);
+      </IeltsPracticePageShell>);
     }
     if (!topic) {
-        return (<div className="mx-auto max-w-4xl p-8">
+        return (<IeltsPracticePageShell className="p-8">
         <p className="text-zinc-500">{t("topicNotFound")}</p>
         <Link href="/ielts-speaking" className="mt-4 inline-block text-sm text-zinc-600 underline dark:text-zinc-400">
           {t("topics")}
         </Link>
-      </div>);
+      </IeltsPracticePageShell>);
     }
     const PARTS: {
         id: SpeakingPart;
@@ -438,8 +439,14 @@ export default function IeltsSpeakingTopicPage() {
         { id: "2", label: t("partLabel").replace("{n}", "2") },
         { id: "3", label: t("partLabel").replace("{n}", "3") },
     ];
-    return (<div className="mx-auto max-w-5xl space-y-6">
-      {practiceQuestion && (<PracticeModal question={practiceQuestion} onClose={() => setPracticeQuestion(null)}/>)}
+    return (<IeltsPracticePageShell className="space-y-6">
+      {practiceQuestion && (
+        <PracticeModal
+          question={practiceQuestion}
+          topicName={topic?.name}
+          onClose={() => setPracticeQuestion(null)}
+        />
+      )}
       {addModalOpen && (<AddQuestionsModal topicId={topicId} onClose={() => setAddModalOpen(false)} onAdded={() => void refresh()} t={t}/>)}
       <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
         <Link href="/ielts-speaking" className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100">
@@ -491,5 +498,5 @@ export default function IeltsSpeakingTopicPage() {
             </section>);
         })}
       </div>
-    </div>);
+    </IeltsPracticePageShell>);
 }

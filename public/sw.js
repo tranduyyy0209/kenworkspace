@@ -39,8 +39,15 @@ self.addEventListener("notificationclick", (event) => {
   const full = raw.startsWith("http") ? raw : `${origin}${raw.startsWith("/") ? raw : `/${raw}`}`;
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const path = full.startsWith(origin) ? full.slice(origin.length) : full;
       for (const c of list) {
-        if (c.url.startsWith(origin) && "focus" in c) return c.focus();
+        if (!c.url.startsWith(origin) || !("focus" in c)) continue;
+        if ("navigate" in c && typeof c.navigate === "function") {
+          return c.focus().then(() => c.navigate(path));
+        }
+        return c.focus().then(() => {
+          if (c.postMessage) c.postMessage({ type: "push-navigate", url: path });
+        });
       }
       if (clients.openWindow) return clients.openWindow(full);
     }),

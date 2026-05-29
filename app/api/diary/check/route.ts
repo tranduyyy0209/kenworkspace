@@ -30,6 +30,35 @@ function clampField(s: string, max: number): string {
   return `${t.slice(0, max - 1)}…`;
 }
 
+/** Model sometimes returns bullet lists as arrays — schema expects strings. */
+function coerceDiaryNoteField(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => {
+        if (typeof item === "string") return item.trim();
+        if (item && typeof item === "object" && "text" in item) {
+          const t = (item as { text?: unknown }).text;
+          return typeof t === "string" ? t.trim() : "";
+        }
+        return "";
+      })
+      .filter(Boolean)
+      .join(" · ");
+  }
+  return "";
+}
+
+function preprocessDiaryCheckJson(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object") return raw;
+  const o = raw as Record<string, unknown>;
+  return {
+    ...o,
+    spelling: coerceDiaryNoteField(o.spelling),
+    grammar: coerceDiaryNoteField(o.grammar),
+  };
+}
+
 export async function POST(req: Request) {
   const user = await getAuthUser(req);
   if (!user)
@@ -62,8 +91,8 @@ Respond with ONLY valid JSON:
 {
   "status": "good" | "minor",
   "headline": "max 14 words — summary for the writer",
-  "spelling": "short bullet notes on typos, punctuation, capitalization; empty string if none",
-  "grammar": "short bullet notes on grammar worth fixing; empty string if none",
+  "spelling": "string — short notes on typos/punctuation; use empty string if none (NOT a JSON array)",
+  "grammar": "string — short notes on grammar; use empty string if none (NOT a JSON array)",
   "highlights": [{"snippet": "exact short phrase from the text", "fix": "corrected phrase only"}]
 }
 
@@ -94,7 +123,9 @@ Rules:
 
     const raw = resp.choices[0]?.message?.content?.trim() ?? "{}";
     const json = raw.replace(/^```(?:json)?\n?/i, "").replace(/\n?```$/i, "");
-    const parsed = responseSchema.parse(JSON.parse(json));
+    const parsed = responseSchema.parse(
+      preprocessDiaryCheckJson(JSON.parse(json)),
+    );
 
     return NextResponse.json({
       status: parsed.status,
@@ -108,6 +139,12 @@ Rules:
     });
   } catch (e) {
     console.error("diary check", e);
-    return NextResponse.json({ error: "Check failed" }, { status: 500 });
+    const msg =
+      e && typeof e === "object" && "status" in e
+        ? `Check failed (${String((e as { status?: number }).status)})`
+        : e instanceof Error && e.message.includes("JSON")
+          ? "Check failed (invalid AI response)"
+          : "Check failed";
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

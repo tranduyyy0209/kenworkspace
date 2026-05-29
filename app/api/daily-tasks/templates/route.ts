@@ -9,6 +9,8 @@ import {
   CHESS_DAILY_TASK_TEMPLATES,
 } from "@/lib/daily-task-defaults";
 import { LEGACY_CHESS_TASK_IDS, RETIRED_DAILY_TASK_IDS } from "@/lib/daily-task-groups";
+import { ensureVocabAddFiveTemplate } from "@/lib/daily-task-vocab-migrations";
+import { ensureIeltsSpeakingPracticeTemplate } from "@/lib/daily-task-ielts-migrations";
 import { reconcileIeltsWritingDailyCompletion } from "@/lib/daily-ielts-writing-task";
 
 type TemplateRow = {
@@ -29,6 +31,16 @@ function toClient(row: TemplateRow) {
     targetCount: row.target_count,
     isDefault: row.is_default,
   };
+}
+
+async function respondWithTemplates(
+  db: ReturnType<typeof supabaseForUserData>,
+  userId: string,
+  rows: TemplateRow[],
+) {
+  const withVocab = await ensureVocabAddFiveTemplate(db, userId, rows);
+  const withIelts = await ensureIeltsSpeakingPracticeTemplate(db, userId, withVocab);
+  return NextResponse.json(withIelts.map((r) => toClient(r)));
 }
 
 async function fetchUserTemplates(db: ReturnType<typeof supabaseForUserData>, userId: string) {
@@ -133,7 +145,7 @@ export async function GET(req: Request) {
 
   const migratedChess = await migrateLegacyChessGroup(db, user.id, rows);
   if (migratedChess) {
-    return NextResponse.json(migratedChess.map((r) => toClient(r)));
+    return respondWithTemplates(db, user.id, migratedChess);
   }
   rows = await fetchUserTemplates(db, user.id);
   rows = await purgeRetiredTemplates(db, user.id, rows);
@@ -287,7 +299,7 @@ export async function GET(req: Request) {
       user.id,
       await fetchUserTemplates(db, user.id),
     );
-    return NextResponse.json(rows.map((r) => toClient(r)));
+    return respondWithTemplates(db, user.id, rows);
   }
 
   const hasIeltsReading = rows.some((r) => r.id === "ielts_reading_passage");
@@ -327,7 +339,7 @@ export async function GET(req: Request) {
       user.id,
       await fetchUserTemplates(db, user.id),
     );
-    return NextResponse.json(rows.map((r) => toClient(r)));
+    return respondWithTemplates(db, user.id, rows);
   }
 
   const diaryRow = rows.find((r) => r.id === "diary_write");
@@ -379,7 +391,7 @@ export async function GET(req: Request) {
       user.id,
       await fetchUserTemplates(db, user.id),
     );
-    return NextResponse.json(rows.map((r) => toClient(r)));
+    return respondWithTemplates(db, user.id, rows);
   }
 
   const engooRow = rows.find((r) => r.id === "read_engoo");
@@ -477,40 +489,20 @@ export async function GET(req: Request) {
     await db
       .from("daily_task_templates")
       .update({
-        label: "IELTS Writing",
+        label: "IELTS Writing (150 words)",
         href: "/ielts-writing",
         target_count: 150,
       })
       .eq("user_id", user.id)
       .eq("id", "ielts_watch");
-    ieltsWritingRow.label = "IELTS Writing";
+    ieltsWritingRow.label = "IELTS Writing (150 words)";
     ieltsWritingRow.href = "/ielts-writing";
     ieltsWritingRow.target_count = 150;
   }
 
-  const ieltsLabelUpdates: Record<string, string> = {
-    ielts_reading_passage: "IELTS Reading (full test)",
-    ielts_listening_part: "IELTS Listening (full test)",
-  };
-  const staleIeltsLabels = new Set([
-    "IELTS Reading (1 Passage)",
-    "IELTS Listening (1 Part)",
-  ]);
-  for (const row of rows) {
-    const nextLabel = ieltsLabelUpdates[row.id];
-    if (nextLabel && staleIeltsLabels.has(row.label)) {
-      await db
-        .from("daily_task_templates")
-        .update({ label: nextLabel })
-        .eq("user_id", user.id)
-        .eq("id", row.id);
-      row.label = nextLabel;
-    }
-  }
-
   rows = await purgeRetiredTemplates(db, user.id, rows);
   await reconcileIeltsWritingDailyCompletion(db, user.id).catch(() => {});
-  return NextResponse.json(rows.map((r) => toClient(r)));
+  return respondWithTemplates(db, user.id, rows);
 }
 
 /** POST — create a new manual task. Auto-track tasks must be hardcoded in

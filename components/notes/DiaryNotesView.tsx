@@ -5,10 +5,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import {
     CalendarDays,
+    ChevronLeft,
+    ChevronRight,
     ClipboardCheck,
     Loader2,
     Pencil,
     PenLine,
+    Sparkles,
     Trash2,
 } from "lucide-react";
 import { AddFlashcardModal, HighlightToolbar } from "@/components/ielts";
@@ -22,6 +25,7 @@ import { DiaryVoiceDictationButton } from "@/components/notes/DiaryVoiceDictatio
 import { appendDictationToDiaryHtmlAtEnd } from "@/lib/diary-dictation-insert";
 import type { RichTextEditorHandle } from "@/components/RichTextEditor";
 import {
+    diaryEntryListLabel,
     diaryMonthLabel,
     isDefaultDiaryTitle,
     localDateYmd,
@@ -218,6 +222,8 @@ export function DiaryNotesView() {
     const [diaryCheckBusy, setDiaryCheckBusy] = useState(false);
     const [diaryCheckResult, setDiaryCheckResult] =
         useState<DiaryCheckResult | null>(null);
+    const [diaryListOpen, setDiaryListOpen] = useState(true);
+    const [suggestTitleBusy, setSuggestTitleBusy] = useState(false);
     const diaryCheckInFlight = useRef(false);
     const diaryCounterSyncRef = useRef<number | null>(null);
 
@@ -298,6 +304,24 @@ export function DiaryNotesView() {
     useEffect(() => {
         void loadDiary();
     }, [loadDiary]);
+
+    useEffect(() => {
+        try {
+            const stored = localStorage.getItem("diary-list-open");
+            if (stored === "0") setDiaryListOpen(false);
+        } catch {
+            /* ignore */
+        }
+    }, []);
+
+    const setDiaryListOpenPersisted = useCallback((open: boolean) => {
+        setDiaryListOpen(open);
+        try {
+            localStorage.setItem("diary-list-open", open ? "1" : "0");
+        } catch {
+            /* ignore */
+        }
+    }, []);
 
     useEffect(() => {
         const stored = getDiaryContextTag();
@@ -913,6 +937,53 @@ export function DiaryNotesView() {
         setBody((prev) => appendDictationToDiaryHtmlAtEnd(prev, text));
     }, []);
 
+    const runSuggestTitle = useCallback(async () => {
+        if (!selectedId || !isEditorReady || !selected?.diaryDate) return;
+        const plain = diaryHtmlToCheckText(body);
+        if (diaryCheckWordCount(body) < DIARY_CHECK_MIN_WORDS) {
+            toast.info(
+                t("notesDiarySuggestTitleTooShort").replace(
+                    "{n}",
+                    String(DIARY_CHECK_MIN_WORDS),
+                ),
+            );
+            return;
+        }
+        setSuggestTitleBusy(true);
+        try {
+            const res = await authFetch("/api/diary/suggest-title", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    text: plain,
+                    diaryDate: selected.diaryDate,
+                    locale: loc,
+                }),
+            });
+            const data = (await res.json()) as { title?: string; error?: string };
+            if (!res.ok) {
+                toast.error(
+                    typeof data.error === "string"
+                        ? data.error
+                        : t("notesDiarySuggestTitleFailed"),
+                );
+                return;
+            }
+            const next = (data.title ?? "").trim();
+            if (!next) {
+                toast.error(t("notesDiarySuggestTitleFailed"));
+                return;
+            }
+            setTitle(next);
+            await saveNote(selectedId, next, body);
+            toast.success(t("notesDiarySuggestTitleOk"));
+        } catch {
+            toast.error(t("notesDiarySuggestTitleFailed"));
+        } finally {
+            setSuggestTitleBusy(false);
+        }
+    }, [body, isEditorReady, loc, saveNote, selected?.diaryDate, selectedId, t]);
+
     const diaryEditorToolbar = useMemo(() => {
         if (!isEditorReady) return null;
         return (
@@ -985,9 +1056,16 @@ export function DiaryNotesView() {
     return (
         <div className="flex h-[min(100dvh,100vh)] max-h-[min(100dvh,100vh)] min-h-0 flex-col overflow-hidden rounded-none border-0 border-zinc-200 bg-zinc-50 md:h-[calc(100vh-2rem)] md:max-h-[calc(100vh-2rem)] md:rounded-xl md:border md:border-zinc-200 dark:border-zinc-800 dark:bg-zinc-950 md:dark:border-zinc-800">
             <div className="flex min-h-0 flex-1 flex-col md:flex-row md:overflow-hidden">
-                <aside className="flex max-h-[42vh] min-h-0 w-full shrink-0 flex-col overflow-hidden border-b border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-950 md:max-h-none md:w-80 md:border-b-0 md:border-r">
-                    <header className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-800">
-                        <div className="flex min-w-0 items-center gap-3">
+                <aside
+                    className={[
+                        "flex min-h-0 shrink-0 flex-col overflow-hidden border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-950",
+                        diaryListOpen
+                            ? "max-h-[42vh] w-full border-b md:max-h-none md:w-80 md:border-b-0 md:border-r"
+                            : "hidden md:w-0 md:overflow-hidden md:border-0",
+                    ].join(" ")}
+                >
+                    <header className="flex shrink-0 items-center justify-between gap-1.5 border-b border-zinc-200 px-2 py-2.5 dark:border-zinc-800 sm:gap-2 sm:px-3">
+                        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
                                 <PenLine className="h-4 w-4" strokeWidth={2.25} />
                             </span>
@@ -995,17 +1073,28 @@ export function DiaryNotesView() {
                                 {t("notesDiary")}
                             </h1>
                         </div>
-                        <button
-                            type="button"
-                            onClick={() => void writeToday()}
-                            disabled={writeBusy}
-                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 sm:text-sm"
-                        >
-                            {writeBusy ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : null}
-                            {t("notesDiaryWriteToday")}
-                        </button>
+                        <div className="flex shrink-0 items-center gap-0.5">
+                            <button
+                                type="button"
+                                onClick={() => void writeToday()}
+                                disabled={writeBusy}
+                                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 sm:px-3 sm:text-sm"
+                            >
+                                {writeBusy ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : null}
+                                {t("notesDiaryWriteToday")}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setDiaryListOpenPersisted(false)}
+                                className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                                title={t("notesDiaryCloseList")}
+                                aria-label={t("notesDiaryCloseList")}
+                            >
+                                <ChevronLeft className="h-4 w-4" strokeWidth={2.25} />
+                            </button>
+                        </div>
                     </header>
                     <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
                         {loadingList ? (
@@ -1116,9 +1205,11 @@ export function DiaryNotesView() {
                                                                         />
                                                                         <span className="min-w-0 flex-1">
                                                                             <span className="line-clamp-2 font-medium leading-snug">
-                                                                                {e.title ||
-                                                                                    e.diaryDate ||
-                                                                                    "—"}
+                                                                                {diaryEntryListLabel(
+                                                                                    e.title,
+                                                                                    e.diaryDate,
+                                                                                    loc,
+                                                                                )}
                                                                             </span>
                                                                             {isToday ? (
                                                                                 <span className="mt-0.5 inline-block rounded-full bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-950 dark:bg-amber-800/60 dark:text-amber-50">
@@ -1238,9 +1329,29 @@ export function DiaryNotesView() {
                         <>
                             <div className="shrink-0 border-b border-zinc-200 px-3 py-2 dark:border-zinc-800 sm:px-5 sm:py-3">
                                 <div className="flex flex-wrap items-start justify-between gap-2">
-                                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                                        {!diaryListOpen ? (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setDiaryListOpenPersisted(true)
+                                                }
+                                                className="shrink-0 rounded-lg border border-zinc-200 p-2 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                                                title={t("notesDiaryOpenList")}
+                                                aria-label={t("notesDiaryOpenList")}
+                                            >
+                                                <ChevronRight
+                                                    className="h-4 w-4"
+                                                    strokeWidth={2.25}
+                                                />
+                                            </button>
+                                        ) : null}
                                         <h2 className="text-base font-semibold leading-snug text-zinc-900 dark:text-zinc-50 sm:text-lg">
-                                            {selected.title}
+                                            {diaryEntryListLabel(
+                                                selected.title,
+                                                selected.diaryDate,
+                                                loc,
+                                            )}
                                         </h2>
                                         {selected.diaryDate === todayYmd ? (
                                             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950 dark:bg-amber-900/50 dark:text-amber-100">
@@ -1248,15 +1359,43 @@ export function DiaryNotesView() {
                                             </span>
                                         ) : null}
                                     </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => setEntryToDelete(selected)}
-                                        className="shrink-0 rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 hover:text-red-600 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-red-400"
-                                        title={t("notesDiaryDeleteAria")}
-                                        aria-label={t("notesDiaryDeleteAria")}
-                                    >
-                                        <Trash2 className="h-4 w-4" strokeWidth={2} />
-                                    </button>
+                                    <div className="flex shrink-0 items-center gap-0.5">
+                                        <button
+                                            type="button"
+                                            disabled={
+                                                suggestTitleBusy ||
+                                                !isEditorReady ||
+                                                diaryCheckWordCount(body) <
+                                                    DIARY_CHECK_MIN_WORDS
+                                            }
+                                            onClick={() => void runSuggestTitle()}
+                                            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 sm:text-sm"
+                                            title={t("notesDiarySuggestTitle")}
+                                        >
+                                            {suggestTitleBusy ? (
+                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            ) : (
+                                                <Sparkles
+                                                    className="h-3.5 w-3.5 text-violet-500"
+                                                    strokeWidth={2}
+                                                />
+                                            )}
+                                            <span className="hidden sm:inline">
+                                                {suggestTitleBusy
+                                                    ? t("notesDiarySuggestTitleBusy")
+                                                    : t("notesDiarySuggestTitle")}
+                                            </span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setEntryToDelete(selected)}
+                                            className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 hover:text-red-600 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-red-400"
+                                            title={t("notesDiaryDeleteAria")}
+                                            aria-label={t("notesDiaryDeleteAria")}
+                                        >
+                                            <Trash2 className="h-4 w-4" strokeWidth={2} />
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                             <div

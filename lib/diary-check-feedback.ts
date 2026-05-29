@@ -13,12 +13,24 @@ export type DiaryCheckResult = {
   highlights: DiaryCheckHighlight[];
 };
 
+function coerceNoteField(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (Array.isArray(value)) {
+    return value
+      .filter((x): x is string => typeof x === "string")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(" · ");
+  }
+  return "";
+}
+
 export function normalizeDiaryCheckFeedback(
   raw: {
     status?: string;
     headline?: string;
-    spelling?: string;
-    grammar?: string;
+    spelling?: unknown;
+    grammar?: unknown;
     highlights?: Array<{ snippet?: string; fix?: string }>;
   } | null,
 ): DiaryCheckResult | null {
@@ -38,8 +50,8 @@ export function normalizeDiaryCheckFeedback(
   return {
     status,
     headline: (raw.headline ?? "").trim() || (status === "good" ? "Looks good." : "A few fixes to note."),
-    spelling: (raw.spelling ?? "").trim(),
-    grammar: (raw.grammar ?? "").trim(),
+    spelling: coerceNoteField(raw.spelling),
+    grammar: coerceNoteField(raw.grammar),
     highlights,
   };
 }

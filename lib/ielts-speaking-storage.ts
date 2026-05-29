@@ -1,3 +1,5 @@
+import type { SpeakingRecordingClip } from "@/lib/ielts-speaking-recordings";
+
 const API = "/api/ielts";
 export type SpeakingPart = "1" | "2" | "3";
 export type Topic = {
@@ -22,16 +24,40 @@ export type VocabItem = {
     examples?: string[];
     sentences?: string[];
 };
+export type SpeakingFluencySnapshot = {
+    wordCount: number;
+    durationSec: number;
+    wordsPerMinute: number;
+    fillerCount: number;
+    sentenceCount: number;
+    avgWordsPerSentence: number;
+};
+
 export type PracticeAttempt = {
     answer: string;
+    /** @deprecated use overall_band */
     score?: number;
+    overall_band?: number;
+    /** Legacy plain-text feedback */
     feedback?: string;
+    /** Structured IELTS speaking feedback (4 criteria + edits) */
+    feedbackDetail?: unknown;
     improvedAnswer?: string;
+    shareId?: string;
+    audioPath?: string;
+    fluency?: SpeakingFluencySnapshot;
     practicedAt: string;
 };
 export type QuestionPracticeData = {
     draft: string;
     history: PracticeAttempt[];
+    meta?: {
+        shareId?: string;
+        lastAudioPath?: string;
+        lastTranscript?: string;
+        selectedRecordingId?: string;
+        recordings?: SpeakingRecordingClip[];
+    };
 };
 async function getJson<T>(url: string): Promise<T> {
     const res = await fetch(url);
@@ -290,24 +316,104 @@ export async function getPracticeRecord(questionId: string): Promise<QuestionPra
         const data = await getJson<{
             draft: string;
             history: unknown[];
+            meta?: {
+        shareId?: string;
+        lastAudioPath?: string;
+        lastTranscript?: string;
+        selectedRecordingId?: string;
+        recordings?: SpeakingRecordingClip[];
+    };
         }>(`${API}/questions/${questionId}/practice`);
         const history = (Array.isArray(data.history) ? data.history : []).filter((h): h is PracticeAttempt => h != null &&
             typeof h === "object" &&
             typeof (h as PracticeAttempt).answer === "string" &&
             typeof (h as PracticeAttempt).practicedAt === "string");
+        const meta =
+            data.meta && typeof data.meta === "object"
+                ? {
+                      shareId:
+                          typeof data.meta.shareId === "string"
+                              ? data.meta.shareId
+                              : undefined,
+                      lastAudioPath:
+                          typeof data.meta.lastAudioPath === "string"
+                              ? data.meta.lastAudioPath
+                              : undefined,
+                      lastTranscript:
+                          typeof data.meta.lastTranscript === "string"
+                              ? data.meta.lastTranscript
+                              : undefined,
+                      selectedRecordingId:
+                          typeof data.meta.selectedRecordingId === "string"
+                              ? data.meta.selectedRecordingId
+                              : undefined,
+                      recordings: Array.isArray(data.meta.recordings)
+                          ? data.meta.recordings
+                          : undefined,
+                  }
+                : undefined;
         return {
             draft: typeof data.draft === "string" ? data.draft : "",
             history,
+            meta,
         };
     }
     catch {
         return { draft: "", history: [] };
     }
 }
-export async function saveDraft(questionId: string, transcript: string): Promise<void> {
+export async function saveDraft(
+    questionId: string,
+    transcript: string,
+    opts?: {
+        lastAudioPath?: string;
+        shareId?: string;
+        recordings?: SpeakingRecordingClip[];
+        selectedRecordingId?: string;
+        /** Only update draft text — do not change saved audio on share link */
+        textOnly?: boolean;
+    },
+): Promise<void> {
     await postJson(`${API}/questions/${questionId}/practice`, {
         draft: transcript,
+        ...(opts?.textOnly
+            ? { textOnly: true }
+            : {
+                  ...(opts?.lastAudioPath ? { lastAudioPath: opts.lastAudioPath } : {}),
+                  ...(opts?.shareId ? { shareId: opts.shareId } : {}),
+                  ...(opts?.selectedRecordingId
+                      ? { selectedRecordingId: opts.selectedRecordingId }
+                      : {}),
+                  ...(opts?.recordings ? { recordings: opts.recordings } : {}),
+              }),
     });
+}
+
+export async function saveSpeakingSelection(input: {
+    questionId: string;
+    questionText: string;
+    part: SpeakingPart;
+    topicName?: string;
+    transcript: string;
+    audioPath: string;
+    durationSec?: number;
+    clipText?: string;
+    recordedAt?: string;
+}): Promise<{ shareId: string }> {
+    const data = await postJson<{ shareId: string }>(
+        "/api/ielts-speaking/save-selection",
+        input,
+    );
+    return { shareId: data.shareId };
+}
+
+export async function fetchSpeakingClipUrl(audioPath: string): Promise<string | null> {
+    const res = await fetch(
+        `/api/ielts-speaking/audio-url?path=${encodeURIComponent(audioPath)}`,
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as { url?: string };
+    return typeof json.url === "string" ? json.url : null;
 }
 export async function addPracticeAttempt(questionId: string, attempt: PracticeAttempt): Promise<void> {
     await postJson(`${API}/questions/${questionId}/practice`, { attempt });

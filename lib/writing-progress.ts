@@ -207,6 +207,40 @@ export type UpsertWritingProgressResult = {
   dailyWritingCompleted: boolean;
 };
 
+export type UpsertPublicWritingInput = {
+  username: string;
+  setId: string;
+  testId: string;
+  task1Html: string;
+  task2Html: string;
+  highlights?: Highlight[];
+};
+
+/** Save via share link — no auth (tutor / anyone with URL). */
+export async function upsertPublicWriting(
+  input: UpsertPublicWritingInput,
+): Promise<{ ok: boolean; updatedAt?: string }> {
+  try {
+    const res = await fetch("/api/writing/public", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: input.username,
+        setId: input.setId,
+        testId: input.testId,
+        task1Html: input.task1Html,
+        task2Html: input.task2Html,
+        highlights: input.highlights ?? [],
+      }),
+    });
+    if (!res.ok) return { ok: false };
+    const data = (await res.json()) as { ok?: boolean; updatedAt?: string };
+    return { ok: Boolean(data.ok), updatedAt: data.updatedAt };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export async function upsertWritingProgress(
   input: UpsertWritingProgressInput,
 ): Promise<UpsertWritingProgressResult> {

@@ -1,5 +1,6 @@
 -- Per-user sequential offset for vocab web push reminders.
--- Advances only after a vocab bucket is successfully claimed (calendar_reminder_sent insert).
+-- word_offset advances only after the user passes the vocab push gate (sentence check).
+-- Optional next_send_at: see scripts/sql/vocab_push_gate.sql
 -- Run in Supabase SQL editor. API uses supabaseForUserData() (service role).
 
 create table if not exists public.vocab_push_cursor (

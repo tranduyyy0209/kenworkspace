@@ -11,15 +11,29 @@ import { getWritingContent } from "@/lib/writing-content";
 import { useI18n } from "@/components/i18n-provider";
 import { WritingTask1WordCount } from "@/components/exam-countdown";
 import { getWritingProgress, upsertWritingProgress } from "@/lib/writing-progress";
-import { AddFlashcardModal, HighlightableSegment, HighlightToolbar, HighlightsContext, type Highlight, } from "@/components/ielts";
+import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
+import {
+    AddFlashcardModal,
+    HighlightableSegment,
+    HighlightToolbar,
+    HighlightsContext,
+    WritingFeedbackPanel,
+    WritingReviewButton,
+    type Highlight,
+} from "@/components/ielts";
+import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
+import {
+    minWordsForWritingFeedback,
+    writingFeedbackWordCount,
+} from "@/lib/ielts-writing-feedback";
 const RichTextEditor = dynamic(() => import("@/components/RichTextEditor").then((m) => m.RichTextEditor), { ssr: false, loading: () => <div className="min-h-[200px] animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800"/> });
 function writingViewPath(username: string, setId: string, testId: string) {
     return `/ielts-writing/view/${encodeURIComponent(username)}/${setId}/${testId}`;
 }
 
 export default function WritingTestPage() {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const { user } = useAuth();
     const params = useParams<{
         setId: string;
@@ -53,6 +67,20 @@ export default function WritingTestPage() {
     const skipAutosaveRef = useRef(true);
     const AUTOSAVE_MS = 1400;
     const [saveHint, setSaveHint] = useState<"idle" | "saving" | "saved">("idle");
+    const {
+        task1Feedback,
+        task2Feedback,
+        loadingTask,
+        errorTask,
+        requestFeedback,
+        clearTask1,
+        clearTask2,
+        clearError,
+    } = useWritingFeedback(locale);
+    const task1Words = useMemo(() => writingFeedbackWordCount(task1Html), [task1Html]);
+    const task2Words = useMemo(() => writingFeedbackWordCount(task2Html), [task2Html]);
+    const minWordsT1 = minWordsForWritingFeedback(1);
+    const minWordsT2 = minWordsForWritingFeedback(2);
     const addHighlight = useCallback((segmentId: string, start: number, end: number) => {
         if (start >= end)
             return;
@@ -268,7 +296,7 @@ export default function WritingTestPage() {
     }, []);
     if (!data)
         notFound();
-    return (<div className="mx-auto max-w-4xl space-y-4">
+    return (<IeltsPracticePageShell>
       <nav className="flex items-center justify-between rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-5 py-3 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded bg-zinc-700 text-zinc-100 dark:bg-zinc-600">
@@ -299,10 +327,11 @@ export default function WritingTestPage() {
             <button
               type="button"
               onClick={copyShareLink}
-              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+              title={t("writingTutorLinkHint")}
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-900 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-100 dark:hover:bg-sky-900/60"
             >
               <Link2 className="h-3.5 w-3.5" />
-              {shareCopied ? t("writingShareLinkCopied") : t("writingShareLink")}
+              {shareCopied ? t("writingShareLinkCopied") : t("writingTutorLink")}
             </button>
           ) : null}
           <button type="button" onClick={toggleFullscreen} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200" aria-label={t("ariaToggleFullscreen")} title={t("ariaToggleFullscreen")}>
@@ -339,6 +368,42 @@ export default function WritingTestPage() {
               {t("writingTask1Label")}
             </label>
             <RichTextEditor value={task1Html} onChange={setTask1Html} placeholder={t("writingTask1Placeholder")} minHeightClassName="min-h-[200px]"/>
+            <WritingReviewButton
+              task={1}
+              wordCount={task1Words}
+              minWords={minWordsT1}
+              loading={loadingTask === 1}
+              disabled={!content}
+              onClick={() => {
+                clearError();
+                void requestFeedback({
+                  task: 1,
+                  prompt: content.task1.prompt,
+                  imageUrl: content.task1.imageUrl,
+                  essayHtml: task1Html,
+                });
+              }}
+              t={t}
+            />
+            {errorTask?.task === 1 ? (
+              <p className="mt-2 text-sm text-rose-600 dark:text-rose-400" role="alert">
+                {errorTask.message === "too_short"
+                  ? t("writingFeedbackErrorShort")
+                  : errorTask.message === "network"
+                    ? t("writingFeedbackErrorNetwork")
+                    : t("writingFeedbackErrorGeneric")}
+              </p>
+            ) : null}
+            {task1Feedback ? (
+              <WritingFeedbackPanel
+                task={1}
+                feedback={task1Feedback.feedback}
+                imageFallback={task1Feedback.imageFallback}
+                uniformBands={task1Feedback.uniformBands}
+                onDismiss={clearTask1}
+                t={t}
+              />
+            ) : null}
           </section>
 
           
@@ -360,6 +425,41 @@ export default function WritingTestPage() {
               {t("writingTask2Label")}
             </label>
             <RichTextEditor value={task2Html} onChange={setTask2Html} placeholder={t("writingTask2Placeholder")} minHeightClassName="min-h-[300px]"/>
+            <WritingReviewButton
+              task={2}
+              wordCount={task2Words}
+              minWords={minWordsT2}
+              loading={loadingTask === 2}
+              disabled={!content}
+              onClick={() => {
+                clearError();
+                void requestFeedback({
+                  task: 2,
+                  prompt: content.task2.prompt,
+                  imageUrl: null,
+                  essayHtml: task2Html,
+                });
+              }}
+              t={t}
+            />
+            {errorTask?.task === 2 ? (
+              <p className="mt-2 text-sm text-rose-600 dark:text-rose-400" role="alert">
+                {errorTask.message === "too_short"
+                  ? t("writingFeedbackErrorShort")
+                  : errorTask.message === "network"
+                    ? t("writingFeedbackErrorNetwork")
+                    : t("writingFeedbackErrorGeneric")}
+              </p>
+            ) : null}
+            {task2Feedback ? (
+              <WritingFeedbackPanel
+                task={2}
+                feedback={task2Feedback.feedback}
+                uniformBands={task2Feedback.uniformBands}
+                onDismiss={clearTask2}
+                t={t}
+              />
+            ) : null}
           </section>
           {toolbar?.show && (<HighlightToolbar x={toolbar.x} y={toolbar.y} hasHighlightId={!!toolbar.highlightId} selectedText={toolbar.selectedText} onHighlight={handleHighlightClick} onUnhighlight={handleUnhighlightClick} onFlashcard={handleFlashcardClick}/>)}
           {showFlashcardModal && (<AddFlashcardModal initialWord={flashcardInitialWord} initialExample={flashcardInitialExample} onClose={() => { setShowFlashcardModal(false); setFlashcardInitialWord(""); setFlashcardInitialExample(""); }}/>)}
@@ -369,5 +469,5 @@ export default function WritingTestPage() {
             {t("writingNoContent")}
           </p>
         </div>)}
-    </div>);
+    </IeltsPracticePageShell>);
 }

@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { addPracticeAttempt, getAllQuestionsByPart, getPracticeRecord, type SpeakingPart, type SpeakingQuestionWithTopic, } from "@/lib/ielts-speaking-storage";
+import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
+import { SpeakingExamRunner } from "@/components/ielts-speaking/exam-runner";
 import { PracticeModal } from "@/components/ielts-speaking/practice-modal";
 import { ArrowLeft, FileText, Mic, Shuffle, Timer, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
@@ -27,13 +29,14 @@ type GeneratedExam = {
     part3: SpeakingQuestionWithTopic[];
 };
 export default function IeltsExamPage() {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const [part1, setPart1] = useState<SpeakingQuestionWithTopic[]>([]);
     const [part2, setPart2] = useState<SpeakingQuestionWithTopic[]>([]);
     const [part3, setPart3] = useState<SpeakingQuestionWithTopic[]>([]);
     const [loading, setLoading] = useState(true);
     const [practiceQuestion, setPracticeQuestion] = useState<SpeakingQuestionWithTopic | null>(null);
     const [examPopupOpen, setExamPopupOpen] = useState(false);
+    const [continuousExamOpen, setContinuousExamOpen] = useState(false);
     const [generatedExam, setGeneratedExam] = useState<GeneratedExam | null>(null);
     const [reviewOpen, setReviewOpen] = useState(false);
     const [reviewScores, setReviewScores] = useState<Record<string, {
@@ -52,6 +55,14 @@ export default function IeltsExamPage() {
     function openExamPopup() {
         setGeneratedExam(generateMockExam());
         setExamPopupOpen(true);
+        setContinuousExamOpen(false);
+        setReviewOpen(false);
+        setReviewScores({});
+    }
+    function openContinuousExam() {
+        setGeneratedExam(generateMockExam());
+        setContinuousExamOpen(true);
+        setExamPopupOpen(false);
         setReviewOpen(false);
         setReviewScores({});
     }
@@ -77,24 +88,39 @@ export default function IeltsExamPage() {
             try {
                 const data = await getPracticeRecord(q.id);
                 const answer = (data.draft ?? "").trim();
-                if (answer) {
-                    const res = await fetch("/api/ielts-speak-score", {
+                const audioPath = data.meta?.lastAudioPath;
+                if (answer && audioPath) {
+                    const res = await fetch("/api/ielts-speak-feedback", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ question: q.text, answer }),
+                        body: JSON.stringify({
+                            audioPath,
+                            questionId: q.id,
+                            question: q.text,
+                            part: q.part,
+                            topicName: q.topicName,
+                            transcript: answer,
+                            locale: locale === "vi" ? "vi" : "en",
+                        }),
                     });
                     const result = await res.json();
-                    if (res.ok && result != null) {
-                        const score = result.score ?? 0;
-                        const feedback = result.feedback ?? "";
+                    if (res.ok && result?.feedback) {
+                        const band = result.feedback.overall_band ?? 0;
                         await addPracticeAttempt(q.id, {
                             answer,
-                            score,
-                            feedback,
-                            improvedAnswer: result.improvedAnswer,
+                            overall_band: band,
+                            score: band,
+                            feedbackDetail: result.feedback,
+                            shareId: result.shareId,
+                            audioPath,
+                            fluency: result.fluency,
                             practicedAt: new Date().toISOString(),
                         });
-                        next[q.id] = { score, feedback, answer };
+                        next[q.id] = {
+                            score: band,
+                            feedback: `Band ${band}`,
+                            answer,
+                        };
                     }
                 }
             }
@@ -106,10 +132,10 @@ export default function IeltsExamPage() {
                 continue;
             try {
                 const data = await getPracticeRecord(q.id);
-                const last = data.history?.[data.history.length - 1];
+                const last = data.history?.[0];
                 if (last)
                     next[q.id] = {
-                        score: last.score,
+                        score: last.overall_band ?? last.score,
                         feedback: last.feedback,
                         answer: last.answer,
                     };
@@ -141,8 +167,29 @@ export default function IeltsExamPage() {
         void refresh();
     }, []);
     const total = part1.length + part2.length + part3.length;
-    return (<div className="mx-auto max-w-5xl space-y-6">
-      {practiceQuestion && (<PracticeModal question={practiceQuestion} onClose={() => setPracticeQuestion(null)} examMode={examPopupOpen}/>)}
+    return (<IeltsPracticePageShell className="space-y-6">
+      {continuousExamOpen && generatedExam && (
+        <SpeakingExamRunner
+          exam={generatedExam}
+          onExit={() => {
+            setContinuousExamOpen(false);
+            setGeneratedExam(null);
+          }}
+          onComplete={() => {
+            setContinuousExamOpen(false);
+            setExamPopupOpen(true);
+          }}
+        />
+      )}
+
+      {practiceQuestion && (
+        <PracticeModal
+          question={practiceQuestion}
+          topicName={practiceQuestion.topicName}
+          onClose={() => setPracticeQuestion(null)}
+          examMode={examPopupOpen}
+        />
+      )}
 
       <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
         <Link href="/ielts-speaking" className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100">
@@ -195,12 +242,19 @@ export default function IeltsExamPage() {
             })}
           </div>
 
-          <div className="flex justify-center pt-4">
+          <div className="flex flex-col items-center gap-3 pt-4 sm:flex-row sm:justify-center">
+            <button type="button" onClick={openContinuousExam} className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200">
+              <Mic className="h-5 w-5"/>
+              {t("speakingExamContinuous")}
+            </button>
             <button type="button" onClick={openExamPopup} className="inline-flex items-center gap-2 rounded-xl border-2 border-zinc-200 bg-zinc-50 px-5 py-3 text-sm font-medium text-zinc-800 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
               <Shuffle className="h-5 w-5"/>
-              {t("renderMockExam")}
+              {t("speakingExamManual")}
             </button>
           </div>
+          <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
+            {t("speakingExamModeHint")}
+          </p>
         </>)}
 
       {examPopupOpen && generatedExam && (<div className="fixed inset-0 z-40 flex items-center justify-center p-4">
@@ -424,5 +478,5 @@ export default function IeltsExamPage() {
               </div>)}
           </div>
         </div>)}
-    </div>);
+    </IeltsPracticePageShell>);
 }

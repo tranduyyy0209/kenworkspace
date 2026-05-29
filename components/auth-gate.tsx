@@ -16,9 +16,18 @@ function isDailyNewsPublicPath(pathname: string) {
     return false;
 }
 
-/** Shared IELTS Writing link — anyone with the URL can read (no login). */
-function isWritingShareViewPath(pathname: string) {
+/** IELTS Writing hub + share links — no login (tutor reads/edits via URL). */
+function isIeltsWritingPublicPath(pathname: string) {
+    if (pathname === "/ielts-writing")
+        return true;
     return /^\/ielts-writing\/view\/[^/]+\/[^/]+\/[^/]+$/.test(pathname);
+}
+
+/** IELTS Speaking share links — tutor listens without login. */
+function isIeltsSpeakingPublicPath(pathname: string) {
+    if (/^\/ielts-speaking\/share\/[^/]+$/.test(pathname))
+        return true;
+    return /^\/ielts-speaking\/cam\/share\/[^/]+\/[^/]+$/.test(pathname);
 }
 
 function isPublicPath(pathname: string | null) {
@@ -30,7 +39,9 @@ function isPublicPath(pathname: string | null) {
         return true;
     if (isDailyNewsPublicPath(pathname))
         return true;
-    if (isWritingShareViewPath(pathname))
+    if (isIeltsWritingPublicPath(pathname))
+        return true;
+    if (isIeltsSpeakingPublicPath(pathname))
         return true;
     if (pathname === "/call" || pathname.startsWith("/call/"))
         return true;

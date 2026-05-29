@@ -1,0 +1,88 @@
+import type { SpeakingPartContent } from "@/lib/speaking-cam-content";
+import type { GeneratedSpeakingExam } from "@/lib/ielts-speaking-exam-segments";
+import type {
+  SpeakingPart,
+  SpeakingQuestion,
+  SpeakingQuestionWithTopic,
+} from "@/lib/ielts-speaking-storage";
+
+/** Stable id for Cam speaking practice + shares (not DB uuid). */
+export function camQuestionId(
+  setId: string,
+  testId: string,
+  part: SpeakingPart,
+  number: number,
+): string {
+  return `cam:${setId}:${testId}:p${part}:q${number}`;
+}
+
+export function camTopicId(setId: string, testId: string): string {
+  return `cam:${setId}:${testId}`;
+}
+
+export function camQuestionsFromContent(
+  setId: string,
+  testId: string,
+  content: SpeakingPartContent,
+  topicName: string,
+): SpeakingQuestionWithTopic[] {
+  const topicId = camTopicId(setId, testId);
+  const createdAt = new Date(0).toISOString();
+  const out: SpeakingQuestionWithTopic[] = [];
+
+  for (const q of content.part1) {
+    out.push({
+      id: camQuestionId(setId, testId, "1", q.number),
+      topicId,
+      text: q.text,
+      part: "1",
+      createdAt,
+      topicName,
+    });
+  }
+  for (const q of content.part2) {
+    out.push({
+      id: camQuestionId(setId, testId, "2", q.number),
+      topicId,
+      text: q.text,
+      part: "2",
+      createdAt,
+      topicName,
+    });
+  }
+  for (const q of content.part3) {
+    out.push({
+      id: camQuestionId(setId, testId, "3", q.number),
+      topicId,
+      text: q.text,
+      part: "3",
+      createdAt,
+      topicName,
+    });
+  }
+  return out;
+}
+
+export function camExamFromContent(
+  setId: string,
+  testId: string,
+  content: SpeakingPartContent,
+  topicName: string,
+): GeneratedSpeakingExam {
+  const all = camQuestionsFromContent(setId, testId, content, topicName);
+  return {
+    part1: all.filter((q) => q.part === "1"),
+    part2: all.filter((q) => q.part === "2"),
+    part3: all.filter((q) => q.part === "3"),
+  };
+}
+
+export function camQuestionLabel(q: SpeakingQuestion): string {
+  const m = q.id.match(/:p([123]):q(\d+)$/);
+  if (!m) return q.text.slice(0, 40);
+  return `Part ${m[1]} · Q${m[2]}`;
+}
+
+export function camTutorSharePath(setId: string, testId: string): string {
+  return `/ielts-speaking/cam/share/${encodeURIComponent(setId)}/${encodeURIComponent(testId)}`;
+}

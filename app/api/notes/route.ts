@@ -9,7 +9,7 @@ import {
     NOTE_ROW_SHARED_EXT,
     NOTE_ROW_SHARED_EXT_NO_DIARY,
 } from "@/lib/notes-db-compat";
-import { formatDiaryTitle } from "@/lib/diary-note-utils";
+import { formatDiaryDefaultTitle } from "@/lib/diary-note-utils";
 import { enrichNotesWithFoldersAndLabels } from "@/lib/notes-enrich";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { resolveNoteCreationUserId } from "@/lib/notes-access";
@@ -404,7 +404,7 @@ export async function POST(req: Request) {
             let title =
                 typeof body?.title === "string" && body.title.trim()
                     ? body.title.trim()
-                    : formatDiaryTitle(rawDate, locale);
+                    : formatDiaryDefaultTitle(rawDate, locale);
 
             const existing = await dbIns
                 .from("notes")

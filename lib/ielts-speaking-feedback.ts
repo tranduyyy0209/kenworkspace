@@ -1,0 +1,265 @@
+import { z } from "zod";
+import {
+  clampIeltsBand,
+  formatIeltsBand,
+} from "@/lib/ielts-writing-feedback";
+import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
+
+export { clampIeltsBand, formatIeltsBand };
+
+export type SpeakingPart = "1" | "2" | "3";
+
+export const speakingFeedbackRequestSchema = z.object({
+  audioPath: z.string().min(3).max(500),
+  questionId: z.string().min(1).max(120),
+  question: z.string().min(3).max(8000),
+  part: z.enum(["1", "2", "3"]),
+  topicName: z.string().max(200).optional(),
+  transcript: z.string().max(20_000).optional(),
+  locale: z.enum(["en", "vi"]).optional(),
+});
+
+export type SpeakingFeedbackRequest = z.infer<
+  typeof speakingFeedbackRequestSchema
+>;
+
+function parseBandValue(raw: unknown): number {
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return clampIeltsBand(raw);
+  }
+  if (typeof raw === "string") {
+    const n = Number.parseFloat(raw.trim());
+    if (Number.isFinite(n)) return clampIeltsBand(n);
+  }
+  throw new Error("invalid_band");
+}
+
+const bandSchema = z
+  .union([z.number(), z.string()])
+  .transform((v) => parseBandValue(v));
+
+const criterionSchema = z.object({
+  band: bandSchema,
+  summary: z.string(),
+  strengths: z.array(z.string()).max(6),
+  to_improve: z.array(z.string()).max(8),
+});
+
+export type SpeakingFeedbackCriterion = z.infer<typeof criterionSchema>;
+
+const editFocusSchema = z.enum([
+  "fluency",
+  "vocabulary",
+  "grammar",
+  "pronunciation",
+  "content",
+]);
+
+export const speakingFeedbackResponseSchema = z.object({
+  overall_band: bandSchema.optional(),
+  criteria: z.object({
+    fluency_coherence: criterionSchema,
+    lexical_resource: criterionSchema,
+    grammatical_range: criterionSchema,
+    pronunciation: criterionSchema,
+  }),
+  edits: z
+    .array(
+      z.object({
+        quote: z.string(),
+        issue: z.string(),
+        suggestion: z.string(),
+        focus: editFocusSchema,
+      }),
+    )
+    .max(12),
+  next_steps: z.array(z.string()).max(8),
+});
+
+export type SpeakingFeedbackResult = {
+  overall_band: number;
+  criteria: {
+    fluency_coherence: SpeakingFeedbackCriterion;
+    lexical_resource: SpeakingFeedbackCriterion;
+    grammatical_range: SpeakingFeedbackCriterion;
+    pronunciation: SpeakingFeedbackCriterion;
+  };
+  edits: z.infer<typeof speakingFeedbackResponseSchema>["edits"];
+  next_steps: string[];
+};
+
+export function listSpeakingCriterionBands(
+  criteria: SpeakingFeedbackResult["criteria"],
+): number[] {
+  return [
+    criteria.fluency_coherence.band,
+    criteria.lexical_resource.band,
+    criteria.grammatical_range.band,
+    criteria.pronunciation.band,
+  ];
+}
+
+export function computeSpeakingOverallBand(
+  criteria: SpeakingFeedbackResult["criteria"],
+): number {
+  const bands = listSpeakingCriterionBands(criteria);
+  const avg = bands.reduce((sum, b) => sum + b, 0) / bands.length;
+  return clampIeltsBand(avg);
+}
+
+export function speakingBandsLookUniformlyScored(
+  criteria: SpeakingFeedbackResult["criteria"],
+): boolean {
+  const bands = listSpeakingCriterionBands(criteria);
+  return new Set(bands).size === 1;
+}
+
+export function minWordsForSpeakingFeedback(part: SpeakingPart): number {
+  if (part === "2") return 80;
+  if (part === "3") return 40;
+  return 20;
+}
+
+export function buildSpeakingFeedbackSystemPrompt(
+  part: SpeakingPart,
+  locale: "en" | "vi",
+): string {
+  const lang =
+    locale === "vi"
+      ? "Write all feedback in Vietnamese (keep IELTS terms in English when natural)."
+      : "Write all feedback in English.";
+
+  const partFocus =
+    part === "1"
+      ? `IELTS Speaking PART 1: short personal answers. Expect concise, natural replies (not essay length).`
+      : part === "2"
+        ? `IELTS Speaking PART 2: long turn (cue card). Judge structure (introduction, each bullet, conclusion), timing/development, and relevance to all prompts on the card.`
+        : `IELTS Speaking PART 3: abstract discussion. Judge depth, development, and ability to explain/compare/analyse — not one-word answers.`;
+
+  return `You are an experienced IELTS Speaking coach. The learner is practising BEFORE a human tutor reviews them.
+
+${partFocus}
+
+${lang}
+
+YOU MUST LISTEN TO THE AUDIO:
+- Pronunciation must be judged from what you HEAR (stress, clarity, intonation, chunking, intelligibility) — not guessed from transcript alone.
+- Also use the transcript and fluency metrics for content, grammar, and vocabulary.
+- If audio is unclear, say so briefly in pronunciation summary and score conservatively.
+
+BAND ESTIMATES (required — strict examiner, not a comfort coach):
+- Score each criterion INDEPENDENTLY. Half-bands only (5.0, 5.5, 6.0, …).
+- Do NOT give the same band to all four criteria unless genuinely equal (rare).
+- If unsure between two bands, choose the LOWER.
+- Set overall_band as the average of the four criteria, rounded to nearest 0.5.
+
+OTHER RULES:
+- Do NOT provide a full model answer or rewrite their entire response.
+- "suggestion" in edits = short fix only (max 2 sentences).
+- Quote short phrases from the transcript in "quote" when possible.
+- 4–10 edits when the answer is long enough; fewer if short.
+- next_steps = 3–6 actionable bullets for the next practice attempt (not generic study advice).
+- Keep band numbers in JSON only — not inside summary text.
+
+Four criteria (JSON keys):
+1. fluency_coherence — Fluency & Coherence
+2. lexical_resource — Lexical Resource
+3. grammatical_range — Grammatical Range & Accuracy
+4. pronunciation — Pronunciation (from audio)
+
+Return ONLY valid JSON matching the user schema.`;
+}
+
+export function buildSpeakingFeedbackRescorePrompt(locale: "en" | "vi"): string {
+  const lang =
+    locale === "vi"
+      ? "Keep comments in Vietnamese."
+      : "Keep comments in English.";
+  return `You previously scored all four IELTS Speaking criteria the same band. Re-listen and ADJUST ONLY band fields (and overall_band) so they differ where justified. Keep other text fields unless a tiny tweak is required.
+${lang}
+Return the full JSON again.`;
+}
+
+export function buildSpeakingFeedbackUserText(
+  part: SpeakingPart,
+  question: string,
+  transcript: string,
+  fluency: SpeakingFluencyMetrics,
+): string {
+  return `Return JSON in this exact shape:
+{
+  "overall_band": number,
+  "criteria": {
+    "fluency_coherence": { "band": number, "summary": string, "strengths": string[], "to_improve": string[] },
+    "lexical_resource": { "band": number, "summary": string, "strengths": string[], "to_improve": string[] },
+    "grammatical_range": { "band": number, "summary": string, "strengths": string[], "to_improve": string[] },
+    "pronunciation": { "band": number, "summary": string, "strengths": string[], "to_improve": string[] }
+  },
+  "edits": [
+    { "quote": string, "issue": string, "suggestion": string, "focus": "fluency"|"vocabulary"|"grammar"|"pronunciation"|"content" }
+  ],
+  "next_steps": string[]
+}
+
+PART ${part} QUESTION:
+${question}
+
+TRANSCRIPT (from speech recognition — may have minor errors):
+${transcript}
+
+FLUENCY METRICS (computed locally — use as signals, not gospel):
+- Duration: ${fluency.durationSec}s
+- Words: ${fluency.wordCount}
+- Pace: ~${fluency.wordsPerMinute} WPM
+- Fillers detected in transcript: ${fluency.fillerCount}
+- Avg words/sentence: ${fluency.avgWordsPerSentence}`;
+}
+
+export function parseSpeakingFeedbackJson(raw: string): SpeakingFeedbackResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("invalid_json");
+  }
+  const result = speakingFeedbackResponseSchema.safeParse(parsed);
+  if (!result.success) {
+    throw new Error("invalid_shape");
+  }
+  return finalizeSpeakingFeedback(result.data);
+}
+
+function sanitizeCriterion(
+  c: SpeakingFeedbackCriterion,
+): SpeakingFeedbackCriterion {
+  return {
+    band: clampIeltsBand(c.band),
+    summary: c.summary.trim(),
+    strengths: c.strengths.map((s) => s.trim()).filter(Boolean),
+    to_improve: c.to_improve.map((s) => s.trim()).filter(Boolean),
+  };
+}
+
+function finalizeSpeakingFeedback(
+  data: z.infer<typeof speakingFeedbackResponseSchema>,
+): SpeakingFeedbackResult {
+  const criteria = {
+    fluency_coherence: sanitizeCriterion(data.criteria.fluency_coherence),
+    lexical_resource: sanitizeCriterion(data.criteria.lexical_resource),
+    grammatical_range: sanitizeCriterion(data.criteria.grammatical_range),
+    pronunciation: sanitizeCriterion(data.criteria.pronunciation),
+  };
+
+  return {
+    overall_band: computeSpeakingOverallBand(criteria),
+    criteria,
+    edits: data.edits.map((e) => ({
+      quote: e.quote.trim(),
+      issue: e.issue.trim(),
+      suggestion: e.suggestion.trim(),
+      focus: e.focus,
+    })),
+    next_steps: data.next_steps.map((s) => s.trim()).filter(Boolean),
+  };
+}
+

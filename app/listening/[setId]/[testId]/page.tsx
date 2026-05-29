@@ -22,7 +22,7 @@ import {
   getPartContent,
   getChooseTwoBlocksForPart,
 } from "@/lib/listening-part-content";
-import { markListeningTestDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
+import { markListeningPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
 import {
   computeListeningBandFromAnswers,
   parseStoredAnswers,
@@ -295,7 +295,7 @@ export default function ListeningTestPage() {
     setSubmitted(true);
     setCurrentPart(1);
     setShowResultModal(true);
-    if (markListeningTestDailyTaskIfComplete(answers, setId, testId)) {
+    if (markListeningPartDailyTaskIfComplete(answers, setId, testId)) {
       dailyTaskMarkedRef.current = true;
     }
     if (!setId || !testId) return;
@@ -360,6 +360,11 @@ export default function ListeningTestPage() {
     if (!progressReadyRef.current || skipAutosaveRef.current) return;
     if (!setId || !testId || submitted) return;
     const timer = window.setTimeout(() => {
+      if (!dailyTaskMarkedRef.current) {
+        if (markListeningPartDailyTaskIfComplete(answers, setId, testId)) {
+          dailyTaskMarkedRef.current = true;
+        }
+      }
       void upsertListeningProgress({
         setId,
         testId,

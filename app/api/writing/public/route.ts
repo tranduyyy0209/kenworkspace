@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { countWordsFromHtml } from "@/lib/diary-stats";
+import { computeWritingTasksBitmask } from "@/lib/writing-progress";
 
 const SELECT_COLS =
   "user_id,set_id,test_id,task1_html,task2_html,tasks_completed,updated_at";
@@ -109,6 +110,62 @@ export async function GET(req: Request) {
     console.error("writing public GET", e);
     return NextResponse.json(
       { error: "Failed to load public writing" },
+      { status: 500 },
+    );
+  }
+}
+
+/** Save IELTS writing by share link — no login (tutor edits student's draft). */
+export async function PUT(req: Request) {
+  try {
+    const body = await req.json();
+    const username =
+      typeof body?.username === "string" ? body.username.trim() : "";
+    const setId = typeof body?.setId === "string" ? body.setId.trim() : "";
+    const testId = typeof body?.testId === "string" ? body.testId.trim() : "";
+    if (!username || !setId || !testId) {
+      return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    }
+
+    const task1Html = typeof body?.task1Html === "string" ? body.task1Html : "";
+    const task2Html = typeof body?.task2Html === "string" ? body.task2Html : "";
+    const highlights = Array.isArray(body?.highlights) ? body.highlights : [];
+
+    const db = supabaseForUserData();
+    const { data: author, error: authorErr } = await db
+      .from("auth_users")
+      .select("id")
+      .eq("username", username)
+      .maybeSingle();
+    if (authorErr) throw authorErr;
+    if (!author) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    const tasksCompleted = computeWritingTasksBitmask(task1Html, task2Html);
+    const now = new Date().toISOString();
+
+    const { error } = await db.from("writing_progress").upsert(
+      {
+        user_id: author.id,
+        set_id: setId,
+        test_id: testId,
+        task1_html: task1Html,
+        task2_html: task2Html,
+        tasks_completed: tasksCompleted,
+        highlights,
+        is_public: true,
+        updated_at: now,
+      },
+      { onConflict: "user_id,set_id,test_id" },
+    );
+    if (error) throw error;
+
+    return NextResponse.json({ ok: true, updatedAt: now });
+  } catch (e) {
+    console.error("writing public PUT", e);
+    return NextResponse.json(
+      { error: "Failed to save writing" },
       { status: 500 },
     );
   }

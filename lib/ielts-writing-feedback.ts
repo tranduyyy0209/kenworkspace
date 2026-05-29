@@ -1,0 +1,277 @@
+import { z } from "zod";
+import { htmlToPlainText } from "@/lib/diary-stats";
+import {
+  WRITING_TASK1_MIN_WORDS,
+  WRITING_TASK2_MIN_WORDS,
+} from "@/lib/writing-progress";
+
+export const WRITING_FEEDBACK_MIN_WORDS_TASK1 = 50;
+export const WRITING_FEEDBACK_MIN_WORDS_TASK2 = 80;
+
+export const writingFeedbackRequestSchema = z.object({
+  task: z.union([z.literal(1), z.literal(2)]),
+  prompt: z.string().min(10).max(8000),
+  imageUrl: z.string().url().nullable().optional(),
+  essayHtml: z.string().max(120_000),
+  locale: z.enum(["en", "vi"]).optional(),
+});
+
+export type WritingFeedbackRequest = z.infer<typeof writingFeedbackRequestSchema>;
+
+/** Clamp to IELTS half-band steps between 0 and 9. */
+export function clampIeltsBand(raw: number): number {
+  const n = Math.min(9, Math.max(0, raw));
+  return Math.round(n * 2) / 2;
+}
+
+export function formatIeltsBand(band: number): string {
+  const c = clampIeltsBand(band);
+  return Number.isInteger(c) ? `${c}.0` : c.toFixed(1);
+}
+
+function parseBandValue(raw: unknown): number {
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return clampIeltsBand(raw);
+  }
+  if (typeof raw === "string") {
+    const n = Number.parseFloat(raw.trim());
+    if (Number.isFinite(n)) return clampIeltsBand(n);
+  }
+  throw new Error("invalid_band");
+}
+
+const bandSchema = z
+  .union([z.number(), z.string()])
+  .transform((v) => parseBandValue(v));
+
+const criterionSchema = z.object({
+  band: bandSchema,
+  summary: z.string(),
+  strengths: z.array(z.string()).max(6),
+  to_improve: z.array(z.string()).max(8),
+});
+
+export type WritingFeedbackCriterion = z.infer<typeof criterionSchema>;
+
+export const writingFeedbackResponseSchema = z.object({
+  overall_band: bandSchema.optional(),
+  criteria: z.object({
+    task_achievement: criterionSchema,
+    coherence_cohesion: criterionSchema,
+    lexical_resource: criterionSchema,
+    grammatical_range: criterionSchema,
+  }),
+  edits: z
+    .array(
+      z.object({
+        quote: z.string(),
+        issue: z.string(),
+        suggestion: z.string(),
+        focus: z.enum([
+          "task",
+          "cohesion",
+          "vocabulary",
+          "grammar",
+          "naturalness",
+        ]),
+      }),
+    )
+    .max(12),
+  next_steps: z.array(z.string()).max(8),
+});
+
+export type WritingFeedbackResult = {
+  overall_band: number;
+  criteria: {
+    task_achievement: WritingFeedbackCriterion;
+    coherence_cohesion: WritingFeedbackCriterion;
+    lexical_resource: WritingFeedbackCriterion;
+    grammatical_range: WritingFeedbackCriterion;
+  };
+  edits: z.infer<typeof writingFeedbackResponseSchema>["edits"];
+  next_steps: string[];
+};
+
+export function listCriterionBands(
+  criteria: WritingFeedbackResult["criteria"],
+): number[] {
+  return [
+    criteria.task_achievement.band,
+    criteria.coherence_cohesion.band,
+    criteria.lexical_resource.band,
+    criteria.grammatical_range.band,
+  ];
+}
+
+export function computeWritingOverallBand(
+  criteria: WritingFeedbackResult["criteria"],
+): number {
+  const bands = listCriterionBands(criteria);
+  const avg = bands.reduce((sum, b) => sum + b, 0) / bands.length;
+  return clampIeltsBand(avg);
+}
+
+/** True when all four criteria share one band (common LLM lazy default ~6.0). */
+export function writingBandsLookUniformlyScored(
+  criteria: WritingFeedbackResult["criteria"],
+): boolean {
+  const bands = listCriterionBands(criteria);
+  return new Set(bands).size === 1;
+}
+
+export function essayPlainTextFromHtml(html: string): string {
+  return htmlToPlainText(html);
+}
+
+export function writingFeedbackWordCount(html: string): number {
+  const text = essayPlainTextFromHtml(html);
+  if (!text) return 0;
+  return text.split(/\s+/).filter(Boolean).length;
+}
+
+export function minWordsForWritingFeedback(task: 1 | 2): number {
+  return task === 1
+    ? WRITING_FEEDBACK_MIN_WORDS_TASK1
+    : WRITING_FEEDBACK_MIN_WORDS_TASK2;
+}
+
+export function recommendedWordsForTask(task: 1 | 2): number {
+  return task === 1 ? WRITING_TASK1_MIN_WORDS : WRITING_TASK2_MIN_WORDS;
+}
+
+export function buildWritingFeedbackSystemPrompt(
+  task: 1 | 2,
+  locale: "en" | "vi",
+): string {
+  const lang =
+    locale === "vi"
+      ? "Write all feedback in Vietnamese (keep IELTS terms like Task Achievement in English when natural)."
+      : "Write all feedback in English.";
+
+  const taskFocus =
+    task === 1
+      ? `This is IELTS Academic Writing TASK 1 (reporting charts/diagrams/maps/tables).
+- Use the task image (when provided) to judge Task Achievement: overview, key trends, comparisons, accurate data selection.
+- Flag if the candidate likely misread the visual or omits an overview paragraph.
+- Do not invent statistics not supported by the image or prompt.`
+      : `This is IELTS Academic Writing TASK 2 (essay).
+- Judge Task Response: address all parts of the question, clear position, relevant ideas, enough development.
+- Penalise memorised generic templates with weak relevance.`;
+
+  return `You are an experienced IELTS Writing coach helping a learner polish their draft BEFORE a human tutor reviews it.
+
+${taskFocus}
+
+${lang}
+
+BAND ESTIMATES (required — score like a strict examiner, not a comfort coach):
+- Assign each criterion INDEPENDENTLY. Read the essay four times, once per criterion.
+- Use half-bands only (5.0, 5.5, 6.0, …). Typical essays differ across criteria — e.g. strong CC (6.5) but weaker LR (5.5) is normal.
+- Do NOT give the same band to all four criteria unless the draft is genuinely equal in every dimension (rare). Spread of at least 0.5 between highest and lowest is expected for most scripts.
+- If torn between two bands, choose the LOWER band.
+- Anchor (Task 2): Band 5.5 = addresses task but under-developed, noticeable errors. Band 6.0 = adequate all round with clear weaknesses. Band 6.5 = generally effective with only occasional issues. Band 7.0 = good control, few errors, well developed — do not award 7.0 unless the draft clearly meets this.
+- Grammar errors, repetitive vocabulary, vague overview/position, or weak conclusions should LOWER the relevant criterion band, not only appear in text feedback.
+- Set "overall_band" as the average of the four criterion bands, rounded to the nearest 0.5 (IELTS style).
+
+OTHER RULES:
+- Do NOT rewrite the full essay or provide a model answer paragraph.
+- Do NOT write more than 2 sentences in any single "suggestion" field (short fix only).
+- Quote short phrases from the candidate's essay in "quote" (exact substring when possible, max ~120 characters).
+- Be specific and constructive; avoid generic praise only.
+- Provide 5–10 "edits" when the essay is long enough; fewer if the draft is short.
+- "next_steps" = 3–6 actionable bullets the student should do while revising (not "study harder").
+- Keep band numbers in JSON fields only — do not repeat scores inside summary text.
+
+Four criteria:
+1. task_achievement — Task 1: Task Achievement; Task 2: Task Response
+2. coherence_cohesion
+3. lexical_resource
+4. grammatical_range
+
+Return ONLY valid JSON matching the schema given in the user message.`;
+}
+
+export function buildWritingFeedbackRescorePrompt(locale: "en" | "vi"): string {
+  const lang =
+    locale === "vi"
+      ? "Keep comments in Vietnamese."
+      : "Keep comments in English.";
+  return `You previously scored all four IELTS Writing criteria the same band. That is usually wrong.
+Re-read the essay and ADJUST ONLY the "band" fields (and overall_band) so they differ where justified. Keep summary, strengths, to_improve, edits, and next_steps unchanged unless a band change requires a tiny wording tweak.
+${lang}
+Rules: independent criteria, at least 0.5 spread when weaknesses differ by skill, prefer lower band when unsure. Return the full JSON again.`;
+}
+
+export function buildWritingFeedbackUserText(
+  task: 1 | 2,
+  prompt: string,
+  essay: string,
+): string {
+  return `Return JSON in this exact shape:
+{
+  "overall_band": number,
+  "criteria": {
+    "task_achievement": { "band": number, "summary": string, "strengths": string[], "to_improve": string[] },
+    "coherence_cohesion": { "band": number, "summary": string, "strengths": string[], "to_improve": string[] },
+    "lexical_resource": { "band": number, "summary": string, "strengths": string[], "to_improve": string[] },
+    "grammatical_range": { "band": number, "summary": string, "strengths": string[], "to_improve": string[] }
+  },
+  "edits": [
+    { "quote": string, "issue": string, "suggestion": string, "focus": "task"|"cohesion"|"vocabulary"|"grammar"|"naturalness" }
+  ],
+  "next_steps": string[]
+}
+
+TASK ${task} PROMPT:
+${prompt}
+
+CANDIDATE ESSAY (plain text):
+${essay}`;
+}
+
+export function parseWritingFeedbackJson(raw: string): WritingFeedbackResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("invalid_json");
+  }
+  const result = writingFeedbackResponseSchema.safeParse(parsed);
+  if (!result.success) {
+    throw new Error("invalid_shape");
+  }
+  return finalizeWritingFeedback(result.data);
+}
+
+function finalizeWritingFeedback(
+  data: z.infer<typeof writingFeedbackResponseSchema>,
+): WritingFeedbackResult {
+  const criteria = {
+    task_achievement: sanitizeCriterion(data.criteria.task_achievement),
+    coherence_cohesion: sanitizeCriterion(data.criteria.coherence_cohesion),
+    lexical_resource: sanitizeCriterion(data.criteria.lexical_resource),
+    grammatical_range: sanitizeCriterion(data.criteria.grammatical_range),
+  };
+
+  return {
+    overall_band: computeWritingOverallBand(criteria),
+    criteria,
+    edits: data.edits.map((e) => ({
+      quote: e.quote.trim(),
+      issue: e.issue.trim(),
+      suggestion: e.suggestion.trim(),
+      focus: e.focus,
+    })),
+    next_steps: data.next_steps.map((s) => s.trim()).filter(Boolean),
+  };
+}
+
+/** Official-style overall = mean of four criteria, rounded to 0.5. */
+function sanitizeCriterion(c: WritingFeedbackCriterion): WritingFeedbackCriterion {
+  return {
+    band: clampIeltsBand(c.band),
+    summary: c.summary.trim(),
+    strengths: c.strengths.map((s) => s.trim()).filter(Boolean),
+    to_improve: c.to_improve.map((s) => s.trim()).filter(Boolean),
+  };
+}

@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 import { notFound, useParams } from "next/navigation";
-import { BookText, ChevronLeft } from "lucide-react";
+import { BookText, ChevronLeft, Link2 } from "lucide-react";
 import { getWritingTest } from "@/lib/writing-data";
 import { getWritingContent } from "@/lib/writing-content";
 import { useI18n } from "@/components/i18n-provider";
-import { getPublicWritingByUsername } from "@/lib/writing-progress";
+import {
+  getPublicWritingByUsername,
+  upsertPublicWriting,
+} from "@/lib/writing-progress";
 import { countWordsFromHtml } from "@/lib/diary-stats";
 
 const RichTextEditor = dynamic(
@@ -21,6 +24,8 @@ const RichTextEditor = dynamic(
     ),
   },
 );
+
+const AUTOSAVE_MS = 1400;
 
 export default function WritingPublicViewPage() {
   const { t } = useI18n();
@@ -38,12 +43,23 @@ export default function WritingPublicViewPage() {
   const [task2Html, setTask2Html] = useState("");
   const [loading, setLoading] = useState(true);
   const [missing, setMissing] = useState(false);
+  const [saveHint, setSaveHint] = useState<"idle" | "saving" | "saved">("idle");
+  const [linkCopied, setLinkCopied] = useState(false);
+  const readyRef = useRef(false);
+  const skipSaveRef = useRef(true);
+
+  const shareUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/ielts-writing/view/${encodeURIComponent(username)}/${setId}/${testId}`
+      : "";
 
   useEffect(() => {
     if (!username || !setId || !testId) return;
     let cancelled = false;
     setLoading(true);
     setMissing(false);
+    readyRef.current = false;
+    skipSaveRef.current = true;
     void getPublicWritingByUsername(username, setId, testId).then((row) => {
       if (cancelled) return;
       if (!row) {
@@ -55,11 +71,39 @@ export default function WritingPublicViewPage() {
         setTask2Html(row.task2Html);
       }
       setLoading(false);
+      readyRef.current = true;
+      skipSaveRef.current = false;
     });
     return () => {
       cancelled = true;
     };
   }, [username, setId, testId]);
+
+  useEffect(() => {
+    if (!readyRef.current || skipSaveRef.current) return;
+    if (!username || !setId || !testId || missing) return;
+    setSaveHint("saving");
+    const timer = window.setTimeout(() => {
+      void upsertPublicWriting({
+        username,
+        setId,
+        testId,
+        task1Html,
+        task2Html,
+      }).then((r) => {
+        if (r.ok) setSaveHint("saved");
+      });
+    }, AUTOSAVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [task1Html, task2Html, username, setId, testId, missing]);
+
+  const copyLink = useCallback(() => {
+    if (!shareUrl) return;
+    void navigator.clipboard.writeText(shareUrl).then(() => {
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2000);
+    });
+  }, [shareUrl]);
 
   if (!data) notFound();
 
@@ -68,7 +112,7 @@ export default function WritingPublicViewPage() {
 
   return (
     <div className="w-full space-y-4">
-      <nav className="flex items-center justify-between rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-5 py-3 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+      <nav className="flex flex-wrap items-center justify-between gap-2 rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-5 py-3 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded bg-zinc-700 text-zinc-100 dark:bg-zinc-600">
             <BookText className="h-5 w-5" />
@@ -82,7 +126,24 @@ export default function WritingPublicViewPage() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {saveHint === "saved" ? (
+            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              {t("writingSavedToCloud")}
+            </span>
+          ) : saveHint === "saving" ? (
+            <span className="text-xs text-zinc-500">{t("pleaseWait")}</span>
+          ) : null}
+          {shareUrl ? (
+            <button
+              type="button"
+              onClick={copyLink}
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
+            >
+              <Link2 className="h-3.5 w-3.5" />
+              {linkCopied ? t("writingShareLinkCopied") : t("writingShareLink")}
+            </button>
+          ) : null}
           <Link
             href="/ielts-writing"
             className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-200 px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600"
@@ -92,6 +153,15 @@ export default function WritingPublicViewPage() {
           </Link>
         </div>
       </nav>
+
+      {!loading && !missing && hasContent ? (
+        <div className="rounded-xl border border-sky-200/80 bg-sky-50/80 px-4 py-3 text-sm text-sky-950 dark:border-sky-800/60 dark:bg-sky-950/40 dark:text-sky-100">
+          <p className="font-medium">{t("writingTutorEditBannerTitle")}</p>
+          <p className="mt-1 text-xs leading-relaxed text-sky-900/90 dark:text-sky-200/90">
+            {t("writingTutorEditBannerBody")}
+          </p>
+        </div>
+      ) : null}
 
       {loading ? (
         <p className="text-sm text-zinc-500">{t("loadingDots")}</p>
@@ -121,7 +191,15 @@ export default function WritingPublicViewPage() {
                 />
               </div>
             ) : null}
-            <RichTextEditor value={task1Html} onChange={() => {}} readOnly />
+            <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              {t("writingTask1Label")}
+            </label>
+            <RichTextEditor
+              value={task1Html}
+              onChange={setTask1Html}
+              placeholder={t("writingTask1Placeholder")}
+              minHeightClassName="min-h-[200px]"
+            />
           </section>
           <section className="pt-2">
             <h2 className="mb-3 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
@@ -132,7 +210,15 @@ export default function WritingPublicViewPage() {
                 {content.task2.prompt}
               </p>
             </div>
-            <RichTextEditor value={task2Html} onChange={() => {}} readOnly />
+            <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              {t("writingTask2Label")}
+            </label>
+            <RichTextEditor
+              value={task2Html}
+              onChange={setTask2Html}
+              placeholder={t("writingTask2Placeholder")}
+              minHeightClassName="min-h-[300px]"
+            />
           </section>
         </div>
       ) : (

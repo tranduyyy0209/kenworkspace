@@ -70,3 +70,39 @@ export async function incrementDailyTaskCounterServer(
   );
   return { value, completed, threshold };
 }
+
+/** Server-side add N to a counter (flashcard bulk save, etc.). */
+export async function addDailyTaskCounterServer(
+  db: SupabaseClient,
+  userId: string,
+  counterKey: string,
+  taskKey: string,
+  delta: number,
+  date = todayIso(),
+): Promise<{ value: number; completed: boolean; threshold: number } | null> {
+  const threshold = await resolveThreshold(db, userId, taskKey);
+  if (!threshold || delta <= 0) return null;
+
+  const { data, error } = await db.rpc("add_daily_task_counter", {
+    p_user_id: userId,
+    p_date: date,
+    p_key: counterKey,
+    p_delta: Math.floor(delta),
+  });
+
+  if (error) {
+    console.error("addDailyTaskCounterServer", error.message);
+    return null;
+  }
+
+  const value = typeof data === "number" ? data : 0;
+  const completed = await syncCounterTaskCompletion(
+    db,
+    userId,
+    date,
+    taskKey,
+    value,
+    threshold,
+  );
+  return { value, completed, threshold };
+}

@@ -5,6 +5,7 @@ export const READING_TASK_IDS = ["read_engoo", "read_guardian"] as const;
 export const IELTS_TASK_IDS = [
   "ielts_reading_passage",
   "ielts_listening_part",
+  "ielts_speaking_practice",
   "ielts_watch",
 ] as const;
 
@@ -12,9 +13,11 @@ export const IELTS_TASK_IDS = [
 export const ONE_SHOT_DAILY_TASK_IDS = new Set<string>([
   "ielts_reading_passage",
   "ielts_listening_part",
+  "ielts_speaking_practice",
 ]);
 
 export const VOCAB_TASK_IDS = [
+  "vocab_add_5",
   "vocab_10",
   "vocab_practice_daily",
 ] as const;

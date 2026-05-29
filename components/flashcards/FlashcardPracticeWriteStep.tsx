@@ -1,10 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ChevronRight, Loader2, Sparkles } from "lucide-react";
+import { toast } from "react-toastify";
 import { authFetch } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
+import { FlashcardSentenceMicButton } from "@/components/flashcards/FlashcardSentenceMicButton";
 import { SentenceFeedbackPanel } from "@/components/flashcards/SentenceFeedbackPanel";
+import { useBrowserSpeechInput } from "@/lib/use-browser-speech-input";
 import { cardLemma } from "@/lib/flashcard-quiz";
 import { FLASHCARD_DRILL_BODY_CLASS } from "@/lib/flashcard-display";
 import type { Flashcard } from "@/lib/flashcard-storage";
@@ -21,9 +24,18 @@ type Props = {
   card: Flashcard;
   onComplete: (result: { countsAsCorrect: boolean }) => void;
   onSkip?: () => void;
+  /** POST /api/push/vocab-gate/submit — advances push queue when status is good. */
+  vocabGateSubmit?: boolean;
+  onGatePassed?: () => void;
 };
 
-export function FlashcardPracticeWriteStep({ card, onComplete, onSkip }: Props) {
+export function FlashcardPracticeWriteStep({
+  card,
+  onComplete,
+  onSkip,
+  vocabGateSubmit = false,
+  onGatePassed,
+}: Props) {
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [checking, setChecking] = useState(false);
@@ -32,25 +44,64 @@ export function FlashcardPracticeWriteStep({ card, onComplete, onSkip }: Props) 
 
   const revealed = feedback !== null;
   const passed = feedback?.status === "good";
+  const inputLocked = checking || (revealed && passed);
+
+  const appendSpeech = useCallback((chunk: string) => {
+    const spoken = chunk.trim();
+    if (!spoken) return;
+    setText((prev) => {
+      const base = prev.trim();
+      return base ? `${base} ${spoken}` : spoken;
+    });
+    setFeedback(null);
+  }, []);
+
+  const speech = useBrowserSpeechInput({
+    lang: "en-US",
+    disabled: inputLocked,
+    onAppendFinal: appendSpeech,
+  });
+
+  function handleMicToggle() {
+    if (!speech.supported) {
+      toast.info(t("voiceNotSupported"));
+      return;
+    }
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      toast.info(t("calendarPushUnavailableLoopback"));
+      return;
+    }
+    speech.toggle();
+  }
 
   async function runCheck() {
     const trimmed = text.trim();
     if (!sentenceCountsAsProduction(trimmed)) return;
     if (checkInFlight.current) return;
+    if (speech.listening) speech.stop({ withEndBeep: false });
     checkInFlight.current = true;
     setChecking(true);
     setFeedback(null);
 
     try {
-      const res = await authFetch("/api/flashcards/check-sentence", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          word: cardLemma(card),
-          sentence: trimmed,
-          definition: card.definition,
-        }),
-      });
+      const res = await authFetch(
+        vocabGateSubmit
+          ? "/api/push/vocab-gate/submit"
+          : "/api/flashcards/check-sentence",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            vocabGateSubmit
+              ? { sentence: trimmed }
+              : {
+                  word: cardLemma(card),
+                  sentence: trimmed,
+                  definition: card.definition,
+                },
+          ),
+        },
+      );
       const data = (await res.json()) as {
         status?: string;
         headline?: string;
@@ -59,6 +110,7 @@ export function FlashcardPracticeWriteStep({ card, onComplete, onSkip }: Props) 
         spelling?: string;
         grammar?: string;
         overallOk?: boolean;
+        gatePassed?: boolean;
         error?: string;
       };
       if (!res.ok) {
@@ -84,7 +136,11 @@ export function FlashcardPracticeWriteStep({ card, onComplete, onSkip }: Props) 
       };
       setFeedback(fb);
       if (sentenceCheckPassesPractice(fb.status)) {
-        markCardProductionToday(card.id, "sentence");
+        if (vocabGateSubmit && data.gatePassed) {
+          onGatePassed?.();
+        } else if (!vocabGateSubmit) {
+          markCardProductionToday(card.id, "sentence");
+        }
       }
     } catch {
       setFeedback({
@@ -117,25 +173,40 @@ export function FlashcardPracticeWriteStep({ card, onComplete, onSkip }: Props) 
     <div className="space-y-4">
       <FlashcardDrillHeadword card={card} />
 
-      <textarea
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          if (feedback) setFeedback(null);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && (!revealed || (revealed && !passed))) {
-            e.preventDefault();
-            void runCheck();
-          }
-        }}
-        placeholder={t("flashcardYourSentencePlaceholder")}
-        rows={3}
-        maxLength={1200}
-        spellCheck
-        disabled={checking || (revealed && passed)}
-        className={`max-h-40 min-h-[4.5rem] w-full resize-y rounded-xl border border-zinc-200 bg-zinc-50/80 px-3 py-2.5 placeholder:text-sm placeholder:text-zinc-400 focus:border-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-200/80 disabled:opacity-70 dark:border-zinc-700 dark:bg-zinc-800/50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:ring-zinc-700 ${FLASHCARD_DRILL_BODY_CLASS}`}
-      />
+      <div className="relative">
+        <textarea
+          value={speech.withInterim(text)}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (speech.listening) speech.clearInterim();
+            if (feedback) setFeedback(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && (!revealed || (revealed && !passed))) {
+              e.preventDefault();
+              void runCheck();
+            }
+          }}
+          placeholder={t("flashcardYourSentencePlaceholder")}
+          rows={3}
+          maxLength={1200}
+          spellCheck
+          disabled={inputLocked}
+          className={`max-h-40 min-h-[4.5rem] w-full resize-y rounded-xl border border-zinc-200 bg-zinc-50/80 py-2.5 pl-3 pr-12 placeholder:text-sm placeholder:text-zinc-400 focus:border-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-200/80 disabled:opacity-70 dark:border-zinc-700 dark:bg-zinc-800/50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:ring-zinc-700 ${FLASHCARD_DRILL_BODY_CLASS}`}
+        />
+        <div className="absolute bottom-2 right-2">
+          <FlashcardSentenceMicButton
+            listening={speech.listening}
+            disabled={inputLocked}
+            onToggle={handleMicToggle}
+          />
+        </div>
+      </div>
+      {speech.listening ? (
+        <p className="text-xs text-rose-600 dark:text-rose-400">
+          {t("flashcardSentenceMicListening")}
+        </p>
+      ) : null}
       {text.trim().length > 0 && text.trim().length < 8 && (
         <p className="text-xs text-zinc-400">{t("flashcardSentenceTooShort")}</p>
       )}

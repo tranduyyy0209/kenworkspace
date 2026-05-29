@@ -1,8 +1,22 @@
 "use client";
 import { useI18n } from "@/components/i18n-provider";
+import { Part2Coach } from "@/components/ielts-speaking/part2-coach";
+import { SpeakingFeedbackPanel } from "@/components/ielts-speaking/SpeakingFeedbackPanel";
 import { playBeep } from "@/lib/beep";
-import { addPracticeAttempt, getPracticeRecord, saveDraft, type SpeakingQuestion, } from "@/lib/ielts-speaking-storage";
-import { ChevronDown, ChevronRight, Mic, Timer, X } from "lucide-react";
+import type { SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
+import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
+import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
+import type { SpeakingRecordingClip } from "@/lib/ielts-speaking-recordings";
+import {
+    addPracticeAttempt,
+    fetchSpeakingClipUrl,
+    getPracticeRecord,
+    saveDraft,
+    saveSpeakingSelection,
+    type PracticeAttempt,
+    type SpeakingQuestion,
+} from "@/lib/ielts-speaking-storage";
+import { Check, ChevronDown, ChevronRight, Copy, Link2, Mic, Timer, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 const PART2_PREP_SEC = 60;
 const PART2_SPEAK_SEC = 120;
@@ -10,6 +24,22 @@ function formatCountdown(sec: number): string {
     const m = Math.floor(sec / 60);
     const s = sec % 60;
     return `${m}:${s.toString().padStart(2, "0")}`;
+}
+function formatClipDuration(sec?: number): string {
+    if (sec == null || !Number.isFinite(sec) || sec <= 0)
+        return "—";
+    const m = Math.floor(sec / 60);
+    const s = Math.round(sec % 60);
+    return `${m}:${s.toString().padStart(2, "0")}`;
+}
+type LocalTake = SpeakingRecordingClip & {
+    previewUrl?: string | null;
+};
+async function hydrateTakeUrls(clips: SpeakingRecordingClip[]): Promise<LocalTake[]> {
+    return Promise.all(clips.map(async (c) => ({
+        ...c,
+        previewUrl: await fetchSpeakingClipUrl(c.audioPath),
+    })));
 }
 function parsePart2Cue(text: string): {
     question: string;
@@ -129,31 +159,38 @@ function createAudioMediaRecorder(stream: MediaStream): {
             : "webm";
     return { recorder, blobMime: mt, fileExt };
 }
-export function PracticeModal({ question, onClose, examMode = false, }: {
+export function PracticeModal({
+    question,
+    topicName,
+    onClose,
+    examMode = false,
+}: {
     question: SpeakingQuestion;
+    topicName?: string;
     onClose: () => void;
     examMode?: boolean;
 }) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const [transcript, setTranscript] = useState("");
     const [interimTranscript, setInterimTranscript] = useState("");
     const [recording, setRecording] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [improveLoading, setImproveLoading] = useState(false);
-    const [result, setResult] = useState<{
-        score: number;
-        feedback: string;
-        improvedAnswer?: string;
-    } | null>(null);
+    const [feedback, setFeedback] = useState<SpeakingFeedbackResult | null>(null);
+    const [fluency, setFluency] = useState<SpeakingFluencyMetrics | null>(null);
+    const [uniformBands, setUniformBands] = useState(false);
+    const [shareId, setShareId] = useState<string | null>(null);
+    const [linkCopied, setLinkCopied] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [history, setHistory] = useState<{
-        answer: string;
-        score?: number;
-        feedback?: string;
-        improvedAnswer?: string;
-        practicedAt: string;
-    }[]>([]);
+    const [history, setHistory] = useState<PracticeAttempt[]>([]);
     const [expandedHistoryId, setExpandedHistoryId] = useState<number | null>(null);
+    const [takes, setTakes] = useState<LocalTake[]>([]);
+    const [selectedTakeId, setSelectedTakeId] = useState<string | null>(null);
+    const [savingSelection, setSavingSelection] = useState(false);
+    const [selectionSaved, setSelectionSaved] = useState(false);
+    const audioPathRef = useRef<string | null>(null);
+    const durationSecRef = useRef<number>(0);
+    const transcriptRef = useRef(transcript);
+    transcriptRef.current = transcript;
     const isPart2 = question.part === "2";
     const [part2Phase, setPart2Phase] = useState<"prep" | "speaking" | "done" | null>(() => (question.part === "2" && examMode ? "prep" : null));
     const [countdownSeconds, setCountdownSeconds] = useState(() => question.part === "2" && examMode ? PART2_PREP_SEC : 0);
@@ -161,14 +198,31 @@ export function PracticeModal({ question, onClose, examMode = false, }: {
     part2PhaseRef.current = part2Phase;
     useEffect(() => {
         let cancelled = false;
-        getPracticeRecord(question.id).then((data) => {
-            if (!cancelled) {
-                setTranscript(data.draft ?? "");
-                setHistory(data.history ?? []);
-                setResult(null);
-                setError(null);
-                setExpandedHistoryId(null);
-            }
+        getPracticeRecord(question.id).then(async (data) => {
+            if (cancelled)
+                return;
+            const clips = data.meta?.recordings ?? [];
+            const hydrated = clips.length > 0 ? await hydrateTakeUrls(clips) : [];
+            if (cancelled)
+                return;
+            const selectedId =
+                data.meta?.selectedRecordingId ??
+                data.meta?.lastAudioPath ??
+                hydrated[0]?.id ??
+                null;
+            const selected = hydrated.find((t) => t.id === selectedId) ?? hydrated[0];
+            setTranscript(data.draft ?? selected?.clipText ?? "");
+            setHistory(data.history ?? []);
+            setFeedback(null);
+            setFluency(null);
+            setShareId(data.meta?.shareId ?? null);
+            setTakes(hydrated);
+            setSelectedTakeId(selected?.id ?? null);
+            audioPathRef.current = selected?.audioPath ?? data.meta?.lastAudioPath ?? null;
+            durationSecRef.current = selected?.durationSec ?? 0;
+            setSelectionSaved(Boolean(selectedId && data.meta?.lastAudioPath));
+            setError(null);
+            setExpandedHistoryId(null);
         });
         return () => {
             cancelled = true;
@@ -300,17 +354,46 @@ export function PracticeModal({ question, onClose, examMode = false, }: {
                 try {
                     const formData = new FormData();
                     formData.append("audio", blob, `answer.${fileExt}`);
-                    const res = await fetch("/api/ielts-speak-transcribe", {
+                    formData.append("questionId", question.id);
+                    formData.append("questionText", question.text);
+                    formData.append("part", question.part);
+                    if (topicName) formData.append("topicName", topicName);
+                    formData.append("persist", "false");
+                    const res = await fetch("/api/ielts-speaking/audio", {
                         method: "POST",
                         body: formData,
                     });
                     const data = await res.json();
                     if (!res.ok || !data?.text) {
-                        setError(t("transcriptionFailed"));
+                        setError(data?.error || t("transcriptionFailed"));
                         return;
                     }
-                    const text: string = data.text;
-                    setTranscript((prev) => prev.trim() ? `${prev.trim()} ${text}` : text);
+                    const clipText: string = data.text;
+                    const audioPath =
+                        typeof data.audioPath === "string" ? data.audioPath : "";
+                    if (!audioPath)
+                        return;
+                    const recordedAt =
+                        typeof data.recordedAt === "string"
+                            ? data.recordedAt
+                            : new Date().toISOString();
+                    const durationSec =
+                        typeof data.durationSec === "number" ? data.durationSec : undefined;
+                    const previewUrl = await fetchSpeakingClipUrl(audioPath);
+                    const clip: LocalTake = {
+                        id: audioPath,
+                        audioPath,
+                        clipText,
+                        durationSec,
+                        recordedAt,
+                        previewUrl,
+                    };
+                    setTakes((prev) => [clip, ...prev.filter((x) => x.id !== clip.id)]);
+                    setSelectedTakeId(clip.id);
+                    audioPathRef.current = audioPath;
+                    durationSecRef.current = durationSec ?? 0;
+                    setTranscript(clipText);
+                    setSelectionSaved(false);
                 }
                 catch {
                     setError(t("networkErrorTryAgain"));
@@ -350,52 +433,145 @@ export function PracticeModal({ question, onClose, examMode = false, }: {
             }
         };
     }, [recording, t]);
-    async function handleGetScore() {
+    function selectTake(take: LocalTake) {
+        setSelectedTakeId(take.id);
+        audioPathRef.current = take.audioPath;
+        durationSecRef.current = take.durationSec ?? 0;
+        setTranscript(take.clipText);
+        setSelectionSaved(false);
+        setFeedback(null);
+        setFluency(null);
+    }
+
+    async function handleSaveSelection() {
+        const answer = displayTranscript.trim();
+        const audioPath = audioPathRef.current;
+        if (!answer) {
+            setError(t("recordOrTypeFirst"));
+            return;
+        }
+        if (!audioPath) {
+            setError(t("speakingSelectRecordingFirst"));
+            return;
+        }
+        const take = takes.find((x) => x.audioPath === audioPath);
+        setSavingSelection(true);
+        setError(null);
+        try {
+            const { shareId: newShareId } = await saveSpeakingSelection({
+                questionId: question.id,
+                questionText: question.text,
+                part: question.part,
+                topicName,
+                transcript: answer,
+                audioPath,
+                durationSec: durationSecRef.current || take?.durationSec,
+                clipText: take?.clipText ?? answer,
+                recordedAt: take?.recordedAt,
+            });
+            setShareId(newShareId);
+            setSelectionSaved(true);
+            markSpeakingPracticeDailyTask();
+            if (take) {
+                setTakes((prev) => {
+                    const merged = [take, ...prev.filter((x) => x.id !== take.id)];
+                    return merged;
+                });
+            }
+        }
+        catch {
+            setError(t("speakingSaveSelectionFailed"));
+        }
+        finally {
+            setSavingSelection(false);
+        }
+    }
+
+    async function handleGetFeedback() {
         const answer = displayTranscript.trim();
         if (!answer) {
             setError(t("recordOrTypeFirst"));
             return;
         }
+        if (!audioPathRef.current) {
+            setError(t("speakingFeedbackErrorNoAudio"));
+            return;
+        }
         setError(null);
-        setResult(null);
+        setFeedback(null);
+        setFluency(null);
         setLoading(true);
         try {
-            const res = await fetch("/api/ielts-speak-score", {
+            const res = await fetch("/api/ielts-speak-feedback", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ question: question.text, answer }),
+                body: JSON.stringify({
+                    audioPath: audioPathRef.current,
+                    questionId: question.id,
+                    question: question.text,
+                    part: question.part,
+                    transcript: answer,
+                    locale: locale === "vi" ? "vi" : "en",
+                }),
             });
             const data = await res.json();
             if (!res.ok) {
-                setError(data.error || t("couldNotGetScore"));
+                if (res.status === 400 && data.minWords) {
+                    setError(t("speakingFeedbackErrorShort"));
+                }
+                else {
+                    setError(data.error || t("speakingFeedbackErrorGeneric"));
+                }
                 return;
             }
-            const score = data.score ?? 0;
-            const feedback = data.feedback ?? "";
-            const improvedAnswer: string | undefined = typeof data.improvement === "string" ? data.improvement : undefined;
-            setResult({ score, feedback, improvedAnswer });
+            const fb = data.feedback as SpeakingFeedbackResult;
+            setFeedback(fb);
+            setFluency(data.fluency ?? null);
+            setUniformBands(Boolean(data.uniformBands));
+            const newShareId =
+                typeof data.shareId === "string" ? data.shareId : shareId;
+            if (newShareId) setShareId(newShareId);
             await addPracticeAttempt(question.id, {
                 answer,
-                score,
-                feedback,
-                improvedAnswer,
+                overall_band: fb.overall_band,
+                score: fb.overall_band,
+                feedbackDetail: fb,
+                shareId: newShareId ?? undefined,
+                audioPath: audioPathRef.current ?? undefined,
+                fluency: data.fluency,
                 practicedAt: new Date().toISOString(),
             });
             const next = await getPracticeRecord(question.id);
             setHistory(next.history);
-            setTranscript("");
-            setInterimTranscript("");
         }
         catch {
-            setError(t("networkErrorTryAgain"));
+            setError(t("speakingFeedbackErrorNetwork"));
         }
         finally {
             setLoading(false);
         }
     }
+
+    function tutorShareUrl(): string | null {
+        if (!shareId || typeof window === "undefined") return null;
+        return `${window.location.origin}/ielts-speaking/share/${encodeURIComponent(shareId)}`;
+    }
+
+    async function copyTutorLink() {
+        const url = tutorShareUrl();
+        if (!url) return;
+        try {
+            await navigator.clipboard.writeText(url);
+            setLinkCopied(true);
+            setTimeout(() => setLinkCopied(false), 2000);
+        }
+        catch {
+            /* ignore */
+        }
+    }
     const displayTranscript = transcript + (interimTranscript ? ` ${interimTranscript}` : "");
     async function handleClose() {
-        await saveDraft(question.id, displayTranscript.trim());
+        await saveDraft(question.id, displayTranscript.trim(), { textOnly: true });
         onClose();
     }
     const showPart2Prep = isPart2 && examMode && part2Phase === "prep";
@@ -403,6 +579,7 @@ export function PracticeModal({ question, onClose, examMode = false, }: {
     const showPart2Done = isPart2 && examMode && part2Phase === "done";
     const part2AnswerDisabled = isPart2 && examMode && part2Phase === "prep";
     const showAnswerForm = true;
+    const part2Cue = isPart2 ? parsePart2Cue(question.text) : null;
     return (<div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50" onClick={() => void handleClose()} aria-hidden/>
       <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
@@ -463,10 +640,19 @@ export function PracticeModal({ question, onClose, examMode = false, }: {
             {t("timesUpReview")}
           </p>)}
 
+        {isPart2 && !examMode && part2Cue && part2Cue.points.length > 0 ? (
+          <Part2Coach t={t} bulletPoints={part2Cue.points} />
+        ) : null}
+
         {showAnswerForm && (<>
             <p className="mt-4 text-sm font-medium text-zinc-700 dark:text-zinc-300">
               {t("yourAnswerVoice")}
             </p>
+            {!examMode && (
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                {t("speakingPracticePerQuestionHint")}
+              </p>
+            )}
             {part2AnswerDisabled && (<p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
                 {t("availableWhenSpeaking")}
               </p>)}
@@ -475,6 +661,7 @@ export function PracticeModal({ question, onClose, examMode = false, }: {
                 : t("clickMicOrType")} value={displayTranscript} onChange={(e) => {
                 setTranscript(e.target.value);
                 setInterimTranscript("");
+                setSelectionSaved(false);
             }} rows={4} disabled={part2AnswerDisabled} className="mt-1 w-full resize-y rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"/>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button type="button" disabled={part2AnswerDisabled} onClick={() => {
@@ -483,9 +670,6 @@ export function PracticeModal({ question, onClose, examMode = false, }: {
                     setRecording(false);
                 }
                 else {
-                    setTranscript("");
-                    setInterimTranscript("");
-                    setResult(null);
                     setError(null);
                     recordingRef.current = true;
                     setRecording(true);
@@ -498,32 +682,158 @@ export function PracticeModal({ question, onClose, examMode = false, }: {
                 <Mic className="h-4 w-4"/>
                 {recording ? t("stopButton") : t("voiceButton")}
               </button>
-              {!examMode && (<button type="button" onClick={handleGetScore} disabled={loading || !displayTranscript.trim() || part2AnswerDisabled} className="inline-flex items-center rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200">
+              {!examMode && takes.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => void handleSaveSelection()}
+                  disabled={
+                    savingSelection ||
+                    transcribing ||
+                    part2AnswerDisabled ||
+                    !selectedTakeId ||
+                    !displayTranscript.trim()
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                >
+                  {savingSelection
+                    ? t("speakingSavingSelection")
+                    : selectionSaved
+                      ? t("speakingSelectionSaved")
+                      : t("speakingSaveSelection")}
+                </button>
+              ) : null}
+              {!examMode && (
+                <button
+                  type="button"
+                  onClick={() => void handleGetFeedback()}
+                  disabled={
+                    loading ||
+                    transcribing ||
+                    !displayTranscript.trim() ||
+                    part2AnswerDisabled ||
+                    !audioPathRef.current
+                  }
+                  className="inline-flex items-center rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-40 dark:bg-amber-700 dark:hover:bg-amber-600"
+                >
                   {loading ? t("scoringDots") : t("getScoreAI")}
-                </button>)}
+                </button>
+              )}
             </div>
+            {transcribing ? (
+              <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                {t("speakingTranscribingClip")}
+              </p>
+            ) : null}
+            {!examMode && takes.length > 0 ? (
+              <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-700 dark:bg-zinc-800/50">
+                <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                  {t("speakingRecordingsList").replace("{n}", String(takes.length))}
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {t("speakingRecordingsListHint")}
+                </p>
+                <ul className="mt-2 space-y-2">
+                  {takes.map((take, idx) => {
+                    const selected = selectedTakeId === take.id;
+                    return (
+                      <li
+                        key={take.id}
+                        className={`rounded-lg border px-3 py-2 ${
+                          selected
+                            ? "border-zinc-400 bg-white dark:border-zinc-500 dark:bg-zinc-900"
+                            : "border-zinc-200 bg-white/80 dark:border-zinc-700 dark:bg-zinc-900/60"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => selectTake(take)}
+                            className="inline-flex min-w-0 flex-1 items-center gap-2 text-left text-sm"
+                          >
+                            <span
+                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                selected
+                                  ? "border-zinc-900 bg-zinc-900 dark:border-zinc-100 dark:bg-zinc-100"
+                                  : "border-zinc-300 dark:border-zinc-600"
+                              }`}
+                            >
+                              {selected ? (
+                                <Check className="h-2.5 w-2.5 text-white dark:text-zinc-900" />
+                              ) : null}
+                            </span>
+                            <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                              {t("speakingRecordingTake").replace(
+                                "{n}",
+                                String(takes.length - idx),
+                              )}
+                            </span>
+                            <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                              {formatClipDuration(take.durationSec)} ·{" "}
+                              {new Date(take.recordedAt).toLocaleString()}
+                            </span>
+                          </button>
+                          {take.previewUrl ? (
+                            <audio
+                              controls
+                              src={take.previewUrl}
+                              className="h-8 max-w-[min(100%,14rem)]"
+                              preload="none"
+                            />
+                          ) : null}
+                        </div>
+                        {selected ? (
+                          <p className="mt-1.5 line-clamp-2 text-[11px] text-zinc-600 dark:text-zinc-400">
+                            {take.clipText}
+                          </p>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
           </>)}
         {!examMode && error && (<p className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p>)}
-        {!examMode && result && (<div className="mt-4 space-y-4">
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800">
-              <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {t("scoreOf9").replace("{n}", String(result.score))}
+        {!examMode && shareId ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50/80 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-800/80">
+            <Link2 className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                {t("speakingTutorLink")}
               </p>
-              <p className="mt-2 whitespace-pre-wrap text-sm text-zinc-700 dark:text-zinc-300">
-                {result.feedback || t("noFeedbackAvailable")}
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+                {t("speakingTutorLinkHint")}
+              </p>
+              <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-500">
+                {selectionSaved
+                  ? t("speakingTutorLinkAfterSave")
+                  : t("speakingTutorLinkSaveFirst")}
               </p>
             </div>
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-800 dark:bg-emerald-950">
-              <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-100">
-                {t("improvementTarget")}
-              </p>
-              {improveLoading ? (<p className="mt-2 text-sm text-emerald-700 dark:text-emerald-300">
-                  {t("generating")}
-                </p>) : (<p className="mt-2 whitespace-pre-wrap text-sm text-emerald-800 dark:text-emerald-200">
-                  {result.improvedAnswer || t("noImprovementAvailable")}
-                </p>)}
-            </div>
-          </div>)}
+            <button
+              type="button"
+              onClick={() => void copyTutorLink()}
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              {linkCopied ? t("speakingTutorLinkCopied") : t("speakingTutorLink")}
+            </button>
+          </div>
+        ) : null}
+
+        {!examMode && feedback ? (
+          <SpeakingFeedbackPanel
+            part={question.part}
+            feedback={feedback}
+            fluency={fluency ?? undefined}
+            uniformBands={uniformBands}
+            onDismiss={() => {
+              setFeedback(null);
+              setFluency(null);
+            }}
+            t={t}
+          />
+        ) : null}
 
         {!examMode && history.length > 0 && (<div className="mt-6 border-t border-zinc-200 pt-4 dark:border-zinc-700">
             <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -535,8 +845,8 @@ export function PracticeModal({ question, onClose, examMode = false, }: {
                     <span className="text-zinc-600 dark:text-zinc-400">
                       {new Date(attempt.practicedAt).toLocaleString()}
                     </span>
-                    {attempt.score != null && (<span className="font-medium text-zinc-900 dark:text-zinc-100">
-                        {t("bandN").replace("{n}", String(attempt.score))}
+                    {(attempt.overall_band ?? attempt.score) != null && (<span className="font-medium text-zinc-900 dark:text-zinc-100">
+                        {t("bandN").replace("{n}", String(attempt.overall_band ?? attempt.score))}
                       </span>)}
                     {expandedHistoryId === idx ? (<ChevronDown className="h-4 w-4 shrink-0 text-zinc-500"/>) : (<ChevronRight className="h-4 w-4 shrink-0 text-zinc-500"/>)}
                   </button>
@@ -547,18 +857,33 @@ export function PracticeModal({ question, onClose, examMode = false, }: {
                       <p className="mt-1 whitespace-pre-wrap text-zinc-600 dark:text-zinc-400">
                         {attempt.answer}
                       </p>
-                      <p className="mt-2 font-medium text-zinc-700 dark:text-zinc-300">
-                        {t("feedbackLabel")}
-                      </p>
-                      <p className="mt-1 whitespace-pre-wrap text-zinc-600 dark:text-zinc-400">
-                        {attempt.feedback || t("noFeedbackAvailable")}
-                      </p>
-                      <p className="mt-2 font-medium text-emerald-700 dark:text-emerald-300">
-                        {t("improvementBand65")}
-                      </p>
-                      <p className="mt-1 whitespace-pre-wrap text-zinc-600 dark:text-zinc-400">
-                        {attempt.improvedAnswer || t("noImprovementAvailable")}
-                      </p>
+                      {attempt.feedbackDetail &&
+                      typeof attempt.feedbackDetail === "object" ? (
+                        <div className="mt-3">
+                          <SpeakingFeedbackPanel
+                            part={question.part}
+                            feedback={
+                              attempt.feedbackDetail as SpeakingFeedbackResult
+                            }
+                            fluency={attempt.fluency}
+                            t={t}
+                          />
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-zinc-500 dark:text-zinc-400">
+                          {attempt.feedback || t("speakingHistoryStructured")}
+                        </p>
+                      )}
+                      {attempt.shareId ? (
+                        <a
+                          href={`/ielts-speaking/share/${encodeURIComponent(attempt.shareId)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-2 inline-flex text-xs font-medium text-zinc-700 hover:underline dark:text-zinc-300"
+                        >
+                          {t("speakingTutorLink")}
+                        </a>
+                      ) : null}
                     </div>)}
                 </li>))}
             </ul>
