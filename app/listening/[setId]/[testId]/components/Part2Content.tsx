@@ -1,6 +1,7 @@
 "use client";
 import React, { memo } from "react";
 import type { Part2ContentData } from "@/lib/listening-part-content";
+import { isCambridgeNoParserRange } from "@/lib/cambridge-no-parser";
 import { HighlightableSegment } from "./HighlightContext";
 import { GenericPartContent } from "./GenericPartContent";
 import { ChooseTwoSection } from "./shared/ChooseTwoSection";
@@ -18,11 +19,15 @@ type Props = {
     getChooseTwoSelection: (primaryQ: number, secondaryQ?: number) => string[];
     toggleChooseTwo: (primaryQ: number, secondaryQ: number, letter: string) => void;
     segmentIdPrefix: string;
+    setId?: string;
     content?: Part2ContentData | null;
     getCorrectAnswerText?: (qNum: number) => string | null;
 };
 function Part2ContentInner(props: Props) {
-    const { answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText } = props;
+    const { setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText } = props;
+    const notesCellExtra = isCambridgeNoParserRange(setId)
+        ? { simpleLineBreaks: true as const }
+        : {};
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
     if (!content) {
         return (<GenericPartContent partNumber={2} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText}/>);
@@ -127,7 +132,7 @@ function Part2ContentInner(props: Props) {
                       </p>) : null}
                   </>) : null}
                 <div className={section.title ? "mt-2 " + notesContentClass : notesContentClass}>
-                  <NotesCellParts parts={section.content} segmentIdPrefix={seg(`notes-sec-${i}-content`)} defaultWidth="min-w-[6.5rem]" badgeVariant="outline" bulletChar="•" {...cellProps}/>
+                  <NotesCellParts parts={section.content} segmentIdPrefix={seg(`notes-sec-${i}-content`)} defaultWidth="min-w-[6.5rem]" badgeVariant="outline" bulletChar="•" {...cellProps} {...notesCellExtra}/>
                 </div>
               </div>);
                 })}
@@ -143,8 +148,8 @@ function Part2ContentInner(props: Props) {
             minQ,
             maxQ,
             key: "matchrole",
-            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={matchingRole.instruction} segmentIdPrefix={seg("matchrole-inst")}>
-        <MatchingSection instruction={matchingRole.instruction} title={matchingRole.title} options={matchingRole.options} items={matchingRole.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("matchrole")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
+            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={matchingRole.instruction} instructionSub={matchingRole.instructionSub} segmentIdPrefix={seg("matchrole-inst")}>
+        <MatchingSection instruction={matchingRole.instruction} title={matchingRole.title} optionsHeading={matchingRole.optionsHeading} itemsHeading={matchingRole.itemsHeading} itemsBullet={matchingRole.itemsBullet} sideBySide={matchingRole.sideBySide} options={matchingRole.options} items={matchingRole.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("matchrole")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
         </QuestionBlockHeading>),
         });
     }

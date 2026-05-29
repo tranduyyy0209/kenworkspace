@@ -1336,9 +1336,6 @@ export function DolphinOpenProfilePairPanel({
           wsStudentRef.current = studentRes.wsEndpoint;
           setStudentStartError(null);
           toast.info(t("dolphinOpenProfileLessonStudentDolphinOpened"));
-        } else if (cachedStudentWs) {
-          setWsStudent(cachedStudentWs);
-          wsStudentRef.current = cachedStudentWs;
         }
 
         if (inLessonThreadPromise) {

@@ -77,18 +77,101 @@ export const listeningPartContentCam1019 = {
             sections: [
                 {
                     title: "Transport Survey",
-                    content: [{ text: "Complete the notes below. Write ONE WORD AND/OR A NUMBER for each answer. Transport Survey Example Travelled to town today : by ………. bus ………. Name : Luisa" }, { blank: 1 }, { text: "Address :" }, { blank: 2 }, { text: "White Stone Rd Area : Bradfield Postcode :" }, { blank: 3 }, { text: "Occupation :" }, { blank: 4 }, { text: "Reason for visit to town : to go to the" }, { blank: 5 }, { text: "Suggestions for improvement : better" }, { blank: 6 }, { text: "have more footpaths more frequent" }, { blank: 7 }, { text: "Things that would encourage cycling to work : having" }, { blank: 8 }, { text: "parking places for bicycles being able to use a" }, { blank: 9 }, { text: "at work the opportunity to have cycling" }, { blank: 10 }, { text: "on busy roads" }],
+                    content: [
+                        {
+                            text: "Example\nTravelled to town today: by ………. bus ……….\n\n",
+                        },
+                        { text: "Name: Luisa " },
+                        { blank: 1 },
+                        { text: "\nAddress: " },
+                        { blank: 2 },
+                        { text: "White Stone Rd" },
+                        { text: "\nArea: Bradfield" },
+                        { text: "\nPostcode: " },
+                        { blank: 3 },
+                        { text: "\nOccupation: " },
+                        { blank: 4 },
+                        { text: "\nReason for visit to town: to go to the " },
+                        { blank: 5 },
+                        { text: "\n\nSuggestions for improvement:\n" },
+                        { text: "• better " },
+                        { blank: 6 },
+                        { text: "\n• have more footpaths\n• more frequent " },
+                        { blank: 7 },
+                        { text: "\n\nThings that would encourage cycling to work:\n" },
+                        { text: "• having " },
+                        { blank: 8 },
+                        { text: " parking places for bicycles\n• being able to use a " },
+                        { blank: 9 },
+                        { text: " at work\n• the opportunity to have cycling " },
+                        { blank: 10 },
+                        { text: " on busy roads" },
+                    ],
                 }
             ],
         },
         part4: {
             instruction: "Complete the notes below.",
-            instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer",
+            instructionSub: "Write ONE WORD ONLY for each answer",
+            title: "THE FUTURE OF MANAGEMENT",
             sections: [
                 {
-                    title: "THE FUTURE OF MANAGEMENT",
-                    content: [{ text: "Complete the notes below. Write ONE WORD ONLY for each answer. THE FUTURE OF MANAGEMENT Business markets greater" }, { blank: 31 }, { text: "among companies increase in power of large" }, { blank: 32 }, { text: "Companies rising" }, { blank: 33 }, { text: "in certain countries External influences on businesses more discussion with" }, { blank: 34 }, { text: "before making business decisions environmental concerns which may lead to more" }, { blank: 35 }, { text: "Business structures more teams will be formed to work on a particular" }, { blank: 36 }, { text: "businesses may need to offer hours that are" }, { blank: 37 }, { text: ", or the chance to work remotely Management styles increasing need for managers to provide good" }, { blank: 38 }, { text: "changes influenced by" }, { blank: 39 }, { text: "taking senior roles Changes in the economy service sector continues to be important increasing value of intellectual property more and more" }, { blank: 40 }, { text: "workers" }],
-                }
+                    title: "Business markets",
+                    content: [
+                        { text: "– greater " },
+                        { blank: 31 },
+                        { text: " among companies\n– increase in power of large " },
+                        { blank: 32 },
+                        { text: " companies\n– rising " },
+                        { blank: 33 },
+                        { text: " in certain countries" },
+                    ],
+                },
+                {
+                    title: "External influences on businesses",
+                    content: [
+                        { text: "– more discussion with " },
+                        { blank: 34 },
+                        {
+                            text: " before making business decisions\n– environmental concerns which may lead to more ",
+                        },
+                        { blank: 35 },
+                    ],
+                },
+                {
+                    title: "Business structures",
+                    content: [
+                        {
+                            text: "– more teams will be formed to work on a particular ",
+                        },
+                        { blank: 36 },
+                        { text: "\n– businesses may need to offer hours that are " },
+                        { blank: 37 },
+                        { text: ", or the chance to work remotely" },
+                    ],
+                },
+                {
+                    title: "Management styles",
+                    content: [
+                        {
+                            text: "– increasing need for managers to provide good ",
+                        },
+                        { blank: 38 },
+                        { text: "\n– changes influenced by " },
+                        { blank: 39 },
+                        { text: " taking senior roles" },
+                    ],
+                },
+                {
+                    title: "Changes in the economy",
+                    content: [
+                        { text: "– service sector continues to be important" },
+                        { text: "\n– increasing value of intellectual property" },
+                        { text: "\n– more and more " },
+                        { blank: 40 },
+                        { text: " workers" },
+                    ],
+                },
             ],
         }
     },

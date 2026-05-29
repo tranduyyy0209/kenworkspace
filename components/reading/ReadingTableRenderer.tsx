@@ -82,6 +82,7 @@ export function ReadingTableRenderer({
                                     <NotesCellParts
                                         parts={row.stepwells}
                                         segmentIdPrefix={seg(`r${ri}-sw`)}
+                                        simpleLineBreaks
                                         {...cellProps}
                                     />
                                 </td>
@@ -89,6 +90,7 @@ export function ReadingTableRenderer({
                                     <NotesCellParts
                                         parts={row.date}
                                         segmentIdPrefix={seg(`r${ri}-date`)}
+                                        simpleLineBreaks
                                         {...cellProps}
                                     />
                                 </td>
@@ -96,6 +98,7 @@ export function ReadingTableRenderer({
                                     <NotesCellParts
                                         parts={row.features}
                                         segmentIdPrefix={seg(`r${ri}-feat`)}
+                                        simpleLineBreaks
                                         {...cellProps}
                                     />
                                 </td>
@@ -103,6 +106,7 @@ export function ReadingTableRenderer({
                                     <NotesCellParts
                                         parts={row.otherNotes}
                                         segmentIdPrefix={seg(`r${ri}-notes`)}
+                                        simpleLineBreaks
                                         {...cellProps}
                                     />
                                 </td>

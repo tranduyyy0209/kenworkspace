@@ -1,4 +1,8 @@
 import type { InlinePart, NotesNode, NotesSection } from "@/lib/listening-notes-schema";
+import {
+    consolidateInlineBlankSuffixes,
+    normalizeInlineParts,
+} from "@/lib/listening-notes-schema";
 
 export type ParsedReadingNotes = {
     instruction: string;
@@ -10,7 +14,7 @@ export type ParsedReadingNotes = {
 function parseBulletParts(line: string): InlinePart[] {
     const text = line.replace(/^(?:●|•)\s*/, "").trim();
     const parts: InlinePart[] = [];
-    const blankRe = /(\d+)\s*_+/g;
+    const blankRe = /(\d+)\s*(?:_+|…+|\.\.{2,})/g;
     let last = 0;
     let found = false;
     for (const match of text.matchAll(blankRe)) {
@@ -34,9 +38,23 @@ function parseBulletParts(line: string): InlinePart[] {
         return parts;
     }
     if (last < text.length) {
-        parts.push({ type: "text", text: text.slice(last) });
+        parts.push({
+            type: "text",
+            text: cleanSuffixAfterBlank(text.slice(last).replace(/^\n+/, " ")),
+        });
     }
-    return parts;
+    return normalizeInlineParts(parts);
+}
+
+export function cleanSuffixAfterBlank(text: string): string {
+    let t = text;
+    if (/^\s*\.+\s*\.\s*$/.test(t)) return ".";
+    if (/^\s*\.+\s*$/.test(t) && !/[a-z]/i.test(t)) return ".";
+    t = t.replace(/^\s*(?:\.{2,}\s*)*\.(?=\s+[A-Z])/i, ".");
+    t = t.replace(/^\s*\.+\s+(?=and\s)/i, " ");
+    t = t.replace(/^\s*\.+\s+(?=[a-z(])/, " ");
+    if (/^\s*\.+\s*$/.test(t)) return ".";
+    return t.startsWith(" ") || t.startsWith(".") ? t : ` ${t}`;
 }
 
 /** Parse "Complete the notes" section embedded in Cambridge passage HTML/text. */
@@ -80,32 +98,49 @@ export function parseNotesFromPassageContent(
     i++;
 
     const sections: NotesSection[] = [];
+    const isBullet = (l: string) => /^(?:●|•|-)/.test(l);
+    const bulletNode = (line: string): NotesNode => ({
+        type: "bullet",
+        level: /^-/.test(line) ? 1 : 0,
+        parts: parseBulletParts(
+            line.replace(/^-\s+/, "● ").replace(/^•\s+/, "● "),
+        ),
+    });
+
     while (i < lines.length) {
-        const line = lines[i]!;
-        if (/^(?:●|•)/.test(line)) {
-            i++;
+        if (isBullet(lines[i]!)) {
+            const nodes: NotesNode[] = [];
+            while (i < lines.length && isBullet(lines[i]!)) {
+                nodes.push(bulletNode(lines[i]!));
+                i++;
+            }
+            sections.push({ bulletStyle: "hyphen-plus", nodes: consolidateInlineBlankSuffixes(nodes) });
             continue;
         }
-        const sectionTitle = line;
+        const sectionTitle = lines[i]!;
         i++;
         const nodes: NotesNode[] = [];
-        while (i < lines.length && /^(?:●|•)/.test(lines[i]!)) {
-            nodes.push({
-                type: "bullet",
-                level: 0,
-                parts: parseBulletParts(lines[i]!),
-            });
+        while (i < lines.length && isBullet(lines[i]!)) {
+            nodes.push(bulletNode(lines[i]!));
             i++;
         }
         sections.push({
             sectionTitle,
             bulletStyle: "hyphen-plus",
-            nodes,
+            nodes: consolidateInlineBlankSuffixes(nodes),
         });
     }
 
     if (sections.length === 0) return null;
-    return { instruction, instructionSub, title, sections };
+    return {
+        instruction,
+        instructionSub,
+        title,
+        sections: sections.map((s) => ({
+            ...s,
+            nodes: consolidateInlineBlankSuffixes(s.nodes),
+        })),
+    };
 }
 
 export function parseTrueFalseFromPassageContent(
@@ -227,7 +262,7 @@ export function parseMangledNotesInstruction(
         sections.push({
             sectionTitle: title,
             bulletStyle: "hyphen-plus",
-            nodes,
+            nodes: consolidateInlineBlankSuffixes(nodes),
         });
     }
 

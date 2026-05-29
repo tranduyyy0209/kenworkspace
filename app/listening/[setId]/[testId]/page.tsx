@@ -545,11 +545,14 @@ export default function ListeningTestPage() {
     };
     switch (currentPart) {
       case 1:
-        return <Part1Content {...partProps} content={partContent.part1} />;
+        return (
+          <Part1Content {...partProps} setId={setId} content={partContent.part1} />
+        );
       case 2:
         return (
           <Part2Content
             {...partProps}
+            setId={setId}
             getChooseTwoSelection={getChooseTwoSelection}
             toggleChooseTwo={toggleChooseTwo}
             content={partContent.part2}
@@ -559,19 +562,27 @@ export default function ListeningTestPage() {
         return (
           <Part3Content
             {...partProps}
+            setId={setId}
             getChooseTwoSelection={getChooseTwoSelection}
             toggleChooseTwo={toggleChooseTwo}
             content={partContent.part3}
           />
         );
       case 4:
-        return <Part4Content {...partProps} content={partContent.part4} />;
+        return (
+          <Part4Content
+            {...partProps}
+            setId={setId}
+            content={partContent.part4}
+          />
+        );
       default:
         return null;
     }
   }, [
     currentPart,
     partContent,
+    setId,
     answers,
     updateAnswer,
     isCorrect,

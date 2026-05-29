@@ -440,61 +440,95 @@ export const engnovateReadingContent: Record<string, any> = {
             "1": {
                 "blocks": [
                     {
+                        "type": "paragraphMatch",
+                        "instruction": "The Reading Passage has seven paragraphs, A-G.\n\nChoose the correct heading for each paragraph from the list of headings below.\n\nWrite the correct number, i-ix, in boxes 1-7 on your answer sheet.",
+                        "listTitle": "List of Headings",
+                        "letters": [
+                            "i",
+                            "ii",
+                            "iii",
+                            "iv",
+                            "v",
+                            "vi",
+                            "vii",
+                            "viii",
+                            "ix"
+                        ],
+                        "headings": [
+                            {
+                                "letter": "i",
+                                "text": "The search for the reasons for an increase in population"
+                            },
+                            {
+                                "letter": "ii",
+                                "text": "Industrialisation and the fear of unemployment"
+                            },
+                            {
+                                "letter": "iii",
+                                "text": "The development of cities in Japan"
+                            },
+                            {
+                                "letter": "iv",
+                                "text": "The time and place of the Industrial Revolution"
+                            },
+                            {
+                                "letter": "v",
+                                "text": "The cases of Holland, France and China"
+                            },
+                            {
+                                "letter": "vi",
+                                "text": "Changes in drinking habits in Britain"
+                            },
+                            {
+                                "letter": "vii",
+                                "text": "Two keys to Britain’s industrial revolution"
+                            },
+                            {
+                                "letter": "viii",
+                                "text": "Conditions required for industrialisation"
+                            },
+                            {
+                                "letter": "ix",
+                                "text": "Comparisons with Japan lead to the answer"
+                            }
+                        ],
+                        "items": [
+                            { "qNum": 1, "text": "Paragraph A" },
+                            { "qNum": 2, "text": "Paragraph B" },
+                            { "qNum": 3, "text": "Paragraph C" },
+                            { "qNum": 4, "text": "Paragraph D" },
+                            { "qNum": 5, "text": "Paragraph E" },
+                            { "qNum": 6, "text": "Paragraph F" },
+                            { "qNum": 7, "text": "Paragraph G" }
+                        ]
+                    },
+                    {
                         "type": "trueFalseNg",
-                        "instruction": "The Reading Passage has seven paragraphs, A-G . Choose the correct heading for each paragraph from the list of headings below. Write the correct number, i-ix , in boxes on your answer sheet List of Headings i The search for the reasons for an increase in population ii Industrialisation and the fear of unemployment iii The development of cities in Japan 4 The time and place of the Industrial Revolution iv The time and place of the Industrial Revolution v The cases of Holland, France and China vi Changes in drinking habits in Britain vii Two keys to Britain’s industrial revolution viii Conditions required for industrialisation ix Comparisons with Japan lead to the answer",
-                        "instructionSub": "",
+                        "instruction": "Do the following statements agree with the information given in Reading Passage 1?\n\nIn boxes 8-13 on your answer sheet,\n\nWrite\n\nTRUE if the statement agrees with the information\nFALSE if the statement contradicts the information\nNOT GIVEN if there is no information on this",
                         "questions": [
                             {
-                                "qNum": 1,
-                                "text": "Paragraph A"
-                            },
-                            {
-                                "qNum": 2,
-                                "text": "Paragraph B"
-                            },
-                            {
-                                "qNum": 3,
-                                "text": "Paragraph C"
-                            },
-                            {
-                                "qNum": 4,
-                                "text": "Paragraph D"
-                            },
-                            {
-                                "qNum": 5,
-                                "text": "Paragraph E"
-                            },
-                            {
-                                "qNum": 6,
-                                "text": "Paragraph F"
-                            },
-                            {
-                                "qNum": 7,
-                                "text": "Paragraph G"
-                            },
-                            {
                                 "qNum": 8,
-                                "text": "NOT GIVEN"
+                                "text": "China’s transport system was not suitable for industry in the 18th century."
                             },
                             {
                                 "qNum": 9,
-                                "text": "NOT GIVEN"
+                                "text": "Tea and beer both helped to prevent dysentery in Britain."
                             },
                             {
                                 "qNum": 10,
-                                "text": "NOT GIVEN"
+                                "text": "Roy Porter disagrees with Professor Macfarlane’s findings."
                             },
                             {
                                 "qNum": 11,
-                                "text": "NOT GIVEN"
+                                "text": "After 1740, there was a reduction in population in Britain."
                             },
                             {
                                 "qNum": 12,
-                                "text": "NOT GIVEN"
+                                "text": "People in Britain used to make beer at home."
                             },
                             {
                                 "qNum": 13,
-                                "text": "NOT GIVEN"
+                                "text": "The tax on malt indirectly caused a rise in the death rate."
                             }
                         ]
                     }
@@ -503,30 +537,9 @@ export const engnovateReadingContent: Record<string, any> = {
             "2": {
                 "blocks": [
                     {
-                        "type": "matchPerson",
-                        "instruction": "The Reading Passage has six paragraphs, A-F . Which paragraph contains the following information? Write the correct letter, A-F , in boxes on your answer sheet NB You may use any letter more than once.",
-                        "people": [
-                            {
-                                "letter": "A",
-                                "name": "A"
-                            },
-                            {
-                                "letter": "B",
-                                "name": "B"
-                            },
-                            {
-                                "letter": "C",
-                                "name": "C"
-                            },
-                            {
-                                "letter": "D",
-                                "name": "D"
-                            },
-                            {
-                                "letter": "E",
-                                "name": "E"
-                            }
-                        ],
+                        "type": "paragraphMatch",
+                        "instruction": "The Reading Passage has six paragraphs, A-F.\n\nWhich paragraph contains the following information?\n\nWrite the correct letter, A-F, in boxes 14-17 on your answer sheet.\n\nNB You may use any letter more than once.",
+                        "letters": ["A", "B", "C", "D", "E", "F"],
                         "items": [
                             {
                                 "qNum": 14,
@@ -543,7 +556,21 @@ export const engnovateReadingContent: Record<string, any> = {
                             {
                                 "qNum": 17,
                                 "text": "examples of classroom techniques which favour socially-disadvantaged children."
-                            },
+                            }
+                        ]
+                    },
+                    {
+                        "type": "matchPerson",
+                        "instruction": "Look at the following statements and the list of people below.\n\nMatch each statement with the correct person or people, A-E.\n\nWrite the correct letter, A-E, in boxes 18-22 on your answer sheet.",
+                        "listLabel": "List of People",
+                        "people": [
+                            { "letter": "A", "name": "Freeman" },
+                            { "letter": "B", "name": "Shore and Kanevsky" },
+                            { "letter": "C", "name": "Elshout" },
+                            { "letter": "D", "name": "Simonton" },
+                            { "letter": "E", "name": "Boekaerts" }
+                        ],
+                        "items": [
                             {
                                 "qNum": 18,
                                 "text": "Less time can be spent on exercises with gifted pupils who produce accurate work."
@@ -565,56 +592,160 @@ export const engnovateReadingContent: Record<string, any> = {
                                 "text": "Really successful students have learnt a considerable amount about their subject."
                             }
                         ]
+                    },
+                    {
+                        "type": "sentenceCompletion",
+                        "instruction": "Complete the sentences below.",
+                        "instructionSub": "Choose NO MORE THAN THREE WORDS from the passage for each answer. Write your answers in boxes 23-26 on your answer sheet.",
+                        "items": [
+                            {
+                                "qNum": 23,
+                                "textBefore": "One study found a strong connection between children’s IQ and the availability of ",
+                                "textAfter": " at home."
+                            },
+                            {
+                                "qNum": 24,
+                                "textBefore": "Children of average ability seem to need more direction from teachers because they do not have ",
+                                "textAfter": "."
+                            },
+                            {
+                                "qNum": 25,
+                                "textBefore": "Meta-cognition involves children understanding their own learning strategies, as well as developing ",
+                                "textAfter": "."
+                            },
+                            {
+                                "qNum": 26,
+                                "textBefore": "Teachers who rely on what is known as ",
+                                "textAfter": " often produce sets of impressive grades in class tests."
+                            }
+                        ]
                     }
                 ]
             },
             "3": {
                 "blocks": [
                     {
-                        "type": "trueFalseNg",
-                        "instruction": "Complete the summary using the list of words, A-L , below. Write the correct letter, A-L , in boxes on your answer sheet. A institution B mass production C mechanical processes D public E paints F artist G size H underlying ideas I basic technology J readers K picture frames L assistants The value attached to original works of art People go to art museums because they accept the value of seeing an original work of art. But they do not go to museums to read original manuscripts of novels, perhaps because the availability of novels has depended on 27 A B C D E F G H I J K L for so long, and also because with novels, the 28 A B C D E F G H I J K L are the most important thing. However, in historical times artists such as Leonardo were happy to instruct 29 A B C D E F G H I J K L to produce copies of their work and these days new methods of reproduction allow excellent replication of surface relief features as well as colour and 30 A B C D E F G H I J K L . It is regrettable that museums still promote the superiority of original works of art, since this may not be in the interests of the 31 A B C D E F G H I J K L .",
-                        "instructionSub": "",
+                        "type": "summaryFromList",
+                        "instruction": "Complete the summary using the list of words, A-L, below.\n\nWrite the correct letter, A-L, in boxes 27-31 on your answer sheet.",
+                        "title": "The value attached to original works of art",
+                        "options": [
+                            { "letter": "A", "text": "institution" },
+                            { "letter": "B", "text": "mass production" },
+                            { "letter": "C", "text": "mechanical processes" },
+                            { "letter": "D", "text": "public" },
+                            { "letter": "E", "text": "paints" },
+                            { "letter": "F", "text": "artist" },
+                            { "letter": "G", "text": "size" },
+                            { "letter": "H", "text": "underlying ideas" },
+                            { "letter": "I", "text": "basic technology" },
+                            { "letter": "J", "text": "readers" },
+                            { "letter": "K", "text": "picture frames" },
+                            { "letter": "L", "text": "assistants" }
+                        ],
+                        "items": [
+                            {
+                                "qNum": 27,
+                                "prefix": "People go to art museums because they accept the value of seeing an original work of art. But they do not go to museums to read original manuscripts of novels, perhaps because the availability of novels has depended on ",
+                                "suffix": " for so long, and also because with novels, the "
+                            },
+                            {
+                                "qNum": 28,
+                                "prefix": "",
+                                "suffix": " are the most important thing."
+                            },
+                            {
+                                "qNum": 29,
+                                "prefix": "However, in historical times artists such as Leonardo were happy to instruct ",
+                                "suffix": " to produce copies of their work and these days new methods of reproduction allow excellent replication of surface relief features as well as colour and "
+                            },
+                            {
+                                "qNum": 30,
+                                "prefix": "",
+                                "suffix": "."
+                            },
+                            {
+                                "qNum": 31,
+                                "prefix": "It is regrettable that museums still promote the superiority of original works of art, since this may not be in the interests of the ",
+                                "suffix": "."
+                            }
+                        ]
+                    },
+                    {
+                        "type": "multipleChoice",
+                        "instruction": "Choose the correct letter, A, B, C or D.\n\nWrite the correct letter in boxes 32-35 on your answer sheet.",
                         "questions": [
                             {
                                 "qNum": 32,
-                                "text": "the need to put individual well-being above large-scale artistic schemes."
+                                "text": "The writer mentions London’s National Gallery to illustrate",
+                                "options": [
+                                    { "letter": "A", "text": "the undesirable cost to a nation of maintaining a huge collection of art." },
+                                    { "letter": "B", "text": "the conflict that may arise in society between financial and artistic values." },
+                                    { "letter": "C", "text": "the negative effect a museum can have on visitors’ opinions of themselves." },
+                                    { "letter": "D", "text": "the need to put individual well-being above large-scale artistic schemes." }
+                                ]
                             },
                             {
                                 "qNum": 33,
-                                "text": "they feel their personal reaction is of no significance."
+                                "text": "The writer says that today, viewers may be unwilling to criticise art because",
+                                "options": [
+                                    { "letter": "A", "text": "they lack the knowledge needed to support an opinion." },
+                                    { "letter": "B", "text": "they fear it may have financial implications." },
+                                    { "letter": "C", "text": "they have no real concept of the work’s value." },
+                                    { "letter": "D", "text": "they feel their personal reaction is of no significance." }
+                                ]
                             },
                             {
                                 "qNum": 34,
-                                "text": "the inappropriate nature of the individual works selected for exhibition."
+                                "text": "According to the writer, the ‘displacement effect’ on the visitor is caused by",
+                                "options": [
+                                    { "letter": "A", "text": "the variety of works on display and the way they are arranged." },
+                                    { "letter": "B", "text": "the impossibility of viewing particular works of art over a long period." },
+                                    { "letter": "C", "text": "the similar nature of the paintings and the lack of great works." },
+                                    { "letter": "D", "text": "the inappropriate nature of the individual works selected for exhibition." }
+                                ]
                             },
                             {
                                 "qNum": 35,
-                                "text": "have a specific beginning or end."
-                            },
+                                "text": "The writer says that unlike other forms of art, a painting does not",
+                                "options": [
+                                    { "letter": "A", "text": "involve direct contact with an audience." },
+                                    { "letter": "B", "text": "require a specific location for a performance." },
+                                    { "letter": "C", "text": "need the involvement of other professionals." },
+                                    { "letter": "D", "text": "have a specific beginning or end." }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "trueFalseNg",
+                        "variant": "yesNoNg",
+                        "instruction": "Do the following statements agree with the views of the writer in Reading Passage 3?\n\nIn boxes 36-40 on your answer sheet, write\n\nYES if the statement agrees with the views of the writer\nNO if the statement contradicts the views of the writer\nNOT GIVEN if it is impossible to say what the writer thinks about this",
+                        "questions": [
                             {
                                 "qNum": 36,
-                                "text": "NOT GIVEN"
+                                "text": "Art history should focus on discovering the meaning of art using a range of media."
                             },
                             {
                                 "qNum": 37,
-                                "text": "NOT GIVEN"
+                                "text": "The approach of art historians conflicts with that of art museums."
                             },
                             {
                                 "qNum": 38,
-                                "text": "NOT GIVEN"
+                                "text": "People should be encouraged to give their opinions openly on works of art."
                             },
                             {
                                 "qNum": 39,
-                                "text": "NOT GIVEN"
+                                "text": "Reproductions of fine art should only be sold to the public if they are of high quality."
                             },
                             {
                                 "qNum": 40,
-                                "text": "NOT GIVEN"
+                                "text": "In the future, those with power are likely to encourage more people to enjoy art."
                             }
                         ]
                     }
                 ]
-            }
+            },
+        
         }
     },
     "cambridge-10|test-3": {

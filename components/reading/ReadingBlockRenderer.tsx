@@ -1,6 +1,7 @@
 "use client";
 
 import { HighlightableSegment, inputClass, selectClass } from "@/components/ielts";
+import { groupSummaryBlankParagraphs } from "@/lib/reading-passage-format";
 import { QBadge } from "@/app/listening/[setId]/[testId]/components/shared/QBadge";
 import type { ReadingQuestionBlock } from "@/lib/reading-content";
 import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
@@ -16,6 +17,12 @@ function formatCorrectAnswer(ans: string | string[] | undefined): string {
 const readingInputClass = (correct: boolean | null) =>
     inputClass(correct, "min-w-[7rem]");
 
+const summarySelectClass = (correct: boolean | null) =>
+    `${selectClass(correct)} inline-block w-[3.25rem] max-w-[4rem] shrink-0 align-baseline mx-0.5`;
+
+const summaryInputClass = (correct: boolean | null) =>
+    `${readingInputClass(correct)} inline-block align-baseline mx-0.5`;
+
 export type ReadingBlockRendererProps = {
     block: ReadingQuestionBlock;
     blockIndex: number;
@@ -24,6 +31,8 @@ export type ReadingBlockRendererProps = {
     isCorrect: (qNum: number) => boolean | null;
     submitted: boolean;
     getCorrectAnswerText?: (qNum: number) => string | string[] | undefined;
+    /** Cambridge 11–19: one summary line per item, no paragraph grouping. */
+    noParserRules?: boolean;
 };
 
 export function ReadingBlockRenderer({
@@ -34,6 +43,7 @@ export function ReadingBlockRenderer({
     isCorrect,
     submitted,
     getCorrectAnswerText,
+    noParserRules = false,
 }: ReadingBlockRendererProps) {
     const seg = (suffix: string, qNum?: number) =>
         `reading-b${blockIndex}${qNum != null ? `-q${qNum}` : ""}-${suffix}`;
@@ -342,42 +352,68 @@ export function ReadingBlockRenderer({
     }
 
     if (block.type === "summary") {
+        const paragraphs = noParserRules
+            ? block.items.map((item) => [item])
+            : groupSummaryBlankParagraphs(block.items);
         return (
             <div className="space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
-                <div className="space-y-2 text-base">
-                    {block.items.map(({ qNum, prefix, suffix }) => {
-                        const correct = isCorrect(qNum);
-                        return (
-                            <p key={qNum} id={`reading-answer-${qNum}`}>
-                                <HighlightableSegment id={seg("pre", qNum)}>
-                                    {prefix}
-                                </HighlightableSegment>
-                                <input
-                                    type="text"
-                                    value={answers[qNum] ?? ""}
-                                    onChange={(e) =>
-                                        updateAnswer(qNum, e.target.value)
-                                    }
-                                    disabled={submitted}
-                                    className={readingInputClass(correct)}
-                                />
-                                {suffix != null ? (
-                                    <HighlightableSegment id={seg("suf", qNum)}>
-                                        {suffix}
-                                    </HighlightableSegment>
-                                ) : null}
-                                {submitted ? (
-                                    <ReadingAnswerFeedback
-                                        correct={correct}
-                                        correctText={formatCorrectAnswer(
-                                            getCorrectAnswerText?.(qNum),
-                                        )}
-                                    />
-                                ) : null}
-                            </p>
-                        );
-                    })}
+                <div className="text-base leading-relaxed">
+                    {paragraphs.map((group, gi) => (
+                        <p
+                            key={gi}
+                            className="mb-4 text-justify last:mb-0"
+                        >
+                            {group.map(({ qNum, prefix, suffix }) => {
+                                const correct = isCorrect(qNum);
+                                return (
+                                    <span
+                                        key={qNum}
+                                        id={`reading-answer-${qNum}`}
+                                        className="inline"
+                                    >
+                                        <HighlightableSegment
+                                            id={seg("pre", qNum)}
+                                        >
+                                            {prefix}
+                                        </HighlightableSegment>
+                                        <input
+                                            type="text"
+                                            value={answers[qNum] ?? ""}
+                                            onChange={(e) =>
+                                                updateAnswer(
+                                                    qNum,
+                                                    e.target.value,
+                                                )
+                                            }
+                                            disabled={submitted}
+                                            className={summaryInputClass(
+                                                correct,
+                                            )}
+                                            aria-label={`Answer ${qNum}`}
+                                        />
+                                        {suffix != null ? (
+                                            <HighlightableSegment
+                                                id={seg("suf", qNum)}
+                                            >
+                                                {suffix}
+                                            </HighlightableSegment>
+                                        ) : null}
+                                        {submitted ? (
+                                            <ReadingAnswerFeedback
+                                                correct={correct}
+                                                correctText={formatCorrectAnswer(
+                                                    getCorrectAnswerText?.(
+                                                        qNum,
+                                                    ),
+                                                )}
+                                            />
+                                        ) : null}
+                                    </span>
+                                );
+                            })}
+                        </p>
+                    ))}
                 </div>
             </div>
         );
@@ -477,6 +513,9 @@ export function ReadingBlockRenderer({
     }
 
     if (block.type === "summaryFromList") {
+        const paragraphs = noParserRules
+            ? block.items.map((item) => [item])
+            : groupSummaryBlankParagraphs(block.items);
         return (
             <div className="space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
@@ -490,45 +529,73 @@ export function ReadingBlockRenderer({
                         </p>
                     ))}
                 </div>
-                <div className="space-y-2 text-base">
-                    {block.items.map(({ qNum, prefix, suffix }) => {
-                        const correct = isCorrect(qNum);
-                        return (
-                            <p key={qNum} id={`reading-answer-${qNum}`}>
-                                <HighlightableSegment id={seg("pre", qNum)}>
-                                    {prefix}
-                                </HighlightableSegment>
-                                <select
-                                    value={answers[qNum] ?? ""}
-                                    onChange={(e) =>
-                                        updateAnswer(qNum, e.target.value)
-                                    }
-                                    disabled={submitted}
-                                    className={selectClass(correct)}
-                                >
-                                    <option value=""> </option>
-                                    {block.options.map(({ letter }) => (
-                                        <option key={letter} value={letter}>
-                                            {letter}
-                                        </option>
-                                    ))}
-                                </select>
-                                {suffix != null ? (
-                                    <HighlightableSegment id={seg("suf", qNum)}>
-                                        {suffix}
-                                    </HighlightableSegment>
-                                ) : null}
-                                {submitted ? (
-                                    <ReadingAnswerFeedback
-                                        correct={correct}
-                                        correctText={formatCorrectAnswer(
-                                            getCorrectAnswerText?.(qNum),
-                                        )}
-                                    />
-                                ) : null}
-                            </p>
-                        );
-                    })}
+                <div className="text-base leading-relaxed">
+                    {paragraphs.map((group, gi) => (
+                        <p
+                            key={gi}
+                            className="mb-4 text-justify last:mb-0"
+                        >
+                            {group.map(({ qNum, prefix, suffix }) => {
+                                const correct = isCorrect(qNum);
+                                return (
+                                    <span
+                                        key={qNum}
+                                        id={`reading-answer-${qNum}`}
+                                        className="inline"
+                                    >
+                                        <HighlightableSegment
+                                            id={seg("pre", qNum)}
+                                        >
+                                            {prefix}
+                                        </HighlightableSegment>
+                                        <select
+                                            value={answers[qNum] ?? ""}
+                                            onChange={(e) =>
+                                                updateAnswer(
+                                                    qNum,
+                                                    e.target.value,
+                                                )
+                                            }
+                                            disabled={submitted}
+                                            aria-label={`Answer ${qNum}`}
+                                            className={summarySelectClass(
+                                                correct,
+                                            )}
+                                        >
+                                            <option value=""> </option>
+                                            {block.options.map(
+                                                ({ letter }) => (
+                                                    <option
+                                                        key={letter}
+                                                        value={letter}
+                                                    >
+                                                        {letter}
+                                                    </option>
+                                                ),
+                                            )}
+                                        </select>
+                                        {suffix != null ? (
+                                            <HighlightableSegment
+                                                id={seg("suf", qNum)}
+                                            >
+                                                {suffix}
+                                            </HighlightableSegment>
+                                        ) : null}
+                                        {submitted ? (
+                                            <ReadingAnswerFeedback
+                                                correct={correct}
+                                                correctText={formatCorrectAnswer(
+                                                    getCorrectAnswerText?.(
+                                                        qNum,
+                                                    ),
+                                                )}
+                                            />
+                                        ) : null}
+                                    </span>
+                                );
+                            })}
+                        </p>
+                    ))}
                 </div>
             </div>
         );

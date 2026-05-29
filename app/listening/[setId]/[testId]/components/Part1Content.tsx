@@ -4,13 +4,22 @@ import type { Part1CellPart, Part1TableContentData, Part1Table4ColContentData, P
 import { MatchingSection } from "./shared/MatchingSection";
 import { HighlightableSegment } from "./HighlightContext";
 import { GenericPartContent } from "./GenericPartContent";
-import { parseNotesSection } from "@/lib/listening-notes-schema";
+import { isCambridgeNoParserRange } from "@/lib/cambridge-no-parser";
+import {
+    parseNotesSection,
+    parseNotesSectionLinear,
+    consolidateInlineBlankSuffixes,
+    type NotesSection,
+} from "@/lib/listening-notes-schema";
 import { NotesCellParts } from "./shared/NotesCellParts";
 import { NotesStructuredRenderer } from "./shared/NotesStructuredRenderer";
 import { QBadge } from "./shared/QBadge";
 import { IeltsQuestionIntro } from "@/components/ielts/IeltsQuestionIntro";
+import { SingleChoiceSection } from "./shared/SingleChoiceSection";
+import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";
 import { inputClass, listeningSectionCardClass, notesContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass, selectClass } from "./shared/questionStyles";
 type Props = {
+    setId?: string;
     answers: Record<number, string>;
     updateAnswer: (qNum: number, value: string) => void;
     isCorrect: (qNum: number) => boolean | null;
@@ -38,12 +47,64 @@ function isTable4ColContent(c: Props["content"]): c is Part1Table4ColContentData
 function isPart1NotesContent(c: Props["content"]): c is Part1NotesContentData {
     return c != null && typeof c === "object" && "sections" in c && !("table" in c && (c as Part1TablePlusNotesContentData).table);
 }
+function part1BlankNums(section: Part1NotesContentData["sections"][number]): number[] {
+    if (section.nodes?.length) {
+        const nums: number[] = [];
+        for (const node of section.nodes) {
+            if (!("parts" in node)) continue;
+            for (const p of node.parts) {
+                if (p.type === "blank" && p.qNum < 99) nums.push(p.qNum);
+            }
+        }
+        return nums;
+    }
+    return (section.content ?? [])
+        .map((p) => ("blank" in p ? p.blank : null))
+        .filter((n): n is number => n != null && n < 99);
+}
+function part1NotesSection(
+    section: Part1NotesContentData["sections"][number],
+    bulletStyle: Part1NotesContentData["bulletStyle"],
+    linear: boolean,
+): NotesSection {
+    if (section.nodes?.length) {
+        return {
+            sectionTitle: section.title.trim() || undefined,
+            bulletStyle,
+            nodes: consolidateInlineBlankSuffixes(section.nodes),
+        };
+    }
+    const raw = section.content ?? [];
+    const normalizedContent = linear
+        ? raw
+        : raw.map((part) => {
+              if (!("text" in part) || typeof part.text !== "string")
+                  return part;
+              const t = part.text
+                  .replace(/^\n+/, "")
+                  .replace(/\n{2,}/g, "\n");
+              return { ...part, text: t };
+          });
+    const opts = {
+        sectionTitle: section.title.trim() || undefined,
+        keepDashBullet: false as const,
+        bulletStyle: (bulletStyle ?? "default") as import("@/lib/listening-notes-schema").NotesBulletStyle,
+    };
+    return linear
+        ? parseNotesSectionLinear(normalizedContent, opts)
+        : parseNotesSection(normalizedContent, opts);
+}
 function isPart1TablePlusNotesContent(c: Props["content"]): c is Part1TablePlusNotesContentData {
     return c != null && typeof c === "object" && "table" in c && (c as Part1TablePlusNotesContentData).table != null;
 }
-function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, }: Props) {
+function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, }: Props) {
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
     const cellProps = { answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText };
+    const linearNotes = isCambridgeNoParserRange(setId);
+    const notesCellProps = {
+        ...cellProps,
+        ...(linearNotes ? { simpleLineBreaks: true as const } : {}),
+    };
     if (!content) {
         return (<GenericPartContent partNumber={1} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText}/>);
     }
@@ -69,13 +130,13 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
             <tbody>
               {content.rows.map((row, ri) => (<tr key={ri} className="border-b border-zinc-200 dark:border-zinc-800 last:border-b-0">
                   <td className="border-r border-zinc-200 px-4 py-2.5 align-top font-semibold text-zinc-800 dark:border-zinc-800 dark:text-zinc-100">
-                    <NotesCellParts parts={row.name} segmentIdPrefix={seg(`t3-r${ri}-name`)} badgeVariant="outline" {...cellProps}/>
+                    <NotesCellParts parts={row.name} segmentIdPrefix={seg(`t3-r${ri}-name`)} badgeVariant="outline" {...notesCellProps}/>
                   </td>
                   <td className="border-r border-zinc-200 px-4 py-2.5 align-top dark:border-zinc-800">
-                    <NotesCellParts parts={row.costs} segmentIdPrefix={seg(`t3-r${ri}-costs`)} badgeVariant="outline" {...cellProps}/>
+                    <NotesCellParts parts={row.costs} segmentIdPrefix={seg(`t3-r${ri}-costs`)} badgeVariant="outline" {...notesCellProps}/>
                   </td>
                   <td className="px-4 py-2.5 align-top">
-                    <NotesCellParts parts={row.notes} segmentIdPrefix={seg(`t3-r${ri}-notes`)} badgeVariant="outline" {...cellProps}/>
+                    <NotesCellParts parts={row.notes} segmentIdPrefix={seg(`t3-r${ri}-notes`)} badgeVariant="outline" {...notesCellProps}/>
                   </td>
                 </tr>))}
             </tbody>
@@ -106,16 +167,16 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
             <tbody>
               {content.rows.map((row, ri) => (<tr key={ri} className="border-b border-zinc-200 dark:border-zinc-800 last:border-b-0">
                   <td className="border-r border-zinc-200 px-4 py-2.5 align-top font-semibold text-zinc-800 dark:border-zinc-800 dark:text-zinc-100">
-                    <NotesCellParts parts={row.name} segmentIdPrefix={seg(`t4-r${ri}-name`)} badgeVariant="outline" {...cellProps}/>
+                    <NotesCellParts parts={row.name} segmentIdPrefix={seg(`t4-r${ri}-name`)} badgeVariant="outline" {...notesCellProps}/>
                   </td>
                   <td className="border-r border-zinc-200 px-4 py-2.5 align-top dark:border-zinc-800">
-                    <NotesCellParts parts={row.location} segmentIdPrefix={seg(`t4-r${ri}-loc`)} badgeVariant="outline" {...cellProps}/>
+                    <NotesCellParts parts={row.location} segmentIdPrefix={seg(`t4-r${ri}-loc`)} badgeVariant="outline" {...notesCellProps}/>
                   </td>
                   <td className="border-r border-zinc-200 px-4 py-2.5 align-top dark:border-zinc-800">
-                    <NotesCellParts parts={row.reason} segmentIdPrefix={seg(`t4-r${ri}-reason`)} badgeVariant="outline" {...cellProps}/>
+                    <NotesCellParts parts={row.reason} segmentIdPrefix={seg(`t4-r${ri}-reason`)} badgeVariant="outline" {...notesCellProps}/>
                   </td>
                   <td className="px-4 py-2.5 align-top">
-                    <NotesCellParts parts={row.other} segmentIdPrefix={seg(`t4-r${ri}-other`)} badgeVariant="outline" {...cellProps}/>
+                    <NotesCellParts parts={row.other} segmentIdPrefix={seg(`t4-r${ri}-other`)} badgeVariant="outline" {...notesCellProps}/>
                   </td>
                 </tr>))}
             </tbody>
@@ -200,7 +261,7 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
                         </p>) : null}
                     </>) : null}
                   <div className={section.title ? "mt-2 " + notesContentClass : notesContentClass}>
-                    <NotesCellParts parts={normalizedContent} segmentIdPrefix={seg(`sec-${i}-content`)} defaultWidth="min-w-[6.5rem]" badgeVariant="outline" bulletChar="•" {...cellProps}/>
+                    <NotesCellParts parts={normalizedContent} segmentIdPrefix={seg(`sec-${i}-content`)} defaultWidth="min-w-[6.5rem]" badgeVariant="outline" bulletChar="•" {...notesCellProps}/>
                   </div>
                 </div>);
                     })}
@@ -256,23 +317,23 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
                         return rows.map((row, ri) => (<tr key={ri} className="border-b border-zinc-200 dark:border-zinc-800 last:border-b-0">
                       {is4Col && "location" in row ? (<>
                           {firstColRowSpan[ri] > 0 && (<td rowSpan={firstColRowSpan[ri]} className="border-r border-zinc-200 px-4 py-2.5 align-top font-semibold text-zinc-800 dark:border-zinc-800 dark:text-zinc-100">
-                              <NotesCellParts parts={row.name} segmentIdPrefix={seg(`t-r${ri}-name`)} badgeVariant="outline" {...cellProps}/>
+                              <NotesCellParts parts={row.name} segmentIdPrefix={seg(`t-r${ri}-name`)} badgeVariant="outline" {...notesCellProps}/>
                             </td>)}
                           <td className="border-r border-zinc-200 px-4 py-2.5 align-top dark:border-zinc-800">
-                            <NotesCellParts parts={row.location} segmentIdPrefix={seg(`t-r${ri}-loc`)} badgeVariant="outline" {...cellProps}/>
+                            <NotesCellParts parts={row.location} segmentIdPrefix={seg(`t-r${ri}-loc`)} badgeVariant="outline" {...notesCellProps}/>
                           </td>
                           <td className="border-r border-zinc-200 px-4 py-2.5 align-top dark:border-zinc-800">
-                            <NotesCellParts parts={row.reason} segmentIdPrefix={seg(`t-r${ri}-reason`)} badgeVariant="outline" {...cellProps}/>
+                            <NotesCellParts parts={row.reason} segmentIdPrefix={seg(`t-r${ri}-reason`)} badgeVariant="outline" {...notesCellProps}/>
                           </td>
                           <td className="px-4 py-2.5 align-top">
-                            <NotesCellParts parts={row.other} segmentIdPrefix={seg(`t-r${ri}-other`)} badgeVariant="outline" {...cellProps}/>
+                            <NotesCellParts parts={row.other} segmentIdPrefix={seg(`t-r${ri}-other`)} badgeVariant="outline" {...notesCellProps}/>
                           </td>
                         </>) : (<>
                           {firstColRowSpan[ri] > 0 && (<td rowSpan={firstColRowSpan[ri]} className="border-r border-zinc-200 px-4 py-2.5 align-top font-semibold text-zinc-800 dark:border-zinc-800 dark:text-zinc-100">
-                              <NotesCellParts parts={row.name} segmentIdPrefix={seg(`t-r${ri}-name`)} badgeVariant="outline" {...cellProps}/>
+                              <NotesCellParts parts={row.name} segmentIdPrefix={seg(`t-r${ri}-name`)} badgeVariant="outline" {...notesCellProps}/>
                             </td>)}
                           <td className="border-r border-zinc-200 px-4 py-2.5 align-top dark:border-zinc-800">
-                            <NotesCellParts parts={"costs" in row ? row.costs : row.location} segmentIdPrefix={seg(`t-r${ri}-c2`)} badgeVariant="outline" {...cellProps}/>
+                            <NotesCellParts parts={"costs" in row ? row.costs : row.location} segmentIdPrefix={seg(`t-r${ri}-c2`)} badgeVariant="outline" {...notesCellProps}/>
                           </td>
                           <td className="px-4 py-2.5 align-top">
                             <NotesCellParts parts={((row as {
@@ -299,38 +360,71 @@ function Part1ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
         return <>{parts.map((p) => p.el)}</>;
     }
     if (isPart1NotesContent(content)) {
-        const blanks = content.sections.flatMap((s) => s.content.map((p) => ("blank" in p ? p.blank : null)).filter((n): n is number => n != null && n < 99));
-        const minQ = blanks.length > 0 ? Math.min(...blanks) : 1;
-        const maxQ = blanks.length > 0 ? Math.max(...blanks) : 10;
-        const parsedSections = content.sections.map((section) => {
-            const normalizedContent = section.content.map((part) => {
-                if (!("text" in part) || typeof part.text !== "string")
-                    return part;
-                const t = part.text.replace(/^\n+/, "").replace(/\n{2,}/g, "\n");
-                return { ...part, text: t };
-            });
-            return parseNotesSection(normalizedContent, {
-                sectionTitle: section.title.trim() || undefined,
-                keepDashBullet: false,
-                bulletStyle: content.bulletStyle ?? "default",
-            });
-        });
+        const blanks = content.sections.flatMap((s) => part1BlankNums(s));
+        const mcq = content.singleChoice;
+        const mcqNums = mcq?.questions.map((q) => q.qNum) ?? [];
+        const allNums = [...mcqNums, ...blanks];
+        const minQ = allNums.length > 0 ? Math.min(...allNums) : 1;
+        const maxQ = allNums.length > 0 ? Math.max(...allNums) : 10;
+        const parsedSections = content.sections.map((section) =>
+            part1NotesSection(section, content.bulletStyle, linearNotes),
+        );
+        const notesMin = blanks.length > 0 ? Math.min(...blanks) : maxQ + 1;
         return (<>
-        <IeltsQuestionIntro qStart={minQ} qEnd={maxQ} instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("inst")} />
-        <section className={`mt-2 ${listeningSectionCardClass} px-5 py-4`}>
-          {parsedSections.map((section, i) => (
-            <NotesStructuredRenderer
-              key={i}
-              section={section}
-              sectionIndex={i}
-              segmentIdPrefix={seg(`sec-${i}`)}
-              isFirstSection={i === 0}
-              {...cellProps}
-              defaultWidth="min-w-[7rem]"
-              badgeVariant="outline"
+        {mcq && mcq.questions.length > 0 ? (
+            <QuestionBlockHeading
+                startQ={Math.min(...mcqNums)}
+                endQ={Math.max(...mcqNums)}
+                instruction={mcq.instruction}
+                segmentIdPrefix={seg("mcq-inst")}
+            >
+                <SingleChoiceSection
+                    instruction={mcq.instruction}
+                    questions={mcq.questions}
+                    segmentIdPrefix={seg("mcq")}
+                    answers={answers}
+                    updateAnswer={updateAnswer}
+                    isCorrect={isCorrect}
+                    submitted={submitted}
+                    radioNamePrefix="p1"
+                    getCorrectAnswerText={getCorrectAnswerText}
+                    instructionOutside
+                />
+            </QuestionBlockHeading>
+        ) : null}
+        {blanks.length > 0 ? (
+            <>
+                <IeltsQuestionIntro
+                    qStart={notesMin}
+                    qEnd={Math.max(...blanks)}
+                    instruction={content.instruction}
+                    instructionSub={content.instructionSub}
+                    segmentIdPrefix={seg("inst")}
+                />
+                <section className={`mt-2 ${listeningSectionCardClass} px-5 py-4`}>
+                    {parsedSections.map((section, i) => (
+                        <NotesStructuredRenderer
+                            key={i}
+                            section={section}
+                            sectionIndex={i}
+                            segmentIdPrefix={seg(`sec-${i}`)}
+                            isFirstSection={i === 0}
+                            {...cellProps}
+                            defaultWidth="min-w-[7rem]"
+                            badgeVariant="outline"
+                        />
+                    ))}
+                </section>
+            </>
+        ) : !mcq ? (
+            <IeltsQuestionIntro
+                qStart={minQ}
+                qEnd={maxQ}
+                instruction={content.instruction}
+                instructionSub={content.instructionSub}
+                segmentIdPrefix={seg("inst")}
             />
-          ))}
-        </section>
+        ) : null}
       </>);
     }
     return (<GenericPartContent partNumber={1} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText}/>);

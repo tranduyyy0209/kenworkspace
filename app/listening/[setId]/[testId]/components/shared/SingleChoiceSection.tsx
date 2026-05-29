@@ -47,7 +47,7 @@ export function SingleChoiceSection({ instruction, questions, segmentIdPrefix, a
           <HighlightableSegment id={seg("single-inst")}>{instruction}</HighlightableSegment>
         </p>)}
       <section className={`${instructionOutside ? "mt-4" : "mt-4"} ${listeningSectionCardClass}`}>
-        {title && (<p className="mb-4 text-center text-lg font-bold uppercase text-zinc-900 dark:text-zinc-100">
+        {title && (<p className="mb-4 text-center text-lg font-bold text-zinc-900 dark:text-zinc-100">
             <HighlightableSegment id={titleSegmentId ?? seg("title")}>{title}</HighlightableSegment>
           </p>)}
       <ul className="space-y-6">

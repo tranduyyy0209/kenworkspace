@@ -1,8 +1,15 @@
 import type { NotesSection } from "@/lib/listening-notes-schema";
 import type { Part1CellPart } from "@/lib/listening-part-content";
 import { engnovateReadingContent } from "./engnovate-reading-generated/content";
+import { isCambridgeNoParserRange } from "@/lib/cambridge-no-parser";
 import { normalizeReadingContent } from "@/lib/reading-normalize";
 import { formatReadingPassageContent } from "@/lib/reading-passage-format";
+import { readingTestsWithPassages } from "@/lib/reading-data";
+import {
+    buildReadingContentFromPassageData,
+    enhanceReadingNotesSections,
+} from "@/lib/reading-build-from-data";
+import { mergeReadingWithEngnovateGaps } from "@/lib/reading-merge-engnovate";
 
 export type ReadingPassage = {
     part: 1 | 2 | 3;
@@ -134,6 +141,8 @@ export type ReadingQuestionBlock =
     | ReadingMultipleChoiceBlock
     | ReadingSummaryFromListBlock;
 export type ReadingContentMap = {
+    /** Cambridge 11–19: skip passage/notes heuristic parsers. */
+    noParserRules?: boolean;
     passages: ReadingPassage[];
     parts: {
         1: {
@@ -1273,22 +1282,80 @@ export function hasTestContent(setId: string, testId: string): boolean {
     return key in contentByTest || key in engnovateReadingContent;
 }
 
+function formatReadingPassages(content: ReadingContentMap): ReadingContentMap {
+    return {
+        ...content,
+        passages: content.passages.map((p) => ({
+            ...p,
+            content: formatReadingPassageContent(p.content),
+        })),
+    };
+}
+
+function buildReadingFromPassageData(
+    setId: string,
+    testId: string,
+    test: (typeof readingTestsWithPassages)[string],
+): ReadingContentMap {
+    const key = `${setId}|${testId}`;
+    let built = buildReadingContentFromPassageData(test);
+    built = enhanceReadingNotesSections(built, test);
+    const eng = engnovateReadingContent[key] as ReadingContentMap | undefined;
+    if (eng) {
+        built = mergeReadingWithEngnovateGaps(built, eng);
+    }
+    const normalized = normalizeReadingContent(built, setId, testId);
+    const result: ReadingContentMap = formatReadingPassages(normalized);
+    if (isCambridgeNoParserRange(setId)) {
+        result.noParserRules = true;
+    }
+    return result;
+}
+
 export function getReadingContent(setId: string, testId: string): ReadingContentMap | null {
     const key = `${setId}|${testId}`;
-    const raw = contentByTest[key] ?? engnovateReadingContent[key];
+
+    const handBuilt = contentByTest[key];
+    if (handBuilt) {
+        const normalized = normalizeReadingContent(
+            handBuilt as ReadingContentMap,
+            setId,
+            testId,
+        );
+        return formatReadingPassages(normalized);
+    }
+
+    const test = readingTestsWithPassages[key];
+    const canBuildFromPassageData =
+        test &&
+        (isCambridgeNoParserRange(setId) ||
+            test.passages.some((p) => p.questionsText?.trim()));
+
+    if (canBuildFromPassageData && test) {
+        return buildReadingFromPassageData(setId, testId, test);
+    }
+
+    if (isCambridgeNoParserRange(setId) && !test) {
+        const raw = engnovateReadingContent[key];
+        if (!raw) return null;
+        return formatReadingPassages({
+            ...(raw as ReadingContentMap),
+            noParserRules: true,
+            passages: (raw as ReadingContentMap).passages.map((p) => ({
+                ...p,
+                content: p.content.trim(),
+            })),
+        });
+    }
+
+    const raw = engnovateReadingContent[key];
     if (!raw) return null;
     const normalized = normalizeReadingContent(
         raw as ReadingContentMap,
         setId,
         testId,
     );
-    return {
-        ...normalized,
-        passages: normalized.passages.map((p) => ({
-            ...p,
-            content: formatReadingPassageContent(p.content),
-        })),
-    };
+    return formatReadingPassages(normalized);
 }
 
 /** Question wording around each blank — disambiguates passage highlights (e.g. feathers vs yellow-green feathers). */

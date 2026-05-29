@@ -65,6 +65,167 @@ function splitLabelAndTail(line: string): [
         return null;
     return [labelPart + ":", afterColon.trim() ? " " + afterColon.trim() : ""];
 }
+function tryAppendInlineSuffixAfterBlank(
+    parts: InlinePart[],
+    stream: Array<
+        | { kind: "text"; line: string }
+        | { kind: "blank"; qNum: number }
+    >,
+    i: number,
+    keepDashBullet: boolean,
+    bulletStyle: NotesBulletStyle,
+): number {
+    if (!parts.some((p) => p.type === "blank")) return i;
+    const next = stream[i];
+    if (!next || next.kind !== "text") return i;
+    const nextTrimmed = trimLine(next.line);
+    if (
+        !nextTrimmed ||
+        getBulletLevel(next.line, keepDashBullet, bulletStyle) !== null ||
+        splitLabelAndTail(nextTrimmed) ||
+        !shouldMergeSuffixAfterBlank(
+            parts.slice(0, -1),
+            next.line,
+        )
+    ) {
+        return i;
+    }
+    parts.push({ type: "text", text: " " + next.line.trim() });
+    return i + 1;
+}
+/** Strip \\n around blanks so trailing text stays on the same line (Cam 11–19 scrape). */
+export function normalizeCellPartsInline(
+    content: Part1CellPart[],
+): Part1CellPart[] {
+    if (!content?.length) return [];
+    return content.map((part, idx) => {
+        if (!("text" in part)) return part;
+        let text = part.text;
+        if (idx > 0 && "blank" in content[idx - 1]!) {
+            text = text.replace(/^\n+/, " ");
+        }
+        if (idx + 1 < content.length && "blank" in content[idx + 1]!) {
+            text = text.replace(/\n+$/, " ");
+        }
+        return { text };
+    });
+}
+
+/** Suffix text on the next row that should stay inline after a blank (not a new field/bullet). */
+function isLikelyOrphanSuffix(text: string): boolean {
+    const t = text.trim();
+    if (!t) return false;
+    if (/^(●|•|–|-)\s/.test(t)) return false;
+    if (/^[A-Z][A-Z0-9\s'-]{2,}$/.test(t)) return false;
+    if (/^[A-Z][a-zA-Z0-9\s()-]+:\s*$/.test(t) && t.length <= 45) return false;
+    if (/^Trip\s+(One|Two|Three)\b/i.test(t)) return false;
+    if (
+        /^[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}\s*$/.test(t) &&
+        !/[.!?]/.test(t) &&
+        t.split(/\s+/).length <= 3
+    ) {
+        return false;
+    }
+    if (/^[a-z("'/(]/.test(t)) return true;
+    if (/^[.,;:]\s*[a-z]/i.test(t)) return true;
+    if (
+        /^(or|and|to|of|in|at|for|with|where|when|while|that|which|who|was|were|is|are|a|an|the)\s/i.test(
+            t,
+        )
+    ) {
+        return true;
+    }
+    return false;
+}
+
+function shouldMergeSuffixAfterBlank(
+    partsBeforeBlank: InlinePart[],
+    suffixText: string,
+): boolean {
+    if (!isLikelyOrphanSuffix(suffixText)) return false;
+    const suffix = suffixText.trim();
+    if (
+        /^(or|and|to|of|in|at|for|with|where|when|a|an|the)\s/i.test(suffix)
+    ) {
+        return true;
+    }
+    const beforeBlank = partsBeforeBlank
+        .filter((p): p is { type: "text"; text: string } => p.type === "text")
+        .map((p) => p.text)
+        .join("");
+    const trimmedBefore = beforeBlank.trimEnd();
+    if (/,\s*$/.test(beforeBlank)) return true;
+    if (
+        /\b(the|a|an|as|in|to|for|with|of|at|from|by|such|into|onto|upon|like)\s*$/i.test(
+            trimmedBefore,
+        )
+    ) {
+        return true;
+    }
+    if (/^[a-z("'/(]/.test(suffix) && suffix.length <= 30) return true;
+    return false;
+}
+
+export function normalizeInlineParts(parts: InlinePart[]): InlinePart[] {
+    return parts.map((p, idx) => {
+        if (p.type !== "text") return p;
+        let text = p.text;
+        if (idx > 0 && parts[idx - 1]?.type === "blank") {
+            text = text.replace(/^\n+/, " ");
+        }
+        if (idx + 1 < parts.length && parts[idx + 1]?.type === "blank") {
+            text = text.replace(/\n+$/, " ");
+        }
+        return { ...p, text };
+    });
+}
+
+/** Merge suffix rows that belong on the same line as the blank above. */
+export function consolidateInlineBlankSuffixes(nodes: NotesNode[]): NotesNode[] {
+    const out: NotesNode[] = [];
+    let i = 0;
+    while (i < nodes.length) {
+        const node = nodes[i]!;
+        if (node.type !== "bullet" && node.type !== "row") {
+            out.push(node);
+            i++;
+            continue;
+        }
+        let parts = normalizeInlineParts([...node.parts]);
+        const last = parts[parts.length - 1];
+        if (last?.type === "blank" && i + 1 < nodes.length) {
+            const next = nodes[i + 1]!;
+            if (next.type === "bullet" || next.type === "row") {
+            if (next.parts.some((p) => p.type === "blank")) {
+                out.push({ ...node, parts });
+                i++;
+                continue;
+            }
+            const first = next.parts[0];
+                if (
+                    first?.type === "text" &&
+                    shouldMergeSuffixAfterBlank(parts, first.text)
+                ) {
+                    const suffix = first.text.startsWith(" ")
+                        ? first.text
+                        : ` ${first.text.trimStart()}`;
+                    parts.push({ type: "text", text: suffix });
+                    const remaining = normalizeInlineParts(next.parts.slice(1));
+                    out.push({ ...node, parts });
+                    if (remaining.length > 0) {
+                        out.push({ ...next, parts: remaining });
+                    }
+                    i += 2;
+                    continue;
+                }
+            }
+        }
+        out.push({ ...node, parts });
+        i++;
+    }
+    return out;
+}
+
 function toStream(
     content: Part1CellPart[],
     keepDashBullet: boolean,
@@ -84,7 +245,7 @@ function toStream(
         kind: "blank";
         qNum: number;
     }> = [];
-    for (const part of content) {
+    for (const part of normalizeCellPartsInline(content)) {
         if ("blank" in part) {
             stream.push({ kind: "blank", qNum: part.blank });
             continue;
@@ -122,9 +283,7 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
             while (i < stream.length) {
                 const next = stream[i];
                 if (next.kind === "blank") {
-                    parts.push({ type: "blank", qNum: next.qNum });
-                    i++;
-                    continue;
+                    break;
                 }
                 if (next.kind !== "text") break;
                 const trimmed = trimLine(next.line);
@@ -136,28 +295,27 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
                     break;
                 }
                 const labelTail = splitLabelAndTail(trimmed);
-                if (labelTail && parts.length === 1) {
-                    const [labelText, sameLineTail] = labelTail;
-                    parts.unshift({
-                        type: "text",
-                        text: labelText,
-                        boldLabel: true,
-                    });
-                    if (sameLineTail) {
-                        parts.push({ type: "text", text: sameLineTail });
+                if (labelTail) {
+                    if (parts.length === 1) {
+                        const [labelText, sameLineTail] = labelTail;
+                        parts.unshift({
+                            type: "text",
+                            text: labelText,
+                            boldLabel: true,
+                        });
+                        if (sameLineTail) {
+                            parts.push({ type: "text", text: sameLineTail });
+                        }
+                        i++;
                     }
-                    i++;
                     break;
                 }
                 parts.push({
                     type: "text",
-                    text: next.line.startsWith("\n")
-                        ? next.line
-                        : next.line.startsWith(" ")
-                          ? next.line
-                          : ` ${next.line.trimStart()}`,
+                    text: ` ${next.line.trimStart()}`,
                 });
                 i++;
+                break;
             }
             const startsBullet =
                 parts[0]?.type === "text" &&
@@ -187,17 +345,13 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
                 parts.push({ type: "blank", qNum: next1.qNum });
                 i++;
             }
-            const next2 = stream[i];
-            if (i < stream.length && next2.kind === "text") {
-                const nextTrimmed = trimLine(next2.line);
-                if (
-                    nextTrimmed &&
-                    getBulletLevel(next2.line, keepDashBullet, bulletStyle) === null
-                ) {
-                    parts.push({ type: "text", text: " " + next2.line.trim() });
-                    i++;
-                }
-            }
+            i = tryAppendInlineSuffixAfterBlank(
+                parts,
+                stream,
+                i,
+                keepDashBullet,
+                bulletStyle,
+            );
             nodes.push({ type: "bullet", level: bulletLevel, parts });
             continue;
         }
@@ -215,17 +369,13 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
                 parts.push({ type: "blank", qNum: next1.qNum });
                 i++;
             }
-            const next2 = stream[i];
-            if (i < stream.length && next2.kind === "text") {
-                const nextTrimmed = trimLine(next2.line);
-                if (
-                    nextTrimmed &&
-                    getBulletLevel(next2.line, keepDashBullet, bulletStyle) === null
-                ) {
-                    parts.push({ type: "text", text: " " + next2.line.trim() });
-                    i++;
-                }
-            }
+            i = tryAppendInlineSuffixAfterBlank(
+                parts,
+                stream,
+                i,
+                keepDashBullet,
+                bulletStyle,
+            );
             nodes.push({ type: "row", parts });
             continue;
         }
@@ -236,22 +386,35 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
             parts.push({ type: "blank", qNum: next1.qNum });
             i++;
         }
-        const next2 = stream[i];
-        if (i < stream.length && next2.kind === "text") {
-            const nextTrimmed = trimLine(next2.line);
-            if (
-                nextTrimmed &&
-                getBulletLevel(next2.line, keepDashBullet, bulletStyle) === null
-            ) {
-                parts.push({ type: "text", text: " " + next2.line.trim() });
-                i++;
-            }
+        i = tryAppendInlineSuffixAfterBlank(
+            parts,
+            stream,
+            i,
+            keepDashBullet,
+            bulletStyle,
+        );
+        const startsBullet = parts.some((p) => p.type === "blank");
+        if (startsBullet) {
+            nodes.push({
+                type: "bullet",
+                level: 0,
+                parts: [{ type: "text", text: "• " }, ...parts],
+            });
+        } else {
+            nodes.push({ type: "row", parts });
         }
-        nodes.push({ type: "row", parts });
     }
     return {
         sectionTitle: sectionTitle || undefined,
         bulletStyle: bulletStyle === "default" ? undefined : bulletStyle,
-        nodes,
+        nodes: consolidateInlineBlankSuffixes(nodes),
     };
+}
+
+/** Cam 11–19: same blank-attachment rules as parseNotesSection (linear was missing suffix merge). */
+export function parseNotesSectionLinear(
+    content: Part1CellPart[],
+    options?: Parameters<typeof parseNotesSection>[1],
+): NotesSection {
+    return parseNotesSection(content, options);
 }

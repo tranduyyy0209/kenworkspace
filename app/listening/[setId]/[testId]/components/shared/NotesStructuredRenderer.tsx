@@ -3,7 +3,7 @@ import React from "react";
 import type { NotesNode, NotesSection, InlinePart, } from "@/lib/listening-notes-schema";
 import { QBadge } from "./QBadge";
 import { inputClass } from "./questionStyles";
-import { notesContentClass, notesSectionGapClass, notesTitleCenteredClass, } from "./questionStyles";
+import { notesContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass, } from "./questionStyles";
 import { HighlightableSegment } from "../HighlightContext";
 /** Tiêu đề dạng I. / II. … (mục lớn giữa trang như Cambridge). */
 function isRomanMajorSectionTitle(title: string | undefined): boolean {
@@ -166,7 +166,7 @@ function renderNode(
                       : "-"
                 : isSub
                   ? "–"
-                  : null;
+                  : "•";
             return (<div key={nodeIndex} className={`flex items-baseline gap-2 leading-8 ${isSub ? "pl-3 sm:pl-5" : ""}`}>
           {marker ? (<span className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200" aria-hidden>
               {marker}
@@ -236,14 +236,30 @@ export function NotesStructuredRenderer({ section, sectionIndex, answers, update
     const titleCentered = isFirstSection || romanMajor;
     const subsectionTitleClass =
         "mb-2 text-left text-base font-bold text-zinc-900 dark:text-zinc-100";
+    const titleLines = section.sectionTitle
+        ? section.sectionTitle.split(/\n/)
+        : [];
+    const mainTitle = titleLines[0]?.trim() ?? "";
+    const subtitle = titleLines
+        .slice(1)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .join(" ");
     return (<div className={sectionIndex > 0 ? notesSectionGapClass : ""}>
-      {section.sectionTitle && (<p className={titleCentered
-                ? `${notesTitleCenteredClass} mb-2${romanMajor && !isFirstSection ? " uppercase tracking-wide" : ""}`
+      {mainTitle ? (<>
+          <p className={titleCentered
+                ? `${notesTitleCenteredClass} mb-0.5${romanMajor && !isFirstSection ? " uppercase tracking-wide" : ""}`
                 : subsectionTitleClass}>
-          <HighlightableSegment id={`${prefix}-title`}>
-            {section.sectionTitle}
-          </HighlightableSegment>
-        </p>)}
+            <HighlightableSegment id={`${prefix}-title`}>
+              {mainTitle}
+            </HighlightableSegment>
+          </p>
+          {subtitle ? (<p className={titleCentered ? notesSubtitleClass : "mb-2 text-left text-sm italic text-zinc-700 dark:text-zinc-300"}>
+              <HighlightableSegment id={`${prefix}-subtitle`}>
+                {subtitle}
+              </HighlightableSegment>
+            </p>) : null}
+        </>) : null}
       <div className={section.sectionTitle ? "mt-2 " + notesContentClass : notesContentClass}>
         {section.nodes.map((node, i) =>
             renderNode(node, i, `${prefix}-node`, inlineProps, section.bulletStyle),

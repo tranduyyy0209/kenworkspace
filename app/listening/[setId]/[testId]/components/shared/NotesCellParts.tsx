@@ -1,6 +1,7 @@
 "use client";
 import React from "react";
 import type { Part1CellPart } from "@/lib/listening-part-content";
+import { normalizeCellPartsInline } from "@/lib/listening-notes-schema";
 import { inputClass } from "./questionStyles";
 import { QBadge } from "./QBadge";
 import { HighlightableSegment } from "../HighlightContext";
@@ -23,6 +24,8 @@ type Props = {
     badgeVariant?: "badge" | "outline";
     bulletChar?: "•" | "●";
     keepDashBullet?: boolean;
+    /** Cam 11–19: break lines only on explicit newlines in content. */
+    simpleLineBreaks?: boolean;
 };
 type NormalizedPart = Part1CellPart | {
     text: "\n";
@@ -107,7 +110,35 @@ function normalizeParts(parts: Part1CellPart[], bulletChar: "•" | "●", keepD
         .filter((p) => !("text" in p) || p.text.length > 0)
         .flatMap((part) => splitTextPartByNewlines(part, bulletChar, keepDashBullet));
 }
-function splitPartsIntoLines(parts: Part1CellPart[], bulletChar: "•" | "●", keepDashBullet: boolean): Part1CellPart[][] {
+function splitPartsIntoLinesLinear(
+    parts: Part1CellPart[],
+    bulletChar: "•" | "●",
+    keepDashBullet: boolean,
+): Part1CellPart[][] {
+    const normalized = normalizeParts(parts, bulletChar, keepDashBullet);
+    const lines: Part1CellPart[][] = [];
+    let current: Part1CellPart[] = [];
+    const pushCurrent = () => {
+        if (current.length > 0) {
+            lines.push(current);
+            current = [];
+        }
+    };
+    for (const part of normalized) {
+        if ("text" in part && part.text === "\n") {
+            pushCurrent();
+            continue;
+        }
+        current.push(part as Part1CellPart);
+    }
+    pushCurrent();
+    return lines;
+}
+
+function splitPartsIntoLines(parts: Part1CellPart[], bulletChar: "•" | "●", keepDashBullet: boolean, simpleLineBreaks = false): Part1CellPart[][] {
+    if (simpleLineBreaks) {
+        return splitPartsIntoLinesLinear(parts, bulletChar, keepDashBullet);
+    }
     const normalized = normalizeParts(parts, bulletChar, keepDashBullet);
     const lines: Part1CellPart[][] = [];
     let current: Part1CellPart[] = [];
@@ -190,8 +221,9 @@ function renderInputPart(part: Extract<Part1CellPart, {
         </span>
     );
 }
-export function NotesCellParts({ parts, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "w-28", badgeVariant = "badge", bulletChar = "•", keepDashBullet = false, }: Props) {
-    const lines = splitPartsIntoLines(parts, bulletChar, keepDashBullet);
+export function NotesCellParts({ parts, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "w-28", badgeVariant = "badge", bulletChar = "•", keepDashBullet = false, simpleLineBreaks = false, }: Props) {
+    const normalized = normalizeCellPartsInline(parts);
+    const lines = splitPartsIntoLines(normalized, bulletChar, keepDashBullet, simpleLineBreaks);
     return (<div className="w-full space-y-2.5">
       {lines.map((line, lineIdx) => {
             const centeredTitle = isCenteredTitleLine(line);

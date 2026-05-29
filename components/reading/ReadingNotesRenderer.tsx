@@ -1,6 +1,7 @@
 "use client";
 
 import { NotesStructuredRenderer } from "@/app/listening/[setId]/[testId]/components/shared/NotesStructuredRenderer";
+import { consolidateInlineBlankSuffixes } from "@/lib/listening-notes-schema";
 import { HighlightableSegment, tickClass, inputClass } from "@/components/ielts";
 import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
 import type { ReadingNotesCompletionBlock } from "@/lib/reading-content";
@@ -52,7 +53,12 @@ export function ReadingNotesRenderer({
                     {block.sections.map((section, sectionIndex) => (
                         <NotesStructuredRenderer
                             key={`${section.sectionTitle ?? "sec"}-${sectionIndex}`}
-                            section={section}
+                            section={{
+                                ...section,
+                                nodes: consolidateInlineBlankSuffixes(
+                                    section.nodes,
+                                ),
+                            }}
                             sectionIndex={sectionIndex}
                             answers={answers}
                             updateAnswer={updateAnswer}
@@ -63,7 +69,7 @@ export function ReadingNotesRenderer({
                             defaultWidth="min-w-[6.5rem]"
                             badgeVariant="badge"
                             isFirstSection={sectionIndex === 0 && !block.title}
-                            compactInlineBlank={block.compactInlineBlank ?? false}
+                            compactInlineBlank={block.compactInlineBlank ?? true}
                         />
                     ))}
                 </div>

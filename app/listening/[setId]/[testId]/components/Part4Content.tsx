@@ -3,13 +3,20 @@ import { memo } from "react";
 import type { Part4NotesContentData, Part4ContentData } from "@/lib/listening-part-content";
 import { HighlightableSegment } from "./HighlightContext";
 import { GenericPartContent } from "./GenericPartContent";
-import { parseNotesSection } from "@/lib/listening-notes-schema";
+import { isCambridgeNoParserRange } from "@/lib/cambridge-no-parser";
+import {
+    parseNotesSection,
+    parseNotesSectionLinear,
+    consolidateInlineBlankSuffixes,
+    type NotesSection,
+} from "@/lib/listening-notes-schema";
 import { NotesStructuredRenderer } from "./shared/NotesStructuredRenderer";
 import { QBadge } from "./shared/QBadge";
 import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";
 import { SingleChoiceSection } from "./shared/SingleChoiceSection";
 import { inputClass, listeningSectionCardClass, notesSectionGapClass, notesTitleCenteredClass, } from "./shared/questionStyles";
 type Props = {
+    setId?: string;
     answers: Record<number, string>;
     updateAnswer: (qNum: number, value: string) => void;
     isCorrect: (qNum: number) => boolean | null;
@@ -24,7 +31,41 @@ function isPart4ContentData(c: Props["content"]): c is Part4ContentData {
 function isNotesContent(c: Props["content"]): c is Part4NotesContentData {
     return c != null && typeof c === "object" && "sections" in c && !("singleChoice" in c);
 }
-function Part4ContentInner({ answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, }: Props) {
+function parsePart4Section(
+    section: {
+        title: string;
+        content?: import("@/lib/listening-part-content").Part1CellPart[];
+        nodes?: import("@/lib/listening-notes-schema").NotesNode[];
+    },
+    linear: boolean,
+): NotesSection {
+    if (section.nodes?.length) {
+        return {
+            sectionTitle: section.title.trim() || undefined,
+            nodes: consolidateInlineBlankSuffixes(section.nodes),
+        };
+    }
+    const normalizedContent = linear
+        ? section.content ?? []
+        : (section.content ?? []).map((part) => {
+              if (!("text" in part) || typeof part.text !== "string")
+                  return part;
+              const t = part.text
+                  .replace(/^\n+/, "")
+                  .replace(/\n{2,}/g, "\n");
+              return { ...part, text: t };
+          });
+    const opts = {
+        sectionTitle: section.title,
+        keepDashBullet: true as const,
+    };
+    return linear
+        ? parseNotesSectionLinear(normalizedContent, opts)
+        : parseNotesSection(normalizedContent, opts);
+}
+
+function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, }: Props) {
+    const linearNotes = isCambridgeNoParserRange(setId);
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
     const cellProps = {
         answers,
@@ -40,7 +81,21 @@ function Part4ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
         const { singleChoice, notes } = content;
         const scMin = Math.min(...singleChoice.questions.map((q) => q.qNum));
         const scMax = Math.max(...singleChoice.questions.map((q) => q.qNum));
-        const notesBlanks = notes.sections.flatMap((s) => s.content.map((p) => ("blank" in p ? p.blank : null)).filter((n): n is number => n !== null && n < 99));
+        const notesBlanks = notes.sections.flatMap((s) => {
+            if (s.nodes?.length) {
+                const nums: number[] = [];
+                for (const node of s.nodes) {
+                    if (!("parts" in node)) continue;
+                    for (const p of node.parts) {
+                        if (p.type === "blank" && p.qNum < 99) nums.push(p.qNum);
+                    }
+                }
+                return nums;
+            }
+            return (s.content ?? [])
+                .map((p) => ("blank" in p ? p.blank : null))
+                .filter((n): n is number => n !== null && n < 99);
+        });
         const notesMin = notesBlanks.length > 0 ? Math.min(...notesBlanks) : 34;
         const notesMax = notesBlanks.length > 0 ? Math.max(...notesBlanks) : 40;
         return (<>
@@ -54,18 +109,9 @@ function Part4ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
                 <HighlightableSegment id={seg("notes-title")}>{notes.title}</HighlightableSegment>
               </p>)}
             {(function () {
-                const parsedSections = notes.sections.map((section) => {
-                    const normalizedContent = section.content.map((part) => {
-                        if (!("text" in part) || typeof part.text !== "string")
-                            return part;
-                        const t = part.text.replace(/^\n+/, "").replace(/\n{2,}/g, "\n");
-                        return { ...part, text: t };
-                    });
-                    return parseNotesSection(normalizedContent, {
-                        sectionTitle: section.title,
-                        keepDashBullet: true,
-                    });
-                });
+                const parsedSections = notes.sections.map((section) =>
+                    parsePart4Section(section, linearNotes),
+                );
                 return parsedSections.map((section, i) => (<div key={i} className={i > 0 ? notesSectionGapClass : ""}>
                   <NotesStructuredRenderer section={section} sectionIndex={i} segmentIdPrefix={seg(`notes-sec-${i}`)} isFirstSection={i === 0} {...cellProps} defaultWidth="min-w-[6.5rem]" badgeVariant="outline"/>
                 </div>));
@@ -75,7 +121,21 @@ function Part4ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
       </>);
     }
     if (isNotesContent(content)) {
-        const blanks = content.sections.flatMap((s) => s.content.map((p) => ("blank" in p ? p.blank : null)).filter((n): n is number => n !== null && n < 99));
+        const blanks = content.sections.flatMap((s) => {
+            if (s.nodes?.length) {
+                const nums: number[] = [];
+                for (const node of s.nodes) {
+                    if (!("parts" in node)) continue;
+                    for (const p of node.parts) {
+                        if (p.type === "blank" && p.qNum < 99) nums.push(p.qNum);
+                    }
+                }
+                return nums;
+            }
+            return (s.content ?? [])
+                .map((p) => ("blank" in p ? p.blank : null))
+                .filter((n): n is number => n !== null && n < 99);
+        });
         const minQ = blanks.length > 0 ? Math.min(...blanks) : 31;
         const maxQ = blanks.length > 0 ? Math.max(...blanks) : 40;
         return (<QuestionBlockHeading startQ={minQ} endQ={maxQ} className="mt-4" instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("inst")}>
@@ -84,18 +144,9 @@ function Part4ContentInner({ answers, updateAnswer, isCorrect, submitted, segmen
               <HighlightableSegment id={seg("title")}>{content.title}</HighlightableSegment>
             </p>)}
           {(function () {
-                const parsedSections = content.sections.map((section) => {
-                    const normalizedContent = section.content.map((part) => {
-                        if (!("text" in part) || typeof part.text !== "string")
-                            return part;
-                        const t = part.text.replace(/^\n+/, "").replace(/\n{2,}/g, "\n");
-                        return { ...part, text: t };
-                    });
-                    return parseNotesSection(normalizedContent, {
-                        sectionTitle: section.title,
-                        keepDashBullet: true,
-                    });
-                });
+                const parsedSections = content.sections.map((section) =>
+                    parsePart4Section(section, linearNotes),
+                );
                 return parsedSections.map((section, i) => (<div key={i} className={i > 0 ? notesSectionGapClass : ""}>
                 <NotesStructuredRenderer section={section} sectionIndex={i} segmentIdPrefix={seg(`sec-${i}`)} isFirstSection={i === 0} {...cellProps} defaultWidth="min-w-[6.5rem]" badgeVariant="outline"/>
               </div>));

@@ -12,6 +12,7 @@ import {
     getReadingContent,
     type ReadingContentMap,
 } from "@/lib/reading-content";
+import { splitReadingPassageParagraphs } from "@/lib/reading-passage-format";
 import { getNormalizedAnswer } from "@/lib/ielts-utils";
 import {
     READING_PART_COUNTS,
@@ -359,10 +360,16 @@ export default function ReadingTestPage() {
             ) : null}
         </div>
     );
+    const passageParagraphs = splitReadingPassageParagraphs(
+        passage?.content ?? "",
+    );
     const passageBody = (
-        <div className="whitespace-pre-line text-base leading-relaxed text-zinc-700 select-text dark:text-zinc-300">
+        <div className="text-base leading-relaxed text-zinc-700 select-text dark:text-zinc-300">
             {submitted ? (
-                <div data-segment-id={`passage-${currentPart}`} className="highlight-segment">
+                <div
+                    data-segment-id={`passage-${currentPart}`}
+                    className="highlight-segment whitespace-pre-line text-justify"
+                >
                     <PassageWithAnswerHighlights
                         content={passage?.content ?? ""}
                         correctAnswers={correctAnswers}
@@ -374,7 +381,14 @@ export default function ReadingTestPage() {
                 </div>
             ) : (
                 <HighlightableSegment id={`passage-${currentPart}`}>
-                    {passage?.content ?? ""}
+                    {passageParagraphs.map((para, i) => (
+                        <p
+                            key={i}
+                            className="mb-4 text-justify last:mb-0"
+                        >
+                            {para}
+                        </p>
+                    ))}
                 </HighlightableSegment>
             )}
         </div>
@@ -393,6 +407,7 @@ export default function ReadingTestPage() {
                         updateAnswer={updateAnswer}
                         isCorrect={isCorrect}
                         submitted={submitted}
+                        noParserRules={content?.noParserRules}
                         getCorrectAnswerText={
                             correctAnswers ? (q) => correctAnswers[q] : undefined
                         }

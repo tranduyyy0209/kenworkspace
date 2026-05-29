@@ -1,5 +1,38 @@
 import type { PartContentMap } from "./listening-part-content";
+import { cam10Test2Part1Nodes } from "./listening-cam10-test2-part1-nodes";
+import { cam10Test3Part1Nodes } from "./listening-cam10-test3-part1-nodes";
+import { cam10Test3Part4Nodes } from "./listening-cam10-test3-part4-nodes";
 export const listeningPartContentPatches: Record<string, Partial<PartContentMap>> = {
+    "cambridge-11|test-3": {
+        part3: {
+            matching: {
+                instruction:
+                    "Which changes do they decide to make to each of the following drawings? Choose SIX answers from the box and write the correct letter, A–H, next to Questions 21–26.",
+                options: [
+                    { letter: "A", text: "add Malcolm" },
+                    { letter: "B", text: "add movement" },
+                    { letter: "C", text: "add a tiger" },
+                    { letter: "D", text: "add people dancing" },
+                    { letter: "E", text: "add grass" },
+                    { letter: "F", text: "add scarves" },
+                    { letter: "G", text: "show Malcolm crying" },
+                    { letter: "H", text: "add trees" },
+                ],
+                items: [
+                    { qNum: 21, text: "the cave" },
+                    { qNum: 22, text: "the people dancing" },
+                    { qNum: 23, text: "the people skating" },
+                    { qNum: 24, text: "the scene outside the forest" },
+                    { qNum: 25, text: "the boys and the girls" },
+                    { qNum: 26, text: "the crowd of people" },
+                    { qNum: 27, text: "how they planned the project" },
+                    { qNum: 28, text: "how they had ideas for their stories" },
+                    { qNum: 29, text: "an interpretation of their stories" },
+                    { qNum: 30, text: "comments on the illustrations" },
+                ],
+            },
+        },
+    },
     "cambridge-12|test-2": {
         part3: {
             matching: {
@@ -86,7 +119,261 @@ export const listeningPartContentPatches: Record<string, Partial<PartContentMap>
             },
         },
     },
+    "cambridge-10|test-3": {
+        part1: {
+            instruction: "Complete the form below.",
+            instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer",
+            sections: [
+                {
+                    title: "Early Learning Childcare Centre\nEnrolment Form",
+                    nodes: cam10Test3Part1Nodes,
+                },
+            ],
+        },
+        part2: {
+            chooseTwoBlocks: [
+                {
+                    instruction: "Choose TWO letters, A-E.",
+                    question:
+                        "Which TWO things does Alice say about the Dolphin Conservation Trust?",
+                    options: [
+                        {
+                            letter: "A",
+                            text: "Children make up most of the membership.",
+                        },
+                        {
+                            letter: "B",
+                            text: "It’s the country’s largest conservation organisation.",
+                        },
+                        {
+                            letter: "C",
+                            text: "It helps finance campaigns for changes in fishing practices.",
+                        },
+                        {
+                            letter: "D",
+                            text: "It employs several dolphin experts full-time.",
+                        },
+                        {
+                            letter: "E",
+                            text: "Volunteers help in various ways.",
+                        },
+                    ],
+                    qNums: [11, 12],
+                },
+            ],
+            singleChoice: {
+                instruction: "Choose the correct letter, A, B or C.",
+                questions: [
+                    {
+                        qNum: 13,
+                        text: "Why is Alice so pleased the Trust has won the Charity Commission award?",
+                        options: [
+                            {
+                                letter: "A",
+                                text: "It has brought in extra money.",
+                            },
+                            {
+                                letter: "B",
+                                text: "It made the work of the trust better known.",
+                            },
+                            {
+                                letter: "C",
+                                text: "It has attracted more members.",
+                            },
+                        ],
+                    },
+                    {
+                        qNum: 14,
+                        text: "Alice says oil exploration causes problems to dolphins because of",
+                        options: [
+                            { letter: "A", text: "noise." },
+                            { letter: "B", text: "oil leaks." },
+                            { letter: "C", text: "movement of ships." },
+                        ],
+                    },
+                    {
+                        qNum: 15,
+                        text: "Alice became interested in dolphins when",
+                        options: [
+                            {
+                                letter: "A",
+                                text: "she saw one swimming near her home.",
+                            },
+                            {
+                                letter: "B",
+                                text: "she heard a speaker at her school.",
+                            },
+                            {
+                                letter: "C",
+                                text: "she read a book about them.",
+                            },
+                        ],
+                    },
+                ],
+            },
+            matchingRole: {
+                instruction:
+                    "Which dolphin does Alice make each of the following comments about?",
+                instructionSub:
+                    "Write the correct letter, A, B, C or D, next to questions",
+                optionsHeading: "Dolphins",
+                itemsHeading: "Comments",
+                itemsBullet: true,
+                sideBySide: true,
+                options: [
+                    { letter: "A", text: "Moondancer" },
+                    { letter: "B", text: "Echo" },
+                    { letter: "C", text: "Kiwi" },
+                    { letter: "D", text: "Samson" },
+                ],
+                items: [
+                    { qNum: 16, text: "It has not been seen this year." },
+                    {
+                        qNum: 17,
+                        text: "It is photographed more than the others.",
+                    },
+                    { qNum: 18, text: "It is always very energetic." },
+                    { qNum: 19, text: "It is the newest one in the scheme." },
+                    { qNum: 20, text: "It has an unusual shape." },
+                ],
+            },
+        },
+        part3: {
+            singleChoice: {
+                instruction: "Choose the correct letter, A, B or C.",
+                title: "Theatre Studies Course",
+                questions: [
+                    {
+                        qNum: 21,
+                        text: "What helped Rob to prepare to play the character of a doctor?",
+                        options: [
+                            {
+                                letter: "A",
+                                text: "the stories his grandfather told him",
+                            },
+                            {
+                                letter: "B",
+                                text: "the times when he watched his grandfather working",
+                            },
+                            {
+                                letter: "C",
+                                text: "the way he imagined his grandfather at work",
+                            },
+                        ],
+                    },
+                    {
+                        qNum: 22,
+                        text: "In the play’s first scene, the boredom of village life was suggested by",
+                        options: [
+                            {
+                                letter: "A",
+                                text: "repetition of words and phrases.",
+                            },
+                            {
+                                letter: "B",
+                                text: "scenery painted in dull colours.",
+                            },
+                            {
+                                letter: "C",
+                                text: "long pauses within conversations.",
+                            },
+                        ],
+                    },
+                    {
+                        qNum: 23,
+                        text: "What has Rob learned about himself through working in a group?",
+                        options: [
+                            {
+                                letter: "A",
+                                text: "He likes to have clear guidelines.",
+                            },
+                            {
+                                letter: "B",
+                                text: "He copes well with stress.",
+                            },
+                            {
+                                letter: "C",
+                                text: "He thinks he is a good leader.",
+                            },
+                        ],
+                    },
+                    {
+                        qNum: 24,
+                        text: "To support the production, research material was used which described",
+                        options: [
+                            { letter: "A", text: "political developments." },
+                            { letter: "B", text: "changing social attitudes." },
+                            { letter: "C", text: "economic transformations." },
+                        ],
+                    },
+                    {
+                        qNum: 25,
+                        text: "What problem did the students overcome in the final rehearsal?",
+                        options: [
+                            {
+                                letter: "A",
+                                text: "one person forgetting their words",
+                            },
+                            { letter: "B", text: "an equipment failure" },
+                            { letter: "C", text: "the injury of one character" },
+                        ],
+                    },
+                ],
+            },
+            matching: {
+                instruction:
+                    "What action is needed for the following stages in doing the ‘year abroad’ option?",
+                instructionSub:
+                    "Choose FIVE answers from the box and write the correct letter, A-G, next to questions",
+                itemsHeading: "Stages in doing the ‘year abroad’ option",
+                optionsHeading: "Action",
+                itemsBullet: true,
+                sideBySide: true,
+                optionsPlainList: true,
+                options: [
+                    { letter: "A", text: "be on time" },
+                    { letter: "B", text: "get a letter of recommendation" },
+                    { letter: "C", text: "plan for the final year" },
+                    {
+                        letter: "D",
+                        text: "make sure the institution’s focus is relevant",
+                    },
+                    { letter: "E", text: "show ability in Theatre Studies" },
+                    { letter: "F", text: "make travel arrangements and bookings" },
+                    { letter: "G", text: "ask for help" },
+                ],
+                items: [
+                    { qNum: 26, text: "in the second year of the course" },
+                    { qNum: 27, text: "when first choosing where to go" },
+                    { qNum: 28, text: "when sending in your choices" },
+                    { qNum: 29, text: "when writing your personal statement" },
+                    { qNum: 30, text: "when doing the year abroad" },
+                ],
+            },
+        },
+        part4: {
+            instruction: "Complete the notes below.",
+            instructionSub: "Write ONE WORD ONLY for each answer",
+            title: "‘Self-regulatory focus theory’ and leadership",
+            sections: [
+                {
+                    title: "",
+                    nodes: cam10Test3Part4Nodes,
+                },
+            ],
+        },
+    },
     "cambridge-10|test-2": {
+        part1: {
+            instruction: "Complete the notes below.",
+            instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer",
+            sections: [
+                {
+                    title: "Transport Survey",
+                    nodes: cam10Test2Part1Nodes,
+                },
+            ],
+        },
         part3: {
             singleChoice: {
                 instruction: "Choose the correct letter, A, B or C.",

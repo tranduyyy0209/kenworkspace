@@ -1,6 +1,8 @@
 import { engnovatePartContent } from "./engnovate-listening-generated/part-content";
 import { listeningPartContentCam1019 } from "./listening-part-content-cam10-19";
 import { listeningPartContentPatches } from "./listening-part-content-patches";
+import { repairPart1NotesContent } from "./listening-part1-repair";
+import { repairPart4MissingLowBlanks } from "./listening-part4-repair";
 export type ChooseTwoBlock = {
   instruction: string;
   question: string;
@@ -33,7 +35,16 @@ export type MapLabelingBlock = {
 };
 export type Part2MatchingRoleBlock = {
   instruction: string;
+  instructionSub?: string;
   title?: string;
+  /** Column heading for the options list (e.g. “Dolphins”). */
+  optionsHeading?: string;
+  /** Column heading for the items list (e.g. “Comments”). */
+  itemsHeading?: string;
+  /** Prefix each item with a bullet (Cambridge comments-style matching). */
+  itemsBullet?: boolean;
+  /** Items left, options right (Cam 10 Test 3 Part 2 Q16–20). */
+  sideBySide?: boolean;
   options: Array<{
     letter: string;
     text: string;
@@ -84,8 +95,13 @@ export type SingleChoiceQuestion = {
 };
 export type Part3MatchingBlock = {
   instruction: string;
+  instructionSub?: string;
   /** Tiêu đề in đậm giữa hướng dẫn và danh sách A–F (vd. sách Cambridge). */
   title?: string;
+  optionsHeading?: string;
+  itemsHeading?: string;
+  itemsBullet?: boolean;
+  sideBySide?: boolean;
   options: Array<{
     letter: string;
     text: string;
@@ -101,6 +117,7 @@ export type Part3ContentData = {
   chooseTwoBlocks?: ChooseTwoBlock[];
   singleChoice?: {
     instruction: string;
+    title?: string;
     questions: SingleChoiceQuestion[];
   };
   matching?: Part3MatchingBlock;
@@ -141,9 +158,17 @@ export type Part1NotesContentData = {
   instructionSub: string;
   /** Cambridge carers-style notes: main `-`, sub `+`. */
   bulletStyle?: "hyphen-plus";
+  /** Part 1 sometimes opens with MCQ before notes (e.g. Cam 11 Test 3). */
+  singleChoice?: {
+    instruction: string;
+    questions: SingleChoiceQuestion[];
+  };
   sections: Array<{
     title: string;
-    content: Part1CellPart[];
+    /** Parsed when present; ignored if `nodes` is set. */
+    content?: Part1CellPart[];
+    /** Pre-built layout — skips parseNotesSection (test-specific hand layout). */
+    nodes?: import("./listening-notes-schema").NotesNode[];
   }>;
 };
 export type Part1TablePlusNotesContentData = {
@@ -180,7 +205,8 @@ export type Part4NotesContentData = {
   title?: string;
   sections: Array<{
     title: string;
-    content: Part1CellPart[];
+    content?: Part1CellPart[];
+    nodes?: import("./listening-notes-schema").NotesNode[];
   }>;
 };
 export type Part4ContentData = {
@@ -1732,7 +1758,7 @@ export function getPartContent(setId: string, testId: string): PartContentMap {
   }
   if (key === "cambridge-10|test-4") {
     result = { ...result, part4: cam10Test4Part4 };
-  } else {
+  } else if (key.startsWith("cambridge-10|")) {
     const cam1019 =
       listeningPartContentCam1019[
         key as keyof typeof listeningPartContentCam1019
@@ -1762,6 +1788,32 @@ export function getPartContent(setId: string, testId: string): PartContentMap {
         } as PartContentMap["part3"],
       }),
       ...(patch.part4 && { part4: patch.part4 }),
+    };
+  }
+  if (
+    result.part1 &&
+    "sections" in result.part1 &&
+    !("rows" in result.part1)
+  ) {
+    result = {
+      ...result,
+      part1: repairPart1NotesContent(
+        key,
+        result.part1 as Part1NotesContentData,
+      ),
+    };
+  }
+  if (
+    result.part4 &&
+    "sections" in result.part4 &&
+    !("singleChoice" in result.part4)
+  ) {
+    result = {
+      ...result,
+      part4: repairPart4MissingLowBlanks(
+        key,
+        result.part4 as import("./listening-part-content").Part4NotesContentData,
+      ),
     };
   }
   return result;

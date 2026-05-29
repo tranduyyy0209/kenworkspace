@@ -1,6 +1,7 @@
 "use client";
 import React, { memo } from "react";
 import type { Part3ContentData } from "@/lib/listening-part-content";
+import { isCambridgeNoParserRange } from "@/lib/cambridge-no-parser";
 import { HighlightableSegment } from "./HighlightContext";
 import { GenericPartContent } from "./GenericPartContent";
 import { ChooseTwoSection } from "./shared/ChooseTwoSection";
@@ -17,11 +18,15 @@ type Props = {
     getChooseTwoSelection: (primaryQ: number, secondaryQ?: number) => string[];
     toggleChooseTwo: (primaryQ: number, secondaryQ: number, letter: string) => void;
     segmentIdPrefix: string;
+    setId?: string;
     content?: Part3ContentData | null;
     getCorrectAnswerText?: (qNum: number) => string | null;
 };
 function Part3ContentInner(props: Props) {
-    const { answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText } = props;
+    const { setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText } = props;
+    const notesCellExtra = isCambridgeNoParserRange(setId)
+        ? { simpleLineBreaks: true as const }
+        : {};
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
     if (!content) {
         return (<GenericPartContent partNumber={3} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText}/>);
@@ -68,7 +73,7 @@ function Part3ContentInner(props: Props) {
                       </p>) : null}
                   </>) : null}
                 <div className={section.title ? "mt-2 " + notesContentClass : notesContentClass}>
-                  <NotesCellParts parts={section.content} segmentIdPrefix={seg(`notes-sec-${i}-content`)} defaultWidth="min-w-[6.5rem]" badgeVariant="outline" {...cellProps}/>
+                  <NotesCellParts parts={section.content} segmentIdPrefix={seg(`notes-sec-${i}-content`)} defaultWidth="min-w-[6.5rem]" badgeVariant="outline" {...cellProps} {...notesCellExtra}/>
                 </div>
               </div>);
                 })}
@@ -97,7 +102,7 @@ function Part3ContentInner(props: Props) {
             maxQ,
             key: "single",
             el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={singleChoice.instruction} segmentIdPrefix={seg("single-inst")}>
-        <SingleChoiceSection instruction={singleChoice.instruction} questions={singleChoice.questions} segmentIdPrefix={seg("single")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} radioNamePrefix="p3" getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
+        <SingleChoiceSection instruction={singleChoice.instruction} title={singleChoice.title} questions={singleChoice.questions} segmentIdPrefix={seg("single")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} radioNamePrefix="p3" getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
         </QuestionBlockHeading>),
         });
     }
@@ -109,8 +114,8 @@ function Part3ContentInner(props: Props) {
             minQ,
             maxQ,
             key: "match",
-            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={matching.instruction} segmentIdPrefix={seg("match-inst")}>
-        <MatchingSection instruction={matching.instruction} title={matching.title} options={matching.options} items={matching.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("match")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} optionsPlainList={matching.optionsPlainList} instructionOutside/>
+            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={matching.instruction} instructionSub={matching.instructionSub} segmentIdPrefix={seg("match-inst")}>
+        <MatchingSection instruction={matching.instruction} title={matching.title} optionsHeading={matching.optionsHeading} itemsHeading={matching.itemsHeading} itemsBullet={matching.itemsBullet} sideBySide={matching.sideBySide} options={matching.options} items={matching.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("match")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} optionsPlainList={matching.optionsPlainList} instructionOutside/>
         </QuestionBlockHeading>),
         });
     }
