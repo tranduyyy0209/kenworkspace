@@ -4,6 +4,7 @@ import { NotesCellParts } from "@/app/listening/[setId]/[testId]/components/shar
 import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
 import type { ReadingTableCompletionBlock } from "@/lib/reading-content";
 import type { Part1CellPart } from "@/lib/listening-part-content";
+import type { ComponentProps } from "react";
 
 function formatCorrectAnswer(ans: string | string[] | undefined): string {
     if (ans == null) return "";
@@ -18,6 +19,7 @@ type Props = {
     isCorrect: (qNum: number) => boolean | null;
     submitted: boolean;
     getCorrectAnswerText?: (qNum: number) => string | string[] | undefined;
+    pdfMode?: boolean;
 };
 
 export function ReadingTableRenderer({
@@ -28,6 +30,7 @@ export function ReadingTableRenderer({
     isCorrect,
     submitted,
     getCorrectAnswerText,
+    pdfMode = false,
 }: Props) {
     const seg = (suffix: string) => `reading-b${blockIndex}-${suffix}`;
 
@@ -39,23 +42,25 @@ export function ReadingTableRenderer({
         return v == null ? null : formatCorrectAnswer(v);
     };
 
-    const cellProps = {
+    const cellProps: Omit<ComponentProps<typeof NotesCellParts>, "parts" | "segmentIdPrefix"> = {
         answers,
         updateAnswer,
         isCorrect,
         submitted,
         getCorrectAnswerText: getCorrect,
         defaultWidth: "min-w-[6.5rem]",
-        badgeVariant: "badge" as const,
+        badgeVariant: pdfMode ? "pdf" : "badge",
+        pdfMode,
+        simpleLineBreaks: true,
     };
 
     const [col1, col2, col3, col4] = block.columns;
 
     return (
-        <div className="ielts-reading-table-block space-y-3">
+        <div className="ielts-reading-table-block">
             <ReadingBlockIntro block={block} blockIndex={blockIndex} />
-            <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-                <table className="w-full min-w-[640px] border-collapse text-base text-zinc-800 dark:text-zinc-100">
+            <div className="ielts-reading-table-wrap">
+                <table>
                     <thead>
                         <tr className="border-b border-zinc-300 bg-zinc-200/80 dark:border-zinc-700 dark:bg-zinc-800/80">
                             {[col1, col2, col3, col4].map((col, i) => (
@@ -82,7 +87,6 @@ export function ReadingTableRenderer({
                                     <NotesCellParts
                                         parts={row.stepwells}
                                         segmentIdPrefix={seg(`r${ri}-sw`)}
-                                        simpleLineBreaks
                                         {...cellProps}
                                     />
                                 </td>
@@ -90,7 +94,6 @@ export function ReadingTableRenderer({
                                     <NotesCellParts
                                         parts={row.date}
                                         segmentIdPrefix={seg(`r${ri}-date`)}
-                                        simpleLineBreaks
                                         {...cellProps}
                                     />
                                 </td>
@@ -98,7 +101,6 @@ export function ReadingTableRenderer({
                                     <NotesCellParts
                                         parts={row.features}
                                         segmentIdPrefix={seg(`r${ri}-feat`)}
-                                        simpleLineBreaks
                                         {...cellProps}
                                     />
                                 </td>
@@ -106,7 +108,6 @@ export function ReadingTableRenderer({
                                     <NotesCellParts
                                         parts={row.otherNotes}
                                         segmentIdPrefix={seg(`r${ri}-notes`)}
-                                        simpleLineBreaks
                                         {...cellProps}
                                     />
                                 </td>

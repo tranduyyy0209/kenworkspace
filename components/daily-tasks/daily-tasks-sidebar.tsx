@@ -18,6 +18,8 @@ import {
   CHESS_TASK_SET,
   countTopLevelRemaining,
   DAILY_TASK_HREF_EDITABLE_IDS,
+  filterChessTasksForToday,
+  isChessTaskActiveToday,
   IELTS_TASK_SET,
   ONE_SHOT_DAILY_TASK_IDS,
   READING_TASK_SET,
@@ -147,6 +149,14 @@ export function DailyTasksSidebar({
     () => [...templates].sort((a, b) => a.sortOrder - b.sortOrder),
     [templates],
   );
+  /** Excludes chess tasks hidden for today (weekday vs weekend). */
+  const activeTemplates = useMemo(
+    () =>
+      sortedTemplates.filter(
+        (t) => !CHESS_TASK_SET.has(t.id) || isChessTaskActiveToday(t.id),
+      ),
+    [sortedTemplates],
+  );
   const readingTemplates = useMemo(
     () => sortedTemplates.filter((t) => READING_TASK_SET.has(t.id)),
     [sortedTemplates],
@@ -155,9 +165,13 @@ export function DailyTasksSidebar({
     () => sortedTemplates.filter((t) => IELTS_TASK_SET.has(t.id)),
     [sortedTemplates],
   );
-  const chessTemplates = useMemo(
+  const chessTemplatesAll = useMemo(
     () => sortedTemplates.filter((t) => CHESS_TASK_SET.has(t.id)),
     [sortedTemplates],
+  );
+  const chessTemplates = useMemo(
+    () => filterChessTasksForToday(chessTemplatesAll),
+    [chessTemplatesAll],
   );
   const vocabTemplates = useMemo(
     () => sortedTemplates.filter((t) => VOCAB_TASK_SET.has(t.id)),
@@ -176,16 +190,22 @@ export function DailyTasksSidebar({
   );
 
   const urgency = useMidnightUrgency();
-  const doneCount = tasks.filter((t) => t.completedAt).length;
-  const total = templates.length;
+  const activeTaskKeys = useMemo(
+    () => new Set(activeTemplates.map((t) => t.id)),
+    [activeTemplates],
+  );
+  const doneCount = tasks.filter(
+    (t) => t.completedAt && activeTaskKeys.has(t.taskKey),
+  ).length;
+  const total = activeTemplates.length;
   const minRequired = streakStatus.minRequiredTasks || total || 1;
   const day = useMemo(
     () => getDailyDayProgress(doneCount, total, minRequired),
     [doneCount, total, minRequired],
   );
   const topRemaining = useMemo(
-    () => countTopLevelRemaining(templates, tasks),
-    [templates, tasks],
+    () => countTopLevelRemaining(activeTemplates, tasks),
+    [activeTemplates, tasks],
   );
   const progressPct = day.progressPct;
   const allTasksDone = day.allTasksDone;

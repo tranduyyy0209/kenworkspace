@@ -11,7 +11,12 @@ import {
   X,
   Maximize2,
   Minimize2,
+  Download,
+  Loader2,
 } from "lucide-react";
+import { IeltsListeningPrintSheet } from "@/components/listening/IeltsListeningPrintSheet";
+import "@/components/ielts/ielts-exam-pdf.css";
+import { exportIeltsExamToPdf } from "@/lib/export-ielts-exam-pdf";
 import { getListeningAudioUrls, getListeningTest } from "@/lib/listening-data";
 import {
   getPartContent,
@@ -139,6 +144,8 @@ export default function ListeningTestPage() {
     IELTS_EXAM_TRANSCRIPT_SPLIT_DEFAULT_PCT,
   );
   const splitContainerRef = useRef<HTMLDivElement>(null);
+  const pdfSourceRef = useRef<HTMLDivElement>(null);
+  const [pdfExporting, setPdfExporting] = useState(false);
   const isDraggingRef = useRef(false);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const questionsPanelRef = useRef<HTMLDivElement | null>(null);
@@ -459,6 +466,22 @@ export default function ListeningTestPage() {
     });
     return () => cancelAnimationFrame(raf);
   }, [pendingScrollToQuestion]);
+  const handleDownloadPdf = useCallback(async () => {
+    if (!pdfSourceRef.current || pdfExporting) return;
+    setPdfExporting(true);
+    try {
+      await exportIeltsExamToPdf(
+        pdfSourceRef.current,
+        `IELTS-Listening-${setId}-${testId}`,
+        { layoutMinWidthPx: 820 },
+      );
+    } catch (err) {
+      console.error("[listening] PDF export failed", err);
+      window.alert(t("pdfExportFailed"));
+    } finally {
+      setPdfExporting(false);
+    }
+  }, [pdfExporting, setId, testId, t]);
   if (!data) return notFound();
   const partContent = useMemo(
     () => getPartContent(data.set.id, data.id),
@@ -653,7 +676,10 @@ export default function ListeningTestPage() {
     </>
   ) : null;
 
+  const partSubtitle = (part: 1 | 2 | 3 | 4) => t(PART_LABEL_KEYS[part]);
+
   return (
+    <>
     <IeltsExamPageShell>
       <nav className="shrink-0 flex flex-col gap-2 rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-4 py-2 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
         <div className="flex items-center justify-between gap-3">
@@ -672,6 +698,24 @@ export default function ListeningTestPage() {
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <ExamTimer totalMinutes={40} />
+            <Tooltip content={t("listeningDownloadPdfHint")}>
+              <button
+                type="button"
+                onClick={() => void handleDownloadPdf()}
+                disabled={pdfExporting}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-zinc-700 hover:bg-zinc-100 disabled:cursor-wait disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                aria-label={t("listeningDownloadPdf")}
+              >
+                {pdfExporting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                <span className="hidden text-sm font-medium sm:inline">
+                  {pdfExporting ? t("pdfExporting") : t("listeningDownloadPdf")}
+                </span>
+              </button>
+            </Tooltip>
             <Tooltip content={t("ariaToggleFullscreen")}>
               <button
                 type="button"
@@ -1093,5 +1137,24 @@ export default function ListeningTestPage() {
         />
       )}
     </IeltsExamPageShell>
+
+      <div
+        ref={pdfSourceRef}
+        className="ielts-exam-pdf-source ielts-exam-pdf-source--listening"
+      >
+        <IeltsListeningPrintSheet
+          examLabel={data.set.examLabel}
+          testLabel={data.label}
+          setId={setId}
+          partContent={partContent}
+          answers={answers}
+          submitted={submitted}
+          isCorrect={isCorrect}
+          getCorrectAnswerText={getCorrectAnswerText}
+          getChooseTwoSelection={getChooseTwoSelection}
+          partSubtitle={partSubtitle}
+        />
+      </div>
+    </>
   );
 }

@@ -205,20 +205,27 @@ export async function GET(req: Request) {
   }
 
   const staleChessLabels: Record<string, string> = {
-    chess_game_15_10: "1 game 15|10",
-    chess_analyze_wrong: "Analyze game & solve missed puzzles",
-    chess_learn_chapter: "Learn 1 new chapter",
-    chess_puzzles_15: "Solve 15 puzzles",
+    chess_game_15_10: "Game 15|10",
+    chess_analyze_wrong: "Solve missed puzzles",
+    chess_learn_chapter: "Learn chess",
+    chess_puzzles_15: "Solve puzzles",
   };
-  const viChessLabels = new Set([
+  const legacyChessLabels = new Set([
+    "1 game 15|10",
     "1 ván 15|10",
+    "Analyze game & solve missed puzzles",
     "Phân tích và giải puzzles ván sai",
+    "Learn 1 new chapter",
     "Học 1 chapter mới",
+    "Solve 15 puzzles",
     "Giải 15 puzzles",
   ]);
   for (const row of rows) {
     const en = staleChessLabels[row.id];
-    if (en && viChessLabels.has(row.label)) {
+    if (!en) continue;
+    const needsLabel =
+      legacyChessLabels.has(row.label) || row.label !== en;
+    if (needsLabel) {
       await db
         .from("daily_task_templates")
         .update({ label: en })
@@ -226,6 +233,15 @@ export async function GET(req: Request) {
         .eq("id", row.id);
       row.label = en;
     }
+  }
+  const gameRow = rows.find((r) => r.id === "chess_game_15_10");
+  if (gameRow && gameRow.target_count == null) {
+    await db
+      .from("daily_task_templates")
+      .update({ target_count: 1 })
+      .eq("user_id", user.id)
+      .eq("id", "chess_game_15_10");
+    gameRow.target_count = 1;
   }
 
   if (rows.some((r) => r.id === "read_hbr")) {

@@ -1312,6 +1312,14 @@ export const translations = {
     ieltsWritingIntro:
       "Practice official-style writing tests from Cambridge IELTS. Task 1 and Task 2 per test.",
     ieltsReadingTest: "IELTS Reading Test",
+    readingDownloadPdf: "Download PDF",
+    readingDownloadPdfHint:
+        "Download all 40 questions as PDF — full passage and questions",
+    listeningDownloadPdf: "Download PDF",
+    listeningDownloadPdfHint:
+        "Download all 40 questions as PDF — full layout",
+    pdfExporting: "Exporting…",
+    pdfExportFailed: "Could not create PDF. Try again.",
     readingSectionQuestions: "Section {section} · Questions {start}–{end}",
     readingExamSplitResize: "Drag to resize passage and questions",
     ieltsWritingTest: "IELTS Writing Test",
@@ -3277,6 +3285,13 @@ export const translations = {
     ieltsWritingIntro:
       "Luyện bài viết theo format Cambridge IELTS. Task 1 và Task 2 mỗi bài.",
     ieltsReadingTest: "Bài thi IELTS Reading",
+    readingDownloadPdf: "Tải PDF",
+    readingDownloadPdfHint:
+        "Tải cả 40 câu dạng PDF — đủ passage và câu hỏi",
+    listeningDownloadPdf: "Tải PDF",
+    listeningDownloadPdfHint: "Tải cả 40 câu dạng PDF — đủ bố cục",
+    pdfExporting: "Đang xuất…",
+    pdfExportFailed: "Không tạo được PDF. Thử lại.",
     readingSectionQuestions: "Phần {section} · Câu {start}–{end}",
     readingExamSplitResize: "Kéo để chỉnh độ rộng passage và câu hỏi",
     ieltsWritingTest: "Bài thi IELTS Writing",

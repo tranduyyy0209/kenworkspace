@@ -2,7 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
-import { ArrowLeft, BookText, ChevronLeft, ChevronRight, LayoutGrid, Maximize2, Minimize2, X } from "lucide-react";
+import { ArrowLeft, BookText, ChevronLeft, ChevronRight, LayoutGrid, Loader2, Maximize2, Minimize2, Download, X } from "lucide-react";
+import { IeltsReadingPrintSheet } from "@/components/reading/IeltsReadingPrintSheet";
+import "@/components/ielts/ielts-exam-pdf.css";
+import { exportIeltsExamToPdf } from "@/lib/export-ielts-exam-pdf";
 import { AddFlashcardModal, HighlightableSegment, HighlightsContext, IeltsExamLookupStack, useFullscreen, getSelectionHighlightInfo, type Highlight, type IeltsExamToolbarState, } from "@/components/ielts";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
@@ -82,7 +85,9 @@ export default function ReadingTestPage() {
     const questionsRef = useRef<HTMLDivElement>(null);
     const examContentRef = useRef<HTMLDivElement>(null);
     const splitContainerRef = useRef<HTMLDivElement>(null);
+    const pdfSourceRef = useRef<HTMLDivElement>(null);
     const isDraggingSplitRef = useRef(false);
+    const [pdfExporting, setPdfExporting] = useState(false);
     const [passagePct, setPassagePct] = useState(IELTS_EXAM_SPLIT_DEFAULT_PCT);
     const correctAnswers = data?.correctAnswers;
     const hasContent = content != null && "passages" in content && "parts" in content;
@@ -280,6 +285,22 @@ export default function ReadingTestPage() {
         IELTS_EXAM_SPLIT_MIN_PCT,
         IELTS_EXAM_SPLIT_MAX_PCT,
     );
+    const handleDownloadPdf = useCallback(async () => {
+        if (!pdfSourceRef.current || pdfExporting) return;
+        setPdfExporting(true);
+        try {
+            await exportIeltsExamToPdf(
+                pdfSourceRef.current,
+                `IELTS-Reading-${setId}-${testId}`,
+                { layoutMinWidthPx: 1100 },
+            );
+        } catch (err) {
+            console.error("[reading] PDF export failed", err);
+            window.alert(t("pdfExportFailed"));
+        } finally {
+            setPdfExporting(false);
+        }
+    }, [pdfExporting, setId, testId, t]);
     const answerLocators = useMemo(() => {
         if (!content || !("passages" in content)) return {};
         return buildReadingAnswerLocators(content as ReadingContentMap, currentPart);
@@ -412,7 +433,16 @@ export default function ReadingTestPage() {
             ))}
         </div>
     );
-    return (<IeltsExamPageShell>
+    const partTitle = (part: 1 | 2 | 3) =>
+        t("partLabel").replace("{n}", String(part));
+    const questionsLabel = (part: 1 | 2 | 3, start: number, end: number) =>
+        t("readingSectionQuestions")
+            .replace("{section}", String(part))
+            .replace("{start}", String(start))
+            .replace("{end}", String(end));
+
+    return (<>
+    <IeltsExamPageShell>
       <nav className="shrink-0 flex flex-col gap-2 rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-4 py-2 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
@@ -430,6 +460,24 @@ export default function ReadingTestPage() {
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <ExamTimer totalMinutes={60}/>
+            <Tooltip content={t("readingDownloadPdfHint")}>
+              <button
+                type="button"
+                onClick={() => void handleDownloadPdf()}
+                disabled={pdfExporting}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-zinc-700 hover:bg-zinc-100 disabled:cursor-wait disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                aria-label={t("readingDownloadPdf")}
+              >
+                {pdfExporting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                <span className="hidden text-sm font-medium sm:inline">
+                  {pdfExporting ? t("pdfExporting") : t("readingDownloadPdf")}
+                </span>
+              </button>
+            </Tooltip>
             <Tooltip content={t("ariaToggleFullscreen")}>
               <button type="button" onClick={toggleFullscreen} className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200" aria-label={t("ariaToggleFullscreen")}>
                 {isFullscreen ? <Minimize2 className="h-4 w-4"/> : <Maximize2 className="h-4 w-4"/>}
@@ -654,5 +702,24 @@ export default function ReadingTestPage() {
                 setShowFlashcardModal(false);
                 setFlashcardInitialExample("");
             }}/>)}
-    </IeltsExamPageShell>);
+
+    </IeltsExamPageShell>
+
+      <div ref={pdfSourceRef} className="ielts-exam-pdf-source">
+        <IeltsReadingPrintSheet
+          examLabel={data.set.examLabel}
+          testLabel={data.label}
+          content={typedContent}
+          answers={answers}
+          submitted={submitted}
+          isCorrect={isCorrect}
+          noParserRules={content?.noParserRules}
+          getCorrectAnswerText={
+            correctAnswers ? (q) => correctAnswers[q] : undefined
+          }
+          partTitle={partTitle}
+          questionsLabel={questionsLabel}
+        />
+      </div>
+    </>);
 }

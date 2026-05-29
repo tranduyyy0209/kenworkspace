@@ -5,6 +5,7 @@ import { normalizeCellPartsInline } from "@/lib/listening-notes-schema";
 import { inputClass } from "./questionStyles";
 import { QBadge } from "./QBadge";
 import { HighlightableSegment } from "../HighlightContext";
+import { PdfFillBlank } from "@/components/reading/reading-pdf-ui";
 function plainTextForHighlightCell(text: string, bulletChar: "•" | "●", keepDashBullet: boolean): string {
     const normalized = normalizeTextForLayout(text, bulletChar, keepDashBullet);
     return normalized
@@ -21,11 +22,12 @@ type Props = {
     segmentIdPrefix: string;
     getCorrectAnswerText?: (qNum: number) => string | null;
     defaultWidth?: string;
-    badgeVariant?: "badge" | "outline";
+    badgeVariant?: "badge" | "outline" | "pdf";
     bulletChar?: "•" | "●";
     keepDashBullet?: boolean;
     /** Cam 11–19: break lines only on explicit newlines in content. */
     simpleLineBreaks?: boolean;
+    pdfMode?: boolean;
 };
 type NormalizedPart = Part1CellPart | {
     text: "\n";
@@ -192,7 +194,7 @@ function isCenteredTitleLine(line: Part1CellPart[]): boolean {
 }
 function renderInputPart(part: Extract<Part1CellPart, {
     blank: number;
-}>, answers: Record<number, string>, updateAnswer: (qNum: number, value: string) => void, isCorrect: (qNum: number) => boolean | null, submitted: boolean, getCorrectAnswerText: ((qNum: number) => string | null) | undefined, defaultWidth: string, badgeVariant: "badge" | "outline") {
+}>, answers: Record<number, string>, updateAnswer: (qNum: number, value: string) => void, isCorrect: (qNum: number) => boolean | null, submitted: boolean, getCorrectAnswerText: ((qNum: number) => string | null) | undefined, defaultWidth: string, badgeVariant: "badge" | "outline" | "pdf", pdfMode = false) {
     const qNum = part.blank;
     const correct = isCorrect(qNum);
     const correctText = submitted && correct === false && getCorrectAnswerText
@@ -205,15 +207,19 @@ function renderInputPart(part: Extract<Part1CellPart, {
             data-question-number={qNum}
         >
             <QBadge qNum={qNum} correct={correct} variant={badgeVariant} />
-            <input
-                type="text"
-                value={answers[qNum] ?? ""}
-                onChange={(e) => updateAnswer(qNum, e.target.value)}
-                disabled={submitted}
-                aria-label={`Answer ${qNum}`}
-                className={inputClass(correct, defaultWidth)}
-            />
-            {correctText ? (
+            {pdfMode ? (
+                <PdfFillBlank value={answers[qNum]} />
+            ) : (
+                <input
+                    type="text"
+                    value={answers[qNum] ?? ""}
+                    onChange={(e) => updateAnswer(qNum, e.target.value)}
+                    disabled={submitted}
+                    aria-label={`Answer ${qNum}`}
+                    className={inputClass(correct, defaultWidth)}
+                />
+            )}
+            {!pdfMode && correctText ? (
                 <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
                     ({correctText})
                 </span>
@@ -221,7 +227,7 @@ function renderInputPart(part: Extract<Part1CellPart, {
         </span>
     );
 }
-export function NotesCellParts({ parts, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "w-28", badgeVariant = "badge", bulletChar = "•", keepDashBullet = false, simpleLineBreaks = false, }: Props) {
+export function NotesCellParts({ parts, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "w-28", badgeVariant = "badge", bulletChar = "•", keepDashBullet = false, simpleLineBreaks = false, pdfMode = false, }: Props) {
     const normalized = normalizeCellPartsInline(parts);
     const lines = splitPartsIntoLines(normalized, bulletChar, keepDashBullet, simpleLineBreaks);
     return (<div className="w-full space-y-2.5">
@@ -243,7 +249,7 @@ export function NotesCellParts({ parts, answers, updateAnswer, isCorrect, submit
                     {plainTextForHighlightCell(text, bulletChar, keepDashBullet)}
                   </HighlightableSegment>);
                     }
-                    return renderInputPart(part, answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText, defaultWidth, badgeVariant);
+                    return renderInputPart(part, answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText, defaultWidth, badgeVariant, pdfMode);
                 })}
           </div>);
         })}

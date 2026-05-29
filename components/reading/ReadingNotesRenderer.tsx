@@ -4,6 +4,7 @@ import { NotesStructuredRenderer } from "@/app/listening/[setId]/[testId]/compon
 import { consolidateInlineBlankSuffixes } from "@/lib/listening-notes-schema";
 import { HighlightableSegment, tickClass, inputClass } from "@/components/ielts";
 import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
+import { PdfFillBlank } from "@/components/reading/reading-pdf-ui";
 import type { ReadingNotesCompletionBlock } from "@/lib/reading-content";
 
 function formatCorrectAnswer(ans: string | string[] | undefined): string {
@@ -22,6 +23,7 @@ type Props = {
     isCorrect: (qNum: number) => boolean | null;
     submitted: boolean;
     getCorrectAnswerText?: (qNum: number) => string | string[] | undefined;
+    pdfMode?: boolean;
 };
 
 export function ReadingNotesRenderer({
@@ -32,6 +34,7 @@ export function ReadingNotesRenderer({
     isCorrect,
     submitted,
     getCorrectAnswerText,
+    pdfMode = false,
 }: Props) {
     const seg = (suffix: string, qNum?: number) =>
         `reading-b${blockIndex}${qNum != null ? `-q${qNum}` : ""}-${suffix}`;
@@ -67,9 +70,10 @@ export function ReadingNotesRenderer({
                             segmentIdPrefix={`reading-b${blockIndex}`}
                             getCorrectAnswerText={getCorrect}
                             defaultWidth="min-w-[6.5rem]"
-                            badgeVariant="badge"
+                            badgeVariant={pdfMode ? "pdf" : "badge"}
                             isFirstSection={sectionIndex === 0 && !block.title}
                             compactInlineBlank={block.compactInlineBlank ?? true}
+                            pdfMode={pdfMode}
                         />
                     ))}
                 </div>
@@ -85,23 +89,27 @@ export function ReadingNotesRenderer({
                                 <HighlightableSegment id={seg("pre", qNum)}>
                                     {prefix}
                                 </HighlightableSegment>
-                                <input
-                                    type="text"
-                                    value={answers[qNum] ?? ""}
-                                    onChange={(e) =>
-                                        updateAnswer(qNum, e.target.value)
-                                    }
-                                    disabled={submitted}
-                                    aria-label={`Answer ${qNum}`}
-                                    className={`mx-1 inline align-baseline ${readingInputClass(isCorrect(qNum))}`}
-                                />
+                                {pdfMode ? (
+                                    <PdfFillBlank value={answers[qNum]} />
+                                ) : (
+                                    <input
+                                        type="text"
+                                        value={answers[qNum] ?? ""}
+                                        onChange={(e) =>
+                                            updateAnswer(qNum, e.target.value)
+                                        }
+                                        disabled={submitted}
+                                        aria-label={`Answer ${qNum}`}
+                                        className={`mx-1 inline align-baseline ${readingInputClass(isCorrect(qNum))}`}
+                                    />
+                                )}
                                 {suffix ? (
                                     <HighlightableSegment id={seg("suf", qNum)}>
                                         {suffix}
                                     </HighlightableSegment>
                                 ) : null}
                             </span>
-                            {submitted && isCorrect(qNum) !== null ? (
+                            {!pdfMode && submitted && isCorrect(qNum) !== null ? (
                                 <span className="inline-flex shrink-0 flex-wrap items-center gap-1.5">
                                     <span
                                         className={`text-sm font-medium ${tickClass(isCorrect(qNum))}`}

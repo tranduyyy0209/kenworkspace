@@ -8,6 +8,11 @@ import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
 import { ReadingNotesRenderer } from "@/components/reading/ReadingNotesRenderer";
 import { ReadingTableRenderer } from "@/components/reading/ReadingTableRenderer";
 import { ReadingAnswerFeedback } from "@/components/reading/reading-answer-feedback";
+import {
+    PdfFillBlank,
+    PdfLetterBlank,
+    PdfMcqOptions,
+} from "@/components/reading/reading-pdf-ui";
 
 function formatCorrectAnswer(ans: string | string[] | undefined): string {
     if (ans == null) return "";
@@ -33,6 +38,8 @@ export type ReadingBlockRendererProps = {
     getCorrectAnswerText?: (qNum: number) => string | string[] | undefined;
     /** Cambridge 11–19: one summary line per item, no paragraph grouping. */
     noParserRules?: boolean;
+    /** Static layout for PDF export (no form controls). */
+    pdfMode?: boolean;
 };
 
 export function ReadingBlockRenderer({
@@ -44,9 +51,11 @@ export function ReadingBlockRenderer({
     submitted,
     getCorrectAnswerText,
     noParserRules = false,
+    pdfMode = false,
 }: ReadingBlockRendererProps) {
     const seg = (suffix: string, qNum?: number) =>
         `reading-b${blockIndex}${qNum != null ? `-q${qNum}` : ""}-${suffix}`;
+    const badgeVariant = pdfMode ? ("pdf" as const) : ("badge" as const);
 
     if (block.type === "notes") {
         return (
@@ -58,6 +67,7 @@ export function ReadingBlockRenderer({
                 isCorrect={isCorrect}
                 submitted={submitted}
                 getCorrectAnswerText={getCorrectAnswerText}
+                pdfMode={pdfMode}
             />
         );
     }
@@ -72,6 +82,7 @@ export function ReadingBlockRenderer({
                 isCorrect={isCorrect}
                 submitted={submitted}
                 getCorrectAnswerText={getCorrectAnswerText}
+                pdfMode={pdfMode}
             />
         );
     }
@@ -106,24 +117,30 @@ export function ReadingBlockRenderer({
                                 <QBadge
                                     qNum={qNum}
                                     correct={correct}
-                                    variant="badge"
+                                    variant={badgeVariant}
                                 />
-                                <select
-                                    value={val}
-                                    onChange={(e) =>
-                                        updateAnswer(qNum, e.target.value)
-                                    }
-                                    disabled={submitted}
-                                    aria-label={`Answer ${qNum}`}
-                                    className={`${selectClass(correct)} ielts-reading-tfng-select`}
-                                >
-                                    <option value=""> </option>
-                                    {options.map(({ value, label }) => (
-                                        <option key={value} value={value}>
-                                            {label}
-                                        </option>
-                                    ))}
-                                </select>
+                                {pdfMode ? (
+                                    <span className="ielts-pdf-tfng-blank">
+                                        {val || " "}
+                                    </span>
+                                ) : (
+                                    <select
+                                        value={val}
+                                        onChange={(e) =>
+                                            updateAnswer(qNum, e.target.value)
+                                        }
+                                        disabled={submitted}
+                                        aria-label={`Answer ${qNum}`}
+                                        className={`${selectClass(correct)} ielts-reading-tfng-select`}
+                                    >
+                                        <option value=""> </option>
+                                        {options.map(({ value, label }) => (
+                                            <option key={value} value={value}>
+                                                {label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
                                 <div className="ielts-reading-tfng-statement-wrap">
                                     <HighlightableSegment
                                         id={seg("q", qNum)}
@@ -131,7 +148,7 @@ export function ReadingBlockRenderer({
                                     >
                                         {text}
                                     </HighlightableSegment>
-                                    {submitted ? (
+                                    {!pdfMode && submitted ? (
                                         <ReadingAnswerFeedback
                                             correct={correct}
                                             correctText={formatCorrectAnswer(
@@ -198,29 +215,33 @@ export function ReadingBlockRenderer({
                                 <QBadge
                                     qNum={qNum}
                                     correct={correct}
-                                    variant="badge"
+                                    variant={badgeVariant}
                                 />
-                                <select
-                                    value={val}
-                                    onChange={(e) =>
-                                        updateAnswer(qNum, e.target.value)
-                                    }
-                                    disabled={submitted}
-                                    aria-label={`Answer ${qNum}`}
-                                    className={`${selectClass(correct)} ielts-reading-tfng-select`}
-                                >
-                                    <option value=""> </option>
-                                    {block.letters.map((L) => (
-                                        <option key={L} value={L}>
-                                            {L}
-                                        </option>
-                                    ))}
-                                </select>
+                                {pdfMode ? (
+                                    <PdfLetterBlank value={val} />
+                                ) : (
+                                    <select
+                                        value={val}
+                                        onChange={(e) =>
+                                            updateAnswer(qNum, e.target.value)
+                                        }
+                                        disabled={submitted}
+                                        aria-label={`Answer ${qNum}`}
+                                        className={`${selectClass(correct)} ielts-reading-tfng-select`}
+                                    >
+                                        <option value=""> </option>
+                                        {block.letters.map((L) => (
+                                            <option key={L} value={L}>
+                                                {L}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
                                 <div className="ielts-reading-question-text">
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
-                                    {submitted ? (
+                                    {!pdfMode && submitted ? (
                                         <ReadingAnswerFeedback
                                             correct={correct}
                                             correctText={formatCorrectAnswer(
@@ -249,21 +270,25 @@ export function ReadingBlockRenderer({
                                 <HighlightableSegment id={seg("before", qNum)}>
                                     {textBefore}
                                 </HighlightableSegment>
-                                <input
-                                    type="text"
-                                    value={answers[qNum] ?? ""}
-                                    onChange={(e) =>
-                                        updateAnswer(qNum, e.target.value)
-                                    }
-                                    disabled={submitted}
-                                    className={readingInputClass(correct)}
-                                />
+                                {pdfMode ? (
+                                    <PdfFillBlank value={answers[qNum]} />
+                                ) : (
+                                    <input
+                                        type="text"
+                                        value={answers[qNum] ?? ""}
+                                        onChange={(e) =>
+                                            updateAnswer(qNum, e.target.value)
+                                        }
+                                        disabled={submitted}
+                                        className={readingInputClass(correct)}
+                                    />
+                                )}
                                 {textAfter != null ? (
                                     <HighlightableSegment id={seg("after", qNum)}>
                                         {textAfter}
                                     </HighlightableSegment>
                                 ) : null}
-                                {submitted ? (
+                                {!pdfMode && submitted ? (
                                     <ReadingAnswerFeedback
                                         correct={correct}
                                         correctText={formatCorrectAnswer(
@@ -312,29 +337,33 @@ export function ReadingBlockRenderer({
                                 <QBadge
                                     qNum={qNum}
                                     correct={correct}
-                                    variant="badge"
+                                    variant={badgeVariant}
                                 />
-                                <select
-                                    value={val}
-                                    onChange={(e) =>
-                                        updateAnswer(qNum, e.target.value)
-                                    }
-                                    disabled={submitted}
-                                    aria-label={`Answer ${qNum}`}
-                                    className={`${selectClass(correct)} ielts-reading-tfng-select`}
-                                >
-                                    <option value=""> </option>
-                                    {block.people.map(({ letter: L }) => (
-                                        <option key={L} value={L}>
-                                            {L}
-                                        </option>
-                                    ))}
-                                </select>
+                                {pdfMode ? (
+                                    <PdfLetterBlank value={val} />
+                                ) : (
+                                    <select
+                                        value={val}
+                                        onChange={(e) =>
+                                            updateAnswer(qNum, e.target.value)
+                                        }
+                                        disabled={submitted}
+                                        aria-label={`Answer ${qNum}`}
+                                        className={`${selectClass(correct)} ielts-reading-tfng-select`}
+                                    >
+                                        <option value=""> </option>
+                                        {block.people.map(({ letter: L }) => (
+                                            <option key={L} value={L}>
+                                                {L}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
                                 <div className="ielts-reading-question-text">
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
-                                    {submitted ? (
+                                    {!pdfMode && submitted ? (
                                         <ReadingAnswerFeedback
                                             correct={correct}
                                             correctText={formatCorrectAnswer(
@@ -358,12 +387,9 @@ export function ReadingBlockRenderer({
         return (
             <div className="space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
-                <div className="text-base leading-relaxed">
+                <div className="summary-body">
                     {paragraphs.map((group, gi) => (
-                        <p
-                            key={gi}
-                            className="mb-4 text-justify last:mb-0"
-                        >
+                        <p key={gi}>
                             {group.map(({ qNum, prefix, suffix }) => {
                                 const correct = isCorrect(qNum);
                                 return (
@@ -377,21 +403,27 @@ export function ReadingBlockRenderer({
                                         >
                                             {prefix}
                                         </HighlightableSegment>
-                                        <input
-                                            type="text"
-                                            value={answers[qNum] ?? ""}
-                                            onChange={(e) =>
-                                                updateAnswer(
-                                                    qNum,
-                                                    e.target.value,
-                                                )
-                                            }
-                                            disabled={submitted}
-                                            className={summaryInputClass(
-                                                correct,
-                                            )}
-                                            aria-label={`Answer ${qNum}`}
-                                        />
+                                        {pdfMode ? (
+                                            <PdfFillBlank
+                                                value={answers[qNum]}
+                                            />
+                                        ) : (
+                                            <input
+                                                type="text"
+                                                value={answers[qNum] ?? ""}
+                                                onChange={(e) =>
+                                                    updateAnswer(
+                                                        qNum,
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                disabled={submitted}
+                                                className={summaryInputClass(
+                                                    correct,
+                                                )}
+                                                aria-label={`Answer ${qNum}`}
+                                            />
+                                        )}
                                         {suffix != null ? (
                                             <HighlightableSegment
                                                 id={seg("suf", qNum)}
@@ -399,7 +431,7 @@ export function ReadingBlockRenderer({
                                                 {suffix}
                                             </HighlightableSegment>
                                         ) : null}
-                                        {submitted ? (
+                                        {!pdfMode && submitted ? (
                                             <ReadingAnswerFeedback
                                                 correct={correct}
                                                 correctText={formatCorrectAnswer(
@@ -437,13 +469,13 @@ export function ReadingBlockRenderer({
                                 <QBadge
                                     qNum={qNum}
                                     correct={correct}
-                                    variant="badge"
+                                    variant={badgeVariant}
                                 />
                                 <div className="ielts-reading-question-text">
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
-                                    {submitted ? (
+                                    {!pdfMode && submitted ? (
                                         <ReadingAnswerFeedback
                                             correct={correct}
                                             correctText={formatCorrectAnswer(
@@ -453,58 +485,67 @@ export function ReadingBlockRenderer({
                                     ) : null}
                                 </div>
                             </div>
-                            <ul className="ielts-reading-option-list">
-                                {options.map(({ letter, text: optText }) => {
-                                    const isWrongChoice =
-                                        submitted &&
-                                        correct === false &&
-                                        val === letter;
-                                    const isCorrectChoice =
-                                        submitted &&
-                                        correct === true &&
-                                        val === letter;
-                                    return (
-                                        <li key={letter}>
-                                            <label
-                                                className={`flex cursor-pointer items-start gap-2 text-base ${
-                                                    isWrongChoice
-                                                        ? "text-rose-600 dark:text-rose-400"
-                                                        : ""
-                                                } ${
-                                                    isCorrectChoice
-                                                        ? "font-medium text-emerald-700 dark:text-emerald-400"
-                                                        : ""
-                                                }`}
-                                            >
-                                                <input
-                                                    type="radio"
-                                                    name={`mc-${qNum}`}
-                                                    value={letter}
-                                                    checked={val === letter}
-                                                    onChange={() =>
-                                                        updateAnswer(
-                                                            qNum,
-                                                            letter,
-                                                        )
-                                                    }
-                                                    disabled={submitted}
-                                                    className="mt-0.5 shrink-0 border-zinc-300 text-zinc-900 focus:ring-zinc-400"
-                                                />
-                                                <span>
-                                                    <strong>{letter}.</strong>{" "}
-                                                    <HighlightableSegment
-                                                        id={seg(
-                                                            `opt-${qNum}-${letter}`,
-                                                        )}
-                                                    >
-                                                        {optText}
-                                                    </HighlightableSegment>
-                                                </span>
-                                            </label>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
+                            {pdfMode ? (
+                                <PdfMcqOptions
+                                    options={options}
+                                    selected={val || undefined}
+                                />
+                            ) : (
+                                <ul className="ielts-reading-option-list">
+                                    {options.map(({ letter, text: optText }) => {
+                                        const isWrongChoice =
+                                            submitted &&
+                                            correct === false &&
+                                            val === letter;
+                                        const isCorrectChoice =
+                                            submitted &&
+                                            correct === true &&
+                                            val === letter;
+                                        return (
+                                            <li key={letter}>
+                                                <label
+                                                    className={`flex cursor-pointer items-start gap-2 text-base ${
+                                                        isWrongChoice
+                                                            ? "text-rose-600 dark:text-rose-400"
+                                                            : ""
+                                                    } ${
+                                                        isCorrectChoice
+                                                            ? "font-medium text-emerald-700 dark:text-emerald-400"
+                                                            : ""
+                                                    }`}
+                                                >
+                                                    <input
+                                                        type="radio"
+                                                        name={`mc-${qNum}`}
+                                                        value={letter}
+                                                        checked={val === letter}
+                                                        onChange={() =>
+                                                            updateAnswer(
+                                                                qNum,
+                                                                letter,
+                                                            )
+                                                        }
+                                                        disabled={submitted}
+                                                        className="mt-0.5 shrink-0 border-zinc-300 text-zinc-900 focus:ring-zinc-400"
+                                                    />
+                                                    <span>
+                                                        <strong>
+                                                            {letter}.
+                                                        </strong>{" "}
+                                                        <HighlightableSegment
+                                                            id={seg(
+                                                                `opt-${qNum}-${letter}`,
+                                                            )}
+                                                        >
+                                                            {optText}
+                                                        </HighlightableSegment>
+                                                    </span>
+                                                </label>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            )}
                         </div>
                     );
                 })}
@@ -519,7 +560,7 @@ export function ReadingBlockRenderer({
         return (
             <div className="space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
-                <div className="ielts-reading-list-box mb-3 grid grid-cols-1 gap-1 sm:grid-cols-2">
+                <div className="summary-options-grid ielts-reading-list-box">
                     {block.options.map(({ letter, text }) => (
                         <p key={letter}>
                             <strong>{letter}.</strong>{" "}
@@ -529,12 +570,9 @@ export function ReadingBlockRenderer({
                         </p>
                     ))}
                 </div>
-                <div className="text-base leading-relaxed">
+                <div className="summary-body">
                     {paragraphs.map((group, gi) => (
-                        <p
-                            key={gi}
-                            className="mb-4 text-justify last:mb-0"
-                        >
+                        <p key={gi}>
                             {group.map(({ qNum, prefix, suffix }) => {
                                 const correct = isCorrect(qNum);
                                 return (
@@ -548,32 +586,38 @@ export function ReadingBlockRenderer({
                                         >
                                             {prefix}
                                         </HighlightableSegment>
-                                        <select
-                                            value={answers[qNum] ?? ""}
-                                            onChange={(e) =>
-                                                updateAnswer(
-                                                    qNum,
-                                                    e.target.value,
-                                                )
-                                            }
-                                            disabled={submitted}
-                                            aria-label={`Answer ${qNum}`}
-                                            className={summarySelectClass(
-                                                correct,
-                                            )}
-                                        >
-                                            <option value=""> </option>
-                                            {block.options.map(
-                                                ({ letter }) => (
-                                                    <option
-                                                        key={letter}
-                                                        value={letter}
-                                                    >
-                                                        {letter}
-                                                    </option>
-                                                ),
-                                            )}
-                                        </select>
+                                        {pdfMode ? (
+                                            <PdfLetterBlank
+                                                value={answers[qNum]}
+                                            />
+                                        ) : (
+                                            <select
+                                                value={answers[qNum] ?? ""}
+                                                onChange={(e) =>
+                                                    updateAnswer(
+                                                        qNum,
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                disabled={submitted}
+                                                aria-label={`Answer ${qNum}`}
+                                                className={summarySelectClass(
+                                                    correct,
+                                                )}
+                                            >
+                                                <option value=""> </option>
+                                                {block.options.map(
+                                                    ({ letter }) => (
+                                                        <option
+                                                            key={letter}
+                                                            value={letter}
+                                                        >
+                                                            {letter}
+                                                        </option>
+                                                    ),
+                                                )}
+                                            </select>
+                                        )}
                                         {suffix != null ? (
                                             <HighlightableSegment
                                                 id={seg("suf", qNum)}
@@ -581,7 +625,7 @@ export function ReadingBlockRenderer({
                                                 {suffix}
                                             </HighlightableSegment>
                                         ) : null}
-                                        {submitted ? (
+                                        {!pdfMode && submitted ? (
                                             <ReadingAnswerFeedback
                                                 correct={correct}
                                                 correctText={formatCorrectAnswer(

@@ -29,10 +29,45 @@ export const CHESS_TASK_IDS = [
   "chess_puzzles_15",
 ] as const;
 
+/** Mon–Fri: Learn chess + Solve puzzles. */
+export const CHESS_WEEKDAY_TASK_IDS = new Set<string>([
+  "chess_learn_chapter",
+  "chess_puzzles_15",
+]);
+
+/** Sat–Sun: Game 15|10 + Solve missed puzzles. */
+export const CHESS_WEEKEND_TASK_IDS = new Set<string>([
+  "chess_game_15_10",
+  "chess_analyze_wrong",
+]);
+
 export const READING_TASK_SET = new Set<string>(READING_TASK_IDS);
 export const IELTS_TASK_SET = new Set<string>(IELTS_TASK_IDS);
 export const VOCAB_TASK_SET = new Set<string>(VOCAB_TASK_IDS);
 export const CHESS_TASK_SET = new Set<string>(CHESS_TASK_IDS);
+
+/** Saturday or Sunday (local time). */
+export function isChessWeekendDay(date: Date = new Date()): boolean {
+  const d = date.getDay();
+  return d === 0 || d === 6;
+}
+
+export function isChessTaskActiveToday(
+  taskId: string,
+  date: Date = new Date(),
+): boolean {
+  if (!CHESS_TASK_SET.has(taskId)) return true;
+  return isChessWeekendDay(date)
+    ? CHESS_WEEKEND_TASK_IDS.has(taskId)
+    : CHESS_WEEKDAY_TASK_IDS.has(taskId);
+}
+
+export function filterChessTasksForToday<T extends { id: string }>(
+  chessTemplates: T[],
+  date: Date = new Date(),
+): T[] {
+  return chessTemplates.filter((t) => isChessTaskActiveToday(t.id, date));
+}
 
 /** Default rows whose href users may customize (e.g. learningchess.net chapter URL). */
 export const DAILY_TASK_HREF_EDITABLE_IDS = new Set<string>(["chess_learn_chapter"]);
@@ -64,7 +99,9 @@ export function countTopLevelRemaining(
   const reading = templates.filter((t) => READING_TASK_SET.has(t.id));
   const ielts = templates.filter((t) => IELTS_TASK_SET.has(t.id));
   const vocab = templates.filter((t) => VOCAB_TASK_SET.has(t.id));
-  const chess = templates.filter((t) => CHESS_TASK_SET.has(t.id));
+  const chess = templates.filter(
+    (t) => CHESS_TASK_SET.has(t.id) && isChessTaskActiveToday(t.id),
+  );
   const other = templates.filter((t) => isOtherDailyTaskId(t.id));
 
   return (

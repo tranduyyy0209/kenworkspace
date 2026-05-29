@@ -1,0 +1,18 @@
+/** Off-screen DOM for html-to-image PDF export. */
+.ielts-exam-pdf-source {
+  position: fixed;
+  left: -12000px;
+  top: 0;
+  width: 720px;
+  max-width: 720px;
+  visibility: visible;
+  opacity: 1;
+  pointer-events: none;
+  overflow: visible;
+  background: #fff;
+}
+
+.ielts-exam-pdf-source--listening {
+  width: 720px;
+  max-width: 720px;
+}

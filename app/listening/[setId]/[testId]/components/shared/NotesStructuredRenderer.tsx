@@ -5,6 +5,7 @@ import { QBadge } from "./QBadge";
 import { inputClass } from "./questionStyles";
 import { notesContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass, } from "./questionStyles";
 import { HighlightableSegment } from "../HighlightContext";
+import { PdfFillBlank } from "@/components/reading/reading-pdf-ui";
 /** Tiêu đề dạng I. / II. … (mục lớn giữa trang như Cambridge). */
 function isRomanMajorSectionTitle(title: string | undefined): boolean {
     if (!title)
@@ -21,10 +22,11 @@ type RendererProps = {
     segmentIdPrefix: string;
     getCorrectAnswerText?: (qNum: number) => string | null;
     defaultWidth?: string;
-    badgeVariant?: "badge" | "outline";
+    badgeVariant?: "badge" | "outline" | "pdf";
     isFirstSection?: boolean;
     /** Reading notes: keep blank + badge on same line as surrounding text. */
     compactInlineBlank?: boolean;
+    pdfMode?: boolean;
 };
 function renderInlinePart(part: InlinePart, key: string | number, textSegmentId: string, props: {
     answers: Record<number, string>;
@@ -35,6 +37,7 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
     defaultWidth: string;
     badgeVariant: "badge" | "outline";
     compactInlineBlank?: boolean;
+    pdfMode?: boolean;
 }): React.ReactNode {
     if (part.type === "text") {
         if (part.boldLabel) {
@@ -61,15 +64,21 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
                 className="mx-0.5 inline align-baseline whitespace-normal"
                 data-question-number={qNum}
             >
-                <input
-                    type="text"
-                    value={props.answers[qNum] ?? ""}
-                    onChange={(e) => props.updateAnswer(qNum, e.target.value)}
-                    disabled={props.submitted}
-                    aria-label={`Answer ${qNum}`}
-                    className={inputClass(correct, props.defaultWidth)}
-                />
-                {correctText ? (
+                {props.pdfMode ? (
+                    <PdfFillBlank value={props.answers[qNum]} />
+                ) : (
+                    <input
+                        type="text"
+                        value={props.answers[qNum] ?? ""}
+                        onChange={(e) =>
+                            props.updateAnswer(qNum, e.target.value)
+                        }
+                        disabled={props.submitted}
+                        aria-label={`Answer ${qNum}`}
+                        className={inputClass(correct, props.defaultWidth)}
+                    />
+                )}
+                {!props.pdfMode && correctText ? (
                     <>
                         <span
                             className="mx-0.5 text-sm font-medium text-zinc-400 dark:text-zinc-500"
@@ -96,15 +105,19 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
                 correct={correct}
                 variant={props.badgeVariant}
             />
-            <input
-                type="text"
-                value={props.answers[qNum] ?? ""}
-                onChange={(e) => props.updateAnswer(qNum, e.target.value)}
-                disabled={props.submitted}
-                aria-label={`Answer ${qNum}`}
-                className={inputClass(correct, props.defaultWidth)}
-            />
-            {correctText ? (
+            {props.pdfMode ? (
+                <PdfFillBlank value={props.answers[qNum]} />
+            ) : (
+                <input
+                    type="text"
+                    value={props.answers[qNum] ?? ""}
+                    onChange={(e) => props.updateAnswer(qNum, e.target.value)}
+                    disabled={props.submitted}
+                    aria-label={`Answer ${qNum}`}
+                    className={inputClass(correct, props.defaultWidth)}
+                />
+            )}
+            {!props.pdfMode && correctText ? (
                 <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
                     ({correctText})
                 </span>
@@ -217,7 +230,7 @@ function renderNode(
             return null;
     }
 }
-export function NotesStructuredRenderer({ section, sectionIndex, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "min-w-[6.5rem]", badgeVariant = "outline", isFirstSection = false, compactInlineBlank = false, }: RendererProps) {
+export function NotesStructuredRenderer({ section, sectionIndex, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "min-w-[6.5rem]", badgeVariant = "outline", isFirstSection = false, compactInlineBlank = false, pdfMode = false, }: RendererProps) {
     const prefix = `${segmentIdPrefix}-sec-${sectionIndex}`;
     const inlineProps = {
         answers,
@@ -228,6 +241,7 @@ export function NotesStructuredRenderer({ section, sectionIndex, answers, update
         defaultWidth,
         badgeVariant,
         compactInlineBlank,
+        pdfMode,
     };
     const romanMajor = isRomanMajorSectionTitle(section.sectionTitle);
     const hyphenPlus =

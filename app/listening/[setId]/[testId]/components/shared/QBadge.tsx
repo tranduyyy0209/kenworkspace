@@ -6,7 +6,7 @@ import { useScrollToAnswer } from "../ScrollToAnswerContext";
 type Props = {
     qNum: number;
     correct: boolean | null;
-    variant?: "badge" | "outline" | "border";
+    variant?: "badge" | "outline" | "border" | "pdf";
     label?: string;
 };
 function QBadgeInner({ qNum, correct, variant = "badge", label }: Props) {
@@ -41,6 +41,13 @@ function QBadgeInner({ qNum, correct, variant = "badge", label }: Props) {
         {display}
       </El>);
         return scrollTitle ? <Tooltip content={scrollTitle}>{el}</Tooltip> : el;
+    }
+    if (variant === "pdf") {
+        return (
+            <span className="ielts-q-badge" aria-label={`Question ${qNum}`}>
+                {display}
+            </span>
+        );
     }
     const color = correct === true
         ? "bg-emerald-600 text-white shadow-sm"
