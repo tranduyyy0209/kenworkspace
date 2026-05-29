@@ -29,7 +29,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   },
   {
     id: "ielts_reading_passage",
-    label: "IELTS Reading (1 part)",
+    label: "IELTS Reading",
     href: "/ielts-reading",
     sort_order: 2,
     target_count: 1,
@@ -37,7 +37,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   },
   {
     id: "ielts_listening_part",
-    label: "IELTS Listening (1 part)",
+    label: "IELTS Listening",
     href: "/listening",
     sort_order: 3,
     target_count: 1,
@@ -109,7 +109,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   },
   {
     id: "ielts_speaking_practice",
-    label: "IELTS Speaking (1 question)",
+    label: "IELTS Speaking",
     href: "/ielts-speaking",
     sort_order: 12,
     target_count: 1,
@@ -117,7 +117,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   },
   {
     id: "ielts_watch",
-    label: "IELTS Writing (150 words)",
+    label: "IELTS Writing",
     href: "/ielts-writing",
     sort_order: 13,
     target_count: 150,

@@ -5,7 +5,7 @@ import { SpeakingFeedbackPanel } from "@/components/ielts-speaking/SpeakingFeedb
 import { playBeep } from "@/lib/beep";
 import type { SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
-import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
+import { tryMarkSpeakingDailyTaskIfPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
 import type { SpeakingRecordingClip } from "@/lib/ielts-speaking-recordings";
 import {
     addPracticeAttempt,
@@ -471,7 +471,11 @@ export function PracticeModal({
             });
             setShareId(newShareId);
             setSelectionSaved(true);
-            markSpeakingPracticeDailyTask();
+            void tryMarkSpeakingDailyTaskIfPartComplete({
+                questionId: question.id,
+                topicId: question.topicId,
+                topicName,
+            });
             if (take) {
                 setTakes((prev) => {
                     const merged = [take, ...prev.filter((x) => x.id !== take.id)];

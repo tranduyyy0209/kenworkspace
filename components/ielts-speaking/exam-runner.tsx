@@ -15,7 +15,7 @@ import {
   startSegmentRecording,
   uploadSpeakingClip,
 } from "@/lib/ielts-speaking-recorder";
-import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
+import { tryMarkSpeakingDailyTaskIfExamPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
 import { saveDraft } from "@/lib/ielts-speaking-storage";
 import type { TranslationKey } from "@/lib/i18n";
 import { Mic, Timer, X } from "lucide-react";
@@ -174,7 +174,7 @@ export function SpeakingExamRunner({
             lastAudioPath: uploaded.audioPath,
             shareId: uploaded.shareId,
           });
-          markSpeakingPracticeDailyTask();
+          void tryMarkSpeakingDailyTaskIfExamPartComplete(exam, seg.question.part);
           saved += 1;
           setUploadedCount(saved);
         } catch (e) {

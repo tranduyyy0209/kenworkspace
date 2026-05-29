@@ -489,13 +489,13 @@ export async function GET(req: Request) {
     await db
       .from("daily_task_templates")
       .update({
-        label: "IELTS Writing (150 words)",
+        label: "IELTS Writing",
         href: "/ielts-writing",
         target_count: 150,
       })
       .eq("user_id", user.id)
       .eq("id", "ielts_watch");
-    ieltsWritingRow.label = "IELTS Writing (150 words)";
+    ieltsWritingRow.label = "IELTS Writing";
     ieltsWritingRow.href = "/ielts-writing";
     ieltsWritingRow.target_count = 150;
   }

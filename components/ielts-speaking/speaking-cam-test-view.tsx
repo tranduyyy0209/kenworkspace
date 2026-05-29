@@ -16,7 +16,12 @@ import {
   camQuestionId,
   camTutorSharePath,
 } from "@/lib/speaking-cam-questions";
+import {
+  isSpeakingPartFullyRecorded,
+  tryMarkSpeakingDailyTaskIfPartComplete,
+} from "@/lib/daily-ielts-speaking-part-mark";
 import type { SpeakingQuestion } from "@/lib/ielts-speaking-storage";
+import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { useI18n } from "@/components/i18n-provider";
 import { CheckCircle2, Copy, Link2, Mic, Play } from "lucide-react";
@@ -86,6 +91,21 @@ export function SpeakingCamTestView({
   useEffect(() => {
     void refreshProgress();
   }, [refreshProgress]);
+
+  useEffect(() => {
+    if (Object.keys(progress).length === 0) return;
+    const questions = [
+      ...content.part1.map((q) => ({ id: camQuestionId(setId, testId, "1", q.number), part: "1" as const })),
+      ...content.part2.map((q) => ({ id: camQuestionId(setId, testId, "2", q.number), part: "2" as const })),
+      ...content.part3.map((q) => ({ id: camQuestionId(setId, testId, "3", q.number), part: "3" as const })),
+    ];
+    for (const part of ["1", "2", "3"] as const) {
+      if (isSpeakingPartFullyRecorded(questions, progress, part)) {
+        markSpeakingPracticeDailyTask();
+        break;
+      }
+    }
+  }, [progress, content, setId, testId]);
 
   const exam = camExamFromContent(setId, testId, content, topicName);
 

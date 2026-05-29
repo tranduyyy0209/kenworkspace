@@ -15,10 +15,10 @@ type TemplateRow = {
 };
 
 const IELTS_PART_LABELS: Record<string, string> = {
-  ielts_reading_passage: "IELTS Reading (1 part)",
-  ielts_listening_part: "IELTS Listening (1 part)",
-  ielts_watch: "IELTS Writing (150 words)",
-  [IELTS_SPEAKING_DAILY_TASK_ID]: "IELTS Speaking (1 question)",
+  ielts_reading_passage: "IELTS Reading",
+  ielts_listening_part: "IELTS Listening",
+  ielts_watch: "IELTS Writing",
+  [IELTS_SPEAKING_DAILY_TASK_ID]: "IELTS Speaking",
 };
 
 const STALE_IELTS_LABELS = new Set([
@@ -26,6 +26,10 @@ const STALE_IELTS_LABELS = new Set([
   "IELTS Listening (full test)",
   "IELTS Reading (1 Passage)",
   "IELTS Listening (1 Part)",
+  "IELTS Reading (1 part)",
+  "IELTS Listening (1 part)",
+  "IELTS Speaking (1 question)",
+  "IELTS Writing (150 words)",
   "IELTS lesson (1h watch)",
 ]);
 
