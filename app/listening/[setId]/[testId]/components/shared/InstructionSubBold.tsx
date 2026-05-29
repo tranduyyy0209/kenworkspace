@@ -10,7 +10,7 @@ function splitByPhrases(text: string): Array<{
     text: string;
     bold: boolean;
 }> {
-    let remaining = text;
+    const remaining = text;
     const result: Array<{
         text: string;
         bold: boolean;

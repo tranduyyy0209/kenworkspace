@@ -169,7 +169,7 @@ function parseParagraphMatch(body: string): ReadingQuestionBlock {
     let listTitle: string | undefined;
     let exampleText: string | undefined;
     let headings: Array<{ letter: string; text: string }> | undefined;
-    let letters: string[] = [];
+    const letters: string[] = [];
 
     if (listIdx >= 0) {
         instruction = rawLines.slice(0, listIdx).filter(Boolean).join("\n\n");
@@ -461,7 +461,7 @@ function parseTableAsNotes(body: string): ReadingQuestionBlock {
     let m: RegExpExecArray | null;
     while ((m = re.exec(flat)) !== null) {
         const qNum = Number(m[1]);
-        let chunk = m[2]!.trim();
+        const chunk = m[2]!.trim();
         const dotParts = chunk.split(DOTS_RE);
         items.push({
             qNum,

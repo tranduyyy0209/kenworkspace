@@ -206,13 +206,21 @@ export const TranscriptWithHighlights = forwardRef<
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onClickRef = useRef<((e: MouseEvent) => void) | null>(null);
   const removeHighlightRef = useRef(removeHighlight);
-  removeHighlightRef.current = removeHighlight;
   const isCorrectRef = useRef(isCorrect);
-  isCorrectRef.current = isCorrect;
   const getBadgeLabelRef = useRef(getBadgeLabel);
-  getBadgeLabelRef.current = getBadgeLabel;
   const getBadgeCorrectRef = useRef(getBadgeCorrect);
-  getBadgeCorrectRef.current = getBadgeCorrect;
+  useEffect(() => {
+    removeHighlightRef.current = removeHighlight;
+  }, [removeHighlight]);
+  useEffect(() => {
+    isCorrectRef.current = isCorrect;
+  }, [isCorrect]);
+  useEffect(() => {
+    getBadgeLabelRef.current = getBadgeLabel;
+  }, [getBadgeLabel]);
+  useEffect(() => {
+    getBadgeCorrectRef.current = getBadgeCorrect;
+  }, [getBadgeCorrect]);
   const segmentHighlights = useMemo(
     () =>
       highlights

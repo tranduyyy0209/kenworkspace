@@ -765,7 +765,7 @@ function SiteNavInner() {
       showPreply,
       anyShown,
     };
-  }, [navSearch, navT, t, locale, user?.username]);
+  }, [navSearch, navT, t, locale, user]);
   useEffect(() => {
     if (!navSearch.trim()) {
       return;

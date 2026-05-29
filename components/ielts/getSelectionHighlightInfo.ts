@@ -39,7 +39,7 @@ export function getSelectionHighlightInfo(sel: Selection | null, highlights: Hig
             return -1;
         }
     };
-    let rawStart = offsetTo(range.startContainer, range.startOffset);
+    const rawStart = offsetTo(range.startContainer, range.startOffset);
     if (rawStart < 0)
         return null;
     let rawEnd: number;

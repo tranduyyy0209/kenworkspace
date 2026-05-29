@@ -39,7 +39,9 @@ export function AudioPlayer({ src, onError }: Props) {
     if (!audio) return;
     try {
       const Ctor: typeof AudioContext =
-        window.AudioContext ?? (window as any).webkitAudioContext;
+        window.AudioContext ??
+        (window as Window & { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
       if (!Ctor) return;
       const ctx = new Ctor();
       const gain = ctx.createGain();

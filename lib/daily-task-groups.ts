@@ -20,6 +20,7 @@ export const VOCAB_TASK_IDS = [
   "vocab_add_5",
   "vocab_10",
   "vocab_practice_daily",
+  "vocab_reminder_daily",
 ] as const;
 
 /** Removed from defaults — purged on template fetch for existing users. */

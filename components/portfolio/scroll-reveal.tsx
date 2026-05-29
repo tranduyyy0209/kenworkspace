@@ -22,5 +22,16 @@ export function ScrollReveal({
     const combined = ["scroll-reveal", className].filter(Boolean).join(" ");
     const style =
         delayMs > 0 ? ({ "--scroll-reveal-delay": `${delayMs}ms` } as React.CSSProperties) : undefined;
-    return React.createElement(as, { ref, className: combined, style, children });
+    if (as === "section") {
+        return (
+            <section ref={ref as React.RefObject<HTMLElement>} className={combined} style={style}>
+                {children}
+            </section>
+        );
+    }
+    return (
+        <div ref={ref as React.RefObject<HTMLDivElement>} className={combined} style={style}>
+            {children}
+        </div>
+    );
 }

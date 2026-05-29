@@ -141,11 +141,12 @@ function EngooCard({
   const levelBg = showLevelBadge
     ? engooLevelBadgeBackground(levelNum)
     : "";
+  const [nowMs] = useState(() => Date.now());
   const showNewBadge = useMemo(() => {
     const t = Date.parse(card.firstPublishedAt);
     if (Number.isNaN(t)) return false;
-    return Date.now() - t < NEW_BADGE_MAX_MS;
-  }, [card.firstPublishedAt]);
+    return nowMs - t < NEW_BADGE_MAX_MS;
+  }, [card.firstPublishedAt, nowMs]);
 
   const cat = categoryVisual(card.category);
 

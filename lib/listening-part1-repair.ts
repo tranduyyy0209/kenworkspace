@@ -55,7 +55,7 @@ function parseMcqFromBlob(blob: string): {
     let m: RegExpExecArray | null;
     while ((m = qRe.exec(mcqBlock)) !== null) {
         const qNum = Number(m[1]);
-        let chunk = m[2]!
+        const chunk = m[2]!
             .replace(/&lsquo;|&rsquo;/g, "'")
             .replace(/\s+/g, " ")
             .trim();
@@ -89,7 +89,7 @@ function parseNotesTail(
         .split(/\n+/)
         .map((l) => l.trim())
         .filter(Boolean);
-    let titleUsed = title;
+    const titleUsed = title;
     const content: Part1CellPart[] = [];
     const flat = rest.replace(/\n+/g, " ").trim();
     const blankRe = /(\d+)\s+([^0-9]*?)(?=\s+\d+\s|$)/g;

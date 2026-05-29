@@ -94,7 +94,7 @@ export function buildFlashcardInsertPayload(body: {
 
   let definition =
     typeof body?.definition === "string" ? body.definition.trim() : "";
-  let example = typeof body?.example === "string" ? body.example.trim() : "";
+  const example = typeof body?.example === "string" ? body.example.trim() : "";
   let part_of_speech = normalizeCardPartOfSpeech(body?.part_of_speech);
   let ipa = normalizeFlashcardIpa(body?.ipa);
   let short_definition: string | undefined;

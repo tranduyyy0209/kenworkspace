@@ -791,6 +791,19 @@ export const translations = {
       "That file doesn’t look like a video. Try .mp4, .webm, .mov, or .mkv.",
     watchTogetherCopyLink: "Copy room link",
     watchTogetherConnected: "Connected",
+    watchLivekitConnectingTitle: "Connecting to watch room…",
+    watchLivekitConnectingHint:
+      "Sync with friends needs LiveKit. You can still load a video while waiting.",
+    watchLivekitFailedTitle: "Could not connect to watch room",
+    watchLivekitFailedHint:
+      "Check network, close other Meet/Watch tabs, then retry. Video playback may still work locally.",
+    watchLivekitRateLimitedTitle: "LiveKit rate limit (HTTP 429)",
+    watchLivekitRateLimitedHint:
+      "Too many connection attempts or plan quota exceeded. Wait a few minutes, close duplicate tabs, or check your LiveKit Cloud dashboard.",
+    watchLivekitRetry: "Retry connection",
+    watchLivekitRetrying: "Retrying…",
+    watchPlaylistOfflineHint:
+      "Room not connected — loading video for you only (no sync with others yet).",
     watchPartnerPlayingTapPlay:
       "Your partner hit play. Tap Play here once — the browser only allows playback after you interact.",
     watchPlayTogether: "Play together",
@@ -878,6 +891,12 @@ export const translations = {
     calendarToastAdded: '"{title}" added.',
     calendarToastUpdated: '"{title}" updated.',
     calendarToastDeleted: '"{title}" deleted.',
+    calendarToastSeriesDeleted: 'Deleted {n} events: "{title}".',
+    calendarDeleteSeriesTitle: "Delete recurring events?",
+    calendarDeleteSeriesBody:
+      '"{title}" is part of a series ({n} events). Delete only this day or the whole series?',
+    calendarDeleteSeriesAll: "Delete all ({n})",
+    calendarDeleteSeriesOne: "This day only",
     calendarErrorSave: "Failed to save event.",
     calendarErrorUpdate: "Failed to update event.",
     calendarErrorDelete: "Failed to delete event.",
@@ -914,6 +933,11 @@ export const translations = {
     calendarSave: "Save",
     calendarValidationPast: "Start time cannot be in the past.",
     calendarValidationEnd: "End must be after start.",
+    calendarValidationEndTime: "End time must be after start time.",
+    calendarRepeatAnchorDate: "First week (from)",
+    calendarLabelEndTime: "End time (same day)",
+    calendarRepeatWeeklyHint:
+      "Each selected weekday repeats for the number of weeks below — no separate end date needed.",
     calendarTzNoConversion: "No conversion (default)",
     calendarTzVN: "Vietnam time → storage",
     calendarSearchNoResults: "No events match your search.",
@@ -932,6 +956,9 @@ export const translations = {
     calendarQuickAddSave: "Add",
     calendarQuickAddFullForm: "Full form…",
     calendarSearchPlaceholder: "Search name, notes, or date (YYYY-MM-DD)…",
+    calendarRepeatWeekly: "Repeat weekly",
+    calendarRepeatOn: "Repeat on",
+    calendarRepeatWeeks: "Weeks",
     spotifyNav: "Spotify",
     spotifyPageTitle: "Spotify",
     spotifyPageSubtitle:
@@ -1061,6 +1088,7 @@ export const translations = {
     vocabPushGateLoading: "Loading challenge…",
     vocabPushGateNone:
       "No pending word right now. The next push arrives when you pass the current word or when the schedule allows.",
+    vocabPushGateSignIn: "Sign in to see your vocabulary challenge.",
     vocabPushGatePassed:
       "Passed — next word in about 15 minutes (outside quiet hours).",
     calendarPushTestVocab: "Test vocabulary",
@@ -1072,6 +1100,25 @@ export const translations = {
       "Push failed: you’re using a numeric address (e.g. 127.0.0.1). Open the same app as http://localhost:3000 instead — Chrome often breaks Web Push on IP hosts.",
     calendarPushUnavailableOther:
       "Push registration failed. Common causes: VPN, firewall, privacy/ad-blocking extensions, or the browser can’t reach the push service. Try another network or Edge, disable VPN/extensions, or use https in production. iPhone: open from the Home Screen icon.",
+    calendarPushInboxHint:
+      "Test buttons and recent alerts appear here — useful on desktop when the OS banner does not show.",
+    calendarPushInboxTitle: "Recent notifications",
+    calendarPushInboxEmpty: "No notifications yet. Tap Test notification after enabling.",
+    calendarPushInboxMarkAllRead: "Mark all read",
+    calendarPushServerOffTitle: "Push not configured on this server",
+    calendarPushServerOffHint:
+      "Set NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in env (see .env.example).",
+    calendarPushUnsupported: "This browser does not support notifications.",
+    calendarPushDeniedTitle: "Notifications are blocked",
+    calendarPushDeniedHint:
+      "Address bar lock icon → Site settings → Notifications → Allow, then reload. On Mac, also check System Settings → Notifications → Chrome.",
+    calendarPushVapidMissing: "VAPID keys missing on server.",
+    calendarPushSwFailed: "Service worker failed to register.",
+    calendarPushSaveFailed: "Could not save subscription (HTTP {status}).",
+    calendarPushEnabledOk: "Notifications enabled. Use Test notification, then check the inbox below.",
+    calendarPushDesktopHint:
+      "Desktop: allow notifications for this site in Chrome and macOS. If only your phone gets alerts, enable push again on this computer (each device needs its own subscription).",
+    calendarPushOpenSettings: "Notifications",
     search: "Search",
     translate: "Translate",
     library: "Library",
@@ -1812,6 +1859,8 @@ export const translations = {
     speakingSavingSelection: "Saving…",
     speakingSelectionSaved: "Saved",
     speakingSaveSelectionFailed: "Could not save. Try again.",
+    speakingAudioStorageError:
+      "Audio storage is not configured on the server. Run scripts/sql/ielts_speaking_audio_bucket.sql in Supabase (and check SUPABASE_SERVICE_ROLE_KEY).",
     speakingSelectRecordingFirst: "Select a recording to save.",
     speakingTranscribingClip: "Transcribing this take…",
     speakingTutorLinkSaveFirst: "Save your chosen recording + text to update the tutor link.",
@@ -2928,6 +2977,19 @@ export const translations = {
       "File này không giống video. Thử .mp4, .webm, .mov hoặc .mkv.",
     watchTogetherCopyLink: "Copy link phòng",
     watchTogetherConnected: "Đã kết nối",
+    watchLivekitConnectingTitle: "Đang kết nối phòng xem chung…",
+    watchLivekitConnectingHint:
+      "Đồng bộ với bạn bè cần LiveKit. Bạn vẫn có thể mở phim trong lúc chờ.",
+    watchLivekitFailedTitle: "Không kết nối được phòng xem chung",
+    watchLivekitFailedHint:
+      "Kiểm tra mạng, đóng tab Meet/Watch trùng, rồi thử lại. Phim vẫn có thể phát trên máy bạn.",
+    watchLivekitRateLimitedTitle: "LiveKit giới hạn kết nối (HTTP 429)",
+    watchLivekitRateLimitedHint:
+      "Quá nhiều lần kết nối hoặc hết quota gói LiveKit. Đợi vài phút, đóng tab trùng, hoặc xem dashboard LiveKit Cloud.",
+    watchLivekitRetry: "Thử kết nối lại",
+    watchLivekitRetrying: "Đang thử lại…",
+    watchPlaylistOfflineHint:
+      "Chưa kết nối phòng — chỉ mở phim cho bạn (chưa đồng bộ với người khác).",
     watchPartnerPlayingTapPlay:
       "Đối phương đã bấm phát. Bạn bấm Play ở đây một lần — trình duyệt chỉ cho phát sau khi bạn tương tác.",
     watchPlayTogether: "Phát cùng",
@@ -3015,6 +3077,12 @@ export const translations = {
     calendarToastAdded: 'Đã thêm "{title}".',
     calendarToastUpdated: 'Đã cập nhật "{title}".',
     calendarToastDeleted: 'Đã xóa "{title}".',
+    calendarToastSeriesDeleted: 'Đã xóa {n} sự kiện: "{title}".',
+    calendarDeleteSeriesTitle: "Xóa chuỗi lặp lại?",
+    calendarDeleteSeriesBody:
+      '"{title}" thuộc một chuỗi ({n} buổi). Xóa chỉ ngày này hay xóa hết chuỗi?',
+    calendarDeleteSeriesAll: "Xóa hết ({n})",
+    calendarDeleteSeriesOne: "Chỉ ngày này",
     calendarErrorSave: "Không lưu được sự kiện.",
     calendarErrorUpdate: "Không cập nhật được sự kiện.",
     calendarErrorDelete: "Không xóa được sự kiện.",
@@ -3051,6 +3119,11 @@ export const translations = {
     calendarSave: "Lưu",
     calendarValidationPast: "Thời bắt đầu không được trong quá khứ.",
     calendarValidationEnd: "Kết thúc phải sau bắt đầu.",
+    calendarValidationEndTime: "Giờ kết thúc phải sau giờ bắt đầu.",
+    calendarRepeatAnchorDate: "Tuần bắt đầu (từ ngày)",
+    calendarLabelEndTime: "Giờ kết thúc (cùng ngày)",
+    calendarRepeatWeeklyHint:
+      "Mỗi thứ đã chọn sẽ lặp đủ số tuần bên dưới — không cần chọn ngày kết thúc riêng.",
     calendarTzNoConversion: "Không quy đổi (mặc định)",
     calendarTzVN: "Giờ Việt Nam → lưu trữ",
     calendarSearchNoResults: "Không có sự kiện khớp tìm kiếm.",
@@ -3069,6 +3142,9 @@ export const translations = {
     calendarQuickAddSave: "Thêm",
     calendarQuickAddFullForm: "Form đầy đủ…",
     calendarSearchPlaceholder: "Tìm tên, ghi chú hoặc ngày (YYYY-MM-DD)…",
+    calendarRepeatWeekly: "Lặp lại hằng tuần",
+    calendarRepeatOn: "Lặp vào",
+    calendarRepeatWeeks: "Số tuần",
     spotifyNav: "Spotify",
     spotifyPageTitle: "Spotify",
     spotifyPageSubtitle:
@@ -3194,6 +3270,7 @@ export const translations = {
     vocabPushGateLoading: "Đang tải…",
     vocabPushGateNone:
       "Hiện không có từ đang chờ. Từ kế sẽ tới khi bạn pass từ hiện tại hoặc đến lịch nhắc.",
+    vocabPushGateSignIn: "Đăng nhập để xem từ vựng cần làm.",
     vocabPushGatePassed:
       "Đã đạt — từ kế sau khoảng 15 phút (ngoài giờ im lặng).",
     calendarPushTestVocab: "Thử từ vựng",
@@ -3205,6 +3282,25 @@ export const translations = {
       "Push lỗi: bạn đang mở bằng địa chỉ số (vd. 127.0.0.1). Hãy mở http://localhost:3000 — Chrome thường hỏng Web Push khi host là IP.",
     calendarPushUnavailableOther:
       "Đăng ký push thất bại. Thường do VPN, tường lửa, extension chặn quảng cáo/riêng tư, hoặc trình duyệt không tới được dịch vụ push. Thử mạng khác, Edge, tắt VPN/extension; production dùng https. iPhone: mở từ icon Màn hình chính.",
+    calendarPushInboxHint:
+      "Nút thử và thông báo gần đây ở đây — hữu ích trên máy tính khi banner hệ thống không hiện.",
+    calendarPushInboxTitle: "Thông báo gần đây",
+    calendarPushInboxEmpty: "Chưa có thông báo. Bật push rồi bấm Thử thông báo.",
+    calendarPushInboxMarkAllRead: "Đánh dấu đã đọc hết",
+    calendarPushServerOffTitle: "Server chưa cấu hình push",
+    calendarPushServerOffHint:
+      "Đặt NEXT_PUBLIC_VAPID_PUBLIC_KEY và VAPID_PRIVATE_KEY trong env (xem .env.example).",
+    calendarPushUnsupported: "Trình duyệt này không hỗ trợ thông báo.",
+    calendarPushDeniedTitle: "Thông báo đang bị chặn",
+    calendarPushDeniedHint:
+      "Ổ khoá trên thanh địa chỉ → Cài đặt trang → Thông báo → Cho phép, rồi tải lại. Mac: Cài đặt hệ thống → Thông báo → Chrome.",
+    calendarPushVapidMissing: "Thiếu VAPID key trên server.",
+    calendarPushSwFailed: "Không đăng ký được service worker.",
+    calendarPushSaveFailed: "Không lưu được subscription (HTTP {status}).",
+    calendarPushEnabledOk: "Đã bật thông báo. Bấm Thử thông báo, rồi xem hộp thư bên dưới.",
+    calendarPushDesktopHint:
+      "Máy tính: cho phép thông báo cho site trong Chrome và macOS. Chỉ điện thoại nhận được thì bật lại push trên máy này (mỗi thiết bị đăng ký riêng).",
+    calendarPushOpenSettings: "Thông báo",
     search: "Tìm kiếm",
     translate: "Dịch",
     library: "Thư viện",
@@ -3935,6 +4031,8 @@ export const translations = {
     speakingSavingSelection: "Đang lưu…",
     speakingSelectionSaved: "Đã lưu",
     speakingSaveSelectionFailed: "Không lưu được. Thử lại.",
+    speakingAudioStorageError:
+      "Chưa cấu hình lưu audio trên server. Chạy scripts/sql/ielts_speaking_audio_bucket.sql trên Supabase (và kiểm tra SUPABASE_SERVICE_ROLE_KEY).",
     speakingSelectRecordingFirst: "Hãy chọn một bản ghi để lưu.",
     speakingTranscribingClip: "Đang chuyển lời nói thành chữ…",
     speakingTutorLinkSaveFirst:

@@ -22,7 +22,7 @@ export async function GET(req: Request) {
             throw te;
         const rows = Array.isArray(topics) ? topics : [];
         const ids = rows.map((r: { id: string }) => r.id);
-        let countMap = new Map<string, number>();
+        const countMap = new Map<string, number>();
         if (ids.length > 0) {
             const { data: counts, error: ce } = await db
                 .from("study_kit_saved_sheets")

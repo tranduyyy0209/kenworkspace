@@ -37,7 +37,6 @@ import { Layers, NotebookText, Plus, Sparkles } from "lucide-react";
 import { VocabAiTutorPanel } from "@/components/flashcards/VocabAiTutorPanel";
 import { FlashcardOrganizeAllModal } from "@/components/flashcards/FlashcardOrganizeAllModal";
 import { FlashcardTidyModal } from "@/components/flashcards/FlashcardTidyModal";
-import { VocabPushGateLauncher } from "@/components/flashcards/VocabPushGateLauncher";
 import { useI18n } from "@/components/i18n-provider";
 import { AddFlashcardModal } from "@/components/ielts";
 const KindleImportModal = dynamic(
@@ -499,6 +498,5 @@ export default function FlashcardsPage() {
         onClose={() => setAiTutorSession(null)}
         sessionCards={aiTutorSession ?? []}
       />
-      <VocabPushGateLauncher />
     </div>);
 }

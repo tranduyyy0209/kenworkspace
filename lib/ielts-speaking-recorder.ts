@@ -89,6 +89,7 @@ export type UploadSpeakingClipResult = {
 
 export async function uploadSpeakingClip(input: {
   blob: Blob;
+  blobMime: string;
   fileExt: string;
   questionId: string;
   questionText: string;
@@ -99,7 +100,10 @@ export async function uploadSpeakingClip(input: {
   persist?: boolean;
 }): Promise<UploadSpeakingClipResult> {
   const formData = new FormData();
-  formData.append("audio", input.blob, `answer.${input.fileExt}`);
+  const audioFile = new File([input.blob], `answer.${input.fileExt}`, {
+    type: input.blobMime,
+  });
+  formData.append("audio", audioFile);
   formData.append("questionId", input.questionId);
   formData.append("questionText", input.questionText);
   formData.append("part", input.part);

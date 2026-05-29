@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { createElement, memo, useCallback, useEffect, useRef, useState } from "react";
 import { useChat, useLocalParticipant } from "@livekit/components-react";
 import {
     ExternalLink,
@@ -136,7 +136,6 @@ function FileMessageCard({
 }) {
     const isWatch = variant === "watch";
     const ext = (file.name.split(".").pop() ?? "").toLowerCase();
-    const Icon = pickFileIcon(ext);
     const meta = [
         ext ? ext.toUpperCase() : null,
         file.size ? formatBytes(file.size) : null,
@@ -167,10 +166,10 @@ function FileMessageCard({
                 }`}
                 aria-hidden
             >
-                <Icon
-                    className={`h-4 w-4 ${isWatch ? "text-zinc-700" : "text-zinc-200"}`}
-                    strokeWidth={2}
-                />
+                {createElement(pickFileIcon(ext), {
+                    className: `h-4 w-4 ${isWatch ? "text-zinc-700" : "text-zinc-200"}`,
+                    strokeWidth: 2,
+                })}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
                 <MiddleTruncatedName

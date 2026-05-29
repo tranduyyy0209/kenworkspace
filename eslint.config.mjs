@@ -16,6 +16,9 @@ const eslintConfig = defineConfig([
         "out/**",
         "build/**",
         "next-env.d.ts",
+        "lib/**/*-generated/**",
+        "lib/listening_transcripts.ts",
+        "lib/reading-data.ts",
     ]),
 ]);
 export default eslintConfig;

@@ -939,6 +939,8 @@ function EvalGraph({
     });
   }, [chain]);
 
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
   if (data.length < 2) return null;
 
   const W = 100;
@@ -973,7 +975,6 @@ function EvalGraph({
   // Hover state for the tooltip + crosshair. We track ply index so the
   // tooltip text can read the same data array we plotted from. Falls
   // back to the active selection when the user isn't hovering.
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const handleMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
@@ -1222,8 +1223,12 @@ function useSwipeStep({
   const startRef = useRef<{ x: number; y: number } | null>(null);
   const selectedRef = useRef(selectedIndex);
   const onSelectRef = useRef(onSelectIndex);
-  selectedRef.current = selectedIndex;
-  onSelectRef.current = onSelectIndex;
+  useEffect(() => {
+    selectedRef.current = selectedIndex;
+  }, [selectedIndex]);
+  useEffect(() => {
+    onSelectRef.current = onSelectIndex;
+  }, [onSelectIndex]);
 
   const onTouchStart = useCallback(
     (e: TouchEvent) => {

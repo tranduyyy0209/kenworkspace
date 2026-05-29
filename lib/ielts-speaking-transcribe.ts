@@ -50,14 +50,10 @@ Output: English only. No quotation marks around everything, no "Here is…", no 
   return out && out.length > 0 ? out : trimmed;
 }
 
-export async function transcribeSpeakingAudio(
+async function runWhisper(
   openai: OpenAI,
   file: File,
-  fallbackDurationSec: number,
-): Promise<TranscribeAudioResult> {
-  let durationSec = fallbackDurationSec;
-  let raw = "";
-
+): Promise<{ raw: string; durationSec?: number }> {
   try {
     const verbose = await openai.audio.transcriptions.create({
       file,
@@ -66,20 +62,37 @@ export async function transcribeSpeakingAudio(
       response_format: "verbose_json",
       prompt: "IELTS Speaking. Candidate answers in English.",
     });
-    raw = verbose.text ?? "";
-    if (typeof verbose.duration === "number" && verbose.duration > 0) {
-      durationSec = verbose.duration;
+    return {
+      raw: verbose.text ?? "",
+      durationSec:
+        typeof verbose.duration === "number" && verbose.duration > 0
+          ? verbose.duration
+          : undefined,
+    };
+  } catch (firstErr) {
+    try {
+      const simple = await openai.audio.transcriptions.create({
+        file,
+        model: "whisper-1",
+        language: "en",
+        response_format: "json",
+        prompt: "IELTS Speaking. Candidate answers in English.",
+      });
+      return { raw: simple.text ?? "" };
+    } catch {
+      throw firstErr;
     }
-  } catch {
-    const simple = await openai.audio.transcriptions.create({
-      file,
-      model: "whisper-1",
-      language: "en",
-      response_format: "json",
-      prompt: "IELTS Speaking. Candidate answers in English.",
-    });
-    raw = simple.text ?? "";
   }
+}
+
+export async function transcribeSpeakingAudio(
+  openai: OpenAI,
+  file: File,
+  fallbackDurationSec: number,
+): Promise<TranscribeAudioResult> {
+  let durationSec = fallbackDurationSec;
+  const { raw, durationSec: whisperDur } = await runWhisper(openai, file);
+  if (whisperDur != null) durationSec = whisperDur;
 
   let text = raw;
   try {

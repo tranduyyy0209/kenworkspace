@@ -74,7 +74,7 @@ export async function GET(req: Request) {
         const scope = new URL(req.url).searchParams.get("scope");
 
         if (scope === "diary") {
-            let diaryQ = await db
+            const diaryQ = await db
                 .from("notes")
                 .select(NOTE_ROW_SELECT_EXT)
                 .eq("user_id", userId)
@@ -401,7 +401,7 @@ export async function POST(req: Request) {
             const locale =
                 body?.locale === "vi" ? "vi" : "en";
             const bodyText = typeof body?.body === "string" ? body.body : "";
-            let title =
+            const title =
                 typeof body?.title === "string" && body.title.trim()
                     ? body.title.trim()
                     : formatDiaryDefaultTitle(rawDate, locale);

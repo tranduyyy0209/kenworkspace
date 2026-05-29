@@ -216,6 +216,49 @@ export async function GET(req: Request) {
     practiceTask.target_count = 10;
   }
 
+  const hasReminderTask = rows.some((r) => r.id === "vocab_reminder_daily");
+  if (!hasReminderTask && rows.some((r) => r.id === "vocab_practice_daily")) {
+    const practiceOrder =
+      rows.find((r) => r.id === "vocab_practice_daily")?.sort_order ?? 6;
+    const insertAt = practiceOrder + 1;
+    const { data: bumpRows } = await db
+      .from("daily_task_templates")
+      .select("id, sort_order")
+      .eq("user_id", user.id)
+      .gte("sort_order", insertAt);
+    for (const r of bumpRows ?? []) {
+      await db
+        .from("daily_task_templates")
+        .update({ sort_order: r.sort_order + 1 })
+        .eq("user_id", user.id)
+        .eq("id", r.id);
+    }
+    await db.from("daily_task_templates").insert({
+      user_id: user.id,
+      id: "vocab_reminder_daily",
+      label: "Word reminder",
+      href: "/flashcards?vocabGate=1",
+      sort_order: insertAt,
+      target_count: 10,
+      is_default: true,
+    });
+    rows = await fetchUserTemplates(db, user.id);
+  }
+
+  const reminderTask = rows.find((r) => r.id === "vocab_reminder_daily");
+  if (
+    reminderTask &&
+    (reminderTask.target_count !== 10 || reminderTask.label !== "Word reminder")
+  ) {
+    await db
+      .from("daily_task_templates")
+      .update({ label: "Word reminder", target_count: 10 })
+      .eq("user_id", user.id)
+      .eq("id", "vocab_reminder_daily");
+    reminderTask.label = "Word reminder";
+    reminderTask.target_count = 10;
+  }
+
   const staleChessLabels: Record<string, string> = {
     chess_game_15_10: "Game 15|10",
     chess_analyze_wrong: "Solve missed puzzles",

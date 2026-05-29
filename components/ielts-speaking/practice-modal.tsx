@@ -353,7 +353,10 @@ export function PracticeModal({
                 setTranscribing(true);
                 try {
                     const formData = new FormData();
-                    formData.append("audio", blob, `answer.${fileExt}`);
+                    const audioFile = new File([blob], `answer.${fileExt}`, {
+                        type: blobMime,
+                    });
+                    formData.append("audio", audioFile);
                     formData.append("questionId", question.id);
                     formData.append("questionText", question.text);
                     formData.append("part", question.part);
@@ -365,24 +368,31 @@ export function PracticeModal({
                     });
                     const data = await res.json();
                     if (!res.ok || !data?.text) {
-                        setError(data?.error || t("transcriptionFailed"));
+                        const msg =
+                            data?.code === "storage_config"
+                                ? t("speakingAudioStorageError")
+                                : data?.error || t("transcriptionFailed");
+                        setError(msg);
                         return;
                     }
                     const clipText: string = data.text;
                     const audioPath =
                         typeof data.audioPath === "string" ? data.audioPath : "";
-                    if (!audioPath)
-                        return;
                     const recordedAt =
                         typeof data.recordedAt === "string"
                             ? data.recordedAt
                             : new Date().toISOString();
                     const durationSec =
                         typeof data.durationSec === "number" ? data.durationSec : undefined;
-                    const previewUrl = await fetchSpeakingClipUrl(audioPath);
+                    const previewUrl = audioPath
+                        ? await fetchSpeakingClipUrl(audioPath)
+                        : URL.createObjectURL(blob);
+                    if (!audioPath && !previewUrl)
+                        return;
+                    const takeId = audioPath || `local-${Date.now()}`;
                     const clip: LocalTake = {
-                        id: audioPath,
-                        audioPath,
+                        id: takeId,
+                        audioPath: audioPath || takeId,
                         clipText,
                         durationSec,
                         recordedAt,

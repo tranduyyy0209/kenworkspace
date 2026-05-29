@@ -4,8 +4,12 @@ import { z } from "zod";
 import {
   audioExtensionFromMime,
   buildAudioStoragePath,
+  isStorageConfigError,
+  isTranscriptionError,
+  mimeTypeForAudioExt,
   requireServiceStorage,
   uploadSpeakingAudio,
+  whisperFileFromBuffer,
 } from "@/lib/ielts-speaking-audio-storage";
 import { estimateDurationFromAudioBytes } from "@/lib/ielts-speaking-fluency";
 import {
@@ -15,6 +19,8 @@ import {
 } from "@/lib/ielts-speaking-public-share";
 import { transcribeSpeakingAudio } from "@/lib/ielts-speaking-transcribe";
 
+export const maxDuration = 60;
+
 const metaSchema = z.object({
   questionId: z.string().min(1).max(120),
   questionText: z.string().min(1).max(8000),
@@ -23,6 +29,33 @@ const metaSchema = z.object({
   /** Full transcript after this clip (client may send accumulated text). */
   transcript: z.string().max(20_000).optional(),
 });
+
+function audioErrorResponse(err: unknown): NextResponse {
+  console.error("ielts-speaking/audio error:", err);
+  if (isStorageConfigError(err)) {
+    return NextResponse.json(
+      {
+        error:
+          "Audio storage is not set up (Supabase bucket or service role). Ask admin to run scripts/sql/ielts_speaking_audio_bucket.sql.",
+        code: "storage_config",
+      },
+      { status: 503 },
+    );
+  }
+  if (isTranscriptionError(err)) {
+    return NextResponse.json(
+      {
+        error: "Could not transcribe audio. Try recording again (speak 3+ seconds).",
+        code: "transcription_failed",
+      },
+      { status: 422 },
+    );
+  }
+  return NextResponse.json(
+    { error: "Could not process audio. Try again.", code: "processing_failed" },
+    { status: 500 },
+  );
+}
 
 export async function POST(req: Request) {
   const apiKey = process.env.OPENAI_API_KEY;
@@ -77,17 +110,27 @@ export async function POST(req: Request) {
       );
     }
 
+    const nameExt = file.name?.includes(".")
+      ? (file.name.split(".").pop() ?? "")
+      : "";
+    const ext =
+      nameExt && nameExt.length <= 5
+        ? nameExt
+        : audioExtensionFromMime(file.type || "audio/webm");
+    const contentType =
+      file.type?.split(";")[0]?.trim() || mimeTypeForAudioExt(ext);
+
     const openai = new OpenAI({ apiKey });
     const fallbackDuration = estimateDurationFromAudioBytes(buffer.length);
+    const whisperFile = whisperFileFromBuffer(buffer, ext, contentType);
     const { text: clipText, durationSec } = await transcribeSpeakingAudio(
       openai,
-      file,
+      whisperFile,
       fallbackDuration,
     );
 
-    const ext = audioExtensionFromMime(file.type || "audio/webm");
     const audioPath = buildAudioStoragePath(questionId, ext);
-    await uploadSpeakingAudio(db, audioPath, buffer, file.type || `audio/${ext}`);
+    await uploadSpeakingAudio(db, audioPath, buffer, contentType);
 
     if (!persist) {
       return NextResponse.json({
@@ -133,10 +176,6 @@ export async function POST(req: Request) {
       recordedAt: new Date().toISOString(),
     });
   } catch (err) {
-    console.error("ielts-speaking/audio error:", err);
-    return NextResponse.json(
-      { error: "Could not process audio. Try again." },
-      { status: 500 },
-    );
+    return audioErrorResponse(err);
   }
 }

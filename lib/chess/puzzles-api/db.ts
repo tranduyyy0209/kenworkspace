@@ -128,7 +128,7 @@ export function getPool(): Pool {
  *  short — the pg client uses `$1, $2 …` parameter syntax (different from
  *  SQLite's `?`), which is reflected in every query string in this module.
  */
-export async function pgRows<T extends Record<string, any>>(
+export async function pgRows<T extends object>(
   sql: string,
   params: unknown[] = [],
 ): Promise<T[]> {
@@ -138,7 +138,7 @@ export async function pgRows<T extends Record<string, any>>(
 
 /** Same but returns a single row or null — for `SELECT … WHERE id = $1`
  *  shaped queries. */
-export async function pgOne<T extends Record<string, any>>(
+export async function pgOne<T extends object>(
   sql: string,
   params: unknown[] = [],
 ): Promise<T | null> {

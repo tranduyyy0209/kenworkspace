@@ -32,7 +32,7 @@ function studyKitVerbosity(): StudyKitVerbosity {
     return "medium";
 }
 
-function useResponsesApiForModel(model: string): boolean {
+function modelUsesResponsesApi(model: string): boolean {
     return /^gpt-5/i.test(model.trim());
 }
 
@@ -130,7 +130,7 @@ ${extracted.text}
 
     console.info(`${SK_LOG} openai_call`, { model, maxTokens });
 
-    if (useResponsesApiForModel(model)) {
+    if (modelUsesResponsesApi(model)) {
         try {
             const response = await openai.responses.create({
                 model,

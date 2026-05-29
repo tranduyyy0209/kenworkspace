@@ -175,7 +175,7 @@ export function FlashcardPracticeWriteStep({
 
       <div className="relative">
         <textarea
-          value={speech.withInterim(text)}
+          value={speech.listening ? speech.withInterim(text) : text}
           onChange={(e) => {
             setText(e.target.value);
             if (speech.listening) speech.clearInterim();

@@ -1,10 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, BellOff, Loader2, Send } from "lucide-react";
+import { Bell, BellOff, ChevronDown, ChevronUp, Loader2, Send } from "lucide-react";
 import { toast } from "react-toastify";
 import { authFetch } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
+import {
+  addPushInboxItem,
+  loadPushInbox,
+  markAllPushInboxRead,
+  markPushInboxRead,
+  unreadPushInboxCount,
+  type PushInboxItem,
+} from "@/lib/push-inbox";
 
 function applicationServerKeyFromVapidBase64(
   base64String: string,
@@ -24,8 +33,21 @@ function isNumericIpHostname(hostname: string): boolean {
   return /^(\d{1,3}\.){3}\d{1,3}$/.test(hostname);
 }
 
+function formatInboxTime(at: number, locale: string): string {
+  try {
+    return new Date(at).toLocaleString(locale === "vi" ? "vi-VN" : "en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+}
+
 export function CalendarPushSettings() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [serverConfigured, setServerConfigured] = useState<boolean | null>(
     null,
   );
@@ -36,11 +58,19 @@ export function CalendarPushSettings() {
   const isDev = process.env.NODE_ENV === "development";
   const [browserSubscribed, setBrowserSubscribed] = useState(false);
   const enableInFlight = useRef(false);
-  // Track the browser-level notification permission so we can show a clear
-  // persistent message when it's "denied" rather than a disappearing toast.
   const [notifPermission, setNotifPermission] = useState<
     "default" | "granted" | "denied" | "unsupported"
   >("default");
+  const [inbox, setInbox] = useState<PushInboxItem[]>([]);
+  const [inboxOpen, setInboxOpen] = useState(true);
+
+  const refreshInbox = useCallback(() => {
+    setInbox(loadPushInbox());
+  }, []);
+
+  useEffect(() => {
+    refreshInbox();
+  }, [refreshInbox]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -49,16 +79,50 @@ export function CalendarPushSettings() {
       return;
     }
     setNotifPermission(Notification.permission as "default" | "granted" | "denied");
-    // Listen for permission changes where supported (Firefox/Edge).
     try {
-      navigator.permissions.query({ name: "notifications" }).then((status) => {
-        status.onchange = () => {
-          setNotifPermission(status.state === "denied" ? "denied" : status.state === "granted" ? "granted" : "default");
-        };
-      }).catch(() => {});
+      navigator.permissions
+        .query({ name: "notifications" })
+        .then((status) => {
+          status.onchange = () => {
+            setNotifPermission(
+              status.state === "denied"
+                ? "denied"
+                : status.state === "granted"
+                  ? "granted"
+                  : "default",
+            );
+          };
+        })
+        .catch(() => {});
     } catch {
-      // navigator.permissions not available — ignore
+      /* ignore */
     }
+  }, []);
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as {
+        type?: string;
+        title?: string;
+        body?: string;
+        url?: string;
+        at?: number;
+      };
+      if (data?.type !== "push-received") return;
+      const next = addPushInboxItem({
+        title: typeof data.title === "string" ? data.title : "Ken Workspace",
+        body: typeof data.body === "string" ? data.body : "",
+        url: typeof data.url === "string" ? data.url : "/calendar",
+        at: typeof data.at === "number" ? data.at : Date.now(),
+      });
+      setInbox(next);
+      setInboxOpen(true);
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener("message", onMessage);
+    };
   }, []);
 
   const refreshStatus = useCallback(async () => {
@@ -105,7 +169,6 @@ export function CalendarPushSettings() {
     void syncBrowserSubscription();
   }, [syncBrowserSubscription, subscriptionCount]);
 
-  // Dev: auto-poll the reminder sweep every 15s so notifications fire without manual steps.
   useEffect(() => {
     if (!isDev) return;
     const id = setInterval(() => {
@@ -119,13 +182,27 @@ export function CalendarPushSettings() {
     return navigator.serviceWorker.register("/sw.js", { scope: "/" });
   }, []);
 
+  const recordTestInbox = useCallback(
+    (title: string, body: string, url = "/calendar") => {
+      const next = addPushInboxItem({
+        title,
+        body,
+        url,
+        at: Date.now(),
+      });
+      setInbox(next);
+      setInboxOpen(true);
+    },
+    [],
+  );
+
   const enablePush = async () => {
     if (enableInFlight.current) return;
     enableInFlight.current = true;
     setBusy(true);
     try {
       if (!("Notification" in window)) {
-        toast.error("Browser does not support Notification API.", {
+        toast.error(t("calendarPushUnsupported"), {
           containerId: "cal",
           autoClose: 8000,
         });
@@ -134,7 +211,6 @@ export function CalendarPushSettings() {
       const perm = await Notification.requestPermission();
       setNotifPermission(perm as "default" | "granted" | "denied");
       if (perm !== "granted") {
-        // Permission denied or dismissed — the persistent UI will show instructions.
         return;
       }
       const vapidRes = await fetch("/api/push/vapid-public-key");
@@ -143,18 +219,18 @@ export function CalendarPushSettings() {
         publicKey?: string | null;
       };
       if (!vapidJson.configured || !vapidJson.publicKey) {
-        toast.error(
-          "VAPID public key not configured on server. Set NEXT_PUBLIC_VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY in Netlify env vars.",
-          { containerId: "cal", autoClose: 10000 },
-        );
+        toast.error(t("calendarPushVapidMissing"), {
+          containerId: "cal",
+          autoClose: 10000,
+        });
         return;
       }
       const reg = await registerSw();
       if (!reg) {
-        toast.error(
-          "Service worker registration failed. Check /sw.js is accessible.",
-          { containerId: "cal", autoClose: 8000 },
-        );
+        toast.error(t("calendarPushSwFailed"), {
+          containerId: "cal",
+          autoClose: 8000,
+        });
         return;
       }
       await reg.update();
@@ -200,18 +276,16 @@ export function CalendarPushSettings() {
       });
       if (!save.ok) {
         await sub.unsubscribe().catch(() => {});
-        toast.error(
-          `Failed to save subscription to server (HTTP ${save.status}).`,
-          { containerId: "cal", autoClose: 8000 },
-        );
+        toast.error(t("calendarPushSaveFailed").replace("{status}", String(save.status)), {
+          containerId: "cal",
+          autoClose: 8000,
+        });
         return;
       }
       setBrowserSubscribed(true);
       await refreshStatus();
       await syncBrowserSubscription();
-      toast.success("Notifications enabled. Use Test notification to verify.", {
-        containerId: "cal",
-      });
+      toast.success(t("calendarPushEnabledOk"), { containerId: "cal" });
     } finally {
       setBusy(false);
       enableInFlight.current = false;
@@ -265,37 +339,33 @@ export function CalendarPushSettings() {
       }
       const sent = data.sent ?? 0;
       const failed = data.failed ?? 0;
-      const ielts = data.ieltsCount ?? 0;
-      const flash = data.flashcardCount ?? 0;
-      const sourceInfo = `(speaking: ${ielts}, vocab: ${flash})`;
+      if (sent > 0) {
+        recordTestInbox(
+          t("calendarPushTestVocab"),
+          data.usedSample
+            ? t("calendarPushTestVocabSample")
+            : t("calendarPushTestVocabOk").replace("{n}", String(sent)),
+          "/flashcards",
+        );
+      }
       if (failed > 0) {
         toast.warning(
           t("calendarPushTestPartial")
             .replace("{sent}", String(sent))
             .replace("{failed}", String(failed)),
-          {
-            containerId: "cal",
-            autoClose: 10000,
-            toastId: "push-test-vocab",
-          },
+          { containerId: "cal", autoClose: 10000, toastId: "push-test-vocab" },
         );
       } else if (data.usedSample) {
-        toast.info(
-          `${t("calendarPushTestVocabSample")} ${sourceInfo}`,
-          {
-            containerId: "cal",
-            autoClose: 10000,
-            toastId: "push-test-vocab",
-          },
-        );
+        toast.info(t("calendarPushTestVocabSample"), {
+          containerId: "cal",
+          autoClose: 10000,
+          toastId: "push-test-vocab",
+        });
       } else {
-        toast.success(
-          `${t("calendarPushTestVocabOk").replace("{n}", String(sent))} ${sourceInfo}`,
-          {
-            containerId: "cal",
-            toastId: "push-test-vocab",
-          },
-        );
+        toast.success(t("calendarPushTestVocabOk").replace("{n}", String(sent)), {
+          containerId: "cal",
+          toastId: "push-test-vocab",
+        });
       }
     } catch {
       toast.error(t("calendarPushTestFailed"), {
@@ -329,26 +399,20 @@ export function CalendarPushSettings() {
       }
       const sent = data.sent ?? 0;
       const failed = data.failed ?? 0;
+      if (sent > 0) {
+        recordTestInbox(
+          t("calendarPushTest"),
+          t("calendarPushTestOk").replace("{n}", String(sent)),
+          "/calendar",
+        );
+      }
       if (failed > 0) {
         const base = t("calendarPushTestPartial")
           .replace("{sent}", String(sent))
           .replace("{failed}", String(failed));
         const bits = [base];
-        if (data.lastStatusCode != null) {
-          bits.push(`HTTP ${data.lastStatusCode}`);
-        }
-        if (data.lastDetail) {
-          bits.push(data.lastDetail);
-        }
-        if (
-          /do not correspond to the credentials/i.test(data.lastDetail ?? "")
-        ) {
-          bits.push(t("calendarPushTestStaleSub"));
-        } else if (/P-256|curve/i.test(data.lastDetail ?? "")) {
-          bits.push(t("calendarPushTestHintP256"));
-        } else if (data.lastStatusCode === 403 || data.lastStatusCode === 401) {
-          bits.push(t("calendarPushTestHint403"));
-        }
+        if (data.lastStatusCode != null) bits.push(`HTTP ${data.lastStatusCode}`);
+        if (data.lastDetail) bits.push(data.lastDetail);
         toast.warning(bits.join(" — "), {
           containerId: "cal",
           autoClose: 12000,
@@ -377,41 +441,63 @@ export function CalendarPushSettings() {
     }
   };
 
-  if (serverConfigured !== true) return null;
-
   const active = subscriptionCount > 0 && browserSubscribed;
-  const permDenied = notifPermission === "denied" || notifPermission === "unsupported";
+  const permDenied =
+    notifPermission === "denied" || notifPermission === "unsupported";
+  const unread = unreadPushInboxCount(inbox);
+  const bcp47 = locale === "vi" ? "vi-VN" : "en-US";
 
   return (
-    <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+    <div
+      id="calendar-push-settings"
+      className="scroll-mt-24 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+    >
       <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-900/10 text-zinc-900 dark:bg-zinc-100/15 dark:text-zinc-100">
+        <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-900/10 text-zinc-900 dark:bg-zinc-100/15 dark:text-zinc-100">
           <Bell className="h-5 w-5" aria-hidden />
+          {unread > 0 ? (
+            <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+              {unread > 9 ? "9+" : unread}
+            </span>
+          ) : null}
         </div>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             {t("calendarPushTitle")}
           </h3>
+          <p className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+            {t("calendarPushInboxHint")}
+          </p>
 
-          {permDenied ? (
+          {serverConfigured === null ? (
+            <div className="mt-3 h-9 animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-800" />
+          ) : null}
+
+          {serverConfigured === false ? (
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-800/60 dark:bg-amber-950/40">
+              <p className="text-xs font-medium text-amber-900 dark:text-amber-200">
+                {t("calendarPushServerOffTitle")}
+              </p>
+              <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">
+                {t("calendarPushServerOffHint")}
+              </p>
+            </div>
+          ) : null}
+
+          {serverConfigured === true && permDenied ? (
             <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-800/60 dark:bg-amber-950/40">
               <p className="text-xs font-medium text-amber-900 dark:text-amber-200">
                 {notifPermission === "unsupported"
-                  ? "This browser does not support notifications."
-                  : "Notification permission is blocked."}
+                  ? t("calendarPushUnsupported")
+                  : t("calendarPushDeniedTitle")}
               </p>
               <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">
-                {notifPermission === "unsupported"
-                  ? "Try Chrome or Edge on desktop or Android."
-                  : "To fix: tap the lock icon (🔒) in the address bar → Site settings → Notifications → Allow. Then reload the page."}
+                {t("calendarPushDeniedHint")}
               </p>
-              {notifPermission === "denied" && (
-                <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-                  ⚠️ If you&apos;re in Incognito / Private mode, push notifications are not supported — please use a regular browser window.
-                </p>
-              )}
             </div>
-          ) : (
+          ) : null}
+
+          {serverConfigured === true && !permDenied ? (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {active ? (
                 <>
@@ -460,7 +546,7 @@ export function CalendarPushSettings() {
                   type="button"
                   disabled={busy}
                   onClick={() => void enablePush()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
                 >
                   {busy ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -471,7 +557,78 @@ export function CalendarPushSettings() {
                 </button>
               )}
             </div>
-          )}
+          ) : null}
+
+          {serverConfigured === true && active && notifPermission === "granted" ? (
+            <p className="mt-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+              {t("calendarPushDesktopHint")}
+            </p>
+          ) : null}
+
+          <div className="mt-4 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+            <button
+              type="button"
+              onClick={() => setInboxOpen((o) => !o)}
+              className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-200"
+            >
+              <span>
+                {t("calendarPushInboxTitle")}
+                {unread > 0 ? ` (${unread})` : ""}
+              </span>
+              {inboxOpen ? (
+                <ChevronUp className="h-4 w-4 shrink-0 opacity-60" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
+              )}
+            </button>
+            {inboxOpen ? (
+              <div className="mt-2 max-h-52 space-y-2 overflow-y-auto">
+                {inbox.length === 0 ? (
+                  <p className="py-2 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                    {t("calendarPushInboxEmpty")}
+                  </p>
+                ) : (
+                  <>
+                    {unread > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setInbox(markAllPushInboxRead())}
+                        className="text-[11px] font-medium text-zinc-600 underline hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+                      >
+                        {t("calendarPushInboxMarkAllRead")}
+                      </button>
+                    ) : null}
+                    {inbox.map((item) => (
+                      <Link
+                        key={item.id}
+                        href={item.url.startsWith("/") ? item.url : "/calendar"}
+                        onClick={() => setInbox(markPushInboxRead(item.id))}
+                        className={`block rounded-lg border px-3 py-2 text-left transition hover:bg-zinc-50 dark:hover:bg-zinc-800/80 ${
+                          item.read
+                            ? "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+                            : "border-blue-200 bg-blue-50/80 dark:border-blue-800/50 dark:bg-blue-950/30"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            {item.title}
+                          </p>
+                          <span className="shrink-0 text-[10px] text-zinc-500">
+                            {formatInboxTime(item.at, locale)}
+                          </span>
+                        </div>
+                        {item.body ? (
+                          <p className="mt-0.5 line-clamp-2 text-xs text-zinc-600 dark:text-zinc-400">
+                            {item.body}
+                          </p>
+                        ) : null}
+                      </Link>
+                    ))}
+                  </>
+                )}
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

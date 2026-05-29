@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { memo, useMemo, type CSSProperties } from "react";
+import { memo, useMemo, useState, type CSSProperties } from "react";
 import { Flame, Tag } from "lucide-react";
 import type { FootballRssHeadline } from "@/lib/bbc-football-rss-shared";
 import { formatRelativeDaysAgo } from "@/lib/format-relative-days-ago";
@@ -37,11 +37,12 @@ const FootballRssFeedCard = memo(function FootballRssFeedCard({
   variant?: "feed" | "featured";
 }) {
   const thumb = item.thumbnailUrl || "/pwa/icon-512.png";
+  const [nowMs] = useState(() => Date.now());
   const showNewBadge = useMemo(() => {
     const t = Date.parse(item.publishedAt);
     if (Number.isNaN(t)) return false;
-    return Date.now() - t < NEW_BADGE_MAX_MS;
-  }, [item.publishedAt]);
+    return nowMs - t < NEW_BADGE_MAX_MS;
+  }, [item.publishedAt, nowMs]);
   const ago = item.publishedAt
     ? formatRelativeDaysAgo(item.publishedAt)
     : "";

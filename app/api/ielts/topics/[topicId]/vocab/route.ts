@@ -101,7 +101,7 @@ export async function PATCH(req: Request, { params }: {
         }
         // Preserve any extra fields (e.g. examples[], sentences[]) added by migrations/scripts.
         const prev = (items[index] && typeof items[index] === "object") ? items[index] : {};
-        const next: any = { ...prev, word };
+        const next: Record<string, unknown> = { ...prev, word };
         if (explanation)
             next.explanation = explanation;
         else

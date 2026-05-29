@@ -16,6 +16,7 @@ type TemplateRow = {
 const VOCAB_ADD_FIVE_ANCHOR_IDS = new Set([
   "vocab_10",
   "vocab_practice_daily",
+  "vocab_reminder_daily",
   "flashcards_10",
   "flashcards",
 ]);

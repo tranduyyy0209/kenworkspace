@@ -57,10 +57,11 @@ export async function POST(req: Request) {
                 .eq("normalized_word", normalized)
                 .limit(1)
                 .maybeSingle();
-            const senses = Array.isArray((data as any)?.senses) ? (data as any).senses : [];
+            const row = data as { word?: string; senses?: unknown } | null;
+            const senses = Array.isArray(row?.senses) ? row.senses : [];
             if (senses.length > 0) {
                 const entry: DictionaryEntry = {
-                    word: (data as any)?.word ?? word,
+                    word: row?.word ?? word,
                     senses: senses as DictionarySense[],
                 };
                 cacheSet(normalized, entry);

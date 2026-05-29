@@ -6,6 +6,7 @@ import { I18nProvider } from "@/components/i18n-provider";
 import { ToastProvider } from "@/components/toast-provider";
 import { AuthModalLazy } from "@/components/auth-modal-lazy";
 import { AppShell } from "@/components/app-shell";
+import { VocabPushGateLauncher } from "@/components/flashcards/VocabPushGateLauncher";
 import { MeetCallProvider } from "@/lib/meet-call-context";
 import { DailyTasksProvider } from "@/components/daily-tasks/daily-tasks-context";
 import { YTPlayerProvider } from "@/lib/yt-player-context";
@@ -128,6 +129,7 @@ export default function RootLayout({ children, }: Readonly<{
                     <ToastProvider />
                     <AuthModalLazy />
                     <AppShell>{children}</AppShell>
+                    <VocabPushGateLauncher />
                   </DailyTasksProvider>
                 </YTPlayerProvider>
               </MeetCallProvider>

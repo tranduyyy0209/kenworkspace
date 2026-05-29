@@ -90,6 +90,7 @@ export function SpeakingExamRunner({
     onExit();
   }, [onExit]);
 
+  /* eslint-disable react-hooks/preserve-manual-memoization -- async exam recorder; segments identity is intentional */
   const runExam = useCallback(async () => {
     cancelledRef.current = false;
     setError(null);
@@ -130,7 +131,9 @@ export function SpeakingExamRunner({
       setSegmentIndex(i);
       setStatus("running");
 
-      let stopRecording: (() => Promise<{ blob: Blob; fileExt: string }>) | null =
+      let stopRecording:
+        | (() => Promise<{ blob: Blob; blobMime: string; fileExt: string }>)
+        | null =
         null;
 
       if (seg.recordsAudio) {
@@ -138,7 +141,7 @@ export function SpeakingExamRunner({
         try {
           const session = startSegmentRecording(streamRef.current!);
           stopRecording = () =>
-            session.stop().then(({ blob, fileExt }) => ({ blob, fileExt }));
+            session.stop().then(({ blob, blobMime, fileExt }) => ({ blob, blobMime, fileExt }));
         } catch {
           setError(t("couldNotStartMic"));
           setStatus("error");
@@ -160,10 +163,11 @@ export function SpeakingExamRunner({
       if (seg.recordsAudio && stopRecording) {
         setStatus("uploading");
         try {
-          const { blob, fileExt } = await stopRecording();
+          const { blob, blobMime, fileExt } = await stopRecording();
           void playBeep(660, 90, 0.02);
           const uploaded = await uploadSpeakingClip({
             blob,
+            blobMime,
             fileExt,
             questionId: seg.question.id,
             questionText: seg.question.text,
@@ -208,6 +212,7 @@ export function SpeakingExamRunner({
     setStatus("complete");
     onComplete?.();
   }, [onComplete, segments, t]);
+  /* eslint-enable react-hooks/preserve-manual-memoization */
 
   useEffect(() => {
     return () => {

@@ -29,6 +29,7 @@ export async function uploadSpeakingAudio(
   buffer: Buffer,
   contentType: string,
 ): Promise<void> {
+  await ensureSpeakingAudioBucket(db);
   const { error } = await db.storage
     .from(SPEAKING_AUDIO_BUCKET)
     .upload(storagePath, buffer, {
@@ -73,4 +74,65 @@ export function requireServiceStorage(): SupabaseClient {
 export function buildAudioStoragePath(questionId: string, ext: string): string {
   const safeQ = questionId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
   return `practice/${safeQ}/${Date.now()}.${ext}`;
+}
+
+export function mimeTypeForAudioExt(ext: string): string {
+  const e = ext.toLowerCase().replace(/^\./, "");
+  if (e === "webm") return "audio/webm";
+  if (e === "m4a" || e === "mp4") return "audio/mp4";
+  if (e === "ogg") return "audio/ogg";
+  if (e === "wav") return "audio/wav";
+  if (e === "mp3" || e === "mpeg") return "audio/mpeg";
+  return "application/octet-stream";
+}
+
+/** Stable File for OpenAI Whisper (Node FormData uploads often lack type/name). */
+export function whisperFileFromBuffer(
+  buffer: Buffer,
+  ext: string,
+  mimeHint?: string,
+): File {
+  const extNorm = ext.toLowerCase().replace(/^\./, "");
+  const mime =
+    mimeHint?.split(";")[0]?.trim() || mimeTypeForAudioExt(extNorm);
+  return new File([new Uint8Array(buffer)], `answer.${extNorm}`, { type: mime });
+}
+
+let bucketEnsured = false;
+
+/** Create private bucket once per runtime if missing (service role). */
+export async function ensureSpeakingAudioBucket(db: SupabaseClient): Promise<void> {
+  if (bucketEnsured) return;
+  const { data: buckets, error: listErr } = await db.storage.listBuckets();
+  if (listErr) throw listErr;
+  if (buckets?.some((b) => b.name === SPEAKING_AUDIO_BUCKET || b.id === SPEAKING_AUDIO_BUCKET)) {
+    bucketEnsured = true;
+    return;
+  }
+  const { error: createErr } = await db.storage.createBucket(SPEAKING_AUDIO_BUCKET, {
+    public: false,
+    fileSizeLimit: 25 * 1024 * 1024,
+  });
+  if (createErr && !/already exists/i.test(createErr.message)) {
+    throw createErr;
+  }
+  bucketEnsured = true;
+}
+
+export function isStorageConfigError(err: unknown): boolean {
+  const msg =
+    err && typeof err === "object" && "message" in err
+      ? String((err as { message: string }).message)
+      : String(err ?? "");
+  return /bucket not found|missing service role|missing_service_role|storage unavailable/i.test(
+    msg,
+  );
+}
+
+export function isTranscriptionError(err: unknown): boolean {
+  const msg =
+    err && typeof err === "object" && "message" in err
+      ? String((err as { message: string }).message)
+      : String(err ?? "");
+  return /transcription|whisper|invalid file format|audio file/i.test(msg);
 }

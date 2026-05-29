@@ -5,9 +5,14 @@ import { useI18n } from "@/components/i18n-provider";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import { eventStartUtc } from "@/lib/calendar/event-start-utc";
+import {
+  findSeriesSiblingIds,
+  newRecurrenceGroupId,
+} from "@/lib/calendar-recurrence";
 import type { Locale, TranslationKey } from "@/lib/i18n";
 import { formatInTimeZone } from "date-fns-tz";
 import {
+  Bell,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -47,7 +52,9 @@ type CalendarEvent = {
   endTime?: string;
   note?: string;
   color: EventColor;
+  recurrenceGroupId?: string;
 };
+type CalendarEventInput = Omit<CalendarEvent, "id">;
 const COLOR_CLASSES: Record<
   EventColor,
   {
@@ -240,6 +247,54 @@ function defaultEndFor(startDatetime: string) {
   const min = Number(parts[1]) || 0;
   return `${date}T${String((h + 1) % 24).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
 }
+function TimeOnlyRow({
+  value,
+  onChange,
+  minTime,
+  timeLabel,
+}: {
+  value: string;
+  onChange: (time: string) => void;
+  minTime?: string;
+  timeLabel: string;
+}) {
+  const time = snapTimeToSlot(value);
+  const [localTime, setLocalTime] = React.useState(time);
+  const committedRef = React.useRef(time);
+  React.useEffect(() => {
+    if (time !== committedRef.current) {
+      setLocalTime(time);
+      committedRef.current = time;
+    }
+  }, [time]);
+  const baseCls =
+    "w-full max-w-[8rem] rounded-lg border border-zinc-300 bg-white px-2 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-200 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100";
+  const lbl =
+    "text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400";
+  const commit = (v: string) => {
+    if (!v) return;
+    committedRef.current = v;
+    onChange(v);
+  };
+  return (
+    <div className="space-y-1">
+      <div className={lbl}>{timeLabel}</div>
+      <input
+        type="time"
+        value={localTime}
+        min={minTime}
+        onChange={(e) => setLocalTime(e.target.value)}
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit((e.target as HTMLInputElement).value);
+        }}
+        className={`${baseCls} tabular-nums`}
+        aria-label={timeLabel}
+      />
+    </div>
+  );
+}
+
 function DateTimeRow({
   value,
   onChange,
@@ -312,34 +367,29 @@ function EventModal({
 }: {
   initialDate: string;
   editEvent?: CalendarEvent;
-  onSave: (ev: Omit<CalendarEvent, "id">) => void;
+  onSave: (ev: CalendarEventInput | CalendarEventInput[]) => void;
   onUpdate: (ev: CalendarEvent) => void;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const isEdit = !!editEvent;
-  const editAllDay = !!(
-    editEvent &&
-    !editEvent.startTime &&
-    !editEvent.endTime
-  );
   const [title, setTitle] = useState(() => editEvent?.title ?? "");
-  const [allDay, setAllDay] = useState(editAllDay);
-  const [startDay, setStartDay] = useState(
-    () => editEvent?.date ?? initialDate,
-  );
-  const [endDay, setEndDay] = useState(
-    () => editEvent?.endDate ?? editEvent?.date ?? initialDate,
-  );
-  const [start, setStart] = useState(() =>
-    editEvent && !editAllDay
-      ? `${editEvent.date}T${snapTimeToSlot(editEvent.startTime)}`
-      : defaultStartFor(initialDate),
-  );
+  const anchorDay = editEvent?.date ?? initialDate;
+  const [start, setStart] = useState(() => {
+    if (editEvent?.startTime) {
+      return `${editEvent.date}T${snapTimeToSlot(editEvent.startTime)}`;
+    }
+    if (editEvent) {
+      return `${editEvent.date}T09:00`;
+    }
+    return defaultStartFor(initialDate);
+  });
   const [end, setEnd] = useState(() => {
-    if (editEvent && !editAllDay) {
+    if (editEvent) {
       const d = editEvent.endDate ?? editEvent.date;
-      const t0 = snapTimeToSlot(editEvent.endTime ?? editEvent.startTime);
+      const t0 = snapTimeToSlot(
+        editEvent.endTime ?? editEvent.startTime ?? "10:00",
+      );
       return `${d}T${t0}`;
     }
     return defaultEndFor(defaultStartFor(initialDate));
@@ -348,6 +398,14 @@ function EventModal({
   const [color, setColor] = useState<EventColor>(
     () => editEvent?.color ?? "blue",
   );
+  const [repeatWeekly, setRepeatWeekly] = useState(false);
+  const [repeatWeeks, setRepeatWeeks] = useState(12);
+  const [repeatWeekdays, setRepeatWeekdays] = useState<number[]>(() => {
+    // Default: the weekday of the chosen start date
+    const d = new Date(`${(editEvent?.date ?? initialDate) || initialDate}T00:00:00`);
+    const day = d.getDay();
+    return Number.isFinite(day) ? [day] : [];
+  });
   const [errors, setErrors] = useState<{
     start?: string;
     end?: string;
@@ -364,13 +422,22 @@ function EventModal({
     return isNaN(d.getTime()) ? 0 : d.getTime();
   };
   const nowMinutes = () => new Date().getTime();
+  const timedRepeatMode = repeatWeekly && !isEdit;
+
   const validate = () => {
     const errs: {
       start?: string;
       end?: string;
     } = {};
-    if (allDay) {
-      if (endDay < startDay) errs.end = t("calendarValidationEnd");
+    if (timedRepeatMode) {
+      const sDate = start.split("T")[0] ?? anchorDay;
+      const sTime = snapTimeToSlot(start.split("T")[1]);
+      const eTime = snapTimeToSlot(end.split("T")[1]);
+      if (!sDate || !sTime || !eTime) {
+        errs.end = t("calendarValidationEnd");
+      } else if (toMinutes(`${sDate}T${eTime}`) <= toMinutes(`${sDate}T${sTime}`)) {
+        errs.end = t("calendarValidationEndTime");
+      }
     } else {
       if (!isEdit && toMinutes(start) < nowMinutes()) {
         errs.start = t("calendarValidationPast");
@@ -386,35 +453,16 @@ function EventModal({
     e?.preventDefault();
     if (!title.trim()) return;
     if (!validate()) return;
-    if (allDay) {
-      const payload: Omit<CalendarEvent, "id"> = {
-        date: startDay,
-        endDate: endDay !== startDay ? endDay : undefined,
-        title: title.trim(),
-        note: note.trim() || undefined,
-        color,
-      };
-      if (isEdit && editEvent) {
-        onUpdate({
-          ...payload,
-          id: editEvent.id,
-          startTime: null as unknown as CalendarEvent["startTime"],
-          endTime: null as unknown as CalendarEvent["endTime"],
-        } as CalendarEvent);
-      } else {
-        onSave(payload);
-      }
-      return;
-    }
     const [sDate, sTimeRaw] = start.split("T");
-    const [eDate, eTimeRaw] = end.split("T");
+    const [, eTimeRaw] = end.split("T");
     const sTime = snapTimeToSlot(sTimeRaw);
     const eTime = snapTimeToSlot(eTimeRaw);
-    const payload = {
-      date: sDate ?? startDay,
-      endDate:
-        (eDate ?? startDay) !== (sDate ?? startDay)
-          ? (eDate ?? startDay)
+    const payload: CalendarEventInput = {
+      date: sDate ?? anchorDay,
+      endDate: timedRepeatMode
+        ? undefined
+        : (end.split("T")[0] ?? anchorDay) !== (sDate ?? anchorDay)
+          ? (end.split("T")[0] ?? anchorDay)
           : undefined,
       title: title.trim(),
       startTime: sTime,
@@ -425,28 +473,55 @@ function EventModal({
     if (isEdit && editEvent) {
       onUpdate({ ...payload, id: editEvent.id });
     } else {
-      onSave(payload);
-    }
-  };
-  const toggleAllDay = (next: boolean) => {
-    setAllDay(next);
-    setErrors({});
-    if (next) {
-      const sd = start.split("T")[0] ?? startDay;
-      const ed = end.split("T")[0] ?? endDay;
-      setStartDay(sd);
-      setEndDay(ed < sd ? sd : ed);
-    } else {
-      const ds = defaultStartFor(startDay);
-      setStart(ds);
-      setEnd(defaultEndFor(ds));
+      if (repeatWeekly && repeatWeekdays.length > 0 && repeatWeeks > 0) {
+        const groupId = newRecurrenceGroupId();
+        const startDateKey = payload.date;
+        const base = new Date(`${startDateKey}T00:00:00`);
+        const nextEvents: CalendarEventInput[] = [];
+
+        for (const weekday of repeatWeekdays) {
+          const first = new Date(base);
+          // Move forward to the first selected weekday on/after start date.
+          while (first.getDay() !== weekday) {
+            first.setDate(first.getDate() + 1);
+          }
+          for (let w = 0; w < repeatWeeks; w++) {
+            const d = new Date(first);
+            d.setDate(d.getDate() + 7 * w);
+            const dk = toDateKey(d.getFullYear(), d.getMonth(), d.getDate());
+            nextEvents.push({
+              ...payload,
+              date: dk,
+              endDate: payload.endDate,
+              recurrenceGroupId: groupId,
+            });
+          }
+        }
+
+        // Deduplicate by date+time+title (in case same weekday duplicated)
+        const seen = new Set<string>();
+        const deduped = nextEvents
+          .sort((a, b) =>
+            `${a.date}T${a.startTime ?? ""}`.localeCompare(
+              `${b.date}T${b.startTime ?? ""}`,
+            ),
+          )
+          .filter((ev) => {
+            const key = `${ev.date}|${ev.startTime ?? ""}|${ev.endTime ?? ""}|${ev.title}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+
+        onSave(deduped);
+      } else {
+        onSave(payload);
+      }
     }
   };
   const inputCls =
     "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-200 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:focus:border-zinc-400 dark:focus:ring-zinc-200/30";
   const errorCls = "mt-1 text-xs text-red-500";
-  const dateOnlyCls =
-    "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-200 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100";
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
@@ -472,7 +547,10 @@ function EventModal({
           </button>
         </div>
 
-        <form className="space-y-3 px-5 py-4" onSubmit={handleSave}>
+        <form
+          className="max-h-[min(88vh,640px)] space-y-3 overflow-y-auto px-5 py-4"
+          onSubmit={handleSave}
+        >
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
               {t("calendarEventName")}
@@ -487,89 +565,150 @@ function EventModal({
             />
           </div>
 
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-800/80">
-            <input
-              type="checkbox"
-              checked={allDay}
-              onChange={(e) => toggleAllDay(e.target.checked)}
-              className="h-4 w-4 rounded border-zinc-300 text-zinc-700 focus:ring-zinc-500"
-            />
-            <span className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
-              {t("calendarAllDay")}
-            </span>
-          </label>
+          {!isEdit ? (
+                <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-800/60">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={repeatWeekly}
+                      onChange={(e) => {
+                        const on = e.target.checked;
+                        setRepeatWeekly(on);
+                        setErrors({});
+                        if (on) {
+                          const d = start.split("T")[0] ?? anchorDay;
+                          const eTime = snapTimeToSlot(end.split("T")[1] ?? "09:00");
+                          setEnd(`${d}T${eTime}`);
+                        }
+                      }}
+                      className="h-4 w-4 rounded border-zinc-300 text-zinc-700 focus:ring-zinc-500"
+                    />
+                    <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                      {t("calendarRepeatWeekly")}
+                    </span>
+                  </label>
+                </div>
+              ) : null}
 
-          {allDay ? (
-            <>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                    {t("calendarLabelStartDate")}
-                  </label>
-                  <input
-                    type="date"
-                    value={startDay}
-                    onChange={(e) => {
-                      setStartDay(e.target.value);
-                      setErrors((er) => ({ ...er, end: undefined }));
-                    }}
-                    className={dateOnlyCls}
-                  />
+              {timedRepeatMode ? (
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                      {t("calendarRepeatAnchorDate")}
+                    </label>
+                    <DateTimeRow
+                      dateLabel={t("calendarFieldDate")}
+                      timeLabel={t("calendarFieldTime")}
+                      value={start}
+                      onChange={(v) => {
+                        const d = v.split("T")[0] ?? anchorDay;
+                        const eTime = snapTimeToSlot(end.split("T")[1] ?? "09:00");
+                        setStart(v);
+                        setEnd(`${d}T${eTime}`);
+                        setErrors((er) => ({ ...er, start: undefined, end: undefined }));
+                      }}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-end gap-4">
+                    <TimeOnlyRow
+                      timeLabel={t("calendarLabelEndTime")}
+                      value={end.split("T")[1] ?? "09:00"}
+                      minTime={snapTimeToSlot(start.split("T")[1])}
+                      onChange={(eTime) => {
+                        const d = start.split("T")[0] ?? anchorDay;
+                        setEnd(`${d}T${snapTimeToSlot(eTime)}`);
+                        setErrors((er) => ({ ...er, end: undefined }));
+                      }}
+                    />
+                  </div>
+                  {errors.end && <p className={errorCls}>{errors.end}</p>}
                 </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                    {t("calendarLabelEndDate")}
-                  </label>
-                  <input
-                    type="date"
-                    value={endDay}
-                    min={startDay}
-                    onChange={(e) => {
-                      setEndDay(e.target.value);
-                      setErrors((er) => ({ ...er, end: undefined }));
-                    }}
-                    className={dateOnlyCls}
-                  />
+              ) : (
+                <>
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                      {t("calendarLabelStart")}
+                    </label>
+                    <DateTimeRow
+                      dateLabel={t("calendarFieldDate")}
+                      timeLabel={t("calendarFieldTime")}
+                      value={start}
+                      onChange={(v) => {
+                        setStart(v);
+                        if (v >= end) setEnd(defaultEndFor(v));
+                        setErrors((er) => ({ ...er, start: undefined }));
+                      }}
+                    />
+                    {errors.start && <p className={errorCls}>{errors.start}</p>}
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                      {t("calendarLabelEnd")}
+                    </label>
+                    <DateTimeRow
+                      dateLabel={t("calendarFieldDate")}
+                      timeLabel={t("calendarFieldTime")}
+                      value={end}
+                      min={start}
+                      onChange={(v) => {
+                        setEnd(v);
+                        setErrors((er) => ({ ...er, end: undefined }));
+                      }}
+                    />
+                    {errors.end && <p className={errorCls}>{errors.end}</p>}
+                  </div>
+                </>
+              )}
+
+              {!isEdit && repeatWeekly && (
+                <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-800/60">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                        {t("calendarRepeatOn")}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {weekdayShortLabels(appLocaleToBcp47(locale)).map((lbl, idx) => {
+                          const active = repeatWeekdays.includes(idx);
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() =>
+                                setRepeatWeekdays((prev) =>
+                                  prev.includes(idx)
+                                    ? prev.filter((x) => x !== idx)
+                                    : [...prev, idx].sort((a, b) => a - b),
+                                )
+                              }
+                              className={
+                                active
+                                  ? "rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-sm font-semibold text-zinc-900 shadow-sm dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+                                  : "rounded-lg border border-transparent bg-white/40 px-2.5 py-1 text-sm font-medium text-zinc-600 hover:border-zinc-300 hover:bg-white dark:bg-zinc-900/30 dark:text-zinc-300 dark:hover:border-zinc-600 dark:hover:bg-zinc-900"
+                              }
+                            >
+                              {lbl}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                          {t("calendarRepeatWeeks")}
+                        </div>
+                        <input
+                          type="number"
+                          min={1}
+                          max={104}
+                          value={repeatWeeks}
+                          onChange={(e) =>
+                            setRepeatWeeks(
+                              Math.max(1, Math.min(104, Number(e.target.value || 12))),
+                            )
+                          }
+                          className="w-24 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-200 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400 dark:focus:ring-zinc-200/30"
+                        />
+                      </div>
                 </div>
-              </div>
-              {errors.end && <p className={errorCls}>{errors.end}</p>}
-            </>
-          ) : (
-            <>
-              <div className="space-y-2">
-                <label className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                  {t("calendarLabelStart")}
-                </label>
-                <DateTimeRow
-                  dateLabel={t("calendarFieldDate")}
-                  timeLabel={t("calendarFieldTime")}
-                  value={start}
-                  onChange={(v) => {
-                    setStart(v);
-                    if (v >= end) setEnd(defaultEndFor(v));
-                    setErrors((e) => ({ ...e, start: undefined }));
-                  }}
-                />
-                {errors.start && <p className={errorCls}>{errors.start}</p>}
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                  {t("calendarLabelEnd")}
-                </label>
-                <DateTimeRow
-                  dateLabel={t("calendarFieldDate")}
-                  timeLabel={t("calendarFieldTime")}
-                  value={end}
-                  min={start}
-                  onChange={(v) => {
-                    setEnd(v);
-                    setErrors((e) => ({ ...e, end: undefined }));
-                  }}
-                />
-                {errors.end && <p className={errorCls}>{errors.end}</p>}
-              </div>
-            </>
-          )}
+              )}
 
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
@@ -1164,18 +1303,28 @@ export default function CalendarPage() {
   };
   const notify = (msg: string) =>
     toast.success(msg, { containerId: "cal", position: "top-center" });
-  const saveEvent = async (ev: Omit<CalendarEvent, "id">) => {
+  const saveEvent = async (ev: CalendarEventInput | CalendarEventInput[]) => {
     setShowEventModal(false);
     try {
+      const payload = Array.isArray(ev) ? { events: ev } : ev;
       const res = await authFetch("/api/calendar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(ev),
+        body: JSON.stringify(payload),
       });
-      const created: CalendarEvent = await res.json();
-      setEvents((prev) => [...prev, created]);
-      openDay(created.date);
-      notify(t("calendarToastAdded").replace("{title}", created.title));
+      const json = await res.json();
+      const createdList: CalendarEvent[] = Array.isArray(json) ? json : [json];
+      if (createdList.length === 0) return;
+      setEvents((prev) => [...prev, ...createdList]);
+      openDay(createdList[0]!.date);
+      notify(
+        t("calendarToastAdded").replace(
+          "{title}",
+          createdList.length === 1
+            ? createdList[0]!.title
+            : `${createdList[0]!.title} (+${createdList.length - 1})`,
+        ),
+      );
     } catch {
       toast.error(t("calendarErrorSave"), {
         containerId: "cal",
@@ -1202,19 +1351,58 @@ export default function CalendarPage() {
       });
     }
   };
-  const deleteEvent = async (id: string) => {
-    const ev = events.find((e) => e.id === id);
-    setEvents((prev) => prev.filter((e) => e.id !== id));
+  const [deletePrompt, setDeletePrompt] = useState<{
+    ev: CalendarEvent;
+    ids: string[];
+  } | null>(null);
+
+  const performDelete = async (
+    ev: CalendarEvent,
+    scope: "one" | "all",
+    ids: string[],
+  ) => {
+    setEvents((prev) => prev.filter((e) => !ids.includes(e.id)));
     try {
-      await authFetch(`/api/calendar/${id}`, { method: "DELETE" });
-      if (ev) notify(t("calendarToastDeleted").replace("{title}", ev.title));
+      if (scope === "all" && ids.length > 1) {
+        const res = await authFetch("/api/calendar/delete-series", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ eventId: ev.id, scope: "all" }),
+        });
+        if (!res.ok) throw new Error("delete_series_failed");
+        const data = (await res.json()) as { deleted?: number };
+        const n = data.deleted ?? ids.length;
+        notify(
+          t("calendarToastSeriesDeleted")
+            .replace("{title}", ev.title)
+            .replace("{n}", String(n)),
+        );
+      } else {
+        await authFetch(`/api/calendar/${ev.id}`, { method: "DELETE" });
+        notify(t("calendarToastDeleted").replace("{title}", ev.title));
+      }
     } catch {
-      if (ev) setEvents((prev) => [...prev, ev]);
+      setEvents((prev) => {
+        const have = new Set(prev.map((e) => e.id));
+        const restore = events.filter((e) => ids.includes(e.id) && !have.has(e.id));
+        return [...prev, ...restore];
+      });
       toast.error(t("calendarErrorDelete"), {
         containerId: "cal",
         position: "top-center",
       });
     }
+  };
+
+  const requestDelete = (id: string) => {
+    const ev = events.find((e) => e.id === id);
+    if (!ev) return;
+    const ids = findSeriesSiblingIds(ev, events);
+    if (ids.length <= 1) {
+      void performDelete(ev, "one", [id]);
+      return;
+    }
+    setDeletePrompt({ ev, ids });
   };
   useEffect(() => {
     if (!quickAddDate) return;
@@ -1316,6 +1504,22 @@ export default function CalendarPage() {
           >
             {t("calendarToday")}
           </button>
+
+          {user ? (
+            <button
+              type="button"
+              onClick={() => {
+                document
+                  .getElementById("calendar-push-settings")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+              title={t("calendarPushOpenSettings")}
+            >
+              <Bell className="h-4 w-4 shrink-0" aria-hidden />
+              <span className="max-sm:sr-only">{t("calendarPushOpenSettings")}</span>
+            </button>
+          ) : null}
 
           <button
             type="button"
@@ -1627,7 +1831,7 @@ export default function CalendarPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => deleteEvent(ev.id)}
+                        onClick={() => requestDelete(ev.id)}
                         className="text-zinc-400 hover:text-red-500 dark:hover:text-red-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -1658,7 +1862,7 @@ export default function CalendarPage() {
             bcp47={bcp47}
             displayTz={displayTz}
             events={events}
-            onDelete={deleteEvent}
+            onDelete={requestDelete}
             onEdit={openEditModal}
             onDayClick={openDay}
             previewDateKey={previewDateKey}
@@ -1668,6 +1872,64 @@ export default function CalendarPage() {
           />
         </div>
       </div>
+
+      {deletePrompt && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4"
+          role="presentation"
+          onClick={() => setDeletePrompt(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              {t("calendarDeleteSeriesTitle")}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+              {t("calendarDeleteSeriesBody")
+                .replace("{title}", deletePrompt.ev.title)
+                .replace("{n}", String(deletePrompt.ids.length))}
+            </p>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row-reverse">
+              <button
+                type="button"
+                onClick={() => {
+                  const { ev, ids } = deletePrompt;
+                  setDeletePrompt(null);
+                  void performDelete(ev, "all", ids);
+                }}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+              >
+                {t("calendarDeleteSeriesAll").replace(
+                  "{n}",
+                  String(deletePrompt.ids.length),
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const { ev } = deletePrompt;
+                  setDeletePrompt(null);
+                  void performDelete(ev, "one", [ev.id]);
+                }}
+                className="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
+              >
+                {t("calendarDeleteSeriesOne")}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDeletePrompt(null)}
+              className="mt-3 w-full text-center text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300"
+            >
+              {t("calendarCancel")}
+            </button>
+          </div>
+        </div>
+      )}
 
       {showEventModal && (
         <EventModal
@@ -1682,7 +1944,7 @@ export default function CalendarPage() {
         <AllEventsModal
           displayTz={displayTz}
           events={events}
-          onDelete={deleteEvent}
+          onDelete={requestDelete}
           onEdit={openEditModal}
           onDayClick={openDay}
           onClose={() => setShowAllEvents(false)}
@@ -1746,7 +2008,7 @@ export default function CalendarPage() {
                 className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-200 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
               />
               <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                {t("calendarAllDay")}
+                {t("calendarQuickAddFullForm")}
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
                 <button

@@ -121,8 +121,6 @@ function useStockfish() {
       STOCKFISH_CDN_DEFAULT;
 
     initPromiseRef.current = (async () => {
-      let w: Worker;
-
       const res = await fetch(url, { credentials: "omit", mode: "cors" });
       if (!res.ok) throw new Error(`Stockfish script HTTP ${res.status}`);
       const code = await res.text();
@@ -132,7 +130,7 @@ function useStockfish() {
         new Blob([code], { type: "application/javascript" }),
       );
       blobUrlRef.current = blobUrl;
-      w = new Worker(blobUrl);
+      const w = new Worker(blobUrl);
 
       w.onmessage = (e: MessageEvent<string>) => {
         const msg = e.data;

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { resolveVocabGateChallenge } from "@/lib/vocab-gate-challenge-server";
 import {
   fetchVocabPushGates,
   isMissingVocabPushGateTable,
@@ -13,26 +14,29 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const url = new URL(req.url);
+  const cardId = url.searchParams.get("cardId")?.trim() || undefined;
+  const wordKey = url.searchParams.get("wordKey")?.trim() || undefined;
+
   const db = supabaseForUserData();
   try {
     const gates = await fetchVocabPushGates(db, [user.id]);
     const row = gates.get(user.id);
-    if (!row) {
+    const challenge = await resolveVocabGateChallenge(db, user.id, row, {
+      cardId,
+      wordKey,
+    });
+
+    if (!challenge) {
       return NextResponse.json({ pending: false });
     }
+
     return NextResponse.json({
       pending: true,
       challenge: {
-        wordKey: row.word_key,
-        flashcardId: row.flashcard_id,
-        word: row.word,
-        definition: row.definition,
-        example: row.example,
-        partOfSpeech: row.part_of_speech,
-        ipa: row.ipa,
-        source: row.source,
-        retrySent: row.retry_sent,
-        firstPushedAt: row.first_pushed_at,
+        ...challenge,
+        retrySent: row?.retry_sent,
+        firstPushedAt: row?.first_pushed_at,
       },
     });
   } catch (e) {

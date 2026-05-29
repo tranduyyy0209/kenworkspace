@@ -15,6 +15,7 @@ const COUNTER_KEY_FOR_TASK: Record<string, string> = {
   vocab_add_5: "vocab_save",
   vocab_10: "vocab_ai",
   vocab_practice_daily: "vocab_practice",
+  vocab_reminder_daily: "vocab_reminder",
   chess_puzzles_15: "chess",
   diary_write: "diary_words",
   ielts_watch: "ielts_writing_words",

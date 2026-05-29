@@ -197,7 +197,7 @@ export function parseMangledNotesInstruction(
     const idx = instruction.search(/complete the notes below/i);
     if (idx < 0) return null;
 
-    let tail = instruction.slice(idx).trim();
+    const tail = instruction.slice(idx).trim();
     const chooseIdx = tail.search(
         /choose\s+one\s+word|choose\s+no\s+more\s+than/i,
     );
@@ -230,7 +230,7 @@ export function parseMangledNotesInstruction(
             const t = bulletText.trim();
             const parts: InlinePart[] = [];
             const blankRe = /\b(\d+)\b/g;
-            let last = 0;
+            const last = 0;
             let m: RegExpExecArray | null;
             const matches: Array<{ qNum: number; index: number; len: number }> =
                 [];

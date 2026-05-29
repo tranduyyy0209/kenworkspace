@@ -19,16 +19,31 @@ self.addEventListener("push", (event) => {
   }
   const icon = "/pwa/icon-192.png";
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: body || "Calendar",
-      icon,
-      badge: icon,
-      data: { url },
-      tag,
-      // Stays until dismissed; stronger on desktop than auto-hiding banners.
-      requireInteraction: true,
-      silent: false,
-    }),
+    (async () => {
+      await self.registration.showNotification(title, {
+        body: body || "Calendar",
+        icon,
+        badge: icon,
+        data: { url },
+        tag,
+        requireInteraction: true,
+        silent: false,
+      });
+      const payload = {
+        type: "push-received",
+        title,
+        body: body || "",
+        url,
+        at: Date.now(),
+      };
+      const clients = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+      for (const client of clients) {
+        client.postMessage(payload);
+      }
+    })(),
   );
 });
 
@@ -42,11 +57,17 @@ self.addEventListener("notificationclick", (event) => {
       const path = full.startsWith(origin) ? full.slice(origin.length) : full;
       for (const c of list) {
         if (!c.url.startsWith(origin) || !("focus" in c)) continue;
-        if ("navigate" in c && typeof c.navigate === "function") {
-          return c.focus().then(() => c.navigate(path));
-        }
-        return c.focus().then(() => {
-          if (c.postMessage) c.postMessage({ type: "push-navigate", url: path });
+        return c.focus().then(async () => {
+          if ("navigate" in c && typeof c.navigate === "function") {
+            try {
+              await c.navigate(path);
+            } catch {
+              /* fall through to postMessage */
+            }
+          }
+          if (c.postMessage) {
+            c.postMessage({ type: "push-navigate", url: path });
+          }
         });
       }
       if (clients.openWindow) return clients.openWindow(full);

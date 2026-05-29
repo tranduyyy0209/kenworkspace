@@ -101,8 +101,8 @@ export function parseEngooLessonEnvelope(
     }
   }
 
-  let articleParagraphs: string[] = [];
-  let articleParagraphsTimed: EngooArticleTimedParagraph[] = [];
+  const articleParagraphs: string[] = [];
+  const articleParagraphsTimed: EngooArticleTimedParagraph[] = [];
   let articleAudio: string | null = null;
   let articleSentenceSeq = 0;
   let articleTimeCursor = 0;

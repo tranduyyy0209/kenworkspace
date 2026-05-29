@@ -3,7 +3,7 @@ import { DictionaryEntry, DictionarySense, WordRow } from "./types";
 import { hasSupabaseEnv, supabase } from "./supabase";
 import { authFetch, getAuthToken } from "./auth-context";
 const WORDS_API = "/api/words";
-function useWordsAPI(): boolean {
+function isWordsApiBackend(): boolean {
     return hasSupabaseEnv && Boolean(getAuthToken());
 }
 function parseSense(s: unknown): DictionarySense | null {
@@ -52,7 +52,7 @@ function rowToSenses(row: WordRow): DictionarySense[] {
 const STORAGE_KEY = "personal-dictionary.words";
 const MAX_HISTORY_ITEMS = 150;
 let supabaseUnavailable = false;
-function useSupabase() {
+function isSupabaseBackend() {
     return hasSupabaseEnv && !supabaseUnavailable;
 }
 function markSupabaseUnavailable() {
@@ -167,9 +167,9 @@ async function loadFromWordsAPI(): Promise<WordRow[]> {
     return applyHistoryLimit(rows.map((r: Record<string, unknown>) => rowFromDb(r)));
 }
 export async function loadWordsFromStorage(): Promise<WordRow[]> {
-    if (useWordsAPI())
+    if (isWordsApiBackend())
         return loadFromWordsAPI();
-    if (useSupabase())
+    if (isSupabaseBackend())
         return loadFromSupabase();
     return Promise.resolve(applyHistoryLimit(loadFromLocalStorage()));
 }
@@ -183,7 +183,7 @@ export async function upsertSearchedWord(entry: DictionaryEntry): Promise<WordRo
     const normalizedWord = entry.word.trim().toLowerCase();
     const now = new Date().toISOString();
     const senses = entry.senses?.length ? entry.senses : [];
-    if (useWordsAPI()) {
+    if (isWordsApiBackend()) {
         try {
             const res = await authFetch(WORDS_API, {
                 method: "POST",
@@ -202,7 +202,7 @@ export async function upsertSearchedWord(entry: DictionaryEntry): Promise<WordRo
             return upsertLocal(entry, normalizedWord, now);
         }
     }
-    if (useSupabase()) {
+    if (isSupabaseBackend()) {
         try {
             const { data: existing, error: fetchErr } = await supabase
                 .from("words")
@@ -327,7 +327,7 @@ function upsertLocal(entry: DictionaryEntry, normalizedWord: string, now: string
     return nextWord;
 }
 export async function deleteWordFromStorage(id: string): Promise<void> {
-    if (useWordsAPI()) {
+    if (isWordsApiBackend()) {
         const res = await authFetch(`${WORDS_API}/${id}`, { method: "DELETE" });
         if (!res.ok) {
             markSupabaseUnavailable();
@@ -336,7 +336,7 @@ export async function deleteWordFromStorage(id: string): Promise<void> {
         }
         return;
     }
-    if (useSupabase()) {
+    if (isSupabaseBackend()) {
         const { error } = await supabase.from("words").delete().eq("id", id);
         if (error) {
             markSupabaseUnavailable();
@@ -350,7 +350,7 @@ export async function deleteWordFromStorage(id: string): Promise<void> {
     saveToLocalStorage(all.filter((w) => w.id !== id));
 }
 export async function setSavedStatusById(id: string, isSaved: boolean): Promise<WordRow | null> {
-    if (useWordsAPI()) {
+    if (isWordsApiBackend()) {
         const res = await authFetch(`${WORDS_API}/${id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -369,7 +369,7 @@ export async function setSavedStatusById(id: string, isSaved: boolean): Promise<
         const data = (await res.json()) as Record<string, unknown>;
         return rowFromDb(data);
     }
-    if (useSupabase()) {
+    if (isSupabaseBackend()) {
         const { data, error } = await supabase
             .from("words")
             .update({ is_saved: isSaved, updated_at: new Date().toISOString() })
@@ -408,7 +408,7 @@ export async function getWordFromStorage(word: string): Promise<WordRow | null> 
     const normalizedWord = word.trim().toLowerCase();
     if (!normalizedWord)
         return null;
-    if (useWordsAPI()) {
+    if (isWordsApiBackend()) {
         const res = await authFetch(`${WORDS_API}?word=${encodeURIComponent(normalizedWord)}`, {});
         if (!res.ok) {
             markSupabaseUnavailable();
@@ -420,7 +420,7 @@ export async function getWordFromStorage(word: string): Promise<WordRow | null> 
             return rowFromDb(data as Record<string, unknown>);
         return null;
     }
-    if (useSupabase()) {
+    if (isSupabaseBackend()) {
         const { data, error } = await supabase
             .from("words")
             .select("*")
@@ -449,7 +449,7 @@ export async function getSavedWordsFromStorage(): Promise<WordRow[]> {
     return all.filter((w) => w.is_saved);
 }
 export async function updateNoteById(id: string, note: string): Promise<WordRow | null> {
-    if (useWordsAPI()) {
+    if (isWordsApiBackend()) {
         const res = await authFetch(`${WORDS_API}/${id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -468,7 +468,7 @@ export async function updateNoteById(id: string, note: string): Promise<WordRow 
         const data = (await res.json()) as Record<string, unknown>;
         return rowFromDb(data);
     }
-    if (useSupabase()) {
+    if (isSupabaseBackend()) {
         const { data, error } = await supabase
             .from("words")
             .update({ note: note || null, updated_at: new Date().toISOString() })
@@ -497,7 +497,7 @@ export async function updateNoteById(id: string, note: string): Promise<WordRow 
 }
 export async function updateTagsById(id: string, tags: string[]): Promise<WordRow | null> {
     const normalized = tags.map((t) => t.trim()).filter(Boolean);
-    if (useWordsAPI()) {
+    if (isWordsApiBackend()) {
         const res = await authFetch(`${WORDS_API}/${id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -516,7 +516,7 @@ export async function updateTagsById(id: string, tags: string[]): Promise<WordRo
         const data = (await res.json()) as Record<string, unknown>;
         return rowFromDb(data);
     }
-    if (useSupabase()) {
+    if (isSupabaseBackend()) {
         const { data, error } = await supabase
             .from("words")
             .update({ tags: normalized, updated_at: new Date().toISOString() })

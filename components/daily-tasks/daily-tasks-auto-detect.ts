@@ -13,6 +13,10 @@ import {
   VOCAB_ADD_TASK_ID,
   VOCAB_SAVE_COUNTER_KEY,
 } from "@/lib/vocab-save-daily-counter";
+import {
+  VOCAB_REMINDER_COUNTER_KEY,
+  VOCAB_REMINDER_TASK_ID,
+} from "@/lib/vocab-reminder-daily";
 
 const marked = new Set<string>();
 
@@ -53,6 +57,7 @@ export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
   [VOCAB_ADD_TASK_ID]: { counterKey: VOCAB_SAVE_COUNTER_KEY },
   vocab_10: { counterKey: "vocab_ai" },
   vocab_practice_daily: { counterKey: "vocab_practice" },
+  [VOCAB_REMINDER_TASK_ID]: { counterKey: VOCAB_REMINDER_COUNTER_KEY },
   chess_puzzles_15: { counterKey: "chess" },
   diary_write: { counterKey: "diary_words" },
   [IELTS_WRITING_DAILY_TASK_ID]: { counterKey: IELTS_WRITING_WORDS_COUNTER_KEY },
@@ -173,6 +178,28 @@ export async function incrementVocabPracticeCounter(): Promise<{
   return postCounter("vocab_practice", "vocab_practice_daily", {
     mode: "increment",
   });
+}
+
+const VOCAB_REMINDER_COUNT_STORAGE_PREFIX = "vocab_reminder_counted_v1_";
+
+/** +1 when a vocab push reminder word is shown in-app (once per word per day). */
+export async function incrementVocabReminderCounter(): Promise<{
+  value: number;
+  completed: boolean;
+} | null> {
+  return postCounter(VOCAB_REMINDER_COUNTER_KEY, VOCAB_REMINDER_TASK_ID, {
+    mode: "increment",
+  });
+}
+
+export function tryIncrementVocabReminderCounter(wordKey: string): void {
+  if (typeof window === "undefined") return;
+  const key = wordKey.trim().toLowerCase();
+  if (!key) return;
+  const dedupeKey = `${VOCAB_REMINDER_COUNT_STORAGE_PREFIX}${localDate()}:${key}`;
+  if (sessionStorage.getItem(dedupeKey)) return;
+  sessionStorage.setItem(dedupeKey, "1");
+  void incrementVocabReminderCounter();
 }
 
 export function incrementChessPuzzleCounter(): void {

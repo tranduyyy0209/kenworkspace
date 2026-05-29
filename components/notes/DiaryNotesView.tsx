@@ -887,7 +887,7 @@ export function DiaryNotesView() {
         };
     }, [editorWordCount, selected?.diaryDate, todayYmd, selectedId, isEditorReady]);
 
-    const useDisplayPrompt = useCallback(async () => {
+    const applyDisplayPrompt = useCallback(async () => {
         const starter = insertDiaryPromptAtTop("", displayPrompt);
         if (!selectedId) {
             await writeToday(starter);
@@ -1044,7 +1044,7 @@ export function DiaryNotesView() {
         contextTag,
         onSelectContextTag: handleSelectContextTag,
         onShufflePrompt: shufflePrompt,
-        onUsePrompt: () => void useDisplayPrompt(),
+        onUsePrompt: () => void applyDisplayPrompt(),
         onQuickMode: (mode: DiaryQuickModeId, moodId?: DiaryMoodId) =>
             void applyQuickMode(mode, moodId),
         quickModeDisabled: writeBusy,

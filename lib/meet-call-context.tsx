@@ -48,7 +48,9 @@ export function MeetCallProvider({ children }: { children: ReactNode }) {
     const [error, setError] = useState<string | null>(null);
     const fetchGen = useRef(0);
     const sessionRef = useRef(session);
-    sessionRef.current = session;
+    useEffect(() => {
+        sessionRef.current = session;
+    }, [session]);
 
     const serverUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL ?? "";
 

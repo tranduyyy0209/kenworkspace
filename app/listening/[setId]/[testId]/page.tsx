@@ -487,12 +487,12 @@ export default function ListeningTestPage() {
       setPdfExporting(false);
     }
   }, [pdfExporting, setId, testId, t]);
-  if (!data) return notFound();
   const partContent = useMemo(
-    () => getPartContent(data.set.id, data.id),
-    [data.set.id, data.id],
+    () => (data ? getPartContent(data.set.id, data.id) : null),
+    [data?.set.id, data?.id],
   );
   const partQuestionButtons = useMemo(() => {
+    if (!partContent) return [];
     const start = (currentPart - 1) * 10 + 1;
     const end = currentPart * 10;
     const chooseTwoBlocks = getChooseTwoBlocksForPart(
@@ -533,6 +533,12 @@ export default function ListeningTestPage() {
     return items;
   }, [currentPart, partContent]);
   const transcriptBadgeHelpers = useMemo(() => {
+    if (!partContent) {
+      return {
+        getBadgeLabel: (qNum: number) => String(qNum),
+        getBadgeCorrect: (_qNum: number): boolean | null => null,
+      };
+    }
     const chooseTwoBlocks = getChooseTwoBlocksForPart(
       partContent,
       currentPart as 2 | 3,
@@ -562,6 +568,7 @@ export default function ListeningTestPage() {
     };
   }, [currentPart, partContent, isCorrect]);
   const currentPartJsx = useMemo(() => {
+    if (!partContent) return null;
     const segmentIdPrefix = `part-${currentPart}`;
     const partProps = {
       answers,
@@ -619,6 +626,7 @@ export default function ListeningTestPage() {
     getChooseTwoSelection,
     toggleChooseTwo,
   ]);
+  if (!data || !partContent) return notFound();
   const questionsPanel = (
     <div className="space-y-5">{currentPartJsx}</div>
   );

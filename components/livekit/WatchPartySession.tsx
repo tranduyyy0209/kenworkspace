@@ -75,7 +75,10 @@ import {
   type YtPlayerApi,
 } from "@/lib/youtube-watch";
 import { useMeetsLocalMicLevel } from "@/lib/use-meets-local-mic-level";
-import { MEETS_LIVEKIT_ROOM_OPTIONS } from "@/lib/meets-livekit-options";
+import {
+  WATCH_LIVEKIT_CONNECT_OPTIONS,
+  WATCH_LIVEKIT_ROOM_OPTIONS,
+} from "@/lib/meets-livekit-options";
 import type { TranslationKey } from "@/lib/i18n";
 
 type SessionProps = {
@@ -156,21 +159,175 @@ function inferVideoContentTypeForPresign(file: File): string {
   return file.type || "application/octet-stream";
 }
 
+function isLivekitRateLimitError(err: unknown): boolean {
+  const msg =
+    err && typeof err === "object" && "message" in err
+      ? String((err as { message: string }).message)
+      : String(err ?? "");
+  return /429|rate limit|too many requests/i.test(msg);
+}
+
+function WatchConnectionBanner({
+  rateLimited,
+  onManualRetry,
+}: {
+  rateLimited: boolean;
+  onManualRetry: () => void;
+}) {
+  const room = useRoomContext();
+  const { t } = useI18n();
+  const connected = room.state === ConnectionState.Connected;
+  const [phase, setPhase] = useState<"hidden" | "connecting" | "failed">("hidden");
+  const [retrying, setRetrying] = useState(false);
+
+  useEffect(() => {
+    if (connected) {
+      setPhase("hidden");
+      return;
+    }
+    if (rateLimited) {
+      setPhase("failed");
+      return;
+    }
+    setPhase("connecting");
+    const failTimer = window.setTimeout(() => {
+      setPhase((p) => (p === "connecting" ? "failed" : p));
+    }, 10_000);
+    return () => window.clearTimeout(failTimer);
+  }, [connected, rateLimited]);
+
+  useEffect(() => {
+    const onDisconnected = () => {
+      if (room.state !== ConnectionState.Connected) {
+        setPhase("failed");
+      }
+    };
+    room.on(RoomEvent.Disconnected, onDisconnected);
+    return () => {
+      room.off(RoomEvent.Disconnected, onDisconnected);
+    };
+  }, [room]);
+
+  const retryConnect = useCallback(() => {
+    setRetrying(true);
+    setPhase("connecting");
+    onManualRetry();
+    setRetrying(false);
+  }, [onManualRetry]);
+
+  if (phase === "hidden") {
+    return null;
+  }
+
+  const isFailed = phase === "failed";
+  return (
+    <div
+      className={`mx-3 mt-2 shrink-0 rounded-xl border px-3 py-2.5 text-sm ${
+        isFailed
+          ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-100"
+          : "border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200"
+      }`}
+      role="status"
+    >
+      <p className="font-medium">
+        {isFailed
+          ? rateLimited
+            ? t("watchLivekitRateLimitedTitle")
+            : t("watchLivekitFailedTitle")
+          : t("watchLivekitConnectingTitle")}
+      </p>
+      <p className="mt-1 text-xs leading-relaxed opacity-90">
+        {isFailed
+          ? rateLimited
+            ? t("watchLivekitRateLimitedHint")
+            : t("watchLivekitFailedHint")
+          : t("watchLivekitConnectingHint")}
+      </p>
+      {isFailed ? (
+        <button
+          type="button"
+          disabled={retrying}
+          onClick={() => {
+            void retryConnect();
+          }}
+          className="mt-2 rounded-lg border border-amber-400/80 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100/80 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-900/60"
+        >
+          {retrying ? t("watchLivekitRetrying") : t("watchLivekitRetry")}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function WatchPartySession({
   token,
   serverUrl,
   roomDisplayName,
 }: SessionProps) {
+  const [rateLimited, setRateLimited] = useState(false);
+  const [connectKey, setConnectKey] = useState(0);
+
+  /** LiveKit validate often returns 429 while the SDK error text stays generic. */
+  useEffect(() => {
+    const orig = window.fetch.bind(window);
+    window.fetch = async (...args: Parameters<typeof fetch>) => {
+      const res = await orig(...args);
+      try {
+        const url =
+          typeof args[0] === "string"
+            ? args[0]
+            : args[0] instanceof Request
+              ? args[0].url
+              : "";
+        if (
+          res.status === 429 &&
+          /livekit\.cloud/i.test(url) &&
+          /\/rtc\/v1\/validate/i.test(url)
+        ) {
+          setRateLimited(true);
+        }
+      } catch {
+        /* ignore */
+      }
+      return res;
+    };
+    return () => {
+      window.fetch = orig;
+    };
+  }, []);
+
+  const handleError = useCallback(
+    (err: Error) => {
+      if (isLivekitRateLimitError(err)) {
+        setRateLimited(true);
+      }
+      console.error("watch livekit:", err);
+    },
+    [],
+  );
+
+  const handleManualRetry = useCallback(() => {
+    setRateLimited(false);
+    setConnectKey((k) => k + 1);
+  }, []);
+
   return (
     <LiveKitRoom
+      key={connectKey}
       token={token}
       serverUrl={serverUrl}
       connect
       audio={false}
       video={false}
-      options={MEETS_LIVEKIT_ROOM_OPTIONS}
+      options={WATCH_LIVEKIT_ROOM_OPTIONS}
+      connectOptions={WATCH_LIVEKIT_CONNECT_OPTIONS}
+      onError={handleError}
       className="flex h-full min-h-0 w-full flex-1 flex-col text-zinc-900"
     >
+      <WatchConnectionBanner
+        rateLimited={rateLimited}
+        onManualRetry={handleManualRetry}
+      />
       <WatchPartyInner roomDisplayName={roomDisplayName} />
     </LiveKitRoom>
   );
@@ -1265,6 +1422,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
         (clip: WatchPlaylistClip) => {
             const folder = (clip.folderName || "").trim() || null;
             const url = (clip.youtubeUrl || "").trim();
+            if (room.state !== ConnectionState.Connected) {
+              toast.info(t("watchPlaylistOfflineHint"), { autoClose: 8000 });
+            }
             const id = parseYouTubeVideoId(url);
       if (id) {
                 setSubtitleUrl("");
@@ -1275,7 +1435,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       }
             activePlaylistFolderRef.current = folder;
     },
-    [ingestCloudUrl, loadYoutubeFromRaw],
+    [ingestCloudUrl, loadYoutubeFromRaw, room.state, t],
   );
 
   const leave = async () => {

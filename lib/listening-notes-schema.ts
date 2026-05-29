@@ -191,7 +191,7 @@ export function consolidateInlineBlankSuffixes(nodes: NotesNode[]): NotesNode[] 
             i++;
             continue;
         }
-        let parts = normalizeInlineParts([...node.parts]);
+        const parts = normalizeInlineParts([...node.parts]);
         const last = parts[parts.length - 1];
         if (last?.type === "blank" && i + 1 < nodes.length) {
             const next = nodes[i + 1]!;

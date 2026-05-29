@@ -1,11 +1,13 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useState } from "react";
 
 export function ChessMoveAnnounceChip({ text }: { text: string | null }) {
-  const lastTextRef = useRef("");
-  if (text) lastTextRef.current = text;
-  const display = text ?? lastTextRef.current;
+  const [lastText, setLastText] = useState("");
+  useEffect(() => {
+    if (text) setLastText(text);
+  }, [text]);
+  const display = text ?? lastText;
   const visible = Boolean(text);
 
   return (

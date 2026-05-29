@@ -27,7 +27,9 @@ export function useBrowserSpeechInput({
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const listeningIntendedRef = useRef(false);
   const onAppendFinalRef = useRef(onAppendFinal);
-  onAppendFinalRef.current = onAppendFinal;
+  useEffect(() => {
+    onAppendFinalRef.current = onAppendFinal;
+  }, [onAppendFinal]);
 
   const supported = isBrowserSpeechRecognitionSupported();
 

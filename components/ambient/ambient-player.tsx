@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 
 /* ─── Sound types ─────────────────────────────────────────────── */
@@ -294,15 +294,15 @@ function savePrefs(sound: SoundId, volume: number, wasPlaying: boolean) {
 
 /* ─── Component ───────────────────────────────────────────────── */
 export function AmbientPlayer() {
-  const prefs = useRef(loadPrefs());
+  const initialPrefs = useMemo(() => loadPrefs(), []);
 
   const [playing, setPlaying] = useState(false);
-  const [sound, setSound] = useState<SoundId>(prefs.current.sound);
-  const [volume, setVolume] = useState(prefs.current.volume);
+  const [sound, setSound] = useState<SoundId>(initialPrefs.sound);
+  const [volume, setVolume] = useState(initialPrefs.volume);
   /** Open the panel by default when the user had ambient playing last session. */
-  const [open, setOpen] = useState(prefs.current.wasPlaying);
+  const [open, setOpen] = useState(initialPrefs.wasPlaying);
   /** true when user had it playing last session — pill pulses to invite resume */
-  const wasPlaying = useRef(prefs.current.wasPlaying);
+  const [resumeHint, setResumeHint] = useState(initialPrefs.wasPlaying);
 
   const ctxRef = useRef<AudioContext | null>(null);
   const gainRef = useRef<GainNode | null>(null);
@@ -338,7 +338,7 @@ export function AmbientPlayer() {
 
   /* Toggle play / pause */
   const toggle = useCallback(() => {
-    wasPlaying.current = false;
+    setResumeHint(false);
     if (playing) {
       stopNodes();
       setPlaying(false);
@@ -354,7 +354,7 @@ export function AmbientPlayer() {
       setSound(id);
       startSound(id, volume);
       setPlaying(true);
-      wasPlaying.current = false;
+      setResumeHint(false);
     },
     [volume, startSound],
   );
@@ -396,7 +396,7 @@ export function AmbientPlayer() {
   }, [open]);
 
   const curr = SOUNDS.find((s) => s.id === sound)!;
-  const showResume = wasPlaying.current && !playing;
+  const showResume = resumeHint && !playing;
 
   return (
     <div

@@ -94,6 +94,107 @@ const RTE_COLOR_SWATCHES = [
 const RTE_TOOLTIP_DELAY = 0;
 const RTE_TOOLTIP_HIDE = 40;
 const RTE_TOOLTIP_OFFSET = 6;
+
+function rteToolbarBtnClass(compact: boolean, active: boolean): string {
+  const activeBtn = compact
+    ? "bg-zinc-200 text-zinc-900 shadow-sm ring-1 ring-inset ring-zinc-300/90 dark:bg-zinc-600 dark:text-zinc-50 dark:ring-zinc-500"
+    : "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900";
+  const inactiveBtn = compact
+    ? "text-zinc-600 hover:bg-zinc-200/90 dark:text-zinc-300 dark:hover:bg-zinc-700/80"
+    : "text-zinc-700 hover:bg-zinc-200 dark:text-zinc-200 dark:hover:bg-zinc-700";
+  const baseBtn = compact
+    ? "flex h-7 w-7 min-w-[1.75rem] items-center justify-center rounded-md p-0 transition disabled:opacity-40"
+    : "flex items-center justify-center rounded-md p-1.5 transition disabled:opacity-40";
+  return `${baseBtn} ${active ? activeBtn : inactiveBtn}`;
+}
+
+type RteToolbarButtonProps = {
+  compact: boolean;
+  label: string;
+  active: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+};
+
+function RteToolbarButton({
+  compact,
+  label,
+  active,
+  disabled,
+  onClick,
+  children,
+}: RteToolbarButtonProps) {
+  return (
+    <Tooltip
+      content={label}
+      delayShow={RTE_TOOLTIP_DELAY}
+      delayHide={RTE_TOOLTIP_HIDE}
+      placement="bottom"
+      offset={RTE_TOOLTIP_OFFSET}
+    >
+      <button
+        type="button"
+        aria-label={label}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onClick}
+        disabled={disabled}
+        className={rteToolbarBtnClass(compact, active)}
+      >
+        {children}
+      </button>
+    </Tooltip>
+  );
+}
+
+type RteTableToolbarButtonProps = {
+  label: string;
+  caption: string;
+  disabled?: boolean;
+  danger?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+};
+
+function RteTableToolbarButton({
+  label,
+  caption,
+  disabled,
+  danger,
+  onClick,
+  children,
+}: RteTableToolbarButtonProps) {
+  return (
+    <Tooltip
+      content={label}
+      delayShow={RTE_TOOLTIP_DELAY}
+      delayHide={RTE_TOOLTIP_HIDE}
+      placement="bottom"
+      offset={RTE_TOOLTIP_OFFSET}
+    >
+      <button
+        type="button"
+        aria-label={label}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onClick}
+        disabled={disabled}
+        className={[
+          "inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs font-semibold transition",
+          "disabled:cursor-not-allowed disabled:opacity-40",
+          danger
+            ? "border-red-200 bg-white text-red-700 hover:border-red-300 hover:bg-red-50 dark:border-red-900/50 dark:bg-zinc-800 dark:text-red-400 dark:hover:bg-red-950/50"
+            : "border-zinc-200 bg-white text-zinc-800 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-zinc-500 dark:hover:bg-zinc-700",
+        ].join(" ")}
+      >
+        <span className="flex shrink-0 items-center justify-center [&_svg]:shrink-0">
+          {children}
+        </span>
+        <span className="whitespace-nowrap leading-none">{caption}</span>
+      </button>
+    </Tooltip>
+  );
+}
+
 const clampInt = (n: number, min: number, max: number) =>
   Math.min(max, Math.max(min, Math.round(Number.isFinite(n) ? n : min)));
 function countWords(s: string): number {
@@ -696,93 +797,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   }
   const tb = editorState ?? RTE_TOOLBAR_IDLE;
   const rteCompact = compactSpacing;
-  const activeBtn = rteCompact
-    ? "bg-zinc-200 text-zinc-900 shadow-sm ring-1 ring-inset ring-zinc-300/90 dark:bg-zinc-600 dark:text-zinc-50 dark:ring-zinc-500"
-    : "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900";
-  const inactiveBtn = rteCompact
-    ? "text-zinc-600 hover:bg-zinc-200/90 dark:text-zinc-300 dark:hover:bg-zinc-700/80"
-    : "text-zinc-700 hover:bg-zinc-200 dark:text-zinc-200 dark:hover:bg-zinc-700";
-  const baseBtn = rteCompact
-    ? "flex h-7 w-7 min-w-[1.75rem] items-center justify-center rounded-md p-0 transition disabled:opacity-40"
-    : "flex items-center justify-center rounded-md p-1.5 transition disabled:opacity-40";
-  const btn = (active: boolean) =>
-    `${baseBtn} ${active ? activeBtn : inactiveBtn}`;
-  const RteTBtn = ({
-    label,
-    active,
-    disabled,
-    onClick,
-    children,
-  }: {
-    label: string;
-    active: boolean;
-    disabled?: boolean;
-    onClick: () => void;
-    children: ReactNode;
-  }) => (
-    <Tooltip
-      content={label}
-      delayShow={RTE_TOOLTIP_DELAY}
-      delayHide={RTE_TOOLTIP_HIDE}
-      placement="bottom"
-      offset={RTE_TOOLTIP_OFFSET}
-    >
-      <button
-        type="button"
-        aria-label={label}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={onClick}
-        disabled={disabled}
-        className={btn(active)}
-      >
-        {children}
-      </button>
-    </Tooltip>
-  );
   const RTE_TABLE_ICON = { size: 16, strokeWidth: 2 } as const;
-  const RteTableTBtn = ({
-    label,
-    caption,
-    disabled,
-    danger,
-    onClick,
-    children,
-  }: {
-    label: string;
-    caption: string;
-    disabled?: boolean;
-    danger?: boolean;
-    onClick: () => void;
-    children: ReactNode;
-  }) => (
-    <Tooltip
-      content={label}
-      delayShow={RTE_TOOLTIP_DELAY}
-      delayHide={RTE_TOOLTIP_HIDE}
-      placement="bottom"
-      offset={RTE_TOOLTIP_OFFSET}
-    >
-      <button
-        type="button"
-        aria-label={label}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={onClick}
-        disabled={disabled}
-        className={[
-          "inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs font-semibold transition",
-          "disabled:cursor-not-allowed disabled:opacity-40",
-          danger
-            ? "border-red-200 bg-white text-red-700 hover:border-red-300 hover:bg-red-50 dark:border-red-900/50 dark:bg-zinc-800 dark:text-red-400 dark:hover:bg-red-950/50"
-            : "border-zinc-200 bg-white text-zinc-800 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-zinc-500 dark:hover:bg-zinc-700",
-        ].join(" ")}
-      >
-        <span className="flex shrink-0 items-center justify-center [&_svg]:shrink-0">
-          {children}
-        </span>
-        <span className="whitespace-nowrap leading-none">{caption}</span>
-      </button>
-    </Tooltip>
-  );
   const applyInsertTable = () => {
     const rows = clampInt(tableRows, 1, 20);
     const cols = clampInt(tableCols, 1, 20);
@@ -828,80 +843,88 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
               <div
                 className={`flex w-max flex-nowrap items-center gap-0.5 ${rteCompact ? "diary-rte-toolbar-icons" : ""}`}
               >
-                <RteTBtn
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteUndo")}
                   active={false}
                   disabled={!tb.canUndo}
                   onClick={() => editor.chain().focus().undo().run()}
                 >
                   <Undo2 size={14} />
-                </RteTBtn>
-                <RteTBtn
+                </RteToolbarButton>
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteRedo")}
                   active={false}
                   disabled={!tb.canRedo}
                   onClick={() => editor.chain().focus().redo().run()}
                 >
                   <Redo2 size={14} />
-                </RteTBtn>
+                </RteToolbarButton>
                 <div className="mx-1 h-5 w-px shrink-0 bg-zinc-300 dark:bg-zinc-600" />
-                <RteTBtn
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteBold")}
                   active={tb.bold}
                   disabled={!editor.can().toggleBold()}
                   onClick={() => editor.chain().focus().toggleBold().run()}
                 >
                   <Bold size={14} />
-                </RteTBtn>
-                <RteTBtn
+                </RteToolbarButton>
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteItalic")}
                   active={tb.italic}
                   disabled={!editor.can().toggleItalic()}
                   onClick={() => editor.chain().focus().toggleItalic().run()}
                 >
                   <Italic size={14} />
-                </RteTBtn>
-                <RteTBtn
+                </RteToolbarButton>
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteUnderline")}
                   active={tb.underline}
                   disabled={!editor.can().toggleUnderline()}
                   onClick={() => editor.chain().focus().toggleUnderline().run()}
                 >
                   <UnderlineIcon size={14} />
-                </RteTBtn>
-                <RteTBtn
+                </RteToolbarButton>
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteStrikethrough")}
                   active={tb.strike}
                   disabled={!editor.can().toggleStrike()}
                   onClick={() => editor.chain().focus().toggleStrike().run()}
                 >
                   <Strikethrough size={14} />
-                </RteTBtn>
+                </RteToolbarButton>
 
                 <div className="mx-1 h-5 w-px shrink-0 bg-zinc-300 dark:bg-zinc-600" />
 
-                <RteTBtn
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteFontSizeDecrease")}
                   active={false}
                   disabled={readOnly}
                   onClick={() => rteBumpFontSize(editor, -1)}
                 >
                   <Minus size={14} />
-                </RteTBtn>
+                </RteToolbarButton>
                 <span
                   className="min-w-[1.75rem] shrink-0 text-center text-[11px] font-semibold tabular-nums text-zinc-600 dark:text-zinc-300"
                   aria-hidden
                 >
                   {tb.textFontSizePx}
                 </span>
-                <RteTBtn
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteFontSizeIncrease")}
                   active={false}
                   disabled={readOnly}
                   onClick={() => rteBumpFontSize(editor, 1)}
                 >
                   <Plus size={14} />
-                </RteTBtn>
+                </RteToolbarButton>
 
                 <Tooltip
                   content={t("rteTextColor")}
@@ -960,7 +983,8 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
 
                 <div className="mx-1 h-5 w-px bg-zinc-300 dark:bg-zinc-600" />
 
-                <RteTBtn
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteHeading1")}
                   active={tb.h1}
                   onClick={() =>
@@ -968,8 +992,9 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                   }
                 >
                   <Heading1 size={14} />
-                </RteTBtn>
-                <RteTBtn
+                </RteToolbarButton>
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteHeading2")}
                   active={tb.h2}
                   onClick={() =>
@@ -977,8 +1002,9 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                   }
                 >
                   <Heading2 size={14} />
-                </RteTBtn>
-                <RteTBtn
+                </RteToolbarButton>
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteHeading3")}
                   active={tb.h3}
                   onClick={() =>
@@ -986,11 +1012,12 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                   }
                 >
                   <Heading3 size={14} />
-                </RteTBtn>
+                </RteToolbarButton>
 
                 <div className="mx-1 h-5 w-px bg-zinc-300 dark:bg-zinc-600" />
 
-                <RteTBtn
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteBulletList")}
                   active={tb.bulletList}
                   onClick={() =>
@@ -998,8 +1025,9 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                   }
                 >
                   <List size={14} />
-                </RteTBtn>
-                <RteTBtn
+                </RteToolbarButton>
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteOrderedList")}
                   active={tb.orderedList}
                   onClick={() =>
@@ -1007,18 +1035,20 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                   }
                 >
                   <ListOrdered size={14} />
-                </RteTBtn>
-                <RteTBtn
+                </RteToolbarButton>
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteTaskList")}
                   active={tb.taskList}
                   onClick={() => editor.chain().focus().toggleTaskList().run()}
                 >
                   <ListChecks size={14} />
-                </RteTBtn>
+                </RteToolbarButton>
 
                 <div className="mx-1 h-5 w-px bg-zinc-300 dark:bg-zinc-600" />
 
-                <RteTBtn
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteAlignLeft")}
                   active={tb.alignLeft}
                   onClick={() =>
@@ -1026,8 +1056,9 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                   }
                 >
                   <AlignLeft size={14} />
-                </RteTBtn>
-                <RteTBtn
+                </RteToolbarButton>
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteAlignCenter")}
                   active={tb.alignCenter}
                   onClick={() =>
@@ -1035,8 +1066,9 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                   }
                 >
                   <AlignCenter size={14} />
-                </RteTBtn>
-                <RteTBtn
+                </RteToolbarButton>
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteAlignRight")}
                   active={tb.alignRight}
                   onClick={() =>
@@ -1044,25 +1076,28 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                   }
                 >
                   <AlignRight size={14} />
-                </RteTBtn>
+                </RteToolbarButton>
 
                 <div className="mx-1 h-5 w-px bg-zinc-300 dark:bg-zinc-600" />
 
-                <RteTBtn
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteLink")}
                   active={tb.link}
                   onClick={handleLink}
                 >
                   <LinkIcon size={14} />
-                </RteTBtn>
-                <RteTBtn
+                </RteToolbarButton>
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteHighlight")}
                   active={tb.highlight}
                   onClick={() => editor.chain().focus().toggleHighlight().run()}
                 >
                   <Highlighter size={14} />
-                </RteTBtn>
-                <RteTBtn
+                </RteToolbarButton>
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteBlockquote")}
                   active={tb.blockquote}
                   onClick={() =>
@@ -1070,14 +1105,15 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                   }
                 >
                   <Quote size={14} />
-                </RteTBtn>
-                <RteTBtn
+                </RteToolbarButton>
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteCodeBlock")}
                   active={tb.codeBlock}
                   onClick={() => editor.chain().focus().toggleCodeBlock().run()}
                 >
                   <Code size={14} />
-                </RteTBtn>
+                </RteToolbarButton>
 
                 {tb.table && (
                   <div
@@ -1088,7 +1124,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                     <span className="hidden shrink-0 px-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-900 dark:text-amber-200 sm:inline">
                       {t("rteTableToolbarGroup")}
                     </span>
-                    <RteTableTBtn
+                    <RteTableToolbarButton
                       label={t("rteTableSelectAll")}
                       caption={t("rteTableBtnAll")}
                       disabled={readOnly}
@@ -1098,8 +1134,8 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                       }}
                     >
                       <TableProperties {...RTE_TABLE_ICON} />
-                    </RteTableTBtn>
-                    <RteTableTBtn
+                    </RteTableToolbarButton>
+                    <RteTableToolbarButton
                       label={t("rteTableDelete")}
                       caption={t("rteTableBtnDel")}
                       danger
@@ -1107,32 +1143,32 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                       onClick={() => editor.chain().focus().deleteTable().run()}
                     >
                       <Trash2 {...RTE_TABLE_ICON} />
-                    </RteTableTBtn>
+                    </RteTableToolbarButton>
                     <div
                       className="mx-0.5 h-6 w-px shrink-0 bg-amber-300/80 dark:bg-amber-800/80"
                       aria-hidden
                     />
-                    <RteTableTBtn
+                    <RteTableToolbarButton
                       label={t("rteTableAddRow")}
                       caption={t("rteTableBtnRowAdd")}
                       disabled={!tb.canAddRowAfter}
                       onClick={() => editor.chain().focus().addRowAfter().run()}
                     >
                       <ListPlus {...RTE_TABLE_ICON} />
-                    </RteTableTBtn>
-                    <RteTableTBtn
+                    </RteTableToolbarButton>
+                    <RteTableToolbarButton
                       label={t("rteTableDeleteRow")}
                       caption={t("rteTableBtnRowDel")}
                       disabled={!tb.canDeleteRow}
                       onClick={() => editor.chain().focus().deleteRow().run()}
                     >
                       <Rows3 {...RTE_TABLE_ICON} />
-                    </RteTableTBtn>
+                    </RteTableToolbarButton>
                     <div
                       className="mx-0.5 h-6 w-px shrink-0 bg-amber-300/80 dark:bg-amber-800/80"
                       aria-hidden
                     />
-                    <RteTableTBtn
+                    <RteTableToolbarButton
                       label={t("rteTableAddColumn")}
                       caption={t("rteTableBtnColAdd")}
                       disabled={!tb.canAddColumnAfter}
@@ -1141,8 +1177,8 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                       }
                     >
                       <Columns3 {...RTE_TABLE_ICON} />
-                    </RteTableTBtn>
-                    <RteTableTBtn
+                    </RteTableToolbarButton>
+                    <RteTableToolbarButton
                       label={t("rteTableDeleteColumn")}
                       caption={t("rteTableBtnColDel")}
                       disabled={!tb.canDeleteColumn}
@@ -1151,7 +1187,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                       }
                     >
                       <Columns3 {...RTE_TABLE_ICON} />
-                    </RteTableTBtn>
+                    </RteTableToolbarButton>
                   </div>
                 )}
 
@@ -1172,13 +1208,14 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                       aria-haspopup="dialog"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={toggleTablePicker}
-                      className={btn(tb.table)}
+                      className={rteToolbarBtnClass(rteCompact, tb.table)}
                     >
                       <TableIcon size={14} />
                     </button>
                   </Tooltip>
                 </div>
-                <RteTBtn
+                <RteToolbarButton
+                  compact={rteCompact}
                   label={t("rteHorizontalRule")}
                   active={false}
                   onClick={() =>
@@ -1186,7 +1223,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                   }
                 >
                   <Minus size={14} />
-                </RteTBtn>
+                </RteToolbarButton>
               </div>
             </div>
           </div>

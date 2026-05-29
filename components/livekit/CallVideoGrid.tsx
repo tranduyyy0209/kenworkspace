@@ -218,7 +218,7 @@ const LocalSelfPip = memo(function LocalSelfPip({
         }
     }, []);
 
-    const draggable = Boolean(constrainToRef);
+    const draggable = constrainToRef != null;
     const positionClass = draggable
         ? dragPos
             ? ""
