@@ -380,15 +380,11 @@ export default function ReadingTestPage() {
                     />
                 </div>
             ) : (
-                <HighlightableSegment id={`passage-${currentPart}`}>
-                    {passageParagraphs.map((para, i) => (
-                        <p
-                            key={i}
-                            className="mb-4 text-justify last:mb-0"
-                        >
-                            {para}
-                        </p>
-                    ))}
+                <HighlightableSegment
+                    id={`passage-${currentPart}`}
+                    className="block whitespace-pre-line text-justify"
+                >
+                    {passageParagraphs.join("\n\n")}
                 </HighlightableSegment>
             )}
         </div>
