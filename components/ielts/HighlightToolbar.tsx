@@ -1,6 +1,6 @@
 "use client";
 import { useLookupStackDragOptional } from "@/components/lookup/lookup-stack-drag-context";
-import { Highlighter, Languages, Layers, Move, Search } from "lucide-react";
+import { Highlighter, Languages, Layers, MessageSquareDot, Move, Search } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { Tooltip } from "@/components/ui/Tooltip";
 type Props = {
@@ -15,6 +15,8 @@ type Props = {
     /** Optional lookup actions (dictionary / translate) shown on select. */
     onSearch?: (text: string) => void;
     onTranslate?: (text: string) => void;
+    /** Show AI inline review for the selected text. */
+    onReview?: (text: string) => void;
     showHighlightButtons?: boolean;
     /** Keeps editor text selected so document mouseup does not clear the toolbar before click. */
     preserveEditorSelectionOnToolbarMouseDown?: boolean;
@@ -32,6 +34,7 @@ export function HighlightToolbar({
     onFlashcard,
     onSearch,
     onTranslate,
+    onReview,
     showHighlightButtons = true,
     preserveEditorSelectionOnToolbarMouseDown = false,
     embedded = false,
@@ -88,6 +91,19 @@ export function HighlightToolbar({
           {t("flashcardButton")}
         </button>
       </Tooltip>
+      {onReview ? (
+        <Tooltip content={t("inlineReviewButton")}>
+          <button
+            type="button"
+            onClick={() => selectedText && onReview(selectedText)}
+            disabled={!selectedText}
+            className="flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-violet-50 hover:text-violet-800 dark:text-zinc-200 dark:hover:bg-violet-950/30 dark:hover:text-violet-200 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <MessageSquareDot className="h-3.5 w-3.5" />
+            {t("inlineReviewButton")}
+          </button>
+        </Tooltip>
+      ) : null}
       {embedded && stackDrag ? (
         <Tooltip content="Move">
           <button

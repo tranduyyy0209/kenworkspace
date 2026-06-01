@@ -268,6 +268,8 @@ type Props = {
   spellCheck?: boolean;
   /** BCP 47 language for spellcheck, e.g. "en". */
   spellCheckLang?: string;
+  /** Called when the user selects (non-collapsed) text in the editor. x/y are viewport coordinates of the selection. */
+  onTextSelected?: (text: string, x: number, y: number) => void;
 };
 
 export type RichTextEditorHandle = {
@@ -299,6 +301,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
       defaultLineHeight = "1.65",
       spellCheck = false,
       spellCheckLang,
+      onTextSelected,
     },
     ref,
   ) {
@@ -306,6 +309,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   const editorRef = useRef<Editor | null>(null);
   /** Tránh onChange đẩy HTML rỗng/sai lên parent khi setContent từ props (remount / đổi note). */
   const suppressOnChangeRef = useRef(false);
+  const latestOnTextSelectedRef = useRef(onTextSelected);
   const tablePickerRef = useRef<HTMLDivElement | null>(null);
   const tablePanelRef = useRef<HTMLDivElement | null>(null);
   const [tablePopoverPos, setTablePopoverPos] = useState<{
@@ -525,6 +529,27 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
       if (suppressOnChangeRef.current) return;
       latestOnChangeRef.current(editor.getHTML());
     },
+    onSelectionUpdate: ({ editor }) => {
+      if (!latestOnTextSelectedRef.current) return;
+      const { from, to } = editor.state.selection;
+      if (from === to) return;
+      const text = editor.state.doc.textBetween(from, to, " ").trim();
+      if (!text) return;
+      requestAnimationFrame(() => {
+        const cb = latestOnTextSelectedRef.current;
+        if (!cb) return;
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed) return;
+        try {
+          const range = sel.getRangeAt(0);
+          const rect = range.getBoundingClientRect();
+          if (rect.width === 0 && rect.height === 0) return;
+          cb(text, rect.left + rect.width / 2, rect.top - 8);
+        } catch {
+          /* ignore */
+        }
+      });
+    },
   });
   useEffect(() => {
     if (editor) {
@@ -742,6 +767,10 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   useEffect(() => {
     latestOnChangeRef.current = onChange;
   }, [onChange]);
+
+  useEffect(() => {
+    latestOnTextSelectedRef.current = onTextSelected;
+  }, [onTextSelected]);
 
   useEffect(() => {
     if (!editor) return;

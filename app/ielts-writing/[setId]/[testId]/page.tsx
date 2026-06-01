@@ -17,6 +17,8 @@ import {
     HighlightableSegment,
     HighlightToolbar,
     HighlightsContext,
+    InlineReviewPopup,
+    type InlineReviewContextType,
     WritingFeedbackPanel,
     WritingReviewButton,
     type Highlight,
@@ -26,6 +28,7 @@ import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import {
     minWordsForWritingFeedback,
     writingFeedbackWordCount,
+    essayPlainTextFromHtml,
 } from "@/lib/ielts-writing-feedback";
 const RichTextEditor = dynamic(() => import("@/components/RichTextEditor").then((m) => m.RichTextEditor), { ssr: false, loading: () => <div className="min-h-[200px] animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800"/> });
 function writingViewPath(username: string, setId: string, testId: string) {
@@ -62,6 +65,13 @@ export default function WritingTestPage() {
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
     const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
+    const [inlineReview, setInlineReview] = useState<{
+        x: number;
+        y: number;
+        selectedText: string;
+        context: string;
+        contextType: InlineReviewContextType;
+    } | null>(null);
     const contentRef = useRef<HTMLDivElement>(null);
     const progressReadyRef = useRef(false);
     const skipAutosaveRef = useRef(true);
@@ -268,6 +278,18 @@ export default function WritingTestPage() {
         window.getSelection()?.removeAllRanges();
         setToolbar(null);
     }, [toolbar?.sentenceContext]);
+    const handlePromptReview = useCallback((text: string) => {
+        if (!toolbar) return;
+        setInlineReview({
+            x: toolbar.x,
+            y: toolbar.y,
+            selectedText: text,
+            context: "",
+            contextType: toolbar.segmentId.includes("task2") ? "writing-task2" : "writing-task1",
+        });
+        window.getSelection()?.removeAllRanges();
+        setToolbar(null);
+    }, [toolbar]);
     const highlightsValue = useMemo(() => ({ highlights, addHighlight, removeHighlight }), [highlights, addHighlight, removeHighlight]);
     const toggleFullscreen = useCallback(() => {
         if (typeof document === "undefined")
@@ -367,7 +389,7 @@ export default function WritingTestPage() {
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
               {t("writingTask1Label")}
             </label>
-            <RichTextEditor value={task1Html} onChange={setTask1Html} placeholder={t("writingTask1Placeholder")} minHeightClassName="min-h-[200px]"/>
+            <RichTextEditor value={task1Html} onChange={setTask1Html} placeholder={t("writingTask1Placeholder")} minHeightClassName="min-h-[200px]" onTextSelected={(text, x, y) => { setInlineReview({ x, y, selectedText: text, context: essayPlainTextFromHtml(task1Html), contextType: "writing-task1" }); }}/>
             <WritingReviewButton
               task={1}
               wordCount={task1Words}
@@ -424,7 +446,7 @@ export default function WritingTestPage() {
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
               {t("writingTask2Label")}
             </label>
-            <RichTextEditor value={task2Html} onChange={setTask2Html} placeholder={t("writingTask2Placeholder")} minHeightClassName="min-h-[300px]"/>
+            <RichTextEditor value={task2Html} onChange={setTask2Html} placeholder={t("writingTask2Placeholder")} minHeightClassName="min-h-[300px]" onTextSelected={(text, x, y) => { setInlineReview({ x, y, selectedText: text, context: essayPlainTextFromHtml(task2Html), contextType: "writing-task2" }); }}/>
             <WritingReviewButton
               task={2}
               wordCount={task2Words}
@@ -461,8 +483,18 @@ export default function WritingTestPage() {
               />
             ) : null}
           </section>
-          {toolbar?.show && (<HighlightToolbar x={toolbar.x} y={toolbar.y} hasHighlightId={!!toolbar.highlightId} selectedText={toolbar.selectedText} onHighlight={handleHighlightClick} onUnhighlight={handleUnhighlightClick} onFlashcard={handleFlashcardClick}/>)}
+          {toolbar?.show && (<HighlightToolbar x={toolbar.x} y={toolbar.y} hasHighlightId={!!toolbar.highlightId} selectedText={toolbar.selectedText} onHighlight={handleHighlightClick} onUnhighlight={handleUnhighlightClick} onFlashcard={handleFlashcardClick} onReview={handlePromptReview}/>)}
           {showFlashcardModal && (<AddFlashcardModal initialWord={flashcardInitialWord} initialExample={flashcardInitialExample} onClose={() => { setShowFlashcardModal(false); setFlashcardInitialWord(""); setFlashcardInitialExample(""); }}/>)}
+          {inlineReview && (
+            <InlineReviewPopup
+              x={inlineReview.x}
+              y={inlineReview.y}
+              selectedText={inlineReview.selectedText}
+              context={inlineReview.context}
+              contextType={inlineReview.contextType}
+              onClose={() => setInlineReview(null)}
+            />
+          )}
           </HighlightsContext.Provider>
         </div>) : (<div className="rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-zinc-900">
           <p className="text-zinc-600 dark:text-zinc-400">

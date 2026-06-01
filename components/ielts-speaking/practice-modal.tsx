@@ -2,6 +2,7 @@
 import { useI18n } from "@/components/i18n-provider";
 import { Part2Coach } from "@/components/ielts-speaking/part2-coach";
 import { SpeakingFeedbackPanel } from "@/components/ielts-speaking/SpeakingFeedbackPanel";
+import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
 import { playBeep } from "@/lib/beep";
 import type { SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
@@ -17,7 +18,7 @@ import {
     type SpeakingQuestion,
 } from "@/lib/ielts-speaking-storage";
 import { Check, ChevronDown, ChevronRight, Copy, Link2, Mic, Timer, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 const PART2_PREP_SEC = 60;
 const PART2_SPEAK_SEC = 120;
 function formatCountdown(sec: number): string {
@@ -187,10 +188,33 @@ export function PracticeModal({
     const [selectedTakeId, setSelectedTakeId] = useState<string | null>(null);
     const [savingSelection, setSavingSelection] = useState(false);
     const [selectionSaved, setSelectionSaved] = useState(false);
+    const transcriptTextareaRef = useRef<HTMLTextAreaElement>(null);
+    const [transcriptInlineReview, setTranscriptInlineReview] = useState<{
+        x: number;
+        y: number;
+        selectedText: string;
+        context: string;
+    } | null>(null);
     const audioPathRef = useRef<string | null>(null);
     const durationSecRef = useRef<number>(0);
     const transcriptRef = useRef(transcript);
     transcriptRef.current = transcript;
+    const handleTranscriptMouseUp = useCallback(() => {
+        const ta = transcriptTextareaRef.current;
+        if (!ta) return;
+        const start = ta.selectionStart ?? 0;
+        const end = ta.selectionEnd ?? 0;
+        if (start === end) return;
+        const selectedText = ta.value.slice(start, end).trim();
+        if (!selectedText) return;
+        const rect = ta.getBoundingClientRect();
+        setTranscriptInlineReview({
+            x: rect.left + rect.width / 2,
+            y: rect.top - 8,
+            selectedText,
+            context: ta.value,
+        });
+    }, []);
     const isPart2 = question.part === "2";
     const [part2Phase, setPart2Phase] = useState<"prep" | "speaking" | "done" | null>(() => (question.part === "2" && examMode ? "prep" : null));
     const [countdownSeconds, setCountdownSeconds] = useState(() => question.part === "2" && examMode ? PART2_PREP_SEC : 0);
@@ -670,13 +694,13 @@ export function PracticeModal({
             {part2AnswerDisabled && (<p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
                 {t("availableWhenSpeaking")}
               </p>)}
-            <textarea placeholder={part2AnswerDisabled
+            <textarea ref={transcriptTextareaRef} placeholder={part2AnswerDisabled
                 ? t("prepTimePlaceholder")
                 : t("clickMicOrType")} value={displayTranscript} onChange={(e) => {
                 setTranscript(e.target.value);
                 setInterimTranscript("");
                 setSelectionSaved(false);
-            }} rows={4} disabled={part2AnswerDisabled} className="mt-1 w-full resize-y rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"/>
+            }} onMouseUp={handleTranscriptMouseUp} rows={4} disabled={part2AnswerDisabled} className="mt-1 w-full resize-y rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"/>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button type="button" disabled={part2AnswerDisabled} onClick={() => {
                 if (recording) {
@@ -903,5 +927,15 @@ export function PracticeModal({
             </ul>
           </div>)}
       </div>
+      {transcriptInlineReview && (
+        <InlineReviewPopup
+          x={transcriptInlineReview.x}
+          y={transcriptInlineReview.y}
+          selectedText={transcriptInlineReview.selectedText}
+          context={transcriptInlineReview.context}
+          contextType="speaking"
+          onClose={() => setTranscriptInlineReview(null)}
+        />
+      )}
     </div>);
 }

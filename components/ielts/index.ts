@@ -1,6 +1,7 @@
 export { AddFlashcardModal, } from "./AddFlashcardModal";
 export { HighlightableSegment, HighlightsContext, useHighlights, type Highlight, type HighlightsContextValue, } from "./HighlightContext";
 export { HighlightToolbar } from "./HighlightToolbar";
+export { InlineReviewPopup, type InlineReviewContextType } from "./InlineReviewPopup";
 export {
   WritingFeedbackPanel,
   WritingReviewButton,
