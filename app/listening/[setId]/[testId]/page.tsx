@@ -755,7 +755,7 @@ export default function ListeningTestPage() {
             </Tooltip>
           </div>
         </div>
-        <div className="flex items-center gap-3 border-t border-zinc-200/80 pt-2 dark:border-zinc-700/80">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-zinc-200/80 pt-2 dark:border-zinc-700/80">
           <div className="flex shrink-0 items-center gap-1.5">
             <Tooltip content={t("questionBoard")}>
               <button
@@ -781,7 +781,7 @@ export default function ListeningTestPage() {
             <span className="rounded bg-zinc-900 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-50 dark:bg-zinc-100 dark:text-zinc-900">
               {t("partLabel").replace("{n}", String(currentPart))}
             </span>
-            <span className="text-sm font-semibold">
+            <span className="hidden text-sm font-semibold sm:inline">
               {t(PART_LABEL_KEYS[currentPart])}
             </span>
             <Tooltip content={t("ariaNextPart")}>
@@ -798,7 +798,7 @@ export default function ListeningTestPage() {
               </button>
             </Tooltip>
           </div>
-          <div className="listening-nav-audio min-w-0 flex-1 px-1">
+          <div className="listening-nav-audio min-w-0 w-full px-0 sm:w-auto sm:flex-1 sm:px-1">
             {audioUrls.length > 0 ? (
               audioTryIndex < audioUrls.length ? (
                 <AudioPlayer
@@ -818,7 +818,7 @@ export default function ListeningTestPage() {
             )}
           </div>
           {!submitted ? (
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
               {[1, 2, 3, 4].map((section) => {
                 const start = (section - 1) * 10 + 1;
                 const done = Array.from(

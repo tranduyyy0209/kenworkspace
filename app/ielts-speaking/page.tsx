@@ -68,7 +68,7 @@ export default function IeltsSpeakingPage() {
         }
     }
     return (<div className="w-full space-y-8">
-      <section className="rounded-2xl border border-zinc-200 bg-white p-7 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-7">
         <div className="flex items-center gap-2">
           <Mic className="h-6 w-6 text-zinc-600 dark:text-zinc-400"/>
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
@@ -90,13 +90,13 @@ export default function IeltsSpeakingPage() {
           {!adding ? (<button type="button" onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
               <Plus className="h-4 w-4"/>
               {t("newTopic")}
-            </button>) : (<div className="flex items-center gap-2">
+            </button>) : (<div className="flex flex-wrap items-center gap-2">
               <input type="text" placeholder={t("topicNamePlaceholder")} value={newTopicName} onChange={(e) => setNewTopicName(e.target.value)} onKeyDown={(e) => {
                 if (e.key === "Enter")
                     handleAddTopic();
                 if (e.key === "Escape")
                     setAdding(false);
-            }} autoFocus className="h-9 w-56 rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-300 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"/>
+            }} autoFocus className="h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-300 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 sm:w-56"/>
               <button type="button" onClick={handleAddTopic} disabled={!newTopicName.trim()} className="h-9 rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900">
                 {t("add")}
               </button>

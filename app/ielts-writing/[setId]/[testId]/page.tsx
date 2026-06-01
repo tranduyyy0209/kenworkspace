@@ -319,12 +319,12 @@ export default function WritingTestPage() {
     if (!data)
         notFound();
     return (<IeltsPracticePageShell>
-      <nav className="flex items-center justify-between rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-5 py-3 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded bg-zinc-700 text-zinc-100 dark:bg-zinc-600">
+      <nav className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-b-lg border-b border-zinc-200 bg-zinc-100 px-4 py-2.5 text-sm text-zinc-700 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 sm:px-5 sm:py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-zinc-700 text-zinc-100 dark:bg-zinc-600">
             <BookText className="h-5 w-5"/>
           </div>
-          <div className="leading-tight">
+          <div className="min-w-0 leading-tight">
             <p className="font-semibold uppercase tracking-wide text-zinc-900 dark:text-zinc-100">
               {t("ieltsWritingTest")}
             </p>
@@ -333,7 +333,7 @@ export default function WritingTestPage() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <WritingTask1WordCount
             html={task1Html}
             targetWords={150}
@@ -366,7 +366,7 @@ export default function WritingTestPage() {
         </div>
       </nav>
 
-      {content ? (<div ref={contentRef} className="relative space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+      {content ? (<div ref={contentRef} className="relative space-y-8 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
           <HighlightsContext.Provider value={highlightsValue}>
           
           <section className="border-b border-zinc-200 pb-8 dark:border-zinc-700">

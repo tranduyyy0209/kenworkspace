@@ -133,7 +133,7 @@ export function AudioPlayer({ src, onError }: Props) {
     dragPct !== null ? (dragPct / 100) * duration : currentTime;
 
   return (
-    <div className="listening-audio-bar flex w-full min-w-0 flex-nowrap items-center gap-2">
+    <div className="listening-audio-bar flex w-full min-w-0 flex-wrap items-center gap-2">
       <audio
         ref={audioRef}
         src={src}
@@ -225,7 +225,7 @@ export function AudioPlayer({ src, onError }: Props) {
         </span>
       </div>
 
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="hidden shrink-0 items-center gap-0.5 sm:flex">
         <Tooltip content={t("audioMuteTooltip")}>
           <button
             type="button"

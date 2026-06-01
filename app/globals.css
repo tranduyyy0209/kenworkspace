@@ -1081,6 +1081,12 @@ body {
   width: 100%;
 }
 
+/* Reading table: horizontal scroll on small screens */
+.ielts-reading-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Shared reading question rows (TFNG, matching, MC stem) */
 .ielts-reading-question-row {
   display: grid;
@@ -1110,6 +1116,20 @@ body {
 .dark .ielts-reading-question-row + .ielts-reading-tfng-row,
 .dark .ielts-reading-tfng-row + .ielts-reading-question-row {
   border-top-color: #3f3f46;
+}
+
+/* Stack question/TFNG rows vertically on very narrow screens */
+@media (max-width: 479px) {
+  .ielts-reading-tfng-row,
+  .ielts-reading-question-row,
+  .ielts-reading-question-row--narrow-select {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+  .ielts-reading-tfng-statement-wrap,
+  .ielts-reading-question-text {
+    grid-column: 1 / -1;
+  }
 }
 
 .ielts-reading-question-text {
