@@ -132,6 +132,12 @@ export function SpeakingCamTestView({
     setHighlights((prev) => prev.filter((h) => h.id !== id));
   }, []);
 
+  const updateHighlightComment = useCallback((id: string, comment: string) => {
+    setHighlights((prev) =>
+      prev.map((h) => (h.id === id ? { ...h, comment } : h)),
+    );
+  }, []);
+
   function openPractice(part: "1" | "2" | "3", number: number, text: string) {
     setPracticeQuestion({
       id: camQuestionId(setId, testId, part, number),
@@ -241,7 +247,7 @@ export function SpeakingCamTestView({
         </div>
       </div>
 
-      <HighlightsContext.Provider value={{ highlights, addHighlight, removeHighlight }}>
+      <HighlightsContext.Provider value={{ highlights, addHighlight, removeHighlight, updateHighlightComment }}>
         <div className="space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
           {content.part1.length > 0 && (
             <section>

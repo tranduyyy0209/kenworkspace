@@ -1,5 +1,7 @@
 export type DiaryCheckStatus = "clean" | "minor" | "major";
 
+export type DiaryCheckHighlight = { snippet: string; fix: string };
+
 export type DiaryErrorType =
   | "spelling"
   | "grammar"
@@ -25,7 +27,7 @@ export type DiaryCheckResult = {
   punctuation: string;
   word_choice: string;
   /** Legacy: kept for apply-highlights feature (derived from corrections). */
-  highlights: Array<{ snippet: string; fix: string }>;
+  highlights: DiaryCheckHighlight[];
 };
 
 function coerceNoteField(value: unknown): string {

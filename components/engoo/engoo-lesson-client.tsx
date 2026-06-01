@@ -418,9 +418,15 @@ function EngooLessonBody({
     setHighlights((prev) => prev.filter((h) => h.id !== id));
   }, []);
 
+  const updateHighlightComment = useCallback((id: string, comment: string) => {
+    setHighlights((prev) =>
+      prev.map((h) => (h.id === id ? { ...h, comment } : h)),
+    );
+  }, []);
+
   const highlightsValue = useMemo(
-    () => ({ highlights, addHighlight, removeHighlight }),
-    [highlights, addHighlight, removeHighlight],
+    () => ({ highlights, addHighlight, removeHighlight, updateHighlightComment }),
+    [highlights, addHighlight, removeHighlight, updateHighlightComment],
   );
 
   const vocabRows = useMemo(
