@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertCircle, Loader2, MessageSquareDot, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 
@@ -10,9 +11,9 @@ export type InlineReviewContextType =
   | "speaking";
 
 type Props = {
-  /** Viewport X center of the selection. */
+  /** Viewport X of the mouse cursor / selection center. */
   x: number;
-  /** Viewport Y top of the selection. */
+  /** Viewport Y of the mouse cursor. Popup appears above this point. */
   y: number;
   selectedText: string;
   context?: string;
@@ -34,6 +35,8 @@ export function InlineReviewPopup({
   const [loading, setLoading] = useState(true);
   const popupRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     let cancelled = false;
@@ -74,6 +77,7 @@ export function InlineReviewPopup({
     };
   }, [selectedText, context, contextType, locale]);
 
+  /** Recompute position whenever content size or anchor changes. */
   useEffect(() => {
     if (!popupRef.current) return;
     const rect = popupRef.current.getBoundingClientRect();
@@ -83,21 +87,34 @@ export function InlineReviewPopup({
     const H = rect.height || 120;
 
     let left = x - W / 2;
-    let top = y - H - 10;
+    let top = y - H - 12;
 
     if (left < 8) left = 8;
     if (left + W > vw - 8) left = vw - W - 8;
-    if (top < 8) top = y + 24;
+    // Flip below cursor if not enough space above
+    if (top < 8) top = y + 16;
     if (top + H > vh - 8) top = Math.max(8, vh - H - 8);
 
     setPos({ left, top });
   }, [x, y, comment, loading, error]);
 
-  return (
+  /** Click-outside: close popup when clicking anywhere else. */
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (popupRef.current && !popupRef.current.contains(e.target as Node)) {
+        onCloseRef.current();
+      }
+    };
+    document.addEventListener("mousedown", handler, true);
+    return () => document.removeEventListener("mousedown", handler, true);
+  }, []);
+
+  const popup = (
     <div
       ref={popupRef}
-      className="fixed z-[60] w-80 rounded-xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+      className="fixed z-[9999] w-80 rounded-xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
       style={pos ? { left: pos.left, top: pos.top } : { left: x, top: y, opacity: 0 }}
+      onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between border-b border-zinc-100 px-3 py-2 dark:border-zinc-800">
         <div className="flex items-center gap-1.5">
@@ -143,4 +160,8 @@ export function InlineReviewPopup({
       </div>
     </div>
   );
+
+  // Portal to document.body escapes all stacking-context / z-index issues
+  if (typeof document === "undefined") return null;
+  return createPortal(popup, document.body);
 }

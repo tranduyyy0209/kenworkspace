@@ -63,16 +63,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Missing OPENAI_API_KEY" }, { status: 500 });
   }
 
-  let db;
-  try {
-    db = requireServiceStorage();
-  } catch {
-    return NextResponse.json(
-      { error: "Audio storage unavailable (missing service role)" },
-      { status: 503 },
-    );
-  }
-
   try {
     const form = await req.formData();
     const file = form.get("audio");
@@ -129,18 +119,33 @@ export async function POST(req: Request) {
       fallbackDuration,
     );
 
-    const audioPath = buildAudioStoragePath(questionId, ext);
-    await uploadSpeakingAudio(db, audioPath, buffer, contentType);
-
+    // Practice mode: skip storage entirely — client uses blob URL for local playback.
     if (!persist) {
       return NextResponse.json({
         text: clipText,
         transcript: clipText,
-        audioPath,
         durationSec,
         recordedAt: new Date().toISOString(),
       });
     }
+
+    // Persist mode: require Supabase storage.
+    let db;
+    try {
+      db = requireServiceStorage();
+    } catch {
+      return NextResponse.json(
+        {
+          error:
+            "Audio storage is not set up (Supabase bucket or service role). Ask admin to run scripts/sql/ielts_speaking_audio_bucket.sql.",
+          code: "storage_config",
+        },
+        { status: 503 },
+      );
+    }
+
+    const audioPath = buildAudioStoragePath(questionId, ext);
+    await uploadSpeakingAudio(db, audioPath, buffer, contentType);
 
     const { draft: prevDraft, meta } = await getPracticeMeta(db, questionId);
     const accumulated =

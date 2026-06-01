@@ -199,7 +199,30 @@ export function PracticeModal({
     const durationSecRef = useRef<number>(0);
     const transcriptRef = useRef(transcript);
     transcriptRef.current = transcript;
-    const handleTranscriptMouseUp = useCallback(() => {
+
+    /** Document-level mouseup: catches selection drag ending outside the textarea. */
+    useEffect(() => {
+        const handleDocMouseUp = (e: MouseEvent) => {
+            const ta = transcriptTextareaRef.current;
+            if (!ta) return;
+            const start = ta.selectionStart ?? 0;
+            const end = ta.selectionEnd ?? 0;
+            if (start === end) return;
+            const selectedText = ta.value.slice(start, end).trim();
+            if (!selectedText) return;
+            setTranscriptInlineReview({
+                x: e.clientX,
+                y: e.clientY,
+                selectedText,
+                context: ta.value,
+            });
+        };
+        document.addEventListener("mouseup", handleDocMouseUp);
+        return () => document.removeEventListener("mouseup", handleDocMouseUp);
+    }, []);
+
+    /** Keyboard selection: fires when selection changes via Shift+Arrow / Ctrl+A etc. */
+    const handleTranscriptKeyUp = useCallback(() => {
         const ta = transcriptTextareaRef.current;
         if (!ta) return;
         const start = ta.selectionStart ?? 0;
@@ -210,11 +233,16 @@ export function PracticeModal({
         const rect = ta.getBoundingClientRect();
         setTranscriptInlineReview({
             x: rect.left + rect.width / 2,
-            y: rect.top - 8,
+            y: rect.top + rect.height / 2,
             selectedText,
             context: ta.value,
         });
     }, []);
+
+    /** Clear inline review when a new transcript arrives (new recording). */
+    useEffect(() => {
+        setTranscriptInlineReview(null);
+    }, [transcript]);
     const isPart2 = question.part === "2";
     const [part2Phase, setPart2Phase] = useState<"prep" | "speaking" | "done" | null>(() => (question.part === "2" && examMode ? "prep" : null));
     const [countdownSeconds, setCountdownSeconds] = useState(() => question.part === "2" && examMode ? PART2_PREP_SEC : 0);
@@ -700,7 +728,7 @@ export function PracticeModal({
                 setTranscript(e.target.value);
                 setInterimTranscript("");
                 setSelectionSaved(false);
-            }} onMouseUp={handleTranscriptMouseUp} rows={4} disabled={part2AnswerDisabled} className="mt-1 w-full resize-y rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"/>
+            }} onKeyUp={handleTranscriptKeyUp} rows={4} disabled={part2AnswerDisabled} className="mt-1 w-full resize-y rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"/>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button type="button" disabled={part2AnswerDisabled} onClick={() => {
                 if (recording) {
