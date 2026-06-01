@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AddFlashcardModal,
   HighlightableSegment,
   HighlightsContext,
   HighlightToolbar,
+  getSelectionHighlightInfo,
   type Highlight,
 } from "@/components/ielts";
 import { SpeakingExamRunner } from "@/components/ielts-speaking/exam-runner";
@@ -18,7 +19,6 @@ import {
 } from "@/lib/speaking-cam-questions";
 import {
   isSpeakingPartFullyRecorded,
-  tryMarkSpeakingDailyTaskIfPartComplete,
 } from "@/lib/daily-ielts-speaking-part-mark";
 import type { SpeakingQuestion } from "@/lib/ielts-speaking-storage";
 import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
@@ -58,9 +58,9 @@ export function SpeakingCamTestView({
   const [continuousOpen, setContinuousOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
 
+  const contentRef = useRef<HTMLDivElement>(null);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [toolbar, setToolbar] = useState<{
-    show: boolean;
     x: number;
     y: number;
     segmentId: string;
@@ -137,6 +137,44 @@ export function SpeakingCamTestView({
       prev.map((h) => (h.id === id ? { ...h, comment } : h)),
     );
   }, []);
+
+  useEffect(() => {
+    const onMouseUp = () => {
+      if (!contentRef.current) return;
+      setTimeout(() => {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+          setToolbar(null);
+          return;
+        }
+        const range = sel.getRangeAt(0);
+        const inContent =
+          contentRef.current?.contains(range.startContainer) ||
+          contentRef.current?.contains(range.endContainer);
+        if (!inContent) {
+          setToolbar(null);
+          return;
+        }
+        const info = getSelectionHighlightInfo(sel, highlights);
+        if (!info) {
+          setToolbar(null);
+          return;
+        }
+        setToolbar({
+          x: info.x,
+          y: info.y,
+          segmentId: info.segmentId,
+          start: info.start,
+          end: info.end,
+          highlightId: info.highlightId,
+          selectedText: sel.toString(),
+          sentenceContext: getSentenceContextFromRange(range),
+        });
+      }, 0);
+    };
+    document.addEventListener("mouseup", onMouseUp);
+    return () => document.removeEventListener("mouseup", onMouseUp);
+  }, [highlights]);
 
   function openPractice(part: "1" | "2" | "3", number: number, text: string) {
     setPracticeQuestion({
@@ -248,7 +286,7 @@ export function SpeakingCamTestView({
       </div>
 
       <HighlightsContext.Provider value={{ highlights, addHighlight, removeHighlight, updateHighlightComment }}>
-        <div className="space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <div ref={contentRef} className="space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
           {content.part1.length > 0 && (
             <section>
               <h2 className="mb-4 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
@@ -328,7 +366,7 @@ export function SpeakingCamTestView({
           )}
         </div>
 
-        {toolbar?.show && (
+        {toolbar && (
           <HighlightToolbar
             x={toolbar.x}
             y={toolbar.y}
