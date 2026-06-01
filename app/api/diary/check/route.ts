@@ -4,34 +4,39 @@ import { z } from "zod";
 import { getAuthUser } from "@/lib/get-auth-user";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-const MODEL = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
+
+function checkModel(): string {
+  return (
+    process.env.OPENAI_DIARY_CHECK_MODEL?.trim() ||
+    process.env.OPENAI_WRITING_FEEDBACK_MODEL?.trim() ||
+    process.env.OPENAI_MODEL?.trim() ||
+    "gpt-4o"
+  );
+}
 
 const bodySchema = z.object({
   text: z.string().min(1).max(8000),
 });
 
-const highlightSchema = z.object({
-  snippet: z.string().max(120),
-  fix: z.string().max(120),
+const correctionSchema = z.object({
+  original: z.string().max(200),
+  corrected: z.string().max(200),
+  type: z.enum(["spelling", "grammar", "punctuation", "word_choice", "sentence_structure"]),
+  explanation: z.string().max(200),
 });
 
 const responseSchema = z.object({
-  status: z.enum(["good", "minor"]),
-  headline: z.string().min(1).max(120),
-  spelling: z.string().max(400),
-  grammar: z.string().max(500),
-  highlights: z.array(highlightSchema).max(8),
+  status: z.enum(["clean", "minor", "major"]),
+  headline: z.string().max(120),
+  overall: z.string().max(600),
+  corrections: z.array(correctionSchema).max(20),
+  spelling: z.string().max(400).optional().default(""),
+  grammar: z.string().max(500).optional().default(""),
+  punctuation: z.string().max(400).optional().default(""),
+  word_choice: z.string().max(400).optional().default(""),
 });
 
-function clampField(s: string, max: number): string {
-  const t = s.trim();
-  if (!t) return "";
-  if (t.length <= max) return t;
-  return `${t.slice(0, max - 1)}…`;
-}
-
-/** Model sometimes returns bullet lists as arrays — schema expects strings. */
-function coerceDiaryNoteField(value: unknown): string {
+function coerceField(value: unknown): string {
   if (typeof value === "string") return value.trim();
   if (Array.isArray(value)) {
     return value
@@ -49,14 +54,78 @@ function coerceDiaryNoteField(value: unknown): string {
   return "";
 }
 
-function preprocessDiaryCheckJson(raw: unknown): unknown {
+function preprocessJson(raw: unknown): unknown {
   if (!raw || typeof raw !== "object") return raw;
   const o = raw as Record<string, unknown>;
   return {
     ...o,
-    spelling: coerceDiaryNoteField(o.spelling),
-    grammar: coerceDiaryNoteField(o.grammar),
+    spelling: coerceField(o.spelling),
+    grammar: coerceField(o.grammar),
+    punctuation: coerceField(o.punctuation),
+    word_choice: coerceField(o.word_choice),
+    overall: coerceField(o.overall),
   };
+}
+
+const SYSTEM_PROMPT = `You are an extremely strict English grammar and spelling checker — as precise and thorough as Grammarly Premium.
+Your job is to find EVERY error in the text. Do not skip anything, even in informal writing.
+Output only valid JSON. Never rewrite the entire entry.`;
+
+function buildUserPrompt(text: string): string {
+  return `Check the following English text extremely strictly — catch EVERY error like Grammarly Premium would.
+
+Text:
+"""
+${text}
+"""
+
+Check ALL of these categories exhaustively:
+
+1. **Spelling** — every misspelled word, typo, wrong homophone (there/their/they're, its/it's, your/you're, etc.)
+2. **Grammar** — including:
+   - Subject-verb agreement ("she go" → "she goes")
+   - Tense consistency and incorrect tense use
+   - Missing or incorrect articles (a/an/the/∅)
+   - Wrong prepositions ("interested on" → "interested in")
+   - Pronoun reference errors and pronoun-antecedent agreement
+   - Dangling/misplaced modifiers
+   - Sentence fragments (missing subject or verb)
+   - Run-on sentences and comma splices
+   - Incorrect use of "do/make", "say/tell", and other common collocations
+   - "I" must always be capitalized
+   - Incorrect comparative/superlative forms
+3. **Punctuation** — missing commas (before coordinating conjunctions, after introductory clauses), wrong or missing apostrophes in contractions and possessives, incorrect use of semicolons/colons, missing periods
+4. **Word choice** — wrong word ("borrow" vs "lend", "affect" vs "effect"), awkward phrasing that changes meaning, false friends
+5. **Sentence structure** — overly convoluted sentences that obscure meaning, parallelism errors
+
+Rules:
+- Be STRICT: flag informal errors too ("dont" → "don't", "i " → "I ")
+- "original" MUST be an exact verbatim phrase from the text (short — max ~8 words)
+- "corrected" is the fixed replacement for that exact phrase only
+- "explanation" is 1 concise sentence explaining WHY it is wrong (e.g., "Missing apostrophe in contraction." / "Wrong tense — should be past simple." / "Article required before a singular countable noun.")
+- status: "clean" = no errors; "minor" = 1–4 errors; "major" = 5+ errors
+- Up to 20 corrections if warranted
+- summary fields (spelling/grammar/punctuation/word_choice): brief 1-sentence category summary, empty string if none
+- overall: 2–4 sentence paragraph assessing the writing quality like an IELTS examiner — comment on accuracy, range of structures used, and what to work on
+
+Respond ONLY with valid JSON:
+{
+  "status": "clean" | "minor" | "major",
+  "headline": "≤14 words summary",
+  "overall": "2-4 sentence overall assessment",
+  "spelling": "summary or empty string",
+  "grammar": "summary or empty string",
+  "punctuation": "summary or empty string",
+  "word_choice": "summary or empty string",
+  "corrections": [
+    {
+      "original": "exact phrase from text",
+      "corrected": "fixed phrase",
+      "type": "spelling" | "grammar" | "punctuation" | "word_choice" | "sentence_structure",
+      "explanation": "one concise reason"
+    }
+  ]
+}`;
 }
 
 export async function POST(req: Request) {
@@ -80,61 +149,35 @@ export async function POST(req: Request) {
 
   const text = body.text.trim();
 
-  const prompt = `Review this informal English diary entry. The writer is practicing English in a messy, personal journal — keep their voice.
-
-Diary text:
-"""
-${text}
-"""
-
-Respond with ONLY valid JSON:
-{
-  "status": "good" | "minor",
-  "headline": "max 14 words — summary for the writer",
-  "spelling": "string — short notes on typos/punctuation; use empty string if none (NOT a JSON array)",
-  "grammar": "string — short notes on grammar; use empty string if none (NOT a JSON array)",
-  "highlights": [{"snippet": "exact short phrase from the text", "fix": "corrected phrase only"}]
-}
-
-Rules:
-- Focus on spelling/typos first, then clear grammar mistakes (subject-verb, articles, tense, "I wish I could still alive" → be alive).
-- status "good": at most tiny optional fixes; informal OK (gonna, haha, run-ons if readable).
-- status "minor": real spelling or grammar issues the writer should fix.
-- highlights: max 5 items, only concrete typos/grammar; snippet must appear verbatim in the text; fix is the phrase only, NOT a full rewrite.
-- Do NOT rewrite the whole entry. Do NOT criticize style, tone, or vocabulary choices.
-- Do NOT flag intentional informal/casual wording unless it's a clear error.
-- Empty spelling and grammar strings when clean.
-- headline: specific, e.g. "Two spelling fixes" or "Mostly fine — one grammar note". No praise fluff.`;
-
   try {
     const resp = await openai.chat.completions.create({
-      model: MODEL,
+      model: checkModel(),
       messages: [
-        {
-          role: "system",
-          content:
-            "You review English diary entries. Output only valid JSON. Never rewrite the full entry.",
-        },
-        { role: "user", content: prompt },
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: buildUserPrompt(text) },
       ],
-      temperature: 0.2,
-      max_tokens: 500,
+      response_format: { type: "json_object" },
+      temperature: 0.15,
+      max_tokens: 2000,
     });
 
     const raw = resp.choices[0]?.message?.content?.trim() ?? "{}";
     const json = raw.replace(/^```(?:json)?\n?/i, "").replace(/\n?```$/i, "");
-    const parsed = responseSchema.parse(
-      preprocessDiaryCheckJson(JSON.parse(json)),
-    );
+    const parsed = responseSchema.parse(preprocessJson(JSON.parse(json)));
 
     return NextResponse.json({
       status: parsed.status,
-      headline: clampField(parsed.headline, 120),
-      spelling: clampField(parsed.spelling, 400),
-      grammar: clampField(parsed.grammar, 500),
-      highlights: parsed.highlights.map((h) => ({
-        snippet: clampField(h.snippet, 120),
-        fix: clampField(h.fix, 120),
+      headline: parsed.headline,
+      overall: parsed.overall,
+      spelling: parsed.spelling,
+      grammar: parsed.grammar,
+      punctuation: parsed.punctuation,
+      word_choice: parsed.word_choice,
+      corrections: parsed.corrections.map((c) => ({
+        original: c.original,
+        corrected: c.corrected,
+        type: c.type,
+        explanation: c.explanation,
       })),
     });
   } catch (e) {

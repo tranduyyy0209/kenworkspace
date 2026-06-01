@@ -6,15 +6,16 @@ import {
   DEFAULT_START_INDEX,
 } from "@/lib/dolphin/constants";
 import { useDolphin } from "@/lib/dolphin/context";
-import {
-  parseNotesList,
-  parseProfileNamesList,
-  parseProxyList,
-  parsePreplyRefLinkList,
-} from "@/lib/dolphin/parsers";
 import type { BulkCreateFormValues, ProfilePair } from "@/lib/dolphin/types";
 import { FormFields } from "@/components/dolphin/form-fields";
 import { RunControls } from "@/components/dolphin/run-controls";
+import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
+import {
+  parseProxyList,
+  parseNotesList,
+  parsePreplyRefLinkList,
+  parseProfileNamesList,
+} from "@/lib/dolphin/parsers";
 
 const INITIAL_FORM: BulkCreateFormValues = {
   useExistingProfiles: false,
@@ -24,9 +25,17 @@ const INITIAL_FORM: BulkCreateFormValues = {
   proxiesText: "",
   profileNamesText: "",
   notesText: "",
-  notesMailProvider: "gmail",
+  notesMailProvider: "hotmail",
   preplyRefLinksText: "",
   selectedTutorProfileId: "",
+  lessonStartInput: "",
+  selectedFarmProfileId: "",
+  studentProfileId: "",
+  studentCatalogSendInput: "",
+  studentSendInput: "",
+  cardNumber: "",
+  cardExpiryDate: "",
+  cardCvv: "",
 };
 
 const BULK_CREATE_FORM_STORAGE_KEY = "dolphin-bulk-create-form-v1";
@@ -53,15 +62,43 @@ function loadBulkCreateFormDraft(): BulkCreateFormValues {
       notesMailProvider:
         d.notesMailProvider === "hotmail" || d.notesMailProvider === "gmail"
           ? d.notesMailProvider
-          : INITIAL_FORM.notesMailProvider,
+          : "hotmail",
       preplyRefLinksText:
-        typeof d.preplyRefLinksText === "string"
+        typeof d.preplyRefLinksText === "string" && d.preplyRefLinksText.includes("preply.com")
           ? d.preplyRefLinksText
           : INITIAL_FORM.preplyRefLinksText,
       selectedTutorProfileId:
         typeof d.selectedTutorProfileId === "string"
           ? d.selectedTutorProfileId
           : INITIAL_FORM.selectedTutorProfileId,
+      lessonStartInput:
+        typeof d.lessonStartInput === "string"
+          ? d.lessonStartInput
+          : INITIAL_FORM.lessonStartInput,
+      selectedFarmProfileId:
+        typeof d.selectedFarmProfileId === "string"
+          ? d.selectedFarmProfileId
+          : INITIAL_FORM.selectedFarmProfileId,
+      studentProfileId:
+        typeof d.studentProfileId === "string"
+          ? d.studentProfileId
+          : INITIAL_FORM.studentProfileId,
+      studentCatalogSendInput:
+        typeof d.studentCatalogSendInput === "string"
+          ? d.studentCatalogSendInput
+          : INITIAL_FORM.studentCatalogSendInput,
+      studentSendInput:
+        typeof d.studentSendInput === "string"
+          ? d.studentSendInput
+          : INITIAL_FORM.studentSendInput,
+      cardNumber:
+        typeof d.cardNumber === "string" ? d.cardNumber : INITIAL_FORM.cardNumber,
+      cardExpiryDate:
+        typeof d.cardExpiryDate === "string"
+          ? d.cardExpiryDate
+          : INITIAL_FORM.cardExpiryDate,
+      cardCvv:
+        typeof d.cardCvv === "string" ? d.cardCvv : INITIAL_FORM.cardCvv,
     };
   } catch {
     return INITIAL_FORM;
@@ -81,6 +118,14 @@ function saveBulkCreateFormDraft(values: BulkCreateFormValues): void {
         notesMailProvider: values.notesMailProvider,
         preplyRefLinksText: values.preplyRefLinksText,
         selectedTutorProfileId: values.selectedTutorProfileId,
+        lessonStartInput: values.lessonStartInput,
+        selectedFarmProfileId: values.selectedFarmProfileId,
+        studentProfileId: values.studentProfileId,
+        studentCatalogSendInput: values.studentCatalogSendInput,
+        studentSendInput: values.studentSendInput,
+        cardNumber: values.cardNumber,
+        cardExpiryDate: values.cardExpiryDate,
+        cardCvv: values.cardCvv,
       }),
     );
   } catch {
@@ -88,7 +133,25 @@ function saveBulkCreateFormDraft(values: BulkCreateFormValues): void {
   }
 }
 
-export function BulkCreateForm() {
+export type BulkRunState = {
+  pairs: ProfilePair[];
+  values: BulkCreateFormValues;
+  canRun: boolean;
+  preflightError: string | null;
+};
+
+export function BulkCreateForm({
+  onSubjectChange,
+  onValuesChange,
+  onBulkRunState,
+  dolphinProfiles,
+}: {
+  onSubjectChange?: (subject: string | undefined) => void;
+  onValuesChange?: (values: BulkCreateFormValues) => void;
+  /** When provided the "Create N profiles" button is hidden; parent drives it via Start profile. */
+  onBulkRunState?: (s: BulkRunState) => void;
+  dolphinProfiles?: DolphinProfileOption[] | null;
+} = {}) {
   const [values, setValues] = useState<BulkCreateFormValues>(INITIAL_FORM);
   const [hydrated, setHydrated] = useState(false);
   const { state } = useDolphin();
@@ -101,7 +164,10 @@ export function BulkCreateForm() {
   useEffect(() => {
     if (!hydrated) return;
     saveBulkCreateFormDraft(values);
+    onValuesChange?.(values);
   }, [hydrated, values]);
+
+  const isActive = state.status === "running" || state.status === "paused";
 
   const { parsed: parsedProxies, errors: proxyErrors } = useMemo(
     () => parseProxyList(values.proxiesText),
@@ -135,55 +201,53 @@ export function BulkCreateForm() {
     if (nameErrors.length > 0) return "Fix name parse errors first.";
     if (refLinkErrors.length > 0) return "Fix Preply ref link errors first.";
     if (parsedNames.length === 0) return null;
-    if (parsedProxies.length === 0) {
-      return "Add one ISP proxy line per account (Fetch proxies).";
-    }
+    if (parsedProxies.length === 0) return "Add one proxy per account.";
     if (parsedNames.length !== parsedProxies.length) {
-      return `Names (${parsedNames.length}) and proxies (${parsedProxies.length}) must match — one line per account.`;
+      return `Names (${parsedNames.length}) and proxies (${parsedProxies.length}) must match.`;
     }
     if (parsedNotes.length > 0 && parsedNotes.length !== parsedNames.length) {
-      return `Notes (${parsedNotes.length}) and names (${parsedNames.length}) count must match (or notes empty).`;
+      return `Notes (${parsedNotes.length}) and names (${parsedNames.length}) count must match.`;
     }
-    if (
-      parsedRefLinks.length > 0 &&
-      parsedRefLinks.length !== parsedNames.length
-    ) {
-      return `Preply ref links (${parsedRefLinks.length}) and names (${parsedNames.length}) count must match (or links empty).`;
+    if (parsedRefLinks.length > 0 && parsedRefLinks.length !== parsedNames.length) {
+      return `Ref links (${parsedRefLinks.length}) and names (${parsedNames.length}) count must match.`;
     }
     return null;
-  }, [
-    parsedNames,
-    parsedProxies,
-    parsedNotes,
-    parsedRefLinks,
-    nameErrors,
-    proxyErrors,
-    refLinkErrors,
-  ]);
+  }, [parsedNames, parsedProxies, parsedNotes, parsedRefLinks, nameErrors, proxyErrors, refLinkErrors]);
 
-  const isActive = state.status === "running" || state.status === "paused";
+  const canRun = useMemo(
+    () =>
+      (state.status === "idle" ||
+        state.status === "done" ||
+        state.status === "cancelled" ||
+        state.status === "failed") &&
+      pairs.length > 0 &&
+      preflightError === null,
+    [state.status, pairs.length, preflightError],
+  );
+
+  useEffect(() => {
+    if (!onBulkRunState) return;
+    onBulkRunState({ pairs, values, canRun, preflightError });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pairs, values, canRun, preflightError, onBulkRunState]);
 
   return (
-    <section className="mx-auto w-full max-w-6xl space-y-6 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
-      <div className="flex items-start justify-between gap-4">
-        <div className="w-full">
-          <h1 className="text-center text-xl font-semibold text-zinc-900 dark:text-zinc-50">
-            Bulk create profiles
-          </h1>
-        </div>
-      </div>
-      <div className="mx-auto w-full max-w-3xl space-y-6">
-        <FormFields values={values} onChange={setValues} disabled={isActive} />
-        <div className="flex items-center justify-end">
-          <RunControls
-            values={values}
-            pairs={pairs}
-            proxyErrors={proxyErrors}
-            nameErrors={nameErrors}
-            preflightError={preflightError}
-          />
-        </div>
-      </div>
-    </section>
+    <>
+      <FormFields
+        values={values}
+        onChange={setValues}
+        disabled={isActive}
+        onSubjectChange={onSubjectChange}
+        dolphinProfiles={dolphinProfiles}
+      />
+      <RunControls
+        values={values}
+        pairs={pairs}
+        proxyErrors={proxyErrors}
+        nameErrors={nameErrors}
+        preflightError={preflightError}
+        hideButton={!!onBulkRunState}
+      />
+    </>
   );
 }

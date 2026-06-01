@@ -15,14 +15,14 @@ import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShel
 import {
     AddFlashcardModal,
     HighlightableSegment,
-    HighlightToolbar,
     HighlightsContext,
-    InlineReviewPopup,
-    type InlineReviewContextType,
     WritingFeedbackPanel,
     WritingReviewButton,
     type Highlight,
 } from "@/components/ielts";
+import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
+import { IeltsExamLookupStack, type IeltsExamToolbarState } from "@/components/ielts/IeltsExamLookupStack";
+import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import {
@@ -51,27 +51,17 @@ export default function WritingTestPage() {
     const [shareCopied, setShareCopied] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [highlights, setHighlights] = useState<Highlight[]>([]);
-    const [toolbar, setToolbar] = useState<{
-        show: boolean;
-        x: number;
-        y: number;
+    const [toolbar, setToolbar] = useState<(IeltsExamToolbarState & {
         segmentId: string;
         start: number;
         end: number;
         highlightId?: string;
-        selectedText: string;
-        sentenceContext?: string | null;
-    } | null>(null);
+    }) | null>(null);
+    const [essayToolbar, setEssayToolbar] = useState<IeltsExamToolbarState | null>(null);
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
     const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
-    const [inlineReview, setInlineReview] = useState<{
-        x: number;
-        y: number;
-        selectedText: string;
-        context: string;
-        contextType: InlineReviewContextType;
-    } | null>(null);
+    const [inlineReview, setInlineReview] = useState<{ id: string; comment: string; x: number; y: number } | null>(null);
     const contentRef = useRef<HTMLDivElement>(null);
     const progressReadyRef = useRef(false);
     const skipAutosaveRef = useRef(true);
@@ -91,16 +81,19 @@ export default function WritingTestPage() {
     const task2Words = useMemo(() => writingFeedbackWordCount(task2Html), [task2Html]);
     const minWordsT1 = minWordsForWritingFeedback(1);
     const minWordsT2 = minWordsForWritingFeedback(2);
-    const addHighlight = useCallback((segmentId: string, start: number, end: number) => {
+    const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => {
         if (start >= end)
             return;
         setHighlights((prev) => [
             ...prev,
-            { id: crypto.randomUUID(), segmentId, start, end },
+            { id: crypto.randomUUID(), segmentId, start, end, ...(type ? { type } : {}), ...(comment !== undefined ? { comment } : {}) },
         ]);
     }, []);
     const removeHighlight = useCallback((id: string) => {
         setHighlights((prev) => prev.filter((h) => h.id !== id));
+    }, []);
+    const updateHighlightComment = useCallback((id: string, comment: string) => {
+        setHighlights((prev) => prev.map((h) => h.id === id ? { ...h, comment } : h));
     }, []);
     const getSelectionSegmentInfo = useCallback((): {
         segmentId: string;
@@ -175,16 +168,18 @@ export default function WritingTestPage() {
                 return;
             }
             const range = sel.getRangeAt(0);
+            const anchor = getSelectionAnchor(range);
+            if (!anchor) { setToolbar(null); return; }
+            setEssayToolbar(null);
             setToolbar({
-                show: true,
-                x: info.x,
-                y: info.y,
+                anchor,
                 segmentId: info.segmentId,
                 start: info.start,
                 end: info.end,
                 highlightId: info.highlightId,
                 selectedText: sel.toString(),
                 sentenceContext: getSentenceContextFromRange(range),
+                hasHighlightId: Boolean(info.highlightId),
             });
         };
         document.addEventListener("mouseup", onMouseUp);
@@ -278,19 +273,16 @@ export default function WritingTestPage() {
         window.getSelection()?.removeAllRanges();
         setToolbar(null);
     }, [toolbar?.sentenceContext]);
-    const handlePromptReview = useCallback((text: string) => {
+    const handleCommentClick = useCallback((comment: string) => {
         if (!toolbar) return;
-        setInlineReview({
-            x: toolbar.x,
-            y: toolbar.y,
-            selectedText: text,
-            context: "",
-            contextType: toolbar.segmentId.includes("task2") ? "writing-task2" : "writing-task1",
-        });
+        addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, 'comment', comment);
         window.getSelection()?.removeAllRanges();
         setToolbar(null);
-    }, [toolbar]);
-    const highlightsValue = useMemo(() => ({ highlights, addHighlight, removeHighlight }), [highlights, addHighlight, removeHighlight]);
+    }, [toolbar, addHighlight]);
+    const highlightsValue = useMemo(() => ({
+        highlights, addHighlight, removeHighlight, updateHighlightComment,
+        onCommentClick: (id: string, comment: string, x: number, y: number) => setInlineReview({ id, comment, x, y })
+    }), [highlights, addHighlight, removeHighlight, updateHighlightComment]);
     const toggleFullscreen = useCallback(() => {
         if (typeof document === "undefined")
             return;
@@ -389,7 +381,7 @@ export default function WritingTestPage() {
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
               {t("writingTask1Label")}
             </label>
-            <RichTextEditor value={task1Html} onChange={setTask1Html} placeholder={t("writingTask1Placeholder")} minHeightClassName="min-h-[200px]" onTextSelected={(text, x, y) => { setInlineReview({ x, y, selectedText: text, context: essayPlainTextFromHtml(task1Html), contextType: "writing-task1" }); }}/>
+            <RichTextEditor value={task1Html} onChange={setTask1Html} placeholder={t("writingTask1Placeholder")} minHeightClassName="min-h-[200px]" onTextSelected={(text, x, y) => { setToolbar(null); setEssayToolbar({ anchor: { x, top: y - 8, bottom: y }, selectedText: text, sentenceContext: essayPlainTextFromHtml(task1Html), hasHighlightId: false }); }}/>
             <WritingReviewButton
               task={1}
               wordCount={task1Words}
@@ -446,7 +438,7 @@ export default function WritingTestPage() {
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
               {t("writingTask2Label")}
             </label>
-            <RichTextEditor value={task2Html} onChange={setTask2Html} placeholder={t("writingTask2Placeholder")} minHeightClassName="min-h-[300px]" onTextSelected={(text, x, y) => { setInlineReview({ x, y, selectedText: text, context: essayPlainTextFromHtml(task2Html), contextType: "writing-task2" }); }}/>
+            <RichTextEditor value={task2Html} onChange={setTask2Html} placeholder={t("writingTask2Placeholder")} minHeightClassName="min-h-[300px]" onTextSelected={(text, x, y) => { setToolbar(null); setEssayToolbar({ anchor: { x, top: y - 8, bottom: y }, selectedText: text, sentenceContext: essayPlainTextFromHtml(task2Html), hasHighlightId: false }); }}/>
             <WritingReviewButton
               task={2}
               wordCount={task2Words}
@@ -483,15 +475,43 @@ export default function WritingTestPage() {
               />
             ) : null}
           </section>
-          {toolbar?.show && (<HighlightToolbar x={toolbar.x} y={toolbar.y} hasHighlightId={!!toolbar.highlightId} selectedText={toolbar.selectedText} onHighlight={handleHighlightClick} onUnhighlight={handleUnhighlightClick} onFlashcard={handleFlashcardClick} onReview={handlePromptReview}/>)}
+          {toolbar && (
+            <IeltsExamLookupStack
+              toolbar={toolbar}
+              dismissRootRef={contentRef}
+              showHighlightButtons={true}
+              onHighlight={handleHighlightClick}
+              onUnhighlight={handleUnhighlightClick}
+              onFlashcard={handleFlashcardClick}
+              onComment={handleCommentClick}
+              onClose={() => setToolbar(null)}
+            />
+          )}
+          {essayToolbar && (
+            <IeltsExamLookupStack
+              toolbar={essayToolbar}
+              dismissRootRef={contentRef}
+              showHighlightButtons={false}
+              onHighlight={() => {}}
+              onUnhighlight={() => {}}
+              onFlashcard={(word) => {
+                setFlashcardInitialWord(word);
+                setFlashcardInitialExample(essayToolbar.sentenceContext?.trim() ?? "");
+                setShowFlashcardModal(true);
+                setEssayToolbar(null);
+              }}
+              onComment={() => setEssayToolbar(null)}
+              onClose={() => setEssayToolbar(null)}
+            />
+          )}
           {showFlashcardModal && (<AddFlashcardModal initialWord={flashcardInitialWord} initialExample={flashcardInitialExample} onClose={() => { setShowFlashcardModal(false); setFlashcardInitialWord(""); setFlashcardInitialExample(""); }}/>)}
           {inlineReview && (
-            <InlineReviewPopup
+            <CommentEditPopover
               x={inlineReview.x}
               y={inlineReview.y}
-              selectedText={inlineReview.selectedText}
-              context={inlineReview.context}
-              contextType={inlineReview.contextType}
+              initialComment={inlineReview.comment}
+              onSave={(comment) => { updateHighlightComment(inlineReview.id, comment); setInlineReview(null); }}
+              onDelete={() => { removeHighlight(inlineReview.id); setInlineReview(null); }}
               onClose={() => setInlineReview(null)}
             />
           )}

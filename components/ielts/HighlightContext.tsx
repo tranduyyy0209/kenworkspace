@@ -13,18 +13,28 @@ export type Highlight = {
     segmentId: string;
     start: number;
     end: number;
+    type?: 'comment';
+    /** User-written note text for comment highlights. */
+    comment?: string;
 };
 export type HighlightsContextValue = {
     highlights: Highlight[];
-    addHighlight: (segmentId: string, start: number, end: number) => void;
+    addHighlight: (segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => void;
     removeHighlight: (id: string) => void;
+    updateHighlightComment: (id: string, comment: string) => void;
+    /** Called when a comment highlight is clicked — open edit box at (x, y). */
+    onCommentClick?: (highlightId: string, comment: string, x: number, y: number) => void;
 };
 export const HighlightsContext = createContext<HighlightsContextValue | null>(null);
 export function useHighlights() {
     const ctx = useContext(HighlightsContext);
     if (!ctx)
-        return { highlights: [], addHighlight: () => { }, removeHighlight: () => { } };
+        return { highlights: [], addHighlight: () => { }, removeHighlight: () => { }, updateHighlightComment: () => { } };
     return ctx;
+}
+
+export function useHighlightsContext() {
+    return useContext(HighlightsContext);
 }
 
 type ItalicRange = { start: number; end: number };
@@ -73,7 +83,9 @@ export function HighlightableSegment({ id, children, as = "span", className = ""
     italicRanges?: ItalicRange[];
 }) {
     const { t } = useI18n();
-    const { highlights, removeHighlight } = useHighlights();
+    const ctx = useContext(HighlightsContext);
+    const { highlights, removeHighlight } = ctx ?? { highlights: [], removeHighlight: () => {} };
+    const onCommentClick = ctx?.onCommentClick;
     const segmentHighlights = useMemo(() => highlights
         .filter((h) => h.segmentId === id)
         .sort((a, b) => a.start - b.start), [highlights, id]);
@@ -101,14 +113,30 @@ export function HighlightableSegment({ id, children, as = "span", className = ""
             inner = <em className="italic">{sub}</em>;
         const h = highlightCovering(a, b, segmentHighlights);
         if (h) {
-            inner = (<Tooltip key={`h-${h.id}-${a}-${b}`} content={t("clickToRemoveHighlight")}>
-          <mark className="cursor-pointer rounded bg-amber-200/90 px-0.5 text-inherit transition hover:bg-amber-300/90 dark:bg-amber-500/30 dark:hover:bg-amber-500/40" onClick={(e) => {
-                    e.preventDefault();
-                    removeHighlight(h.id);
-                }}>
-            {inner}
-          </mark>
-        </Tooltip>);
+            if (h.type === 'comment') {
+                inner = (
+                    <Tooltip key={`h-${h.id}-${a}-${b}`} content={h.comment || "Click to edit note"}>
+                        <mark
+                            className="cursor-pointer rounded bg-violet-200/80 px-0.5 text-inherit underline decoration-violet-400 decoration-dotted underline-offset-2 transition hover:bg-violet-300/80 dark:bg-violet-500/30 dark:hover:bg-violet-500/40"
+                            onClick={(e) => {
+                                e.preventDefault();
+                                onCommentClick?.(h.id, h.comment ?? '', e.clientX, e.clientY);
+                            }}
+                        >
+                            {inner}
+                        </mark>
+                    </Tooltip>
+                );
+            } else {
+                inner = (<Tooltip key={`h-${h.id}-${a}-${b}`} content={t("clickToRemoveHighlight")}>
+              <mark className="cursor-pointer rounded bg-amber-200/90 px-0.5 text-inherit transition hover:bg-amber-300/90 dark:bg-amber-500/30 dark:hover:bg-amber-500/40" onClick={(e) => {
+                            e.preventDefault();
+                            removeHighlight(h.id);
+                        }}>
+                {inner}
+              </mark>
+            </Tooltip>);
+            }
         }
         parts.push(<Fragment key={`${a}-${b}`}>{inner}</Fragment>);
     }

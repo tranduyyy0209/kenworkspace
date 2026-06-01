@@ -7,6 +7,7 @@ export type BulkTutorQueueEntry = {
   profileId: string;
   profileName: string;
   tutorPublicUrl: string;
+  subject?: string;
 };
 
 export function preplyTutorIdFromPublicUrl(url: string): string | null {

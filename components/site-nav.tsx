@@ -39,7 +39,6 @@ import {
   Menu,
   MessagesSquare,
   Mic,
-  MonitorPlay,
   Moon,
   Newspaper,
   NotebookText,
@@ -171,7 +170,6 @@ const preplySectionLinks: {
 }[] = [
   { href: "/preply-chats", labelKey: "preplyChats", icon: MessagesSquare },
   { href: "/dolphin/bulk-create", labelKey: "dolphin", icon: Sparkles },
-  { href: "/dolphin/open-profile", labelKey: "dolphinOpenProfile", icon: MonitorPlay },
 ];
 const portfolioSectionLinks: {
   href: string;
@@ -716,19 +714,13 @@ function SiteNavInner() {
       ? []
       : !fq
         ? preplySectionLinks
-        : match(navT("navPreplySection")) ||
-            match(navT("dolphinOpenProfile"))
+        : match(navT("navPreplySection"))
           ? preplySectionLinks
           : preplySectionLinks.filter((l) => match(navT(l.labelKey)));
     const showPreply =
       allowPreplyNav &&
       (!fq ||
         match(navT("navPreplySection")) ||
-        match(navT("dolphinOpenProfile")) ||
-      match(navT("dolphinOpenProfileColumnTutor")) ||
-      match(navT("dolphinOpenProfileColumnStudent")) ||
-            match(navT("dolphinOpenProfileColumnTutor")) ||
-            match(navT("dolphinOpenProfileColumnStudent")) ||
         match(navT("dolphin")) ||
         match(navT("preplyChats")) ||
         preplyLinks.length > 0);

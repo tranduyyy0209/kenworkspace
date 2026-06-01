@@ -29,6 +29,7 @@ import {
   rollLessonImmediateOpenTimes,
   rollLessonProfileOpenPlan,
   rollPretrialThreePhaseOpenTimes,
+  rollImminentThreePhaseOpenTimes,
   roundTo30MinuteBoundary,
 } from "@/lib/dolphin/pretrial-send-schedule";
 import {
@@ -43,6 +44,9 @@ import {
   writeCachedDolphinWsEndpoint,
 } from "@/lib/dolphin/dolphin-ws-session-cache";
 import type { Locale } from "@/lib/i18n";
+import { DOLPHIN_INPUT_CLASS, Field } from "@/components/dolphin/shared/field";
+import type { BulkRunState } from "@/components/dolphin/bulk-create-form";
+import { useDolphin } from "@/lib/dolphin/context";
 
 /** Short labels for the subject dropdown (aligned with chat pairs page). */
 const SUBJECT_DROPDOWN_LABELS: Partial<Record<Subject, string>> = {
@@ -365,6 +369,24 @@ export type DolphinOpenProfilePairPanelProps = {
   dolphinProfiles?: DolphinProfileOption[] | null;
   dolphinProfilesLoading?: boolean;
   dolphinProfilesError?: string | null;
+  /** When provided, hides the subject dropdown and uses this subject. */
+  forcedSubject?: string;
+  /** When provided, hides the lesson start field and uses this datetime-local value. */
+  forcedLessonStart?: string;
+  /** When provided, hides the tutor profile row and uses this Dolphin profile ID. */
+  forcedTutorProfileId?: string;
+  /** When provided, hides the flat student section and uses this student profile ID. */
+  forcedStudentProfileId?: string;
+  /** When provided, forces the catalog send datetime. */
+  forcedStudentCatalogSendInput?: string;
+  /** When provided, forces the student reply datetime. */
+  forcedStudentSendInput?: string;
+  /** When true, hides the panel section title. */
+  hideTitle?: boolean;
+  /** When true, strips the outer section/card wrapper and renders content directly (for embedding inside another form). */
+  flat?: boolean;
+  /** When provided, Start profile first runs bulk create then the pretrial schedule. */
+  bulkRunState?: BulkRunState | null;
 };
 
 export function DolphinOpenProfilePairPanel({
@@ -377,15 +399,39 @@ export function DolphinOpenProfilePairPanel({
   dolphinProfiles = null,
   dolphinProfilesLoading = false,
   dolphinProfilesError = null,
+  forcedSubject,
+  forcedLessonStart,
+  forcedTutorProfileId,
+  forcedStudentProfileId,
+  forcedStudentCatalogSendInput,
+  forcedStudentSendInput,
+  hideTitle = false,
+  flat = false,
+  bulkRunState = null,
 }: DolphinOpenProfilePairPanelProps) {
   const { t, locale } = useI18n();
+  const { runBulkCreate } = useDolphin();
+  // Keep a ref so async handlers can read latest dolphin state after awaiting runBulkCreate.
+  const dolphinStateRef = useRef<{ status: string } | null>(null);
 
   const initialForm = useMemo(
     () => initialFormFields(keys.formKey, scheduleSlotOffsetMs),
     [keys.formKey, scheduleSlotOffsetMs],
   );
 
-  const [subject, setSubject] = useState<Subject>(initialForm.subject);
+  const [subject, setSubject] = useState<Subject>(
+    (forcedSubject as Subject | undefined) ?? initialForm.subject,
+  );
+
+  // Sync forcedSubject when parent changes it (e.g. tutor picker changes).
+  useEffect(() => {
+    if (
+      forcedSubject &&
+      (SUBJECT_VALUES as readonly string[]).includes(forcedSubject)
+    ) {
+      setSubject(forcedSubject as Subject);
+    }
+  }, [forcedSubject]);
   const [lessonLength, setLessonLength] = useState<LessonLengthMode>(
     initialForm.lessonLength,
   );
@@ -410,11 +456,23 @@ export function DolphinOpenProfilePairPanel({
   }, [inLessonThread, inLessonLoading, inLessonError]);
 
   const [tutorProfileId, setTutorProfileId] = useState(
-    initialForm.tutorProfileId,
+    forcedTutorProfileId ?? initialForm.tutorProfileId,
   );
+
+  useEffect(() => {
+    if (forcedTutorProfileId !== undefined) {
+      setTutorProfileId(forcedTutorProfileId);
+    }
+  }, [forcedTutorProfileId]);
   const [studentProfileId, setStudentProfileId] = useState(
-    initialForm.studentProfileId,
+    forcedStudentProfileId ?? initialForm.studentProfileId,
   );
+
+  useEffect(() => {
+    if (forcedStudentProfileId !== undefined) {
+      setStudentProfileId(forcedStudentProfileId);
+    }
+  }, [forcedStudentProfileId]);
   const [busy, setBusy] = useState(false);
   const [wsTutor, setWsTutor] = useState<string | null>(null);
   const [wsStudent, setWsStudent] = useState<string | null>(null);
@@ -457,19 +515,41 @@ export function DolphinOpenProfilePairPanel({
     tutorAt: Date;
     studentAt: Date;
   } | null>(null);
+  /** Shown in flat/pretrial mode after Start — the 3 rolled phase times. */
+  const [plannedPretrialPhases, setPlannedPretrialPhases] = useState<{
+    catalogAt: Date;
+    tutorAt: Date;
+    studentAt: Date;
+  } | null>(null);
   /** `YYYY-MM-DDTHH:mm` for `<input type="datetime-local" />` (local). */
   const [lessonStartInput, setLessonStartInput] = useState(
-    initialForm.lessonStartInput,
+    forcedLessonStart || initialForm.lessonStartInput,
   );
+
+  // Sync forcedLessonStart when the parent (bulk-create form) changes it.
+  useEffect(() => {
+    if (forcedLessonStart !== undefined) {
+      setLessonStartInput(forcedLessonStart);
+    }
+  }, [forcedLessonStart]);
   const [tutorSendInput, setTutorSendInput] = useState(
     initialForm.tutorSendInput,
   );
   const [studentCatalogSendInput, setStudentCatalogSendInput] = useState(
-    initialForm.studentCatalogSendInput,
+    forcedStudentCatalogSendInput ?? initialForm.studentCatalogSendInput,
   );
   const [studentSendInput, setStudentSendInput] = useState(
-    initialForm.studentSendInput,
+    forcedStudentSendInput ?? initialForm.studentSendInput,
   );
+
+  useEffect(() => {
+    if (forcedStudentCatalogSendInput !== undefined)
+      setStudentCatalogSendInput(forcedStudentCatalogSendInput);
+  }, [forcedStudentCatalogSendInput]);
+  useEffect(() => {
+    if (forcedStudentSendInput !== undefined)
+      setStudentSendInput(forcedStudentSendInput);
+  }, [forcedStudentSendInput]);
   const [assumeProfileOpen, setAssumeProfileOpen] = useState(
     initialForm.assumeProfileOpen ?? true,
   );
@@ -528,6 +608,10 @@ export function DolphinOpenProfilePairPanel({
   useEffect(() => {
     busyRef.current = busy;
   }, [busy]);
+  const { state: dolphinCtxState } = useDolphin();
+  useEffect(() => {
+    dolphinStateRef.current = dolphinCtxState;
+  }, [dolphinCtxState]);
   useEffect(() => {
     return () => {
       if (busyRef.current || lessonTimelineActiveRef.current) {
@@ -857,7 +941,7 @@ export function DolphinOpenProfilePairPanel({
     : pretrialMessagesWithinAutomationLimit;
 
   const lessonStartDisabledHint = alwaysLessonChatTabs
-    ? !tutorProfileId.trim() || !studentProfileId.trim()
+    ? !tutorProfileId.trim() || (!flat && !studentProfileId.trim())
       ? t("dolphinOpenProfileNeedBothIds")
       : !scheduleFeasible
         ? t("dolphinOpenProfileInvalidLessonStart")
@@ -985,55 +1069,55 @@ export function DolphinOpenProfilePairPanel({
     openHello = true,
   ): Promise<StartOk | StartErr> {
     try {
-    await new Promise<void>((r) => setTimeout(r, randomPauseMs(80, 1_400)));
-    const preplyLocale = locale === "vi" ? "vi" : "en";
-    const useInLesson = Boolean(inLesson?.bubbles.length);
-    const knownWsEndpoint = readCachedDolphinWsEndpoint(profileId);
-    const pretrialLaunch = !alwaysLessonChatTabs;
-    const profileAlreadyOpen =
-      assumeProfileOpen || Boolean(knownWsEndpoint);
-    const attachOnly = profileAlreadyOpen && !openHello && !alwaysLessonChatTabs;
-    const messagesOnly = pretrialLaunch && profileAlreadyOpen && openHello;
-    const browserOnly = attachOnly;
-    const res = await authFetch("/api/dolphin/start-profile", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        profileId,
-        ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
-        ...(profileAlreadyOpen ? { profileAlreadyOpen: true } : {}),
-        ...(browserOnly ? { browserOnly: true } : {}),
-        ...(messagesOnly ? { messagesOnly: true } : {}),
-        openRecentPreplyHello: openHello,
-        preplyHelloMessage: useInLesson ? "." : preplyHelloMessage,
-        ...(typing.typoSim ? { preplyHelloTypingTypoSim: true } : {}),
-        ...(typing.pasteSim ? { preplyHelloTypingPasteSim: true } : {}),
-        ...(browserOnly
-          ? { preplyLocale }
-          : alwaysLessonChatTabs
-            ? { preplyLessonEntryRole: lessonEntryRole, preplyLocale }
-            : { preplyLocale }),
-        ...(useInLesson && inLesson
-          ? {
-              preplyInLessonBubbles: inLesson.bubbles,
-              preplyLessonDurationSec: inLesson.durationSec,
-              preplyLessonTimelineAnchorMs: inLesson.anchorMs,
-            }
-          : {}),
-      }),
-    });
-    const data = (await res.json()) as StartOk | StartErr;
-    if (data.ok) {
-      writeCachedDolphinWsEndpoint(profileId, data.wsEndpoint);
-      if (data.recoveredZombieProfile) {
-        toast.info(t("dolphinOpenProfileRecoveredZombie"));
-      } else if (data.reusedRunningProfile) {
-        toast.info(t("dolphinOpenProfileReusedRunning"));
+      await new Promise<void>((r) => setTimeout(r, randomPauseMs(80, 1_400)));
+      const preplyLocale = locale === "vi" ? "vi" : "en";
+      const useInLesson = Boolean(inLesson?.bubbles.length);
+      const knownWsEndpoint = readCachedDolphinWsEndpoint(profileId);
+      const pretrialLaunch = !alwaysLessonChatTabs;
+      const profileAlreadyOpen = assumeProfileOpen || Boolean(knownWsEndpoint);
+      const attachOnly =
+        profileAlreadyOpen && !openHello && !alwaysLessonChatTabs;
+      const messagesOnly = pretrialLaunch && profileAlreadyOpen && openHello;
+      const browserOnly = attachOnly;
+      const res = await authFetch("/api/dolphin/start-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          profileId,
+          ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
+          ...(profileAlreadyOpen ? { profileAlreadyOpen: true } : {}),
+          ...(browserOnly ? { browserOnly: true } : {}),
+          ...(messagesOnly ? { messagesOnly: true } : {}),
+          openRecentPreplyHello: openHello,
+          preplyHelloMessage: useInLesson ? "." : preplyHelloMessage,
+          ...(typing.typoSim ? { preplyHelloTypingTypoSim: true } : {}),
+          ...(typing.pasteSim ? { preplyHelloTypingPasteSim: true } : {}),
+          ...(browserOnly
+            ? { preplyLocale }
+            : alwaysLessonChatTabs
+              ? { preplyLessonEntryRole: lessonEntryRole, preplyLocale }
+              : { preplyLocale }),
+          ...(useInLesson && inLesson
+            ? {
+                preplyInLessonBubbles: inLesson.bubbles,
+                preplyLessonDurationSec: inLesson.durationSec,
+                preplyLessonTimelineAnchorMs: inLesson.anchorMs,
+              }
+            : {}),
+        }),
+      });
+      const data = (await res.json()) as StartOk | StartErr;
+      if (data.ok) {
+        writeCachedDolphinWsEndpoint(profileId, data.wsEndpoint);
+        if (data.recoveredZombieProfile) {
+          toast.info(t("dolphinOpenProfileRecoveredZombie"));
+        } else if (data.reusedRunningProfile) {
+          toast.info(t("dolphinOpenProfileReusedRunning"));
+        }
+      } else {
+        clearCachedDolphinWsEndpoint(profileId);
       }
-    } else {
-      clearCachedDolphinWsEndpoint(profileId);
-    }
-    return data;
+      return data;
     } catch (e) {
       return {
         ok: false,
@@ -1108,6 +1192,8 @@ export function DolphinOpenProfilePairPanel({
     inLessonOverride?: InLessonThread | null;
     /** Lesson already started — open Dolphin immediately, skip schedule waits. */
     lessonOpenNow?: boolean;
+    /** Skip the make-visible step — already done in a preceding runBulkCreate call. */
+    skipMakeVisible?: boolean;
   }): Promise<void> {
     const {
       mode,
@@ -1121,6 +1207,7 @@ export function DolphinOpenProfilePairPanel({
       tutorAlreadySent,
       inLessonOverride,
       lessonOpenNow = false,
+      skipMakeVisible = false,
     } = args;
     const isCancelled = () => scheduleGenRef.current !== myGen;
 
@@ -1226,19 +1313,61 @@ export function DolphinOpenProfilePairPanel({
       const usePairedInLesson = Boolean(alwaysLessonChatTabs);
 
       if (!usePairedInLesson && assumeProfileOpen) {
-        const typingAttach = samplePreplyHelloTyping();
-        const [tutorAttach, studentAttach] = await Promise.all([
-          postStart(tid, ".", typingAttach, "tutor", undefined, false),
-          postStart(sid, ".", typingAttach, "student", undefined, false),
-        ]);
-        if (isCancelled()) return;
-        if (tutorAttach.ok) {
-          setWsTutor(tutorAttach.wsEndpoint);
-          wsTutorRef.current = tutorAttach.wsEndpoint;
-        }
-        if (studentAttach.ok) {
-          setWsStudent(studentAttach.wsEndpoint);
-          wsStudentRef.current = studentAttach.wsEndpoint;
+        if (flat) {
+          // Flat/pretrial: open tutor profile + navigate to home → Make visible.
+          // Skipped when runBulkCreate already handled visibility in the same run.
+          if (tid && !skipMakeVisible) {
+            try {
+              const cachedWs = readCachedDolphinWsEndpoint(tid);
+              const visRes = await authFetch("/api/dolphin/start-profile", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  profileId: tid,
+                  preplyTutorMakeVisibleOnly: true,
+                  preplyLocale: locale === "vi" ? "vi" : "en",
+                  profileAlreadyOpen: true,
+                  ...(cachedWs ? { knownWsEndpoint: cachedWs } : {}),
+                }),
+              });
+              if (isCancelled()) return;
+              const visJson = (await visRes.json().catch(() => null)) as {
+                ok?: boolean;
+                wsEndpoint?: string;
+                preplyTutorMadeVisible?: boolean;
+              } | null;
+              if (visJson?.ok && visJson.wsEndpoint) {
+                writeCachedDolphinWsEndpoint(tid, visJson.wsEndpoint);
+                setWsTutor(visJson.wsEndpoint);
+                wsTutorRef.current = visJson.wsEndpoint;
+              }
+              if (visJson?.ok && visJson.preplyTutorMadeVisible === false) {
+                toast.warning(
+                  "Tutor profile still hidden — make it visible manually then continue.",
+                );
+              }
+            } catch {
+              // non-fatal: continue with schedule
+            }
+          }
+        } else {
+          const typingAttach = samplePreplyHelloTyping();
+          const attachCalls: Promise<{ ok: boolean; wsEndpoint?: string }>[] = [
+            postStart(tid, ".", typingAttach, "tutor", undefined, false),
+            ...(sid
+              ? [postStart(sid, ".", typingAttach, "student", undefined, false)]
+              : []),
+          ];
+          const [tutorAttach, studentAttach] = await Promise.all(attachCalls);
+          if (isCancelled()) return;
+          if (tutorAttach.ok) {
+            setWsTutor(tutorAttach.wsEndpoint);
+            wsTutorRef.current = tutorAttach.wsEndpoint;
+          }
+          if (studentAttach?.ok) {
+            setWsStudent(studentAttach.wsEndpoint);
+            wsStudentRef.current = studentAttach.wsEndpoint;
+          }
         }
       }
 
@@ -1279,26 +1408,26 @@ export function DolphinOpenProfilePairPanel({
               `${t("dolphinOpenProfileColumnTutor")}: ${reason}. ${t("dolphinOpenProfileLessonTutorOpenFailedContinue")}`,
             );
           } else {
-          setWsTutor(tutorRes.wsEndpoint);
-          wsTutorRef.current = tutorRes.wsEndpoint;
-          if (!lessonOpenNow) {
-            toast.info(t("dolphinOpenProfileLessonTutorDolphinOpened"));
-          }
-          saveArmedKeys(keys.armedKey, {
-            v: 1,
-            kind: "lesson",
-            tutorProfileId: tid,
-            studentProfileId: sid,
-            subject,
-            lessonStartInput,
-            lessonLength,
-            inLesson: ilThread ?? undefined,
-            plannedTutorAt: rolled.tutorAt.toISOString(),
-            plannedStudentAt: rolled.studentAt.toISOString(),
-            tutorSent: true,
-            typoSim: typingTutorOpen.typoSim,
-            pasteSim: typingTutorOpen.pasteSim,
-          });
+            setWsTutor(tutorRes.wsEndpoint);
+            wsTutorRef.current = tutorRes.wsEndpoint;
+            if (!lessonOpenNow) {
+              toast.info(t("dolphinOpenProfileLessonTutorDolphinOpened"));
+            }
+            saveArmedKeys(keys.armedKey, {
+              v: 1,
+              kind: "lesson",
+              tutorProfileId: tid,
+              studentProfileId: sid,
+              subject,
+              lessonStartInput,
+              lessonLength,
+              inLesson: ilThread ?? undefined,
+              plannedTutorAt: rolled.tutorAt.toISOString(),
+              plannedStudentAt: rolled.studentAt.toISOString(),
+              tutorSent: true,
+              typoSim: typingTutorOpen.typoSim,
+              pasteSim: typingTutorOpen.pasteSim,
+            });
           }
         }
 
@@ -1399,45 +1528,48 @@ export function DolphinOpenProfilePairPanel({
           },
           sendBubble: async (bubble) => {
             try {
-            const profileId = bubble.role === "teacher" ? tid : sid;
-            const ws =
-              bubble.role === "teacher"
-                ? wsTutorRef.current
-                : wsStudentRef.current;
-            if (!ws) {
-              throw new Error(t("dolphinOpenProfileFailed"));
-            }
-            const res = await authFetch("/api/dolphin/send-in-lesson-bubble", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                profileId,
-                wsEndpoint: ws,
-                text: bubble.text,
-                preplyLocale,
-              }),
-            });
-            const json = (await res.json().catch(() => null)) as
-              | { ok: true; wsEndpoint?: string }
-              | { ok: false; reason?: string }
-              | null;
-            if (!res.ok || !json || !json.ok) {
-              const reason =
-                json && "reason" in json && typeof json.reason === "string"
-                  ? json.reason
-                  : t("dolphinOpenProfileFailed");
-              throw new Error(reason);
-            }
-            if (json.wsEndpoint) {
-              writeCachedDolphinWsEndpoint(profileId, json.wsEndpoint);
-              if (bubble.role === "teacher") {
-                wsTutorRef.current = json.wsEndpoint;
-                setWsTutor(json.wsEndpoint);
-              } else {
-                wsStudentRef.current = json.wsEndpoint;
-                setWsStudent(json.wsEndpoint);
+              const profileId = bubble.role === "teacher" ? tid : sid;
+              const ws =
+                bubble.role === "teacher"
+                  ? wsTutorRef.current
+                  : wsStudentRef.current;
+              if (!ws) {
+                throw new Error(t("dolphinOpenProfileFailed"));
               }
-            }
+              const res = await authFetch(
+                "/api/dolphin/send-in-lesson-bubble",
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    profileId,
+                    wsEndpoint: ws,
+                    text: bubble.text,
+                    preplyLocale,
+                  }),
+                },
+              );
+              const json = (await res.json().catch(() => null)) as
+                | { ok: true; wsEndpoint?: string }
+                | { ok: false; reason?: string }
+                | null;
+              if (!res.ok || !json || !json.ok) {
+                const reason =
+                  json && "reason" in json && typeof json.reason === "string"
+                    ? json.reason
+                    : t("dolphinOpenProfileFailed");
+                throw new Error(reason);
+              }
+              if (json.wsEndpoint) {
+                writeCachedDolphinWsEndpoint(profileId, json.wsEndpoint);
+                if (bubble.role === "teacher") {
+                  wsTutorRef.current = json.wsEndpoint;
+                  setWsTutor(json.wsEndpoint);
+                } else {
+                  wsStudentRef.current = json.wsEndpoint;
+                  setWsStudent(json.wsEndpoint);
+                }
+              }
             } catch (e) {
               const reason =
                 e instanceof Error ? e.message : t("dolphinOpenProfileFailed");
@@ -1456,7 +1588,12 @@ export function DolphinOpenProfilePairPanel({
       }
 
       const pretrialCatalogAt = rolled.studentCatalogAt;
-      if (!usePairedInLesson && pretrialCatalogAt && !catalogAlreadySent) {
+      if (
+        !usePairedInLesson &&
+        pretrialCatalogAt &&
+        !catalogAlreadySent &&
+        sid
+      ) {
         if (Date.now() < pretrialCatalogAt.getTime()) {
           if (!(await waitUntil(pretrialCatalogAt, isCancelled))) {
             abortWait("catalog");
@@ -1487,7 +1624,7 @@ export function DolphinOpenProfilePairPanel({
         );
       }
 
-      if (!tutorAlreadySent) {
+      if (!tutorAlreadySent && tid) {
         if (Date.now() < rolled.tutorAt.getTime()) {
           if (!(await waitUntil(rolled.tutorAt, isCancelled))) {
             abortWait("tutor");
@@ -1547,24 +1684,26 @@ export function DolphinOpenProfilePairPanel({
       }
 
       await new Promise<void>((r) => setTimeout(r, randomPauseMs(100, 2_400)));
-      const typingStudent = samplePreplyHelloTyping();
-      const studentRes = await postStart(
-        sid,
-        pairSnap.student,
-        typingStudent,
-        "student",
-        studentInLesson,
-      );
-      if (isCancelled()) return;
-      if (!studentRes.ok) {
-        setStudentStartError(
-          studentRes.reason || t("dolphinOpenProfileFailed"),
+      if (sid) {
+        const typingStudent = samplePreplyHelloTyping();
+        const studentRes = await postStart(
+          sid,
+          pairSnap.student,
+          typingStudent,
+          "student",
+          studentInLesson,
         );
-        toast.error(t("dolphinOpenProfileSuccessPartial"));
-        return;
+        if (isCancelled()) return;
+        if (!studentRes.ok) {
+          setStudentStartError(
+            studentRes.reason || t("dolphinOpenProfileFailed"),
+          );
+          toast.error(t("dolphinOpenProfileSuccessPartial"));
+          return;
+        }
+        setWsStudent(studentRes.wsEndpoint);
+        wsStudentRef.current = studentRes.wsEndpoint;
       }
-      setWsStudent(studentRes.wsEndpoint);
-      wsStudentRef.current = studentRes.wsEndpoint;
 
       toast.success(t("dolphinOpenProfileSuccessBoth"));
       clearArmedKeys(keys.armedKey);
@@ -1593,6 +1732,7 @@ export function DolphinOpenProfilePairPanel({
     setArmedResume(null);
     setInLessonPreviewShown(false);
     setPlannedLessonOpens(null);
+    setPlannedPretrialPhases(null);
     setBusy(false);
     setWsTutor(null);
     setWsStudent(null);
@@ -1697,10 +1837,12 @@ export function DolphinOpenProfilePairPanel({
     }
     const tid = tutorProfileId.trim();
     const sid = studentProfileId.trim();
-    if (!tid || !sid) {
+    // In flat/create mode the student profile doesn't exist yet — only require tutor.
+    if (!flat && (!tid || !sid)) {
       toast.error(t("dolphinOpenProfileNeedBothIds"));
       return;
     }
+    // flat mode: tutor is optional (auto-rotate), no blocking check needed
     if (!alwaysLessonChatTabs) {
       if (!automationMessagesReady || !pair) {
         toast.error(t("dolphinOpenProfileStartNeedsPair"));
@@ -1743,9 +1885,33 @@ export function DolphinOpenProfilePairPanel({
           return plan;
         })()
       : (() => {
+          // In flat/create mode: auto-roll imminent times when inputs are empty
           if (!parsedSendPlan) {
-            toast.error(t("dolphinOpenProfileInvalidOpenTimes"));
-            return null;
+            if (!flat) {
+              toast.error(t("dolphinOpenProfileInvalidOpenTimes"));
+              return null;
+            }
+            const autoRolled = rollImminentThreePhaseOpenTimes();
+            const newCatalog = formatDatetimeLocalValueExact(
+              autoRolled.studentCatalogAt,
+            );
+            const newTutor = formatDatetimeLocalValueExact(autoRolled.tutorAt);
+            const newStudent = formatDatetimeLocalValueExact(
+              autoRolled.studentAt,
+            );
+            setStudentCatalogSendInput(newCatalog);
+            setTutorSendInput(newTutor);
+            setStudentSendInput(newStudent);
+            setPlannedPretrialPhases({
+              catalogAt: autoRolled.studentCatalogAt,
+              tutorAt: autoRolled.tutorAt,
+              studentAt: autoRolled.studentAt,
+            });
+            return {
+              studentCatalogAt: autoRolled.studentCatalogAt,
+              tutorAt: autoRolled.tutorAt,
+              studentAt: autoRolled.studentAt,
+            };
           }
           if (
             !isPretrialThreePhasePlanFeasible(
@@ -1757,10 +1923,62 @@ export function DolphinOpenProfilePairPanel({
             toast.error(t("dolphinOpenProfileSendPlanNotFeasible"));
             return null;
           }
+          setPlannedPretrialPhases({
+            catalogAt: parsedSendPlan.studentCatalogAt,
+            tutorAt: parsedSendPlan.tutorAt,
+            studentAt: parsedSendPlan.studentAt,
+          });
           return parsedSendPlan;
         })();
     if (!rolled) {
       return;
+    }
+
+    // ── Merged flow: create + login profiles first (if bulk pairs available) ──
+    let resolvedSid = sid;
+    if (
+      flat &&
+      bulkRunState &&
+      bulkRunState.canRun &&
+      bulkRunState.pairs.length > 0
+    ) {
+      setBusy(true);
+      try {
+        await runBulkCreate(bulkRunState.pairs, bulkRunState.values);
+      } catch {
+        toast.error(t("dolphinOpenProfileNetworkError"));
+        setBusy(false);
+        return;
+      }
+      const latestStatus = dolphinStateRef.current?.status;
+      if (latestStatus === "cancelled" || latestStatus === "failed") {
+        setBusy(false);
+        return;
+      }
+      // If sid was empty (profile just created), fetch fresh profile list to resolve it.
+      if (!resolvedSid && bulkRunState.pairs[0]?.name) {
+        try {
+          const res = await authFetch("/api/dolphin/list-profiles");
+          const json = (await res.json().catch(() => null)) as {
+            ok: true;
+            profiles: { value: string; label: string }[];
+          } | null;
+          if (json?.ok) {
+            const expectedName = bulkRunState.pairs[0].name
+              .trim()
+              .toLowerCase();
+            const match = json.profiles.find(
+              (p) => p.label.trim().toLowerCase() === expectedName,
+            );
+            if (match) {
+              resolvedSid = match.value;
+              setStudentProfileId(match.value);
+            }
+          }
+        } catch {
+          /* non-fatal: schedule proceeds with empty sid (student steps skipped) */
+        }
+      }
     }
 
     if (alwaysLessonChatTabs) {
@@ -1785,11 +2003,17 @@ export function DolphinOpenProfilePairPanel({
         ? inLessonThreadRef.current
         : undefined;
 
+    const didBulkCreate =
+      flat &&
+      bulkRunState &&
+      bulkRunState.canRun &&
+      bulkRunState.pairs.length > 0;
+
     try {
       await runScheduleCore({
         mode: "fresh",
         tid,
-        sid,
+        sid: resolvedSid,
         rolled,
         pairSnap,
         myGen,
@@ -1797,6 +2021,8 @@ export function DolphinOpenProfilePairPanel({
         tutorAlreadySent: false,
         inLessonOverride: ilOverride,
         lessonOpenNow,
+        // runBulkCreate already made the tutor visible — skip duplicate call.
+        skipMakeVisible: Boolean(didBulkCreate),
       });
     } catch {
       if (alwaysLessonChatTabs) setBusy(false);
@@ -1810,55 +2036,80 @@ export function DolphinOpenProfilePairPanel({
   const tableColSpan = showPretrialScheduleUi ? 3 : 2;
 
   const runFailed = Boolean(tutorStartError || studentStartError);
-  /** Running schedule — show Stop. After errors, allow Start again (F5 or retry). */
+  /** Running schedule — show Stop/Cancel.
+   * In flat mode: drive purely from busy/armedResume so the button only changes
+   * while the schedule is actively running, not just because wsTutor was captured. */
   const profileRunActive =
     !runFailed &&
-    (busy ||
-      lessonTimelineActiveRef.current ||
-      armedResume !== null ||
-      Boolean(wsTutor) ||
-      Boolean(wsStudent));
+    (flat
+      ? busy || armedResume !== null
+      : busy ||
+        lessonTimelineActiveRef.current ||
+        armedResume !== null ||
+        Boolean(wsTutor) ||
+        Boolean(wsStudent));
 
   return (
     <section aria-labelledby={`${idPrefix}-heading`} className="scroll-mt-4">
-      <h2
-        id={`${idPrefix}-heading`}
-        className="mb-3 text-sm font-semibold tracking-tight text-zinc-800 dark:text-zinc-200"
-      >
-        {panelTitle}
-      </h2>
+      {!hideTitle && !flat && (
+        <h2
+          id={`${idPrefix}-heading`}
+          className="mb-3 text-sm font-semibold tracking-tight text-zinc-800 dark:text-zinc-200"
+        >
+          {panelTitle}
+        </h2>
+      )}
       <div
         id={`${idPrefix}-card`}
-        className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900"
+        className={
+          flat
+            ? ""
+            : "overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900"
+        }
       >
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[320px] border-collapse text-left text-sm">
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-700">
-              <tr className="bg-zinc-50/90 dark:bg-zinc-800/50">
-                <td colSpan={tableColSpan} className="px-4 py-3 align-middle">
+        <div className={flat ? "" : "overflow-x-auto"}>
+          <table
+            className={`w-full border-collapse text-left text-sm ${flat ? "" : "min-w-[320px]"}`}
+          >
+            <tbody
+              className={
+                flat
+                  ? "divide-y divide-zinc-100 dark:divide-zinc-800"
+                  : "divide-y divide-zinc-200 dark:divide-zinc-700"
+              }
+            >
+              <tr className={flat ? "" : "bg-zinc-50/90 dark:bg-zinc-800/50"}>
+                <td
+                  colSpan={tableColSpan}
+                  className={flat ? "align-middle" : "px-4 py-3 align-middle"}
+                >
                   <div className="flex flex-col gap-3">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-                      <label
-                        htmlFor={`${idPrefix}-subject`}
-                        className="shrink-0 text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-300"
-                      >
-                        {t("dolphinOpenProfileSubjectLabel")}
-                      </label>
-                      <select
-                        id={`${idPrefix}-subject`}
-                        value={subject}
-                        onChange={(e) => setSubject(e.target.value as Subject)}
-                        disabled={busy || !allowed}
-                        className="w-full min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm transition focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400 dark:focus:ring-zinc-400/20"
-                      >
-                        {SUBJECT_VALUES.map((value) => (
-                          <option key={value} value={value}>
-                            {SUBJECT_DROPDOWN_LABELS[value] ??
-                              SUBJECT_LABELS[value]}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    {!forcedSubject && !flat && (
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+                        <label
+                          htmlFor={`${idPrefix}-subject`}
+                          className="shrink-0 text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-300"
+                        >
+                          {t("dolphinOpenProfileSubjectLabel")}
+                        </label>
+                        <select
+                          id={`${idPrefix}-subject`}
+                          value={subject}
+                          onChange={(e) =>
+                            setSubject(e.target.value as Subject)
+                          }
+                          disabled={busy || !allowed}
+                          className="w-full min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm transition focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400 dark:focus:ring-zinc-400/20"
+                        >
+                          {SUBJECT_VALUES.map((value) => (
+                            <option key={value} value={value}>
+                              {SUBJECT_DROPDOWN_LABELS[value] ??
+                                SUBJECT_LABELS[value]}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     {alwaysLessonChatTabs ? (
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                         <label
@@ -1889,7 +2140,9 @@ export function DolphinOpenProfilePairPanel({
                       </div>
                     ) : null}
                   </div>
-                  {showPretrialScheduleUi || showLessonStartUi ? (
+                  {(showPretrialScheduleUi || showLessonStartUi) &&
+                  !flat &&
+                  forcedLessonStart === undefined ? (
                     <div className="mt-3 flex flex-col gap-2">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                         <label
@@ -1953,116 +2206,124 @@ export function DolphinOpenProfilePairPanel({
                   )}
                 </td>
               </tr>
-              <tr>
-                <td className="whitespace-nowrap px-4 py-3 font-medium text-zinc-800 dark:text-zinc-200">
-                  {t("dolphinOpenProfileColumnTutor")}
-                </td>
-                <td className="px-4 py-3">
-                  <DolphinProfileIdSelect
-                    id={`${idPrefix}-id-tutor`}
-                    value={tutorProfileId}
-                    onChange={setTutorProfileId}
-                    disabled={!allowed || busy}
-                    profiles={dolphinProfiles}
-                    loading={dolphinProfilesLoading}
-                    error={dolphinProfilesError}
-                    roleHint="tutor"
-                    pickLabel={t("dolphinOpenProfilePickProfile")}
-                    pickFromListLabel={t("dolphinOpenProfilePickFromList")}
-                    manualPlaceholder={t("dolphinOpenProfileIdPlaceholder")}
-                    inputClassName={inputClass}
-                  />
-                </td>
-                {showPretrialScheduleUi ? (
-                  <td className="px-4 py-3 align-top">
-                    <input
-                      id={`${idPrefix}-tutor-open`}
-                      type="datetime-local"
-                      step={60}
-                      value={tutorSendInput}
-                      onChange={(e) =>
-                        setTutorSendInput(snapOpenTimeInput(e.target.value))
-                      }
+              {!flat && !forcedTutorProfileId && (
+                <tr>
+                  <td className="whitespace-nowrap px-4 py-3 font-medium text-zinc-800 dark:text-zinc-200">
+                    {t("dolphinOpenProfileColumnTutor")}
+                  </td>
+                  <td className="px-4 py-3">
+                    <DolphinProfileIdSelect
+                      id={`${idPrefix}-id-tutor`}
+                      value={tutorProfileId}
+                      onChange={setTutorProfileId}
                       disabled={!allowed || busy}
-                      className="w-full max-w-[min(100%,20rem)] rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums text-zinc-900 shadow-sm disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+                      profiles={dolphinProfiles}
+                      loading={dolphinProfilesLoading}
+                      error={dolphinProfilesError}
+                      roleHint="tutor"
+                      pickLabel={t("dolphinOpenProfilePickProfile")}
+                      pickFromListLabel={t("dolphinOpenProfilePickFromList")}
+                      manualPlaceholder={t("dolphinOpenProfileIdPlaceholder")}
+                      inputClassName={inputClass}
                     />
                   </td>
-                ) : null}
-              </tr>
-              <tr>
-                <td className="whitespace-nowrap px-4 py-3 font-medium text-zinc-800 dark:text-zinc-200">
-                  {t("dolphinOpenProfileColumnStudent")}
-                </td>
-                <td className="px-4 py-3">
-                  <DolphinProfileIdSelect
-                    id={`${idPrefix}-id-student`}
-                    value={studentProfileId}
-                    onChange={setStudentProfileId}
-                    disabled={!allowed || busy}
-                    profiles={dolphinProfiles}
-                    loading={dolphinProfilesLoading}
-                    error={dolphinProfilesError}
-                    roleHint="student"
-                    pickLabel={t("dolphinOpenProfilePickProfile")}
-                    pickFromListLabel={t("dolphinOpenProfilePickFromList")}
-                    manualPlaceholder={t("dolphinOpenProfileIdPlaceholder")}
-                    inputClassName={inputClass}
-                  />
-                </td>
-                {showPretrialScheduleUi ? (
-                  <td className="px-4 py-3 align-top">
-                    <div className="flex max-w-[min(100%,20rem)] flex-col gap-2">
-                      <div>
-                        <label
-                          htmlFor={`${idPrefix}-student-catalog-open`}
-                          className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
-                        >
-                          {t("dolphinOpenProfileStudentCatalogOpenLabel")}
-                        </label>
-                        <input
-                          id={`${idPrefix}-student-catalog-open`}
-                          type="datetime-local"
-                          step={60}
-                          value={studentCatalogSendInput}
-                          onChange={(e) =>
-                            setStudentCatalogSendInput(
-                              snapOpenTimeInput(e.target.value),
-                            )
-                          }
-                          disabled={!allowed || busy}
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums text-zinc-900 shadow-sm disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor={`${idPrefix}-student-open`}
-                          className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
-                        >
-                          {t("dolphinOpenProfileStudentMessagesOpenLabel")}
-                        </label>
-                        <input
-                          id={`${idPrefix}-student-open`}
-                          type="datetime-local"
-                          step={60}
-                          value={studentSendInput}
-                          onChange={(e) =>
-                            setStudentSendInput(
-                              snapOpenTimeInput(e.target.value),
-                            )
-                          }
-                          disabled={!allowed || busy}
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums text-zinc-900 shadow-sm disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
-                        />
-                      </div>
-                    </div>
+                  {showPretrialScheduleUi ? (
+                    <td className="px-4 py-3 align-top">
+                      <input
+                        id={`${idPrefix}-tutor-open`}
+                        type="datetime-local"
+                        step={60}
+                        value={tutorSendInput}
+                        onChange={(e) =>
+                          setTutorSendInput(snapOpenTimeInput(e.target.value))
+                        }
+                        disabled={!allowed || busy}
+                        className="w-full max-w-[min(100%,20rem)] rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums text-zinc-900 shadow-sm disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+                      />
+                    </td>
+                  ) : null}
+                </tr>
+              )}
+              {!flat && (
+                <tr>
+                  <td className="whitespace-nowrap px-4 py-3 font-medium text-zinc-800 dark:text-zinc-200">
+                    {t("dolphinOpenProfileColumnStudent")}
                   </td>
-                ) : null}
-              </tr>
+                  <td className="px-4 py-3">
+                    <DolphinProfileIdSelect
+                      id={`${idPrefix}-id-student`}
+                      value={studentProfileId}
+                      onChange={setStudentProfileId}
+                      disabled={!allowed || busy}
+                      profiles={dolphinProfiles}
+                      loading={dolphinProfilesLoading}
+                      error={dolphinProfilesError}
+                      roleHint="student"
+                      pickLabel={t("dolphinOpenProfilePickProfile")}
+                      pickFromListLabel={t("dolphinOpenProfilePickFromList")}
+                      manualPlaceholder={t("dolphinOpenProfileIdPlaceholder")}
+                      inputClassName={inputClass}
+                    />
+                  </td>
+                  {showPretrialScheduleUi ? (
+                    <td className="px-4 py-3 align-top">
+                      <div className="flex max-w-[min(100%,20rem)] flex-col gap-2">
+                        <div>
+                          <label
+                            htmlFor={`${idPrefix}-student-catalog-open`}
+                            className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
+                          >
+                            {t("dolphinOpenProfileStudentCatalogOpenLabel")}
+                          </label>
+                          <input
+                            id={`${idPrefix}-student-catalog-open`}
+                            type="datetime-local"
+                            step={60}
+                            value={studentCatalogSendInput}
+                            onChange={(e) =>
+                              setStudentCatalogSendInput(
+                                snapOpenTimeInput(e.target.value),
+                              )
+                            }
+                            disabled={!allowed || busy}
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums text-zinc-900 shadow-sm disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor={`${idPrefix}-student-open`}
+                            className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
+                          >
+                            {t("dolphinOpenProfileStudentMessagesOpenLabel")}
+                          </label>
+                          <input
+                            id={`${idPrefix}-student-open`}
+                            type="datetime-local"
+                            step={60}
+                            value={studentSendInput}
+                            onChange={(e) =>
+                              setStudentSendInput(
+                                snapOpenTimeInput(e.target.value),
+                              )
+                            }
+                            disabled={!allowed || busy}
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums text-zinc-900 shadow-sm disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+                          />
+                        </div>
+                      </div>
+                    </td>
+                  ) : null}
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
 
-        <div className="space-y-3 border-t border-zinc-200 p-4 dark:border-zinc-700">
+        {/* Student section is rendered in the form above when flat=true */}
+
+        <div
+          className={`space-y-3 ${flat ? "pt-4" : "border-t border-zinc-200 p-4 dark:border-zinc-700"}`}
+        >
           {armedResume && !busy && !lessonAutoResumedRef.current ? (
             <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-800 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-100">
               <p className="font-semibold">
@@ -2210,7 +2471,9 @@ export function DolphinOpenProfilePairPanel({
                 }
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
               >
-                {t("dolphinOpenProfileSubmit")}
+                {flat && bulkRunState?.canRun && bulkRunState.pairs.length > 0
+                  ? `Start profile`
+                  : t("dolphinOpenProfileSubmit")}
               </button>
             )}
           </div>
@@ -2218,6 +2481,31 @@ export function DolphinOpenProfilePairPanel({
             <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
               {lessonStartDisabledHint}
             </p>
+          ) : null}
+
+          {plannedPretrialPhases && !alwaysLessonChatTabs ? (
+            <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-800/60">
+              <div className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 tabular-nums">
+                <span className="font-medium text-zinc-500 dark:text-zinc-400">
+                  Student catalog
+                </span>
+                <span className="text-zinc-800 dark:text-zinc-200">
+                  {formatPlannedSend(plannedPretrialPhases.catalogAt, locale)}
+                </span>
+                <span className="font-medium text-zinc-500 dark:text-zinc-400">
+                  Tutor
+                </span>
+                <span className="text-zinc-800 dark:text-zinc-200">
+                  {formatPlannedSend(plannedPretrialPhases.tutorAt, locale)}
+                </span>
+                <span className="font-medium text-zinc-500 dark:text-zinc-400">
+                  Student message
+                </span>
+                <span className="text-zinc-800 dark:text-zinc-200">
+                  {formatPlannedSend(plannedPretrialPhases.studentAt, locale)}
+                </span>
+              </div>
+            </div>
           ) : null}
 
           {pairPreviewShown && pair && !alwaysLessonChatTabs ? (

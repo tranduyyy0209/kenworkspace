@@ -23,12 +23,14 @@ export function RunControls({
   proxyErrors,
   nameErrors,
   preflightError,
+  hideButton = false,
 }: {
   values: BulkCreateFormValues;
   pairs: ProfilePair[];
   proxyErrors: ProxyParseError[];
   nameErrors: NameParseError[];
   preflightError: string | null;
+  hideButton?: boolean;
 }) {
   const { state, runBulkCreate, cancelRun, resetResults } = useDolphin();
 
@@ -53,21 +55,23 @@ export function RunControls({
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => void runBulkCreate(pairs, values)}
-            disabled={!canRun}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {state.status === "running" ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            ) : (
-              <Play className="h-4 w-4" aria-hidden />
-            )}
-            {values.useExistingProfiles
-              ? `Open+login ${pairs.length} profile${pairs.length === 1 ? "" : "s"}`
-              : `Create ${pairs.length} profile${pairs.length === 1 ? "" : "s"}`}
-          </button>
+          {!hideButton && (
+            <button
+              type="button"
+              onClick={() => void runBulkCreate(pairs, values)}
+              disabled={!canRun}
+              className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+            >
+              {state.status === "running" ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : (
+                <Play className="h-4 w-4" aria-hidden />
+              )}
+              {values.useExistingProfiles
+                ? `Open+login ${pairs.length} profile${pairs.length === 1 ? "" : "s"}`
+                : `Create ${pairs.length} profile${pairs.length === 1 ? "" : "s"}`}
+            </button>
+          )}
           {isActive ? (
             <button
               type="button"

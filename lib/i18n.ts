@@ -415,6 +415,8 @@ export const translations = {
     dolphinStopProfileBetweenWarn:
       "Could not stop the tutor Dolphin profile via Local API. If the student profile does not start, stop the tutor profile manually in Dolphin Anty, wait a few seconds, then run Start again.",
     dolphin: "Dolphin",
+    dolphinReferralLinks: "Referral Links",
+    dolphinSignup: "Signup Preply",
     dolphinOpenProfile: "Launch Dolphin profile",
     dolphinOpenProfileColumnTutor: "Tutor",
     dolphinOpenProfileColumnStudent: "Student",
@@ -2610,6 +2612,8 @@ export const translations = {
     dolphinStopProfileBetweenWarn:
       "Không stop được profile gia sư qua Local API. Nếu profile học viên không mở, hãy stop profile gia sư trong Dolphin Anty, chờ vài giây, rồi bấm Start lại.",
     dolphin: "Dolphin",
+    dolphinReferralLinks: "Referral Links",
+    dolphinSignup: "Tạo tài khoản Preply",
     dolphinOpenProfile: "Khởi chạy profile Dolphin",
     dolphinOpenProfileColumnTutor: "Gia sư",
     dolphinOpenProfileColumnStudent: "Học viên",

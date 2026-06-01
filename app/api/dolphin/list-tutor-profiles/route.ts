@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { listDolphinProfilesWithPreplyTutorTag } from "@/lib/dolphin/resolve-dolphin-tutor-profile";
+import { subjectFromDolphinTags } from "@/lib/dolphin/dolphin-cloud-list-profiles";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 
@@ -11,6 +12,7 @@ type Ok = {
     profileId: string;
     profileName: string;
     tutorPublicUrl: string;
+    subject?: string;
   }>;
 };
 type Err = { ok: false; reason: string };
@@ -38,6 +40,7 @@ export async function GET(req: NextRequest) {
         profileId: r.row.id,
         profileName: r.row.name,
         tutorPublicUrl: r.tutorPublicUrl,
+        subject: subjectFromDolphinTags(r.row.tags) ?? undefined,
       })),
     } satisfies Ok);
   } catch (err) {

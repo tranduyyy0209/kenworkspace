@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
 import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
+import type { BulkRunState } from "@/components/dolphin/bulk-create-form";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 import {
   DolphinOpenProfilePairPanel,
@@ -14,17 +15,44 @@ import {
 export function DolphinOpenProfileView({
   variant = "page",
   preplyLessonChatsLayout = false,
+  subject,
+  lessonStartInput,
+  tutorProfileId,
+  studentProfileId,
+  studentCatalogSendInput,
+  studentSendInput,
+  dolphinProfiles: dolphinProfilesProp,
+  flat = false,
+  bulkRunState,
 }: {
   /** `embedded`: smaller heading when stacked under another page (e.g. Preply lesson chats). */
   variant?: "page" | "embedded";
   /** One tutor/student pair + always open lesson tab then Messages (Preply lesson chats page). */
   preplyLessonChatsLayout?: boolean;
+  /** When set, hides the subject dropdown in the panel and uses this value instead. */
+  subject?: string;
+  /** When set, hides the lesson start field in the panel and uses this value instead. */
+  lessonStartInput?: string;
+  /** When set, hides the tutor profile row in the panel and uses this Dolphin profile ID. */
+  tutorProfileId?: string;
+  /** When set, hides the student row in the panel and forces this student profile ID. */
+  studentProfileId?: string;
+  /** When set, forces the catalog send datetime (student). */
+  studentCatalogSendInput?: string;
+  /** When set, forces the student reply datetime. */
+  studentSendInput?: string;
+  /** Pre-loaded Dolphin profile list; skips internal loading when provided. */
+  dolphinProfiles?: DolphinProfileOption[] | null;
+  /** Render without card/section wrapper (for embedding directly inside a form). */
+  flat?: boolean;
+  /** When provided, Start profile button will first run bulk create then schedule. */
+  bulkRunState?: BulkRunState | null;
 }) {
   const { t } = useI18n();
   const { user } = useAuth();
   const allowed = Boolean(user) && userHasPreplyFeatureAccess(user?.username);
 
-  const [dolphinProfiles, setDolphinProfiles] = useState<
+  const [dolphinProfilesInternal, setDolphinProfilesInternal] = useState<
     DolphinProfileOption[] | null
   >(null);
   const [dolphinProfilesLoading, setDolphinProfilesLoading] = useState(false);
@@ -32,8 +60,11 @@ export function DolphinOpenProfileView({
     string | null
   >(null);
 
+  // Use externally provided profiles when available; skip internal fetch.
+  const dolphinProfiles = dolphinProfilesProp ?? dolphinProfilesInternal;
+
   const loadDolphinProfiles = useCallback(async () => {
-    if (!allowed) return;
+    if (!allowed || dolphinProfilesProp !== undefined) return;
     setDolphinProfilesError(null);
     setDolphinProfilesLoading(true);
     try {
@@ -43,7 +74,7 @@ export function DolphinOpenProfileView({
         | { ok: false; reason: string }
         | null;
       if (!res.ok || !json?.ok) {
-        setDolphinProfiles(null);
+        setDolphinProfilesInternal(null);
         setDolphinProfilesError(
           json && "reason" in json
             ? json.reason
@@ -51,14 +82,14 @@ export function DolphinOpenProfileView({
         );
         return;
       }
-      setDolphinProfiles(json.profiles);
+      setDolphinProfilesInternal(json.profiles);
     } catch {
-      setDolphinProfiles(null);
+      setDolphinProfilesInternal(null);
       setDolphinProfilesError(t("dolphinOpenProfileListLoadError"));
     } finally {
       setDolphinProfilesLoading(false);
     }
-  }, [allowed, t]);
+  }, [allowed, dolphinProfilesProp, t]);
 
   useEffect(() => {
     void loadDolphinProfiles();
@@ -72,7 +103,7 @@ export function DolphinOpenProfileView({
 
   return (
     <>
-      {variant === "embedded" && !preplyLessonChatsLayout ? (
+      {variant === "embedded" && !preplyLessonChatsLayout && !flat ? (
         <h2 className={headingClass}>{t("dolphinOpenProfilePageTitle")}</h2>
       ) : variant === "page" ? (
         <h1 className={headingClass}>{t("dolphinOpenProfilePageTitle")}</h1>
@@ -119,9 +150,11 @@ export function DolphinOpenProfileView({
           className={`${
             preplyLessonChatsLayout
               ? "mx-auto mt-0 w-full max-w-7xl space-y-10"
-              : variant === "embedded"
-                ? "mt-6 space-y-10"
-                : "mt-8 space-y-10"
+              : flat
+                ? "space-y-4"
+                : variant === "embedded"
+                  ? "mt-6 space-y-10"
+                  : "mt-8 space-y-10"
           }`}
         >
           {preplyLessonChatsLayout ? (
@@ -146,6 +179,15 @@ export function DolphinOpenProfileView({
             dolphinProfiles={dolphinProfiles}
             dolphinProfilesLoading={dolphinProfilesLoading}
             dolphinProfilesError={dolphinProfilesError}
+            forcedSubject={subject}
+            forcedLessonStart={lessonStartInput}
+            forcedTutorProfileId={tutorProfileId}
+            forcedStudentProfileId={studentProfileId}
+            forcedStudentCatalogSendInput={studentCatalogSendInput}
+            forcedStudentSendInput={studentSendInput}
+            hideTitle={!!tutorProfileId || flat}
+            flat={flat}
+            bulkRunState={bulkRunState}
           />
         </div>
       )}

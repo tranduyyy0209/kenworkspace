@@ -1,16 +1,31 @@
-export type DiaryCheckStatus = "good" | "minor";
+export type DiaryCheckStatus = "clean" | "minor" | "major";
 
-export type DiaryCheckHighlight = {
-  snippet: string;
-  fix: string;
+export type DiaryErrorType =
+  | "spelling"
+  | "grammar"
+  | "punctuation"
+  | "word_choice"
+  | "sentence_structure";
+
+export type DiaryCorrection = {
+  original: string;
+  corrected: string;
+  type: DiaryErrorType;
+  explanation: string;
 };
 
 export type DiaryCheckResult = {
   status: DiaryCheckStatus;
   headline: string;
+  overall: string;
+  corrections: DiaryCorrection[];
+  /** Summary strings per category — empty when no issues. */
   spelling: string;
   grammar: string;
-  highlights: DiaryCheckHighlight[];
+  punctuation: string;
+  word_choice: string;
+  /** Legacy: kept for apply-highlights feature (derived from corrections). */
+  highlights: Array<{ snippet: string; fix: string }>;
 };
 
 function coerceNoteField(value: unknown): string {
@@ -25,33 +40,65 @@ function coerceNoteField(value: unknown): string {
   return "";
 }
 
+const VALID_TYPES: DiaryErrorType[] = [
+  "spelling",
+  "grammar",
+  "punctuation",
+  "word_choice",
+  "sentence_structure",
+];
+
+function coerceErrorType(v: unknown): DiaryErrorType {
+  if (typeof v === "string" && (VALID_TYPES as string[]).includes(v))
+    return v as DiaryErrorType;
+  return "grammar";
+}
+
 export function normalizeDiaryCheckFeedback(
-  raw: {
-    status?: string;
-    headline?: string;
-    spelling?: unknown;
-    grammar?: unknown;
-    highlights?: Array<{ snippet?: string; fix?: string }>;
-  } | null,
+  raw: Record<string, unknown> | null,
 ): DiaryCheckResult | null {
   if (!raw) return null;
+
   const status: DiaryCheckStatus =
-    raw.status === "good" ? "good" : "minor";
-  const highlights: DiaryCheckHighlight[] = [];
-  if (Array.isArray(raw.highlights)) {
-    for (const h of raw.highlights.slice(0, 8)) {
-      const snippet = (h.snippet ?? "").trim();
-      const fix = (h.fix ?? "").trim();
-      if (snippet && fix && snippet !== fix) {
-        highlights.push({ snippet, fix });
+    raw.status === "clean"
+      ? "clean"
+      : raw.status === "major"
+        ? "major"
+        : "minor";
+
+  const corrections: DiaryCorrection[] = [];
+  if (Array.isArray(raw.corrections)) {
+    for (const c of raw.corrections.slice(0, 20)) {
+      if (!c || typeof c !== "object") continue;
+      const original = ((c as Record<string, unknown>).original as string ?? "").trim();
+      const corrected = ((c as Record<string, unknown>).corrected as string ?? "").trim();
+      const explanation = ((c as Record<string, unknown>).explanation as string ?? "").trim();
+      if (original && corrected && original !== corrected) {
+        corrections.push({
+          original,
+          corrected,
+          type: coerceErrorType((c as Record<string, unknown>).type),
+          explanation,
+        });
       }
     }
   }
+
+  // Derive legacy highlights from corrections
+  const highlights = corrections.map((c) => ({
+    snippet: c.original,
+    fix: c.corrected,
+  }));
+
   return {
     status,
-    headline: (raw.headline ?? "").trim() || (status === "good" ? "Looks good." : "A few fixes to note."),
+    headline: (raw.headline as string ?? "").trim() || (status === "clean" ? "Looks clean." : "Errors found."),
+    overall: (raw.overall as string ?? "").trim(),
+    corrections,
+    highlights,
     spelling: coerceNoteField(raw.spelling),
     grammar: coerceNoteField(raw.grammar),
-    highlights,
+    punctuation: coerceNoteField(raw.punctuation),
+    word_choice: coerceNoteField(raw.word_choice),
   };
 }

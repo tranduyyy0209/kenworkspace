@@ -272,6 +272,35 @@ export function rollPretrialThreePhaseOpenTimes(
   return { studentCatalogAt, tutorAt, studentAt };
 }
 
+/**
+ * Roll 3 imminent open times all within now → now+1h, ordered catalog < tutor < student.
+ * Used when there is no fixed lesson start (form "Random open times" button).
+ *   catalog : now + 0–15 min
+ *   tutor   : catalog + 5–20 min
+ *   student : tutor  + 5–20 min   (capped at now+60 min)
+ */
+export function rollImminentThreePhaseOpenTimes(
+  nowMs: number = Date.now(),
+): { studentCatalogAt: Date; tutorAt: Date; studentAt: Date } {
+  const HOUR = 60 * 60 * 1000;
+  const cap = nowMs + HOUR;
+
+  const catalogAt = pickIrregularDatetimeInRange(
+    nowMs + 1 * 60 * 1000,
+    nowMs + 15 * 60 * 1000,
+  );
+  const tutorAt = pickIrregularDatetimeInRange(
+    catalogAt.getTime() + 5 * 60 * 1000,
+    Math.min(catalogAt.getTime() + 20 * 60 * 1000, cap - 10 * 60 * 1000),
+  );
+  const studentAt = pickIrregularDatetimeInRange(
+    tutorAt.getTime() + 5 * 60 * 1000,
+    Math.min(tutorAt.getTime() + 20 * 60 * 1000, cap),
+  );
+
+  return { studentCatalogAt: catalogAt, tutorAt, studentAt };
+}
+
 /** @deprecated Use {@link isPretrialSendPlanFeasible} + explicit open times. */
 export function isPretrialScheduleFeasible(
   lessonStart: Date,

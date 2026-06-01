@@ -2,7 +2,8 @@
 import { useI18n } from "@/components/i18n-provider";
 import { Part2Coach } from "@/components/ielts-speaking/part2-coach";
 import { SpeakingFeedbackPanel } from "@/components/ielts-speaking/SpeakingFeedbackPanel";
-import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
+import { AddFlashcardModal } from "@/components/ielts";
+import { IeltsExamLookupStack, type IeltsExamToolbarState } from "@/components/ielts/IeltsExamLookupStack";
 import { playBeep } from "@/lib/beep";
 import type { SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
@@ -188,13 +189,12 @@ export function PracticeModal({
     const [selectedTakeId, setSelectedTakeId] = useState<string | null>(null);
     const [savingSelection, setSavingSelection] = useState(false);
     const [selectionSaved, setSelectionSaved] = useState(false);
+    const modalRootRef = useRef<HTMLDivElement>(null);
     const transcriptTextareaRef = useRef<HTMLTextAreaElement>(null);
-    const [transcriptInlineReview, setTranscriptInlineReview] = useState<{
-        x: number;
-        y: number;
-        selectedText: string;
-        context: string;
-    } | null>(null);
+    const [transcriptToolbar, setTranscriptToolbar] = useState<IeltsExamToolbarState | null>(null);
+    const [showFlashcardModal, setShowFlashcardModal] = useState(false);
+    const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
+    const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
     const audioPathRef = useRef<string | null>(null);
     const durationSecRef = useRef<number>(0);
     const transcriptRef = useRef(transcript);
@@ -210,11 +210,11 @@ export function PracticeModal({
             if (start === end) return;
             const selectedText = ta.value.slice(start, end).trim();
             if (!selectedText) return;
-            setTranscriptInlineReview({
-                x: e.clientX,
-                y: e.clientY,
+            setTranscriptToolbar({
+                anchor: { x: e.clientX, top: e.clientY - 5, bottom: e.clientY + 5 },
                 selectedText,
-                context: ta.value,
+                sentenceContext: ta.value,
+                hasHighlightId: false,
             });
         };
         document.addEventListener("mouseup", handleDocMouseUp);
@@ -231,17 +231,18 @@ export function PracticeModal({
         const selectedText = ta.value.slice(start, end).trim();
         if (!selectedText) return;
         const rect = ta.getBoundingClientRect();
-        setTranscriptInlineReview({
-            x: rect.left + rect.width / 2,
-            y: rect.top + rect.height / 2,
+        const cy = rect.top + rect.height / 2;
+        setTranscriptToolbar({
+            anchor: { x: rect.left + rect.width / 2, top: cy - 5, bottom: cy + 5 },
             selectedText,
-            context: ta.value,
+            sentenceContext: ta.value,
+            hasHighlightId: false,
         });
     }, []);
 
-    /** Clear inline review when a new transcript arrives (new recording). */
+    /** Clear selection toolbar when a new transcript arrives (new recording). */
     useEffect(() => {
-        setTranscriptInlineReview(null);
+        setTranscriptToolbar(null);
     }, [transcript]);
     const isPart2 = question.part === "2";
     const [part2Phase, setPart2Phase] = useState<"prep" | "speaking" | "done" | null>(() => (question.part === "2" && examMode ? "prep" : null));
@@ -646,7 +647,7 @@ export function PracticeModal({
     const part2AnswerDisabled = isPart2 && examMode && part2Phase === "prep";
     const showAnswerForm = true;
     const part2Cue = isPart2 ? parsePart2Cue(question.text) : null;
-    return (<div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+    return (<div ref={modalRootRef} className="fixed inset-0 z-[60] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50" onClick={() => void handleClose()} aria-hidden/>
       <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
         <div className="flex items-start justify-between gap-4">
@@ -955,14 +956,29 @@ export function PracticeModal({
             </ul>
           </div>)}
       </div>
-      {transcriptInlineReview && (
-        <InlineReviewPopup
-          x={transcriptInlineReview.x}
-          y={transcriptInlineReview.y}
-          selectedText={transcriptInlineReview.selectedText}
-          context={transcriptInlineReview.context}
-          contextType="speaking"
-          onClose={() => setTranscriptInlineReview(null)}
+      {transcriptToolbar && (
+        <IeltsExamLookupStack
+          toolbar={transcriptToolbar}
+          dismissRootRef={modalRootRef}
+          showHighlightButtons={false}
+          onHighlight={() => {}}
+          onUnhighlight={() => {}}
+          onFlashcard={(word) => {
+            setFlashcardInitialWord(word);
+            setFlashcardInitialExample(transcriptToolbar.sentenceContext?.trim() ?? "");
+            setShowFlashcardModal(true);
+            setTranscriptToolbar(null);
+          }}
+          onComment={() => setTranscriptToolbar(null)}
+          onClose={() => setTranscriptToolbar(null)}
+          zIndex={70}
+        />
+      )}
+      {showFlashcardModal && (
+        <AddFlashcardModal
+          initialWord={flashcardInitialWord}
+          initialExample={flashcardInitialExample}
+          onClose={() => { setShowFlashcardModal(false); setFlashcardInitialWord(""); setFlashcardInitialExample(""); }}
         />
       )}
     </div>);

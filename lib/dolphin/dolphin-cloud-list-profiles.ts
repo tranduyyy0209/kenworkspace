@@ -94,6 +94,22 @@ export function preplyTutorPublicUrlFromDolphinTag(tag: string): string | null {
   return `https://preply.com/${m[1]!.toLowerCase()}/tutor/${m[2]}`;
 }
 
+const SUBJECT_TAG_VALUES = [
+  "english_general", "english_exam", "vietnamese", "math", "biology",
+  "chemistry", "physics", "history", "literature", "computer_science",
+  "economics", "accounting", "geography", "art_music",
+] as const;
+type SubjectTag = (typeof SUBJECT_TAG_VALUES)[number];
+
+/** Scan a Dolphin profile's tags for a subject slug (e.g. `english_general`). */
+export function subjectFromDolphinTags(tags: string[]): SubjectTag | null {
+  for (const tag of tags) {
+    const t = tag.trim().toLowerCase() as SubjectTag;
+    if ((SUBJECT_TAG_VALUES as readonly string[]).includes(t)) return t;
+  }
+  return null;
+}
+
 /** @deprecated Use `resolveDolphinTutorProfile`. */
 export async function findDolphinProfileWithPreplyTutorTag(params?: {
   maxPages?: number;

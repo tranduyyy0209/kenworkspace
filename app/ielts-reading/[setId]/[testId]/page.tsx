@@ -7,6 +7,7 @@ import { IeltsReadingPrintSheet } from "@/components/reading/IeltsReadingPrintSh
 import "@/components/ielts/ielts-exam-pdf.css";
 import { exportIeltsExamToPdf } from "@/lib/export-ielts-exam-pdf";
 import { AddFlashcardModal, HighlightableSegment, HighlightsContext, IeltsExamLookupStack, useFullscreen, getSelectionHighlightInfo, type Highlight, type IeltsExamToolbarState, } from "@/components/ielts";
+import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { getReadingTest } from "@/lib/reading-data";
@@ -91,16 +92,19 @@ export default function ReadingTestPage() {
     const [passagePct, setPassagePct] = useState(IELTS_EXAM_SPLIT_DEFAULT_PCT);
     const correctAnswers = data?.correctAnswers;
     const hasContent = content != null && "passages" in content && "parts" in content;
-    const addHighlight = useCallback((segmentId: string, start: number, end: number) => {
+    const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => {
         if (start >= end)
             return;
         setHighlights((prev) => [
             ...prev,
-            { id: crypto.randomUUID(), segmentId, start, end },
+            { id: crypto.randomUUID(), segmentId, start, end, ...(type ? { type } : {}), ...(comment !== undefined ? { comment } : {}) },
         ]);
     }, []);
     const removeHighlight = useCallback((id: string) => {
         setHighlights((prev) => prev.filter((h) => h.id !== id));
+    }, []);
+    const updateHighlightComment = useCallback((id: string, comment: string) => {
+        setHighlights((prev) => prev.map((h) => h.id === id ? { ...h, comment } : h));
     }, []);
     const getSelectionSegmentInfo = useCallback(() => {
         return getSelectionHighlightInfo(window.getSelection(), highlights);
@@ -176,7 +180,17 @@ export default function ReadingTestPage() {
         window.getSelection()?.removeAllRanges();
         setToolbar(null);
     }, [toolbar?.sentenceContext]);
-    const highlightsValue = useMemo(() => ({ highlights, addHighlight, removeHighlight }), [highlights, addHighlight, removeHighlight]);
+    const [inlineReview, setInlineReview] = useState<{ id: string; comment: string; x: number; y: number } | null>(null);
+    const handleCommentClick = useCallback((comment: string) => {
+        if (!toolbar) return;
+        addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, 'comment', comment);
+        window.getSelection()?.removeAllRanges();
+        setToolbar(null);
+    }, [toolbar, addHighlight]);
+    const highlightsValue = useMemo(() => ({
+        highlights, addHighlight, removeHighlight, updateHighlightComment,
+        onCommentClick: (id: string, comment: string, x: number, y: number) => setInlineReview({ id, comment, x, y })
+    }), [highlights, addHighlight, removeHighlight, updateHighlightComment]);
     const updateAnswer = useCallback((qNum: number, value: string) => {
         setAnswers((prev) => ({ ...prev, [qNum]: value }));
     }, []);
@@ -632,9 +646,20 @@ export default function ReadingTestPage() {
                 onHighlight={handleHighlightClick}
                 onUnhighlight={handleUnhighlightClick}
                 onFlashcard={handleFlashcardClick}
+                onComment={handleCommentClick}
                 onClose={() => setToolbar(null)}
             />
         ) : null}
+        {inlineReview && (
+            <CommentEditPopover
+                x={inlineReview.x}
+                y={inlineReview.y}
+                initialComment={inlineReview.comment}
+                onSave={(comment) => { updateHighlightComment(inlineReview.id, comment); setInlineReview(null); }}
+                onDelete={() => { removeHighlight(inlineReview.id); setInlineReview(null); }}
+                onClose={() => setInlineReview(null)}
+            />
+        )}
         </HighlightsContext.Provider>
       </IeltsExamSectionFrame>
 

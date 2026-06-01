@@ -39,19 +39,22 @@ export function filterDolphinProfilesByRoleHint(
 ): DolphinBrowserProfileRow[] {
   const name = (r: DolphinBrowserProfileRow) => r.name.trim();
   const isTutor = (r: DolphinBrowserProfileRow) => /^tutor\b/i.test(name(r));
-  const isStudent = (r: DolphinBrowserProfileRow) => /^student\b/i.test(name(r));
+  // "Buff" profiles are the student accounts created from Farm profiles.
+  const isFarm = (r: DolphinBrowserProfileRow) => /^farm\b/i.test(name(r));
+  const isStudent = (r: DolphinBrowserProfileRow) =>
+    /^student\b/i.test(name(r)) || /^buff\b/i.test(name(r));
 
   if (hint === "tutor") {
     const tutors = rows.filter((r) => isTutor(r));
     return tutors.length > 0 ? tutors : [...rows];
   }
 
-  // Student picker should never show Tutor profiles (even if no Student prefix exists).
+  // Student picker: prefer Buff/Student-prefixed profiles; never show Tutor or Farm profiles.
   const students = rows.filter((r) => isStudent(r));
   if (students.length > 0) return students;
 
-  const nonTutors = rows.filter((r) => !isTutor(r));
-  return nonTutors.length > 0 ? nonTutors : [...rows];
+  const nonTutorNonFarm = rows.filter((r) => !isTutor(r) && !isFarm(r));
+  return nonTutorNonFarm.length > 0 ? nonTutorNonFarm : [...rows];
 }
 
 export function formatDolphinProfileOptionLabel(row: {

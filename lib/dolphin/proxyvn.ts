@@ -15,7 +15,7 @@ export const PROXYVN_LOAIPROXY_TYPES = [
 export type ProxyVnLoaiproxy = (typeof PROXYVN_LOAIPROXY_TYPES)[number];
 
 /** Default when callers omit `loaiproxy` (ISP only — no 4G). */
-export const PROXYVN_DEFAULT_LOAIPROXY: ProxyVnLoaiproxy = "FPT";
+export const PROXYVN_DEFAULT_LOAIPROXY: ProxyVnLoaiproxy = "DatacenterC";
 
 /** Shared datacenter tier — only sent for datacenter-style products. */
 export const PROXYVN_DEFAULT_LOAIPROXY_NHAN = "Share3";

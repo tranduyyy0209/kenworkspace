@@ -55,6 +55,7 @@ import {
   TranscriptWithHighlights,
   type Highlight,
 } from "./components";
+import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 const Part2Content = dynamic(
   () =>
     import("./components/Part2Content").then((m) => ({
@@ -157,17 +158,20 @@ export default function ListeningTestPage() {
     [set, data, currentPart],
   );
   const addHighlight = useCallback(
-    (segmentId: string, start: number, end: number) => {
+    (segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => {
       if (start >= end) return;
       setHighlights((prev) => [
         ...prev,
-        { id: crypto.randomUUID(), segmentId, start, end },
+        { id: crypto.randomUUID(), segmentId, start, end, ...(type ? { type } : {}), ...(comment !== undefined ? { comment } : {}) },
       ]);
     },
     [],
   );
   const removeHighlight = useCallback((id: string) => {
     setHighlights((prev) => prev.filter((h) => h.id !== id));
+  }, []);
+  const updateHighlightComment = useCallback((id: string, comment: string) => {
+    setHighlights((prev) => prev.map((h) => h.id === id ? { ...h, comment } : h));
   }, []);
   const getSelectionSegmentInfo = useCallback(() => {
     return getSelectionHighlightInfo(window.getSelection(), highlights, {
@@ -257,12 +261,22 @@ export default function ListeningTestPage() {
     window.getSelection()?.removeAllRanges();
     setToolbar(null);
   }, [toolbar?.sentenceContext]);
+  const [inlineReview, setInlineReview] = useState<{ id: string; comment: string; x: number; y: number } | null>(null);
+  const handleCommentClick = useCallback((comment: string) => {
+    if (!toolbar) return;
+    addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, 'comment', comment);
+    window.getSelection()?.removeAllRanges();
+    setToolbar(null);
+  }, [toolbar, addHighlight]);
   const closeResultModal = useCallback(() => {
     setShowResultModal(false);
   }, []);
   const highlightsValue = useMemo(
-    () => ({ highlights, addHighlight, removeHighlight }),
-    [highlights, addHighlight, removeHighlight],
+    () => ({
+      highlights, addHighlight, removeHighlight, updateHighlightComment,
+      onCommentClick: (id: string, comment: string, x: number, y: number) => setInlineReview({ id, comment, x, y })
+    }),
+    [highlights, addHighlight, removeHighlight, updateHighlightComment],
   );
   const audioUrls = useMemo(
     () => (data && set ? getListeningAudioUrls(set, data, currentPart) : []),
@@ -1008,9 +1022,20 @@ export default function ListeningTestPage() {
               onHighlight={handleHighlightClick}
               onUnhighlight={handleUnhighlightClick}
               onFlashcard={handleFlashcardClick}
+              onComment={handleCommentClick}
               onClose={() => setToolbar(null)}
             />
           ) : null}
+          {inlineReview && (
+            <CommentEditPopover
+              x={inlineReview.x}
+              y={inlineReview.y}
+              initialComment={inlineReview.comment}
+              onSave={(comment) => { updateHighlightComment(inlineReview.id, comment); setInlineReview(null); }}
+              onDelete={() => { removeHighlight(inlineReview.id); setInlineReview(null); }}
+              onClose={() => setInlineReview(null)}
+            />
+          )}
         </HighlightsContext.Provider>
 
       </IeltsExamSectionFrame>

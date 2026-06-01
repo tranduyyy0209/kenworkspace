@@ -275,6 +275,8 @@ type Props = {
 export type RichTextEditorHandle = {
   /** Insert speech-to-text at the caret (diary). */
   insertDictation: (plainText: string) => boolean;
+  /** Replace the current selection with plain text. Returns false if nothing selected. */
+  replaceSelection: (text: string) => boolean;
   focus: () => void;
 };
 
@@ -570,6 +572,13 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
         const ed = editorRef.current;
         if (!ed || readOnly) return false;
         return insertDictationInTipTap(ed, plainText);
+      },
+      replaceSelection: (text: string) => {
+        const ed = editorRef.current;
+        if (!ed || readOnly) return false;
+        if (ed.state.selection.empty) return false;
+        ed.chain().focus().deleteSelection().insertContent(text).run();
+        return true;
       },
       focus: () => {
         editorRef.current?.chain().focus().run();

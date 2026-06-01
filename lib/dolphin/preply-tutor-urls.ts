@@ -7,19 +7,13 @@ import { randInt } from "@/lib/dolphin/human-random";
  * No country-of-birth (`CoB`) filter.
  */
 export const PREPLY_TUTOR_SEARCH_DEFAULT_QUERY =
-  "priceRange=7-20&cf=1&sort=price_lowest" as const;
+  "sort=price_lowest" as const;
 
 /**
- * Catalog outreach: `priceRange=y-x&cf=1` with y,x ∈ [3,30] and x > y (Preply uses low–high).
+ * Catalog outreach: subject + price_lowest sort (no random price range).
  */
 export function randomPreplyCatalogSearchQuery(): string {
-  let y = randInt(3, 30);
-  let x = randInt(3, 30);
-  while (x <= y) {
-    y = randInt(3, 30);
-    x = randInt(3, 30);
-  }
-  return `priceRange=${y}-${x}&cf=1`;
+  return "sort=price_lowest";
 }
 
 /**

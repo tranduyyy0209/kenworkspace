@@ -170,6 +170,22 @@ export type BulkCreateFormValues = {
   preplyRefLinksText: string;
   /** Empty = auto-rotate unique Preply tutors; otherwise fixed Dolphin tutor profile. */
   selectedTutorProfileId: string;
+  /** datetime-local value for the lesson start (shared with open-profile panel below). */
+  lessonStartInput: string;
+  /** Selected Farm profile ID (auto-derives studentProfileId + profileNamesText). */
+  selectedFarmProfileId: string;
+  /** Dolphin profile ID for the student (Buff) account. */
+  studentProfileId: string;
+  /** datetime-local: when catalog save+message is sent. */
+  studentCatalogSendInput: string;
+  /** datetime-local: when student reply-to-tutor message is sent. */
+  studentSendInput: string;
+  /** Preply checkout: credit/debit card number (all Buff profiles share one card). */
+  cardNumber: string;
+  /** Preply checkout: card expiry date MM/YY. */
+  cardExpiryDate: string;
+  /** Preply checkout: card CVV/CVC. */
+  cardCvv: string;
 };
 
 export type DolphinFetchError =

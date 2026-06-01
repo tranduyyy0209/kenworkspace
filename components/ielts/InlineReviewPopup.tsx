@@ -8,7 +8,9 @@ import { useI18n } from "@/components/i18n-provider";
 export type InlineReviewContextType =
   | "writing-task1"
   | "writing-task2"
-  | "speaking";
+  | "speaking"
+  | "reading"
+  | "listening";
 
 type Props = {
   /** Viewport X of the mouse cursor / selection center. */

@@ -18,6 +18,13 @@ import {
   proxyLoaiproxyLabel,
   saveProxyLoaiproxy,
 } from "@/lib/dolphin/proxyvn-ui";
+import {
+  formatDatetimeLocalValue,
+  formatDatetimeLocalValueExact,
+  roundTo30MinuteBoundary,
+  parseDatetimeLocalInput,
+} from "@/lib/dolphin/pretrial-send-schedule";
+import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
 import type { BulkCreateFormValues } from "@/lib/dolphin/types";
 import {
   DOLPHIN_INPUT_CLASS,
@@ -42,10 +49,14 @@ export function FormFields({
   values,
   onChange,
   disabled,
+  onSubjectChange,
+  dolphinProfiles,
 }: {
   values: BulkCreateFormValues;
   onChange: (v: BulkCreateFormValues) => void;
   disabled: boolean;
+  onSubjectChange?: (subject: string | undefined) => void;
+  dolphinProfiles?: DolphinProfileOption[] | null;
 }) {
   const [proxyvn, setProxyvn] = useState({ qty: 1, days: 1 });
   const [proxyFetchLoading, setProxyFetchLoading] = useState(false);
@@ -62,8 +73,58 @@ export function FormFields({
   const [notesMailPoolCount, setNotesMailPoolCount] = useState<number | null>(
     null,
   );
-  const [notesMailPoolDraft, setNotesMailPoolDraft] = useState("");
   const [notesMailPoolMsg, setNotesMailPoolMsg] = useState<string | null>(null);
+
+  const [cardPoolCount, setCardPoolCount] = useState<number | null>(null);
+  const [cardPoolMsg, setCardPoolMsg] = useState<string | null>(null);
+  const [cardPoolText, setCardPoolText] = useState("");
+
+  // Preply ref link — fetched automatically when "Create N profiles" is clicked (not here)
+  const [farmProfiles, setFarmProfiles] = useState<DolphinProfileOption[] | null>(null);
+  const [farmProfilesLoading, setFarmProfilesLoading] = useState(false);
+  // selectedFarmId lives in values so it survives re-renders and page reloads
+  const selectedFarmId = values.selectedFarmProfileId;
+
+  // Derived Buff info from selected Farm
+  const derivedBuffName = useMemo(() => {
+    if (!selectedFarmId || !farmProfiles) return null;
+    const farm = farmProfiles.find((p) => p.profileId === selectedFarmId);
+    return farm ? farm.profileName.replace(/^Farm/i, "Buff") : null;
+  }, [selectedFarmId, farmProfiles]);
+
+  const derivedBuffProfile = useMemo(() => {
+    if (!derivedBuffName || !dolphinProfiles) return null;
+    return dolphinProfiles.find(
+      (p) => p.profileName.toLowerCase() === derivedBuffName.toLowerCase(),
+    ) ?? null;
+  }, [derivedBuffName, dolphinProfiles]);
+
+  // Sync studentProfileId when dolphinProfiles loads after Farm was already selected
+  useEffect(() => {
+    if (!derivedBuffProfile) return;
+    if (derivedBuffProfile.profileId === values.studentProfileId) return;
+    onChange({ ...values, studentProfileId: derivedBuffProfile.profileId });
+  // Only run when derived profile changes, not on every values change
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [derivedBuffProfile]);
+
+  const loadFarmProfiles = useCallback(async () => {
+    setFarmProfilesLoading(true);
+    try {
+      const res = await authFetch("/api/dolphin/list-profiles");
+      const json = (await res.json().catch(() => null)) as
+        | { ok: true; profiles: DolphinProfileOption[] }
+        | { ok: false; reason: string }
+        | null;
+      if (res.ok && json?.ok) {
+        setFarmProfiles(json.profiles.filter((p) => /^farm/i.test(p.profileName)));
+      }
+    } catch { /* ignore */ } finally {
+      setFarmProfilesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadFarmProfiles(); }, [loadFarmProfiles]);
 
   useEffect(() => {
     setLoaiproxy(loadSavedProxyLoaiproxy());
@@ -93,6 +154,116 @@ export function FormFields({
       cancelled = true;
     };
   }, [values.notesMailProvider]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setCardPoolCount(null);
+    void authFetch("/api/dolphin/card-pool", { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json().catch(() => null)) as { count?: number } | null;
+      })
+      .then((data) => {
+        if (cancelled) return;
+        setCardPoolCount(typeof data?.count === "number" ? data.count : 0);
+      })
+      .catch(() => { if (!cancelled) setCardPoolCount(0); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const addCardPool = useCallback(() => {
+    const incoming = normalizeLines(cardPoolText);
+    if (incoming.length === 0) {
+      setCardPoolMsg("Paste card lines first (number|MM/YY|cvv).");
+      return;
+    }
+    void authFetch("/api/dolphin/card-pool", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lines: incoming }),
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => null)) as
+          | { added?: number; count?: number; error?: string }
+          | null;
+        if (!res.ok) {
+          setCardPoolMsg(data?.error ?? "Failed to add to pool.");
+          window.setTimeout(() => setCardPoolMsg(null), 2000);
+          return;
+        }
+        setCardPoolText("");
+        const added = typeof data?.added === "number" ? data.added : incoming.length;
+        setCardPoolMsg(`Added ${added}.`);
+        if (typeof data?.count === "number") setCardPoolCount(data.count);
+        window.setTimeout(() => setCardPoolMsg(null), 1600);
+      })
+      .catch(() => {
+        setCardPoolMsg("Failed to add to pool.");
+        window.setTimeout(() => setCardPoolMsg(null), 2000);
+      });
+  }, [cardPoolText]);
+
+  const clearCardPool = useCallback(() => {
+    void authFetch("/api/dolphin/card-pool", { method: "DELETE", cache: "no-store" })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        if (!res.ok) {
+          setCardPoolMsg(data?.error ?? "Failed to clear pool.");
+          window.setTimeout(() => setCardPoolMsg(null), 2000);
+          return;
+        }
+        setCardPoolCount(0);
+        setCardPoolMsg("Cleared.");
+        window.setTimeout(() => setCardPoolMsg(null), 1600);
+      })
+      .catch(() => {
+        setCardPoolMsg("Failed to clear pool.");
+        window.setTimeout(() => setCardPoolMsg(null), 2000);
+      });
+  }, []);
+
+  const getRandomCard = useCallback(() => {
+    setCardPoolMsg(null);
+    void authFetch("/api/dolphin/card-pool/draw", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => null)) as
+          | { line?: string | null; count?: number; error?: string }
+          | null;
+        if (!res.ok) {
+          setCardPoolMsg(data?.error ?? "Failed to draw.");
+          window.setTimeout(() => setCardPoolMsg(null), 2000);
+          return;
+        }
+        const line = typeof data?.line === "string" ? data.line : null;
+        if (!line) {
+          setCardPoolCount(0);
+          setCardPoolMsg("Pool is empty.");
+          window.setTimeout(() => setCardPoolMsg(null), 1600);
+          return;
+        }
+        // Parse: card_number|expiry_date|cvv
+        const parts = line.split("|").map((s) => s.trim());
+        onChange({
+          ...values,
+          cardNumber: parts[0] ?? "",
+          cardExpiryDate: parts[1] ?? "",
+          cardCvv: parts[2] ?? "",
+        });
+        if (typeof data?.count === "number") setCardPoolCount(data.count);
+        setCardPoolMsg("Filled (removed from pool).");
+        window.setTimeout(() => setCardPoolMsg(null), 1600);
+      })
+      .catch(() => {
+        setCardPoolMsg("Failed to draw.");
+        window.setTimeout(() => setCardPoolMsg(null), 2000);
+      });
+  }, [values, onChange]);
 
   function selectLoaiproxy(next: ProxyVnLoaiproxy): void {
     setLoaiproxy((prev) => {
@@ -133,7 +304,7 @@ export function FormFields({
   );
 
   const addNotesMailPool = useCallback(() => {
-    const incoming = normalizeLines(notesMailPoolDraft);
+    const incoming = normalizeLines(values.notesText);
     if (incoming.length === 0) {
       setNotesMailPoolMsg("Paste some lines first.");
       return;
@@ -156,7 +327,7 @@ export function FormFields({
           window.setTimeout(() => setNotesMailPoolMsg(null), 2000);
           return;
         }
-        setNotesMailPoolDraft("");
+        set("notesText", "");
         const added = typeof data?.added === "number" ? data.added : incoming.length;
         setNotesMailPoolMsg(`Added ${added}.`);
         if (typeof data?.count === "number") setNotesMailPoolCount(data.count);
@@ -166,7 +337,7 @@ export function FormFields({
         setNotesMailPoolMsg("Failed to add to pool.");
         window.setTimeout(() => setNotesMailPoolMsg(null), 2000);
       });
-  }, [notesMailPoolDraft, values.notesMailProvider]);
+  }, [values.notesText, values.notesMailProvider]);
 
   const clearNotesMailPool = useCallback(() => {
     void authFetch(`/api/dolphin/notes-mail-pool?provider=${values.notesMailProvider}`, {
@@ -314,6 +485,8 @@ export function FormFields({
         ),
       );
       setTutorOptions(sorted);
+      const picked = sorted.find((t) => t.profileId === values.selectedTutorProfileId);
+      onSubjectChange?.(picked?.subject);
     } catch (e) {
       setTutorOptions([]);
       setTutorListError(e instanceof Error ? e.message : "Could not load tutors.");
@@ -334,7 +507,11 @@ export function FormFields({
         <select
           id="dolphin-bulk-tutor"
           value={values.selectedTutorProfileId}
-          onChange={(e) => set("selectedTutorProfileId", e.target.value)}
+          onChange={(e) => {
+            set("selectedTutorProfileId", e.target.value);
+            const picked = tutorOptions.find((t) => t.profileId === e.target.value);
+            onSubjectChange?.(picked?.subject);
+          }}
           disabled={disabled || tutorListLoading}
           className={DOLPHIN_INPUT_CLASS}
         >
@@ -366,45 +543,54 @@ export function FormFields({
         ) : null}
       </Field>
 
-      <Field label="Profile names" htmlFor="dolphin-names">
-        <textarea
-          id="dolphin-names"
-          value={values.profileNamesText}
-          onChange={(e) => set("profileNamesText", e.target.value)}
-          disabled={disabled}
-          rows={3}
-          spellCheck={false}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          data-1p-ignore="true"
-          data-lpignore="true"
-          data-form-type="other"
-          placeholder="acc_1\nacc_2"
-          className={`${DOLPHIN_INPUT_CLASS} font-mono`}
-        />
+      {/* Student (Buff) profile — auto-derived from Farm selection */}
+      <Field label="Student">
+        <div className={`${DOLPHIN_INPUT_CLASS} cursor-default select-none`}>
+          {derivedBuffName ? (
+            <span className={derivedBuffProfile ? "text-zinc-900 dark:text-zinc-100" : "text-zinc-500 dark:text-zinc-400"}>
+              {derivedBuffName}
+            </span>
+          ) : (
+            <span className="text-zinc-400 dark:text-zinc-500">Select a Farm profile above</span>
+          )}
+        </div>
       </Field>
 
-      <Field label="Preply ref links" htmlFor="dolphin-preply-links">
-        <textarea
-          id="dolphin-preply-links"
-          value={values.preplyRefLinksText}
-          onChange={(e) => set("preplyRefLinksText", e.target.value)}
-          disabled={disabled}
-          rows={3}
-          spellCheck={false}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          data-1p-ignore="true"
-          data-lpignore="true"
-          data-form-type="other"
-          placeholder={
-            "https://preply.com/en/?pref=…&id=…&ep=w1\n" +
-            "https://preply.com/en/?pref=…&id=…&ep=w1"
-          }
-          className={`${DOLPHIN_INPUT_CLASS} font-mono`}
-        />
+      <Field label="Farm profile">
+        <select
+          value={selectedFarmId}
+          onChange={(e) => {
+            const id = e.target.value;
+            if (id) {
+              const profile = (farmProfiles ?? []).find((p) => p.profileId === id);
+              if (profile) {
+                const buffName = profile.profileName.replace(/^Farm/i, "Buff");
+                const buffProfile = (dolphinProfiles ?? []).find(
+                  (p) => p.profileName.toLowerCase() === buffName.toLowerCase(),
+                );
+                onChange({
+                  ...values,
+                  selectedFarmProfileId: id,
+                  profileNamesText: buffName,
+                  studentProfileId: buffProfile?.profileId ?? "",
+                });
+              } else {
+                onChange({ ...values, selectedFarmProfileId: id });
+              }
+            } else {
+              onChange({ ...values, selectedFarmProfileId: "", profileNamesText: "", studentProfileId: "" });
+            }
+          }}
+          disabled={disabled || farmProfilesLoading}
+          className={`${DOLPHIN_INPUT_CLASS} w-full`}
+        >
+          <option value="">
+            {farmProfilesLoading ? "Loading…" : farmProfiles?.length === 0 ? "No Farm profiles" : "— Farm profile —"}
+          </option>
+          {(farmProfiles ?? []).map((p) => (
+            <option key={p.profileId} value={p.profileId}>{p.profileName}</option>
+          ))}
+        </select>
       </Field>
 
       <div className="space-y-2">
@@ -544,10 +730,11 @@ export function FormFields({
       </Field>
 
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Header row: label + provider + pool actions */}
+        <div className="flex flex-wrap items-center gap-2">
           <label
             htmlFor="dolphin-notes-mail-provider"
-            className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
+            className="shrink-0 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
           >
             Notes mail
           </label>
@@ -555,103 +742,172 @@ export function FormFields({
             id="dolphin-notes-mail-provider"
             value={values.notesMailProvider}
             onChange={(e) =>
-              set(
-                "notesMailProvider",
-                e.target.value === "hotmail" ? "hotmail" : "gmail",
-              )
+              set("notesMailProvider", e.target.value === "hotmail" ? "hotmail" : "gmail")
             }
             disabled={disabled}
             className={DOLPHIN_SELECT_COMPACT_CLASS}
-            title="Gmail: Preply → Gmail login. Hotmail/Outlook: Preply → smail1s.com."
           >
             <option value="gmail">Gmail</option>
             <option value="hotmail">Hotmail / Outlook</option>
           </select>
-        </div>
-
-        <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-700 dark:bg-zinc-800/40">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-              Mail pool ({poolCountLabel})
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={addNotesMailPool}
-                disabled={disabled}
-                className="rounded-lg bg-zinc-900 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-                title="Add all pasted lines into the pool (dedupe)"
-              >
-                Add to pool
-              </button>
-              <button
-                type="button"
-                onClick={getRandomNotesMail}
-                disabled={disabled || (notesMailPoolCount ?? 0) === 0}
-                className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-                title="Pick 1 random line, append to Notes, and remove it from the pool"
-              >
-                Get random
-              </button>
-              <button
-                type="button"
-                onClick={clearNotesMailPool}
-                disabled={disabled || (notesMailPoolCount ?? 0) === 0}
-                className="rounded-lg border border-rose-200/80 bg-white px-3 py-2 text-xs font-medium text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900/50 dark:bg-zinc-800 dark:text-rose-200 dark:hover:bg-rose-950/30"
-                title="Clear the pool"
-              >
-                Clear
-              </button>
-            </div>
+          <span className="text-xs text-zinc-400 dark:text-zinc-500">Pool: {poolCountLabel}</span>
+          <div className="ml-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={addNotesMailPool}
+              disabled={disabled}
+              title="Add pasted lines into the pool"
+              className="rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+            >
+              Add to pool
+            </button>
+            <button
+              type="button"
+              onClick={getRandomNotesMail}
+              disabled={disabled || (notesMailPoolCount ?? 0) === 0}
+              title="Pick 1 random, append to Notes, remove from pool"
+              className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
+            >
+              Get random
+            </button>
+            <button
+              type="button"
+              onClick={clearNotesMailPool}
+              disabled={disabled || (notesMailPoolCount ?? 0) === 0}
+              title="Clear pool"
+              className="rounded-lg border border-rose-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-700 transition hover:bg-rose-50 disabled:opacity-50 dark:border-rose-900/50 dark:bg-zinc-800 dark:text-rose-200"
+            >
+              Clear
+            </button>
           </div>
-          <textarea
-            value={notesMailPoolDraft}
-            onChange={(e) => setNotesMailPoolDraft(e.target.value)}
-            disabled={disabled}
-            rows={3}
-            spellCheck={false}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            data-1p-ignore="true"
-            data-lpignore="true"
-            data-form-type="other"
-            placeholder={
-              values.notesMailProvider === "hotmail"
-                ? "Paste lines: email|pass|refresh_token|client_id"
-                : "Paste lines: email|password|recovery|2fa"
-            }
-            className={`${DOLPHIN_INPUT_CLASS} mt-2 font-mono`}
-          />
-          {notesMailPoolMsg ? (
-            <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-300">
-              {notesMailPoolMsg}
-            </p>
-          ) : null}
         </div>
 
-        <Field label="Notes" htmlFor="dolphin-notes">
-          <textarea
-            id="dolphin-notes"
-            value={values.notesText}
-            onChange={(e) => set("notesText", e.target.value)}
+        <textarea
+          id="dolphin-notes"
+          value={values.notesText}
+          onChange={(e) => set("notesText", e.target.value)}
+          disabled={disabled}
+          rows={2}
+          spellCheck={false}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          data-form-type="other"
+          placeholder={
+            values.notesMailProvider === "hotmail"
+              ? "email|pass|refresh_token|client_id"
+              : "email|password|recovery|2fa"
+          }
+          className={`${DOLPHIN_INPUT_CLASS} font-mono`}
+        />
+        {notesMailPoolMsg ? (
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">{notesMailPoolMsg}</p>
+        ) : null}
+      </div>
+
+      {/* Card info — shared across all Buff profiles for Preply checkout */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            Card (checkout)
+          </span>
+          <span className="text-xs text-zinc-400 dark:text-zinc-500">
+            Pool: {cardPoolCount == null ? "…" : cardPoolCount}
+          </span>
+          <div className="ml-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={addCardPool}
+              disabled={disabled}
+              title="Add pasted lines into the card pool"
+              className="rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+            >
+              Add to pool
+            </button>
+            <button
+              type="button"
+              onClick={getRandomCard}
+              disabled={disabled || (cardPoolCount ?? 0) === 0}
+              title="Pick 1 random card, fill 3 fields, remove from pool"
+              className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
+            >
+              Get random
+            </button>
+            <button
+              type="button"
+              onClick={clearCardPool}
+              disabled={disabled || (cardPoolCount ?? 0) === 0}
+              title="Clear card pool"
+              className="rounded-lg border border-rose-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-700 transition hover:bg-rose-50 disabled:opacity-50 dark:border-rose-900/50 dark:bg-zinc-800 dark:text-rose-200"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+
+        {/* Paste area — format: card_number|MM/YY|cvv, one per line */}
+        <textarea
+          value={cardPoolText}
+          onChange={(e) => setCardPoolText(e.target.value)}
+          disabled={disabled}
+          rows={2}
+          spellCheck={false}
+          autoComplete="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          data-form-type="other"
+          placeholder="4242424242424242|12/26|123"
+          className={`${DOLPHIN_INPUT_CLASS} font-mono`}
+        />
+
+        {/* Active card fields */}
+        <div className="grid grid-cols-[2fr_1fr_1fr] gap-2">
+          <input
+            type="text"
+            value={values.cardNumber}
+            onChange={(e) => set("cardNumber", e.target.value)}
             disabled={disabled}
-            rows={3}
-            spellCheck={false}
+            placeholder="1234 1234 1234 1234"
+            maxLength={19}
             autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
             data-1p-ignore="true"
             data-lpignore="true"
             data-form-type="other"
-            placeholder={
-              values.notesMailProvider === "hotmail"
-                ? "email|pass|refresh_token|client_id"
-                : "email|password|recovery|2fa"
-            }
             className={`${DOLPHIN_INPUT_CLASS} font-mono`}
           />
-        </Field>
+          <input
+            type="text"
+            value={values.cardExpiryDate}
+            onChange={(e) => set("cardExpiryDate", e.target.value)}
+            disabled={disabled}
+            placeholder="MM/YY"
+            maxLength={5}
+            autoComplete="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            data-form-type="other"
+            className={`${DOLPHIN_INPUT_CLASS} font-mono`}
+          />
+          <input
+            type="text"
+            value={values.cardCvv}
+            onChange={(e) => set("cardCvv", e.target.value)}
+            disabled={disabled}
+            placeholder="CVV"
+            maxLength={4}
+            autoComplete="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            data-form-type="other"
+            className={`${DOLPHIN_INPUT_CLASS} font-mono`}
+          />
+        </div>
+
+        {cardPoolMsg && (
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">{cardPoolMsg}</p>
+        )}
       </div>
     </div>
   );

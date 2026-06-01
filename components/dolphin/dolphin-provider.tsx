@@ -211,6 +211,57 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      // Step 0 — fetch Preply ref link from Farm profile (if farm selected and pairs lack link).
+      {
+        const farmId = form.selectedFarmProfileId?.trim();
+        const pairsNeedLink = farmId && pairs.some((p) => !p.preplyRefLink?.trim());
+        if (pairsNeedLink) {
+          setState((s) => ({
+            ...s,
+            pauseReason: "Step 0 — fetching Preply ref link from Farm profile…",
+          }));
+          try {
+            const cachedFarmWs = readCachedDolphinWsEndpoint(farmId);
+            const refRes = await authFetch("/api/dolphin/preply-referral-link", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                profileId: farmId,
+                ...(cachedFarmWs ? { knownWsEndpoint: cachedFarmWs } : {}),
+              }),
+              signal,
+            });
+            const refJson = (await refRes.json().catch(() => null)) as
+              | { ok: true; referralLink: string; wsEndpoint?: string }
+              | { ok: false; reason: string }
+              | null;
+            if (refJson?.ok) {
+              if (refJson.wsEndpoint) {
+                writeCachedDolphinWsEndpoint(farmId, refJson.wsEndpoint);
+              }
+              // Inject the fetched link into every pair that lacks one.
+              for (const p of pairs) {
+                if (!p.preplyRefLink?.trim()) {
+                  p.preplyRefLink = refJson.referralLink;
+                }
+              }
+            } else {
+              console.warn(
+                "[bulk-create] ref link fetch failed (non-fatal):",
+                refJson && "reason" in refJson ? refJson.reason : "unknown",
+              );
+            }
+          } catch (err) {
+            if (signal.aborted) {
+              runRef.current = null;
+              setState((s) => ({ ...s, status: "cancelled", pauseReason: null }));
+              return;
+            }
+            console.warn("[bulk-create] ref link fetch error (non-fatal):", err);
+          }
+        }
+      }
+
       setState((s) => ({
         ...s,
         pauseReason: "Step 1 — opening tutor Dolphin profile…",
@@ -219,6 +270,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
       {
         const tutorProfileId = tutorId;
         try {
+          const cachedTutorWs = readCachedDolphinWsEndpoint(tutorProfileId);
           const prepRes = await authFetch("/api/dolphin/start-profile", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -226,6 +278,10 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
               profileId: tutorProfileId,
               preplyTutorMakeVisibleOnly: true,
               preplyLocale: "en",
+              // Reuse existing CDP connection if available — avoids cold-starting the browser.
+              ...(cachedTutorWs
+                ? { knownWsEndpoint: cachedTutorWs, profileAlreadyOpen: true }
+                : {}),
             }),
             signal,
           });
@@ -662,11 +718,13 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
       } | null => {
         if (!notes) return null;
         const parts = notes.split("|").map((s) => s.trim());
-        if (parts.length < 4) return null;
+        // Minimum: email|password (hotmail doesn't need totp)
+        if (parts.length < 2) return null;
         const email = parts[0];
         const password = parts[1];
-        const totp = parts[3];
-        if (!email || !password || !totp) return null;
+        if (!email || !password) return null;
+        // totp at index 3 — optional for hotmail, required only for Gmail
+        const totp = parts[3] ?? "";
         const displayName =
           parts.length >= 5 && parts[4] && parts[4].length > 0
             ? parts[4]
@@ -714,6 +772,16 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
                 : {}),
               ...(readCachedDolphinWsEndpoint(profileId)
                 ? { knownWsEndpoint: readCachedDolphinWsEndpoint(profileId) }
+                : {}),
+              // Card details for Preply checkout (optional — skipped if empty).
+              ...(form.cardNumber?.trim() ? { cardNumber: form.cardNumber.trim() } : {}),
+              ...(form.cardExpiryDate?.trim() ? { cardExpiryDate: form.cardExpiryDate.trim() } : {}),
+              ...(form.cardCvv?.trim() ? { cardCvv: form.cardCvv.trim() } : {}),
+              // Auto-book trial lesson when card info is filled.
+              ...(form.cardNumber?.trim() &&
+              form.cardExpiryDate?.trim() &&
+              form.cardCvv?.trim()
+                ? { bookTrialLesson: true }
                 : {}),
             }),
             signal,
@@ -836,37 +904,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
                 createResult.profileId,
                 bulkCatalogSession,
               );
-              if (
-                loginRes?.ok &&
-                !form.useExistingProfiles &&
-                !signal.aborted
-              ) {
-                try {
-                  const warmKnownWs = readCachedDolphinWsEndpoint(
-                    createResult.profileId,
-                  );
-                  const res = await fetch("/api/dolphin/warm-profile", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      profileId: createResult.profileId,
-                      ...(warmKnownWs ? { knownWsEndpoint: warmKnownWs } : {}),
-                    }),
-                    signal,
-                  });
-                  const warmJson = (await res.json().catch(() => null)) as
-                    | { ok?: boolean; wsEndpoint?: string }
-                    | null;
-                  if (warmJson?.ok && warmJson.wsEndpoint) {
-                    writeCachedDolphinWsEndpoint(
-                      createResult.profileId,
-                      warmJson.wsEndpoint,
-                    );
-                  }
-                } catch {
-                  /* single-tab homepage warm is best-effort */
-                }
-              }
+              // Warm-up is now embedded inside the login route (same browser session).
               return loginRes;
             });
             if (loginResult) {

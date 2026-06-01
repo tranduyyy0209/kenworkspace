@@ -14,7 +14,9 @@ import {
     Sparkles,
     Trash2,
 } from "lucide-react";
-import { AddFlashcardModal, HighlightToolbar } from "@/components/ielts";
+import { AddFlashcardModal } from "@/components/ielts";
+import { IeltsExamLookupStack, type IeltsExamToolbarState } from "@/components/ielts/IeltsExamLookupStack";
+import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { authFetch } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
@@ -207,12 +209,7 @@ export function DiaryNotesView() {
     const skipRenameBlurRef = useRef(false);
     const diaryEditorRootRef = useRef<HTMLDivElement | null>(null);
     const diaryRteRef = useRef<RichTextEditorHandle | null>(null);
-    const [diarySelToolbar, setDiarySelToolbar] = useState<{
-        x: number;
-        y: number;
-        text: string;
-        sentenceContext?: string | null;
-    } | null>(null);
+    const [diarySelToolbar, setDiarySelToolbar] = useState<IeltsExamToolbarState | null>(null);
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
     const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
@@ -379,18 +376,16 @@ export function DiaryNotesView() {
                 return;
             }
             const range = sel.getRangeAt(0);
-            const rect = range.getBoundingClientRect();
-            if (rect.width === 0 && rect.height === 0) {
+            const selAnchor = getSelectionAnchor(range);
+            if (!selAnchor) {
                 setDiarySelToolbar(null);
                 return;
             }
-            const x = rect.left + rect.width / 2;
-            const y = rect.top;
             setDiarySelToolbar({
-                x,
-                y,
-                text: raw,
+                anchor: selAnchor,
+                selectedText: raw,
                 sentenceContext: getSentenceContextFromRange(range),
+                hasHighlightId: false,
             });
         };
         document.addEventListener("mouseup", onMouseUp);
@@ -417,6 +412,10 @@ export function DiaryNotesView() {
         setFlashcardInitialWord(word.trim());
         setShowFlashcardModal(true);
     }, [diarySelToolbar?.sentenceContext]);
+
+    const insertTextFromTranslation = useCallback((text: string) => {
+        diaryRteRef.current?.replaceSelection(text);
+    }, []);
 
     const finishHydrate = useCallback((noteId: string | null) => {
         setHydratedNoteId(noteId);
@@ -1454,16 +1453,15 @@ export function DiaryNotesView() {
             </div>
 
             {diarySelToolbar ? (
-                <HighlightToolbar
-                    x={diarySelToolbar.x}
-                    y={diarySelToolbar.y}
-                    hasHighlightId={false}
-                    selectedText={diarySelToolbar.text}
+                <IeltsExamLookupStack
+                    toolbar={diarySelToolbar}
+                    dismissRootRef={diaryEditorRootRef}
+                    showHighlightButtons={false}
                     onHighlight={() => {}}
                     onUnhighlight={() => {}}
                     onFlashcard={openFlashcardFromSelection}
-                    showHighlightButtons={false}
-                    preserveEditorSelectionOnToolbarMouseDown
+                    onInsertText={insertTextFromTranslation}
+                    onClose={() => setDiarySelToolbar(null)}
                 />
             ) : null}
 
