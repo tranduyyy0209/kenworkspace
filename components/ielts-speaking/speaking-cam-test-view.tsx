@@ -5,10 +5,13 @@ import {
   AddFlashcardModal,
   HighlightableSegment,
   HighlightsContext,
-  HighlightToolbar,
+  IeltsExamLookupStack,
   getSelectionHighlightInfo,
   type Highlight,
+  type IeltsExamToolbarState,
 } from "@/components/ielts";
+import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
+import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { SpeakingExamRunner } from "@/components/ielts-speaking/exam-runner";
 import { PracticeModal } from "@/components/ielts-speaking/practice-modal";
 import type { SpeakingPartContent } from "@/lib/speaking-cam-content";
@@ -60,15 +63,19 @@ export function SpeakingCamTestView({
 
   const contentRef = useRef<HTMLDivElement>(null);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
-  const [toolbar, setToolbar] = useState<{
+  const [toolbar, setToolbar] = useState<
+    (IeltsExamToolbarState & {
+      segmentId: string;
+      start: number;
+      end: number;
+      highlightId?: string;
+    }) | null
+  >(null);
+  const [inlineReview, setInlineReview] = useState<{
+    id: string;
+    comment: string;
     x: number;
     y: number;
-    segmentId: string;
-    start: number;
-    end: number;
-    highlightId?: string;
-    selectedText: string;
-    sentenceContext?: string | null;
   } | null>(null);
   const [showFlashcardModal, setShowFlashcardModal] = useState(false);
   const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
@@ -123,9 +130,12 @@ export function SpeakingCamTestView({
     }
   }
 
-  const addHighlight = useCallback((segmentId: string, start: number, end: number) => {
+  const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: "comment", comment?: string) => {
     if (start >= end) return;
-    setHighlights((prev) => [...prev, { id: crypto.randomUUID(), segmentId, start, end }]);
+    setHighlights((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), segmentId, start, end, ...(type ? { type } : {}), ...(comment !== undefined ? { comment } : {}) },
+    ]);
   }, []);
 
   const removeHighlight = useCallback((id: string) => {
@@ -137,6 +147,10 @@ export function SpeakingCamTestView({
       prev.map((h) => (h.id === id ? { ...h, comment } : h)),
     );
   }, []);
+
+  const getSelectionSegmentInfo = useCallback(() => {
+    return getSelectionHighlightInfo(window.getSelection(), highlights);
+  }, [highlights]);
 
   useEffect(() => {
     const onMouseUp = () => {
@@ -155,26 +169,60 @@ export function SpeakingCamTestView({
           setToolbar(null);
           return;
         }
-        const info = getSelectionHighlightInfo(sel, highlights);
+        const info = getSelectionSegmentInfo();
         if (!info) {
           setToolbar(null);
           return;
         }
+        const anchor = getSelectionAnchor(range);
+        if (!anchor) {
+          setToolbar(null);
+          return;
+        }
         setToolbar({
-          x: info.x,
-          y: info.y,
+          anchor,
           segmentId: info.segmentId,
           start: info.start,
           end: info.end,
           highlightId: info.highlightId,
           selectedText: sel.toString(),
           sentenceContext: getSentenceContextFromRange(range),
+          hasHighlightId: Boolean(info.highlightId),
         });
       }, 0);
     };
     document.addEventListener("mouseup", onMouseUp);
     return () => document.removeEventListener("mouseup", onMouseUp);
-  }, [highlights]);
+  }, [getSelectionSegmentInfo]);
+
+  const handleHighlightClick = useCallback(() => {
+    if (!toolbar) return;
+    addHighlight(toolbar.segmentId, toolbar.start, toolbar.end);
+    window.getSelection()?.removeAllRanges();
+    setToolbar(null);
+  }, [toolbar, addHighlight]);
+
+  const handleUnhighlightClick = useCallback(() => {
+    if (!toolbar?.highlightId) return;
+    removeHighlight(toolbar.highlightId);
+    window.getSelection()?.removeAllRanges();
+    setToolbar(null);
+  }, [toolbar, removeHighlight]);
+
+  const handleFlashcardClick = useCallback((word: string) => {
+    setFlashcardInitialWord(word);
+    setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
+    setShowFlashcardModal(true);
+    window.getSelection()?.removeAllRanges();
+    setToolbar(null);
+  }, [toolbar?.sentenceContext]);
+
+  const handleCommentClick = useCallback((comment: string) => {
+    if (!toolbar) return;
+    addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, "comment", comment);
+    window.getSelection()?.removeAllRanges();
+    setToolbar(null);
+  }, [toolbar, addHighlight]);
 
   function openPractice(part: "1" | "2" | "3", number: number, text: string) {
     setPracticeQuestion({
@@ -285,7 +333,13 @@ export function SpeakingCamTestView({
         </div>
       </div>
 
-      <HighlightsContext.Provider value={{ highlights, addHighlight, removeHighlight, updateHighlightComment }}>
+      <HighlightsContext.Provider value={{
+        highlights,
+        addHighlight,
+        removeHighlight,
+        updateHighlightComment,
+        onCommentClick: (id, comment, x, y) => setInlineReview({ id, comment, x, y }),
+      }}>
         <div ref={contentRef} className="space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
           {content.part1.length > 0 && (
             <section>
@@ -367,28 +421,32 @@ export function SpeakingCamTestView({
         </div>
 
         {toolbar && (
-          <HighlightToolbar
-            x={toolbar.x}
-            y={toolbar.y}
-            hasHighlightId={!!toolbar.highlightId}
-            selectedText={toolbar.selectedText}
-            onHighlight={() => {
-              addHighlight(toolbar.segmentId, toolbar.start, toolbar.end);
-              window.getSelection()?.removeAllRanges();
-              setToolbar(null);
+          <IeltsExamLookupStack
+            toolbar={toolbar}
+            dismissRootRef={contentRef}
+            showHighlightButtons
+            onHighlight={handleHighlightClick}
+            onUnhighlight={handleUnhighlightClick}
+            onFlashcard={handleFlashcardClick}
+            onComment={handleCommentClick}
+            onClose={() => setToolbar(null)}
+          />
+        )}
+
+        {inlineReview && (
+          <CommentEditPopover
+            x={inlineReview.x}
+            y={inlineReview.y}
+            initialComment={inlineReview.comment}
+            onSave={(comment) => {
+              updateHighlightComment(inlineReview.id, comment);
+              setInlineReview(null);
             }}
-            onUnhighlight={() => {
-              if (toolbar.highlightId) removeHighlight(toolbar.highlightId);
-              window.getSelection()?.removeAllRanges();
-              setToolbar(null);
+            onDelete={() => {
+              removeHighlight(inlineReview.id);
+              setInlineReview(null);
             }}
-            onFlashcard={(word) => {
-              setFlashcardInitialWord(word);
-              setFlashcardInitialExample(toolbar.sentenceContext?.trim() ?? "");
-              setShowFlashcardModal(true);
-              window.getSelection()?.removeAllRanges();
-              setToolbar(null);
-            }}
+            onClose={() => setInlineReview(null)}
           />
         )}
 
