@@ -1361,12 +1361,12 @@ export function DolphinOpenProfilePairPanel({
           const [tutorAttach, studentAttach] = await Promise.all(attachCalls);
           if (isCancelled()) return;
           if (tutorAttach.ok) {
-            setWsTutor(tutorAttach.wsEndpoint);
-            wsTutorRef.current = tutorAttach.wsEndpoint;
+            setWsTutor(tutorAttach.wsEndpoint ?? null);
+            wsTutorRef.current = tutorAttach.wsEndpoint ?? null;
           }
           if (studentAttach?.ok) {
-            setWsStudent(studentAttach.wsEndpoint);
-            wsStudentRef.current = studentAttach.wsEndpoint;
+            setWsStudent(studentAttach.wsEndpoint ?? null);
+            wsStudentRef.current = studentAttach.wsEndpoint ?? null;
           }
         }
       }
