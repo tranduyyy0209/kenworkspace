@@ -37,6 +37,14 @@ function formatClipDuration(sec?: number): string {
 type LocalTake = SpeakingRecordingClip & {
     previewUrl?: string | null;
 };
+type PendingBlobMeta = {
+    blob: Blob;
+    blobMime: string;
+    fileExt: string;
+};
+function isLocalAudioPath(path: string | null | undefined): boolean {
+    return !path || path.startsWith("local-");
+}
 async function hydrateTakeUrls(clips: SpeakingRecordingClip[]): Promise<LocalTake[]> {
     return Promise.all(clips.map(async (c) => ({
         ...c,
@@ -197,6 +205,8 @@ export function PracticeModal({
     const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
     const audioPathRef = useRef<string | null>(null);
     const durationSecRef = useRef<number>(0);
+    /** Blob kept in-browser when upload to Supabase failed or was skipped. */
+    const pendingBlobByTakeRef = useRef<Map<string, PendingBlobMeta>>(new Map());
     const transcriptRef = useRef(transcript);
     transcriptRef.current = transcript;
 
@@ -414,7 +424,7 @@ export function PracticeModal({
                     formData.append("questionText", question.text);
                     formData.append("part", question.part);
                     if (topicName) formData.append("topicName", topicName);
-                    formData.append("persist", "false");
+                    formData.append("persist", "true");
                     const res = await fetch("/api/ielts-speaking/audio", {
                         method: "POST",
                         body: formData,
@@ -429,7 +439,7 @@ export function PracticeModal({
                         return;
                     }
                     const clipText: string = data.text;
-                    const audioPath =
+                    let audioPath =
                         typeof data.audioPath === "string" ? data.audioPath : "";
                     const recordedAt =
                         typeof data.recordedAt === "string"
@@ -437,15 +447,21 @@ export function PracticeModal({
                             : new Date().toISOString();
                     const durationSec =
                         typeof data.durationSec === "number" ? data.durationSec : undefined;
-                    const previewUrl = audioPath
+                    const takeId = audioPath || `local-${Date.now()}`;
+                    if (!audioPath) {
+                        pendingBlobByTakeRef.current.set(takeId, {
+                            blob,
+                            blobMime,
+                            fileExt,
+                        });
+                        audioPath = takeId;
+                    }
+                    const previewUrl = !isLocalAudioPath(audioPath)
                         ? await fetchSpeakingClipUrl(audioPath)
                         : URL.createObjectURL(blob);
-                    if (!audioPath && !previewUrl)
-                        return;
-                    const takeId = audioPath || `local-${Date.now()}`;
                     const clip: LocalTake = {
                         id: takeId,
-                        audioPath: audioPath || takeId,
+                        audioPath,
                         clipText,
                         durationSec,
                         recordedAt,
@@ -506,21 +522,114 @@ export function PracticeModal({
         setFluency(null);
     }
 
+    const uploadRecordingBlob = useCallback(
+        async (
+            blob: Blob,
+            blobMime: string,
+            fileExt: string,
+            transcriptHint: string,
+        ): Promise<{
+            audioPath: string;
+            durationSec?: number;
+            recordedAt: string;
+        }> => {
+            const formData = new FormData();
+            const audioFile = new File([blob], `answer.${fileExt}`, {
+                type: blobMime,
+            });
+            formData.append("audio", audioFile);
+            formData.append("questionId", question.id);
+            formData.append("questionText", question.text);
+            formData.append("part", question.part);
+            if (topicName) formData.append("topicName", topicName);
+            formData.append("transcript", transcriptHint);
+            formData.append("persist", "true");
+            const res = await fetch("/api/ielts-speaking/audio", {
+                method: "POST",
+                body: formData,
+            });
+            const data = await res.json();
+            if (!res.ok || typeof data.audioPath !== "string" || !data.audioPath) {
+                const msg =
+                    data?.code === "storage_config"
+                        ? t("speakingAudioStorageError")
+                        : typeof data?.error === "string"
+                          ? data.error
+                          : t("speakingSaveSelectionFailed");
+                throw new Error(msg);
+            }
+            return {
+                audioPath: data.audioPath,
+                durationSec:
+                    typeof data.durationSec === "number"
+                        ? data.durationSec
+                        : undefined,
+                recordedAt:
+                    typeof data.recordedAt === "string"
+                        ? data.recordedAt
+                        : new Date().toISOString(),
+            };
+        },
+        [question.id, question.part, question.text, topicName, t],
+    );
+
+    /** Ensure selected take has a Supabase audio path (upload pending blob if needed). */
+    const ensureStorageAudioPath = useCallback(async (): Promise<{
+        audioPath: string;
+        take: LocalTake;
+    }> => {
+        const selected =
+            takes.find((x) => x.id === selectedTakeId) ??
+            takes.find((x) => x.audioPath === audioPathRef.current);
+        if (!selected) {
+            throw new Error(t("speakingSelectRecordingFirst"));
+        }
+        if (!isLocalAudioPath(selected.audioPath)) {
+            audioPathRef.current = selected.audioPath;
+            return { audioPath: selected.audioPath, take: selected };
+        }
+        const pending = pendingBlobByTakeRef.current.get(selected.id);
+        if (!pending) {
+            throw new Error(t("speakingSelectRecordingFirst"));
+        }
+        const uploaded = await uploadRecordingBlob(
+            pending.blob,
+            pending.blobMime,
+            pending.fileExt,
+            transcriptRef.current.trim() || selected.clipText,
+        );
+        pendingBlobByTakeRef.current.delete(selected.id);
+        const previewUrl = await fetchSpeakingClipUrl(uploaded.audioPath);
+        const nextTake: LocalTake = {
+            ...selected,
+            audioPath: uploaded.audioPath,
+            durationSec: uploaded.durationSec ?? selected.durationSec,
+            recordedAt: uploaded.recordedAt,
+            previewUrl: previewUrl ?? selected.previewUrl,
+        };
+        setTakes((prev) =>
+            prev.map((x) => (x.id === selected.id ? nextTake : x)),
+        );
+        setSelectedTakeId(nextTake.id);
+        audioPathRef.current = uploaded.audioPath;
+        durationSecRef.current = uploaded.durationSec ?? durationSecRef.current;
+        return { audioPath: uploaded.audioPath, take: nextTake };
+    }, [takes, selectedTakeId, uploadRecordingBlob, t]);
+
     async function handleSaveSelection() {
         const answer = displayTranscript.trim();
-        const audioPath = audioPathRef.current;
         if (!answer) {
             setError(t("recordOrTypeFirst"));
             return;
         }
-        if (!audioPath) {
+        if (!selectedTakeId && !audioPathRef.current) {
             setError(t("speakingSelectRecordingFirst"));
             return;
         }
-        const take = takes.find((x) => x.audioPath === audioPath);
         setSavingSelection(true);
         setError(null);
         try {
+            const { audioPath, take } = await ensureStorageAudioPath();
             const { shareId: newShareId } = await saveSpeakingSelection({
                 questionId: question.id,
                 questionText: question.text,
@@ -528,9 +637,9 @@ export function PracticeModal({
                 topicName,
                 transcript: answer,
                 audioPath,
-                durationSec: durationSecRef.current || take?.durationSec,
-                clipText: take?.clipText ?? answer,
-                recordedAt: take?.recordedAt,
+                durationSec: durationSecRef.current || take.durationSec,
+                clipText: take.clipText || answer,
+                recordedAt: take.recordedAt,
             });
             setShareId(newShareId);
             setSelectionSaved(true);
@@ -539,15 +648,17 @@ export function PracticeModal({
                 topicId: question.topicId,
                 topicName,
             });
-            if (take) {
-                setTakes((prev) => {
-                    const merged = [take, ...prev.filter((x) => x.id !== take.id)];
-                    return merged;
-                });
-            }
+            setTakes((prev) => {
+                const merged = [take, ...prev.filter((x) => x.id !== take.id)];
+                return merged;
+            });
         }
-        catch {
-            setError(t("speakingSaveSelectionFailed"));
+        catch (e) {
+            setError(
+                e instanceof Error && e.message
+                    ? e.message
+                    : t("speakingSaveSelectionFailed"),
+            );
         }
         finally {
             setSavingSelection(false);
@@ -560,7 +671,7 @@ export function PracticeModal({
             setError(t("recordOrTypeFirst"));
             return;
         }
-        if (!audioPathRef.current) {
+        if (!selectedTakeId && !audioPathRef.current) {
             setError(t("speakingFeedbackErrorNoAudio"));
             return;
         }
@@ -569,11 +680,12 @@ export function PracticeModal({
         setFluency(null);
         setLoading(true);
         try {
+            const { audioPath } = await ensureStorageAudioPath();
             const res = await fetch("/api/ielts-speak-feedback", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    audioPath: audioPathRef.current,
+                    audioPath,
                     questionId: question.id,
                     question: question.text,
                     part: question.part,
@@ -604,15 +716,19 @@ export function PracticeModal({
                 score: fb.overall_band,
                 feedbackDetail: fb,
                 shareId: newShareId ?? undefined,
-                audioPath: audioPathRef.current ?? undefined,
+                audioPath,
                 fluency: data.fluency,
                 practicedAt: new Date().toISOString(),
             });
             const next = await getPracticeRecord(question.id);
             setHistory(next.history);
         }
-        catch {
-            setError(t("speakingFeedbackErrorNetwork"));
+        catch (e) {
+            setError(
+                e instanceof Error && e.message
+                    ? e.message
+                    : t("speakingFeedbackErrorNetwork"),
+            );
         }
         finally {
             setLoading(false);
@@ -637,25 +753,42 @@ export function PracticeModal({
         }
     }
     const displayTranscript = transcript + (interimTranscript ? ` ${interimTranscript}` : "");
-    async function handleClose() {
-        await saveDraft(question.id, displayTranscript.trim(), { textOnly: true });
+    const closeModal = useCallback(() => {
+        const draft = (transcriptRef.current + (interimTranscript ? ` ${interimTranscript}` : "")).trim();
+        void saveDraft(question.id, draft, { textOnly: true }).catch(() => {});
         onClose();
-    }
+    }, [question.id, interimTranscript, onClose]);
+
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") closeModal();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [closeModal]);
     const showPart2Prep = isPart2 && examMode && part2Phase === "prep";
     const showPart2Speaking = isPart2 && examMode && part2Phase === "speaking";
     const showPart2Done = isPart2 && examMode && part2Phase === "done";
     const part2AnswerDisabled = isPart2 && examMode && part2Phase === "prep";
     const showAnswerForm = true;
     const part2Cue = isPart2 ? parsePart2Cue(question.text) : null;
-    return (<div ref={modalRootRef} className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={() => void handleClose()} aria-hidden/>
-      <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+    return (<div
+      ref={modalRootRef}
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+      onClick={closeModal}
+    >
+      <div
+        className="relative max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl sm:max-w-4xl lg:max-w-5xl dark:border-zinc-700 dark:bg-zinc-900"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+      >
         <div className="flex items-start justify-between gap-4">
           <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
             {examMode ? t("answerModeTitle") : t("practiceModeTitle")}{" "}
             {isPart2 ? t("part2CueCard") : ""}
           </h3>
-          <button type="button" onClick={() => void handleClose()} className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-300" aria-label={t("ariaClose")}>
+          <button type="button" onClick={closeModal} className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-300" aria-label={t("ariaClose")}>
             <X className="h-5 w-5"/>
           </button>
         </div>
@@ -729,7 +862,7 @@ export function PracticeModal({
                 setTranscript(e.target.value);
                 setInterimTranscript("");
                 setSelectionSaved(false);
-            }} onKeyUp={handleTranscriptKeyUp} rows={4} disabled={part2AnswerDisabled} className="mt-1 w-full resize-y rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"/>
+            }} onKeyUp={handleTranscriptKeyUp} rows={8} disabled={part2AnswerDisabled} className="mt-1 min-h-[10rem] w-full resize-y rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm leading-relaxed text-zinc-900 placeholder:text-zinc-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"/>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button type="button" disabled={part2AnswerDisabled} onClick={() => {
                 if (recording) {
@@ -776,9 +909,10 @@ export function PracticeModal({
                   disabled={
                     loading ||
                     transcribing ||
+                    savingSelection ||
                     !displayTranscript.trim() ||
                     part2AnswerDisabled ||
-                    !audioPathRef.current
+                    (!selectedTakeId && !audioPathRef.current)
                   }
                   className="inline-flex items-center rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-40 dark:bg-amber-700 dark:hover:bg-amber-600"
                 >
@@ -849,7 +983,7 @@ export function PracticeModal({
                           ) : null}
                         </div>
                         {selected ? (
-                          <p className="mt-1.5 line-clamp-2 text-[11px] text-zinc-600 dark:text-zinc-400">
+                          <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
                             {take.clipText}
                           </p>
                         ) : null}
@@ -871,11 +1005,11 @@ export function PracticeModal({
               <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
                 {t("speakingTutorLinkHint")}
               </p>
-              <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-500">
-                {selectionSaved
-                  ? t("speakingTutorLinkAfterSave")
-                  : t("speakingTutorLinkSaveFirst")}
-              </p>
+              {!selectionSaved ? (
+                <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-500">
+                  {t("speakingTutorLinkSaveFirst")}
+                </p>
+              ) : null}
             </div>
             <button
               type="button"

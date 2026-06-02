@@ -1,6 +1,10 @@
 import type { SpeakingRecordingClip } from "@/lib/ielts-speaking-recordings";
 
 const API = "/api/ielts";
+
+function questionApiPath(questionId: string, suffix = ""): string {
+    return `${API}/questions/${encodeURIComponent(questionId)}${suffix}`;
+}
 export type SpeakingPart = "1" | "2" | "3";
 export type Topic = {
     id: string;
@@ -270,13 +274,13 @@ export async function addQuestions(topicId: string, part: SpeakingPart, textBloc
     return data.count ?? 0;
 }
 export async function deleteQuestion(id: string): Promise<void> {
-    await deleteReq(`${API}/questions/${id}`);
+    await deleteReq(questionApiPath(id));
 }
 export async function updateQuestion(id: string, updates: {
     text?: string;
     part?: SpeakingPart;
 }): Promise<void> {
-    await patchJson(`${API}/questions/${id}`, updates);
+    await patchJson(questionApiPath(id), updates);
 }
 export async function getQuestionCountByTopic(topicId: string): Promise<number> {
     const counts = await getJson<Record<string, number>>(`${API}/question-counts`);
@@ -323,7 +327,7 @@ export async function getPracticeRecord(questionId: string): Promise<QuestionPra
         selectedRecordingId?: string;
         recordings?: SpeakingRecordingClip[];
     };
-        }>(`${API}/questions/${questionId}/practice`);
+        }>(questionApiPath(questionId, "/practice"));
         const history = (Array.isArray(data.history) ? data.history : []).filter((h): h is PracticeAttempt => h != null &&
             typeof h === "object" &&
             typeof (h as PracticeAttempt).answer === "string" &&
@@ -374,7 +378,7 @@ export async function saveDraft(
         textOnly?: boolean;
     },
 ): Promise<void> {
-    await postJson(`${API}/questions/${questionId}/practice`, {
+    await postJson(questionApiPath(questionId, "/practice"), {
         draft: transcript,
         ...(opts?.textOnly
             ? { textOnly: true }
@@ -416,5 +420,5 @@ export async function fetchSpeakingClipUrl(audioPath: string): Promise<string | 
     return typeof json.url === "string" ? json.url : null;
 }
 export async function addPracticeAttempt(questionId: string, attempt: PracticeAttempt): Promise<void> {
-    await postJson(`${API}/questions/${questionId}/practice`, { attempt });
+    await postJson(questionApiPath(questionId, "/practice"), { attempt });
 }
