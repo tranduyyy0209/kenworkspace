@@ -159,15 +159,18 @@ export async function POST(req: Request) {
       ? Boolean(preplyHelloTypingPasteSim)
       : Math.random() < 0.08;
 
+  let wsEndpoint: string | null = null;
   try {
     assertDolphinAutomationHostAllowed();
     await authenticateDolphinLocalApi();
     await materializeDolphinBrowserProfile(profileId);
-    const { wsEndpoint, reusedRunningProfile, recoveredZombieProfile } =
+    const attached =
       await attachDolphinBrowserProfile(profileId, {
         knownWsEndpoint,
         profileAlreadyOpen,
       });
+    wsEndpoint = attached.wsEndpoint;
+    const { reusedRunningProfile, recoveredZombieProfile } = attached;
 
     const profileFlags = {
       ...(reusedRunningProfile ? { reusedRunningProfile: true as const } : {}),
@@ -337,6 +340,7 @@ export async function POST(req: Request) {
     let preplyUrl: string | undefined;
     let loginRequired = false;
     try {
+      if (!wsEndpoint) throw new Error("no ws endpoint");
       const browser = await chromium.connectOverCDP(wsEndpoint);
       try {
         const context = browser.contexts()[0] ?? (await browser.newContext());

@@ -22,11 +22,19 @@ export function vocabAddPopupWindowFeaturesForBookmarklet(
   width = VOCAB_ADD_POPUP_WIDTH,
   height = VOCAB_ADD_POPUP_HEIGHT,
 ): string {
-  return `width=${width},height=${height},left=${Math.round(
-    (typeof screen !== "undefined" ? screen.availWidth : 1440) - width,
-  ) / 2)},top=${Math.round(
-    (typeof screen !== "undefined" ? screen.availHeight : 900) - height,
-  ) / 2)},resizable=yes,scrollbars=yes`;
+  const left = Math.max(
+    0,
+    Math.round(
+      ((typeof screen !== "undefined" ? screen.availWidth : 1440) - width) / 2,
+    ),
+  );
+  const top = Math.max(
+    0,
+    Math.round(
+      ((typeof screen !== "undefined" ? screen.availHeight : 900) - height) / 2,
+    ),
+  );
+  return `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`;
 }
 
 const BLOCK_TAGS = [

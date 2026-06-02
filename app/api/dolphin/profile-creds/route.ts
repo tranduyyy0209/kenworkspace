@@ -67,14 +67,30 @@ export async function GET(req: NextRequest) {
   }
 
   const json: unknown = await res.json().catch(() => null);
-  const notes =
-    json && typeof json === "object"
-      ? (json as any).notes?.content ??
-        (json as any).notes ??
-        (json as any).data?.notes?.content ??
-        (json as any).data?.notes ??
-        ""
-      : "";
+  const notes = (() => {
+    if (!json || typeof json !== "object") return "";
+    const obj = json as Record<string, unknown>;
+    const notesObj =
+      obj["notes"] && typeof obj["notes"] === "object"
+        ? (obj["notes"] as Record<string, unknown>)
+        : null;
+    const dataObj =
+      obj["data"] && typeof obj["data"] === "object"
+        ? (obj["data"] as Record<string, unknown>)
+        : null;
+    const dataNotesObj =
+      dataObj && dataObj["notes"] && typeof dataObj["notes"] === "object"
+        ? (dataObj["notes"] as Record<string, unknown>)
+        : null;
+
+    return (
+      (notesObj ? notesObj["content"] : undefined) ??
+      obj["notes"] ??
+      (dataNotesObj ? dataNotesObj["content"] : undefined) ??
+      (dataObj ? dataObj["notes"] : undefined) ??
+      ""
+    );
+  })();
 
   const notesText = typeof notes === "string" ? notes : "";
   const creds = parseProfileLoginCreds(notesText);
