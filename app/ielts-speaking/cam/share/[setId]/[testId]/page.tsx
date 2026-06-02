@@ -1,9 +1,13 @@
 "use client";
 
-import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
+import { HighlightableSegment } from "@/components/ielts";
+import { SpeakingCamReviewLayer } from "@/components/ielts-speaking/speaking-cam-review-layer";
 import { SpeakingFeedbackPanel } from "@/components/ielts-speaking/SpeakingFeedbackPanel";
+import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
 import { useI18n } from "@/components/i18n-provider";
 import { parseStoredSpeakingFeedback } from "@/lib/ielts-speaking-feedback-parse";
+import { camTutorSharePath } from "@/lib/speaking-cam-questions";
+import { speakingCamSegmentId } from "@/lib/speaking-cam-segment-id";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -75,6 +79,7 @@ export default function SpeakingCamSharePage() {
   }
 
   const recorded = data.items.filter((i) => i.audioUrl || i.transcript);
+  const testPagePath = camTutorSharePath(setId, testId);
 
   return (
     <IeltsPracticePageShell className="px-4 py-8 pb-16">
@@ -90,57 +95,68 @@ export default function SpeakingCamSharePage() {
           String(data.items.length),
         )}
       </p>
+      <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
+        Shared review notes appear on the{" "}
+        <Link href={testPagePath} className="font-medium text-violet-700 hover:underline dark:text-violet-300">
+          interactive test page
+        </Link>
+        . Select text there (or below) to view or add notes — no login required.
+      </p>
 
-      <ol className="mt-8 space-y-10">
-        {data.items.map((item) => {
-          const fb = parseStoredSpeakingFeedback(item.feedback);
-          const part =
-            item.part === "2" || item.part === "3" ? item.part : "1";
-          return (
-            <li
-              key={item.questionId}
-              className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
-            >
-              <p className="text-xs font-semibold uppercase text-zinc-500">
-                Part {item.part} · {t("speakingQuestionN").replace("{n}", String(item.number))}
-              </p>
-              <p className="mt-2 whitespace-pre-line text-sm text-zinc-800 dark:text-zinc-200">
-                {item.questionText}
-              </p>
+      <SpeakingCamReviewLayer setId={setId} testId={testId}>
+        <ol className="mt-8 space-y-10">
+          {data.items.map((item) => {
+            const fb = parseStoredSpeakingFeedback(item.feedback);
+            const part =
+              item.part === "2" || item.part === "3" ? item.part : "1";
+            return (
+              <li
+                key={item.questionId}
+                className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+              >
+                <p className="text-xs font-semibold uppercase text-zinc-500">
+                  Part {item.part} · {t("speakingQuestionN").replace("{n}", String(item.number))}
+                </p>
+                <p className="mt-2 whitespace-pre-line text-sm text-zinc-800 dark:text-zinc-200">
+                  <HighlightableSegment id={speakingCamSegmentId(part, item.number)}>
+                    {item.questionText}
+                  </HighlightableSegment>
+                </p>
 
-              {!item.audioUrl && !item.transcript ? (
-                <p className="mt-3 text-xs text-zinc-400">{t("speakingCamNotRecordedYet")}</p>
-              ) : (
-                <>
-                  {item.audioUrl ? (
-                    <div className="mt-4">
-                      <p className="mb-1 text-xs font-medium text-zinc-600">
-                        {t("speakingShareListen")}
-                      </p>
-                      <audio controls src={item.audioUrl} className="w-full" preload="metadata" />
-                    </div>
-                  ) : null}
-                  {item.transcript ? (
-                    <div className="mt-4">
-                      <p className="mb-1 text-xs font-medium text-zinc-600">
-                        {t("speakingShareTranscript")}
-                      </p>
-                      <p className="rounded-lg bg-zinc-50 p-3 text-sm text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                        {item.transcript}
-                      </p>
-                    </div>
-                  ) : null}
-                  {fb ? (
-                    <div className="mt-4">
-                      <SpeakingFeedbackPanel part={part} feedback={fb} t={t} />
-                    </div>
-                  ) : null}
-                </>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+                {!item.audioUrl && !item.transcript ? (
+                  <p className="mt-3 text-xs text-zinc-400">{t("speakingCamNotRecordedYet")}</p>
+                ) : (
+                  <>
+                    {item.audioUrl ? (
+                      <div className="mt-4">
+                        <p className="mb-1 text-xs font-medium text-zinc-600">
+                          {t("speakingShareListen")}
+                        </p>
+                        <audio controls src={item.audioUrl} className="w-full" preload="metadata" />
+                      </div>
+                    ) : null}
+                    {item.transcript ? (
+                      <div className="mt-4">
+                        <p className="mb-1 text-xs font-medium text-zinc-600">
+                          {t("speakingShareTranscript")}
+                        </p>
+                        <p className="rounded-lg bg-zinc-50 p-3 text-sm text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                          {item.transcript}
+                        </p>
+                      </div>
+                    ) : null}
+                    {fb ? (
+                      <div className="mt-4">
+                        <SpeakingFeedbackPanel part={part} feedback={fb} t={t} />
+                      </div>
+                    ) : null}
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </SpeakingCamReviewLayer>
     </IeltsPracticePageShell>
   );
 }

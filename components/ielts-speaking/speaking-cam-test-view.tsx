@@ -1,17 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  AddFlashcardModal,
-  HighlightableSegment,
-  HighlightsContext,
-  IeltsExamLookupStack,
-  getSelectionHighlightInfo,
-  type Highlight,
-  type IeltsExamToolbarState,
-} from "@/components/ielts";
-import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
-import { getSelectionAnchor } from "@/lib/selection-anchor";
+import { useCallback, useEffect, useState } from "react";
+import { HighlightableSegment } from "@/components/ielts";
+import { SpeakingCamReviewLayer } from "@/components/ielts-speaking/speaking-cam-review-layer";
 import { SpeakingExamRunner } from "@/components/ielts-speaking/exam-runner";
 import { PracticeModal } from "@/components/ielts-speaking/practice-modal";
 import type { SpeakingPartContent } from "@/lib/speaking-cam-content";
@@ -20,13 +11,10 @@ import {
   camQuestionId,
   camTutorSharePath,
 } from "@/lib/speaking-cam-questions";
-import {
-  isSpeakingPartFullyRecorded,
-} from "@/lib/daily-ielts-speaking-part-mark";
+import { speakingCamSegmentId } from "@/lib/speaking-cam-segment-id";
+import { isSpeakingPartFullyRecorded } from "@/lib/daily-ielts-speaking-part-mark";
 import type { SpeakingQuestion } from "@/lib/ielts-speaking-storage";
 import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
-import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
-import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 import { useI18n } from "@/components/i18n-provider";
 import { CheckCircle2, Copy, Link2, Mic, Play } from "lucide-react";
 import Link from "next/link";
@@ -61,30 +49,6 @@ export function SpeakingCamTestView({
   );
   const [continuousOpen, setContinuousOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
-
-  const contentRef = useRef<HTMLDivElement>(null);
-  const { highlights, setHighlights } = useIeltsSharedReviewSync(
-    "speaking_cam",
-    setId,
-    testId,
-  );
-  const [toolbar, setToolbar] = useState<
-    (IeltsExamToolbarState & {
-      segmentId: string;
-      start: number;
-      end: number;
-      highlightId?: string;
-    }) | null
-  >(null);
-  const [inlineReview, setInlineReview] = useState<{
-    id: string;
-    comment: string;
-    x: number;
-    y: number;
-  } | null>(null);
-  const [showFlashcardModal, setShowFlashcardModal] = useState(false);
-  const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
-  const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
 
   const refreshProgress = useCallback(async () => {
     try {
@@ -134,100 +98,6 @@ export function SpeakingCamTestView({
       /* ignore */
     }
   }
-
-  const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: "comment", comment?: string) => {
-    if (start >= end) return;
-    setHighlights((prev) => [
-      ...prev,
-      { id: crypto.randomUUID(), segmentId, start, end, ...(type ? { type } : {}), ...(comment !== undefined ? { comment } : {}) },
-    ]);
-  }, []);
-
-  const removeHighlight = useCallback((id: string) => {
-    setHighlights((prev) => prev.filter((h) => h.id !== id));
-  }, []);
-
-  const updateHighlightComment = useCallback((id: string, comment: string) => {
-    setHighlights((prev) =>
-      prev.map((h) => (h.id === id ? { ...h, comment } : h)),
-    );
-  }, []);
-
-  const getSelectionSegmentInfo = useCallback(() => {
-    return getSelectionHighlightInfo(window.getSelection(), highlights);
-  }, [highlights]);
-
-  useEffect(() => {
-    const onMouseUp = () => {
-      if (!contentRef.current) return;
-      setTimeout(() => {
-        const sel = window.getSelection();
-        if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
-          setToolbar(null);
-          return;
-        }
-        const range = sel.getRangeAt(0);
-        const inContent =
-          contentRef.current?.contains(range.startContainer) ||
-          contentRef.current?.contains(range.endContainer);
-        if (!inContent) {
-          setToolbar(null);
-          return;
-        }
-        const info = getSelectionSegmentInfo();
-        if (!info) {
-          setToolbar(null);
-          return;
-        }
-        const anchor = getSelectionAnchor(range);
-        if (!anchor) {
-          setToolbar(null);
-          return;
-        }
-        setToolbar({
-          anchor,
-          segmentId: info.segmentId,
-          start: info.start,
-          end: info.end,
-          highlightId: info.highlightId,
-          selectedText: sel.toString(),
-          sentenceContext: getSentenceContextFromRange(range),
-          hasHighlightId: Boolean(info.highlightId),
-        });
-      }, 0);
-    };
-    document.addEventListener("mouseup", onMouseUp);
-    return () => document.removeEventListener("mouseup", onMouseUp);
-  }, [getSelectionSegmentInfo]);
-
-  const handleHighlightClick = useCallback(() => {
-    if (!toolbar) return;
-    addHighlight(toolbar.segmentId, toolbar.start, toolbar.end);
-    window.getSelection()?.removeAllRanges();
-    setToolbar(null);
-  }, [toolbar, addHighlight]);
-
-  const handleUnhighlightClick = useCallback(() => {
-    if (!toolbar?.highlightId) return;
-    removeHighlight(toolbar.highlightId);
-    window.getSelection()?.removeAllRanges();
-    setToolbar(null);
-  }, [toolbar, removeHighlight]);
-
-  const handleFlashcardClick = useCallback((word: string) => {
-    setFlashcardInitialWord(word);
-    setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
-    setShowFlashcardModal(true);
-    window.getSelection()?.removeAllRanges();
-    setToolbar(null);
-  }, [toolbar?.sentenceContext]);
-
-  const handleCommentClick = useCallback((comment: string) => {
-    if (!toolbar) return;
-    addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, "comment", comment);
-    window.getSelection()?.removeAllRanges();
-    setToolbar(null);
-  }, [toolbar, addHighlight]);
 
   function openPractice(part: "1" | "2" | "3", number: number, text: string) {
     setPracticeQuestion({
@@ -338,14 +208,8 @@ export function SpeakingCamTestView({
         </div>
       </div>
 
-      <HighlightsContext.Provider value={{
-        highlights,
-        addHighlight,
-        removeHighlight,
-        updateHighlightComment,
-        onCommentClick: (id, comment, x, y) => setInlineReview({ id, comment, x, y }),
-      }}>
-        <div ref={contentRef} className="space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+      <SpeakingCamReviewLayer setId={setId} testId={testId}>
+        <div className="space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
           {content.part1.length > 0 && (
             <section>
               <h2 className="mb-4 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
@@ -361,7 +225,7 @@ export function SpeakingCamTestView({
                       {t("speakingQuestionN").replace("{n}", String(q.number))}
                     </span>
                     <p className="mt-1 text-zinc-900 dark:text-zinc-100">
-                      <HighlightableSegment id={`speaking-p1-q${q.number}`}>
+                      <HighlightableSegment id={speakingCamSegmentId("1", q.number)}>
                         {q.text}
                       </HighlightableSegment>
                     </p>
@@ -387,7 +251,7 @@ export function SpeakingCamTestView({
                       {t("speakingQuestionN").replace("{n}", String(q.number))}
                     </span>
                     <p className="mt-1 whitespace-pre-line text-zinc-900 dark:text-zinc-100">
-                      <HighlightableSegment id={`speaking-p2-q${q.number}`}>
+                      <HighlightableSegment id={speakingCamSegmentId("2", q.number)}>
                         {q.text}
                       </HighlightableSegment>
                     </p>
@@ -413,7 +277,7 @@ export function SpeakingCamTestView({
                       {t("speakingQuestionN").replace("{n}", String(q.number))}
                     </span>
                     <p className="mt-1 text-zinc-900 dark:text-zinc-100">
-                      <HighlightableSegment id={`speaking-p3-q${q.number}`}>
+                      <HighlightableSegment id={speakingCamSegmentId("3", q.number)}>
                         {q.text}
                       </HighlightableSegment>
                     </p>
@@ -424,49 +288,7 @@ export function SpeakingCamTestView({
             </section>
           )}
         </div>
-
-        {toolbar && (
-          <IeltsExamLookupStack
-            toolbar={toolbar}
-            dismissRootRef={contentRef}
-            showHighlightButtons
-            onHighlight={handleHighlightClick}
-            onUnhighlight={handleUnhighlightClick}
-            onFlashcard={handleFlashcardClick}
-            onComment={handleCommentClick}
-            onClose={() => setToolbar(null)}
-          />
-        )}
-
-        {inlineReview && (
-          <CommentEditPopover
-            x={inlineReview.x}
-            y={inlineReview.y}
-            initialComment={inlineReview.comment}
-            onSave={(comment) => {
-              updateHighlightComment(inlineReview.id, comment);
-              setInlineReview(null);
-            }}
-            onDelete={() => {
-              removeHighlight(inlineReview.id);
-              setInlineReview(null);
-            }}
-            onClose={() => setInlineReview(null)}
-          />
-        )}
-
-        {showFlashcardModal && (
-          <AddFlashcardModal
-            initialWord={flashcardInitialWord}
-            initialExample={flashcardInitialExample}
-            onClose={() => {
-              setShowFlashcardModal(false);
-              setFlashcardInitialWord("");
-              setFlashcardInitialExample("");
-            }}
-          />
-        )}
-      </HighlightsContext.Provider>
+      </SpeakingCamReviewLayer>
     </>
   );
 }

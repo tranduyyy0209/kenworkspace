@@ -1,0 +1,227 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import {
+  HighlightsContext,
+  IeltsExamLookupStack,
+  getSelectionHighlightInfo,
+  type IeltsExamToolbarState,
+} from "@/components/ielts";
+import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
+import { getSelectionAnchor } from "@/lib/selection-anchor";
+import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
+import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
+
+const AddFlashcardModal = dynamic(
+  () => import("@/components/ielts/AddFlashcardModal").then((m) => m.AddFlashcardModal),
+  { ssr: false },
+);
+
+/** Shared public review notes (highlights + comments) for one Cam speaking test. */
+export function SpeakingCamReviewLayer({
+  setId,
+  testId,
+  children,
+}: {
+  setId: string;
+  testId: string;
+  children: ReactNode;
+}) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const { highlights, setHighlights } = useIeltsSharedReviewSync(
+    "speaking_cam",
+    setId,
+    testId,
+  );
+  const [toolbar, setToolbar] = useState<
+    (IeltsExamToolbarState & {
+      segmentId: string;
+      start: number;
+      end: number;
+      highlightId?: string;
+    }) | null
+  >(null);
+  const [inlineReview, setInlineReview] = useState<{
+    id: string;
+    comment: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [showFlashcardModal, setShowFlashcardModal] = useState(false);
+  const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
+  const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
+
+  const addHighlight = useCallback(
+    (segmentId: string, start: number, end: number, type?: "comment", comment?: string) => {
+      if (start >= end) return;
+      setHighlights((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          segmentId,
+          start,
+          end,
+          ...(type ? { type } : {}),
+          ...(comment !== undefined ? { comment } : {}),
+        },
+      ]);
+    },
+    [setHighlights],
+  );
+
+  const removeHighlight = useCallback(
+    (id: string) => {
+      setHighlights((prev) => prev.filter((h) => h.id !== id));
+    },
+    [setHighlights],
+  );
+
+  const updateHighlightComment = useCallback(
+    (id: string, comment: string) => {
+      setHighlights((prev) =>
+        prev.map((h) => (h.id === id ? { ...h, comment } : h)),
+      );
+    },
+    [setHighlights],
+  );
+
+  const getSelectionSegmentInfo = useCallback(() => {
+    return getSelectionHighlightInfo(window.getSelection(), highlights);
+  }, [highlights]);
+
+  useEffect(() => {
+    const onMouseUp = () => {
+      if (!contentRef.current) return;
+      setTimeout(() => {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+          setToolbar(null);
+          return;
+        }
+        const range = sel.getRangeAt(0);
+        const inContent =
+          contentRef.current?.contains(range.startContainer) ||
+          contentRef.current?.contains(range.endContainer);
+        if (!inContent) {
+          setToolbar(null);
+          return;
+        }
+        const info = getSelectionSegmentInfo();
+        if (!info) {
+          setToolbar(null);
+          return;
+        }
+        const anchor = getSelectionAnchor(range);
+        if (!anchor) {
+          setToolbar(null);
+          return;
+        }
+        setToolbar({
+          anchor,
+          segmentId: info.segmentId,
+          start: info.start,
+          end: info.end,
+          highlightId: info.highlightId,
+          selectedText: sel.toString(),
+          sentenceContext: getSentenceContextFromRange(range),
+          hasHighlightId: Boolean(info.highlightId),
+        });
+      }, 0);
+    };
+    document.addEventListener("mouseup", onMouseUp);
+    return () => document.removeEventListener("mouseup", onMouseUp);
+  }, [getSelectionSegmentInfo]);
+
+  const handleHighlightClick = useCallback(() => {
+    if (!toolbar) return;
+    addHighlight(toolbar.segmentId, toolbar.start, toolbar.end);
+    window.getSelection()?.removeAllRanges();
+    setToolbar(null);
+  }, [toolbar, addHighlight]);
+
+  const handleUnhighlightClick = useCallback(() => {
+    if (!toolbar?.highlightId) return;
+    removeHighlight(toolbar.highlightId);
+    window.getSelection()?.removeAllRanges();
+    setToolbar(null);
+  }, [toolbar, removeHighlight]);
+
+  const handleFlashcardClick = useCallback(
+    (word: string) => {
+      setFlashcardInitialWord(word);
+      setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
+      setShowFlashcardModal(true);
+      window.getSelection()?.removeAllRanges();
+      setToolbar(null);
+    },
+    [toolbar?.sentenceContext],
+  );
+
+  const handleCommentClick = useCallback(
+    (comment: string) => {
+      if (!toolbar) return;
+      addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, "comment", comment);
+      window.getSelection()?.removeAllRanges();
+      setToolbar(null);
+    },
+    [toolbar, addHighlight],
+  );
+
+  return (
+    <HighlightsContext.Provider
+      value={{
+        highlights,
+        addHighlight,
+        removeHighlight,
+        updateHighlightComment,
+        onCommentClick: (id, comment, x, y) =>
+          setInlineReview({ id, comment, x, y }),
+      }}
+    >
+      <div ref={contentRef}>{children}</div>
+
+      {toolbar ? (
+        <IeltsExamLookupStack
+          toolbar={toolbar}
+          dismissRootRef={contentRef}
+          showHighlightButtons
+          onHighlight={handleHighlightClick}
+          onUnhighlight={handleUnhighlightClick}
+          onFlashcard={handleFlashcardClick}
+          onComment={handleCommentClick}
+          onClose={() => setToolbar(null)}
+        />
+      ) : null}
+
+      {inlineReview ? (
+        <CommentEditPopover
+          x={inlineReview.x}
+          y={inlineReview.y}
+          initialComment={inlineReview.comment}
+          onSave={(comment) => {
+            updateHighlightComment(inlineReview.id, comment);
+            setInlineReview(null);
+          }}
+          onDelete={() => {
+            removeHighlight(inlineReview.id);
+            setInlineReview(null);
+          }}
+          onClose={() => setInlineReview(null)}
+        />
+      ) : null}
+
+      {showFlashcardModal ? (
+        <AddFlashcardModal
+          initialWord={flashcardInitialWord}
+          initialExample={flashcardInitialExample}
+          onClose={() => {
+            setShowFlashcardModal(false);
+            setFlashcardInitialWord("");
+            setFlashcardInitialExample("");
+          }}
+        />
+      ) : null}
+    </HighlightsContext.Provider>
+  );
+}

@@ -84,5 +84,10 @@ export function camQuestionLabel(q: SpeakingQuestion): string {
 }
 
 export function camTutorSharePath(setId: string, testId: string): string {
+  return `/ielts-speaking/cam/${encodeURIComponent(setId)}/${encodeURIComponent(testId)}`;
+}
+
+/** Aggregated recording view for tutors (recordings only; notes live on the test page too). */
+export function camRecordingsSharePath(setId: string, testId: string): string {
   return `/ielts-speaking/cam/share/${encodeURIComponent(setId)}/${encodeURIComponent(testId)}`;
 }
