@@ -41,6 +41,7 @@ import {
   pickRandomCoherentPreplyTabSession,
   type CoherentPreplyTabSession,
 } from "@/lib/dolphin/preply-tutor-urls";
+import { parseProfileLoginCreds } from "@/lib/dolphin/parse-profile-login-creds";
 import type {
   BulkCreateFormValues,
   CreateResult,
@@ -708,35 +709,6 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         }
       };
 
-      const parseLoginCreds = (
-        notes: string | undefined,
-      ): {
-        email: string;
-        password: string;
-        totp: string;
-        preplyDisplayName?: string;
-      } | null => {
-        if (!notes) return null;
-        const parts = notes.split("|").map((s) => s.trim());
-        // Minimum: email|password (hotmail doesn't need totp)
-        if (parts.length < 2) return null;
-        const email = parts[0];
-        const password = parts[1];
-        if (!email || !password) return null;
-        // totp at index 3 — optional for hotmail, required only for Gmail
-        const totp = parts[3] ?? "";
-        const displayName =
-          parts.length >= 5 && parts[4] && parts[4].length > 0
-            ? parts[4]
-            : undefined;
-        return {
-          email,
-          password,
-          totp,
-          ...(displayName ? { preplyDisplayName: displayName } : {}),
-        };
-      };
-
       const tryLogin = async (
         pair: ProfilePair,
         profileId: string,
@@ -748,7 +720,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             "en",
             PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
           );
-        const creds = parseLoginCreds(pair.notes);
+        const creds = parseProfileLoginCreds(pair.notes);
         if (!creds) return null;
         const { preplyDisplayName, ...loginFields } = creds;
         const catalogUrl = coherent.catalogSearchUrl?.trim();
@@ -956,6 +928,182 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const runBulkLogin = useCallback(
+    async (
+      pairs: ProfilePair[],
+      form: BulkCreateFormValues,
+      opts?: { studentProfileId?: string },
+    ) => {
+      if (pairs.length === 0) return;
+      if (runRef.current) return;
+
+      const profileId =
+        opts?.studentProfileId?.trim() || pairs[0]?.name.trim() || "";
+      if (!profileId) return;
+
+      const ac = new AbortController();
+      const refs: RunRefs = {
+        ac,
+        cancelledByUser: false,
+        authStopped: false,
+        pausePromise: null,
+      };
+      runRef.current = refs;
+      const signal = ac.signal;
+
+      setState({
+        ...INITIAL_STATE,
+        status: "running",
+        totalCount: 1,
+        pauseReason: "Logging into Preply…",
+      });
+
+      let bulkCatalogSession: CoherentPreplyTabSession;
+      let tutorPublicUrl = "";
+      try {
+        const listRes = await authFetch("/api/dolphin/list-tutor-profiles", {
+          signal,
+        });
+        const listJson = (await listRes.json().catch(() => null)) as
+          | { ok: true; tutors: BulkTutorQueueEntry[] }
+          | { ok: false; reason: string }
+          | null;
+
+        if (!listRes.ok || !listJson?.ok || listJson.tutors.length === 0) {
+          bulkCatalogSession = pickRandomCoherentPreplyTabSession(
+            "en",
+            PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
+          );
+        } else {
+          const rotation = takeNextBulkTutor(listJson.tutors, {
+            preferredProfileId: form.selectedTutorProfileId.trim() || null,
+          });
+          if (rotation) {
+            tutorPublicUrl = rotation.picked.tutorPublicUrl.trim();
+            const campaignTutorPreplyId =
+              tutorPublicUrl.match(/\/tutor\/(\d{5,12})/i)?.[1] ?? "";
+            bulkCatalogSession = campaignTutorPreplyId
+              ? coherentPreplyTabSessionForTutorId("en", campaignTutorPreplyId)
+              : pickRandomCoherentPreplyTabSession(
+                  "en",
+                  PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
+                );
+          } else {
+            bulkCatalogSession = pickRandomCoherentPreplyTabSession(
+              "en",
+              PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
+            );
+          }
+        }
+      } catch {
+        bulkCatalogSession = pickRandomCoherentPreplyTabSession(
+          "en",
+          PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
+        );
+      }
+
+      const pair = pairs[0];
+      const creds = parseProfileLoginCreds(pair.notes);
+      if (!creds) {
+        runRef.current = null;
+        setState({
+          ...INITIAL_STATE,
+          status: "failed",
+          totalCount: 1,
+          errorMessage:
+            "Missing creds in Notes. Use: email|password|recovery|totp",
+        });
+        return;
+      }
+
+      const coherent = bulkCatalogSession;
+      const { preplyDisplayName, ...loginFields } = creds;
+      const catalogUrl = coherent.catalogSearchUrl?.trim();
+      const combinedAfterPreplyUrls = catalogUrl ? [catalogUrl] : [];
+
+      try {
+        const res = await fetch("/api/dolphin/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            profileId,
+            ...loginFields,
+            mailProvider: form.notesMailProvider,
+            ...(pair.notes?.trim()
+              ? { mailReaderLine: pair.notes.trim() }
+              : {}),
+            preplyRefLink: pair.preplyRefLink,
+            preplyTutorPublicProfileUrl: tutorPublicUrl || undefined,
+            ...(preplyDisplayName ? { preplyDisplayName } : {}),
+            ...(combinedAfterPreplyUrls.length > 0
+              ? { afterPreplyUrls: combinedAfterPreplyUrls }
+              : {}),
+            ...(readCachedDolphinWsEndpoint(profileId)
+              ? { knownWsEndpoint: readCachedDolphinWsEndpoint(profileId) }
+              : {}),
+            ...(form.cardNumber?.trim() ? { cardNumber: form.cardNumber.trim() } : {}),
+            ...(form.cardExpiryDate?.trim()
+              ? { cardExpiryDate: form.cardExpiryDate.trim() }
+              : {}),
+            ...(form.cardCvv?.trim() ? { cardCvv: form.cardCvv.trim() } : {}),
+          }),
+          signal,
+        });
+        const data = (await res.json()) as
+          | { ok: true; profileId: string; email: string; wsEndpoint?: string }
+          | { ok: false; profileId: string; reason: string };
+        if (data.ok) {
+          if (data.wsEndpoint) {
+            writeCachedDolphinWsEndpoint(profileId, data.wsEndpoint);
+          }
+          setState({
+            ...INITIAL_STATE,
+            status: "done",
+            totalCount: 1,
+            results: [
+              {
+                kind: "login",
+                ok: true,
+                name: pair.name,
+                profileId,
+                email: data.email,
+              },
+            ],
+          });
+        } else {
+          setState({
+            ...INITIAL_STATE,
+            status: "failed",
+            totalCount: 1,
+            errorMessage: data.reason,
+            results: [
+              {
+                kind: "login",
+                ok: false,
+                name: pair.name,
+                profileId,
+                reason: data.reason,
+              },
+            ],
+          });
+        }
+      } catch (err) {
+        if (!signal.aborted) {
+          setState({
+            ...INITIAL_STATE,
+            status: "failed",
+            totalCount: 1,
+            errorMessage:
+              err instanceof Error ? err.message : "Login network error",
+          });
+        }
+      } finally {
+        runRef.current = null;
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     return () => {
       const refs = runRef.current;
@@ -971,10 +1119,11 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
     () => ({
       state,
       runBulkCreate,
+      runBulkLogin,
       cancelRun,
       resetResults,
     }),
-    [state, runBulkCreate, cancelRun, resetResults],
+    [state, runBulkCreate, runBulkLogin, cancelRun, resetResults],
   );
 
   return (

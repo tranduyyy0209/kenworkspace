@@ -30,6 +30,12 @@ export type DolphinContextValue = {
     pairs: ProfilePair[],
     form: BulkCreateFormValues,
   ) => Promise<void>;
+  /** Re-login existing Dolphin profile(s) using Notes creds (no create). */
+  runBulkLogin: (
+    pairs: ProfilePair[],
+    form: BulkCreateFormValues,
+    opts?: { studentProfileId?: string },
+  ) => Promise<void>;
   cancelRun: () => void;
   resetResults: () => void;
 };

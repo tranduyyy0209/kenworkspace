@@ -46,6 +46,7 @@ import {
 import type { Locale } from "@/lib/i18n";
 import { DOLPHIN_INPUT_CLASS, Field } from "@/components/dolphin/shared/field";
 import type { BulkRunState } from "@/components/dolphin/bulk-create-form";
+import type { DolphinState } from "@/lib/dolphin/context";
 import { useDolphin } from "@/lib/dolphin/context";
 
 /** Short labels for the subject dropdown (aligned with chat pairs page). */
@@ -313,6 +314,32 @@ function clearArmedKeys(armedKey: string) {
   }
 }
 
+const SCHEDULE_RUNNING_SUFFIX = ":schedule-running";
+
+function markScheduleRunning(armedKey: string) {
+  try {
+    localStorage.setItem(`${armedKey}${SCHEDULE_RUNNING_SUFFIX}`, "1");
+  } catch {
+    /* ignore */
+  }
+}
+
+function clearScheduleRunning(armedKey: string) {
+  try {
+    localStorage.removeItem(`${armedKey}${SCHEDULE_RUNNING_SUFFIX}`);
+  } catch {
+    /* ignore */
+  }
+}
+
+function isScheduleRunning(armedKey: string): boolean {
+  try {
+    return localStorage.getItem(`${armedKey}${SCHEDULE_RUNNING_SUFFIX}`) === "1";
+  } catch {
+    return false;
+  }
+}
+
 type StartOk = {
   ok: true;
   profileId: string;
@@ -410,9 +437,9 @@ export function DolphinOpenProfilePairPanel({
   bulkRunState = null,
 }: DolphinOpenProfilePairPanelProps) {
   const { t, locale } = useI18n();
-  const { runBulkCreate } = useDolphin();
+  const { runBulkCreate, runBulkLogin } = useDolphin();
   // Keep a ref so async handlers can read latest dolphin state after awaiting runBulkCreate.
-  const dolphinStateRef = useRef<{ status: string } | null>(null);
+  const dolphinStateRef = useRef<DolphinState | null>(null);
 
   const initialForm = useMemo(
     () => initialFormFields(keys.formKey, scheduleSlotOffsetMs),
@@ -593,6 +620,9 @@ export function DolphinOpenProfilePairPanel({
   const scheduleGenRef = useRef(0);
   const prevLessonStartInputRef = useRef<string | null>(null);
   const lessonAutoResumedRef = useRef(false);
+  const scheduleAutoResumeRef = useRef(false);
+  /** Set when user stops profiles; cleared after successful Preply login. */
+  const profilesStoppedRef = useRef(false);
   const wsTutorRef = useRef<string | null>(null);
   const wsStudentRef = useRef<string | null>(null);
   const inLessonScheduleCancelRef = useRef<(() => void) | null>(null);
@@ -638,6 +668,7 @@ export function DolphinOpenProfilePairPanel({
     ) {
       scheduleGenRef.current += 1;
       clearArmedKeys(keys.armedKey);
+      clearScheduleRunning(keys.armedKey);
       setArmedResume(null);
     }
     prevLessonStartInputRef.current = scheduleKey;
@@ -1074,7 +1105,10 @@ export function DolphinOpenProfilePairPanel({
       const useInLesson = Boolean(inLesson?.bubbles.length);
       const knownWsEndpoint = readCachedDolphinWsEndpoint(profileId);
       const pretrialLaunch = !alwaysLessonChatTabs;
-      const profileAlreadyOpen = assumeProfileOpen || Boolean(knownWsEndpoint);
+      const profileAlreadyOpen =
+        Boolean(knownWsEndpoint) &&
+        !profilesStoppedRef.current &&
+        (assumeProfileOpen || Boolean(knownWsEndpoint));
       const attachOnly =
         profileAlreadyOpen && !openHello && !alwaysLessonChatTabs;
       const messagesOnly = pretrialLaunch && profileAlreadyOpen && openHello;
@@ -1212,6 +1246,7 @@ export function DolphinOpenProfilePairPanel({
     const isCancelled = () => scheduleGenRef.current !== myGen;
 
     setBusy(true);
+    markScheduleRunning(keys.armedKey);
     const cachedTutorWs = tid ? readCachedDolphinWsEndpoint(tid) : undefined;
     const cachedStudentWs = sid ? readCachedDolphinWsEndpoint(sid) : undefined;
     setWsTutor(cachedTutorWs ?? null);
@@ -1594,6 +1629,9 @@ export function DolphinOpenProfilePairPanel({
         !catalogAlreadySent &&
         sid
       ) {
+        if (!(await ensureStudentPreplyLogin(sid))) {
+          return;
+        }
         if (Date.now() < pretrialCatalogAt.getTime()) {
           if (!(await waitUntil(pretrialCatalogAt, isCancelled))) {
             abortWait("catalog");
@@ -1685,6 +1723,9 @@ export function DolphinOpenProfilePairPanel({
 
       await new Promise<void>((r) => setTimeout(r, randomPauseMs(100, 2_400)));
       if (sid) {
+        if (!(await ensureStudentPreplyLogin(sid))) {
+          return;
+        }
         const typingStudent = samplePreplyHelloTyping();
         const studentRes = await postStart(
           sid,
@@ -1707,6 +1748,7 @@ export function DolphinOpenProfilePairPanel({
 
       toast.success(t("dolphinOpenProfileSuccessBoth"));
       clearArmedKeys(keys.armedKey);
+      clearScheduleRunning(keys.armedKey);
       setArmedResume(null);
     } catch {
       toast.error(t("dolphinOpenProfileNetworkError"));
@@ -1714,6 +1756,9 @@ export function DolphinOpenProfilePairPanel({
       if (!lessonTimelineActiveRef.current) {
         setBusy(false);
         setPlannedLessonOpens(null);
+      }
+      if (scheduleGenRef.current === myGen) {
+        clearScheduleRunning(keys.armedKey);
       }
     }
   }
@@ -1729,11 +1774,17 @@ export function DolphinOpenProfilePairPanel({
     inLessonScheduleCancelRef.current?.();
     inLessonScheduleCancelRef.current = null;
     clearArmedKeys(keys.armedKey);
+    clearScheduleRunning(keys.armedKey);
     setArmedResume(null);
     setInLessonPreviewShown(false);
     setPlannedLessonOpens(null);
     setPlannedPretrialPhases(null);
     setBusy(false);
+    const tid = tutorProfileId.trim();
+    const sid = studentProfileId.trim();
+    if (tid) clearCachedDolphinWsEndpoint(tid);
+    if (sid) clearCachedDolphinWsEndpoint(sid);
+    profilesStoppedRef.current = true;
     setWsTutor(null);
     setWsStudent(null);
     wsTutorRef.current = null;
@@ -1824,6 +1875,61 @@ export function DolphinOpenProfilePairPanel({
     if (!snap) return;
     await resumeFromSnap(snap);
   }
+
+  /** After HMR / tab reload: continue an in-flight pretrial schedule without Stop. */
+  useEffect(() => {
+    if (!allowed || scheduleAutoResumeRef.current) return;
+    const snap = loadArmedKeys(keys.armedKey);
+    if (!snap || !isScheduleRunning(keys.armedKey)) return;
+    if (new Date(snap.plannedStudentAt).getTime() <= Date.now() + 8_000) {
+      clearScheduleRunning(keys.armedKey);
+      return;
+    }
+    scheduleAutoResumeRef.current = true;
+    void resumeFromSnap(snap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allowed, keys.armedKey]);
+
+  const ensureStudentPreplyLogin = useCallback(
+    async (sid: string): Promise<boolean> => {
+      if (
+        !bulkRunState?.canRun ||
+        !bulkRunState.pairs.length ||
+        !bulkRunState.pairs[0]?.notes?.trim()
+      ) {
+        return true;
+      }
+      if (
+        readCachedDolphinWsEndpoint(sid) &&
+        !profilesStoppedRef.current
+      ) {
+        return true;
+      }
+      try {
+        await runBulkLogin(bulkRunState.pairs, bulkRunState.values, {
+          studentProfileId: sid,
+        });
+      } catch {
+        toast.error(t("dolphinOpenProfileNetworkError"));
+        return false;
+      }
+      if (dolphinStateRef.current?.status === "failed") {
+        toast.error(
+          dolphinStateRef.current.errorMessage ??
+            t("dolphinOpenProfileFailed"),
+        );
+        return false;
+      }
+      profilesStoppedRef.current = false;
+      const ws = readCachedDolphinWsEndpoint(sid);
+      if (ws) {
+        wsStudentRef.current = ws;
+        setWsStudent(ws);
+      }
+      return true;
+    },
+    [bulkRunState, runBulkLogin, t],
+  );
 
   /**
    * Pretrial: catalog (student) → tutor Messages → student Messages (first inbox).
@@ -1936,6 +2042,7 @@ export function DolphinOpenProfilePairPanel({
 
     // ── Merged flow: create + login profiles first (if bulk pairs available) ──
     let resolvedSid = sid;
+    const studentIdKnown = Boolean(sid.trim());
     if (
       flat &&
       bulkRunState &&
@@ -1944,7 +2051,35 @@ export function DolphinOpenProfilePairPanel({
     ) {
       setBusy(true);
       try {
-        await runBulkCreate(bulkRunState.pairs, bulkRunState.values);
+        if (!studentIdKnown) {
+          await runBulkCreate(bulkRunState.pairs, bulkRunState.values);
+        } else {
+          resolvedSid = sid.trim();
+          if (
+            profilesStoppedRef.current ||
+            !readCachedDolphinWsEndpoint(resolvedSid)
+          ) {
+            await runBulkLogin(
+              bulkRunState.pairs,
+              bulkRunState.values,
+              { studentProfileId: resolvedSid },
+            );
+            if (dolphinStateRef.current?.status === "failed") {
+              toast.error(
+                dolphinStateRef.current.errorMessage ??
+                  t("dolphinOpenProfileFailed"),
+              );
+              setBusy(false);
+              return;
+            }
+            profilesStoppedRef.current = false;
+            const ws = readCachedDolphinWsEndpoint(resolvedSid);
+            if (ws) {
+              wsStudentRef.current = ws;
+              setWsStudent(ws);
+            }
+          }
+        }
       } catch {
         toast.error(t("dolphinOpenProfileNetworkError"));
         setBusy(false);
@@ -2007,7 +2142,8 @@ export function DolphinOpenProfilePairPanel({
       flat &&
       bulkRunState &&
       bulkRunState.canRun &&
-      bulkRunState.pairs.length > 0;
+      bulkRunState.pairs.length > 0 &&
+      !studentIdKnown;
 
     try {
       await runScheduleCore({
