@@ -114,12 +114,6 @@ export function speakingBandsLookUniformlyScored(
   return new Set(bands).size === 1;
 }
 
-export function minWordsForSpeakingFeedback(part: SpeakingPart): number {
-  if (part === "2") return 80;
-  if (part === "3") return 40;
-  return 20;
-}
-
 export function buildSpeakingFeedbackSystemPrompt(
   part: SpeakingPart,
   locale: "en" | "vi",

@@ -96,7 +96,7 @@ export async function uploadSpeakingClip(input: {
   part: "1" | "2" | "3";
   topicName?: string;
   priorTranscript?: string;
-  /** When false, only upload + transcribe (practice modal multi-take). Default true. */
+  /** When false, only transcribe (no Supabase). Default: persist to storage + DB. */
   persist?: boolean;
 }): Promise<UploadSpeakingClipResult> {
   const formData = new FormData();

@@ -103,18 +103,23 @@ let bucketEnsured = false;
 /** Create private bucket once per runtime if missing (service role). */
 export async function ensureSpeakingAudioBucket(db: SupabaseClient): Promise<void> {
   if (bucketEnsured) return;
-  const { data: buckets, error: listErr } = await db.storage.listBuckets();
-  if (listErr) throw listErr;
-  if (buckets?.some((b) => b.name === SPEAKING_AUDIO_BUCKET || b.id === SPEAKING_AUDIO_BUCKET)) {
-    bucketEnsured = true;
-    return;
-  }
-  const { error: createErr } = await db.storage.createBucket(SPEAKING_AUDIO_BUCKET, {
-    public: false,
-    fileSizeLimit: 25 * 1024 * 1024,
-  });
-  if (createErr && !/already exists/i.test(createErr.message)) {
-    throw createErr;
+  try {
+    const { data: buckets, error: listErr } = await db.storage.listBuckets();
+    if (!listErr && buckets?.some((b) => b.name === SPEAKING_AUDIO_BUCKET || b.id === SPEAKING_AUDIO_BUCKET)) {
+      bucketEnsured = true;
+      return;
+    }
+    if (!listErr) {
+      const { error: createErr } = await db.storage.createBucket(SPEAKING_AUDIO_BUCKET, {
+        public: false,
+        fileSizeLimit: 25 * 1024 * 1024,
+      });
+      if (createErr && !/already exists/i.test(createErr.message)) {
+        console.warn("[ielts-speaking-audio] createBucket:", createErr.message);
+      }
+    }
+  } catch (e) {
+    console.warn("[ielts-speaking-audio] ensure bucket:", e);
   }
   bucketEnsured = true;
 }
@@ -124,7 +129,7 @@ export function isStorageConfigError(err: unknown): boolean {
     err && typeof err === "object" && "message" in err
       ? String((err as { message: string }).message)
       : String(err ?? "");
-  return /bucket not found|missing service role|missing_service_role|storage unavailable/i.test(
+  return /bucket not found|missing service role|missing_service_role|storage unavailable|row-level security|RLS|JWT|service_role/i.test(
     msg,
   );
 }

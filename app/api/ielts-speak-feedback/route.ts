@@ -11,7 +11,6 @@ import {
   buildSpeakingFeedbackRescorePrompt,
   buildSpeakingFeedbackSystemPrompt,
   buildSpeakingFeedbackUserText,
-  minWordsForSpeakingFeedback,
   parseSpeakingFeedbackJson,
   speakingBandsLookUniformlyScored,
   speakingFeedbackRequestSchema,
@@ -124,19 +123,6 @@ export async function POST(req: Request) {
       durationSec = tr.durationSec;
     }
 
-    const words = transcript.split(/\s+/).filter(Boolean).length;
-    const minWords = minWordsForSpeakingFeedback(part);
-    if (words < minWords) {
-      return NextResponse.json(
-        {
-          error: `Answer too short (${words} words). Speak at least ~${minWords} words for feedback.`,
-          wordCount: words,
-          minWords,
-        },
-        { status: 400 },
-      );
-    }
-
     const fluency = computeSpeakingFluency(transcript, durationSec);
     const userText = buildSpeakingFeedbackUserText(
       part,
@@ -175,26 +161,32 @@ export async function POST(req: Request) {
       }
     }
 
-    const db = supabaseForUserData();
-    const { meta } = await getPracticeMeta(db, questionId);
-    const { shareId } = await upsertSpeakingPublicShare(db, {
-      questionId,
-      questionText: question,
-      part,
-      topicName,
-      transcript,
-      audioPath,
-      durationSec: fluency.durationSec,
-      feedback,
-      fluency,
-      existingShareId: meta.shareId,
-    });
-    await persistPracticeDraftAndShare(db, {
-      questionId,
-      draft: transcript,
-      shareId,
-      lastAudioPath: audioPath,
-    });
+    let shareId: string | undefined;
+    try {
+      const db = supabaseForUserData();
+      const { meta } = await getPracticeMeta(db, questionId);
+      const upserted = await upsertSpeakingPublicShare(db, {
+        questionId,
+        questionText: question,
+        part,
+        topicName,
+        transcript,
+        audioPath,
+        durationSec: fluency.durationSec,
+        feedback,
+        fluency,
+        existingShareId: meta.shareId,
+      });
+      shareId = upserted.shareId;
+      await persistPracticeDraftAndShare(db, {
+        questionId,
+        draft: transcript,
+        shareId,
+        lastAudioPath: audioPath,
+      });
+    } catch (persistErr) {
+      console.error("ielts-speak-feedback persist:", persistErr);
+    }
 
     const uniformBands = speakingBandsLookUniformlyScored(feedback.criteria);
 

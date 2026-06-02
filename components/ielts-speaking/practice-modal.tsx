@@ -8,7 +8,10 @@ import { playBeep } from "@/lib/beep";
 import type { SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
 import { tryMarkSpeakingDailyTaskIfPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
-import type { SpeakingRecordingClip } from "@/lib/ielts-speaking-recordings";
+import {
+    mergeRecordingClips,
+    type SpeakingRecordingClip,
+} from "@/lib/ielts-speaking-recordings";
 import {
     addPracticeAttempt,
     fetchSpeakingClipUrl,
@@ -264,7 +267,25 @@ export function PracticeModal({
         getPracticeRecord(question.id).then(async (data) => {
             if (cancelled)
                 return;
-            const clips = data.meta?.recordings ?? [];
+            let clips = data.meta?.recordings ?? [];
+            const lastPath = data.meta?.lastAudioPath;
+            if (
+                clips.length === 0 &&
+                lastPath &&
+                !isLocalAudioPath(lastPath)
+            ) {
+                clips = [
+                    {
+                        id: lastPath,
+                        audioPath: lastPath,
+                        clipText:
+                            data.draft?.trim() ||
+                            data.meta?.lastTranscript?.trim() ||
+                            "",
+                        recordedAt: new Date().toISOString(),
+                    },
+                ];
+            }
             const hydrated = clips.length > 0 ? await hydrateTakeUrls(clips) : [];
             if (cancelled)
                 return;
@@ -434,7 +455,11 @@ export function PracticeModal({
                         const msg =
                             data?.code === "storage_config"
                                 ? t("speakingAudioStorageError")
-                                : data?.error || t("transcriptionFailed");
+                                : data?.code === "transcription_failed"
+                                  ? t("transcriptionFailed")
+                                  : typeof data?.error === "string"
+                                    ? data.error
+                                    : t("transcriptionFailed");
                         setError(msg);
                         return;
                     }
@@ -447,14 +472,18 @@ export function PracticeModal({
                             : new Date().toISOString();
                     const durationSec =
                         typeof data.durationSec === "number" ? data.durationSec : undefined;
+                    const persistFailed = Boolean(data.persistFailed) || !audioPath;
                     const takeId = audioPath || `local-${Date.now()}`;
-                    if (!audioPath) {
+                    if (persistFailed) {
                         pendingBlobByTakeRef.current.set(takeId, {
                             blob,
                             blobMime,
                             fileExt,
                         });
                         audioPath = takeId;
+                        setError(t("speakingAudioStorageError"));
+                    } else {
+                        pendingBlobByTakeRef.current.delete(takeId);
                     }
                     const previewUrl = !isLocalAudioPath(audioPath)
                         ? await fetchSpeakingClipUrl(audioPath)
@@ -467,7 +496,54 @@ export function PracticeModal({
                         recordedAt,
                         previewUrl,
                     };
-                    setTakes((prev) => [clip, ...prev.filter((x) => x.id !== clip.id)]);
+                    const persistClip: SpeakingRecordingClip = {
+                        id: takeId,
+                        audioPath,
+                        clipText,
+                        durationSec,
+                        recordedAt,
+                    };
+                    if (!persistFailed) {
+                        if (typeof data.shareId === "string") {
+                            setShareId(data.shareId);
+                        }
+                    }
+                    setTakes((prev) => {
+                        const merged = [
+                            clip,
+                            ...prev.filter((x) => x.id !== clip.id),
+                        ];
+                        if (!persistFailed) {
+                            const recordings = mergeRecordingClips(
+                                prev.map(
+                                    ({
+                                        id,
+                                        audioPath: ap,
+                                        clipText: ct,
+                                        durationSec: ds,
+                                        recordedAt: ra,
+                                    }) => ({
+                                        id,
+                                        audioPath: ap,
+                                        clipText: ct,
+                                        durationSec: ds,
+                                        recordedAt: ra,
+                                    }),
+                                ),
+                                persistClip,
+                            );
+                            void saveDraft(question.id, clipText, {
+                                lastAudioPath: audioPath,
+                                shareId:
+                                    typeof data.shareId === "string"
+                                        ? data.shareId
+                                        : undefined,
+                                selectedRecordingId: takeId,
+                                recordings,
+                            }).catch(() => {});
+                        }
+                        return merged;
+                    });
                     setSelectedTakeId(clip.id);
                     audioPathRef.current = audioPath;
                     durationSecRef.current = durationSec ?? 0;
@@ -549,7 +625,7 @@ export function PracticeModal({
                 body: formData,
             });
             const data = await res.json();
-            if (!res.ok || typeof data.audioPath !== "string" || !data.audioPath) {
+            if (!res.ok || !data?.text) {
                 const msg =
                     data?.code === "storage_config"
                         ? t("speakingAudioStorageError")
@@ -557,6 +633,17 @@ export function PracticeModal({
                           ? data.error
                           : t("speakingSaveSelectionFailed");
                 throw new Error(msg);
+            }
+            if (
+                data.persistFailed ||
+                typeof data.audioPath !== "string" ||
+                !data.audioPath
+            ) {
+                throw new Error(
+                    data?.code === "storage_config"
+                        ? t("speakingAudioStorageError")
+                        : t("speakingSaveSelectionFailed"),
+                );
             }
             return {
                 audioPath: data.audioPath,
@@ -580,9 +667,10 @@ export function PracticeModal({
     }> => {
         const selected =
             takes.find((x) => x.id === selectedTakeId) ??
-            takes.find((x) => x.audioPath === audioPathRef.current);
+            takes.find((x) => x.audioPath === audioPathRef.current) ??
+            takes[0];
         if (!selected) {
-            throw new Error(t("speakingSelectRecordingFirst"));
+            throw new Error(t("speakingFeedbackErrorNoAudio"));
         }
         if (!isLocalAudioPath(selected.audioPath)) {
             audioPathRef.current = selected.audioPath;
@@ -666,15 +754,15 @@ export function PracticeModal({
     }
 
     async function handleGetFeedback() {
-        const answer = displayTranscript.trim();
-        if (!answer) {
-            setError(t("recordOrTypeFirst"));
-            return;
-        }
-        if (!selectedTakeId && !audioPathRef.current) {
+        if (loading || transcribing) return;
+        if (takes.length === 0) {
             setError(t("speakingFeedbackErrorNoAudio"));
             return;
         }
+        const selectedTake =
+            takes.find((x) => x.id === selectedTakeId) ?? takes[0];
+        const answer =
+            displayTranscript.trim() || selectedTake?.clipText?.trim() || "";
         setError(null);
         setFeedback(null);
         setFluency(null);
@@ -695,12 +783,7 @@ export function PracticeModal({
             });
             const data = await res.json();
             if (!res.ok) {
-                if (res.status === 400 && data.minWords) {
-                    setError(t("speakingFeedbackErrorShort"));
-                }
-                else {
-                    setError(data.error || t("speakingFeedbackErrorGeneric"));
-                }
+                setError(data.error || t("speakingFeedbackErrorGeneric"));
                 return;
             }
             const fb = data.feedback as SpeakingFeedbackResult;
@@ -710,18 +793,22 @@ export function PracticeModal({
             const newShareId =
                 typeof data.shareId === "string" ? data.shareId : shareId;
             if (newShareId) setShareId(newShareId);
-            await addPracticeAttempt(question.id, {
-                answer,
-                overall_band: fb.overall_band,
-                score: fb.overall_band,
-                feedbackDetail: fb,
-                shareId: newShareId ?? undefined,
-                audioPath,
-                fluency: data.fluency,
-                practicedAt: new Date().toISOString(),
-            });
-            const next = await getPracticeRecord(question.id);
-            setHistory(next.history);
+            try {
+                await addPracticeAttempt(question.id, {
+                    answer,
+                    overall_band: fb.overall_band,
+                    score: fb.overall_band,
+                    feedbackDetail: fb,
+                    shareId: newShareId ?? undefined,
+                    audioPath,
+                    fluency: data.fluency,
+                    practicedAt: new Date().toISOString(),
+                });
+                const next = await getPracticeRecord(question.id);
+                setHistory(next.history);
+            } catch {
+                /* feedback already shown — history save is best-effort */
+            }
         }
         catch (e) {
             setError(
@@ -906,15 +993,8 @@ export function PracticeModal({
                 <button
                   type="button"
                   onClick={() => void handleGetFeedback()}
-                  disabled={
-                    loading ||
-                    transcribing ||
-                    savingSelection ||
-                    !displayTranscript.trim() ||
-                    part2AnswerDisabled ||
-                    (!selectedTakeId && !audioPathRef.current)
-                  }
-                  className="inline-flex items-center rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-40 dark:bg-amber-700 dark:hover:bg-amber-600"
+                  aria-busy={loading || transcribing}
+                  className="inline-flex items-center rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-white hover:bg-amber-700 dark:bg-amber-700 dark:hover:bg-amber-600"
                 >
                   {loading ? t("scoringDots") : t("getScoreAI")}
                 </button>

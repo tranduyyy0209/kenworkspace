@@ -26,11 +26,18 @@ const metaSchema = z.object({
   questionText: z.string().min(1).max(8000),
   part: z.enum(["1", "2", "3"]),
   topicName: z.string().max(200).optional(),
-  /** Full transcript after this clip (client may send accumulated text). */
   transcript: z.string().max(20_000).optional(),
 });
 
+function errorMessage(err: unknown): string {
+  if (err && typeof err === "object" && "message" in err) {
+    return String((err as { message: string }).message);
+  }
+  return String(err ?? "");
+}
+
 function audioErrorResponse(err: unknown): NextResponse {
+  const msg = errorMessage(err);
   console.error("ielts-speaking/audio error:", err);
   if (isStorageConfigError(err)) {
     return NextResponse.json(
@@ -42,7 +49,7 @@ function audioErrorResponse(err: unknown): NextResponse {
       { status: 503 },
     );
   }
-  if (isTranscriptionError(err)) {
+  if (isTranscriptionError(err) || /openai|api key|rate limit|insufficient_quota/i.test(msg)) {
     return NextResponse.json(
       {
         error: "Could not transcribe audio. Try recording again (speak 3+ seconds).",
@@ -52,9 +59,82 @@ function audioErrorResponse(err: unknown): NextResponse {
     );
   }
   return NextResponse.json(
-    { error: "Could not process audio. Try again.", code: "processing_failed" },
+    { error: "Could not process audio. Try again.", code: "processing_failed", detail: msg.slice(0, 200) },
     { status: 500 },
   );
+}
+
+/** Upload + share rows — failures must not discard a good transcript. */
+async function tryPersistRecording(input: {
+  questionId: string;
+  questionText: string;
+  part: "1" | "2" | "3";
+  topicName?: string;
+  transcriptIn?: string;
+  clipText: string;
+  audioPath: string;
+  buffer: Buffer;
+  contentType: string;
+  durationSec: number;
+}): Promise<{
+  audioPath?: string;
+  shareId?: string;
+  transcript: string;
+  persistFailed?: boolean;
+  persistCode?: string;
+}> {
+  let db;
+  try {
+    db = requireServiceStorage();
+  } catch {
+    return {
+      transcript: input.clipText,
+      persistFailed: true,
+      persistCode: "storage_config",
+    };
+  }
+
+  try {
+    await uploadSpeakingAudio(db, input.audioPath, input.buffer, input.contentType);
+
+    const { draft: prevDraft, meta } = await getPracticeMeta(db, input.questionId);
+    const accumulated =
+      input.transcriptIn?.trim() ||
+      (prevDraft.trim() && input.clipText
+        ? `${prevDraft.trim()} ${input.clipText}`
+        : input.clipText || prevDraft);
+
+    const { shareId } = await upsertSpeakingPublicShare(db, {
+      questionId: input.questionId,
+      questionText: input.questionText,
+      part: input.part,
+      topicName: input.topicName,
+      transcript: accumulated,
+      audioPath: input.audioPath,
+      durationSec: input.durationSec,
+      existingShareId: meta.shareId,
+    });
+
+    await persistPracticeDraftAndShare(db, {
+      questionId: input.questionId,
+      draft: accumulated,
+      shareId,
+      lastAudioPath: input.audioPath,
+    });
+
+    return {
+      audioPath: input.audioPath,
+      shareId,
+      transcript: accumulated,
+    };
+  } catch (err) {
+    console.error("ielts-speaking/audio persist:", err);
+    return {
+      transcript: input.clipText,
+      persistFailed: true,
+      persistCode: isStorageConfigError(err) ? "storage_config" : "persist_failed",
+    };
+  }
 }
 
 export async function POST(req: Request) {
@@ -93,9 +173,9 @@ export async function POST(req: Request) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    if (buffer.length < 500) {
+    if (buffer.length < 64) {
       return NextResponse.json(
-        { error: "Recording too short. Speak a bit longer." },
+        { error: "Recording empty. Try again." },
         { status: 400 },
       );
     }
@@ -119,66 +199,41 @@ export async function POST(req: Request) {
       fallbackDuration,
     );
 
-    // Practice mode: skip storage entirely — client uses blob URL for local playback.
+    const recordedAt = new Date().toISOString();
+    const base = {
+      text: clipText,
+      durationSec,
+      recordedAt,
+    };
+
     if (!persist) {
       return NextResponse.json({
-        text: clipText,
+        ...base,
         transcript: clipText,
-        durationSec,
-        recordedAt: new Date().toISOString(),
       });
     }
 
-    // Persist mode: require Supabase storage.
-    let db;
-    try {
-      db = requireServiceStorage();
-    } catch {
-      return NextResponse.json(
-        {
-          error:
-            "Audio storage is not set up (Supabase bucket or service role). Ask admin to run scripts/sql/ielts_speaking_audio_bucket.sql.",
-          code: "storage_config",
-        },
-        { status: 503 },
-      );
-    }
-
     const audioPath = buildAudioStoragePath(questionId, ext);
-    await uploadSpeakingAudio(db, audioPath, buffer, contentType);
-
-    const { draft: prevDraft, meta } = await getPracticeMeta(db, questionId);
-    const accumulated =
-      transcriptIn?.trim() ||
-      (prevDraft.trim() && clipText
-        ? `${prevDraft.trim()} ${clipText}`
-        : clipText || prevDraft);
-
-    const { shareId } = await upsertSpeakingPublicShare(db, {
+    const persisted = await tryPersistRecording({
       questionId,
       questionText,
       part,
       topicName,
-      transcript: accumulated,
+      transcriptIn,
+      clipText,
       audioPath,
+      buffer,
+      contentType,
       durationSec,
-      existingShareId: meta.shareId,
-    });
-
-    await persistPracticeDraftAndShare(db, {
-      questionId,
-      draft: accumulated,
-      shareId,
-      lastAudioPath: audioPath,
     });
 
     return NextResponse.json({
-      text: clipText,
-      transcript: accumulated,
-      audioPath,
-      durationSec,
-      shareId,
-      recordedAt: new Date().toISOString(),
+      ...base,
+      transcript: persisted.transcript,
+      audioPath: persisted.audioPath,
+      shareId: persisted.shareId,
+      persistFailed: persisted.persistFailed ?? false,
+      code: persisted.persistCode,
     });
   } catch (err) {
     return audioErrorResponse(err);
