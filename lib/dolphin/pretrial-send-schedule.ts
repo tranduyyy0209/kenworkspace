@@ -321,34 +321,24 @@ export function rollPretrialSendSchedule(lessonStart: Date): {
   return rollPretrialOpenTimes(lessonStart);
 }
 
-/** Minimum lead before lesson start to schedule profile opens. */
+/** @deprecated Lesson chats no longer require pre-lesson headroom. */
 export const LESSON_OPEN_MIN_HEADROOM_MS = 5 * 60 * 1000;
-const LESSON_TUTOR_LEAD_MIN_MS = 8 * 60 * 1000;
-const LESSON_TUTOR_LEAD_MAX_MS = 28 * 60 * 1000;
-/** Preply lesson chats: student opens ≤1 min after tutor (random). */
+/** Enter classroom ~1.5–2.5 min after lesson start (wall clock). */
+const LESSON_CLASSROOM_ENTRY_AFTER_START_MIN_MS = 90 * 1000;
+const LESSON_CLASSROOM_ENTRY_AFTER_START_MAX_MS = 150 * 1000;
+/** Long after the entry window — reconnect opens profiles soon. */
+const LESSON_RECONNECT_AFTER_ENTRY_MS = 45 * 60 * 1000;
+/** Preply lesson chats: student opens shortly after tutor (random). */
 const LESSON_STUDENT_AFTER_TUTOR_MIN_MS = 12 * 1000;
 const LESSON_STUDENT_AFTER_TUTOR_MAX_MS = 60 * 1000;
 
-/** In-lesson automation: tutor/student open shortly before `lessonStart`. */
+/** In-lesson automation: lesson start may be in the past by up to ~1 min. */
 export function isLessonScheduleFeasible(
   lessonStart: Date,
   nowMs: number = Date.now(),
 ): boolean {
   const end = lessonStart.getTime();
-  if (Number.isNaN(end) || end <= nowMs + LESSON_OPEN_MIN_HEADROOM_MS) {
-    return false;
-  }
-  const earliestTutor = Math.max(
-    nowMs + 2 * 60 * 1000,
-    end - LESSON_TUTOR_LEAD_MAX_MS,
-  );
-  const latestTutor = end - LESSON_TUTOR_LEAD_MIN_MS;
-  const latestStudent = end - 60_000;
-  return (
-    latestTutor > earliestTutor &&
-    latestStudent >
-      earliestTutor + LESSON_STUDENT_AFTER_TUTOR_MIN_MS
-  );
+  return !Number.isNaN(end) && end > nowMs - 60_000;
 }
 
 function rollLessonStudentAfterTutor(tutorAt: Date): Date {
@@ -367,7 +357,10 @@ export function rollLessonImmediateOpenTimes(
   return { tutorAt, studentAt: rollLessonStudentAfterTutor(tutorAt) };
 }
 
-/** Before lesson: open shortly before class; after lesson: open now (reconnect). */
+/**
+ * Scheduled lesson: wait until ~2 min after lesson start before opening Dolphin.
+ * Long after that window: reconnect (open soon).
+ */
 export function rollLessonProfileOpenPlan(
   lessonStart: Date,
   nowMs: number = Date.now(),
@@ -377,10 +370,20 @@ export function rollLessonProfileOpenPlan(
     const immediate = rollLessonImmediateOpenTimes(nowMs);
     return { ...immediate, openNow: true };
   }
-  if (lessonMs <= nowMs + LESSON_OPEN_MIN_HEADROOM_MS) {
+  const entryMidMs =
+    lessonMs +
+    (LESSON_CLASSROOM_ENTRY_AFTER_START_MIN_MS +
+      LESSON_CLASSROOM_ENTRY_AFTER_START_MAX_MS) /
+      2;
+  if (nowMs > entryMidMs + LESSON_RECONNECT_AFTER_ENTRY_MS) {
     return { ...rollLessonImmediateOpenTimes(nowMs), openNow: true };
   }
   return { ...rollLessonProfileOpenTimes(lessonStart, nowMs), openNow: false };
+}
+
+/** Jitter within the entry window — do not use {@link withIrregularMinute} (it randomizes the whole minute). */
+function lessonOpenJitterMs(): number {
+  return Math.floor(Math.random() * 45_000);
 }
 
 export function rollLessonProfileOpenTimes(
@@ -388,33 +391,22 @@ export function rollLessonProfileOpenTimes(
   nowMs: number = Date.now(),
 ): { tutorAt: Date; studentAt: Date } {
   const lessonMs = lessonStart.getTime();
-  const tutorLead =
-    LESSON_TUTOR_LEAD_MIN_MS +
-    Math.random() * (LESSON_TUTOR_LEAD_MAX_MS - LESSON_TUTOR_LEAD_MIN_MS);
-  let tutorAt = new Date(lessonMs - tutorLead);
-  if (tutorAt.getTime() < nowMs + 2 * 60 * 1000) {
-    tutorAt = new Date(nowMs + 2 * 60 * 1000);
+  const entryOffset =
+    LESSON_CLASSROOM_ENTRY_AFTER_START_MIN_MS +
+    Math.random() *
+      (LESSON_CLASSROOM_ENTRY_AFTER_START_MAX_MS -
+        LESSON_CLASSROOM_ENTRY_AFTER_START_MIN_MS);
+  let tutorAt = new Date(lessonMs + entryOffset + lessonOpenJitterMs());
+
+  const latestEntryMs = lessonMs + LESSON_CLASSROOM_ENTRY_AFTER_START_MAX_MS;
+  const minTutorMs = nowMs + 2 * 60 * 1000;
+  if (tutorAt.getTime() < minTutorMs && nowMs > latestEntryMs) {
+    tutorAt = new Date(minTutorMs + lessonOpenJitterMs());
   }
-  tutorAt = withIrregularMinute(tutorAt);
-  let studentAt = rollLessonStudentAfterTutor(tutorAt);
-  const studentCap = lessonMs - 60_000;
-  if (studentAt.getTime() > studentCap) {
-    const gap = studentAt.getTime() - tutorAt.getTime();
-    tutorAt = withIrregularMinute(new Date(studentCap - gap));
-    if (tutorAt.getTime() < nowMs + 2 * 60 * 1000) {
-      tutorAt = new Date(nowMs + 2 * 60 * 1000);
-    }
-    studentAt = rollLessonStudentAfterTutor(tutorAt);
-    if (studentAt.getTime() > studentCap) {
-      studentAt = new Date(
-        Math.max(
-          tutorAt.getTime() + LESSON_STUDENT_AFTER_TUTOR_MIN_MS,
-          studentCap,
-        ),
-      );
-    }
-  }
-  studentAt = withIrregularMinute(studentAt);
+
+  let studentAt = new Date(
+    rollLessonStudentAfterTutor(tutorAt).getTime() + lessonOpenJitterMs(),
+  );
   if (studentAt.getTime() <= tutorAt.getTime()) {
     studentAt = new Date(tutorAt.getTime() + LESSON_STUDENT_AFTER_TUTOR_MIN_MS);
   }

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   isBlackholeFeedRunning,
-  startBlackholeFeed,
-  stopBlackholeFeed,
+  turnOffBlackholeLessonAudio,
+  turnOnBlackholeLessonAudio,
 } from "@/lib/blackhole-feed-server";
 
 export const runtime = "nodejs";
@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
   if (!allowLocalDevOnly(req)) {
     return NextResponse.json({ error: "Chỉ dùng trên dev localhost." }, { status: 403 });
   }
-  const result = startBlackholeFeed();
+  const result = await turnOnBlackholeLessonAudio();
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 500 });
   }
@@ -35,6 +35,6 @@ export async function DELETE(req: NextRequest) {
   if (!allowLocalDevOnly(req)) {
     return NextResponse.json({ error: "Chỉ dùng trên dev localhost." }, { status: 403 });
   }
-  stopBlackholeFeed();
+  await turnOffBlackholeLessonAudio();
   return NextResponse.json({ running: false });
 }

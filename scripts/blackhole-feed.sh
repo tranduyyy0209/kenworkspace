@@ -15,5 +15,5 @@ fi
 
 echo "Không có file → phát pink noise (Ctrl+C dừng) → $DEVICE"
 exec ffmpeg -hide_banner -loglevel warning -re \
-  -f lavfi -i "anoisesrc=color=pink:amplitude=0.22:sample_rate=48000" \
+  -f lavfi -i "anoisesrc=color=pink:amplitude=0.85:sample_rate=48000" \
   -f audiotoolbox "$DEVICE"

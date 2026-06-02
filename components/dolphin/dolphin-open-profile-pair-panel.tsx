@@ -26,7 +26,6 @@ import {
   isPretrialSendPlanFeasible,
   isPretrialThreePhasePlanFeasible,
   parseDatetimeLocalInput,
-  rollLessonImmediateOpenTimes,
   rollLessonProfileOpenPlan,
   rollPretrialThreePhaseOpenTimes,
   rollImminentThreePhaseOpenTimes,
@@ -978,14 +977,12 @@ export function DolphinOpenProfilePairPanel({
         ? t("dolphinOpenProfileInvalidLessonStart")
         : inLessonError && !inLessonThread
           ? inLessonError
-          : inLessonThread && !inLessonCharsOk
+            : inLessonThread && !inLessonCharsOk
             ? t("dolphinOpenProfilePretrialMessageTooLong").replace(
                 "{max}",
                 String(PREPLY_HELLO_AUTOMATION_MAX_CHARS),
               )
-            : inLessonLoading && !inLessonThread
-              ? t("dolphinOpenProfileInLessonLoadingHint")
-              : null
+            : null
     : null;
 
   async function fetchInLessonThreadFromApi(
@@ -1089,6 +1086,21 @@ export function DolphinOpenProfilePairPanel({
     durationSec: number;
     anchorMs: number;
   };
+
+  /** macOS local dev: SwitchAudioSource + BlackHole ffmpeg (turnon). */
+  function triggerLocalMacAudioOn() {
+    if (!alwaysLessonChatTabs || typeof window === "undefined") return;
+    const h = window.location.hostname;
+    if (h !== "localhost" && h !== "127.0.0.1") return;
+    void fetch("/api/local-mac-audio-on", { method: "POST" }).catch(() => {});
+  }
+
+  function triggerLocalMacAudioOff() {
+    if (!alwaysLessonChatTabs || typeof window === "undefined") return;
+    const h = window.location.hostname;
+    if (h !== "localhost" && h !== "127.0.0.1") return;
+    void fetch("/api/local-mac-audio-on", { method: "DELETE" }).catch(() => {});
+  }
 
   async function postStart(
     profileId: string,
@@ -1427,6 +1439,7 @@ export function DolphinOpenProfilePairPanel({
           } else {
             toast.info(t("dolphinOpenProfileLessonTutorJoining"));
           }
+          triggerLocalMacAudioOn();
           const tutorRes = await postStart(
             tid,
             ".",
@@ -1560,6 +1573,7 @@ export function DolphinOpenProfilePairPanel({
             setPlannedLessonOpens(null);
             clearArmedKeys(keys.armedKey);
             setArmedResume(null);
+            triggerLocalMacAudioOff();
           },
           sendBubble: async (bubble) => {
             try {
@@ -1769,6 +1783,7 @@ export function DolphinOpenProfilePairPanel({
   }
 
   async function handleStopProfiles() {
+    triggerLocalMacAudioOff();
     scheduleGenRef.current += 1;
     lessonTimelineActiveRef.current = false;
     inLessonScheduleCancelRef.current?.();
@@ -1975,19 +1990,6 @@ export function DolphinOpenProfilePairPanel({
           }
           const plan = rollLessonProfileOpenPlan(parsedLessonStart);
           lessonOpenNow = plan.openNow;
-          if (!isPretrialSendPlanFeasible(plan.tutorAt, plan.studentAt)) {
-            const immediate = rollLessonImmediateOpenTimes();
-            if (
-              !isPretrialSendPlanFeasible(
-                immediate.tutorAt,
-                immediate.studentAt,
-              )
-            ) {
-              toast.error(t("dolphinOpenProfileSendPlanNotFeasible"));
-              return null;
-            }
-            return immediate;
-          }
           return plan;
         })()
       : (() => {
@@ -2315,11 +2317,6 @@ export function DolphinOpenProfilePairPanel({
                   ) : null}
                   {alwaysLessonChatTabs ? (
                     <>
-                      {inLessonLoading ? (
-                        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                          {t("dolphinOpenProfileInLessonLoadingHint")}
-                        </p>
-                      ) : null}
                       {inLessonError ? (
                         <p className="mt-2 text-xs text-red-600 dark:text-red-400">
                           {t("dolphinOpenProfileInLessonLoadError")}
