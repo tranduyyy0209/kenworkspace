@@ -50,6 +50,10 @@ type Props = {
   initialExample?: string;
   onClose: () => void;
   onSaved?: () => void;
+  /** Bookmarklet popup: full window, no dimmed overlay. */
+  popupWindow?: boolean;
+  /** Popup / bookmarklet: load dictionary immediately for `initialWord`. */
+  autoLookupOnMount?: boolean;
 };
 
 export function AddFlashcardModal({
@@ -57,6 +61,8 @@ export function AddFlashcardModal({
   initialExample,
   onClose,
   onSaved,
+  popupWindow = false,
+  autoLookupOnMount = false,
 }: Props) {
   const { t } = useI18n();
   const posLabel = (pos: string) => dictionaryPosLabel(pos, t);
@@ -86,6 +92,14 @@ export function AddFlashcardModal({
   useEffect(() => {
     setSearchInput(initialWord.trim());
   }, [initialWord]);
+
+  useEffect(() => {
+    if (!autoLookupOnMount) return;
+    const w = initialWord.trim();
+    if (w.length < 2) return;
+    skipDefineDebounceRef.current = true;
+    setLookupVersion((n) => n + 1);
+  }, [autoLookupOnMount, initialWord]);
 
   useEffect(() => {
     contextExampleRef.current = initialExample?.trim() ?? "";
@@ -319,14 +333,22 @@ export function AddFlashcardModal({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
-      onClick={onClose}
+      className={
+        popupWindow
+          ? "flex min-h-screen flex-col bg-white dark:bg-zinc-900"
+          : "fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+      }
+      onClick={popupWindow ? undefined : onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-flashcard-title"
     >
       <div
-        className="flex max-h-[min(92vh,900px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+        className={
+          popupWindow
+            ? "flex min-h-screen w-full flex-col overflow-hidden bg-white dark:bg-zinc-900"
+            : "flex max-h-[min(92vh,900px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+        }
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">

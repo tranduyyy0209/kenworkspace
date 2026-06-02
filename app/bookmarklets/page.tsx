@@ -46,7 +46,7 @@ export default function BookmarkletsPage() {
                 />
                 <BookmarkletCard
                     title="Save to Vocab"
-                    description="Lưu flashcard (define + Save)."
+                    description="Giao diện Add vocab đầy đủ (nghĩa, sense, ví dụ RTE, gợi ý folder)."
                     href={vocabHref}
                 />
             </div>
