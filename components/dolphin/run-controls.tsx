@@ -101,6 +101,12 @@ export function RunControls({
         </div>
       ) : null}
 
+      {state.status === "running" && state.pauseReason ? (
+        <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-200">
+          {state.pauseReason}
+        </div>
+      ) : null}
+
       {nameErrors.length > 0 ? (
         <details className="rounded-lg border border-zinc-200 bg-zinc-50 p-2 text-xs dark:border-zinc-700 dark:bg-zinc-900/40">
           <summary className="cursor-pointer text-zinc-600 dark:text-zinc-400">

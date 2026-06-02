@@ -1232,96 +1232,8 @@ export function DolphinOpenProfilePairPanel({
     }
   }
 
-  async function ensurePreplyLoginFromProfileNotes(
-    profileId: string,
-    fallbackProfileId?: string,
-  ): Promise<boolean> {
-    try {
-      async function fetchCreds(pid: string) {
-        const res = await authFetch(
-          `/api/dolphin/profile-creds?profileId=${encodeURIComponent(pid)}`,
-        );
-        const json = (await res.json().catch(() => null)) as
-          | {
-              ok: true;
-              profileId: string;
-              creds: {
-                email: string;
-                password: string;
-                totp: string;
-                preplyDisplayName?: string;
-              } | null;
-              reason?: string;
-            }
-          | { ok: false; reason: string }
-          | null;
-        return { res, json };
-      }
-
-      let credsProfileId = profileId;
-      let fetched = await fetchCreds(profileId);
-      if (
-        fetched.res.ok &&
-        fetched.json &&
-        fetched.json.ok &&
-        !fetched.json.creds &&
-        fallbackProfileId?.trim()
-      ) {
-        credsProfileId = fallbackProfileId.trim();
-        fetched = await fetchCreds(credsProfileId);
-      }
-
-      if (!fetched.res.ok || !fetched.json || !fetched.json.ok) {
-        toast.error(
-          (fetched.json &&
-          "reason" in fetched.json &&
-          typeof fetched.json.reason === "string"
-            ? fetched.json.reason
-            : t("dolphinOpenProfileFailed")) as string,
-        );
-        return false;
-      }
-      if (!fetched.json.creds) {
-        toast.error(
-          (fetched.json.reason as string) ||
-            "Missing creds in profile Notes (email|password…).",
-        );
-        return false;
-      }
-
-      const knownWsEndpoint = readCachedDolphinWsEndpoint(profileId);
-      const loginRes = await authFetch("/api/dolphin/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          profileId,
-          email: fetched.json.creds.email,
-          password: fetched.json.creds.password,
-          totp: fetched.json.creds.totp,
-          ...(fetched.json.creds.preplyDisplayName
-            ? { preplyDisplayName: fetched.json.creds.preplyDisplayName }
-            : {}),
-          ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
-        }),
-      });
-      const loginJson = (await loginRes.json().catch(() => null)) as
-        | { ok: true; wsEndpoint?: string }
-        | { ok: false; reason?: string }
-        | null;
-      if (!loginRes.ok || !loginJson || !loginJson.ok) {
-        toast.error(
-          (loginJson && "reason" in loginJson && typeof loginJson.reason === "string"
-            ? loginJson.reason
-            : t("dolphinOpenProfileFailed")) as string,
-        );
-        return false;
-      }
-      return true;
-    } catch {
-      toast.error(t("dolphinOpenProfileNetworkError"));
-      return false;
-    }
-  }
+  // Note: we intentionally do NOT auto-login. If Preply redirects to /login,
+  // user should login manually in Dolphin and rerun.
 
   type ScheduleMode = "fresh" | "resume";
 
@@ -1859,6 +1771,14 @@ export function DolphinOpenProfilePairPanel({
       }
 
       if (!tutorAlreadySent && tid) {
+        // Guard: tutor should not message before the student profile exists/logged in.
+        // (In flat/create mode, student may be empty until after signup/book flow completes.)
+        if (!sid) {
+          toast.error(
+            "Student profile is missing — skip tutor message until the student account is created/logged in.",
+          );
+          return;
+        }
         if (Date.now() < rolled.tutorAt.getTime()) {
           if (!(await waitUntil(rolled.tutorAt, isCancelled))) {
             abortWait("tutor");
@@ -1875,6 +1795,8 @@ export function DolphinOpenProfilePairPanel({
           typingTutor,
           "tutor",
           tutorInLesson,
+          // Don't auto-send hello/messages; open chat only.
+          false,
         );
         if (isCancelled()) return;
         if (!tutorRes.ok) {
@@ -1919,9 +1841,6 @@ export function DolphinOpenProfilePairPanel({
 
       await new Promise<void>((r) => setTimeout(r, randomPauseMs(100, 2_400)));
       if (sid) {
-        if (!(await ensureStudentPreplyLogin(sid))) {
-          return;
-        }
         const typingStudent = samplePreplyHelloTyping();
         const studentRes = await postStart(
           sid,
@@ -1929,6 +1848,7 @@ export function DolphinOpenProfilePairPanel({
           typingStudent,
           "student",
           studentInLesson,
+          false,
         );
         if (isCancelled()) return;
         if (!studentRes.ok) {
@@ -2089,43 +2009,11 @@ export function DolphinOpenProfilePairPanel({
 
   const ensureStudentPreplyLogin = useCallback(
     async (sid: string): Promise<boolean> => {
-      if (
-        !bulkRunState?.canRun ||
-        !bulkRunState.pairs.length ||
-        !bulkRunState.pairs[0]?.notes?.trim()
-      ) {
-        return true;
-      }
-      if (
-        readCachedDolphinWsEndpoint(sid) &&
-        !profilesStoppedRef.current
-      ) {
-        return true;
-      }
-      try {
-        await runBulkLogin(bulkRunState.pairs, bulkRunState.values, {
-          studentProfileId: sid,
-        });
-      } catch {
-        toast.error(t("dolphinOpenProfileNetworkError"));
-        return false;
-      }
-      if (dolphinStateRef.current?.status === "failed") {
-        toast.error(
-          dolphinStateRef.current.errorMessage ??
-            t("dolphinOpenProfileFailed"),
-        );
-        return false;
-      }
-      profilesStoppedRef.current = false;
-      const ws = readCachedDolphinWsEndpoint(sid);
-      if (ws) {
-        wsStudentRef.current = ws;
-        setWsStudent(ws);
-      }
+      // Intentionally disabled: user will login manually if needed.
+      void sid;
       return true;
     },
-    [bulkRunState, runBulkLogin, t],
+    [],
   );
 
   /**

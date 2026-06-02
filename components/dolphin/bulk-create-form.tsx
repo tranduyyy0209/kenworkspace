@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_NAME_PREFIX,
   DEFAULT_START_INDEX,
@@ -10,6 +10,7 @@ import type { BulkCreateFormValues, ProfilePair } from "@/lib/dolphin/types";
 import { FormFields } from "@/components/dolphin/form-fields";
 import { RunControls } from "@/components/dolphin/run-controls";
 import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
+import { authFetch } from "@/lib/auth-context";
 import {
   parseProxyList,
   parseNotesList,
@@ -36,101 +37,25 @@ const INITIAL_FORM: BulkCreateFormValues = {
   cardNumber: "",
   cardExpiryDate: "",
   cardCvv: "",
+  bookSecondTrialFromCatalog: true,
 };
 
-const BULK_CREATE_FORM_STORAGE_KEY = "dolphin-bulk-create-form-v1";
-
-function loadBulkCreateFormDraft(): BulkCreateFormValues {
-  if (typeof window === "undefined") return INITIAL_FORM;
-  try {
-    const raw = localStorage.getItem(BULK_CREATE_FORM_STORAGE_KEY);
-    if (!raw) return INITIAL_FORM;
-    const d = JSON.parse(raw) as Partial<BulkCreateFormValues>;
-    return {
-      ...INITIAL_FORM,
-      tag: typeof d.tag === "string" ? d.tag : INITIAL_FORM.tag,
-      proxiesText:
-        typeof d.proxiesText === "string"
-          ? d.proxiesText
-          : INITIAL_FORM.proxiesText,
-      profileNamesText:
-        typeof d.profileNamesText === "string"
-          ? d.profileNamesText
-          : INITIAL_FORM.profileNamesText,
-      notesText:
-        typeof d.notesText === "string" ? d.notesText : INITIAL_FORM.notesText,
-      notesMailProvider:
-        d.notesMailProvider === "hotmail" || d.notesMailProvider === "gmail"
-          ? d.notesMailProvider
-          : "hotmail",
-      preplyRefLinksText:
-        typeof d.preplyRefLinksText === "string" && d.preplyRefLinksText.includes("preply.com")
-          ? d.preplyRefLinksText
-          : INITIAL_FORM.preplyRefLinksText,
-      selectedTutorProfileId:
-        typeof d.selectedTutorProfileId === "string"
-          ? d.selectedTutorProfileId
-          : INITIAL_FORM.selectedTutorProfileId,
-      lessonStartInput:
-        typeof d.lessonStartInput === "string"
-          ? d.lessonStartInput
-          : INITIAL_FORM.lessonStartInput,
-      selectedFarmProfileId:
-        typeof d.selectedFarmProfileId === "string"
-          ? d.selectedFarmProfileId
-          : INITIAL_FORM.selectedFarmProfileId,
-      studentProfileId:
-        typeof d.studentProfileId === "string"
-          ? d.studentProfileId
-          : INITIAL_FORM.studentProfileId,
-      studentCatalogSendInput:
-        typeof d.studentCatalogSendInput === "string"
-          ? d.studentCatalogSendInput
-          : INITIAL_FORM.studentCatalogSendInput,
-      studentSendInput:
-        typeof d.studentSendInput === "string"
-          ? d.studentSendInput
-          : INITIAL_FORM.studentSendInput,
-      cardNumber:
-        typeof d.cardNumber === "string" ? d.cardNumber : INITIAL_FORM.cardNumber,
-      cardExpiryDate:
-        typeof d.cardExpiryDate === "string"
-          ? d.cardExpiryDate
-          : INITIAL_FORM.cardExpiryDate,
-      cardCvv:
-        typeof d.cardCvv === "string" ? d.cardCvv : INITIAL_FORM.cardCvv,
-    };
-  } catch {
-    return INITIAL_FORM;
-  }
+async function loadDraftFromServer(): Promise<Partial<BulkCreateFormValues> | null> {
+  const res = await authFetch("/api/dolphin/bulk-create-draft");
+  const json = (await res.json().catch(() => null)) as
+    | { ok: true; draft: Partial<BulkCreateFormValues> | null }
+    | { ok: false; reason: string }
+    | null;
+  if (!res.ok || !json?.ok) return null;
+  return json.draft ?? null;
 }
 
-function saveBulkCreateFormDraft(values: BulkCreateFormValues): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(
-      BULK_CREATE_FORM_STORAGE_KEY,
-      JSON.stringify({
-        tag: values.tag,
-        proxiesText: values.proxiesText,
-        profileNamesText: values.profileNamesText,
-        notesText: values.notesText,
-        notesMailProvider: values.notesMailProvider,
-        preplyRefLinksText: values.preplyRefLinksText,
-        selectedTutorProfileId: values.selectedTutorProfileId,
-        lessonStartInput: values.lessonStartInput,
-        selectedFarmProfileId: values.selectedFarmProfileId,
-        studentProfileId: values.studentProfileId,
-        studentCatalogSendInput: values.studentCatalogSendInput,
-        studentSendInput: values.studentSendInput,
-        cardNumber: values.cardNumber,
-        cardExpiryDate: values.cardExpiryDate,
-        cardCvv: values.cardCvv,
-      }),
-    );
-  } catch {
-    /* quota / private mode */
-  }
+async function saveDraftToServer(values: BulkCreateFormValues): Promise<void> {
+  await authFetch("/api/dolphin/bulk-create-draft", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(values),
+  }).catch(() => {});
 }
 
 export type BulkRunState = {
@@ -153,19 +78,32 @@ export function BulkCreateForm({
   dolphinProfiles?: DolphinProfileOption[] | null;
 } = {}) {
   const [values, setValues] = useState<BulkCreateFormValues>(INITIAL_FORM);
-  const [hydrated, setHydrated] = useState(false);
+  const hydratedRef = useRef(false);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { state } = useDolphin();
 
   useEffect(() => {
-    setValues(loadBulkCreateFormDraft());
-    setHydrated(true);
+    let alive = true;
+    void (async () => {
+      const draft = await loadDraftFromServer().catch(() => null);
+      if (!alive) return;
+      setValues({ ...INITIAL_FORM, ...(draft ?? {}) });
+      hydratedRef.current = true;
+    })();
+    return () => {
+      alive = false;
+    };
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
-    saveBulkCreateFormDraft(values);
+    if (!hydratedRef.current) return;
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    // Debounce to avoid spamming DB on every keystroke.
+    saveTimerRef.current = setTimeout(() => {
+      void saveDraftToServer(values);
+    }, 650);
     onValuesChange?.(values);
-  }, [hydrated, values]);
+  }, [values]);
 
   const isActive = state.status === "running" || state.status === "paused";
 
@@ -202,6 +140,12 @@ export function BulkCreateForm({
     if (refLinkErrors.length > 0) return "Fix Preply ref link errors first.";
     if (parsedNames.length === 0) return null;
     if (parsedProxies.length === 0) return "Add one proxy per account.";
+    // Old flow: user opens Farm + fetches ref link BEFORE running.
+    // If a Farm is selected, require at least one ref link line to avoid Step 0 automation.
+    if (values.selectedFarmProfileId?.trim() && parsedRefLinks.length === 0) {
+      return "Get Preply referral link from Farm first (Farm profile → Open/Get Link), then run.";
+    }
+    // Card fields are optional; if provided, payment flow can run later in /api/dolphin/login.
     if (parsedNames.length !== parsedProxies.length) {
       return `Names (${parsedNames.length}) and proxies (${parsedProxies.length}) must match.`;
     }
@@ -212,7 +156,16 @@ export function BulkCreateForm({
       return `Ref links (${parsedRefLinks.length}) and names (${parsedNames.length}) count must match.`;
     }
     return null;
-  }, [parsedNames, parsedProxies, parsedNotes, parsedRefLinks, nameErrors, proxyErrors, refLinkErrors]);
+  }, [
+    parsedNames,
+    parsedProxies,
+    parsedNotes,
+    parsedRefLinks,
+    nameErrors,
+    proxyErrors,
+    refLinkErrors,
+    values.selectedFarmProfileId,
+  ]);
 
   const canRun = useMemo(
     () =>

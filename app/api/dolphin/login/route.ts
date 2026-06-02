@@ -37,6 +37,7 @@ import {
 import { assertDolphinAutomationHostAllowed } from "@/lib/dolphin/local-api-origin";
 import { fillPreplyCheckoutCard } from "@/lib/dolphin/preply-checkout-card";
 import { bookPreplyTrialLesson } from "@/lib/dolphin/preply-book-trial";
+import { bookPreplyTrialLessonFromCatalog } from "@/lib/dolphin/preply-book-trial-catalog";
 import {
   authenticateDolphinLocalApi,
   materializeDolphinBrowserProfile,
@@ -84,6 +85,8 @@ const bodySchema = z.object({
   cardCvv: z.string().trim().optional(),
   /** If true, auto-book trial lesson on the tutor profile before checkout. */
   bookTrialLesson: z.boolean().optional().default(false),
+  /** If true, after paying first trial, book a second trial from the catalog (price_lowest). */
+  bookSecondTrialFromCatalog: z.boolean().optional().default(false),
 });
 
 type LoginResponse =
@@ -105,42 +108,37 @@ async function humanPause(
   await page.waitForTimeout(randomPauseMs(minMs, maxMs));
 }
 
-async function humanScroll(page: import("playwright-core").Page) {
-  const steps = randInt(2, 6);
-  for (let i = 0; i < steps; i++) {
-    const by = randInt(120, 620);
-    await page.mouse.wheel(0, by).catch(() => {});
-    await humanPause(page, 420, 2_100);
+function withRandomCatalogPage(
+  url: string,
+  opts?: { maxPage?: number },
+): string {
+  const maxPage = Math.max(1, Math.min(25, opts?.maxPage ?? 5));
+  const page = randomInt(1, maxPage + 1); // 1..maxPage
+  try {
+    const u = new URL(url);
+    u.searchParams.set("page", String(page));
+    u.hash = "";
+    return u.toString();
+  } catch {
+    // Best-effort: append/replace `page` in string.
+    const cleaned = url.replace(/([?&])page=\d+/i, "$1page=" + page);
+    if (cleaned !== url) return cleaned;
+    return url.includes("?") ? `${url}&page=${page}` : `${url}?page=${page}`;
   }
 }
 
-async function warmUpPreply(
-  page: import("playwright-core").Page,
-  opts?: { light?: boolean },
-) {
-  const light = opts?.light === true;
-  if (Math.random() < (light ? 0.45 : 0.92)) {
-    await wiggleMouseHuman(page).catch(() => {});
+function normalizeSecondTrialCatalogUrl(url: string): string {
+  // Vietnamese has fewer tutors; use English catalog as fallback.
+  try {
+    const u = new URL(url);
+    u.pathname = u.pathname.replace(
+      /\/online\/vietnamese-tutors\/?$/i,
+      "/online/english-tutors",
+    );
+    return u.toString();
+  } catch {
+    return url.replace(/\/online\/vietnamese-tutors\b/i, "/online/english-tutors");
   }
-  await humanPause(page, light ? 400 : 1_600, light ? 2_200 : 6_200);
-  await humanScroll(page);
-  if (!light && Math.random() < 0.55) {
-    await humanScroll(page);
-  }
-  if (Math.random() < (light ? 0.35 : 0.88)) {
-    await wiggleMouseHuman(page).catch(() => {});
-  }
-  const moves = randInt(light ? 1 : 3, light ? 4 : 9);
-  for (let i = 0; i < moves; i++) {
-    await page.mouse
-      .move(randInt(120, 980), randInt(140, 720), {
-        steps: randInt(5, 22),
-      })
-      .catch(() => {});
-    await humanPause(page, light ? 120 : 320, light ? 900 : 2_200);
-  }
-  await page.mouse.wheel(0, -randInt(60, 420)).catch(() => {});
-  await humanPause(page, light ? 280 : 520, light ? 1_100 : 2_400);
 }
 
 function preplyLocaleFromRef(refUrl: string): string {
@@ -466,7 +464,7 @@ async function preplyStudentEmailSignup(
     await dwellReadPage(page).catch(() => {});
   }
 
-  await warmUpPreply(page, { light: typingFast }).catch(() => {});
+  // No warm-up scrolling: keep flow deterministic.
 
   let landedUrl = page.url();
   if (/\/restricted-user\b/i.test(landedUrl)) {
@@ -1060,13 +1058,14 @@ async function openPreplyPostSignupTabs(
   context: import("playwright-core").BrowserContext,
   urls: string[],
   log: (...args: unknown[]) => void,
-  opts?: { mailReaderLine?: string },
+  opts?: { mailReaderLine?: string; enableCatalogWarmup?: boolean },
 ): Promise<void> {
   if (urls.length === 0) return;
-  log(`Preply post-signup: opening ${urls.length} tab(s)`, urls);
-  for (const url of urls) {
+  log(`Preply post-signup: navigating ${urls.length} url(s) in one tab`, urls);
+  const tab = await context.newPage();
+  try {
+    for (const url of urls) {
     try {
-      const tab = await context.newPage();
       const isCatalog = isPreplyOnlineTutorCatalogUrl(url);
       const isSmail1s = isSmail1sReaderUrl(url);
       tab.setDefaultTimeout(isCatalog ? 60_000 : 30_000);
@@ -1075,7 +1074,7 @@ async function openPreplyPostSignupTabs(
         waitUntil: "domcontentloaded",
         timeout: isCatalog ? 45_000 : 22_000,
       });
-      if (isCatalog) {
+      if (isCatalog && opts?.enableCatalogWarmup) {
         // Click 1–3 random hearts first (warm up catalog engagement).
         await saveTutorsOnPreplyCatalog(tab, log, {
           count: randomPreplyCatalogLaunchHeartCount(),
@@ -1110,6 +1109,9 @@ async function openPreplyPostSignupTabs(
         err instanceof Error ? err.message : err,
       );
     }
+    }
+  } finally {
+    await tab.close().catch(() => {});
   }
 }
 
@@ -1153,6 +1155,8 @@ async function runProfileMailOnboarding(
     cardCvv?: string;
     /** If true, book trial lesson on the tutor profile page then fill card on checkout. */
     bookTrialLesson?: boolean;
+    /** If true, after paying first trial, book a second trial from the catalog (price_lowest). */
+    bookSecondTrialFromCatalog?: boolean;
   },
 ): Promise<void> {
   const log = (...args: unknown[]) => console.log("[login]", ...args);
@@ -1224,36 +1228,42 @@ async function runProfileMailOnboarding(
         log("Phase 1 — Student: tutor public profile tab + heart click", tutorPublic);
         const tutorTab = await context.newPage();
         tutorTab.setDefaultTimeout(45_000);
-        const navOk = await tutorTab
-          .goto(tutorPublic, {
-            waitUntil: "domcontentloaded",
-            timeout: 30_000,
-          })
-          .then(() => true)
-          .catch((err) => {
-            log(
-              "Preply tutor public profile navigate error (non-fatal)",
-              err instanceof Error ? err.message : err,
-            );
-            return false;
-          });
-        if (navOk) {
-          await saveTutorHeartOnPublicProfilePage(tutorTab, log).catch((err) => {
-            log(
-              "Tutor public profile heart click failed (non-fatal)",
-              err instanceof Error ? err.message : err,
-            );
-          });
+        try {
+          const navOk = await tutorTab
+            .goto(tutorPublic, {
+              waitUntil: "domcontentloaded",
+              timeout: 30_000,
+            })
+            .then(() => true)
+            .catch((err) => {
+              log(
+                "Preply tutor public profile navigate error (non-fatal)",
+                err instanceof Error ? err.message : err,
+              );
+              return false;
+            });
+          if (navOk) {
+            await saveTutorHeartOnPublicProfilePage(tutorTab, log).catch((err) => {
+              log(
+                "Tutor public profile heart click failed (non-fatal)",
+                err instanceof Error ? err.message : err,
+              );
+            });
+          }
+        } finally {
+          await tutorTab.close().catch(() => {});
         }
       }
 
       await openPreplyPostSignupTabs(context, afterPreplyUrls, log, {
         mailReaderLine: opts.mailReaderLine,
+        enableCatalogWarmup: true,
       });
       log("Phase 1 — Preply: done");
     } else if (afterPreplyUrls.length > 0) {
       await openPreplyPostSignupTabs(context, afterPreplyUrls, log, {
         mailReaderLine: opts.mailReaderLine,
+        enableCatalogWarmup: false,
       });
     }
 
@@ -1279,29 +1289,12 @@ async function runProfileMailOnboarding(
       log("Phase 2 — Gmail: new tab (login only, for confirm mail later)");
       const gmailTab = await context.newPage();
       gmailTab.setDefaultTimeout(30_000);
-      await loginGoogleInPage(gmailTab, creds, log, typingFast);
-      log("Phase 2 — Gmail: session saved in profile");
-    }
-
-    // Phase 3 — Homepage warm-up (same session, no profile reopen).
-    try {
-      log("Phase 3 — Warm-up: homepage scroll");
-      const homepageLocale = opts.preplyRefLink
-        ? preplyLocaleFromRef(opts.preplyRefLink)
-        : "en";
-      const homepageUrl = `https://preply.com/${homepageLocale}/`;
-      const existingPage =
-        context.pages().find((p) => !p.isClosed()) ?? (await context.newPage());
-      await existingPage
-        .goto(homepageUrl, { waitUntil: "domcontentloaded", timeout: 30_000 })
-        .catch(() => {});
-      await warmUpPreply(existingPage, { light: true }).catch(() => {});
-      log("Phase 3 — Warm-up: done");
-    } catch (err) {
-      log(
-        "Phase 3 — Warm-up error (non-fatal)",
-        err instanceof Error ? err.message : err,
-      );
+      try {
+        await loginGoogleInPage(gmailTab, creds, log, typingFast);
+        log("Phase 2 — Gmail: session saved in profile");
+      } finally {
+        await gmailTab.close().catch(() => {});
+      }
     }
 
     // Phase 4 — Book trial lesson + fill checkout card.
@@ -1312,6 +1305,8 @@ async function runProfileMailOnboarding(
     if (hasCard) {
       try {
         let resolvedCheckoutUrl = opts.checkoutUrl;
+        let paidFirst = false;
+        let checkoutFilled = false;
 
         // Auto-book: click Book trial lesson → pick nearest slot → get checkout URL.
         const tutorPublic = opts.preplyTutorPublicProfileUrl?.trim();
@@ -1336,17 +1331,17 @@ async function runProfileMailOnboarding(
                 cardNumber: opts.cardNumber!,
                 expiryDate: opts.cardExpiryDate!,
                 cvv: opts.cardCvv!,
-                submitPayment: true,
               },
               log,
             );
-            log("Phase 4 — Checkout: done (auto-book path)");
-            return;
+            log("Phase 4 — Checkout: filled (manual pay)");
+            paidFirst = true;
+            checkoutFilled = true;
           }
         }
 
         // Manual checkout URL path (checkoutUrl provided directly).
-        if (resolvedCheckoutUrl) {
+        if (resolvedCheckoutUrl && !checkoutFilled) {
           log("Phase 4 — Checkout: navigating to", resolvedCheckoutUrl);
           const checkoutTab = await context.newPage();
           checkoutTab.setDefaultTimeout(60_000);
@@ -1360,11 +1355,60 @@ async function runProfileMailOnboarding(
               cardNumber: opts.cardNumber!,
               expiryDate: opts.cardExpiryDate!,
               cvv: opts.cardCvv!,
-              submitPayment: true,
             },
             log,
           );
-          log("Phase 4 — Checkout: done (manual URL path)");
+          log("Phase 4 — Checkout: filled (manual URL path, manual pay)");
+          paidFirst = true;
+          checkoutFilled = true;
+        }
+
+        // Optional: book a 2nd trial from the catalog (price_lowest) after paying the first.
+        const catalogUrl = (opts.afterPreplyUrls ?? []).find((u) =>
+          /preply\.com\/.+\/online\/.+-tutors/i.test(u),
+        );
+        if (paidFirst && opts.bookSecondTrialFromCatalog && catalogUrl) {
+          const catalogUrlNormalized = normalizeSecondTrialCatalogUrl(catalogUrl);
+          const catalogUrlPaged = withRandomCatalogPage(catalogUrlNormalized, {
+            maxPage: 5,
+          });
+          log("Phase 4 — Second trial: opening price_lowest catalog", catalogUrlPaged);
+          const catalogTab = await context.newPage();
+          catalogTab.setDefaultTimeout(60_000);
+          await catalogTab.goto(catalogUrlPaged, {
+            waitUntil: "domcontentloaded",
+            timeout: 60_000,
+          });
+
+          const checkoutUrl2 = await bookPreplyTrialLessonFromCatalog(
+            catalogTab,
+            log,
+          ).catch((err) => {
+            log(
+              "Phase 4 — Second trial: book-from-catalog error (non-fatal)",
+              err instanceof Error ? err.message : err,
+            );
+            return null;
+          });
+
+          if (checkoutUrl2?.includes("checkout")) {
+            log("Phase 4 — Second trial: filling card on checkout");
+            await fillPreplyCheckoutCard(
+              catalogTab,
+              {
+                cardNumber: opts.cardNumber!,
+                expiryDate: opts.cardExpiryDate!,
+                cvv: opts.cardCvv!,
+              },
+              log,
+            );
+            log("Phase 4 — Second trial: filled (manual pay)");
+          } else {
+            log("Phase 4 — Second trial: did not reach checkout (manual continue)");
+          }
+
+          // Stop here: user will finish payment manually, then continue from this tab.
+          return;
         }
       } catch (err) {
         log(
@@ -1406,6 +1450,7 @@ export async function POST(req: NextRequest) {
     cardExpiryDate,
     cardCvv,
     bookTrialLesson,
+    bookSecondTrialFromCatalog,
   } = parsed.data;
 
   try {
@@ -1431,6 +1476,7 @@ export async function POST(req: NextRequest) {
         cardExpiryDate,
         cardCvv,
         bookTrialLesson,
+        bookSecondTrialFromCatalog,
       },
     );
     return NextResponse.json({

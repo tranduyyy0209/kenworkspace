@@ -13,9 +13,8 @@ import { DolphinContext, type DolphinState } from "@/lib/dolphin/context";
 import {
   DolphinClient,
   describeFetchError,
-  staggerJitterMs,
 } from "@/lib/dolphin/client";
-import { createLimiter, sleep } from "@/lib/dolphin/concurrency";
+import { createLimiter } from "@/lib/dolphin/concurrency";
 import {
   BULK_CREATE_CONCURRENCY,
   PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
@@ -210,57 +209,6 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         });
         runRef.current = null;
         return;
-      }
-
-      // Step 0 — fetch Preply ref link from Farm profile (if farm selected and pairs lack link).
-      {
-        const farmId = form.selectedFarmProfileId?.trim();
-        const pairsNeedLink = farmId && pairs.some((p) => !p.preplyRefLink?.trim());
-        if (pairsNeedLink) {
-          setState((s) => ({
-            ...s,
-            pauseReason: "Step 0 — fetching Preply ref link from Farm profile…",
-          }));
-          try {
-            const cachedFarmWs = readCachedDolphinWsEndpoint(farmId);
-            const refRes = await authFetch("/api/dolphin/preply-referral-link", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                profileId: farmId,
-                ...(cachedFarmWs ? { knownWsEndpoint: cachedFarmWs } : {}),
-              }),
-              signal,
-            });
-            const refJson = (await refRes.json().catch(() => null)) as
-              | { ok: true; referralLink: string; wsEndpoint?: string }
-              | { ok: false; reason: string }
-              | null;
-            if (refJson?.ok) {
-              if (refJson.wsEndpoint) {
-                writeCachedDolphinWsEndpoint(farmId, refJson.wsEndpoint);
-              }
-              // Inject the fetched link into every pair that lacks one.
-              for (const p of pairs) {
-                if (!p.preplyRefLink?.trim()) {
-                  p.preplyRefLink = refJson.referralLink;
-                }
-              }
-            } else {
-              console.warn(
-                "[bulk-create] ref link fetch failed (non-fatal):",
-                refJson && "reason" in refJson ? refJson.reason : "unknown",
-              );
-            }
-          } catch (err) {
-            if (signal.aborted) {
-              runRef.current = null;
-              setState((s) => ({ ...s, status: "cancelled", pauseReason: null }));
-              return;
-            }
-            console.warn("[bulk-create] ref link fetch error (non-fatal):", err);
-          }
-        }
       }
 
       setState((s) => ({
@@ -553,7 +501,6 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           if (refs.pausePromise) {
             await refs.pausePromise;
           }
-          await sleep(staggerJitterMs(), signal).catch(() => {});
 
           if (signal.aborted) {
             return {
@@ -754,6 +701,12 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
               form.cardExpiryDate?.trim() &&
               form.cardCvv?.trim()
                 ? { bookTrialLesson: true }
+                : {}),
+              // Always auto-book 2nd trial after paying the 1st when card info is present.
+              ...(form.cardNumber?.trim() &&
+              form.cardExpiryDate?.trim() &&
+              form.cardCvv?.trim()
+                ? { bookSecondTrialFromCatalog: true }
                 : {}),
             }),
             signal,

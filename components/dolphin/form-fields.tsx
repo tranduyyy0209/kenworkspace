@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authFetch } from "@/lib/auth-context";
 import {
+  readCachedDolphinWsEndpoint,
+  writeCachedDolphinWsEndpoint,
+} from "@/lib/dolphin/dolphin-ws-session-cache";
+import {
   formatBulkTutorOptionLabel,
   type BulkTutorQueueEntry,
   uniqueBulkTutorQueueKeys,
@@ -84,6 +88,10 @@ export function FormFields({
   const [farmProfilesLoading, setFarmProfilesLoading] = useState(false);
   // selectedFarmId lives in values so it survives re-renders and page reloads
   const selectedFarmId = values.selectedFarmProfileId;
+  const [farmRefLoading, setFarmRefLoading] = useState(false);
+  const [farmRefError, setFarmRefError] = useState<string | null>(null);
+  const farmRefAbortRef = useRef<AbortController | null>(null);
+  const [farmRefCopied, setFarmRefCopied] = useState(false);
 
   // Derived Buff info from selected Farm
   const derivedBuffName = useMemo(() => {
@@ -292,6 +300,116 @@ export function FormFields({
     key: K,
     value: BulkCreateFormValues[K],
   ) => onChange({ ...values, [key]: value });
+
+  const firstRefLink = useMemo(() => {
+    const line = values.preplyRefLinksText
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .find(Boolean);
+    return line ?? "";
+  }, [values.preplyRefLinksText]);
+
+  const countNonEmptyLines = useCallback((raw: string): number => {
+    return raw
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean).length;
+  }, []);
+
+  const autoFetchFarmReferralLink = useCallback(
+    async (farmId: string): Promise<void> => {
+      if (disabled) return;
+      const id = farmId.trim();
+      if (!id) return;
+
+      if (farmRefAbortRef.current) {
+        farmRefAbortRef.current.abort();
+      }
+      const ac = new AbortController();
+      farmRefAbortRef.current = ac;
+
+      setFarmRefError(null);
+      setFarmRefLoading(true);
+
+      try {
+        // 1) Open Farm window (as before) so you can see it.
+        const openRes = await authFetch("/api/dolphin/start-profile", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            profileId: id,
+            browserOnly: true,
+            preplyLocale: "en",
+          }),
+          signal: ac.signal,
+        });
+        const openJson = (await openRes.json().catch(() => null)) as
+          | { ok: true; wsEndpoint: string }
+          | { ok: false; reason?: string }
+          | null;
+        if (!openRes.ok || !openJson?.ok || !openJson.wsEndpoint) {
+          const reason =
+            openJson && "reason" in openJson && openJson.reason
+              ? String(openJson.reason)
+              : "Could not open Farm profile.";
+          setFarmRefError(reason);
+          return;
+        }
+        writeCachedDolphinWsEndpoint(id, openJson.wsEndpoint);
+
+        // 2) Extract referral link via the open profile (reuse cached ws).
+        const knownWs = readCachedDolphinWsEndpoint(id) || openJson.wsEndpoint;
+        const res = await authFetch("/api/dolphin/preply-referral-link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            profileId: id,
+            knownWsEndpoint: knownWs,
+            profileAlreadyOpen: true,
+          }),
+          signal: ac.signal,
+        });
+        const json = (await res.json().catch(() => null)) as
+          | { ok: true; referralLink: string; wsEndpoint?: string }
+          | { ok: false; reason: string }
+          | null;
+        if (!res.ok || !json?.ok || !json.referralLink?.trim()) {
+          const reason =
+            json && "reason" in json ? String(json.reason) : "Failed to get link.";
+          setFarmRefError(reason);
+          return;
+        }
+        if (json.wsEndpoint) writeCachedDolphinWsEndpoint(id, json.wsEndpoint);
+
+        const link = json.referralLink.trim();
+        const n = Math.max(1, countNonEmptyLines(values.profileNamesText));
+        const lines = Array.from({ length: n }, () => link).join("\n");
+        set("preplyRefLinksText", lines);
+      } catch (e) {
+        if (ac.signal.aborted) return;
+        setFarmRefError(e instanceof Error ? e.message : "Fetch ref link failed.");
+      } finally {
+        if (farmRefAbortRef.current === ac) {
+          farmRefAbortRef.current = null;
+        }
+        setFarmRefLoading(false);
+      }
+    },
+    [disabled, values.profileNamesText, countNonEmptyLines],
+  );
+
+  useEffect(() => {
+    if (!selectedFarmId?.trim()) {
+      setFarmRefError(null);
+      setFarmRefLoading(false);
+      setFarmRefCopied(false);
+      if (farmRefAbortRef.current) farmRefAbortRef.current.abort();
+      farmRefAbortRef.current = null;
+      return;
+    }
+    void autoFetchFarmReferralLink(selectedFarmId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedFarmId]);
 
   const appendNotesLine = useCallback(
     (line: string) => {
@@ -573,12 +691,23 @@ export function FormFields({
                   selectedFarmProfileId: id,
                   profileNamesText: buffName,
                   studentProfileId: buffProfile?.profileId ?? "",
+                  // Always refresh Farm referral link on next run (avoid stale links).
+                  preplyRefLinksText: "",
                 });
+                setFarmRefError(null);
               } else {
-                onChange({ ...values, selectedFarmProfileId: id });
+                onChange({ ...values, selectedFarmProfileId: id, preplyRefLinksText: "" });
+                setFarmRefError(null);
               }
             } else {
-              onChange({ ...values, selectedFarmProfileId: "", profileNamesText: "", studentProfileId: "" });
+              onChange({
+                ...values,
+                selectedFarmProfileId: "",
+                profileNamesText: "",
+                studentProfileId: "",
+                preplyRefLinksText: "",
+              });
+              setFarmRefError(null);
             }
           }}
           disabled={disabled || farmProfilesLoading}
@@ -592,6 +721,50 @@ export function FormFields({
           ))}
         </select>
       </Field>
+      {selectedFarmId ? (
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">
+              {farmRefLoading
+                ? "Getting referral link…"
+                : farmRefError
+                  ? "Referral link error"
+                  : values.preplyRefLinksText.trim()
+                    ? "Referral link ready ✓"
+                    : "Referral link pending…"}
+            </span>
+            {farmRefError ? (
+              <span className="text-xs text-rose-600 dark:text-rose-400">
+                {farmRefError}
+              </span>
+            ) : null}
+          </div>
+
+          {firstRefLink ? (
+            <div className="flex items-center gap-2">
+              <p className="min-w-0 flex-1 truncate font-mono text-xs text-emerald-700 dark:text-emerald-300">
+                {firstRefLink}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard
+                    .writeText(firstRefLink)
+                    .then(() => {
+                      setFarmRefCopied(true);
+                      window.setTimeout(() => setFarmRefCopied(false), 1600);
+                    })
+                    .catch(() => {});
+                }}
+                disabled={disabled}
+                className="shrink-0 rounded-md border border-emerald-300 bg-white px-2 py-1 text-[11px] font-medium text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200 dark:hover:bg-emerald-900"
+              >
+                {farmRefCopied ? "Copied" : "Copy"}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -904,6 +1077,8 @@ export function FormFields({
             className={`${DOLPHIN_INPUT_CLASS} font-mono`}
           />
         </div>
+
+        {/* Always auto-book 2nd trial after paying 1st (no toggle). */}
 
         {cardPoolMsg && (
           <p className="text-xs text-zinc-500 dark:text-zinc-400">{cardPoolMsg}</p>

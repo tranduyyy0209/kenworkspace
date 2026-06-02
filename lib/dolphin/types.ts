@@ -186,6 +186,8 @@ export type BulkCreateFormValues = {
   cardExpiryDate: string;
   /** Preply checkout: card CVV/CVC. */
   cardCvv: string;
+  /** After paying first trial (main tutor), auto-book a second trial from catalog (price_lowest). */
+  bookSecondTrialFromCatalog: boolean;
 };
 
 export type DolphinFetchError =

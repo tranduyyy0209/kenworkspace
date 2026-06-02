@@ -24,6 +24,7 @@ export type AttachDolphinBrowserProfileOptions = {
 export const START_PROFILE_RETRY_ATTEMPTS = 5;
 export const START_PROFILE_RETRY_DELAY_MS = 2_000;
 export const START_PROFILE_NOT_FOUND_DELAY_MS = 4_000;
+export const START_PROFILE_INIT_CONNECTION_DELAY_MS = 3_000;
 
 export async function authenticateDolphinLocalApi(): Promise<void> {
   const token = process.env[DOLPHIN_API_TOKEN_ENV]?.trim();
@@ -252,6 +253,66 @@ async function fetchRunningProfileAutomation(
   return null;
 }
 
+function parseDolphinStartFailureBody(body: string): {
+  message?: string;
+  error?: string;
+  success?: boolean;
+} | null {
+  const t = body.trim();
+  if (!t) return null;
+  try {
+    const json = JSON.parse(t) as unknown;
+    if (!json || typeof json !== "object") return null;
+    const obj = json as Record<string, unknown>;
+    const success = typeof obj.success === "boolean" ? obj.success : undefined;
+    const message =
+      typeof obj.message === "string"
+        ? obj.message
+        : typeof obj.error === "string"
+          ? obj.error
+          : undefined;
+    const error =
+      typeof obj.error === "string"
+        ? obj.error
+        : typeof obj.detail === "string"
+          ? obj.detail
+          : undefined;
+    if (success === undefined && !message && !error) return null;
+    return { success, message, error };
+  } catch {
+    return null;
+  }
+}
+
+function isDolphinInitConnectionError(body: string): boolean {
+  const parsed = parseDolphinStartFailureBody(body);
+  const msg = (parsed?.message ?? "").toLowerCase();
+  const err = (parsed?.error ?? "").toLowerCase();
+  const raw = body.toLowerCase();
+  return (
+    msg.includes("initconnectionerror") ||
+    raw.includes("initconnectionerror") ||
+    err.includes("operation timed out") ||
+    raw.includes("operation timed out") ||
+    raw.includes("timed out")
+  );
+}
+
+function formatDolphinAttachDetail(lastError: { status: number; body: string }): string {
+  const parsed = parseDolphinStartFailureBody(lastError.body);
+  const pieces: string[] = [`HTTP ${lastError.status}`];
+  if (parsed?.message) pieces.push(parsed.message);
+  // If `message` is a short code (e.g. initConnectionError) include `error` too.
+  if (parsed?.error && parsed.error !== parsed.message) {
+    pieces.push(parsed.error);
+  }
+  const compact = pieces.filter(Boolean).join(" - ");
+  if (compact && compact !== `HTTP ${lastError.status}`) return compact;
+  const raw = lastError.body.trim();
+  if (!raw) return `HTTP ${lastError.status}`;
+  return `${`HTTP ${lastError.status}`} - ${raw.slice(0, 280)}`;
+}
+
 async function startProfileOnce(profileId: string): Promise<
   | { ok: true; wsEndpoint: string; port?: number }
   | { ok: false; status: number; body: string }
@@ -397,6 +458,23 @@ export async function startDolphinBrowserProfile(
     const reused = await reuseRunningDolphinProfile(profileId, lastError, opts);
     if (reused) return reused;
 
+    // Dolphin can return HTTP 200 with `{ success:false, message:"initConnectionError", error:"…timed out" }`.
+    // Treat that as retriable: Dolphin may still be spinning up the profile process.
+    if (
+      isDolphinInitConnectionError(result.body) &&
+      attempt < START_PROFILE_RETRY_ATTEMPTS
+    ) {
+      // Occasionally the profile is stuck; try one best-effort stop before retrying.
+      if (attempt === 3 && !opts?.profileAlreadyOpen) {
+        await stopDolphinBrowserProfileLoose(profileId);
+        await new Promise<void>((r) => setTimeout(r, 1_200));
+      }
+      await new Promise((r) =>
+        setTimeout(r, START_PROFILE_INIT_CONNECTION_DELAY_MS),
+      );
+      continue;
+    }
+
     if (
       (result.status === 404 || result.status === 500) &&
       /basic browser profile not found/i.test(result.body) &&
@@ -424,7 +502,7 @@ export async function startDolphinBrowserProfile(
     if (recovered) return recovered;
   }
 
-  const detail = lastError?.body ? ` - ${lastError.body}` : "";
+  const detail = lastError ? ` - ${formatDolphinAttachDetail(lastError)}` : "";
   throw new Error(
     `Dolphin Local API could not attach to profile ${profileId} after ${START_PROFILE_RETRY_ATTEMPTS} attempts.${detail} Tried reusing a running profile and one automatic stop/restart. If it still fails, use Stop in Dolphin or here, then try again. If the error mentions 'basic browser profile not found', wait for Cloud sync in Dolphin Anty, refresh profiles, then try again.`,
   );

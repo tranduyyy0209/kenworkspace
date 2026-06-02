@@ -166,11 +166,16 @@ function pickIrregularDatetimeInRange(
   maxTries = 16,
 ): Date {
   for (let i = 0; i < maxTries; i++) {
-    const d = withIrregularMinute(new Date(pickMsInRange(lowerMs, upperMs)));
+    const d0 = new Date(pickMsInRange(lowerMs, upperMs));
+    // Add seconds jitter so times aren't always HH:MM:00.
+    d0.setSeconds(5 + Math.floor(Math.random() * 50), 0); // 05..54
+    const d = withIrregularMinute(d0);
     const t = d.getTime();
     if (t >= lowerMs && t <= upperMs) return d;
   }
-  const mid = withIrregularMinute(new Date((lowerMs + upperMs) / 2));
+  const mid0 = new Date((lowerMs + upperMs) / 2);
+  mid0.setSeconds(5 + Math.floor(Math.random() * 50), 0);
+  const mid = withIrregularMinute(mid0);
   if (mid.getTime() < lowerMs) return new Date(lowerMs);
   if (mid.getTime() > upperMs) return new Date(upperMs);
   return mid;
@@ -367,6 +372,12 @@ export function rollLessonProfileOpenPlan(
 ): { tutorAt: Date; studentAt: Date; openNow: boolean } {
   const lessonMs = lessonStart.getTime();
   if (Number.isNaN(lessonMs)) {
+    const immediate = rollLessonImmediateOpenTimes(nowMs);
+    return { ...immediate, openNow: true };
+  }
+  // If the lesson has already started (user pressed Start late), open immediately.
+  // Waiting for the "entry window" would be nonsensical for a missed start time.
+  if (nowMs >= lessonMs) {
     const immediate = rollLessonImmediateOpenTimes(nowMs);
     return { ...immediate, openNow: true };
   }
