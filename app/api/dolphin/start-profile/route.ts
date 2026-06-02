@@ -86,7 +86,13 @@ type Ok = {
   recoveredZombieProfile?: boolean;
   preplyTutorMadeVisible?: boolean;
 };
-type Err = { ok: false; profileId: string; reason: string };
+type Err = {
+  ok: false;
+  profileId: string;
+  reason: string;
+  code?: "preply_login_required";
+  preplyUrl?: string;
+};
 
 export async function POST(req: Request) {
   const user = await getAuthUser(req);
@@ -328,10 +334,31 @@ export async function POST(req: Request) {
     } satisfies Ok);
   } catch (err) {
     const reason = err instanceof Error ? err.message : "Unknown error";
+    let preplyUrl: string | undefined;
+    let loginRequired = false;
+    try {
+      const browser = await chromium.connectOverCDP(wsEndpoint);
+      try {
+        const context = browser.contexts()[0] ?? (await browser.newContext());
+        const pages = context.pages().filter((p) => !p.isClosed());
+        const anyPreply = pages.find((p) => /preply\.com/i.test(p.url()));
+        preplyUrl = anyPreply?.url();
+        if (preplyUrl && /\/login\b|\/auth\b/i.test(preplyUrl)) {
+          loginRequired = true;
+        }
+      } finally {
+        await browser.close().catch(() => {});
+      }
+    } catch {
+      // best-effort only
+    }
+
     return NextResponse.json({
       ok: false,
       profileId,
       reason,
+      ...(loginRequired ? { code: "preply_login_required" as const } : {}),
+      ...(preplyUrl ? { preplyUrl } : {}),
     } satisfies Err);
   }
 }
