@@ -63,18 +63,26 @@ export async function POST(req: Request) {
     const browser = await chromium.connectOverCDP(wsEndpoint);
     try {
       const context = browser.contexts()[0] ?? (await browser.newContext());
-      const page =
-        context.pages().find((p) => !p.isClosed()) ?? (await context.newPage());
-      await page.goto(tutorPublicUrl, { waitUntil: "domcontentloaded", timeout: 92_000 });
-      const log = (...args: unknown[]) => console.log("[preply-heart]", ...args);
-      const result = await saveTutorHeartOnPublicProfilePage(page, log);
-      return NextResponse.json({
-        ok: true,
-        profileId,
-        saved: result.saved,
-        ...(reusedRunningProfile ? { reusedRunningProfile: true as const } : {}),
-        ...(recoveredZombieProfile ? { recoveredZombieProfile: true as const } : {}),
-      } satisfies Ok);
+      // Never reuse the classroom/home tab — student must stay in lesson chat.
+      const tutorTab = await context.newPage();
+      tutorTab.setDefaultTimeout(45_000);
+      try {
+        await tutorTab.goto(tutorPublicUrl, {
+          waitUntil: "domcontentloaded",
+          timeout: 92_000,
+        });
+        const log = (...args: unknown[]) => console.log("[preply-heart]", ...args);
+        const result = await saveTutorHeartOnPublicProfilePage(tutorTab, log);
+        return NextResponse.json({
+          ok: true,
+          profileId,
+          saved: result.saved,
+          ...(reusedRunningProfile ? { reusedRunningProfile: true as const } : {}),
+          ...(recoveredZombieProfile ? { recoveredZombieProfile: true as const } : {}),
+        } satisfies Ok);
+      } finally {
+        await tutorTab.close().catch(() => {});
+      }
     } finally {
       await browser.close().catch(() => {});
     }

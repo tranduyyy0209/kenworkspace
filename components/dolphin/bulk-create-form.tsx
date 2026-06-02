@@ -139,7 +139,7 @@ export function BulkCreateForm({
     if (nameErrors.length > 0) return "Fix name parse errors first.";
     if (refLinkErrors.length > 0) return "Fix Preply ref link errors first.";
     if (parsedNames.length === 0) return null;
-    if (parsedProxies.length === 0) return "Add one proxy per account.";
+    if (parsedProxies.length === 0) return "Add a proxy.";
     // Old flow: user opens Farm + fetches ref link BEFORE running.
     // If a Farm is selected, require at least one ref link line to avoid Step 0 automation.
     if (values.selectedFarmProfileId?.trim() && parsedRefLinks.length === 0) {

@@ -168,8 +168,8 @@ const preplySectionLinks: {
   labelKey: TranslationKey;
   icon: LucideIcon;
 }[] = [
-  { href: "/preply-chats", labelKey: "preplyChats", icon: MessagesSquare },
   { href: "/dolphin/bulk-create", labelKey: "dolphin", icon: Sparkles },
+  { href: "/preply-chats", labelKey: "preplyChats", icon: MessagesSquare },
 ];
 const portfolioSectionLinks: {
   href: string;
@@ -722,7 +722,6 @@ function SiteNavInner() {
       (!fq ||
         match(navT("navPreplySection")) ||
         match(navT("dolphin")) ||
-        match(navT("preplyChats")) ||
         preplyLinks.length > 0);
     const ieltsLinksMatch = [
       ...ieltsSkillLinks,

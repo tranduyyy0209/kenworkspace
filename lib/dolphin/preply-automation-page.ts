@@ -1,12 +1,17 @@
 import type { BrowserContext, Page } from "playwright-core";
-import {
-  findPreplyClassroomPage,
-  isPreplyClassroomUrl,
-  isPreplyMessagesUrl,
-} from "@/lib/dolphin/preply-classroom-chat";
+import { isPreplyTutorPublicProfileUrl } from "@/lib/dolphin/preply-catalog-save-tutors";
+import { isPreplyMessagesUrl } from "@/lib/dolphin/preply-classroom-chat";
 
 function openPreplyPages(context: BrowserContext): Page[] {
   return context.pages().filter((p) => !p.isClosed());
+}
+
+/** Any open Preply tab (tutor profile, catalog, home, classroom, …). */
+export function findAnyPreplyPage(context: BrowserContext): Page | null {
+  for (const page of openPreplyPages(context)) {
+    if (/preply\.com/i.test(page.url())) return page;
+  }
+  return null;
 }
 
 /** Open Preply Messages tab if present. */
@@ -17,48 +22,51 @@ export function findPreplyMessagesPage(context: BrowserContext): Page | null {
   return null;
 }
 
-/** Any Preply tab except Messages (home / lesson / classroom). */
+function isPreplyLessonShellUrl(url: string): boolean {
+  if (isPreplyMessagesUrl(url)) return false;
+  if (!/preply\.com/i.test(url)) return false;
+  if (isPreplyTutorPublicProfileUrl(url)) return false;
+  if (/\/online\/[^/?#]+-tutors/i.test(url)) return false;
+  return true;
+}
+
+/** Preply home / lesson / classroom tab — not Messages, tutor profile, or catalog. */
 export function findPreplyLessonShellPage(context: BrowserContext): Page | null {
   for (const page of openPreplyPages(context)) {
-    if (isPreplyMessagesUrl(page.url())) continue;
-    if (/preply\.com/i.test(page.url())) return page;
+    if (isPreplyLessonShellUrl(page.url())) return page;
   }
   return null;
 }
 
+async function gotoPreplyHome(page: Page, homeUrl: string): Promise<void> {
+  page.setDefaultTimeout(120_000);
+  await page.goto(homeUrl, {
+    waitUntil: "domcontentloaded",
+    timeout: 92_000,
+  });
+  await page.bringToFront().catch(() => {});
+}
+
 /**
- * One lesson/classroom tab per profile — reuse across retries and API calls
- * instead of opening a new tab on every failure.
+ * Preply lesson chats: always land on `…/{locale}/home` first (reuse any Preply tab).
  */
 export async function acquirePreplyLessonPage(
   context: BrowserContext,
   startUrl: string,
   existing?: Page | null,
 ): Promise<Page> {
-  if (existing && !existing.isClosed()) {
-    return existing;
+  let page: Page | null =
+    existing && !existing.isClosed()
+      ? existing
+      : findAnyPreplyPage(context) ??
+        openPreplyPages(context)[0] ??
+        null;
+
+  if (!page) {
+    page = await context.newPage();
   }
 
-  const classroom = await findPreplyClassroomPage(context);
-  if (classroom) return classroom;
-
-  const shell = findPreplyLessonShellPage(context);
-  if (shell) {
-    if (!isPreplyClassroomUrl(shell.url()) || shell.url() !== startUrl) {
-      await shell.goto(startUrl, {
-        waitUntil: "domcontentloaded",
-        timeout: 92_000,
-      });
-    }
-    return shell;
-  }
-
-  const page = await context.newPage();
-  page.setDefaultTimeout(120_000);
-  await page.goto(startUrl, {
-    waitUntil: "domcontentloaded",
-    timeout: 92_000,
-  });
+  await gotoPreplyHome(page, startUrl);
   return page;
 }
 

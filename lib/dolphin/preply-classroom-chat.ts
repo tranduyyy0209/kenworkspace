@@ -42,7 +42,11 @@ export function isPreplyClassroomUrl(url: string): boolean {
       /\/home/i.test(u.pathname)
     );
   } catch {
-    return /preply\.com/i.test(url) && !/\/messages/i.test(url);
+    return (
+      /preply\.com/i.test(url) &&
+      !/\/messages/i.test(url) &&
+      !/\/tutor\/\d+/i.test(url)
+    );
   }
 }
 

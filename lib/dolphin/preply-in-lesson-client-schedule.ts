@@ -8,7 +8,7 @@ export type SchedulePreplyInLessonTimelineParams = {
   lessonStartMs: number;
   timeline: readonly PreplyInLessonScheduledBubble[];
   sendBubble: (bubble: PreplyInLessonScheduledBubble) => Promise<void>;
-  /** Minimum gap between sends when catching up late (ms). */
+  /** Floor gap between sends when catching up late (ms). */
   catchUpGapMs?: number;
   /** Called once after the last bubble has been dispatched. */
   onComplete?: () => void;
@@ -42,22 +42,49 @@ export function schedulePreplyInLessonTimeline(
   /** One bubble at a time — parallel CDP typing garbles Preply's React composer. */
   let sendChain = Promise.resolve();
   let pollId: ReturnType<typeof setInterval> | null = null;
+  /** Last bubble that finished sending — used to preserve lesson spacing when late. */
+  let lastSentAtSec: number | null = null;
 
   function targetMsFor(bubble: PreplyInLessonScheduledBubble): number {
     return lessonStartMs + Math.max(0, bubble.atSec) * 1000;
   }
 
+  /** When late, wait at least the preview mm:ss gap — not a fixed 12–18s burst. */
+  function lateWaitMs(bubble: PreplyInLessonScheduledBubble): number {
+    if (lastSentAtSec == null) return 0;
+    const deltaSec = Math.max(0, bubble.atSec - lastSentAtSec);
+    if (deltaSec === 0) return catchUpGapMs;
+    return Math.max(catchUpGapMs, deltaSec * 1000);
+  }
+
   function dispatchBubble(bubble: PreplyInLessonScheduledBubble, late: boolean) {
     sendChain = sendChain.then(async () => {
       if (late) {
-        await new Promise((r) => setTimeout(r, catchUpGapMs));
+        const waitMs = lateWaitMs(bubble);
+        if (waitMs > 0) {
+          await new Promise((r) => setTimeout(r, waitMs));
+        }
       }
       await params.sendBubble(bubble);
+      lastSentAtSec = bubble.atSec;
     });
   }
 
+  function finishIfDone() {
+    if (nextIndex >= sorted.length && pollId != null) {
+      clearInterval(pollId);
+      pollId = null;
+      if (!cancelled && !completed) {
+        completed = true;
+        void sendChain.finally(() => {
+          if (!cancelled) params.onComplete?.();
+        });
+      }
+    }
+  }
+
   function tick() {
-    if (cancelled || nextIndex >= sorted.length) {
+    if (cancelled) {
       if (pollId != null) {
         clearInterval(pollId);
         pollId = null;
@@ -65,24 +92,20 @@ export function schedulePreplyInLessonTimeline(
       return;
     }
 
-    const now = Date.now();
-    while (nextIndex < sorted.length) {
-      const bubble = sorted[nextIndex]!;
-      const targetMs = targetMsFor(bubble);
-      if (now < targetMs - 400) break;
-      const late = targetMs < now - 800;
-      dispatchBubble(bubble, late);
-      nextIndex += 1;
+    if (nextIndex >= sorted.length) {
+      finishIfDone();
+      return;
     }
 
-    if (nextIndex >= sorted.length && pollId != null) {
-      clearInterval(pollId);
-      pollId = null;
-      if (!cancelled && !completed) {
-        completed = true;
-        params.onComplete?.();
-      }
-    }
+    const now = Date.now();
+    const bubble = sorted[nextIndex]!;
+    const targetMs = targetMsFor(bubble);
+    if (now < targetMs - 400) return;
+
+    const late = targetMs < now - 800;
+    dispatchBubble(bubble, late);
+    nextIndex += 1;
+    finishIfDone();
   }
 
   function startPoll() {

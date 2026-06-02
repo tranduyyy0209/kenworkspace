@@ -15,6 +15,7 @@ import {
 export function DolphinOpenProfileView({
   variant = "page",
   preplyLessonChatsLayout = false,
+  showLessonChatsHeading = true,
   subject,
   lessonStartInput,
   tutorProfileId,
@@ -29,6 +30,8 @@ export function DolphinOpenProfileView({
   variant?: "page" | "embedded";
   /** One tutor/student pair + always open lesson tab then Messages (Preply lesson chats page). */
   preplyLessonChatsLayout?: boolean;
+  /** When false, omit the “Preply lesson chats” heading (e.g. embedded under Dolphin). */
+  showLessonChatsHeading?: boolean;
   /** When set, hides the subject dropdown in the panel and uses this value instead. */
   subject?: string;
   /** When set, hides the lesson start field in the panel and uses this value instead. */
@@ -110,8 +113,8 @@ export function DolphinOpenProfileView({
       ) : null}
 
       {!user ? (
-        preplyLessonChatsLayout ? (
-          <div className="mx-auto w-full max-w-7xl">
+        preplyLessonChatsLayout && showLessonChatsHeading ? (
+          <div className="mx-auto w-full max-w-2xl">
             <h1
               id="preply-chats-main-heading"
               className="text-center text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
@@ -128,8 +131,8 @@ export function DolphinOpenProfileView({
           </p>
         )
       ) : !userHasPreplyFeatureAccess(user.username) ? (
-        preplyLessonChatsLayout ? (
-          <div className="mx-auto w-full max-w-7xl">
+        preplyLessonChatsLayout && showLessonChatsHeading ? (
+          <div className="mx-auto w-full max-w-2xl">
             <h1
               id="preply-chats-main-heading"
               className="text-center text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
@@ -149,7 +152,7 @@ export function DolphinOpenProfileView({
         <div
           className={`${
             preplyLessonChatsLayout
-              ? "mx-auto mt-0 w-full max-w-7xl space-y-10"
+              ? "w-full space-y-3"
               : flat
                 ? "space-y-4"
                 : variant === "embedded"
@@ -157,10 +160,10 @@ export function DolphinOpenProfileView({
                   : "mt-8 space-y-10"
           }`}
         >
-          {preplyLessonChatsLayout ? (
+          {preplyLessonChatsLayout && showLessonChatsHeading ? (
             <h1
               id="preply-chats-main-heading"
-              className="text-center text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
+              className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
             >
               {t("preplyChats")}
             </h1>
@@ -187,6 +190,9 @@ export function DolphinOpenProfileView({
             forcedStudentSendInput={studentSendInput}
             hideTitle={!!tutorProfileId || flat}
             flat={flat}
+            embeddedLessonLayout={
+              preplyLessonChatsLayout && variant === "embedded" && !showLessonChatsHeading
+            }
             bulkRunState={bulkRunState}
           />
         </div>

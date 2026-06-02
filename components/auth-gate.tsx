@@ -46,7 +46,7 @@ function isPublicPath(pathname: string | null) {
         return true;
     if (pathname === "/call" || pathname.startsWith("/call/"))
         return true;
-    /** Preply chat pair generator + Dolphin bulk tools: usable without Ken login. */
+    /** Preply chat + Dolphin bulk tools: usable without Ken login. */
     if (pathname === "/preply-chats" || pathname.startsWith("/preply-chats/"))
         return true;
     if (pathname === "/dolphin" || pathname.startsWith("/dolphin/"))

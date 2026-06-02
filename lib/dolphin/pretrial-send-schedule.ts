@@ -87,6 +87,38 @@ export function parseDatetimeLocalInput(value: string): Date | null {
   return d;
 }
 
+/** Snap `YYYY-MM-DDTHH:mm` to :00 or :30 for datetime-local values. */
+export function snapDatetimeLocalTo30(value: string): string {
+  if (!value.trim()) return value;
+  const d = parseDatetimeLocalInput(value);
+  if (!d) return value;
+  return formatDatetimeLocalValue(roundTo30MinuteBoundary(d));
+}
+
+export type DatetimeLocal30Parts = {
+  datePart: string;
+  hour: string;
+  minute: "00" | "30";
+};
+
+export function parseDatetimeLocal30Parts(
+  value: string,
+): DatetimeLocal30Parts | null {
+  const snapped = snapDatetimeLocalTo30(value);
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(snapped);
+  if (!m?.[1] || !m[2] || !m[3]) return null;
+  return {
+    datePart: m[1],
+    hour: m[2],
+    minute: m[3] === "30" ? "30" : "00",
+  };
+}
+
+export function joinDatetimeLocal30Parts(parts: DatetimeLocal30Parts): string {
+  const h = Math.max(0, Math.min(23, Number.parseInt(parts.hour, 10) || 0));
+  return `${parts.datePart}T${pad2(h)}:${parts.minute}`;
+}
+
 /** Lesson time (reference + random helper). */
 export function defaultPretrialLessonStartLocal(offsetMs = 0): string {
   const now = Date.now();

@@ -7,7 +7,6 @@ import { randomPauseMs } from "@/lib/dolphin/human-random";
 import { resolvePreplyAutomationContext } from "@/lib/dolphin/preply-automation-context";
 import {
   enterPreplyClassroomWithChat,
-  findPreplyClassroomPage,
 } from "@/lib/dolphin/preply-classroom-chat";
 import {
   type PreplyHelloTypingBehavior,
@@ -44,8 +43,7 @@ export function defaultPreplyMessagesUrl(locale: string): string {
 }
 
 /**
- * Profile already open: refresh the live lesson tab or reuse an existing Preply tab.
- * Does not stop/relaunch Dolphin and avoids Join lesson / Enter classroom clicks.
+ * Profile already open: navigate the active Preply tab to home (no Join lesson yet).
  */
 export async function runPreplyLessonTabRefreshOnly(params: {
   wsEndpoint: string;
@@ -57,31 +55,13 @@ export async function runPreplyLessonTabRefreshOnly(params: {
     params.lessonEntryStartUrl?.trim() ||
     defaultPreplyLessonStartUrl("tutor", lo);
 
-  const { acquirePreplyLessonPage, findPreplyLessonShellPage } = await import(
+  const { acquirePreplyLessonPage } = await import(
     "@/lib/dolphin/preply-automation-page"
   );
 
   const browser = await chromium.connectOverCDP(params.wsEndpoint);
   try {
     const context = await resolvePreplyAutomationContext(browser);
-    const classroom = await findPreplyClassroomPage(context);
-    if (classroom) {
-      await classroom.reload({
-        waitUntil: "domcontentloaded",
-        timeout: 92_000,
-      });
-      return;
-    }
-
-    const shell = findPreplyLessonShellPage(context);
-    if (shell) {
-      await shell.goto(startUrl, {
-        waitUntil: "domcontentloaded",
-        timeout: 92_000,
-      });
-      return;
-    }
-
     await acquirePreplyLessonPage(context, startUrl);
   } finally {
     await browser.close().catch(() => {});
@@ -154,6 +134,11 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
       lessonPage = await acquirePreplyLessonPage(context, startUrl, lessonPage);
       lessonPage.setDefaultTimeout(60_000);
       await humanWait(600, 1_400);
+
+      const enterClassroom = params.openHello || useInLesson;
+      if (!enterClassroom) {
+        return;
+      }
 
       const classroomPage = await enterPreplyClassroomWithChat(lessonPage, {
         locale: lo,
