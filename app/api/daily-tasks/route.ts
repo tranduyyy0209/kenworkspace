@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthUser } from "@/lib/get-auth-user";
+import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { getStreakStatus } from "@/lib/streak-status";
 
@@ -22,7 +22,7 @@ function getLocalDate(req: Request, body?: { date?: string }): string {
  * single client (DailyTasksContext) to consume the new shape.
  */
 export async function GET(req: Request) {
-  const user = await getAuthUser(req);
+  const user = await resolveIeltsGuestOrAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const today = getLocalDate(req);
@@ -69,7 +69,7 @@ export async function GET(req: Request) {
 
 /** POST /api/daily-tasks — mark task complete/incomplete (idempotent upsert) */
 export async function POST(req: Request) {
-  const user = await getAuthUser(req);
+  const user = await resolveIeltsGuestOrAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await req.json();

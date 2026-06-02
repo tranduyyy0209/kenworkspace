@@ -1,5 +1,5 @@
 "use client";
-import { authFetch } from "@/lib/auth-context";
+import { ieltsGuestFetch } from "@/lib/ielts-guest-fetch";
 import type { FlashcardSenseSnapshot } from "@/lib/flashcard-sense-snapshot";
 import type { FlashcardRegister } from "@/lib/flashcard-set-topics";
 import type {
@@ -83,12 +83,12 @@ export class FlashcardActiveLimitError extends Error {
 export async function getFlashcardStudyMeta(): Promise<{
   activeCardIds: string[];
 }> {
-  const res = await authFetch(`${API}/study-meta`);
+  const res = await ieltsGuestFetch(`${API}/study-meta`);
   return getJson<{ activeCardIds: string[] }>(res);
 }
 
 export async function getFlashcardSets(): Promise<FlashcardSet[]> {
-    const res = await authFetch(API + "/sets");
+    const res = await ieltsGuestFetch(API + "/sets");
     const data = await getJson<Array<{
         id: string;
         name: string;
@@ -112,7 +112,7 @@ export async function getFlashcardSets(): Promise<FlashcardSet[]> {
 export type FlashcardWithSetName = Flashcard & { setName: string };
 
 export async function getAllFlashcards(): Promise<FlashcardWithSetName[]> {
-    const res = await authFetch(`${API}/cards`);
+    const res = await ieltsGuestFetch(`${API}/cards`);
     const data = await getJson<{
         cards: Array<{
             id: string;
@@ -135,7 +135,7 @@ export async function getAllFlashcards(): Promise<FlashcardWithSetName[]> {
 }
 
 export async function getFlashcardsBySet(setId: string): Promise<Flashcard[]> {
-    const res = await authFetch(`${API}/sets/${setId}/cards`);
+    const res = await ieltsGuestFetch(`${API}/sets/${setId}/cards`);
     const data = await getJson<Array<{
         id: string;
         setId?: string;
@@ -169,7 +169,7 @@ export async function createFlashcardSet(
     name: string,
     topic?: FlashcardRegister,
 ): Promise<FlashcardSet> {
-    const res = await authFetch(API + "/sets", {
+    const res = await ieltsGuestFetch(API + "/sets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -207,7 +207,7 @@ export async function updateFlashcardSet(
                       : {}),
                   ...(patch.topic !== undefined ? { topic: patch.topic } : {}),
               };
-    const res = await authFetch(`${API}/sets/${setId}`, {
+    const res = await ieltsGuestFetch(`${API}/sets/${setId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -231,7 +231,7 @@ export async function updateFlashcardSet(
     };
 }
 export async function setFlashcardPinned(setId: string, pinned: boolean): Promise<FlashcardSet | null> {
-    const res = await authFetch(`${API}/sets/${setId}`, {
+    const res = await ieltsGuestFetch(`${API}/sets/${setId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pinned }),
@@ -251,7 +251,7 @@ export async function suggestFlashcardPlacement(
   word: string,
   definition?: string,
 ): Promise<SuggestPlacementResult> {
-  const res = await authFetch(`${API}/suggest-placement`, {
+  const res = await ieltsGuestFetch(`${API}/suggest-placement`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -263,19 +263,19 @@ export async function suggestFlashcardPlacement(
 }
 
 export async function tidyFlashcardSet(setId: string): Promise<TidySetResult> {
-  const res = await authFetch(`${API}/sets/${encodeURIComponent(setId)}/tidy`, {
+  const res = await ieltsGuestFetch(`${API}/sets/${encodeURIComponent(setId)}/tidy`, {
     method: "POST",
   });
   return getJson<TidySetResult>(res);
 }
 
 export async function tidyAllFlashcardSets(): Promise<TidyAllResult> {
-  const res = await authFetch(`${API}/tidy-all`, { method: "POST" });
+  const res = await ieltsGuestFetch(`${API}/tidy-all`, { method: "POST" });
   return getJson<TidyAllResult>(res);
 }
 
 export async function deleteFlashcardSet(setId: string): Promise<void> {
-    const res = await authFetch(`${API}/sets/${setId}`, { method: "DELETE" });
+    const res = await ieltsGuestFetch(`${API}/sets/${setId}`, { method: "DELETE" });
     await getJson(res);
 }
 export async function addFlashcard(
@@ -297,7 +297,7 @@ export async function addFlashcard(
     const ipaTrim = ipa?.trim();
     if (ipaTrim) body.ipa = ipaTrim;
     if (senseSnapshot) body.sense_snapshot = senseSnapshot;
-    const res = await authFetch(`${API}/sets/${setId}/cards`, {
+    const res = await ieltsGuestFetch(`${API}/sets/${setId}/cards`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -328,7 +328,7 @@ export async function setFlashcardActive(
     cardId: string,
     isActive: boolean,
 ): Promise<Flashcard | null> {
-    const res = await authFetch(`${API}/cards/${cardId}`, {
+    const res = await ieltsGuestFetch(`${API}/cards/${cardId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive }),
@@ -353,7 +353,7 @@ export async function setFlashcardActive(
     return mapFlashcardFromApi(r);
 }
 export async function deleteFlashcard(id: string): Promise<void> {
-    const res = await authFetch(`${API}/cards/${id}`, { method: "DELETE" });
+    const res = await ieltsGuestFetch(`${API}/cards/${id}`, { method: "DELETE" });
     await getJson(res);
 }
 export async function updateFlashcard(
@@ -373,7 +373,7 @@ export async function updateFlashcard(
     if (senseSnapshot !== undefined) {
         body.sense_snapshot = senseSnapshot;
     }
-    const res = await authFetch(`${API}/cards/${id}`, {
+    const res = await ieltsGuestFetch(`${API}/cards/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -398,7 +398,7 @@ export async function moveFlashcardToSet(
     cardId: string,
     targetSetId: string,
 ): Promise<Flashcard | null> {
-    const res = await authFetch(`${API}/cards/${cardId}`, {
+    const res = await ieltsGuestFetch(`${API}/cards/${cardId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ setId: targetSetId.trim() }),

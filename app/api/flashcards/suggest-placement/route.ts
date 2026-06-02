@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import { z } from "zod";
-import { getAuthUser } from "@/lib/get-auth-user";
+import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import { supabaseServer } from "@/lib/supabase-server";
 import {
   buildPlacementPrompt,
@@ -68,7 +68,7 @@ async function loadSetSnapshots(userId: string): Promise<SetSnapshot[]> {
 
 /** POST — suggest which set should hold a new card. */
 export async function POST(req: Request) {
-  const user = await getAuthUser(req);
+  const user = await resolveIeltsGuestOrAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   if (!process.env.OPENAI_API_KEY) {

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { syncIeltsWritingWordsDailyCounter } from "@/lib/daily-ielts-writing-task";
+import { resolvePublicAuthor } from "@/lib/ensure-ielts-public-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { countWordsFromHtml } from "@/lib/diary-stats";
 import { computeWritingTasksBitmask } from "@/lib/writing-progress";
@@ -24,12 +26,7 @@ export async function GET(req: Request) {
 
   try {
     if (username && setId && testId) {
-      const { data: author, error: authorErr } = await db
-        .from("auth_users")
-        .select("id, username")
-        .eq("username", username)
-        .maybeSingle();
-      if (authorErr) throw authorErr;
+      const author = await resolvePublicAuthor(db, username);
       if (!author) {
         return NextResponse.json({ error: "User not found" }, { status: 404 });
       }
@@ -132,12 +129,7 @@ export async function PUT(req: Request) {
     const highlights = Array.isArray(body?.highlights) ? body.highlights : [];
 
     const db = supabaseForUserData();
-    const { data: author, error: authorErr } = await db
-      .from("auth_users")
-      .select("id")
-      .eq("username", username)
-      .maybeSingle();
-    if (authorErr) throw authorErr;
+    const author = await resolvePublicAuthor(db, username);
     if (!author) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
@@ -161,7 +153,14 @@ export async function PUT(req: Request) {
     );
     if (error) throw error;
 
-    return NextResponse.json({ ok: true, updatedAt: now });
+    const daily = await syncIeltsWritingWordsDailyCounter(db, author.id);
+
+    return NextResponse.json({
+      ok: true,
+      updatedAt: now,
+      dailyWritingWords: daily?.value ?? null,
+      dailyWritingCompleted: daily?.completed ?? false,
+    });
   } catch (e) {
     console.error("writing public PUT", e);
     return NextResponse.json(

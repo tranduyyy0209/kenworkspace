@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import {
     inferTopicFromSetName,
     normalizeFlashcardTopic,
@@ -7,7 +8,7 @@ import {
 } from "@/lib/flashcard-set-topics";
 import { supabaseServer } from "@/lib/supabase-server";
 export async function GET(req: Request) {
-    const user = await getAuthUser(req);
+    const user = await resolveIeltsGuestOrAuthUser(req);
     if (!user)
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     try {
@@ -69,7 +70,7 @@ export async function GET(req: Request) {
     }
 }
 export async function POST(req: Request) {
-    const user = await getAuthUser(req);
+    const user = await resolveIeltsGuestOrAuthUser(req);
     if (!user)
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     try {

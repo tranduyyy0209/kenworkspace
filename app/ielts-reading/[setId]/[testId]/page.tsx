@@ -18,12 +18,15 @@ import {
 } from "@/lib/reading-content";
 import { splitReadingPassageParagraphs } from "@/lib/reading-passage-format";
 import { getNormalizedAnswer } from "@/lib/ielts-utils";
+import { saveReadingExamProgress } from "@/lib/ielts-exam-save";
+import { useIeltsExamAuthor } from "@/lib/use-ielts-exam-author";
+import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 import {
     READING_PART_COUNTS,
     READING_PART_STARTS,
     computeBandFromAnswers,
+    getPublicReading,
     parseStoredAnswers,
-    upsertReadingProgress,
 } from "@/lib/reading-progress";
 import { markReadingPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
 import { authFetch } from "@/lib/auth-context";
@@ -52,6 +55,8 @@ const READING_PART_KEYS: Record<number, TranslationKey> = {
 const AUTOSAVE_MS = 1400;
 export default function ReadingTestPage() {
     const { t } = useI18n();
+    const { user, ownUsername, authorUsername, isViewingOther } = useIeltsExamAuthor();
+    const canEditAnswers = !isViewingOther;
     const params = useParams<{
         setId: string;
         testId: string;
@@ -63,7 +68,11 @@ export default function ReadingTestPage() {
     const [submitted, setSubmitted] = useState(false);
     const [showResultModal, setShowResultModal] = useState(false);
     const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
-    const [highlights, setHighlights] = useState<Highlight[]>([]);
+    const { highlights, setHighlights } = useIeltsSharedReviewSync(
+        "reading",
+        params.setId ?? "",
+        params.testId ?? "",
+    );
     const [toolbar, setToolbar] = useState<
         (IeltsExamToolbarState & {
             segmentId: string;
@@ -111,10 +120,6 @@ export default function ReadingTestPage() {
     }, [highlights]);
     useEffect(() => {
         const onMouseUp = () => {
-            if (submitted) {
-                setToolbar(null);
-                return;
-            }
             setTimeout(() => {
                 const sel = window.getSelection();
                 if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
@@ -158,7 +163,7 @@ export default function ReadingTestPage() {
         };
         document.addEventListener("mouseup", onMouseUp);
         return () => document.removeEventListener("mouseup", onMouseUp);
-    }, [getSelectionSegmentInfo, submitted]);
+    }, [getSelectionSegmentInfo]);
     const handleHighlightClick = useCallback(() => {
         if (!toolbar)
             return;
@@ -192,8 +197,9 @@ export default function ReadingTestPage() {
         onCommentClick: (id: string, comment: string, x: number, y: number) => setInlineReview({ id, comment, x, y })
     }), [highlights, addHighlight, removeHighlight, updateHighlightComment]);
     const updateAnswer = useCallback((qNum: number, value: string) => {
+        if (!canEditAnswers) return;
         setAnswers((prev) => ({ ...prev, [qNum]: value }));
-    }, []);
+    }, [canEditAnswers]);
     const isCorrect = useCallback((qNum: number): boolean | null => {
         if (!submitted || !correctAnswers || correctAnswers[qNum] === undefined)
             return null;
@@ -212,20 +218,21 @@ export default function ReadingTestPage() {
         ? t("resultCorrect").replace("{count}", String(correctCount)).replace("{total}", String(totalCount))
         : t("submittedNoKey");
     const handleSubmit = useCallback(() => {
-        setHighlights([]);
         setToolbar(null);
         setSubmitted(true);
         setShowResultModal(true);
         if (markReadingPartDailyTaskIfComplete(answers)) {
             dailyTaskMarkedRef.current = true;
         }
-        if (!setId || !testId) return;
+        if (!setId || !testId || !canEditAnswers) return;
         if (correctAnswers) {
             const { correctCount, totalCount, band } = computeBandFromAnswers(
                 answers,
                 correctAnswers,
             );
-            void upsertReadingProgress({
+            void saveReadingExamProgress({
+                user,
+                username: ownUsername,
                 setId,
                 testId,
                 answers,
@@ -236,7 +243,9 @@ export default function ReadingTestPage() {
                 band,
             });
         } else {
-            void upsertReadingProgress({
+            void saveReadingExamProgress({
+                user,
+                username: ownUsername,
                 setId,
                 testId,
                 answers,
@@ -244,7 +253,7 @@ export default function ReadingTestPage() {
                 submitted: true,
             });
         }
-    }, [answers, correctAnswers, currentPart, setId, testId]);
+    }, [answers, correctAnswers, currentPart, setId, testId, user, ownUsername, canEditAnswers]);
     useEffect(() => {
         if (!setId || !testId) return;
         progressReadyRef.current = false;
@@ -252,18 +261,34 @@ export default function ReadingTestPage() {
         let cancelled = false;
         void (async () => {
             try {
-                const res = await authFetch(
-                    `/api/reading/progress?setId=${encodeURIComponent(setId)}&testId=${encodeURIComponent(testId)}`,
-                );
-                if (!res.ok || cancelled) return;
-                const row = await res.json();
-                if (!row || cancelled) return;
-                const restored = parseStoredAnswers(row.answers);
-                setAnswers(restored);
-                const part = Number(row.currentPart);
-                if (part >= 1 && part <= 3) {
-                    setCurrentPart(part as 1 | 2 | 3);
+                if (user && !isViewingOther) {
+                    const res = await authFetch(
+                        `/api/reading/progress?setId=${encodeURIComponent(setId)}&testId=${encodeURIComponent(testId)}`,
+                    );
+                    if (!res.ok || cancelled) return;
+                    const row = await res.json();
+                    if (!row || cancelled) return;
+                    const restored = parseStoredAnswers(row.answers);
+                    setAnswers(restored);
+                    const part = Number(row.currentPart);
+                    if (part >= 1 && part <= 3) {
+                        setCurrentPart(part as 1 | 2 | 3);
+                    }
+                    setSubmitted(Boolean(row.submittedAt));
+                    return;
                 }
+                if (isViewingOther) {
+                    const row = await getPublicReading(authorUsername, setId, testId);
+                    if (!row || cancelled) return;
+                    setAnswers(row.answers);
+                    setCurrentPart(row.currentPart);
+                    setSubmitted(Boolean(row.submittedAt));
+                    return;
+                }
+                const row = await getPublicReading(ownUsername, setId, testId);
+                if (!row || cancelled) return;
+                setAnswers(row.answers);
+                setCurrentPart(row.currentPart);
                 setSubmitted(Boolean(row.submittedAt));
             } catch {
                 /* guest or offline */
@@ -277,17 +302,19 @@ export default function ReadingTestPage() {
         return () => {
             cancelled = true;
         };
-    }, [setId, testId]);
+    }, [setId, testId, user, authorUsername, isViewingOther]);
     useEffect(() => {
         if (!progressReadyRef.current || skipAutosaveRef.current) return;
-        if (!setId || !testId || submitted) return;
+        if (!setId || !testId || submitted || !canEditAnswers) return;
         const timer = window.setTimeout(() => {
             if (!dailyTaskMarkedRef.current) {
                 if (markReadingPartDailyTaskIfComplete(answers)) {
                     dailyTaskMarkedRef.current = true;
                 }
             }
-            void upsertReadingProgress({
+            void saveReadingExamProgress({
+                user,
+                username: ownUsername,
                 setId,
                 testId,
                 answers,
@@ -296,7 +323,7 @@ export default function ReadingTestPage() {
             });
         }, AUTOSAVE_MS);
         return () => window.clearTimeout(timer);
-    }, [answers, currentPart, submitted, setId, testId]);
+    }, [answers, currentPart, submitted, setId, testId, user, ownUsername, canEditAnswers]);
     useIeltsExamSplitResize(
         splitContainerRef,
         isDraggingSplitRef,
@@ -594,11 +621,12 @@ export default function ReadingTestPage() {
                 setSubmitted(false);
                 setShowResultModal(false);
                 setCurrentPart(1);
-                setHighlights([]);
                 dailyTaskMarkedRef.current = false;
                 skipAutosaveRef.current = true;
                 if (setId && testId) {
-                    void upsertReadingProgress({
+                    void saveReadingExamProgress({
+                        user,
+                        username: ownUsername,
                         setId,
                         testId,
                         answers: {},

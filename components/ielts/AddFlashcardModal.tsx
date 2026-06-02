@@ -20,7 +20,7 @@ import {
   formatFlashcardIpa,
   preserveLemmaCasingFromSelection,
 } from "@/lib/flashcard-display";
-import { authFetch } from "@/lib/auth-context";
+import { ieltsGuestFetch } from "@/lib/ielts-guest-fetch";
 import { upsertSearchedWord } from "@/lib/library-storage";
 import type { DictionaryEntry, PartOfSpeech } from "@/lib/types";
 import { plainTextFromExampleHtml } from "@/lib/flashcard-examples";
@@ -128,7 +128,7 @@ export function AddFlashcardModal({
       const ctrl = new AbortController();
       abortRef.current = ctrl;
 
-      authFetch("/api/define", {
+      ieltsGuestFetch("/api/define", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ word: w }),

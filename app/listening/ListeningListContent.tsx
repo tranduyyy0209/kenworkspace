@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Check, ListMusic } from "lucide-react";
-import { listeningSets } from "@/lib/listening-data";
+import { getListeningTest, listeningSets } from "@/lib/listening-data";
 import { hasTestContent } from "@/lib/listening-part-content";
 import {
   LISTENING_PART_COUNT,
   countListeningCompletedParts,
   getListeningHubStatus,
   getListeningProgressMap,
+  getPublicListeningList,
   listeningHubBadgeClass,
   listeningHubRowClass,
+  type PublicListeningListItem,
   type ListeningProgressEntry,
 } from "@/lib/listening-progress";
 import { useI18n } from "@/components/i18n-provider";
@@ -51,16 +53,26 @@ function formatHubMeta(
   return { action: t("ieltsExamReview"), detail };
 }
 
+function publicLabel(item: PublicListeningListItem) {
+  const test = getListeningTest(item.setId, item.testId);
+  if (!test) return `${item.setId} · ${item.testId}`;
+  return `${test.set.examLabel} – ${test.label}`;
+}
+
 export function ListeningListContent() {
   const { t } = useI18n();
   const [progressMap, setProgressMap] = useState<
     Map<string, ListeningProgressEntry>
   >(new Map());
+  const [publicList, setPublicList] = useState<PublicListeningListItem[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     void getListeningProgressMap().then((map) => {
       if (!cancelled) setProgressMap(map);
+    });
+    void getPublicListeningList().then((list) => {
+      if (!cancelled) setPublicList(list);
     });
     return () => {
       cancelled = true;
@@ -68,7 +80,39 @@ export function ListeningListContent() {
   }, []);
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-8">
+      {publicList.length > 0 ? (
+        <div className="space-y-3">
+          <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            {t("writingPublicSubmissions")}
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {publicList.map((item) => (
+              <li key={`${item.username}:${item.setId}:${item.testId}`}>
+                <Link
+                  href={`/listening/${item.setId}/${item.testId}`}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm font-medium text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                >
+                  <span className="truncate">
+                    {t("writingViewByUser")
+                      .replace("{user}", item.username)
+                      .replace("{test}", publicLabel(item))}
+                  </span>
+                  <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
+                    {item.highlightCount > 0
+                      ? `${item.highlightCount} notes`
+                      : item.submittedAt
+                        ? t("ieltsExamReview")
+                        : t("ieltsExamContinue")}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-600 dark:text-zinc-400">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-amber-400" aria-hidden />
@@ -173,6 +217,7 @@ export function ListeningListContent() {
           </li>
         ))}
       </ul>
+      </div>
     </section>
   );
 }

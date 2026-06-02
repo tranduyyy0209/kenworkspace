@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth, authFetch } from "@/lib/auth-context";
+import { ieltsGuestFetch } from "@/lib/ielts-guest-fetch";
 import {
   DAILY_COUNTER_BC,
   DAILY_COUNTER_STORAGE_PING,
@@ -107,9 +108,9 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
 
   // Fetch templates from API
   const fetchTemplates = useCallback(async () => {
-    if (!user) { setTemplates([]); templatesRef.current = []; return []; }
+    if (typeof window === "undefined") { setTemplates([]); templatesRef.current = []; return []; }
     try {
-      const res = await authFetch("/api/daily-tasks/templates");
+      const res = await ieltsGuestFetch("/api/daily-tasks/templates");
       if (res.ok) {
         const data = await res.json() as TaskTemplate[];
         setTemplates(data);
@@ -118,17 +119,17 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
       }
     } catch { /* ignore */ }
     return [];
-  }, [user]);
+  }, []);
 
   // Fetch today's completions + full streak status
   const fetchTasks = useCallback(async (tmpls?: TaskTemplate[]) => {
     const t = tmpls ?? templatesRef.current;
-    if (!user || t.length === 0) { setTasks([]); setStreakStatus(EMPTY_STREAK); setLoading(false); return; }
+    if (typeof window === "undefined" || t.length === 0) { setTasks([]); setStreakStatus(EMPTY_STREAK); setLoading(false); return; }
     try {
       const date = localDate();
       dateRef.current = date;
       const keys = t.map((x) => x.id).join(",");
-      const res = await authFetch(`/api/daily-tasks?date=${date}&keys=${encodeURIComponent(keys)}`);
+      const res = await ieltsGuestFetch(`/api/daily-tasks?date=${date}&keys=${encodeURIComponent(keys)}`);
       if (res.ok) {
         const data = await res.json();
         setTasks(data.tasks);
@@ -140,14 +141,14 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
       }
     } catch { /* ignore */ }
     finally { setLoading(false); }
-  }, [user]);
+  }, []);
 
   // Fetch today's counters (server-backed, cross-device)
   const fetchCounters = useCallback(async () => {
-    if (!user) { setCounters({}); return; }
+    if (typeof window === "undefined") { setCounters({}); return; }
     try {
       const date = localDate();
-      const res = await authFetch(`/api/daily-tasks/counters?date=${date}`);
+      const res = await ieltsGuestFetch(`/api/daily-tasks/counters?date=${date}`);
       if (res.ok) {
         const data = await res.json() as { counters: Record<string, number> };
         setCounters(data.counters ?? {});
@@ -155,11 +156,11 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
         await fetchTasks();
       }
     } catch { /* ignore */ }
-  }, [user, fetchTasks]);
+  }, [fetchTasks]);
 
   // Load on mount
   useEffect(() => {
-    if (!user) { setTemplates([]); setTasks([]); setCounters({}); setLoading(false); return; }
+    if (typeof window === "undefined") { setLoading(false); return; }
     (async () => {
       const tmpls = await fetchTemplates();
       await Promise.all([fetchTasks(tmpls), fetchCounters()]);
@@ -288,7 +289,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
         : [...prev, { taskKey: key, completedAt: now }];
     });
     try {
-      const res = await authFetch("/api/daily-tasks", {
+      const res = await ieltsGuestFetch("/api/daily-tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ taskKey: key, completed: true, autoDetected, date: dateRef.current }),
@@ -305,7 +306,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
         : [...prev, { taskKey: key, completedAt: null }];
     });
     try {
-      const res = await authFetch("/api/daily-tasks", {
+      const res = await ieltsGuestFetch("/api/daily-tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ taskKey: key, completed: false, date: dateRef.current }),
@@ -349,7 +350,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
         return next;
       });
       try {
-        await authFetch(`/api/daily-tasks/templates/${encodeURIComponent(id)}`, {
+        await ieltsGuestFetch(`/api/daily-tasks/templates/${encodeURIComponent(id)}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ ...patch, clientDate: dateRef.current }),
@@ -372,7 +373,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
     });
     setTasks((prev) => prev.filter((t) => t.taskKey !== id));
     try {
-      await authFetch(`/api/daily-tasks/templates/${encodeURIComponent(id)}`, {
+      await ieltsGuestFetch(`/api/daily-tasks/templates/${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
       // Refresh streak — total tasks just dropped, may flip status.
@@ -383,7 +384,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
   const addManualTemplate = useCallback(
     async (label: string, targetCount: number | null = null, href: string | null = null) => {
       try {
-        const res = await authFetch("/api/daily-tasks/templates", {
+        const res = await ieltsGuestFetch("/api/daily-tasks/templates", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -429,7 +430,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
     try {
       await Promise.all(
         reordered.map((t) =>
-          authFetch(`/api/daily-tasks/templates/${encodeURIComponent(t.id)}`, {
+          ieltsGuestFetch(`/api/daily-tasks/templates/${encodeURIComponent(t.id)}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ sortOrder: t.sortOrder }),
@@ -441,7 +442,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
 
   const resetTemplates = useCallback(async () => {
     try {
-      const res = await authFetch("/api/daily-tasks/templates/reset", {
+      const res = await ieltsGuestFetch("/api/daily-tasks/templates/reset", {
         method: "POST",
       });
       if (!res.ok) return;

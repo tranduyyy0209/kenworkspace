@@ -1,0 +1,106 @@
+import {
+  upsertPublicReading,
+  upsertReadingProgress,
+} from "@/lib/reading-progress";
+import {
+  upsertPublicListening,
+  upsertListeningProgress,
+} from "@/lib/listening-progress";
+import {
+  upsertPublicWriting,
+  upsertWritingProgress,
+} from "@/lib/writing-progress";
+
+type AuthUser = { username?: string } | null;
+
+export async function saveReadingExamProgress(input: {
+  user: AuthUser;
+  username: string;
+  setId: string;
+  testId: string;
+  answers: Record<number, string>;
+  currentPart: 1 | 2 | 3;
+  submitted?: boolean;
+  correctCount?: number;
+  totalCount?: number;
+  band?: number | null;
+}): Promise<boolean> {
+  const payload = {
+    setId: input.setId,
+    testId: input.testId,
+    answers: input.answers,
+    currentPart: input.currentPart,
+    submitted: input.submitted,
+    correctCount: input.correctCount,
+    totalCount: input.totalCount,
+    band: input.band,
+  };
+  if (input.user) {
+    return upsertReadingProgress(payload);
+  }
+  return upsertPublicReading({
+    username: input.username,
+    ...payload,
+  });
+}
+
+export async function saveListeningExamProgress(input: {
+  user: AuthUser;
+  username: string;
+  setId: string;
+  testId: string;
+  answers: Record<number, string>;
+  currentPart: 1 | 2 | 3 | 4;
+  submitted?: boolean;
+  correctCount?: number;
+  totalCount?: number;
+  band?: number | null;
+}): Promise<boolean> {
+  const payload = {
+    setId: input.setId,
+    testId: input.testId,
+    answers: input.answers,
+    currentPart: input.currentPart,
+    submitted: input.submitted,
+    correctCount: input.correctCount,
+    totalCount: input.totalCount,
+    band: input.band,
+  };
+  if (input.user) {
+    return upsertListeningProgress(payload);
+  }
+  return upsertPublicListening({
+    username: input.username,
+    ...payload,
+  });
+}
+
+export async function saveWritingExamProgress(input: {
+  user: AuthUser;
+  username: string;
+  setId: string;
+  testId: string;
+  task1Html: string;
+  task2Html: string;
+}) {
+  if (input.user) {
+    return upsertWritingProgress({
+      setId: input.setId,
+      testId: input.testId,
+      task1Html: input.task1Html,
+      task2Html: input.task2Html,
+    });
+  }
+  const result = await upsertPublicWriting({
+    username: input.username,
+    setId: input.setId,
+    testId: input.testId,
+    task1Html: input.task1Html,
+    task2Html: input.task2Html,
+  });
+  return {
+    ok: result.ok,
+    dailyWritingWords: result.dailyWritingWords ?? null,
+    dailyWritingCompleted: result.dailyWritingCompleted ?? false,
+  };
+}

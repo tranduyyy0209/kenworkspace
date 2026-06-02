@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthUser } from "@/lib/get-auth-user";
+import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import { incrementVocabSaveCountersServer } from "@/lib/vocab-save-daily-counter";
 import { supabaseServer } from "@/lib/supabase-server";
 import {
@@ -13,7 +13,7 @@ export async function GET(req: Request, { params }: {
         setId: string;
     }>;
 }) {
-    const user = await getAuthUser(req);
+    const user = await resolveIeltsGuestOrAuthUser(req);
     if (!user)
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const { setId } = await params;
@@ -42,7 +42,7 @@ export async function POST(req: Request, { params }: {
         setId: string;
     }>;
 }) {
-    const user = await getAuthUser(req);
+    const user = await resolveIeltsGuestOrAuthUser(req);
     if (!user)
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const { setId } = await params;

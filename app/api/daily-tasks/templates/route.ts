@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
 import { normalizeDailyTaskHref } from "@/lib/daily-task-href";
@@ -116,7 +117,7 @@ async function purgeRetiredTemplates(
 
 /** GET — fetch user's task templates (seed defaults on first use) */
 export async function GET(req: Request) {
-  const user = await getAuthUser(req);
+  const user = await resolveIeltsGuestOrAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const db = supabaseForUserData();

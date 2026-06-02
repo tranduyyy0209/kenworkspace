@@ -219,7 +219,12 @@ export type UpsertPublicWritingInput = {
 /** Save via share link — no auth (tutor / anyone with URL). */
 export async function upsertPublicWriting(
   input: UpsertPublicWritingInput,
-): Promise<{ ok: boolean; updatedAt?: string }> {
+): Promise<{
+  ok: boolean;
+  updatedAt?: string;
+  dailyWritingWords?: number | null;
+  dailyWritingCompleted?: boolean;
+}> {
   try {
     const res = await fetch("/api/writing/public", {
       method: "PUT",
@@ -234,8 +239,21 @@ export async function upsertPublicWriting(
       }),
     });
     if (!res.ok) return { ok: false };
-    const data = (await res.json()) as { ok?: boolean; updatedAt?: string };
-    return { ok: Boolean(data.ok), updatedAt: data.updatedAt };
+    const data = (await res.json()) as {
+      ok?: boolean;
+      updatedAt?: string;
+      dailyWritingWords?: number | null;
+      dailyWritingCompleted?: boolean;
+    };
+    return {
+      ok: Boolean(data.ok),
+      updatedAt: data.updatedAt,
+      dailyWritingWords:
+        typeof data.dailyWritingWords === "number"
+          ? data.dailyWritingWords
+          : null,
+      dailyWritingCompleted: Boolean(data.dailyWritingCompleted),
+    };
   } catch {
     return { ok: false };
   }

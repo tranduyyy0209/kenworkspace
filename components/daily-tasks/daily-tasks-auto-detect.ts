@@ -1,4 +1,4 @@
-import { authFetch } from "@/lib/auth-context";
+import { ieltsGuestFetch } from "@/lib/ielts-guest-fetch";
 import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
 import {
   ENGOO_READ_COUNTER_KEY,
@@ -37,7 +37,7 @@ export function markDailyTask(taskKey: string): void {
     }),
   );
 
-  authFetch("/api/daily-tasks", {
+  ieltsGuestFetch("/api/daily-tasks", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ taskKey, completed: true, autoDetected: true, date: localDate() }),
@@ -70,7 +70,7 @@ async function postCounter(
 ): Promise<{ value: number; completed: boolean } | null> {
   if (typeof window === "undefined") return null;
   try {
-    const res = await authFetch("/api/daily-tasks/counters", {
+    const res = await ieltsGuestFetch("/api/daily-tasks/counters", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ counterKey, taskKey, date: localDate(), ...body }),

@@ -26,6 +26,7 @@ import {
 import type { SpeakingQuestion } from "@/lib/ielts-speaking-storage";
 import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
+import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 import { useI18n } from "@/components/i18n-provider";
 import { CheckCircle2, Copy, Link2, Mic, Play } from "lucide-react";
 import Link from "next/link";
@@ -62,7 +63,11 @@ export function SpeakingCamTestView({
   const [linkCopied, setLinkCopied] = useState(false);
 
   const contentRef = useRef<HTMLDivElement>(null);
-  const [highlights, setHighlights] = useState<Highlight[]>([]);
+  const { highlights, setHighlights } = useIeltsSharedReviewSync(
+    "speaking_cam",
+    setId,
+    testId,
+  );
   const [toolbar, setToolbar] = useState<
     (IeltsExamToolbarState & {
       segmentId: string;

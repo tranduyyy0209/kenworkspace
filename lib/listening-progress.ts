@@ -1,16 +1,18 @@
 import { authFetch } from "@/lib/auth-context";
+import type { Highlight } from "@/components/ielts";
 import {
   countCompletedParts,
   getIeltsExamHubStatus,
   ieltsExamHubBadgeClass,
   ieltsExamHubRowClass,
+  parseHighlights,
   parseStoredAnswers,
   serializeAnswers,
   type IeltsExamHubStatus,
   type IeltsExamProgressEntry,
 } from "@/lib/ielts-exam-progress-shared";
 
-export { parseStoredAnswers };
+export { parseStoredAnswers, parseHighlights };
 import {
   getChooseTwoBlocksForPart,
   getPartContent,
@@ -179,6 +181,7 @@ export type UpsertListeningProgressInput = {
   correctCount?: number;
   totalCount?: number;
   band?: number | null;
+  highlights?: Highlight[];
 };
 
 export async function upsertListeningProgress(
@@ -197,6 +200,120 @@ export async function upsertListeningProgress(
         correctCount: input.correctCount,
         totalCount: input.totalCount,
         band: input.band,
+        ...(input.highlights ? { highlights: input.highlights } : {}),
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export type PublicListeningListItem = {
+  username: string;
+  setId: string;
+  testId: string;
+  partsCompleted: number;
+  submittedAt: string | null;
+  highlightCount: number;
+  updatedAt: string;
+};
+
+export type PublicListeningDetail = {
+  username: string;
+  setId: string;
+  testId: string;
+  answers: Record<number, string>;
+  currentPart: 1 | 2 | 3 | 4;
+  submittedAt: string | null;
+  highlights: Highlight[];
+  isOwner: boolean;
+};
+
+export async function getPublicListeningList(): Promise<PublicListeningListItem[]> {
+  try {
+    const res = await fetch("/api/listening/public", { cache: "no-store" });
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data)) return [];
+    return data.filter(
+      (r): r is PublicListeningListItem =>
+        r != null &&
+        typeof r === "object" &&
+        typeof (r as PublicListeningListItem).username === "string" &&
+        typeof (r as PublicListeningListItem).setId === "string" &&
+        typeof (r as PublicListeningListItem).testId === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+export async function getPublicListening(
+  username: string,
+  setId: string,
+  testId: string,
+): Promise<PublicListeningDetail | null> {
+  try {
+    const q = new URLSearchParams({ username, setId, testId });
+    const res = await fetch(`/api/listening/public?${q}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const row = await res.json();
+    if (!row || typeof row !== "object") return null;
+    const r = row as Record<string, unknown>;
+    const part = Number(r.currentPart);
+    return {
+      username: String(r.username ?? ""),
+      setId: String(r.setId ?? ""),
+      testId: String(r.testId ?? ""),
+      answers: parseStoredAnswers(
+        (r.answers as Record<string, string> | null) ?? {},
+      ),
+      currentPart: (part >= 1 && part <= 4 ? part : 1) as 1 | 2 | 3 | 4,
+      submittedAt: typeof r.submittedAt === "string" ? r.submittedAt : null,
+      highlights: parseHighlights(r.highlights),
+      isOwner: Boolean(r.isOwner),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export type UpsertPublicListeningInput = {
+  username: string;
+  setId: string;
+  testId: string;
+  answers?: Record<number, string>;
+  currentPart?: 1 | 2 | 3 | 4;
+  submitted?: boolean;
+  correctCount?: number;
+  totalCount?: number;
+  band?: number | null;
+  highlights?: Highlight[];
+};
+
+export async function upsertPublicListening(
+  input: UpsertPublicListeningInput,
+): Promise<boolean> {
+  try {
+    const res = await fetch("/api/listening/public", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: input.username,
+        setId: input.setId,
+        testId: input.testId,
+        ...(input.answers ? { answers: serializeAnswers(input.answers) } : {}),
+        ...(input.currentPart ? { currentPart: input.currentPart } : {}),
+        ...(input.submitted !== undefined ? { submitted: input.submitted } : {}),
+        ...(input.correctCount !== undefined
+          ? { correctCount: input.correctCount }
+          : {}),
+        ...(input.totalCount !== undefined
+          ? { totalCount: input.totalCount }
+          : {}),
+        ...(input.band !== undefined ? { band: input.band } : {}),
+        ...(input.highlights ? { highlights: input.highlights } : {}),
       }),
     });
     return res.ok;

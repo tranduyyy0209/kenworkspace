@@ -4,11 +4,14 @@ import {
   computePartsCompletedBitmask,
   parseStoredAnswers,
 } from "@/lib/reading-progress";
-import { serializeAnswers } from "@/lib/ielts-exam-progress-shared";
+import {
+  parseHighlights,
+  serializeAnswers,
+} from "@/lib/ielts-exam-progress-shared";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 const SELECT_COLS =
-  "set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,updated_at";
+  "set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,highlights,updated_at";
 
 function mapApiRow(r: {
   set_id: string;
@@ -20,6 +23,7 @@ function mapApiRow(r: {
   correct_count: number | null;
   total_count: number | null;
   band: number | string | null;
+  highlights: unknown;
   updated_at: string;
 }) {
   return {
@@ -32,6 +36,7 @@ function mapApiRow(r: {
     correctCount: r.correct_count,
     totalCount: r.total_count,
     band: r.band == null ? null : Number(r.band),
+    highlights: parseHighlights(r.highlights),
     updatedAt: r.updated_at,
   };
 }
@@ -93,6 +98,8 @@ export async function PUT(req: Request) {
     const submitted = Boolean(body?.submitted);
     const now = new Date().toISOString();
 
+    const highlights = Array.isArray(body?.highlights) ? body.highlights : [];
+
     const row: Record<string, unknown> = {
       user_id: user.id,
       set_id: setId,
@@ -100,6 +107,8 @@ export async function PUT(req: Request) {
       answers: serialized,
       current_part: currentPart,
       parts_completed: partsCompleted,
+      highlights,
+      is_public: true,
       updated_at: now,
     };
 

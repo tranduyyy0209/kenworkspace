@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
-import { getAuthUser } from "@/lib/get-auth-user";
+import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import {
   IELTS_WRITING_DAILY_TARGET_WORDS,
   reconcileIeltsWritingDailyCompletion,
@@ -47,7 +47,7 @@ async function resolveThreshold(
 
 /** GET /api/daily-tasks/counters?date=YYYY-MM-DD — today's counters for this user. */
 export async function GET(req: Request) {
-  const user = await getAuthUser(req);
+  const user = await resolveIeltsGuestOrAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const today = getLocalDate(req);
@@ -86,7 +86,7 @@ type CounterBody = {
  * Default mode: increment (+1).
  */
 export async function POST(req: Request) {
-  const user = await getAuthUser(req);
+  const user = await resolveIeltsGuestOrAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = (await req.json().catch(() => ({}))) as CounterBody;

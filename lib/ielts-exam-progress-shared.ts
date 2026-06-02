@@ -1,3 +1,5 @@
+import type { Highlight } from "@/components/ielts";
+
 export type IeltsExamHubStatus =
   | "not_started"
   | "in_progress"
@@ -41,6 +43,20 @@ export function serializeAnswers(
     }
   }
   return out;
+}
+
+/** Validate a stored highlights jsonb array, dropping malformed entries. */
+export function parseHighlights(raw: unknown): Highlight[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (h): h is Highlight =>
+      h != null &&
+      typeof h === "object" &&
+      typeof (h as Highlight).id === "string" &&
+      typeof (h as Highlight).segmentId === "string" &&
+      typeof (h as Highlight).start === "number" &&
+      typeof (h as Highlight).end === "number",
+  );
 }
 
 export function countCompletedParts(mask: number, partCount: number): number {

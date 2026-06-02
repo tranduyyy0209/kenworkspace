@@ -16,18 +16,21 @@ function isDailyNewsPublicPath(pathname: string) {
     return false;
 }
 
-/** IELTS Writing hub + share links — no login (tutor reads/edits via URL). */
-function isIeltsWritingPublicPath(pathname: string) {
-    if (pathname === "/ielts-writing")
+/** All IELTS practice + review flows — public read/write (guest or share link). */
+function isIeltsPublicPath(pathname: string) {
+    if (
+        pathname === "/ielts-reading" ||
+        pathname.startsWith("/ielts-reading/") ||
+        pathname === "/listening" ||
+        pathname.startsWith("/listening/") ||
+        pathname === "/ielts-writing" ||
+        pathname.startsWith("/ielts-writing/") ||
+        pathname === "/ielts-speaking" ||
+        pathname.startsWith("/ielts-speaking/")
+    ) {
         return true;
-    return /^\/ielts-writing\/view\/[^/]+\/[^/]+\/[^/]+$/.test(pathname);
-}
-
-/** IELTS Speaking share links — tutor listens without login. */
-function isIeltsSpeakingPublicPath(pathname: string) {
-    if (/^\/ielts-speaking\/share\/[^/]+$/.test(pathname))
-        return true;
-    return /^\/ielts-speaking\/cam\/share\/[^/]+\/[^/]+$/.test(pathname);
+    }
+    return false;
 }
 
 function isPublicPath(pathname: string | null) {
@@ -39,9 +42,7 @@ function isPublicPath(pathname: string | null) {
         return true;
     if (isDailyNewsPublicPath(pathname))
         return true;
-    if (isIeltsWritingPublicPath(pathname))
-        return true;
-    if (isIeltsSpeakingPublicPath(pathname))
+    if (isIeltsPublicPath(pathname))
         return true;
     if (pathname === "/call" || pathname.startsWith("/call/"))
         return true;

@@ -5,12 +5,14 @@ import Image from "next/image";
 import dynamic from "next/dynamic";
 import { notFound, useParams } from "next/navigation";
 import { ChevronLeft, BookText, Link2, Maximize2, Minimize2 } from "lucide-react";
-import { useAuth } from "@/lib/auth-context";
 import { getWritingTest } from "@/lib/writing-data";
 import { getWritingContent } from "@/lib/writing-content";
 import { useI18n } from "@/components/i18n-provider";
 import { WritingTask1WordCount } from "@/components/exam-countdown";
-import { getWritingProgress, upsertWritingProgress } from "@/lib/writing-progress";
+import { getWritingProgress, getPublicWritingByUsername } from "@/lib/writing-progress";
+import { saveWritingExamProgress } from "@/lib/ielts-exam-save";
+import { useIeltsExamAuthor } from "@/lib/use-ielts-exam-author";
+import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
 import {
     AddFlashcardModal,
@@ -37,7 +39,9 @@ function writingViewPath(username: string, setId: string, testId: string) {
 
 export default function WritingTestPage() {
     const { t, locale } = useI18n();
-    const { user } = useAuth();
+    const { user, ownUsername, authorUsername, isViewingOther } =
+        useIeltsExamAuthor();
+    const canEditAnswers = !isViewingOther;
     const params = useParams<{
         setId: string;
         testId: string;
@@ -50,7 +54,11 @@ export default function WritingTestPage() {
     const [task2Html, setTask2Html] = useState("");
     const [shareCopied, setShareCopied] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
-    const [highlights, setHighlights] = useState<Highlight[]>([]);
+    const { highlights, setHighlights } = useIeltsSharedReviewSync(
+        "writing",
+        setId,
+        testId,
+    );
     const [toolbar, setToolbar] = useState<(IeltsExamToolbarState & {
         segmentId: string;
         start: number;
@@ -192,13 +200,17 @@ export default function WritingTestPage() {
         let cancelled = false;
         void (async () => {
             try {
-                const row = await getWritingProgress(setId, testId);
+                if (user && !isViewingOther) {
+                    const row = await getWritingProgress(setId, testId);
+                    if (!row || cancelled) return;
+                    setTask1Html(row.task1Html);
+                    setTask2Html(row.task2Html);
+                    return;
+                }
+                const row = await getPublicWritingByUsername(authorUsername, setId, testId);
                 if (!row || cancelled) return;
                 setTask1Html(row.task1Html);
                 setTask2Html(row.task2Html);
-                if (row.highlights.length > 0) {
-                    setHighlights(row.highlights);
-                }
             } catch {
                 /* guest or offline */
             } finally {
@@ -211,18 +223,19 @@ export default function WritingTestPage() {
         return () => {
             cancelled = true;
         };
-    }, [setId, testId]);
+    }, [setId, testId, user, authorUsername, isViewingOther]);
     useEffect(() => {
         if (!progressReadyRef.current || skipAutosaveRef.current) return;
-        if (!setId || !testId) return;
+        if (!setId || !testId || !canEditAnswers) return;
         setSaveHint("saving");
         const timer = window.setTimeout(() => {
-            void upsertWritingProgress({
+            void saveWritingExamProgress({
+                user,
+                username: ownUsername,
                 setId,
                 testId,
                 task1Html,
                 task2Html,
-                highlights,
             }).then((result) => {
                 if (!result.ok) return;
                 setSaveHint("saved");
@@ -238,11 +251,11 @@ export default function WritingTestPage() {
             });
         }, AUTOSAVE_MS);
         return () => window.clearTimeout(timer);
-    }, [task1Html, task2Html, highlights, setId, testId]);
+    }, [task1Html, task2Html, setId, testId, user, ownUsername, canEditAnswers]);
 
     const shareUrl =
-        typeof window !== "undefined" && user?.username
-            ? `${window.location.origin}${writingViewPath(user.username, setId, testId)}`
+        typeof window !== "undefined"
+            ? `${window.location.origin}${writingViewPath(ownUsername, setId, testId)}`
             : "";
 
     const copyShareLink = useCallback(() => {
@@ -381,7 +394,7 @@ export default function WritingTestPage() {
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
               {t("writingTask1Label")}
             </label>
-            <RichTextEditor value={task1Html} onChange={setTask1Html} placeholder={t("writingTask1Placeholder")} minHeightClassName="min-h-[200px]" onTextSelected={(text, x, y) => { setToolbar(null); setEssayToolbar({ anchor: { x, top: y - 8, bottom: y }, selectedText: text, sentenceContext: essayPlainTextFromHtml(task1Html), hasHighlightId: false }); }}/>
+            <RichTextEditor readOnly={!canEditAnswers} value={task1Html} onChange={setTask1Html} placeholder={t("writingTask1Placeholder")} minHeightClassName="min-h-[200px]" onTextSelected={(text, x, y) => { setToolbar(null); setEssayToolbar({ anchor: { x, top: y - 8, bottom: y }, selectedText: text, sentenceContext: essayPlainTextFromHtml(task1Html), hasHighlightId: false }); }}/>
             <WritingReviewButton
               task={1}
               wordCount={task1Words}
@@ -438,7 +451,7 @@ export default function WritingTestPage() {
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
               {t("writingTask2Label")}
             </label>
-            <RichTextEditor value={task2Html} onChange={setTask2Html} placeholder={t("writingTask2Placeholder")} minHeightClassName="min-h-[300px]" onTextSelected={(text, x, y) => { setToolbar(null); setEssayToolbar({ anchor: { x, top: y - 8, bottom: y }, selectedText: text, sentenceContext: essayPlainTextFromHtml(task2Html), hasHighlightId: false }); }}/>
+            <RichTextEditor readOnly={!canEditAnswers} value={task2Html} onChange={setTask2Html} placeholder={t("writingTask2Placeholder")} minHeightClassName="min-h-[300px]" onTextSelected={(text, x, y) => { setToolbar(null); setEssayToolbar({ anchor: { x, top: y - 8, bottom: y }, selectedText: text, sentenceContext: essayPlainTextFromHtml(task2Html), hasHighlightId: false }); }}/>
             <WritingReviewButton
               task={2}
               wordCount={task2Words}

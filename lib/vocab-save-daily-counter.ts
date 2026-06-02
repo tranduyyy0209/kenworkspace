@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { authFetch } from "@/lib/auth-context";
+import { ieltsGuestFetch } from "@/lib/ielts-guest-fetch";
 import {
   addDailyTaskCounterServer,
   incrementDailyTaskCounterServer,
@@ -62,7 +62,7 @@ export function publishVocabSaveDailyCounter(
 export function fallbackIncrementVocabSaveCounterClient(times = 1): void {
   if (typeof window === "undefined") return;
   const delta = Math.max(1, Math.floor(times));
-  void authFetch("/api/daily-tasks/counters", {
+  void ieltsGuestFetch("/api/daily-tasks/counters", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

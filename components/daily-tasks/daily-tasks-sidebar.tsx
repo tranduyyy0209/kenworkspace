@@ -421,8 +421,6 @@ export function DailyTasksSidebar({
     );
   }
 
-  if (!user) return null;
-
   return (
     <div className="flex shrink-0 flex-col gap-0.5">
       {/* ── Section header (aligned with NavSectionHeader / Portfolio) ── */}

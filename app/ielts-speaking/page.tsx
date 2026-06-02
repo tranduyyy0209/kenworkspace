@@ -4,6 +4,10 @@ import Link from "next/link";
 import { addTopic, deleteTopic, getTopics, updateTopic, type Topic, } from "@/lib/ielts-speaking-storage";
 import { speakingCamSets } from "@/lib/speaking-cam-data";
 import { hasSpeakingCamContent } from "@/lib/speaking-cam-content";
+import {
+  getPublicSpeakingList,
+  type PublicSpeakingListItem,
+} from "@/lib/ielts-speaking-public-list";
 import { ClipboardList, FolderOpen, ListMusic, Mic, Pencil, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 export default function IeltsSpeakingPage() {
@@ -13,14 +17,17 @@ export default function IeltsSpeakingPage() {
     const [newTopicName, setNewTopicName] = useState("");
     const [adding, setAdding] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [publicList, setPublicList] = useState<PublicSpeakingListItem[]>([]);
     async function refresh() {
         try {
-            const [topicList, countMap] = await Promise.all([
+            const [topicList, countMap, speakingPublic] = await Promise.all([
                 getTopics(),
                 fetch("/api/ielts/question-counts").then((r) => (r.ok ? r.json() : {})),
+                getPublicSpeakingList(),
             ]);
             setTopics(topicList);
             setCounts(countMap ?? {});
+            setPublicList(speakingPublic);
         }
         catch {
             setTopics([]);
@@ -83,6 +90,35 @@ export default function IeltsSpeakingPage() {
           {t("examPracticeAll")}
         </Link>
       </section>
+
+      {publicList.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            {t("writingPublicSubmissions")}
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {publicList.map((item) => {
+              const label =
+                item.topicName.trim() ||
+                item.questionText.trim().slice(0, 72) ||
+                item.shareId;
+              return (
+                <li key={item.shareId}>
+                  <Link
+                    href={`/ielts-speaking/share/${encodeURIComponent(item.shareId)}`}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm font-medium text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                  >
+                    <span className="truncate">{label}</span>
+                    <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
+                      Part {item.part}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
 
       <section>
         <div className="flex items-center justify-between">
