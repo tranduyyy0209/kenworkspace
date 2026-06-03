@@ -91,8 +91,8 @@ export type DolphinCreateProfilePayload = {
   canvas: DolphinCanvas;
   webgl: DolphinWebgl;
   webglInfo: DolphinWebglInfo;
-  timezone?: DolphinAutoField<string>;
-  locale?: DolphinAutoField<string>;
+  timezone?: DolphinAutoField<string> | DolphinManualField<string>;
+  locale?: DolphinAutoField<string> | DolphinManualField<string>;
   cpu?: DolphinManualField<number>;
   memory?: DolphinManualField<number>;
   doNotTrack?: boolean;

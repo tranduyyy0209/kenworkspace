@@ -1,4 +1,4 @@
-import { randomInt } from "@/lib/dolphin/human-random";
+import { randInt } from "@/lib/dolphin/human-random";
 
 /**
  * Large pool of plausible Preply student first names (VN + international).
@@ -422,6 +422,6 @@ export function preplyRandomFirstNamePoolSize(): number {
 
 export function pickRandomPreplyFirstName(): string {
   return PREPLY_RANDOM_FIRST_NAMES[
-    randomInt(PREPLY_RANDOM_FIRST_NAMES.length)
+    randInt(0, PREPLY_RANDOM_FIRST_NAMES.length - 1)
   ]!;
 }

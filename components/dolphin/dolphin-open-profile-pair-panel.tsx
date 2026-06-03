@@ -350,7 +350,7 @@ type StartErr = {
   ok: false;
   profileId: string;
   reason: string;
-  code?: "preply_login_required";
+  code?: "preply_login_required" | "schedule_stopped";
   preplyUrl?: string;
 };
 
@@ -1156,6 +1156,16 @@ export function DolphinOpenProfilePairPanel({
     }
   }
 
+  /** Preply login is manual in Dolphin; notes-based auto-login not wired here. */
+  async function ensurePreplyLoginFromProfileNotes(
+    _profileId: string,
+    _peerProfileId?: string,
+  ): Promise<boolean> {
+    void _profileId;
+    void _peerProfileId;
+    return false;
+  }
+
   async function postStart(
     profileId: string,
     preplyHelloMessage: string,
@@ -1169,6 +1179,7 @@ export function DolphinOpenProfilePairPanel({
     if (profilesStoppedRef.current) {
       return {
         ok: false,
+        profileId,
         reason: "Schedule stopped.",
         code: "schedule_stopped",
       };
@@ -1178,6 +1189,7 @@ export function DolphinOpenProfilePairPanel({
       if (profilesStoppedRef.current) {
         return {
           ok: false,
+          profileId,
           reason: "Schedule stopped.",
           code: "schedule_stopped",
         };
