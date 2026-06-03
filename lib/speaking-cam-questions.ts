@@ -6,6 +6,14 @@ import type {
   SpeakingQuestionWithTopic,
 } from "@/lib/ielts-speaking-storage";
 
+/** setId/testId may contain colons; suffix is always :pN:qN */
+const CAM_QUESTION_ID_RE = /^cam:.+:p[123]:q\d+$/;
+
+/** True for ids produced by {@link camQuestionId}. */
+export function isCamQuestionId(id: string): boolean {
+  return CAM_QUESTION_ID_RE.test(id);
+}
+
 /** Stable id for Cam speaking practice + shares (not DB uuid). */
 export function camQuestionId(
   setId: string,

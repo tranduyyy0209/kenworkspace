@@ -7,6 +7,16 @@ import {
   authenticateDolphinLocalApi,
   materializeDolphinBrowserProfile,
 } from "@/lib/dolphin/local-api-start-profile";
+import { randomPauseMs } from "@/lib/dolphin/human-random";
+import {
+  isPreplyLoggedInUrl,
+  openPreplyLoginViaHomepageWarm,
+} from "@/lib/dolphin/preply-homepage-warm";
+import { approachClickLocator } from "@/lib/dolphin/playwright-human-macro";
+import {
+  typeEmailOrDisplayNameHuman,
+  typePasswordHuman,
+} from "@/lib/dolphin/playwright-human-typing";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 
@@ -18,39 +28,21 @@ const bodySchema = z.object({
   email: z.string().trim().min(1),
   password: z.string().min(1),
   knownWsEndpoint: z.string().min(1).optional(),
+  preplyLocale: z.string().length(2).optional(),
 });
 
 type Ok = { ok: true; profileId: string; wsEndpoint: string };
 type Err = { ok: false; profileId: string; reason: string; preplyUrl?: string };
 
-function isPreplyLoggedInUrl(url: string): boolean {
-  return /preply\.com/i.test(url) && !/\/(login|auth)\b/i.test(url);
-}
-
-async function dismissCookieBanner(page: import("playwright-core").Page) {
-  await Promise.race([
-    page
-      .getByRole("button", { name: /accept all|allow all|accept cookies|i agree|agree/i })
-      .first()
-      .click({ timeout: 1500 })
-      .catch(() => {}),
-    page.waitForTimeout(900),
-  ]).catch(() => {});
-}
-
 async function loginPreplyEmailPassword(
   page: import("playwright-core").Page,
   creds: { email: string; password: string },
+  locale?: string,
 ) {
-  page.setDefaultTimeout(30_000);
-  await page.goto("https://preply.com/en/login", {
-    waitUntil: "domcontentloaded",
-    timeout: 45_000,
-  });
-  await page.waitForTimeout(700);
-  await dismissCookieBanner(page);
+  const log = (...args: unknown[]) => console.log("[preply-login]", ...args);
 
-  // If already logged in, bail out early.
+  await openPreplyLoginViaHomepageWarm(page, { locale, log });
+
   if (isPreplyLoggedInUrl(page.url())) return;
 
   const email = page
@@ -63,21 +55,18 @@ async function loginPreplyEmailPassword(
     .first();
 
   await email.waitFor({ state: "visible", timeout: 25_000 });
-  await email.click({ timeout: 5_000 }).catch(() => {});
-  await email.fill(creds.email, { timeout: 10_000 });
-  await page.waitForTimeout(250);
+  await typeEmailOrDisplayNameHuman(email, creds.email, page);
+  await page.waitForTimeout(randomPauseMs(280, 720));
   await password.waitFor({ state: "visible", timeout: 25_000 });
-  await password.click({ timeout: 5_000 }).catch(() => {});
-  await password.fill(creds.password, { timeout: 10_000 });
-  await page.waitForTimeout(350);
+  await typePasswordHuman(password, creds.password, page);
+  await page.waitForTimeout(randomPauseMs(320, 880));
 
   const submit = page
     .getByRole("button", { name: /^log in$/i })
     .first()
     .or(page.locator('button[type="submit"]').first());
-  await submit.click({ timeout: 12_000 }).catch(() => {});
+  await approachClickLocator(page, submit, { timeout: 12_000 }).catch(() => {});
 
-  // Wait for navigation off /login or for an inline error.
   const loginError = page.locator(
     "text=/incorrect|invalid|try again|something went wrong|captcha|verify/i",
   );
@@ -117,7 +106,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const { profileId, email, password, knownWsEndpoint } = parsed.data;
+  const { profileId, email, password, knownWsEndpoint, preplyLocale } = parsed.data;
 
   try {
     assertDolphinAutomationHostAllowed();
@@ -133,7 +122,7 @@ export async function POST(req: Request) {
       const context = browser.contexts()[0] ?? (await browser.newContext());
       const page =
         context.pages().find((p) => !p.isClosed()) ?? (await context.newPage());
-      await loginPreplyEmailPassword(page, { email, password });
+      await loginPreplyEmailPassword(page, { email, password }, preplyLocale);
 
       if (!isPreplyLoggedInUrl(page.url())) {
         const url = page.url();
@@ -160,4 +149,3 @@ export async function POST(req: Request) {
     );
   }
 }
-

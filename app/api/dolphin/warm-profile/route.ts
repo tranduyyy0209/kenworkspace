@@ -1,16 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { chromium } from "playwright-core";
-import { randInt, randomPauseMs } from "@/lib/dolphin/human-random";
 import { assertDolphinAutomationHostAllowed } from "@/lib/dolphin/local-api-origin";
 import {
   attachDolphinBrowserProfile,
   authenticateDolphinLocalApi,
   materializeDolphinBrowserProfile,
 } from "@/lib/dolphin/local-api-start-profile";
+import { warmPreplyHomepageOnPage } from "@/lib/dolphin/preply-homepage-warm";
 
-/** Single homepage scroll — local / self-hosted. */
-export const maxDuration = 120;
+/** Homepage warm can idle up to ~90s. */
+export const maxDuration = 180;
 export const runtime = "nodejs";
 
 const DEFAULT_HOMEPAGE_URL = "https://preply.com/en/";
@@ -31,9 +31,6 @@ type Ok = {
 };
 type Err = { ok: false; profileId: string; reason: string };
 
-/**
- * One tab, one homepage: passive scroll + idle only (no clicks, no extra tabs).
- */
 async function warmSession(
   wsEndpoint: string,
   homepageUrl: string,
@@ -43,28 +40,7 @@ async function warmSession(
     const context = browser.contexts()[0] ?? (await browser.newContext());
     const page =
       context.pages().find((p) => !p.isClosed()) ?? (await context.newPage());
-    page.setDefaultTimeout(60_000);
-
-    await page
-      .goto(homepageUrl, {
-        waitUntil: "domcontentloaded",
-        timeout: 60_000,
-      })
-      .catch(() => {});
-    await page.waitForLoadState("load", { timeout: 12_000 }).catch(() => {});
-    await page.waitForTimeout(randomPauseMs(900, 2_400));
-
-    const scrollPasses = randInt(3, 6);
-    for (let i = 0; i < scrollPasses; i++) {
-      await page.mouse.wheel(0, randInt(140, 480)).catch(() => {});
-      await page.waitForTimeout(randomPauseMs(700, 2_600));
-      if (Math.random() < 0.22) {
-        await page.mouse.wheel(0, -randInt(90, 280)).catch(() => {});
-        await page.waitForTimeout(randomPauseMs(500, 1_800));
-      }
-    }
-
-    await page.waitForTimeout(randomPauseMs(500, 1_600));
+    await warmPreplyHomepageOnPage(page, { homepageUrl });
   } finally {
     await browser.close().catch(() => {});
   }

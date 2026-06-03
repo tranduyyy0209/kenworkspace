@@ -154,6 +154,18 @@ function preplyLocaleFromUrl(u: URL, fallback = "en"): string {
   return (fallback.trim().toLowerCase() || "en").slice(0, 2);
 }
 
+/** Locale segment from a Preply URL path (`/en/…` → `en`). */
+export function preplyLocaleFromReferralLink(
+  refUrl: string,
+  fallback = "en",
+): string {
+  try {
+    return preplyLocaleFromUrl(new URL(refUrl.trim()), fallback);
+  } catch {
+    return (fallback.trim().toLowerCase() || "en").slice(0, 2);
+  }
+}
+
 /** Tutor slug from ref URL path or `id=` when it is digits only (not `1779155857.615038` referral token). */
 export function preplyTutorIdFromRefLink(refLink: string): string | null {
   const trimmed = refLink.trim();

@@ -90,8 +90,8 @@ const MAX_HASH_RING = 500;
 /** Per-run typing sim flags (high entropy; avoids identical API payloads). */
 function samplePreplyHelloTyping(): { typoSim: boolean; pasteSim: boolean } {
   return {
-    typoSim: randomChance(0.3, 0.55),
-    pasteSim: randomChance(0.04, 0.12),
+    typoSim: true,
+    pasteSim: randomChance(0.55, 0.88),
   };
 }
 
@@ -1105,6 +1105,7 @@ export function DolphinOpenProfilePairPanel({
   }
 
   async function maybeHeartTutorFromStudent(studentProfileId: string, tutorProfileId: string) {
+    if (profilesStoppedRef.current) return;
     if (!alwaysLessonChatTabs || typeof window === "undefined") return;
     const h = window.location.hostname;
     if (h !== "localhost" && h !== "127.0.0.1") return;
@@ -1165,8 +1166,22 @@ export function DolphinOpenProfilePairPanel({
     openHello = true,
     opts?: { forcePreplyAutomation?: boolean },
   ): Promise<StartOk | StartErr> {
+    if (profilesStoppedRef.current) {
+      return {
+        ok: false,
+        reason: "Schedule stopped.",
+        code: "schedule_stopped",
+      };
+    }
     try {
       await new Promise<void>((r) => setTimeout(r, randomPauseMs(80, 1_400)));
+      if (profilesStoppedRef.current) {
+        return {
+          ok: false,
+          reason: "Schedule stopped.",
+          code: "schedule_stopped",
+        };
+      }
       const preplyLocale = locale === "vi" ? "vi" : "en";
       const useInLesson = Boolean(inLesson?.bubbles.length);
       const knownWsEndpoint = readCachedDolphinWsEndpoint(profileId);
@@ -1313,7 +1328,8 @@ export function DolphinOpenProfilePairPanel({
       lessonOpenNow = false,
       skipMakeVisible = false,
     } = args;
-    const isCancelled = () => scheduleGenRef.current !== myGen;
+    const isCancelled = () =>
+      scheduleGenRef.current !== myGen || profilesStoppedRef.current;
 
     setBusy(true);
     markScheduleRunning(keys.armedKey);
@@ -1492,12 +1508,14 @@ export function DolphinOpenProfilePairPanel({
           await new Promise<void>((r) =>
             setTimeout(r, randomPauseMs(120, 2_200)),
           );
+          if (isCancelled()) return;
           if (lessonOpenNow) {
             toast.info(t("dolphinOpenProfileLessonOpenNow"));
           } else {
             toast.info(t("dolphinOpenProfileLessonTutorJoining"));
           }
           triggerLocalMacAudioOn();
+          if (isCancelled()) return;
           let tutorRes = await postStart(
             tid,
             ".",
@@ -1509,8 +1527,10 @@ export function DolphinOpenProfilePairPanel({
           if (
             !tutorRes.ok &&
             tutorRes.code === "preply_login_required" &&
+            !isCancelled() &&
             (await ensurePreplyLoginFromProfileNotes(tid, sid))
           ) {
+            if (isCancelled()) return;
             tutorRes = await postStart(
               tid,
               ".",
@@ -1565,8 +1585,10 @@ export function DolphinOpenProfilePairPanel({
           await new Promise<void>((r) =>
             setTimeout(r, randomPauseMs(100, 2_400)),
           );
+          if (isCancelled()) return;
 
           const typingStudentOpen = samplePreplyHelloTyping();
+          if (isCancelled()) return;
           let studentRes = await postStart(
             sid,
             ".",
@@ -1578,8 +1600,10 @@ export function DolphinOpenProfilePairPanel({
           if (
             !studentRes.ok &&
             studentRes.code === "preply_login_required" &&
+            !isCancelled() &&
             (await ensurePreplyLoginFromProfileNotes(sid))
           ) {
+            if (isCancelled()) return;
             studentRes = await postStart(
               sid,
               ".",
@@ -1601,8 +1625,9 @@ export function DolphinOpenProfilePairPanel({
           wsStudentRef.current = studentRes.wsEndpoint;
           setStudentStartError(null);
           toast.info(t("dolphinOpenProfileLessonStudentDolphinOpened"));
-          // Heart from Buff (student) during the lesson flow (non-fatal).
-          void maybeHeartTutorFromStudent(sid, tid);
+          if (!isCancelled()) {
+            void maybeHeartTutorFromStudent(sid, tid);
+          }
         }
 
         if (inLessonThreadPromise) {
@@ -1666,6 +1691,9 @@ export function DolphinOpenProfilePairPanel({
             triggerLocalMacAudioOff();
           },
           sendBubble: async (bubble) => {
+            if (profilesStoppedRef.current || scheduleGenRef.current !== myGen) {
+              return;
+            }
             try {
               const profileId = bubble.role === "teacher" ? tid : sid;
               const ws =
@@ -1784,7 +1812,9 @@ export function DolphinOpenProfilePairPanel({
         await new Promise<void>((r) =>
           setTimeout(r, randomPauseMs(120, 2_200)),
         );
+        if (isCancelled()) return;
         const typingTutor = samplePreplyHelloTyping();
+        if (isCancelled()) return;
         const tutorRes = await postStart(
           tid,
           pairSnap.teacher,
@@ -1836,8 +1866,10 @@ export function DolphinOpenProfilePairPanel({
       }
 
       await new Promise<void>((r) => setTimeout(r, randomPauseMs(100, 2_400)));
+      if (isCancelled()) return;
       if (sid) {
         const typingStudent = samplePreplyHelloTyping();
+        if (isCancelled()) return;
         const studentRes = await postStart(
           sid,
           pairSnap.student,
@@ -2190,6 +2222,7 @@ export function DolphinOpenProfilePairPanel({
     persistFormDraft();
 
     scheduleGenRef.current += 1;
+    profilesStoppedRef.current = false;
     setTutorStartError(null);
     setStudentStartError(null);
     dismissArmedResume();

@@ -3,17 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Check, ListMusic } from "lucide-react";
-import { getReadingTest, readingSets } from "@/lib/reading-data";
+import { readingSets } from "@/lib/reading-data";
 import { hasTestContent } from "@/lib/reading-content";
 import {
   READING_PART_COUNT,
   countReadingCompletedParts,
   getReadingHubStatus,
   getReadingProgressMap,
-  getPublicReadingList,
   readingHubBadgeClass,
   readingHubRowClass,
-  type PublicReadingListItem,
   type ReadingProgressEntry,
 } from "@/lib/reading-progress";
 import { useI18n } from "@/components/i18n-provider";
@@ -53,26 +51,15 @@ function formatHubMeta(
   return { action: t("ieltsExamReview"), detail };
 }
 
-function publicLabel(item: PublicReadingListItem) {
-  const test = getReadingTest(item.setId, item.testId);
-  if (!test) return `${item.setId} · ${item.testId}`;
-  return `${test.set.examLabel} – ${test.label}`;
-}
-
 export function ReadingListContent() {
   const { t } = useI18n();
   const [progressMap, setProgressMap] = useState<
     Map<string, ReadingProgressEntry>
   >(new Map());
-  const [publicList, setPublicList] = useState<PublicReadingListItem[]>([]);
-
   useEffect(() => {
     let cancelled = false;
     void getReadingProgressMap().then((map) => {
       if (!cancelled) setProgressMap(map);
-    });
-    void getPublicReadingList().then((list) => {
-      if (!cancelled) setPublicList(list);
     });
     return () => {
       cancelled = true;
@@ -81,37 +68,6 @@ export function ReadingListContent() {
 
   return (
     <section className="space-y-8">
-      {publicList.length > 0 ? (
-        <div className="space-y-3">
-          <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-            {t("writingPublicSubmissions")}
-          </h2>
-          <ul className="flex flex-col gap-2">
-            {publicList.map((item) => (
-              <li key={`${item.username}:${item.setId}:${item.testId}`}>
-                <Link
-                  href={`/ielts-reading/${item.setId}/${item.testId}`}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm font-medium text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <span className="truncate">
-                    {t("writingViewByUser")
-                      .replace("{user}", item.username)
-                      .replace("{test}", publicLabel(item))}
-                  </span>
-                  <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
-                    {item.highlightCount > 0
-                      ? `${item.highlightCount} notes`
-                      : item.submittedAt
-                        ? t("ieltsExamReview")
-                        : t("ieltsExamContinue")}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
       <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-600 dark:text-zinc-400">
         <span className="inline-flex items-center gap-1.5">

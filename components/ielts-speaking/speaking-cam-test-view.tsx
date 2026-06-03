@@ -16,8 +16,7 @@ import { isSpeakingPartFullyRecorded } from "@/lib/daily-ielts-speaking-part-mar
 import type { SpeakingQuestion } from "@/lib/ielts-speaking-storage";
 import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
 import { useI18n } from "@/components/i18n-provider";
-import { CheckCircle2, Copy, Link2, Mic, Play } from "lucide-react";
-import Link from "next/link";
+import { CheckCircle2, Copy, Mic, Play } from "lucide-react";
 
 type ProgressMap = Record<
   string,
@@ -137,17 +136,6 @@ export function SpeakingCamTestView({
             {p.overallBand != null ? ` · ${t("bandN").replace("{n}", String(p.overallBand))}` : ""}
           </span>
         ) : null}
-        {p?.shareId ? (
-          <Link
-            href={`/ielts-speaking/share/${encodeURIComponent(p.shareId)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-medium text-zinc-700 hover:underline dark:text-zinc-300"
-          >
-            <Link2 className="h-3 w-3" />
-            {t("speakingTutorLink")}
-          </Link>
-        ) : null}
       </div>
     );
   }
@@ -162,7 +150,6 @@ export function SpeakingCamTestView({
             void refreshProgress();
           }}
           onComplete={() => {
-            setContinuousOpen(false);
             void refreshProgress();
           }}
         />

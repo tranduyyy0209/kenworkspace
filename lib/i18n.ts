@@ -1838,7 +1838,19 @@ export const translations = {
     speakingExamModeHint:
       "Hands-free: mic stays on, auto timer per question, saves audio + transcript. Manual: you stop/start each question yourself.",
     speakingExamRunnerIntro:
-      "The app will move through every question automatically. You only speak — no stop button between questions.",
+      "An examiner voice reads each question and announces Part 1, 2, and 3. The app then records your answers automatically — no stop button between questions.",
+    speakingExamRunnerExaminer: "Examiner speaking",
+    speakingExamRunnerExaminerWait: "Listen, then the timer starts.",
+    speakingExamRunnerExaminerToggle: "Examiner reads questions aloud",
+    speakingExamRunnerExaminerOpenAi:
+      "Examiner voice: OpenAI (English). Recording and AI scoring unchanged.",
+    speakingExamRunnerExaminerBrowser:
+      "Examiner voice: browser (English). Recording and AI scoring unchanged.",
+    speakingExamRunnerExaminerNote:
+      "Examiner reads questions in English. Recording and AI scoring work as before.",
+    speakingExamRunnerNoTts:
+      "This browser cannot read questions aloud; you will see each question on screen.",
+    speakingExamRunnerInvalidExam: "Could not start this mock (invalid question ids).",
     speakingExamRunnerHandsFree:
       "Mic stays open for the whole test. Each answer is saved with audio + transcript for your tutor link.",
     speakingExamRunnerStart: "Start full mock",
@@ -1848,24 +1860,57 @@ export const translations = {
     speakingExamRunnerUploading: "Saving your answer…",
     speakingExamRunnerNext: "Next question in {n}s…",
     speakingExamRunnerComplete: "Mock exam finished!",
+    speakingExamRunnerScoring: "AI scoring your answers…",
+    speakingExamRunnerScoringProgress: "Scoring {done} of {total}…",
+    speakingMockResultsTitle: "Mock exam results",
+    speakingMockResultsSubtitle:
+      "Band per question, part averages, and mock overall (average of Parts 1–3).",
+    speakingMockOverallBand: "Mock overall band",
+    speakingMockOverallBandHint:
+      "Average of each Part band that was scored (Parts with no score are omitted) — practice estimate, not official IELTS.",
+    speakingMockScoredCount: "{scored} of {total} answers scored",
+    speakingMockPartQuestions: "{n} questions scored",
+    speakingMockPartNoScore: "No score",
+    speakingMockPerQuestion: "Per question (tap for detail)",
+    speakingMockQuestionNoAnswer: "No answer saved for this question.",
+    speakingMockQuestionScoreFailed: "Could not score this answer.",
+    speakingMockResultsClose: "Back to test",
+    speakingMockScoreFailed: "Could not score the mock. Try again from the question list.",
     speakingExamRunnerSaved: "{n} answers saved (audio + transcript)",
     speakingExamRunnerExit: "Exit exam",
     speakingExamRunnerUploadFailed: "Could not save a recording. Check connection and try again.",
+    speakingExamRunnerUploadSkipped:
+      "{n} answer(s) could not be saved — those questions may show as unscored.",
+    speakingExamRunnerNoRecordedAnswers:
+      "No recorded answers in this mock. Check mic and try again.",
+    speakingExamRunnerTimingNote:
+      "Plan about {n} min total (excludes examiner speech + AI scoring after the test).",
+    speakingExamRunnerRecordingProgress: "Recording {current} of {total}",
+    speakingExamRunnerExitScoringConfirm:
+      "Scoring is in progress. Exit anyway? You will lose results for this mock.",
+    speakingExamManualMockHint:
+      "For automatic examiner, recording, and results with Part bands, use Full mock (one continuous run).",
     speakingPracticePerQuestionHint:
-      "Record as many takes as you like. Pick one, edit the text, then Save for tutor before sharing the link.",
+      "Record as many takes as you like. Pick one, edit the text, then Submit for tutor review and AI score.",
     speakingRecordingsList: "Recordings ({n})",
     speakingRecordingsListHint:
-      "Select a take to load its transcript. Edit the text if needed, then Save for tutor.",
+      "Select a take, edit the transcript, then Submit. Delete takes you do not want.",
+    speakingDeleteTake: "Delete take",
+    speakingDeleteTakeFailed: "Could not delete recording. Try again.",
+    speakingSubmitForReview: "Submit (tutor + AI score)",
+    speakingSubmittingReview: "Submitting…",
+    speakingSubmitReviewAgain: "Submit again",
+    speakingSubmitReviewFailed: "Could not submit. Try again.",
     speakingRecordingTake: "Take {n}",
     speakingSaveSelection: "Save for tutor",
     speakingSavingSelection: "Saving…",
     speakingSelectionSaved: "Saved",
     speakingSaveSelectionFailed: "Could not save. Try again.",
     speakingAudioStorageError:
-      "Audio storage is not configured on the server. Run scripts/sql/ielts_speaking_audio_bucket.sql in Supabase (and check SUPABASE_SERVICE_ROLE_KEY).",
+      "Could not save audio to cloud storage. Restart the dev server after editing .env, then try again.",
     speakingSelectRecordingFirst: "Select a recording to save.",
     speakingTranscribingClip: "Transcribing this take…",
-    speakingTutorLinkSaveFirst: "Save your chosen recording + text to update the tutor link.",
+    speakingTutorLinkSaveFirst: "Submit your chosen take to update the tutor link.",
     speakingTutorLinkAfterSave:
       "Tutor link uses the recording and text you saved.",
     speakingCamPracticeTitle: "Practice this Cam test",
@@ -1902,6 +1947,19 @@ export const translations = {
       "Microphone access blocked. Click the lock icon in the address bar and allow the microphone, or check System Settings → Privacy → Microphone for your browser.",
     transcriptionFailed:
       "Could not turn speech into text. Please check your connection and try again.",
+    speakingNoSpeechDetected:
+      "No speech detected — the mic may be silent or the clip was too short. Check System Settings → Sound → Input, then record at least 3 seconds.",
+    speakingRecordingTooShort:
+      "Recording too short. Hold the mic button and speak for at least 3 seconds.",
+    speakingNonEnglishDetected:
+      "Please answer in English only (IELTS Speaking). Record again in English.",
+    speakingMicBoostLabel: "Mic boost",
+    speakingMicBoostHint:
+      "Software volume boost for saved clips. Also check System Settings → Sound → Input if the mic is still quiet.",
+    speakingBrowserMicHint:
+      "Live English captions (same engine as Google Translate in Chrome). Text appears as you speak — no server upload needed.",
+    speakingAudioStorageSoftNotice:
+      "Answer saved on this device. Cloud audio/tutor link needs Supabase — run scripts/sql/ielts_speaking_audio_bucket.sql when ready.",
     recordOrTypeFirst: "Record or type your answer first.",
     couldNotGetScore: "Could not get score.",
     networkErrorTryAgain: "Network error. Try again.",
@@ -1980,6 +2038,9 @@ export const translations = {
     writingFeedbackIssue: "Issue",
     writingFeedbackSuggestion: "Try",
     writingFeedbackNextSteps: "While revising, do this",
+    writingFeedbackImprovedAnswer: "Improved version",
+    writingFeedbackImprovedAnswerHint:
+      "A full revised essay addressing the same task — use it as a reference while you edit your draft.",
     writingFeedbackFocusTask: "Task",
     writingFeedbackFocusCohesion: "Flow",
     writingFeedbackFocusVocabulary: "Vocabulary",
@@ -2010,6 +2071,9 @@ export const translations = {
     speakingFeedbackIssue: "Issue",
     speakingFeedbackSuggestion: "Try",
     speakingFeedbackNextSteps: "On your next recording",
+    speakingFeedbackImprovedAnswer: "Improved answer (try on your next take)",
+    speakingFeedbackImprovedAnswerHint:
+      "A fuller model response for this question — practise reading it aloud, then record in your own words.",
     speakingFeedbackFocusFluency: "Fluency",
     speakingFeedbackFocusVocabulary: "Vocabulary",
     speakingFeedbackFocusGrammar: "Grammar",
@@ -4017,7 +4081,19 @@ export const translations = {
     speakingExamModeHint:
       "Một lượt: mic mở suốt, hẹn giờ từng câu, tự lưu audio + transcript. Từng câu: bạn tự bấm ghi/dừng mỗi câu.",
     speakingExamRunnerIntro:
-      "App chạy lần lượt hết các câu. Bạn chỉ cần nói — không phải bấm dừng giữa các câu.",
+      "Giọng examiner đọc từng câu và báo chuyển Part 1, 2, 3. Sau đó app tự ghi âm — không cần bấm dừng giữa các câu.",
+    speakingExamRunnerExaminer: "Examiner đang đọc",
+    speakingExamRunnerExaminerWait: "Nghe xong rồi mới bắt đầu đếm giờ.",
+    speakingExamRunnerExaminerToggle: "Examiner đọc câu hỏi",
+    speakingExamRunnerExaminerOpenAi:
+      "Giọng examiner: OpenAI (tiếng Anh). Ghi âm và chấm AI như trước.",
+    speakingExamRunnerExaminerBrowser:
+      "Giọng examiner: trình duyệt (tiếng Anh). Ghi âm và chấm AI như trước.",
+    speakingExamRunnerExaminerNote:
+      "Examiner đọc tiếng Anh. Ghi âm và chấm AI như trước.",
+    speakingExamRunnerNoTts:
+      "Trình duyệt không đọc được — bạn xem câu hỏi trên màn hình.",
+    speakingExamRunnerInvalidExam: "Không chạy được bài thi (mã câu hỏi không hợp lệ).",
     speakingExamRunnerHandsFree:
       "Mic mở suốt bài thi. Mỗi câu được lưu audio + transcript (link cho cô).",
     speakingExamRunnerStart: "Bắt đầu thi một lượt",
@@ -4027,25 +4103,59 @@ export const translations = {
     speakingExamRunnerUploading: "Đang lưu câu trả lời…",
     speakingExamRunnerNext: "Câu tiếp sau {n}s…",
     speakingExamRunnerComplete: "Xong bài thi thử!",
+    speakingExamRunnerScoring: "AI đang chấm bài…",
+    speakingExamRunnerScoringProgress: "Đang chấm {done}/{total}…",
+    speakingMockResultsTitle: "Kết quả thi thử",
+    speakingMockResultsSubtitle:
+      "Band từng câu, trung bình từng Part, và overall mock (trung bình Part 1–3).",
+    speakingMockOverallBand: "Overall mock",
+    speakingMockOverallBandHint:
+      "Trung bình các Part đã chấm được (Part không có điểm sẽ bỏ qua) — ước lượng luyện tập, không phải IELTS chính thức.",
+    speakingMockScoredCount: "Đã chấm {scored}/{total} câu",
+    speakingMockPartQuestions: "{n} câu đã chấm",
+    speakingMockPartNoScore: "Chưa có điểm",
+    speakingMockPerQuestion: "Từng câu (bấm xem chi tiết)",
+    speakingMockQuestionNoAnswer: "Chưa có câu trả lời được lưu.",
+    speakingMockQuestionScoreFailed: "Không chấm được câu này.",
+    speakingMockResultsClose: "Về danh sách đề",
+    speakingMockScoreFailed:
+      "Không chấm được bài thi. Thử lại từ danh sách câu hỏi.",
     speakingExamRunnerSaved: "Đã lưu {n} câu (audio + transcript)",
     speakingExamRunnerExit: "Thoát bài thi",
     speakingExamRunnerUploadFailed: "Không lưu được bản ghi. Kiểm tra mạng và thử lại.",
+    speakingExamRunnerUploadSkipped:
+      "{n} câu không lưu được — có thể không có điểm.",
+    speakingExamRunnerNoRecordedAnswers:
+      "Không có câu trả lời được ghi trong bài thi này. Kiểm tra mic và thử lại.",
+    speakingExamRunnerTimingNote:
+      "Dự kiến ~{n} phút (chưa tính examiner đọc + AI chấm sau bài).",
+    speakingExamRunnerRecordingProgress: "Đang ghi câu {current}/{total}",
+    speakingExamRunnerExitScoringConfirm:
+      "Đang chấm bài. Thoát sẽ mất kết quả lần thi này. Vẫn thoát?",
+    speakingExamManualMockHint:
+      "Để có examiner tự động, ghi âm và kết quả Part band, dùng Thi một lượt (full mock).",
     speakingPracticePerQuestionHint:
-      "Ghi nhiều lần tùy ý. Chọn bản muốn giữ, sửa text, rồi Lưu cho cô trước khi gửi link.",
+      "Ghi nhiều lần tùy ý. Chọn bản ưng ý, sửa text, rồi Submit để cô chấm và AI chấm band.",
     speakingRecordingsList: "Bản ghi ({n})",
     speakingRecordingsListHint:
-      "Chọn một bản để nạp transcript. Sửa text nếu cần, rồi Lưu cho cô.",
+      "Chọn một bản, sửa transcript, rồi Submit. Có thể xóa bản không dùng.",
+    speakingDeleteTake: "Xóa bản ghi",
+    speakingDeleteTakeFailed: "Không xóa được bản ghi. Thử lại.",
+    speakingSubmitForReview: "Submit (cô + AI chấm)",
+    speakingSubmittingReview: "Đang gửi…",
+    speakingSubmitReviewAgain: "Gửi lại",
+    speakingSubmitReviewFailed: "Không gửi được. Thử lại.",
     speakingRecordingTake: "Lần {n}",
     speakingSaveSelection: "Lưu cho cô",
     speakingSavingSelection: "Đang lưu…",
     speakingSelectionSaved: "Đã lưu",
     speakingSaveSelectionFailed: "Không lưu được. Thử lại.",
     speakingAudioStorageError:
-      "Chưa cấu hình lưu audio trên server. Chạy scripts/sql/ielts_speaking_audio_bucket.sql trên Supabase (và kiểm tra SUPABASE_SERVICE_ROLE_KEY).",
+      "Không lưu được audio lên cloud. Khởi động lại dev server sau khi sửa .env, rồi thử lại.",
     speakingSelectRecordingFirst: "Hãy chọn một bản ghi để lưu.",
     speakingTranscribingClip: "Đang chuyển lời nói thành chữ…",
     speakingTutorLinkSaveFirst:
-      "Lưu bản ghi + text đã chọn để cập nhật link cho cô.",
+      "Submit bản đã chọn để cập nhật link cho cô.",
     speakingTutorLinkAfterSave:
       "Link cô dùng đúng bản ghi và text bạn đã lưu.",
     speakingCamPracticeTitle: "Luyện đề Cam này",
@@ -4082,6 +4192,19 @@ export const translations = {
       "Trình duyệt chưa được dùng mic. Bấm biểu tượng khóa trên thanh địa chỉ → Cho phép mic, hoặc Cài đặt → Quyền riêng tư → Microphone → bật cho trình duyệt.",
     transcriptionFailed:
       "Không chuyển giọng nói thành chữ được. Vui lòng kiểm tra kết nối và thử lại.",
+    speakingNoSpeechDetected:
+      "Không nghe thấy giọng nói — mic có thể im lặng hoặc ghi quá ngắn. Kiểm tra Cài đặt → Âm thanh → Đầu vào, rồi ghi ít nhất 3 giây.",
+    speakingRecordingTooShort:
+      "Ghi âm quá ngắn. Giữ nút mic và nói ít nhất 3 giây.",
+    speakingNonEnglishDetected:
+      "Hãy trả lời bằng tiếng Anh (IELTS Speaking). Ghi lại và chỉ nói tiếng Anh.",
+    speakingMicBoostLabel: "Tăng mic",
+    speakingMicBoostHint:
+      "Tăng âm phần mềm cho clip đã lưu. Nếu vẫn nhỏ, kiểm tra Cài đặt → Âm thanh → Đầu vào trên Mac.",
+    speakingBrowserMicHint:
+      "Nhận tiếng Anh trực tiếp (giống Google Dịch trên Chrome). Chữ hiện khi bạn nói — không cần upload server.",
+    speakingAudioStorageSoftNotice:
+      "Đã lưu trên máy bạn. Audio/link gửi tutor cần Supabase — chạy scripts/sql/ielts_speaking_audio_bucket.sql khi sẵn sàng.",
     recordOrTypeFirst: "Hãy ghi âm hoặc nhập câu trả lời trước.",
     couldNotGetScore: "Không thể lấy điểm.",
     networkErrorTryAgain: "Lỗi mạng. Thử lại.",
@@ -4160,6 +4283,9 @@ export const translations = {
     writingFeedbackIssue: "Vấn đề",
     writingFeedbackSuggestion: "Gợi ý",
     writingFeedbackNextSteps: "Khi sửa bài, làm tiếp",
+    writingFeedbackImprovedAnswer: "Bản cải thiện",
+    writingFeedbackImprovedAnswerHint:
+      "Bài viết hoàn chỉnh đã sửa cùng đề — tham khảo khi chỉnh draft của bạn.",
     writingFeedbackFocusTask: "Đề bài",
     writingFeedbackFocusCohesion: "Mạch văn",
     writingFeedbackFocusVocabulary: "Từ vựng",
@@ -4190,6 +4316,9 @@ export const translations = {
     speakingFeedbackIssue: "Vấn đề",
     speakingFeedbackSuggestion: "Thử",
     speakingFeedbackNextSteps: "Lần ghi âm tiếp theo",
+    speakingFeedbackImprovedAnswer: "Câu trả lời mẫu (lần ghi sau)",
+    speakingFeedbackImprovedAnswerHint:
+      "Bài nói đầy đủ hơn cho câu hỏi này — đọc thử, rồi ghi lại bằng lời của bạn.",
     speakingFeedbackFocusFluency: "Trôi chảy",
     speakingFeedbackFocusVocabulary: "Từ vựng",
     speakingFeedbackFocusGrammar: "Ngữ pháp",

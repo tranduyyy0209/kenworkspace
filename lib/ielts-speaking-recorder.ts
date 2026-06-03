@@ -1,5 +1,23 @@
 /** Shared mic + MediaRecorder helpers for speaking practice and exam runner. */
 
+export const IELTS_SPEAKING_MIC_GAIN_KEY = "ielts_speaking_mic_gain";
+export const DEFAULT_MIC_GAIN = 2;
+
+export function readMicGain(): number {
+  if (typeof window === "undefined") return DEFAULT_MIC_GAIN;
+  const raw = localStorage.getItem(IELTS_SPEAKING_MIC_GAIN_KEY);
+  const v = parseFloat(raw ?? String(DEFAULT_MIC_GAIN));
+  return Number.isFinite(v) ? Math.min(3, Math.max(1, v)) : DEFAULT_MIC_GAIN;
+}
+
+export function writeMicGain(gain: number): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(
+    IELTS_SPEAKING_MIC_GAIN_KEY,
+    String(Math.min(3, Math.max(1, gain))),
+  );
+}
+
 let micUserMediaGate: Promise<void> = Promise.resolve();
 
 async function withSingleMicAcquisition<T>(fn: () => Promise<T>): Promise<T> {
@@ -15,12 +33,11 @@ async function withSingleMicAcquisition<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Raw microphone from getUserMedia (no software gain). */
 export async function acquireMicrophoneStream(): Promise<MediaStream> {
   return withSingleMicAcquisition(async () => {
     const gUM = (c: MediaStreamConstraints) => navigator.mediaDevices.getUserMedia(c);
     const tries: MediaStreamConstraints[] = [
-      { audio: true },
-      { audio: {} },
       {
         audio: {
           echoCancellation: true,
@@ -28,6 +45,8 @@ export async function acquireMicrophoneStream(): Promise<MediaStream> {
           autoGainControl: true,
         },
       },
+      { audio: true },
+      { audio: {} },
     ];
     let last: unknown = new Error("getUserMedia");
     const attempt = async () => {
@@ -44,13 +63,94 @@ export async function acquireMicrophoneStream(): Promise<MediaStream> {
       return await attempt();
     } catch {
       await new Promise((r) => setTimeout(r, 350));
-      return await attempt();
+      try {
+        return await attempt();
+      } catch {
+        /* try per-device below */
+      }
     }
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    for (const d of devices) {
+      if (d.kind !== "audioinput" || !d.deviceId) continue;
+      try {
+        return await gUM({
+          audio: { deviceId: { ideal: d.deviceId } },
+        });
+      } catch (e) {
+        last = e;
+      }
+    }
+    throw last;
   });
 }
 
 export function releaseMicrophoneStream(stream: MediaStream | null) {
   stream?.getTracks().forEach((track) => track.stop());
+}
+
+/** Mute/unmute mic capture (e.g. while examiner TTS plays on speakers). */
+export function setMicrophoneTracksEnabled(
+  stream: MediaStream,
+  enabled: boolean,
+): void {
+  for (const track of stream.getAudioTracks()) {
+    track.enabled = enabled;
+  }
+}
+
+export function setBoostedMicEnabled(
+  session: BoostedMicSession,
+  enabled: boolean,
+): void {
+  setMicrophoneTracksEnabled(session.rawStream, enabled);
+  setMicrophoneTracksEnabled(session.stream, enabled);
+}
+
+export type BoostedMicSession = {
+  /** Stream for MediaRecorder (software gain applied). */
+  stream: MediaStream;
+  rawStream: MediaStream;
+  setGain: (gain: number) => void;
+  dispose: () => void;
+};
+
+export function wrapMicrophoneWithGain(
+  rawStream: MediaStream,
+  gain: number,
+): BoostedMicSession {
+  const ctx = new AudioContext();
+  const source = ctx.createMediaStreamSource(rawStream);
+  const gainNode = ctx.createGain();
+  gainNode.gain.value = Math.min(3, Math.max(1, gain));
+  const dest = ctx.createMediaStreamDestination();
+  source.connect(gainNode);
+  gainNode.connect(dest);
+
+  return {
+    stream: dest.stream,
+    rawStream,
+    setGain(g: number) {
+      gainNode.gain.value = Math.min(3, Math.max(1, g));
+    },
+    dispose() {
+      try {
+        source.disconnect();
+        gainNode.disconnect();
+      } catch {
+        /* ignore */
+      }
+      void ctx.close();
+      releaseMicrophoneStream(rawStream);
+    },
+  };
+}
+
+/** Mic with Web Audio gain boost (default 2×, persisted in localStorage). */
+export async function acquireBoostedMicrophoneStream(
+  gain = DEFAULT_MIC_GAIN,
+): Promise<BoostedMicSession> {
+  const raw = await acquireMicrophoneStream();
+  return wrapMicrophoneWithGain(raw, gain);
 }
 
 export function createAudioMediaRecorder(stream: MediaStream): {

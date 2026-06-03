@@ -31,6 +31,8 @@ import {
   randomDoNotTrack,
   randomWindowsOsVersion,
 } from "@/lib/dolphin/profile-diversity";
+import { preplyLocaleFromReferralLink } from "@/lib/dolphin/parsers";
+import { PREPLY_BULK_PROFILE_TIMEZONE } from "@/lib/dolphin/preply-trust-pacing";
 import {
   takeNextBulkTutor,
   type BulkTutorQueueEntry,
@@ -431,8 +433,14 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           canvas: profileShape.canvas,
           webgl: profileShape.webgl,
           webglInfo,
-          timezone: { mode: "auto", value: null },
-          locale: { mode: "auto", value: null },
+          timezone: {
+            mode: "manual",
+            value: PREPLY_BULK_PROFILE_TIMEZONE,
+          },
+          locale: {
+            mode: "manual",
+            value: preplyLocaleFromReferralLink(pair.preplyRefLink ?? "", "en"),
+          },
           cpu: { mode: "manual", value: profileShape.cpu },
           memory: { mode: "manual", value: profileShape.memory },
           doNotTrack: profileShape.doNotTrack,
@@ -660,11 +668,13 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         pair: ProfilePair,
         profileId: string,
         session?: CoherentPreplyTabSession,
+        loginOpts?: { freshProfile?: boolean },
       ): Promise<LoginResult | null> => {
+        const refLocale = preplyLocaleFromReferralLink(pair.preplyRefLink ?? "", "en");
         const coherent =
           session ??
           pickRandomCoherentPreplyTabSession(
-            "en",
+            refLocale,
             PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
           );
         const creds = parseProfileLoginCreds(pair.notes);
@@ -708,6 +718,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
               form.cardCvv?.trim()
                 ? { bookSecondTrialFromCatalog: true }
                 : {}),
+              ...(loginOpts?.freshProfile ? { freshProfile: true } : {}),
             }),
             signal,
           });
@@ -824,13 +835,9 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           }));
           if (createResult.ok && !signal.aborted) {
             const loginResult = await loginLimit(async () => {
-              const loginRes = await tryLogin(
-                pair,
-                createResult.profileId,
-                bulkCatalogSession,
-              );
-              // Warm-up is now embedded inside the login route (same browser session).
-              return loginRes;
+              return tryLogin(pair, createResult.profileId, bulkCatalogSession, {
+                freshProfile: true,
+              });
             });
             if (loginResult) {
               setState((s) => ({

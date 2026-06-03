@@ -153,11 +153,11 @@ export async function POST(req: Request) {
   const typoResolved =
     preplyHelloTypingTypoSim !== undefined
       ? Boolean(preplyHelloTypingTypoSim)
-      : Math.random() < 0.45;
+      : true;
   const pasteResolved =
     preplyHelloTypingPasteSim !== undefined
       ? Boolean(preplyHelloTypingPasteSim)
-      : Math.random() < 0.08;
+      : true;
 
   let wsEndpoint: string | null = null;
   try {

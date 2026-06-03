@@ -32,7 +32,7 @@ export function buildSpeakingExamSegments(
 
   exam.part1.forEach((q, i) => {
     segments.push({
-      segmentKey: `${q.id}-p1-${i}`,
+      segmentKey: `${q.id}:part1:${i}`,
       question: q,
       kind: "part1",
       durationSec: SPEAKING_EXAM_TIMING.part1AnswerSec,
@@ -43,7 +43,7 @@ export function buildSpeakingExamSegments(
 
   exam.part2.forEach((q) => {
     segments.push({
-      segmentKey: `${q.id}-prep`,
+      segmentKey: `${q.id}:part2_prep`,
       question: q,
       kind: "part2_prep",
       durationSec: SPEAKING_EXAM_TIMING.part2PrepSec,
@@ -51,7 +51,7 @@ export function buildSpeakingExamSegments(
       progressLabel: "Part 2 · Prep",
     });
     segments.push({
-      segmentKey: `${q.id}-speak`,
+      segmentKey: `${q.id}:part2_speak`,
       question: q,
       kind: "part2_speak",
       durationSec: SPEAKING_EXAM_TIMING.part2SpeakSec,
@@ -62,7 +62,7 @@ export function buildSpeakingExamSegments(
 
   exam.part3.forEach((q, i) => {
     segments.push({
-      segmentKey: `${q.id}-p3-${i}`,
+      segmentKey: `${q.id}:part3:${i}`,
       question: q,
       kind: "part3",
       durationSec: SPEAKING_EXAM_TIMING.part3AnswerSec,

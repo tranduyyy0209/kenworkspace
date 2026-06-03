@@ -1,7 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
-import { playBeep } from "@/lib/beep";
+import { SpeakingMockResults } from "@/components/ielts-speaking/speaking-mock-results";
 import {
   buildSpeakingExamSegments,
   parsePart2Cue,
@@ -10,15 +10,23 @@ import {
   type GeneratedSpeakingExam,
 } from "@/lib/ielts-speaking-exam-segments";
 import {
-  acquireMicrophoneStream,
-  releaseMicrophoneStream,
-  startSegmentRecording,
-  uploadSpeakingClip,
-} from "@/lib/ielts-speaking-recorder";
-import { tryMarkSpeakingDailyTaskIfExamPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
-import { saveDraft } from "@/lib/ielts-speaking-storage";
+  runSpeakingExamMachine,
+  scoreMockQuestionsWithProgress,
+  type SpeakingExamPhase,
+} from "@/lib/ielts-speaking-exam-machine";
+import { uniqueMockQuestionsFromSegments } from "@/lib/ielts-speaking-mock-score";
+import {
+  resolveExaminerVoiceMode,
+  stopExaminerSpeech,
+  type ExaminerVoiceMode,
+} from "@/lib/ielts-speaking-examiner-tts";
+import type { MockScoreAggregate } from "@/lib/ielts-speaking-mock-score";
 import type { TranslationKey } from "@/lib/i18n";
-import { Mic, Timer, X } from "lucide-react";
+import {
+  acquireBoostedMicrophoneStream,
+  type BoostedMicSession,
+} from "@/lib/ielts-speaking-recorder";
+import { Mic, Timer, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 function formatCountdown(sec: number): string {
@@ -26,38 +34,6 @@ function formatCountdown(sec: number): string {
   const s = sec % 60;
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
-
-function waitSeconds(
-  totalSec: number,
-  onTick: (left: number) => void,
-  cancelled: () => boolean,
-): Promise<void> {
-  return new Promise((resolve) => {
-    let left = totalSec;
-    onTick(left);
-    const id = setInterval(() => {
-      if (cancelled()) {
-        clearInterval(id);
-        resolve();
-        return;
-      }
-      left -= 1;
-      onTick(left);
-      if (left <= 0) {
-        clearInterval(id);
-        resolve();
-      }
-    }, 1000);
-  });
-}
-
-type RunnerStatus =
-  | "ready"
-  | "running"
-  | "uploading"
-  | "transition"
-  | "complete"
-  | "error";
 
 export function SpeakingExamRunner({
   exam,
@@ -68,42 +44,87 @@ export function SpeakingExamRunner({
   onExit: () => void;
   onComplete?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const segments = buildSpeakingExamSegments(exam);
   const total = segments.length;
+  const recordingTotal = uniqueMockQuestionsFromSegments(segments).length;
 
-  const [status, setStatus] = useState<RunnerStatus>("ready");
+  const [examinerVoice, setExaminerVoice] = useState<ExaminerVoiceMode>("browser");
+  const [examinerVoiceResolved, setExaminerVoiceResolved] = useState(false);
+
+  const examinerVoiceActive = examinerVoice !== "off";
+
+  const [phase, setPhase] = useState<SpeakingExamPhase>("ready");
   const [segmentIndex, setSegmentIndex] = useState(0);
+  const [recordingQuestionIndex, setRecordingQuestionIndex] = useState<
+    number | null
+  >(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [uploadedCount, setUploadedCount] = useState(0);
+  const [uploadSkippedCount, setUploadSkippedCount] = useState(0);
+  const [mockResult, setMockResult] = useState<MockScoreAggregate | null>(null);
+  const [scoringTotal, setScoringTotal] = useState(0);
+  const [scoringDone, setScoringDone] = useState(0);
 
   const cancelledRef = useRef(false);
-  const streamRef = useRef<MediaStream | null>(null);
+  const micBoostRef = useRef<BoostedMicSession | null>(null);
+
+  const releaseMic = useCallback(() => {
+    micBoostRef.current?.dispose();
+    micBoostRef.current = null;
+  }, []);
 
   const segment = segments[segmentIndex] ?? null;
 
   const exitRunner = useCallback(() => {
+    if (phase === "scoring") {
+      const ok = window.confirm(t("speakingExamRunnerExitScoringConfirm"));
+      if (!ok) return;
+    }
     cancelledRef.current = true;
-    releaseMicrophoneStream(streamRef.current);
-    streamRef.current = null;
+    stopExaminerSpeech();
+    releaseMic();
     onExit();
-  }, [onExit]);
+  }, [onExit, phase, releaseMic, t]);
 
-  /* eslint-disable react-hooks/preserve-manual-memoization -- async exam recorder; segments identity is intentional */
+  const finishResults = useCallback(() => {
+    onComplete?.();
+    onExit();
+  }, [onComplete, onExit]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void resolveExaminerVoiceMode().then((mode) => {
+      if (!cancelled) {
+        setExaminerVoice(mode);
+        setExaminerVoiceResolved(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const runExam = useCallback(async () => {
+    if (!examinerVoiceResolved) return;
+
     cancelledRef.current = false;
     setError(null);
     setUploadedCount(0);
+    setUploadSkippedCount(0);
+    setMockResult(null);
+    setScoringTotal(0);
+    setScoringDone(0);
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setError(t("voiceNotSupported"));
-      setStatus("error");
+      setPhase("error");
       return;
     }
 
     try {
-      streamRef.current = await acquireMicrophoneStream();
+      micBoostRef.current = await acquireBoostedMicrophoneStream();
     } catch (err: unknown) {
       const name =
         err instanceof DOMException
@@ -118,109 +139,63 @@ export function SpeakingExamRunner({
       } else {
         setError(t("couldNotStartMic"));
       }
-      setStatus("error");
+      setPhase("error");
       return;
     }
 
-    let saved = 0;
+    const mic = micBoostRef.current!;
+    const voiceMode: ExaminerVoiceMode = examinerVoiceActive
+      ? examinerVoice
+      : "off";
 
-    for (let i = 0; i < segments.length; i++) {
-      if (cancelledRef.current) break;
+    await runSpeakingExamMachine({
+      exam,
+      micSession: mic,
+      examinerEnabled: examinerVoiceActive,
+      examinerVoice: voiceMode,
+      locale: locale === "vi" ? "vi" : "en",
+      cancelled: () => cancelledRef.current,
+      t: (key) => t(key as TranslationKey),
+      scoreMock: (questions, onProgress) =>
+        scoreMockQuestionsWithProgress(
+          questions,
+          locale === "vi" ? "vi" : "en",
+          onProgress,
+        ),
+      handlers: {
+        onContext: (ctx) => {
+          setPhase(ctx.phase);
+          setSegmentIndex(ctx.segmentIndex);
+          setRecordingQuestionIndex(ctx.recordingQuestionIndex);
+          setSecondsLeft(ctx.secondsLeft);
+          setUploadedCount(ctx.uploadedCount);
+          setUploadSkippedCount(ctx.uploadSkippedCount);
+          setScoringTotal(ctx.scoringTotal);
+          setScoringDone(ctx.scoringDone);
+          setError(ctx.error);
+        },
+        onMockResult: (result) => setMockResult(result),
+      },
+    });
 
-      const seg = segments[i]!;
-      setSegmentIndex(i);
-      setStatus("running");
-
-      let stopRecording:
-        | (() => Promise<{ blob: Blob; blobMime: string; fileExt: string }>)
-        | null =
-        null;
-
-      if (seg.recordsAudio) {
-        void playBeep(880, 90, 0.02);
-        try {
-          const session = startSegmentRecording(streamRef.current!);
-          stopRecording = () =>
-            session.stop().then(({ blob, blobMime, fileExt }) => ({ blob, blobMime, fileExt }));
-        } catch {
-          setError(t("couldNotStartMic"));
-          setStatus("error");
-          releaseMicrophoneStream(streamRef.current);
-          streamRef.current = null;
-          return;
-        }
-      } else {
-        void playBeep(440, 60, 0.02);
-      }
-
-      await waitSeconds(
-        seg.durationSec,
-        setSecondsLeft,
-        () => cancelledRef.current,
-      );
-      if (cancelledRef.current) break;
-
-      if (seg.recordsAudio && stopRecording) {
-        setStatus("uploading");
-        try {
-          const { blob, blobMime, fileExt } = await stopRecording();
-          void playBeep(660, 90, 0.02);
-          const uploaded = await uploadSpeakingClip({
-            blob,
-            blobMime,
-            fileExt,
-            questionId: seg.question.id,
-            questionText: seg.question.text,
-            part: seg.question.part,
-            topicName: seg.question.topicName,
-          });
-          await saveDraft(seg.question.id, uploaded.transcript, {
-            lastAudioPath: uploaded.audioPath,
-            shareId: uploaded.shareId,
-          });
-          void tryMarkSpeakingDailyTaskIfExamPartComplete(exam, seg.question.part);
-          saved += 1;
-          setUploadedCount(saved);
-        } catch (e) {
-          console.error("exam segment upload", e);
-          setError(t("speakingExamRunnerUploadFailed"));
-          setStatus("error");
-          releaseMicrophoneStream(streamRef.current);
-          streamRef.current = null;
-          return;
-        }
-      }
-
-      if (i < segments.length - 1 && !cancelledRef.current) {
-        setStatus("transition");
-        await waitSeconds(
-          SPEAKING_EXAM_TIMING.transitionSec,
-          setSecondsLeft,
-          () => cancelledRef.current,
-        );
-      }
-    }
-
-    if (cancelledRef.current) {
-      releaseMicrophoneStream(streamRef.current);
-      streamRef.current = null;
-      return;
-    }
-
-    releaseMicrophoneStream(streamRef.current);
-    streamRef.current = null;
-    setStatus("complete");
-    onComplete?.();
-  }, [onComplete, segments, t]);
-  /* eslint-enable react-hooks/preserve-manual-memoization */
+    releaseMic();
+  }, [
+    exam,
+    examinerVoice,
+    examinerVoiceActive,
+    examinerVoiceResolved,
+    locale,
+    releaseMic,
+    t,
+  ]);
 
   useEffect(() => {
     return () => {
       cancelledRef.current = true;
-      releaseMicrophoneStream(streamRef.current);
-      streamRef.current = null;
+      stopExaminerSpeech();
+      releaseMic();
     };
-  }, []);
+  }, [releaseMic]);
 
   function segmentStatusKey(seg: ExamSegment): TranslationKey {
     if (seg.kind === "part2_prep") return "speakingExamRunnerPrep";
@@ -235,21 +210,30 @@ export function SpeakingExamRunner({
   const p1Count = segments.filter((s) => s.kind === "part1").length;
   const p3Count = segments.filter((s) => s.kind === "part3").length;
 
+  const showSegmentUi =
+    phase === "examiner" ||
+    phase === "segment" ||
+    phase === "upload" ||
+    phase === "transition";
+
+  const canStart = examinerVoiceResolved;
+
   return (
-    <div className="fixed inset-0 z-[70] flex flex-col bg-zinc-950 text-zinc-100">
-      <header className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
+    <div className="fixed inset-0 z-[70] flex flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
+      <header className="flex items-center justify-between gap-3 border-b border-zinc-200 bg-white/80 px-4 py-3 backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-900/80">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+          <p className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
             {t("speakingExamContinuous")}
           </p>
-          {(status === "running" ||
-            status === "uploading" ||
-            status === "transition") &&
-          segment ? (
-            <p className="text-sm font-semibold">
-              {t("speakingExamRunnerProgress")
-                .replace("{current}", String(segmentIndex + 1))
-                .replace("{total}", String(total))}
+          {showSegmentUi && segment ? (
+            <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              {recordingQuestionIndex != null
+                ? t("speakingExamRunnerRecordingProgress")
+                    .replace("{current}", String(recordingQuestionIndex))
+                    .replace("{total}", String(recordingTotal))
+                : t("speakingExamRunnerProgress")
+                    .replace("{current}", String(segmentIndex + 1))
+                    .replace("{total}", String(total))}
               {" · "}
               {segment.progressLabel}
             </p>
@@ -258,7 +242,7 @@ export function SpeakingExamRunner({
         <button
           type="button"
           onClick={exitRunner}
-          className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+          className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
           aria-label={t("ariaClose")}
         >
           <X className="h-5 w-5" />
@@ -266,12 +250,16 @@ export function SpeakingExamRunner({
       </header>
 
       <main className="flex flex-1 flex-col items-center justify-center px-4 py-8">
-        {status === "ready" && (
+        {phase === "ready" && (
           <div className="max-w-md text-center">
             <Mic className="mx-auto h-12 w-12 text-zinc-400 dark:text-zinc-500" strokeWidth={1.5} />
-            <h2 className="mt-4 text-xl font-semibold">{t("mockExamTitle")}</h2>
-            <p className="mt-2 text-sm text-zinc-400">{t("speakingExamRunnerIntro")}</p>
-            <ul className="mt-4 space-y-1 text-left text-sm text-zinc-400">
+            <h2 className="mt-4 text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+              {t("mockExamTitle")}
+            </h2>
+            <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+              {t("speakingExamRunnerIntro")}
+            </p>
+            <ul className="mt-4 space-y-1 text-left text-sm text-zinc-600 dark:text-zinc-400">
               <li>
                 · Part 1: {p1Count} × {SPEAKING_EXAM_TIMING.part1AnswerSec}s
               </li>
@@ -283,107 +271,146 @@ export function SpeakingExamRunner({
                 · Part 3: {p3Count} × {SPEAKING_EXAM_TIMING.part3AnswerSec}s
               </li>
             </ul>
-            <p className="mt-3 text-xs text-zinc-500">{t("speakingExamRunnerHandsFree")}</p>
-            <button
-              type="button"
-              onClick={() => void runExam()}
-              className="mt-8 inline-flex items-center gap-2 rounded-xl bg-zinc-100 px-6 py-3 text-sm font-semibold text-zinc-900 hover:bg-white dark:bg-zinc-200 dark:text-zinc-900"
-            >
-              <Mic className="h-4 w-4" />
-              {t("speakingExamRunnerStart")}
-            </button>
-          </div>
-        )}
-
-        {(status === "running" || status === "uploading" || status === "transition") &&
-          segment && (
-            <div className="w-full max-w-lg space-y-6 text-center">
-              <p
-                className={`text-sm font-semibold uppercase tracking-wide ${
-                  status === "uploading"
-                    ? "text-zinc-400"
-                    : status === "transition"
-                      ? "text-zinc-400"
-                      : segment.recordsAudio
-                        ? "text-red-400"
-                        : "text-amber-400"
-                }`}
-              >
-                {status === "uploading"
-                  ? t("speakingExamRunnerUploading")
-                  : status === "transition"
-                    ? t("speakingExamRunnerNext").replace("{n}", String(secondsLeft))
-                    : t(segmentStatusKey(segment))}
-              </p>
-
-              <p className="flex items-center justify-center gap-2 font-mono text-5xl font-bold tabular-nums">
-                <Timer className="h-10 w-10 shrink-0 opacity-80" />
-                {formatCountdown(secondsLeft)}
-              </p>
-
-              {status !== "transition" ? (
-                <div className="rounded-xl border border-zinc-700 bg-zinc-900/80 p-4 text-left text-sm leading-relaxed">
-                  <p className="text-xs font-medium text-zinc-500">
-                    {segment.progressLabel}
-                  </p>
-                  {part2Cue && part2Cue.points.length > 0 ? (
-                    <>
-                      <p className="mt-2 font-medium text-zinc-100">
-                        {part2Cue.question}
-                      </p>
-                      <ol className="mt-2 list-inside list-decimal space-y-1 text-zinc-300">
-                        {part2Cue.points.map((p, i) => (
-                          <li key={i}>{p}</li>
-                        ))}
-                      </ol>
-                    </>
-                  ) : (
-                    <p className="mt-2 text-zinc-200">{segment.question.text}</p>
-                  )}
-                </div>
-              ) : null}
-
-              {segment.recordsAudio && status === "running" ? (
-                <p className="flex items-center justify-center gap-2 text-xs text-red-300/90">
-                  <span className="relative flex h-2.5 w-2.5">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
-                  </span>
-                  {t("speakNowRecording")}
-                </p>
-              ) : null}
-
-              {segment.kind === "part2_prep" && status === "running" ? (
-                <p className="text-xs text-amber-300/80">{t("prepTime1MinDesc")}</p>
-              ) : null}
-            </div>
-          )}
-
-        {status === "complete" && (
-          <div className="max-w-md text-center">
-            <h2 className="text-xl font-semibold text-emerald-400">
-              {t("speakingExamRunnerComplete")}
-            </h2>
-            <p className="mt-2 text-sm text-zinc-400">
-              {t("speakingExamRunnerSaved").replace("{n}", String(uploadedCount))}
+            <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-500">
+              {t("speakingExamRunnerHandsFree")}
             </p>
             <button
               type="button"
-              onClick={onExit}
-              className="mt-6 rounded-xl bg-zinc-100 px-6 py-2.5 text-sm font-semibold text-zinc-900 hover:bg-white"
+              disabled={!canStart}
+              onClick={() => void runExam()}
+              className="mt-8 inline-flex items-center gap-2 rounded-xl bg-amber-600 px-6 py-3 text-sm font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-700 dark:hover:bg-amber-600"
             >
-              {t("close")}
+              <Mic className="h-4 w-4" />
+              {!canStart ? t("loadingDots") : t("speakingExamRunnerStart")}
             </button>
           </div>
         )}
 
-        {status === "error" && error && (
+        {showSegmentUi && segment && (
+          <div className="w-full max-w-lg space-y-6 text-center">
+            <p
+              className={`text-sm font-semibold uppercase tracking-wide ${
+                phase === "upload"
+                  ? "text-zinc-600 dark:text-zinc-400"
+                  : phase === "transition"
+                    ? "text-zinc-600 dark:text-zinc-400"
+                    : phase === "examiner"
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : segment.recordsAudio
+                        ? "text-red-600 dark:text-red-400"
+                        : "text-amber-700 dark:text-amber-400"
+              }`}
+            >
+              {phase === "examiner" ? (
+                <span className="inline-flex items-center justify-center gap-2">
+                  <Volume2 className="h-4 w-4" />
+                  {t("speakingExamRunnerExaminer")}
+                </span>
+              ) : phase === "upload" ? (
+                t("speakingExamRunnerUploading")
+              ) : phase === "transition" ? (
+                t("speakingExamRunnerNext").replace("{n}", String(secondsLeft))
+              ) : (
+                t(segmentStatusKey(segment))
+              )}
+            </p>
+
+            {phase !== "examiner" ? (
+              <p className="flex items-center justify-center gap-2 font-mono text-5xl font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+                <Timer className="h-10 w-10 shrink-0 opacity-80" />
+                {formatCountdown(secondsLeft)}
+              </p>
+            ) : (
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                {t("speakingExamRunnerExaminerWait")}
+              </p>
+            )}
+
+            {phase !== "transition" && phase !== "upload" ? (
+              <div className="rounded-xl border border-zinc-200 bg-white p-4 text-left text-sm leading-relaxed shadow-sm dark:border-zinc-600 dark:bg-zinc-800">
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  {segment.progressLabel}
+                </p>
+                {part2Cue && part2Cue.points.length > 0 ? (
+                  <>
+                    <p className="mt-2 font-medium text-zinc-900 dark:text-zinc-100">
+                      {part2Cue.question}
+                    </p>
+                    <ol className="mt-2 list-inside list-decimal space-y-1 text-zinc-700 dark:text-zinc-300">
+                      {part2Cue.points.map((p, i) => (
+                        <li key={i}>{p}</li>
+                      ))}
+                    </ol>
+                  </>
+                ) : (
+                  <p className="mt-2 text-zinc-800 dark:text-zinc-200">
+                    {segment.question.text}
+                  </p>
+                )}
+              </div>
+            ) : null}
+
+            {segment.recordsAudio && phase === "segment" ? (
+              <p className="flex items-center justify-center gap-2 text-xs text-red-600 dark:text-red-300">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
+                </span>
+                {t("speakNowRecording")}
+              </p>
+            ) : null}
+
+            {segment.kind === "part2_prep" && phase === "segment" ? (
+              <p className="text-xs text-amber-800 dark:text-amber-300/90">
+                {t("prepTime1MinDesc")}
+              </p>
+            ) : null}
+          </div>
+        )}
+
+        {phase === "scoring" && (
           <div className="max-w-md text-center">
-            <p className="text-sm text-red-400">{error}</p>
+            <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              {t("speakingExamRunnerScoring")}
+            </p>
+            <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+              {t("speakingExamRunnerScoringProgress")
+                .replace("{done}", String(scoringDone))
+                .replace("{total}", String(scoringTotal))}
+            </p>
+            <p className="mt-4 text-xs text-zinc-500">
+              {t("speakingExamRunnerSaved").replace("{n}", String(uploadedCount))}
+            </p>
+            {uploadSkippedCount > 0 ? (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                {t("speakingExamRunnerUploadSkipped").replace(
+                  "{n}",
+                  String(uploadSkippedCount),
+                )}
+              </p>
+            ) : null}
+            <div
+              className="mx-auto mt-6 h-8 w-8 animate-spin rounded-full border-2 border-zinc-300 border-t-amber-600 dark:border-zinc-600 dark:border-t-amber-500"
+              aria-hidden
+            />
+          </div>
+        )}
+
+        {phase === "results" && mockResult ? (
+          <SpeakingMockResults
+            result={mockResult}
+            uploadSkippedCount={uploadSkippedCount}
+            onClose={finishResults}
+          />
+        ) : null}
+
+        {phase === "error" && error && (
+          <div className="max-w-md text-center">
+            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
             <button
               type="button"
               onClick={exitRunner}
-              className="mt-4 text-sm text-zinc-400 underline"
+              className="mt-4 text-sm text-zinc-600 underline dark:text-zinc-400"
             >
               {t("speakingExamRunnerExit")}
             </button>

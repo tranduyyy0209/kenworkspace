@@ -21,6 +21,13 @@ export function mergeRecordingClips(
   return [clip, ...without].slice(0, MAX_SPEAKING_RECORDINGS_PER_QUESTION);
 }
 
+export function removeRecordingClip(
+  existing: SpeakingRecordingClip[] | undefined,
+  clipId: string,
+): SpeakingRecordingClip[] {
+  return (existing ?? []).filter((c) => c.id !== clipId);
+}
+
 export function parseRecordingClips(meta: unknown): SpeakingRecordingClip[] {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return [];
   const raw = (meta as { recordings?: unknown }).recordings;

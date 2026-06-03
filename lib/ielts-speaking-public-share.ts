@@ -96,7 +96,7 @@ export async function persistPracticeDraftAndShare(
     questionId: string;
     draft: string;
     shareId: string;
-    lastAudioPath: string;
+    lastAudioPath?: string;
   },
 ): Promise<void> {
   const { data: existing } = await db
@@ -114,8 +114,8 @@ export async function persistPracticeDraftAndShare(
   const meta: SpeakingShareMeta = {
     ...prevMeta,
     shareId: input.shareId,
-    lastAudioPath: input.lastAudioPath,
     lastTranscript: input.draft,
+    ...(input.lastAudioPath ? { lastAudioPath: input.lastAudioPath } : {}),
   };
 
   const { error } = await db.from("ielts_practice").upsert(

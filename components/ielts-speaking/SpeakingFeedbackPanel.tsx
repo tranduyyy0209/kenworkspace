@@ -8,6 +8,7 @@ import {
   Lightbulb,
   ListChecks,
   PencilLine,
+  Sparkles,
 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -305,6 +306,23 @@ export function SpeakingFeedbackPanel({
               <li key={i}>{step}</li>
             ))}
           </ol>
+        </div>
+      ) : null}
+
+      {feedback.improved_answer?.trim() ? (
+        <div className="rounded-xl border border-emerald-200/90 bg-emerald-50/60 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/25">
+          <div className="mb-2 flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+            <h3 className="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
+              {t("speakingFeedbackImprovedAnswer")}
+            </h3>
+          </div>
+          <p className="mb-2 text-xs text-emerald-900/80 dark:text-emerald-200/80">
+            {t("speakingFeedbackImprovedAnswerHint")}
+          </p>
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
+            {feedback.improved_answer.trim()}
+          </p>
         </div>
       ) : null}
     </div>

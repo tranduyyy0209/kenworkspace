@@ -9,7 +9,11 @@ import {
   PREPLY_HELLO_AUTOMATION_MAX_CHARS,
   normalizeMessageForPreplyComposer,
 } from "@/lib/dolphin/preply-hello-composer-shared";
-import { wiggleMouseHuman } from "@/lib/dolphin/playwright-human-typing";
+import {
+  typeChatExactHuman,
+  typeComposerMessageHuman,
+  wiggleMouseHuman,
+} from "@/lib/dolphin/playwright-human-typing";
 import {
   approachClickLocator,
   dwellReadPage,
@@ -31,24 +35,12 @@ const OMNI_FIRST_THREAD_LINK = `${OMNI_HUB} a[href*="/messages/"]`;
 
 const MAX_AUTOMATION_ATTEMPTS = 2;
 
-/** Optional US-keyboard-ish mistype before immediate correction (low risk). */
-const NEIGHBOR_QWERTY: Partial<Record<string, string>> = {
-  a: "s",
-  e: "r",
-  h: "j",
-  i: "o",
-  n: "m",
-  o: "i",
-  r: "t",
-  s: "a",
-  t: "y",
-  u: "y",
-};
-
 export type PreplyHelloTypingBehavior = {
-  /** Type a wrong adjacent letter, backspace, then the intended key (very low rate). */
+  /**
+   * Typo + backspace + retype (default true). Set false only for in-lesson exact copy.
+   */
   simulateTypoCorrections?: boolean;
-  /** Burst-type a mid-message chunk with a short delay, then occasional micro-fix. */
+  /** Legacy flag — paste bursts are always on via `typeComposerMessageHuman` when typos enabled. */
   simulatePasteLikeBurst?: boolean;
 };
 
@@ -70,7 +62,6 @@ export async function warmPreplyComposerBeforeTyping(
   }
   await approachClickLocator(page, composer, { timeout: 14_000 });
   await humanWait(380, 2_100);
-  await composer.fill("");
   await humanWait(280, 1_600);
 
   const hub = page.locator(OMNI_HUB);
@@ -82,27 +73,9 @@ export async function warmPreplyComposerBeforeTyping(
   }
 }
 
-/** Steady chat pace: one WPM band per message, mild jitter (no 6s gaps / machine-gun paste). */
-function msPerKeyFromWpm(wpm: number): number {
-  return Math.round(12_000 / Math.max(28, wpm));
-}
-
-function chatKeyDelayMs(
-  baseMs: number,
-  inBurst: boolean,
-  ch: string,
-  prev: string,
-): number {
-  let d = baseMs * randFloat(0.82, 1.18);
-  if (inBurst) d *= randFloat(0.78, 0.95);
-  if (ch === " ") d *= randFloat(0.88, 1.05);
-  if (/[.,;:!?]/.test(prev)) d *= randFloat(1.05, 1.28);
-  return Math.min(320, Math.max(72, Math.round(d)));
-}
-
 /**
- * Chat-like typing via page.keyboard (stable on Preply's controlled textarea).
- * Avoids locator.pressSequentially(char) per key — that interleaves badly with React.
+ * Preply chat composer — shared human engine (typos, paste bursts, wiggle).
+ * `simulateTypoCorrections: false` → exact text, still human-paced (in-lesson bubble).
  */
 export async function typeLikeHuman(
   page: Page,
@@ -110,67 +83,11 @@ export async function typeLikeHuman(
   text: string,
   behavior?: PreplyHelloTypingBehavior,
 ): Promise<void> {
-  const wpm = randFloat(40, 55);
-  const baseMs = msPerKeyFromWpm(wpm);
-  const typoOn = Boolean(behavior?.simulateTypoCorrections);
-
-  await composer.focus();
-  await humanWait(80, 220);
-
-  if (!typoOn) {
-    const delay = Math.max(42, Math.min(98, baseMs));
-    await composer.pressSequentially(text, { delay });
-    return;
-  }
-
-  const typoProb = randFloat(0.003, 0.008);
-  const tokens = text.split(/(\s+)/);
-  let prev = " ";
-
-  for (const token of tokens) {
-    if (!token) continue;
-
-    if (/^\s+$/.test(token)) {
-      for (const ch of token) {
-        const delay = chatKeyDelayMs(baseMs, true, ch, prev);
-        await page.keyboard.type(ch, { delay });
-        prev = ch;
-        if (ch === " " && Math.random() < 0.18) {
-          await humanWait(100, 280);
-        }
-        if (ch === "\n") {
-          await humanWait(280, 620);
-        }
-      }
-      continue;
-    }
-
-    for (let i = 0; i < token.length; i++) {
-      const ch = token[i]!;
-      if (
-        typoOn &&
-        /[a-z]/.test(ch) &&
-        NEIGHBOR_QWERTY[ch] &&
-        Math.random() < typoProb
-      ) {
-        const wrong = NEIGHBOR_QWERTY[ch]!;
-        await page.keyboard.type(wrong, {
-          delay: chatKeyDelayMs(baseMs, true, wrong, prev),
-        });
-        await humanWait(80, 220);
-        await page.keyboard.press("Backspace");
-        await humanWait(60, 180);
-      }
-      const delay = chatKeyDelayMs(baseMs, true, ch, prev);
-      await page.keyboard.type(ch, { delay });
-      prev = ch;
-    }
-
-    if (/[.!?]$/.test(token) && Math.random() < 0.5) {
-      await humanWait(280, 720);
-    } else if (Math.random() < 0.14) {
-      await humanWait(120, 320);
-    }
+  const exactCopy = behavior?.simulateTypoCorrections === false;
+  if (exactCopy) {
+    await typeChatExactHuman(composer, text, page);
+  } else {
+    await typeComposerMessageHuman(composer, text, page);
   }
 }
 

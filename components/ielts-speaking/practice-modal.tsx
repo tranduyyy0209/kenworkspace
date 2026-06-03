@@ -4,14 +4,22 @@ import { Part2Coach } from "@/components/ielts-speaking/part2-coach";
 import { SpeakingFeedbackPanel } from "@/components/ielts-speaking/SpeakingFeedbackPanel";
 import { AddFlashcardModal } from "@/components/ielts";
 import { IeltsExamLookupStack, type IeltsExamToolbarState } from "@/components/ielts/IeltsExamLookupStack";
-import { playBeep } from "@/lib/beep";
 import type { SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
 import { tryMarkSpeakingDailyTaskIfPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
+import { isWeakBrowserTranscript } from "@/lib/ielts-speaking-browser-transcript";
+import { useBrowserSpeechInput } from "@/lib/use-browser-speech-input";
+import {
+    acquireBoostedMicrophoneStream,
+    createAudioMediaRecorder,
+    DEFAULT_MIC_GAIN,
+    type BoostedMicSession,
+} from "@/lib/ielts-speaking-recorder";
 import {
     mergeRecordingClips,
     type SpeakingRecordingClip,
 } from "@/lib/ielts-speaking-recordings";
+import { uploadSpeakingClipToCloud } from "@/lib/ielts-speaking-upload-clip";
 import {
     addPracticeAttempt,
     fetchSpeakingClipUrl,
@@ -21,7 +29,15 @@ import {
     type PracticeAttempt,
     type SpeakingQuestion,
 } from "@/lib/ielts-speaking-storage";
-import { Check, ChevronDown, ChevronRight, Copy, Link2, Mic, Timer, X } from "lucide-react";
+import {
+    Check,
+    ChevronDown,
+    ChevronRight,
+    Mic,
+    Timer,
+    Trash2,
+    X,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 const PART2_PREP_SEC = 60;
 const PART2_SPEAK_SEC = 120;
@@ -69,109 +85,6 @@ function parsePart2Cue(text: string): {
         return { question: lines[0], points: [] };
     return { question: lines[0], points: lines.slice(1) };
 }
-let micUserMediaGate: Promise<void> = Promise.resolve();
-async function withSingleMicAcquisition<T>(fn: () => Promise<T>): Promise<T> {
-    await micUserMediaGate;
-    let release!: () => void;
-    micUserMediaGate = new Promise<void>((r) => {
-        release = r;
-    });
-    try {
-        return await fn();
-    }
-    finally {
-        release();
-    }
-}
-async function acquireMicrophoneStream(): Promise<MediaStream> {
-    return withSingleMicAcquisition(async () => {
-        const gUM = (c: MediaStreamConstraints) => navigator.mediaDevices.getUserMedia(c);
-        const tries: MediaStreamConstraints[] = [
-            { audio: true },
-            { audio: {} },
-            {
-                audio: {
-                    echoCancellation: true,
-                    noiseSuppression: true,
-                    autoGainControl: true,
-                },
-            },
-        ];
-        let last: unknown = new Error("getUserMedia");
-        const attempt = async () => {
-            for (const constraints of tries) {
-                try {
-                    return await gUM(constraints);
-                }
-                catch (e) {
-                    last = e;
-                }
-            }
-            throw last;
-        };
-        try {
-            return await attempt();
-        }
-        catch {
-            await new Promise((r) => setTimeout(r, 350));
-            try {
-                return await attempt();
-            }
-            catch { }
-        }
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        for (const d of devices) {
-            if (d.kind !== "audioinput" || !d.deviceId)
-                continue;
-            try {
-                return await gUM({
-                    audio: { deviceId: { ideal: d.deviceId } },
-                });
-            }
-            catch (e) {
-                last = e;
-            }
-        }
-        throw last;
-    });
-}
-function createAudioMediaRecorder(stream: MediaStream): {
-    recorder: MediaRecorder;
-    blobMime: string;
-    fileExt: string;
-} {
-    const candidates: {
-        mime: string;
-        ext: string;
-    }[] = [
-        { mime: "audio/webm;codecs=opus", ext: "webm" },
-        { mime: "audio/webm", ext: "webm" },
-        { mime: "audio/mp4", ext: "m4a" },
-        { mime: "audio/ogg;codecs=opus", ext: "ogg" },
-    ];
-    for (const { mime, ext } of candidates) {
-        if (!MediaRecorder.isTypeSupported(mime))
-            continue;
-        try {
-            const recorder = new MediaRecorder(stream, { mimeType: mime });
-            return {
-                recorder,
-                blobMime: mime.split(";")[0]!,
-                fileExt: ext,
-            };
-        }
-        catch {
-        }
-    }
-    const recorder = new MediaRecorder(stream);
-    const mt = recorder.mimeType || "audio/webm";
-    const fileExt = mt.includes("mp4")
-        ? "m4a"
-        : mt.includes("ogg")
-            ? "ogg"
-            : "webm";
-    return { recorder, blobMime: mt, fileExt };
-}
 export function PracticeModal({
     question,
     topicName,
@@ -185,20 +98,17 @@ export function PracticeModal({
 }) {
     const { t, locale } = useI18n();
     const [transcript, setTranscript] = useState("");
-    const [interimTranscript, setInterimTranscript] = useState("");
     const [recording, setRecording] = useState(false);
-    const [loading, setLoading] = useState(false);
     const [feedback, setFeedback] = useState<SpeakingFeedbackResult | null>(null);
     const [fluency, setFluency] = useState<SpeakingFluencyMetrics | null>(null);
     const [uniformBands, setUniformBands] = useState(false);
     const [shareId, setShareId] = useState<string | null>(null);
-    const [linkCopied, setLinkCopied] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [history, setHistory] = useState<PracticeAttempt[]>([]);
     const [expandedHistoryId, setExpandedHistoryId] = useState<number | null>(null);
     const [takes, setTakes] = useState<LocalTake[]>([]);
     const [selectedTakeId, setSelectedTakeId] = useState<string | null>(null);
-    const [savingSelection, setSavingSelection] = useState(false);
+    const [submittingReview, setSubmittingReview] = useState(false);
     const [selectionSaved, setSelectionSaved] = useState(false);
     const modalRootRef = useRef<HTMLDivElement>(null);
     const transcriptTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -260,6 +170,7 @@ export function PracticeModal({
     const isPart2 = question.part === "2";
     const [part2Phase, setPart2Phase] = useState<"prep" | "speaking" | "done" | null>(() => (question.part === "2" && examMode ? "prep" : null));
     const [countdownSeconds, setCountdownSeconds] = useState(() => question.part === "2" && examMode ? PART2_PREP_SEC : 0);
+    const part2AnswerDisabled = isPart2 && examMode && part2Phase === "prep";
     const part2PhaseRef = useRef(part2Phase);
     part2PhaseRef.current = part2Phase;
     useEffect(() => {
@@ -335,10 +246,54 @@ export function PracticeModal({
     }, [part2Phase]);
     const recordingRef = useRef(false);
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-    const mediaStreamRef = useRef<MediaStream | null>(null);
+    const micBoostRef = useRef<BoostedMicSession | null>(null);
     const audioChunksRef = useRef<Blob[]>([]);
     const micSessionRef = useRef(0);
-    const [transcribing, setTranscribing] = useState(false);
+    const recordingStartedAtRef = useRef<number | null>(null);
+    const recordBaseRef = useRef("");
+    const clipSessionRef = useRef("");
+    const speechStartedForRecordingRef = useRef(false);
+    const appendSpeechForTake = useCallback((chunk: string) => {
+        const spoken = chunk.trim();
+        if (!spoken) return;
+        clipSessionRef.current = clipSessionRef.current
+            ? `${clipSessionRef.current} ${spoken}`
+            : spoken;
+        const base = recordBaseRef.current;
+        setTranscript(base ? `${base} ${clipSessionRef.current}` : clipSessionRef.current);
+    }, []);
+
+    const speech = useBrowserSpeechInput({
+        lang: "en-US",
+        disabled: part2AnswerDisabled,
+        beeps: false,
+        onAppendFinal: appendSpeechForTake,
+    });
+
+    useEffect(() => {
+        if (!recording) {
+            speechStartedForRecordingRef.current = false;
+            if (speech.listening) {
+                speech.flushInterim();
+                speech.stop();
+            }
+            return;
+        }
+        if (speechStartedForRecordingRef.current || !speech.supported) {
+            return;
+        }
+        speechStartedForRecordingRef.current = true;
+        recordBaseRef.current = transcriptRef.current.trim();
+        clipSessionRef.current = "";
+        void speech.start().then((ok: boolean) => {
+            if (!ok && recordingRef.current) {
+                speechStartedForRecordingRef.current = false;
+                setError(t("couldNotStartMic"));
+                recordingRef.current = false;
+                setRecording(false);
+            }
+        });
+    }, [recording, speech.supported, speech.start, speech.stop, speech.flushInterim, speech.listening, t]);
     useEffect(() => {
         recordingRef.current = recording;
     }, [recording]);
@@ -346,9 +301,7 @@ export function PracticeModal({
         if (!recording)
             return;
         const session = ++micSessionRef.current;
-        void playBeep(880, 90, 0.02);
         setError(null);
-        setInterimTranscript("");
         audioChunksRef.current = [];
         if (!navigator.mediaDevices?.getUserMedia) {
             setError(t("voiceNotSupported"));
@@ -361,9 +314,9 @@ export function PracticeModal({
             return;
         }
         void (async () => {
-            let stream: MediaStream | null = null;
+            let boosted: BoostedMicSession | null = null;
             try {
-                stream = await acquireMicrophoneStream();
+                boosted = await acquireBoostedMicrophoneStream(DEFAULT_MIC_GAIN);
             }
             catch (err: unknown) {
                 if (micSessionRef.current !== session)
@@ -385,10 +338,11 @@ export function PracticeModal({
                 return;
             }
             if (micSessionRef.current !== session) {
-                stream.getTracks().forEach((track) => track.stop());
+                boosted.dispose();
                 return;
             }
-            mediaStreamRef.current = stream;
+            micBoostRef.current = boosted;
+            const stream = boosted.stream;
             let recorder: MediaRecorder;
             let blobMime: string;
             let fileExt: string;
@@ -399,8 +353,8 @@ export function PracticeModal({
                 fileExt = r.fileExt;
             }
             catch {
-                stream.getTracks().forEach((track) => track.stop());
-                mediaStreamRef.current = null;
+                boosted.dispose();
+                micBoostRef.current = null;
                 if (micSessionRef.current === session) {
                     setError(t("couldNotStartMic"));
                     setRecording(false);
@@ -408,8 +362,8 @@ export function PracticeModal({
                 return;
             }
             if (micSessionRef.current !== session) {
-                stream.getTracks().forEach((track) => track.stop());
-                mediaStreamRef.current = null;
+                boosted.dispose();
+                micBoostRef.current = null;
                 return;
             }
             mediaRecorderRef.current = recorder;
@@ -424,145 +378,137 @@ export function PracticeModal({
                 setError(t("couldNotStartMic"));
                 setRecording(false);
             };
-            recorder.onstop = async () => {
-                stream!.getTracks().forEach((track) => track.stop());
-                mediaStreamRef.current = null;
-                if (!recordingRef.current) {
-                    void playBeep(660, 90, 0.02);
-                }
+            recorder.onstop = () => {
+                micBoostRef.current?.dispose();
+                micBoostRef.current = null;
                 const blob = new Blob(audioChunksRef.current, { type: blobMime });
                 audioChunksRef.current = [];
                 if (blob.size === 0)
                     return;
-                setTranscribing(true);
-                try {
-                    const formData = new FormData();
-                    const audioFile = new File([blob], `answer.${fileExt}`, {
-                        type: blobMime,
-                    });
-                    formData.append("audio", audioFile);
-                    formData.append("questionId", question.id);
-                    formData.append("questionText", question.text);
-                    formData.append("part", question.part);
-                    if (topicName) formData.append("topicName", topicName);
-                    formData.append("persist", "true");
-                    const res = await fetch("/api/ielts-speaking/audio", {
-                        method: "POST",
-                        body: formData,
-                    });
-                    const data = await res.json();
-                    if (!res.ok || !data?.text) {
-                        const msg =
-                            data?.code === "storage_config"
-                                ? t("speakingAudioStorageError")
-                                : data?.code === "transcription_failed"
-                                  ? t("transcriptionFailed")
-                                  : typeof data?.error === "string"
-                                    ? data.error
-                                    : t("transcriptionFailed");
-                        setError(msg);
+                const recordedMs =
+                    recordingStartedAtRef.current != null
+                        ? Date.now() - recordingStartedAtRef.current
+                        : 0;
+                recordingStartedAtRef.current = null;
+                void (async () => {
+                    await new Promise((r) => setTimeout(r, 450));
+                    speech.flushInterim();
+                    await new Promise((r) => setTimeout(r, 250));
+                    const base = recordBaseRef.current.trim();
+                    const full = transcriptRef.current.trim();
+                    let clipText =
+                        base && full.startsWith(base)
+                            ? full.slice(base.length).trim()
+                            : clipSessionRef.current.trim() || full;
+                    if (isWeakBrowserTranscript(clipText) && blob.size > 800) {
+                        try {
+                            const formData = new FormData();
+                            const audioFile = new File([blob], `answer.${fileExt}`, {
+                                type: blobMime,
+                            });
+                            formData.append("audio", audioFile);
+                            formData.append("questionId", question.id);
+                            formData.append("questionText", question.text);
+                            formData.append("part", question.part);
+                            if (topicName) formData.append("topicName", topicName);
+                            formData.append("persist", "false");
+                            const res = await fetch("/api/ielts-speaking/audio", {
+                                method: "POST",
+                                body: formData,
+                            });
+                            const data = await res.json();
+                            if (
+                                res.ok &&
+                                typeof data?.text === "string" &&
+                                data.text.trim() &&
+                                !isWeakBrowserTranscript(data.text)
+                            ) {
+                                clipText = data.text.trim();
+                            }
+                        } catch {
+                            /* keep browser text */
+                        }
+                    }
+                    if (recordedMs > 0 && recordedMs < 1_500) {
+                        setError(t("speakingRecordingTooShort"));
                         return;
                     }
-                    const clipText: string = data.text;
-                    let audioPath =
-                        typeof data.audioPath === "string" ? data.audioPath : "";
-                    const recordedAt =
-                        typeof data.recordedAt === "string"
-                            ? data.recordedAt
-                            : new Date().toISOString();
-                    const durationSec =
-                        typeof data.durationSec === "number" ? data.durationSec : undefined;
-                    const persistFailed = Boolean(data.persistFailed) || !audioPath;
-                    const takeId = audioPath || `local-${Date.now()}`;
-                    if (persistFailed) {
-                        pendingBlobByTakeRef.current.set(takeId, {
-                            blob,
-                            blobMime,
-                            fileExt,
-                        });
-                        audioPath = takeId;
-                        setError(t("speakingAudioStorageError"));
-                    } else {
-                        pendingBlobByTakeRef.current.delete(takeId);
+                    if (!clipText || isWeakBrowserTranscript(clipText)) {
+                        setError(t("speakingNoSpeechDetected"));
+                        return;
                     }
-                    const previewUrl = !isLocalAudioPath(audioPath)
-                        ? await fetchSpeakingClipUrl(audioPath)
-                        : URL.createObjectURL(blob);
+                    clipSessionRef.current = clipText;
+                    const takeId = `local-${Date.now()}`;
+                    const recordedAt = new Date().toISOString();
+                    const durationSec =
+                        recordedMs > 0 ? recordedMs / 1000 : undefined;
+                    pendingBlobByTakeRef.current.set(takeId, {
+                        blob,
+                        blobMime,
+                        fileExt,
+                    });
+                    const previewUrl = URL.createObjectURL(blob);
                     const clip: LocalTake = {
                         id: takeId,
-                        audioPath,
+                        audioPath: takeId,
                         clipText,
                         durationSec,
                         recordedAt,
                         previewUrl,
                     };
-                    const persistClip: SpeakingRecordingClip = {
-                        id: takeId,
-                        audioPath,
-                        clipText,
-                        durationSec,
-                        recordedAt,
-                    };
-                    if (!persistFailed) {
-                        if (typeof data.shareId === "string") {
-                            setShareId(data.shareId);
-                        }
-                    }
+                    const fullTranscript = base
+                        ? `${base} ${clipText}`
+                        : clipText;
                     setTakes((prev) => {
                         const merged = [
                             clip,
                             ...prev.filter((x) => x.id !== clip.id),
                         ];
-                        if (!persistFailed) {
-                            const recordings = mergeRecordingClips(
-                                prev.map(
-                                    ({
-                                        id,
-                                        audioPath: ap,
-                                        clipText: ct,
-                                        durationSec: ds,
-                                        recordedAt: ra,
-                                    }) => ({
-                                        id,
-                                        audioPath: ap,
-                                        clipText: ct,
-                                        durationSec: ds,
-                                        recordedAt: ra,
-                                    }),
-                                ),
-                                persistClip,
-                            );
-                            void saveDraft(question.id, clipText, {
-                                lastAudioPath: audioPath,
-                                shareId:
-                                    typeof data.shareId === "string"
-                                        ? data.shareId
-                                        : undefined,
-                                selectedRecordingId: takeId,
-                                recordings,
-                            }).catch(() => {});
-                        }
+                        const recordings = mergeRecordingClips(
+                            prev.map(
+                                ({
+                                    id,
+                                    audioPath: ap,
+                                    clipText: ct,
+                                    durationSec: ds,
+                                    recordedAt: ra,
+                                }) => ({
+                                    id,
+                                    audioPath: ap,
+                                    clipText: ct,
+                                    durationSec: ds,
+                                    recordedAt: ra,
+                                }),
+                            ),
+                            {
+                                id: takeId,
+                                audioPath: takeId,
+                                clipText,
+                                durationSec,
+                                recordedAt,
+                            },
+                        );
+                        void saveDraft(question.id, fullTranscript, {
+                            selectedRecordingId: takeId,
+                            recordings,
+                        }).catch(() => {});
                         return merged;
                     });
                     setSelectedTakeId(clip.id);
-                    audioPathRef.current = audioPath;
+                    audioPathRef.current = takeId;
                     durationSecRef.current = durationSec ?? 0;
-                    setTranscript(clipText);
+                    setTranscript(fullTranscript);
                     setSelectionSaved(false);
-                }
-                catch {
-                    setError(t("networkErrorTryAgain"));
-                }
-                finally {
-                    setTranscribing(false);
-                }
+                    void tryUploadTakeToCloud(takeId, clipText, fullTranscript);
+                })();
             };
             try {
+                recordingStartedAtRef.current = Date.now();
                 recorder.start(200);
             }
             catch {
-                stream.getTracks().forEach((track) => track.stop());
-                mediaStreamRef.current = null;
+                micBoostRef.current?.dispose();
+                micBoostRef.current = null;
                 mediaRecorderRef.current = null;
                 if (micSessionRef.current === session) {
                     setError(t("couldNotStartMic"));
@@ -581,13 +527,38 @@ export function PracticeModal({
                 catch {
                 }
             }
-            const s = mediaStreamRef.current;
-            if (s) {
-                s.getTracks().forEach((track) => track.stop());
-                mediaStreamRef.current = null;
-            }
+            micBoostRef.current?.dispose();
+            micBoostRef.current = null;
         };
     }, [recording, t]);
+    function takesToPersistClips(list: LocalTake[]): SpeakingRecordingClip[] {
+        return list.map((t) => ({
+            id: t.id,
+            audioPath: t.audioPath,
+            clipText: t.clipText,
+            durationSec: t.durationSec,
+            recordedAt: t.recordedAt,
+        }));
+    }
+
+    async function persistTakesMeta(
+        list: LocalTake[],
+        selectedId: string | null,
+        draftText: string,
+    ) {
+        await saveDraft(question.id, draftText, {
+            recordings: takesToPersistClips(list),
+            selectedRecordingId: selectedId ?? undefined,
+            ...(selectedId
+                ? {
+                      lastAudioPath:
+                          list.find((t) => t.id === selectedId)?.audioPath ??
+                          undefined,
+                  }
+                : {}),
+        });
+    }
+
     function selectTake(take: LocalTake) {
         setSelectedTakeId(take.id);
         audioPathRef.current = take.audioPath;
@@ -598,253 +569,288 @@ export function PracticeModal({
         setFluency(null);
     }
 
-    const uploadRecordingBlob = useCallback(
+    async function handleDeleteTake(takeId: string) {
+        if (submittingReview) return;
+        const removed = takes.find((t) => t.id === takeId);
+        if (!removed) return;
+        if (removed.previewUrl?.startsWith("blob:")) {
+            URL.revokeObjectURL(removed.previewUrl);
+        }
+        pendingBlobByTakeRef.current.delete(takeId);
+        const next = takes.filter((t) => t.id !== takeId);
+        setTakes(next);
+        let nextSelectedId = selectedTakeId;
+        if (selectedTakeId === takeId) {
+            const nextSel = next[0] ?? null;
+            nextSelectedId = nextSel?.id ?? null;
+            setSelectedTakeId(nextSelectedId);
+            if (nextSel) {
+                audioPathRef.current = nextSel.audioPath;
+                durationSecRef.current = nextSel.durationSec ?? 0;
+                setTranscript(nextSel.clipText);
+            } else {
+                audioPathRef.current = null;
+                durationSecRef.current = 0;
+                setTranscript("");
+            }
+            setSelectionSaved(false);
+            setShareId(null);
+            setFeedback(null);
+            setFluency(null);
+        }
+        if (
+            removed.audioPath &&
+            audioPathRef.current === removed.audioPath &&
+            !next.some((t) => t.audioPath === removed.audioPath)
+        ) {
+            audioPathRef.current = next.find((t) => t.id === nextSelectedId)?.audioPath ?? null;
+        }
+        try {
+            await persistTakesMeta(
+                next,
+                nextSelectedId,
+                transcriptRef.current.trim(),
+            );
+        } catch {
+            setError(t("speakingDeleteTakeFailed"));
+        }
+    }
+
+    const tryUploadTakeToCloud = useCallback(
         async (
-            blob: Blob,
-            blobMime: string,
-            fileExt: string,
-            transcriptHint: string,
-        ): Promise<{
-            audioPath: string;
-            durationSec?: number;
-            recordedAt: string;
-        }> => {
-            const formData = new FormData();
-            const audioFile = new File([blob], `answer.${fileExt}`, {
-                type: blobMime,
+            localTakeId: string,
+            clipText: string,
+            fullTranscript: string,
+        ): Promise<string | null> => {
+            const pending = pendingBlobByTakeRef.current.get(localTakeId);
+            if (!pending) return null;
+            const result = await uploadSpeakingClipToCloud({
+                blob: pending.blob,
+                blobMime: pending.blobMime,
+                fileExt: pending.fileExt,
+                questionId: question.id,
+                questionText: question.text,
+                part: question.part,
+                topicName,
+                clipText,
+                priorTranscript: fullTranscript,
             });
-            formData.append("audio", audioFile);
-            formData.append("questionId", question.id);
-            formData.append("questionText", question.text);
-            formData.append("part", question.part);
-            if (topicName) formData.append("topicName", topicName);
-            formData.append("transcript", transcriptHint);
-            formData.append("persist", "true");
-            const res = await fetch("/api/ielts-speaking/audio", {
-                method: "POST",
-                body: formData,
+            if (result.persistFailed || !result.audioPath) return null;
+            pendingBlobByTakeRef.current.delete(localTakeId);
+            const previewUrl =
+                (await fetchSpeakingClipUrl(result.audioPath)) ?? null;
+            setTakes((prev) => {
+                const next = prev.map((t) => {
+                    if (t.id !== localTakeId) return t;
+                    if (t.previewUrl?.startsWith("blob:")) {
+                        URL.revokeObjectURL(t.previewUrl);
+                    }
+                    return {
+                        ...t,
+                        id: result.audioPath!,
+                        audioPath: result.audioPath!,
+                        previewUrl: previewUrl ?? t.previewUrl,
+                    };
+                });
+                void saveDraft(question.id, fullTranscript, {
+                    selectedRecordingId: result.audioPath,
+                    lastAudioPath: result.audioPath,
+                    shareId: result.shareId,
+                    recordings: takesToPersistClips(next),
+                }).catch(() => {});
+                return next;
             });
-            const data = await res.json();
-            if (!res.ok || !data?.text) {
-                const msg =
-                    data?.code === "storage_config"
-                        ? t("speakingAudioStorageError")
-                        : typeof data?.error === "string"
-                          ? data.error
-                          : t("speakingSaveSelectionFailed");
-                throw new Error(msg);
+            if (selectedTakeId === localTakeId) {
+                setSelectedTakeId(result.audioPath);
             }
-            if (
-                data.persistFailed ||
-                typeof data.audioPath !== "string" ||
-                !data.audioPath
-            ) {
-                throw new Error(
-                    data?.code === "storage_config"
-                        ? t("speakingAudioStorageError")
-                        : t("speakingSaveSelectionFailed"),
-                );
+            if (audioPathRef.current === localTakeId) {
+                audioPathRef.current = result.audioPath;
             }
-            return {
-                audioPath: data.audioPath,
-                durationSec:
-                    typeof data.durationSec === "number"
-                        ? data.durationSec
-                        : undefined,
-                recordedAt:
-                    typeof data.recordedAt === "string"
-                        ? data.recordedAt
-                        : new Date().toISOString(),
-            };
+            if (result.shareId) setShareId(result.shareId);
+            return result.audioPath;
         },
-        [question.id, question.part, question.text, topicName, t],
+        [question.id, question.part, question.text, topicName, selectedTakeId],
     );
 
-    /** Ensure selected take has a Supabase audio path (upload pending blob if needed). */
-    const ensureStorageAudioPath = useCallback(async (): Promise<{
-        audioPath: string;
-        take: LocalTake;
-    }> => {
-        const selected =
-            takes.find((x) => x.id === selectedTakeId) ??
-            takes.find((x) => x.audioPath === audioPathRef.current) ??
-            takes[0];
-        if (!selected) {
-            throw new Error(t("speakingFeedbackErrorNoAudio"));
-        }
-        if (!isLocalAudioPath(selected.audioPath)) {
-            audioPathRef.current = selected.audioPath;
-            return { audioPath: selected.audioPath, take: selected };
-        }
-        const pending = pendingBlobByTakeRef.current.get(selected.id);
-        if (!pending) {
-            throw new Error(t("speakingSelectRecordingFirst"));
-        }
-        const uploaded = await uploadRecordingBlob(
-            pending.blob,
-            pending.blobMime,
-            pending.fileExt,
-            transcriptRef.current.trim() || selected.clipText,
-        );
-        pendingBlobByTakeRef.current.delete(selected.id);
-        const previewUrl = await fetchSpeakingClipUrl(uploaded.audioPath);
-        const nextTake: LocalTake = {
-            ...selected,
-            audioPath: uploaded.audioPath,
-            durationSec: uploaded.durationSec ?? selected.durationSec,
-            recordedAt: uploaded.recordedAt,
-            previewUrl: previewUrl ?? selected.previewUrl,
-        };
-        setTakes((prev) =>
-            prev.map((x) => (x.id === selected.id ? nextTake : x)),
-        );
-        setSelectedTakeId(nextTake.id);
-        audioPathRef.current = uploaded.audioPath;
-        durationSecRef.current = uploaded.durationSec ?? durationSecRef.current;
-        return { audioPath: uploaded.audioPath, take: nextTake };
-    }, [takes, selectedTakeId, uploadRecordingBlob, t]);
+    function isStorageRelatedMessage(msg: string): boolean {
+        return /missing_env:|missing_service_role|bucket not found/i.test(msg);
+    }
 
-    async function handleSaveSelection() {
+    async function runAiFeedbackOnTake(
+        audioPath: string | null,
+        answer: string,
+        shareIdForHistory?: string | null,
+        durationSec?: number,
+    ) {
+        setFeedback(null);
+        setFluency(null);
+        const res = await fetch("/api/ielts-speak-feedback", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                ...(audioPath ? { audioPath } : {}),
+                questionId: question.id,
+                question: question.text,
+                part: question.part,
+                transcript: answer,
+                locale: locale === "vi" ? "vi" : "en",
+                durationSec: durationSec ?? durationSecRef.current,
+            }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            const errMsg =
+                typeof data.error === "string" ? data.error : "";
+            if (errMsg && isStorageRelatedMessage(errMsg) && answer.trim()) {
+                const retry = await fetch("/api/ielts-speak-feedback", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        questionId: question.id,
+                        question: question.text,
+                        part: question.part,
+                        transcript: answer,
+                        locale: locale === "vi" ? "vi" : "en",
+                        durationSec: durationSec ?? durationSecRef.current,
+                    }),
+                });
+                const retryData = await retry.json();
+                if (retry.ok && retryData.feedback) {
+                    const fb = retryData.feedback as SpeakingFeedbackResult;
+                    setFeedback(fb);
+                    setFluency(retryData.fluency ?? null);
+                    setUniformBands(Boolean(retryData.uniformBands));
+                    return;
+                }
+            }
+            throw new Error(
+                errMsg || t("speakingFeedbackErrorGeneric"),
+            );
+        }
+        const fb = data.feedback as SpeakingFeedbackResult;
+        setFeedback(fb);
+        setFluency(data.fluency ?? null);
+        setUniformBands(Boolean(data.uniformBands));
+        const newShareId =
+            typeof data.shareId === "string" ? data.shareId : shareIdForHistory;
+        if (newShareId) setShareId(newShareId);
+        try {
+            await addPracticeAttempt(question.id, {
+                answer,
+                overall_band: fb.overall_band,
+                score: fb.overall_band,
+                feedbackDetail: fb,
+                shareId: newShareId ?? undefined,
+                audioPath: audioPath ?? undefined,
+                fluency: data.fluency,
+                practicedAt: new Date().toISOString(),
+            });
+            const next = await getPracticeRecord(question.id);
+            setHistory(next.history);
+        } catch {
+            /* feedback already shown — history save is best-effort */
+        }
+    }
+
+    /** Save chosen take for tutor share, then run AI band feedback on that audio. */
+    async function handleSubmitForReview() {
+        if (submittingReview) return;
+        if (takes.length === 0) {
+            setError(t("speakingFeedbackErrorNoAudio"));
+            return;
+        }
         const answer = displayTranscript.trim();
         if (!answer) {
             setError(t("recordOrTypeFirst"));
             return;
         }
-        if (!selectedTakeId && !audioPathRef.current) {
+        if (!selectedTakeId) {
             setError(t("speakingSelectRecordingFirst"));
             return;
         }
-        setSavingSelection(true);
+        setSubmittingReview(true);
         setError(null);
         try {
-            const { audioPath, take } = await ensureStorageAudioPath();
-            const { shareId: newShareId } = await saveSpeakingSelection({
-                questionId: question.id,
-                questionText: question.text,
-                part: question.part,
-                topicName,
-                transcript: answer,
-                audioPath,
-                durationSec: durationSecRef.current || take.durationSec,
-                clipText: take.clipText || answer,
-                recordedAt: take.recordedAt,
-            });
-            setShareId(newShareId);
+            const take =
+                takes.find((x) => x.id === selectedTakeId) ??
+                takes.find((x) => x.audioPath === audioPathRef.current) ??
+                takes[0];
+            if (!take) {
+                throw new Error(t("speakingFeedbackErrorNoAudio"));
+            }
+            let cloudAudioPath = isLocalAudioPath(take.audioPath)
+                ? null
+                : take.audioPath;
+            if (!cloudAudioPath && isLocalAudioPath(take.audioPath)) {
+                cloudAudioPath = await tryUploadTakeToCloud(
+                    take.id,
+                    take.clipText || answer,
+                    answer,
+                );
+            }
+            let newShareId: string | undefined;
+            if (cloudAudioPath) {
+                try {
+                    const saved = await saveSpeakingSelection({
+                        questionId: question.id,
+                        questionText: question.text,
+                        part: question.part,
+                        topicName,
+                        transcript: answer,
+                        audioPath: cloudAudioPath,
+                        durationSec: durationSecRef.current || take.durationSec,
+                        clipText: take.clipText || answer,
+                        recordedAt: take.recordedAt,
+                    });
+                    newShareId = saved.shareId;
+                    setShareId(newShareId);
+                } catch {
+                    /* tutor link optional — feedback still runs on transcript */
+                }
+            }
             setSelectionSaved(true);
             void tryMarkSpeakingDailyTaskIfPartComplete({
                 questionId: question.id,
                 topicId: question.topicId,
                 topicName,
             });
-            setTakes((prev) => {
-                const merged = [take, ...prev.filter((x) => x.id !== take.id)];
-                return merged;
-            });
-        }
-        catch (e) {
-            setError(
-                e instanceof Error && e.message
-                    ? e.message
-                    : t("speakingSaveSelectionFailed"),
-            );
-        }
-        finally {
-            setSavingSelection(false);
-        }
-    }
-
-    async function handleGetFeedback() {
-        if (loading || transcribing) return;
-        if (takes.length === 0) {
-            setError(t("speakingFeedbackErrorNoAudio"));
-            return;
-        }
-        const selectedTake =
-            takes.find((x) => x.id === selectedTakeId) ?? takes[0];
-        const answer =
-            displayTranscript.trim() || selectedTake?.clipText?.trim() || "";
-        setError(null);
-        setFeedback(null);
-        setFluency(null);
-        setLoading(true);
-        try {
-            const { audioPath } = await ensureStorageAudioPath();
-            const res = await fetch("/api/ielts-speak-feedback", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    audioPath,
-                    questionId: question.id,
-                    question: question.text,
-                    part: question.part,
-                    transcript: answer,
-                    locale: locale === "vi" ? "vi" : "en",
-                }),
-            });
-            const data = await res.json();
-            if (!res.ok) {
-                setError(data.error || t("speakingFeedbackErrorGeneric"));
-                return;
-            }
-            const fb = data.feedback as SpeakingFeedbackResult;
-            setFeedback(fb);
-            setFluency(data.fluency ?? null);
-            setUniformBands(Boolean(data.uniformBands));
-            const newShareId =
-                typeof data.shareId === "string" ? data.shareId : shareId;
-            if (newShareId) setShareId(newShareId);
+            const mergedTakes = [
+                take,
+                ...takes.filter((x) => x.id !== take.id),
+            ];
+            setTakes(mergedTakes);
+            setSelectedTakeId(take.id);
             try {
-                await addPracticeAttempt(question.id, {
-                    answer,
-                    overall_band: fb.overall_band,
-                    score: fb.overall_band,
-                    feedbackDetail: fb,
-                    shareId: newShareId ?? undefined,
-                    audioPath,
-                    fluency: data.fluency,
-                    practicedAt: new Date().toISOString(),
-                });
-                const next = await getPracticeRecord(question.id);
-                setHistory(next.history);
-            } catch {
-                /* feedback already shown — history save is best-effort */
+                await persistTakesMeta(mergedTakes, take.id, answer);
+            } catch (persistErr) {
+                console.warn("persistTakesMeta", persistErr);
+                /* AI score + save-selection can still persist via service-role routes */
             }
-        }
-        catch (e) {
-            setError(
-                e instanceof Error && e.message
-                    ? e.message
-                    : t("speakingFeedbackErrorNetwork"),
+            await runAiFeedbackOnTake(
+                cloudAudioPath,
+                answer,
+                newShareId,
+                durationSecRef.current || take.durationSec,
             );
-        }
-        finally {
-            setLoading(false);
+        } catch (e) {
+            const msg =
+                e instanceof Error && e.message ? e.message : "";
+            if (!msg || isStorageRelatedMessage(msg)) {
+                setError(t("speakingSubmitReviewFailed"));
+            } else {
+                setError(msg || t("speakingSubmitReviewFailed"));
+            }
+        } finally {
+            setSubmittingReview(false);
         }
     }
 
-    function tutorShareUrl(): string | null {
-        if (!shareId || typeof window === "undefined") return null;
-        return `${window.location.origin}/ielts-speaking/share/${encodeURIComponent(shareId)}`;
-    }
-
-    async function copyTutorLink() {
-        const url = tutorShareUrl();
-        if (!url) return;
-        try {
-            await navigator.clipboard.writeText(url);
-            setLinkCopied(true);
-            setTimeout(() => setLinkCopied(false), 2000);
-        }
-        catch {
-            /* ignore */
-        }
-    }
-    const displayTranscript = transcript + (interimTranscript ? ` ${interimTranscript}` : "");
+    const displayTranscript = speech.withInterim(transcript);
     const closeModal = useCallback(() => {
-        const draft = (transcriptRef.current + (interimTranscript ? ` ${interimTranscript}` : "")).trim();
+        const draft = speech.withInterim(transcriptRef.current).trim();
         void saveDraft(question.id, draft, { textOnly: true }).catch(() => {});
         onClose();
-    }, [question.id, interimTranscript, onClose]);
+    }, [question.id, onClose, speech]);
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -856,7 +862,6 @@ export function PracticeModal({
     const showPart2Prep = isPart2 && examMode && part2Phase === "prep";
     const showPart2Speaking = isPart2 && examMode && part2Phase === "speaking";
     const showPart2Done = isPart2 && examMode && part2Phase === "done";
-    const part2AnswerDisabled = isPart2 && examMode && part2Phase === "prep";
     const showAnswerForm = true;
     const part2Cue = isPart2 ? parsePart2Cue(question.text) : null;
     return (<div
@@ -935,11 +940,6 @@ export function PracticeModal({
             <p className="mt-4 text-sm font-medium text-zinc-700 dark:text-zinc-300">
               {t("yourAnswerVoice")}
             </p>
-            {!examMode && (
-              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                {t("speakingPracticePerQuestionHint")}
-              </p>
-            )}
             {part2AnswerDisabled && (<p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
                 {t("availableWhenSpeaking")}
               </p>)}
@@ -947,7 +947,7 @@ export function PracticeModal({
                 ? t("prepTimePlaceholder")
                 : t("clickMicOrType")} value={displayTranscript} onChange={(e) => {
                 setTranscript(e.target.value);
-                setInterimTranscript("");
+                speech.clearInterim();
                 setSelectionSaved(false);
             }} onKeyUp={handleTranscriptKeyUp} rows={8} disabled={part2AnswerDisabled} className="mt-1 min-h-[10rem] w-full resize-y rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm leading-relaxed text-zinc-900 placeholder:text-zinc-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"/>
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -957,61 +957,51 @@ export function PracticeModal({
                     setRecording(false);
                 }
                 else {
+                    if (!speech.supported) {
+                        setError(t("voiceNotSupported"));
+                        return;
+                    }
+                    if (typeof window !== "undefined" && !window.isSecureContext) {
+                        setError(t("calendarPushUnavailableLoopback"));
+                        return;
+                    }
                     setError(null);
                     recordingRef.current = true;
                     setRecording(true);
                 }
-            }} className={`inline-flex items-center gap-1.5 rounded-lg border-2 px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${recording
+            }} className={`inline-flex items-center gap-1.5 rounded-lg border-2 px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${recording || speech.listening
                 ? "border-red-500 bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-400"
                 : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"}`} title={recording
                 ? t("stopRecordingTitle")
                 : t("startVoiceInputTitle")}>
                 <Mic className="h-4 w-4"/>
-                {recording ? t("stopButton") : t("voiceButton")}
+                {recording || speech.listening ? t("stopButton") : t("voiceButton")}
               </button>
               {!examMode && takes.length > 0 ? (
                 <button
                   type="button"
-                  onClick={() => void handleSaveSelection()}
+                  onClick={() => void handleSubmitForReview()}
                   disabled={
-                    savingSelection ||
-                    transcribing ||
+                    submittingReview ||
                     part2AnswerDisabled ||
                     !selectedTakeId ||
                     !displayTranscript.trim()
                   }
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                  className="inline-flex items-center rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-40 dark:bg-amber-700 dark:hover:bg-amber-600"
+                  aria-busy={submittingReview}
                 >
-                  {savingSelection
-                    ? t("speakingSavingSelection")
-                    : selectionSaved
-                      ? t("speakingSelectionSaved")
-                      : t("speakingSaveSelection")}
+                  {submittingReview
+                    ? t("speakingSubmittingReview")
+                    : selectionSaved && feedback
+                      ? t("speakingSubmitReviewAgain")
+                      : t("speakingSubmitForReview")}
                 </button>
               ) : null}
-              {!examMode && (
-                <button
-                  type="button"
-                  onClick={() => void handleGetFeedback()}
-                  aria-busy={loading || transcribing}
-                  className="inline-flex items-center rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-white hover:bg-amber-700 dark:bg-amber-700 dark:hover:bg-amber-600"
-                >
-                  {loading ? t("scoringDots") : t("getScoreAI")}
-                </button>
-              )}
             </div>
-            {transcribing ? (
-              <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                {t("speakingTranscribingClip")}
-              </p>
-            ) : null}
             {!examMode && takes.length > 0 ? (
               <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-700 dark:bg-zinc-800/50">
                 <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                   {t("speakingRecordingsList").replace("{n}", String(takes.length))}
-                </p>
-                <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {t("speakingRecordingsListHint")}
                 </p>
                 <ul className="mt-2 space-y-2">
                   {takes.map((take, idx) => {
@@ -1061,6 +1051,16 @@ export function PracticeModal({
                               preload="none"
                             />
                           ) : null}
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteTake(take.id)}
+                            disabled={submittingReview}
+                            className="inline-flex shrink-0 items-center justify-center rounded-lg border border-zinc-200 p-2 text-zinc-500 hover:border-red-300 hover:bg-red-50 hover:text-red-600 disabled:opacity-40 dark:border-zinc-600 dark:hover:border-red-800 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                            title={t("speakingDeleteTake")}
+                            aria-label={t("speakingDeleteTake")}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
                         </div>
                         {selected ? (
                           <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
@@ -1075,32 +1075,6 @@ export function PracticeModal({
             ) : null}
           </>)}
         {!examMode && error && (<p className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p>)}
-        {!examMode && shareId ? (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50/80 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-800/80">
-            <Link2 className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                {t("speakingTutorLink")}
-              </p>
-              <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                {t("speakingTutorLinkHint")}
-              </p>
-              {!selectionSaved ? (
-                <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-500">
-                  {t("speakingTutorLinkSaveFirst")}
-                </p>
-              ) : null}
-            </div>
-            <button
-              type="button"
-              onClick={() => void copyTutorLink()}
-              className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-            >
-              <Copy className="h-3.5 w-3.5" />
-              {linkCopied ? t("speakingTutorLinkCopied") : t("speakingTutorLink")}
-            </button>
-          </div>
-        ) : null}
 
         {!examMode && feedback ? (
           <SpeakingFeedbackPanel

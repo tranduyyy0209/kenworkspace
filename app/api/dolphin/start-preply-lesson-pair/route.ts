@@ -138,11 +138,11 @@ export async function POST(req: Request) {
   const typoResolved =
     preplyHelloTypingTypoSim !== undefined
       ? Boolean(preplyHelloTypingTypoSim)
-      : false;
+      : true;
   const pasteResolved =
     preplyHelloTypingPasteSim !== undefined
       ? Boolean(preplyHelloTypingPasteSim)
-      : false;
+      : true;
 
   try {
     assertDolphinAutomationHostAllowed();

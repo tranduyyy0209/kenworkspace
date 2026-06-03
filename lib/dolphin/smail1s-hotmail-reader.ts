@@ -1,6 +1,7 @@
 import type { Page } from "playwright-core";
 import { approachClickLocator } from "@/lib/dolphin/playwright-human-macro";
 import { DOLPHIN_HOTMAIL_READER_URL } from "@/lib/dolphin/constants";
+import { typeCredentialLineHuman } from "@/lib/dolphin/playwright-human-typing";
 
 export function isSmail1sReaderUrl(url: string): boolean {
   try {
@@ -22,12 +23,11 @@ export async function submitSmail1sMailboxCheck(
   }
 
   page.setDefaultTimeout(30_000);
-  log("smail1s: filling account textarea", line.slice(0, 48) + (line.length > 48 ? "…" : ""));
+  log("smail1s: typing account line", line.slice(0, 48) + (line.length > 48 ? "…" : ""));
 
   const textarea = page.locator("#data").first();
   await textarea.waitFor({ state: "visible", timeout: 18_000 });
-  await textarea.click({ timeout: 8_000 }).catch(() => {});
-  await textarea.fill(line);
+  await typeCredentialLineHuman(textarea, line, page);
 
   const checkBtn = page
     .getByRole("button", { name: /kiểm tra hộp thư/i })
@@ -39,6 +39,10 @@ export async function submitSmail1sMailboxCheck(
   log("smail1s: clicked Kiểm tra hộp thư");
 }
 
+/**
+ * Opens smail1s.com in its own tab (never shares a tab with Preply).
+ * The tab is left open for manual inbox review — do not close or navigate away.
+ */
 export async function runSmail1sMailboxCheckInContext(
   context: import("playwright-core").BrowserContext,
   accountLine: string,
@@ -50,11 +54,12 @@ export async function runSmail1sMailboxCheckInContext(
   const page = existing ?? (await context.newPage());
   if (!existing) {
     page.setDefaultTimeout(30_000);
-    log("smail1s: opening reader", DOLPHIN_HOTMAIL_READER_URL);
+    log("smail1s: opening dedicated reader tab", DOLPHIN_HOTMAIL_READER_URL);
     await page.goto(DOLPHIN_HOTMAIL_READER_URL, {
       waitUntil: "domcontentloaded",
       timeout: 22_000,
     });
   }
   await submitSmail1sMailboxCheck(page, accountLine, log);
+  log("smail1s: tab left open (do not close)");
 }

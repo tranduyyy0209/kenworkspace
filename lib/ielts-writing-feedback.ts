@@ -78,6 +78,7 @@ export const writingFeedbackResponseSchema = z.object({
     )
     .max(12),
   next_steps: z.array(z.string()).max(8),
+  improved_answer: z.string().min(40).max(12_000),
 });
 
 export type WritingFeedbackResult = {
@@ -90,6 +91,8 @@ export type WritingFeedbackResult = {
   };
   edits: z.infer<typeof writingFeedbackResponseSchema>["edits"];
   next_steps: string[];
+  /** Full improved essay the learner can use while revising. */
+  improved_answer: string;
 };
 
 export function listCriterionBands(
@@ -174,12 +177,16 @@ BAND ESTIMATES (required — score like a strict examiner, not a comfort coach):
 - Set "overall_band" as the average of the four criterion bands, rounded to the nearest 0.5 (IELTS style).
 
 OTHER RULES:
-- Do NOT rewrite the full essay or provide a model answer paragraph.
 - Do NOT write more than 2 sentences in any single "suggestion" field (short fix only).
 - Quote short phrases from the candidate's essay in "quote" (exact substring when possible, max ~120 characters).
 - Be specific and constructive; avoid generic praise only.
 - Provide 5–10 "edits" when the essay is long enough; fewer if the draft is short.
-- "next_steps" = 3–6 actionable bullets the student should do while revising (not "study harder").
+- "next_steps" = 3–6 actionable bullets for the next revision pass (not "study harder").
+- "improved_answer" = ONE complete improved essay (plain text, paragraphs separated by blank lines):
+  · Same task and position as the candidate; fix weaknesses from your edits.
+  · Task 1: aim ~150–180 words with clear overview, key features, comparisons.
+  · Task 2: aim ~260–320 words with clear intro, developed body paragraphs, conclusion.
+  · Natural academic English; do not copy their draft verbatim — show a stronger Band 6.5–7.0 version.
 - Keep band numbers in JSON fields only — do not repeat scores inside summary text.
 
 Four criteria:
@@ -197,7 +204,7 @@ export function buildWritingFeedbackRescorePrompt(locale: "en" | "vi"): string {
       ? "Keep comments in Vietnamese."
       : "Keep comments in English.";
   return `You previously scored all four IELTS Writing criteria the same band. That is usually wrong.
-Re-read the essay and ADJUST ONLY the "band" fields (and overall_band) so they differ where justified. Keep summary, strengths, to_improve, edits, and next_steps unchanged unless a band change requires a tiny wording tweak.
+Re-read the essay and ADJUST ONLY the "band" fields (and overall_band) so they differ where justified. Keep summary, strengths, to_improve, edits, next_steps, and improved_answer unchanged unless a band change requires a tiny wording tweak.
 ${lang}
 Rules: independent criteria, at least 0.5 spread when weaknesses differ by skill, prefer lower band when unsure. Return the full JSON again.`;
 }
@@ -219,7 +226,8 @@ export function buildWritingFeedbackUserText(
   "edits": [
     { "quote": string, "issue": string, "suggestion": string, "focus": "task"|"cohesion"|"vocabulary"|"grammar"|"naturalness" }
   ],
-  "next_steps": string[]
+  "next_steps": string[],
+  "improved_answer": string
 }
 
 TASK ${task} PROMPT:
@@ -263,6 +271,7 @@ function finalizeWritingFeedback(
       focus: e.focus,
     })),
     next_steps: data.next_steps.map((s) => s.trim()).filter(Boolean),
+    improved_answer: data.improved_answer.trim(),
   };
 }
 

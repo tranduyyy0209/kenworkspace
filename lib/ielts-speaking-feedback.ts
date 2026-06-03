@@ -9,15 +9,20 @@ export { clampIeltsBand, formatIeltsBand };
 
 export type SpeakingPart = "1" | "2" | "3";
 
-export const speakingFeedbackRequestSchema = z.object({
-  audioPath: z.string().min(3).max(500),
-  questionId: z.string().min(1).max(120),
-  question: z.string().min(3).max(8000),
-  part: z.enum(["1", "2", "3"]),
-  topicName: z.string().max(200).optional(),
-  transcript: z.string().max(20_000).optional(),
-  locale: z.enum(["en", "vi"]).optional(),
-});
+export const speakingFeedbackRequestSchema = z
+  .object({
+    audioPath: z.string().min(3).max(500).optional(),
+    questionId: z.string().min(1).max(120),
+    question: z.string().min(3).max(8000),
+    part: z.enum(["1", "2", "3"]),
+    topicName: z.string().max(200).optional(),
+    transcript: z.string().min(8).max(20_000).optional(),
+    locale: z.enum(["en", "vi"]).optional(),
+    durationSec: z.number().positive().max(600).optional(),
+  })
+  .refine((d) => Boolean(d.audioPath?.trim() || d.transcript?.trim()), {
+    message: "audioPath or transcript required",
+  });
 
 export type SpeakingFeedbackRequest = z.infer<
   typeof speakingFeedbackRequestSchema
@@ -74,6 +79,7 @@ export const speakingFeedbackResponseSchema = z.object({
     )
     .max(12),
   next_steps: z.array(z.string()).max(8),
+  improved_answer: z.string().min(20).max(6000),
 });
 
 export type SpeakingFeedbackResult = {
@@ -86,6 +92,8 @@ export type SpeakingFeedbackResult = {
   };
   edits: z.infer<typeof speakingFeedbackResponseSchema>["edits"];
   next_steps: string[];
+  /** Full model answer for the learner's next recording attempt. */
+  improved_answer: string;
 };
 
 export function listSpeakingCriterionBands(
@@ -117,6 +125,7 @@ export function speakingBandsLookUniformlyScored(
 export function buildSpeakingFeedbackSystemPrompt(
   part: SpeakingPart,
   locale: "en" | "vi",
+  textOnlyScoring = false,
 ): string {
   const lang =
     locale === "vi"
@@ -136,10 +145,16 @@ ${partFocus}
 
 ${lang}
 
-YOU MUST LISTEN TO THE AUDIO:
+${
+    textOnlyScoring
+      ? `AUDIO NOT AVAILABLE — use transcript and fluency metrics only:
+- Judge pronunciation from transcript cues (word choice, likely errors) and score conservatively.
+- Note in pronunciation summary that this is a text-based estimate, not from listening.`
+      : `YOU MUST LISTEN TO THE AUDIO:
 - Pronunciation must be judged from what you HEAR (stress, clarity, intonation, chunking, intelligibility) — not guessed from transcript alone.
 - Also use the transcript and fluency metrics for content, grammar, and vocabulary.
-- If audio is unclear, say so briefly in pronunciation summary and score conservatively.
+- If audio is unclear, say so briefly in pronunciation summary and score conservatively.`
+  }
 
 BAND ESTIMATES (required — strict examiner, not a comfort coach):
 - Score each criterion INDEPENDENTLY. Half-bands only (5.0, 5.5, 6.0, …).
@@ -148,18 +163,22 @@ BAND ESTIMATES (required — strict examiner, not a comfort coach):
 - Set overall_band as the average of the four criteria, rounded to nearest 0.5.
 
 OTHER RULES:
-- Do NOT provide a full model answer or rewrite their entire response.
 - "suggestion" in edits = short fix only (max 2 sentences).
 - Quote short phrases from the transcript in "quote" when possible.
 - 4–10 edits when the answer is long enough; fewer if short.
-- next_steps = 3–6 actionable bullets for the next practice attempt (not generic study advice).
+- next_steps = 3–6 actionable bullets for the next recording (not generic study advice).
+- improved_answer = ONE complete spoken answer they can practise on their NEXT recording (natural speech, not essay tone):
+  · Part 1: 3–5 sentences, ~40–70 words, personal and fluent.
+  · Part 2: cover the cue topic AND every bullet on the card; ~150–220 words; clear intro, each point, brief close.
+  · Part 3: 4–6 developed sentences, ~80–120 words, abstract but clear.
+  Address the same question; do not copy their transcript — show a stronger Band 6.5–7.0 style version.
 - Keep band numbers in JSON only — not inside summary text.
 
 Four criteria (JSON keys):
 1. fluency_coherence — Fluency & Coherence
 2. lexical_resource — Lexical Resource
 3. grammatical_range — Grammatical Range & Accuracy
-4. pronunciation — Pronunciation (from audio)
+4. pronunciation — Pronunciation${textOnlyScoring ? " (text-based estimate)" : " (from audio)"}
 
 Return ONLY valid JSON matching the user schema.`;
 }
@@ -169,7 +188,7 @@ export function buildSpeakingFeedbackRescorePrompt(locale: "en" | "vi"): string 
     locale === "vi"
       ? "Keep comments in Vietnamese."
       : "Keep comments in English.";
-  return `You previously scored all four IELTS Speaking criteria the same band. Re-listen and ADJUST ONLY band fields (and overall_band) so they differ where justified. Keep other text fields unless a tiny tweak is required.
+  return `You previously scored all four IELTS Speaking criteria the same band. Re-listen and ADJUST ONLY band fields (and overall_band) so they differ where justified. Keep edits, next_steps, and improved_answer unchanged unless a tiny tweak is required.
 ${lang}
 Return the full JSON again.`;
 }
@@ -192,7 +211,8 @@ export function buildSpeakingFeedbackUserText(
   "edits": [
     { "quote": string, "issue": string, "suggestion": string, "focus": "fluency"|"vocabulary"|"grammar"|"pronunciation"|"content" }
   ],
-  "next_steps": string[]
+  "next_steps": string[],
+  "improved_answer": string
 }
 
 PART ${part} QUESTION:
@@ -254,6 +274,7 @@ function finalizeSpeakingFeedback(
       focus: e.focus,
     })),
     next_steps: data.next_steps.map((s) => s.trim()).filter(Boolean),
+    improved_answer: data.improved_answer.trim(),
   };
 }
 

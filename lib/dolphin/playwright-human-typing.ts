@@ -68,24 +68,64 @@ type TypingProfile = {
   burstDelayScale: number;
   wiggleEveryKeys: [number, number];
   wiggleChance: [number, number];
+  /** After every N consecutive digits, add a short “reading PAN” pause (checkout). */
+  pauseEveryNDigits?: number;
 };
 
 const PROFILE_EMAIL: TypingProfile = {
   allowTypos: true,
   allowPasteBurst: true,
-  typoProb: [0.012, 0.028],
-  pasteProb: [0.008, 0.022],
-  delayLo: [95, 145],
-  delayHi: [280, 520],
-  longPauseProb: [0.08, 0.16],
-  longPauseMs: [420, 2_800],
-  boundaryPauseProb: [0.22, 0.38],
-  burstProb: [0.18, 0.32],
+  typoProb: [0.016, 0.034],
+  pasteProb: [0.01, 0.026],
+  delayLo: [105, 165],
+  delayHi: [300, 580],
+  longPauseProb: [0.1, 0.2],
+  longPauseMs: [480, 3_200],
+  boundaryPauseProb: [0.24, 0.4],
+  burstProb: [0.16, 0.3],
   burstKeysMin: 2,
   burstKeysMax: 5,
   burstDelayScale: 0.55,
-  wiggleEveryKeys: [4, 11],
-  wiggleChance: [0.12, 0.28],
+  wiggleEveryKeys: [4, 10],
+  wiggleChance: [0.14, 0.3],
+};
+
+/** Preply Messages / catalog composer — typos + paste bursts on long text. */
+const PROFILE_COMPOSER: TypingProfile = {
+  allowTypos: true,
+  allowPasteBurst: true,
+  typoProb: [0.01, 0.024],
+  pasteProb: [0.012, 0.03],
+  delayLo: [110, 175],
+  delayHi: [320, 620],
+  longPauseProb: [0.12, 0.22],
+  longPauseMs: [520, 3_600],
+  boundaryPauseProb: [0.28, 0.44],
+  burstProb: [0.14, 0.28],
+  burstKeysMin: 3,
+  burstKeysMax: 7,
+  burstDelayScale: 0.52,
+  wiggleEveryKeys: [5, 12],
+  wiggleChance: [0.16, 0.32],
+};
+
+/** In-lesson bubble: human pace, no typo/paste (React composer stability). */
+const PROFILE_CHAT_EXACT: TypingProfile = {
+  allowTypos: false,
+  allowPasteBurst: false,
+  typoProb: [0, 0],
+  pasteProb: [0, 0],
+  delayLo: [100, 160],
+  delayHi: [310, 600],
+  longPauseProb: [0.1, 0.18],
+  longPauseMs: [400, 2_400],
+  boundaryPauseProb: [0.2, 0.36],
+  burstProb: [0.08, 0.16],
+  burstKeysMin: 2,
+  burstKeysMax: 4,
+  burstDelayScale: 0.6,
+  wiggleEveryKeys: [6, 14],
+  wiggleChance: [0.1, 0.22],
 };
 
 const PROFILE_PASSWORD: TypingProfile = {
@@ -124,14 +164,35 @@ const PROFILE_OTP: TypingProfile = {
   wiggleChance: [0.08, 0.18],
 };
 
+/** Card number / expiry / CVV (Skyflow); no typos, digit-group paste burst on long PAN. */
+const PROFILE_CHECKOUT: TypingProfile = {
+  allowTypos: false,
+  allowPasteBurst: true,
+  typoProb: [0, 0],
+  pasteProb: [0.02, 0.05],
+  delayLo: [110, 175],
+  delayHi: [340, 640],
+  longPauseProb: [0.14, 0.26],
+  longPauseMs: [400, 2_400],
+  boundaryPauseProb: [0.2, 0.34],
+  burstProb: [0.12, 0.22],
+  burstKeysMin: 3,
+  burstKeysMax: 5,
+  burstDelayScale: 0.55,
+  wiggleEveryKeys: [3, 6],
+  wiggleChance: [0.12, 0.26],
+  pauseEveryNDigits: 4,
+};
+
 export type HumanTypingPace = "fast" | "normal" | "careful";
 
-/** Default `fast` for bulk; set `DOLPHIN_HUMAN_TYPING_PACE=careful` for Google anti-bot. */
+/** Default `normal` (human). `fast` for bulk speed; `careful` for max delay + typo rate. */
 export function resolveHumanTypingPace(): HumanTypingPace {
   const v = process.env.DOLPHIN_HUMAN_TYPING_PACE?.trim().toLowerCase();
+  if (v === "fast") return "fast";
   if (v === "careful" || v === "slow") return "careful";
   if (v === "normal") return "normal";
-  return "fast";
+  return "normal";
 }
 
 function scaleProfile(base: TypingProfile, pace: HumanTypingPace): TypingProfile {
@@ -182,6 +243,15 @@ function profilePassword() {
 function profileOtp() {
   return scaleProfile(PROFILE_OTP, resolveHumanTypingPace());
 }
+function profileCheckout() {
+  return scaleProfile(PROFILE_CHECKOUT, resolveHumanTypingPace());
+}
+function profileComposer() {
+  return scaleProfile(PROFILE_COMPOSER, resolveHumanTypingPace());
+}
+function profileChatExact() {
+  return scaleProfile(PROFILE_CHAT_EXACT, resolveHumanTypingPace());
+}
 
 function sampleInterKeyDelayMs(
   profile: TypingProfile,
@@ -195,7 +265,7 @@ function sampleInterKeyDelayMs(
     lo = Math.round(lo * profile.burstDelayScale);
     hi = Math.round(hi * profile.burstDelayScale);
   }
-  if (ch === " " || ch === "@") {
+  if (ch === " " || ch === "@" || ch === "/") {
     lo += randInt(40, 120);
     hi += randInt(80, 280);
   }
@@ -259,7 +329,7 @@ async function focusFieldHuman(field: Locator, page?: Page): Promise<void> {
 }
 
 /** Clear without instant `.fill("")` when possible (Google watches input timing). */
-async function clearFieldHuman(
+export async function clearFieldHuman(
   field: Locator,
   page?: Page,
 ): Promise<void> {
@@ -313,6 +383,7 @@ async function typeTextHuman(
   let prev = " ";
   let burstLeft = 0;
   let keysSinceWiggle = 0;
+  let digitStreak = 0;
   const wiggleEvery = randInt(
     profile.wiggleEveryKeys[0],
     profile.wiggleEveryKeys[1],
@@ -360,7 +431,7 @@ async function typeTextHuman(
     }
 
     if (
-      (ch === "@" || ch === "." || ch === " ") &&
+      (ch === "@" || ch === "." || ch === " " || ch === "/") &&
       randomChance(...profile.boundaryPauseProb)
     ) {
       await sleepHuman(180, 1_350);
@@ -390,6 +461,16 @@ async function typeTextHuman(
     await pressCharHuman(field, ch);
     prev = ch;
     if (burstLeft > 0) burstLeft -= 1;
+
+    if (/[0-9]/.test(ch)) {
+      digitStreak += 1;
+      const n = profile.pauseEveryNDigits;
+      if (n && digitStreak > 0 && digitStreak % n === 0) {
+        await sleepHuman(240, 1_050);
+      }
+    } else {
+      digitStreak = 0;
+    }
 
     keysSinceWiggle += 1;
     if (
@@ -435,4 +516,43 @@ export async function typeOtpHuman(
   page?: Page,
 ): Promise<void> {
   await typeTextHuman(field, text, page, profileOtp());
+}
+
+/** Preply Skyflow checkout + similar payment fields (card, expiry, CVV). */
+export async function typeCheckoutFieldHuman(
+  field: Locator,
+  text: string,
+  page?: Page,
+): Promise<void> {
+  await typeTextHuman(field, text, page, profileCheckout());
+}
+
+/** Long paste lines (OAuth notes, smail1s `#data`). */
+export async function typeCredentialLineHuman(
+  field: Locator,
+  text: string,
+  page?: Page,
+): Promise<void> {
+  await typeTextHuman(field, text, page, profileEmail());
+}
+
+/** Preply chat / catalog message composers (typos + corrections). */
+export async function typeComposerMessageHuman(
+  field: Locator,
+  text: string,
+  page?: Page,
+): Promise<void> {
+  await typeTextHuman(field, text, page, profileComposer());
+}
+
+/**
+ * In-lesson chat bubble: human delays, no typo/paste (exact text for React).
+ * Set `simulateTypoCorrections: false` on hello typing behavior.
+ */
+export async function typeChatExactHuman(
+  field: Locator,
+  text: string,
+  page?: Page,
+): Promise<void> {
+  await typeTextHuman(field, text, page, profileChatExact());
 }

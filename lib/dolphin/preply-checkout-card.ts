@@ -1,6 +1,7 @@
 import type { Page } from "playwright-core";
 import { randomPauseMs } from "@/lib/dolphin/human-random";
 import { approachClickLocator } from "@/lib/dolphin/playwright-human-macro";
+import { typeCheckoutFieldHuman } from "@/lib/dolphin/playwright-human-typing";
 
 /**
  * Skyflow renders each card field inside its own sandboxed <iframe>.
@@ -20,12 +21,8 @@ async function fillSkyflowInput(
       if (count === 0) continue;
       const visible = await input.isVisible({ timeout: 3_000 }).catch(() => false);
       if (!visible) continue;
-      await input.click({ timeout: 5_000 });
-      await page.waitForTimeout(randomPauseMs(120, 400));
-      // Skyflow inputs reject .fill() in some versions — use keyboard instead.
-      await input.press("Control+a").catch(() => input.press("Meta+a").catch(() => {}));
-      await input.type(value, { delay: randomPauseMs(40, 110) });
-      log(`Checkout card: filled [name="${name}"]`);
+      await typeCheckoutFieldHuman(input, value, page);
+      log(`Checkout card: typed [name="${name}"] (human pace)`);
       return;
     } catch {
       // Try next frame.

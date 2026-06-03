@@ -11,7 +11,7 @@ import {
 } from "@/lib/dolphin/playwright-human-macro";
 import { normalizeMessageForPreplyComposer } from "@/lib/dolphin/preply-hello-composer-shared";
 import {
-  typeEmailOrDisplayNameHuman,
+  typeComposerMessageHuman,
   wiggleMouseHuman,
 } from "@/lib/dolphin/playwright-human-typing";
 
@@ -642,11 +642,7 @@ async function sendCatalogMessageOnCard(
     return false;
   }
 
-  await approachClickLocator(page, composer, { timeout: 12_000 }).catch(() => {});
-  await composer.press("Control+a").catch(() => composer.press("Meta+a").catch(() => {}));
-  await composer.fill("").catch(() => {});
-  await humanPause(page, 400, 1_100);
-  await typeEmailOrDisplayNameHuman(composer, messageText, page);
+  await typeComposerMessageHuman(composer, messageText, page);
   await humanPause(page, 500, 2_600);
 
   const submitted = await submitCatalogContactModal(page, log);

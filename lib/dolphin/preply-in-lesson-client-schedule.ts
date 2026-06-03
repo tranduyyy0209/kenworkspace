@@ -59,12 +59,14 @@ export function schedulePreplyInLessonTimeline(
 
   function dispatchBubble(bubble: PreplyInLessonScheduledBubble, late: boolean) {
     sendChain = sendChain.then(async () => {
+      if (cancelled) return;
       if (late) {
         const waitMs = lateWaitMs(bubble);
         if (waitMs > 0) {
           await new Promise((r) => setTimeout(r, waitMs));
         }
       }
+      if (cancelled) return;
       await params.sendBubble(bubble);
       lastSentAtSec = bubble.atSec;
     });

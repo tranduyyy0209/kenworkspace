@@ -13,6 +13,8 @@ import {
 type Options = {
   lang?: string;
   disabled?: boolean;
+  /** Play start/stop beeps (default on). Speaking practice disables — Chrome restarts recognition often. */
+  beeps?: boolean;
   /** Called with each finalized speech chunk (space-separated if multiple). */
   onAppendFinal: (chunk: string) => void;
 };
@@ -20,10 +22,12 @@ type Options = {
 export function useBrowserSpeechInput({
   lang = "en-US",
   disabled = false,
+  beeps = true,
   onAppendFinal,
 }: Options) {
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
+  const interimRef = useRef("");
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const listeningIntendedRef = useRef(false);
   const onAppendFinalRef = useRef(onAppendFinal);
@@ -32,6 +36,15 @@ export function useBrowserSpeechInput({
   }, [onAppendFinal]);
 
   const supported = isBrowserSpeechRecognitionSupported();
+
+  const flushInterim = useCallback(() => {
+    const pending = interimRef.current.trim();
+    if (pending) {
+      onAppendFinalRef.current(pending);
+    }
+    interimRef.current = "";
+    setInterim("");
+  }, []);
 
   const stop = useCallback(
     ({ withEndBeep = false }: { withEndBeep?: boolean } = {}) => {
@@ -48,11 +61,12 @@ export function useBrowserSpeechInput({
           /* ignore */
         }
       }
+      interimRef.current = "";
       setListening(false);
       setInterim("");
-      if (withEndBeep) void playBeep(660, 90, 0.02);
+      if (beeps && withEndBeep) void playBeep(660, 90, 0.02);
     },
-    [],
+    [beeps],
   );
 
   const start = useCallback(async () => {
@@ -88,6 +102,7 @@ export function useBrowserSpeechInput({
           interimText += (interimText ? " " : "") + transcript;
         }
       }
+      interimRef.current = interimText;
       setInterim(interimText);
       if (finalInThisEvent) {
         onAppendFinalRef.current(finalInThisEvent);
@@ -110,19 +125,17 @@ export function useBrowserSpeechInput({
           recognitionRef.current = null;
           setListening(false);
           setInterim("");
-          void playBeep(660, 90, 0.02);
         }
       } else {
         recognitionRef.current = null;
         setListening(false);
         setInterim("");
-        void playBeep(660, 90, 0.02);
       }
     };
 
     try {
       listeningIntendedRef.current = true;
-      void playBeep(880, 90, 0.02);
+      if (beeps) void playBeep(880, 90, 0.02);
       setListening(true);
       recognition.start();
       return true;
@@ -131,7 +144,7 @@ export function useBrowserSpeechInput({
       setListening(false);
       return false;
     }
-  }, [disabled, lang, stop, supported]);
+  }, [beeps, disabled, lang, stop, supported]);
 
   const toggle = useCallback(() => {
     if (listening) {
@@ -163,9 +176,14 @@ export function useBrowserSpeechInput({
     supported,
     listening,
     interim,
+    start,
     toggle,
     stop,
+    flushInterim,
     withInterim,
-    clearInterim: () => setInterim(""),
+    clearInterim: () => {
+      interimRef.current = "";
+      setInterim("");
+    },
   };
 }

@@ -33,3 +33,5 @@ comment on table public.ielts_speaking_shares is
 -- Optional: pending audio path between record and feedback (exam flow)
 alter table public.ielts_practice
   add column if not exists meta jsonb not null default '{}'::jsonb;
+
+-- Cambridge cam:* question ids need text question_id (see ielts_practice_cam_question_ids.sql)

@@ -1,0 +1,222 @@
+import {
+  plainTextForSpeech,
+  speechSynthesisSupported,
+  type SpeakEnglishOptions,
+} from "@/lib/english-speech";
+import type { ExamSegment } from "@/lib/ielts-speaking-exam-segments";
+import { parsePart2Cue } from "@/lib/ielts-speaking-exam-segments";
+
+export type PartTransitionKind =
+  | "welcome_mock"
+  | "welcome_part1"
+  | "part2"
+  | "part3"
+  | "part2_speak_start";
+
+const PART_INTRO: Record<PartTransitionKind, string> = {
+  welcome_mock:
+    "Welcome to your IELTS Speaking practice test. Listen carefully to each question.",
+  welcome_part1:
+    "We will now begin Part one. I will ask you some questions about yourself.",
+  part2:
+    "That is the end of Part one. Now we move to Part two. You have one minute to prepare. Take notes if you wish. Here is your cue card.",
+  part2_speak_start:
+    "Your preparation time is over. Please speak for one to two minutes about this topic.",
+  part3:
+    "That is the end of Part two. We will now begin Part three. I will ask you some more detailed questions.",
+};
+
+export type ExaminerVoiceMode = "browser" | "openai" | "off";
+
+let activeExaminerAudio: HTMLAudioElement | null = null;
+
+export function stopExaminerSpeech(): void {
+  if (typeof window !== "undefined" && window.speechSynthesis) {
+    window.speechSynthesis.cancel();
+  }
+  if (activeExaminerAudio) {
+    activeExaminerAudio.pause();
+    activeExaminerAudio.src = "";
+    activeExaminerAudio = null;
+  }
+}
+
+async function speakOpenAiText(
+  text: string,
+  timeoutMs: number,
+  rate: number,
+): Promise<void> {
+  const res = await fetch("/api/ielts-speaking/examiner-tts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  const data = await res.json();
+  if (!res.ok || typeof data?.audioBase64 !== "string") {
+    await speakEnglishAndWait(text, { rate, timeoutMs });
+    return;
+  }
+
+  const binary = atob(data.audioBase64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const blob = new Blob([bytes], {
+    type: (data.contentType as string) || "audio/mpeg",
+  });
+  const url = URL.createObjectURL(blob);
+
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      if (activeExaminerAudio) activeExaminerAudio = null;
+      resolve();
+    };
+
+    const audio = new Audio(url);
+    activeExaminerAudio = audio;
+    audio.onended = finish;
+    audio.onerror = finish;
+    const timer = setTimeout(finish, timeoutMs);
+    void audio.play().catch(finish);
+  });
+}
+
+/** Speak English and wait until done (or timeout). No-op when TTS unsupported. */
+export function speakEnglishAndWait(
+  text: string,
+  opts: SpeakEnglishOptions & { timeoutMs?: number } = {},
+): Promise<void> {
+  return new Promise((resolve) => {
+    if (!speechSynthesisSupported()) {
+      resolve();
+      return;
+    }
+    const spoken = plainTextForSpeech(text);
+    if (!spoken) {
+      resolve();
+      return;
+    }
+
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+
+    const utterance = new SpeechSynthesisUtterance(spoken);
+    utterance.lang = opts.lang ?? "en-US";
+    utterance.rate = opts.rate ?? 0.9;
+    utterance.onend = finish;
+    utterance.onerror = finish;
+
+    const timer = setTimeout(finish, opts.timeoutMs ?? 120_000);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+  });
+}
+
+export async function speakExaminerScript(
+  script: string,
+  opts?: SpeakEnglishOptions & {
+    timeoutMs?: number;
+    voiceMode?: ExaminerVoiceMode;
+  },
+): Promise<void> {
+  const mode = opts?.voiceMode ?? "browser";
+  const spoken = plainTextForSpeech(script);
+  if (!spoken || mode === "off") return;
+
+  const rate = opts?.rate ?? 0.88;
+  const timeoutMs = opts?.timeoutMs ?? 90_000;
+
+  if (mode === "openai") {
+    await speakOpenAiText(spoken, timeoutMs, rate);
+  } else {
+    await speakEnglishAndWait(spoken, { ...opts, rate, timeoutMs });
+  }
+}
+
+/** Prefer OpenAI voice when API key is configured; else browser TTS. */
+export async function resolveExaminerVoiceMode(): Promise<ExaminerVoiceMode> {
+  if (typeof window === "undefined") return "off";
+  try {
+    const res = await fetch("/api/ielts-speaking/examiner-tts");
+    const data = await res.json();
+    if (res.ok && data?.available === true) return "openai";
+  } catch {
+    /* fall through */
+  }
+  return speechSynthesisSupported() ? "browser" : "off";
+}
+
+export function partTransitionAtIndex(
+  segments: ExamSegment[],
+  index: number,
+): PartTransitionKind | null {
+  const seg = segments[index];
+  if (!seg) return null;
+  const prev = index > 0 ? segments[index - 1] : null;
+
+  if (index === 0) {
+    return seg.kind === "part1" ? "welcome_part1" : "welcome_mock";
+  }
+  if (seg.kind === "part2_prep" && prev?.kind !== "part2_prep") return "part2";
+  if (seg.kind === "part2_speak" && prev?.kind === "part2_prep") {
+    return "part2_speak_start";
+  }
+  if (seg.kind === "part3" && prev?.kind !== "part3") return "part3";
+  return null;
+}
+
+function questionSpeechText(seg: ExamSegment): string {
+  if (seg.kind === "part2_prep" || seg.kind === "part2_speak") {
+    const cue = parsePart2Cue(seg.question.text);
+    const bullets =
+      cue.points.length > 0
+        ? ` You should say: ${cue.points.join(". ")}.`
+        : "";
+    return `${cue.question}.${bullets}`;
+  }
+  return plainTextForSpeech(seg.question.text);
+}
+
+/** Single script per segment (one OpenAI TTS request when using openai mode). */
+export function examinerScriptForSegment(
+  seg: ExamSegment,
+  segments: ExamSegment[],
+  segmentIndex: number,
+): string {
+  const parts: string[] = [];
+  const transition = partTransitionAtIndex(segments, segmentIndex);
+  if (transition) {
+    const intro = PART_INTRO[transition];
+    parts.push(
+      transition === "welcome_part1"
+        ? `${PART_INTRO.welcome_mock} ${intro}`
+        : intro,
+    );
+  }
+
+  if (seg.kind === "part2_prep") {
+    parts.push(questionSpeechText(seg));
+    return parts.join(" ");
+  }
+
+  if (seg.kind === "part2_speak") {
+    if (transition !== "part2_speak_start") {
+      parts.push(PART_INTRO.part2_speak_start);
+    }
+    const cue = parsePart2Cue(seg.question.text);
+    parts.push(`Your topic is: ${cue.question}.`);
+    return parts.join(" ");
+  }
+
+  parts.push(questionSpeechText(seg));
+  return parts.join(" ");
+}

@@ -11,6 +11,58 @@ export type TranscribeAudioResult = {
   durationSec: number;
 };
 
+/** Whisper often invents paragraphs on silence / sub-second clips. */
+export function isLikelySilentHallucination(
+  durationSec: number,
+  text: string,
+): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  const words = t.split(/\s+/).filter(Boolean).length;
+  const dur = Math.max(0, durationSec);
+  const wps = words / Math.max(0.25, dur);
+  if (dur < 1.5 && words >= 5) return true;
+  if (dur < 2.5 && words >= 20) return true;
+  if (dur < 4 && words >= 45) return true;
+  if (dur < 3 && wps > 7) return true;
+  if (/thank you for watching|subscribe to the channel/i.test(t) && dur < 8) {
+    return true;
+  }
+  return false;
+}
+
+const WHISPER_EN_PROMPT =
+  "IELTS Speaking examination. The candidate speaks English only. Transcribe English words only.";
+
+export class SpeakingNoSpeechError extends Error {
+  readonly code = "no_speech" as const;
+  constructor() {
+    super("no_speech_detected");
+    this.name = "SpeakingNoSpeechError";
+  }
+}
+
+export class SpeakingNonEnglishError extends Error {
+  readonly code = "non_english" as const;
+  constructor() {
+    super("non_english_detected");
+    this.name = "SpeakingNonEnglishError";
+  }
+}
+
+/** Reject obvious Vietnamese/CJK when Whisper was forced to English. */
+export function transcriptLooksNonEnglish(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  const vietnamese =
+    /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổễơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ]/gu;
+  const viMatches = t.match(vietnamese);
+  if (viMatches && viMatches.length >= 3) return true;
+  if (viMatches && viMatches.length / Math.max(1, t.length) > 0.06) return true;
+  if (/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(t)) return true;
+  return false;
+}
+
 export async function refineIeltsTranscript(
   openai: OpenAI,
   raw: string,
@@ -60,7 +112,7 @@ async function runWhisper(
       model: "whisper-1",
       language: "en",
       response_format: "verbose_json",
-      prompt: "IELTS Speaking. Candidate answers in English.",
+      prompt: WHISPER_EN_PROMPT,
     });
     return {
       raw: verbose.text ?? "",
@@ -76,7 +128,7 @@ async function runWhisper(
         model: "whisper-1",
         language: "en",
         response_format: "json",
-        prompt: "IELTS Speaking. Candidate answers in English.",
+        prompt: WHISPER_EN_PROMPT,
       });
       return { raw: simple.text ?? "" };
     } catch {
@@ -94,12 +146,31 @@ export async function transcribeSpeakingAudio(
   const { raw, durationSec: whisperDur } = await runWhisper(openai, file);
   if (whisperDur != null) durationSec = whisperDur;
 
-  let text = raw;
-  try {
-    text = await refineIeltsTranscript(openai, raw);
-  } catch {
-    text = raw;
+  const trimmedRaw = raw.trim();
+  if (!trimmedRaw) {
+    throw new SpeakingNoSpeechError();
+  }
+  if (isLikelySilentHallucination(durationSec, trimmedRaw)) {
+    throw new SpeakingNoSpeechError();
+  }
+  if (transcriptLooksNonEnglish(trimmedRaw)) {
+    throw new SpeakingNonEnglishError();
   }
 
-  return { raw, text, durationSec };
+  let text = trimmedRaw;
+  if (durationSec >= 2.5) {
+    try {
+      text = await refineIeltsTranscript(openai, trimmedRaw);
+    } catch {
+      text = trimmedRaw;
+    }
+  }
+  if (isLikelySilentHallucination(durationSec, text)) {
+    throw new SpeakingNoSpeechError();
+  }
+  if (transcriptLooksNonEnglish(text)) {
+    throw new SpeakingNonEnglishError();
+  }
+
+  return { raw: trimmedRaw, text, durationSec };
 }

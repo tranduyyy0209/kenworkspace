@@ -1,12 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-function getSupabase() {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (!url || !key)
-        throw new Error("Missing Supabase env");
-    return createClient(url, key);
-}
+import { camQuestionIdMigrationResponse } from "@/lib/supabase-cam-question-id-error";
+import { supabaseForUserData } from "@/lib/supabase-server";
 export async function GET(_req: Request, { params }: {
     params: Promise<{
         questionId: string;
@@ -14,7 +8,7 @@ export async function GET(_req: Request, { params }: {
 }) {
     const { questionId } = await params;
     try {
-        const supabase = getSupabase();
+        const supabase = supabaseForUserData();
         const { data, error } = await supabase
             .from("ielts_practice")
             .select("draft,history,meta")
@@ -32,6 +26,8 @@ export async function GET(_req: Request, { params }: {
     }
     catch (e) {
         console.error("ielts practice GET", e);
+        const migration = camQuestionIdMigrationResponse(e);
+        if (migration) return migration;
         return NextResponse.json({ error: "Failed to load practice" }, { status: 500 });
     }
 }
@@ -43,7 +39,7 @@ export async function POST(req: Request, { params }: {
     const { questionId } = await params;
     try {
         const body = await req.json();
-        const supabase = getSupabase();
+        const supabase = supabaseForUserData();
         if (body?.draft !== undefined || body?.attempt !== undefined) {
             const { data: existing } = await supabase
                 .from("ielts_practice")
@@ -109,6 +105,8 @@ export async function POST(req: Request, { params }: {
     }
     catch (e) {
         console.error("ielts practice POST", e);
+        const migration = camQuestionIdMigrationResponse(e);
+        if (migration) return migration;
         return NextResponse.json({ error: "Failed to save practice" }, { status: 500 });
     }
 }

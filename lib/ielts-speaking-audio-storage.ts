@@ -63,10 +63,25 @@ export async function signedSpeakingAudioUrl(
   return data.signedUrl;
 }
 
+export function isSpeakingStorageEnvConfigured(): boolean {
+  return getSupabaseServiceClient() != null;
+}
+
 export function requireServiceStorage(): SupabaseClient {
   const db = getSupabaseServiceClient();
   if (!db) {
-    throw new Error("missing_service_role");
+    const missing: string[] = [];
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()) {
+      missing.push("NEXT_PUBLIC_SUPABASE_URL");
+    }
+    if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+      missing.push("SUPABASE_SERVICE_ROLE_KEY");
+    }
+    throw new Error(
+      missing.length > 0
+        ? `missing_env:${missing.join(",")}`
+        : "missing_service_role",
+    );
   }
   return db;
 }

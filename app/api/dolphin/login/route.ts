@@ -3,10 +3,7 @@ import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { chromium } from "playwright-core";
 import { TOTP, NobleCryptoPlugin, ScureBase32Plugin } from "otplib";
-import {
-  DOLPHIN_HOTMAIL_READER_URL,
-  DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX,
-} from "@/lib/dolphin/constants";
+import { DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX } from "@/lib/dolphin/constants";
 import type { NotesMailProvider } from "@/lib/dolphin/types";
 import { randInt, randomPauseMs } from "@/lib/dolphin/human-random";
 import {
@@ -20,7 +17,6 @@ import {
 import {
   isSmail1sReaderUrl,
   runSmail1sMailboxCheckInContext,
-  submitSmail1sMailboxCheck,
 } from "@/lib/dolphin/smail1s-hotmail-reader";
 import {
   resolveHumanTypingPace,
@@ -43,8 +39,21 @@ import {
   materializeDolphinBrowserProfile,
   attachDolphinBrowserProfile,
 } from "@/lib/dolphin/local-api-start-profile";
-import { validatePreplyReferralLink } from "@/lib/dolphin/parsers";
+import {
+  preplyLocaleFromReferralLink,
+  validatePreplyReferralLink,
+} from "@/lib/dolphin/parsers";
+import {
+  preplyHomepageUrlFromReferralLink,
+  warmPreplyHomepageOnPage,
+} from "@/lib/dolphin/preply-homepage-warm";
 import { openPreplyRefAndWaitForCloudflare } from "@/lib/dolphin/preply-login-proxy-swap";
+import {
+  proxySettlePauseMs,
+  sleepTrustMs,
+  trustPhasePauseMs,
+} from "@/lib/dolphin/preply-trust-pacing";
+import { pickRandomPreplyFirstName } from "@/lib/dolphin/preply-random-first-names";
 import { waitForCloudflareClear } from "@/lib/dolphin/preply-cloudflare-wait";
 import {
   hasLeftPreplySignup,
@@ -52,8 +61,8 @@ import {
   waitForPreplySignupComplete,
 } from "@/lib/dolphin/preply-recaptcha-wait";
 
-/** Preply signup + Gmail 2FA + manual reCAPTCHA can exceed 3 minutes. */
-export const maxDuration = 300;
+/** Signup + proxy settle (2–4m) + homepage warm (30–90s) + mail/checkout. */
+export const maxDuration = 600;
 export const runtime = "nodejs";
 
 const bodySchema = z.object({
@@ -87,6 +96,8 @@ const bodySchema = z.object({
   bookTrialLesson: z.boolean().optional().default(false),
   /** If true, after paying first trial, book a second trial from the catalog (price_lowest). */
   bookSecondTrialFromCatalog: z.boolean().optional().default(false),
+  /** Profile just created with a new proxy — wait before first Preply navigation. */
+  freshProfile: z.boolean().optional().default(false),
 });
 
 type LoginResponse =
@@ -141,84 +152,13 @@ function normalizeSecondTrialCatalogUrl(url: string): string {
   }
 }
 
-function preplyLocaleFromRef(refUrl: string): string {
-  try {
-    const u = new URL(refUrl);
-    const m = u.pathname.match(/^\/([a-z]{2})(?:\/|$)/i);
-    return m?.[1]?.toLowerCase() ?? "en";
-  } catch {
-    return "en";
-  }
-}
-
-/** Last-resort fallback first names if the email cannot be parsed at all. */
-const PREPLY_RANDOM_FIRST_NAMES = [
-  "Alex",
-  "Jordan",
-  "Sam",
-  "Riley",
-  "Casey",
-  "Morgan",
-  "Quinn",
-  "Avery",
-  "Taylor",
-  "Jamie",
-  "Drew",
-  "Reese",
-  "Skyler",
-  "Rowan",
-  "Emerson",
-  "James",
-  "Maria",
-  "David",
-  "Sofia",
-  "Lucas",
-  "Emma",
-  "Noah",
-  "Maya",
-] as const;
-
-function randomPreplyFallbackFirstName(): string {
-  return PREPLY_RANDOM_FIRST_NAMES[
-    randomInt(PREPLY_RANDOM_FIRST_NAMES.length)
-  ]!;
-}
-
-/**
- * Derive a Preply "Your name" value from the Gmail address local-part.
- *
- * Examples:
- *   HolmanArquitectura53@gmail.com → "Holman"
- *   janesmith88@gmail.com          → "Jane"
- *   john.doe1990@gmail.com         → "John"
- *
- * Strategy: prefer the first CamelCase word (matches `^[A-Z][a-z]+`); if the
- * local-part is all lowercase, take the first 4 letters and Title-case them.
- */
-function derivePreplyDisplayNameFromEmail(email: string): string {
-  const localPart = email.split("@")[0]?.trim() ?? "";
-  if (!localPart) return "";
-  const camelMatch = localPart.match(/^([A-Z][a-z]+)/);
-  if (camelMatch && camelMatch[1]) {
-    return camelMatch[1];
-  }
-  const alphaMatch = localPart.match(/^([A-Za-z]+)/);
-  if (alphaMatch && alphaMatch[1]) {
-    const word = alphaMatch[1].slice(0, 4);
-    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
-  }
-  return "";
-}
-
 function resolvePreplyStudentDisplayName(
   explicit: string | undefined,
-  email: string,
+  _email: string,
 ): string {
   const t = explicit?.trim();
   if (t && t.length > 0) return t;
-  const fromEmail = derivePreplyDisplayNameFromEmail(email);
-  if (fromEmail.length > 0) return fromEmail;
-  return randomPreplyFallbackFirstName();
+  return pickRandomPreplyFirstName();
 }
 
 const GOOGLE_AUTHENTICATOR_2FA_OPTION =
@@ -445,7 +385,7 @@ async function preplyStudentEmailSignup(
   },
   log: (...args: unknown[]) => void,
 ): Promise<void> {
-  const locale = preplyLocaleFromRef(opts.refLink);
+  const locale = preplyLocaleFromReferralLink(opts.refLink);
   const signupFallbackUrl = `https://preply.com/${locale}/signup`;
   const typingFast = resolveHumanTypingPace() === "fast";
 
@@ -1054,61 +994,61 @@ async function loginGoogleInPage(
   }
 }
 
+/** Preply-only URLs — smail1s.com is never opened in this shared tab (see Phase 2). */
+function preplyOnlyAfterSignupUrls(urls: string[]): string[] {
+  return urls
+    .map((u) => u.trim())
+    .filter((u) => u.length > 0 && !isSmail1sReaderUrl(u));
+}
+
 async function openPreplyPostSignupTabs(
   context: import("playwright-core").BrowserContext,
   urls: string[],
   log: (...args: unknown[]) => void,
-  opts?: { mailReaderLine?: string; enableCatalogWarmup?: boolean },
+  opts?: { enableCatalogWarmup?: boolean },
 ): Promise<void> {
-  if (urls.length === 0) return;
-  log(`Preply post-signup: navigating ${urls.length} url(s) in one tab`, urls);
+  const preplyUrls = preplyOnlyAfterSignupUrls(urls);
+  if (preplyUrls.length === 0) return;
+  log(
+    `Preply post-signup: navigating ${preplyUrls.length} url(s) in one tab`,
+    preplyUrls,
+  );
   const tab = await context.newPage();
   try {
-    for (const url of urls) {
-    try {
-      const isCatalog = isPreplyOnlineTutorCatalogUrl(url);
-      const isSmail1s = isSmail1sReaderUrl(url);
-      tab.setDefaultTimeout(isCatalog ? 60_000 : 30_000);
-      log("Preply post-signup navigate", url);
-      await tab.goto(url, {
-        waitUntil: "domcontentloaded",
-        timeout: isCatalog ? 45_000 : 22_000,
-      });
-      if (isCatalog && opts?.enableCatalogWarmup) {
-        // Click 1–3 random hearts first (warm up catalog engagement).
-        await saveTutorsOnPreplyCatalog(tab, log, {
-          count: randomPreplyCatalogLaunchHeartCount(),
-        }).catch((err) => {
-          log(
-            "Preply catalog hearts error (non-fatal)",
-            err instanceof Error ? err.message : err,
-          );
+    for (const url of preplyUrls) {
+      try {
+        const isCatalog = isPreplyOnlineTutorCatalogUrl(url);
+        tab.setDefaultTimeout(isCatalog ? 60_000 : 30_000);
+        log("Preply post-signup navigate", url);
+        await tab.goto(url, {
+          waitUntil: "domcontentloaded",
+          timeout: isCatalog ? 45_000 : 22_000,
         });
-        await preplyCatalogSendMessageAndResendVerification(tab, log).catch(
-          (err) => {
+        if (isCatalog && opts?.enableCatalogWarmup) {
+          await saveTutorsOnPreplyCatalog(tab, log, {
+            count: randomPreplyCatalogLaunchHeartCount(),
+          }).catch((err) => {
             log(
-              "Preply catalog send message / resend email error (non-fatal)",
+              "Preply catalog hearts error (non-fatal)",
               err instanceof Error ? err.message : err,
             );
-          },
-        );
-      } else if (isSmail1s && opts?.mailReaderLine?.trim()) {
-        await submitSmail1sMailboxCheck(tab, opts.mailReaderLine, log).catch(
-          (err) => {
-            log(
-              "smail1s mailbox check error (non-fatal)",
-              err instanceof Error ? err.message : err,
-            );
-          },
+          });
+          await preplyCatalogSendMessageAndResendVerification(tab, log).catch(
+            (err) => {
+              log(
+                "Preply catalog send message / resend email error (non-fatal)",
+                err instanceof Error ? err.message : err,
+              );
+            },
+          );
+        }
+      } catch (err) {
+        log(
+          "Preply post-signup tab error (non-fatal)",
+          url,
+          err instanceof Error ? err.message : err,
         );
       }
-    } catch (err) {
-      log(
-        "Preply post-signup tab error (non-fatal)",
-        url,
-        err instanceof Error ? err.message : err,
-      );
-    }
     }
   } finally {
     await tab.close().catch(() => {});
@@ -1116,22 +1056,13 @@ async function openPreplyPostSignupTabs(
 }
 
 function resolveAfterPreplyUrls(
-  mailProvider: NotesMailProvider,
+  _mailProvider: NotesMailProvider,
   afterPreplyUrls: string[],
 ): string[] {
-  const trimmed = afterPreplyUrls
+  return afterPreplyUrls
     .map((u) => u.trim())
-    .filter((u) => u.length > 0);
-  if (mailProvider !== "hotmail") return trimmed;
-  if (trimmed.includes(DOLPHIN_HOTMAIL_READER_URL)) return trimmed;
-  const withReader = [...trimmed, DOLPHIN_HOTMAIL_READER_URL];
-  if (withReader.length <= DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX) {
-    return withReader;
-  }
-  return [
-    ...trimmed.slice(0, DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX - 1),
-    DOLPHIN_HOTMAIL_READER_URL,
-  ];
+    .filter((u) => u.length > 0 && !isSmail1sReaderUrl(u))
+    .slice(0, DOLPHIN_LOGIN_AFTER_PREPLY_URLS_MAX);
 }
 
 /**
@@ -1157,6 +1088,8 @@ async function runProfileMailOnboarding(
     bookTrialLesson?: boolean;
     /** If true, after paying first trial, book a second trial from the catalog (price_lowest). */
     bookSecondTrialFromCatalog?: boolean;
+    /** Just created with new proxy — longer settle pause before Preply. */
+    freshProfile?: boolean;
   },
 ): Promise<void> {
   const log = (...args: unknown[]) => console.log("[login]", ...args);
@@ -1186,8 +1119,22 @@ async function runProfileMailOnboarding(
       hasPreplyRef: Boolean(preplyRefLink),
       afterPreplyTabCount: afterPreplyUrls.length,
       hasTutorPublicUrl: Boolean(opts.preplyTutorPublicProfileUrl?.trim()),
+      freshProfile: Boolean(opts.freshProfile),
       typingPace: resolveHumanTypingPace(),
     });
+
+    if (opts.freshProfile) {
+      const settleMs = proxySettlePauseMs();
+      log(
+        "Phase 0 — proxy settle (new profile)",
+        `${Math.round(settleMs / 1000)}s`,
+      );
+      await sleepTrustMs(settleMs);
+    } else if (preplyRefLink) {
+      const pauseMs = trustPhasePauseMs();
+      log("Phase 0 — trust pause", `${Math.round(pauseMs / 1000)}s`);
+      await sleepTrustMs(pauseMs);
+    }
 
     if (preplyRefLink) {
       const studentDisplayName = resolvePreplyStudentDisplayName(
@@ -1200,7 +1147,15 @@ async function runProfileMailOnboarding(
         context.pages().find((p) => !p.isClosed()) ??
         (await context.newPage());
       preplyTab.setDefaultTimeout(60_000);
-      log("Phase 1 — Preply: opening referral ref link first", preplyRefLink);
+
+      const homeUrl = preplyHomepageUrlFromReferralLink(preplyRefLink);
+      await warmPreplyHomepageOnPage(preplyTab, {
+        homepageUrl: homeUrl,
+        log,
+      });
+      await sleepTrustMs(trustPhasePauseMs());
+
+      log("Phase 1 — Preply: opening referral ref link", preplyRefLink);
 
       const cfCleared = await openPreplyRefAndWaitForCloudflare(
         preplyTab,
@@ -1255,25 +1210,23 @@ async function runProfileMailOnboarding(
         }
       }
 
+      await sleepTrustMs(trustPhasePauseMs());
       await openPreplyPostSignupTabs(context, afterPreplyUrls, log, {
-        mailReaderLine: opts.mailReaderLine,
         enableCatalogWarmup: true,
       });
       log("Phase 1 — Preply: done");
     } else if (afterPreplyUrls.length > 0) {
       await openPreplyPostSignupTabs(context, afterPreplyUrls, log, {
-        mailReaderLine: opts.mailReaderLine,
         enableCatalogWarmup: false,
       });
     }
 
+    await sleepTrustMs(trustPhasePauseMs());
+
     if (opts.mailProvider === "hotmail") {
       const readerLine = opts.mailReaderLine?.trim();
-      const smail1sHandledInPostTabs = afterPreplyUrls.some((u) =>
-        isSmail1sReaderUrl(u),
-      );
-      if (readerLine && !smail1sHandledInPostTabs) {
-        log("Phase 2 — Hotmail/Outlook: smail1s Kiểm tra hộp thư");
+      if (readerLine) {
+        log("Phase 2 — Hotmail/Outlook: smail1s (dedicated tab, stays open)");
         await runSmail1sMailboxCheckInContext(context, readerLine, log).catch(
           (err) => {
             log(
@@ -1282,7 +1235,7 @@ async function runProfileMailOnboarding(
             );
           },
         );
-      } else if (!readerLine) {
+      } else {
         log("Phase 2 — Hotmail/Outlook: skipped (no mailReaderLine)");
       }
     } else {
@@ -1451,6 +1404,7 @@ export async function POST(req: NextRequest) {
     cardCvv,
     bookTrialLesson,
     bookSecondTrialFromCatalog,
+    freshProfile,
   } = parsed.data;
 
   try {
@@ -1477,6 +1431,7 @@ export async function POST(req: NextRequest) {
         cardCvv,
         bookTrialLesson,
         bookSecondTrialFromCatalog,
+        freshProfile,
       },
     );
     return NextResponse.json({

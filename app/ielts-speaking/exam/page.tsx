@@ -176,8 +176,7 @@ export default function IeltsExamPage() {
             setGeneratedExam(null);
           }}
           onComplete={() => {
-            setContinuousExamOpen(false);
-            setExamPopupOpen(true);
+            void refresh();
           }}
         />
       )}
@@ -254,6 +253,9 @@ export default function IeltsExamPage() {
           </div>
           <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
             {t("speakingExamModeHint")}
+          </p>
+          <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
+            {t("speakingExamManualMockHint")}
           </p>
         </>)}
 

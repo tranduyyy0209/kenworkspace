@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSpeakingCamContent } from "@/lib/speaking-cam-content";
 import { camQuestionsFromContent } from "@/lib/speaking-cam-questions";
+import { camQuestionIdMigrationResponse } from "@/lib/supabase-cam-question-id-error";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 /** Batch progress + share ids for all questions in a Cam test. */
@@ -41,8 +42,12 @@ export async function GET(req: Request) {
       .eq("is_public", true),
   ]);
 
-  if (practiceRes.error) throw practiceRes.error;
-  if (sharesRes.error) throw sharesRes.error;
+  const dbErr = practiceRes.error ?? sharesRes.error;
+  if (dbErr) {
+    const migration = camQuestionIdMigrationResponse(dbErr);
+    if (migration) return migration;
+    throw dbErr;
+  }
 
   const byQuestionId: Record<
     string,

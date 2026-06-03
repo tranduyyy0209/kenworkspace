@@ -1,0 +1,484 @@
+import type {
+  MockScoreAggregate,
+  MockScoreQuestionInput,
+  MockScoredQuestion,
+} from "@/lib/ielts-speaking-mock-score";
+import {
+  aggregateMockScores,
+  buildMockScoreInputsFromSegments,
+  mergeMockScoreResults,
+  recordingQuestionIndexForSegment,
+  uniqueMockQuestionsFromSegments,
+} from "@/lib/ielts-speaking-mock-score";
+import {
+  buildSpeakingExamSegments,
+  SPEAKING_EXAM_TIMING,
+  type ExamSegment,
+  type GeneratedSpeakingExam,
+} from "@/lib/ielts-speaking-exam-segments";
+import {
+  examinerScriptForSegment,
+  speakExaminerScript,
+  stopExaminerSpeech,
+  type ExaminerVoiceMode,
+} from "@/lib/ielts-speaking-examiner-tts";
+import { playBeep } from "@/lib/beep";
+import { tryMarkSpeakingDailyTaskIfExamPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
+import type { SpeakingPart } from "@/lib/ielts-speaking-feedback";
+import {
+  setBoostedMicEnabled,
+  startSegmentRecording,
+  uploadSpeakingClip,
+  type BoostedMicSession,
+} from "@/lib/ielts-speaking-recorder";
+import { saveDraft } from "@/lib/ielts-speaking-storage";
+import { isCamQuestionId } from "@/lib/speaking-cam-questions";
+
+export type SpeakingExamPhase =
+  | "ready"
+  | "examiner"
+  | "segment"
+  | "upload"
+  | "transition"
+  | "scoring"
+  | "results"
+  | "error";
+
+export type SpeakingExamMachineContext = {
+  phase: SpeakingExamPhase;
+  segmentIndex: number;
+  segmentTotal: number;
+  recordingQuestionIndex: number | null;
+  recordingQuestionTotal: number;
+  secondsLeft: number;
+  uploadedCount: number;
+  uploadSkippedCount: number;
+  scoringTotal: number;
+  scoringDone: number;
+  error: string | null;
+  segment: ExamSegment | null;
+};
+
+export const SPEAKING_EXAM_PHASE_FLOW: Record<
+  SpeakingExamPhase,
+  SpeakingExamPhase[]
+> = {
+  ready: ["examiner", "segment", "error"],
+  examiner: ["segment", "error"],
+  segment: ["upload", "transition", "scoring", "error"],
+  upload: ["transition", "scoring", "error"],
+  transition: ["examiner", "segment", "scoring", "error"],
+  scoring: ["results", "error"],
+  results: [],
+  error: [],
+};
+
+export type SpeakingExamMachineHandlers = {
+  onContext: (ctx: SpeakingExamMachineContext) => void;
+  onMockResult: (result: MockScoreAggregate) => void;
+};
+
+function waitSeconds(
+  totalSec: number,
+  onTick: (left: number) => void,
+  cancelled: () => boolean,
+): Promise<void> {
+  return new Promise((resolve) => {
+    let left = totalSec;
+    onTick(left);
+    const id = setInterval(() => {
+      if (cancelled()) {
+        clearInterval(id);
+        resolve();
+        return;
+      }
+      left -= 1;
+      onTick(left);
+      if (left <= 0) {
+        clearInterval(id);
+        resolve();
+      }
+    }, 1000);
+  });
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+export function assertStableQuestionIds(segments: ExamSegment[]): void {
+  for (const seg of segments) {
+    const id = seg.question.id;
+    if (!id || id.length > 120) {
+      throw new Error("invalid_question_id");
+    }
+    if (id.startsWith("cam:") && !isCamQuestionId(id)) {
+      throw new Error("invalid_cam_question_id");
+    }
+  }
+}
+
+export type RunSpeakingExamOptions = {
+  exam: GeneratedSpeakingExam;
+  micSession: BoostedMicSession;
+  examinerEnabled: boolean;
+  examinerVoice: ExaminerVoiceMode;
+  locale: "en" | "vi";
+  cancelled: () => boolean;
+  handlers: SpeakingExamMachineHandlers;
+  scoreMock: (
+    questions: MockScoreQuestionInput[],
+    onProgress: (done: number, total: number) => void,
+  ) => Promise<MockScoreAggregate>;
+  t: (key: string) => string;
+};
+
+export async function runSpeakingExamMachine(
+  opts: RunSpeakingExamOptions,
+): Promise<"completed" | "cancelled" | "error"> {
+  const {
+    exam,
+    micSession,
+    examinerEnabled,
+    examinerVoice,
+    cancelled,
+    handlers,
+    scoreMock,
+    t,
+  } = opts;
+  const segments = buildSpeakingExamSegments(exam);
+  const segmentTotal = segments.length;
+  const recordingQuestionTotal = uniqueMockQuestionsFromSegments(segments).length;
+
+  let lastPhase: SpeakingExamPhase = "ready";
+
+  const pushContext = (
+    base: Omit<SpeakingExamMachineContext, "phase"> & {
+      phase: SpeakingExamPhase;
+    },
+  ) => {
+    const next = base.phase;
+    if (next !== "error") {
+      const allowed = SPEAKING_EXAM_PHASE_FLOW[lastPhase];
+      if (!allowed.includes(next)) {
+        console.warn(
+          `speaking exam phase: ${lastPhase} -> ${next} (not in flow)`,
+        );
+      }
+    }
+    lastPhase = next;
+    handlers.onContext({ ...base, phase: next });
+  };
+
+  try {
+    assertStableQuestionIds(segments);
+  } catch {
+    pushContext({
+      phase: "error",
+      segmentIndex: 0,
+      segmentTotal,
+      recordingQuestionIndex: null,
+      recordingQuestionTotal,
+      secondsLeft: 0,
+      uploadedCount: 0,
+      uploadSkippedCount: 0,
+      scoringTotal: 0,
+      scoringDone: 0,
+      error: t("speakingExamRunnerInvalidExam"),
+      segment: null,
+    });
+    return "error";
+  }
+
+  let uploadedCount = 0;
+  let uploadSkippedCount = 0;
+  const emptyScoring = { scoringTotal: 0, scoringDone: 0 };
+
+  const baseCtx = (seg: ExamSegment | null, i: number) => ({
+    segmentIndex: i,
+    segmentTotal,
+    recordingQuestionIndex: recordingQuestionIndexForSegment(segments, i)?.index ?? null,
+    recordingQuestionTotal,
+    uploadedCount,
+    uploadSkippedCount,
+    ...emptyScoring,
+    error: null,
+    segment: seg,
+  });
+
+  for (let i = 0; i < segments.length; i++) {
+    if (cancelled()) {
+      stopExaminerSpeech();
+      setBoostedMicEnabled(micSession, true);
+      return "cancelled";
+    }
+
+    const seg = segments[i]!;
+
+    pushContext({
+      phase: "examiner",
+      secondsLeft: seg.durationSec,
+      ...baseCtx(seg, i),
+    });
+
+    if (examinerEnabled && examinerVoice !== "off") {
+      setBoostedMicEnabled(micSession, false);
+      try {
+        const script = examinerScriptForSegment(seg, segments, i);
+        await speakExaminerScript(script, {
+          rate: 0.88,
+          timeoutMs: 90_000,
+          voiceMode: examinerVoice,
+        });
+      } finally {
+        setBoostedMicEnabled(micSession, true);
+      }
+      if (cancelled()) {
+        stopExaminerSpeech();
+        return "cancelled";
+      }
+    }
+
+    pushContext({
+      phase: "segment",
+      secondsLeft: seg.durationSec,
+      ...baseCtx(seg, i),
+    });
+
+    let stopRecording:
+      | (() => Promise<{ blob: Blob; blobMime: string; fileExt: string }>)
+      | null = null;
+
+    if (seg.recordsAudio) {
+      void playBeep(880, 90, 0.02);
+      try {
+        const session = startSegmentRecording(micSession.stream);
+        stopRecording = () =>
+          session.stop().then(({ blob, blobMime, fileExt }) => ({
+            blob,
+            blobMime,
+            fileExt,
+          }));
+      } catch {
+        pushContext({
+          phase: "error",
+          secondsLeft: 0,
+          ...baseCtx(seg, i),
+          error: t("couldNotStartMic"),
+        });
+        return "error";
+      }
+    } else {
+      void playBeep(440, 60, 0.02);
+    }
+
+    await waitSeconds(
+      seg.durationSec,
+      (left) => {
+        pushContext({
+          phase: "segment",
+          secondsLeft: left,
+          ...baseCtx(seg, i),
+        });
+      },
+      cancelled,
+    );
+
+    if (cancelled()) {
+      stopExaminerSpeech();
+      return "cancelled";
+    }
+
+    if (seg.recordsAudio && stopRecording) {
+      pushContext({
+        phase: "upload",
+        secondsLeft: 0,
+        ...baseCtx(seg, i),
+      });
+
+      try {
+        const { blob, blobMime, fileExt } = await stopRecording();
+        void playBeep(660, 90, 0.02);
+        const uploaded = await uploadSpeakingClip({
+          blob,
+          blobMime,
+          fileExt,
+          questionId: seg.question.id,
+          questionText: seg.question.text,
+          part: seg.question.part,
+          topicName: seg.question.topicName,
+        });
+        await saveDraft(seg.question.id, uploaded.transcript, {
+          lastAudioPath: uploaded.audioPath,
+          shareId: uploaded.shareId,
+        });
+        await sleep(250);
+        void tryMarkSpeakingDailyTaskIfExamPartComplete(exam, seg.question.part);
+        uploadedCount += 1;
+      } catch (e) {
+        console.error("exam segment upload", e);
+        uploadSkippedCount += 1;
+      }
+    }
+
+    if (i < segments.length - 1 && !cancelled()) {
+      pushContext({
+        phase: "transition",
+        secondsLeft: SPEAKING_EXAM_TIMING.transitionSec,
+        ...baseCtx(seg, i),
+      });
+      await waitSeconds(
+        SPEAKING_EXAM_TIMING.transitionSec,
+        (left) => {
+          pushContext({
+            phase: "transition",
+            secondsLeft: left,
+            ...baseCtx(seg, i),
+          });
+        },
+        cancelled,
+      );
+    }
+  }
+
+  if (cancelled()) {
+    stopExaminerSpeech();
+    return "cancelled";
+  }
+
+  stopExaminerSpeech();
+  const scoreInputs = buildMockScoreInputsFromSegments(segments);
+
+  if (scoreInputs.length === 0) {
+    pushContext({
+      phase: "error",
+      segmentIndex: segments.length - 1,
+      segmentTotal,
+      recordingQuestionIndex: null,
+      recordingQuestionTotal,
+      secondsLeft: 0,
+      uploadedCount,
+      uploadSkippedCount,
+      scoringTotal: 0,
+      scoringDone: 0,
+      error: t("speakingExamRunnerNoRecordedAnswers"),
+      segment: null,
+    });
+    return "error";
+  }
+
+  const reportScoring = (done: number, total: number) => {
+    pushContext({
+      phase: "scoring",
+      segmentIndex: segments.length - 1,
+      segmentTotal,
+      recordingQuestionIndex: null,
+      recordingQuestionTotal,
+      secondsLeft: 0,
+      uploadedCount,
+      uploadSkippedCount,
+      scoringTotal: total,
+      scoringDone: done,
+      error: null,
+      segment: null,
+    });
+  };
+
+  reportScoring(0, scoreInputs.length);
+
+  try {
+    const result = await scoreMock(scoreInputs, reportScoring);
+    handlers.onMockResult(result);
+    pushContext({
+      phase: "results",
+      segmentIndex: segments.length - 1,
+      segmentTotal,
+      recordingQuestionIndex: null,
+      recordingQuestionTotal,
+      secondsLeft: 0,
+      uploadedCount,
+      uploadSkippedCount,
+      scoringTotal: scoreInputs.length,
+      scoringDone: scoreInputs.length,
+      error: null,
+      segment: null,
+    });
+    return "completed";
+  } catch (e) {
+    console.error("score-mock", e);
+    pushContext({
+      phase: "error",
+      segmentIndex: segments.length - 1,
+      segmentTotal,
+      recordingQuestionIndex: null,
+      recordingQuestionTotal,
+      secondsLeft: 0,
+      uploadedCount,
+      uploadSkippedCount,
+      scoringTotal: scoreInputs.length,
+      scoringDone: 0,
+      error: t("speakingMockScoreFailed"),
+      segment: null,
+    });
+    return "error";
+  }
+}
+
+const SCORE_MOCK_CHUNK = 2;
+
+/** Score in small batches; never abort — missing/failed rows stay in results. */
+export async function scoreMockQuestionsWithProgress(
+  questions: MockScoreQuestionInput[],
+  locale: "en" | "vi",
+  onProgress: (done: number, total: number) => void,
+): Promise<MockScoreAggregate> {
+  const total = questions.length;
+  const byId = new Map<string, MockScoredQuestion>();
+
+  for (let i = 0; i < questions.length; i += SCORE_MOCK_CHUNK) {
+    const chunk = questions.slice(i, i + SCORE_MOCK_CHUNK);
+    onProgress(i, total);
+
+    try {
+      const res = await fetch("/api/ielts-speaking/score-mock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ locale, questions: chunk }),
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.questions)) {
+        for (const row of data.questions as MockScoredQuestion[]) {
+          if (row?.questionId) byId.set(row.questionId, row);
+        }
+      } else {
+        for (const q of chunk) {
+          byId.set(q.questionId, {
+            questionId: q.questionId,
+            part: q.part,
+            progressLabel: q.progressLabel,
+            questionText: q.questionText,
+            transcript: "",
+            error: "score_failed",
+          });
+        }
+      }
+    } catch (err) {
+      console.error("score-mock chunk", err);
+      for (const q of chunk) {
+        byId.set(q.questionId, {
+          questionId: q.questionId,
+          part: q.part,
+          progressLabel: q.progressLabel,
+          questionText: q.questionText,
+          transcript: "",
+          error: "score_failed",
+        });
+      }
+    }
+
+    onProgress(Math.min(i + chunk.length, total), total);
+  }
+
+  const merged = mergeMockScoreResults(questions, byId);
+  return aggregateMockScores(merged);
+}

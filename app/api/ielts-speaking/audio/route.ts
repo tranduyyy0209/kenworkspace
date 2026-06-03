@@ -17,7 +17,11 @@ import {
   persistPracticeDraftAndShare,
   upsertSpeakingPublicShare,
 } from "@/lib/ielts-speaking-public-share";
-import { transcribeSpeakingAudio } from "@/lib/ielts-speaking-transcribe";
+import {
+  SpeakingNoSpeechError,
+  SpeakingNonEnglishError,
+  transcribeSpeakingAudio,
+} from "@/lib/ielts-speaking-transcribe";
 
 export const maxDuration = 60;
 
@@ -40,13 +44,36 @@ function audioErrorResponse(err: unknown): NextResponse {
   const msg = errorMessage(err);
   console.error("ielts-speaking/audio error:", err);
   if (isStorageConfigError(err)) {
+    const msg = errorMessage(err);
     return NextResponse.json(
       {
         error:
-          "Audio storage is not set up (Supabase bucket or service role). Ask admin to run scripts/sql/ielts_speaking_audio_bucket.sql.",
+          msg.startsWith("missing_env:")
+            ? `Server env missing: ${msg.replace("missing_env:", "")}. Restart dev server after editing .env.`
+            : "Could not save audio to storage. Check server logs.",
         code: "storage_config",
       },
       { status: 503 },
+    );
+  }
+  if (err instanceof SpeakingNoSpeechError) {
+    return NextResponse.json(
+      {
+        error:
+          "No speech detected (mic silent or recording too short). Check Mac input device and record at least 3 seconds.",
+        code: "no_speech",
+      },
+      { status: 422 },
+    );
+  }
+  if (err instanceof SpeakingNonEnglishError) {
+    return NextResponse.json(
+      {
+        error:
+          "Answer must be in English for IELTS Speaking. Record again in English only.",
+        code: "non_english",
+      },
+      { status: 422 },
     );
   }
   if (isTranscriptionError(err) || /openai|api key|rate limit|insufficient_quota/i.test(msg)) {
@@ -190,14 +217,30 @@ export async function POST(req: Request) {
     const contentType =
       file.type?.split(";")[0]?.trim() || mimeTypeForAudioExt(ext);
 
-    const openai = new OpenAI({ apiKey });
+    const skipTranscribe =
+      form.get("skipTranscribe") === "true" || form.get("skipTranscribe") === "1";
+    const clipTextRaw = form.get("clipText");
+    const clipTextFromForm =
+      typeof clipTextRaw === "string" ? clipTextRaw.trim() : "";
+
     const fallbackDuration = estimateDurationFromAudioBytes(buffer.length);
-    const whisperFile = whisperFileFromBuffer(buffer, ext, contentType);
-    const { text: clipText, durationSec } = await transcribeSpeakingAudio(
-      openai,
-      whisperFile,
-      fallbackDuration,
-    );
+    let clipText: string;
+    let durationSec: number;
+
+    if (skipTranscribe && clipTextFromForm) {
+      clipText = clipTextFromForm;
+      durationSec = fallbackDuration;
+    } else {
+      const openai = new OpenAI({ apiKey });
+      const whisperFile = whisperFileFromBuffer(buffer, ext, contentType);
+      const transcribed = await transcribeSpeakingAudio(
+        openai,
+        whisperFile,
+        fallbackDuration,
+      );
+      clipText = transcribed.text;
+      durationSec = transcribed.durationSec;
+    }
 
     const recordedAt = new Date().toISOString();
     const base = {
