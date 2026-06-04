@@ -26,7 +26,7 @@ const INITIAL_FORM: BulkCreateFormValues = {
   proxiesText: "",
   profileNamesText: "",
   notesText: "",
-  notesMailProvider: "hotmail",
+  notesMailProvider: "gmail",
   preplyRefLinksText: "",
   selectedTutorProfileId: "",
   lessonStartInput: "",

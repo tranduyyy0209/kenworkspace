@@ -1239,15 +1239,20 @@ async function runProfileMailOnboarding(
         log("Phase 2 — Hotmail/Outlook: skipped (no mailReaderLine)");
       }
     } else {
-      log("Phase 2 — Gmail: new tab (login only, for confirm mail later)");
+      log("Phase 2 — Gmail: new tab (login for confirm-mail session in profile)");
       const gmailTab = await context.newPage();
       gmailTab.setDefaultTimeout(30_000);
       try {
         await loginGoogleInPage(gmailTab, creds, log, typingFast);
-        log("Phase 2 — Gmail: session saved in profile");
-      } finally {
-        await gmailTab.close().catch(() => {});
+        log("Phase 2 — Gmail: session saved (tab left open on mail/account)");
+      } catch (err) {
+        log(
+          "Phase 2 — Gmail login failed (tab left open — finish manually in Dolphin)",
+          err instanceof Error ? err.message : err,
+        );
+        throw err;
       }
+      // Do not close gmailTab — closing looked like a no-op login flash; user needs inbox open.
     }
 
     // Phase 4 — Book trial lesson + fill checkout card.
@@ -1371,7 +1376,7 @@ async function runProfileMailOnboarding(
       }
     }
   } finally {
-    await browser.close().catch(() => {});
+    // connectOverCDP: never browser.close() — it shuts down the whole Dolphin profile window.
   }
 }
 

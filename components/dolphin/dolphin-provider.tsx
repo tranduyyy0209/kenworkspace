@@ -690,7 +690,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
               profileId,
               ...loginFields,
               mailProvider: form.notesMailProvider,
-              ...(pair.notes?.trim()
+              ...(form.notesMailProvider === "hotmail" && pair.notes?.trim()
                 ? { mailReaderLine: pair.notes.trim() }
                 : {}),
               preplyRefLink: pair.preplyRefLink,
@@ -989,7 +989,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             profileId,
             ...loginFields,
             mailProvider: form.notesMailProvider,
-            ...(pair.notes?.trim()
+            ...(form.notesMailProvider === "hotmail" && pair.notes?.trim()
               ? { mailReaderLine: pair.notes.trim() }
               : {}),
             preplyRefLink: pair.preplyRefLink,
