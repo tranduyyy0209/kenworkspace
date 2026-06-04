@@ -208,7 +208,15 @@ export function incrementChessPuzzleCounter(): void {
   void incrementDailyCounter("chess", "chess_puzzles_15");
 }
 
-/** Game-extracted puzzle (`gp_*`) solved. */
-export function incrementChessGamePuzzleCounter(): void {
+const CHESS_GAME_PUZZLE_COUNT_STORAGE_PREFIX = "chess_game_puzzle_counted_v1_";
+
+/** +1 toward Game puzzles daily task when a `gp_*` puzzle is opened (once per puzzle per day). */
+export function tryIncrementChessGamePuzzleCounter(puzzleId: string): void {
+  if (typeof window === "undefined") return;
+  const id = puzzleId.trim();
+  if (!id.startsWith("gp_")) return;
+  const dedupeKey = `${CHESS_GAME_PUZZLE_COUNT_STORAGE_PREFIX}${localDate()}:${id}`;
+  if (sessionStorage.getItem(dedupeKey)) return;
+  sessionStorage.setItem(dedupeKey, "1");
   void incrementDailyCounter("chess_game", "chess_game_puzzles_5");
 }

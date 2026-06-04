@@ -14,8 +14,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import {
-  incrementChessGamePuzzleCounter,
   incrementChessPuzzleCounter,
+  tryIncrementChessGamePuzzleCounter,
 } from "@/components/daily-tasks/daily-tasks-auto-detect";
 import {
   HINT_MAX_LEVEL,
@@ -4016,6 +4016,9 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     libraryWrongAttemptsRef.current = 0;
     startedAtRef.current = Date.now();
     setReplayCursor(null);
+    if (libraryPuzzleId.startsWith("gp_")) {
+      tryIncrementChessGamePuzzleCounter(libraryPuzzleId);
+    }
   }, [isLibrary, libraryPuzzleId]);
 
   /** Persist a single attempt to progress.sqlite. Includes duration since
@@ -4127,9 +4130,10 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       setResult("solved");
       playSound("notify", muted);
       void recordAttempt(true);
-      if (isLibrary && (puzzle as LibraryPuzzle).id.startsWith("gp_")) {
-        incrementChessGamePuzzleCounter();
-      } else {
+      if (
+        isLibrary &&
+        !(puzzle as LibraryPuzzle).id.startsWith("gp_")
+      ) {
         incrementChessPuzzleCounter();
       }
       return true;
