@@ -2,6 +2,7 @@ import {
   PROXYVN_DEFAULT_LOAIPROXY,
   PROXYVN_MUAPROXY_URL,
   buildProxyVnPurchaseSearchParams,
+  type ProxyVnBuyInput,
   type ProxyVnLoaiproxy,
 } from "@/lib/dolphin/proxyvn";
 
@@ -49,6 +50,7 @@ export async function purchaseProxiesFromProxyVn(opts: {
   days: number;
   loaiproxy: ProxyVnLoaiproxy;
   loaiproxynhan?: string;
+  type?: "HTTP" | "HTTPS";
   signal?: AbortSignal;
 }): Promise<ProxyVnPurchaseResult | ProxyVnPurchaseError> {
   const params = buildProxyVnPurchaseSearchParams({
@@ -59,6 +61,7 @@ export async function purchaseProxiesFromProxyVn(opts: {
     user: opts.proxyUser,
     password: opts.proxyPass,
     loaiproxynhan: opts.loaiproxynhan,
+    type: opts.type,
   });
 
   const url = `${PROXYVN_MUAPROXY_URL}?${params.toString()}`;
@@ -123,14 +126,18 @@ export async function purchaseProxiesFromProxyVn(opts: {
   };
 }
 
-export function readProxyVnEnv(): {
+export function readProxyVnEnv(
+  overrides?: Pick<ProxyVnBuyInput, "user" | "password">,
+): {
   apiKey: string;
   proxyUser: string;
   proxyPass: string;
 } | null {
   const apiKey = process.env.PROXYVN_API_KEY?.trim();
-  const proxyUser = process.env.PROXYVN_USER?.trim();
-  const proxyPass = process.env.PROXYVN_PASSWORD?.trim();
+  const proxyUser =
+    overrides?.user?.trim() || process.env.PROXYVN_USER?.trim();
+  const proxyPass =
+    overrides?.password?.trim() || process.env.PROXYVN_PASSWORD?.trim();
   if (!apiKey || !proxyUser || !proxyPass) return null;
   return { apiKey, proxyUser, proxyPass };
 }

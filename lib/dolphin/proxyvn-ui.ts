@@ -33,6 +33,10 @@ export const PROXYVN_LOAIPROXY_GROUPS: {
   types: ProxyVnLoaiproxy[];
 }[] = [
   {
+    label: "USA & Datacenter",
+    types: ["US", "DatacenterA", "DatacenterB", "DatacenterC"],
+  },
+  {
     label: "ISP",
     types: ["FPT", "VNPT", "Viettel"],
   },
@@ -41,12 +45,8 @@ export const PROXYVN_LOAIPROXY_GROUPS: {
     types: ["GoiViettel", "GoiVNPT"],
   },
   {
-    label: "Datacenter",
-    types: ["DatacenterA", "DatacenterB", "DatacenterC", "GoiDATACENTER"],
-  },
-  {
-    label: "Other",
-    types: ["US"],
+    label: "Packages",
+    types: ["GoiDATACENTER"],
   },
 ];
 

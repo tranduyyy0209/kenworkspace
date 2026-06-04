@@ -220,6 +220,8 @@
       <span class="sep">·</span>
       <a href="mailto:tranduy10a@gmail.com">tranduy10a@gmail.com</a>
       <span class="sep">·</span>
+      <a href="tel:+84359358765">035 935 8765</a>
+      <span class="sep">·</span>
       <a href="https://linkedin.com/in/kentuckytran" target="_blank">linkedin.com/in/kentuckytran</a>
       <span class="sep">·</span>
       <a href="https://github.com/xtranduc00-code" target="_blank">github.com/xtranduc00-code</a>
@@ -330,30 +332,31 @@
         <a href="https://github.com/xtranduc00-code" style="color:inherit;text-decoration:none;">GitHub</a>
       </div>
       <ul class="bullets">
-        <li><strong>Architecture:</strong> Full-stack PWA (Next.js 14 App Router, TypeScript, Tailwind CSS, Supabase/PostgreSQL). Custom session-based auth with password reset. Deployed on Vercel with Netlify fallback cron.</li>
-        <li><strong>AI Voice Tutor:</strong> Real-time conversational English tutor using OpenAI Realtime API over WebRTC via LiveKit. Lipsync 3D avatar with phoneme-to-viseme mapping and animated mouth shapes synced to speech output in real time.</li>
-        <li><strong>IELTS Suite:</strong> Full four-skill practice platform — Speaking (per-topic vocab, AI-scored free responses), Reading and Listening (Cambridge CAM 10–19 papers with timed audio and highlight tools), and Writing (essay prompts with AI feedback).</li>
-        <li><strong>Engoo & Guardian News:</strong> Fetches live English articles with per-word vocabulary, phonetics, and karaoke-style audio. Guardian Content API with full in-app reader. Both integrate directly with the AI voice tutor for a reading–discussion session. Supports EPUB/Kindle export.</li>
-        <li><strong>Study Kit:</strong> AI-powered document summariser that generates structured notes and quizzes from uploaded content. Tracks session history and lets users save topic sets for repeated review.</li>
-        <li><strong>Watch Together:</strong> Synchronised video watching room — users can watch the same content simultaneously with shared playback controls, enabling a real-time co-watching experience.</li>
-        <li><strong>Meets:</strong> In-app video/audio call feature for live tutoring or conversation practice sessions between users.</li>
-        <li><strong>Spotify Integration:</strong> Embedded Spotify Web Playback SDK with a persistent cross-page mini player. Playback state maintained through a global singleton. Includes playlist browser, track search, and a drag-to-dock floating player.</li>
-        <li><strong>Push Notification Pipeline:</strong> Service worker + VAPID Web Push. Server-side cron (Vercel, every minute) delivers vocabulary word reminders every 10 min, calendar event alerts (15 min / 1 hr / 1 day offsets), and study schedule notifications — all deduplicated via Supabase.</li>
-        <li><strong>Google Drive Integration:</strong> Connected Google Drive dashboard with file browsing across folders, documents, images, and media. Supports starred items and in-app preview.</li>
-        <li><strong>Language Tools:</strong> Built-in dictionary, translator, and personal library for saving and reviewing words and translations.</li>
-        <li><strong>Productivity:</strong> Calendar with timezone-aware event management, shared study schedule grid, rich-text Notes with folder tree and labels, Diary with highlight-to-flashcard flow, and a Vocabulary flashcard system with set management.</li>
+        <li><strong>Architecture:</strong> Full-stack PWA (Next.js App Router, TypeScript, Tailwind CSS, Supabase/PostgreSQL). Session auth, i18n (EN/VI), PWA + service worker. Deployed on Vercel with Netlify fallback cron.</li>
+        <li><strong>IELTS Suite:</strong> Listening, Reading, Writing, and Speaking — Cambridge CAM 10–19 papers, timed audio, highlight tools, scoring, explanations, share/public result links, and IELTS vocabulary note sets with spaced-repetition practice.</li>
+        <li><strong>AI Voice Tutor:</strong> Real-time English conversation via OpenAI Realtime API + LiveKit WebRTC; 3D avatar lipsync (phoneme→viseme). Launches from news articles and Engoo lessons for read-and-discuss sessions.</li>
+        <li><strong>Study Kit:</strong> Upload documents → AI summaries, structured notes, and quizzes; session history and saved topic folders for review.</li>
+        <li><strong>Daily English News:</strong> Engoo Daily News, Guardian, HBR, and saved export history — in-app readers with per-word vocab, phonetics, karaoke audio, and EPUB/Kindle export.</li>
+        <li><strong>Watch Together:</strong> Create/join rooms to watch the same video online with synchronised playback and shared controls (co-watching).</li>
+        <li><strong>YouTube Hub:</strong> Channel feeds, playlists, live streams, saved videos, custom playlists, search, and a persistent cross-page mini player dock.</li>
+        <li><strong>Meets (video/audio online):</strong> LiveKit-powered rooms for live tutoring or conversation — join by link, recent rooms, in-call chat; call UI persists while navigating the app.</li>
+        <li><strong>Chess:</strong> Tactics puzzles, opening repertoire + drill, play online (room codes), game history, accuracy analysis, and stats.</li>
+        <li><strong>Spotify:</strong> Web Playback SDK — playlists, search, track playback, and floating player docked across routes.</li>
+        <li><strong>Language & notes:</strong> Dictionary (AI definitions), sentence translator, personal library + lookup history; rich-text Notes (folders, labels, sharing, PDF export); Diary with highlight→flashcard flow.</li>
+        <li><strong>Productivity:</strong> Timezone-aware calendar, shared study-schedule grid (people × time slots, CSV export), and Daily Tasks with templates, usage counters, and evening push reminders.</li>
+        <li><strong>Push notifications:</strong> VAPID Web Push + cron — vocab reminders, calendar alerts (15 min / 1 hr / 1 day), study-schedule nudges; deduplicated in Supabase.</li>
+        <li><strong>Portfolio:</strong> Landing, profile/CV sections, and contact — public without login.</li>
       </ul>
       <div class="tags">
-        <span class="tag">Next.js 14</span>
+        <span class="tag">Next.js</span>
         <span class="tag">TypeScript</span>
         <span class="tag">Supabase</span>
-        <span class="tag">OpenAI Realtime API</span>
-        <span class="tag">LiveKit WebRTC</span>
+        <span class="tag">OpenAI Realtime</span>
+        <span class="tag">LiveKit</span>
+        <span class="tag">YouTube API</span>
         <span class="tag">Spotify SDK</span>
         <span class="tag">Web Push</span>
-        <span class="tag">Google Drive API</span>
-        <span class="tag">Tailwind CSS</span>
-        <span class="tag">Vercel</span>
+        <span class="tag">Chess.js</span>
         <span class="tag">PWA</span>
       </div>
     </div>

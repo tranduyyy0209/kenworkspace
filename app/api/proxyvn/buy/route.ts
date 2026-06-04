@@ -1,8 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { z } from "zod";
 import {
   PROXYVN_DEFAULT_LOAIPROXY,
-  PROXYVN_LOAIPROXY_TYPES,
+  parseProxyVnBuyInput,
 } from "@/lib/dolphin/proxyvn";
 import {
   purchaseProxiesFromProxyVn,
@@ -11,12 +10,24 @@ import {
 
 export const runtime = "nodejs";
 
-const bodySchema = z.object({
-  qty: z.number().int().min(1).max(50).default(1),
-  days: z.number().int().min(1).max(365).default(1),
-  loaiproxy: z.enum(PROXYVN_LOAIPROXY_TYPES).optional(),
-  loaiproxynhan: z.string().trim().min(1).max(48).optional(),
-});
+function buyInputFromSearchParams(sp: URLSearchParams): Record<string, unknown> {
+  const raw: Record<string, unknown> = {};
+  const loaiproxy = sp.get("loaiproxy");
+  if (loaiproxy) raw.loaiproxy = loaiproxy;
+  if (sp.has("qty")) raw.qty = sp.get("qty");
+  if (sp.has("soluong")) raw.soluong = sp.get("soluong");
+  if (sp.has("days")) raw.days = sp.get("days");
+  if (sp.has("ngay")) raw.ngay = sp.get("ngay");
+  const nhan = sp.get("loaiproxynhan");
+  if (nhan) raw.loaiproxynhan = nhan;
+  const type = sp.get("type");
+  if (type) raw.type = type;
+  const user = sp.get("user");
+  if (user) raw.user = user;
+  const password = sp.get("password");
+  if (password) raw.password = password;
+  return raw;
+}
 
 export async function POST(req: NextRequest) {
   let rawBody: unknown;
@@ -25,51 +36,51 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "invalid_body" }, { status: 400 });
   }
-  const parsed = bodySchema.safeParse(rawBody);
-  if (!parsed.success) {
+  if (typeof rawBody !== "object" || rawBody === null) {
     return NextResponse.json({ error: "invalid_body" }, { status: 400 });
   }
-  return purchaseFromProxyVn(parsed.data, req.signal);
+  return purchaseFromProxyVn(
+    parseProxyVnBuyInput(rawBody as Record<string, unknown>),
+    req.signal,
+  );
 }
 
 export async function GET(req: NextRequest) {
-  const sp = req.nextUrl.searchParams;
-  const parsed = bodySchema.safeParse({
-    loaiproxy: sp.get("loaiproxy") ?? undefined,
-    qty: sp.has("qty") ? Number.parseInt(sp.get("qty")!, 10) : undefined,
-    days: sp.has("days") ? Number.parseInt(sp.get("days")!, 10) : undefined,
-    loaiproxynhan: sp.get("loaiproxynhan") ?? undefined,
-  });
-  if (!parsed.success) {
-    return NextResponse.json({ error: "invalid_query" }, { status: 400 });
-  }
-  return purchaseFromProxyVn(parsed.data, req.signal);
+  return purchaseFromProxyVn(
+    parseProxyVnBuyInput(buyInputFromSearchParams(req.nextUrl.searchParams)),
+    req.signal,
+  );
 }
 
 async function purchaseFromProxyVn(
-  body: z.infer<typeof bodySchema>,
+  parsed: ReturnType<typeof parseProxyVnBuyInput>,
   signal?: AbortSignal,
 ) {
-  const env = readProxyVnEnv();
+  if (!parsed.ok) {
+    return NextResponse.json({ error: "invalid_query" }, { status: 400 });
+  }
+
+  const env = readProxyVnEnv(parsed.data);
   if (!env) {
     return NextResponse.json(
       {
         error: "missing_env",
         message:
-          "Missing PROXYVN_API_KEY / PROXYVN_USER / PROXYVN_PASSWORD env vars.",
+          "Missing PROXYVN_API_KEY. Set PROXYVN_USER / PROXYVN_PASSWORD (or pass user & password in the request, e.g. random).",
       },
       { status: 500 },
     );
   }
 
-  const { qty, days, loaiproxynhan } = body;
-  const loaiproxy = body.loaiproxy ?? PROXYVN_DEFAULT_LOAIPROXY;
+  const { qty, days, loaiproxynhan, type } = parsed.data;
+  const loaiproxy = parsed.data.loaiproxy ?? PROXYVN_DEFAULT_LOAIPROXY;
   const result = await purchaseProxiesFromProxyVn({
     ...env,
     qty,
     days,
     loaiproxy,
     loaiproxynhan,
+    type,
     signal,
   });
 

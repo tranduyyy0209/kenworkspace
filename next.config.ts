@@ -73,6 +73,16 @@ const nextConfig: NextConfig = {
     async redirects() {
         return [
             {
+                source: "/cv",
+                destination: "/cv/index.html",
+                permanent: false,
+            },
+            {
+                source: "/cv/",
+                destination: "/cv/index.html",
+                permanent: false,
+            },
+            {
                 source: "/translate-popup",
                 destination: "/define-popup?mode=translate",
                 permanent: false,
