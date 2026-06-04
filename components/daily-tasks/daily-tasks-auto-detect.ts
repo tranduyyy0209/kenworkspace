@@ -59,6 +59,7 @@ export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
   vocab_practice_daily: { counterKey: "vocab_practice" },
   [VOCAB_REMINDER_TASK_ID]: { counterKey: VOCAB_REMINDER_COUNTER_KEY },
   chess_puzzles_15: { counterKey: "chess" },
+  chess_game_puzzles_5: { counterKey: "chess_game" },
   diary_write: { counterKey: "diary_words" },
   [IELTS_WRITING_DAILY_TASK_ID]: { counterKey: IELTS_WRITING_WORDS_COUNTER_KEY },
 };
@@ -202,6 +203,12 @@ export function tryIncrementVocabReminderCounter(wordKey: string): void {
   void incrementVocabReminderCounter();
 }
 
+/** Lichess library puzzle solved (not from-my-games). */
 export function incrementChessPuzzleCounter(): void {
   void incrementDailyCounter("chess", "chess_puzzles_15");
+}
+
+/** Game-extracted puzzle (`gp_*`) solved. */
+export function incrementChessGamePuzzleCounter(): void {
+  void incrementDailyCounter("chess_game", "chess_game_puzzles_5");
 }

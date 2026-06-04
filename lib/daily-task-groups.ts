@@ -24,46 +24,27 @@ export const VOCAB_TASK_IDS = [
 ] as const;
 
 /** Removed from defaults — purged on template fetch for existing users. */
-export const RETIRED_DAILY_TASK_IDS = ["vocab_sentence_5"] as const;
-
-export const CHESS_TASK_IDS = [
+export const RETIRED_DAILY_TASK_IDS = [
+  "vocab_sentence_5",
   "chess_game_15_10",
   "chess_analyze_wrong",
-  "chess_learn_chapter",
-  "chess_puzzles_15",
 ] as const;
 
-/** Mon–Fri: Learn chess + Solve puzzles. */
-export const CHESS_WEEKDAY_TASK_IDS = new Set<string>([
+/** Chess daily tasks — same set every day (no weekend split). */
+export const CHESS_TASK_IDS = [
   "chess_learn_chapter",
   "chess_puzzles_15",
-]);
-
-/** Sat–Sun: Game 15|10 + Solve missed puzzles. */
-export const CHESS_WEEKEND_TASK_IDS = new Set<string>([
-  "chess_game_15_10",
-  "chess_analyze_wrong",
-]);
+  "chess_game_puzzles_5",
+] as const;
 
 export const READING_TASK_SET = new Set<string>(READING_TASK_IDS);
 export const IELTS_TASK_SET = new Set<string>(IELTS_TASK_IDS);
 export const VOCAB_TASK_SET = new Set<string>(VOCAB_TASK_IDS);
 export const CHESS_TASK_SET = new Set<string>(CHESS_TASK_IDS);
 
-/** Saturday or Sunday (local time). */
-export function isChessWeekendDay(date: Date = new Date()): boolean {
-  const d = date.getDay();
-  return d === 0 || d === 6;
-}
-
-export function isChessTaskActiveToday(
-  taskId: string,
-  date: Date = new Date(),
-): boolean {
+export function isChessTaskActiveToday(taskId: string): boolean {
   if (!CHESS_TASK_SET.has(taskId)) return true;
-  return isChessWeekendDay(date)
-    ? CHESS_WEEKEND_TASK_IDS.has(taskId)
-    : CHESS_WEEKDAY_TASK_IDS.has(taskId);
+  return true;
 }
 
 export function filterChessTasksForToday<T extends { id: string }>(

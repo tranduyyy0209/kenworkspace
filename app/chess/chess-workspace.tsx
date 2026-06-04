@@ -13,7 +13,10 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { authFetch, useAuth } from "@/lib/auth-context";
-import { incrementChessPuzzleCounter } from "@/components/daily-tasks/daily-tasks-auto-detect";
+import {
+  incrementChessGamePuzzleCounter,
+  incrementChessPuzzleCounter,
+} from "@/components/daily-tasks/daily-tasks-auto-detect";
 import {
   HINT_MAX_LEVEL,
   buildLevel1Hint,
@@ -4124,7 +4127,11 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       setResult("solved");
       playSound("notify", muted);
       void recordAttempt(true);
-      incrementChessPuzzleCounter();
+      if (isLibrary && (puzzle as LibraryPuzzle).id.startsWith("gp_")) {
+        incrementChessGamePuzzleCounter();
+      } else {
+        incrementChessPuzzleCounter();
+      }
       return true;
     }
 

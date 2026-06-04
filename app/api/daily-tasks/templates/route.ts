@@ -265,6 +265,7 @@ export async function GET(req: Request) {
     chess_analyze_wrong: "Solve missed puzzles",
     chess_learn_chapter: "Learn chess",
     chess_puzzles_15: "Solve puzzles",
+    chess_game_puzzles_5: "Game puzzles",
   };
   const legacyChessLabels = new Set([
     "1 game 15|10",
@@ -275,6 +276,8 @@ export async function GET(req: Request) {
     "Học 1 chapter mới",
     "Solve 15 puzzles",
     "Giải 15 puzzles",
+    "Solve 10 puzzles",
+    "Giải 10 puzzles",
   ]);
   for (const row of rows) {
     const en = staleChessLabels[row.id];
@@ -298,6 +301,58 @@ export async function GET(req: Request) {
       .eq("user_id", user.id)
       .eq("id", "chess_game_15_10");
     gameRow.target_count = 1;
+  }
+
+  const lichessPuzzlesRow = rows.find((r) => r.id === "chess_puzzles_15");
+  if (lichessPuzzlesRow && lichessPuzzlesRow.target_count !== 10) {
+    await db
+      .from("daily_task_templates")
+      .update({ target_count: 10, label: "Solve puzzles" })
+      .eq("user_id", user.id)
+      .eq("id", "chess_puzzles_15");
+    lichessPuzzlesRow.target_count = 10;
+    lichessPuzzlesRow.label = "Solve puzzles";
+  }
+
+  const gamePuzzlesRow = rows.find((r) => r.id === "chess_game_puzzles_5");
+  if (
+    gamePuzzlesRow &&
+    (gamePuzzlesRow.label === "Puzzles (from my games)" ||
+      gamePuzzlesRow.label?.includes("from my game"))
+  ) {
+    await db
+      .from("daily_task_templates")
+      .update({ label: "Game puzzles" })
+      .eq("user_id", user.id)
+      .eq("id", "chess_game_puzzles_5");
+    gamePuzzlesRow.label = "Game puzzles";
+  }
+
+  const hasGamePuzzlesTask = rows.some((r) => r.id === "chess_game_puzzles_5");
+  if (!hasGamePuzzlesTask && lichessPuzzlesRow) {
+    const insertAt = lichessPuzzlesRow.sort_order + 1;
+    const { data: bumpRows } = await db
+      .from("daily_task_templates")
+      .select("id, sort_order")
+      .eq("user_id", user.id)
+      .gte("sort_order", insertAt);
+    for (const r of bumpRows ?? []) {
+      await db
+        .from("daily_task_templates")
+        .update({ sort_order: r.sort_order + 1 })
+        .eq("user_id", user.id)
+        .eq("id", r.id);
+    }
+    await db.from("daily_task_templates").insert({
+      user_id: user.id,
+      id: "chess_game_puzzles_5",
+      label: "Game puzzles",
+      href: "/chess/games",
+      sort_order: insertAt,
+      target_count: 5,
+      is_default: true,
+    });
+    rows = await fetchUserTemplates(db, user.id);
   }
 
   if (rows.some((r) => r.id === "read_hbr")) {
