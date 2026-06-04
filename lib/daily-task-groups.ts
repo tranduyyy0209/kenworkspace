@@ -49,9 +49,8 @@ export function isChessTaskActiveToday(taskId: string): boolean {
 
 export function filterChessTasksForToday<T extends { id: string }>(
   chessTemplates: T[],
-  date: Date = new Date(),
 ): T[] {
-  return chessTemplates.filter((t) => isChessTaskActiveToday(t.id, date));
+  return chessTemplates.filter((t) => isChessTaskActiveToday(t.id));
 }
 
 /** Default rows whose href users may customize (e.g. learningchess.net chapter URL). */
