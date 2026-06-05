@@ -83,14 +83,16 @@ export default function SpeakingCamTestPage() {
       </nav>
 
       {content ? (
-        <SpeakingCamTestView
-          setId={setId}
-          testId={testId}
-          content={content}
-          topicName={topicName}
-          examLabel={data.set.examLabel}
-          testLabel={data.label}
-        />
+        <div className="px-5 pb-6">
+          <SpeakingCamTestView
+            setId={setId}
+            testId={testId}
+            content={content}
+            topicName={topicName}
+            examLabel={data.set.examLabel}
+            testLabel={data.label}
+          />
+        </div>
       ) : (
         <div className="rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-zinc-900">
           <p className="text-zinc-600 dark:text-zinc-400">{t("speakingCamNoContent")}</p>

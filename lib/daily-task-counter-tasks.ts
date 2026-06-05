@@ -1,0 +1,130 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
+import {
+  CHESS_PUZZLES_DAILY_TARGET,
+  DEFAULT_DAILY_TASK_TEMPLATES,
+} from "@/lib/daily-task-defaults";
+import {
+  ENGOO_READ_COUNTER_KEY,
+  ENGOO_READ_TASK_ID,
+} from "@/lib/daily-engoo-read";
+import {
+  IELTS_WRITING_DAILY_TARGET_WORDS,
+  IELTS_WRITING_DAILY_TASK_ID,
+  IELTS_WRITING_WORDS_COUNTER_KEY,
+} from "@/lib/daily-ielts-writing-task";
+import {
+  VOCAB_ADD_TASK_ID,
+  VOCAB_SAVE_COUNTER_KEY,
+} from "@/lib/vocab-save-daily-counter";
+import {
+  VOCAB_REMINDER_COUNTER_KEY,
+  VOCAB_REMINDER_TASK_ID,
+} from "@/lib/vocab-reminder-daily";
+
+/** Counter-backed daily tasks — keep in sync with daily-tasks-auto-detect.ts */
+export const DAILY_COUNTER_TASKS: Record<string, { counterKey: string }> = {
+  [ENGOO_READ_TASK_ID]: { counterKey: ENGOO_READ_COUNTER_KEY },
+  read_guardian: { counterKey: "guardian_read" },
+  [VOCAB_ADD_TASK_ID]: { counterKey: VOCAB_SAVE_COUNTER_KEY },
+  vocab_10: { counterKey: "vocab_ai" },
+  vocab_practice_daily: { counterKey: "vocab_practice" },
+  [VOCAB_REMINDER_TASK_ID]: { counterKey: VOCAB_REMINDER_COUNTER_KEY },
+  chess_puzzles_15: { counterKey: "chess" },
+  diary_write: { counterKey: "diary_words" },
+  [IELTS_WRITING_DAILY_TASK_ID]: { counterKey: IELTS_WRITING_WORDS_COUNTER_KEY },
+};
+
+export function isCounterBackedDailyTask(taskKey: string): boolean {
+  return taskKey in DAILY_COUNTER_TASKS;
+}
+
+/** Effective daily target for a counter task (DB template → default seed). */
+export async function resolveCounterTaskThreshold(
+  db: SupabaseClient,
+  userId: string,
+  taskKey: string,
+  fallback?: number | null,
+): Promise<number | null> {
+  const { data: tmpl } = await db
+    .from("daily_task_templates")
+    .select("target_count")
+    .eq("user_id", userId)
+    .eq("id", taskKey)
+    .maybeSingle();
+
+  const fromDb = tmpl?.target_count;
+  if (typeof fromDb === "number" && fromDb > 0) {
+    if (
+      taskKey === IELTS_WRITING_DAILY_TASK_ID &&
+      fromDb > IELTS_WRITING_DAILY_TARGET_WORDS
+    ) {
+      return IELTS_WRITING_DAILY_TARGET_WORDS;
+    }
+    return fromDb;
+  }
+
+  if (typeof fallback === "number" && Number.isFinite(fallback) && fallback > 0) {
+    return Math.floor(fallback);
+  }
+
+  const seed = DEFAULT_DAILY_TASK_TEMPLATES.find((t) => t.id === taskKey);
+  if (typeof seed?.target_count === "number" && seed.target_count > 0) {
+    return seed.target_count;
+  }
+
+  if (taskKey === "chess_puzzles_15") {
+    return CHESS_PUZZLES_DAILY_TARGET;
+  }
+
+  return null;
+}
+
+/** Client-side effective target when template row is stale (null target_count). */
+export function effectiveCounterTargetCount(
+  taskId: string,
+  targetCount: number | null,
+): number | null {
+  if (typeof targetCount === "number" && targetCount > 0) return targetCount;
+  if (!isCounterBackedDailyTask(taskId)) return targetCount;
+  const seed = DEFAULT_DAILY_TASK_TEMPLATES.find((t) => t.id === taskId);
+  if (typeof seed?.target_count === "number" && seed.target_count > 0) {
+    return seed.target_count;
+  }
+  if (taskId === "chess_puzzles_15") return CHESS_PUZZLES_DAILY_TARGET;
+  return null;
+}
+
+/** Drop stale ticks when counter is below threshold (all counter-backed tasks). */
+export async function reconcileDailyCounterCompletions(
+  db: SupabaseClient,
+  userId: string,
+  date: string,
+): Promise<void> {
+  for (const [taskKey, { counterKey }] of Object.entries(DAILY_COUNTER_TASKS)) {
+    const threshold = await resolveCounterTaskThreshold(db, userId, taskKey);
+    if (!threshold) continue;
+
+    const { data: row } = await db
+      .from("daily_task_counters")
+      .select("value")
+      .eq("user_id", userId)
+      .eq("counter_date", date)
+      .eq("counter_key", counterKey)
+      .maybeSingle();
+
+    const value =
+      typeof row?.value === "number" && Number.isFinite(row.value)
+        ? row.value
+        : 0;
+
+    await syncCounterTaskCompletion(
+      db,
+      userId,
+      date,
+      taskKey,
+      value,
+      threshold,
+    );
+  }
+}

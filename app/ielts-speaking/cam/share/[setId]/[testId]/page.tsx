@@ -1,12 +1,13 @@
 "use client";
 
 import { HighlightableSegment } from "@/components/ielts";
+import { SpeakingCamMockReview } from "@/components/ielts-speaking/speaking-cam-mock-review";
 import { SpeakingCamReviewLayer } from "@/components/ielts-speaking/speaking-cam-review-layer";
 import { SpeakingFeedbackPanel } from "@/components/ielts-speaking/SpeakingFeedbackPanel";
 import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
 import { useI18n } from "@/components/i18n-provider";
 import { parseStoredSpeakingFeedback } from "@/lib/ielts-speaking-feedback-parse";
-import { camTutorSharePath } from "@/lib/speaking-cam-questions";
+import type { CamMockConversationTurn } from "@/lib/speaking-cam-mock-session";
 import { speakingCamSegmentId } from "@/lib/speaking-cam-segment-id";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -32,6 +33,14 @@ export default function SpeakingCamSharePage() {
   const [data, setData] = useState<{
     title: string;
     items: CamShareItem[];
+    mockSession: {
+      conversation: CamMockConversationTurn[];
+      overallBand: number | null;
+      completedAt: string | null;
+      audioUrl: string | null;
+      backfilled?: boolean;
+      audioParts?: { turnId: string; label: string; audioUrl: string | null }[];
+    } | null;
   } | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -48,7 +57,11 @@ export default function SpeakingCamSharePage() {
         );
         const json = await res.json();
         if (!cancelled && res.ok) {
-          setData({ title: json.title, items: json.items });
+          setData({
+            title: json.title,
+            items: json.items,
+            mockSession: json.mockSession ?? null,
+          });
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -79,7 +92,10 @@ export default function SpeakingCamSharePage() {
   }
 
   const recorded = data.items.filter((i) => i.audioUrl || i.transcript);
-  const testPagePath = camTutorSharePath(setId, testId);
+  const testPagePath = `/ielts-speaking/cam/${encodeURIComponent(setId)}/${encodeURIComponent(testId)}`;
+  const hasMock =
+    data.mockSession &&
+    (data.mockSession.conversation.length > 0 || data.mockSession.audioUrl);
 
   return (
     <IeltsPracticePageShell className="px-4 py-8 pb-16">
@@ -89,12 +105,14 @@ export default function SpeakingCamSharePage() {
       <h1 className="mt-1 text-xl font-semibold text-zinc-900 dark:text-zinc-100">
         {data.title}
       </h1>
-      <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-        {t("speakingCamShareDesc").replace("{n}", String(recorded.length)).replace(
-          "{total}",
-          String(data.items.length),
-        )}
-      </p>
+      {!hasMock ? (
+        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+          {t("speakingCamShareDesc").replace("{n}", String(recorded.length)).replace(
+            "{total}",
+            String(data.items.length),
+          )}
+        </p>
+      ) : null}
       <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
         Shared review notes appear on the{" "}
         <Link href={testPagePath} className="font-medium text-violet-700 hover:underline dark:text-violet-300">
@@ -103,7 +121,21 @@ export default function SpeakingCamSharePage() {
         . Select text there (or below) to view or add notes — no login required.
       </p>
 
+      {hasMock && data.mockSession ? (
+        <SpeakingCamMockReview
+          title={data.title}
+          conversation={data.mockSession.conversation}
+          overallBand={data.mockSession.overallBand}
+          completedAt={data.mockSession.completedAt}
+          audioUrl={data.mockSession.audioUrl}
+          backfilled={data.mockSession.backfilled}
+          audioParts={data.mockSession.audioParts}
+          conversationOnly
+        />
+      ) : null}
+
       <SpeakingCamReviewLayer setId={setId} testId={testId}>
+        {!hasMock ? (
         <ol className="mt-8 space-y-10">
           {data.items.map((item) => {
             const fb = parseStoredSpeakingFeedback(item.feedback);
@@ -156,6 +188,7 @@ export default function SpeakingCamSharePage() {
             );
           })}
         </ol>
+        ) : null}
       </SpeakingCamReviewLayer>
     </IeltsPracticePageShell>
   );

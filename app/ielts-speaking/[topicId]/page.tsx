@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { addQuestions, addTopicVocabItem, deleteQuestion, getQuestions, getTopic, getTopicVocab, removeTopicVocabItem, updateQuestion, updateTopicVocabItem, type SpeakingPart, type SpeakingQuestion, type Topic, type VocabItem, } from "@/lib/ielts-speaking-storage";
 import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
 import { PracticeModal } from "@/components/ielts-speaking/practice-modal";
-import { ArrowLeft, BookOpen, Check, Mic, Pencil, Plus, Search, Trash2, X, } from "lucide-react";
+import { speakingPartAccent } from "@/components/ielts-speaking/speaking-part-accent";
+import { ArrowLeft, BookOpen, Check, ChevronLeft, ChevronRight, Mic, Pencil, Plus, Search, Trash2, X, } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import type { TranslationKey } from "@/lib/i18n";
 function AddQuestionsModal({ topicId, onClose, onAdded, t, }: {
@@ -346,19 +347,120 @@ function QuestionItem({ q, onEdited, onDelete, onPractice, t, }: {
         </div>)}
     </li>);
 }
-function QuestionList({ questions, onEdited, onDelete, onPractice, t, }: {
-    questions: SpeakingQuestion[];
+
+function TopicQuestionPager({
+    part1,
+    part2,
+    part3,
+    onEdited,
+    onDelete,
+    onPractice,
+    t,
+}: {
+    part1: SpeakingQuestion[];
+    part2: SpeakingQuestion[];
+    part3: SpeakingQuestion[];
     onEdited: () => void;
     onDelete: (id: string) => void;
     onPractice: (q: SpeakingQuestion) => void;
     t: (k: TranslationKey) => string;
 }) {
-    return (<ul className="mt-3 space-y-2">
-      {questions.length === 0 && (<li className="rounded-lg border border-dashed border-zinc-300 bg-zinc-50/50 py-4 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-400">
-          {t("noQuestionsYetAddBelow")}
-        </li>)}
-      {questions.map((q) => (<QuestionItem key={q.id} q={q} onEdited={onEdited} onDelete={onDelete} onPractice={onPractice} t={t}/>))}
-    </ul>);
+    const [questionPage, setQuestionPage] = useState(0);
+    const partTitle = useCallback(
+        (part: SpeakingPart) => {
+            if (part === "1")
+                return t("speakingPart1");
+            if (part === "2")
+                return t("speakingPart2CueCard");
+            return t("speakingPart3");
+        },
+        [t],
+    );
+    const pages = [
+        ...part1.map((q, i) => ({
+            question: q,
+            part: "1" as const,
+            partTitle: partTitle("1"),
+            indexInPart: i + 1,
+            partTotal: part1.length,
+        })),
+        ...part2.map((q, i) => ({
+            question: q,
+            part: "2" as const,
+            partTitle: partTitle("2"),
+            indexInPart: i + 1,
+            partTotal: part2.length,
+        })),
+        ...part3.map((q, i) => ({
+            question: q,
+            part: "3" as const,
+            partTitle: partTitle("3"),
+            indexInPart: i + 1,
+            partTotal: part3.length,
+        })),
+    ];
+    const totalQuestions = pages.length;
+    const current = totalQuestions > 0
+        ? pages[Math.min(questionPage, totalQuestions - 1)]!
+        : null;
+    useEffect(() => {
+        if (questionPage >= totalQuestions && totalQuestions > 0) {
+            setQuestionPage(totalQuestions - 1);
+        }
+    }, [questionPage, totalQuestions]);
+    if (totalQuestions === 0) {
+        return (<div className="flex h-[min(52vh,420px)] min-h-[280px] flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/50 p-8 text-center dark:border-zinc-700 dark:bg-zinc-800/50">
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            {t("noQuestionsYetAddBelow")}
+          </p>
+        </div>);
+    }
+    if (!current)
+        return null;
+    const accent = speakingPartAccent(current.part);
+    return (<div className="flex h-[min(72vh,640px)] min-h-[480px] flex-col rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
+      <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-700">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className={`inline-flex shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${accent.badge}`}>
+            {current.partTitle}
+          </span>
+          <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
+            {t("speakingExamRunnerProgress")
+                .replace("{current}", String(current.indexInPart))
+                .replace("{total}", String(current.partTotal))}
+          </span>
+        </div>
+        <span className="shrink-0 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+          {t("speakingExamRunnerProgress")
+                .replace("{current}", String(questionPage + 1))
+                .replace("{total}", String(totalQuestions))}
+        </span>
+      </div>
+      <article className={`mt-4 flex min-h-0 flex-1 flex-col rounded-xl border ${accent.card}`}>
+        <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+          <QuestionItem q={current.question} onEdited={onEdited} onDelete={onDelete} onPractice={onPractice} t={t}/>
+        </div>
+      </article>
+      <div className="mt-4 flex h-11 shrink-0 items-center justify-between gap-3">
+        <button type="button" disabled={questionPage <= 0} onClick={() => setQuestionPage((p) => Math.max(0, p - 1))} className="inline-flex h-10 min-w-[7.5rem] items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
+          <ChevronLeft className="h-4 w-4"/>
+          {t("previousPage")}
+        </button>
+        <div className="hidden h-2.5 min-w-[8rem] flex-1 items-center justify-center gap-1.5 sm:flex">
+          {pages.map((q, i) => (<button key={q.question.id} type="button" onClick={() => setQuestionPage(i)} title={q.partTitle} className={`h-2.5 w-2.5 shrink-0 rounded-full transition-colors ${i === questionPage
+                ? q.part === "2"
+                    ? "bg-amber-500"
+                    : q.part === "3"
+                        ? "bg-violet-500"
+                        : "bg-sky-500"
+                : "bg-zinc-300 hover:bg-zinc-400 dark:bg-zinc-600 dark:hover:bg-zinc-500"}`} aria-label={t("speakingQuestionN").replace("{n}", String(i + 1))}/>))}
+        </div>
+        <button type="button" disabled={questionPage >= totalQuestions - 1} onClick={() => setQuestionPage((p) => Math.min(totalQuestions - 1, p + 1))} className="inline-flex h-10 min-w-[7.5rem] items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
+          {t("nextPage")}
+          <ChevronRight className="h-4 w-4"/>
+        </button>
+      </div>
+    </div>);
 }
 export default function IeltsSpeakingTopicPage() {
     const params = useParams();
@@ -431,14 +533,6 @@ export default function IeltsSpeakingTopicPage() {
         </Link>
       </IeltsPracticePageShell>);
     }
-    const PARTS: {
-        id: SpeakingPart;
-        label: string;
-    }[] = [
-        { id: "1", label: t("partLabel").replace("{n}", "1") },
-        { id: "2", label: t("partLabel").replace("{n}", "2") },
-        { id: "3", label: t("partLabel").replace("{n}", "3") },
-    ];
     return (<IeltsPracticePageShell className="space-y-6">
       {practiceQuestion && (
         <PracticeModal
@@ -481,22 +575,6 @@ export default function IeltsSpeakingTopicPage() {
                 setVocabModalOpen(false);
             }} t={t}/>)}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {PARTS.map(({ id, label }) => {
-            const questions = id === "1" ? part1 : id === "2" ? part2 : part3;
-            return (<section key={id} className="flex flex-col rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-              <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                {label}
-              </h2>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                {questions.length === 1
-                    ? t("questionSingular")
-                    : t("questionPlural").replace("{n}", String(questions.length))}
-              </p>
-
-              <QuestionList questions={questions} onEdited={() => void refresh()} onDelete={(qId) => void handleDelete(qId)} onPractice={setPracticeQuestion} t={t}/>
-            </section>);
-        })}
-      </div>
+      <TopicQuestionPager part1={part1} part2={part2} part3={part3} onEdited={() => void refresh()} onDelete={(qId) => void handleDelete(qId)} onPractice={setPracticeQuestion} t={t}/>
     </IeltsPracticePageShell>);
 }

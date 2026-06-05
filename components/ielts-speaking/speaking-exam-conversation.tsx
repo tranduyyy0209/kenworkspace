@@ -85,6 +85,7 @@ export function examinerConvoText(
 
 export function SpeakingExamConversation({
   turns,
+  showHistory = false,
   liveExaminerText,
   liveExaminerActive,
   liveCandidateText,
@@ -96,6 +97,8 @@ export function SpeakingExamConversation({
   candidateLabel,
 }: {
   turns: ExamConvoTurn[];
+  /** When false, only the current live exchange is shown (one question at a time). */
+  showHistory?: boolean;
   liveExaminerText?: string | null;
   liveExaminerActive?: boolean;
   liveCandidateText?: string;
@@ -126,17 +129,19 @@ export function SpeakingExamConversation({
 
       <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/80 to-white px-3 py-4 shadow-inner dark:border-zinc-700/80 dark:from-zinc-900/80 dark:to-zinc-900 sm:px-4">
         <div className="flex flex-col gap-3">
-          {turns.map((turn) => (
-            <ConvoBubble key={turn.id} role={turn.role}>
-              {turn.audioOnly ? (
-                <span className="italic text-zinc-500 dark:text-zinc-400">
-                  {turn.text}
-                </span>
-              ) : (
-                <p className="whitespace-pre-wrap">{turn.text}</p>
-              )}
-            </ConvoBubble>
-          ))}
+          {showHistory
+            ? turns.map((turn) => (
+                <ConvoBubble key={turn.id} role={turn.role}>
+                  {turn.audioOnly ? (
+                    <span className="italic text-zinc-500 dark:text-zinc-400">
+                      {turn.text}
+                    </span>
+                  ) : (
+                    <p className="whitespace-pre-wrap">{turn.text}</p>
+                  )}
+                </ConvoBubble>
+              ))
+            : null}
 
           {liveExaminerActive ? (
             <ConvoBubble role="examiner" live>
@@ -145,6 +150,9 @@ export function SpeakingExamConversation({
               ) : (
                 <p className="flex items-center gap-2 text-emerald-800/90 dark:text-emerald-200/90">
                   <TypingDots />
+                  <span className="text-xs italic opacity-80">
+                    …
+                  </span>
                 </p>
               )}
             </ConvoBubble>

@@ -33,6 +33,11 @@ import {
 } from "@/lib/ielts-speaking-recorder";
 import { saveDraft } from "@/lib/ielts-speaking-storage";
 import { isCamQuestionId } from "@/lib/speaking-cam-questions";
+import { parseCamQuestionMeta } from "@/lib/daily-ielts-speaking-part-mark";
+import {
+  persistCamMockSession,
+  type CamMockConversationTurn,
+} from "@/lib/speaking-cam-mock-session";
 
 export type SpeakingExamPhase =
   | "ready"
@@ -42,6 +47,7 @@ export type SpeakingExamPhase =
   | "transition"
   | "scoring"
   | "results"
+  | "done"
   | "error";
 
 export type SpeakingExamMachineContext = {
@@ -70,6 +76,7 @@ export const SPEAKING_EXAM_PHASE_FLOW: Record<
   transition: ["examiner", "segment", "scoring", "error"],
   scoring: ["results", "error"],
   results: [],
+  done: [],
   error: [],
 };
 
@@ -161,6 +168,8 @@ export type RunSpeakingExamOptions = {
   /** Browser/live transcript captured during a recording segment (unified mock log). */
   getSegmentTranscript?: (segmentKey: string) => string;
   controls?: SpeakingExamControls;
+  /** Single-question practice: save uploads only, skip mock scoring. */
+  practiceOnly?: boolean;
 };
 
 export async function runSpeakingExamMachine(
@@ -177,6 +186,7 @@ export async function runSpeakingExamMachine(
     t,
     getSegmentTranscript,
     controls,
+    practiceOnly = false,
   } = opts;
   const segments = buildSpeakingExamSegments(exam);
   const segmentTotal = segments.length;
@@ -225,6 +235,13 @@ export async function runSpeakingExamMachine(
   let uploadedCount = 0;
   let uploadSkippedCount = 0;
   const pendingUploads: Promise<void>[] = [];
+  const sessionRecordings: {
+    seg: ExamSegment;
+    blob: Blob;
+    blobMime: string;
+    fileExt: string;
+    transcript: string;
+  }[] = [];
   const emptyScoring = { scoringTotal: 0, scoringDone: 0 };
 
   const queueSegmentUpload = (
@@ -256,6 +273,7 @@ export async function runSpeakingExamMachine(
               saveDraft(seg.question.id, uploaded.transcript, {
                 lastAudioPath: uploaded.audioPath,
                 shareId: uploaded.shareId,
+                recordingSource: practiceOnly ? "practice" : "full_mock",
               }),
               12_000,
               "save_draft_timeout",
@@ -382,6 +400,13 @@ export async function runSpeakingExamMachine(
           "recorder_stop_timeout",
         );
         const liveTranscript = getSegmentTranscript?.(seg.segmentKey)?.trim();
+        sessionRecordings.push({
+          seg,
+          blob,
+          blobMime,
+          fileExt,
+          transcript: liveTranscript ?? "",
+        });
         queueSegmentUpload(seg, blob, blobMime, fileExt, liveTranscript);
       } catch (e) {
         console.error("exam segment stop/upload", e);
@@ -417,6 +442,25 @@ export async function runSpeakingExamMachine(
 
   stopExaminerSpeech();
   await Promise.allSettled(pendingUploads);
+
+  if (practiceOnly) {
+    const lastSeg = segments[segments.length - 1] ?? null;
+    pushContext({
+      phase: "done",
+      segmentIndex: segments.length - 1,
+      segmentTotal,
+      recordingQuestionIndex: null,
+      recordingQuestionTotal,
+      secondsLeft: 0,
+      uploadedCount,
+      uploadSkippedCount,
+      scoringTotal: 0,
+      scoringDone: 0,
+      error: null,
+      segment: lastSeg,
+    });
+    return "completed";
+  }
 
   const scoreInputs = buildMockScoreInputsFromSegments(segments);
 
@@ -460,6 +504,21 @@ export async function runSpeakingExamMachine(
   try {
     const result = await scoreMock(scoreInputs, reportScoring);
     handlers.onMockResult(result);
+
+    const firstCam = exam.part1[0] ?? exam.part2[0] ?? exam.part3[0];
+    const camMeta = firstCam ? parseCamQuestionMeta(firstCam.id) : null;
+    if (camMeta && firstCam?.topicName) {
+      void persistCamMockSession({
+        setId: camMeta.setId,
+        testId: camMeta.testId,
+        topicName: firstCam.topicName,
+        segments,
+        recordings: sessionRecordings,
+        mockResult: result,
+        getTranscript: (key) => getSegmentTranscript?.(key)?.trim() ?? "",
+      });
+    }
+
     pushContext({
       phase: "results",
       segmentIndex: segments.length - 1,

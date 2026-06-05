@@ -376,6 +376,11 @@ export async function saveDraft(
         selectedRecordingId?: string;
         /** Only update draft text — do not change saved audio on share link */
         textOnly?: boolean;
+        mockSession?: boolean;
+        mockConversation?: import("@/lib/speaking-cam-mock-session").CamMockConversationTurn[];
+        mockOverallBand?: number;
+        mockCompletedAt?: string;
+        recordingSource?: import("@/lib/speaking-cam-recording-status").CamRecordingSource;
     },
 ): Promise<void> {
     await postJson(questionApiPath(questionId, "/practice"), {
@@ -389,7 +394,16 @@ export async function saveDraft(
                       ? { selectedRecordingId: opts.selectedRecordingId }
                       : {}),
                   ...(opts?.recordings ? { recordings: opts.recordings } : {}),
+                  ...(opts?.recordingSource
+                      ? { recordingSource: opts.recordingSource }
+                      : {}),
               }),
+        ...(opts?.mockSession ? { mockSession: true } : {}),
+        ...(opts?.mockConversation ? { mockConversation: opts.mockConversation } : {}),
+        ...(typeof opts?.mockOverallBand === "number"
+            ? { mockOverallBand: opts.mockOverallBand }
+            : {}),
+        ...(opts?.mockCompletedAt ? { mockCompletedAt: opts.mockCompletedAt } : {}),
     });
 }
 

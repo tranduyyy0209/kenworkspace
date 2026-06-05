@@ -1,4 +1,9 @@
 import { NextResponse } from "next/server";
+import {
+  DAILY_COUNTER_TASKS,
+  isCounterBackedDailyTask,
+  resolveCounterTaskThreshold,
+} from "@/lib/daily-task-counter-tasks";
 import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { getStreakStatus } from "@/lib/streak-status";
@@ -88,6 +93,28 @@ export async function POST(req: Request) {
   const db = supabaseForUserData();
 
   if (completed) {
+    if (isCounterBackedDailyTask(taskKey) && !autoDetected) {
+      const cfg = DAILY_COUNTER_TASKS[taskKey];
+      const threshold = await resolveCounterTaskThreshold(db, user.id, taskKey);
+      if (cfg && threshold) {
+        const { data: counterRow } = await db
+          .from("daily_task_counters")
+          .select("value")
+          .eq("user_id", user.id)
+          .eq("counter_date", today)
+          .eq("counter_key", cfg.counterKey)
+          .maybeSingle();
+        const value =
+          typeof counterRow?.value === "number" ? counterRow.value : 0;
+        if (value < threshold) {
+          return NextResponse.json(
+            { error: "Counter threshold not met" },
+            { status: 400 },
+          );
+        }
+      }
+    }
+
     const { error } = await db.from("daily_tasks").upsert(
       {
         user_id: user.id,

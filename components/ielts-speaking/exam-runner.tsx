@@ -27,6 +27,7 @@ import { uniqueMockQuestionsFromSegments } from "@/lib/ielts-speaking-mock-score
 import {
   examinerDisplayForSegment,
   resolveExaminerVoiceMode,
+  speakExaminerScript,
   stopExaminerSpeech,
   type ExaminerVoiceMode,
 } from "@/lib/ielts-speaking-examiner-tts";
@@ -45,7 +46,7 @@ import {
   type SpeakingExamTranscriptLog,
 } from "@/lib/ielts-speaking-exam-transcript";
 import { useBrowserSpeechInput } from "@/lib/use-browser-speech-input";
-import { ArrowRight, Loader2, Mic, Play, Timer, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Loader2, Play, Timer, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const EXAMINER_AVATAR_SRC =
@@ -62,12 +63,15 @@ export function SpeakingExamRunner({
   onExit,
   onComplete,
   variant = "embedded",
+  practiceOnly = false,
 }: {
   exam: GeneratedSpeakingExam;
   onExit: () => void;
   onComplete?: () => void;
   /** embedded = inline card (sidebar stays); fullscreen = legacy overlay */
   variant?: "embedded" | "fullscreen";
+  /** Single Cam question — conversation UI, no mock scoring. */
+  practiceOnly?: boolean;
 }) {
   const { t, locale } = useI18n();
   const segments = buildSpeakingExamSegments(exam);
@@ -83,13 +87,12 @@ export function SpeakingExamRunner({
   >(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [uploadedCount, setUploadedCount] = useState(0);
   const [uploadSkippedCount, setUploadSkippedCount] = useState(0);
   const [mockResult, setMockResult] = useState<MockScoreAggregate | null>(null);
   const [scoringTotal, setScoringTotal] = useState(0);
   const [scoringDone, setScoringDone] = useState(0);
-  const [liveTranscript, setLiveTranscript] = useState("");
   const [convoTurns, setConvoTurns] = useState<ExamConvoTurn[]>([]);
+  const [replayingQuestion, setReplayingQuestion] = useState(false);
 
   const cancelledRef = useRef(false);
   const prevPhaseRef = useRef<SpeakingExamPhase>("ready");
@@ -105,7 +108,7 @@ export function SpeakingExamRunner({
   );
 
   const syncLiveTranscript = useCallback(() => {
-    setLiveTranscript(transcriptLogRef.current.fullText);
+    /* transcript log updated for upload/scoring; no live UI display */
   }, []);
 
   const speech = useBrowserSpeechInput({
@@ -183,7 +186,6 @@ export function SpeakingExamRunner({
     resetExamControls();
     setStarting(true);
     setError(null);
-    setUploadedCount(0);
     setUploadSkippedCount(0);
     setMockResult(null);
     setScoringTotal(0);
@@ -191,7 +193,6 @@ export function SpeakingExamRunner({
     transcriptLogRef.current = createSpeakingExamTranscriptLog();
     speechCaptureActiveRef.current = false;
     activeRecordingSegmentKeyRef.current = null;
-    setLiveTranscript("");
     setConvoTurns([]);
     prevPhaseRef.current = "ready";
 
@@ -237,6 +238,7 @@ export function SpeakingExamRunner({
       examinerVoice: voiceMode,
       locale: locale === "vi" ? "vi" : "en",
       cancelled: () => cancelledRef.current,
+      practiceOnly,
       controls: {
         shouldSkipExaminer: () => examControlsRef.current.skipExaminer,
         shouldFinishSegment: () => examControlsRef.current.finishSegment,
@@ -255,6 +257,35 @@ export function SpeakingExamRunner({
           const seg = ctx.segment;
           const recordingNow =
             ctx.phase === "segment" && Boolean(seg?.recordsAudio);
+
+          if (ctx.phase === "examiner") {
+            examControlsRef.current.skipExaminer = false;
+          }
+          if (ctx.phase === "segment") {
+            examControlsRef.current.finishSegment = false;
+          }
+
+          if (recordingNow && seg) {
+            if (activeRecordingSegmentKeyRef.current !== seg.segmentKey) {
+              activeRecordingSegmentKeyRef.current = seg.segmentKey;
+              beginSpeakingExamSegment(transcriptLogRef.current, seg);
+              syncLiveTranscript();
+            }
+            speechCaptureActiveRef.current = true;
+            const api = speechApiRef.current;
+            if (api?.supported && !api.listening) {
+              void api.start();
+            }
+          } else {
+            if (activeRecordingSegmentKeyRef.current) {
+              activeRecordingSegmentKeyRef.current = null;
+              speechApiRef.current?.flushInterim();
+              endSpeakingExamSegment(transcriptLogRef.current);
+              syncLiveTranscript();
+            }
+            speechCaptureActiveRef.current = false;
+            speechApiRef.current?.stop({ withEndBeep: false });
+          }
 
           if (
             prevPhaseRef.current === "examiner" &&
@@ -297,46 +328,18 @@ export function SpeakingExamRunner({
             ]);
           }
 
-          if (ctx.phase === "examiner") {
-            examControlsRef.current.skipExaminer = false;
-          }
-          if (ctx.phase === "segment") {
-            examControlsRef.current.finishSegment = false;
-          }
-
-          if (recordingNow && seg) {
-            if (activeRecordingSegmentKeyRef.current !== seg.segmentKey) {
-              activeRecordingSegmentKeyRef.current = seg.segmentKey;
-              beginSpeakingExamSegment(transcriptLogRef.current, seg);
-              syncLiveTranscript();
-            }
-            speechCaptureActiveRef.current = true;
-            const api = speechApiRef.current;
-            if (api?.supported && !api.listening) {
-              void api.start();
-            }
-          } else if (activeRecordingSegmentKeyRef.current) {
-            activeRecordingSegmentKeyRef.current = null;
-            speechCaptureActiveRef.current = false;
-            speechApiRef.current?.flushInterim();
-            endSpeakingExamSegment(transcriptLogRef.current);
-            syncLiveTranscript();
-          }
-
           prevPhaseRef.current = ctx.phase;
           setPhase(ctx.phase);
           setSegmentIndex(ctx.segmentIndex);
           setRecordingQuestionIndex(ctx.recordingQuestionIndex);
           setSecondsLeft(ctx.secondsLeft);
-          setUploadedCount(ctx.uploadedCount);
           setUploadSkippedCount(ctx.uploadSkippedCount);
           setScoringTotal(ctx.scoringTotal);
           setScoringDone(ctx.scoringDone);
           setError(ctx.error);
         },
         onMockResult: (result) => setMockResult(result),
-        onUploadStats: (uploaded, skipped) => {
-          setUploadedCount(uploaded);
+        onUploadStats: (_uploaded, skipped) => {
           setUploadSkippedCount(skipped);
         },
       },
@@ -354,6 +357,7 @@ export function SpeakingExamRunner({
     resetExamControls,
     starting,
     syncLiveTranscript,
+    practiceOnly,
     t,
   ]);
 
@@ -379,12 +383,29 @@ export function SpeakingExamRunner({
 
   const isPrep = segment?.kind === "part2_prep" && phase === "segment";
 
-  const currentSegmentTranscript = segment
-    ? segmentTranscriptText(transcriptLogRef.current, segment.segmentKey)
-    : "";
-  const candidateLiveText = speech.withInterim(
-    currentSegmentTranscript || liveTranscript,
-  );
+  const currentQuestionText =
+    segment &&
+    (segment.kind === "part2_prep" || segment.kind === "part2_speak") &&
+    part2Cue
+      ? `${part2Cue.question}${part2Cue.points.length > 0 ? `\n\n${part2Cue.points.map((p) => `· ${p}`).join("\n")}` : ""}`
+      : segment?.question.text ?? null;
+
+  const replayQuestionAudio = async () => {
+    if (!segment || examinerVoice === "off" || replayingQuestion) return;
+    const text = currentQuestionText ?? segment.question.text;
+    if (!text.trim()) return;
+    setReplayingQuestion(true);
+    stopExaminerSpeech();
+    try {
+      await speakExaminerScript(text, {
+        rate: 0.9,
+        timeoutMs: 60_000,
+        voiceMode: examinerVoice,
+      });
+    } finally {
+      setReplayingQuestion(false);
+    }
+  };
 
   const liveExaminerText =
     phase === "examiner" && segment && examinerDisplay
@@ -408,10 +429,30 @@ export function SpeakingExamRunner({
       : "flex h-[min(72vh,640px)] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-md ring-1 ring-zinc-200/60 dark:border-zinc-800 dark:bg-zinc-900 dark:ring-zinc-700/50";
 
   const showResults = phase === "results" && mockResult;
+  const showPracticeDone = practiceOnly && phase === "done";
 
   return (
     <div className={shellClass}>
-      {!showResults ? (
+      {showPracticeDone ? (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-8 text-center">
+          <CheckCircle2 className="h-12 w-12 text-emerald-600 dark:text-emerald-400" />
+          <p className="mt-4 text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            {t("speakingCamQuestionSaved")}
+          </p>
+          {uploadSkippedCount > 0 ? (
+            <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+              {t("speakingExamRunnerUploadSkipped")}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            onClick={finishResults}
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            {t("speakingCamQuestionPracticeBack")}
+          </button>
+        </div>
+      ) : !showResults ? (
         <>
           <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-5 pb-4 pt-1 dark:border-zinc-700">
             <div className="flex min-w-0 items-center gap-2">
@@ -422,7 +463,11 @@ export function SpeakingExamRunner({
                     : accent.badge
                 }`}
               >
-                {phase === "ready" ? t("speakingExamContinuous") : partLabel}
+                {phase === "ready"
+                  ? practiceOnly
+                    ? t("speakingCamQuestionPractice")
+                    : t("speakingExamContinuous")
+                  : partLabel}
               </span>
               {inExam && segment ? (
                 <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
@@ -436,7 +481,9 @@ export function SpeakingExamRunner({
                 </span>
               ) : (
                 <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
-                  {t("mockExamTitle")}
+                  {practiceOnly
+                    ? t("speakingCamQuestionPracticeSubtitle")
+                    : t("mockExamTitle")}
                 </span>
               )}
             </div>
@@ -482,7 +529,14 @@ export function SpeakingExamRunner({
                   </div>
                 </div>
                 <p className="mt-6 max-w-md text-sm text-zinc-600 dark:text-zinc-400">
-                  {t("speakingExamRunnerIntro")}
+                  {practiceOnly
+                    ? t("speakingCamQuestionPracticeIntro")
+                    : t("speakingExamRunnerIntro")}
+                </p>
+                {!practiceOnly ? (
+                  <>
+                <p className="mt-2 max-w-md text-xs text-zinc-500 dark:text-zinc-400">
+                  {t("speakingExamRunnerCantHearHint")}
                 </p>
                 <ul className="mt-3 space-y-1 text-xs text-zinc-500">
                   <li>
@@ -496,6 +550,12 @@ export function SpeakingExamRunner({
                     · Part 3: {p3Count} × {SPEAKING_EXAM_TIMING.part3AnswerSec}s
                   </li>
                 </ul>
+                  </>
+                ) : (
+                  <p className="mt-2 max-w-md text-xs text-zinc-500 dark:text-zinc-400">
+                    {t("speakingExamRunnerCantHearHint")}
+                  </p>
+                )}
                 <button
                   type="button"
                   disabled={starting}
@@ -510,7 +570,9 @@ export function SpeakingExamRunner({
                   ) : (
                     <>
                       <Play className="h-4 w-4" />
-                      {t("speakingExamRunnerStart")}
+                      {practiceOnly
+                        ? t("speakingCamQuestionPracticeStart")
+                        : t("speakingExamRunnerStart")}
                     </>
                   )}
                 </button>
@@ -521,13 +583,14 @@ export function SpeakingExamRunner({
               <div className="flex min-h-0 flex-1 flex-col gap-3">
                 <SpeakingExamConversation
                   turns={convoTurns}
+                  showHistory
                   liveExaminerActive={phase === "examiner"}
                   liveExaminerText={liveExaminerText}
                   liveCandidateActive={
                     phase === "segment" &&
                     (isRecording || isPrep)
                   }
-                  liveCandidateText={candidateLiveText}
+                  liveCandidateText=""
                   liveCandidateEmptyHint={
                     isPrep
                       ? t("speakingExamRunnerPrep")
@@ -558,6 +621,21 @@ export function SpeakingExamRunner({
                   )}
 
                   <div className="flex items-center gap-2">
+                    {phase === "examiner" && examinerVoice !== "off" ? (
+                      <button
+                        type="button"
+                        disabled={replayingQuestion}
+                        onClick={() => void replayQuestionAudio()}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
+                      >
+                        {replayingQuestion ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Volume2 className="h-3.5 w-3.5" />
+                        )}
+                        {t("speakingExamRunnerReplayQuestion")}
+                      </button>
+                    ) : null}
                     {phase === "examiner" ? (
                       <button
                         type="button"

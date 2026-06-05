@@ -13,7 +13,7 @@ export type PartTransitionKind =
   | "part3"
   | "part2_speak_start";
 
-const PART_INTRO: Record<PartTransitionKind, string> = {
+export const PART_INTRO: Record<PartTransitionKind, string> = {
   welcome_mock:
     "Welcome to your IELTS Speaking practice test. Listen carefully to each question.",
   welcome_part1:
@@ -78,6 +78,7 @@ async function speakOpenAiText(
 
     const audio = new Audio(url);
     activeExaminerAudio = audio;
+    audio.playbackRate = Math.min(Math.max(rate, 0.5), 1.5);
     audio.onended = finish;
     audio.onerror = finish;
     const timer = setTimeout(finish, timeoutMs);
@@ -86,21 +87,42 @@ async function speakOpenAiText(
 }
 
 /** Speak English and wait until done (or timeout). No-op when TTS unsupported. */
-export function speakEnglishAndWait(
+export async function speakEnglishAndWait(
   text: string,
   opts: SpeakEnglishOptions & { timeoutMs?: number } = {},
 ): Promise<void> {
-  return new Promise((resolve) => {
-    if (!speechSynthesisSupported()) {
-      resolve();
-      return;
-    }
-    const spoken = plainTextForSpeech(text);
-    if (!spoken) {
-      resolve();
-      return;
-    }
+  if (!speechSynthesisSupported()) return;
 
+  const spoken = plainTextForSpeech(text);
+  if (!spoken) return;
+
+  const synth = window.speechSynthesis;
+
+  const voices = await new Promise<SpeechSynthesisVoice[]>((resolve) => {
+    const existing = synth.getVoices();
+    if (existing.length > 0) {
+      resolve(existing);
+      return;
+    }
+    const onVoices = () => {
+      synth.removeEventListener("voiceschanged", onVoices);
+      resolve(synth.getVoices());
+    };
+    synth.addEventListener("voiceschanged", onVoices);
+    setTimeout(() => {
+      synth.removeEventListener("voiceschanged", onVoices);
+      resolve(synth.getVoices());
+    }, 400);
+  });
+
+  const voice =
+    voices.find((v) => v.lang.startsWith("en-US") && v.name.includes("Google")) ??
+    voices.find((v) => v.lang.startsWith("en-US") && !v.localService) ??
+    voices.find((v) => v.lang.startsWith("en-US")) ??
+    voices.find((v) => v.lang.startsWith("en")) ??
+    null;
+
+  await new Promise<void>((resolve) => {
     let settled = false;
     const finish = () => {
       if (settled) return;
@@ -109,15 +131,21 @@ export function speakEnglishAndWait(
       resolve();
     };
 
-    const utterance = new SpeechSynthesisUtterance(spoken);
-    utterance.lang = opts.lang ?? "en-US";
-    utterance.rate = opts.rate ?? 0.9;
-    utterance.onend = finish;
-    utterance.onerror = finish;
-
+    synth.cancel();
+    // Chrome/macOS: cancel() + immediate speak() often garbles audio.
     const timer = setTimeout(finish, opts.timeoutMs ?? 120_000);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
+
+    window.setTimeout(() => {
+      if (settled) return;
+      synth.resume();
+      const utterance = new SpeechSynthesisUtterance(spoken);
+      utterance.lang = opts.lang ?? "en-US";
+      utterance.rate = opts.rate ?? 0.9;
+      if (voice) utterance.voice = voice;
+      utterance.onend = finish;
+      utterance.onerror = finish;
+      synth.speak(utterance);
+    }, 80);
   });
 }
 

@@ -1,0 +1,120 @@
+"use client";
+
+import { useCallback, useEffect } from "react";
+import { History, Loader2, Trash2, X } from "lucide-react";
+import { SpeakingCamMockReview } from "@/components/ielts-speaking/speaking-cam-mock-review";
+import type { CamMockConversationTurn } from "@/lib/speaking-cam-mock-session";
+import { useI18n } from "@/components/i18n-provider";
+
+export type CamMockHistorySession = {
+  title: string;
+  conversation: CamMockConversationTurn[];
+  overallBand: number | null;
+  completedAt: string | null;
+  audioUrl: string | null;
+  backfilled?: boolean;
+  audioParts?: { turnId: string; label: string; audioUrl: string | null }[];
+};
+
+export function SpeakingCamMockHistoryModal({
+  open,
+  session,
+  deleting,
+  onClose,
+  onDelete,
+}: {
+  open: boolean;
+  session: CamMockHistorySession;
+  deleting?: boolean;
+  onClose: () => void;
+  onDelete: () => void | Promise<void>;
+}) {
+  const { t } = useI18n();
+
+  const handleClose = useCallback(() => {
+    if (deleting) return;
+    onClose();
+  }, [deleting, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") handleClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, handleClose]);
+
+  if (!open) return null;
+
+  async function confirmDelete() {
+    const ok = window.confirm(t("speakingCamMockHistoryDeleteConfirm"));
+    if (!ok) return;
+    await onDelete();
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cam-mock-history-title"
+      onClick={handleClose}
+    >
+      <div
+        className="flex max-h-[min(92vh,720px)] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900 sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-700 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2">
+            <History className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <h2
+              id="cam-mock-history-title"
+              className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+            >
+              {t("speakingCamMockHistory")}
+            </h2>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => void confirmDelete()}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/40"
+            >
+              {deleting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+              {t("speakingCamMockHistoryDelete")}
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={handleClose}
+              className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+              aria-label={t("ariaClose")}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+          <SpeakingCamMockReview
+            title={session.title}
+            conversation={session.conversation}
+            overallBand={session.overallBand}
+            completedAt={session.completedAt}
+            audioUrl={session.audioUrl}
+            backfilled={session.backfilled}
+            audioParts={session.audioParts}
+            embedded
+            conversationOnly
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -72,6 +72,25 @@ export async function POST(req: Request, { params }: {
             if (!textOnly && Array.isArray(body.recordings)) {
                 meta = { ...meta, recordings: body.recordings };
             }
+            if (body.mockSession === true) {
+                meta = { ...meta, mockSession: true };
+            }
+            if (Array.isArray(body.mockConversation)) {
+                meta = { ...meta, mockConversation: body.mockConversation };
+            }
+            if (typeof body.mockOverallBand === "number") {
+                meta = { ...meta, mockOverallBand: body.mockOverallBand };
+            }
+            if (typeof body.mockCompletedAt === "string") {
+                meta = { ...meta, mockCompletedAt: body.mockCompletedAt };
+            }
+            if (
+                !textOnly &&
+                (body.recordingSource === "full_mock" ||
+                    body.recordingSource === "practice")
+            ) {
+                meta = { ...meta, recordingSource: body.recordingSource };
+            }
             if (body.clearLastAudioPath === true) {
                 const { lastAudioPath: _, ...rest } = meta as Record<string, unknown>;
                 meta = rest;

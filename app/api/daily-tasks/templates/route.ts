@@ -353,7 +353,8 @@ export async function GET(req: Request) {
   const lichessPuzzlesRow = rows.find((r) => r.id === "chess_puzzles_15");
   if (
     lichessPuzzlesRow &&
-    lichessPuzzlesRow.target_count !== CHESS_PUZZLES_DAILY_TARGET
+    (lichessPuzzlesRow.target_count == null ||
+      lichessPuzzlesRow.target_count !== CHESS_PUZZLES_DAILY_TARGET)
   ) {
     await db
       .from("daily_task_templates")

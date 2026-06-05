@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
-import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import {
-  IELTS_WRITING_DAILY_TARGET_WORDS,
-  reconcileIeltsWritingDailyCompletion,
-} from "@/lib/daily-ielts-writing-task";
+  reconcileDailyCounterCompletions,
+  resolveCounterTaskThreshold,
+} from "@/lib/daily-task-counter-tasks";
+import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
+import { reconcileIeltsWritingDailyCompletion } from "@/lib/daily-ielts-writing-task";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 function getLocalDate(req: Request, body?: { date?: string }): string {
@@ -14,35 +15,6 @@ function getLocalDate(req: Request, body?: { date?: string }): string {
   const fromQuery = url.searchParams.get("date");
   if (fromQuery && /^\d{4}-\d{2}-\d{2}$/.test(fromQuery)) return fromQuery;
   return new Date().toISOString().slice(0, 10);
-}
-
-async function resolveThreshold(
-  db: ReturnType<typeof supabaseForUserData>,
-  userId: string,
-  taskKey: string,
-  fallback?: number | null,
-): Promise<number | null> {
-  const { data: tmpl } = await db
-    .from("daily_task_templates")
-    .select("target_count")
-    .eq("user_id", userId)
-    .eq("id", taskKey)
-    .maybeSingle();
-
-  const fromDb = tmpl?.target_count;
-  if (typeof fromDb === "number" && fromDb > 0) {
-    if (
-      taskKey === "ielts_watch" &&
-      fromDb > IELTS_WRITING_DAILY_TARGET_WORDS
-    ) {
-      return IELTS_WRITING_DAILY_TARGET_WORDS;
-    }
-    return fromDb;
-  }
-  if (typeof fallback === "number" && Number.isFinite(fallback) && fallback > 0) {
-    return fallback;
-  }
-  return null;
 }
 
 /** GET /api/daily-tasks/counters?date=YYYY-MM-DD — today's counters for this user. */
@@ -64,9 +36,24 @@ export async function GET(req: Request) {
     counters[r.counter_key as string] = r.value as number;
   }
 
-  await reconcileIeltsWritingDailyCompletion(db, user.id, today).catch(() => {});
+  await Promise.all([
+    reconcileIeltsWritingDailyCompletion(db, user.id, today).catch(() => {}),
+    reconcileDailyCounterCompletions(db, user.id, today).catch(() => {}),
+  ]);
 
-  return NextResponse.json({ counters, date: today });
+  // Re-read counters after reconciliation may have changed completion rows.
+  const { data: rowsAfter } = await db
+    .from("daily_task_counters")
+    .select("counter_key, value")
+    .eq("user_id", user.id)
+    .eq("counter_date", today);
+
+  const countersAfter: Record<string, number> = {};
+  for (const r of rowsAfter ?? []) {
+    countersAfter[r.counter_key as string] = r.value as number;
+  }
+
+  return NextResponse.json({ counters: countersAfter, date: today });
 }
 
 type CounterBody = {
@@ -101,7 +88,12 @@ export async function POST(req: Request) {
 
   const today = getLocalDate(req, body);
   const db = supabaseForUserData();
-  const threshold = await resolveThreshold(db, user.id, taskKey, body.threshold);
+  const threshold = await resolveCounterTaskThreshold(
+    db,
+    user.id,
+    taskKey,
+    body.threshold,
+  );
   if (!threshold) {
     return NextResponse.json({ error: "No threshold configured for this task" }, { status: 400 });
   }

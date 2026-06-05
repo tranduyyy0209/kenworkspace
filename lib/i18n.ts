@@ -1916,6 +1916,12 @@ export const translations = {
     speakingExamRunnerCandidateLabel: "You",
     speakingExamRunnerExitScoringConfirm:
       "Scoring is in progress. Exit anyway? You will lose results for this mock.",
+    speakingExamRunnerCantHearHint:
+      "Can't hear the examiner? The question text stays on screen — tap Replay to hear it again.",
+    speakingExamRunnerCurrentQuestion: "Current question",
+    speakingExamRunnerReplayQuestion: "Replay",
+    speakingExamRunnerReadIfNoAudio:
+      "Read the question above if audio is unclear.",
     speakingExamManualMockHint:
       "For automatic examiner, recording, and results with Part bands, use Full mock (one continuous run).",
     speakingPracticePerQuestionHint:
@@ -1944,12 +1950,38 @@ export const translations = {
     speakingCamPracticeTitle: "Practice this Cam test",
     speakingCamPracticeDesc:
       "Record per question, run a full hands-free mock, or share the whole test with your tutor (one link).",
-    speakingCamPracticeQuestion: "Practice (record)",
+    speakingCamPracticeQuestion: "Answer",
+    speakingCamQuestionPractice: "Practice one question",
+    speakingCamQuestionPracticeSubtitle: "Examiner asks — you respond",
+    speakingCamQuestionPracticeIntro:
+      "Listen to the examiner, then answer when it is your turn. Like the real test — no text shown for Part 1 & 3.",
+    speakingCamQuestionPracticeStart: "Start",
+    speakingCamQuestionSaved: "Answer saved",
+    speakingCamQuestionPracticeBack: "Back to questions",
     speakingCamRecorded: "Recorded",
+    speakingCamPracticeRecorded: "Practice saved",
     speakingCamTutorLinkFull: "Tutor link",
     speakingCamShareTitle: "Cambridge Speaking — shared test",
     speakingCamShareDesc: "{n} of {total} questions recorded",
     speakingCamNotRecordedYet: "Not recorded yet",
+    speakingCamHubLegendDone: "Full mock or all questions recorded",
+    speakingCamHubProgress: "{n} / {total} questions recorded",
+    speakingCamHubAllRecorded: "All {n} questions recorded",
+    speakingCamHubMockDone: "Full mock · {band}",
+    speakingCamHubMockDoneShort: "Full mock completed",
+    speakingCamMockSessionTitle: "Full mock — one conversation",
+    speakingCamMockFullAudio: "Full test audio (all answers in one file)",
+    speakingCamMockPerAnswerAudio: "Your answers (one clip per question)",
+    speakingCamMockPerAnswerAudioHint:
+      "This mock was saved before merged audio existed. Play each answer below, or run Full mock again for one combined file.",
+    speakingCamMockBackfillHint:
+      "Rebuilt from your saved answers — open this test to review.",
+    speakingCamMockConversation: "Examiner ↔ you (full test)",
+    speakingCamMockHistory: "History",
+    speakingCamMockHistoryDelete: "Delete",
+    speakingCamMockHistoryDeleteConfirm:
+      "Delete all saved answers and audio for this test? This cannot be undone.",
+    speakingCamMockHistoryDeleteFailed: "Could not delete history. Try again.",
     noPartQuestionsInPool: "No Part {n} questions in pool.",
     startPart2Timer: "Start Part 2 timer (1 min prep + 2 min speak)",
     reviewAndOverallScore: "Review & overall score",
@@ -4196,6 +4228,12 @@ export const translations = {
     speakingExamRunnerCandidateLabel: "Bạn",
     speakingExamRunnerExitScoringConfirm:
       "Đang chấm bài. Thoát sẽ mất kết quả lần thi này. Vẫn thoát?",
+    speakingExamRunnerCantHearHint:
+      "Không nghe được examiner? Câu hỏi luôn hiện trên màn hình — bấm Phát lại để nghe lại.",
+    speakingExamRunnerCurrentQuestion: "Câu hỏi hiện tại",
+    speakingExamRunnerReplayQuestion: "Phát lại",
+    speakingExamRunnerReadIfNoAudio:
+      "Đọc câu hỏi phía trên nếu nghe không rõ.",
     speakingExamManualMockHint:
       "Để có examiner tự động, ghi âm và kết quả Part band, dùng Thi một lượt (full mock).",
     speakingPracticePerQuestionHint:
@@ -4225,12 +4263,38 @@ export const translations = {
     speakingCamPracticeTitle: "Luyện đề Cam này",
     speakingCamPracticeDesc:
       "Ghi từng câu, thi một lượt tự chuyển, hoặc gửi cô link cả bài (một link).",
-    speakingCamPracticeQuestion: "Luyện (ghi âm)",
+    speakingCamPracticeQuestion: "Trả lời",
+    speakingCamQuestionPractice: "Luyện một câu",
+    speakingCamQuestionPracticeSubtitle: "Examiner hỏi — bạn trả lời",
+    speakingCamQuestionPracticeIntro:
+      "Nghe examiner, rồi trả lời khi đến lượt bạn. Giống thi thật — Part 1 & 3 không hiện chữ câu hỏi.",
+    speakingCamQuestionPracticeStart: "Bắt đầu",
+    speakingCamQuestionSaved: "Đã lưu câu trả lời",
+    speakingCamQuestionPracticeBack: "Về danh sách câu",
     speakingCamRecorded: "Đã ghi",
+    speakingCamPracticeRecorded: "Đã luyện riêng",
     speakingCamTutorLinkFull: "Link cô (cả bài)",
     speakingCamShareTitle: "Cambridge Speaking — bài chia sẻ",
     speakingCamShareDesc: "Đã ghi {n}/{total} câu",
     speakingCamNotRecordedYet: "Chưa ghi âm",
+    speakingCamHubLegendDone: "Full mock xong hoặc ghi đủ câu",
+    speakingCamHubProgress: "Đã ghi {n}/{total} câu",
+    speakingCamHubAllRecorded: "Đã ghi đủ {n} câu",
+    speakingCamHubMockDone: "Full mock · {band}",
+    speakingCamHubMockDoneShort: "Đã xong full mock",
+    speakingCamMockSessionTitle: "Full mock — một cuộc hội thoại",
+    speakingCamMockFullAudio: "Audio cả bài (gộp một file)",
+    speakingCamMockPerAnswerAudio: "Các câu trả lời (mỗi câu một clip)",
+    speakingCamMockPerAnswerAudioHint:
+      "Bài mock này lưu trước khi có audio gộp. Nghe từng câu bên dưới, hoặc chạy Full mock lại để có một file gộp.",
+    speakingCamMockBackfillHint:
+      "Ghép lại từ bản ghi đã lưu — mở bài test này để xem lại.",
+    speakingCamMockConversation: "Examiner ↔ bạn (cả bài)",
+    speakingCamMockHistory: "Lịch sử",
+    speakingCamMockHistoryDelete: "Xóa",
+    speakingCamMockHistoryDeleteConfirm:
+      "Xóa toàn bộ câu trả lời và audio đã lưu của bài test này? Không thể hoàn tác.",
+    speakingCamMockHistoryDeleteFailed: "Không xóa được lịch sử. Thử lại.",
     noPartQuestionsInPool: "Không có câu hỏi Part {n} trong kho.",
     startPart2Timer: "Bắt đầu hẹn giờ Part 2 (1 phút chuẩn bị + 2 phút nói)",
     reviewAndOverallScore: "Xem lại & điểm tổng thể",
