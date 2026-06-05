@@ -59,6 +59,7 @@ import {
   type Highlight,
 } from "./components";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
+import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
 const Part2Content = dynamic(
   () =>
     import("./components/Part2Content").then((m) => ({
@@ -272,6 +273,23 @@ export default function ListeningTestPage() {
     setToolbar(null);
   }, [toolbar?.sentenceContext]);
   const [inlineReview, setInlineReview] = useState<{ id: string; comment: string; x: number; y: number } | null>(null);
+  const [aiReview, setAiReview] = useState<{
+    x: number;
+    y: number;
+    selectedText: string;
+    context?: string;
+  } | null>(null);
+  const handleAiReview = useCallback((text: string) => {
+    if (!toolbar) return;
+    setAiReview({
+      x: toolbar.anchor.x,
+      y: toolbar.anchor.top,
+      selectedText: text,
+      context: toolbar.sentenceContext ?? undefined,
+    });
+    window.getSelection()?.removeAllRanges();
+    setToolbar(null);
+  }, [toolbar]);
   const handleCommentClick = useCallback((comment: string) => {
     if (!toolbar) return;
     addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, 'comment', comment);
@@ -1047,10 +1065,21 @@ export default function ListeningTestPage() {
               onHighlight={handleHighlightClick}
               onUnhighlight={handleUnhighlightClick}
               onFlashcard={handleFlashcardClick}
+              onAiReview={handleAiReview}
               onComment={handleCommentClick}
               onClose={() => setToolbar(null)}
             />
           ) : null}
+          {aiReview && (
+            <InlineReviewPopup
+              x={aiReview.x}
+              y={aiReview.y}
+              selectedText={aiReview.selectedText}
+              context={aiReview.context}
+              contextType="listening"
+              onClose={() => setAiReview(null)}
+            />
+          )}
           {inlineReview && (
             <CommentEditPopover
               x={inlineReview.x}

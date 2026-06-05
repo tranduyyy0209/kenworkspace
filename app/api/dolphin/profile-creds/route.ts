@@ -1,12 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { DOLPHIN_API_BASE, DOLPHIN_API_TOKEN_ENV } from "@/lib/dolphin/constants";
-import { parseProfileLoginCreds } from "@/lib/dolphin/parse-profile-login-creds";
+import { parseProfileLoginCreds, inferNotesMailProvider } from "@/lib/dolphin/parse-profile-login-creds";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 
 type Ok =
-  | { ok: true; profileId: string; creds: { email: string; password: string; totp: string; preplyDisplayName?: string } }
+  | {
+      ok: true;
+      profileId: string;
+      creds: {
+        email: string;
+        password: string;
+        totp: string;
+        preplyDisplayName?: string;
+        mailProvider: "gmail" | "hotmail";
+        mailReaderLine?: string;
+      };
+    }
   | { ok: true; profileId: string; creds: null; reason: string };
 type Err = { ok: false; reason: string };
 
@@ -103,10 +114,15 @@ export async function GET(req: NextRequest) {
         "No creds in Dolphin profile Notes. Format: email|password|recovery|totp|displayName",
     } satisfies Ok);
   }
+  const mail = inferNotesMailProvider(notesText);
   return NextResponse.json({
     ok: true,
     profileId,
-    creds,
+    creds: {
+      ...creds,
+      mailProvider: mail.mailProvider,
+      ...(mail.mailReaderLine ? { mailReaderLine: mail.mailReaderLine } : {}),
+    },
   } satisfies Ok);
 }
 

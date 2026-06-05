@@ -8,6 +8,7 @@ import "@/components/ielts/ielts-exam-pdf.css";
 import { exportIeltsExamToPdf } from "@/lib/export-ielts-exam-pdf";
 import { AddFlashcardModal, HighlightableSegment, HighlightsContext, IeltsExamLookupStack, useFullscreen, getSelectionHighlightInfo, type Highlight, type IeltsExamToolbarState, } from "@/components/ielts";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
+import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { getReadingTest } from "@/lib/reading-data";
@@ -186,6 +187,24 @@ export default function ReadingTestPage() {
         setToolbar(null);
     }, [toolbar?.sentenceContext]);
     const [inlineReview, setInlineReview] = useState<{ id: string; comment: string; x: number; y: number } | null>(null);
+    const [aiReview, setAiReview] = useState<{
+        x: number;
+        y: number;
+        selectedText: string;
+        context?: string;
+    } | null>(null);
+    const handleAiReview = useCallback((text: string) => {
+        if (!toolbar)
+            return;
+        setAiReview({
+            x: toolbar.anchor.x,
+            y: toolbar.anchor.top,
+            selectedText: text,
+            context: toolbar.sentenceContext ?? undefined,
+        });
+        window.getSelection()?.removeAllRanges();
+        setToolbar(null);
+    }, [toolbar]);
     const handleCommentClick = useCallback((comment: string) => {
         if (!toolbar) return;
         addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, 'comment', comment);
@@ -674,10 +693,21 @@ export default function ReadingTestPage() {
                 onHighlight={handleHighlightClick}
                 onUnhighlight={handleUnhighlightClick}
                 onFlashcard={handleFlashcardClick}
+                onAiReview={handleAiReview}
                 onComment={handleCommentClick}
                 onClose={() => setToolbar(null)}
             />
         ) : null}
+        {aiReview && (
+            <InlineReviewPopup
+                x={aiReview.x}
+                y={aiReview.y}
+                selectedText={aiReview.selectedText}
+                context={aiReview.context}
+                contextType="reading"
+                onClose={() => setAiReview(null)}
+            />
+        )}
         {inlineReview && (
             <CommentEditPopover
                 x={inlineReview.x}

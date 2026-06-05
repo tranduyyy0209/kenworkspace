@@ -15,6 +15,7 @@ import {
   getNodeChain,
   type StateTreeNode,
 } from "@/lib/chess/analysis/wintrchess/types/StateTreeNode";
+import { Chess } from "chess.js";
 import { getTopEngineLine } from "@/lib/chess/analysis/wintrchess/types/EngineLine";
 import type { Evaluation } from "@/lib/chess/analysis/wintrchess/types/Evaluation";
 
@@ -25,12 +26,8 @@ export const MIN_SWING_CP = 150;
  *  mate is the same magnitude — finite cp anywhere on the other side
  *  produces a swing well over the 150-cp threshold. */
 const MATE_CP = 10_000;
-/** Cap the engine PV to this many plies (≈ 3 user moves). Past that the
- *  position has drifted far from the original tactic, branching gets wide,
- *  and the user spends working memory replaying the engine instead of
- *  internalising the lesson. Stockfish PVs at depth 14 routinely reach
- *  16+ plies; trimming keeps each puzzle a focused punch line. */
-const MAX_SOLUTION_PLIES = 6;
+/** One user move only — "what should I have played here?" */
+const MAX_SOLUTION_PLIES = 1;
 
 export interface ExtractedGamePuzzle {
   id: string;             // gp_<gameId12>_<ply>
@@ -76,6 +73,31 @@ function sideToMoveFromFen(fen: string): "w" | "b" {
  *  has exactly one move to give and its evaluation is mate ±1. We skip
  *  these — finding M1 isn't training, it's pattern recognition the player
  *  presumably already has by the time they're hanging mates. */
+/** Tactical moments only — quiet positional swings stay in game review. */
+function isTacticalMoment(
+  parent: StateTreeNode,
+  parentTop: NonNullable<ReturnType<typeof getTopEngineLine>>,
+): boolean {
+  if (parentTop.evaluation.type === "mate") return true;
+  const best = parentTop.moves[0];
+  if (!best?.uci) return false;
+  try {
+    const b = new Chess(parent.state.fen);
+    const m = b.move({
+      from: best.uci.slice(0, 2),
+      to: best.uci.slice(2, 4),
+      promotion: best.uci[4] ?? "q",
+    });
+    if (!m) return false;
+    if (m.flags.includes("c") || m.san.includes("+") || m.san.includes("#")) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 function isObviousMateInOne(parent: StateTreeNode): boolean {
   const top = getTopEngineLine(parent.state.engineLines);
   if (!top) return false;
@@ -124,6 +146,7 @@ export function extractTrainablePuzzles(
 
     if (swing < MIN_SWING_CP) continue;
     if (isObviousMateInOne(parent)) continue;
+    if (!isTacticalMoment(parent, parentTop)) continue;
 
     const ply = i;
     const fullmove = Math.floor((ply - 1) / 2) + 1;
@@ -131,7 +154,7 @@ export function extractTrainablePuzzles(
     const solutionMoves = parentTop.moves.slice(0, MAX_SOLUTION_PLIES).map((m) => m.uci);
     if (solutionMoves.length === 0) continue; // no PV → can't grade attempts
 
-    const themes: string[] = ["from-my-games"];
+    const themes: string[] = ["from-my-games", "tactical"];
     themes.push(cls === Classification.BLUNDER ? "blunder" : "mistake");
     // Tag puzzles whose engine PV ends in a mate as `mate` so they show
     // up in the same Mates filter as Lichess mate puzzles.

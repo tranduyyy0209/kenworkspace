@@ -421,8 +421,8 @@ export const translations = {
     dolphinOpenProfileColumnTutor: "Tutor",
     dolphinOpenProfileColumnStudent: "Student",
     dolphinOpenProfilePageTitle: "Launch Dolphin profile",
-    dolphinOpenProfilePairSlot1: "Tutor / student",
-    dolphinOpenProfilePairSlot2: "Tutor / student",
+    dolphinOpenProfilePairSlot1: "Pair A",
+    dolphinOpenProfilePairSlot2: "Pair B",
     dolphinOpenProfileIdLabel: "Profile ID",
     dolphinOpenProfileIdPlaceholder: "Paste Dolphin profile id",
     dolphinOpenProfilePickProfile: "Select profile…",
@@ -445,6 +445,11 @@ export const translations = {
     dolphinOpenProfileSuccess: "Start command sent — check Dolphin Anty.",
     dolphinOpenProfileNeedId: "Enter a profile id.",
     dolphinOpenProfileFailed: "Could not start profile.",
+    dolphinOpenProfileAutoLoginTrying:
+      "Preply login required — signing in from Dolphin Notes…",
+    dolphinOpenProfileAutoLoginOk: "Preply login restored from Notes.",
+    dolphinOpenProfileAutoLoginNoCreds:
+      "No login in Dolphin Notes (email|password|…). Add Notes or log in manually in Dolphin.",
     dolphinOpenProfileReusedRunning:
       "Profile already open in Dolphin — reusing it and continuing automation.",
     dolphinOpenProfileAssumeOpen:
@@ -487,6 +492,9 @@ export const translations = {
       "Scheduled Dolphin opens (local time)",
     dolphinOpenProfileLessonPlannedOpensTutor: "Tutor profile: {time}",
     dolphinOpenProfileLessonPlannedOpensStudent: "Student profile: {time}",
+    dolphinOpenProfileLessonPlannedOpensBoth: "Both profiles: {time}",
+    dolphinOpenProfileLessonHomeWarmup:
+      "Opening both profiles → Preply home (Join lesson button on a new tab)…",
     dolphinOpenProfileLessonPlannedOpensKeepTab:
       "Schedule is saved in this browser (localStorage). F5 reloads and continues waiting. Prevent Mac sleep.",
     dolphinOpenProfileLessonScheduleResuming:
@@ -518,11 +526,13 @@ export const translations = {
     dolphinOpenProfileLessonChatStartNotFeasible:
       "Lesson time is in the past or too soon (need at least ~10 minutes from now to open profiles before class). Pick a later lesson start.",
     dolphinOpenProfileLessonOpenNow:
-      "Lesson time has passed — opening tutor now, then student (reconnect).",
+      "Lesson time has passed — both profiles joining classroom now (reconnect).",
     dolphinOpenProfileLessonTutorJoining:
       "Tutor: opening Dolphin → Join lesson → classroom chat…",
+    dolphinOpenProfileLessonStudentJoining:
+      "Student: opening Dolphin → Join lesson…",
     dolphinOpenProfileLessonTutorDolphinOpened:
-      "Tutor: Join lesson + classroom chat ready. Student + paired chat at the next scheduled time.",
+      "Tutor: Join lesson + classroom chat ready.",
     dolphinOpenProfileLessonTutorOpenFailedContinue:
       "Continuing with student profile — you can press Start profile again after.",
     dolphinOpenProfileLessonEnteringTutor:
@@ -535,8 +545,10 @@ export const translations = {
       "In-lesson chat follows the lesson clock (same mm:ss as the preview). You can switch browser tabs — messages still send. Use Stop to cancel.",
     dolphinOpenProfileLessonStudentDolphinOpened:
       "Student Dolphin window opened. Starting classroom in-lesson chat…",
+    dolphinOpenProfileLessonStudentOpenFailedContinue:
+      "Continuing in-lesson chat — press Start profile again for student if needed.",
     dolphinOpenProfileLessonPlannedOpensPairedNote:
-      "Tutor: Dolphin opens at the first time. Student: second time, then paired in-lesson chat starts.",
+      "Profiles open on Preply home first (Join lesson visible). At the scheduled time, both join classroom together; in-lesson chat follows the lesson clock.",
     dolphinOpenProfileInvalidLessonStart: "Pick a valid lesson date and time.",
     dolphinOpenProfileLessonStartNotFeasible:
       "Lesson time is in the past or too soon: the 5-hour pre-trial window has no future send slots left. Move lesson start later.",
@@ -1086,7 +1098,8 @@ export const translations = {
       "One word at a time: write or speak a sentence in the app and pass the AI check. Next reminder ~15 min after you pass. If you skip it, one retry after ~1 h (no new words until you pass). Quiet hours 23:00–06:00. Use “Test vocabulary” to preview the notification.",
     vocabPushGateTitle: "Vocabulary reminder",
     vocabPushGateSubtitle:
-      "Use this word in your own English sentence (type or mic), then Check.",
+      "Use this word in your own English sentence (type or mic), then Check. {remaining} left today for Word reminder.",
+    vocabPushGateDailyDone: "Today's Word reminder target is complete.",
     vocabPushGateLoading: "Loading challenge…",
     vocabPushGateNone:
       "No pending word right now. The next push arrives when you pass the current word or when the schedule allows.",
@@ -1517,6 +1530,8 @@ export const translations = {
     flashcardFeedbackWrong: "Wrong usage",
     flashcardApplySuggestion: "Use this sentence",
     flashcardBetterSentence: "Better sentence",
+    flashcardSuggestionApplied:
+      "You used the suggested fix — this counts as correct.",
     flashcardSpellingNotes: "Spelling",
     flashcardGrammarNotes: "Grammar",
     flashcardSentenceTip: "Tip",
@@ -1855,6 +1870,9 @@ export const translations = {
       "Mic stays open for the whole test. Each answer is saved with audio + transcript for your tutor link.",
     speakingExamRunnerStart: "Start full mock",
     speakingExamRunnerProgress: "Question {current} of {total}",
+    speakingExamUnifiedTranscript: "Your answers (full mock log)",
+    speakingExamTranscriptListening: "Listening… your words appear here as you speak.",
+    speakingExamTranscriptWaiting: "Waiting for the next recording turn…",
     speakingExamRunnerRecording: "Recording — speak now",
     speakingExamRunnerPrep: "Preparation — plan your answer (no recording)",
     speakingExamRunnerUploading: "Saving your answer…",
@@ -2096,6 +2114,13 @@ export const translations = {
     speakingFluencyWords: "Words",
     speakingFluencyFillers: "Fillers",
     speakingFluencyDuration: "Duration",
+    speakingAiLiveTitle: "Live Q&A with AI",
+    speakingAiLiveHint:
+      "Connecting automatically — the tutor asks the question; you answer by voice. No Start button.",
+    speakingAiLiveTutorTitle: "IELTS Speaking tutor",
+    speakingRecordForScoreTitle: "Record for band score (optional)",
+    speakingRecordForScoreHint:
+      "Use this if you want a saved take + detailed IELTS band feedback.",
     speakingPart2CoachTitle: "Part 2 prep coach",
     speakingPart2CoachHint:
       "Tick what you will cover in your 1-minute prep, then speak for ~2 minutes.",
@@ -2145,6 +2170,7 @@ export const translations = {
     highlightButton: "Highlight",
     unhighlightButton: "Unhighlight",
     flashcardButton: "Add",
+    highlightNoteButton: "Note",
     inlineReviewButton: "Review",
     inlineReviewLoading: "Analyzing...",
     inlineReviewTitle: "AI Comment",
@@ -2682,8 +2708,8 @@ export const translations = {
     dolphinOpenProfileColumnTutor: "Gia sư",
     dolphinOpenProfileColumnStudent: "Học viên",
     dolphinOpenProfilePageTitle: "Khởi chạy profile Dolphin",
-    dolphinOpenProfilePairSlot1: "Gia sư / học viên",
-    dolphinOpenProfilePairSlot2: "Gia sư / học viên",
+    dolphinOpenProfilePairSlot1: "Cặp A",
+    dolphinOpenProfilePairSlot2: "Cặp B",
     dolphinOpenProfileIdLabel: "Profile ID",
     dolphinOpenProfileIdPlaceholder: "Dán id profile Dolphin",
     dolphinOpenProfilePickProfile: "Chọn profile…",
@@ -2706,6 +2732,11 @@ export const translations = {
     dolphinOpenProfileSuccess: "Đã gửi lệnh start — kiểm tra Dolphin Anty.",
     dolphinOpenProfileNeedId: "Nhập profile id.",
     dolphinOpenProfileFailed: "Không start được profile.",
+    dolphinOpenProfileAutoLoginTrying:
+      "Cần đăng nhập Preply — đang login từ Notes Dolphin…",
+    dolphinOpenProfileAutoLoginOk: "Đã đăng nhập Preply từ Notes.",
+    dolphinOpenProfileAutoLoginNoCreds:
+      "Notes Dolphin không có login (email|password|…). Thêm Notes hoặc login tay trong Dolphin.",
     dolphinOpenProfileReusedRunning:
       "Profile Dolphin đang mở sẵn — dùng lại và chạy tiếp automation.",
     dolphinOpenProfileAssumeOpen:
@@ -2746,6 +2777,9 @@ export const translations = {
     dolphinOpenProfileLessonPlannedOpensTitle: "Giờ mở Dolphin (giờ máy)",
     dolphinOpenProfileLessonPlannedOpensTutor: "Profile gia sư: {time}",
     dolphinOpenProfileLessonPlannedOpensStudent: "Profile học viên: {time}",
+    dolphinOpenProfileLessonPlannedOpensBoth: "Cả hai profile: {time}",
+    dolphinOpenProfileLessonHomeWarmup:
+      "Đang mở cả hai profile → Preply home (tab mới có nút Join lesson)…",
     dolphinOpenProfileLessonPlannedOpensKeepTab:
       "Lịch lưu trên trình duyệt (localStorage). F5 sẽ tải lại và tiếp tục chờ. Tránh Mac sleep.",
     dolphinOpenProfileLessonScheduleResuming:
@@ -2777,11 +2811,13 @@ export const translations = {
     dolphinOpenProfileLessonChatStartNotFeasible:
       "Giờ học đã qua hoặc quá sát (cần ít nhất ~10 phút từ bây giờ để mở profile trước giờ học). Chọn giờ học muộn hơn.",
     dolphinOpenProfileLessonOpenNow:
-      "Giờ học đã qua — mở gia sư ngay, rồi học viên (mở lại profile).",
+      "Giờ học đã qua — cả hai profile vào classroom ngay (mở lại).",
     dolphinOpenProfileLessonTutorJoining:
       "Gia sư: mở Dolphin → Join lesson → chat trong classroom…",
+    dolphinOpenProfileLessonStudentJoining:
+      "Học viên: mở Dolphin → Join lesson…",
     dolphinOpenProfileLessonTutorDolphinOpened:
-      "Gia sư: đã Join lesson + chat classroom. Học viên + chat cặp ở mốc tiếp theo.",
+      "Gia sư: đã Join lesson + chat classroom.",
     dolphinOpenProfileLessonTutorOpenFailedContinue:
       "Vẫn mở profile học viên — sau đó bấm Start profile lại nếu cần.",
     dolphinOpenProfileLessonEnteringTutor:
@@ -2794,8 +2830,10 @@ export const translations = {
       "Chat in-lesson theo giờ học (đúng mm:ss như preview). Có thể đổi tab trình duyệt — tin vẫn gửi. Bấm Stop để hủy.",
     dolphinOpenProfileLessonStudentDolphinOpened:
       "Đã mở Dolphin học viên. Đang vào classroom + chat in-lesson…",
+    dolphinOpenProfileLessonStudentOpenFailedContinue:
+      "Vẫn chạy chat in-lesson — bấm Start profile lại cho học viên nếu cần.",
     dolphinOpenProfileLessonPlannedOpensPairedNote:
-      "Gia sư: mở Dolphin lúc mốc đầu. Học viên: mốc thứ hai, rồi chat trong giờ học chạy.",
+      "Trước tiên mở Preply home (có nút Join lesson). Đến giờ hẹn, cả hai vào classroom cùng lúc; chat in-lesson theo giờ học.",
     dolphinOpenProfileInvalidLessonStart: "Chọn ngày giờ học hợp lệ.",
     dolphinOpenProfileLessonStartNotFeasible:
       "Giờ học đã qua hoặc quá sát: trong cửa sổ 5 giờ trước buổi học không còn mốc gửi ngẫu nhiên nào ở tương lai. Đẩy giờ học ra sau hơn.",
@@ -3339,7 +3377,8 @@ export const translations = {
       "Mỗi lần một từ: gõ hoặc nói câu trong app, AI chấm đạt mới nhắc từ kế (~15 phút sau khi pass). Không làm thì ~1 giờ nhắc lại đúng từ đó một lần (không gửi từ mới). Im lặng 23:00–06:00. «Thử từ vựng» để xem noti mẫu.",
     vocabPushGateTitle: "Nhắc từ vựng",
     vocabPushGateSubtitle:
-      "Dùng từ này trong câu tiếng Anh của bạn (gõ hoặc mic), rồi bấm Chấm.",
+      "Dùng từ này trong câu tiếng Anh của bạn (gõ hoặc mic), rồi bấm Chấm. Còn {remaining} lần Word reminder hôm nay.",
+    vocabPushGateDailyDone: "Đã hoàn thành Word reminder hôm nay.",
     vocabPushGateLoading: "Đang tải…",
     vocabPushGateNone:
       "Hiện không có từ đang chờ. Từ kế sẽ tới khi bạn pass từ hiện tại hoặc đến lịch nhắc.",
@@ -3765,6 +3804,8 @@ export const translations = {
     flashcardFeedbackWrong: "Dùng sai",
     flashcardApplySuggestion: "Dùng câu này",
     flashcardBetterSentence: "Câu gợi ý",
+    flashcardSuggestionApplied:
+      "Bạn đã dùng câu gợi ý — tính là đạt.",
     flashcardSpellingNotes: "Chính tả",
     flashcardGrammarNotes: "Ngữ pháp",
     flashcardSentenceTip: "Gợi ý từ",
@@ -4098,6 +4139,9 @@ export const translations = {
       "Mic mở suốt bài thi. Mỗi câu được lưu audio + transcript (link cho cô).",
     speakingExamRunnerStart: "Bắt đầu thi một lượt",
     speakingExamRunnerProgress: "Câu {current} / {total}",
+    speakingExamUnifiedTranscript: "Đáp án của bạn (log cả bài mock)",
+    speakingExamTranscriptListening: "Đang nghe… lời bạn nói hiện ở đây.",
+    speakingExamTranscriptWaiting: "Chờ lượt ghi âm tiếp theo…",
     speakingExamRunnerRecording: "Đang ghi — nói đi",
     speakingExamRunnerPrep: "Chuẩn bị — ghi chú (chưa ghi âm)",
     speakingExamRunnerUploading: "Đang lưu câu trả lời…",
@@ -4341,6 +4385,13 @@ export const translations = {
     speakingFluencyWords: "Từ",
     speakingFluencyFillers: "Filler",
     speakingFluencyDuration: "Thời lượng",
+    speakingAiLiveTitle: "Hỏi đáp trực tiếp với AI",
+    speakingAiLiveHint:
+      "Tự kết nối — tutor đọc câu hỏi, bạn trả lời bằng giọng nói. Không cần bấm Bắt đầu.",
+    speakingAiLiveTutorTitle: "Tutor IELTS Speaking",
+    speakingRecordForScoreTitle: "Ghi âm để chấm band (tuỳ chọn)",
+    speakingRecordForScoreHint:
+      "Dùng khi bạn muốn lưu bản ghi + nhận feedback band IELTS chi tiết.",
     speakingPart2CoachTitle: "Coach chuẩn bị Part 2",
     speakingPart2CoachHint:
       "Tick những góc bạn sẽ nói trong 1 phút prep, rồi nói ~2 phút.",
@@ -4389,6 +4440,7 @@ export const translations = {
     highlightButton: "Đánh dấu",
     unhighlightButton: "Bỏ đánh dấu",
     flashcardButton: "Thêm",
+    highlightNoteButton: "Ghi chú",
     inlineReviewButton: "Nhận xét",
     inlineReviewLoading: "Đang phân tích...",
     inlineReviewTitle: "Nhận xét AI",

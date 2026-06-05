@@ -20,7 +20,7 @@ import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 /**
  * Open profile: pre-trial path is Messages + hello only (`runPreplyRecentThreadHello`).
  * Preply lesson chats passes `preplyLessonEntryRole` for home → classroom (in-lesson chat).
- * Tutor starts before student (sequential), never the same wall-clock beat.
+ * Lesson chats: tutor + student open together; home tab warmup then Join lesson.
  */
 export const maxDuration = 300;
 export const runtime = "nodejs";
@@ -42,6 +42,8 @@ const bodySchema = z.object({
    * Optional hello / in-lesson bubbles when `openRecentPreplyHello` is true.
    */
   preplyLessonEntryRole: z.enum(["tutor", "student"]).optional(),
+  /** Home tab only (new tab on `…/{locale}/home`) — no Join lesson yet. */
+  preplyLessonHomeWarmup: z.boolean().optional().default(false),
   /** Override default `…/{locale}/home` (tutor + student). */
   preplyLessonEntryStartUrl: z.string().url().optional(),
   /** Two-letter locale for default URLs (`en`, `vi`, …). */
@@ -137,6 +139,7 @@ export async function POST(req: Request) {
     preplyHelloTypingTypoSim,
     preplyHelloTypingPasteSim,
     preplyLessonEntryRole,
+    preplyLessonHomeWarmup,
     preplyLessonEntryStartUrl,
     preplyLocale,
     preplyMessagesUrl,
@@ -194,7 +197,7 @@ export async function POST(req: Request) {
         );
         madeVisible = result.madeVisible;
       } finally {
-        await browser.close().catch(() => {});
+        // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.
       }
       return NextResponse.json({
         ok: true,
@@ -254,6 +257,7 @@ export async function POST(req: Request) {
       reuseAttachOnly &&
       !openRecentPreplyHello &&
       !preplyLessonEntryRole &&
+      !preplyLessonHomeWarmup &&
       (preplyInLessonBubbles?.length ?? 0) === 0;
 
     if (skipPreplyAutomation) {
@@ -268,24 +272,20 @@ export async function POST(req: Request) {
     let preplyHelloSent = false;
     let preplyLessonTabsOpened = false;
 
-    if (preplyLessonEntryRole) {
+    if (preplyLessonHomeWarmup) {
+      await runPreplyLessonTabRefreshOnly({
+        wsEndpoint,
+        locale: preplyLocale,
+        lessonEntryStartUrl: preplyLessonEntryStartUrl,
+        preferNewTab: true,
+      });
+      preplyLessonTabsOpened = true;
+    } else if (preplyLessonEntryRole) {
       const useInLesson =
         (preplyInLessonBubbles?.length ?? 0) > 0 &&
         preplyLessonDurationSec != null &&
         preplyLessonTimelineAnchorMs != null;
-      const lessonRefreshOnly =
-        reuseAttachOnly &&
-        !openRecentPreplyHello &&
-        !useInLesson;
 
-      if (lessonRefreshOnly) {
-        await runPreplyLessonTabRefreshOnly({
-          wsEndpoint,
-          locale: preplyLocale,
-          lessonEntryStartUrl: preplyLessonEntryStartUrl,
-        });
-        preplyLessonTabsOpened = true;
-      } else {
       await runPreplyLessonTabsAndOptionalHello({
         wsEndpoint,
         dolphinProfileId: profileId,
@@ -309,7 +309,6 @@ export async function POST(req: Request) {
       });
       preplyLessonTabsOpened = true;
       preplyHelloSent = openRecentPreplyHello;
-      }
     } else if (openRecentPreplyHello) {
       const messagesUrl =
         preplyMessagesUrl?.trim() ||
@@ -351,7 +350,7 @@ export async function POST(req: Request) {
           loginRequired = true;
         }
       } finally {
-        await browser.close().catch(() => {});
+        // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.
       }
     } catch {
       // best-effort only

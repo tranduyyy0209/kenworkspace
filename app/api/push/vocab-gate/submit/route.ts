@@ -1,18 +1,25 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { checkFlashcardSentence } from "@/lib/flashcard-check-sentence-server";
-import { sentenceCheckPassesPractice } from "@/lib/flashcard-sentence-feedback";
+import {
+  honorAppliedModelCorrection,
+  sentenceCheckPassesPractice,
+} from "@/lib/flashcard-sentence-feedback";
 import { getAuthUser } from "@/lib/get-auth-user";
 import {
   completeVocabPushGatePass,
   fetchVocabPushGates,
   isMissingVocabPushGateTable,
 } from "@/lib/push/vocab-push-gate-db";
+import { incrementVocabReminderOnPass } from "@/lib/push/increment-vocab-reminder-server";
 import { bumpVocabPushOffset } from "@/lib/push/send-vocab-reminder";
+import { VOCAB_REMINDER_DAILY_TARGET } from "@/lib/vocab-reminder-daily";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 const bodySchema = z.object({
   sentence: z.string().min(3).max(1200),
+  expectedCorrection: z.string().min(1).max(1200).optional(),
+  definition: z.string().max(2000).optional(),
 });
 
 /** POST — check sentence for pending gate word; advance queue on `good`. */
@@ -60,23 +67,38 @@ export async function POST(req: Request) {
   }
 
   try {
-    const result = await checkFlashcardSentence({
+    const raw = await checkFlashcardSentence({
       word: gate.word,
       sentence: body.sentence,
-      definition: gate.definition,
+      definition: body.definition?.trim() || gate.definition,
     });
+    const result = honorAppliedModelCorrection(
+      body.sentence,
+      body.expectedCorrection,
+      raw,
+    );
 
     const passed = sentenceCheckPassesPractice(result.status);
+    let reminderCount: number | undefined;
+    let reminderTarget: number | undefined;
+    let reminderCompleted: boolean | undefined;
     if (passed) {
       await completeVocabPushGatePass(db, user.id, () =>
         bumpVocabPushOffset(db, user.id, 1),
       );
+      const counter = await incrementVocabReminderOnPass(db, user.id);
+      reminderCount = counter.value;
+      reminderCompleted = counter.completed;
+      reminderTarget = VOCAB_REMINDER_DAILY_TARGET;
     }
 
     return NextResponse.json({
       ...result,
       gatePassed: passed,
       nextWordAfterMinutes: passed ? 15 : null,
+      reminderCount,
+      reminderTarget,
+      reminderCompleted,
     });
   } catch (e) {
     if (e instanceof Error && e.message === "missing_openai_key") {

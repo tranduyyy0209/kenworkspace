@@ -47,14 +47,27 @@ async function gotoPreplyHome(page: Page, homeUrl: string): Promise<void> {
   await page.bringToFront().catch(() => {});
 }
 
+export type AcquirePreplyLessonPageOpts = {
+  /** Fresh tab on `…/{locale}/home` so Join lesson is always visible. */
+  preferNewTab?: boolean;
+};
+
 /**
- * Preply lesson chats: always land on `…/{locale}/home` first (reuse any Preply tab).
+ * Preply lesson chats: land on `…/{locale}/home` first.
+ * Default `preferNewTab` opens a new tab (Join lesson button on home).
  */
 export async function acquirePreplyLessonPage(
   context: BrowserContext,
   startUrl: string,
   existing?: Page | null,
+  opts?: AcquirePreplyLessonPageOpts,
 ): Promise<Page> {
+  if (opts?.preferNewTab) {
+    const page = await context.newPage();
+    await gotoPreplyHome(page, startUrl);
+    return page;
+  }
+
   let page: Page | null =
     existing && !existing.isClosed()
       ? existing

@@ -1,8 +1,10 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VocabPushGateModal } from "@/components/flashcards/VocabPushGateModal";
+import { useVocabGateInAppSchedule } from "@/components/flashcards/use-vocab-gate-in-app-schedule";
+import { snoozeVocabGatePopup } from "@/lib/vocab-gate-in-app-schedule";
 
 function VocabPushGateLauncherInner() {
   const searchParams = useSearchParams();
@@ -34,8 +36,20 @@ function VocabPushGateLauncherInner() {
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
   }, [router]);
 
+  const handleScheduleOpen = useCallback(() => {
+    setOpen(true);
+    setReloadKey((k) => k + 1);
+  }, []);
+
+  useVocabGateInAppSchedule({
+    open: true,
+    modalOpen: open,
+    onShouldOpen: handleScheduleOpen,
+  });
+
   function handleClose() {
     setOpen(false);
+    snoozeVocabGatePopup();
     if (searchParams.get("vocabGate")) {
       const next = new URLSearchParams(searchParams.toString());
       next.delete("vocabGate");

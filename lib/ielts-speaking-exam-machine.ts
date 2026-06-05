@@ -131,6 +131,8 @@ export type RunSpeakingExamOptions = {
     onProgress: (done: number, total: number) => void,
   ) => Promise<MockScoreAggregate>;
   t: (key: string) => string;
+  /** Browser/live transcript captured during a recording segment (unified mock log). */
+  getSegmentTranscript?: (segmentKey: string) => string;
 };
 
 export async function runSpeakingExamMachine(
@@ -145,6 +147,7 @@ export async function runSpeakingExamMachine(
     handlers,
     scoreMock,
     t,
+    getSegmentTranscript,
   } = opts;
   const segments = buildSpeakingExamSegments(exam);
   const segmentTotal = segments.length;
@@ -299,6 +302,7 @@ export async function runSpeakingExamMachine(
       try {
         const { blob, blobMime, fileExt } = await stopRecording();
         void playBeep(660, 90, 0.02);
+        const liveTranscript = getSegmentTranscript?.(seg.segmentKey)?.trim();
         const uploaded = await uploadSpeakingClip({
           blob,
           blobMime,
@@ -307,6 +311,7 @@ export async function runSpeakingExamMachine(
           questionText: seg.question.text,
           part: seg.question.part,
           topicName: seg.question.topicName,
+          priorTranscript: liveTranscript,
         });
         await saveDraft(seg.question.id, uploaded.transcript, {
           lastAudioPath: uploaded.audioPath,

@@ -152,7 +152,7 @@ export function DolphinOpenProfileView({
         <div
           className={`${
             preplyLessonChatsLayout
-              ? "w-full space-y-3"
+              ? "w-full space-y-10"
               : flat
                 ? "space-y-4"
                 : variant === "embedded"
@@ -194,6 +194,28 @@ export function DolphinOpenProfileView({
               preplyLessonChatsLayout && variant === "embedded" && !showLessonChatsHeading
             }
             bulkRunState={bulkRunState}
+          />
+          <DolphinOpenProfilePairPanel
+            keys={
+              preplyLessonChatsLayout
+                ? dolphinProfilePanelKeys("lesson-b")
+                : dolphinProfilePanelKeys("p2")
+            }
+            idPrefix={preplyLessonChatsLayout ? "preply-lesson-b" : "dolphin-open-b"}
+            allowed={allowed}
+            panelTitle={t("dolphinOpenProfilePairSlot2")}
+            alwaysLessonChatTabs={preplyLessonChatsLayout}
+            scheduleSlotOffsetMs={
+              preplyLessonChatsLayout ? 2 * 60 * 60 * 1000 : 0
+            }
+            dolphinProfiles={dolphinProfiles}
+            dolphinProfilesLoading={dolphinProfilesLoading}
+            dolphinProfilesError={dolphinProfilesError}
+            hideTitle={flat}
+            flat={flat}
+            embeddedLessonLayout={
+              preplyLessonChatsLayout && variant === "embedded" && !showLessonChatsHeading
+            }
           />
         </div>
       )}

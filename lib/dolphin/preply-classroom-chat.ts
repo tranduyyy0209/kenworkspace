@@ -222,8 +222,19 @@ async function tapPreplyEnterClassroomOnce(page: Page): Promise<void> {
   await humanWait(1_000, 2_400);
 }
 
-/** Home hub → Join lesson / Enter classroom (×2 on home; once on lobby). */
-export async function tapPreplyLiveLessonCtaTwice(
+/** F5 reloads after a failed Join / Enter classroom lookup (initial try + this many retries). */
+export const PREPLY_JOIN_LESSON_F5_RETRIES = 2;
+
+function preplyHomeUrlFromPage(page: Page, fallback = "https://preply.com/en/home"): string {
+  try {
+    const m = page.url().match(/^(https:\/\/preply\.com\/[a-z]{2})/i);
+    return m ? `${m[1]}/home` : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+async function tapPreplyLiveLessonCtaOnce(
   page: Page,
   opts?: { fast?: boolean },
 ): Promise<void> {
@@ -255,6 +266,35 @@ export async function tapPreplyLiveLessonCtaTwice(
   );
 }
 
+/** Home hub → Join lesson / Enter classroom (×2 on home; once on lobby). F5 retries on UI mismatch. */
+export async function tapPreplyLiveLessonCtaTwice(
+  page: Page,
+  opts?: { fast?: boolean; homeUrl?: string; f5Retries?: number },
+): Promise<void> {
+  const homeUrl = opts?.homeUrl ?? preplyHomeUrlFromPage(page);
+  const f5Retries = opts?.f5Retries ?? PREPLY_JOIN_LESSON_F5_RETRIES;
+  const maxAttempts = f5Retries + 1;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await tapPreplyLiveLessonCtaOnce(page, opts);
+      return;
+    } catch (e) {
+      lastError = e;
+      if (attempt >= maxAttempts) break;
+      console.log(
+        `[preply-classroom] Join/Enter CTA not ready (${attempt}/${maxAttempts}) — reloading tab`,
+      );
+      await reloadPreplyLessonTab(page, homeUrl);
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error(String(lastError));
+}
+
 /**
  * Home / classroom-v2 lobby → live lesson + chat. Reloads and retries on failure.
  */
@@ -275,7 +315,11 @@ export async function enterPreplyClassroomWithChat(
         .catch(() => false);
 
       if (!hasComposer) {
-        await tapPreplyLiveLessonCtaTwice(lessonPage, { fast: true });
+        await tapPreplyLiveLessonCtaTwice(lessonPage, {
+          fast: true,
+          homeUrl,
+          f5Retries: PREPLY_JOIN_LESSON_F5_RETRIES,
+        });
         await humanWait(1_200, 2_800);
       }
       await ensurePreplyClassroomChatOpen(lessonPage, {

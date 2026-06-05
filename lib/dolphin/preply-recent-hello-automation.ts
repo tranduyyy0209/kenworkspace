@@ -268,7 +268,7 @@ export async function runPreplySendOneInLessonBubble(params: {
 
     await sendPreplyClassroomChatBubble(page, params.text, params.typing);
   } finally {
-    await browser.close().catch(() => {});
+    // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.
   }
 }
 
@@ -555,6 +555,6 @@ export async function runPreplyRecentThreadHello(params: {
       ? lastError
       : new Error(String(lastError));
   } finally {
-    await browser.close().catch(() => {});
+    // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.
   }
 }

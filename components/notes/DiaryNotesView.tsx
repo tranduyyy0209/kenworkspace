@@ -20,7 +20,7 @@ import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { authFetch } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
-import { DiaryCheckPanel } from "@/components/notes/DiaryCheckPanel";
+import { SpeakingFeedbackPanel } from "@/components/ielts-speaking/SpeakingFeedbackPanel";
 import { DiaryMotivationPanel } from "@/components/notes/DiaryMotivationPanel";
 import { DIARY_TOOLBAR_ICON_BTN } from "@/lib/diary-toolbar";
 import { DiaryVoiceDictationButton } from "@/components/notes/DiaryVoiceDictationButton";
@@ -55,13 +55,14 @@ import {
     countWordsFromHtml,
 } from "@/lib/diary-stats";
 import {
-    applyDiaryCheckHighlights,
     DIARY_CHECK_MIN_WORDS,
     diaryCheckWordCount,
     diaryHtmlToCheckText,
 } from "@/lib/diary-check-text";
-import { normalizeDiaryCheckFeedback } from "@/lib/diary-check-feedback";
-import type { DiaryCheckResult } from "@/lib/diary-check-feedback";
+import { DIARY_CAM_CHECK_MIN_WORDS, isDiaryCamPrompt } from "@/lib/diary-cam-prompts";
+import type { SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
+import { parseStoredSpeakingFeedback } from "@/lib/ielts-speaking-feedback-parse";
+import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
 import {
     detectUsedQuickModesFromHtml,
     diaryQuickModeHtml,
@@ -217,8 +218,12 @@ export function DiaryNotesView() {
     const [contextTag, setContextTag] = useState<DiaryContextTag | null>(null);
     const [moodTick, setMoodTick] = useState(0);
     const [diaryCheckBusy, setDiaryCheckBusy] = useState(false);
-    const [diaryCheckResult, setDiaryCheckResult] =
-        useState<DiaryCheckResult | null>(null);
+    const [diarySpeakingFeedback, setDiarySpeakingFeedback] =
+        useState<SpeakingFeedbackResult | null>(null);
+    const [diarySpeakingFluency, setDiarySpeakingFluency] =
+        useState<SpeakingFluencyMetrics | null>(null);
+    const [diarySpeakingUniformBands, setDiarySpeakingUniformBands] =
+        useState(false);
     const [diaryListOpen, setDiaryListOpen] = useState(true);
     const [suggestTitleBusy, setSuggestTitleBusy] = useState(false);
     const diaryCheckInFlight = useRef(false);
@@ -795,11 +800,16 @@ export function DiaryNotesView() {
             selectedId && isEditorReady ? diaryCheckWordCount(body) : 0,
         [selectedId, isEditorReady, body],
     );
+    const diaryCheckMinWords = isDiaryCamPrompt(displayPrompt)
+        ? DIARY_CAM_CHECK_MIN_WORDS
+        : DIARY_CHECK_MIN_WORDS;
     const diaryCheckCanSubmit =
-        diaryCheckTextWords >= DIARY_CHECK_MIN_WORDS && !diaryCheckBusy;
+        diaryCheckTextWords >= diaryCheckMinWords && !diaryCheckBusy;
 
     useEffect(() => {
-        setDiaryCheckResult(null);
+        setDiarySpeakingFeedback(null);
+        setDiarySpeakingFluency(null);
+        setDiarySpeakingUniformBands(false);
     }, [body, selectedId]);
 
     useEffect(() => {
@@ -808,24 +818,36 @@ export function DiaryNotesView() {
 
     const runDiaryCheck = useCallback(async () => {
         const plain = diaryHtmlToCheckText(body);
-        if (diaryCheckWordCount(body) < DIARY_CHECK_MIN_WORDS || !plain) {
+        const minWords = isDiaryCamPrompt(displayPrompt)
+            ? DIARY_CAM_CHECK_MIN_WORDS
+            : DIARY_CHECK_MIN_WORDS;
+        if (diaryCheckWordCount(body) < minWords || !plain) {
             toast.info(
-                t("notesDiaryCheckTooShort").replace(
-                    "{n}",
-                    String(DIARY_CHECK_MIN_WORDS),
-                ),
+                t("notesDiaryCheckTooShort").replace("{n}", String(minWords)),
             );
             return;
         }
         if (diaryCheckInFlight.current) return;
         diaryCheckInFlight.current = true;
         setDiaryCheckBusy(true);
-        setDiaryCheckResult(null);
+        setDiarySpeakingFeedback(null);
+        setDiarySpeakingFluency(null);
+        setDiarySpeakingUniformBands(false);
+        const question =
+            displayPrompt.cueCardText ?? displayPrompt.prompt;
+        const questionId =
+            displayPrompt.cam?.questionId ?? `diary:${displayPrompt.id}`;
         try {
             const res = await authFetch("/api/diary/check", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ text: plain.slice(0, 8000) }),
+                body: JSON.stringify({
+                    text: plain.slice(0, 8000),
+                    question,
+                    questionId,
+                    topicName: displayPrompt.cam?.topicLabel,
+                    locale: loc,
+                }),
             });
             const data = (await res.json()) as Record<string, unknown>;
             if (!res.ok) {
@@ -836,36 +858,29 @@ export function DiaryNotesView() {
                 );
                 return;
             }
-            const fb = normalizeDiaryCheckFeedback(data);
+            const fb = parseStoredSpeakingFeedback(data.feedback);
             if (!fb) {
                 toast.error(t("notesDiaryCheckError"));
                 return;
             }
-            setDiaryCheckResult(fb);
+            setDiarySpeakingFeedback(fb);
+            const fluencyRaw = data.fluency;
+            if (
+                fluencyRaw &&
+                typeof fluencyRaw === "object" &&
+                typeof (fluencyRaw as SpeakingFluencyMetrics).wordCount ===
+                    "number"
+            ) {
+                setDiarySpeakingFluency(fluencyRaw as SpeakingFluencyMetrics);
+            }
+            setDiarySpeakingUniformBands(data.uniformBands === true);
         } catch {
             toast.error(t("notesDiaryCheckError"));
         } finally {
             setDiaryCheckBusy(false);
             diaryCheckInFlight.current = false;
         }
-    }, [body, t]);
-
-    const applyDiaryCheckFixes = useCallback(() => {
-        if (!diaryCheckResult?.highlights.length) return;
-        const { html, appliedCount } = applyDiaryCheckHighlights(
-            body,
-            diaryCheckResult.highlights,
-        );
-        if (appliedCount === 0) {
-            toast.info(t("notesDiaryCheckApplyNone"));
-            return;
-        }
-        setBody(html);
-        setDiaryCheckResult(null);
-        toast.success(
-            t("notesDiaryCheckApplied").replace("{n}", String(appliedCount)),
-        );
-    }, [body, diaryCheckResult, t]);
+    }, [body, displayPrompt, loc, t, diaryCheckMinWords]);
 
     useEffect(() => {
         if (selected?.diaryDate !== todayYmd || !selectedId || !isEditorReady) {
@@ -939,11 +954,11 @@ export function DiaryNotesView() {
     const runSuggestTitle = useCallback(async () => {
         if (!selectedId || !isEditorReady || !selected?.diaryDate) return;
         const plain = diaryHtmlToCheckText(body);
-        if (diaryCheckWordCount(body) < DIARY_CHECK_MIN_WORDS) {
+        if (diaryCheckWordCount(body) < diaryCheckMinWords) {
             toast.info(
                 t("notesDiarySuggestTitleTooShort").replace(
                     "{n}",
-                    String(DIARY_CHECK_MIN_WORDS),
+                    String(diaryCheckMinWords),
                 ),
             );
             return;
@@ -981,7 +996,16 @@ export function DiaryNotesView() {
         } finally {
             setSuggestTitleBusy(false);
         }
-    }, [body, isEditorReady, loc, saveNote, selected?.diaryDate, selectedId, t]);
+    }, [
+        body,
+        diaryCheckMinWords,
+        isEditorReady,
+        loc,
+        saveNote,
+        selected?.diaryDate,
+        selectedId,
+        t,
+    ]);
 
     const diaryEditorToolbar = useMemo(() => {
         if (!isEditorReady) return null;
@@ -1365,7 +1389,7 @@ export function DiaryNotesView() {
                                                 suggestTitleBusy ||
                                                 !isEditorReady ||
                                                 diaryCheckWordCount(body) <
-                                                    DIARY_CHECK_MIN_WORDS
+                                                    diaryCheckMinWords
                                             }
                                             onClick={() => void runSuggestTitle()}
                                             className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 sm:text-sm"
@@ -1425,19 +1449,30 @@ export function DiaryNotesView() {
                                             spellCheck
                                             spellCheckLang="en"
                                         />
-                                        {diaryCheckResult ? (
-                                            <div className="mt-2">
-                                                <DiaryCheckPanel
-                                                    result={diaryCheckResult}
-                                                    onApply={
-                                                        diaryCheckResult
-                                                            .highlights.length >
-                                                        0
-                                                            ? applyDiaryCheckFixes
-                                                            : undefined
-                                                    }
-                                                />
-                                            </div>
+                                        {diarySpeakingFeedback ? (
+                                            <SpeakingFeedbackPanel
+                                                part="2"
+                                                feedback={diarySpeakingFeedback}
+                                                fluency={
+                                                    diarySpeakingFluency ??
+                                                    undefined
+                                                }
+                                                uniformBands={
+                                                    diarySpeakingUniformBands
+                                                }
+                                                onDismiss={() => {
+                                                    setDiarySpeakingFeedback(
+                                                        null,
+                                                    );
+                                                    setDiarySpeakingFluency(
+                                                        null,
+                                                    );
+                                                    setDiarySpeakingUniformBands(
+                                                        false,
+                                                    );
+                                                }}
+                                                t={t}
+                                            />
                                         ) : null}
                                     </>
                                 ) : (

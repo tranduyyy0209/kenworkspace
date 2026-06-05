@@ -21,7 +21,9 @@ import {
   diaryMoodEmojiClass,
   getDiaryMoodsLastDays,
 } from "@/lib/diary-mood";
+import { DiaryCueCardPrompt } from "@/components/notes/DiaryCueCardPrompt";
 import type { DiaryPrompt, DiaryPromptTier } from "@/lib/diary-prompts";
+import { diaryPromptPlainText } from "@/lib/diary-cue-card-format";
 import {
   DIARY_WORD_BONUS,
   DIARY_WORD_GOAL,
@@ -293,13 +295,19 @@ export function DiaryMotivationPanel({
         </div>
         {tagRow}
         <div className="flex w-full flex-col gap-2">
-          <p className="w-full text-sm leading-snug text-zinc-800 dark:text-zinc-200">
+          <div className="flex w-full gap-1.5">
             <Lightbulb
-              className="mr-1.5 inline-block h-4 w-4 shrink-0 align-text-top text-amber-600 dark:text-amber-400"
+              className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
               aria-hidden
             />
-            {prompt.prompt}
-          </p>
+            {prompt.cam ? (
+              <DiaryCueCardPrompt prompt={prompt} className="min-w-0 flex-1" />
+            ) : (
+              <p className="min-w-0 flex-1 whitespace-pre-wrap text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
+                {diaryPromptPlainText(prompt)}
+              </p>
+            )}
+          </div>
           {promptActions}
         </div>
       </div>
@@ -314,15 +322,24 @@ export function DiaryMotivationPanel({
       {tagRow}
       <div className="flex w-full flex-col gap-2">
         <div className="w-full min-w-0">
-          <p className="text-sm font-medium leading-snug text-zinc-900 dark:text-zinc-100">
+          <div className="flex gap-1.5">
             <Lightbulb
-              className="mr-1.5 inline-block h-4 w-4 shrink-0 align-text-top text-amber-600 dark:text-amber-400"
+              className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
               aria-hidden
             />
-            {prompt.prompt}
-          </p>
+            {prompt.cam ? (
+              <DiaryCueCardPrompt
+                prompt={prompt}
+                className="min-w-0 flex-1 font-medium"
+              />
+            ) : (
+              <p className="min-w-0 flex-1 whitespace-pre-wrap text-sm font-medium leading-relaxed text-zinc-900 dark:text-zinc-100">
+                {diaryPromptPlainText(prompt)}
+              </p>
+            )}
+          </div>
           {prompt.hint ? (
-            <p className="mt-1 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
+            <p className="mt-1.5 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
               {prompt.hint}
             </p>
           ) : null}

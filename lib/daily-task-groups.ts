@@ -28,13 +28,13 @@ export const RETIRED_DAILY_TASK_IDS = [
   "vocab_sentence_5",
   "chess_game_15_10",
   "chess_analyze_wrong",
+  "chess_game_puzzles_5",
 ] as const;
 
 /** Chess daily tasks — same set every day (no weekend split). */
 export const CHESS_TASK_IDS = [
   "chess_learn_chapter",
   "chess_puzzles_15",
-  "chess_game_puzzles_5",
 ] as const;
 
 export const READING_TASK_SET = new Set<string>(READING_TASK_IDS);

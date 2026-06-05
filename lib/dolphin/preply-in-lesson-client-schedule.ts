@@ -10,6 +10,8 @@ export type SchedulePreplyInLessonTimelineParams = {
   sendBubble: (bubble: PreplyInLessonScheduledBubble) => Promise<void>;
   /** Floor gap between sends when catching up late (ms). */
   catchUpGapMs?: number;
+  /** Skip bubbles at or before this lesson second (F5 resume). */
+  skipBeforeAtSec?: number;
   /** Called once after the last bubble has been dispatched. */
   onComplete?: () => void;
 };
@@ -31,8 +33,14 @@ export function schedulePreplyInLessonTimeline(
   }
 
   const catchUpGapMs = params.catchUpGapMs ?? 12_000;
-  const sorted = [...params.timeline].sort((a, b) => a.atSec - b.atSec);
+  const skipBeforeAtSec = params.skipBeforeAtSec ?? -1;
+  const sorted = [...params.timeline]
+    .sort((a, b) => a.atSec - b.atSec)
+    .filter((b) => b.atSec > skipBeforeAtSec);
   if (sorted.length === 0) {
+    if (params.onComplete) {
+      queueMicrotask(() => params.onComplete?.());
+    }
     return () => {};
   }
 

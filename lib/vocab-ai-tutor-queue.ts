@@ -1,14 +1,14 @@
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { cardLemma } from "@/lib/flashcard-quiz";
 
-const QUEUE_SIZE = 10;
+const QUEUE_SIZE = 5;
 
 function sessionLemmaKey(card: Flashcard): string {
   const lemma = cardLemma(card).trim() || card.word.trim();
   return lemma.toLowerCase();
 }
 
-/** Pick up to 10 cards for today's AI vocab session (recent first, one card per lemma). */
+/** Pick up to 5 cards for today's AI vocab session (recent first, one card per lemma). */
 export function pickVocabAiSessionCards(cards: Flashcard[]): Flashcard[] {
   if (cards.length === 0) return [];
   const sorted = [...cards].sort((a, b) => {

@@ -57,6 +57,15 @@ export function practiceSelectionPool<T extends Flashcard>(cards: T[]): T[] {
   return cards.length > 0 ? cards : active;
 }
 
+/** Cap distractor pool so quiz prep stays fast with large libraries. */
+export function capPracticeDistractorPool<T extends Flashcard>(
+  cards: T[],
+  max = 48,
+): T[] {
+  if (cards.length <= max) return cards;
+  return practiceSelectionPool(cards).slice(0, max);
+}
+
 function shuffleCopy<T>(arr: T[]): T[] {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i -= 1) {

@@ -138,6 +138,10 @@ export type ScoreSpeakingAnswerInput = {
   durationSec?: number;
   /** Save share + history row (default true). */
   persist?: boolean;
+  /** Appended to the speaking coach system prompt (e.g. diary writing mode). */
+  extraSystemPrompt?: string;
+  /** Label user answer as written diary text in the scoring prompt. */
+  writtenDiary?: boolean;
 };
 
 export type ScoreSpeakingAnswerResult = {
@@ -153,6 +157,8 @@ export async function scoreSpeakingAnswer(
   input: ScoreSpeakingAnswerInput,
 ): Promise<ScoreSpeakingAnswerResult> {
   const locale = input.locale ?? "en";
+  const extraSystem = input.extraSystemPrompt?.trim() || undefined;
+  const writtenDiary = input.writtenDiary === true;
   let transcript = input.transcript?.trim() ?? "";
   let durationSec =
     typeof input.durationSec === "number" && input.durationSec > 0
@@ -182,6 +188,7 @@ export async function scoreSpeakingAnswer(
       input.question,
       transcript,
       fluencyForAudio,
+      { writtenDiary },
     );
 
     const model = feedbackModel();
@@ -211,6 +218,7 @@ export async function scoreSpeakingAnswer(
       input.question,
       transcript,
       fluencyForText,
+      { writtenDiary },
     );
     userParts = [{ type: "text", text: userText }];
     resolvedAudioPath = "";
@@ -222,6 +230,7 @@ export async function scoreSpeakingAnswer(
     input.question,
     transcript,
     fluency,
+    { writtenDiary },
   );
 
   let feedback = await requestSpeakingFeedbackSafe(
@@ -230,6 +239,7 @@ export async function scoreSpeakingAnswer(
     locale,
     userParts,
     textOnlyUserText,
+    extraSystem,
   );
 
   if (speakingBandsLookUniformlyScored(feedback.criteria)) {
@@ -240,7 +250,9 @@ export async function scoreSpeakingAnswer(
         locale,
         userParts,
         textOnlyUserText,
-        buildSpeakingFeedbackRescorePrompt(locale),
+        [extraSystem, buildSpeakingFeedbackRescorePrompt(locale)]
+          .filter(Boolean)
+          .join("\n\n"),
       );
     } catch {
       /* keep first pass */

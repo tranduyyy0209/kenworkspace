@@ -27,7 +27,10 @@ import {
 import { buildPassageCloze } from "@/lib/flashcard-quiz-passage";
 import { isValidAiPassageBlock } from "@/lib/flashcard-passage-validate";
 import { quizHasAnyStep } from "@/lib/flashcard-quiz-practice";
-import { shuffleQuizMcOptions } from "@/lib/flashcard-quiz-present";
+import {
+  prepareQuizForPracticeRound,
+  shuffleQuizMcOptions,
+} from "@/lib/flashcard-quiz-present";
 import {
   isValidOrderQuestion,
   isValidSentencePickQuestion,
@@ -40,7 +43,34 @@ export type FetchCardQuizOptions = {
   fresh?: boolean;
   /** Passed to the API to vary wording between sessions. */
   sessionKey?: string;
+  /** One OpenAI call max — skip order/passage follow-up requests (faster rounds). */
+  practiceFast?: boolean;
 };
+
+export type BuildInstantPracticeQuizOptions = {
+  avoidCorrectLabels?: Set<string>;
+  oneQuestionPerWord?: boolean;
+};
+
+/** Synchronous quiz for practice — shown while AI loads in the background. */
+export function buildInstantPracticeQuiz(
+  card: Flashcard,
+  pool: Flashcard[],
+  opts?: BuildInstantPracticeQuizOptions,
+): AiCardQuiz {
+  let quiz = finalizeQuiz(card, pool, ruleBasedQuiz(card, pool), "fallback", {
+    allowStaticOrderFallback: true,
+  });
+  if (opts?.oneQuestionPerWord) {
+    quiz = prepareQuizForPracticeRound(
+      quiz,
+      { avoidCorrectLabels: opts.avoidCorrectLabels ?? null },
+      card,
+      pool,
+    );
+  }
+  return quiz;
+}
 
 function ruleBasedQuiz(card: Flashcard, pool: Flashcard[]): AiCardQuiz {
   const ctx = buildContextMeaningMc(card, pool);
@@ -264,9 +294,11 @@ async function requestAiQuiz(
   card: Flashcard,
   pool: Flashcard[],
   sessionKey?: string,
-  opts?: { fresh?: boolean },
+  opts?: { fresh?: boolean; practiceFast?: boolean },
 ): Promise<AiCardQuiz | null> {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  const fast = opts?.practiceFast === true;
+  const attempts = fast ? 1 : 2;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
       const quiz = await postGenerateQuiz(
         buildQuizPayload(card, pool, sessionKey),
@@ -275,7 +307,7 @@ async function requestAiQuiz(
 
       let merged = quiz;
 
-      if (opts?.fresh && orderNeedsFreshAi(card, merged.order)) {
+      if (!fast && opts?.fresh && orderNeedsFreshAi(card, merged.order)) {
         const freshOrder = await requestFreshOrderBlock(
           card,
           pool,
@@ -285,6 +317,7 @@ async function requestAiQuiz(
       }
 
       if (isValidAiPassageBlock(merged.passage, card)) return merged;
+      if (fast) return merged;
 
       const passageOnly = await postGenerateQuiz(
         buildQuizPayload(card, pool, sessionKey, "passageOnly"),
@@ -328,6 +361,7 @@ export async function fetchCardQuiz(
 
   const aiQuiz = await requestAiQuiz(card, pool, options?.sessionKey, {
     fresh,
+    practiceFast: options?.practiceFast,
   });
   if (aiQuiz) {
     const quiz = finalizeQuiz(card, pool, aiQuiz, "ai", {

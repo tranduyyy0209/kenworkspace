@@ -159,7 +159,7 @@ export function BoardLayoutShell({
           }}
         >
           <aside
-            className="flex min-h-0 shrink-0 flex-col overflow-hidden bg-white dark:bg-[#262421]"
+            className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-white dark:bg-[#262421]"
             style={{ width: BOARD_SHELL_LEFT_W }}
           >
             {left}
@@ -173,7 +173,7 @@ export function BoardLayoutShell({
           </div>
 
           <aside
-            className="flex min-h-0 shrink-0 flex-col overflow-hidden bg-white dark:bg-[#262421]"
+            className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-white dark:bg-[#262421]"
             style={{
               width: BOARD_SHELL_RIGHT_W,
               minWidth: BOARD_SHELL_RIGHT_W,
@@ -219,14 +219,10 @@ export function BoardLayoutShell({
               </button>
             </div>
 
-            {/* Single scroll region to avoid nested-scroll hiding actions (Hint, Give up, etc.). */}
-            <div className="h-[40vh] min-h-[180px] max-h-[420px] overflow-hidden sm:h-[36vh]">
-              <div className={tab === "left" ? "block h-full" : "hidden"}>
-                <div className="h-full overflow-y-auto overscroll-y-contain">{left}</div>
-              </div>
-              <div className={tab === "right" ? "block h-full" : "hidden"}>
-                <div className="h-full overflow-y-auto overscroll-y-contain p-4">{right}</div>
-              </div>
+            {/* Single scroll region — avoid overflow-hidden clipping Hint / Reset / Next. */}
+            <div className="h-[40vh] min-h-[180px] max-h-[420px] overflow-y-auto overflow-x-hidden overscroll-y-contain sm:h-[36vh]">
+              <div className={tab === "left" ? "block min-h-0" : "hidden"}>{left}</div>
+              <div className={tab === "right" ? "block min-h-0 p-4" : "hidden"}>{right}</div>
             </div>
           </div>
         </div>

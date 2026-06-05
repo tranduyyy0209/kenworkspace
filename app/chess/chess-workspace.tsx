@@ -14,8 +14,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import {
-  incrementChessPuzzleCounter,
-  tryIncrementChessGamePuzzleCounter,
+  tryIncrementChessPuzzleCounter,
 } from "@/components/daily-tasks/daily-tasks-auto-detect";
 import {
   HINT_MAX_LEVEL,
@@ -81,6 +80,13 @@ const PUZZLE_ARROW_WRONG = "rgba(239, 68, 68, 0.95)";
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 import type { LibraryPuzzle, PuzzleLevel } from "@/lib/chess-types";
+import type { GamePuzzleAsLibrary } from "@/lib/chess/puzzles-api/game-puzzles-repo";
+import {
+  buildGamePuzzleLesson,
+  buildGamePuzzleLevel1Hint,
+  formatSwingHuman,
+  uciToSan,
+} from "@/lib/chess/game-puzzle-lesson";
 import type { GamePuzzleNav } from "@/lib/chess/game-puzzle-nav";
 import {
   CHESS_PUZZLE_PROGRESS_EVENT,
@@ -3809,6 +3815,12 @@ function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve: (p: L
 
 // ─── Puzzle Solve ─────────────────────────────────────────────────────────────
 
+function isGamePuzzle(
+  puzzle: LibraryPuzzle | BuiltInPuzzle,
+): puzzle is GamePuzzleAsLibrary {
+  return !("title" in puzzle) && puzzle.id.startsWith("gp_");
+}
+
 function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   puzzle: LibraryPuzzle | BuiltInPuzzle;
   onBack: () => void;
@@ -3816,7 +3828,13 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
 }) {
   const [nextPuzzleLoading, setNextPuzzleLoading] = useState(false);
   const isLibrary = !("title" in puzzle);
-  const setupMove = isLibrary ? (puzzle as LibraryPuzzle).moves[0] : null;
+  const isGame = isLibrary && isGamePuzzle(puzzle as LibraryPuzzle);
+  const gamePuzzle = isGame ? (puzzle as GamePuzzleAsLibrary) : null;
+  const setupMoveRaw = isLibrary ? (puzzle as LibraryPuzzle).moves[0] : null;
+  const setupMove =
+    typeof setupMoveRaw === "string" && setupMoveRaw.trim().length >= 4
+      ? setupMoveRaw.trim()
+      : null;
   const solMoves  = isLibrary
     ? (puzzle as LibraryPuzzle).moves.slice(1)
     : (puzzle as BuiltInPuzzle).solutionMoves;
@@ -3858,6 +3876,11 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   const [wrongExpl, setWrongExpl]         = useState("");
   const [wrongAiHint, setWrongAiHint]     = useState("");
   const [loadingWrong, setLoadingWrong]   = useState(false);
+  const [gameLessonAi, setGameLessonAi]   = useState<{
+    whyWrong: string;
+    whyBest: string;
+  } | null>(null);
+  const [loadingGameLesson, setLoadingGameLesson] = useState(false);
   /** null = board follows live play; number = replay `playFens` index for ← / →. */
   const [replayCursor, setReplayCursor]   = useState<number | null>(null);
   const [muted, setMuted]                 = useState(false);
@@ -4016,10 +4039,72 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     libraryWrongAttemptsRef.current = 0;
     startedAtRef.current = Date.now();
     setReplayCursor(null);
-    if (libraryPuzzleId.startsWith("gp_")) {
-      tryIncrementChessGamePuzzleCounter(libraryPuzzleId);
-    }
+    setGameLessonAi(null);
+    setLoadingGameLesson(false);
   }, [isLibrary, libraryPuzzleId]);
+
+  const gameLesson = useMemo(() => {
+    if (!gamePuzzle) return null;
+    const bestUci = gamePuzzle.moves[1] ?? "";
+    return buildGamePuzzleLesson({
+      fen: gamePuzzle.fen,
+      playedUci: gamePuzzle.playedUci,
+      bestUci,
+      classification: gamePuzzle.classification,
+      evalBeforeCp: gamePuzzle.evalBeforeCp,
+      evalAfterCp: gamePuzzle.evalAfterCp,
+      swingCp: gamePuzzle.swingCp,
+      fullmove: gamePuzzle.fullmove,
+      whiteName: gamePuzzle.whiteName,
+      blackName: gamePuzzle.blackName,
+    });
+  }, [gamePuzzle]);
+
+  async function fetchGameLessonAi() {
+    if (!gamePuzzle || !gameLesson) return;
+    const bestUci = gamePuzzle.moves[1] ?? "";
+    const playedSan =
+      (gamePuzzle.playedUci
+        ? uciToSan(gamePuzzle.fen, gamePuzzle.playedUci)
+        : null) ?? "your move";
+    const bestSan = uciToSan(gamePuzzle.fen, bestUci) ?? bestUci;
+    setLoadingGameLesson(true);
+    try {
+      const res = await fetch("/api/chess/puzzles/explain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "game_lesson",
+          fen: gamePuzzle.fen,
+          playedSan,
+          bestSan,
+          classification: gamePuzzle.classification,
+          swingSummary: gameLesson.headline,
+        }),
+      });
+      const data = (await res.json()) as { whyWrong?: string; whyBest?: string };
+      setGameLessonAi({
+        whyWrong: data.whyWrong?.trim() ?? "",
+        whyBest: data.whyBest?.trim() ?? "",
+      });
+    } catch {
+      setGameLessonAi(null);
+    } finally {
+      setLoadingGameLesson(false);
+    }
+  }
+
+  function markPuzzleSolved() {
+    setResult("solved");
+    playSound("notify", mutedRef.current);
+    void recordAttempt(true);
+    if (isLibrary) {
+      tryIncrementChessPuzzleCounter((puzzle as LibraryPuzzle).id);
+    }
+    if (isGame) {
+      void fetchGameLessonAi();
+    }
+  }
 
   /** Persist a single attempt to progress.sqlite. Includes duration since
    *  this puzzle mounted and the highest hint level revealed. Called on
@@ -4100,7 +4185,12 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
 
     clearWrongArrowTimer();
 
-    const move = chess.move({ from: sourceSquare, to: targetSquare, promotion: expectedUci[4] ?? "q" });
+    const ch = chessRef.current;
+    const move = ch.move({
+      from: sourceSquare,
+      to: targetSquare,
+      promotion: expectedUci[4] ?? "q",
+    });
     if (!move) return false;
 
     setMoveArrows([
@@ -4109,14 +4199,14 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     scheduleMoveArrowClear();
     setLastMoveSide("user");
 
-    announceMove(move, chess);
+    announceMove(move, ch);
 
-    if (chess.isCheck()) playSound("check", muted);
+    if (ch.isCheck()) playSound("check", muted);
     else if (move.flags.includes("c")) playSound("capture", muted);
     else playSound("move", muted);
 
-    setFen(chess.fen());
-    fenBeforeDropRef.current = chess.fen();
+    setFen(ch.fen());
+    fenBeforeDropRef.current = ch.fen();
     setLastMove([sourceSquare, targetSquare]);
     setWrongSquares(null);
     setWrongExpl("");
@@ -4127,15 +4217,7 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     setMoveIdx(nextIdx);
 
     if (nextIdx >= solMoves.length) {
-      setResult("solved");
-      playSound("notify", muted);
-      void recordAttempt(true);
-      if (
-        isLibrary &&
-        !(puzzle as LibraryPuzzle).id.startsWith("gp_")
-      ) {
-        incrementChessPuzzleCounter();
-      }
+      markPuzzleSolved();
       return true;
     }
 
@@ -4144,20 +4226,28 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       setTimeout(() => {
         const from = opponentMove.slice(0, 2);
         const to   = opponentMove.slice(2, 4);
-        const m    = chessRef.current.move({ from, to, promotion: opponentMove[4] ?? "q" });
+        const m    = chessRef.current.move({
+          from,
+          to,
+          promotion: opponentMove[4] ?? "q",
+        });
+        const afterOpp = nextIdx + 1;
         if (m) {
           setMoveArrows([{ startSquare: from, endSquare: to, color: PUZZLE_ARROW_OPPONENT }]);
           scheduleMoveArrowClear();
           setLastMoveSide("opponent");
           announceMove(m, chessRef.current);
-          const ch = chessRef.current;
-          if (ch.isCheck()) playSound("check", mutedRef.current);
+          const board = chessRef.current;
+          if (board.isCheck()) playSound("check", mutedRef.current);
           else if (m.flags.includes("c")) playSound("capture", mutedRef.current);
           else playSound("move", mutedRef.current);
-          setFen(ch.fen());
-          fenBeforeDropRef.current = ch.fen();
+          setFen(board.fen());
+          fenBeforeDropRef.current = board.fen();
           setLastMove([from, to]);
-          setMoveIdx(nextIdx + 1);
+        }
+        setMoveIdx(afterOpp);
+        if (afterOpp >= solMoves.length) {
+          markPuzzleSolved();
         }
       }, 400);
     }
@@ -4330,7 +4420,11 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       ? "0 0 0 2px rgba(239, 68, 68, 0.4)"
       : "0 0 0 1px rgba(0,0,0,0.08)";
 
-  const title   = "title" in puzzle ? puzzle.title : `Puzzle #${(puzzle as LibraryPuzzle).id}`;
+  const title = "title" in puzzle
+    ? puzzle.title
+    : isGame && gamePuzzle
+      ? `Your game · move ${gamePuzzle.fullmove}`
+      : `Puzzle #${(puzzle as LibraryPuzzle).id}`;
   const level   = puzzle.level;
   const themes  = isLibrary ? (puzzle as LibraryPuzzle).themes : [];
 
@@ -4353,12 +4447,20 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
 
   const builtHints = useMemo<PuzzleHint[]>(() => {
     if (!playerSolutionUci) return [];
+    if (isGame) {
+      const l1 = buildGamePuzzleLevel1Hint(playerSolutionFen, playerSolutionUci);
+      return [
+        { level: 1 as const, label: l1.label, description: l1.description },
+        buildLevel2Hint(playerSolutionFen, playerSolutionUci),
+        buildLevel3Hint(playerSolutionFen, playerSolutionUci),
+      ];
+    }
     return [
       buildLevel1Hint(themes),
       buildLevel2Hint(playerSolutionFen, playerSolutionUci),
       buildLevel3Hint(playerSolutionFen, playerSolutionUci),
     ];
-  }, [themes, playerSolutionFen, playerSolutionUci]);
+  }, [themes, playerSolutionFen, playerSolutionUci, isGame]);
   const visibleHints = builtHints.slice(0, hintLevel);
   const totalPlayerMoves   = Math.max(1, Math.ceil(solMoves.length / 2));
   const currentPlayerMove  = Math.min(Math.floor(moveIdx / 2) + 1, totalPlayerMoves);
@@ -4404,8 +4506,7 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   return (
     <BoardLayoutShell
       left={
-        <>
-          {/* Left panel content moved into a fragment so the shared shell can host it. */}
+        <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
           <button
             type="button"
             onClick={onBack}
@@ -4418,7 +4519,19 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-4">
               <div className="flex flex-col gap-3 py-2">
-                <SidebarTitle eyebrow="Puzzle" title={title} />
+                <SidebarTitle
+                  eyebrow={isGame ? "From my game" : "Puzzle"}
+                  title={title}
+                />
+
+                {isGame && gameLesson ? (
+                  <div className="rounded-lg border border-sky-200/90 bg-sky-50/80 px-3 py-2.5 text-[11px] leading-relaxed text-sky-950 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-100">
+                    <p className="font-semibold">{gameLesson.headline}</p>
+                    <p className="mt-1 text-sky-900/90 dark:text-sky-200/90">
+                      {gameLesson.contextLine}
+                    </p>
+                  </div>
+                ) : null}
 
                 <SidebarState
                   tone={result === "solved" ? "done" : "user"}
@@ -4438,8 +4551,14 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                         aria-label={sideToMove === "w" ? "White to move" : "Black to move"}
                       />
                       <span>
-                        Find best move for{" "}
-                        <span className="capitalize">{playerColor}</span>
+                        {isGame
+                          ? "One move — what should you have played?"
+                          : (
+                            <>
+                              Find best move for{" "}
+                              <span className="capitalize">{playerColor}</span>
+                            </>
+                          )}
                       </span>
                     </span>
                   }
@@ -4450,9 +4569,17 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                     <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${LEVEL_COLORS[level as PuzzleLevel]}`}>
                       {LEVEL_LABELS[level as PuzzleLevel]}
                     </span>
-                    {isLibrary && (
+                    {isLibrary && isGame && gamePuzzle ? (
+                      <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                        {formatSwingHuman(
+                          gamePuzzle.swingCp,
+                          gamePuzzle.evalBeforeCp,
+                          gamePuzzle.evalAfterCp,
+                        )}
+                      </span>
+                    ) : isLibrary ? (
                       <span className="font-mono text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">{(puzzle as LibraryPuzzle).rating}</span>
-                    )}
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => setMuted((m) => !m)}
@@ -4507,6 +4634,34 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                     <span className="text-[11px] font-semibold">Solved!</span>
                   </div>
                 )}
+
+                {isGame && gameLesson && (
+                  <div className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-zinc-50/90 px-3 py-2.5 text-[11px] leading-relaxed text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-200">
+                    <p>
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        Why it was wrong:{" "}
+                      </span>
+                      {gameLessonAi?.whyWrong || gameLesson.whyWrong}
+                    </p>
+                    <p>
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        {gameLesson.bestMoveLine}
+                      </span>
+                    </p>
+                    <p>
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        Why it works:{" "}
+                      </span>
+                      {loadingGameLesson && result === "solved" ? (
+                        <span className="inline-flex items-center gap-1 opacity-80">
+                          <Loader2 className="h-3 w-3 animate-spin" /> Refining…
+                        </span>
+                      ) : (
+                        gameLessonAi?.whyBest || gameLesson.whyBest
+                      )}
+                    </p>
+                  </div>
+                )}
                 {(result === "wrong" || (wrongExpl && result === "idle")) && (
                   <FeedbackPanel
                     variant="warning"
@@ -4544,7 +4699,9 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                         <span className="min-w-0 flex-1">
                           {h.level === 1 ? (
                             <>
-                              <span className="font-semibold">Motif: {h.label}</span>
+                              <span className="font-semibold">
+                                {isGame ? h.label : `Motif: ${h.label}`}
+                              </span>
                               {" — "}
                               {h.description}
                             </>
@@ -4606,10 +4763,10 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
               </div>
             )}
           </div>
-        </>
+        </div>
       }
       right={
-        <>
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
           <SidebarDominant
             label={result === "solved" ? "Solved" : result === "wrong" ? "Retry" : "Puzzle"}
             value={result === "solved" ? totalPlayerMoves : currentPlayerMove || "—"}
@@ -4628,11 +4785,11 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
           </div>
 
           {/* Moves — 2-column White / Black grid */}
-          <div className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden">
-            <p className="shrink-0 text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
+          <div className="mt-4">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
               Moves
             </p>
-            <div className="mt-2 min-h-0 flex-1 overflow-y-auto pr-1">
+            <div className="mt-2 pr-1">
               {puzzleMoveHistoryVerbose.length === 0 ? (
                 <p className="text-xs italic text-zinc-400 dark:text-zinc-500">
                   Make a move to see the line.
@@ -4757,7 +4914,7 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
               </button>
             )}
           </div>
-        </>
+        </div>
       }
     >
       {(boardEdge) => (

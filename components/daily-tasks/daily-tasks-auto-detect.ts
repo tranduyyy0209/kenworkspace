@@ -59,7 +59,6 @@ export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
   vocab_practice_daily: { counterKey: "vocab_practice" },
   [VOCAB_REMINDER_TASK_ID]: { counterKey: VOCAB_REMINDER_COUNTER_KEY },
   chess_puzzles_15: { counterKey: "chess" },
-  chess_game_puzzles_5: { counterKey: "chess_game" },
   diary_write: { counterKey: "diary_words" },
   [IELTS_WRITING_DAILY_TASK_ID]: { counterKey: IELTS_WRITING_WORDS_COUNTER_KEY },
 };
@@ -203,20 +202,15 @@ export function tryIncrementVocabReminderCounter(wordKey: string): void {
   void incrementVocabReminderCounter();
 }
 
-/** Lichess library puzzle solved (not from-my-games). */
-export function incrementChessPuzzleCounter(): void {
-  void incrementDailyCounter("chess", "chess_puzzles_15");
-}
+const CHESS_PUZZLE_COUNT_STORAGE_PREFIX = "chess_puzzle_counted_v1_";
 
-const CHESS_GAME_PUZZLE_COUNT_STORAGE_PREFIX = "chess_game_puzzle_counted_v1_";
-
-/** +1 toward Game puzzles daily task when a `gp_*` puzzle is opened (once per puzzle per day). */
-export function tryIncrementChessGamePuzzleCounter(puzzleId: string): void {
+/** +1 toward Solve puzzles (15/day) when a puzzle is solved (once per puzzle per day). */
+export function tryIncrementChessPuzzleCounter(puzzleId: string): void {
   if (typeof window === "undefined") return;
   const id = puzzleId.trim();
-  if (!id.startsWith("gp_")) return;
-  const dedupeKey = `${CHESS_GAME_PUZZLE_COUNT_STORAGE_PREFIX}${localDate()}:${id}`;
+  if (!id) return;
+  const dedupeKey = `${CHESS_PUZZLE_COUNT_STORAGE_PREFIX}${localDate()}:${id}`;
   if (sessionStorage.getItem(dedupeKey)) return;
   sessionStorage.setItem(dedupeKey, "1");
-  void incrementDailyCounter("chess_game", "chess_game_puzzles_5");
+  void incrementDailyCounter("chess", "chess_puzzles_15");
 }

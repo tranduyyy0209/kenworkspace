@@ -365,9 +365,7 @@ const LESSON_CLASSROOM_ENTRY_AFTER_START_MIN_MS = 90 * 1000;
 const LESSON_CLASSROOM_ENTRY_AFTER_START_MAX_MS = 150 * 1000;
 /** Long after the entry window — reconnect opens profiles soon. */
 const LESSON_RECONNECT_AFTER_ENTRY_MS = 45 * 60 * 1000;
-/** Preply lesson chats: student opens shortly after tutor (random). */
-const LESSON_STUDENT_AFTER_TUTOR_MIN_MS = 12 * 1000;
-const LESSON_STUDENT_AFTER_TUTOR_MAX_MS = 60 * 1000;
+/** Preply lesson chats: tutor + student open at the same wall-clock beat. */
 
 /** In-lesson automation: lesson start may be in the past by up to ~1 min. */
 export function isLessonScheduleFeasible(
@@ -378,20 +376,12 @@ export function isLessonScheduleFeasible(
   return !Number.isNaN(end) && end > nowMs - 60_000;
 }
 
-function rollLessonStudentAfterTutor(tutorAt: Date): Date {
-  const gap =
-    LESSON_STUDENT_AFTER_TUTOR_MIN_MS +
-    Math.random() *
-      (LESSON_STUDENT_AFTER_TUTOR_MAX_MS - LESSON_STUDENT_AFTER_TUTOR_MIN_MS);
-  return new Date(tutorAt.getTime() + gap);
-}
-
 /** Lesson time passed (or too soon for pre-lesson window) → open profiles almost now. */
 export function rollLessonImmediateOpenTimes(
   nowMs: number = Date.now(),
 ): { tutorAt: Date; studentAt: Date } {
-  const tutorAt = new Date(nowMs + 1_500);
-  return { tutorAt, studentAt: rollLessonStudentAfterTutor(tutorAt) };
+  const at = new Date(nowMs + 1_500);
+  return { tutorAt: at, studentAt: at };
 }
 
 /**
@@ -447,11 +437,5 @@ export function rollLessonProfileOpenTimes(
     tutorAt = new Date(minTutorMs + lessonOpenJitterMs());
   }
 
-  let studentAt = new Date(
-    rollLessonStudentAfterTutor(tutorAt).getTime() + lessonOpenJitterMs(),
-  );
-  if (studentAt.getTime() <= tutorAt.getTime()) {
-    studentAt = new Date(tutorAt.getTime() + LESSON_STUDENT_AFTER_TUTOR_MIN_MS);
-  }
-  return { tutorAt, studentAt };
+  return { tutorAt, studentAt: new Date(tutorAt.getTime()) };
 }

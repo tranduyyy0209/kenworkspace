@@ -1,6 +1,9 @@
 import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
 import { DIARY_PATH } from "@/lib/diary-route";
 
+/** Lichess library + game (`gp_*`) puzzles share one daily counter. */
+export const CHESS_PUZZLES_DAILY_TARGET = 15;
+
 export type DailyTaskDefaultSeed = {
   id: string;
   label: string;
@@ -53,10 +56,10 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   },
   {
     id: "vocab_10",
-    label: "Vocabulary",
+    label: "Check words",
     href: "/flashcards",
     sort_order: 5,
-    target_count: 10,
+    target_count: 5,
     is_default: true,
   },
   {
@@ -72,7 +75,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     label: "Word reminder",
     href: "/flashcards?vocabGate=1",
     sort_order: 7,
-    target_count: 10,
+    target_count: 5,
     is_default: true,
   },
   {
@@ -88,15 +91,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     label: "Solve puzzles",
     href: "/chess/puzzles",
     sort_order: 9,
-    target_count: 10,
-    is_default: true,
-  },
-  {
-    id: "chess_game_puzzles_5",
-    label: "Game puzzles",
-    href: "/chess/games",
-    sort_order: 10,
-    target_count: 5,
+    target_count: 15,
     is_default: true,
   },
   {

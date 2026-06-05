@@ -9,15 +9,30 @@ export type VocabGateChallenge = {
   source: string;
 };
 
-/** Safe for client components — strips HTML from flashcard definitions. */
+function decodeHtmlEntities(raw: string): string {
+  return raw
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&#x27;/gi, "'");
+}
+
+/** Safe for client + server — strips RTE HTML from flashcard fields. */
 export function plainTextFromMaybeHtml(raw: string): string {
-  const s = raw.trim();
+  let s = raw.trim();
   if (!s) return "";
-  if (!/<[a-z][\s\S]*>/i.test(s)) return s;
+
+  s = decodeHtmlEntities(s);
+
   return s
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]+>/g, " ")
+    .replace(/<\/?[a-z][a-z0-9]*\b[^<>]*/gi, " ")
+    .replace(/<[^>]*$/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }

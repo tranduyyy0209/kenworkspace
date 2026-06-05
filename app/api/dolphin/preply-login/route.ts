@@ -138,7 +138,7 @@ export async function POST(req: Request) {
         );
       }
     } finally {
-      await browser.close().catch(() => {});
+      // connectOverCDP: never browser.close() — it shuts down the whole Dolphin profile window.
     }
 
     return NextResponse.json({ ok: true, profileId, wsEndpoint } satisfies Ok);

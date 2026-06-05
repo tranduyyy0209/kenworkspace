@@ -12,6 +12,7 @@ import {
   isVocabPushQuietNow,
   VOCAB_RETRY_DELAY_MS,
 } from "@/lib/push/vocab-push-schedule";
+import { plainTextFromMaybeHtml } from "@/lib/vocab-gate-challenge";
 import type { VocabItem } from "@/lib/push/send-vocab-reminder";
 import {
   buildSequentialVocabQueue,
@@ -79,17 +80,20 @@ function vocabItemToGateInsert(
   userId: string,
   item: VocabItem,
 ): Parameters<typeof insertVocabPushGate>[1] {
-  const def =
+  const def = plainTextFromMaybeHtml(
     (typeof item.explanation === "string" ? item.explanation : "") ||
-    (typeof item.definition === "string" ? item.definition : "") ||
-    "";
+      (typeof item.definition === "string" ? item.definition : "") ||
+      "",
+  );
   return {
     user_id: userId,
     word_key: normalizeWordKey(item.word),
     flashcard_id: item.flashcardId ?? null,
     word: item.word,
     definition: def,
-    example: typeof item.example === "string" ? item.example : "",
+    example: plainTextFromMaybeHtml(
+      typeof item.example === "string" ? item.example : "",
+    ),
     part_of_speech: item.partOfSpeech ?? null,
     ipa: item.ipa ?? null,
     source: item.flashcardId ? "flashcard" : "ielts",

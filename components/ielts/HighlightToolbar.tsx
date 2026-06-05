@@ -17,6 +17,8 @@ type Props = {
     onTranslate?: (text: string) => void;
     /** Show AI inline review for the selected text. */
     onReview?: (text: string) => void;
+    /** Open a user note on the selection (saved as highlight comment). */
+    onNote?: () => void;
     showHighlightButtons?: boolean;
     /** Keeps editor text selected so document mouseup does not clear the toolbar before click. */
     preserveEditorSelectionOnToolbarMouseDown?: boolean;
@@ -35,6 +37,7 @@ export function HighlightToolbar({
     onSearch,
     onTranslate,
     onReview,
+    onNote,
     showHighlightButtons = true,
     preserveEditorSelectionOnToolbarMouseDown = false,
     embedded = false,
@@ -101,6 +104,19 @@ export function HighlightToolbar({
           >
             <MessageSquareDot className="h-3.5 w-3.5" />
             {t("inlineReviewButton")}
+          </button>
+        </Tooltip>
+      ) : null}
+      {onNote ? (
+        <Tooltip content={t("highlightNoteButton")}>
+          <button
+            type="button"
+            onClick={onNote}
+            disabled={!selectedText}
+            className="flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-amber-50 hover:text-amber-900 dark:text-zinc-200 dark:hover:bg-amber-950/30 dark:hover:text-amber-200 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <MessageSquareDot className="h-3.5 w-3.5" />
+            {t("highlightNoteButton")}
           </button>
         </Tooltip>
       ) : null}

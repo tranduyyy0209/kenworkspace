@@ -17,7 +17,6 @@ const COUNTER_KEY_FOR_TASK: Record<string, string> = {
   vocab_practice_daily: "vocab_practice",
   vocab_reminder_daily: "vocab_reminder",
   chess_puzzles_15: "chess",
-  chess_game_puzzles_5: "chess_game",
   diary_write: "diary_words",
   ielts_watch: "ielts_writing_words",
 };

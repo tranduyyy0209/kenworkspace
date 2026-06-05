@@ -11,19 +11,28 @@ import {
   flashcardHeading,
   flashcardWordWithoutGloss,
 } from "@/lib/flashcard-display";
+import { useDailyTasks } from "@/components/daily-tasks/daily-tasks-context";
 import {
   plainTextFromMaybeHtml,
   type VocabGateChallenge,
 } from "@/lib/vocab-gate-challenge";
+import {
+  VOCAB_REMINDER_COUNTER_KEY,
+  VOCAB_REMINDER_DAILY_TARGET,
+} from "@/lib/vocab-reminder-daily";
+import { clearVocabGatePopupSnooze } from "@/lib/vocab-gate-in-app-schedule";
 import type { Flashcard } from "@/lib/flashcard-storage";
 
-function challengeToCard(c: VocabGateChallenge): Flashcard {
+function challengeToCard(
+  c: VocabGateChallenge,
+  overrides?: { definition?: string; example?: string },
+): Flashcard {
   return {
     id: c.flashcardId ?? `gate-${c.wordKey}`,
     setId: "",
     word: c.word,
-    definition: c.definition,
-    example: c.example,
+    definition: overrides?.definition ?? c.definition,
+    example: overrides?.example ?? c.example,
     createdAt: new Date().toISOString(),
     partOfSpeech: c.partOfSpeech ?? undefined,
     ipa: c.ipa ?? undefined,
@@ -34,13 +43,28 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function GateWordPreview({ challenge }: { challenge: VocabGateChallenge }) {
+function GateWordPreview({
+  challenge,
+  definition,
+  example,
+  onDefinitionChange,
+  onExampleChange,
+}: {
+  challenge: VocabGateChallenge;
+  definition: string;
+  example: string;
+  onDefinitionChange: (value: string) => void;
+  onExampleChange: (value: string) => void;
+}) {
+  const { t } = useI18n();
   const raw = flashcardWordWithoutGloss(challenge.word);
   const { lemma, posLabel } = flashcardHeading(raw, challenge.partOfSpeech ?? undefined);
   const displayLemma = lemma.trim() || raw.trim() || challenge.word.trim();
-  const definition = plainTextFromMaybeHtml(challenge.definition);
-  const example = challenge.example.trim();
   const ipa = challenge.ipa?.trim();
+  const fieldClass =
+    "mt-1 w-full resize-y rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm leading-relaxed text-zinc-800 placeholder:text-zinc-400 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-200/80 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:ring-zinc-600";
+  const labelClass =
+    "text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400";
 
   return (
     <div className="mb-4 rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-800/40">
@@ -57,16 +81,34 @@ function GateWordPreview({ challenge }: { challenge: VocabGateChallenge }) {
           </span>
         ) : null}
       </p>
-      {definition ? (
-        <p className="mt-2 text-[15px] leading-relaxed text-zinc-700 dark:text-zinc-300">
-          {definition}
-        </p>
-      ) : null}
-      {example ? (
-        <p className="mt-1.5 text-sm italic text-zinc-500 dark:text-zinc-400">
-          {example}
-        </p>
-      ) : null}
+      <div className="mt-3 space-y-3">
+        <div>
+          <label className={labelClass} htmlFor="vocab-gate-definition">
+            {t("meaning")}
+          </label>
+          <textarea
+            id="vocab-gate-definition"
+            rows={2}
+            value={definition}
+            onChange={(e) => onDefinitionChange(e.target.value)}
+            placeholder={t("meaning")}
+            className={fieldClass}
+          />
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="vocab-gate-example">
+            {t("example")}
+          </label>
+          <textarea
+            id="vocab-gate-example"
+            rows={2}
+            value={example}
+            onChange={(e) => onExampleChange(e.target.value)}
+            placeholder={t("example")}
+            className={`${fieldClass} italic`}
+          />
+        </div>
+      </div>
     </div>
   );
 }
@@ -87,8 +129,13 @@ export function VocabPushGateModal({
   const { t } = useI18n();
   const router = useRouter();
   const { user, isLoading: authLoading, openAuthModal } = useAuth();
+  const { counters, refresh: refreshDailyTasks } = useDailyTasks();
+  const reminderCount = counters[VOCAB_REMINDER_COUNTER_KEY] ?? 0;
+  const reminderTarget = VOCAB_REMINDER_DAILY_TARGET;
   const [loading, setLoading] = useState(false);
   const [challenge, setChallenge] = useState<VocabGateChallenge | null>(null);
+  const [editDefinition, setEditDefinition] = useState("");
+  const [editExample, setEditExample] = useState("");
   const [missing, setMissing] = useState(false);
   const [needsSignIn, setNeedsSignIn] = useState(false);
 
@@ -137,6 +184,10 @@ export function VocabPushGateModal({
         }
 
         setChallenge(data.challenge);
+        setEditDefinition(
+          plainTextFromMaybeHtml(data.challenge.definition ?? ""),
+        );
+        setEditExample(plainTextFromMaybeHtml(data.challenge.example ?? ""));
         return;
       }
     } catch {
@@ -150,6 +201,8 @@ export function VocabPushGateModal({
   useEffect(() => {
     if (!open) {
       setChallenge(null);
+      setEditDefinition("");
+      setEditExample("");
       setMissing(false);
       setNeedsSignIn(false);
       return;
@@ -163,16 +216,9 @@ export function VocabPushGateModal({
     void load();
   }, [open, authLoading, user, user?.id, load, openAuthModal, reloadKey]);
 
-  useEffect(() => {
-    if (!challenge?.wordKey) return;
-    void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
-      ({ tryIncrementVocabReminderCounter }) => {
-        tryIncrementVocabReminderCounter(challenge.wordKey);
-      },
-    );
-  }, [challenge?.wordKey]);
-
   function handleGatePassed() {
+    clearVocabGatePopupSnooze();
+    void refreshDailyTasks();
     toast.success(t("vocabPushGatePassed"));
     onClose();
     router.replace("/flashcards");
@@ -180,7 +226,12 @@ export function VocabPushGateModal({
 
   if (!open) return null;
 
-  const card = challenge ? challengeToCard(challenge) : null;
+  const card = challenge
+    ? challengeToCard(challenge, {
+        definition: editDefinition,
+        example: editExample,
+      })
+    : null;
 
   return (
     <div
@@ -197,9 +248,17 @@ export function VocabPushGateModal({
               className="text-lg font-semibold text-zinc-900 dark:text-zinc-100"
             >
               {t("vocabPushGateTitle")}
+              <span className="ml-2 text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                ({reminderCount}/{reminderTarget})
+              </span>
             </h2>
             <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-              {t("vocabPushGateSubtitle")}
+              {reminderCount >= reminderTarget
+                ? t("vocabPushGateDailyDone")
+                : t("vocabPushGateSubtitle").replace(
+                    "{remaining}",
+                    String(Math.max(0, reminderTarget - reminderCount)),
+                  )}
             </p>
           </div>
           <button
@@ -224,10 +283,17 @@ export function VocabPushGateModal({
           </p>
         ) : (
           <>
-            <GateWordPreview challenge={challenge!} />
+            <GateWordPreview
+              challenge={challenge!}
+              definition={editDefinition}
+              example={editExample}
+              onDefinitionChange={setEditDefinition}
+              onExampleChange={setEditExample}
+            />
             <FlashcardPracticeWriteStep
               card={card}
               vocabGateSubmit
+              gateDefinition={editDefinition.trim() || undefined}
               onGatePassed={handleGatePassed}
               onComplete={({ countsAsCorrect }) => {
                 if (countsAsCorrect) handleGatePassed();

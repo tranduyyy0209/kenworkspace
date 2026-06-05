@@ -7,7 +7,10 @@ import { useDailyTasks } from "@/components/daily-tasks/daily-tasks-context";
 import { FlashcardMcOption } from "@/components/flashcards/FlashcardMcOption";
 import type { AiQuizOption } from "@/lib/flashcard-quiz-ai";
 import type { Flashcard } from "@/lib/flashcard-storage";
-import { fetchCardQuiz } from "@/lib/flashcard-fetch-quiz";
+import {
+  buildInstantPracticeQuiz,
+  fetchCardQuiz,
+} from "@/lib/flashcard-fetch-quiz";
 import {
   type AiCardQuiz,
   type DrillStepKind,
@@ -36,6 +39,7 @@ import {
 import { compactQuizSessionKey } from "@/lib/flashcard-quiz-session-key";
 import {
   PRACTICE_DAILY_MIN_ANSWERED,
+  capPracticeDistractorPool,
   plannedPracticeRoundSteps,
   rememberPracticeRoundCardIds,
   type PracticeSlot,
@@ -135,6 +139,8 @@ export function FlashcardDailyReview({
   );
   const [loadingCardId, setLoadingCardId] = useState<string | null>(null);
   const quizLoadInFlightRef = useRef(new Set<string>());
+  const quizByCardIdRef = useRef(quizByCardId);
+  quizByCardIdRef.current = quizByCardId;
   const sessionGenRef = useRef(0);
   const autoStartedRef = useRef(false);
   const practiceDailyCountedRef = useRef(false);
@@ -142,6 +148,7 @@ export function FlashcardDailyReview({
   const correctCountRef = useRef(0);
   const completedSlotIndicesRef = useRef(new Set<number>());
   const currentCardIdRef = useRef<string | null>(null);
+  const slotAnswersIdleRef = useRef(true);
 
   const dailyMinSteps =
     dailyMinStepsProp ??
@@ -166,11 +173,17 @@ export function FlashcardDailyReview({
     return prepared;
   }
 
-  const pool = distractorPool ?? slots.map((s) => s.card);
   const sessionSlots = drillSlots.length > 0 ? drillSlots : slots;
   const slotIdsKey = useMemo(
     () => slots.map((s) => `${s.kind}:${s.card.id}`).join(","),
     [slots],
+  );
+  const pool = useMemo(
+    () =>
+      capPracticeDistractorPool(
+        distractorPool ?? slots.map((s) => s.card),
+      ),
+    [distractorPool, slotIdsKey],
   );
   const currentSlot = sessionSlots[wordIndex] ?? null;
   const current = currentSlot?.card ?? null;
@@ -202,7 +215,6 @@ export function FlashcardDailyReview({
   const quizPending = Boolean(
     open && current && !isWriteSlot && !quizReady && !quizLoading,
   );
-
   function syncStepToQuiz(prepared: AiCardQuiz) {
     const steps = quizStepKinds(prepared);
     if (steps.length === 0) return;
@@ -245,6 +257,18 @@ export function FlashcardDailyReview({
     }
   }, [counters.vocab_practice, dailyMinSteps]);
 
+  function slotAnswersStillIdle(): boolean {
+    return (
+      contextResult === "idle" &&
+      sentenceResult === "idle" &&
+      gapResult === "idle" &&
+      orderResult === "idle" &&
+      Object.keys(passageResults).length === 0
+    );
+  }
+
+  slotAnswersIdleRef.current = slotAnswersStillIdle();
+
   function loadQuizForCard(
     card: Flashcard,
     slotIndex: number,
@@ -255,7 +279,7 @@ export function FlashcardDailyReview({
     const gen = sessionGenRef.current;
     if (quizLoadInFlightRef.current.has(slotKey)) return;
 
-    const existing = quizByCardId[slotKey];
+    const existing = quizByCardIdRef.current[slotKey];
     if (existing && quizStepKinds(existing).length > 0) {
       if (
         !opts?.prefetch &&
@@ -267,13 +291,37 @@ export function FlashcardDailyReview({
       return;
     }
 
+    const instant = buildInstantPracticeQuiz(card, pool, {
+      avoidCorrectLabels: oneQuestionPerWord
+        ? usedCorrectLabelsRef.current
+        : undefined,
+      oneQuestionPerWord,
+    });
+    const hasInstant = quizStepKinds(instant).length > 0;
+    if (hasInstant) {
+      storeQuizForSlot(slotKey, instant, gen, card);
+      if (
+        !opts?.prefetch &&
+        card.id === currentCardIdRef.current &&
+        slotIndex === wordIndex
+      ) {
+        syncStepToQuiz(instant);
+      }
+    }
+
     quizLoadInFlightRef.current.add(slotKey);
-    if (!opts?.prefetch) {
-      setLoadingCardId(id);
+    const isCurrentSlot =
+      !opts?.prefetch &&
+      card.id === currentCardIdRef.current &&
+      slotIndex === wordIndex;
+    if (isCurrentSlot) {
+      if (!hasInstant) setLoadingCardId(id);
+      else setLoadingCardId(null);
     }
 
     void fetchCardQuiz(card, pool, {
       fresh: true,
+      practiceFast: true,
       sessionKey: compactQuizSessionKey({
         roundSeed,
         gen,
@@ -281,14 +329,21 @@ export function FlashcardDailyReview({
         cardId: id,
       }),
     })
-      .then(({ quiz }) => {
+      .then(({ quiz, source }) => {
         if (gen !== sessionGenRef.current) return;
+        if (source === "fallback") return;
+        const canApply =
+          opts?.prefetch ||
+          slotIndex !== wordIndex ||
+          slotAnswersIdleRef.current;
+        if (!canApply) return;
         const prepared = storeQuizForSlot(slotKey, quiz, gen, card);
         if (
           prepared &&
           !opts?.prefetch &&
           card.id === currentCardIdRef.current &&
-          slotIndex === wordIndex
+          slotIndex === wordIndex &&
+          slotAnswersIdleRef.current
         ) {
           syncStepToQuiz(prepared);
         }
@@ -302,6 +357,13 @@ export function FlashcardDailyReview({
   useEffect(() => {
     if (!open || !current || isWriteSlot) return;
     loadQuizForCard(current, wordIndex);
+    for (let offset = 1; offset <= 2; offset += 1) {
+      const nextSlot = sessionSlots[wordIndex + offset];
+      if (nextSlot?.kind === "quiz") {
+        loadQuizForCard(nextSlot.card, wordIndex + offset, { prefetch: true });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- prefetch next slots only
   }, [
     open,
     current?.id,
@@ -309,6 +371,7 @@ export function FlashcardDailyReview({
     slotIdsKey,
     isWriteSlot,
     roundSeed,
+    sessionSlots.length,
   ]);
 
   useEffect(() => {

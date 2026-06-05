@@ -26,6 +26,8 @@ type Props = {
   onUnhighlight: () => void;
   onFlashcard: (word: string) => void;
   onClose: () => void;
+  /** AI inline review for the current selection (opens {@link InlineReviewPopup} in parent). */
+  onAiReview?: (text: string) => void;
   /** Called with the user-typed note text when the comment is saved. */
   onComment?: (comment: string) => void;
   /** If provided, shows a Replace button in the translate result to insert text into the editor. */
@@ -41,6 +43,7 @@ export function IeltsExamLookupStack({
   onUnhighlight,
   onFlashcard,
   onClose,
+  onAiReview,
   onComment,
   onInsertText,
   zIndex = 49,
@@ -155,7 +158,8 @@ export function IeltsExamLookupStack({
             onFlashcard(w);
             closeAll();
           }}
-          onReview={onComment ? () => { setCommentMode(true); } : undefined}
+          onReview={onAiReview ? (text) => onAiReview(text) : undefined}
+          onNote={onComment ? () => setCommentMode(true) : undefined}
           showHighlightButtons={showHighlightButtons}
         />
       ) : (

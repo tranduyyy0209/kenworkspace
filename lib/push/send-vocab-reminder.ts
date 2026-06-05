@@ -15,6 +15,7 @@ import {
 import { shouldDropPushSubscription } from "@/lib/push/should-drop-push-subscription";
 import { getCalendarEventStorageTimeZone } from "@/lib/calendar/event-start-utc";
 import { insertVocabPushGate } from "@/lib/push/vocab-push-gate-db";
+import { plainTextFromMaybeHtml } from "@/lib/vocab-gate-challenge";
 import { runVocabGateReminderSweep } from "@/lib/push/send-vocab-gate-sweep";
 import { isVocabPushQuietNow } from "@/lib/push/vocab-push-schedule";
 
@@ -385,14 +386,9 @@ export async function bumpVocabPushOffset(
   }
 }
 
-/** Strip HTML from flashcard definitions for push body (server-safe, no DOM). */
+/** Strip HTML from flashcard fields for push body (server-safe, no DOM). */
 function htmlToPlainPushText(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return plainTextFromMaybeHtml(html);
 }
 
 export function flashcardRowToVocabItem(
@@ -659,17 +655,20 @@ export async function sendVocabTestPushToUser(
 
   if (item && !usedSample) {
     try {
-      const def =
+      const def = plainTextFromMaybeHtml(
         (typeof item.explanation === "string" ? item.explanation : "") ||
-        (typeof item.definition === "string" ? item.definition : "") ||
-        "";
+          (typeof item.definition === "string" ? item.definition : "") ||
+          "",
+      );
       await insertVocabPushGate(db, {
         user_id: userId,
         word_key: normalizeWordKey(item.word),
         flashcard_id: item.flashcardId ?? null,
         word: item.word,
         definition: def,
-        example: typeof item.example === "string" ? item.example : "",
+        example: plainTextFromMaybeHtml(
+          typeof item.example === "string" ? item.example : "",
+        ),
         part_of_speech: item.partOfSpeech ?? null,
         ipa: item.ipa ?? null,
         source: item.flashcardId ? "flashcard" : "ielts",

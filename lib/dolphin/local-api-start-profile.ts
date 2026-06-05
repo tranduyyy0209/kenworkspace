@@ -175,7 +175,8 @@ async function verifyDolphinWsEndpoint(wsEndpoint: string): Promise<boolean> {
     const browser = await chromium.connectOverCDP(wsEndpoint, {
       timeout: 12_000,
     });
-    await browser.close();
+    void browser.contexts();
+    // Do not browser.close() — on Dolphin CDP that shuts down the profile window.
     return true;
   } catch {
     return false;

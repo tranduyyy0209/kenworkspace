@@ -7,6 +7,7 @@ import { randomPauseMs } from "@/lib/dolphin/human-random";
 import { resolvePreplyAutomationContext } from "@/lib/dolphin/preply-automation-context";
 import {
   enterPreplyClassroomWithChat,
+  reloadPreplyLessonTab,
 } from "@/lib/dolphin/preply-classroom-chat";
 import {
   type PreplyHelloTypingBehavior,
@@ -14,7 +15,7 @@ import {
   sendPreplyClassroomChatBubble,
 } from "@/lib/dolphin/preply-recent-hello-automation";
 
-const MAX_ATTEMPTS = 2;
+const MAX_ATTEMPTS = 3;
 
 export type PreplyLessonEntryRole = "tutor" | "student";
 
@@ -49,11 +50,14 @@ export async function runPreplyLessonTabRefreshOnly(params: {
   wsEndpoint: string;
   locale?: string;
   lessonEntryStartUrl?: string;
+  /** Open a fresh home tab (Join lesson button). Default true. */
+  preferNewTab?: boolean;
 }): Promise<void> {
   const lo = sanitizeLocale(params.locale);
   const startUrl =
     params.lessonEntryStartUrl?.trim() ||
     defaultPreplyLessonStartUrl("tutor", lo);
+  const preferNewTab = params.preferNewTab !== false;
 
   const { acquirePreplyLessonPage } = await import(
     "@/lib/dolphin/preply-automation-page"
@@ -62,9 +66,9 @@ export async function runPreplyLessonTabRefreshOnly(params: {
   const browser = await chromium.connectOverCDP(params.wsEndpoint);
   try {
     const context = await resolvePreplyAutomationContext(browser);
-    await acquirePreplyLessonPage(context, startUrl);
+    await acquirePreplyLessonPage(context, startUrl, null, { preferNewTab });
   } finally {
-    await browser.close().catch(() => {});
+    // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.
   }
 }
 
@@ -127,56 +131,61 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
 
   let lastError: unknown;
   let lessonPage: import("playwright-core").Page | null = null;
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    const browser = await chromium.connectOverCDP(params.wsEndpoint);
-    try {
-      const context = await resolvePreplyAutomationContext(browser);
-      lessonPage = await acquirePreplyLessonPage(context, startUrl, lessonPage);
-      lessonPage.setDefaultTimeout(60_000);
-      await humanWait(600, 1_400);
+  const browser = await chromium.connectOverCDP(params.wsEndpoint);
+  try {
+    const context = await resolvePreplyAutomationContext(browser);
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      try {
+        lessonPage = await acquirePreplyLessonPage(context, startUrl, lessonPage, {
+          preferNewTab: lessonPage == null,
+        });
+        lessonPage.setDefaultTimeout(60_000);
+        await humanWait(600, 1_400);
 
-      const enterClassroom = params.openHello || useInLesson;
-      if (!enterClassroom) {
-        return;
-      }
+        const classroomPage = await enterPreplyClassroomWithChat(lessonPage, {
+          locale: lo,
+          maxAttempts: 2,
+        });
 
-      const classroomPage = await enterPreplyClassroomWithChat(lessonPage, {
-        locale: lo,
-        maxAttempts: 3,
-      });
-
-      if (params.openHello) {
-        if (
-          useInLesson &&
-          params.preplyInLessonBubbles &&
-          params.preplyLessonDurationSec &&
-          params.preplyLessonTimelineAnchorMs != null
-        ) {
-          await runPreplyInLessonBubbleSequence(
-            classroomPage,
-            undefined,
-            params.preplyLessonTimelineAnchorMs,
-            params.preplyLessonDurationSec,
-            params.preplyInLessonBubbles,
-            params.typing,
-          );
-        } else {
-          await sendPreplyClassroomChatBubble(
-            classroomPage,
-            raw,
-            params.typing,
-          );
+        if (params.openHello) {
+          if (
+            useInLesson &&
+            params.preplyInLessonBubbles &&
+            params.preplyLessonDurationSec &&
+            params.preplyLessonTimelineAnchorMs != null
+          ) {
+            await runPreplyInLessonBubbleSequence(
+              classroomPage,
+              undefined,
+              params.preplyLessonTimelineAnchorMs,
+              params.preplyLessonDurationSec,
+              params.preplyInLessonBubbles,
+              params.typing,
+            );
+          } else {
+            await sendPreplyClassroomChatBubble(
+              classroomPage,
+              raw,
+              params.typing,
+            );
+          }
         }
+        return;
+      } catch (e) {
+        lastError = e;
+        if (attempt >= MAX_ATTEMPTS) break;
+        console.log(
+          `[preply-lesson] classroom entry failed (${attempt}/${MAX_ATTEMPTS}) — F5 reload`,
+          e instanceof Error ? e.message : e,
+        );
+        if (lessonPage) {
+          await reloadPreplyLessonTab(lessonPage, startUrl).catch(() => {});
+        }
+        await humanWait(1_200, 3_200);
       }
-      return;
-    } catch (e) {
-      lastError = e;
-      if (attempt < MAX_ATTEMPTS) {
-        await humanWait(1_200, 5_000);
-      }
-    } finally {
-      await browser.close().catch(() => {});
     }
+  } finally {
+    // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.
   }
   throw lastError instanceof Error
     ? lastError

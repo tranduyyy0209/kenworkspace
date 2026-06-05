@@ -1,3 +1,5 @@
+import { sentencesMatchForSuggestion } from "@/lib/sentence-suggestion-match";
+
 export type SentenceCheckStatus = "good" | "minor" | "wrong";
 
 export type SentenceCheckResult = {
@@ -17,6 +19,30 @@ export type SentenceCheckResult = {
 /** Practice write step may advance only on a fully correct sentence. */
 export function sentenceCheckPassesPractice(status: SentenceCheckStatus): boolean {
   return status === "good";
+}
+
+/**
+ * When the learner submits the model's suggested fix (click or re-check),
+ * treat as pass even if the checker would nitpick again (non-deterministic LLM).
+ */
+export function honorAppliedModelCorrection(
+  sentence: string,
+  expectedCorrection: string | undefined,
+  result: SentenceCheckResult,
+): SentenceCheckResult {
+  const expected = (expectedCorrection ?? "").trim();
+  if (!expected || result.status === "good") return result;
+  if (!sentencesMatchForSuggestion(sentence, expected)) return result;
+  return {
+    ...result,
+    status: "good",
+    overallOk: true,
+    headline: "Nice — you used the suggested fix.",
+    tip: "",
+    spelling: "",
+    grammar: "",
+    corrected: expected,
+  };
 }
 
 /** @deprecated Use {@link sentenceCheckPassesPractice}. */

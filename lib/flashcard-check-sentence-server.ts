@@ -79,6 +79,7 @@ status:
 - "good": target word OK; at most tiny spelling fixes.
 - "minor": target word OK but spelling and/or grammar need fixes.
 - "wrong": target word misused, wrong sense, or missing.
+- If the learner sentence is already natural and matches what you would put in "corrected", status MUST be "good" (do not mark "minor" on your own fix).
 
 corrected (critical — must sound natural):
 - Write what a fluent B2 speaker would actually say, not a clumsy minimal patch.

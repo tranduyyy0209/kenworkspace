@@ -29,6 +29,16 @@ type RequestBody =
       level: string;
       /** Student's color in this puzzle ("white" | "black") for "your" wording */
       studentColor: "white" | "black";
+    }
+  | {
+      mode: "game_lesson";
+      fen: string;
+      playedSan: string;
+      bestSan: string;
+      classification: "mistake" | "blunder";
+      evalBefore?: string | null;
+      evalAfter?: string | null;
+      swingSummary: string;
     };
 
 export async function POST(req: Request) {
@@ -138,6 +148,52 @@ FORBIDDEN: "decisive advantage", "winning move", "crushing", "material advantage
       return NextResponse.json({
         explanation: completion.choices[0]?.message?.content?.trim() ?? "",
       });
+    }
+
+    // ── Game-from-my-games lesson (why wrong / why best) ─────────────────────
+    if (body.mode === "game_lesson") {
+      const {
+        fen,
+        playedSan,
+        bestSan,
+        classification,
+        evalBefore,
+        evalAfter,
+        swingSummary,
+      } = body;
+
+      const prompt = `You are a friendly chess coach. The student replayed a mistake from their own game.
+Position (FEN): ${fen}
+They played: ${playedSan} (${classification})
+Better move: ${bestSan}
+Eval shift: ${swingSummary}${evalBefore && evalAfter ? ` (${evalBefore} → ${evalAfter})` : ""}
+
+Reply in EXACTLY this JSON (no markdown):
+{"whyWrong":"...","whyBest":"..."}
+
+"whyWrong" — 1-2 short sentences, max 28 words total: what went wrong with ${playedSan} in plain words (not engine jargon).
+
+"whyBest" — 1-2 short sentences, max 28 words total: why ${bestSan} works — concrete pieces/squares/threats.
+
+FORBIDDEN: "decisive", "crushing", "optimal", praise, filler.`;
+
+      const completion = await openai.chat.completions.create({
+        model: process.env.OPENAI_MODEL ?? "gpt-4.1-mini",
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 120,
+        temperature: 0.45,
+      });
+
+      const raw = completion.choices[0]?.message?.content?.trim() ?? "";
+      try {
+        const parsed = JSON.parse(raw) as { whyWrong?: string; whyBest?: string };
+        return NextResponse.json({
+          whyWrong: parsed.whyWrong ?? "",
+          whyBest: parsed.whyBest ?? "",
+        });
+      } catch {
+        return NextResponse.json({ whyWrong: raw, whyBest: "" });
+      }
     }
 
     // ── Post-solve explanation ────────────────────────────────────────────────

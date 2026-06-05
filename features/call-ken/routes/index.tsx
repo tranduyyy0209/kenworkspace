@@ -324,6 +324,7 @@ export function CallKenPage({
   vocabConversationTitle = null,
   onVocabActivityChange = null,
   onVocabWordMarkedDone = null,
+  initialModeId = "casual",
   layout = "page",
 }: {
   getApiKey: () => Promise<{
@@ -356,6 +357,8 @@ export function CallKenPage({
   }) => void) | null;
   /** AI called mark_word_done — parent increments daily counter (deduped there). */
   onVocabWordMarkedDone?: (() => void) | null;
+  /** Default learning mode (e.g. `exam` for IELTS speaking embed). */
+  initialModeId?: LearningModeId;
   /** `embedded` = right panel / sheet on reading page; `page` = standalone route. */
   layout?: "page" | "embedded";
 }) {
@@ -368,7 +371,7 @@ export function CallKenPage({
   const [lastHeard, setLastHeard] = useState<string | null>(null);
   const lastHeardTimerRef = useRef<number | null>(null);
   const [savedSessions, setSavedSessions] = useState<SavedSession[]>([]);
-  const [modeId, setModeId] = useState<LearningModeId>("casual");
+  const [modeId, setModeId] = useState<LearningModeId>(initialModeId);
   const [level, setLevel] = useState<LearningLevel>("band_5_6");
   const [goal, setGoal] = useState<LearningGoal>("fluency");
   const [speakingSpeed, setSpeakingSpeed] = useState<

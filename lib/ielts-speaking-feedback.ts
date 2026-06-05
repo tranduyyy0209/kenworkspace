@@ -198,7 +198,12 @@ export function buildSpeakingFeedbackUserText(
   question: string,
   transcript: string,
   fluency: SpeakingFluencyMetrics,
+  opts?: { writtenDiary?: boolean },
 ): string {
+  const answerLabel = opts?.writtenDiary
+    ? "WRITTEN ANSWER (diary — practising Part 2 in writing):"
+    : "TRANSCRIPT (from speech recognition — may have minor errors):";
+
   return `Return JSON in this exact shape:
 {
   "overall_band": number,
@@ -218,7 +223,7 @@ export function buildSpeakingFeedbackUserText(
 PART ${part} QUESTION:
 ${question}
 
-TRANSCRIPT (from speech recognition — may have minor errors):
+${answerLabel}
 ${transcript}
 
 FLUENCY METRICS (computed locally — use as signals, not gospel):

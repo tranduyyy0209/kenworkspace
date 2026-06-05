@@ -73,19 +73,21 @@ export interface GamePuzzleAsLibrary extends LibraryPuzzle {
   fullmove: number;
   whiteName: string | null;
   blackName: string | null;
+  playedUci: string | null;
+  evalBeforeCp: number | null;
+  evalAfterCp: number | null;
   openings: string[];
   everSolved?: boolean;
 }
 
 function rowToLibraryPuzzle(r: GamePuzzleRow): GamePuzzleAsLibrary {
-  // Solve UI expects `moves[0]` = opponent setup move, then the user's
-  // sequence. Game puzzles have no setup move (puzzle starts on the
-  // user's turn), so prepend an empty placeholder.
+  // One-move puzzles: only the engine's first move is graded.
   const pv = r.solution_moves.split(" ").filter(Boolean);
+  const bestUci = pv[0] ?? "";
   return {
     id: r.id,
     fen: r.fen,
-    moves: ["", ...pv],
+    moves: ["", bestUci],
     rating: r.swing_cp,
     themes: r.themes.split(" ").filter(Boolean),
     level: levelForSwing(r.swing_cp),
@@ -97,6 +99,9 @@ function rowToLibraryPuzzle(r: GamePuzzleRow): GamePuzzleAsLibrary {
     fullmove: r.fullmove,
     whiteName: r.white_name,
     blackName: r.black_name,
+    playedUci: r.played_uci,
+    evalBeforeCp: r.eval_before_cp,
+    evalAfterCp: r.eval_after_cp,
     openings: [],
     everSolved: Boolean(r.ever_solved),
   } as GamePuzzleAsLibrary;

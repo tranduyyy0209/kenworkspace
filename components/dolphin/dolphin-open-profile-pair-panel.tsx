@@ -277,7 +277,20 @@ type ArmedV1 = {
   /** In-lesson timeline (lesson chats) */
   inLesson?: InLessonThread;
   lessonLength?: LessonLengthMode;
+  /** Both profiles joined classroom (lesson chats). */
+  classroomJoined?: boolean;
+  /** Last in-lesson bubble sent (lesson second) — F5 resume cursor. */
+  lastSentAtSec?: number;
 };
+
+function lessonArmedStillActive(snap: ArmedV1): boolean {
+  if (!snap.inLesson) return false;
+  const lessonStart = parseDatetimeLocalInput(snap.lessonStartInput);
+  if (!lessonStart) return false;
+  const endMs =
+    lessonStart.getTime() + (snap.inLesson.durationSec ?? 3600) * 1000;
+  return Date.now() <= endMs + 60_000;
+}
 
 function saveArmedKeys(armedKey: string, s: ArmedV1) {
   try {
@@ -663,7 +676,14 @@ export function DolphinOpenProfilePairPanel({
   useEffect(() => {
     if (!allowed) return;
     const a = loadArmedKeys(keys.armedKey);
-    if (a && new Date(a.plannedStudentAt).getTime() > Date.now() + 8_000) {
+    if (!a) return;
+    const kind = a.kind ?? (a.inLesson ? "lesson" : "pretrial");
+    if (kind === "lesson" && lessonArmedStillActive(a)) {
+      setArmedResume(a);
+    } else if (
+      kind !== "lesson" &&
+      new Date(a.plannedStudentAt).getTime() > Date.now() + 8_000
+    ) {
       setArmedResume(a);
     }
   }, [allowed, keys.armedKey]);
@@ -1156,14 +1176,131 @@ export function DolphinOpenProfilePairPanel({
     }
   }
 
-  /** Preply login is manual in Dolphin; notes-based auto-login not wired here. */
+  /** When Preply redirects to /login, retry using creds from Dolphin profile Notes. */
   async function ensurePreplyLoginFromProfileNotes(
-    _profileId: string,
+    profileId: string,
     _peerProfileId?: string,
   ): Promise<boolean> {
-    void _profileId;
     void _peerProfileId;
-    return false;
+    const id = profileId.trim();
+    if (!id) return false;
+
+    try {
+      toast.info(t("dolphinOpenProfileAutoLoginTrying"));
+      const credsRes = await authFetch(
+        `/api/dolphin/profile-creds?profileId=${encodeURIComponent(id)}`,
+      );
+      const credsJson = (await credsRes.json().catch(() => null)) as
+        | {
+            ok: true;
+            creds: {
+              email: string;
+              password: string;
+              totp: string;
+              preplyDisplayName?: string;
+              mailProvider?: "gmail" | "hotmail";
+              mailReaderLine?: string;
+            } | null;
+            reason?: string;
+          }
+        | { ok: false; reason?: string }
+        | null;
+
+      if (!credsRes.ok || !credsJson?.ok) {
+        toast.error(
+          credsJson && "reason" in credsJson && credsJson.reason
+            ? credsJson.reason
+            : t("dolphinOpenProfileAutoLoginNoCreds"),
+        );
+        return false;
+      }
+      if (!credsJson.creds) {
+        toast.error(
+          credsJson.reason ?? t("dolphinOpenProfileAutoLoginNoCreds"),
+        );
+        return false;
+      }
+
+      const { email, password, totp, mailProvider, mailReaderLine } =
+        credsJson.creds;
+      const knownWsEndpoint = readCachedDolphinWsEndpoint(id);
+      const preplyLocale = locale === "vi" ? "vi" : "en";
+
+      const preplyRes = await authFetch("/api/dolphin/preply-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          profileId: id,
+          email,
+          password,
+          preplyLocale,
+          ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
+        }),
+      });
+      const preplyJson = (await preplyRes.json().catch(() => null)) as
+        | { ok: true; wsEndpoint?: string; reason?: string }
+        | { ok: false; reason?: string }
+        | null;
+
+      if (preplyRes.ok && preplyJson?.ok) {
+        if (preplyJson.wsEndpoint) {
+          writeCachedDolphinWsEndpoint(id, preplyJson.wsEndpoint);
+        }
+        toast.success(t("dolphinOpenProfileAutoLoginOk"));
+        return true;
+      }
+
+      const needsFullLogin =
+        Boolean(totp.trim()) ||
+        mailProvider === "hotmail" ||
+        Boolean(mailReaderLine?.trim());
+
+      if (needsFullLogin) {
+        const loginRes = await authFetch("/api/dolphin/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            profileId: id,
+            email,
+            password,
+            totp: totp.trim(),
+            mailProvider: mailProvider ?? "gmail",
+            ...(mailProvider === "hotmail" && mailReaderLine?.trim()
+              ? { mailReaderLine: mailReaderLine.trim() }
+              : {}),
+            ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
+          }),
+        });
+        const loginJson = (await loginRes.json().catch(() => null)) as
+          | { ok: true; wsEndpoint?: string }
+          | { ok: false; reason?: string }
+          | null;
+        if (loginRes.ok && loginJson?.ok) {
+          if (loginJson.wsEndpoint) {
+            writeCachedDolphinWsEndpoint(id, loginJson.wsEndpoint);
+          }
+          toast.success(t("dolphinOpenProfileAutoLoginOk"));
+          return true;
+        }
+        toast.error(
+          (loginJson && "reason" in loginJson && loginJson.reason) ||
+            (preplyJson && "reason" in preplyJson && preplyJson.reason) ||
+            t("dolphinOpenProfileFailed"),
+        );
+        return false;
+      }
+
+      toast.error(
+        (preplyJson && "reason" in preplyJson && preplyJson.reason) ||
+          t("dolphinOpenProfileFailed"),
+      );
+      return false;
+    } catch (e) {
+      toast.error(
+        e instanceof Error ? e.message : t("dolphinOpenProfileNetworkError"),
+      );
+      return false;
+    }
   }
 
   async function postStart(
@@ -1174,7 +1311,7 @@ export function DolphinOpenProfilePairPanel({
     inLesson?: PostStartInLesson,
     /** false = home → Join / Enter classroom only (no hello in Messages). */
     openHello = true,
-    opts?: { forcePreplyAutomation?: boolean },
+    opts?: { forcePreplyAutomation?: boolean; homeWarmup?: boolean },
   ): Promise<StartOk | StartErr> {
     if (profilesStoppedRef.current) {
       return {
@@ -1197,13 +1334,14 @@ export function DolphinOpenProfilePairPanel({
       const preplyLocale = locale === "vi" ? "vi" : "en";
       const useInLesson = Boolean(inLesson?.bubbles.length);
       const knownWsEndpoint = readCachedDolphinWsEndpoint(profileId);
+      const homeWarmup = Boolean(opts?.homeWarmup);
       const pretrialLaunch = !alwaysLessonChatTabs;
       const profileAlreadyOpen =
         Boolean(knownWsEndpoint) &&
         !profilesStoppedRef.current &&
         (assumeProfileOpen || Boolean(knownWsEndpoint));
       const attachOnly =
-        profileAlreadyOpen && !openHello && !alwaysLessonChatTabs;
+        profileAlreadyOpen && !openHello && !alwaysLessonChatTabs && !homeWarmup;
       const messagesOnly = pretrialLaunch && profileAlreadyOpen && openHello;
       const browserOnly = attachOnly;
       const res = await authFetch("/api/dolphin/start-profile", {
@@ -1216,15 +1354,18 @@ export function DolphinOpenProfilePairPanel({
           ...(opts?.forcePreplyAutomation ? { forcePreplyAutomation: true } : {}),
           ...(browserOnly ? { browserOnly: true } : {}),
           ...(messagesOnly ? { messagesOnly: true } : {}),
+          ...(homeWarmup ? { preplyLessonHomeWarmup: true, preplyLocale } : {}),
           openRecentPreplyHello: openHello,
           preplyHelloMessage: useInLesson ? "." : preplyHelloMessage,
           ...(typing.typoSim ? { preplyHelloTypingTypoSim: true } : {}),
           ...(typing.pasteSim ? { preplyHelloTypingPasteSim: true } : {}),
           ...(browserOnly
             ? { preplyLocale }
-            : alwaysLessonChatTabs
+            : alwaysLessonChatTabs && !homeWarmup
               ? { preplyLessonEntryRole: lessonEntryRole, preplyLocale }
-              : { preplyLocale }),
+              : homeWarmup
+                ? {}
+                : { preplyLocale }),
           ...(useInLesson && inLesson
             ? {
                 preplyInLessonBubbles: inLesson.bubbles,
@@ -1325,6 +1466,10 @@ export function DolphinOpenProfilePairPanel({
     lessonOpenNow?: boolean;
     /** Skip the make-visible step — already done in a preceding runBulkCreate call. */
     skipMakeVisible?: boolean;
+    /** Resume: classroom join already completed. */
+    classroomJoinedAlready?: boolean;
+    /** Resume: skip timeline bubbles at or before this lesson second. */
+    resumeLastSentAtSec?: number;
   }): Promise<void> {
     const {
       mode,
@@ -1339,6 +1484,8 @@ export function DolphinOpenProfilePairPanel({
       inLessonOverride,
       lessonOpenNow = false,
       skipMakeVisible = false,
+      classroomJoinedAlready = false,
+      resumeLastSentAtSec = -1,
     } = args;
     const isCancelled = () =>
       scheduleGenRef.current !== myGen || profilesStoppedRef.current;
@@ -1505,67 +1652,118 @@ export function DolphinOpenProfilePairPanel({
       }
 
       if (usePairedInLesson) {
-        const typingTutorOpen = samplePreplyHelloTyping();
+        const typingOpen = samplePreplyHelloTyping();
+        const joinAt = rolled.tutorAt;
+        let classroomJoined = classroomJoinedAlready;
+        const needClassroomEntry =
+          lessonOpenNow ||
+          !classroomJoined ||
+          !wsTutorRef.current ||
+          !wsStudentRef.current;
 
-        const needTutorClassroomEntry =
-          lessonOpenNow || !tutorAlreadySent || !wsTutorRef.current;
+        async function startLessonProfile(
+          profileId: string,
+          role: "tutor" | "student",
+          homeWarmup: boolean,
+        ): Promise<StartOk | StartErr | null> {
+          if (!profileId) return null;
+          let res = await postStart(
+            profileId,
+            ".",
+            typingOpen,
+            role,
+            undefined,
+            false,
+            { homeWarmup, forcePreplyAutomation: !homeWarmup },
+          );
+          if (
+            !res.ok &&
+            res.code === "preply_login_required" &&
+            !isCancelled() &&
+            (await ensurePreplyLoginFromProfileNotes(tid, sid))
+          ) {
+            if (isCancelled()) return res;
+            res = await postStart(
+              profileId,
+              ".",
+              typingOpen,
+              role,
+              undefined,
+              false,
+              { forcePreplyAutomation: true, homeWarmup },
+            );
+          }
+          return res;
+        }
 
-        if (needTutorClassroomEntry) {
-          if (!lessonOpenNow && Date.now() < rolled.tutorAt.getTime()) {
-            if (!(await waitUntil(rolled.tutorAt, isCancelled))) {
+        if (needClassroomEntry) {
+          toast.info(t("dolphinOpenProfileLessonHomeWarmup"));
+          const [tutorWarm, studentWarm] = await Promise.all([
+            startLessonProfile(tid, "tutor", true),
+            startLessonProfile(sid, "student", true),
+          ]);
+          if (isCancelled()) return;
+          if (tutorWarm?.ok) {
+            setWsTutor(tutorWarm.wsEndpoint);
+            wsTutorRef.current = tutorWarm.wsEndpoint;
+          }
+          if (studentWarm?.ok) {
+            setWsStudent(studentWarm.wsEndpoint);
+            wsStudentRef.current = studentWarm.wsEndpoint;
+          }
+
+          if (!lessonOpenNow && Date.now() < joinAt.getTime()) {
+            if (!(await waitUntil(joinAt, isCancelled))) {
               abortWait("tutor");
               return;
             }
           }
           await new Promise<void>((r) =>
-            setTimeout(r, randomPauseMs(120, 2_200)),
+            setTimeout(r, randomPauseMs(120, 800)),
           );
           if (isCancelled()) return;
           if (lessonOpenNow) {
             toast.info(t("dolphinOpenProfileLessonOpenNow"));
           } else {
-            toast.info(t("dolphinOpenProfileLessonTutorJoining"));
+            toast.info(t("dolphinOpenProfileLessonPairAutomationStarting"));
           }
           triggerLocalMacAudioOn();
+
+          const [tutorRes, studentRes] = await Promise.all([
+            startLessonProfile(tid, "tutor", false),
+            startLessonProfile(sid, "student", false),
+          ]);
           if (isCancelled()) return;
-          let tutorRes = await postStart(
-            tid,
-            ".",
-            typingTutorOpen,
-            "tutor",
-            undefined,
-            false,
-          );
-          if (
-            !tutorRes.ok &&
-            tutorRes.code === "preply_login_required" &&
-            !isCancelled() &&
-            (await ensurePreplyLoginFromProfileNotes(tid, sid))
-          ) {
-            if (isCancelled()) return;
-            tutorRes = await postStart(
-              tid,
-              ".",
-              typingTutorOpen,
-              "tutor",
-              undefined,
-              false,
-              { forcePreplyAutomation: true },
-            );
-          }
-          if (isCancelled()) return;
-          if (!tutorRes.ok) {
+
+          if (tutorRes && !tutorRes.ok) {
             const reason = tutorRes.reason || t("dolphinOpenProfileFailed");
             setTutorStartError(reason);
             toast.warning(
               `${t("dolphinOpenProfileColumnTutor")}: ${reason}. ${t("dolphinOpenProfileLessonTutorOpenFailedContinue")}`,
             );
-          } else {
+          } else if (tutorRes?.ok) {
             setWsTutor(tutorRes.wsEndpoint);
             wsTutorRef.current = tutorRes.wsEndpoint;
-            if (!lessonOpenNow) {
-              toast.info(t("dolphinOpenProfileLessonTutorDolphinOpened"));
+            setTutorStartError(null);
+          }
+
+          if (studentRes && !studentRes.ok) {
+            const reason = studentRes.reason || t("dolphinOpenProfileFailed");
+            setStudentStartError(reason);
+            toast.warning(
+              `${t("dolphinOpenProfileColumnStudent")}: ${reason}. ${t("dolphinOpenProfileLessonStudentOpenFailedContinue")}`,
+            );
+          } else if (studentRes?.ok) {
+            setWsStudent(studentRes.wsEndpoint);
+            wsStudentRef.current = studentRes.wsEndpoint;
+            setStudentStartError(null);
+            if (!isCancelled()) {
+              void maybeHeartTutorFromStudent(sid, tid);
             }
+          }
+
+          classroomJoined = Boolean(tutorRes?.ok && studentRes?.ok);
+          if (classroomJoined) {
             saveArmedKeys(keys.armedKey, {
               v: 1,
               kind: "lesson",
@@ -1578,67 +1776,12 @@ export function DolphinOpenProfilePairPanel({
               plannedTutorAt: rolled.tutorAt.toISOString(),
               plannedStudentAt: rolled.studentAt.toISOString(),
               tutorSent: true,
-              typoSim: typingTutorOpen.typoSim,
-              pasteSim: typingTutorOpen.pasteSim,
+              classroomJoined: true,
+              lastSentAtSec:
+                resumeLastSentAtSec >= 0 ? resumeLastSentAtSec : undefined,
+              typoSim: typingOpen.typoSim,
+              pasteSim: typingOpen.pasteSim,
             });
-          }
-        }
-
-        const needStudentClassroomEntry =
-          lessonOpenNow || !wsStudentRef.current;
-
-        if (needStudentClassroomEntry) {
-          if (Date.now() < rolled.studentAt.getTime()) {
-            if (!(await waitUntil(rolled.studentAt, isCancelled))) {
-              abortWait("student");
-              return;
-            }
-          }
-          await new Promise<void>((r) =>
-            setTimeout(r, randomPauseMs(100, 2_400)),
-          );
-          if (isCancelled()) return;
-
-          const typingStudentOpen = samplePreplyHelloTyping();
-          if (isCancelled()) return;
-          let studentRes = await postStart(
-            sid,
-            ".",
-            typingStudentOpen,
-            "student",
-            undefined,
-            false,
-          );
-          if (
-            !studentRes.ok &&
-            studentRes.code === "preply_login_required" &&
-            !isCancelled() &&
-            (await ensurePreplyLoginFromProfileNotes(sid))
-          ) {
-            if (isCancelled()) return;
-            studentRes = await postStart(
-              sid,
-              ".",
-              typingStudentOpen,
-              "student",
-              undefined,
-              false,
-              { forcePreplyAutomation: true },
-            );
-          }
-          if (isCancelled()) return;
-          if (!studentRes.ok) {
-            const reason = studentRes.reason || t("dolphinOpenProfileFailed");
-            setStudentStartError(reason);
-            toast.error(reason);
-            return;
-          }
-          setWsStudent(studentRes.wsEndpoint);
-          wsStudentRef.current = studentRes.wsEndpoint;
-          setStudentStartError(null);
-          toast.info(t("dolphinOpenProfileLessonStudentDolphinOpened"));
-          if (!isCancelled()) {
-            void maybeHeartTutorFromStudent(sid, tid);
           }
         }
 
@@ -1667,7 +1810,10 @@ export function DolphinOpenProfilePairPanel({
             inLesson: ilThread,
             plannedTutorAt: rolled.tutorAt.toISOString(),
             plannedStudentAt: rolled.studentAt.toISOString(),
-            tutorSent: tutorAlreadySent || !lessonOpenNow,
+            tutorSent: classroomJoined,
+            classroomJoined,
+            lastSentAtSec:
+              resumeLastSentAtSec >= 0 ? resumeLastSentAtSec : undefined,
             typoSim: typingArm.typoSim,
             pasteSim: typingArm.pasteSim,
           });
@@ -1676,9 +1822,20 @@ export function DolphinOpenProfilePairPanel({
         const lessonStartParsed = parseDatetimeLocalInput(lessonStartInput);
         const lessonStartMs = lessonStartParsed?.getTime() ?? Date.now();
         const tutorWs = wsTutorRef.current;
-        if (!tutorWs) {
+        const studentWs = wsStudentRef.current;
+        if (!tutorWs && !studentWs) {
           toast.error(t("dolphinOpenProfileFailed"));
           return;
+        }
+        if (!tutorWs) {
+          toast.warning(
+            `${t("dolphinOpenProfileColumnTutor")}: ${t("dolphinOpenProfileLessonTutorOpenFailedContinue")}`,
+          );
+        }
+        if (!studentWs) {
+          toast.warning(
+            `${t("dolphinOpenProfileColumnStudent")}: ${t("dolphinOpenProfileLessonStudentOpenFailedContinue")}`,
+          );
         }
 
         const timeline = ilThread.messages.map((m) => ({
@@ -1693,12 +1850,15 @@ export function DolphinOpenProfilePairPanel({
         inLessonScheduleCancelRef.current = schedulePreplyInLessonTimeline({
           lessonStartMs,
           timeline,
-          catchUpGapMs: 18_000,
+          catchUpGapMs: 10_000,
+          skipBeforeAtSec:
+            resumeLastSentAtSec >= 0 ? resumeLastSentAtSec : undefined,
           onComplete: () => {
             lessonTimelineActiveRef.current = false;
             setBusy(false);
             setPlannedLessonOpens(null);
             clearArmedKeys(keys.armedKey);
+            clearScheduleRunning(keys.armedKey);
             setArmedResume(null);
             triggerLocalMacAudioOff();
           },
@@ -1748,6 +1908,15 @@ export function DolphinOpenProfilePairPanel({
                   wsStudentRef.current = json.wsEndpoint;
                   setWsStudent(json.wsEndpoint);
                 }
+              }
+              const prev = loadArmedKeys(keys.armedKey);
+              if (prev) {
+                saveArmedKeys(keys.armedKey, {
+                  ...prev,
+                  classroomJoined: true,
+                  tutorSent: true,
+                  lastSentAtSec: bubble.atSec,
+                });
               }
             } catch (e) {
               const reason =
@@ -1913,7 +2082,7 @@ export function DolphinOpenProfilePairPanel({
         setBusy(false);
         setPlannedLessonOpens(null);
       }
-      if (scheduleGenRef.current === myGen) {
+      if (scheduleGenRef.current === myGen && !lessonTimelineActiveRef.current) {
         clearScheduleRunning(keys.armedKey);
       }
     }
@@ -2022,6 +2191,8 @@ export function DolphinOpenProfilePairPanel({
       contentHash: snap.pretrialContentHash || null,
       catalogAlreadySent: snap.catalogSent ?? false,
       tutorAlreadySent: snap.tutorSent,
+      classroomJoinedAlready: snap.classroomJoined ?? snap.tutorSent ?? false,
+      resumeLastSentAtSec: snap.lastSentAtSec ?? -1,
       inLessonOverride: snap.inLesson,
       lessonOpenNow: rolled.openNow,
     });
@@ -2038,7 +2209,13 @@ export function DolphinOpenProfilePairPanel({
     if (!allowed || scheduleAutoResumeRef.current) return;
     const snap = loadArmedKeys(keys.armedKey);
     if (!snap || !isScheduleRunning(keys.armedKey)) return;
-    if (new Date(snap.plannedStudentAt).getTime() <= Date.now() + 8_000) {
+    const kind = snap.kind ?? (snap.inLesson ? "lesson" : "pretrial");
+    if (kind === "lesson") {
+      if (!lessonArmedStillActive(snap)) {
+        clearScheduleRunning(keys.armedKey);
+        return;
+      }
+    } else if (new Date(snap.plannedStudentAt).getTime() <= Date.now() + 8_000) {
       clearScheduleRunning(keys.armedKey);
       return;
     }
@@ -2766,15 +2943,9 @@ export function DolphinOpenProfilePairPanel({
                 {t("dolphinOpenProfileLessonPlannedOpensTitle")}
               </p>
               <p className="mt-1">
-                {t("dolphinOpenProfileLessonPlannedOpensTutor").replace(
+                {t("dolphinOpenProfileLessonPlannedOpensBoth").replace(
                   "{time}",
                   formatPlannedSend(plannedLessonOpens.tutorAt, locale),
-                )}
-              </p>
-              <p>
-                {t("dolphinOpenProfileLessonPlannedOpensStudent").replace(
-                  "{time}",
-                  formatPlannedSend(plannedLessonOpens.studentAt, locale),
                 )}
               </p>
               <p className="mt-1 text-amber-800/90 dark:text-amber-200/90">

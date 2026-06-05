@@ -26,6 +26,15 @@ import {
   acquireBoostedMicrophoneStream,
   type BoostedMicSession,
 } from "@/lib/ielts-speaking-recorder";
+import {
+  appendSpeakingExamSpeech,
+  beginSpeakingExamSegment,
+  createSpeakingExamTranscriptLog,
+  endSpeakingExamSegment,
+  segmentTranscriptText,
+  type SpeakingExamTranscriptLog,
+} from "@/lib/ielts-speaking-exam-transcript";
+import { useBrowserSpeechInput } from "@/lib/use-browser-speech-input";
 import { Mic, Timer, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -66,9 +75,31 @@ export function SpeakingExamRunner({
   const [mockResult, setMockResult] = useState<MockScoreAggregate | null>(null);
   const [scoringTotal, setScoringTotal] = useState(0);
   const [scoringDone, setScoringDone] = useState(0);
+  const [liveTranscript, setLiveTranscript] = useState("");
 
   const cancelledRef = useRef(false);
   const micBoostRef = useRef<BoostedMicSession | null>(null);
+  const transcriptLogRef = useRef<SpeakingExamTranscriptLog>(
+    createSpeakingExamTranscriptLog(),
+  );
+  const speechCaptureActiveRef = useRef(false);
+  const speechStartedRef = useRef(false);
+  const activeRecordingSegmentKeyRef = useRef<string | null>(null);
+
+  const syncLiveTranscript = useCallback(() => {
+    setLiveTranscript(transcriptLogRef.current.fullText);
+  }, []);
+
+  const speech = useBrowserSpeechInput({
+    lang: "en-US",
+    beeps: false,
+    onAppendFinal: (chunk) => {
+      if (!speechCaptureActiveRef.current) return;
+      if (appendSpeakingExamSpeech(transcriptLogRef.current, chunk)) {
+        syncLiveTranscript();
+      }
+    },
+  });
 
   const releaseMic = useCallback(() => {
     micBoostRef.current?.dispose();
@@ -116,6 +147,11 @@ export function SpeakingExamRunner({
     setMockResult(null);
     setScoringTotal(0);
     setScoringDone(0);
+    transcriptLogRef.current = createSpeakingExamTranscriptLog();
+    speechCaptureActiveRef.current = false;
+    speechStartedRef.current = false;
+    activeRecordingSegmentKeyRef.current = null;
+    setLiveTranscript("");
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setError(t("voiceNotSupported"));
@@ -162,8 +198,30 @@ export function SpeakingExamRunner({
           locale === "vi" ? "vi" : "en",
           onProgress,
         ),
+      getSegmentTranscript: (segmentKey) =>
+        segmentTranscriptText(transcriptLogRef.current, segmentKey),
       handlers: {
         onContext: (ctx) => {
+          const seg = ctx.segment;
+          const recordingNow =
+            ctx.phase === "segment" && Boolean(seg?.recordsAudio);
+          if (recordingNow && seg) {
+            if (activeRecordingSegmentKeyRef.current !== seg.segmentKey) {
+              activeRecordingSegmentKeyRef.current = seg.segmentKey;
+              beginSpeakingExamSegment(transcriptLogRef.current, seg);
+              syncLiveTranscript();
+            }
+            speechCaptureActiveRef.current = true;
+            if (speech.supported && !speechStartedRef.current) {
+              speechStartedRef.current = true;
+              void speech.start();
+            }
+          } else if (activeRecordingSegmentKeyRef.current) {
+            activeRecordingSegmentKeyRef.current = null;
+            speechCaptureActiveRef.current = false;
+            endSpeakingExamSegment(transcriptLogRef.current);
+          }
+
           setPhase(ctx.phase);
           setSegmentIndex(ctx.segmentIndex);
           setRecordingQuestionIndex(ctx.recordingQuestionIndex);
@@ -178,6 +236,10 @@ export function SpeakingExamRunner({
       },
     });
 
+    speech.flushInterim();
+    speech.stop({ withEndBeep: false });
+    speechStartedRef.current = false;
+    speechCaptureActiveRef.current = false;
     releaseMic();
   }, [
     exam,
@@ -186,6 +248,8 @@ export function SpeakingExamRunner({
     examinerVoiceResolved,
     locale,
     releaseMic,
+    speech,
+    syncLiveTranscript,
     t,
   ]);
 
@@ -193,9 +257,10 @@ export function SpeakingExamRunner({
     return () => {
       cancelledRef.current = true;
       stopExaminerSpeech();
+      speech.stop({ withEndBeep: false });
       releaseMic();
     };
-  }, [releaseMic]);
+  }, [releaseMic, speech]);
 
   function segmentStatusKey(seg: ExamSegment): TranslationKey {
     if (seg.kind === "part2_prep") return "speakingExamRunnerPrep";
@@ -217,6 +282,13 @@ export function SpeakingExamRunner({
     phase === "transition";
 
   const canStart = examinerVoiceResolved;
+
+  const showLiveTranscript =
+    phase !== "ready" &&
+    (liveTranscript.trim().length > 0 ||
+      showSegmentUi ||
+      phase === "scoring" ||
+      phase === "results");
 
   return (
     <div className="fixed inset-0 z-[70] flex flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
@@ -249,7 +321,7 @@ export function SpeakingExamRunner({
         </button>
       </header>
 
-      <main className="flex flex-1 flex-col items-center justify-center px-4 py-8">
+      <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-4 py-6">
         {phase === "ready" && (
           <div className="max-w-md text-center">
             <Mic className="mx-auto h-12 w-12 text-zinc-400 dark:text-zinc-500" strokeWidth={1.5} />
@@ -416,6 +488,28 @@ export function SpeakingExamRunner({
             </button>
           </div>
         )}
+
+        {showLiveTranscript ? (
+          <div className="w-full max-w-lg shrink-0">
+            <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              {t("speakingExamUnifiedTranscript")}
+            </p>
+            <div
+              className="max-h-[min(28vh,220px)] overflow-y-auto rounded-xl border border-zinc-200 bg-white p-3 text-left text-xs leading-relaxed text-zinc-700 shadow-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
+              aria-live="polite"
+            >
+              {liveTranscript.trim() ? (
+                <pre className="whitespace-pre-wrap font-sans">{speech.withInterim(liveTranscript)}</pre>
+              ) : (
+                <p className="text-zinc-400 dark:text-zinc-500">
+                  {segment?.recordsAudio && phase === "segment"
+                    ? t("speakingExamTranscriptListening")
+                    : t("speakingExamTranscriptWaiting")}
+                </p>
+              )}
+            </div>
+          </div>
+        ) : null}
       </main>
     </div>
   );

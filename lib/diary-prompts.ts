@@ -1,4 +1,13 @@
 import type { DiaryContextTag } from "@/lib/diary-context";
+import {
+  DIARY_CAM_PART2_PROMPTS,
+  diaryCamPromptIndexForDate,
+  type DiaryCamPromptMeta,
+} from "@/lib/diary-cam-prompts";
+import {
+  diaryCamPromptWrapperHtml,
+  formatDiaryCueCardBodyHtml,
+} from "@/lib/diary-cue-card-format";
 import { buildTierPrompts } from "@/lib/diary-prompts-build";
 import {
   CONTEXT_PROMPTS_BULK,
@@ -16,6 +25,9 @@ export type DiaryPrompt = {
   prompt: string;
   hint: string;
   contextTag?: DiaryContextTag;
+  /** Full Part 2 cue card (Cam speaking). */
+  cueCardText?: string;
+  cam?: DiaryCamPromptMeta;
 };
 
 const EASY: DiaryPrompt[] = [
@@ -297,21 +309,14 @@ function poolForTier(
 
 export function getDiaryPromptForDate(
   ymd: string,
-  contextTags: DiaryContextTag[] = [],
+  _contextTags: DiaryContextTag[] = [],
 ): DiaryPrompt {
+  const pool = DIARY_CAM_PART2_PROMPTS;
+  if (pool.length > 0) {
+    return pool[diaryCamPromptIndexForDate(ymd, pool.length)]!;
+  }
   const h = hashYmd(ymd);
-  const tagged = contextualPool(contextTags);
-  if (tagged.length > 0) {
-    return pickFromPool(tagged, h);
-  }
-  const roll = h % 100;
-  let tier = tierForDailyRoll(roll);
-  let pool = poolForTier(tier, contextTags);
-  if (pool.length === 0) {
-    tier = "easy";
-    pool = poolForTier("easy", contextTags);
-  }
-  return pickFromPool(pool, h);
+  return pickFromPool(DIARY_PROMPTS, h);
 }
 
 export type ShufflePromptOptions = {
@@ -324,38 +329,37 @@ export type ShufflePromptOptions = {
 export function getAnotherDiaryPrompt(
   options: ShufflePromptOptions = {},
 ): DiaryPrompt {
-  const { excludeId, contextTags = [], preferLight = true } = options;
-  const tagged = contextualPool(contextTags).filter((p) => p.id !== excludeId);
-  if (tagged.length > 0) {
-    return tagged[Math.floor(Math.random() * tagged.length)]!;
+  const { excludeId } = options;
+  const camPool = DIARY_CAM_PART2_PROMPTS.filter((p) => p.id !== excludeId);
+  if (camPool.length > 0) {
+    return camPool[Math.floor(Math.random() * camPool.length)]!;
   }
-  const roll = Math.floor(Math.random() * 100);
-  let tier: DiaryPromptTier;
-  if (preferLight) {
-    if (roll < 45) tier = "easy";
-    else if (roll < 75) tier = "casual";
-    else if (roll < 90) tier = "fun";
-    else if (roll < 97) tier = "context";
-    else tier = "deep";
-  } else {
-    tier = tierForDailyRoll(roll);
-  }
-  let pool = poolForTier(tier, contextTags).filter((p) => p.id !== excludeId);
-  if (pool.length === 0) {
-    pool = DIARY_PROMPTS.filter((p) => p.id !== excludeId);
-  }
-  const idx = Math.floor(Math.random() * pool.length);
-  return pool[idx] ?? DIARY_PROMPTS[0]!;
+  const pool = DIARY_PROMPTS.filter((p) => p.id !== excludeId);
+  return pool[Math.floor(Math.random() * pool.length)] ?? DIARY_PROMPTS[0]!;
 }
 
-export function diaryPromptToStarterHtml(prompt: DiaryPrompt): string {
-  const escaped = prompt.prompt
+function escapeDiaryHtml(text: string): string {
+  return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+}
+
+export function diaryPromptToStarterHtml(prompt: DiaryPrompt): string {
+  const cue = (prompt.cueCardText ?? prompt.prompt).trim();
+  if (prompt.cam) {
+    const header = escapeDiaryHtml(
+      `IELTS Cam Speaking · Part 2 · ${prompt.cam.topicLabel}`,
+    );
+    const inner = `<p><strong>${header}</strong></p>${formatDiaryCueCardBodyHtml(cue)}`;
+    return diaryCamPromptWrapperHtml(inner);
+  }
+  const escaped = escapeDiaryHtml(cue).replace(/\n/g, "<br/>");
   return `<p><strong>Prompt:</strong> ${escaped}</p>`;
 }
 
+const DIARY_CAM_PROMPT_BLOCK_RE =
+  /<div[^>]*data-diary-cue-prompt="1"[^>]*>[\s\S]*?<\/div>/i;
 const DIARY_PROMPT_BLOCK_RE = /<p>\s*<strong>Prompt:<\/strong>[\s\S]*?<\/p>/i;
 
 /** Split stored HTML into the prompt line (anywhere) and everything else. */
@@ -367,7 +371,9 @@ export function splitDiaryPromptBlock(html: string): {
   if (!trimmed) {
     return { promptHtml: null, restHtml: "" };
   }
-  const match = trimmed.match(DIARY_PROMPT_BLOCK_RE);
+  const camMatch = trimmed.match(DIARY_CAM_PROMPT_BLOCK_RE);
+  const legacyMatch = trimmed.match(DIARY_PROMPT_BLOCK_RE);
+  const match = camMatch ?? legacyMatch;
   if (!match || match.index === undefined) {
     return { promptHtml: null, restHtml: trimmed };
   }

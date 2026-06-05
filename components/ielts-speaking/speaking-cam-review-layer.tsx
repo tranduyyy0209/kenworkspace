@@ -9,6 +9,7 @@ import {
   type IeltsExamToolbarState,
 } from "@/components/ielts";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
+import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
@@ -47,6 +48,12 @@ export function SpeakingCamReviewLayer({
     comment: string;
     x: number;
     y: number;
+  } | null>(null);
+  const [aiReview, setAiReview] = useState<{
+    x: number;
+    y: number;
+    selectedText: string;
+    context?: string;
   } | null>(null);
   const [showFlashcardModal, setShowFlashcardModal] = useState(false);
   const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
@@ -168,6 +175,21 @@ export function SpeakingCamReviewLayer({
     [toolbar, addHighlight],
   );
 
+  const handleAiReview = useCallback(
+    (text: string) => {
+      if (!toolbar) return;
+      setAiReview({
+        x: toolbar.anchor.x,
+        y: toolbar.anchor.top,
+        selectedText: text,
+        context: toolbar.sentenceContext ?? undefined,
+      });
+      window.getSelection()?.removeAllRanges();
+      setToolbar(null);
+    },
+    [toolbar],
+  );
+
   return (
     <HighlightsContext.Provider
       value={{
@@ -189,8 +211,20 @@ export function SpeakingCamReviewLayer({
           onHighlight={handleHighlightClick}
           onUnhighlight={handleUnhighlightClick}
           onFlashcard={handleFlashcardClick}
+          onAiReview={handleAiReview}
           onComment={handleCommentClick}
           onClose={() => setToolbar(null)}
+        />
+      ) : null}
+
+      {aiReview ? (
+        <InlineReviewPopup
+          x={aiReview.x}
+          y={aiReview.y}
+          selectedText={aiReview.selectedText}
+          context={aiReview.context}
+          contextType="reading"
+          onClose={() => setAiReview(null)}
         />
       ) : null}
 

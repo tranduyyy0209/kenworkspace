@@ -57,7 +57,7 @@ export async function reconnectDolphinWithPreplyFallbackProxy(params: {
       timeout: 45_000,
     })
     .catch(() => {});
-  await check.close().catch(() => {});
+  log("Preply: Google session check tab left open (never close tabs on Gmail flow)");
   return { browser, context };
 }
 

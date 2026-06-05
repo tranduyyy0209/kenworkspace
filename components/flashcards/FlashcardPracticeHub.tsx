@@ -50,16 +50,7 @@ export function FlashcardPracticeHub() {
     setSessionPlan(null);
   }
 
-  if (loading) {
-    return (
-      <div className="flex w-full items-center justify-center gap-2 rounded-2xl border border-zinc-200/80 bg-white py-16 text-sm text-zinc-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        {t("flashcardPracticeLoading")}
-      </div>
-    );
-  }
-
-  if (allCards.length === 0) {
+  if (!loading && allCards.length === 0) {
     return (
       <div className="w-full rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/50 px-6 py-14 text-center dark:border-zinc-700 dark:bg-zinc-900/50">
         <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-100 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500">
@@ -124,19 +115,28 @@ export function FlashcardPracticeHub() {
               })}
             </p>
             <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500">
-              {fillTemplate(t("flashcardPracticeHubLibrary"), {
-                n: String(allCards.length),
-              })}
+              {loading
+                ? t("flashcardPracticeLoading")
+                : fillTemplate(t("flashcardPracticeHubLibrary"), {
+                    n: String(allCards.length),
+                  })}
             </p>
           </div>
         </div>
         <button
           type="button"
           onClick={startSession}
-          className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/50 sm:w-auto dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+          disabled={loading || allCards.length === 0}
+          className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/50 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 dark:disabled:opacity-40"
         >
-          <Play className="h-4 w-4 fill-current" aria-hidden />
-          {t("flashcardPracticeStart")}
+          {loading ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          ) : (
+            <Play className="h-4 w-4 fill-current" aria-hidden />
+          )}
+          {loading
+            ? t("flashcardPracticeLoading")
+            : t("flashcardPracticeStart")}
         </button>
       </div>
     </div>

@@ -23,6 +23,10 @@ import {
     type Highlight,
 } from "@/components/ielts";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
+import {
+    InlineReviewPopup,
+    type InlineReviewContextType,
+} from "@/components/ielts/InlineReviewPopup";
 import { IeltsExamLookupStack, type IeltsExamToolbarState } from "@/components/ielts/IeltsExamLookupStack";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
@@ -65,7 +69,14 @@ export default function WritingTestPage() {
         end: number;
         highlightId?: string;
     }) | null>(null);
-    const [essayToolbar, setEssayToolbar] = useState<IeltsExamToolbarState | null>(null);
+    const [essayToolbar, setEssayToolbar] = useState<(IeltsExamToolbarState & { task: 1 | 2 }) | null>(null);
+    const [aiReview, setAiReview] = useState<{
+        x: number;
+        y: number;
+        selectedText: string;
+        context?: string;
+        contextType: InlineReviewContextType;
+    } | null>(null);
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
     const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
@@ -286,6 +297,43 @@ export default function WritingTestPage() {
         window.getSelection()?.removeAllRanges();
         setToolbar(null);
     }, [toolbar?.sentenceContext]);
+    const openAiReview = useCallback((
+        anchor: { x: number; top: number },
+        selectedText: string,
+        context: string | undefined,
+        contextType: InlineReviewContextType,
+    ) => {
+        setAiReview({
+            x: anchor.x,
+            y: anchor.top,
+            selectedText,
+            context,
+            contextType,
+        });
+        window.getSelection()?.removeAllRanges();
+    }, []);
+    const handleEssayAiReview = useCallback((text: string) => {
+        if (!essayToolbar)
+            return;
+        openAiReview(
+            essayToolbar.anchor,
+            text,
+            essayToolbar.sentenceContext ?? undefined,
+            essayToolbar.task === 1 ? "writing-task1" : "writing-task2",
+        );
+        setEssayToolbar(null);
+    }, [essayToolbar, openAiReview]);
+    const handlePassageAiReview = useCallback((text: string) => {
+        if (!toolbar)
+            return;
+        openAiReview(
+            toolbar.anchor,
+            text,
+            toolbar.sentenceContext ?? undefined,
+            "reading",
+        );
+        setToolbar(null);
+    }, [toolbar, openAiReview]);
     const handleCommentClick = useCallback((comment: string) => {
         if (!toolbar) return;
         addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, 'comment', comment);
@@ -394,7 +442,7 @@ export default function WritingTestPage() {
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
               {t("writingTask1Label")}
             </label>
-            <RichTextEditor readOnly={!canEditAnswers} value={task1Html} onChange={setTask1Html} placeholder={t("writingTask1Placeholder")} minHeightClassName="min-h-[200px]" onTextSelected={(text, x, y) => { setToolbar(null); setEssayToolbar({ anchor: { x, top: y - 8, bottom: y }, selectedText: text, sentenceContext: essayPlainTextFromHtml(task1Html), hasHighlightId: false }); }}/>
+            <RichTextEditor readOnly={!canEditAnswers} value={task1Html} onChange={setTask1Html} placeholder={t("writingTask1Placeholder")} minHeightClassName="min-h-[200px]" onTextSelected={(text, x, y) => { setToolbar(null); setEssayToolbar({ anchor: { x, top: y - 8, bottom: y }, selectedText: text, sentenceContext: essayPlainTextFromHtml(task1Html), hasHighlightId: false, task: 1 }); }}/>
             <WritingReviewButton
               task={1}
               wordCount={task1Words}
@@ -451,7 +499,7 @@ export default function WritingTestPage() {
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
               {t("writingTask2Label")}
             </label>
-            <RichTextEditor readOnly={!canEditAnswers} value={task2Html} onChange={setTask2Html} placeholder={t("writingTask2Placeholder")} minHeightClassName="min-h-[300px]" onTextSelected={(text, x, y) => { setToolbar(null); setEssayToolbar({ anchor: { x, top: y - 8, bottom: y }, selectedText: text, sentenceContext: essayPlainTextFromHtml(task2Html), hasHighlightId: false }); }}/>
+            <RichTextEditor readOnly={!canEditAnswers} value={task2Html} onChange={setTask2Html} placeholder={t("writingTask2Placeholder")} minHeightClassName="min-h-[300px]" onTextSelected={(text, x, y) => { setToolbar(null); setEssayToolbar({ anchor: { x, top: y - 8, bottom: y }, selectedText: text, sentenceContext: essayPlainTextFromHtml(task2Html), hasHighlightId: false, task: 2 }); }}/>
             <WritingReviewButton
               task={2}
               wordCount={task2Words}
@@ -496,6 +544,7 @@ export default function WritingTestPage() {
               onHighlight={handleHighlightClick}
               onUnhighlight={handleUnhighlightClick}
               onFlashcard={handleFlashcardClick}
+              onAiReview={handlePassageAiReview}
               onComment={handleCommentClick}
               onClose={() => setToolbar(null)}
             />
@@ -513,8 +562,18 @@ export default function WritingTestPage() {
                 setShowFlashcardModal(true);
                 setEssayToolbar(null);
               }}
-              onComment={() => setEssayToolbar(null)}
+              onAiReview={handleEssayAiReview}
               onClose={() => setEssayToolbar(null)}
+            />
+          )}
+          {aiReview && (
+            <InlineReviewPopup
+              x={aiReview.x}
+              y={aiReview.y}
+              selectedText={aiReview.selectedText}
+              context={aiReview.context}
+              contextType={aiReview.contextType}
+              onClose={() => setAiReview(null)}
             />
           )}
           {showFlashcardModal && (<AddFlashcardModal initialWord={flashcardInitialWord} initialExample={flashcardInitialExample} onClose={() => { setShowFlashcardModal(false); setFlashcardInitialWord(""); setFlashcardInitialExample(""); }}/>)}

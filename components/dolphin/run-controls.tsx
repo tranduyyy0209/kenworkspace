@@ -107,6 +107,12 @@ export function RunControls({
         </div>
       ) : null}
 
+      {preflightError && !canRun ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-100">
+          {preflightError}
+        </div>
+      ) : null}
+
       {nameErrors.length > 0 ? (
         <details className="rounded-lg border border-zinc-200 bg-zinc-50 p-2 text-xs dark:border-zinc-700 dark:bg-zinc-900/40">
           <summary className="cursor-pointer text-zinc-600 dark:text-zinc-400">

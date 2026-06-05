@@ -3,13 +3,14 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Check, Loader2, Star, Trophy, X as XIcon } from "lucide-react";
+import { ArrowLeft, Check, Loader2, Trophy, X as XIcon } from "lucide-react";
 import { authFetch } from "@/lib/auth-context";
 import {
   CHESS_PUZZLE_PROGRESS_EVENT,
   GAME_PUZZLES_PAGE_SIZE,
   writeGamePuzzleNav,
 } from "@/lib/chess/game-puzzle-nav";
+import { formatSwingHuman } from "@/lib/chess/game-puzzle-lesson";
 
 /**
  * /chess/games — list view for puzzles extracted from my analysed games.
@@ -216,7 +217,7 @@ function GamesPageInner() {
         {loading && total === 0
           ? "Loading…"
           : total === 0
-            ? "No game puzzles yet — analyse a game to extract trainable positions."
+            ? "No game puzzles yet — analyse a game to extract tactical mistakes (captures, checks, mates)."
             : `Showing ${rangeStart.toLocaleString()}–${rangeEnd.toLocaleString()} of ${total.toLocaleString()} puzzles · Page ${safePage} of ${totalPages}`}
       </p>
 
@@ -298,9 +299,12 @@ function GamePuzzleCard({
       }`}
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="inline-flex items-baseline gap-1 font-mono text-xl font-black leading-none text-zinc-800 dark:text-zinc-100">
-          <Star className="h-4 w-4 self-center fill-amber-400 text-amber-400" />
-          Δ{puzzle.swingCp}
+        <span className="text-sm font-semibold leading-snug text-zinc-800 dark:text-zinc-100">
+          {formatSwingHuman(
+            puzzle.swingCp,
+            null,
+            null,
+          )}
         </span>
         <div className="flex shrink-0 items-center gap-1">
           {puzzle.everSolved ? (

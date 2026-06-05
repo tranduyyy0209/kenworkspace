@@ -13,10 +13,12 @@ import { FLASHCARD_DRILL_BODY_CLASS } from "@/lib/flashcard-display";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { FlashcardDrillHeadword } from "@/components/flashcards/FlashcardDrillHeadword";
 import {
+  honorAppliedModelCorrection,
   normalizeSentenceFeedback,
   sentenceCheckPassesPractice,
   type SentenceCheckResult,
 } from "@/lib/flashcard-sentence-feedback";
+import { sentencesMatchForSuggestion } from "@/lib/sentence-suggestion-match";
 import { markCardProductionToday } from "@/lib/flashcard-study-local";
 import { sentenceCountsAsProduction } from "@/lib/flashcard-study-local";
 
@@ -26,6 +28,8 @@ type Props = {
   onSkip?: () => void;
   /** POST /api/push/vocab-gate/submit — advances push queue when status is good. */
   vocabGateSubmit?: boolean;
+  /** Override gate definition for this attempt (local edits in reminder modal). */
+  gateDefinition?: string;
   onGatePassed?: () => void;
 };
 
@@ -34,6 +38,7 @@ export function FlashcardPracticeWriteStep({
   onComplete,
   onSkip,
   vocabGateSubmit = false,
+  gateDefinition,
   onGatePassed,
 }: Props) {
   const { t } = useI18n();
@@ -74,11 +79,36 @@ export function FlashcardPracticeWriteStep({
     speech.toggle();
   }
 
-  async function runCheck() {
-    const trimmed = text.trim();
+  function resolveExpectedCorrection(
+    trimmed: string,
+    explicit?: string,
+  ): string | undefined {
+    const fromArg = explicit?.trim();
+    if (fromArg) return fromArg;
+    if (
+      feedback &&
+      feedback.status !== "good" &&
+      feedback.corrected.trim() &&
+      sentencesMatchForSuggestion(trimmed, feedback.corrected)
+    ) {
+      return feedback.corrected.trim();
+    }
+    return undefined;
+  }
+
+  async function runCheck(opts?: {
+    expectedCorrection?: string;
+    /** Use when state may not have flushed yet (e.g. after apply suggestion). */
+    sentence?: string;
+  }) {
+    const trimmed = (opts?.sentence ?? text).trim();
     if (!sentenceCountsAsProduction(trimmed)) return;
     if (checkInFlight.current) return;
     if (speech.listening) speech.stop({ withEndBeep: false });
+    const expectedCorrection = resolveExpectedCorrection(
+      trimmed,
+      opts?.expectedCorrection,
+    );
     checkInFlight.current = true;
     setChecking(true);
     setFeedback(null);
@@ -93,11 +123,16 @@ export function FlashcardPracticeWriteStep({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(
             vocabGateSubmit
-              ? { sentence: trimmed }
+              ? {
+                  sentence: trimmed,
+                  expectedCorrection,
+                  ...(gateDefinition ? { definition: gateDefinition } : {}),
+                }
               : {
                   word: cardLemma(card),
                   sentence: trimmed,
                   definition: card.definition,
+                  expectedCorrection,
                 },
           ),
         },
@@ -125,15 +160,22 @@ export function FlashcardPracticeWriteStep({
         });
         return;
       }
-      const fb = normalizeSentenceFeedback(data) ?? {
-        status: "wrong" as const,
-        headline: t("flashcardGrammarError"),
-        corrected: trimmed,
-        spelling: "",
-        grammar: "",
-        tip: "",
-        overallOk: false,
-      };
+      let fb =
+        normalizeSentenceFeedback(data) ?? {
+          status: "wrong" as const,
+          headline: t("flashcardGrammarError"),
+          corrected: trimmed,
+          spelling: "",
+          grammar: "",
+          tip: "",
+          overallOk: false,
+        };
+      if (expectedCorrection) {
+        fb = honorAppliedModelCorrection(trimmed, expectedCorrection, fb);
+        if (fb.status === "good") {
+          fb = { ...fb, headline: t("flashcardSuggestionApplied") };
+        }
+      }
       setFeedback(fb);
       if (sentenceCheckPassesPractice(fb.status)) {
         if (vocabGateSubmit && data.gatePassed) {
@@ -159,9 +201,10 @@ export function FlashcardPracticeWriteStep({
   }
 
   function applySuggestion() {
-    if (!feedback?.corrected) return;
-    setText(feedback.corrected);
-    setFeedback(null);
+    const suggested = feedback?.corrected?.trim();
+    if (!suggested || !feedback) return;
+    setText(suggested);
+    void runCheck({ expectedCorrection: suggested, sentence: suggested });
   }
 
   function handleNext() {

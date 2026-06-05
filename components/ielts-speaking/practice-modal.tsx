@@ -1,9 +1,11 @@
 "use client";
 import { useI18n } from "@/components/i18n-provider";
 import { Part2Coach } from "@/components/ielts-speaking/part2-coach";
+import { SpeakingAiPracticePanel } from "@/components/ielts-speaking/SpeakingAiPracticePanel";
 import { SpeakingFeedbackPanel } from "@/components/ielts-speaking/SpeakingFeedbackPanel";
 import { AddFlashcardModal } from "@/components/ielts";
 import { IeltsExamLookupStack, type IeltsExamToolbarState } from "@/components/ielts/IeltsExamLookupStack";
+import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
 import type { SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
 import { tryMarkSpeakingDailyTaskIfPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
@@ -113,6 +115,12 @@ export function PracticeModal({
     const modalRootRef = useRef<HTMLDivElement>(null);
     const transcriptTextareaRef = useRef<HTMLTextAreaElement>(null);
     const [transcriptToolbar, setTranscriptToolbar] = useState<IeltsExamToolbarState | null>(null);
+    const [transcriptAiReview, setTranscriptAiReview] = useState<{
+        x: number;
+        y: number;
+        selectedText: string;
+        context?: string;
+    } | null>(null);
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
     const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
@@ -163,9 +171,21 @@ export function PracticeModal({
         });
     }, []);
 
+    const handleTranscriptAiReview = useCallback((text: string) => {
+        if (!transcriptToolbar) return;
+        setTranscriptAiReview({
+            x: transcriptToolbar.anchor.x,
+            y: transcriptToolbar.anchor.top,
+            selectedText: text,
+            context: transcriptToolbar.sentenceContext ?? undefined,
+        });
+        setTranscriptToolbar(null);
+    }, [transcriptToolbar]);
+
     /** Clear selection toolbar when a new transcript arrives (new recording). */
     useEffect(() => {
         setTranscriptToolbar(null);
+        setTranscriptAiReview(null);
     }, [transcript]);
     const isPart2 = question.part === "2";
     const [part2Phase, setPart2Phase] = useState<"prep" | "speaking" | "done" | null>(() => (question.part === "2" && examMode ? "prep" : null));
@@ -175,6 +195,30 @@ export function PracticeModal({
     part2PhaseRef.current = part2Phase;
     useEffect(() => {
         let cancelled = false;
+        if (examMode) {
+            setTranscript("");
+            setTakes([]);
+            setSelectedTakeId(null);
+            setHistory([]);
+            setFeedback(null);
+            setFluency(null);
+            setShareId(null);
+            setSelectionSaved(false);
+            setError(null);
+            setExpandedHistoryId(null);
+            audioPathRef.current = null;
+            durationSecRef.current = 0;
+            if (question.part === "2") {
+                setPart2Phase("prep");
+                setCountdownSeconds(PART2_PREP_SEC);
+            } else {
+                setPart2Phase(null);
+                setCountdownSeconds(0);
+            }
+            return () => {
+                cancelled = true;
+            };
+        }
         getPracticeRecord(question.id).then(async (data) => {
             if (cancelled)
                 return;
@@ -222,7 +266,14 @@ export function PracticeModal({
         return () => {
             cancelled = true;
         };
-    }, [question.id]);
+    }, [question.id, examMode]);
+    useEffect(() => {
+        if (!examMode || isPart2) return;
+        const timer = window.setTimeout(() => {
+            setRecording(true);
+        }, 500);
+        return () => window.clearTimeout(timer);
+    }, [examMode, isPart2, question.id]);
     useEffect(() => {
         if (!examMode || (part2Phase !== "prep" && part2Phase !== "speaking"))
             return;
@@ -936,10 +987,22 @@ export function PracticeModal({
           <Part2Coach t={t} bulletPoints={part2Cue.points} />
         ) : null}
 
+        {!examMode ? (
+          <SpeakingAiPracticePanel
+            question={question}
+            topicName={topicName}
+          />
+        ) : null}
+
         {showAnswerForm && (<>
             <p className="mt-4 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              {t("yourAnswerVoice")}
+              {examMode ? t("yourAnswerVoice") : t("speakingRecordForScoreTitle")}
             </p>
+            {!examMode ? (
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                {t("speakingRecordForScoreHint")}
+              </p>
+            ) : null}
             {part2AnswerDisabled && (<p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
                 {t("availableWhenSpeaking")}
               </p>)}
@@ -951,7 +1014,16 @@ export function PracticeModal({
                 setSelectionSaved(false);
             }} onKeyUp={handleTranscriptKeyUp} rows={8} disabled={part2AnswerDisabled} className="mt-1 min-h-[10rem] w-full resize-y rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm leading-relaxed text-zinc-900 placeholder:text-zinc-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"/>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button type="button" disabled={part2AnswerDisabled} onClick={() => {
+              {examMode && (recording || speech.listening) ? (
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
+                  </span>
+                  {t("speakNowRecording")}
+                </span>
+              ) : null}
+              <button type="button" disabled={part2AnswerDisabled || (examMode && (recording || speech.listening))} onClick={() => {
                 if (recording) {
                     recordingRef.current = false;
                     setRecording(false);
@@ -1157,9 +1229,19 @@ export function PracticeModal({
             setShowFlashcardModal(true);
             setTranscriptToolbar(null);
           }}
-          onComment={() => setTranscriptToolbar(null)}
+          onAiReview={handleTranscriptAiReview}
           onClose={() => setTranscriptToolbar(null)}
           zIndex={70}
+        />
+      )}
+      {transcriptAiReview && (
+        <InlineReviewPopup
+          x={transcriptAiReview.x}
+          y={transcriptAiReview.y}
+          selectedText={transcriptAiReview.selectedText}
+          context={transcriptAiReview.context}
+          contextType="speaking"
+          onClose={() => setTranscriptAiReview(null)}
         />
       )}
       {showFlashcardModal && (

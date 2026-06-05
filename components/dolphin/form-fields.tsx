@@ -869,7 +869,7 @@ export function FormFields({
             placeholder={
               values.notesMailProvider === "hotmail"
                 ? "email|pass|refresh_token|client_id"
-                : "email|password|recovery|2fa"
+                : "email|password|totp_secret"
             }
             className={`${DOLPHIN_INPUT_CLASS} w-full font-mono`}
           />

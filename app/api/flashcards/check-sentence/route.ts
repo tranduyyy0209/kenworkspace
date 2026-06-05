@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { checkFlashcardSentence } from "@/lib/flashcard-check-sentence-server";
+import { honorAppliedModelCorrection } from "@/lib/flashcard-sentence-feedback";
 import { getAuthUser } from "@/lib/get-auth-user";
 
 const bodySchema = z.object({
   word: z.string().min(1).max(120),
   sentence: z.string().min(3).max(1200),
   definition: z.string().max(800).optional(),
+  /** Sent when the learner applied the previous "Better sentence" suggestion. */
+  expectedCorrection: z.string().min(1).max(1200).optional(),
 });
 
 export async function POST(req: Request) {
@@ -29,11 +32,16 @@ export async function POST(req: Request) {
   }
 
   try {
-    const result = await checkFlashcardSentence({
+    const raw = await checkFlashcardSentence({
       word: body.word,
       sentence: body.sentence,
       definition: body.definition,
     });
+    const result = honorAppliedModelCorrection(
+      body.sentence,
+      body.expectedCorrection,
+      raw,
+    );
     return NextResponse.json(result);
   } catch (e) {
     if (e instanceof Error && e.message === "missing_openai_key") {

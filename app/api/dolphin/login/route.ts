@@ -238,7 +238,7 @@ async function chooseGoogleAuthenticatorOn2faSelection(
       try {
         await approachClickLocator(page, loc, { timeout: 14_000 });
       } catch {
-        await loc.click({ timeout: 10_000, force: true });
+        await loc.click({ timeout: 10_000, force: true }).catch(() => {});
       }
       await humanPause(page, 500, 1_400);
       if (
@@ -731,7 +731,7 @@ async function loginGoogleInPage(
   const cleanSecret = creds.totp.replace(/\s+/g, "").toUpperCase();
   if (!cleanSecret) {
     throw new Error(
-      "Gmail 2FA requires a TOTP secret. Notes format: email|password|recovery_code|totp_secret",
+      "Gmail 2FA requires a TOTP secret in Notes. Use email|password|totp_secret or email|password|recovery|totp_secret (spaces in the secret are OK).",
     );
   }
   const totpSelectors = [
@@ -750,40 +750,20 @@ async function loginGoogleInPage(
   ].join(", ");
 
   // ---- 2FA (TOTP) handler: fully logged, no infinite waits ----
-  const totpStartUrl = page.url();
-  log("Post-password URL", totpStartUrl);
-  log("2FA: waiting for TOTP challenge (URL or input)...");
-  const totpUrlRegex = /challenge\/totp/i;
   const enterCodeLabel = page.getByLabel(/enter code/i);
-  const totpFallbackLocator = page.locator(totpSelectors);
+  log("2FA: post-ensure URL", page.url());
 
-  const totpDetected = await Promise.race([
-    page
-      .waitForURL(totpUrlRegex, {
-        timeout: 15_000,
-        waitUntil: "domcontentloaded",
-      })
-      .then(() => true)
-      .catch(() => false),
-    enterCodeLabel
-      .waitFor({ state: "visible", timeout: 15_000 })
-      .then(() => true)
-      .catch(() => false),
-    totpFallbackLocator
-      .first()
-      .waitFor({ state: "visible", timeout: 15_000 })
-      .then(() => true)
-      .catch(() => false),
-  ]);
-
-  log("2FA detected?", totpDetected, "URL:", page.url());
-
-  if (!totpDetected && (await isGoogle2faMethodSelectionScreen(page))) {
-    log("2FA: still on method picker before TOTP wait — retrying pick");
+  if (!(await isGoogleTotpInputVisible(page))) {
+    log("2FA: TOTP field not visible — retrying Authenticator pick");
     await ensureGoogleAuthenticatorTotpScreen(page, log, typingFast);
   }
+  if (!(await isGoogleTotpInputVisible(page))) {
+    throw new Error(
+      "Google 2-Step Verification: code field not found after choosing Authenticator.",
+    );
+  }
 
-  if (totpDetected || (await isGoogleTotpInputVisible(page))) {
+  {
     try {
       log("2FA: generating TOTP", { secretLength: cleanSecret.length });
       const totp = new TOTP({
@@ -846,7 +826,8 @@ async function loginGoogleInPage(
       log("2FA: submitting via Enter");
       await codeField.press("Enter", { timeout: 3_000 }).catch(() => {});
 
-      const notOnTotpChallenge = (u: URL) => !totpUrlRegex.test(u.href);
+      const notOnTotpChallenge = (u: URL) =>
+        !/\/challenge\/(totp|otp)/i.test(u.href);
 
       try {
         await page.waitForURL(notOnTotpChallenge, {
@@ -895,7 +876,7 @@ async function loginGoogleInPage(
       }
 
       const urlAfterTotp = page.url();
-      if (totpUrlRegex.test(urlAfterTotp)) {
+      if (/\/challenge\/(totp|otp)/i.test(urlAfterTotp)) {
         throw new Error(
           "Still on Google 2-Step Verification after submitting the code (Try Escape manually, dismiss any banner, or finish TOTP in the profile once).",
         );
@@ -907,11 +888,6 @@ async function loginGoogleInPage(
       if (stack) log(stack);
       throw err instanceof Error ? err : new Error(msg);
     }
-  } else {
-    await ensureGoogleAuthenticatorTotpScreen(page, log, typingFast);
-    throw new Error(
-      "Google 2-Step Verification: code field not found after choosing Authenticator.",
-    );
   }
 
   // Some accounts land on recovery options after successful 2FA.
@@ -1005,7 +981,7 @@ async function openPreplyPostSignupTabs(
   context: import("playwright-core").BrowserContext,
   urls: string[],
   log: (...args: unknown[]) => void,
-  opts?: { enableCatalogWarmup?: boolean },
+  opts?: { enableCatalogWarmup?: boolean; keepTabOpen?: boolean },
 ): Promise<void> {
   const preplyUrls = preplyOnlyAfterSignupUrls(urls);
   if (preplyUrls.length === 0) return;
@@ -1051,7 +1027,11 @@ async function openPreplyPostSignupTabs(
       }
     }
   } finally {
-    await tab.close().catch(() => {});
+    if (opts?.keepTabOpen) {
+      log("Preply post-signup: tab left open (Gmail login — never close tabs)");
+    } else {
+      await tab.close().catch(() => {});
+    }
   }
 }
 
@@ -1206,22 +1186,35 @@ async function runProfileMailOnboarding(
             });
           }
         } finally {
-          await tutorTab.close().catch(() => {});
+          if (opts.mailProvider === "gmail") {
+            log("Phase 1 — Tutor public profile tab left open (Gmail login)");
+          } else {
+            await tutorTab.close().catch(() => {});
+          }
         }
       }
 
       await sleepTrustMs(trustPhasePauseMs());
       await openPreplyPostSignupTabs(context, afterPreplyUrls, log, {
         enableCatalogWarmup: true,
+        keepTabOpen: opts.mailProvider === "gmail",
       });
       log("Phase 1 — Preply: done");
     } else if (afterPreplyUrls.length > 0) {
       await openPreplyPostSignupTabs(context, afterPreplyUrls, log, {
         enableCatalogWarmup: false,
+        keepTabOpen: opts.mailProvider === "gmail",
       });
     }
 
     await sleepTrustMs(trustPhasePauseMs());
+
+    const hasCard =
+      Boolean(opts.cardNumber?.trim()) &&
+      Boolean(opts.cardExpiryDate?.trim()) &&
+      Boolean(opts.cardCvv?.trim());
+    const continueAfterGmailFailure =
+      hasCard && Boolean(opts.bookTrialLesson || opts.checkoutUrl?.trim());
 
     if (opts.mailProvider === "hotmail") {
       const readerLine = opts.mailReaderLine?.trim();
@@ -1250,16 +1243,15 @@ async function runProfileMailOnboarding(
           "Phase 2 — Gmail login failed (tab left open — finish manually in Dolphin)",
           err instanceof Error ? err.message : err,
         );
-        throw err;
+        if (!continueAfterGmailFailure) throw err;
+        log(
+          "Phase 2 — Gmail failed; continuing to Phase 4 book/checkout (finish Gmail manually in Dolphin)",
+        );
       }
       // Do not close gmailTab — closing looked like a no-op login flash; user needs inbox open.
     }
 
     // Phase 4 — Book trial lesson + fill checkout card.
-    const hasCard =
-      opts.cardNumber?.trim() &&
-      opts.cardExpiryDate?.trim() &&
-      opts.cardCvv?.trim();
     if (hasCard) {
       try {
         let resolvedCheckoutUrl = opts.checkoutUrl;
