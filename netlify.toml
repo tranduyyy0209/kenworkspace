@@ -1,7 +1,9 @@
 [build]
   command = "npm run build"
-  # Do NOT set "Publish directory" in Netlify UI (leave empty). @netlify/plugin-nextjs
-  # owns static output; pointing publish at `.next` breaks /_next/static CSS on deploy.
+  # Must be ".next" (not repo root). Empty publish in Netlify UI defaults to "/" and
+  # @netlify/plugin-nextjs fails: "publish directory cannot be the same as the base directory".
+  # Run `netlify build` (not bare `next build` + deploy) so the plugin rewrites static assets.
+  publish = ".next"
   # When remote build credits are exhausted, deploy locally: npm run deploy:netlify
 
 # If the site hits the account build+deploy time cap (~18m), check Netlify UI → Project → Build & deploy →
