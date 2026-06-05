@@ -39,6 +39,21 @@ type RequestBody =
       evalBefore?: string | null;
       evalAfter?: string | null;
       swingSummary: string;
+    }
+  | {
+      mode: "game_coach_chat";
+      fen: string;
+      playedSan: string;
+      bestSan: string;
+      bestUci: string;
+      classification: "mistake" | "blunder";
+      swingSummary: string;
+      lessonContext: string;
+      studentColor: "white" | "black";
+      hypotheticalSan?: string | null;
+      hypotheticalUci?: string | null;
+      solved: boolean;
+      messages: { role: "user" | "assistant"; content: string }[];
     };
 
 export async function POST(req: Request) {
@@ -194,6 +209,80 @@ FORBIDDEN: "decisive", "crushing", "optimal", praise, filler.`;
       } catch {
         return NextResponse.json({ whyWrong: raw, whyBest: "" });
       }
+    }
+
+    // ── Game puzzle coach chat (hypothetical moves, deeper analysis) ─────────
+    if (body.mode === "game_coach_chat") {
+      const {
+        fen,
+        playedSan,
+        bestSan,
+        bestUci,
+        classification,
+        swingSummary,
+        lessonContext,
+        studentColor,
+        hypotheticalSan,
+        hypotheticalUci,
+        solved,
+        messages,
+      } = body;
+
+      let hypoLegal = false;
+      let hypoSanResolved = hypotheticalSan ?? null;
+      if (hypotheticalUci) {
+        try {
+          const b = new Chess(fen);
+          const m = b.move({
+            from: hypotheticalUci.slice(0, 2),
+            to: hypotheticalUci.slice(2, 4),
+            promotion: hypotheticalUci[4] ?? "q",
+          });
+          if (m) {
+            hypoLegal = true;
+            hypoSanResolved = m.san;
+          }
+        } catch {
+          hypoLegal = false;
+        }
+      }
+
+      const hypoLine = hypotheticalUci
+        ? hypoLegal
+          ? `Student may be asking about: ${hypoSanResolved} (legal on the board).`
+          : `Student mentioned a move (${hypotheticalSan ?? hypotheticalUci}) that is NOT legal here.`
+        : "No specific move parsed from the latest question — answer from the position.";
+
+      const systemPrompt = `You are a friendly chess coach helping a student replay ONE mistake from their own game.
+Student plays as ${studentColor}. Position (FEN): ${fen}
+In the real game they played: ${playedSan} (${classification}). Engine best: ${bestSan}.
+Eval shift: ${swingSummary}. Context: ${lessonContext}
+Puzzle ${solved ? "solved" : "not solved yet"}.
+${hypoLine}
+
+Reply in 2-4 short sentences. Always use plain English.
+If they ask "is move X OK?" — say clearly if it is reasonable, what it misses, and how it compares to ${bestSan}.
+If they ask why their try failed — be concrete (pieces, squares, threats). No engine jargon ("decisive", "crushing", "optimal").
+Do not reveal long variations — one move focus only.`;
+
+      const chatMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+        { role: "system", content: systemPrompt },
+        ...messages.slice(-8).map((m) => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+        })),
+      ];
+
+      const completion = await openai.chat.completions.create({
+        model: process.env.OPENAI_MODEL ?? "gpt-4.1-mini",
+        messages: chatMessages,
+        max_tokens: 180,
+        temperature: 0.5,
+      });
+
+      return NextResponse.json({
+        reply: completion.choices[0]?.message?.content?.trim() ?? "",
+      });
     }
 
     // ── Post-solve explanation ────────────────────────────────────────────────

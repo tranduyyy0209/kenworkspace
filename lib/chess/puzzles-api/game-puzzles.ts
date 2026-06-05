@@ -9,7 +9,7 @@
  * Pure module: no I/O, no DB. The HTTP layer takes the array this module
  * produces and persists it.
  */
-import { createHash } from "node:crypto";
+import { gameIdFromPgnSync as gameIdFromPgn } from "@/lib/chess/game-puzzle-id-server";
 import { Classification } from "@/lib/chess/analysis/wintrchess/constants/Classification";
 import {
   getNodeChain,
@@ -45,12 +45,7 @@ export interface ExtractedGamePuzzle {
   themes: string[];
 }
 
-/** 12-hex prefix of sha256(pgn). Stable per PGN, collision-safe for a
- *  single user. Same PGN re-analysed → same id → INSERT OR IGNORE makes
- *  extraction idempotent. */
-export function gameIdFromPgn(pgn: string): string {
-  return createHash("sha256").update(pgn).digest("hex").slice(0, 12);
-}
+export { gameIdFromPgnSync as gameIdFromPgn } from "@/lib/chess/game-puzzle-id-server";
 
 function evalToCp(ev: Evaluation | null | undefined): number | null {
   if (!ev) return null;

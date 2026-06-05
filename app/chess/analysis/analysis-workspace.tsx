@@ -21,7 +21,6 @@ import {
   RotateCcw,
 } from "lucide-react";
 
-import { authFetch } from "@/lib/auth-context";
 import { ChessBoardWrapper } from "@/components/chess/ChessBoardWrapper";
 import {
   SidebarDominant,
@@ -38,7 +37,6 @@ import {
   clearAnalysis,
   loadAnalysis,
   saveAnalysis,
-  stripParents,
 } from "@/lib/chess/analysis/persistence";
 
 import { parsePgnToStateTree } from "@/lib/chess/analysis/pgn-to-tree";
@@ -126,28 +124,6 @@ export default function AnalysisWorkspace() {
   const [stats, setStats] = useState<AnalysisStats | null>(null);
   const [players, setPlayers] = useState<PlayerInfo>(DEFAULT_PLAYERS);
   const [analyzed, setAnalyzed] = useState(false);
-  // Source URL of the picked game (chess.com URL). Used as the
-  // `source_url` for any game-puzzles extracted from this analysis so the
-  // user can deep-link back to the source position.
-  const [sourceUrl, setSourceUrl] = useState<string | null>(null);
-  // Chess.com username being browsed. Persisted alongside the game so the
-  // extract endpoint can identify which side belongs to the user when
-  // deciding which mistakes to keep — independent of the app account.
-  const [chessUsername, setChessUsername] = useState<string | null>(null);
-  // Last extract result — fuels the small "✓ N trainable positions saved"
-  // indicator AND the per-move "Train this" button (looked up by ply).
-  const [extractInfo, setExtractInfo] = useState<{
-    inserted: number;
-    existed: number;
-    extracted: number;
-    gameId: string;
-    puzzles: {
-      id: string;
-      ply: number;
-      classification: "mistake" | "blunder";
-      swingCp: number;
-    }[];
-  } | null>(null);
   const [orientation, setOrientation] = useState<"white" | "black">("white");
 
   const cancellerRef = useRef<(() => void) | null>(null);
@@ -232,18 +208,10 @@ export default function AnalysisWorkspace() {
   // `gameUrl` is optional — the chess.com loader passes it through; manual
   // PGN paste leaves it unset. Stored so the extract endpoint can record a
   // back-link on each game-puzzle.
-  const loadPgnString = useCallback(
-    (
-      source: string,
-      gameUrl?: string | null,
-      pickedUsername?: string | null,
-    ) => {
+  const loadPgnString = useCallback((source: string) => {
       setError(null);
       setStats(null);
       setAnalyzed(false);
-      setExtractInfo(null);
-      setSourceUrl(gameUrl ?? null);
-      setChessUsername(pickedUsername?.trim() || null);
       try {
         const parsed = parsePgnToStateTree(source);
         if (parsed.moveCount === 0) {
@@ -258,9 +226,7 @@ export default function AnalysisWorkspace() {
         const message = err instanceof Error ? err.message : String(err);
         setError(`Could not parse PGN: ${message}`);
       }
-    },
-    [],
-  );
+  }, []);
 
   // ── Run analysis ─────────────────────────────────────────────────────────
   async function analyze() {
@@ -309,48 +275,6 @@ export default function AnalysisWorkspace() {
         analyzed: true,
       });
 
-      // Eager-extract trainable positions (mistakes + blunders) once the
-      // analysis has finished cleanly. The server handles idempotency
-      // via INSERT OR IGNORE on the synthetic ID, so re-analysing the
-      // same PGN is a silent no-op. Failure here is non-fatal — the
-      // game analysis UI still works without the train-this affordance.
-      try {
-        const stripped = stripParents(rootNode);
-        const res = await authFetch("/api/chess/game-puzzles/extract", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            pgn,
-            initialFen,
-            rootNode: stripped,
-            sourceUrl: sourceUrl ?? null,
-            whiteName: players.whiteName,
-            blackName: players.blackName,
-            chessUsername: chessUsername ?? null,
-          }),
-        });
-        if (res.ok) {
-          const out = (await res.json()) as {
-            gameId: string;
-            extracted: number;
-            inserted: number;
-            existed: number;
-            puzzles?: {
-              id: string;
-              ply: number;
-              classification: "mistake" | "blunder";
-              swingCp: number;
-            }[];
-          };
-          setExtractInfo({ ...out, puzzles: out.puzzles ?? [] });
-        } else {
-          setExtractInfo(null);
-        }
-      } catch (e) {
-        // Bury the error — the user still has a working analysis.
-        console.warn("[analysis] extract trainable positions:", e);
-        setExtractInfo(null);
-      }
     } catch (err) {
       if (err !== "abort") {
         const message = err instanceof Error ? err.message : String(err);
@@ -457,10 +381,9 @@ export default function AnalysisWorkspace() {
         analyzing={analyzing}
         progress={progress}
         error={error}
-        extractInfo={extractInfo}
-        onLoadPgn={(p, url, name) => {
+        onLoadPgn={(p) => {
           setPgn(p);
-          loadPgnString(p, url, name);
+          loadPgnString(p);
         }}
         onAnalyze={analyze}
         onCancel={cancelAnalysis}
@@ -542,63 +465,6 @@ function PlayerLabel({
   );
 }
 
-/** Tiny green callout that shows after an analysis completes, summarising
- *  how many trainable positions were extracted from the game. Click-through
- *  to a filtered puzzle list so the user can start training right away. */
-function ExtractIndicator({
-  info,
-}: {
-  info: {
-    inserted: number;
-    existed: number;
-    extracted: number;
-    gameId: string;
-  };
-}) {
-  // Clean game: muted single line, no CTA. The user's mental model after
-  // analysis is "tell me my mistakes" — for a clean game there's nothing
-  // to do, so the affordance disappears entirely.
-  if (info.extracted === 0) {
-    return (
-      <p className="rounded-md bg-zinc-50 px-2.5 py-2 text-[11px] text-zinc-500 dark:bg-zinc-800/50 dark:text-zinc-400">
-        Clean game — no mistakes or blunders to train.
-      </p>
-    );
-  }
-  const newly = info.inserted;
-  const prev = info.existed;
-  // Vertical card so the headline, sublabel, and Train button each get
-  // their own row. Previous flex-row layout collapsed at 280px width and
-  // pushed the button onto its own line with the parenthetical hanging
-  // mid-sentence above it.
-  return (
-    <div className="flex flex-col gap-2 rounded-lg border-2 border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/30">
-      <div>
-        <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">
-          ✓ {info.extracted} trainable position{info.extracted === 1 ? "" : "s"}{" "}
-          saved
-        </p>
-        {prev > 0 ? (
-          <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80">
-            {newly} new this analysis · {prev} already saved
-          </p>
-        ) : (
-          <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80">
-            From the mistakes & blunders Stockfish flagged in this game.
-          </p>
-        )}
-      </div>
-      <Link
-        href={`/chess/games?gameId=${encodeURIComponent(info.gameId)}`}
-        className="inline-flex items-center justify-center gap-1.5 rounded-md bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
-      >
-        <Play className="h-3 w-3" fill="currentColor" />
-        Train these positions
-      </Link>
-    </div>
-  );
-}
-
 /** Format a centipawn / mate Evaluation as a compact "+0.4" / "M3" string. */
 function formatEval(ev: Evaluation | null | undefined): string | null {
   if (!ev) return null;
@@ -611,19 +477,13 @@ function formatEval(ev: Evaluation | null | undefined): string | null {
   return `${cp > 0 ? "+" : ""}${cp.toFixed(1)}`;
 }
 
-/** "Bd5 is excellent" headline with move number + player + eval. When the
- *  move is a Mistake or Blunder that survived our extraction filter, we
- *  also surface a "Train this position" deep-link to the synthetic puzzle. */
+/** "Bd5 is excellent" headline with move number + player + eval. */
 function MoveTitleCard({
   selectedNode,
   moveNumber,
-  trainPuzzleId,
 }: {
   selectedNode: StateTreeNode | null;
   moveNumber: number;
-  /** When non-null, the position before this move was extracted as a
-   *  game-puzzle and clicking "Train this" routes to /chess/puzzles/<id>. */
-  trainPuzzleId?: string | null;
 }) {
   if (!selectedNode?.state.move) {
     return null;
@@ -714,15 +574,6 @@ function MoveTitleCard({
         <p className="mt-1.5 text-xs italic text-zinc-500 dark:text-zinc-400">
           {opening}
         </p>
-      ) : null}
-      {trainPuzzleId ? (
-        <Link
-          href={`/chess/puzzles/${encodeURIComponent(trainPuzzleId)}`}
-          className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
-        >
-          <Play className="h-3 w-3" fill="currentColor" />
-          Train this position
-        </Link>
       ) : null}
     </div>
   );
@@ -1366,7 +1217,6 @@ function AnalysisShell({
   analyzing,
   progress,
   error,
-  extractInfo,
   onLoadPgn,
   onAnalyze,
   onCancel,
@@ -1391,23 +1241,7 @@ function AnalysisShell({
   analyzing: boolean;
   progress: number;
   error: string | null;
-  extractInfo: {
-    inserted: number;
-    existed: number;
-    extracted: number;
-    gameId: string;
-    puzzles: {
-      id: string;
-      ply: number;
-      classification: "mistake" | "blunder";
-      swingCp: number;
-    }[];
-  } | null;
-  onLoadPgn: (
-    pgn: string,
-    sourceUrl?: string | null,
-    chessUsername?: string | null,
-  ) => void;
+  onLoadPgn: (pgn: string) => void;
   onAnalyze: () => void;
   onCancel: () => void;
   onReset: () => void;
@@ -1604,9 +1438,8 @@ function AnalysisShell({
             <div className="flex flex-col gap-3 py-2">
               <SidebarTitle eyebrow="Analysis" title="Game Analysis" />
               <ChessComLoader
-                onPick={(g, chessUsername) =>
-                  onLoadPgn(g.pgn, g.url || null, chessUsername)
-                }
+                initialUsername="kentran0209"
+                onPick={(g) => onLoadPgn(g.pgn)}
               />
               {error ? (
                 <p className="rounded-md bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-200">
@@ -1697,11 +1530,6 @@ function AnalysisShell({
                                 1,
                                 Math.ceil(selectedIndex / 2),
                               )}
-                              trainPuzzleId={
-                                extractInfo?.puzzles.find(
-                                  (p) => p.ply === selectedIndex,
-                                )?.id ?? null
-                              }
                             />
                           ) : (
                             <div className="rounded-lg border border-dashed border-zinc-200 bg-zinc-50/90 px-4 py-5 text-center dark:border-zinc-700 dark:bg-zinc-900/40">
@@ -1793,9 +1621,6 @@ function AnalysisShell({
                       ) : null}
                     </div>
                   )}
-                  {analyzed && extractInfo ? (
-                    <ExtractIndicator info={extractInfo} />
-                  ) : null}
                 </div>
               )}
             </div>
@@ -1864,9 +1689,8 @@ function AnalysisShell({
                 {!hasGame ? (
                   <>
                     <ChessComLoader
-                      onPick={(g, chessUsername) =>
-                        onLoadPgn(g.pgn, g.url || null, chessUsername)
-                      }
+                      initialUsername="kentran0209"
+                      onPick={(g) => onLoadPgn(g.pgn)}
                     />
                     {error ? (
                       <p className="rounded-md bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-200">
@@ -1916,11 +1740,6 @@ function AnalysisShell({
                       <MoveTitleCard
                         selectedNode={selectedNode}
                         moveNumber={Math.max(1, Math.ceil(selectedIndex / 2))}
-                        trainPuzzleId={
-                          extractInfo?.puzzles.find(
-                            (p) => p.ply === selectedIndex,
-                          )?.id ?? null
-                        }
                       />
                     ) : null}
                   </>
@@ -1988,11 +1807,6 @@ function AnalysisShell({
                     {error}
                   </p>
                 ) : null}
-              </div>
-            ) : null}
-            {hasGame && analyzed && extractInfo ? (
-              <div className="shrink-0 border-t border-zinc-200/80 px-4 pb-3 pt-3 dark:border-zinc-700/50">
-                <ExtractIndicator info={extractInfo} />
               </div>
             ) : null}
           </div>

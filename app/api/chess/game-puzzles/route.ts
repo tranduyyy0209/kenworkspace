@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   listGamePuzzles,
+  purgeAllGamePuzzles,
   type GamePuzzleQuery,
 } from "@/lib/chess/puzzles-api/game-puzzles-repo";
 import { QUERY_CACHE_HEADERS } from "@/lib/chess/puzzles-api/constants";
@@ -42,6 +43,24 @@ const QuerySchema = z.object({
       return Number.isFinite(n) ? Math.max(0, n) : 0;
     }),
 });
+
+/** DELETE /api/chess/game-puzzles — wipe the user's game-puzzle queue. */
+export async function DELETE(req: Request): Promise<NextResponse> {
+  const user = await getAuthUser(req);
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  try {
+    const deleted = await purgeAllGamePuzzles(user.id);
+    return NextResponse.json({ deleted });
+  } catch (e) {
+    console.error("[chess/game-puzzles] DELETE", e);
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "Failed to clear game puzzles" },
+      { status: 500 },
+    );
+  }
+}
 
 export async function GET(req: Request): Promise<NextResponse> {
   const user = await getAuthUser(req);

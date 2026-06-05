@@ -148,3 +148,19 @@ export function currentYearMonth(): { year: number; month: number } {
   const d = new Date();
   return { year: d.getFullYear(), month: d.getMonth() + 1 };
 }
+
+/** Newest finished standard game for a Chess.com user (walks archives newest-first). */
+export async function fetchLatestChessComGame(
+  username: string,
+  signal?: AbortSignal,
+): Promise<ChessComGame | null> {
+  const archives = await fetchChessComArchives(username, signal);
+  if (archives.length === 0) return null;
+
+  for (let i = archives.length - 1; i >= 0; i--) {
+    const { year, month } = archives[i]!;
+    const games = await fetchChessComGames(username, year, month, signal);
+    if (games.length > 0) return games[0]!;
+  }
+  return null;
+}

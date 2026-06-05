@@ -3,14 +3,22 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Check, Loader2, Trophy, X as XIcon } from "lucide-react";
-import { authFetch } from "@/lib/auth-context";
+import { ArrowLeft, Loader2, Trophy, X as XIcon } from "lucide-react";
+import { authFetch, useAuth } from "@/lib/auth-context";
 import {
   CHESS_PUZZLE_PROGRESS_EVENT,
   GAME_PUZZLES_PAGE_SIZE,
   writeGamePuzzleNav,
 } from "@/lib/chess/game-puzzle-nav";
+import { ChessListPage } from "@/components/chess/chess-list-page";
+import { useAutoSyncGamePuzzles } from "@/hooks/use-auto-sync-game-puzzles";
+import { DEFAULT_CHESS_COM_USERNAME } from "@/lib/chess/game-puzzle-auto-sync";
 import { formatSwingHuman } from "@/lib/chess/game-puzzle-lesson";
+
+/** One-time client flag: legacy manual-extract backlog was cleared. */
+const GAME_PUZZLES_RESET_KEY = "ken_chess_gp_reset_auto_v1";
+const SYNCED_URLS_KEY = "ken_chess_synced_game_urls_v1";
+const SYNCED_GAME_IDS_KEY = "ken_chess_synced_game_ids_v1";
 
 /**
  * /chess/games — list view for puzzles extracted from my analysed games.
@@ -35,7 +43,6 @@ interface GamePuzzleItem {
   fullmove: number;
   whiteName: string | null;
   blackName: string | null;
-  everSolved?: boolean;
 }
 
 interface ListResponse {
@@ -66,6 +73,51 @@ function GamesPageInner() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [progressSignal, setProgressSignal] = useState(0);
+  const [purgeDone, setPurgeDone] = useState(false);
+  const { user, isLoading: authLoading } = useAuth();
+  const { syncing, progress, result: syncResult } = useAutoSyncGamePuzzles({
+    enabled: purgeDone,
+  });
+
+  // One-time wipe of puzzles saved via manual Analysis extract; auto-sync
+  // repopulates from the latest Chess.com game only.
+  useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      setPurgeDone(true);
+      return;
+    }
+    if (typeof window !== "undefined" && localStorage.getItem(GAME_PUZZLES_RESET_KEY)) {
+      setPurgeDone(true);
+      return;
+    }
+
+    let alive = true;
+    void authFetch("/api/chess/game-puzzles", { method: "DELETE" })
+      .then(() => {
+        if (!alive || typeof window === "undefined") return;
+        localStorage.setItem(GAME_PUZZLES_RESET_KEY, "1");
+        localStorage.removeItem(SYNCED_URLS_KEY);
+        localStorage.removeItem(SYNCED_GAME_IDS_KEY);
+        setProgressSignal((n) => n + 1);
+      })
+      .catch(() => {
+        /* still allow auto-sync */
+      })
+      .finally(() => {
+        if (alive) setPurgeDone(true);
+      });
+
+    return () => {
+      alive = false;
+    };
+  }, [user, authLoading]);
+
+  useEffect(() => {
+    if (syncResult?.status === "done") {
+      setProgressSignal((n) => n + 1);
+    }
+  }, [syncResult]);
 
   useEffect(() => {
     const bump = () => setProgressSignal((n) => n + 1);
@@ -108,15 +160,7 @@ function GamesPageInner() {
           setTotal(0);
         } else {
           const raw = (data as ListResponse).items ?? [];
-          setItems(
-            raw.map((row) => ({
-              ...row,
-              everSolved: Boolean(
-                (row as { everSolved?: unknown }).everSolved ??
-                  (row as { ever_solved?: unknown }).ever_solved,
-              ),
-            })),
-          );
+          setItems(raw);
           setTotal((data as ListResponse).total);
         }
       })
@@ -133,7 +177,7 @@ function GamesPageInner() {
   const rangeEnd = total === 0 ? 0 : Math.min(safePage * GAME_PUZZLES_PAGE_SIZE, total);
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 p-4 sm:p-6">
+    <ChessListPage className="gap-4 py-4 sm:py-6">
       {/* Slim header */}
       <div className="flex items-center gap-2">
         <Link
@@ -156,6 +200,25 @@ function GamesPageInner() {
           <Trophy className="h-3.5 w-3.5" /> Stats
         </Link>
       </div>
+
+      {syncing ? (
+        <p className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+          Checking latest Chess.com game for {DEFAULT_CHESS_COM_USERNAME}…{" "}
+          {Math.round(progress * 100)}%
+        </p>
+      ) : syncResult?.status === "skipped" &&
+        syncResult.reason === "pending_puzzles" ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+          Solve all {syncResult.pending ?? total} puzzle
+          {(syncResult.pending ?? total) === 1 ? "" : "s"} here first — your
+          latest Chess.com game will import after the queue is empty.
+        </p>
+      ) : syncResult?.status === "done" && syncResult.inserted > 0 ? (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+          Added {syncResult.inserted} puzzle{syncResult.inserted === 1 ? "" : "s"} from your latest game.
+        </p>
+      ) : null}
 
       {/* Filter row — classification + sort. No theme/opening sidebar:
            game puzzles don't share the Lichess theme catalogue. */}
@@ -217,7 +280,7 @@ function GamesPageInner() {
         {loading && total === 0
           ? "Loading…"
           : total === 0
-            ? "No game puzzles yet — analyse a game to extract tactical mistakes (captures, checks, mates)."
+            ? "No puzzles left — analyse a game to extract new tactical mistakes (captures, checks, mates)."
             : `Showing ${rangeStart.toLocaleString()}–${rangeEnd.toLocaleString()} of ${total.toLocaleString()} puzzles · Page ${safePage} of ${totalPages}`}
       </p>
 
@@ -277,7 +340,7 @@ function GamesPageInner() {
           </button>
         </div>
       )}
-    </div>
+    </ChessListPage>
   );
 }
 
@@ -292,11 +355,7 @@ function GamePuzzleCard({
     <button
       type="button"
       onClick={() => onOpen(puzzle.id)}
-      className={`group flex min-h-[120px] flex-col gap-2 rounded-xl border bg-white p-3 text-left transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:bg-zinc-900 ${
-        puzzle.everSolved
-          ? "border-emerald-200 dark:border-emerald-900/50"
-          : "border-zinc-200 dark:border-zinc-700"
-      }`}
+      className="group flex min-h-[120px] flex-col gap-2 rounded-xl border border-zinc-200 bg-white p-3 text-left transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-zinc-700 dark:bg-zinc-900"
     >
       <div className="flex items-start justify-between gap-2">
         <span className="text-sm font-semibold leading-snug text-zinc-800 dark:text-zinc-100">
@@ -307,14 +366,6 @@ function GamePuzzleCard({
           )}
         </span>
         <div className="flex shrink-0 items-center gap-1">
-          {puzzle.everSolved ? (
-            <span
-              className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm ring-2 ring-white dark:ring-zinc-900"
-              aria-label="Solved"
-            >
-              <Check className="h-3 w-3 stroke-[3]" />
-            </span>
-          ) : null}
         <span
           className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
             puzzle.classification === "blunder"
@@ -326,7 +377,7 @@ function GamePuzzleCard({
         </span>
         </div>
       </div>
-      <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+      <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
         {puzzle.whiteName ?? "?"} vs {puzzle.blackName ?? "?"} · move {puzzle.fullmove}
       </p>
       {puzzle.themes.length > 0 && (

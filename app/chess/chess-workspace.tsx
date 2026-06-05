@@ -69,6 +69,7 @@ import {
   SidebarDominant,
   SidebarButton,
 } from "@/components/chess/board-workspace";
+import { GamePuzzleCoachChat } from "@/components/chess/GamePuzzleCoachChat";
 import { ChessMoveHistoryPanel, historyFromPgn } from "@/components/chess/chess-move-history-panel";
 import { squareStylesForLastMove } from "@/components/chess/move-highlight-styles";
 import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
@@ -83,8 +84,6 @@ import type { LibraryPuzzle, PuzzleLevel } from "@/lib/chess-types";
 import type { GamePuzzleAsLibrary } from "@/lib/chess/puzzles-api/game-puzzles-repo";
 import {
   buildGamePuzzleLesson,
-  buildGamePuzzleLevel1Hint,
-  formatSwingHuman,
   uciToSan,
 } from "@/lib/chess/game-puzzle-lesson";
 import type { GamePuzzleNav } from "@/lib/chess/game-puzzle-nav";
@@ -1147,19 +1146,6 @@ function HomeView({
     }
   }
 
-  // Endgame Trainer / Opening Trainer / Play with Friend were removed —
-  // they're "nice to have" affordances I never reach for. Keeping only the
-  // one I actually use after analysing a game: train my own mistakes.
-  const secondary = [
-    {
-      label: "From my games",
-      sub: "Train mistakes from your analysed games",
-      icon: Microscope,
-      accent: "emerald" as const,
-      onClick: () => router.push("/chess/games"),
-    },
-  ];
-
   /** Avoid duplicating “puzzles” when we already show Continue puzzle. */
   const showResumeSession = Boolean(
     lastActivity && !(resumePuzzleId && lastActivity.mode === "puzzles"),
@@ -1224,7 +1210,7 @@ function HomeView({
           {/* ─── Main ────────────────────────────────────────────────── */}
           <section>
             <HomeSectionLabel>Main</HomeSectionLabel>
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
               <MainTile
                 title="Puzzles"
                 subtitle="Lichess library — levels, themes."
@@ -1241,6 +1227,13 @@ function HomeView({
                 icon={Zap}
                 onClick={onRush}
               />
+            </div>
+          </section>
+
+          {/* ─── Training ────────────────────────────────────────────── */}
+          <section>
+            <HomeSectionLabel>Training</HomeSectionLabel>
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
               <MainTile
                 title="Game Analysis"
                 subtitle="PGN → Stockfish review."
@@ -1249,44 +1242,15 @@ function HomeView({
                 icon={Microscope}
                 href="/chess/analysis"
               />
+              <MainTile
+                title="From my games"
+                subtitle="Train mistakes from your analysed games."
+                cta="Open puzzles"
+                accent="emerald"
+                icon={Trophy}
+                href="/chess/games"
+              />
             </div>
-          </section>
-
-          {/* ─── Training ─────────────────────────────────────────────────
-               Section was "Play & Study" with 4 cards (Play / Openings /
-               Endgames / From-my-games). Trimmed to just the one card I
-               actually use post-analysis; renamed accordingly. Single
-               card is left-aligned at sm:max-w-md so it doesn't stretch
-               edge-to-edge on wide screens. */}
-          <section>
-            <HomeSectionLabel>Training</HomeSectionLabel>
-            <ul className="grid grid-cols-1 gap-6 sm:max-w-md">
-              {secondary.map(({ label, sub, icon: Icon, accent, onClick }) => {
-                const shell = HOME_ICON_SHELL[accent];
-                return (
-                  <li key={label}>
-                    <button
-                      type="button"
-                      onClick={onClick}
-                      className="group flex w-full items-center gap-3 rounded-xl border border-zinc-200/90 bg-white p-3 text-left transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600"
-                    >
-                      <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${shell.shell}`}>
-                        <Icon className={`h-4 w-4 ${shell.icon}`} aria-hidden />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                          {label}
-                        </p>
-                        <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
-                          {sub}
-                        </p>
-                      </div>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400 transition group-hover:translate-x-0.5 dark:group-hover:text-zinc-300" aria-hidden />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
           </section>
 
           {/* ─── Daily puzzle (Lichess) ──────────────────────────────── */}
@@ -1300,7 +1264,7 @@ function HomeView({
 // ─── Main tile (used in the 3-up Main row) ───────────────────────────────────
 
 const MAIN_TILE_ACCENTS: Record<
-  "amber" | "orange" | "teal",
+  "amber" | "orange" | "teal" | "emerald",
   { borderL: string; gradient: string; ctaText: string; pill: string }
 > = {
   amber: {
@@ -1324,6 +1288,13 @@ const MAIN_TILE_ACCENTS: Record<
     ctaText: "text-teal-800 dark:text-teal-300",
     pill: "bg-teal-100 text-teal-700 dark:bg-teal-950/45 dark:text-teal-400",
   },
+  emerald: {
+    borderL: "border-l-emerald-500 dark:border-l-emerald-500",
+    gradient:
+      "from-emerald-50/80 via-white to-white dark:from-emerald-950/25 dark:via-zinc-900 dark:to-zinc-900",
+    ctaText: "text-emerald-800 dark:text-emerald-300",
+    pill: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/45 dark:text-emerald-400",
+  },
 };
 
 function MainTile({
@@ -1338,7 +1309,7 @@ function MainTile({
   title: string;
   subtitle: string;
   cta: string;
-  accent: "amber" | "orange" | "teal";
+  accent: "amber" | "orange" | "teal" | "emerald";
   icon: React.ElementType;
   onClick?: () => void;
   href?: string;
@@ -3875,6 +3846,9 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   const [wrongSquares, setWrongSquares]   = useState<[string, string] | null>(null);
   const [wrongExpl, setWrongExpl]         = useState("");
   const [wrongAiHint, setWrongAiHint]     = useState("");
+  const [lastTriedUci, setLastTriedUci]   = useState<string | null>(null);
+  /** Game puzzle: lesson (best move / why) only after Give up. */
+  const [answerRevealed, setAnswerRevealed] = useState(false);
   const [loadingWrong, setLoadingWrong]   = useState(false);
   const [gameLessonAi, setGameLessonAi]   = useState<{
     whyWrong: string;
@@ -4041,6 +4015,7 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     setReplayCursor(null);
     setGameLessonAi(null);
     setLoadingGameLesson(false);
+    setAnswerRevealed(false);
   }, [isLibrary, libraryPuzzleId]);
 
   const gameLesson = useMemo(() => {
@@ -4100,9 +4075,6 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     void recordAttempt(true);
     if (isLibrary) {
       tryIncrementChessPuzzleCounter((puzzle as LibraryPuzzle).id);
-    }
-    if (isGame) {
-      void fetchGameLessonAi();
     }
   }
 
@@ -4175,8 +4147,10 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       }, 500);
 
       setResult("wrong");
-      // After a wrong move, reveal at least the motif if no hints have been shown yet.
-      setHintLevel((lvl) => Math.max(lvl, 1));
+      setLastTriedUci(actualUci);
+      if (!isGame) {
+        setHintLevel((lvl) => Math.max(lvl, 1));
+      }
       setWrongSquares([sourceSquare, targetSquare]);
       const fenNow = fenBeforeDropRef.current;
       fetchWrongExplanation(fenNow, actualUci, newAttempts);
@@ -4310,6 +4284,10 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
         setResult("solved");
         playSound("notify", mutedRef.current);
         void recordAttempt(false);
+        if (isGame) {
+          setAnswerRevealed(true);
+          void fetchGameLessonAi();
+        }
         giveUpRunningRef.current = false;
         return;
       }
@@ -4366,6 +4344,8 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     setWrongSquares(null);
     setWrongExpl("");
     setWrongAiHint("");
+    setAnswerRevealed(false);
+    setGameLessonAi(null);
     setReplayCursor(null);
     if (setupMove) {
       setTimeout(() => {
@@ -4446,22 +4426,14 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   }, [puzzle.fen, moveIdx, solMoves]);
 
   const builtHints = useMemo<PuzzleHint[]>(() => {
-    if (!playerSolutionUci) return [];
-    if (isGame) {
-      const l1 = buildGamePuzzleLevel1Hint(playerSolutionFen, playerSolutionUci);
-      return [
-        { level: 1 as const, label: l1.label, description: l1.description },
-        buildLevel2Hint(playerSolutionFen, playerSolutionUci),
-        buildLevel3Hint(playerSolutionFen, playerSolutionUci),
-      ];
-    }
+    if (!playerSolutionUci || isGame) return [];
     return [
       buildLevel1Hint(themes),
       buildLevel2Hint(playerSolutionFen, playerSolutionUci),
       buildLevel3Hint(playerSolutionFen, playerSolutionUci),
     ];
   }, [themes, playerSolutionFen, playerSolutionUci, isGame]);
-  const visibleHints = builtHints.slice(0, hintLevel);
+  const visibleHints = isGame ? [] : builtHints.slice(0, hintLevel);
   const totalPlayerMoves   = Math.max(1, Math.ceil(solMoves.length / 2));
   const currentPlayerMove  = Math.min(Math.floor(moveIdx / 2) + 1, totalPlayerMoves);
   const solMoveCount       = solMoves.length;
@@ -4503,6 +4475,63 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
 
   const sideToMove = chess.turn();
 
+  const showWrongFeedback =
+    result === "wrong" || (wrongExpl && result === "idle");
+  const wrongFeedbackPanel = showWrongFeedback ? (
+    <FeedbackPanel
+      variant="warning"
+      icon={<X className="h-3 w-3" />}
+      title="What you missed"
+    >
+      {loadingWrong ? (
+        <span className="flex items-center gap-1 opacity-80">
+          <Loader2 className="h-3 w-3 animate-spin" /> Analyzing…
+        </span>
+      ) : wrongExpl ? (
+        <div className="space-y-1.5">
+          <p>{wrongExpl}</p>
+          {!isGame && wrongAiHint ? (
+            <p className="border-t border-amber-200/80 pt-1.5 text-[11px] leading-snug text-amber-900/90 dark:border-amber-800/50 dark:text-amber-100/90">
+              <span className="font-semibold">Nudge: </span>
+              {wrongAiHint}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <p className="opacity-80">Try a stronger threat.</p>
+      )}
+    </FeedbackPanel>
+  ) : null;
+
+  const gameLessonPanel =
+    isGame && gameLesson && answerRevealed ? (
+      <div className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-zinc-50/90 px-3 py-2.5 text-[11px] leading-relaxed text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-200">
+        <p>
+          <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+            Why it was wrong:{" "}
+          </span>
+          {gameLessonAi?.whyWrong || gameLesson.whyWrong}
+        </p>
+        <p>
+          <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+            {gameLesson.bestMoveLine}
+          </span>
+        </p>
+        <p>
+          <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+            Why it works:{" "}
+          </span>
+          {loadingGameLesson ? (
+            <span className="inline-flex items-center gap-1 opacity-80">
+              <Loader2 className="h-3 w-3 animate-spin" /> Refining…
+            </span>
+          ) : (
+            gameLessonAi?.whyBest || gameLesson.whyBest
+          )}
+        </p>
+      </div>
+    ) : null;
+
   return (
     <BoardLayoutShell
       left={
@@ -4523,15 +4552,6 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                   eyebrow={isGame ? "From my game" : "Puzzle"}
                   title={title}
                 />
-
-                {isGame && gameLesson ? (
-                  <div className="rounded-lg border border-sky-200/90 bg-sky-50/80 px-3 py-2.5 text-[11px] leading-relaxed text-sky-950 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-100">
-                    <p className="font-semibold">{gameLesson.headline}</p>
-                    <p className="mt-1 text-sky-900/90 dark:text-sky-200/90">
-                      {gameLesson.contextLine}
-                    </p>
-                  </div>
-                ) : null}
 
                 <SidebarState
                   tone={result === "solved" ? "done" : "user"}
@@ -4564,69 +4584,69 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                   }
                 />
 
-                <div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${LEVEL_COLORS[level as PuzzleLevel]}`}>
-                      {LEVEL_LABELS[level as PuzzleLevel]}
-                    </span>
-                    {isLibrary && isGame && gamePuzzle ? (
-                      <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
-                        {formatSwingHuman(
-                          gamePuzzle.swingCp,
-                          gamePuzzle.evalBeforeCp,
-                          gamePuzzle.evalAfterCp,
-                        )}
+                {isGame ? (
+                  <span
+                    className={`inline-block w-fit rounded-full px-2 py-0.5 text-[11px] font-bold ${LEVEL_COLORS[level as PuzzleLevel]}`}
+                  >
+                    {LEVEL_LABELS[level as PuzzleLevel]}
+                  </span>
+                ) : (
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${LEVEL_COLORS[level as PuzzleLevel]}`}>
+                        {LEVEL_LABELS[level as PuzzleLevel]}
                       </span>
-                    ) : isLibrary ? (
-                      <span className="font-mono text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">{(puzzle as LibraryPuzzle).rating}</span>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() => setMuted((m) => !m)}
-                      className="ml-auto shrink-0 rounded p-0.5 text-zinc-500 hover:bg-zinc-200/50 dark:text-zinc-400 dark:hover:bg-zinc-700/50"
-                      title={muted ? "Unmute" : "Mute"}
-                    >
-                      {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-                    </button>
-                  </div>
-                  <div className="mt-2">
-                    <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
-                      <span>
-                        Moves {totalPlayerMoves === 0 ? "—" : `${currentPlayerMove}/${totalPlayerMoves}`}
-                      </span>
-                      <span>{progressPct}%</span>
-                    </div>
-                    <div className="mb-1 flex items-center justify-center gap-1">
+                      {isLibrary ? (
+                        <span className="font-mono text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">{(puzzle as LibraryPuzzle).rating}</span>
+                      ) : null}
                       <button
                         type="button"
-                        title="Previous position"
-                        disabled={!canReplayPrev}
-                        onClick={goReplayPrev}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 transition enabled:hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-35 dark:border-zinc-600 dark:text-zinc-300 dark:enabled:hover:bg-zinc-800"
+                        onClick={() => setMuted((m) => !m)}
+                        className="ml-auto shrink-0 rounded p-0.5 text-zinc-500 hover:bg-zinc-200/50 dark:text-zinc-400 dark:hover:bg-zinc-700/50"
+                        title={muted ? "Unmute" : "Mute"}
                       >
-                        <ChevronLeft className="h-4 w-4" aria-hidden />
-                      </button>
-                      <span className="min-w-[7rem] text-center font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
-                        {replayCursor === null ? "Live" : `Review ${replayCursor + 1}/${playFens.length}`}
-                      </span>
-                      <button
-                        type="button"
-                        title="Next position"
-                        disabled={!canReplayNext}
-                        onClick={goReplayNext}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 transition enabled:hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-35 dark:border-zinc-600 dark:text-zinc-300 dark:enabled:hover:bg-zinc-800"
-                      >
-                        <ChevronRight className="h-4 w-4" aria-hidden />
+                        {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
                       </button>
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700/60">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${result === "solved" ? "bg-emerald-500" : "bg-amber-400"}`}
-                        style={{ width: `${progressPct}%` }}
-                      />
+                    <div className="mt-2">
+                      <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                        <span>
+                          Moves {totalPlayerMoves === 0 ? "—" : `${currentPlayerMove}/${totalPlayerMoves}`}
+                        </span>
+                        <span>{progressPct}%</span>
+                      </div>
+                      <div className="mb-1 flex items-center justify-center gap-1">
+                        <button
+                          type="button"
+                          title="Previous position"
+                          disabled={!canReplayPrev}
+                          onClick={goReplayPrev}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 transition enabled:hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-35 dark:border-zinc-600 dark:text-zinc-300 dark:enabled:hover:bg-zinc-800"
+                        >
+                          <ChevronLeft className="h-4 w-4" aria-hidden />
+                        </button>
+                        <span className="min-w-[7rem] text-center font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+                          {replayCursor === null ? "Live" : `Review ${replayCursor + 1}/${playFens.length}`}
+                        </span>
+                        <button
+                          type="button"
+                          title="Next position"
+                          disabled={!canReplayNext}
+                          onClick={goReplayNext}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 transition enabled:hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-35 dark:border-zinc-600 dark:text-zinc-300 dark:enabled:hover:bg-zinc-800"
+                        >
+                          <ChevronRight className="h-4 w-4" aria-hidden />
+                        </button>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700/60">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${result === "solved" ? "bg-emerald-500" : "bg-amber-400"}`}
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
 
                 {result === "solved" && (
                   <div className="flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-1 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400">
@@ -4635,58 +4655,19 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                   </div>
                 )}
 
-                {isGame && gameLesson && (
-                  <div className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-zinc-50/90 px-3 py-2.5 text-[11px] leading-relaxed text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-200">
-                    <p>
-                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                        Why it was wrong:{" "}
-                      </span>
-                      {gameLessonAi?.whyWrong || gameLesson.whyWrong}
-                    </p>
-                    <p>
-                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                        {gameLesson.bestMoveLine}
-                      </span>
-                    </p>
-                    <p>
-                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                        Why it works:{" "}
-                      </span>
-                      {loadingGameLesson && result === "solved" ? (
-                        <span className="inline-flex items-center gap-1 opacity-80">
-                          <Loader2 className="h-3 w-3 animate-spin" /> Refining…
-                        </span>
-                      ) : (
-                        gameLessonAi?.whyBest || gameLesson.whyBest
-                      )}
-                    </p>
-                  </div>
-                )}
-                {(result === "wrong" || (wrongExpl && result === "idle")) && (
-                  <FeedbackPanel
-                    variant="warning"
-                    icon={<X className="h-3 w-3" />}
-                    title="What you missed"
-                  >
-                    {loadingWrong ? (
-                      <span className="flex items-center gap-1 opacity-80">
-                        <Loader2 className="h-3 w-3 animate-spin" /> Analyzing…
-                      </span>
-                    ) : wrongExpl ? (
-                      <div className="space-y-1.5">
-                        <p>{wrongExpl}</p>
-                        {wrongAiHint ? (
-                          <p className="border-t border-amber-200/80 pt-1.5 text-[11px] leading-snug text-amber-900/90 dark:border-amber-800/50 dark:text-amber-100/90">
-                            <span className="font-semibold">Nudge: </span>
-                            {wrongAiHint}
-                          </p>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <p className="opacity-80">Try a stronger threat.</p>
-                    )}
-                  </FeedbackPanel>
-                )}
+                {!isGame && wrongFeedbackPanel}
+
+                {isGame && gamePuzzle && gameLesson ? (
+                  <GamePuzzleCoachChat
+                    puzzle={gamePuzzle}
+                    positionFen={playerSolutionFen}
+                    playerColor={playerColor}
+                    swingSummary={gameLesson.headline}
+                    lessonContext={gameLesson.contextLine}
+                    lastTriedUci={lastTriedUci}
+                    solved={result === "solved"}
+                  />
+                ) : null}
 
                 {/* Progressive hints — derived from puzzle.themes + solution UCI */}
                 {visibleHints.length > 0 && result !== "solved" && (
@@ -4717,7 +4698,7 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                 {/* Hint / Show solution — progressive button. Stays
                     available after a wrong move so the player can keep
                     learning instead of being forced to give up. */}
-                {result !== "solved" && (
+                {result !== "solved" && !isGame && (
                   hintLevel < HINT_MAX_LEVEL ? (
                     <button
                       type="button"
@@ -4783,6 +4764,12 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
               <SidebarStat label="Progress" value={`${progressPct}%`} tone="accent" />
             </SidebarStatGrid>
           </div>
+
+          {isGame && wrongFeedbackPanel ? (
+            <div className="mt-3">{wrongFeedbackPanel}</div>
+          ) : null}
+
+          {gameLessonPanel ? <div className="mt-3">{gameLessonPanel}</div> : null}
 
           {/* Moves — 2-column White / Black grid */}
           <div className="mt-4">

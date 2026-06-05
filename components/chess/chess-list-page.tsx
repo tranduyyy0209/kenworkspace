@@ -23,8 +23,8 @@ export function ChessListPage({
   className?: string;
 }) {
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-y-contain">
         <div
           className={`mx-auto flex w-full min-w-0 flex-1 flex-col px-4 sm:px-6 lg:px-10 ${className}`.trim()}
           style={{ maxWidth: CHESS_LIST_PAGE_MAX }}

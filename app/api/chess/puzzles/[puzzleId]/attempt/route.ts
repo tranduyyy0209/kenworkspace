@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { pgOne } from "@/lib/chess/puzzles-api/db";
+import { deleteGamePuzzle } from "@/lib/chess/puzzles-api/game-puzzles-repo";
 import { NO_STORE_HEADERS } from "@/lib/chess/puzzles-api/constants";
 import { getAuthUser } from "@/lib/get-auth-user";
 
@@ -80,26 +81,29 @@ export async function POST(
       level = row.level;
     }
 
-    await pgOne(
-      `INSERT INTO public.chess_attempts
-         (user_id, lib_puzzle_id, game_puzzle_id, solved, hints_used, duration_ms)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [
-        user.id,
-        isGamePuzzle ? null : puzzleId,
-        isGamePuzzle ? puzzleId : null,
-        solved,
-        hintsUsed,
-        durationMs,
-      ],
-    );
+    if (isGamePuzzle && solved) {
+      // Completed game puzzles leave the training queue immediately.
+      await deleteGamePuzzle(user.id, puzzleId);
+    } else {
+      await pgOne(
+        `INSERT INTO public.chess_attempts
+           (user_id, lib_puzzle_id, game_puzzle_id, solved, hints_used, duration_ms)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          user.id,
+          isGamePuzzle ? null : puzzleId,
+          isGamePuzzle ? puzzleId : null,
+          solved,
+          hintsUsed,
+          durationMs,
+        ],
+      );
+    }
 
     let levelSolvedCount: number;
     if (isGamePuzzle) {
       const r = await pgOne<{ n: string | number }>(
-        `SELECT COUNT(DISTINCT a.game_puzzle_id) AS n
-           FROM public.chess_attempts a
-          WHERE a.user_id = $1 AND a.solved = TRUE AND a.game_puzzle_id IS NOT NULL`,
+        `SELECT COUNT(*) AS n FROM public.chess_game_puzzles WHERE user_id = $1`,
         [user.id],
       );
       levelSolvedCount = Number(r?.n ?? 0);

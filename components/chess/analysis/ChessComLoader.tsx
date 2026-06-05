@@ -44,13 +44,14 @@ const MONTH_NAMES = [
 ];
 
 const LAST_USERNAME_KEY = "chess-com-last-username-v1";
+const DEFAULT_USERNAME = "kentran0209";
 
 function readLastUsername(): string {
-  if (typeof window === "undefined") return "";
+  if (typeof window === "undefined") return DEFAULT_USERNAME;
   try {
-    return window.localStorage.getItem(LAST_USERNAME_KEY) ?? "";
+    return window.localStorage.getItem(LAST_USERNAME_KEY) ?? DEFAULT_USERNAME;
   } catch {
-    return "";
+    return DEFAULT_USERNAME;
   }
 }
 

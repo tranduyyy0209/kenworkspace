@@ -13,7 +13,7 @@
  * `notes`, etc. across this repo).
  */
 import type { LibraryPuzzle } from "@/lib/chess-types";
-import { pgOne, pgRows, pgTx } from "./db";
+import { getPool, pgOne, pgRows, pgTx } from "./db";
 import type { ExtractedGamePuzzle } from "./game-puzzles";
 
 interface GamePuzzleRow {
@@ -53,6 +53,16 @@ const LIST_SELECT_COLS = `${SELECT_COLS}, (
       AND a.solved = true
   )
 ) AS ever_solved`;
+
+/** Puzzles the user has already solved are removed from the training queue. */
+function unsolvedOnlySql(tableRef: string): string {
+  return `NOT EXISTS (
+    SELECT 1 FROM public.chess_attempts a
+    WHERE a.user_id = ${tableRef}.user_id
+      AND a.game_puzzle_id = ${tableRef}.id
+      AND a.solved = true
+  )`;
+}
 
 /** Bucket the swing magnitude into a difficulty level so game-puzzles can
  *  reuse the existing browse UI's level chips. Mirrors the Lichess buckets:
@@ -134,11 +144,62 @@ export interface GamePuzzleListResult {
   total: number;
 }
 
+/** Remove every game puzzle for a user (attempt rows cascade). */
+export async function purgeAllGamePuzzles(userId: string): Promise<number> {
+  const res = await getPool().query(
+    `DELETE FROM public.chess_game_puzzles WHERE user_id = $1`,
+    [userId],
+  );
+  return res.rowCount ?? 0;
+}
+
+/** Drop completed puzzles from storage (attempt rows cascade). */
+export async function purgeCompletedGamePuzzles(userId: string): Promise<number> {
+  const res = await getPool().query(
+    `DELETE FROM public.chess_game_puzzles gp
+     WHERE gp.user_id = $1
+       AND EXISTS (
+         SELECT 1 FROM public.chess_attempts a
+         WHERE a.user_id = gp.user_id
+           AND a.game_puzzle_id = gp.id
+           AND a.solved = true
+       )`,
+    [userId],
+  );
+  return res.rowCount ?? 0;
+}
+
+export async function deleteGamePuzzle(
+  userId: string,
+  id: string,
+): Promise<boolean> {
+  const row = await pgOne<{ id: string }>(
+    `DELETE FROM public.chess_game_puzzles
+      WHERE id = $1 AND user_id = $2
+      RETURNING id`,
+    [id, userId],
+  );
+  return Boolean(row);
+}
+
+/** Unsolved game puzzles still in the training queue. */
+export async function countPendingGamePuzzles(userId: string): Promise<number> {
+  await purgeCompletedGamePuzzles(userId);
+  const row = await pgOne<{ n: string | number }>(
+    `SELECT COUNT(*) AS n FROM public.chess_game_puzzles
+      WHERE user_id = $1 AND ${unsolvedOnlySql("chess_game_puzzles")}`,
+    [userId],
+  );
+  return Number(row?.n ?? 0);
+}
+
 export async function listGamePuzzles(
   userId: string,
   q: GamePuzzleQuery,
 ): Promise<GamePuzzleListResult> {
-  const where: string[] = ["user_id = $1"];
+  await purgeCompletedGamePuzzles(userId);
+
+  const where: string[] = ["user_id = $1", unsolvedOnlySql("chess_game_puzzles")];
   const params: unknown[] = [userId];
   let i = 2;
 
@@ -214,13 +275,15 @@ export interface GamePuzzleSummary {
 }
 
 export async function getGamePuzzleSummary(userId: string): Promise<GamePuzzleSummary> {
+  await purgeCompletedGamePuzzles(userId);
+
   const totals = await pgOne<{ total: string | number; mistakes: string | number; blunders: string | number }>(
     `SELECT
        COUNT(*) AS total,
        COALESCE(SUM(CASE WHEN classification='mistake' THEN 1 ELSE 0 END), 0) AS mistakes,
        COALESCE(SUM(CASE WHEN classification='blunder' THEN 1 ELSE 0 END), 0) AS blunders
-     FROM public.chess_game_puzzles
-     WHERE user_id = $1`,
+     FROM public.chess_game_puzzles gp
+     WHERE gp.user_id = $1 AND ${unsolvedOnlySql("gp")}`,
     [userId],
   );
 
@@ -244,8 +307,8 @@ export async function getGamePuzzleSummary(userId: string): Promise<GamePuzzleSu
   }>(
     `SELECT game_id, MIN(white_name) AS white_name, MIN(black_name) AS black_name,
             MIN(source_url) AS source_url, COUNT(*) AS count
-       FROM public.chess_game_puzzles
-      WHERE user_id = $1
+       FROM public.chess_game_puzzles gp
+      WHERE gp.user_id = $1 AND ${unsolvedOnlySql("gp")}
       GROUP BY game_id
       ORDER BY MAX(created_at) DESC
       LIMIT 20`,
