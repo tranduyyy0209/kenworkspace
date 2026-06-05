@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { HighlightableSegment } from "@/components/ielts";
 import { SpeakingCamReviewLayer } from "@/components/ielts-speaking/speaking-cam-review-layer";
 import { SpeakingExamRunner } from "@/components/ielts-speaking/exam-runner";
@@ -16,7 +16,8 @@ import { isSpeakingPartFullyRecorded } from "@/lib/daily-ielts-speaking-part-mar
 import type { SpeakingQuestion } from "@/lib/ielts-speaking-storage";
 import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
 import { useI18n } from "@/components/i18n-provider";
-import { CheckCircle2, Copy, Mic, Play } from "lucide-react";
+import { speakingPartAccent } from "@/components/ielts-speaking/speaking-part-accent";
+import { CheckCircle2, ChevronLeft, ChevronRight, Copy, Mic, Play } from "lucide-react";
 
 type ProgressMap = Record<
   string,
@@ -27,6 +28,41 @@ type ProgressMap = Record<
     overallBand?: number;
   }
 >;
+
+type CamPaginatedQuestion = {
+  part: "1" | "2" | "3";
+  number: number;
+  text: string;
+  partTitle: string;
+  indexInPart: number;
+  partTotal: number;
+};
+
+function buildCamQuestionPages(
+  content: SpeakingPartContent,
+  partTitle: (part: "1" | "2" | "3") => string,
+): CamPaginatedQuestion[] {
+  const pages: CamPaginatedQuestion[] = [];
+  const pushPart = (
+    part: "1" | "2" | "3",
+    items: { number: number; text: string }[],
+  ) => {
+    items.forEach((q, i) => {
+      pages.push({
+        part,
+        number: q.number,
+        text: q.text,
+        partTitle: partTitle(part),
+        indexInPart: i + 1,
+        partTotal: items.length,
+      });
+    });
+  };
+  pushPart("1", content.part1);
+  pushPart("2", content.part2);
+  pushPart("3", content.part3);
+  return pages;
+}
 
 export function SpeakingCamTestView({
   setId,
@@ -48,6 +84,34 @@ export function SpeakingCamTestView({
   );
   const [continuousOpen, setContinuousOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [questionPage, setQuestionPage] = useState(0);
+  const questionBodyRef = useRef<HTMLDivElement>(null);
+
+  const partTitle = useCallback(
+    (part: "1" | "2" | "3") => {
+      if (part === "1") return t("speakingPart1");
+      if (part === "2") return t("speakingPart2CueCard");
+      return t("speakingPart3");
+    },
+    [t],
+  );
+
+  const questionPages = buildCamQuestionPages(content, partTitle);
+  const totalQuestions = questionPages.length;
+  const currentQuestion =
+    totalQuestions > 0
+      ? questionPages[Math.min(questionPage, totalQuestions - 1)]!
+      : null;
+
+  useEffect(() => {
+    if (questionPage >= totalQuestions && totalQuestions > 0) {
+      setQuestionPage(totalQuestions - 1);
+    }
+  }, [questionPage, totalQuestions]);
+
+  useEffect(() => {
+    questionBodyRef.current?.scrollTo({ top: 0 });
+  }, [questionPage]);
 
   const refreshProgress = useCallback(async () => {
     try {
@@ -120,7 +184,7 @@ export function SpeakingCamTestView({
     const qid = camQuestionId(setId, testId, part, number);
     const p = progress[qid];
     return (
-      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-200/80 pt-3 dark:border-zinc-700">
+      <div className="flex min-h-[3rem] flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => openPractice(part, number, text)}
@@ -135,26 +199,18 @@ export function SpeakingCamTestView({
             {t("speakingCamRecorded")}
             {p.overallBand != null ? ` · ${t("bandN").replace("{n}", String(p.overallBand))}` : ""}
           </span>
-        ) : null}
+        ) : (
+          <span className="invisible inline-flex items-center gap-1 text-xs" aria-hidden>
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {t("speakingCamRecorded")}
+          </span>
+        )}
       </div>
     );
   }
 
   return (
     <>
-      {continuousOpen ? (
-        <SpeakingExamRunner
-          exam={exam}
-          onExit={() => {
-            setContinuousOpen(false);
-            void refreshProgress();
-          }}
-          onComplete={() => {
-            void refreshProgress();
-          }}
-        />
-      ) : null}
-
       {practiceQuestion ? (
         <PracticeModal
           question={practiceQuestion}
@@ -166,116 +222,174 @@ export function SpeakingCamTestView({
         />
       ) : null}
 
-      <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-800 dark:bg-zinc-900/60 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-            {t("speakingCamPracticeTitle")}
-          </p>
-          <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-            {t("speakingCamPracticeDesc")}
-          </p>
+      {!continuousOpen ? (
+        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-800 dark:bg-zinc-900/60 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              {t("speakingCamPracticeTitle")}
+            </p>
+            <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+              {t("speakingCamPracticeDesc")}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setContinuousOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+            >
+              <Play className="h-4 w-4" />
+              {t("speakingExamContinuous")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyTutorLink()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+            >
+              <Copy className="h-4 w-4" />
+              {linkCopied ? t("speakingTutorLinkCopied") : t("speakingCamTutorLinkFull")}
+            </button>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setContinuousOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
-          >
-            <Play className="h-4 w-4" />
-            {t("speakingExamContinuous")}
-          </button>
-          <button
-            type="button"
-            onClick={() => void copyTutorLink()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-          >
-            <Copy className="h-4 w-4" />
-            {linkCopied ? t("speakingTutorLinkCopied") : t("speakingCamTutorLinkFull")}
-          </button>
-        </div>
-      </div>
+      ) : null}
 
-      <SpeakingCamReviewLayer setId={setId} testId={testId}>
-        <div className="space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-          {content.part1.length > 0 && (
-            <section>
-              <h2 className="mb-4 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                {t("speakingPart1")}
-              </h2>
-              <ul className="space-y-3">
-                {content.part1.map((q) => (
-                  <li
-                    key={q.number}
-                    className="rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50"
-                  >
-                    <span className="text-xs font-medium text-zinc-500">
-                      {t("speakingQuestionN").replace("{n}", String(q.number))}
+      {continuousOpen ? (
+        <SpeakingExamRunner
+          exam={exam}
+          variant="embedded"
+          onExit={() => {
+            setContinuousOpen(false);
+            void refreshProgress();
+          }}
+          onComplete={() => {
+            void refreshProgress();
+          }}
+        />
+      ) : (
+        <SpeakingCamReviewLayer setId={setId} testId={testId}>
+          {currentQuestion ? (
+            <div className="flex h-[min(72vh,640px)] min-h-[480px] flex-col rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
+              {(() => {
+                const accent = speakingPartAccent(currentQuestion.part);
+              return (
+                <>
+                  <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-700">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`inline-flex shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${accent.badge}`}
+                      >
+                        {currentQuestion.partTitle}
+                      </span>
+                      <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
+                        {t("speakingExamRunnerProgress")
+                          .replace("{current}", String(currentQuestion.indexInPart))
+                          .replace("{total}", String(currentQuestion.partTotal))}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                      {t("speakingExamRunnerProgress")
+                        .replace("{current}", String(questionPage + 1))
+                        .replace("{total}", String(totalQuestions))}
                     </span>
-                    <p className="mt-1 text-zinc-900 dark:text-zinc-100">
-                      <HighlightableSegment id={speakingCamSegmentId("1", q.number)}>
-                        {q.text}
-                      </HighlightableSegment>
-                    </p>
-                    <QuestionActions part="1" number={q.number} text={q.text} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+                  </div>
 
-          {content.part2.length > 0 && (
-            <section>
-              <h2 className="mb-4 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                {t("speakingPart2CueCard")}
-              </h2>
-              <ul className="space-y-3">
-                {content.part2.map((q) => (
-                  <li
-                    key={q.number}
-                    className="rounded-xl border-2 border-amber-200 bg-amber-50/50 p-4 dark:border-amber-800 dark:bg-amber-950/30"
+                  <article
+                    className={`mt-4 flex min-h-0 flex-1 flex-col rounded-xl border ${accent.card}`}
                   >
-                    <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
-                      {t("speakingQuestionN").replace("{n}", String(q.number))}
-                    </span>
-                    <p className="mt-1 whitespace-pre-line text-zinc-900 dark:text-zinc-100">
-                      <HighlightableSegment id={speakingCamSegmentId("2", q.number)}>
-                        {q.text}
-                      </HighlightableSegment>
-                    </p>
-                    <QuestionActions part="2" number={q.number} text={q.text} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+                    <div
+                      ref={questionBodyRef}
+                      className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6"
+                    >
+                      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                        {t("speakingQuestionN").replace(
+                          "{n}",
+                          String(currentQuestion.number),
+                        )}
+                      </p>
+                      <p
+                        className={`mt-3 text-lg leading-relaxed text-zinc-900 dark:text-zinc-100 ${
+                          currentQuestion.part === "2"
+                            ? "whitespace-pre-line"
+                            : ""
+                        }`}
+                      >
+                        <HighlightableSegment
+                          id={speakingCamSegmentId(
+                            currentQuestion.part,
+                            currentQuestion.number,
+                          )}
+                        >
+                          {currentQuestion.text}
+                        </HighlightableSegment>
+                      </p>
+                    </div>
+                    <div className="shrink-0 border-t border-zinc-200/80 px-5 py-3 dark:border-zinc-700">
+                      <QuestionActions
+                        part={currentQuestion.part}
+                        number={currentQuestion.number}
+                        text={currentQuestion.text}
+                      />
+                    </div>
+                  </article>
 
-          {content.part3.length > 0 && (
-            <section>
-              <h2 className="mb-4 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                {t("speakingPart3")}
-              </h2>
-              <ul className="space-y-3">
-                {content.part3.map((q) => (
-                  <li
-                    key={q.number}
-                    className="rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50"
-                  >
-                    <span className="text-xs font-medium text-zinc-500">
-                      {t("speakingQuestionN").replace("{n}", String(q.number))}
-                    </span>
-                    <p className="mt-1 text-zinc-900 dark:text-zinc-100">
-                      <HighlightableSegment id={speakingCamSegmentId("3", q.number)}>
-                        {q.text}
-                      </HighlightableSegment>
-                    </p>
-                    <QuestionActions part="3" number={q.number} text={q.text} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </div>
-      </SpeakingCamReviewLayer>
+                  <div className="mt-4 flex h-11 shrink-0 items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      disabled={questionPage <= 0}
+                      onClick={() =>
+                        setQuestionPage((p) => Math.max(0, p - 1))
+                      }
+                      className="inline-flex h-10 min-w-[7.5rem] items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      {t("previousPage")}
+                    </button>
+
+                    <div className="hidden h-2.5 min-w-[8rem] flex-1 items-center justify-center gap-1.5 sm:flex">
+                      {questionPages.map((q, i) => (
+                        <button
+                          key={`${q.part}-${q.number}`}
+                          type="button"
+                          onClick={() => setQuestionPage(i)}
+                          title={q.partTitle}
+                          className={`h-2.5 w-2.5 shrink-0 rounded-full transition-colors ${
+                            i === questionPage
+                              ? q.part === "2"
+                                ? "bg-amber-500"
+                                : q.part === "3"
+                                  ? "bg-violet-500"
+                                  : "bg-sky-500"
+                              : "bg-zinc-300 hover:bg-zinc-400 dark:bg-zinc-600 dark:hover:bg-zinc-500"
+                          }`}
+                          aria-label={t("speakingQuestionN").replace(
+                            "{n}",
+                            String(q.number),
+                          )}
+                        />
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={questionPage >= totalQuestions - 1}
+                      onClick={() =>
+                        setQuestionPage((p) =>
+                          Math.min(totalQuestions - 1, p + 1),
+                        )
+                      }
+                      className="inline-flex h-10 min-w-[7.5rem] items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                    >
+                      {t("nextPage")}
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+          ) : null}
+        </SpeakingCamReviewLayer>
+      )}
     </>
   );
 }

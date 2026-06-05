@@ -220,3 +220,28 @@ export function examinerScriptForSegment(
   parts.push(questionSpeechText(seg));
   return parts.join(" ");
 }
+
+/** On-screen examiner bubble — Part 1/3 hide question text (real exam). */
+export function examinerDisplayForSegment(
+  seg: ExamSegment,
+  segments: ExamSegment[],
+  segmentIndex: number,
+): { text: string | null; showCueCard: boolean } {
+  if (seg.kind === "part1" || seg.kind === "part3") {
+    const transition = partTransitionAtIndex(segments, segmentIndex);
+    if (transition) {
+      const intro =
+        transition === "welcome_part1"
+          ? `${PART_INTRO.welcome_mock} ${PART_INTRO.welcome_part1}`
+          : PART_INTRO[transition];
+      return { text: intro, showCueCard: false };
+    }
+    return { text: null, showCueCard: false };
+  }
+
+  if (seg.kind === "part2_prep" || seg.kind === "part2_speak") {
+    return { text: null, showCueCard: true };
+  }
+
+  return { text: seg.question.text, showCueCard: false };
+}

@@ -1904,6 +1904,16 @@ export const translations = {
     speakingExamRunnerTimingNote:
       "Plan about {n} min total (excludes examiner speech + AI scoring after the test).",
     speakingExamRunnerRecordingProgress: "Recording {current} of {total}",
+    speakingExamRunnerSkipExaminer: "Skip — I'm ready to answer",
+    speakingExamRunnerFinishAnswer: "That's all — continue",
+    speakingExamRunnerConvoQuestionHeard: "(Question asked aloud)",
+    speakingExamRunnerConvoYourTurn: "Go ahead — the examiner is listening.",
+    speakingExamRunnerConvoPause: "One moment…",
+    speakingExamRunnerExaminerAsking: "Listen to the question…",
+    speakingExamRunnerYourTurn: "Your turn — speak now",
+    speakingExamRunnerSpeakNow: "Speak now — your words appear here",
+    speakingExamRunnerExaminerLabel: "Examiner",
+    speakingExamRunnerCandidateLabel: "You",
     speakingExamRunnerExitScoringConfirm:
       "Scoring is in progress. Exit anyway? You will lose results for this mock.",
     speakingExamManualMockHint:
@@ -4174,6 +4184,16 @@ export const translations = {
     speakingExamRunnerTimingNote:
       "Dự kiến ~{n} phút (chưa tính examiner đọc + AI chấm sau bài).",
     speakingExamRunnerRecordingProgress: "Đang ghi câu {current}/{total}",
+    speakingExamRunnerSkipExaminer: "Bỏ qua — tôi sẵn sàng trả lời",
+    speakingExamRunnerFinishAnswer: "Xong rồi — tiếp tục",
+    speakingExamRunnerConvoQuestionHeard: "(Câu hỏi được đọc thành tiếng)",
+    speakingExamRunnerConvoYourTurn: "Đến lượt bạn — examiner đang nghe.",
+    speakingExamRunnerConvoPause: "Chờ một chút…",
+    speakingExamRunnerExaminerAsking: "Nghe câu hỏi…",
+    speakingExamRunnerYourTurn: "Đến lượt bạn — trả lời đi",
+    speakingExamRunnerSpeakNow: "Nói đi — lời bạn hiện ở đây",
+    speakingExamRunnerExaminerLabel: "Examiner",
+    speakingExamRunnerCandidateLabel: "Bạn",
     speakingExamRunnerExitScoringConfirm:
       "Đang chấm bài. Thoát sẽ mất kết quả lần thi này. Vẫn thoát?",
     speakingExamManualMockHint:

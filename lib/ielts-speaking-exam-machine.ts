@@ -76,18 +76,45 @@ export const SPEAKING_EXAM_PHASE_FLOW: Record<
 export type SpeakingExamMachineHandlers = {
   onContext: (ctx: SpeakingExamMachineContext) => void;
   onMockResult: (result: MockScoreAggregate) => void;
+  onUploadStats?: (uploadedCount: number, uploadSkippedCount: number) => void;
 };
+
+export type SpeakingExamControls = {
+  shouldSkipExaminer: () => boolean;
+  shouldFinishSegment: () => boolean;
+};
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  code: string,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(code)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
 
 function waitSeconds(
   totalSec: number,
   onTick: (left: number) => void,
   cancelled: () => boolean,
+  shouldFinishEarly?: () => boolean,
 ): Promise<void> {
   return new Promise((resolve) => {
     let left = totalSec;
     onTick(left);
     const id = setInterval(() => {
-      if (cancelled()) {
+      if (cancelled() || shouldFinishEarly?.()) {
         clearInterval(id);
         resolve();
         return;
@@ -133,6 +160,7 @@ export type RunSpeakingExamOptions = {
   t: (key: string) => string;
   /** Browser/live transcript captured during a recording segment (unified mock log). */
   getSegmentTranscript?: (segmentKey: string) => string;
+  controls?: SpeakingExamControls;
 };
 
 export async function runSpeakingExamMachine(
@@ -148,6 +176,7 @@ export async function runSpeakingExamMachine(
     scoreMock,
     t,
     getSegmentTranscript,
+    controls,
   } = opts;
   const segments = buildSpeakingExamSegments(exam);
   const segmentTotal = segments.length;
@@ -195,7 +224,55 @@ export async function runSpeakingExamMachine(
 
   let uploadedCount = 0;
   let uploadSkippedCount = 0;
+  const pendingUploads: Promise<void>[] = [];
   const emptyScoring = { scoringTotal: 0, scoringDone: 0 };
+
+  const queueSegmentUpload = (
+    seg: ExamSegment,
+    blob: Blob,
+    blobMime: string,
+    fileExt: string,
+    liveTranscript?: string,
+  ) => {
+    pendingUploads.push(
+      (async () => {
+        try {
+          const uploaded = await withTimeout(
+            uploadSpeakingClip({
+              blob,
+              blobMime,
+              fileExt,
+              questionId: seg.question.id,
+              questionText: seg.question.text,
+              part: seg.question.part,
+              topicName: seg.question.topicName,
+              priorTranscript: liveTranscript,
+            }),
+            50_000,
+            "upload_timeout",
+          );
+          try {
+            await withTimeout(
+              saveDraft(seg.question.id, uploaded.transcript, {
+                lastAudioPath: uploaded.audioPath,
+                shareId: uploaded.shareId,
+              }),
+              12_000,
+              "save_draft_timeout",
+            );
+          } catch (draftErr) {
+            console.warn("exam saveDraft", draftErr);
+          }
+          void tryMarkSpeakingDailyTaskIfExamPartComplete(exam, seg.question.part);
+          uploadedCount += 1;
+        } catch (e) {
+          console.error("exam segment upload", e);
+          uploadSkippedCount += 1;
+        }
+        handlers.onUploadStats?.(uploadedCount, uploadSkippedCount);
+      })(),
+    );
+  };
 
   const baseCtx = (seg: ExamSegment | null, i: number) => ({
     segmentIndex: i,
@@ -224,7 +301,7 @@ export async function runSpeakingExamMachine(
       ...baseCtx(seg, i),
     });
 
-    if (examinerEnabled && examinerVoice !== "off") {
+    if (examinerEnabled && examinerVoice !== "off" && !controls?.shouldSkipExaminer()) {
       setBoostedMicEnabled(micSession, false);
       try {
         const script = examinerScriptForSegment(seg, segments, i);
@@ -242,6 +319,10 @@ export async function runSpeakingExamMachine(
       }
     }
 
+    if (SPEAKING_EXAM_TIMING.handoffAfterExaminerSec > 0) {
+      await sleep(SPEAKING_EXAM_TIMING.handoffAfterExaminerSec * 1000);
+    }
+
     pushContext({
       phase: "segment",
       secondsLeft: seg.durationSec,
@@ -253,7 +334,7 @@ export async function runSpeakingExamMachine(
       | null = null;
 
     if (seg.recordsAudio) {
-      void playBeep(880, 90, 0.02);
+      void playBeep(660, 60, 0.012);
       try {
         const session = startSegmentRecording(micSession.stream);
         stopRecording = () =>
@@ -285,6 +366,7 @@ export async function runSpeakingExamMachine(
         });
       },
       cancelled,
+      controls?.shouldFinishSegment,
     );
 
     if (cancelled()) {
@@ -293,36 +375,18 @@ export async function runSpeakingExamMachine(
     }
 
     if (seg.recordsAudio && stopRecording) {
-      pushContext({
-        phase: "upload",
-        secondsLeft: 0,
-        ...baseCtx(seg, i),
-      });
-
       try {
-        const { blob, blobMime, fileExt } = await stopRecording();
-        void playBeep(660, 90, 0.02);
+        const { blob, blobMime, fileExt } = await withTimeout(
+          stopRecording(),
+          14_000,
+          "recorder_stop_timeout",
+        );
         const liveTranscript = getSegmentTranscript?.(seg.segmentKey)?.trim();
-        const uploaded = await uploadSpeakingClip({
-          blob,
-          blobMime,
-          fileExt,
-          questionId: seg.question.id,
-          questionText: seg.question.text,
-          part: seg.question.part,
-          topicName: seg.question.topicName,
-          priorTranscript: liveTranscript,
-        });
-        await saveDraft(seg.question.id, uploaded.transcript, {
-          lastAudioPath: uploaded.audioPath,
-          shareId: uploaded.shareId,
-        });
-        await sleep(250);
-        void tryMarkSpeakingDailyTaskIfExamPartComplete(exam, seg.question.part);
-        uploadedCount += 1;
+        queueSegmentUpload(seg, blob, blobMime, fileExt, liveTranscript);
       } catch (e) {
-        console.error("exam segment upload", e);
+        console.error("exam segment stop/upload", e);
         uploadSkippedCount += 1;
+        handlers.onUploadStats?.(uploadedCount, uploadSkippedCount);
       }
     }
 
@@ -352,6 +416,8 @@ export async function runSpeakingExamMachine(
   }
 
   stopExaminerSpeech();
+  await Promise.allSettled(pendingUploads);
+
   const scoreInputs = buildMockScoreInputsFromSegments(segments);
 
   if (scoreInputs.length === 0) {

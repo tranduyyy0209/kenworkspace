@@ -15,6 +15,8 @@ type Options = {
   disabled?: boolean;
   /** Play start/stop beeps (default on). Speaking practice disables — Chrome restarts recognition often. */
   beeps?: boolean;
+  /** Skip getUserMedia when mic is already open (e.g. full mock exam runner). */
+  assumeMicGranted?: boolean;
   /** Called with each finalized speech chunk (space-separated if multiple). */
   onAppendFinal: (chunk: string) => void;
 };
@@ -23,6 +25,7 @@ export function useBrowserSpeechInput({
   lang = "en-US",
   disabled = false,
   beeps = true,
+  assumeMicGranted = false,
   onAppendFinal,
 }: Options) {
   const [listening, setListening] = useState(false);
@@ -77,10 +80,12 @@ export function useBrowserSpeechInput({
     if (!SpeechRecognitionCtor) return false;
 
     setInterim("");
-    try {
-      await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      return false;
+    if (!assumeMicGranted) {
+      try {
+        await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch {
+        return false;
+      }
     }
 
     const recognition = new SpeechRecognitionCtor();
@@ -144,7 +149,7 @@ export function useBrowserSpeechInput({
       setListening(false);
       return false;
     }
-  }, [beeps, disabled, lang, stop, supported]);
+  }, [assumeMicGranted, beeps, disabled, lang, stop, supported]);
 
   const toggle = useCallback(() => {
     if (listening) {

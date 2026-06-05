@@ -114,11 +114,14 @@ export type BoostedMicSession = {
   dispose: () => void;
 };
 
-export function wrapMicrophoneWithGain(
+export async function wrapMicrophoneWithGain(
   rawStream: MediaStream,
   gain: number,
-): BoostedMicSession {
+): Promise<BoostedMicSession> {
   const ctx = new AudioContext();
+  if (ctx.state === "suspended") {
+    await ctx.resume();
+  }
   const source = ctx.createMediaStreamSource(rawStream);
   const gainNode = ctx.createGain();
   gainNode.gain.value = Math.min(3, Math.max(1, gain));
@@ -211,14 +214,25 @@ export async function uploadSpeakingClip(input: {
     formData.append("persist", "false");
   }
   if (input.topicName) formData.append("topicName", input.topicName);
-  if (input.priorTranscript?.trim()) {
-    formData.append("transcript", input.priorTranscript.trim());
+  const prior = input.priorTranscript?.trim();
+  if (prior) {
+    formData.append("transcript", prior);
+    formData.append("skipTranscribe", "true");
+    formData.append("clipText", prior);
   }
 
-  const res = await fetch("/api/ielts-speaking/audio", {
-    method: "POST",
-    body: formData,
-  });
+  const controller = new AbortController();
+  const uploadTimeout = setTimeout(() => controller.abort(), 45_000);
+  let res: Response;
+  try {
+    res = await fetch("/api/ielts-speaking/audio", {
+      method: "POST",
+      body: formData,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(uploadTimeout);
+  }
   const data = await res.json();
   if (!res.ok || !data?.text) {
     throw new Error(data?.error || "upload_failed");
@@ -257,23 +271,41 @@ export function startSegmentRecording(stream: MediaStream): {
   const stop = () =>
     new Promise<{ blob: Blob; blobMime: string; fileExt: string }>(
       (resolve, reject) => {
-        recorder.onerror = () => reject(new Error("recorder_error"));
+        let settled = false;
+        const finish = (fn: () => void) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          fn();
+        };
+
+        const timer = setTimeout(() => {
+          finish(() => reject(new Error("recorder_stop_timeout")));
+        }, 12_000);
+
+        recorder.onerror = () => {
+          finish(() => reject(new Error("recorder_error")));
+        };
         recorder.onstop = () => {
           const blob = new Blob(chunks, { type: blobMime });
-          if (blob.size < 500) {
-            reject(new Error("recording_too_short"));
+          if (blob.size < 200) {
+            finish(() => reject(new Error("recording_too_short")));
             return;
           }
-          resolve({ blob, blobMime, fileExt });
+          finish(() => resolve({ blob, blobMime, fileExt }));
         };
+
         if (recorder.state === "inactive") {
-          reject(new Error("recorder_inactive"));
+          finish(() => reject(new Error("recorder_inactive")));
           return;
         }
         try {
+          if (typeof recorder.requestData === "function") {
+            recorder.requestData();
+          }
           recorder.stop();
         } catch (e) {
-          reject(e);
+          finish(() => reject(e));
         }
       },
     );

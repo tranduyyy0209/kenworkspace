@@ -5,7 +5,10 @@ export const SPEAKING_EXAM_TIMING = {
   part3AnswerSec: 40,
   part2PrepSec: 60,
   part2SpeakSec: 120,
-  transitionSec: 3,
+  /** Brief pause between turns (conversation handoff). */
+  transitionSec: 1.2,
+  /** Pause after examiner finishes before candidate speaks. */
+  handoffAfterExaminerSec: 0.7,
 } as const;
 
 export type ExamSegmentKind = "part1" | "part2_prep" | "part2_speak" | "part3";

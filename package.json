@@ -6,6 +6,8 @@
     "dev": "next dev --webpack --hostname 127.0.0.1",
     "build": "next build --webpack",
     "build:clean": "rm -rf .next && next build --webpack",
+    "build:netlify": "netlify build",
+    "deploy:netlify": "bash scripts/netlify-deploy-local.sh",
     "start": "next start",
     "lint": "eslint",
     "hash-password": "node scripts/hash-password.mjs",

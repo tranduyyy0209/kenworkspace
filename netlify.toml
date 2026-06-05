@@ -1,5 +1,8 @@
 [build]
   command = "npm run build"
+  # Do NOT set "Publish directory" in Netlify UI (leave empty). @netlify/plugin-nextjs
+  # owns static output; pointing publish at `.next` breaks /_next/static CSS on deploy.
+  # When remote build credits are exhausted, deploy locally: npm run deploy:netlify
 
 # If the site hits the account build+deploy time cap (~18m), check Netlify UI → Project → Build & deploy →
 # Build settings / Environment (deploy timeouts) and reduce upload size (e.g. Stockfish loads from CDN, not public/).

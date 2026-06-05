@@ -6,6 +6,8 @@ type AgentSpeakingAvatarProps = {
   imageSrc?: string;
   /** Smaller avatar for embedded tutor panel. */
   size?: "default" | "compact";
+  /** When false, parent renders speaking indicator (avoids overlapping labels). */
+  showSpeakingIndicator?: boolean;
 };
 export function AgentSpeakingAvatar({
   isSpeaking,
@@ -13,6 +15,7 @@ export function AgentSpeakingAvatar({
   className,
   imageSrc = "https://a.pinatafarm.com/1280x720/c2ba90a6a3/ronaldo-drinking.jpg",
   size = "default",
+  showSpeakingIndicator = true,
 }: AgentSpeakingAvatarProps) {
   const compact = size === "compact";
   return (
@@ -65,7 +68,7 @@ export function AgentSpeakingAvatar({
         />
       </div>
 
-      {isSpeaking && !compact && (
+      {isSpeaking && showSpeakingIndicator && !compact && (
         <div
           className={cx(
             "absolute -bottom-7 left-1/2 -translate-x-1/2 rounded-full px-3 py-2",
