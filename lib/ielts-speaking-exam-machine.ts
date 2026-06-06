@@ -17,7 +17,8 @@ import {
   type GeneratedSpeakingExam,
 } from "@/lib/ielts-speaking-exam-segments";
 import {
-  examinerScriptForSegment,
+  examinerIntroScriptForSegment,
+  examinerQuestionScriptForSegment,
   shouldSkipExaminerIntros,
   speakExaminerScript,
   stopExaminerSpeech,
@@ -90,6 +91,8 @@ export type SpeakingExamMachineHandlers = {
 export type SpeakingExamControls = {
   shouldSkipExaminer: () => boolean;
   shouldFinishSegment: () => boolean;
+  /** Clears skip after intro so the question still plays. */
+  clearSkipExaminer?: () => void;
 };
 
 function withTimeout<T>(
@@ -351,21 +354,55 @@ export async function runSpeakingExamMachine(
     if (examinerEnabled && examinerVoice !== "off") {
       setBoostedMicEnabled(micSession, false);
       try {
-        if (!controls?.shouldSkipExaminer()) {
-          const script = examinerScriptForSegment(seg, segments, i, {
-            practiceOnly: shouldSkipExaminerIntros(segments, { practiceOnly }),
-          });
+        const examinerOpts = {
+          practiceOnly: shouldSkipExaminerIntros(segments, { practiceOnly }),
+        };
+        const speechOpts = {
+          rate: 0.88,
+          timeoutMs: 60_000,
+          voiceMode: examinerVoice,
+        };
+        const shouldSkip = () => controls?.shouldSkipExaminer() ?? false;
+
+        const intro = examinerIntroScriptForSegment(
+          seg,
+          segments,
+          i,
+          examinerOpts,
+        );
+        const question = examinerQuestionScriptForSegment(
+          seg,
+          segments,
+          i,
+          examinerOpts,
+        );
+
+        if (intro && !shouldSkip()) {
           await waitForExaminerSpeech(
-            script,
-            {
-              rate: 0.88,
-              timeoutMs: 60_000,
-              voiceMode: examinerVoice,
-            },
+            intro,
+            speechOpts,
             cancelled,
-            () => controls?.shouldSkipExaminer() ?? false,
+            shouldSkip,
           );
-        } else {
+        }
+
+        if (cancelled()) {
+          stopExaminerSpeech();
+          setBoostedMicEnabled(micSession, true);
+          return "cancelled";
+        }
+
+        // Skip only cancels intro; question always plays unless user skips again.
+        controls?.clearSkipExaminer?.();
+
+        if (question && !shouldSkip()) {
+          await waitForExaminerSpeech(
+            question,
+            speechOpts,
+            cancelled,
+            shouldSkip,
+          );
+        } else if (!intro && !question) {
           stopExaminerSpeech();
         }
       } finally {

@@ -27,6 +27,7 @@ import {
 import { uniqueMockQuestionsFromSegments } from "@/lib/ielts-speaking-mock-score";
 import {
   examinerDisplayForSegment,
+  examinerQuestionScriptForSegment,
   resolveExaminerVoiceMode,
   shouldSkipExaminerIntros,
   speakExaminerScript,
@@ -247,6 +248,9 @@ export function SpeakingExamRunner({
       controls: {
         shouldSkipExaminer: () => examControlsRef.current.skipExaminer,
         shouldFinishSegment: () => examControlsRef.current.finishSegment,
+        clearSkipExaminer: () => {
+          examControlsRef.current.skipExaminer = false;
+        },
       },
       t: (key) => t(key as TranslationKey),
       scoreMock: (questions, onProgress) =>
@@ -417,7 +421,15 @@ export function SpeakingExamRunner({
 
   const replayQuestionAudio = async () => {
     if (!segment || examinerVoice === "off" || replayingQuestion) return;
-    const text = currentQuestionText ?? segment.question.text;
+    const text =
+      examinerQuestionScriptForSegment(
+        segment,
+        segments,
+        segmentIndex,
+        examinerOpts,
+      ) ||
+      currentQuestionText ||
+      segment.question.text;
     if (!text.trim()) return;
     setReplayingQuestion(true);
     stopExaminerSpeech();
@@ -439,7 +451,10 @@ export function SpeakingExamRunner({
     !showPersistentPart2Cue
       ? examinerDisplay.showCueCard && part2Cue
         ? part2CueCardText
-        : examinerDisplay.text
+        : examinerDisplay.text ??
+          (segment.kind === "part1" || segment.kind === "part3"
+            ? t("speakingExamRunnerConvoQuestionHeard")
+            : null)
       : null;
 
   const partKey = segment ? speakingPartFromSegmentKind(segment.kind) : "1";

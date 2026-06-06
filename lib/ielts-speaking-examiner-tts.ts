@@ -62,67 +62,110 @@ async function speakOpenAiText(
   timeoutMs: number,
   rate: number,
 ): Promise<void> {
-  let res: Response;
-  try {
-    const controller = new AbortController();
-    const fetchTimer = setTimeout(() => controller.abort(), OPENAI_TTS_FETCH_MS);
-    try {
-      res = await fetch("/api/ielts-speaking/examiner-tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(fetchTimer);
-    }
-  } catch {
-    await speakEnglishAndWait(text, { rate, timeoutMs });
-    return;
-  }
-
-  let data: { audioBase64?: string; contentType?: string };
-  try {
-    data = await res.json();
-  } catch {
-    await speakEnglishAndWait(text, { rate, timeoutMs });
-    return;
-  }
-
-  if (!res.ok || typeof data?.audioBase64 !== "string") {
-    await speakEnglishAndWait(text, { rate, timeoutMs });
-    return;
-  }
-
-  const binary = atob(data.audioBase64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  const blob = new Blob([bytes], {
-    type: (data.contentType as string) || "audio/mpeg",
-  });
-  const url = URL.createObjectURL(blob);
-
   await new Promise<void>((resolve) => {
     let settled = false;
+    let objectUrl: string | null = null;
+    let playbackTimer: ReturnType<typeof setTimeout> | null = null;
+    const fetchController = new AbortController();
+    let fetchTimer: ReturnType<typeof setTimeout> | null = null;
+
     const finish = () => {
       if (settled) return;
       settled = true;
       clearExaminerFinish(finish);
-      clearTimeout(timer);
-      URL.revokeObjectURL(url);
-      if (activeExaminerAudio) activeExaminerAudio = null;
+      fetchController.abort();
+      if (fetchTimer) clearTimeout(fetchTimer);
+      if (playbackTimer) clearTimeout(playbackTimer);
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (activeExaminerAudio) {
+        activeExaminerAudio.pause();
+        activeExaminerAudio.src = "";
+        activeExaminerAudio = null;
+      }
       resolve();
     };
 
     registerExaminerFinish(finish);
 
-    const audio = new Audio(url);
-    activeExaminerAudio = audio;
-    audio.playbackRate = Math.min(Math.max(rate, 0.5), 1.5);
-    audio.onended = finish;
-    audio.onerror = finish;
-    const timer = setTimeout(finish, timeoutMs);
-    void audio.play().catch(finish);
+    void (async () => {
+      let res: Response;
+      try {
+        fetchTimer = setTimeout(
+          () => fetchController.abort(),
+          OPENAI_TTS_FETCH_MS,
+        );
+        res = await fetch("/api/ielts-speaking/examiner-tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+          signal: fetchController.signal,
+        });
+      } catch {
+        if (!settled) {
+          clearExaminerFinish(finish);
+          await speakEnglishAndWait(text, { rate, timeoutMs });
+        }
+        finish();
+        return;
+      } finally {
+        if (fetchTimer) clearTimeout(fetchTimer);
+      }
+
+      if (settled) {
+        finish();
+        return;
+      }
+
+      let data: { audioBase64?: string; contentType?: string };
+      try {
+        data = await res.json();
+      } catch {
+        if (!settled) {
+          clearExaminerFinish(finish);
+          await speakEnglishAndWait(text, { rate, timeoutMs });
+        }
+        finish();
+        return;
+      }
+
+      if (settled) {
+        finish();
+        return;
+      }
+
+      if (!res.ok || typeof data?.audioBase64 !== "string") {
+        clearExaminerFinish(finish);
+        await speakEnglishAndWait(text, { rate, timeoutMs });
+        finish();
+        return;
+      }
+
+      if (settled) {
+        finish();
+        return;
+      }
+
+      const binary = atob(data.audioBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], {
+        type: (data.contentType as string) || "audio/mpeg",
+      });
+      objectUrl = URL.createObjectURL(blob);
+
+      if (settled) {
+        finish();
+        return;
+      }
+
+      const audio = new Audio(objectUrl);
+      activeExaminerAudio = audio;
+      audio.playbackRate = Math.min(Math.max(rate, 0.5), 1.5);
+      audio.onended = finish;
+      audio.onerror = finish;
+      playbackTimer = setTimeout(finish, timeoutMs);
+      void audio.play().catch(finish);
+    })();
   });
 }
 
@@ -281,17 +324,14 @@ function questionSpeechText(seg: ExamSegment): string {
   return plainTextForSpeech(seg.question.text);
 }
 
-/** Single script per segment (one OpenAI TTS request when using openai mode). */
-export function examinerScriptForSegment(
+/** Part transitions / welcome — skippable via Skip button. */
+export function examinerIntroScriptForSegment(
   seg: ExamSegment,
   segments: ExamSegment[],
   segmentIndex: number,
   opts?: ExaminerSegmentOptions,
 ): string {
-  if (shouldSkipExaminerIntros(segments, opts)) {
-    if (seg.kind === "part2_speak") return "";
-    return questionSpeechText(seg);
-  }
+  if (shouldSkipExaminerIntros(segments, opts)) return "";
 
   const parts: string[] = [];
   const transition = partTransitionAtIndex(segments, segmentIndex, opts);
@@ -304,22 +344,55 @@ export function examinerScriptForSegment(
     );
   }
 
+  if (
+    seg.kind === "part2_speak" &&
+    partTransitionAtIndex(segments, segmentIndex, opts) !== "part2_speak_start"
+  ) {
+    parts.push(PART_INTRO.part2_speak_start);
+  }
+
+  return parts.join(" ").trim();
+}
+
+/** Question / cue card — always spoken after intro (Skip only skips intro). */
+export function examinerQuestionScriptForSegment(
+  seg: ExamSegment,
+  segments: ExamSegment[],
+  segmentIndex: number,
+  opts?: ExaminerSegmentOptions,
+): string {
+  if (shouldSkipExaminerIntros(segments, opts)) {
+    if (seg.kind === "part2_speak") return "";
+    return questionSpeechText(seg);
+  }
+
   if (seg.kind === "part2_prep") {
-    parts.push(questionSpeechText(seg));
-    return parts.join(" ");
+    return questionSpeechText(seg);
   }
 
   if (seg.kind === "part2_speak") {
-    if (transition !== "part2_speak_start") {
-      parts.push(PART_INTRO.part2_speak_start);
-    }
     const cue = parsePart2Cue(seg.question.text);
-    parts.push(`Your topic is: ${cue.question}.`);
-    return parts.join(" ");
+    return `Your topic is: ${cue.question}.`;
   }
 
-  parts.push(questionSpeechText(seg));
-  return parts.join(" ");
+  return questionSpeechText(seg);
+}
+
+/** Combined script (replay / legacy). */
+export function examinerScriptForSegment(
+  seg: ExamSegment,
+  segments: ExamSegment[],
+  segmentIndex: number,
+  opts?: ExaminerSegmentOptions,
+): string {
+  const intro = examinerIntroScriptForSegment(seg, segments, segmentIndex, opts);
+  const question = examinerQuestionScriptForSegment(
+    seg,
+    segments,
+    segmentIndex,
+    opts,
+  );
+  return [intro, question].filter(Boolean).join(" ").trim();
 }
 
 /** On-screen examiner bubble — Part 1/3 hide question text (real exam). */
