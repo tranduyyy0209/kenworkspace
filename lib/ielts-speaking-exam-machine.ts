@@ -18,6 +18,7 @@ import {
 } from "@/lib/ielts-speaking-exam-segments";
 import {
   examinerScriptForSegment,
+  shouldSkipExaminerIntros,
   speakExaminerScript,
   stopExaminerSpeech,
   type ExaminerVoiceMode,
@@ -138,6 +139,34 @@ function waitSeconds(
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+/** TTS with skip/cancel — stopExaminerSpeech() resolves immediately. */
+async function waitForExaminerSpeech(
+  script: string,
+  opts: Parameters<typeof speakExaminerScript>[1],
+  cancelled: () => boolean,
+  shouldSkip: () => boolean,
+): Promise<void> {
+  const trimmed = script.trim();
+  if (!trimmed) return;
+
+  stopExaminerSpeech();
+
+  const skipWatch = new Promise<void>((resolve) => {
+    const tick = () => {
+      if (cancelled() || shouldSkip()) {
+        stopExaminerSpeech();
+        resolve();
+        return;
+      }
+      window.setTimeout(tick, 80);
+    };
+    tick();
+  });
+
+  await Promise.race([speakExaminerScript(trimmed, opts), skipWatch]);
+  stopExaminerSpeech();
 }
 
 export function assertStableQuestionIds(segments: ExamSegment[]): void {
@@ -319,15 +348,26 @@ export async function runSpeakingExamMachine(
       ...baseCtx(seg, i),
     });
 
-    if (examinerEnabled && examinerVoice !== "off" && !controls?.shouldSkipExaminer()) {
+    if (examinerEnabled && examinerVoice !== "off") {
       setBoostedMicEnabled(micSession, false);
       try {
-        const script = examinerScriptForSegment(seg, segments, i);
-        await speakExaminerScript(script, {
-          rate: 0.88,
-          timeoutMs: 90_000,
-          voiceMode: examinerVoice,
-        });
+        if (!controls?.shouldSkipExaminer()) {
+          const script = examinerScriptForSegment(seg, segments, i, {
+            practiceOnly: shouldSkipExaminerIntros(segments, { practiceOnly }),
+          });
+          await waitForExaminerSpeech(
+            script,
+            {
+              rate: 0.88,
+              timeoutMs: 60_000,
+              voiceMode: examinerVoice,
+            },
+            cancelled,
+            () => controls?.shouldSkipExaminer() ?? false,
+          );
+        } else {
+          stopExaminerSpeech();
+        }
       } finally {
         setBoostedMicEnabled(micSession, true);
       }
@@ -443,25 +483,6 @@ export async function runSpeakingExamMachine(
   stopExaminerSpeech();
   await Promise.allSettled(pendingUploads);
 
-  if (practiceOnly) {
-    const lastSeg = segments[segments.length - 1] ?? null;
-    pushContext({
-      phase: "done",
-      segmentIndex: segments.length - 1,
-      segmentTotal,
-      recordingQuestionIndex: null,
-      recordingQuestionTotal,
-      secondsLeft: 0,
-      uploadedCount,
-      uploadSkippedCount,
-      scoringTotal: 0,
-      scoringDone: 0,
-      error: null,
-      segment: lastSeg,
-    });
-    return "completed";
-  }
-
   const scoreInputs = buildMockScoreInputsFromSegments(segments);
 
   if (scoreInputs.length === 0) {
@@ -505,18 +526,20 @@ export async function runSpeakingExamMachine(
     const result = await scoreMock(scoreInputs, reportScoring);
     handlers.onMockResult(result);
 
-    const firstCam = exam.part1[0] ?? exam.part2[0] ?? exam.part3[0];
-    const camMeta = firstCam ? parseCamQuestionMeta(firstCam.id) : null;
-    if (camMeta && firstCam?.topicName) {
-      void persistCamMockSession({
-        setId: camMeta.setId,
-        testId: camMeta.testId,
-        topicName: firstCam.topicName,
-        segments,
-        recordings: sessionRecordings,
-        mockResult: result,
-        getTranscript: (key) => getSegmentTranscript?.(key)?.trim() ?? "",
-      });
+    if (!practiceOnly) {
+      const firstCam = exam.part1[0] ?? exam.part2[0] ?? exam.part3[0];
+      const camMeta = firstCam ? parseCamQuestionMeta(firstCam.id) : null;
+      if (camMeta && firstCam?.topicName) {
+        void persistCamMockSession({
+          setId: camMeta.setId,
+          testId: camMeta.testId,
+          topicName: firstCam.topicName,
+          segments,
+          recordings: sessionRecordings,
+          mockResult: result,
+          getTranscript: (key) => getSegmentTranscript?.(key)?.trim() ?? "",
+        });
+      }
     }
 
     pushContext({

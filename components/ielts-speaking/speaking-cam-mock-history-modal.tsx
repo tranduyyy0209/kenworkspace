@@ -3,6 +3,8 @@
 import { useCallback, useEffect } from "react";
 import { History, Loader2, Trash2, X } from "lucide-react";
 import { SpeakingCamMockReview } from "@/components/ielts-speaking/speaking-cam-mock-review";
+import { SpeakingCamPracticeHistorySection } from "@/components/ielts-speaking/speaking-cam-practice-history-section";
+import type { CamPracticeHistoryQuestion } from "@/lib/speaking-cam-practice-history";
 import type { CamMockConversationTurn } from "@/lib/speaking-cam-mock-session";
 import { useI18n } from "@/components/i18n-provider";
 
@@ -19,12 +21,14 @@ export type CamMockHistorySession = {
 export function SpeakingCamMockHistoryModal({
   open,
   session,
+  practiceQuestions = [],
   deleting,
   onClose,
   onDelete,
 }: {
   open: boolean;
-  session: CamMockHistorySession;
+  session: CamMockHistorySession | null;
+  practiceQuestions?: CamPracticeHistoryQuestion[];
   deleting?: boolean;
   onClose: () => void;
   onDelete: () => void | Promise<void>;
@@ -46,6 +50,13 @@ export function SpeakingCamMockHistoryModal({
   }, [open, handleClose]);
 
   if (!open) return null;
+
+  const hasMock =
+    session != null &&
+    (session.conversation.length > 0 ||
+      Boolean(session.audioUrl) ||
+      (session.audioParts?.some((p) => p.audioUrl) ?? false));
+  const hasPractice = practiceQuestions.length > 0;
 
   async function confirmDelete() {
     const ok = window.confirm(t("speakingCamMockHistoryDeleteConfirm"));
@@ -102,17 +113,47 @@ export function SpeakingCamMockHistoryModal({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-          <SpeakingCamMockReview
-            title={session.title}
-            conversation={session.conversation}
-            overallBand={session.overallBand}
-            completedAt={session.completedAt}
-            audioUrl={session.audioUrl}
-            backfilled={session.backfilled}
-            audioParts={session.audioParts}
-            embedded
-            conversationOnly
-          />
+          <div className="flex flex-col gap-6">
+            {hasMock && session ? (
+              <section>
+                <p className="mb-3 text-xs font-bold uppercase tracking-wide text-emerald-800/90 dark:text-emerald-300/90">
+                  {t("speakingCamHistoryFullTestSection")}
+                </p>
+                <SpeakingCamMockReview
+                  title={session.title}
+                  conversation={session.conversation}
+                  overallBand={session.overallBand}
+                  completedAt={session.completedAt}
+                  audioUrl={session.audioUrl}
+                  backfilled={session.backfilled}
+                  audioParts={session.audioParts}
+                  embedded
+                  conversationOnly
+                  hideSectionTitle
+                />
+              </section>
+            ) : null}
+            {hasPractice ? (
+              <section>
+                <p className="mb-1 text-xs font-bold uppercase tracking-wide text-sky-800/90 dark:text-sky-300/90">
+                  {t("speakingCamHistoryPerQuestionSection")}
+                </p>
+                <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
+                  {t("speakingCamPracticeHistoryDesc")}
+                </p>
+                <SpeakingCamPracticeHistorySection
+                  questions={practiceQuestions}
+                  embedded
+                  hideSectionTitle
+                />
+              </section>
+            ) : null}
+            {!hasMock && !hasPractice ? (
+              <p className="py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                {t("speakingCamHistoryEmpty")}
+              </p>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

@@ -1921,7 +1921,7 @@ export const translations = {
     speakingExamRunnerCurrentQuestion: "Current question",
     speakingExamRunnerReplayQuestion: "Replay",
     speakingExamRunnerReadIfNoAudio:
-      "Read the question above if audio is unclear.",
+      "Hover or tap to read the question if you forget it.",
     speakingExamManualMockHint:
       "For automatic examiner, recording, and results with Part bands, use Full mock (one continuous run).",
     speakingPracticePerQuestionHint:
@@ -1954,9 +1954,14 @@ export const translations = {
     speakingCamQuestionPractice: "Practice one question",
     speakingCamQuestionPracticeSubtitle: "Examiner asks — you respond",
     speakingCamQuestionPracticeIntro:
-      "Listen to the examiner, then answer when it is your turn. Like the real test — no text shown for Part 1 & 3.",
+      "Listen to the question, then answer when it is your turn. No welcome or part intro — just the question.",
     speakingCamQuestionPracticeStart: "Start",
     speakingCamQuestionSaved: "Answer saved",
+    speakingCamPracticeResultsTitle: "Your score",
+    speakingCamPracticeResultsSubtitle:
+      "AI feedback for this answer — saved to your history. Expand below for detail.",
+    speakingCamPracticeBand: "Band score",
+    speakingCamPracticeFeedback: "Feedback",
     speakingCamQuestionPracticeBack: "Back to questions",
     speakingCamRecorded: "Recorded",
     speakingCamPracticeRecorded: "Practice saved",
@@ -1982,6 +1987,12 @@ export const translations = {
     speakingCamMockHistoryDeleteConfirm:
       "Delete all saved answers and audio for this test? This cannot be undone.",
     speakingCamMockHistoryDeleteFailed: "Could not delete history. Try again.",
+    speakingCamPracticeHistoryTitle: "Per-question practice",
+    speakingCamPracticeHistoryDesc:
+      "Answers you recorded with Answer — tap a session for transcript, audio, and AI feedback.",
+    speakingCamHistoryEmpty: "No saved answers yet. Use Answer or Full mock to record.",
+    speakingCamHistoryFullTestSection: "1 · Full test",
+    speakingCamHistoryPerQuestionSection: "2 · Per question",
     noPartQuestionsInPool: "No Part {n} questions in pool.",
     startPart2Timer: "Start Part 2 timer (1 min prep + 2 min speak)",
     reviewAndOverallScore: "Review & overall score",
@@ -4233,7 +4244,7 @@ export const translations = {
     speakingExamRunnerCurrentQuestion: "Câu hỏi hiện tại",
     speakingExamRunnerReplayQuestion: "Phát lại",
     speakingExamRunnerReadIfNoAudio:
-      "Đọc câu hỏi phía trên nếu nghe không rõ.",
+      "Di chuột hoặc chạm «Câu hỏi hiện tại» nếu quên câu hỏi.",
     speakingExamManualMockHint:
       "Để có examiner tự động, ghi âm và kết quả Part band, dùng Thi một lượt (full mock).",
     speakingPracticePerQuestionHint:
@@ -4267,9 +4278,14 @@ export const translations = {
     speakingCamQuestionPractice: "Luyện một câu",
     speakingCamQuestionPracticeSubtitle: "Examiner hỏi — bạn trả lời",
     speakingCamQuestionPracticeIntro:
-      "Nghe examiner, rồi trả lời khi đến lượt bạn. Giống thi thật — Part 1 & 3 không hiện chữ câu hỏi.",
+      "Nghe câu hỏi, rồi trả lời khi đến lượt bạn. Không đọc phần giới thiệu — chỉ câu hỏi.",
     speakingCamQuestionPracticeStart: "Bắt đầu",
     speakingCamQuestionSaved: "Đã lưu câu trả lời",
+    speakingCamPracticeResultsTitle: "Điểm của bạn",
+    speakingCamPracticeResultsSubtitle:
+      "AI chấm câu này — đã lưu vào lịch sử. Mở rộng bên dưới để xem chi tiết.",
+    speakingCamPracticeBand: "Band",
+    speakingCamPracticeFeedback: "Nhận xét",
     speakingCamQuestionPracticeBack: "Về danh sách câu",
     speakingCamRecorded: "Đã ghi",
     speakingCamPracticeRecorded: "Đã luyện riêng",
@@ -4295,6 +4311,13 @@ export const translations = {
     speakingCamMockHistoryDeleteConfirm:
       "Xóa toàn bộ câu trả lời và audio đã lưu của bài test này? Không thể hoàn tác.",
     speakingCamMockHistoryDeleteFailed: "Không xóa được lịch sử. Thử lại.",
+    speakingCamPracticeHistoryTitle: "Luyện từng câu",
+    speakingCamPracticeHistoryDesc:
+      "Các lần bạn bấm Trả lời — bấm vào từng lần để xem transcript, audio và nhận xét AI.",
+    speakingCamHistoryEmpty:
+      "Chưa có câu trả lời nào. Bấm Trả lời hoặc Full mock để ghi âm.",
+    speakingCamHistoryFullTestSection: "1 · Full test",
+    speakingCamHistoryPerQuestionSection: "2 · Từng câu",
     noPartQuestionsInPool: "Không có câu hỏi Part {n} trong kho.",
     startPart2Timer: "Bắt đầu hẹn giờ Part 2 (1 phút chuẩn bị + 2 phút nói)",
     reviewAndOverallScore: "Xem lại & điểm tổng thể",

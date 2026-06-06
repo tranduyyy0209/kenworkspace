@@ -23,24 +23,41 @@ export function SpeakingMockResults({
   result,
   onClose,
   uploadSkippedCount = 0,
+  variant = "mock",
 }: {
   result: MockScoreAggregate;
   onClose: () => void;
   uploadSkippedCount?: number;
+  /** Compact layout for one Cam question practice. */
+  variant?: "mock" | "singleQuestion";
 }) {
   const { t } = useI18n();
+  const singleQuestion = variant === "singleQuestion";
   const [expandedId, setExpandedId] = useState<string | null>(
     result.questions.find((q) => q.feedback)?.questionId ?? null,
   );
+
+  const titleKey = singleQuestion
+    ? "speakingCamPracticeResultsTitle"
+    : "speakingMockResultsTitle";
+  const subtitleKey = singleQuestion
+    ? "speakingCamPracticeResultsSubtitle"
+    : "speakingMockResultsSubtitle";
+  const closeKey = singleQuestion
+    ? "speakingCamQuestionPracticeBack"
+    : "speakingMockResultsClose";
+  const overallLabelKey = singleQuestion
+    ? "speakingCamPracticeBand"
+    : "speakingMockOverallBand";
 
   return (
     <div className="flex w-full max-w-2xl flex-col gap-6 text-center">
       <div>
         <h2 className="text-xl font-semibold text-emerald-700 dark:text-emerald-400">
-          {t("speakingMockResultsTitle")}
+          {t(titleKey)}
         </h2>
         <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-          {t("speakingMockResultsSubtitle")}
+          {t(subtitleKey)}
         </p>
         {uploadSkippedCount > 0 ? (
           <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
@@ -54,14 +71,16 @@ export function SpeakingMockResults({
 
       <div className="rounded-2xl border-2 border-amber-500/40 bg-amber-50/80 px-6 py-5 dark:border-amber-600/50 dark:bg-amber-950/30">
         <p className="text-xs font-semibold uppercase tracking-wide text-amber-800/80 dark:text-amber-300/90">
-          {t("speakingMockOverallBand")}
+          {t(overallLabelKey)}
         </p>
         <p className="mt-1 font-mono text-5xl font-bold tabular-nums text-amber-900 dark:text-amber-100">
           {formatBandDisplay(result.mockOverallBand)}
         </p>
-        <p className="mt-2 text-[11px] text-amber-900/70 dark:text-amber-200/70">
-          {t("speakingMockOverallBandHint")}
-        </p>
+        {!singleQuestion ? (
+          <p className="mt-2 text-[11px] text-amber-900/70 dark:text-amber-200/70">
+            {t("speakingMockOverallBandHint")}
+          </p>
+        ) : null}
         {(() => {
           const scored = result.questions.filter(
             (q) => q.overall_band != null,
@@ -78,6 +97,7 @@ export function SpeakingMockResults({
         })()}
       </div>
 
+      {!singleQuestion ? (
       <div className="grid grid-cols-3 gap-3 text-left">
         {PART_ORDER.map((part) => {
           const ps = result.parts[part];
@@ -108,10 +128,13 @@ export function SpeakingMockResults({
           );
         })}
       </div>
+      ) : null}
 
       <div className="max-h-[min(42vh,28rem)] w-full overflow-y-auto rounded-xl border border-zinc-200 bg-white text-left dark:border-zinc-700 dark:bg-zinc-800/80">
         <p className="sticky top-0 border-b border-zinc-200 bg-zinc-50 px-4 py-2 text-xs font-semibold text-zinc-700 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
-          {t("speakingMockPerQuestion")}
+          {singleQuestion
+            ? t("speakingCamPracticeFeedback")
+            : t("speakingMockPerQuestion")}
         </p>
         <ul className="divide-y divide-zinc-100 dark:divide-zinc-700">
           {result.questions.map((q) => {
@@ -177,7 +200,7 @@ export function SpeakingMockResults({
         onClick={onClose}
         className="mx-auto rounded-xl bg-amber-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-amber-700 dark:bg-amber-700 dark:hover:bg-amber-600"
       >
-        {t("speakingMockResultsClose")}
+        {t(closeKey)}
       </button>
     </div>
   );

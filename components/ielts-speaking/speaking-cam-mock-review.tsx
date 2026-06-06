@@ -45,6 +45,7 @@ export function SpeakingCamMockReview({
   audioParts,
   embedded = false,
   conversationOnly = false,
+  hideSectionTitle = false,
 }: {
   title: string;
   conversation: CamMockConversationTurn[];
@@ -57,6 +58,8 @@ export function SpeakingCamMockReview({
   embedded?: boolean;
   /** Full mock history: conversation + merged audio only (no per-question clip list). */
   conversationOnly?: boolean;
+  /** History modal supplies the section heading. */
+  hideSectionTitle?: boolean;
 }) {
   const { t } = useI18n();
   const hasPartAudio =
@@ -83,10 +86,12 @@ export function SpeakingCamMockReview({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800/80 dark:text-emerald-300/90">
-            {t("speakingCamMockSessionTitle")}
-          </p>
-          <h2 className="mt-1 text-base font-semibold text-zinc-900 dark:text-zinc-100">
+          {!hideSectionTitle ? (
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800/80 dark:text-emerald-300/90">
+              {t("speakingCamMockSessionTitle")}
+            </p>
+          ) : null}
+          <h2 className={`text-base font-semibold text-zinc-900 dark:text-zinc-100 ${hideSectionTitle ? "" : "mt-1"}`}>
             {title}
           </h2>
           {completedAt ? (

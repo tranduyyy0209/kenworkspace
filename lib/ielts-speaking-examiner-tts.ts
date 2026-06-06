@@ -5,6 +5,7 @@ import {
 } from "@/lib/english-speech";
 import type { ExamSegment } from "@/lib/ielts-speaking-exam-segments";
 import { parsePart2Cue } from "@/lib/ielts-speaking-exam-segments";
+import { uniqueMockQuestionsFromSegments } from "@/lib/ielts-speaking-mock-score";
 
 export type PartTransitionKind =
   | "welcome_mock"
@@ -29,8 +30,21 @@ export const PART_INTRO: Record<PartTransitionKind, string> = {
 export type ExaminerVoiceMode = "browser" | "openai" | "off";
 
 let activeExaminerAudio: HTMLAudioElement | null = null;
+/** Resolves the in-flight speakExaminerScript promise when stopExaminerSpeech() runs. */
+let activeExaminerFinish: (() => void) | null = null;
+
+function registerExaminerFinish(finish: () => void): void {
+  activeExaminerFinish = finish;
+}
+
+function clearExaminerFinish(finish: () => void): void {
+  if (activeExaminerFinish === finish) activeExaminerFinish = null;
+}
 
 export function stopExaminerSpeech(): void {
+  activeExaminerFinish?.();
+  activeExaminerFinish = null;
+
   if (typeof window !== "undefined" && window.speechSynthesis) {
     window.speechSynthesis.cancel();
   }
@@ -41,17 +55,40 @@ export function stopExaminerSpeech(): void {
   }
 }
 
+const OPENAI_TTS_FETCH_MS = 25_000;
+
 async function speakOpenAiText(
   text: string,
   timeoutMs: number,
   rate: number,
 ): Promise<void> {
-  const res = await fetch("/api/ielts-speaking/examiner-tts", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
-  });
-  const data = await res.json();
+  let res: Response;
+  try {
+    const controller = new AbortController();
+    const fetchTimer = setTimeout(() => controller.abort(), OPENAI_TTS_FETCH_MS);
+    try {
+      res = await fetch("/api/ielts-speaking/examiner-tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(fetchTimer);
+    }
+  } catch {
+    await speakEnglishAndWait(text, { rate, timeoutMs });
+    return;
+  }
+
+  let data: { audioBase64?: string; contentType?: string };
+  try {
+    data = await res.json();
+  } catch {
+    await speakEnglishAndWait(text, { rate, timeoutMs });
+    return;
+  }
+
   if (!res.ok || typeof data?.audioBase64 !== "string") {
     await speakEnglishAndWait(text, { rate, timeoutMs });
     return;
@@ -70,11 +107,14 @@ async function speakOpenAiText(
     const finish = () => {
       if (settled) return;
       settled = true;
+      clearExaminerFinish(finish);
       clearTimeout(timer);
       URL.revokeObjectURL(url);
       if (activeExaminerAudio) activeExaminerAudio = null;
       resolve();
     };
+
+    registerExaminerFinish(finish);
 
     const audio = new Audio(url);
     activeExaminerAudio = audio;
@@ -127,12 +167,14 @@ export async function speakEnglishAndWait(
     const finish = () => {
       if (settled) return;
       settled = true;
+      clearExaminerFinish(finish);
       clearTimeout(timer);
       resolve();
     };
 
+    registerExaminerFinish(finish);
+
     synth.cancel();
-    // Chrome/macOS: cancel() + immediate speak() often garbles audio.
     const timer = setTimeout(finish, opts.timeoutMs ?? 120_000);
 
     window.setTimeout(() => {
@@ -174,19 +216,44 @@ export async function speakExaminerScript(
 export async function resolveExaminerVoiceMode(): Promise<ExaminerVoiceMode> {
   if (typeof window === "undefined") return "off";
   try {
-    const res = await fetch("/api/ielts-speaking/examiner-tts");
-    const data = await res.json();
-    if (res.ok && data?.available === true) return "openai";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const res = await fetch("/api/ielts-speaking/examiner-tts", {
+        signal: controller.signal,
+      });
+      const data = await res.json();
+      if (res.ok && data?.available === true) return "openai";
+    } finally {
+      clearTimeout(timer);
+    }
   } catch {
     /* fall through */
   }
   return speechSynthesisSupported() ? "browser" : "off";
 }
 
+export type ExaminerSegmentOptions = {
+  /** Single-question practice — no welcome/part transitions; TTS is question-only. */
+  practiceOnly?: boolean;
+};
+
+/** Skip welcome / part transitions (per-question practice or mini exam with one recording). */
+export function shouldSkipExaminerIntros(
+  segments: ExamSegment[],
+  opts?: ExaminerSegmentOptions,
+): boolean {
+  if (opts?.practiceOnly) return true;
+  return uniqueMockQuestionsFromSegments(segments).length <= 1;
+}
+
 export function partTransitionAtIndex(
   segments: ExamSegment[],
   index: number,
+  opts?: ExaminerSegmentOptions,
 ): PartTransitionKind | null {
+  if (shouldSkipExaminerIntros(segments, opts)) return null;
+
   const seg = segments[index];
   if (!seg) return null;
   const prev = index > 0 ? segments[index - 1] : null;
@@ -219,9 +286,15 @@ export function examinerScriptForSegment(
   seg: ExamSegment,
   segments: ExamSegment[],
   segmentIndex: number,
+  opts?: ExaminerSegmentOptions,
 ): string {
+  if (shouldSkipExaminerIntros(segments, opts)) {
+    if (seg.kind === "part2_speak") return "";
+    return questionSpeechText(seg);
+  }
+
   const parts: string[] = [];
-  const transition = partTransitionAtIndex(segments, segmentIndex);
+  const transition = partTransitionAtIndex(segments, segmentIndex, opts);
   if (transition) {
     const intro = PART_INTRO[transition];
     parts.push(
@@ -254,9 +327,17 @@ export function examinerDisplayForSegment(
   seg: ExamSegment,
   segments: ExamSegment[],
   segmentIndex: number,
+  opts?: ExaminerSegmentOptions,
 ): { text: string | null; showCueCard: boolean } {
+  if (shouldSkipExaminerIntros(segments, opts)) {
+    if (seg.kind === "part2_prep" || seg.kind === "part2_speak") {
+      return { text: null, showCueCard: true };
+    }
+    return { text: null, showCueCard: false };
+  }
+
   if (seg.kind === "part1" || seg.kind === "part3") {
-    const transition = partTransitionAtIndex(segments, segmentIndex);
+    const transition = partTransitionAtIndex(segments, segmentIndex, opts);
     if (transition) {
       const intro =
         transition === "welcome_part1"

@@ -1,7 +1,12 @@
 "use client";
 
+import { useState } from "react";
+import { Eye } from "lucide-react";
 import type { ExamSegment } from "@/lib/ielts-speaking-exam-segments";
-import { examinerDisplayForSegment } from "@/lib/ielts-speaking-examiner-tts";
+import {
+  examinerDisplayForSegment,
+  type ExaminerSegmentOptions,
+} from "@/lib/ielts-speaking-examiner-tts";
 import { parsePart2Cue } from "@/lib/ielts-speaking-exam-segments";
 import type { TranslationKey } from "@/lib/i18n";
 import { SpeakingParticipantTile } from "@/components/ielts-speaking/speaking-participant-tile";
@@ -10,8 +15,10 @@ export type ExamConvoTurn = {
   id: string;
   role: "examiner" | "candidate";
   text: string;
-  /** Part 1/3 examiner — question heard, not shown. */
+  /** Part 1/3 examiner — question heard, not shown until peek. */
   audioOnly?: boolean;
+  /** Full question text revealed on hover / tap when audioOnly. */
+  peekText?: string;
 };
 
 function TypingDots() {
@@ -64,8 +71,9 @@ export function examinerConvoText(
   segments: ExamSegment[],
   segmentIndex: number,
   t: (key: TranslationKey) => string,
-): { text: string; audioOnly: boolean } {
-  const display = examinerDisplayForSegment(seg, segments, segmentIndex);
+  opts?: ExaminerSegmentOptions,
+): { text: string; audioOnly: boolean; peekText?: string } {
+  const display = examinerDisplayForSegment(seg, segments, segmentIndex, opts);
   if (display.showCueCard) {
     const cue = parsePart2Cue(seg.question.text);
     const bullets =
@@ -78,9 +86,100 @@ export function examinerConvoText(
     return { text: display.text, audioOnly: false };
   }
   if (seg.kind === "part1" || seg.kind === "part3") {
-    return { text: t("speakingExamRunnerConvoQuestionHeard"), audioOnly: true };
+    return {
+      text: t("speakingExamRunnerConvoQuestionHeard"),
+      audioOnly: true,
+      peekText: seg.question.text,
+    };
   }
   return { text: seg.question.text, audioOnly: false };
+}
+
+function PeekableTurnContent({
+  turn,
+}: {
+  turn: ExamConvoTurn;
+}) {
+  const [open, setOpen] = useState(false);
+  const peek = turn.peekText?.trim();
+
+  if (!turn.audioOnly) {
+    return <p className="whitespace-pre-wrap">{turn.text}</p>;
+  }
+
+  if (!peek) {
+    return (
+      <span className="italic text-zinc-500 dark:text-zinc-400">{turn.text}</span>
+    );
+  }
+
+  return (
+    <div
+      className="group/peek relative"
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        className="inline-flex items-center gap-1.5 italic text-zinc-500 underline decoration-dotted underline-offset-2 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+      >
+        <Eye className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
+        {turn.text}
+      </button>
+      <div
+        className={`pointer-events-none absolute bottom-full left-0 z-20 mb-2 w-[min(20rem,calc(100vw-4rem))] rounded-xl border border-zinc-200/90 bg-white px-3 py-2.5 text-left text-sm not-italic leading-relaxed text-zinc-800 shadow-lg ring-1 ring-zinc-200/60 transition-opacity dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:ring-zinc-700/60 ${
+          open ? "opacity-100" : "opacity-0 group-hover/peek:opacity-100"
+        }`}
+        role="tooltip"
+      >
+        <p className="whitespace-pre-wrap">{peek}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Hover / tap to reveal the active question while answering (no text on screen by default). */
+export function SpeakingQuestionPeek({
+  questionText,
+  label,
+  hint,
+}: {
+  questionText: string | null | undefined;
+  label: string;
+  hint?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const text = questionText?.trim();
+  if (!text) return null;
+
+  return (
+    <div
+      className="group/peek relative min-w-0 flex-1 sm:flex-none"
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-dashed border-zinc-300 bg-zinc-50/90 px-3 py-1.5 text-xs font-medium text-zinc-600 hover:border-zinc-400 hover:bg-white dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-300 dark:hover:border-zinc-500"
+      >
+        <Eye className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
+        <span className="truncate">{label}</span>
+      </button>
+      <div
+        className={`pointer-events-none absolute bottom-full left-0 z-30 mb-2 w-[min(22rem,calc(100vw-3rem))] rounded-xl border border-zinc-200/90 bg-white px-3.5 py-3 text-left text-sm leading-relaxed text-zinc-800 shadow-lg ring-1 ring-zinc-200/60 transition-opacity dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:ring-zinc-700/60 ${
+          open ? "opacity-100" : "opacity-0 group-hover/peek:opacity-100"
+        }`}
+        role="tooltip"
+      >
+        <p className="whitespace-pre-wrap">{text}</p>
+        {hint ? (
+          <p className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">{hint}</p>
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 export function SpeakingExamConversation({
@@ -92,6 +191,7 @@ export function SpeakingExamConversation({
   liveCandidateActive,
   liveCandidateEmptyHint,
   pauseHint,
+  persistentCueCardText,
   examinerImageSrc,
   examinerLabel,
   candidateLabel,
@@ -105,6 +205,8 @@ export function SpeakingExamConversation({
   liveCandidateActive?: boolean;
   liveCandidateEmptyHint?: string;
   pauseHint?: string | null;
+  /** Part 2 practice — cue card stays visible while preparing / speaking. */
+  persistentCueCardText?: string | null;
   examinerImageSrc: string;
   examinerLabel: string;
   candidateLabel: string;
@@ -129,16 +231,16 @@ export function SpeakingExamConversation({
 
       <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/80 to-white px-3 py-4 shadow-inner dark:border-zinc-700/80 dark:from-zinc-900/80 dark:to-zinc-900 sm:px-4">
         <div className="flex flex-col gap-3">
+          {persistentCueCardText ? (
+            <ConvoBubble role="examiner">
+              <p className="whitespace-pre-wrap font-medium">{persistentCueCardText}</p>
+            </ConvoBubble>
+          ) : null}
+
           {showHistory
             ? turns.map((turn) => (
                 <ConvoBubble key={turn.id} role={turn.role}>
-                  {turn.audioOnly ? (
-                    <span className="italic text-zinc-500 dark:text-zinc-400">
-                      {turn.text}
-                    </span>
-                  ) : (
-                    <p className="whitespace-pre-wrap">{turn.text}</p>
-                  )}
+                  <PeekableTurnContent turn={turn} />
                 </ConvoBubble>
               ))
             : null}

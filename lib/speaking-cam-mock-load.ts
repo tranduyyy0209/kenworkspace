@@ -11,7 +11,7 @@ import {
   type CamMockConversationTurn,
 } from "@/lib/speaking-cam-mock-session";
 import {
-  camQuestionHasRecording,
+  camQuestionHasMockRecording,
   parseCamRecordingSource,
 } from "@/lib/speaking-cam-recording-status";
 import { camQuestionId } from "@/lib/speaking-cam-questions";
@@ -102,7 +102,10 @@ export function detectCamTestHasMockSession(input: {
   }
 
   const recordedCount = input.questionIds.filter((id) =>
-    camQuestionHasRecording(input.practiceById.get(id), input.sharesByQ.get(id)),
+    camQuestionHasMockRecording(
+      input.practiceById.get(id),
+      input.sharesByQ.get(id),
+    ),
   ).length;
 
   const hasFullMockTagged = input.questionIds.some(
@@ -203,6 +206,7 @@ export async function buildBackfilledCamMockSession(input: {
     input.content,
     input.practiceById,
     input.sharesByQ,
+    { mockOnly: true },
   );
   if (recordings.length === 0) return null;
 
@@ -237,13 +241,19 @@ export async function buildBackfilledCamMockSession(input: {
     input.testId,
     input.content,
   );
+  const mockQuestionIds = questionIds.filter((id) =>
+    camQuestionHasMockRecording(
+      input.practiceById.get(id),
+      input.sharesByQ.get(id),
+    ),
+  );
 
   return {
     setId: input.setId,
     testId: input.testId,
     title: input.topicName,
     conversation,
-    overallBand: aggregateMockBandFromQuestions(questionIds, input.practiceById),
+    overallBand: aggregateMockBandFromQuestions(mockQuestionIds, input.practiceById),
     completedAt: null,
     fullTranscript: "",
     audioUrl: null,
@@ -292,6 +302,19 @@ export async function loadCamMockSession(
       audioUrl,
       backfilled: false,
     };
+  }
+
+  const questionIds = listCamTestQuestionIds(setId, testId, content);
+  const { hasMockSession } = detectCamTestHasMockSession({
+    mockSessionMeta: mockSessionRes.data?.meta,
+    questionIds,
+    practiceById,
+    sharesByQ,
+    totalCount: questionIds.length,
+  });
+
+  if (!hasMockSession) {
+    return null;
   }
 
   return buildBackfilledCamMockSession({

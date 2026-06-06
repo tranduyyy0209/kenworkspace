@@ -15,6 +15,7 @@ import {
 import { speakingCamSegmentId } from "@/lib/speaking-cam-segment-id";
 import { isSpeakingPartFullyRecorded } from "@/lib/daily-ielts-speaking-part-mark";
 import type { CamMockConversationTurn } from "@/lib/speaking-cam-mock-session";
+import type { CamPracticeHistoryQuestion } from "@/lib/speaking-cam-practice-history";
 import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
 import { useI18n } from "@/components/i18n-provider";
 import { speakingPartAccent } from "@/components/ielts-speaking/speaking-part-accent";
@@ -97,6 +98,9 @@ export function SpeakingCamTestView({
     backfilled?: boolean;
     audioParts?: { turnId: string; label: string; audioUrl: string | null }[];
   } | null>(null);
+  const [practiceHistory, setPracticeHistory] = useState<
+    CamPracticeHistoryQuestion[]
+  >([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyDeleting, setHistoryDeleting] = useState(false);
   const questionBodyRef = useRef<HTMLDivElement>(null);
@@ -141,34 +145,40 @@ export function SpeakingCamTestView({
     }
   }, [setId, testId, topicName]);
 
-  const refreshMockSession = useCallback(async () => {
+  const refreshCamHistory = useCallback(async () => {
     try {
       const res = await fetch(
-        `/api/ielts-speaking/cam-mock-session?setId=${encodeURIComponent(setId)}&testId=${encodeURIComponent(testId)}`,
+        `/api/ielts-speaking/cam-history?setId=${encodeURIComponent(setId)}&testId=${encodeURIComponent(testId)}`,
       );
       const data = await res.json();
-      if (res.ok && data.session) {
-        setMockSession({
-          title: data.session.title ?? topicName,
-          conversation: data.session.conversation ?? [],
-          overallBand: data.session.overallBand ?? null,
-          completedAt: data.session.completedAt ?? null,
-          audioUrl: data.session.audioUrl ?? null,
-          backfilled: data.session.backfilled ?? false,
-          audioParts: data.session.audioParts ?? [],
-        });
-      } else {
-        setMockSession(null);
+      if (res.ok) {
+        const session = data.mockSession;
+        if (session) {
+          setMockSession({
+            title: session.title ?? topicName,
+            conversation: session.conversation ?? [],
+            overallBand: session.overallBand ?? null,
+            completedAt: session.completedAt ?? null,
+            audioUrl: session.audioUrl ?? null,
+            backfilled: session.backfilled ?? false,
+            audioParts: session.audioParts ?? [],
+          });
+        } else {
+          setMockSession(null);
+        }
+        setPracticeHistory(
+          Array.isArray(data.practiceQuestions) ? data.practiceQuestions : [],
+        );
       }
     } catch {
-      setMockSession(null);
+      /* keep prior history state on transient errors */
     }
   }, [setId, testId, topicName]);
 
   useEffect(() => {
     void refreshProgress();
-    void refreshMockSession();
-  }, [refreshProgress, refreshMockSession]);
+    void refreshCamHistory();
+  }, [refreshProgress, refreshCamHistory]);
 
   useEffect(() => {
     if (Object.keys(progress).length === 0) return;
@@ -193,6 +203,18 @@ export function SpeakingCamTestView({
       Boolean(mockSession.audioUrl) ||
       (mockSession.audioParts?.some((p) => p.audioUrl) ?? false));
 
+  const hasSavedProgress = Object.values(progress).some(
+    (p) => p.hasRecording || p.hasPracticeRecording,
+  );
+
+  const hasCamHistory =
+    hasMockHistory || practiceHistory.length > 0 || hasSavedProgress;
+
+  function openHistory() {
+    setHistoryOpen(true);
+    void refreshCamHistory();
+  }
+
   async function deleteMockHistory() {
     setHistoryDeleting(true);
     try {
@@ -205,6 +227,7 @@ export function SpeakingCamTestView({
         return;
       }
       setMockSession(null);
+      setPracticeHistory([]);
       setHistoryOpen(false);
       setProgress({});
       void refreshProgress();
@@ -254,14 +277,14 @@ export function SpeakingCamTestView({
             setQuestionPage(practicedPage + 1);
           }
         }
-        void refreshMockSession();
+        void refreshCamHistory();
         return;
       }
     } catch {
       /* ignore */
     }
     void refreshProgress();
-    void refreshMockSession();
+    void refreshCamHistory();
   }
 
   function QuestionActions({
@@ -301,10 +324,11 @@ export function SpeakingCamTestView({
 
   return (
     <>
-      {hasMockHistory && mockSession ? (
+      {historyOpen ? (
         <SpeakingCamMockHistoryModal
           open={historyOpen}
           session={mockSession}
+          practiceQuestions={practiceHistory}
           deleting={historyDeleting}
           onClose={() => setHistoryOpen(false)}
           onDelete={deleteMockHistory}
@@ -333,11 +357,11 @@ export function SpeakingCamTestView({
           onExit={() => {
             setContinuousOpen(false);
             void refreshProgress();
-            void refreshMockSession();
+            void refreshCamHistory();
           }}
           onComplete={() => {
             void refreshProgress();
-            void refreshMockSession();
+            void refreshCamHistory();
           }}
         />
       ) : (
@@ -360,10 +384,10 @@ export function SpeakingCamTestView({
                 <Play className="h-4 w-4" />
                 {t("speakingExamContinuous")}
               </button>
-              {hasMockHistory ? (
+              {hasCamHistory ? (
                 <button
                   type="button"
-                  onClick={() => setHistoryOpen(true)}
+                  onClick={openHistory}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300/80 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-100 dark:hover:bg-emerald-950/60"
                 >
                   <History className="h-4 w-4" />

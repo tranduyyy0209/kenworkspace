@@ -4,9 +4,82 @@ import {
   camTestQuestionPrefix,
   collectCamTestAudioPaths,
 } from "@/lib/speaking-cam-clear-history";
+import {
+  fetchCamTestRecordingData,
+  getSpeakingCamContentOrThrow,
+  loadCamMockSession,
+} from "@/lib/speaking-cam-mock-load";
+import { loadCamPracticeHistory } from "@/lib/speaking-cam-practice-history";
 import { SPEAKING_AUDIO_BUCKET } from "@/lib/ielts-speaking-audio-storage";
 import { camQuestionIdMigrationResponse } from "@/lib/supabase-cam-question-id-error";
 import { getSupabaseServiceClient, supabaseForUserData } from "@/lib/supabase-server";
+
+/** Full mock + per-question practice history for one Cam test. */
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  const setId = url.searchParams.get("setId")?.trim() ?? "";
+  const testId = url.searchParams.get("testId")?.trim() ?? "";
+  if (!setId || !testId) {
+    return NextResponse.json({ error: "setId and testId required" }, { status: 400 });
+  }
+
+  const meta = getSpeakingCamTest(setId, testId);
+  if (!meta) {
+    return NextResponse.json({ error: "Test not found" }, { status: 404 });
+  }
+
+  const content = getSpeakingCamContentOrThrow(setId, testId);
+  if (!content) {
+    return NextResponse.json({ error: "Test not found" }, { status: 404 });
+  }
+
+  const topicName = `${meta.set.examLabel} – ${meta.label}`;
+
+  try {
+    const { practiceRes, sharesRes, mockSessionRes, practiceById, sharesByQ } =
+      await fetchCamTestRecordingData(setId, testId);
+
+    const dbErr =
+      practiceRes.error ?? sharesRes.error ?? mockSessionRes.error;
+    if (dbErr) {
+      const migration = camQuestionIdMigrationResponse(dbErr);
+      if (migration) return migration;
+      throw dbErr;
+    }
+
+    let mockSession = null;
+    try {
+      mockSession = await loadCamMockSession(setId, testId, topicName, content);
+    } catch (mockErr) {
+      console.warn("[cam-history] mock session load", mockErr);
+    }
+
+    let practiceQuestions: Awaited<ReturnType<typeof loadCamPracticeHistory>> =
+      [];
+    try {
+      practiceQuestions = await loadCamPracticeHistory({
+        setId,
+        testId,
+        topicName,
+        content,
+        practiceById,
+        sharesByQ,
+        mockSessionMeta: mockSessionRes.data?.meta,
+      });
+    } catch (practiceErr) {
+      console.warn("[cam-history] practice history load", practiceErr);
+    }
+
+    return NextResponse.json({
+      mockSession,
+      practiceQuestions,
+    });
+  } catch (err) {
+    const migration = camQuestionIdMigrationResponse(err);
+    if (migration) return migration;
+    throw err;
+  }
+}
 
 /** Delete all saved answers + mock session for one Cam test. */
 export async function DELETE(req: Request) {

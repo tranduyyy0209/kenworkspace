@@ -73,3 +73,13 @@ export function camQuestionHasPracticeRecording(
   if (testHasMockSession) return false;
   return camQuestionHasRecording(practice, share);
 }
+
+/** Full mock only — excludes per-question practice clips. */
+export function camQuestionHasMockRecording(
+  practice: PracticeRow | undefined,
+  share: ShareRow | undefined,
+): boolean {
+  const source = parseCamRecordingSource(practice?.meta);
+  if (source === "practice") return false;
+  return camQuestionHasRecording(practice, share);
+}

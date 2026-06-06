@@ -8,6 +8,7 @@ import {
   camExamFromContent,
   camQuestionId,
 } from "@/lib/speaking-cam-questions";
+import { camQuestionHasMockRecording } from "@/lib/speaking-cam-recording-status";
 
 export type CamRecordingBackfillItem = {
   questionId: string;
@@ -82,6 +83,7 @@ export function listCamRecordingItems(
   content: SpeakingPartContent,
   practiceById: Map<string, { draft?: string | null; meta?: unknown }>,
   sharesByQ: Map<string, { audio_path?: string | null; transcript?: string | null }>,
+  opts?: { mockOnly?: boolean },
 ): CamRecordingBackfillItem[] {
   const items: CamRecordingBackfillItem[] = [];
   const pushPart = (
@@ -92,6 +94,9 @@ export function listCamRecordingItems(
       const qid = camQuestionId(setId, testId, part, q.number);
       const practice = practiceById.get(qid);
       const share = sharesByQ.get(qid);
+      if (opts?.mockOnly && !camQuestionHasMockRecording(practice, share)) {
+        continue;
+      }
       const transcript =
         (typeof share?.transcript === "string" && share.transcript.trim()) ||
         (typeof practice?.draft === "string" ? practice.draft.trim() : "");
