@@ -16,6 +16,8 @@ import { speakingCamSegmentId } from "@/lib/speaking-cam-segment-id";
 import { isSpeakingPartFullyRecorded } from "@/lib/daily-ielts-speaking-part-mark";
 import type { CamMockConversationTurn } from "@/lib/speaking-cam-mock-session";
 import type { CamPracticeHistoryQuestion } from "@/lib/speaking-cam-practice-history";
+import { SpeakingCamPracticeScoresPanel } from "@/components/ielts-speaking/speaking-cam-practice-scores-panel";
+import type { CamPracticeScoreSummary } from "@/lib/speaking-cam-practice-scores";
 import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
 import { useI18n } from "@/components/i18n-provider";
 import { speakingPartAccent } from "@/components/ielts-speaking/speaking-part-accent";
@@ -82,6 +84,8 @@ export function SpeakingCamTestView({
 }) {
   const { t } = useI18n();
   const [progress, setProgress] = useState<ProgressMap>({});
+  const [practiceScores, setPracticeScores] =
+    useState<CamPracticeScoreSummary | null>(null);
   const [practiceQuestion, setPracticeQuestion] = useState<{
     part: "1" | "2" | "3";
     number: number;
@@ -139,6 +143,11 @@ export function SpeakingCamTestView({
       const data = await res.json();
       if (res.ok && data.byQuestionId) {
         setProgress(data.byQuestionId as ProgressMap);
+        setPracticeScores(
+          data.practiceScores && typeof data.practiceScores === "object"
+            ? (data.practiceScores as CamPracticeScoreSummary)
+            : null,
+        );
       }
     } catch {
       /* ignore */
@@ -268,6 +277,11 @@ export function SpeakingCamTestView({
       if (res.ok && data.byQuestionId) {
         const nextProgress = data.byQuestionId as ProgressMap;
         setProgress(nextProgress);
+        setPracticeScores(
+          data.practiceScores && typeof data.practiceScores === "object"
+            ? (data.practiceScores as CamPracticeScoreSummary)
+            : null,
+        );
         if (practiced && recorded) {
           const qid = camQuestionId(setId, testId, practiced.part, practiced.number);
           if (
@@ -404,6 +418,8 @@ export function SpeakingCamTestView({
               </button>
             </div>
           </div>
+
+          <SpeakingCamPracticeScoresPanel scores={practiceScores} />
 
           <SpeakingCamReviewLayer setId={setId} testId={testId}>
           {currentQuestion ? (

@@ -34,6 +34,13 @@ function formatHubMeta(
         : t("speakingCamHubMockDoneShort"),
     };
   }
+  if (entry.practiceComplete && entry.practiceOverallBand != null) {
+    const band = t("bandN").replace("{n}", String(entry.practiceOverallBand));
+    return {
+      action: t("ieltsExamReview"),
+      detail: t("speakingCamHubPracticeDone").replace("{band}", band),
+    };
+  }
   if (entry.status === "in_progress") {
     return {
       action: t("ieltsExamContinue"),

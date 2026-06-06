@@ -11,6 +11,8 @@ export type SpeakingCamHubEntry = {
   totalCount: number;
   hasMockSession: boolean;
   mockOverallBand: number | null;
+  practiceOverallBand: number | null;
+  practiceComplete: boolean;
   status: IeltsExamHubStatus;
 };
 
@@ -28,11 +30,19 @@ export function getSpeakingCamHubStatus(input: {
   totalCount: number;
   hasMockSession: boolean;
   mockOverallBand: number | null;
+  practiceOverallBand?: number | null;
+  practiceComplete?: boolean;
 }): IeltsExamHubStatus {
   if (input.hasMockSession) {
     const band = input.mockOverallBand;
     if (band != null && band >= 7.5) return "done_strong";
     if (band != null && band >= 6) return "done_mid";
+    return "done_weak";
+  }
+  if (input.practiceComplete && input.practiceOverallBand != null) {
+    const band = input.practiceOverallBand;
+    if (band >= 7.5) return "done_strong";
+    if (band >= 6) return "done_mid";
     return "done_weak";
   }
   if (input.totalCount > 0 && input.recordedCount >= input.totalCount) {

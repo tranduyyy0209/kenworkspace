@@ -10,6 +10,10 @@ import {
   getSpeakingCamHubStatus,
   type SpeakingCamHubEntry,
 } from "@/lib/speaking-cam-hub-progress";
+import {
+  computeCamPracticeScores,
+  parseCamPracticeSessionMeta,
+} from "@/lib/speaking-cam-practice-scores";
 import { camQuestionHasRecording } from "@/lib/speaking-cam-recording-status";
 import {
   camMockSessionId,
@@ -106,11 +110,28 @@ export async function GET() {
       totalCount: t.totalCount,
     });
 
+    const questions = camQuestionsFromContent(
+      t.setId,
+      t.testId,
+      content,
+      t.topicName,
+    );
+    const storedPractice = parseCamPracticeSessionMeta(mockRow?.meta);
+    const practiceSummary = computeCamPracticeScores({
+      questions,
+      practiceById,
+      sharesByQ,
+      testHasMockSession: hasMockSession,
+      storedCompletedAt: storedPractice?.completedAt ?? null,
+    });
+
     const status = getSpeakingCamHubStatus({
       recordedCount,
       totalCount: t.totalCount,
       hasMockSession,
       mockOverallBand,
+      practiceOverallBand: practiceSummary.overallBand,
+      practiceComplete: practiceSummary.allScored,
     });
 
     return {
@@ -120,6 +141,8 @@ export async function GET() {
       totalCount: t.totalCount,
       hasMockSession,
       mockOverallBand,
+      practiceOverallBand: practiceSummary.overallBand,
+      practiceComplete: practiceSummary.allScored,
       status,
     };
   });

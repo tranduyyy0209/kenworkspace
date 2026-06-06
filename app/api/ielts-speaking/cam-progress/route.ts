@@ -11,6 +11,11 @@ import {
   fetchCamTestRecordingData,
   listCamTestQuestionIds,
 } from "@/lib/speaking-cam-mock-load";
+import {
+  computeCamPracticeScores,
+  parseCamPracticeSessionMeta,
+  persistCamPracticeScoresIfComplete,
+} from "@/lib/speaking-cam-practice-scores";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 /** Batch progress + share ids for all questions in a Cam test. */
@@ -120,10 +125,31 @@ export async function GET(req: Request) {
       };
     }
 
+    const storedPractice = parseCamPracticeSessionMeta(mockSessionRes.data?.meta);
+    let practiceScores = computeCamPracticeScores({
+      questions,
+      practiceById,
+      sharesByQ,
+      testHasMockSession,
+      storedCompletedAt: storedPractice?.completedAt ?? null,
+    });
+
+    if (practiceScores.allScored) {
+      try {
+        practiceScores = await persistCamPracticeScoresIfComplete(
+          supabaseForUserData(),
+          { setId, testId, summary: practiceScores },
+        );
+      } catch (e) {
+        console.warn("[cam-progress] persist practice scores", e);
+      }
+    }
+
     return NextResponse.json({
       setId,
       testId,
       testHasMockSession,
+      practiceScores,
       questions: questions.map((q) => ({
         id: q.id,
         part: q.part,
