@@ -1,9 +1,8 @@
-/** Local calendar date as YYYY-MM-DD (no UTC shift). */
+import { appLocalDateYmd } from "@/lib/app-timezone";
+
+/** Calendar date as YYYY-MM-DD in app timezone (US Eastern). */
 export function localDateYmd(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return appLocalDateYmd(d);
 }
 
 /** Short date for diary titles: "May 29" / "29 tháng 5" (no year, no weekday). */

@@ -1,3 +1,5 @@
+import { appLocalDateYmd } from "@/lib/app-timezone";
+
 export type KindleExportHistorySource = "engoo" | "guardian" | "hbr";
 
 export type KindleExportHistoryItem = {
@@ -67,14 +69,10 @@ export function clearKindleExportHistory(): void {
   }
 }
 
-/** Calendar day YYYY-MM-DD in local timezone */
+/** Calendar day YYYY-MM-DD in app timezone */
 export function kindleExportCalendarDay(iso: string): string {
   try {
-    const d = new Date(iso);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
+    return appLocalDateYmd(new Date(iso));
   } catch {
     return iso.slice(0, 10);
   }

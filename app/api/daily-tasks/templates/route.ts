@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { appLocalDateYmd } from "@/lib/app-timezone";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
@@ -108,7 +109,7 @@ async function mergeChessGamePuzzleCounterIntoUnified(
   db: ReturnType<typeof supabaseForUserData>,
   userId: string,
 ): Promise<void> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = appLocalDateYmd();
   const { data } = await db
     .from("daily_task_counters")
     .select("counter_key, value")
@@ -147,7 +148,7 @@ async function mergeVocabReminderCounterIntoPractice(
   db: ReturnType<typeof supabaseForUserData>,
   userId: string,
 ): Promise<void> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = appLocalDateYmd();
   const { data } = await db
     .from("daily_task_counters")
     .select("counter_key, value")
@@ -192,7 +193,7 @@ async function mergeVocabSaveCounterIntoCheckWords(
   db: ReturnType<typeof supabaseForUserData>,
   userId: string,
 ): Promise<void> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = appLocalDateYmd();
   const { data } = await db
     .from("daily_task_counters")
     .select("counter_key, value")

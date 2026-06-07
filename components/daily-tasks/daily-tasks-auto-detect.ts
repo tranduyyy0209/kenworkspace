@@ -1,4 +1,5 @@
 import { ieltsGuestFetch } from "@/lib/ielts-guest-fetch";
+import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
 import {
   ENGOO_READ_COUNTER_KEY,
@@ -13,8 +14,7 @@ import {
 const marked = new Set<string>();
 
 function localDate(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return dailyTaskLocalDate();
 }
 
 /** Fire-and-forget: mark a daily task as completed via API. Deduplicates within the session. */

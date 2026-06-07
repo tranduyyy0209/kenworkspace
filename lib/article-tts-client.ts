@@ -7,13 +7,25 @@ function ttsCacheKey(cacheKey: string): string {
   return `${OPENAI_TTS_CACHE_VERSION}:${cacheKey}`;
 }
 
-function base64ToBlob(base64: string, contentType: string): Blob {
-  const binary = atob(base64);
+async function readTtsResponseBlob(res: Response): Promise<Blob> {
+  const type = res.headers.get("Content-Type") ?? "";
+  if (type.includes("audio/")) {
+    const blob = await res.blob();
+    return blob.type ? blob : new Blob([blob], { type: "audio/mpeg" });
+  }
+  const data = (await res.json()) as {
+    audioBase64?: string;
+    contentType?: string;
+    error?: string;
+  };
+  if (data.error) throw new Error(data.error);
+  if (!data.audioBase64) throw new Error("Could not synthesize article audio");
+  const binary = atob(data.audioBase64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return new Blob([bytes], { type: contentType });
+  return new Blob([bytes], { type: data.contentType || "audio/mpeg" });
 }
 
 export type ArticleTtsProgress = {
@@ -48,13 +60,12 @@ export async function fetchArticleTtsAudioUrl(
     });
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (res.status === 504 || res.status === 502) {
+        throw new Error("Article audio timed out — try Retry");
+      }
       throw new Error(err?.error ?? "Could not synthesize article audio");
     }
-    const data = (await res.json()) as {
-      audioBase64: string;
-      contentType: string;
-    };
-    blobs.push(base64ToBlob(data.audioBase64, data.contentType || "audio/mpeg"));
+    blobs.push(await readTtsResponseBlob(res));
   }
 
   const url = URL.createObjectURL(new Blob(blobs, { type: "audio/mpeg" }));

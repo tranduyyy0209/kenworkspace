@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { appLocalDateYmd } from "@/lib/app-timezone";
 import {
   fetchVocabNextSendAt,
   fetchVocabPushGates,
@@ -23,7 +24,7 @@ import {
 import type { VocabItem } from "@/lib/push/send-vocab-reminder";
 
 function localDateYmd(): string {
-  return new Date().toISOString().slice(0, 10);
+  return appLocalDateYmd();
 }
 
 export async function fetchVocabReminderCount(

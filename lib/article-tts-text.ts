@@ -1,4 +1,5 @@
 import { plainTextForSpeech } from "@/lib/english-speech";
+import { OPENAI_TTS_ARTICLE_CHUNK_MAX } from "@/lib/openai-tts-config";
 import { plainTextFromMaybeHtml } from "@/lib/vocab-gate-challenge";
 
 /** Plain text for article TTS (title + body). */
@@ -10,10 +11,11 @@ export function buildArticleSpeechText(title: string, html: string): string {
   return `${titlePart}. ${body}`;
 }
 
-const TTS_CHUNK_MAX = 3800;
-
 /** Split long articles at paragraph / sentence boundaries for OpenAI TTS limits. */
-export function chunkTextForTts(text: string, maxLen = TTS_CHUNK_MAX): string[] {
+export function chunkTextForTts(
+  text: string,
+  maxLen = OPENAI_TTS_ARTICLE_CHUNK_MAX,
+): string[] {
   const trimmed = text.trim();
   if (!trimmed) return [];
   if (trimmed.length <= maxLen) return [trimmed];

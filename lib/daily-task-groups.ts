@@ -1,5 +1,9 @@
 /** Synthetic parent groups in the daily-tasks sidebar (not DB rows). */
 
+import {
+  DAILY_COUNTER_TASKS,
+  effectiveCounterTargetCount,
+} from "@/lib/daily-task-counter-tasks";
 export const READING_TASK_IDS = ["read_engoo", "read_guardian"] as const;
 
 export const IELTS_TASK_IDS = [
@@ -84,16 +88,23 @@ function isOtherDailyTaskId(id: string): boolean {
 
 /** Sidebar "X remaining": one unit per parent group + each standalone task. */
 export function countTopLevelRemaining(
-  templates: { id: string }[],
+  templates: { id: string; targetCount?: number | null }[],
   tasks: { taskKey: string; completedAt: string | null }[],
+  counters: Record<string, number> = {},
 ): number {
   const visible = filterVisibleDailyTaskTemplates(templates);
-  const isDone = (id: string) =>
-    Boolean(tasks.find((t) => t.taskKey === id)?.completedAt);
+  const isDone = (tmpl: { id: string; targetCount?: number | null }) => {
+    const counterCfg = DAILY_COUNTER_TASKS[tmpl.id];
+    const target = effectiveCounterTargetCount(tmpl.id, tmpl.targetCount ?? null);
+    if (counterCfg && target != null) {
+      return (counters[counterCfg.counterKey] ?? 0) >= target;
+    }
+    return Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt);
+  };
 
-  const groupRemaining = (items: { id: string }[]) => {
+  const groupRemaining = (items: typeof visible) => {
     if (items.length === 0) return 0;
-    return items.every((t) => isDone(t.id)) ? 0 : 1;
+    return items.every((t) => isDone(t)) ? 0 : 1;
   };
 
   const reading = visible.filter((t) => READING_TASK_SET.has(t.id));
@@ -109,6 +120,6 @@ export function countTopLevelRemaining(
     groupRemaining(ielts) +
     groupRemaining(vocab) +
     groupRemaining(chess) +
-    other.filter((t) => !isDone(t.id)).length
+    other.filter((t) => !isDone(t)).length
   );
 }

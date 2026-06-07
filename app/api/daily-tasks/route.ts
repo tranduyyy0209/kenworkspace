@@ -4,17 +4,16 @@ import {
   isCounterBackedDailyTask,
   resolveCounterTaskThreshold,
 } from "@/lib/daily-task-counter-tasks";
+import { resolveAppCalendarDate } from "@/lib/daily-task-date";
 import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { getStreakStatus } from "@/lib/streak-status";
 
 function getLocalDate(req: Request, body?: { date?: string }): string {
   const fromBody = body?.date;
-  if (fromBody && /^\d{4}-\d{2}-\d{2}$/.test(fromBody)) return fromBody;
   const url = new URL(req.url);
   const fromQuery = url.searchParams.get("date");
-  if (fromQuery && /^\d{4}-\d{2}-\d{2}$/.test(fromQuery)) return fromQuery;
-  return new Date().toISOString().slice(0, 10);
+  return resolveAppCalendarDate(fromBody ?? fromQuery);
 }
 
 /**

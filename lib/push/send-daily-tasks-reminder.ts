@@ -7,6 +7,7 @@ import {
 } from "@/lib/push/web-push-config";
 import { shouldDropPushSubscription } from "@/lib/push/should-drop-push-subscription";
 import { getCalendarEventStorageTimeZone } from "@/lib/calendar/event-start-utc";
+import { filterVisibleDailyTaskTemplates } from "@/lib/daily-task-groups";
 
 /** Hour (0-23) in user-local time to fire the pending-tasks reminder. */
 const REMINDER_HOUR = 20;
@@ -89,16 +90,15 @@ async function runDailyTasksReminderSweepImpl(
   let errors = 0;
 
   for (const [userId, userSubs] of subsByUser) {
-    // Count templates (total daily tasks for this user)
     const { data: templates } = await db
       .from("daily_task_templates")
       .select("id")
       .eq("user_id", userId);
-    const total = templates?.length ?? 0;
+    const visible = filterVisibleDailyTaskTemplates(templates ?? []);
+    const total = visible.length;
     if (total === 0) continue;
 
-    // Count today's completed tasks (only those that match an active template)
-    const templateIds = new Set((templates ?? []).map((t) => t.id as string));
+    const templateIds = new Set(visible.map((t) => t.id as string));
     const { data: doneRows } = await db
       .from("daily_tasks")
       .select("task_key")

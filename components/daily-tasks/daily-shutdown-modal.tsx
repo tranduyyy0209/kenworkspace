@@ -20,45 +20,83 @@ import {
   shouldAutoShowShutdown,
   SHUTDOWN_SNOOZE_MS,
 } from "@/lib/daily-shutdown-nudge";
+import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { taskHasNavLink } from "@/lib/daily-task-href";
+import { effectiveCounterTargetCount } from "@/lib/daily-task-counter-tasks";
+import {
+  CHESS_TASK_SET,
+  filterVisibleDailyTaskTemplates,
+  isChessTaskActiveToday,
+} from "@/lib/daily-task-groups";
 import { DailyTaskNavLink } from "./daily-task-nav-link";
+import { COUNTER_TASKS } from "./daily-tasks-auto-detect";
 
 const DISMISS_KEY_PREFIX = "kfc_shutdown_dismiss_";
 const COMPLETED_KEY_PREFIX = "kfc_shutdown_done_";
 
 function localDateKey(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return dailyTaskLocalDate();
+}
+
+function isTemplateDone(
+  tmpl: TaskTemplate,
+  tasks: { taskKey: string; completedAt: string | null }[],
+  counters: Record<string, number>,
+): boolean {
+  const counterCfg = COUNTER_TASKS[tmpl.id];
+  const target = effectiveCounterTargetCount(tmpl.id, tmpl.targetCount);
+  if (counterCfg && target != null) {
+    return (counters[counterCfg.counterKey] ?? 0) >= target;
+  }
+  return Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt);
 }
 
 function incompleteTemplates(
   templates: TaskTemplate[],
   tasks: { taskKey: string; completedAt: string | null }[],
+  counters: Record<string, number>,
 ): TaskTemplate[] {
   return [...templates]
     .sort((a, b) => a.sortOrder - b.sortOrder)
-    .filter((t) => !tasks.find((x) => x.taskKey === t.id)?.completedAt);
+    .filter((t) => !isTemplateDone(t, tasks, counters));
 }
 
 export function DailyShutdownModal() {
   const { user } = useAuth();
   const { locale } = useI18n();
   const isVi = locale === "vi";
-  const { templates, tasks, streakStatus, loading } = useDailyTasks();
+  const { templates, tasks, streakStatus, loading, counters } = useDailyTasks();
   const [open, setOpen] = useState(false);
   const [urgency, setUrgency] = useState<MidnightUrgency>(() => getMidnightUrgency());
 
   const dateKey = localDateKey();
-  const doneCount = tasks.filter((t) => t.completedAt).length;
-  const total = templates.length;
-  const minRequired = streakStatus.minRequiredTasks || total || 1;
+  const activeTemplates = useMemo(
+    () =>
+      filterVisibleDailyTaskTemplates([...templates])
+        .filter(
+          (t) => !CHESS_TASK_SET.has(t.id) || isChessTaskActiveToday(t.id),
+        )
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [templates],
+  );
+  const doneCount = useMemo(
+    () =>
+      activeTemplates.filter((tmpl) => isTemplateDone(tmpl, tasks, counters))
+        .length,
+    [activeTemplates, tasks, counters],
+  );
+  const total = activeTemplates.length;
+  const minRequired = Math.min(
+    streakStatus.minRequiredTasks || total || 1,
+    total || 1,
+  );
   const day = useMemo(
     () => getDailyDayProgress(doneCount, total, minRequired),
     [doneCount, total, minRequired],
   );
   const pending = useMemo(
-    () => incompleteTemplates(templates, tasks),
-    [templates, tasks],
+    () => incompleteTemplates(activeTemplates, tasks, counters),
+    [activeTemplates, tasks, counters],
   );
 
   const nudgeMode = getShutdownNudgeMode();
@@ -239,8 +277,8 @@ export function DailyShutdownModal() {
 
         <p className="mb-3 text-[12px] text-zinc-500 dark:text-zinc-400">
           {isVi
-            ? `Cần ${day.minRequired}/${total} task để giữ chuỗi · ${doneCount}/${total} đã tick`
-            : `Need ${day.minRequired}/${total} for streak · ${doneCount}/${total} ticked`}
+            ? `Cần ${day.minRequired} task để giữ chuỗi · ${doneCount}/${total} đã xong`
+            : `Need ${day.minRequired} tasks for streak · ${doneCount}/${total} done`}
         </p>
 
         <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">

@@ -10,6 +10,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { appLocalDateYmd, getAppTimeZone } from "@/lib/app-timezone";
 import type { GuardianListItem } from "@/lib/guardian-content-types";
 import type { RssItem } from "@/app/api/rss/route";
 import type { Locale } from "@/lib/i18n";
@@ -37,19 +38,23 @@ import {
 } from "@/lib/news-kindle-basket-storage";
 
 function kindleDailyNewsBookTitle(locale: Locale): string {
-  const d = new Date();
+  const ymd = appLocalDateYmd();
+  const [y, m, d] = ymd.split("-").map(Number);
+  const date = new Date(y!, m! - 1, d!);
   if (locale === "vi") {
     return new Intl.DateTimeFormat("vi-VN", {
       day: "numeric",
       month: "numeric",
       year: "numeric",
-    }).format(d);
+      timeZone: getAppTimeZone(),
+    }).format(date);
   }
   return new Intl.DateTimeFormat("en-US", {
     month: "long",
     day: "numeric",
     year: "numeric",
-  }).format(d);
+    timeZone: getAppTimeZone(),
+  }).format(date);
 }
 
 export function KindleBasketCheckbox({
@@ -233,7 +238,7 @@ export function NewsKindleBasketProvider({ children }: { children: ReactNode }) 
         const articles = chapters.map((c) => c.article);
         const bookTitle = kindleDailyNewsBookTitle(locale);
         const blob = await buildKindleEpubBlob(articles, bookTitle, "mixed");
-        const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+        const day = appLocalDateYmd().replace(/-/g, "");
         const fallbackStem = `news-reading-${day}`;
         const defaultStem = kindleDefaultEpubStem(bookTitle, fallbackStem);
         let stem = defaultStem;

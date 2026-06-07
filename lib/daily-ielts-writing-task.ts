@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { appLocalDateYmd, getAppTimeZone } from "@/lib/app-timezone";
 import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
 import { countWordsFromHtml } from "@/lib/diary-stats";
 import { DEFAULT_DAILY_TASK_TEMPLATES } from "@/lib/daily-task-defaults";
@@ -12,11 +13,15 @@ export const IELTS_WRITING_DAILY_TARGET_WORDS = 150;
 export const IELTS_WATCH_TASK_ID = IELTS_WRITING_DAILY_TASK_ID;
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return appLocalDateYmd();
 }
 
 function isUpdatedOnDate(iso: string, date: string): boolean {
-  return iso.slice(0, 10) === date;
+  try {
+    return appLocalDateYmd(new Date(iso), getAppTimeZone()) === date;
+  } catch {
+    return iso.slice(0, 10) === date;
+  }
 }
 
 /** Sum Task 1 words across all writing drafts touched on `date`. */

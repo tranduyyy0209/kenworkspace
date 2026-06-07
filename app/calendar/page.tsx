@@ -4,6 +4,11 @@ import { CalendarPushSettings } from "@/components/calendar-push-settings";
 import { useI18n } from "@/components/i18n-provider";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { authFetch, useAuth } from "@/lib/auth-context";
+import {
+  appLocalDateYmd,
+  appZonedDate,
+  getAppTimeZone,
+} from "@/lib/app-timezone";
 import { eventStartUtc } from "@/lib/calendar/event-start-utc";
 import {
   findSeriesSiblingIds,
@@ -168,8 +173,7 @@ function toDateKey(year: number, month: number, day: number) {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 function todayKey() {
-  const d = new Date();
-  return toDateKey(d.getFullYear(), d.getMonth(), d.getDate());
+  return appLocalDateYmd();
 }
 type DayCell = {
   dateKey: string;
@@ -230,7 +234,7 @@ function formatEventClockLocal(
   return formatInTimeZone(utc, tz, "HH:mm");
 }
 function roundedNowTime(): string {
-  const now = new Date();
+  const now = appZonedDate(new Date(), getAppTimeZone());
   const h = now.getHours();
   const m = now.getMinutes();
   if (m === 0) return `${String(h).padStart(2, "0")}:00`;
@@ -1135,9 +1139,9 @@ export default function CalendarPage() {
   const weekdays = useMemo(() => weekdayShortLabels(bcp47), [bcp47]);
   const monthsShort = useMemo(() => monthShortLabels(bcp47), [bcp47]);
   const { user, isLoading: authLoading } = useAuth();
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth());
+  const appNow = appZonedDate(new Date(), getAppTimeZone());
+  const [year, setYear] = useState(appNow.getFullYear());
+  const [month, setMonth] = useState(appNow.getMonth());
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [selectedDate, setSelectedDate] = useState<string | null>(() =>
     todayKey(),
@@ -1157,7 +1161,9 @@ export default function CalendarPage() {
   const [quickTitle, setQuickTitle] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const calStart = useMemo(() => {
-    const d = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+    const d = appZonedDate(new Date(), getAppTimeZone());
+    d.setMonth(d.getMonth() - 2);
+    d.setDate(1);
     return { year: d.getFullYear(), month: d.getMonth() };
   }, []);
   const allWeeks = useMemo(
@@ -1221,7 +1227,7 @@ export default function CalendarPage() {
   useEffect(() => {
     if (authLoading || loading) return;
     const dk = todayKey();
-    const d = new Date();
+    const d = appZonedDate(new Date(), getAppTimeZone());
     setSelectedDate(dk);
     setYear(d.getFullYear());
     setMonth(d.getMonth());
@@ -1255,9 +1261,10 @@ export default function CalendarPage() {
   }, [events]);
   const goToToday = () => {
     const t = todayKey();
+    const d = appZonedDate(new Date(), getAppTimeZone());
     setSelectedDate(t);
-    setYear(now.getFullYear());
-    setMonth(now.getMonth());
+    setYear(d.getFullYear());
+    setMonth(d.getMonth());
     scrollToDateKey(t);
   };
   const openDay = useCallback(

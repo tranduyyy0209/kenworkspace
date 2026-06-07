@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth, authFetch } from "@/lib/auth-context";
 import { ieltsGuestFetch } from "@/lib/ielts-guest-fetch";
+import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import {
   DAILY_COUNTER_BC,
   DAILY_COUNTER_STORAGE_PING,
@@ -48,7 +49,7 @@ const EMPTY_STREAK: StreakStatus = {
   yesterdayMissed: false,
   needsSkipRecoveryPrompt: false,
   yesterdayCompletion: { completedTasks: 0, totalTasks: 5, complete: false },
-  today: new Date().toISOString().slice(0, 10),
+  today: dailyTaskLocalDate(),
 };
 
 type DailyTasksState = {
@@ -93,8 +94,7 @@ export function useDailyTasks() {
 }
 
 function localDate(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return dailyTaskLocalDate();
 }
 
 export function DailyTasksProvider({ children }: { children: React.ReactNode }) {
@@ -170,16 +170,32 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
     })();
   }, [user, fetchTemplates, fetchTasks, fetchCounters]);
 
-  // Midnight reset
+  // Midnight reset + refetch counters when returning to tab (cross-device sync).
   useEffect(() => {
+    const refreshIfVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (localDate() !== dateRef.current) {
+        dateRef.current = localDate();
+        void fetchTasks();
+      }
+      void fetchCounters();
+    };
+
     const check = () => {
       if (localDate() !== dateRef.current) {
+        dateRef.current = localDate();
         fetchTasks();
         fetchCounters();
       }
     };
     const id = setInterval(check, 30_000);
-    return () => clearInterval(id);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    window.addEventListener("focus", refreshIfVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+      window.removeEventListener("focus", refreshIfVisible);
+    };
   }, [fetchTasks, fetchCounters]);
 
   // Auto-detection events

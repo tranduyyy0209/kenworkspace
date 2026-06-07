@@ -1,4 +1,10 @@
-/** Local-time urgency before midnight (22:00 amber, 23:00 red). */
+/** App-time urgency before midnight (22:00 amber, 23:00 red) in US Eastern. */
+
+import {
+  appLocalHour,
+  getAppTimeZone,
+  getMsUntilAppMidnight,
+} from "@/lib/app-timezone";
 
 export const URGENCY_WARNING_HOUR = 22;
 export const URGENCY_CRITICAL_HOUR = 23;
@@ -17,15 +23,13 @@ export type MidnightUrgency = {
 };
 
 export function getMidnightUrgency(now: Date = new Date()): MidnightUrgency {
-  const next = new Date(now);
-  next.setDate(next.getDate() + 1);
-  next.setHours(0, 0, 0, 0);
-  const msUntilMidnight = Math.max(0, next.getTime() - now.getTime());
+  const tz = getAppTimeZone();
+  const msUntilMidnight = getMsUntilAppMidnight(now, tz);
   const totalMinutes = Math.floor(msUntilMidnight / 60_000);
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
 
-  const hour = now.getHours();
+  const hour = appLocalHour(now, tz);
   let level: MidnightUrgencyLevel = "normal";
   if (hour >= URGENCY_CRITICAL_HOUR) level = "critical";
   else if (hour >= URGENCY_WARNING_HOUR) level = "warning";
@@ -46,7 +50,7 @@ export function getMidnightUrgency(now: Date = new Date()): MidnightUrgency {
 }
 
 export function shouldSuggestShutdown(now: Date = new Date()): boolean {
-  return now.getHours() >= SHUTDOWN_SUGGEST_HOUR;
+  return appLocalHour(now, getAppTimeZone()) >= SHUTDOWN_SUGGEST_HOUR;
 }
 
 export function urgencyHeaderClasses(

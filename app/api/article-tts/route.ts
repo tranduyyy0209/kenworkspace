@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import {
+  OPENAI_TTS_ARTICLE_CHUNK_MAX,
+  OPENAI_TTS_ARTICLE_MODEL,
+  OPENAI_TTS_ARTICLE_SPEED,
+  OPENAI_TTS_VOICE,
+} from "@/lib/openai-tts-config";
 import { synthesizeOpenAiSpeechMp3 } from "@/lib/openai-tts-server";
+
+export const maxDuration = 60;
 
 export async function GET() {
   return NextResponse.json({
@@ -9,8 +17,22 @@ export async function GET() {
 }
 
 const bodySchema = z.object({
-  text: z.string().min(1).max(4000),
+  text: z.string().min(1).max(OPENAI_TTS_ARTICLE_CHUNK_MAX + 50),
 });
+
+function ttsErrorMessage(err: unknown): string {
+  if (err instanceof Error && err.message.trim()) {
+    const msg = err.message.trim();
+    if (/timeout|timed out|ETIMEDOUT/i.test(msg)) {
+      return "Article audio timed out — try Retry";
+    }
+    if (/rate limit|429/i.test(msg)) {
+      return "Article audio rate limited — wait a moment and Retry";
+    }
+    return msg.slice(0, 200);
+  }
+  return "Could not synthesize article audio";
+}
 
 export async function POST(req: Request) {
   if (!process.env.OPENAI_API_KEY?.trim()) {
@@ -29,19 +51,32 @@ export async function POST(req: Request) {
 
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    return NextResponse.json(
+      {
+        error: `Text too long (max ${OPENAI_TTS_ARTICLE_CHUNK_MAX} characters per chunk)`,
+      },
+      { status: 400 },
+    );
   }
 
   try {
-    const buffer = await synthesizeOpenAiSpeechMp3(parsed.data.text);
-    return NextResponse.json({
-      audioBase64: buffer.toString("base64"),
-      contentType: "audio/mpeg",
+    const buffer = await synthesizeOpenAiSpeechMp3(parsed.data.text, {
+      model: OPENAI_TTS_ARTICLE_MODEL,
+      voice: OPENAI_TTS_VOICE,
+      speed: OPENAI_TTS_ARTICLE_SPEED,
+      maxInputChars: OPENAI_TTS_ARTICLE_CHUNK_MAX,
+    });
+    return new Response(new Uint8Array(buffer), {
+      status: 200,
+      headers: {
+        "Content-Type": "audio/mpeg",
+        "Cache-Control": "private, max-age=86400",
+      },
     });
   } catch (err) {
     console.error("article-tts", err);
     return NextResponse.json(
-      { error: "Could not synthesize article audio" },
+      { error: ttsErrorMessage(err) },
       { status: 500 },
     );
   }

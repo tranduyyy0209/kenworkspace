@@ -1,5 +1,9 @@
 /** Periodic daytime check-ins + evening shutdown (localStorage, per browser). */
 
+import {
+  appLocalDateYmd,
+  appLocalHour,
+} from "@/lib/app-timezone";
 import { shouldSuggestShutdown } from "@/lib/daily-midnight-urgency";
 
 /** Auto-nudge interval while the day is incomplete (wall clock). */
@@ -17,7 +21,7 @@ const EVENING_AUTO_PREFIX = "kfc_shutdown_evening_auto_";
 const REMINDERS_OFF_PREFIX = "kfc_shutdown_reminders_off_";
 
 function localDateKey(now: Date = new Date()): string {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  return appLocalDateYmd(now);
 }
 
 function lastNudgeKey(dateKey: string): string {
@@ -78,7 +82,7 @@ export function markEveningShutdownAutoShown(dateKey: string): void {
 }
 
 function isNudgeActiveHour(now: Date): boolean {
-  const h = now.getHours();
+  const h = appLocalHour(now);
   return h >= SHUTDOWN_NUDGE_START_HOUR && !shouldSuggestShutdown(now);
 }
 

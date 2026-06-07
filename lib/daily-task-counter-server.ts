@@ -1,10 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { appLocalDateYmd } from "@/lib/app-timezone";
 import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
 import { DEFAULT_DAILY_TASK_TEMPLATES } from "@/lib/daily-task-defaults";
 import { IELTS_WRITING_DAILY_TARGET_WORDS } from "@/lib/daily-ielts-writing-task";
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return appLocalDateYmd();
 }
 
 async function resolveThreshold(

@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import {
+  chessDailyCounterDateForUser,
+  chessDailyCounterTimezoneForUser,
+  maybeIncrementChessPuzzleDailyCounter,
+  shouldCountLibraryPuzzleSolveToday,
+} from "@/lib/chess/chess-puzzle-daily-counter";
 import { pgOne } from "@/lib/chess/puzzles-api/db";
 import { deleteGamePuzzle } from "@/lib/chess/puzzles-api/game-puzzles-repo";
 import { NO_STORE_HEADERS } from "@/lib/chess/puzzles-api/constants";
@@ -53,6 +59,8 @@ export async function POST(
   const { solved, hintsUsed, durationMs } = parsed.data;
 
   try {
+    const counterDate = await chessDailyCounterDateForUser(user.id);
+    const counterTimezone = await chessDailyCounterTimezoneForUser(user.id);
     // Verify the puzzle exists in the right table and capture its level for
     // the post-write progress refresh. The `gp_` prefix tags game-extracted
     // puzzles; everything else is a Lichess library id.
@@ -80,6 +88,16 @@ export async function POST(
       }
       level = row.level;
     }
+
+    const countDailySolve =
+      solved &&
+      (isGamePuzzle ||
+        (await shouldCountLibraryPuzzleSolveToday(
+          user.id,
+          puzzleId,
+          counterDate,
+          counterTimezone,
+        )));
 
     if (isGamePuzzle && solved) {
       // Completed game puzzles leave the training queue immediately.
@@ -118,6 +136,14 @@ export async function POST(
       levelSolvedCount = Number(r?.n ?? 0);
     }
 
+    const dailyChess = await maybeIncrementChessPuzzleDailyCounter(user.id, {
+      puzzleId,
+      isGamePuzzle,
+      solved,
+      countThisSolve: countDailySolve,
+      counterDate,
+    });
+
     console.log(
       `[chess/puzzles/:puzzleId/attempt] ok user=${user.id} puzzle=${puzzleId} solved=${solved} hints=${hintsUsed} ms=${durationMs}`,
     );
@@ -128,6 +154,7 @@ export async function POST(
         level,
         solved,
         levelSolvedCount,
+        dailyChess,
       },
       { headers: NO_STORE_HEADERS },
     );

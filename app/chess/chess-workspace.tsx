@@ -13,9 +13,11 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { authFetch, useAuth } from "@/lib/auth-context";
+import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
 import {
-  tryIncrementChessPuzzleCounter,
-} from "@/components/daily-tasks/daily-tasks-auto-detect";
+  CHESS_PUZZLES_DAILY_COUNTER_KEY,
+  CHESS_PUZZLES_DAILY_TASK_KEY,
+} from "@/lib/chess/chess-puzzle-daily-constants";
 import {
   HINT_MAX_LEVEL,
   buildLevel1Hint,
@@ -4073,9 +4075,6 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     setResult("solved");
     playSound("notify", mutedRef.current);
     void recordAttempt(true);
-    if (isLibrary) {
-      tryIncrementChessPuzzleCounter((puzzle as LibraryPuzzle).id);
-    }
   }
 
   /** Persist a single attempt to progress.sqlite. Includes duration since
@@ -4086,15 +4085,30 @@ function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     const p = puzzle as LibraryPuzzle;
     const durationMs = Math.max(0, Date.now() - startedAtRef.current);
     try {
-      await authFetch(`/api/chess/puzzles/${encodeURIComponent(p.id)}/attempt`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          solved,
-          hintsUsed: hintLevel,
-          durationMs,
-        }),
-      });
+      const res = await authFetch(
+        `/api/chess/puzzles/${encodeURIComponent(p.id)}/attempt`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            solved,
+            hintsUsed: hintLevel,
+            durationMs,
+          }),
+        },
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        dailyChess?: { value: number; completed: boolean; threshold: number };
+      };
+      if (data.dailyChess && typeof data.dailyChess.value === "number") {
+        broadcastDailyCounterUpdate({
+          counterKey: CHESS_PUZZLES_DAILY_COUNTER_KEY,
+          value: data.dailyChess.value,
+          taskKey: CHESS_PUZZLES_DAILY_TASK_KEY,
+          completed: data.dailyChess.completed,
+        });
+      }
       if (typeof window !== "undefined" && solved) {
         window.dispatchEvent(
           new CustomEvent(CHESS_PUZZLE_PROGRESS_EVENT, { detail: { puzzleId: p.id } }),

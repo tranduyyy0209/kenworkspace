@@ -7,7 +7,9 @@
  * Forgiveness via 1-miss/7-day window is the only relaxation now.
  */
 
+import { isVisibleDailyTaskTemplate } from "@/lib/daily-task-groups";
 import { computeStreak, type StreakOutput } from "@/lib/streak-compute";
+import { appLocalDateYmd } from "@/lib/app-timezone";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 const DEFAULT_LOOKBACK_DAYS = 90;
@@ -21,16 +23,6 @@ export type StreakStatusPayload = StreakOutput & {
     };
     today: string;
 };
-
-function todayInTimezone(timezone: string): string {
-    const fmt = new Intl.DateTimeFormat("en-CA", {
-        timeZone: timezone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-    });
-    return fmt.format(new Date());
-}
 
 function addDays(date: string, delta: number): string {
     const d = new Date(date + "T00:00:00Z");
@@ -56,11 +48,14 @@ export async function getStreakStatus(
             .eq("user_id", userId),
     ]);
 
-    const timezone = prefs?.timezone ?? "Asia/Bangkok";
     const thresholdPct = prefs?.threshold_pct ?? 100;
     const skipRecoveryEnabled = prefs?.skip_recovery_enabled ?? true;
-    const today = clientToday ?? todayInTimezone(timezone);
-    const templateCount = templates?.length ?? 5;
+    const today = clientToday ?? appLocalDateYmd();
+    const visibleTemplateIds = (templates ?? [])
+        .map((t) => t.id)
+        .filter((id) => isVisibleDailyTaskTemplate(id));
+    const templateCount = visibleTemplateIds.length || 5;
+    const visibleTemplateIdSet = new Set(visibleTemplateIds);
 
     const lookbackStart = addDays(today, -(DEFAULT_LOOKBACK_DAYS - 1));
 
@@ -75,6 +70,7 @@ export async function getStreakStatus(
     const completionsByDate = new Map<string, number>();
     const perDateKeys = new Map<string, Set<string>>();
     for (const row of completions ?? []) {
+        if (!visibleTemplateIdSet.has(row.task_key)) continue;
         const set = perDateKeys.get(row.task_date) ?? new Set<string>();
         set.add(row.task_key);
         perDateKeys.set(row.task_date, set);

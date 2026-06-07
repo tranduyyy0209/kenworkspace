@@ -1,11 +1,15 @@
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
+import { getAppTimeZone } from "@/lib/app-timezone";
 import {
   getCalendarEventStorageTimeZone,
   parseCalendarTimeHm,
 } from "@/lib/calendar/event-start-utc";
 
-/** Vietnam wall clock when saving with “VN” in the calendar modal. */
-export const CALENDAR_WALL_VIETNAM_TZ = "Asia/Ho_Chi_Minh";
+/** Wall clock in the app TZ when saving events from the calendar modal. */
+export const CALENDAR_WALL_APP_TZ = getAppTimeZone();
+
+/** @deprecated Use {@link CALENDAR_WALL_APP_TZ}. */
+export const CALENDAR_WALL_VIETNAM_TZ = CALENDAR_WALL_APP_TZ;
 
 /** Wall clock in `sourceIanaTz` → date + HH:mm in storage TZ (reminders use this). */
 export function wallClockToStorageParts(

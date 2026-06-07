@@ -4,17 +4,17 @@ import {
   reconcileDailyCounterCompletions,
   resolveCounterTaskThreshold,
 } from "@/lib/daily-task-counter-tasks";
+import { reconcileChessPuzzleDailyCounterFromAttempts } from "@/lib/chess/chess-puzzle-daily-counter";
+import { resolveAppCalendarDate } from "@/lib/daily-task-date";
 import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import { reconcileIeltsWritingDailyCompletion } from "@/lib/daily-ielts-writing-task";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 function getLocalDate(req: Request, body?: { date?: string }): string {
   const fromBody = body?.date;
-  if (fromBody && /^\d{4}-\d{2}-\d{2}$/.test(fromBody)) return fromBody;
   const url = new URL(req.url);
   const fromQuery = url.searchParams.get("date");
-  if (fromQuery && /^\d{4}-\d{2}-\d{2}$/.test(fromQuery)) return fromQuery;
-  return new Date().toISOString().slice(0, 10);
+  return resolveAppCalendarDate(fromBody ?? fromQuery);
 }
 
 /** GET /api/daily-tasks/counters?date=YYYY-MM-DD — today's counters for this user. */
@@ -39,6 +39,7 @@ export async function GET(req: Request) {
   await Promise.all([
     reconcileIeltsWritingDailyCompletion(db, user.id, today).catch(() => {}),
     reconcileDailyCounterCompletions(db, user.id, today).catch(() => {}),
+    reconcileChessPuzzleDailyCounterFromAttempts(user.id, today).catch(() => {}),
   ]);
 
   // Re-read counters after reconciliation may have changed completion rows.

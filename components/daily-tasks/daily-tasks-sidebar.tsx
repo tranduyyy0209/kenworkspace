@@ -195,22 +195,34 @@ export function DailyTasksSidebar({
   );
 
   const urgency = useMidnightUrgency();
-  const activeTaskKeys = useMemo(
-    () => new Set(activeTemplates.map((t) => t.id)),
-    [activeTemplates],
-  );
-  const doneCount = tasks.filter(
-    (t) => t.completedAt && activeTaskKeys.has(t.taskKey),
-  ).length;
+  const isCounterTaskDone = (tmpl: TaskTemplate) => {
+    const counterCfg = COUNTER_TASKS[tmpl.id];
+    const target = effectiveCounterTargetCount(tmpl.id, tmpl.targetCount);
+    if (counterCfg && target != null) {
+      const raw = counters[counterCfg.counterKey] ?? 0;
+      return raw >= target;
+    }
+    return Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt);
+  };
+  const doneCount = useMemo(() => {
+    let n = 0;
+    for (const tmpl of activeTemplates) {
+      if (isCounterTaskDone(tmpl)) n += 1;
+    }
+    return n;
+  }, [activeTemplates, tasks, counters]);
   const total = activeTemplates.length;
-  const minRequired = streakStatus.minRequiredTasks || total || 1;
+  const minRequired = Math.min(
+    streakStatus.minRequiredTasks || total || 1,
+    total || 1,
+  );
   const day = useMemo(
     () => getDailyDayProgress(doneCount, total, minRequired),
     [doneCount, total, minRequired],
   );
   const topRemaining = useMemo(
-    () => countTopLevelRemaining(activeTemplates, tasks),
-    [activeTemplates, tasks],
+    () => countTopLevelRemaining(activeTemplates, tasks, counters),
+    [activeTemplates, tasks, counters],
   );
   const progressPct = day.progressPct;
   const allTasksDone = day.allTasksDone;
@@ -221,15 +233,6 @@ export function DailyTasksSidebar({
     readingTemplates.every((tmpl) =>
       Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt),
     );
-  const isCounterTaskDone = (tmpl: TaskTemplate) => {
-    const counterCfg = COUNTER_TASKS[tmpl.id];
-    const target = effectiveCounterTargetCount(tmpl.id, tmpl.targetCount);
-    if (counterCfg && target != null) {
-      const raw = counters[counterCfg.counterKey] ?? 0;
-      return raw >= target;
-    }
-    return Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt);
-  };
   const ieltsGroupDone =
     ieltsTemplates.length > 0 &&
     ieltsTemplates.every((tmpl) => isCounterTaskDone(tmpl));

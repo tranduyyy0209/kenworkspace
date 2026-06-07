@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveAppCalendarDate } from "@/lib/daily-task-date";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { normalizeDailyTaskHref } from "@/lib/daily-task-href";
@@ -53,10 +54,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
     }
   }
 
-  const clientDate =
-    typeof body.clientDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.clientDate)
-      ? body.clientDate
-      : new Date().toISOString().slice(0, 10);
+  const clientDate = resolveAppCalendarDate(
+    typeof body.clientDate === "string" ? body.clientDate : null,
+  );
 
   if ("sortOrder" in body) {
     const v = body.sortOrder;

@@ -1,5 +1,7 @@
 /** Client-only study state: user sentences + daily production log. */
 
+import { dailyTaskLocalDate } from "@/lib/daily-task-date";
+
 const SENTENCES_KEY = "flashcard_user_sentences_v1";
 const DAILY_KEY_PREFIX = "flashcard_daily_production_v1";
 const SENTENCE_FEEDBACK_KEY = "flashcard_sentence_feedback_v1";
@@ -11,11 +13,7 @@ export const FLASHCARD_DAILY_TARGET = 3;
 export const FLASHCARD_MIN_SENTENCE_LEN = 8;
 
 function todayKey(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return dailyTaskLocalDate();
 }
 
 function dailyStorageKey(): string {

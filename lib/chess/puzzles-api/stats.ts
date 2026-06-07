@@ -11,6 +11,10 @@
  */
 import { pgOne, pgRows } from "./db";
 import { getThemeByKey } from "./themes-data";
+import {
+  addCalendarDaysYmd,
+  appLocalDateYmd,
+} from "@/lib/app-timezone";
 
 export interface ThemeStat {
   theme: string;
@@ -48,12 +52,8 @@ function attemptKey(r: { lib_puzzle_id: string | null; game_puzzle_id: string | 
   return r.lib_puzzle_id ?? r.game_puzzle_id ?? "";
 }
 
-/** Distinct local dates that have at least one attempt, newest first. The
- *  client's local timezone is computed in JS — Postgres only knows UTC. */
+/** Distinct app-calendar dates that have at least one attempt, newest first. */
 async function attemptDays(userId: string): Promise<string[]> {
-  // Pull just the timestamps; the streak window is small (last ~year of
-  // active days) so transferring a few hundred dates is cheap, and doing
-  // the local-TZ bucket in JS avoids needing to round-trip a TZ name to PG.
   const rows = await pgRows<{ attempted_at: Date }>(
     `SELECT attempted_at FROM public.chess_attempts WHERE user_id = $1
       ORDER BY attempted_at DESC LIMIT 5000`,
@@ -62,7 +62,7 @@ async function attemptDays(userId: string): Promise<string[]> {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const r of rows) {
-    const day = new Date(r.attempted_at).toLocaleDateString("sv-SE");
+    const day = appLocalDateYmd(new Date(r.attempted_at));
     if (!seen.has(day)) {
       seen.add(day);
       out.push(day);
@@ -71,26 +71,21 @@ async function attemptDays(userId: string): Promise<string[]> {
   return out;
 }
 
-/** Walk the distinct attempt-days backwards from today (or yesterday if
- *  today is empty). Stops as soon as a gap appears. */
+/** Walk distinct attempt-days backwards from today (or yesterday if today empty). */
 function computeStreak(days: string[]): number {
   if (days.length === 0) return 0;
-  const today = new Date();
-  const fmt = (d: Date) => d.toLocaleDateString("sv-SE");
-  const todayStr = fmt(today);
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  const yesterdayStr = fmt(yesterday);
+  const todayStr = appLocalDateYmd();
+  const yesterdayStr = addCalendarDaysYmd(todayStr, -1);
 
   if (days[0] !== todayStr && days[0] !== yesterdayStr) return 0;
 
   let streak = 0;
-  const cursor = new Date(`${days[0]}T00:00:00`);
+  let cur = days[0]!;
   let i = 0;
-  while (i < days.length && days[i] === fmt(cursor)) {
+  while (i < days.length && days[i] === cur) {
     streak++;
     i++;
-    cursor.setDate(cursor.getDate() - 1);
+    cur = addCalendarDaysYmd(cur, -1);
   }
   return streak;
 }
@@ -135,9 +130,9 @@ export async function getProgressStats(userId: string): Promise<ProgressStats> {
       WHERE user_id = $1 AND attempted_at >= NOW() - INTERVAL '36 hours'`,
     [userId],
   );
-  const todayStr = new Date().toLocaleDateString("sv-SE");
+  const todayStr = appLocalDateYmd();
   const todayAttempts = recentForToday.filter(
-    (r) => new Date(r.attempted_at).toLocaleDateString("sv-SE") === todayStr,
+    (r) => appLocalDateYmd(new Date(r.attempted_at)) === todayStr,
   ).length;
 
   const days = await attemptDays(userId);

@@ -1,14 +1,11 @@
 import { fromZonedTime } from "date-fns-tz";
+import { getAppTimeZone } from "@/lib/app-timezone";
 
 /**
  * Calendar events store `date` + `start_time` as wall clock in this zone.
  */
 export function getCalendarEventStorageTimeZone(): string {
-  return (
-    process.env.NEXT_PUBLIC_CALENDAR_EVENT_STORAGE_TIMEZONE?.trim() ||
-    process.env.CALENDAR_EVENT_STORAGE_TIMEZONE?.trim() ||
-    "Asia/Ho_Chi_Minh"
-  );
+  return getAppTimeZone();
 }
 
 /** Parses DB/API time strings like `19:00` or `19:00:00`. */

@@ -621,12 +621,12 @@ export const translations = {
     studySchedulePrevYear: "Previous year",
     studyScheduleNextYear: "Next year",
     studyScheduleTzLabel: "Times shown in",
-    studyScheduleTzVN: "Vietnam",
+    studyScheduleTzVN: "US Eastern",
     studyScheduleTzLocal: "Local",
     studyScheduleTzHint:
-      "Data is saved in Vietnam calendar dates and 30-minute Vietnam slots. Local mode shows 48 rows for one calendar day, 00:00–24:00 in your browser's time zone; each row maps to the matching Vietnam slot for load/save.",
+      "Data is saved in US Eastern calendar dates and 30-minute slots. Local mode shows 48 rows for one calendar day, 00:00–24:00 in your browser's time zone; each row maps to the matching app slot for load/save.",
     studyScheduleFooterHint:
-      "Saved on the server for everyone signed in • Vietnam: 48 rows = one Vietnam day (VN slot keys) • Local: 48 rows = one local day (labels in your TZ; cells map to VN keys) • Columns 1–3 share one person per time; columns 4–5 share another • Past slots (by real end time in VN) are locked • Click/drag with the brushes above • Double-click headers to rename • CSV matches the grid you see",
+      "Saved on the server for everyone signed in • US Eastern: 48 rows = one app day (slot keys) • Local: 48 rows = one local day (labels in your TZ; cells map to app keys) • Columns 1–3 share one person per time; columns 4–5 share another • Past slots (by real end time in US Eastern) are locked • Click/drag with the brushes above • Double-click headers to rename • CSV matches the grid you see",
     studyScheduleLoadFailed: "Could not load the shared schedule. Try again.",
     studyScheduleSaveFailed:
       "Could not save. Check your connection and try again.",
@@ -938,7 +938,7 @@ export const translations = {
     calendarTimePlaceholder: "HH:MM",
     calendarTzLabel: "Time conversion (optional)",
     calendarTzHint:
-      "Start/end are interpreted as Vietnam local time, then stored in the calendar storage timezone for reminders.",
+      "Start/end are interpreted as US Eastern local time, then stored in the calendar storage timezone for reminders.",
     calendarNotesLabel: "Notes",
     calendarNotesOptional: "(optional)",
     calendarNotesPlaceholder: "e.g. Location, meeting link…",
@@ -953,7 +953,7 @@ export const translations = {
     calendarRepeatWeeklyHint:
       "Each selected weekday repeats for the number of weeks below — no separate end date needed.",
     calendarTzNoConversion: "No conversion (default)",
-    calendarTzVN: "Vietnam time → storage",
+    calendarTzVN: "US Eastern → storage",
     calendarSearchNoResults: "No events match your search.",
     calendarSearchEmpty: "No events yet.",
     calendarStatusEnded: "Ended",
@@ -3021,12 +3021,12 @@ export const translations = {
     studySchedulePrevYear: "Năm trước",
     studyScheduleNextYear: "Năm sau",
     studyScheduleTzLabel: "Hiển thị giờ",
-    studyScheduleTzVN: "Việt Nam",
+    studyScheduleTzVN: "Giờ Mỹ (ET)",
     studyScheduleTzLocal: "Máy",
     studyScheduleTzHint:
-      "Dữ liệu lưu theo ngày lịch Việt Nam và khung 30 phút VN. Chế độ Máy vẫn 48 hàng cho một ngày lịch 00:00–24:00 theo timezone trình duyệt; mỗi hàng map sang đúng ô lưu trữ VN.",
+      "Dữ liệu lưu theo ngày lịch giờ Mỹ (US Eastern) và khung 30 phút. Chế độ Máy vẫn 48 hàng cho một ngày lịch 00:00–24:00 theo timezone trình duyệt; mỗi hàng map sang đúng ô lưu trữ app.",
     studyScheduleFooterHint:
-      "Lưu server • Việt Nam: 48 hàng = một ngày VN (khóa slot VN) • Máy: 48 hàng = một ngày theo TZ máy (nhãn giờ địa phương, ô map sang VN) • 3 cột đầu cùng một người mỗi khung; 2 cột sau cùng một người • Khung đã qua (theo thời điểm kết thúc VN) khóa • Chọn tên trên và click/kéo ô • Double-click đổi tên • CSV đúng với lưới đang xem",
+      "Lưu server • Giờ Mỹ: 48 hàng = một ngày app (khóa slot) • Máy: 48 hàng = một ngày theo TZ máy (nhãn giờ địa phương, ô map sang app) • 3 cột đầu cùng một người mỗi khung; 2 cột sau cùng một người • Khung đã qua (theo thời điểm kết thúc giờ Mỹ) khóa • Chọn tên trên và click/kéo ô • Double-click đổi tên • CSV đúng với lưới đang xem",
     studyScheduleLoadFailed: "Không tải được lịch chung. Thử lại.",
     studyScheduleSaveFailed: "Không lưu được. Kiểm tra mạng và thử lại.",
     studyScheduleRetry: "Thử lại",
@@ -3336,7 +3336,7 @@ export const translations = {
     calendarTimePlaceholder: "HH:MM",
     calendarTzLabel: "Quy đổi giờ (tuỳ chọn)",
     calendarTzHint:
-      "Giờ bắt đầu/kết thúc được hiểu theo giờ địa phương Việt Nam, rồi lưu theo múi lưu trữ lịch để nhắc.",
+      "Giờ bắt đầu/kết thúc được hiểu theo giờ Mỹ (US Eastern), rồi lưu theo múi lưu trữ lịch để nhắc.",
     calendarNotesLabel: "Ghi chú",
     calendarNotesOptional: "(tuỳ chọn)",
     calendarNotesPlaceholder: "vd. Địa điểm, link họp…",
@@ -3351,7 +3351,7 @@ export const translations = {
     calendarRepeatWeeklyHint:
       "Mỗi thứ đã chọn sẽ lặp đủ số tuần bên dưới — không cần chọn ngày kết thúc riêng.",
     calendarTzNoConversion: "Không quy đổi (mặc định)",
-    calendarTzVN: "Giờ Việt Nam → lưu trữ",
+    calendarTzVN: "Giờ Mỹ (ET) → lưu trữ",
     calendarSearchNoResults: "Không có sự kiện khớp tìm kiếm.",
     calendarSearchEmpty: "Chưa có sự kiện.",
     calendarStatusEnded: "Đã xong",

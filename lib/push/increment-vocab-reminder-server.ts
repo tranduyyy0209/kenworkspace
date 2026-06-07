@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { appLocalDateYmd } from "@/lib/app-timezone";
 import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
 import {
   VOCAB_PRACTICE_COUNTER_KEY,
@@ -7,7 +8,7 @@ import {
 } from "@/lib/vocab-practice-daily";
 
 function localDateYmd(): string {
-  return new Date().toISOString().slice(0, 10);
+  return appLocalDateYmd();
 }
 
 /** +1 Word practice daily counter after a passed gate sentence (server-side). */

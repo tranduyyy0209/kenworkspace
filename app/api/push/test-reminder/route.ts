@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { appLocalDateYmd } from "@/lib/app-timezone";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { getSiteUrl } from "@/lib/site-url";
 import {
@@ -23,7 +24,7 @@ function devOnly() {
 
 async function getNextEvent(userId: string) {
   const db = supabaseForUserData();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = appLocalDateYmd();
   const { data: events } = await db
     .from("calendar_events")
     .select("id,title,date,start_time")
