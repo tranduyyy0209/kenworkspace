@@ -13,6 +13,7 @@ import {
   cardContextGloss,
   formatContextOptionLabel,
 } from "@/lib/flashcard-context-gloss";
+import { bracketHighlightInSentence } from "@/lib/flashcard-context-highlight";
 
 /** Plain text from flashcard example HTML. */
 export function examplePlainText(example: string): string {
@@ -91,18 +92,12 @@ export function highlightWordInExample(
   if (!ex || ex.length < 12) return null;
 
   const lemma = cardLemma(target);
-  const patterns = [
-    new RegExp(`\\b(${escapeRegex(lemma)})\\b`, "i"),
-    new RegExp(
-      `\\b(${escapeRegex(target.word.trim().split(/\s+/)[0]!)})\\b`,
-      "i",
-    ),
-  ];
-
-  for (const re of patterns) {
-    if (re.test(ex)) {
-      return ex.replace(re, "[$1]");
-    }
+  const word = target.word.trim().split(/\s+/)[0]!;
+  const highlighted = bracketHighlightInSentence(ex, lemma, lemma);
+  if (highlighted.includes("[")) return highlighted;
+  if (word.toLowerCase() !== lemma.toLowerCase()) {
+    const byWord = bracketHighlightInSentence(ex, word, lemma);
+    if (byWord.includes("[")) return byWord;
   }
   return ex;
 }

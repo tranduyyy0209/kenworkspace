@@ -15,6 +15,11 @@ import {
   trimContextOptionLabel,
 } from "@/lib/flashcard-context-gloss";
 import {
+  alignHighlightToSentence,
+  normalizeQuizSentence,
+} from "@/lib/flashcard-context-highlight";
+import { formatContextQuizOptionLabel } from "@/lib/flashcard-context-gloss";
+import {
   blankSurround,
   glossSemanticScore,
   pickNearMissParaphrases,
@@ -524,26 +529,26 @@ export function pickSemanticGlossDistractors(
 export function rebuildContextMeaningMc(
   block: AiContextQuestion,
   card: Flashcard,
-  pool: Flashcard[],
+  _pool: Flashcard[],
 ): AiContextQuestion {
-  const correctLabel = cardContextGloss(card);
-  const distractors = pickSemanticGlossDistractors(
-    correctLabel,
-    card,
-    pool,
-    block.sentence,
+  const lemma = cardLemma(card).replace(/\s*\([^)]*\)\s*/g, "").trim();
+  const sentence = normalizeQuizSentence(block.sentence);
+  const highlight = alignHighlightToSentence(
+    sentence,
+    block.highlight?.trim() || lemma,
+    lemma,
   );
-  const { options, correctId } = rebuildLemmaMcOptions(
-    correctLabel,
-    block.correctId,
-    distractors,
-    "ctx-d",
-  );
-  const highlight =
-    block.highlight?.trim() ||
-    cardLemma(card).replace(/\s*\([^)]*\)\s*/g, "").trim();
+  const options = block.options.map((opt) => ({
+    ...opt,
+    label: formatContextQuizOptionLabel(opt.label),
+  }));
+  const correctId = options.some((o) => o.id === block.correctId)
+    ? block.correctId
+    : options[0]!.id;
+
   return {
     ...block,
+    sentence,
     highlight,
     options,
     correctId,

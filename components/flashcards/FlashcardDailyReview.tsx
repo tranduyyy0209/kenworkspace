@@ -36,6 +36,10 @@ import {
   FLASHCARD_DRILL_BODY_CLASS,
   FLASHCARD_DRILL_PROMPT_CLASS,
 } from "@/lib/flashcard-display";
+import {
+  normalizeQuizSentence,
+  resolveHighlightSpan,
+} from "@/lib/flashcard-context-highlight";
 import { compactQuizSessionKey } from "@/lib/flashcard-quiz-session-key";
 import {
   PRACTICE_DAILY_MIN_ANSWERED,
@@ -786,6 +790,7 @@ export function FlashcardDailyReview({
               <ContextSentence
                 sentence={contextQ.sentence}
                 highlight={contextQ.highlight}
+                lemmaHint={current?.word}
               />
               <OptionGrid
                 options={contextQ.options}
@@ -938,14 +943,14 @@ export function FlashcardDailyReview({
 function ContextSentence({
   sentence,
   highlight,
+  lemmaHint,
 }: {
   sentence: string;
   highlight: string;
+  lemmaHint?: string;
 }) {
-  const plain = sentence.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\[|\]/g, "");
-  const h = highlight.trim();
-  const idx =
-    h.length > 0 ? plain.toLowerCase().indexOf(h.toLowerCase()) : -1;
+  const plain = normalizeQuizSentence(sentence);
+  const span = resolveHighlightSpan(plain, highlight, lemmaHint);
 
   return (
     <blockquote className="relative rounded-xl border border-zinc-200/80 bg-zinc-50/60 py-3.5 pl-5 pr-4 text-[15px] leading-[1.65] text-zinc-700 dark:border-zinc-700/80 dark:bg-zinc-800/40 dark:text-zinc-200">
@@ -953,13 +958,13 @@ function ContextSentence({
         className="pointer-events-none absolute bottom-3 left-0 top-3 w-0.5 rounded-full bg-zinc-300 dark:bg-zinc-600"
         aria-hidden
       />
-      {idx >= 0 ? (
+      {span ? (
         <>
-          {plain.slice(0, idx)}
+          {plain.slice(0, span.start)}
           <span className="rounded-md bg-amber-100 px-1.5 py-0.5 font-semibold text-zinc-900 dark:bg-amber-500/20 dark:text-amber-50">
-            {plain.slice(idx, idx + h.length)}
+            {span.text}
           </span>
-          {plain.slice(idx + h.length)}
+          {plain.slice(span.end)}
         </>
       ) : (
         plain

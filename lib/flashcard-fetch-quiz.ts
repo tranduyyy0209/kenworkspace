@@ -1,3 +1,4 @@
+import { alignHighlightToSentence, normalizeQuizSentence } from "@/lib/flashcard-context-highlight";
 import { authFetch } from "@/lib/auth-context";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import {
@@ -84,8 +85,12 @@ function ruleBasedQuiz(card: Flashcard, pool: Flashcard[]): AiCardQuiz {
       ? {
           type: "context",
           prompt: "What does this word mean in this sentence?",
-          sentence: ctx.contextSentence.replace(/\[|\]/g, ""),
-          highlight: ctx.lemma,
+          sentence: normalizeQuizSentence(ctx.contextSentence.replace(/\[|\]/g, "")),
+          highlight: alignHighlightToSentence(
+            ctx.contextSentence.replace(/\[|\]/g, ""),
+            ctx.lemma,
+            ctx.lemma,
+          ),
           options: ctx.options,
           correctId: ctx.correctId,
         }

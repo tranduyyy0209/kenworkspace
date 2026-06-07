@@ -31,25 +31,37 @@ export function trimContextOptionLabel(
   return s;
 }
 
+/** Context MC: short English paraphrase only (no card definition dump). */
+export const CONTEXT_QUIZ_OPTION_MAX_WORDS = 14;
+
+export function formatContextQuizOptionLabel(raw: string): string {
+  const plain = plainText(raw);
+  const english = plain
+    .split(/[.;!?]/)
+    .find((part) => part.trim().length > 8 && !/[\u0100-\u1EF9]/i.test(part))
+    ?.trim() ?? plain;
+  return sanitizeMcOptionLabel(
+    trimContextOptionLabel(
+      english,
+      CONTEXT_OPTION_MAX_CHARS,
+      CONTEXT_QUIZ_OPTION_MAX_WORDS,
+    ),
+  );
+}
+
 /** First clause/sentence gloss for context MC (correct answer + pool distractors). */
 export function cardContextGloss(card: Flashcard): string {
-  const def = plainText(card.definition ?? "");
-  const first =
-    def.split(/[.;!?]/).find((part) => part.trim().length > 8)?.trim() ?? def;
-  return sanitizeMcOptionLabel(trimContextOptionLabel(first));
+  return formatContextQuizOptionLabel(card.definition ?? "");
 }
 
 export function formatContextOptionLabel(raw: string): string {
-  const plain = plainText(raw);
-  const first =
-    plain.split(/[.;!?]/).find((part) => part.trim().length > 8)?.trim() ??
-    plain;
-  return sanitizeMcOptionLabel(trimContextOptionLabel(first));
+  return formatContextQuizOptionLabel(raw);
 }
 
 export function isValidContextOptionLabel(label: string): boolean {
   const s = label.trim();
   if (s.length < 6 || s.length > CONTEXT_OPTION_MAX_CHARS + 20) return false;
+  if (/[\u0100-\u1EF9]/i.test(s)) return false;
   if (/…/.test(s)) return false;
   if (/\.\.\.\s*$/.test(s)) return false;
   const words = s.split(/\s+/).filter(Boolean).length;

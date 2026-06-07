@@ -15,6 +15,11 @@ import { passageCopiesLearnerExample } from "@/lib/flashcard-passage-validate";
 import { buildGapQuestion } from "@/lib/flashcard-quiz";
 import { normalizeOrderPhrase } from "@/lib/flashcard-quiz-order";
 import { quizHasAnyStep } from "@/lib/flashcard-quiz-practice";
+import {
+  alignHighlightToSentence,
+  normalizeQuizSentence,
+} from "@/lib/flashcard-context-highlight";
+import { formatContextQuizOptionLabel } from "@/lib/flashcard-context-gloss";
 import { shuffleQuizMcOptions } from "@/lib/flashcard-quiz-present";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
@@ -488,7 +493,7 @@ FEEDBACK (every MC option):
 - Correct options: no "explanation" / "explanationDetail" (green feedback is visual only). Optional "microTip" only for phrasal verbs (pattern line, not a definition).
 - Passage/gap wrong options: show how the line breaks if inserted; never only "doesn't fit". No IPA in labels.
 
-1) "context" — One NEW sentence with the target in "highlight". Four SHORT meaning paraphrases (max 14 words each, complete phrases), SAME semantic category. Wrong options = near-misses a careful reader might consider. Add "contextClue" (one sentence): what in the sentence hints at the answer. Option "label" must be a full short definition — never truncate with "…" or "...", never paste an entire multi-sentence dictionary entry.
+1) "context" — One NEW sentence with the target in "highlight". Four SHORT English paraphrases (max 14 words each, complete phrases), SAME semantic category. Wrong options = near-misses a careful reader might consider. NEVER copy the learner card definition, bilingual notes, or Vietnamese. NEVER paste "word - vi - en" format. Add "contextClue" (one sentence): what in the sentence hints at the answer. Option "label" must be a fresh paraphrase — never truncate with "…" or "...", never paste an entire multi-sentence dictionary entry.
 
 2) "sentence" — "lemma" = display form (e.g. "get rid of (phr.)"). Four FULL, grammatical sentences (14–220 chars), each containing the target phrase exactly once (no "anniversary anniversary", no "on our to anniversary", no "documents were anniversary"). Exactly ONE natural correct sentence; THREE clearly wrong with obvious errors. Wrong options: wrongHighlight + reasonType + one-line explanation (mistake only, no dictionary definition). Correct option: omit "explanation" or leave it empty — do not paste the card definition.
 
@@ -500,8 +505,8 @@ FEEDBACK (every MC option):
 
 Rules:
 - Medium–hard: no duplicate option wording; vary correct letters; avoid "all of the above" patterns.
-- Do not reuse the learner definition verbatim.
-- English only.
+- Do not reuse the learner definition verbatim in any MC option label.
+- Context MC: English-only paraphrases; no Vietnamese; no copying saved card glosses.
 - Set a block to null only if impossible.
 - Unique option labels per blank.
 
@@ -529,17 +534,30 @@ JSON only:
     const rawQuiz: AiCardQuiz = {
       context:
         parsed.context && validateContext(parsed.context)
-          ? {
-              type: "context",
-              prompt: parsed.context.prompt,
-              sentence: stripMarkdownEmphasis(parsed.context.sentence),
-              highlight: stripMarkdownEmphasis(parsed.context.highlight),
-              contextClue: parsed.context.contextClue
-                ? stripMarkdownEmphasis(parsed.context.contextClue)
-                : undefined,
-              options: parsed.context.options,
-              correctId: parsed.context.correctId,
-            }
+          ? (() => {
+              const sentence = normalizeQuizSentence(parsed.context.sentence);
+              const highlightRaw = stripMarkdownEmphasis(
+                parsed.context.highlight,
+              );
+              return {
+                type: "context" as const,
+                prompt: parsed.context.prompt,
+                sentence,
+                highlight: alignHighlightToSentence(
+                  sentence,
+                  highlightRaw,
+                  word,
+                ),
+                contextClue: parsed.context.contextClue
+                  ? stripMarkdownEmphasis(parsed.context.contextClue)
+                  : undefined,
+                options: parsed.context.options.map((o) => ({
+                  ...o,
+                  label: formatContextQuizOptionLabel(o.label),
+                })),
+                correctId: parsed.context.correctId,
+              };
+            })()
           : null,
       sentence:
         parsed.sentence && validateSentencePick(parsed.sentence, word, pos)

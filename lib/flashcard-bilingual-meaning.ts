@@ -100,5 +100,25 @@ export function flashcardEnglishMeaningOnly(raw: string): string {
     if (right.length >= 8 && /[a-z]/i.test(right)) s = right;
   }
   const parsed = parseFlashcardBilingualMeaning(s);
-  return parsed.english.trim() || s.trim();
+  const candidate = parsed.english.trim() || s;
+  const best = pickBestEnglishSegment(candidate);
+  const noLemma = best.replace(/^[^:]{1,40}:\s*/, "");
+  return (noLemma.trim() || best.trim()).replace(/\s+/g, " ").trim();
+}
+
+function pickBestEnglishSegment(text: string): string {
+  const segments = text
+    .split(/\s*[-–—=]\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const english = segments.filter(
+    (p) => /[a-zA-Z]{2}/.test(p) && !VIETNAMESE_CHARS.test(p),
+  );
+  if (english.length === 0) {
+    return text
+      .replace(new RegExp(VIETNAMESE_CHARS.source, "g"), "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  return english.sort((a, b) => b.length - a.length)[0]!;
 }

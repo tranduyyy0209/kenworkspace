@@ -21,7 +21,7 @@ import {
   isGenericSentenceExplanation,
   isVerbosePassageExplanation,
 } from "@/lib/flashcard-quiz-feedback";
-import { formatContextOptionLabel } from "@/lib/flashcard-context-gloss";
+import { formatContextQuizOptionLabel } from "@/lib/flashcard-context-gloss";
 import { lookupExternalGlossForLemma } from "@/lib/flashcard-quiz-external-pool";
 
 const GENERIC_PASSAGE_EXPL =
@@ -265,7 +265,7 @@ function enrichContext(
     contextClue,
     options: block.options.map((opt) =>
       applyContextFeedback(
-        { ...opt, label: formatContextOptionLabel(opt.label) },
+        { ...opt, label: formatContextQuizOptionLabel(opt.label) },
         block,
       ),
     ),

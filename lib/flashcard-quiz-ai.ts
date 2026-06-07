@@ -108,22 +108,16 @@ export function cardQuizContentKey(card: {
   ].join("\n");
 }
 
-/** Strip markdown emphasis markers — UI highlights with [brackets], not **. */
-export function stripMarkdownEmphasis(s: string): string {
-  return s
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/\*([^*]+)\*/g, "$1");
-}
+import {
+  bracketHighlightInSentence,
+  stripMarkdownEmphasis,
+} from "@/lib/flashcard-context-highlight";
 
-export function aiContextDisplaySentence(q: AiContextQuestion): string {
-  const sentence = stripMarkdownEmphasis(q.sentence.trim());
-  const h = stripMarkdownEmphasis(q.highlight.trim());
-  if (!h) return sentence;
-  const idx = sentence.toLowerCase().indexOf(h.toLowerCase());
-  if (idx === -1) return sentence;
-  return (
-    sentence.slice(0, idx) +
-    `[${sentence.slice(idx, idx + h.length)}]` +
-    sentence.slice(idx + h.length)
-  );
+export { stripMarkdownEmphasis };
+
+export function aiContextDisplaySentence(
+  q: AiContextQuestion,
+  lemmaHint?: string,
+): string {
+  return bracketHighlightInSentence(q.sentence, q.highlight, lemmaHint);
 }
