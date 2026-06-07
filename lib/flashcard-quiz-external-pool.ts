@@ -538,13 +538,15 @@ export function rebuildContextMeaningMc(
     block.highlight?.trim() || lemma,
     lemma,
   );
-  const options = block.options.map((opt) => ({
-    ...opt,
-    label: formatContextQuizOptionLabel(opt.label),
-  }));
+  const options = block.options
+    .map((opt) => ({
+      ...opt,
+      label: formatContextQuizOptionLabel(opt.label),
+    }))
+    .filter((opt) => opt.label.length >= 6);
   const correctId = options.some((o) => o.id === block.correctId)
     ? block.correctId
-    : options[0]!.id;
+    : options[0]?.id ?? block.correctId;
 
   return {
     ...block,

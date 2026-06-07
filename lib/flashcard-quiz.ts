@@ -13,16 +13,12 @@ import {
   cardContextGloss,
   formatContextOptionLabel,
 } from "@/lib/flashcard-context-gloss";
+import { sanitizeQuizDisplayText } from "@/lib/flashcard-quiz-text-sanitize";
 import { bracketHighlightInSentence } from "@/lib/flashcard-context-highlight";
 
 /** Plain text from flashcard example HTML. */
 export function examplePlainText(example: string): string {
-  return example
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return sanitizeQuizDisplayText(example);
 }
 
 export function cardLemma(card: Flashcard): string {

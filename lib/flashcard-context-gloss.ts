@@ -1,12 +1,17 @@
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { sanitizeMcOptionLabel } from "@/lib/flashcard-display";
+import {
+  sanitizeQuizDisplayText,
+  trimDanglingQuizFragment,
+  quizTextHasIpa,
+} from "@/lib/flashcard-quiz-text-sanitize";
 
 /** Context MC options: full readable gloss (UI wraps); never mid-word ellipsis. */
 export const CONTEXT_OPTION_MAX_CHARS = 280;
 export const CONTEXT_OPTION_MAX_WORDS = 18;
 
 function plainText(html: string): string {
-  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  return sanitizeQuizDisplayText(html.replace(/<[^>]+>/g, " "));
 }
 
 /** Trim at word boundary — no trailing "…". */
@@ -40,13 +45,21 @@ export function formatContextQuizOptionLabel(raw: string): string {
     .split(/[.;!?]/)
     .find((part) => part.trim().length > 8 && !/[\u0100-\u1EF9]/i.test(part))
     ?.trim() ?? plain;
-  return sanitizeMcOptionLabel(
-    trimContextOptionLabel(
-      english,
-      CONTEXT_OPTION_MAX_CHARS,
-      CONTEXT_QUIZ_OPTION_MAX_WORDS,
+  let cleaned = trimDanglingQuizFragment(
+    sanitizeMcOptionLabel(
+      trimContextOptionLabel(
+        english,
+        CONTEXT_OPTION_MAX_CHARS,
+        CONTEXT_QUIZ_OPTION_MAX_WORDS,
+      ),
     ),
   );
+  cleaned = cleaned.replace(
+    /^[\p{L}]+(?:\s+\([^)]*\))?\s+(?=a\s+(?:type|kind|category|statement|person|place)\b)/iu,
+    "",
+  );
+  if (/[\u0100-\u1EF9]/i.test(cleaned) || quizTextHasIpa(cleaned)) return "";
+  return cleaned;
 }
 
 /** First clause/sentence gloss for context MC (correct answer + pool distractors). */
@@ -62,8 +75,12 @@ export function isValidContextOptionLabel(label: string): boolean {
   const s = label.trim();
   if (s.length < 6 || s.length > CONTEXT_OPTION_MAX_CHARS + 20) return false;
   if (/[\u0100-\u1EF9]/i.test(s)) return false;
+  if (quizTextHasIpa(s)) return false;
   if (/…/.test(s)) return false;
   if (/\.\.\.\s*$/.test(s)) return false;
+  if (/\b(?:that|which|who)\s+(?:has|have|had|is|are|was|were)\s*$/i.test(s)) {
+    return false;
+  }
   const words = s.split(/\s+/).filter(Boolean).length;
   return words >= 2 && words <= CONTEXT_OPTION_MAX_WORDS + 4;
 }

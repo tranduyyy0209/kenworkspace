@@ -1,3 +1,5 @@
+import { sanitizeQuizDisplayText } from "@/lib/flashcard-quiz-text-sanitize";
+
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -11,7 +13,7 @@ export function stripMarkdownEmphasis(s: string): string {
 
 /** Clean AI / HTML example text for quiz display. */
 export function normalizeQuizSentence(s: string): string {
-  return stripMarkdownEmphasis(s)
+  return sanitizeQuizDisplayText(stripMarkdownEmphasis(s))
     .replace(/\[|\]/g, "")
     .replace(/\s+/g, " ")
     .replace(/\s+([,.;:!?])/g, "$1")

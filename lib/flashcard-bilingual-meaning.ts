@@ -26,6 +26,15 @@ function splitViEnDash(text: string): {
       return { vietnamese: left, english: right };
     }
   }
+
+  const glued = trimmed.match(/^(.+?)[-–—]([A-Za-z].+)$/);
+  if (glued) {
+    const left = glued[1]!.trim();
+    const right = glued[2]!.trim();
+    if (VIETNAMESE_CHARS.test(left) && /[a-zA-Z]{3}/.test(right)) {
+      return { vietnamese: left, english: right };
+    }
+  }
   return { english: trimmed };
 }
 
@@ -108,7 +117,7 @@ export function flashcardEnglishMeaningOnly(raw: string): string {
 
 function pickBestEnglishSegment(text: string): string {
   const segments = text
-    .split(/\s*[-–—=]\s*/)
+    .split(/\s*[-–—=]\s*|(?<=[\u0100-\u1EF9])[-–—](?=[A-Za-z])/)
     .map((p) => p.trim())
     .filter(Boolean);
   const english = segments.filter(
