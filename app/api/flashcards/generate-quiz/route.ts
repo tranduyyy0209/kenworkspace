@@ -163,8 +163,14 @@ function validateContext(
 ): typeof block {
   const base = validateMc(block);
   if (!base) return null;
-  if (!base.options.every((o) => isValidContextOptionLabel(o.label))) return null;
-  return base;
+  const formatted = base.options.map((o) => ({
+    ...o,
+    label: formatContextQuizOptionLabel(o.label),
+  }));
+  if (formatted.some((o) => !o.label || !isValidContextOptionLabel(o.label))) {
+    return null;
+  }
+  return { ...base, options: formatted };
 }
 
 function validateSentencePick(
@@ -514,7 +520,7 @@ FEEDBACK (every MC option):
 Rules:
 - Medium–hard: no duplicate option wording; vary correct letters; avoid "all of the above" patterns.
 - Do not reuse the learner definition verbatim in any MC option label.
-- Context MC: English-only paraphrases; no Vietnamese; no copying saved card glosses.
+- Context MC: English-only paraphrases; no Vietnamese characters; no copying saved card glosses. Every option must use English letters only.
 - Set a block to null only if impossible.
 - Unique option labels per blank.
 

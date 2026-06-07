@@ -36,6 +36,7 @@ import {
   FLASHCARD_DRILL_BODY_CLASS,
   FLASHCARD_DRILL_PROMPT_CLASS,
 } from "@/lib/flashcard-display";
+import { ensureEnglishContextOptions } from "@/lib/flashcard-context-options-en";
 import {
   normalizeQuizSentence,
   resolveHighlightSpan,
@@ -200,6 +201,10 @@ export function FlashcardDailyReview({
     ? quizByCardId[currentSlotKey]
     : undefined;
   const contextQ = currentQuiz?.context ?? null;
+  const contextDisplay = useMemo(
+    () => (contextQ ? ensureEnglishContextOptions(contextQ) : null),
+    [contextQ],
+  );
   const sentenceQ = currentQuiz?.sentence ?? null;
   const activeStep = resolveActiveDrillStep(step, currentQuiz);
   const gapQ = currentQuiz?.gap ?? null;
@@ -532,8 +537,8 @@ export function FlashcardDailyReview({
   }
 
   function selectContext(id: string) {
-    if (!contextQ || contextResult !== "idle") return;
-    gradeMcPick(id, contextQ.correctId, setContextPick, setContextResult);
+    if (!contextDisplay || contextResult !== "idle") return;
+    gradeMcPick(id, contextDisplay.correctId, setContextPick, setContextResult);
   }
 
   function selectSentence(id: string) {
@@ -784,17 +789,17 @@ export function FlashcardDailyReview({
             </div>
           )}
 
-          {!isWriteSlot && quizReady && activeStep === "context" && contextQ && (
+          {!isWriteSlot && quizReady && activeStep === "context" && contextDisplay && (
             <div className="space-y-4">
-              <p className={FLASHCARD_DRILL_PROMPT_CLASS}>{contextQ.prompt}</p>
+              <p className={FLASHCARD_DRILL_PROMPT_CLASS}>{contextDisplay.prompt}</p>
               <ContextSentence
-                sentence={contextQ.sentence}
-                highlight={contextQ.highlight}
+                sentence={contextDisplay.sentence}
+                highlight={contextDisplay.highlight}
                 lemmaHint={current?.word}
               />
               <OptionGrid
-                options={contextQ.options}
-                correctId={contextQ.correctId}
+                options={contextDisplay.options}
+                correctId={contextDisplay.correctId}
                 pick={contextPick}
                 onSelect={selectContext}
                 result={contextResult}

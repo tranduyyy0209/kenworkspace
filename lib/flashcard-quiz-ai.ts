@@ -104,7 +104,7 @@ export function cardQuizContentKey(card: {
     card.definition,
     card.example,
     card.partOfSpeech ?? "",
-    "quiz-v21",
+    "quiz-v22",
   ].join("\n");
 }
 

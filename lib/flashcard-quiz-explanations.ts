@@ -21,6 +21,7 @@ import {
   isGenericSentenceExplanation,
   isVerbosePassageExplanation,
 } from "@/lib/flashcard-quiz-feedback";
+import { ensureEnglishContextOptions } from "@/lib/flashcard-context-options-en";
 import { formatContextQuizOptionLabel } from "@/lib/flashcard-context-gloss";
 import { lookupExternalGlossForLemma } from "@/lib/flashcard-quiz-external-pool";
 
@@ -263,12 +264,15 @@ function enrichContext(
   return {
     ...block,
     contextClue,
-    options: block.options.map((opt) =>
-      applyContextFeedback(
-        { ...opt, label: formatContextQuizOptionLabel(opt.label) },
-        block,
+    ...ensureEnglishContextOptions({
+      ...block,
+      options: block.options.map((opt) =>
+        applyContextFeedback(
+          { ...opt, label: formatContextQuizOptionLabel(opt.label) },
+          block,
+        ),
       ),
-    ),
+    }),
   };
 }
 

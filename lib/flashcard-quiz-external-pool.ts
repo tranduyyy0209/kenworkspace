@@ -19,6 +19,7 @@ import {
   normalizeQuizSentence,
 } from "@/lib/flashcard-context-highlight";
 import { formatContextQuizOptionLabel } from "@/lib/flashcard-context-gloss";
+import { ensureEnglishContextOptions } from "@/lib/flashcard-context-options-en";
 import {
   blankSurround,
   glossSemanticScore,
@@ -544,17 +545,16 @@ export function rebuildContextMeaningMc(
       label: formatContextQuizOptionLabel(opt.label),
     }))
     .filter((opt) => opt.label.length >= 6);
-  const correctId = options.some((o) => o.id === block.correctId)
-    ? block.correctId
-    : options[0]?.id ?? block.correctId;
 
-  return {
+  const withEnglish = ensureEnglishContextOptions({
     ...block,
     sentence,
     highlight,
-    options,
-    correctId,
-  };
+    options: options.length >= 2 ? options : block.options,
+    correctId: block.correctId,
+  });
+
+  return withEnglish;
 }
 
 /** Wrong glosses from saved cards when possible; at most one external gloss. */

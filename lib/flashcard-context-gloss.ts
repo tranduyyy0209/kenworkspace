@@ -4,7 +4,11 @@ import {
   sanitizeQuizDisplayText,
   trimDanglingQuizFragment,
   quizTextHasIpa,
+  quizTextHasVietnamese,
+  keepEnglishWordsOnly,
+  isEnglishOnlyQuizLabel,
 } from "@/lib/flashcard-quiz-text-sanitize";
+import { flashcardEnglishMeaningOnly } from "@/lib/flashcard-bilingual-meaning";
 
 /** Context MC options: full readable gloss (UI wraps); never mid-word ellipsis. */
 export const CONTEXT_OPTION_MAX_CHARS = 280;
@@ -40,11 +44,18 @@ export function trimContextOptionLabel(
 export const CONTEXT_QUIZ_OPTION_MAX_WORDS = 14;
 
 export function formatContextQuizOptionLabel(raw: string): string {
-  const plain = plainText(raw);
-  const english = plain
-    .split(/[.;!?]/)
-    .find((part) => part.trim().length > 8 && !/[\u0100-\u1EF9]/i.test(part))
-    ?.trim() ?? plain;
+  let plain = plainText(flashcardEnglishMeaningOnly(raw));
+  const english =
+    plain
+      .split(/[.;!?]/)
+      .find(
+        (part) =>
+          part.trim().length > 8 &&
+          !quizTextHasVietnamese(part) &&
+          isEnglishOnlyQuizLabel(part.trim()),
+      )
+      ?.trim() ?? plain;
+
   let cleaned = trimDanglingQuizFragment(
     sanitizeMcOptionLabel(
       trimContextOptionLabel(
@@ -54,11 +65,19 @@ export function formatContextQuizOptionLabel(raw: string): string {
       ),
     ),
   );
+  cleaned = keepEnglishWordsOnly(cleaned);
   cleaned = cleaned.replace(
     /^[\p{L}]+(?:\s+\([^)]*\))?\s+(?=a\s+(?:type|kind|category|statement|person|place)\b)/iu,
     "",
   );
-  if (/[\u0100-\u1EF9]/i.test(cleaned) || quizTextHasIpa(cleaned)) return "";
+  if (
+    !cleaned ||
+    !isEnglishOnlyQuizLabel(cleaned) ||
+    quizTextHasVietnamese(cleaned) ||
+    quizTextHasIpa(cleaned)
+  ) {
+    return "";
+  }
   return cleaned;
 }
 
@@ -74,7 +93,8 @@ export function formatContextOptionLabel(raw: string): string {
 export function isValidContextOptionLabel(label: string): boolean {
   const s = label.trim();
   if (s.length < 6 || s.length > CONTEXT_OPTION_MAX_CHARS + 20) return false;
-  if (/[\u0100-\u1EF9]/i.test(s)) return false;
+  if (!isEnglishOnlyQuizLabel(s)) return false;
+  if (quizTextHasVietnamese(s)) return false;
   if (quizTextHasIpa(s)) return false;
   if (/…/.test(s)) return false;
   if (/\.\.\.\s*$/.test(s)) return false;

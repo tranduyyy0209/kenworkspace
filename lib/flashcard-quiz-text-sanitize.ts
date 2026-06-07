@@ -65,3 +65,32 @@ export function trimDanglingQuizFragment(text: string): string {
 export function quizTextHasIpa(text: string): boolean {
   return /\/[^/\s][^/]*\//.test(text) || /\[[^\]\s][^\]]*\]/.test(text);
 }
+
+/** Vietnamese letters (including đ/Đ) — practice MC must never show these. */
+export const QUIZ_VIETNAMESE_CHARS =
+  /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ]/;
+
+export function quizTextHasVietnamese(text: string): boolean {
+  return QUIZ_VIETNAMESE_CHARS.test(text);
+}
+
+/** Keep only words written with the English alphabet (hard block on any Vietnamese). */
+export function keepEnglishWordsOnly(text: string): string {
+  return text
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^a-zA-Z]+|[^a-zA-Z'-]+$/g, ""))
+    .filter((w) => /^[a-zA-Z][a-zA-Z'-]*$/.test(w))
+    .join(" ");
+}
+
+export function isEnglishOnlyQuizLabel(text: string): boolean {
+  const s = text.trim();
+  if (s.length < 6) return false;
+  if (quizTextHasVietnamese(s)) return false;
+  const words = s.split(/\s+/).filter(Boolean);
+  if (words.length < 2) return false;
+  return words.every((w) => {
+    const core = w.replace(/^[^a-zA-Z]+|[^a-zA-Z'-]+$/g, "");
+    return /^[a-zA-Z][a-zA-Z'-]*$/.test(core);
+  });
+}
