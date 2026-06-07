@@ -55,6 +55,6 @@ export function isValidSentencePickQuestion(
   if (new Set(labels).size !== labels.length) return false;
 
   return block.options.every((o) =>
-    isPlausibleSentencePickOption(o.label, phrases),
+    isPlausibleSentencePickOption(o.label, phrases, correct.label),
   );
 }

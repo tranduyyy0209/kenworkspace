@@ -183,8 +183,16 @@ function validateSentencePick(
     optionContainsTargetPhrase(stripMarkdownEmphasis(o.label), phrases),
   );
   if (!allIncludeTarget) return null;
+  const correctLabel =
+    stripMarkdownEmphasis(
+      base.options.find((o) => o.id === base.correctId)?.label ?? "",
+    );
   return base.options.every((o) =>
-    isPlausibleSentencePickOption(stripMarkdownEmphasis(o.label), phrases),
+    isPlausibleSentencePickOption(
+      stripMarkdownEmphasis(o.label),
+      phrases,
+      correctLabel,
+    ),
   )
     ? base
     : null;
@@ -495,7 +503,7 @@ FEEDBACK (every MC option):
 
 1) "context" — One NEW sentence with the target in "highlight". Four SHORT English paraphrases (max 14 words each, complete phrases), SAME semantic category. Wrong options = near-misses a careful reader might consider. NEVER copy the learner card definition, bilingual notes, or Vietnamese. NEVER paste "word - vi - en" format. Add "contextClue" (one sentence): what in the sentence hints at the answer. Option "label" must be a fresh paraphrase — never truncate with "…" or "...", never paste an entire multi-sentence dictionary entry.
 
-2) "sentence" — "lemma" = display form (e.g. "get rid of (phr.)"). Four FULL, grammatical sentences (14–220 chars), each containing the target phrase exactly once (no "anniversary anniversary", no "on our to anniversary", no "documents were anniversary"). Exactly ONE natural correct sentence; THREE clearly wrong with obvious errors. Wrong options: wrongHighlight + reasonType + one-line explanation (mistake only, no dictionary definition). Correct option: omit "explanation" or leave it empty — do not paste the card definition.
+2) "sentence" — "lemma" = display form (e.g. "get rid of (phr.)"). Four FULL sentences (14–220 chars), each containing the target phrase exactly once. Exactly ONE natural correct sentence; THREE wrong sentences with realistic learner mistakes (wrong preposition, missing object, agreement error, wrong tense) — NEVER duplicate the target phrase, NEVER insert "to" before the phrase ("She to turned over"), NEVER use unrelated boilerplate like "The documents were …". Wrong options: wrongHighlight + reasonType + one-line explanation (mistake only). Correct option: omit "explanation".
 
 3) "gap" — TYPED gap only (no options array). One sentence split into "before" / "after" with "answer" = exact missing phrase. Medium difficulty; distractors are NOT needed here.
 
