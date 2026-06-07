@@ -1,6 +1,6 @@
 import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
 import { DIARY_PATH } from "@/lib/diary-route";
-import { VOCAB_AI_DAILY_LABEL } from "@/lib/vocab-ai-daily";
+import { VOCAB_AI_DAILY_HREF, VOCAB_AI_DAILY_LABEL } from "@/lib/vocab-ai-daily";
 
 /** Lichess library + game (`gp_*`) puzzles share one daily counter. */
 export const CHESS_PUZZLES_DAILY_TARGET = 15;
@@ -50,7 +50,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   {
     id: "vocab_10",
     label: VOCAB_AI_DAILY_LABEL,
-    href: "/flashcards",
+    href: VOCAB_AI_DAILY_HREF,
     sort_order: 4,
     target_count: 5,
     is_default: true,

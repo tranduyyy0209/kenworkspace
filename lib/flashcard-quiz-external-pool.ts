@@ -19,7 +19,11 @@ import {
   normalizeQuizSentence,
 } from "@/lib/flashcard-context-highlight";
 import { formatContextQuizOptionLabel } from "@/lib/flashcard-context-gloss";
-import { ensureEnglishContextOptions } from "@/lib/flashcard-context-options-en";
+import {
+  englishContextOptionLabel,
+  ensureEnglishContextOptions,
+  isSafeEnglishContextOptionLabel,
+} from "@/lib/flashcard-context-options-en";
 import {
   blankSurround,
   glossSemanticScore,
@@ -530,7 +534,7 @@ export function pickSemanticGlossDistractors(
 export function rebuildContextMeaningMc(
   block: AiContextQuestion,
   card: Flashcard,
-  _pool: Flashcard[],
+  pool: Flashcard[],
 ): AiContextQuestion {
   const lemma = cardLemma(card).replace(/\s*\([^)]*\)\s*/g, "").trim();
   const sentence = normalizeQuizSentence(block.sentence);
@@ -539,20 +543,52 @@ export function rebuildContextMeaningMc(
     block.highlight?.trim() || lemma,
     lemma,
   );
-  const options = block.options
+  const formattedOptions = block.options
     .map((opt) => ({
       ...opt,
       label: formatContextQuizOptionLabel(opt.label),
     }))
     .filter((opt) => opt.label.length >= 6);
 
-  const withEnglish = ensureEnglishContextOptions({
+  let withEnglish = ensureEnglishContextOptions({
     ...block,
     sentence,
     highlight,
-    options: options.length >= 2 ? options : block.options,
+    options: formattedOptions,
     correctId: block.correctId,
   });
+
+  const needsPoolRebuild =
+    withEnglish.options.length < 4 ||
+    withEnglish.options.some((o) => !isSafeEnglishContextOptionLabel(o.label));
+
+  if (needsPoolRebuild) {
+    const correctGloss = englishContextOptionLabel(cardContextGloss(card));
+    if (correctGloss && isSafeEnglishContextOptionLabel(correctGloss)) {
+      const poolDistractors = pickSemanticGlossDistractors(
+        correctGloss,
+        card,
+        pool,
+        sentence,
+      )
+        .map((d) => englishContextOptionLabel(d))
+        .filter(isSafeEnglishContextOptionLabel);
+
+      withEnglish = ensureEnglishContextOptions({
+        ...block,
+        sentence,
+        highlight,
+        options: [
+          { id: block.correctId, label: correctGloss },
+          ...poolDistractors.slice(0, 3).map((label, i) => ({
+            id: `ctx-pool-${i}`,
+            label,
+          })),
+        ],
+        correctId: block.correctId,
+      });
+    }
+  }
 
   return withEnglish;
 }

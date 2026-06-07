@@ -13,7 +13,7 @@ import {
   cardContextGloss,
   formatContextOptionLabel,
 } from "@/lib/flashcard-context-gloss";
-import { sanitizeQuizDisplayText } from "@/lib/flashcard-quiz-text-sanitize";
+import { sanitizeQuizDisplayText, quizTextHasVietnamese } from "@/lib/flashcard-quiz-text-sanitize";
 import { bracketHighlightInSentence } from "@/lib/flashcard-context-highlight";
 
 /** Plain text from flashcard example HTML. */
@@ -184,18 +184,27 @@ export function sanitizeSentencePickLabels(
 ): { id: string; label: string }[] {
   const raw = card.word.trim();
   const surface = flashcardSurfaceLemma(card.word, card.partOfSpeech);
-  if (!raw || !surface) return options;
-  return options.map((o) => {
-    let label = o.label;
-    if (raw.length > 2 && raw !== surface) {
-      label = label.split(raw).join(surface);
-    }
-    const messy = raw.replace(/\s*=\s*.*$/, "").trim();
-    if (messy.length > 2 && messy !== surface) {
-      label = label.split(messy).join(surface);
-    }
-    return { ...o, label: label.replace(/\s+/g, " ").trim() };
-  });
+  if (!raw || !surface) {
+    return options
+      .map((o) => ({
+        ...o,
+        label: sanitizeQuizDisplayText(o.label),
+      }))
+      .filter((o) => o.label.length >= 8 && !quizTextHasVietnamese(o.label));
+  }
+  return options
+    .map((o) => {
+      let label = sanitizeQuizDisplayText(o.label);
+      if (raw.length > 2 && raw !== surface) {
+        label = label.split(raw).join(surface);
+      }
+      const messy = raw.replace(/\s*=\s*.*$/, "").trim();
+      if (messy.length > 2 && messy !== surface) {
+        label = label.split(messy).join(surface);
+      }
+      return { ...o, label: label.replace(/\s+/g, " ").trim() };
+    })
+    .filter((o) => o.label.length >= 8 && !quizTextHasVietnamese(o.label));
 }
 
 /** Build gap-fill from example; returns null if no suitable sentence. */

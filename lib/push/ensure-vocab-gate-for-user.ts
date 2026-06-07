@@ -18,9 +18,9 @@ import { plainTextFromMaybeHtml } from "@/lib/vocab-gate-challenge";
 import { hydrateVocabGateChallengeFromLive } from "@/lib/vocab-gate-challenge-server";
 import type { VocabGateChallenge } from "@/lib/vocab-gate-challenge";
 import {
-  VOCAB_PRACTICE_COUNTER_KEY,
-  VOCAB_PRACTICE_DAILY_TARGET,
-} from "@/lib/vocab-practice-daily";
+  VOCAB_AI_COUNTER_KEY,
+  VOCAB_AI_DAILY_TARGET,
+} from "@/lib/vocab-ai-daily";
 import type { VocabItem } from "@/lib/push/send-vocab-reminder";
 
 function localDateYmd(): string {
@@ -36,7 +36,7 @@ export async function fetchVocabReminderCount(
     .select("value")
     .eq("user_id", userId)
     .eq("counter_date", localDateYmd())
-    .eq("counter_key", VOCAB_PRACTICE_COUNTER_KEY)
+    .eq("counter_key", VOCAB_AI_COUNTER_KEY)
     .maybeSingle();
   return typeof data?.value === "number" ? data.value : 0;
 }
@@ -83,7 +83,7 @@ export async function ensureVocabGateForUser(
   db: SupabaseClient,
   userId: string,
 ): Promise<EnsureVocabGateResult> {
-  const reminderTarget = VOCAB_PRACTICE_DAILY_TARGET;
+  const reminderTarget = VOCAB_AI_DAILY_TARGET;
   const reminderCount = await fetchVocabReminderCount(db, userId);
 
   if (reminderCount >= reminderTarget) {

@@ -16,6 +16,7 @@ import { LEGACY_CHESS_TASK_IDS, RETIRED_DAILY_TASK_IDS } from "@/lib/daily-task-
 import { ensureIeltsSpeakingPracticeTemplate } from "@/lib/daily-task-ielts-migrations";
 import { reconcileIeltsWritingDailyCompletion } from "@/lib/daily-ielts-writing-task";
 import {
+  VOCAB_AI_DAILY_HREF,
   VOCAB_AI_DAILY_LABEL,
   VOCAB_AI_DAILY_TARGET,
 } from "@/lib/vocab-ai-daily";
@@ -302,18 +303,21 @@ export async function GET(req: Request) {
   if (
     vocabAiTask &&
     (vocabAiTask.target_count !== VOCAB_AI_DAILY_TARGET ||
-      vocabAiTask.label !== VOCAB_AI_DAILY_LABEL)
+      vocabAiTask.label !== VOCAB_AI_DAILY_LABEL ||
+      vocabAiTask.href !== VOCAB_AI_DAILY_HREF)
   ) {
     await db
       .from("daily_task_templates")
       .update({
         label: VOCAB_AI_DAILY_LABEL,
         target_count: VOCAB_AI_DAILY_TARGET,
+        href: VOCAB_AI_DAILY_HREF,
       })
       .eq("user_id", user.id)
       .eq("id", "vocab_10");
     vocabAiTask.label = VOCAB_AI_DAILY_LABEL;
     vocabAiTask.target_count = VOCAB_AI_DAILY_TARGET;
+    vocabAiTask.href = VOCAB_AI_DAILY_HREF;
   }
 
   const hasPracticeTask = rows.some((r) => r.id === "vocab_practice_daily");
@@ -601,7 +605,11 @@ export async function GET(req: Request) {
   const vocabLabelStale = rows.find((r) => {
     if (r.id !== "vocab_10" || !r.label) return false;
     const label = r.label.trim();
-    if (label === VOCAB_AI_DAILY_LABEL && r.target_count === VOCAB_AI_DAILY_TARGET) {
+    if (
+      label === VOCAB_AI_DAILY_LABEL &&
+      r.target_count === VOCAB_AI_DAILY_TARGET &&
+      r.href === VOCAB_AI_DAILY_HREF
+    ) {
       return false;
     }
     if (/^vocabulary$/i.test(label)) return true;
@@ -613,6 +621,7 @@ export async function GET(req: Request) {
     if (/^call\s*ai$/i.test(label)) return true;
     if (/format vocab/i.test(label)) return true;
     if (r.target_count != null && r.target_count !== VOCAB_AI_DAILY_TARGET) return true;
+    if (r.href !== VOCAB_AI_DAILY_HREF) return true;
     return false;
   });
   if (vocabLabelStale) {
@@ -621,11 +630,13 @@ export async function GET(req: Request) {
       .update({
         label: VOCAB_AI_DAILY_LABEL,
         target_count: VOCAB_AI_DAILY_TARGET,
+        href: VOCAB_AI_DAILY_HREF,
       })
       .eq("user_id", user.id)
       .eq("id", "vocab_10");
     vocabLabelStale.label = VOCAB_AI_DAILY_LABEL;
     vocabLabelStale.target_count = VOCAB_AI_DAILY_TARGET;
+    vocabLabelStale.href = VOCAB_AI_DAILY_HREF;
   }
 
   const guardianRow = rows.find((r) => r.id === "read_guardian");

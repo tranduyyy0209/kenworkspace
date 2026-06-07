@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
@@ -17,9 +17,9 @@ import {
   type VocabGateChallenge,
 } from "@/lib/vocab-gate-challenge";
 import {
-  VOCAB_PRACTICE_COUNTER_KEY,
-  VOCAB_PRACTICE_DAILY_TARGET,
-} from "@/lib/vocab-practice-daily";
+  VOCAB_AI_COUNTER_KEY,
+  VOCAB_AI_DAILY_TARGET,
+} from "@/lib/vocab-ai-daily";
 import { clearVocabGatePopupSnooze } from "@/lib/vocab-gate-in-app-schedule";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { FLASHCARD_CHANGED_EVENT } from "@/lib/flashcard-storage";
@@ -113,8 +113,9 @@ export function VocabPushGateModal({
   const router = useRouter();
   const { user, isLoading: authLoading, openAuthModal } = useAuth();
   const { counters, refresh: refreshDailyTasks } = useDailyTasks();
-  const reminderCount = counters[VOCAB_PRACTICE_COUNTER_KEY] ?? 0;
-  const reminderTarget = VOCAB_PRACTICE_DAILY_TARGET;
+  const passedRef = useRef(false);
+  const reminderCount = counters[VOCAB_AI_COUNTER_KEY] ?? 0;
+  const reminderTarget = VOCAB_AI_DAILY_TARGET;
   const [loading, setLoading] = useState(false);
   const [challenge, setChallenge] = useState<VocabGateChallenge | null>(null);
   const [editDefinition, setEditDefinition] = useState("");
@@ -183,6 +184,7 @@ export function VocabPushGateModal({
 
   useEffect(() => {
     if (!open) {
+      passedRef.current = false;
       setChallenge(null);
       setEditDefinition("");
       setEditExample("");
@@ -217,6 +219,8 @@ export function VocabPushGateModal({
   }, [open, load]);
 
   function handleGatePassed() {
+    if (passedRef.current) return;
+    passedRef.current = true;
     clearVocabGatePopupSnooze();
     void refreshDailyTasks();
     toast.success(t("vocabPushGatePassed"));
@@ -297,9 +301,6 @@ export function VocabPushGateModal({
               vocabGateSubmit
               gateDefinition={editDefinition.trim() || undefined}
               onGatePassed={handleGatePassed}
-              onComplete={({ countsAsCorrect }) => {
-                if (countsAsCorrect) handleGatePassed();
-              }}
             />
           </>
         )}

@@ -19,6 +19,10 @@ import {
   alignHighlightToSentence,
   normalizeQuizSentence,
 } from "@/lib/flashcard-context-highlight";
+import {
+  sanitizeQuizDisplayText,
+  quizTextHasVietnamese,
+} from "@/lib/flashcard-quiz-text-sanitize";
 import { formatContextQuizOptionLabel } from "@/lib/flashcard-context-gloss";
 import { shuffleQuizMcOptions } from "@/lib/flashcard-quiz-present";
 
@@ -579,10 +583,14 @@ JSON only:
               type: "sentence",
               prompt: parsed.sentence.prompt,
               lemma: parsed.sentence.lemma,
-              options: parsed.sentence.options.map((o) => ({
-                ...o,
-                label: stripMarkdownEmphasis(o.label),
-              })),
+              options: parsed.sentence.options
+                .map((o) => ({
+                  ...o,
+                  label: sanitizeQuizDisplayText(stripMarkdownEmphasis(o.label)),
+                }))
+                .filter(
+                  (o) => o.label.length >= 8 && !quizTextHasVietnamese(o.label),
+                ),
               correctId: parsed.sentence.correctId,
             }
           : null,

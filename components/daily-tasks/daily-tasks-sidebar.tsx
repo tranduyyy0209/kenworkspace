@@ -12,6 +12,11 @@ import { effectiveCounterTargetCount } from "@/lib/daily-task-counter-tasks";
 import { normalizeDailyTaskHref, taskHasNavLink } from "@/lib/daily-task-href";
 import { AddDailyTaskModal } from "./add-daily-task-modal";
 import { DailyTaskNavLink } from "./daily-task-nav-link";
+import {
+  VOCAB_AI_DAILY_HREF,
+  VOCAB_AI_TASK_ID,
+} from "@/lib/vocab-ai-daily";
+import { requestOpenVocabGatePopup } from "@/lib/vocab-gate-open";
 import { formatDailyTaskCounter } from "@/lib/daily-task-counter-format";
 import { getDailyDayProgress } from "@/lib/daily-day-progress";
 import { useMidnightUrgency } from "@/hooks/use-midnight-urgency";
@@ -327,6 +332,12 @@ export function DailyTasksSidebar({
     }
 
     const hasNavLink = taskHasNavLink(tmpl.href);
+    const taskNavHref =
+      tmpl.id === VOCAB_AI_TASK_ID ? VOCAB_AI_DAILY_HREF : tmpl.href;
+    const openVocabGateOnClick =
+      tmpl.id === VOCAB_AI_TASK_ID
+        ? () => requestOpenVocabGatePopup()
+        : undefined;
     const labelClasses = `min-w-0 flex-1 break-words line-clamp-2 transition ${
       done
         ? "font-normal text-zinc-400 line-through decoration-zinc-300/80 dark:text-zinc-500 dark:decoration-zinc-600"
@@ -380,7 +391,11 @@ export function DailyTasksSidebar({
         {iconBtn}
 
         {hasNavLink ? (
-          <DailyTaskNavLink href={tmpl.href} className={labelClasses}>
+          <DailyTaskNavLink
+            href={taskNavHref}
+            className={labelClasses}
+            onClick={openVocabGateOnClick}
+          >
             {tmpl.label}
           </DailyTaskNavLink>
         ) : (

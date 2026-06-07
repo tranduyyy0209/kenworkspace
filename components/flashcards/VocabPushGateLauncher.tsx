@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VocabPushGateModal } from "@/components/flashcards/VocabPushGateModal";
 import { useVocabGateInAppSchedule } from "@/components/flashcards/use-vocab-gate-in-app-schedule";
+import { VOCAB_GATE_OPEN_EVENT } from "@/lib/vocab-gate-open";
 import { snoozeVocabGatePopup } from "@/lib/vocab-gate-in-app-schedule";
 
 function VocabPushGateLauncherInner() {
@@ -15,11 +16,22 @@ function VocabPushGateLauncherInner() {
   const urlCardId = searchParams.get("cardId");
   const urlWordKey = searchParams.get("wordKey");
 
+  const openPopup = useCallback(() => {
+    setOpen(true);
+    setReloadKey((k) => k + 1);
+  }, []);
+
   useEffect(() => {
     if (searchParams.get("vocabGate") === "1") {
-      setOpen(true);
+      openPopup();
     }
-  }, [searchParams]);
+  }, [searchParams, openPopup]);
+
+  useEffect(() => {
+    const onOpen = () => openPopup();
+    window.addEventListener(VOCAB_GATE_OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(VOCAB_GATE_OPEN_EVENT, onOpen);
+  }, [openPopup]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.serviceWorker) return;
@@ -28,18 +40,16 @@ function VocabPushGateLauncherInner() {
       if (data?.type !== "push-navigate" || typeof data.url !== "string") return;
       router.push(data.url);
       if (data.url.includes("vocabGate=1")) {
-        setOpen(true);
-        setReloadKey((k) => k + 1);
+        openPopup();
       }
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
-  }, [router]);
+  }, [router, openPopup]);
 
   const handleScheduleOpen = useCallback(() => {
-    setOpen(true);
-    setReloadKey((k) => k + 1);
-  }, []);
+    openPopup();
+  }, [openPopup]);
 
   useVocabGateInAppSchedule({
     open: true,

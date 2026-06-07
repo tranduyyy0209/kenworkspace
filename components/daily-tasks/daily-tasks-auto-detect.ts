@@ -170,19 +170,19 @@ export async function incrementVocabPracticeCounter(): Promise<{
   });
 }
 
-/** +1 when a vocab push gate word is shown in-app (once per word per day). */
+/** +1 when a vocab push gate word is passed in-app (once per word per day). */
 export async function incrementVocabReminderCounter(): Promise<{
   value: number;
   completed: boolean;
 } | null> {
-  return incrementVocabPracticeCounter();
+  return postCounter("vocab_ai", "vocab_10", { mode: "increment" });
 }
 
 export function tryIncrementVocabReminderCounter(wordKey: string): void {
   if (typeof window === "undefined") return;
   const key = wordKey.trim().toLowerCase();
   if (!key) return;
-  const dedupeKey = `vocab_practice_gate_counted_v1_${localDate()}:${key}`;
+  const dedupeKey = `vocab_ai_gate_counted_v1_${localDate()}:${key}`;
   if (sessionStorage.getItem(dedupeKey)) return;
   sessionStorage.setItem(dedupeKey, "1");
   void incrementVocabReminderCounter();

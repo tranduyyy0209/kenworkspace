@@ -24,7 +24,7 @@ import { sentenceCountsAsProduction } from "@/lib/flashcard-study-local";
 
 type Props = {
   card: Flashcard;
-  onComplete: (result: { countsAsCorrect: boolean }) => void;
+  onComplete?: (result: { countsAsCorrect: boolean }) => void;
   onSkip?: () => void;
   /** POST /api/push/vocab-gate/submit — advances push queue when status is good. */
   vocabGateSubmit?: boolean;
@@ -210,7 +210,7 @@ export function FlashcardPracticeWriteStep({
 
   function handleNext() {
     if (!feedback || !sentenceCheckPassesPractice(feedback.status)) return;
-    onComplete({ countsAsCorrect: true });
+    onComplete?.({ countsAsCorrect: true });
   }
 
   return (

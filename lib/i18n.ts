@@ -1096,10 +1096,10 @@ export const translations = {
     calendarPushTestNoSub: "Turn on notifications first.",
     calendarPushVocabHint:
       "One word at a time: write or speak a sentence in the app and pass the AI check. Next reminder ~15 min after you pass. If you skip it, one retry after ~1 h (no new words until you pass). Quiet hours 23:00–06:00. Use “Test vocabulary” to preview the notification.",
-    vocabPushGateTitle: "Word practice",
+    vocabPushGateTitle: "Check words",
     vocabPushGateSubtitle:
-      "Use this word in your own English sentence (type or mic), then Check. {remaining} left today for Word practice.",
-    vocabPushGateDailyDone: "Today's Word practice target is complete.",
+      "Use this word in your own English sentence (type or mic), then Check. {remaining} left today.",
+    vocabPushGateDailyDone: "Today's Check words target is complete.",
     vocabPushGateLoading: "Loading challenge…",
     vocabPushGateNone:
       "No pending word right now. The next push arrives when you pass the current word or when the schedule allows.",
@@ -1624,9 +1624,9 @@ export const translations = {
     vocabAiTutorCountedByAi: "Counted toward today's goal",
     vocabAiTutorDailyCountedHint: "+1 toward today's goal",
     vocabAiTutorDailyProgress: "{current}/{total} today",
-    vocabAiTutorDailyComplete: "Done for today — 10 words with AI.",
+    vocabAiTutorDailyComplete: "Done for today — 5 words with AI.",
     vocabAiTutorDailyGoalDoneHint: "daily goal done — keep practicing",
-    vocabAiTutorPracticedNoMoreDaily: "Practiced (daily goal already 10/10)",
+    vocabAiTutorPracticedNoMoreDaily: "Practiced (daily goal already 5/5)",
     vocabAiTutorFinish: "Finish session",
     vocabAiTutorEmpty: "Save some words first, then practice speaking with AI.",
     vocabAiTutorMeaningHidden: "Hidden until you tap Show meaning — try saying your own example first.",
@@ -3490,10 +3490,10 @@ export const translations = {
     calendarPushTestNoSub: "Bật thông báo trước.",
     calendarPushVocabHint:
       "Mỗi lần một từ: gõ hoặc nói câu trong app, AI chấm đạt mới nhắc từ kế (~15 phút sau khi pass). Không làm thì ~1 giờ nhắc lại đúng từ đó một lần (không gửi từ mới). Im lặng 23:00–06:00. «Thử từ vựng» để xem noti mẫu.",
-    vocabPushGateTitle: "Luyện từ",
+    vocabPushGateTitle: "Check words",
     vocabPushGateSubtitle:
-      "Dùng từ này trong câu tiếng Anh của bạn (gõ hoặc mic), rồi bấm Chấm. Còn {remaining} lần Word practice hôm nay.",
-    vocabPushGateDailyDone: "Đã hoàn thành Word practice hôm nay.",
+      "Dùng từ này trong câu tiếng Anh của bạn (gõ hoặc mic), rồi bấm Chấm. Còn {remaining} lần hôm nay.",
+    vocabPushGateDailyDone: "Đã hoàn thành Check words hôm nay.",
     vocabPushGateLoading: "Đang tải…",
     vocabPushGateNone:
       "Hiện không có từ đang chờ. Từ kế sẽ tới khi bạn pass từ hiện tại hoặc đến lịch nhắc.",
@@ -4013,9 +4013,9 @@ export const translations = {
     vocabAiTutorCountedByAi: "Đã tính vào mục tiêu hôm nay",
     vocabAiTutorDailyCountedHint: "+1 mục tiêu hôm nay",
     vocabAiTutorDailyProgress: "{current}/{total} hôm nay",
-    vocabAiTutorDailyComplete: "Đủ 10 từ hôm nay rồi.",
+    vocabAiTutorDailyComplete: "Đủ 5 từ hôm nay rồi.",
     vocabAiTutorDailyGoalDoneHint: "đủ mục tiêu daily — luyện tiếp được",
-    vocabAiTutorPracticedNoMoreDaily: "Đã luyện (daily đủ 10/10 rồi)",
+    vocabAiTutorPracticedNoMoreDaily: "Đã luyện (daily đủ 5/5 rồi)",
     vocabAiTutorFinish: "Kết thúc",
     vocabAiTutorEmpty: "Hãy lưu vài từ trước, rồi luyện nói với AI.",
     vocabAiTutorMeaningHidden: "Ẩn nghĩa — thử nói câu ví dụ trước, rồi mới xem gợi ý.",

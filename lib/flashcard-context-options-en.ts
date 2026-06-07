@@ -76,6 +76,42 @@ function pickEnglishFallbackDistractors(
   return out;
 }
 
+function fillDistractors(correctLabel: string, existing: string[]): string[] {
+  const distractors = [...existing];
+  const seen = new Set(distractors.map((d) => d.toLowerCase()));
+  seen.add(correctLabel.trim().toLowerCase());
+
+  for (let pass = 0; pass < 4 && distractors.length < 3; pass += 1) {
+    const batch = pickEnglishFallbackDistractors(
+      correctLabel,
+      3 - distractors.length,
+    );
+    if (batch.length === 0) break;
+    for (const label of batch) {
+      const key = label.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      distractors.push(label);
+      if (distractors.length >= 3) break;
+    }
+  }
+  return distractors;
+}
+
+function buildSafeContextBlock(
+  block: AiContextQuestion,
+  correctLabel: string,
+  distractors: string[],
+): AiContextQuestion {
+  const filled = fillDistractors(correctLabel, distractors);
+  const { options, correctId } = rebuildFourMcOptions(
+    correctLabel,
+    block.correctId,
+    filled,
+  );
+  return { ...block, options, correctId };
+}
+
 /** Strip Vietnamese / bilingual junk; backfill with English-only glosses if needed. */
 export function ensureEnglishContextOptions(
   block: AiContextQuestion,
@@ -110,24 +146,25 @@ export function ensureEnglishContextOptions(
     .filter((o) => o.label.trim().toLowerCase() !== correctLabel.toLowerCase())
     .map((o) => o.label);
 
-  while (distractors.length < 3 && correctLabel) {
-    for (const label of pickEnglishFallbackDistractors(correctLabel, 3 - distractors.length)) {
-      if (distractors.length >= 3) break;
-      if (distractors.some((d) => d.toLowerCase() === label.toLowerCase())) continue;
-      distractors.push(label);
+  if (correctLabel && isSafeEnglishContextOptionLabel(correctLabel)) {
+    const filled = fillDistractors(correctLabel, distractors);
+    if (filled.length >= 2) {
+      return buildSafeContextBlock(block, correctLabel, filled);
     }
-    break;
   }
 
-  if (!correctLabel || distractors.length < 2) {
-    return block;
+  for (const gloss of ENGLISH_FALLBACK_GLOSSES) {
+    const fallbackCorrect = englishContextOptionLabel(gloss);
+    if (!isSafeEnglishContextOptionLabel(fallbackCorrect)) continue;
+    const filled = fillDistractors(fallbackCorrect, []);
+    if (filled.length >= 2) {
+      return buildSafeContextBlock(block, fallbackCorrect, filled);
+    }
   }
 
-  const { options, correctId } = rebuildFourMcOptions(
-    correctLabel,
-    block.correctId,
-    distractors,
-  );
-
-  return { ...block, options, correctId };
+  return {
+    ...block,
+    options: [],
+    correctId: block.correctId,
+  };
 }
