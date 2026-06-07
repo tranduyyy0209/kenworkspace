@@ -5,6 +5,7 @@ import {
     extractHbrArticleFromHtml,
     isHbrArticleUrl,
 } from "@/lib/hbr-article-extract";
+import { sanitizeArticlePayload } from "@/lib/article-junk-filter";
 
 // jsdom is loaded lazily — on Netlify's Node runtime its require chain
 // pulls in @exodus/bytes (ESM-only) and crashes the whole route module
@@ -321,6 +322,34 @@ function computeReadingTime(words: number): number {
     return Math.max(1, Math.round(words / 200));
 }
 
+async function finalizeExtractedArticle(
+    article: ArticlePayload | null,
+): Promise<ArticlePayload | null> {
+    if (!article?.content?.trim()) return article;
+    try {
+        const cleaned = await sanitizeArticlePayload(article);
+        const removed = cleaned.junkBlocksRemoved ?? 0;
+        if (removed > 0) {
+            console.log("[fetch-article] junk-filter", {
+                url: article.url,
+                removed,
+            });
+        }
+        const { junkBlocksRemoved: _removed, ...rest } = cleaned;
+        if (!rest.textContent || rest.textContent.length < 80) {
+            return article;
+        }
+        const words = rest.textContent.split(/\s+/).filter(Boolean).length;
+        return { ...rest, readingTime: computeReadingTime(words) };
+    } catch (e) {
+        console.warn(
+            "[fetch-article] junk-filter failed",
+            e instanceof Error ? e.message : String(e),
+        );
+        return article;
+    }
+}
+
 async function extractArticle(
     html: string,
     url: string,
@@ -335,7 +364,7 @@ async function extractArticle(
     if (isHbrArticleUrl(url)) {
         hbrCandidate = extractHbrArticleFromHtml(html, url);
         if (hbrCandidate && (hbrCandidate.textContent?.length ?? 0) >= 2000) {
-            return hbrCandidate;
+            return finalizeExtractedArticle(hbrCandidate);
         }
     }
 
@@ -343,7 +372,7 @@ async function extractArticle(
     // when that happens, return whatever the regex-based HBR extractor
     // gave us (even if short) instead of crashing the route.
     const JSDOM = await loadJSDOM();
-    if (!JSDOM) return hbrCandidate;
+    if (!JSDOM) return finalizeExtractedArticle(hbrCandidate);
 
     const dom = new JSDOM(html, { url });
     const doc = dom.window.document;
@@ -354,7 +383,7 @@ async function extractArticle(
     if (!textContent || textContent.length < 80) {
         // Readability bailed but the HBR JSON envelope had *something* — better
         // a short HBR stub than a hard 422.
-        return hbrCandidate;
+        return finalizeExtractedArticle(hbrCandidate);
     }
 
     const words = textContent.split(/\s+/).filter(Boolean).length;
@@ -417,10 +446,12 @@ async function extractArticle(
     if (hbrCandidate) {
         const hbrLen = hbrCandidate.textContent?.length ?? 0;
         const readLen = readabilityPayload.textContent?.length ?? 0;
-        return hbrLen >= readLen ? hbrCandidate : readabilityPayload;
+        return finalizeExtractedArticle(
+            hbrLen >= readLen ? hbrCandidate : readabilityPayload,
+        );
     }
 
-    return readabilityPayload;
+    return finalizeExtractedArticle(readabilityPayload);
 }
 
 export async function GET(req: NextRequest) {

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
+    buildReadAnyBookmarklet,
     buildTranslateBookmarklet,
     buildVocabBookmarklet,
 } from "@/lib/bookmarklet-scripts";
@@ -14,6 +15,7 @@ export default function BookmarkletsPage() {
 
     const vocabHref = useMemo(() => buildVocabBookmarklet(base), [base]);
     const translateHref = useMemo(() => buildTranslateBookmarklet(base), [base]);
+    const readAnyHref = useMemo(() => buildReadAnyBookmarklet(base), [base]);
 
     return (
         <div className="mx-auto max-w-lg px-4 py-8">
@@ -21,7 +23,14 @@ export default function BookmarkletsPage() {
                 Browser bookmarklets
             </h1>
             <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-                Bôi đen từ trên bất kỳ trang nào → kéo link vào thanh Bookmark. Dùng{" "}
+                <strong className="font-medium text-zinc-800 dark:text-zinc-200">
+                    Translate / Save vocab:
+                </strong>{" "}
+                bôi đen một từ rồi bấm bookmark.{" "}
+                <strong className="font-medium text-zinc-800 dark:text-zinc-200">
+                    Read + Listen:
+                </strong>{" "}
+                mở trang bài báo bất kỳ → bấm bookmark (không cần bôi đen). Dùng{" "}
                 <strong className="font-medium text-zinc-800 dark:text-zinc-200">
                     {productionBase}
                 </strong>{" "}
@@ -39,6 +48,11 @@ export default function BookmarkletsPage() {
             </label>
 
             <div className="mt-6 space-y-4">
+                <BookmarkletCard
+                    title="Read + Listen"
+                    description="Trang báo đang mở → đọc sạch + nghe AI (highlight câu). Không cần bôi đen."
+                    href={readAnyHref}
+                />
                 <BookmarkletCard
                     title="Translate"
                     description="Dịch chi tiết (context, nghĩa, ví dụ) — popup nhỏ."
