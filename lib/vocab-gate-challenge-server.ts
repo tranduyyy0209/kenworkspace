@@ -8,6 +8,9 @@ import { resolveFlashcardIpa } from "@/lib/flashcard-display";
 import { parseFlashcardSenseSnapshot } from "@/lib/flashcard-sense-snapshot";
 import type { VocabPushGateRow } from "@/lib/push/vocab-push-gate-db";
 import {
+  deleteVocabPushGate,
+} from "@/lib/push/vocab-push-gate-db";
+import {
   flashcardRowToVocabItem,
   loadAllIeltsTopicVocab,
   loadUserFlashcardVocabByUserId,
@@ -108,6 +111,87 @@ async function loadWordKeyChallenge(
   return null;
 }
 
+async function syncGateRowFromChallenge(
+  db: SupabaseClient,
+  userId: string,
+  gateRow: VocabPushGateRow,
+  challenge: VocabGateChallenge,
+): Promise<void> {
+  const def = plainTextFromMaybeHtml(gateRow.definition);
+  const ex = plainTextFromMaybeHtml(gateRow.example);
+  if (
+    gateRow.word === challenge.word &&
+    gateRow.word_key === challenge.wordKey &&
+    gateRow.flashcard_id === challenge.flashcardId &&
+    def === challenge.definition &&
+    ex === challenge.example &&
+    gateRow.part_of_speech === challenge.partOfSpeech &&
+    gateRow.ipa === challenge.ipa
+  ) {
+    return;
+  }
+
+  await db
+    .from("vocab_push_gate")
+    .update({
+      word: challenge.word,
+      word_key: challenge.wordKey,
+      flashcard_id: challenge.flashcardId,
+      definition: challenge.definition,
+      example: challenge.example,
+      part_of_speech: challenge.partOfSpeech,
+      ipa: challenge.ipa,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("user_id", userId);
+}
+
+/** Overlay live flashcard (or IELTS) data onto a pending gate row. */
+export async function hydrateVocabGateChallengeFromLive(
+  db: SupabaseClient,
+  userId: string,
+  gateRow: VocabPushGateRow,
+): Promise<VocabGateChallenge | null> {
+  const base = gateRowToChallenge(gateRow);
+
+  if (gateRow.source === "ielts") {
+    const fromKey = await loadWordKeyChallenge(db, userId, gateRow.word_key);
+    return fromKey ?? base;
+  }
+
+  let fresh: VocabGateChallenge | null = null;
+  if (gateRow.flashcard_id) {
+    fresh = await loadFlashcardChallenge(db, userId, gateRow.flashcard_id);
+  }
+  if (!fresh) {
+    fresh = await loadWordKeyChallenge(db, userId, gateRow.word_key);
+  }
+  if (!fresh) {
+    await deleteVocabPushGate(db, userId).catch(() => {});
+    return null;
+  }
+
+  const merged: VocabGateChallenge = {
+    ...base,
+    wordKey: normalizeWordKey(fresh.word),
+    flashcardId: fresh.flashcardId,
+    word: fresh.word,
+    definition: fresh.definition,
+    example: fresh.example,
+    partOfSpeech: fresh.partOfSpeech,
+    ipa: fresh.ipa,
+    source: fresh.source,
+  };
+
+  try {
+    await syncGateRowFromChallenge(db, userId, gateRow, merged);
+  } catch (err) {
+    console.error("syncGateRowFromChallenge", err);
+  }
+
+  return merged;
+}
+
 /** Gate row first; else resolve from push deep-link hints (cardId / wordKey). */
 export async function resolveVocabGateChallenge(
   db: SupabaseClient,
@@ -115,7 +199,9 @@ export async function resolveVocabGateChallenge(
   gateRow: VocabPushGateRow | undefined,
   hints: { cardId?: string; wordKey?: string },
 ): Promise<VocabGateChallenge | null> {
-  if (gateRow) return gateRowToChallenge(gateRow);
+  if (gateRow) {
+    return hydrateVocabGateChallengeFromLive(db, userId, gateRow);
+  }
 
   const cardId = hints.cardId?.trim();
   if (cardId) {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
 import { z } from "zod";
+import { synthesizeOpenAiSpeechMp3 } from "@/lib/openai-tts-server";
 
 export async function GET() {
   return NextResponse.json({
@@ -13,8 +13,7 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
+  if (!process.env.OPENAI_API_KEY?.trim()) {
     return NextResponse.json(
       { error: "Examiner voice unavailable (missing API key)" },
       { status: 503 },
@@ -33,17 +32,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
 
-  const openai = new OpenAI({ apiKey });
-
   try {
-    const speech = await openai.audio.speech.create({
-      model: "tts-1",
-      voice: "nova",
-      input: parsed.data.text.slice(0, 4000),
-      response_format: "mp3",
-    });
-
-    const buffer = Buffer.from(await speech.arrayBuffer());
+    const buffer = await synthesizeOpenAiSpeechMp3(parsed.data.text);
     return NextResponse.json({
       audioBase64: buffer.toString("base64"),
       contentType: "audio/mpeg",

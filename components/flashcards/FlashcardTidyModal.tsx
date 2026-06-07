@@ -1,9 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Sparkles, X } from "lucide-react";
 import { toast } from "react-toastify";
+import { useI18n } from "@/components/i18n-provider";
+import { FlashcardTidyFillSection } from "@/components/flashcards/FlashcardTidyFillSection";
 import {
+  countFlashcardsNeedingCurate,
+  curateFlashcardsBulk,
+  type CurateBulkProgress,
+} from "@/lib/flashcard-curate-bulk";
+
+import {
+  createFlashcardSet,
   getFlashcardSets,
   moveFlashcardToSet,
   tidyFlashcardSet,
@@ -11,7 +20,7 @@ import {
   type Flashcard,
   type FlashcardSet,
 } from "@/lib/flashcard-storage";
-import { resolveToExistingBucket, type TidySetResult } from "@/lib/flashcard-set-ai";
+import { type TidySetResult } from "@/lib/flashcard-set-ai";
 
 type Props = {
   set: FlashcardSet;
@@ -21,11 +30,30 @@ type Props = {
 };
 
 export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
+  const { t } = useI18n();
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<TidySetResult | null>(null);
   const [applying, setApplying] = useState(false);
   const [renameApplied, setRenameApplied] = useState(false);
   const [movedIds, setMovedIds] = useState<Set<string>>(new Set());
+  const [curateNeeded, setCurateNeeded] = useState(0);
+  const [fillProgress, setFillProgress] = useState<CurateBulkProgress | null>(
+    null,
+  );
+  const [filledCount, setFilledCount] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    const id = window.setTimeout(() => {
+      if (!cancelled) {
+        setCurateNeeded(countFlashcardsNeedingCurate(cards));
+      }
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(id);
+    };
+  }, [cards]);
 
   const runTidy = async () => {
     setLoading(true);
@@ -45,26 +73,21 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
   const resolveSetId = async (
     name: string,
     cache: Map<string, string>,
+    targetAction?: "existing" | "create",
   ): Promise<string | null> => {
     const key = name.toLowerCase();
     if (cache.has(key)) return cache.get(key)!;
     const loaded = await getFlashcardSets();
-    const snapshots = loaded.map((s) => ({
-      id: s.id,
-      name: s.name,
-      sampleWords: [] as string[],
-      cardCount: s.cardCount ?? 0,
-    }));
-    const bucket = resolveToExistingBucket(name, snapshots);
-    if (bucket) {
-      cache.set(key, bucket.id);
-      cache.set(bucket.name.toLowerCase(), bucket.id);
-      return bucket.id;
-    }
     const found = loaded.find((s) => s.name.toLowerCase() === key);
     if (found) {
       cache.set(key, found.id);
       return found.id;
+    }
+    if (targetAction === "create") {
+      const created = await createFlashcardSet(name);
+      cache.set(key, created.id);
+      cache.set(created.name.toLowerCase(), created.id);
+      return created.id;
     }
     return null;
   };
@@ -84,11 +107,15 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
     }
   };
 
-  const applyMove = async (cardId: string, targetSetName: string) => {
+  const applyMove = async (
+    cardId: string,
+    targetSetName: string,
+    targetAction?: "existing" | "create",
+  ) => {
     setApplying(true);
     try {
       const cache = new Map<string, string>();
-      const targetId = await resolveSetId(targetSetName, cache);
+      const targetId = await resolveSetId(targetSetName, cache, targetAction);
       if (!targetId) {
         toast.error("Target collection not found");
         return;
@@ -104,22 +131,82 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
     }
   };
 
-  const applyAllMoves = async () => {
+  const applyAllMoves = async (silent = false) => {
+    if (!result?.outliers.length) return;
+    const cache = new Map<string, string>();
+    for (const o of result.outliers) {
+      if (movedIds.has(o.cardId)) continue;
+      const targetId = await resolveSetId(o.suggestedSetName, cache, o.targetAction);
+      if (!targetId) continue;
+      await moveFlashcardToSet(o.cardId, targetId);
+      setMovedIds((prev) => new Set(prev).add(o.cardId));
+    }
+    if (!silent) toast.success(t("flashcardTidyMovesDone"));
+  };
+
+  const applyFillAll = async (silent = false) => {
+    const needed = countFlashcardsNeedingCurate(cards);
+    if (needed <= 0) {
+      setCurateNeeded(0);
+      if (!silent) toast.info(t("flashcardTidyFillAllComplete"));
+      return;
+    }
+    setCurateNeeded(needed);
+    const bulk = await curateFlashcardsBulk(cards, {
+      onProgress: setFillProgress,
+    });
+    setFilledCount((n) => n + bulk.updated);
+    setCurateNeeded(Math.max(0, needed - bulk.updated));
+    setFillProgress(null);
+    if (!silent) {
+      if (bulk.updated > 0) {
+        toast.success(
+          t("flashcardTidyFillResult").replace("{n}", String(bulk.updated)),
+        );
+      } else {
+        toast.info(t("flashcardTidyFillAllComplete"));
+      }
+    }
+  };
+
+  const applyAllMovesClick = async () => {
     if (!result?.outliers.length) return;
     setApplying(true);
     try {
-      const cache = new Map<string, string>();
-      for (const o of result.outliers) {
-        if (movedIds.has(o.cardId)) continue;
-        const targetId = await resolveSetId(o.suggestedSetName, cache);
-        if (!targetId) continue;
-        await moveFlashcardToSet(o.cardId, targetId);
-        setMovedIds((prev) => new Set(prev).add(o.cardId));
-      }
-      toast.success("Moves applied");
+      await applyAllMoves();
       onApplied();
     } catch {
-      toast.error("Some moves failed");
+      toast.error(t("flashcardTidyMovesFailed"));
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  const applyFillAllClick = async () => {
+    setApplying(true);
+    try {
+      await applyFillAll();
+      onApplied();
+    } catch {
+      toast.error(t("flashcardTidyFillFailed"));
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  const applyEverything = async () => {
+    setApplying(true);
+    try {
+      if (result?.suggestedSetName && !renameApplied) {
+        await updateFlashcardSet(set.id, result.suggestedSetName);
+        setRenameApplied(true);
+      }
+      await applyAllMoves(true);
+      await applyFillAll(true);
+      toast.success(t("flashcardTidyApplyAllDone"));
+      onApplied();
+    } catch {
+      toast.error(t("flashcardTidyApplyAllFailed"));
     } finally {
       setApplying(false);
     }
@@ -127,6 +214,13 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
 
   const pendingOutliers =
     result?.outliers.filter((o) => !movedIds.has(o.cardId)) ?? [];
+  const pendingFill = Math.max(0, curateNeeded - filledCount);
+  const pendingRename =
+    result?.suggestedSetName &&
+    result.suggestedSetName.toLowerCase() !== set.name.toLowerCase() &&
+    !renameApplied;
+  const hasPendingWork =
+    !!pendingRename || pendingOutliers.length > 0 || pendingFill > 0;
 
   return (
     <div
@@ -143,10 +237,10 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
           <div>
             <h2 className="flex items-center gap-2 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
               <Sparkles className="h-5 w-5 text-amber-600" />
-              Tidy up
+              {t("flashcardTidyTitle")}
             </h2>
             <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-              {set.name} — {cards.length} cards · optional rename or moves (you approve each)
+              {set.name} — {cards.length} {t("flashcardTidySetSubtitle")}
             </p>
           </div>
           <button
@@ -165,19 +259,44 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
             onClick={() => void runTidy()}
             className="mt-4 w-full rounded-lg bg-zinc-900 py-2.5 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
           >
-            Review suggestions
+            {t("flashcardTidyReview")}
           </button>
         )}
+
+        {curateNeeded > 0 && !loading && !result ? (
+          <div className="mt-3">
+            <FlashcardTidyFillSection
+              neededCount={curateNeeded}
+              applying={applying}
+              fillProgress={fillProgress}
+              filledDone={filledCount}
+              onFillAll={() => void applyFillAllClick()}
+            />
+          </div>
+        ) : null}
 
         {loading && (
           <div className="mt-6 flex items-center justify-center gap-2 py-8 text-sm text-zinc-500">
             <Loader2 className="h-5 w-5 animate-spin" />
-            Looking for gentle tidy ideas…
+            {t("flashcardTidyLoadingSet")}
           </div>
         )}
 
-        {result && (
+        {(result || curateNeeded > 0) && !loading && result && (
           <div className="mt-4 space-y-4">
+            {hasPendingWork && result ? (
+              <button
+                type="button"
+                disabled={applying}
+                onClick={() => void applyEverything()}
+                className="w-full rounded-lg border border-sky-200 bg-sky-50 py-2.5 text-sm font-medium text-sky-900 hover:bg-sky-100 disabled:opacity-50 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100 dark:hover:bg-sky-950/60"
+              >
+                {applying ? t("flashcardTidyApplying") : t("flashcardTidyApplyAll")}
+              </button>
+            ) : null}
+
+            {result ? (
+              <>
             {result.suggestedSetName &&
             result.suggestedSetName.toLowerCase() !== set.name.toLowerCase() ? (
               <div className="rounded-lg border border-amber-200/80 bg-amber-50/60 px-3 py-2.5 dark:border-amber-800/50 dark:bg-amber-950/20">
@@ -215,7 +334,7 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
                     <button
                       type="button"
                       disabled={applying}
-                      onClick={() => void applyAllMoves()}
+                      onClick={() => void applyAllMovesClick()}
                       className="text-xs font-medium text-zinc-700 underline-offset-2 hover:underline dark:text-zinc-300"
                     >
                       Move all
@@ -233,6 +352,11 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
                       </p>
                       <p className="text-xs text-zinc-500">
                         → {o.suggestedSetName}{" "}
+                        {o.targetAction === "create" ? (
+                          <span className="text-amber-700 dark:text-amber-300">
+                            (new collection)
+                          </span>
+                        ) : null}{" "}
                         <span className="text-zinc-400">({o.register})</span>
                       </p>
                       <p className="mt-0.5 text-xs text-zinc-500">{o.reason}</p>
@@ -244,7 +368,9 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
                         <button
                           type="button"
                           disabled={applying}
-                          onClick={() => void applyMove(o.cardId, o.suggestedSetName)}
+                          onClick={() =>
+                            void applyMove(o.cardId, o.suggestedSetName, o.targetAction)
+                          }
                           className="mt-1 text-xs font-medium text-zinc-800 underline-offset-2 hover:underline dark:text-zinc-200"
                         >
                           Move
@@ -259,6 +385,16 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
                 No obvious misfits — cards look like one brain mode.
               </p>
             )}
+              </>
+            ) : null}
+
+            <FlashcardTidyFillSection
+              neededCount={curateNeeded}
+              applying={applying}
+              fillProgress={fillProgress}
+              filledDone={filledCount}
+              onFillAll={() => void applyFillAllClick()}
+            />
           </div>
         )}
       </div>

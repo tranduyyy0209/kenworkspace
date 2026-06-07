@@ -17,7 +17,6 @@ import {
   BookOpen,
   BookMarked,
   BookText,
-  Bot,
   CalendarClock,
   CalendarDays,
   ChessKing,
@@ -80,17 +79,6 @@ const ieltsSpeakingHub = {
   href: "/ielts-speaking",
   labelKey: "speak" as TranslationKey,
   icon: Mic,
-};
-const ieltsAiSpeakingLink = {
-  href: "/real-time-call",
-  labelKey: "aiSpeakingNav" as TranslationKey,
-  icon: Bot,
-};
-/** IELTS vocabulary notes (word + meaning sets); route `/flashcards` kept for bookmarks/API. */
-const ieltsVocabNotesLink = {
-  href: "/flashcards",
-  labelKey: "ieltsVocabNotes" as TranslationKey,
-  icon: NotebookText,
 };
 const studyNavEntries: {
   href: string;
@@ -238,8 +226,6 @@ function isPortfolioPath(pathname: string) {
   return ["/profile", "/contact"].includes(pathname);
 }
 function isIeltsPath(pathname: string) {
-  if (pathname.startsWith("/real-time-call")) return true;
-  if (pathname.startsWith("/flashcards")) return true;
   return (
     ieltsSkillLinks.some((link) => pathname.startsWith(link.href)) ||
     pathname.startsWith("/ielts-speaking")
@@ -365,20 +351,10 @@ function IeltsExpandedNavLinks({
     "group flex items-center gap-3 rounded-r-xl py-2.5 pr-4 text-base transition-all duration-200";
   const rowActive = NAV_LINK_ROW_ACTIVE;
   const rowIdle = NAV_LINK_ROW_IDLE;
-  const subBase =
-    "group flex items-center gap-3 rounded-r-xl py-2 pr-4 text-sm transition-all duration-200";
-  const subActive = NAV_LINK_SUB_ACTIVE;
-  const subIdle = NAV_LINK_SUB_IDLE;
   const q = filterQuery.trim();
   const ieltsHit = !q || navMatches(t("ielts"), filterQuery);
   const matchKey = (key: TranslationKey) =>
     !q || ieltsHit || navMatches(t(key), filterQuery);
-  /** Sub-item of Speaking: show when AI label matches or parent Speaking matches. */
-  const showAiUnderSpeaking =
-    !q ||
-    ieltsHit ||
-    navMatches(t(ieltsAiSpeakingLink.labelKey), filterQuery) ||
-    navMatches(t(ieltsSpeakingHub.labelKey), filterQuery);
   return (
     <>
       {ieltsSkillLinks
@@ -401,43 +377,6 @@ function IeltsExpandedNavLinks({
       {matchKey(ieltsSpeakingHub.labelKey)
         ? (() => {
             const link = ieltsSpeakingHub;
-            const active = isActive(pathname, link.href);
-            const Icon = link.icon;
-            return (
-              <NavSidebarRow
-                key={link.href}
-                href={link.href}
-                labelKey={link.labelKey}
-                onLinkClick={onLinkClick}
-                className={[rowBase, active ? rowActive : rowIdle].join(" ")}
-                active={active}
-                icon={Icon}
-              />
-            );
-          })()
-        : null}
-      {showAiUnderSpeaking
-        ? (() => {
-            const link = ieltsAiSpeakingLink;
-            const active = isActive(pathname, link.href);
-            const Icon = link.icon;
-            return (
-              <NavSidebarRow
-                key={link.href}
-                href={link.href}
-                labelKey={link.labelKey}
-                onLinkClick={onLinkClick}
-                className={[subBase, active ? subActive : subIdle].join(" ")}
-                active={active}
-                sub
-                icon={Icon}
-              />
-            );
-          })()
-        : null}
-      {matchKey(ieltsVocabNotesLink.labelKey)
-        ? (() => {
-            const link = ieltsVocabNotesLink;
             const active = isActive(pathname, link.href);
             const Icon = link.icon;
             return (
@@ -726,8 +665,6 @@ function SiteNavInner() {
     const ieltsLinksMatch = [
       ...ieltsSkillLinks,
       ieltsSpeakingHub,
-      ieltsVocabNotesLink,
-      ieltsAiSpeakingLink,
     ].some((l) => match(navT(l.labelKey)));
     const showIelts = !fq || match(navT("ielts")) || ieltsLinksMatch;
     const anyShown =

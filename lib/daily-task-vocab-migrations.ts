@@ -1,8 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  VOCAB_ADD_DAILY_LABEL,
+  VOCAB_ADD_DAILY_TARGET,
+} from "@/lib/vocab-save-daily-counter";
 
 export const VOCAB_ADD_FIVE_TASK_ID = "vocab_add_5";
-export const VOCAB_ADD_FIVE_LABEL = "New words";
-export const VOCAB_ADD_FIVE_TARGET = 5;
+export const VOCAB_ADD_FIVE_LABEL = VOCAB_ADD_DAILY_LABEL;
+export const VOCAB_ADD_FIVE_TARGET = VOCAB_ADD_DAILY_TARGET;
 
 type TemplateRow = {
   id: string;
@@ -16,7 +20,6 @@ type TemplateRow = {
 const VOCAB_ADD_FIVE_ANCHOR_IDS = new Set([
   "vocab_10",
   "vocab_practice_daily",
-  "vocab_reminder_daily",
   "flashcards_10",
   "flashcards",
 ]);
@@ -31,7 +34,7 @@ function hasVocabDeckTasks(rows: TemplateRow[]): boolean {
 }
 
 /**
- * Ensure the daily "save 5 new words" counter task exists for users who already
+ * Ensure the daily "edit 5 vocabulary cards" counter task exists for users who already
  * have vocabulary-related templates. Idempotent.
  */
 export async function ensureVocabAddFiveTemplate(

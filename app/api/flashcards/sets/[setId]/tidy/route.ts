@@ -5,13 +5,13 @@ import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseServer } from "@/lib/supabase-server";
 import {
   buildTidySetPrompt,
-  coerceMoveToExistingSet,
   FLASHCARD_REGISTERS,
   humanizeSetNameSuggestion,
   isMeaningfulSetRename,
   isFragmentationRename,
   looksLikeTaxonomySetName,
   parseJsonFromModel,
+  resolveMoveTarget,
   type SetSnapshot,
   type TidySetResult,
 } from "@/lib/flashcard-set-ai";
@@ -138,13 +138,14 @@ export async function POST(req: Request, { params }: Ctx) {
     const outliers = parsed.outliers
       .filter((o) => validIds.has(o.cardId))
       .flatMap((o) => {
-        const target = coerceMoveToExistingSet(o.suggestedSetName, otherSets);
-        if (!target) return [];
+        const resolved = resolveMoveTarget(o.suggestedSetName, otherSets);
+        if (!resolved) return [];
         return [
           {
             cardId: o.cardId,
             word: o.word,
-            suggestedSetName: target,
+            suggestedSetName: resolved.setName,
+            targetAction: resolved.action,
             register: FLASHCARD_REGISTERS.includes(
               o.register as (typeof FLASHCARD_REGISTERS)[number],
             )

@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef } from "react";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import { useDailyTasks } from "@/components/daily-tasks/daily-tasks-context";
 import {
-  VOCAB_REMINDER_COUNTER_KEY,
-  VOCAB_REMINDER_DAILY_TARGET,
-} from "@/lib/vocab-reminder-daily";
+  VOCAB_PRACTICE_COUNTER_KEY,
+  VOCAB_PRACTICE_DAILY_TARGET,
+} from "@/lib/vocab-practice-daily";
 import {
   isVocabGatePopupSnoozed,
   VOCAB_GATE_IN_APP_INTERVAL_MS,
@@ -35,8 +35,8 @@ export function useVocabGateInAppSchedule(opts: {
 
   const poll = useCallback(async () => {
     if (authLoading || !user) return;
-    const count = counters[VOCAB_REMINDER_COUNTER_KEY] ?? 0;
-    if (count >= VOCAB_REMINDER_DAILY_TARGET) return;
+    const count = counters[VOCAB_PRACTICE_COUNTER_KEY] ?? 0;
+    if (count >= VOCAB_PRACTICE_DAILY_TARGET) return;
     if (modalOpenRef.current) return;
     if (isVocabGatePopupSnoozed()) return;
 

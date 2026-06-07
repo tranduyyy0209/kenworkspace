@@ -1,5 +1,7 @@
 [build]
   command = "npm run build"
+  # Skip auto-deploy on git push — deploy manually: npm run deploy:netlify
+  ignore = "bash scripts/netlify-ignore-auto-build.sh"
   # Must be ".next" (not repo root). Empty publish in Netlify UI defaults to "/" and
   # @netlify/plugin-nextjs fails: "publish directory cannot be the same as the base directory".
   # Run `netlify deploy --prod --build` locally (NOT build + deploy --no-build — CSS 404).

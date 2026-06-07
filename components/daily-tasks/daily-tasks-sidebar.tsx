@@ -20,6 +20,7 @@ import {
   countTopLevelRemaining,
   DAILY_TASK_HREF_EDITABLE_IDS,
   filterChessTasksForToday,
+  filterVisibleDailyTaskTemplates,
   isChessTaskActiveToday,
   IELTS_TASK_SET,
   ONE_SHOT_DAILY_TASK_IDS,
@@ -147,7 +148,10 @@ export function DailyTasksSidebar({
   const [dropOverId, setDropOverId] = useState<string | null>(null);
 
   const sortedTemplates = useMemo(
-    () => [...templates].sort((a, b) => a.sortOrder - b.sortOrder),
+    () =>
+      filterVisibleDailyTaskTemplates([...templates]).sort(
+        (a, b) => a.sortOrder - b.sortOrder,
+      ),
     [templates],
   );
   /** Excludes chess tasks hidden for today (weekday vs weekend). */
@@ -234,9 +238,7 @@ export function DailyTasksSidebar({
     chessTemplates.every((tmpl) => isCounterTaskDone(tmpl));
   const vocabGroupDone =
     vocabTemplates.length > 0 &&
-    vocabTemplates.every((tmpl) =>
-      Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt),
-    );
+    vocabTemplates.every((tmpl) => isCounterTaskDone(tmpl));
 
   const rowBase =
     "group/row relative flex items-center gap-3 rounded-r-xl py-2.5 pr-4 text-base leading-snug transition-colors";

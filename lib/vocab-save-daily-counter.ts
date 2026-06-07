@@ -5,11 +5,19 @@ import {
   incrementDailyTaskCounterServer,
 } from "@/lib/daily-task-counter-server";
 import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
+import {
+  VOCAB_AI_COUNTER_KEY,
+  VOCAB_AI_DAILY_LABEL,
+  VOCAB_AI_DAILY_TARGET,
+  VOCAB_AI_TASK_ID,
+} from "@/lib/vocab-ai-daily";
 
-/** Daily task: save new flashcards (5 per day). Sidebar label: "New words". */
-export const VOCAB_ADD_TASK_ID = "vocab_add_5";
-export const VOCAB_SAVE_COUNTER_KEY = "vocab_save";
-export const VOCAB_ADD_DAILY_TARGET = 5;
+export {
+  VOCAB_AI_DAILY_LABEL as VOCAB_ADD_DAILY_LABEL,
+  VOCAB_AI_DAILY_TARGET as VOCAB_ADD_DAILY_TARGET,
+  VOCAB_AI_TASK_ID as VOCAB_ADD_TASK_ID,
+  VOCAB_AI_COUNTER_KEY as VOCAB_SAVE_COUNTER_KEY,
+};
 
 export type VocabSaveDailyCounterSnapshot = {
   vocabDailyCount: number;
@@ -29,14 +37,14 @@ export async function incrementVocabSaveCountersServer(
       ? await incrementDailyTaskCounterServer(
           db,
           userId,
-          VOCAB_SAVE_COUNTER_KEY,
-          VOCAB_ADD_TASK_ID,
+          VOCAB_AI_COUNTER_KEY,
+          VOCAB_AI_TASK_ID,
         )
       : await addDailyTaskCounterServer(
           db,
           userId,
-          VOCAB_SAVE_COUNTER_KEY,
-          VOCAB_ADD_TASK_ID,
+          VOCAB_AI_COUNTER_KEY,
+          VOCAB_AI_TASK_ID,
           n,
         );
 
@@ -52,9 +60,9 @@ export function publishVocabSaveDailyCounter(
 ): void {
   if (!snapshot || typeof window === "undefined") return;
   broadcastDailyCounterUpdate({
-    counterKey: VOCAB_SAVE_COUNTER_KEY,
+    counterKey: VOCAB_AI_COUNTER_KEY,
     value: snapshot.vocabDailyCount,
-    taskKey: VOCAB_ADD_TASK_ID,
+    taskKey: VOCAB_AI_TASK_ID,
     completed: snapshot.vocabDailyCompleted,
   });
 }
@@ -66,8 +74,8 @@ export function fallbackIncrementVocabSaveCounterClient(times = 1): void {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      counterKey: VOCAB_SAVE_COUNTER_KEY,
-      taskKey: VOCAB_ADD_TASK_ID,
+      counterKey: VOCAB_AI_COUNTER_KEY,
+      taskKey: VOCAB_AI_TASK_ID,
       mode: delta === 1 ? "increment" : "add",
       delta,
     }),

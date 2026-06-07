@@ -35,10 +35,23 @@ import {
 } from "@/lib/flashcard-set-topics";
 import { Layers, NotebookText, Plus, Sparkles } from "lucide-react";
 import { VocabAiTutorPanel } from "@/components/flashcards/VocabAiTutorPanel";
-import { FlashcardOrganizeAllModal } from "@/components/flashcards/FlashcardOrganizeAllModal";
-import { FlashcardTidyModal } from "@/components/flashcards/FlashcardTidyModal";
 import { useI18n } from "@/components/i18n-provider";
 import { AddFlashcardModal } from "@/components/ielts";
+
+const FlashcardOrganizeAllModal = dynamic(
+  () =>
+    import("@/components/flashcards/FlashcardOrganizeAllModal").then(
+      (m) => m.FlashcardOrganizeAllModal,
+    ),
+  { ssr: false },
+);
+const FlashcardTidyModal = dynamic(
+  () =>
+    import("@/components/flashcards/FlashcardTidyModal").then(
+      (m) => m.FlashcardTidyModal,
+    ),
+  { ssr: false },
+);
 const KindleImportModal = dynamic(
   () => import("@/components/kindle-import-modal").then((m) => m.KindleImportModal),
   { ssr: false },
@@ -497,6 +510,12 @@ export default function FlashcardsPage() {
         open={aiTutorSession !== null}
         onClose={() => setAiTutorSession(null)}
         sessionCards={aiTutorSession ?? []}
+        onCardUpdated={(updated) => {
+          setAiTutorSession((prev) =>
+            prev?.map((c) => (c.id === updated.id ? updated : c)) ?? null,
+          );
+          void reloadSetsAndCards();
+        }}
       />
     </div>);
 }

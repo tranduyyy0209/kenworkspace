@@ -379,6 +379,7 @@ export function CallKenPage({
   >("normal");
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isAgentSpeaking, setIsAgentSpeaking] = useState(false);
+  const [vocabExplanationDone, setVocabExplanationDone] = useState(false);
   const [attachmentPreview, setAttachmentPreview] =
     useState<CallKenAttachmentPreview>(null);
   const [discussionArticle, setDiscussionArticle] = useState<{
@@ -527,6 +528,7 @@ export function CallKenPage({
   const vocabMarkWordDoneTool = useMemo(
     () =>
       createVocabMarkWordDoneTool(() => {
+        setVocabExplanationDone(true);
         onVocabWordMarkedDoneRef.current?.();
       }),
     [],
@@ -540,6 +542,10 @@ export function CallKenPage({
   }, [session]);
 
   useEffect(() => {
+    setVocabExplanationDone(false);
+  }, [vocabWordKey]);
+
+  useEffect(() => {
     if (!isVocabEmbed) return;
     const active = sessionRef.current;
     const key = vocabWordKey?.trim() ?? "";
@@ -551,6 +557,7 @@ export function CallKenPage({
     }
     if (prevVocabWordKeyRef.current === key) return;
     prevVocabWordKeyRef.current = key;
+    setVocabExplanationDone(false);
 
     const handoff = vocabWordHandoffText?.trim();
     const preamble = instructionPreambleOverride?.trim();
@@ -566,11 +573,11 @@ export function CallKenPage({
         });
         const instructions = `${preamble}${baseInstructions}
 
-When speaking aloud:
-- Match this speaking speed: ${speakingSpeed}.
-- Wait at least 3–4 seconds after the user clearly finishes before you start talking (they may need thinking time).
-- Keep answers short (1–2 sentences) and ask only one question at a time, then stop and listen.
-- If the user starts speaking while you're talking, immediately stop and let them finish.`;
+When speaking aloud (vocab practice):
+- First explain definition and brief context, then ask for their example sentence.
+- Wait for the learner to finish before responding.
+- Do not read synonyms, antonyms, or saved examples aloud.
+- Match this speaking speed: ${speakingSpeed}.`;
         const agent = new RealtimeAgent({
           name: "Agent",
           instructions,
@@ -602,11 +609,10 @@ When speaking aloud:
 
   const startVocabSession = useCallback(async () => {
     if (!isVocabEmbed || sessionRef.current) return;
-    const audio = createAudio(sounds.dialing, { loop: true });
     setRuntimeError(null);
     setLoading(true);
     setIsAgentSpeaking(false);
-    audio.play();
+    setVocabExplanationDone(false);
     try {
       if (typeof navigator !== "undefined" && navigator.mediaDevices) {
         try {
@@ -615,11 +621,7 @@ When speaking aloud:
           });
           stream.getTracks().forEach((track) => track.stop());
         } catch {
-          setRuntimeError(
-            "Microphone permission is blocked. Voice input will not work.",
-          );
-          // In this flow voice is the whole point; don't keep “dialing”.
-          return;
+          // Listen-only vocab: continue even without mic.
         }
       }
       const selectedMode =
@@ -628,17 +630,16 @@ When speaking aloud:
       const customPreamble = instructionPreambleOverride?.trim() ?? "";
       const instructions = `${customPreamble}${baseInstructions}
 
-When speaking aloud:
-- Match this speaking speed: ${speakingSpeed}.
-- Wait at least 3–4 seconds after the user clearly finishes before you start talking (they may need thinking time).
-- Keep answers short (1–2 sentences) and ask only one question at a time, then stop and listen.
-- If the user starts speaking while you're talking, immediately stop and let them finish.`;
+When speaking aloud (vocab practice):
+- First explain definition and brief context, then ask for their example sentence.
+- Wait for the learner to finish before responding.
+- Do not read synonyms, antonyms, or saved examples aloud.
+- Match this speaking speed: ${speakingSpeed}.`;
       const agent = new RealtimeAgent({
         name: "Agent",
         instructions,
         tools: vocabRealtimeTools,
       });
-      void playBeep(880, 90, 0.02);
       const nextSession = new RealtimeSession(agent, {
         config: vocabRealtimeSessionConfig(speakingSpeed),
       });
@@ -694,7 +695,6 @@ When speaking aloud:
         CONNECT_TIMEOUT_MS,
         "Connecting",
       );
-      createAudio(sounds.connected, { volume: 0.7 }).play();
       const kickoff =
         vocabSessionKickoffText?.trim() ||
         vocabWordHandoffText?.trim() ||
@@ -714,7 +714,6 @@ When speaking aloud:
       markAgentSilent(0);
     } finally {
       setLoading(false);
-      audio.stop();
     }
   }, [
     isVocabEmbed,
@@ -974,11 +973,11 @@ When speaking aloud:
       ? t("vocabAiTutorConnecting")
       : session && isAgentSpeaking
         ? t("vocabAiTutorAiSpeaking")
-        : session
-          ? lastHeard
-            ? `Heard: ${lastHeard}`
-            : t("vocabAiTutorListening")
-          : t("vocabAiTutorSpeakIdle")
+        : session && vocabExplanationDone
+          ? t("vocabAiTutorDone")
+          : session
+            ? t("vocabAiTutorListening")
+            : t("vocabAiTutorSpeakIdle")
     : loading
       ? "Connecting…"
       : session && isAgentSpeaking

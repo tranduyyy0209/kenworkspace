@@ -17,19 +17,34 @@ export const ONE_SHOT_DAILY_TASK_IDS = new Set<string>([
 ]);
 
 export const VOCAB_TASK_IDS = [
-  "vocab_add_5",
   "vocab_10",
   "vocab_practice_daily",
-  "vocab_reminder_daily",
 ] as const;
 
 /** Removed from defaults — purged on template fetch for existing users. */
 export const RETIRED_DAILY_TASK_IDS = [
+  "vocab_add_5",
+  "vocab_reminder_daily",
   "vocab_sentence_5",
+  "flashcards_10",
+  "flashcards",
   "chess_game_15_10",
   "chess_analyze_wrong",
   "chess_game_puzzles_5",
 ] as const;
+
+const RETIRED_DAILY_TASK_ID_SET = new Set<string>(RETIRED_DAILY_TASK_IDS);
+
+/** Hide merged/legacy rows so Vocabulary group does not overlap "Other". */
+export function isVisibleDailyTaskTemplate(id: string): boolean {
+  return !RETIRED_DAILY_TASK_ID_SET.has(id);
+}
+
+export function filterVisibleDailyTaskTemplates<T extends { id: string }>(
+  templates: T[],
+): T[] {
+  return templates.filter((t) => isVisibleDailyTaskTemplate(t.id));
+}
 
 /** Chess daily tasks — same set every day (no weekend split). */
 export const CHESS_TASK_IDS = [
@@ -72,6 +87,7 @@ export function countTopLevelRemaining(
   templates: { id: string }[],
   tasks: { taskKey: string; completedAt: string | null }[],
 ): number {
+  const visible = filterVisibleDailyTaskTemplates(templates);
   const isDone = (id: string) =>
     Boolean(tasks.find((t) => t.taskKey === id)?.completedAt);
 
@@ -80,13 +96,13 @@ export function countTopLevelRemaining(
     return items.every((t) => isDone(t.id)) ? 0 : 1;
   };
 
-  const reading = templates.filter((t) => READING_TASK_SET.has(t.id));
-  const ielts = templates.filter((t) => IELTS_TASK_SET.has(t.id));
-  const vocab = templates.filter((t) => VOCAB_TASK_SET.has(t.id));
-  const chess = templates.filter(
+  const reading = visible.filter((t) => READING_TASK_SET.has(t.id));
+  const ielts = visible.filter((t) => IELTS_TASK_SET.has(t.id));
+  const vocab = visible.filter((t) => VOCAB_TASK_SET.has(t.id));
+  const chess = visible.filter(
     (t) => CHESS_TASK_SET.has(t.id) && isChessTaskActiveToday(t.id),
   );
-  const other = templates.filter((t) => isOtherDailyTaskId(t.id));
+  const other = visible.filter((t) => isOtherDailyTaskId(t.id));
 
   return (
     groupRemaining(reading) +

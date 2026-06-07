@@ -102,9 +102,48 @@ async function humanPause(
 }
 
 /**
- * On an online tutor catalog page (`…/online/{subject}-tutors`), slowly save
- * `count` tutors via the heart / “Save to my list” control.
- * Caller should have already navigated to the catalog URL.
+ * Browse catalog like a human — scroll/read only, no favorite (heart) clicks.
+ */
+export async function warmPreplyCatalogPage(
+  page: Page,
+  log: (...args: unknown[]) => void,
+): Promise<void> {
+  page.setDefaultTimeout(45_000);
+  await page.waitForLoadState("domcontentloaded").catch(() => {});
+  await dismissPreplyCookieBanner(page);
+  await humanPause(page, 1_100, 3_400);
+
+  if (randomChance(0.55, 0.88)) {
+    await wiggleMouseHuman(page).catch(() => {});
+  }
+  await dwellReadPage(page, { weight: "medium" }).catch(() => {});
+
+  if (randomChance(0.4, 0.75)) {
+    await page.mouse.wheel(0, randInt(280, 720)).catch(() => {});
+    await humanPause(page, 800, 2_200);
+    await dwellReadPage(page, { weight: "light" }).catch(() => {});
+  }
+
+  log("Preply catalog: warmup browse complete (hearts disabled)");
+}
+
+/**
+ * On `…/tutor/{id}`: read/scroll only — no Save to my list / heart click.
+ */
+export async function warmPreplyTutorPublicProfilePage(
+  page: Page,
+  log: (...args: unknown[]) => void,
+): Promise<void> {
+  page.setDefaultTimeout(45_000);
+  await page.waitForLoadState("domcontentloaded").catch(() => {});
+  await dismissPreplyCookieBanner(page);
+  await humanPause(page, 900, 2_400);
+  await dwellReadPage(page, { weight: "medium" }).catch(() => {});
+  log("Preply tutor public profile: warmup browse complete (hearts disabled)");
+}
+
+/**
+ * @deprecated Hearts disabled — use {@link warmPreplyCatalogPage} for catalog warmup.
  */
 export async function saveTutorsOnPreplyCatalog(
   page: Page,
@@ -225,7 +264,7 @@ export function isPreplyTutorPublicProfileUrl(url: string): boolean {
 }
 
 /**
- * On `…/tutor/{id}` (side panel): click heart / “Save to my list” before leaving the page.
+ * @deprecated Hearts disabled — use {@link warmPreplyTutorPublicProfilePage}.
  */
 export async function saveTutorHeartOnPublicProfilePage(
   page: Page,
@@ -503,7 +542,7 @@ function resendConfirmationEmailControl(page: Page): Locator {
 }
 
 /**
- * On the tutor catalog (after saving hearts): open Messages for one tutor,
+ * On the tutor catalog: open Messages for one tutor,
  * then click “Resend confirmation email” in the verify-email banner.
  */
 export async function preplyCatalogSendMessageAndResendVerification(
@@ -667,8 +706,8 @@ export type PreplyCatalogOutreachResult = {
 };
 
 /**
- * Catalog tab already loaded: random 1–3 hearts, then random 1–3 typed DMs on
- * different cards (scroll between attempts). Counts default to fresh random each call.
+ * Catalog tab already loaded: warmup browse, then random 1–3 typed DMs on
+ * different cards (scroll between attempts). Hearts/favorites are disabled.
  */
 export async function runPreplyCatalogHeartsAndMessages(
   page: Page,
@@ -679,19 +718,17 @@ export async function runPreplyCatalogHeartsAndMessages(
     messageCount?: number;
   },
 ): Promise<PreplyCatalogOutreachResult> {
-  const targetHearts =
-    opts.heartCount ?? randomPreplyCatalogLaunchHeartCount();
+  const targetHearts = 0;
   const targetMessages =
     opts.messageCount ?? randomPreplyCatalogLaunchMessageCount();
   const messageText = normalizeMessageForPreplyComposer(opts.messageText);
 
   log(
-    `Preply catalog outreach: plan ${targetHearts} heart(s), ${targetMessages} message(s)`,
+    `Preply catalog outreach: plan ${targetMessages} message(s) (hearts disabled)`,
   );
 
-  const { saved } = await saveTutorsOnPreplyCatalog(page, log, {
-    count: targetHearts,
-  });
+  await warmPreplyCatalogPage(page, log);
+  const saved = 0;
 
   if (targetMessages > 0 && messageText.length > 0) {
     await page.mouse.wheel(0, randInt(280, 620)).catch(() => {});

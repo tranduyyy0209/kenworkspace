@@ -18,7 +18,9 @@ import {
   buildVocabAiTutorPreamble,
   buildVocabAiWordHandoff,
   flashcardToVocabAiWord,
+  type VocabAiTutorWord,
 } from "@/lib/vocab-ai-tutor-context";
+import { enrichFlashcardForAiSpeak } from "@/lib/vocab-ai-enrich-client";
 import {
   canIncrementVocabAiDaily,
   VOCAB_AI_COUNTER_KEY,
@@ -41,16 +43,23 @@ export function VocabAiTutorPanel({
   open,
   onClose,
   sessionCards,
+  onCardUpdated,
 }: {
   open: boolean;
   onClose: () => void;
   sessionCards: Flashcard[];
+  onCardUpdated?: (card: Flashcard) => void;
 }) {
   const { t } = useI18n();
   const { counters } = useDailyTasks();
   const [wordIndex, setWordIndex] = useState(0);
   const [wordCountedForDaily, setWordCountedForDaily] = useState(false);
   const dailyCountedWordKeysRef = useRef<Set<string>>(new Set());
+  const [speakWord, setSpeakWord] = useState<VocabAiTutorWord | null>(null);
+  const [readyWordKey, setReadyWordKey] = useState<string | null>(null);
+  const [realtimeMounted, setRealtimeMounted] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const enrichAbortRef = useRef<AbortController | null>(null);
 
   const vocabAiCount = counters[VOCAB_AI_COUNTER_KEY] ?? 0;
   const dailyGoalDone = !canIncrementVocabAiDaily(vocabAiCount);
@@ -60,17 +69,54 @@ export function VocabAiTutorPanel({
     setWordIndex(0);
     dailyCountedWordKeysRef.current = new Set();
     setWordCountedForDaily(false);
+    setReadyWordKey(null);
+    setSpeakWord(null);
+    setRealtimeMounted(false);
   }, [open, sessionCards]);
 
   const currentCard = sessionCards[wordIndex] ?? null;
   const currentWordKey = currentCard?.id ?? `idx-${wordIndex}`;
   const multiWord = sessionCards.length > 1;
+  const progress = useMemo(
+    () => ({ index: wordIndex, total: sessionCards.length }),
+    [wordIndex, sessionCards.length],
+  );
 
   useEffect(() => {
     setWordCountedForDaily(dailyCountedWordKeysRef.current.has(currentWordKey));
   }, [currentWordKey]);
 
-  const currentWord = currentCard ? flashcardToVocabAiWord(currentCard) : null;
+  useEffect(() => {
+    if (!open || !currentCard) {
+      setSpeakWord(null);
+      setReadyWordKey(null);
+      return;
+    }
+
+    const baseWord = flashcardToVocabAiWord(currentCard);
+    setSpeakWord(baseWord);
+    setReadyWordKey(currentWordKey);
+    setRealtimeMounted(true);
+
+    enrichAbortRef.current?.abort();
+    const ac = new AbortController();
+    enrichAbortRef.current = ac;
+    setPreparing(true);
+
+    void enrichFlashcardForAiSpeak(currentCard, ac.signal)
+      .then(({ word, updated }) => {
+        if (ac.signal.aborted) return;
+        setSpeakWord(word);
+        setReadyWordKey(currentWordKey);
+        if (updated) onCardUpdated?.(updated);
+      })
+      .finally(() => {
+        if (!ac.signal.aborted) setPreparing(false);
+      });
+
+    return () => ac.abort();
+  }, [open, currentCard, currentWordKey, onCardUpdated]);
+
   const lemma = currentCard ? cardLemma(currentCard) || currentCard.word : "";
   const headingMeta = currentCard
     ? flashcardHeadingParenthetical(
@@ -78,39 +124,35 @@ export function VocabAiTutorPanel({
         resolveFlashcardIpa(currentCard),
       )
     : "";
-  const definition = currentWord?.definition?.trim() ?? "";
+  const definition = speakWord?.definition?.trim() ?? "";
   const examplePlain = currentCard
     ? plainTextForSpeech(currentCard.example).trim()
     : "";
 
   const tutorPreamble = useMemo(() => {
-    if (!currentWord) return "";
-    return buildVocabAiTutorPreamble(currentWord, {
-      index: wordIndex,
-      total: sessionCards.length,
-    });
-  }, [currentWord, wordIndex, sessionCards.length]);
+    if (!speakWord) return "";
+    return buildVocabAiTutorPreamble(speakWord, progress, "slow");
+  }, [speakWord, progress]);
 
   const vocabSessionKickoff = useMemo(() => {
-    if (!currentWord) return "";
-    return buildVocabAiSessionKickoff(currentWord, {
-      index: wordIndex,
-      total: sessionCards.length,
-    });
-  }, [currentWord, wordIndex, sessionCards.length]);
+    if (!speakWord) return "";
+    return buildVocabAiSessionKickoff(speakWord, progress);
+  }, [speakWord, progress]);
 
   const vocabWordHandoff = useMemo(() => {
-    if (!currentWord) return "";
-    return buildVocabAiWordHandoff(currentWord, {
-      index: wordIndex,
-      total: sessionCards.length,
-    });
-  }, [currentWord, wordIndex, sessionCards.length]);
+    if (!speakWord) return "";
+    return buildVocabAiWordHandoff(speakWord, progress);
+  }, [speakWord, progress]);
 
   const getApiKey = useCallback(async () => {
     const res = await fetch("/api/realtime-client-secret");
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error ?? "Failed to get session");
+    const data = (await res.json()) as { apiKey?: string; error?: string };
+    if (!res.ok) {
+      throw new Error(data.error ?? "Failed to get session");
+    }
+    if (!data.apiKey?.trim()) {
+      throw new Error("Failed to get session");
+    }
     return { apiKey: data.apiKey };
   }, []);
 
@@ -153,6 +195,9 @@ export function VocabAiTutorPanel({
   if (!open) return null;
 
   const empty = sessionCards.length === 0;
+  const enrichingNextWord =
+    preparing && readyWordKey != null && readyWordKey !== currentWordKey;
+  const showRealtime = realtimeMounted && speakWord != null;
 
   return (
     <div
@@ -222,16 +267,36 @@ export function VocabAiTutorPanel({
               ) : null}
 
               <div className="mt-3">
-                <CallKenPage
-                  getApiKey={getApiKey}
-                  layout="embedded"
-                  embeddedVariant="vocab"
-                  instructionPreambleOverride={tutorPreamble}
-                  vocabWordKey={currentWordKey}
-                  vocabSessionKickoffText={vocabSessionKickoff}
-                  vocabWordHandoffText={vocabWordHandoff}
-                  onVocabWordMarkedDone={handleAiMarkWordDone}
-                />
+                {preparing && !showRealtime ? (
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {t("vocabAiTutorEnriching")}
+                  </p>
+                ) : null}
+                {enrichingNextWord ? (
+                  <p className="mb-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {t("vocabAiTutorEnriching")}
+                  </p>
+                ) : null}
+                {showRealtime ? (
+                  <div
+                    className={
+                      enrichingNextWord
+                        ? "pointer-events-none opacity-40"
+                        : undefined
+                    }
+                  >
+                    <CallKenPage
+                      getApiKey={getApiKey}
+                      layout="embedded"
+                      embeddedVariant="vocab"
+                      instructionPreambleOverride={tutorPreamble}
+                      vocabWordKey={readyWordKey}
+                      vocabSessionKickoffText={vocabSessionKickoff}
+                      vocabWordHandoffText={vocabWordHandoff}
+                      onVocabWordMarkedDone={handleAiMarkWordDone}
+                    />
+                  </div>
+                ) : null}
               </div>
             </div>
 

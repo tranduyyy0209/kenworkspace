@@ -3,13 +3,24 @@
 import { useState } from "react";
 import { Loader2, Sparkles, X } from "lucide-react";
 import { toast } from "react-toastify";
+import { useI18n } from "@/components/i18n-provider";
+import { FlashcardTidyFillSection } from "@/components/flashcards/FlashcardTidyFillSection";
 import {
+  countFlashcardsNeedingCurate,
+  curateFlashcardsBulk,
+  type CurateBulkProgress,
+} from "@/lib/flashcard-curate-bulk";
+import {
+  createFlashcardSet,
+  getAllFlashcards,
   getFlashcardSets,
   moveFlashcardToSet,
+  runFlashcardBulkMutation,
   tidyAllFlashcardSets,
   updateFlashcardSet,
+  type Flashcard,
 } from "@/lib/flashcard-storage";
-import { resolveToExistingBucket, type TidyAllResult } from "@/lib/flashcard-set-ai";
+import { type TidyAllResult } from "@/lib/flashcard-set-ai";
 
 type Props = {
   setCount: number;
@@ -24,21 +35,38 @@ export function FlashcardOrganizeAllModal({
   onClose,
   onApplied,
 }: Props) {
+  const { t } = useI18n();
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<TidyAllResult | null>(null);
+  const [cards, setCards] = useState<Flashcard[]>([]);
+  const [curateNeeded, setCurateNeeded] = useState(0);
   const [applying, setApplying] = useState(false);
   const [renamedSetIds, setRenamedSetIds] = useState<Set<string>>(new Set());
   const [movedCardIds, setMovedCardIds] = useState<Set<string>>(new Set());
+  const [fillProgress, setFillProgress] = useState<CurateBulkProgress | null>(
+    null,
+  );
+  const [filledCount, setFilledCount] = useState(0);
 
   const run = async () => {
     setLoading(true);
     setResult(null);
+    setCards([]);
+    setCurateNeeded(0);
     setRenamedSetIds(new Set());
     setMovedCardIds(new Set());
+    setFillProgress(null);
+    setFilledCount(0);
     try {
-      setResult(await tidyAllFlashcardSets());
+      const [tidy, all] = await Promise.all([
+        tidyAllFlashcardSets(),
+        getAllFlashcards(),
+      ]);
+      setResult(tidy);
+      setCards(all);
+      setCurateNeeded(countFlashcardsNeedingCurate(all));
     } catch {
-      toast.error("Could not get tidy suggestions");
+      toast.error(t("flashcardTidyLoadFailed"));
     } finally {
       setLoading(false);
     }
@@ -47,43 +75,89 @@ export function FlashcardOrganizeAllModal({
   const resolveSetId = async (
     name: string,
     cache: Map<string, string>,
+    targetAction?: "existing" | "create",
   ): Promise<string | null> => {
     const key = name.toLowerCase();
     if (cache.has(key)) return cache.get(key)!;
     const loaded = await getFlashcardSets();
-    const snapshots = loaded.map((s) => ({
-      id: s.id,
-      name: s.name,
-      sampleWords: [] as string[],
-      cardCount: s.cardCount ?? 0,
-    }));
-    const bucket = resolveToExistingBucket(name, snapshots);
-    if (bucket) {
-      cache.set(key, bucket.id);
-      cache.set(bucket.name.toLowerCase(), bucket.id);
-      return bucket.id;
-    }
     const found = loaded.find((s) => s.name.toLowerCase() === key);
     if (found) {
       cache.set(key, found.id);
       return found.id;
     }
+    if (targetAction === "create") {
+      const created = await createFlashcardSet(name);
+      cache.set(key, created.id);
+      cache.set(created.name.toLowerCase(), created.id);
+      return created.id;
+    }
     return null;
+  };
+
+  const applyRenames = async (silent = false) => {
+    if (!result?.setRenames.length) return;
+    for (const r of result.setRenames) {
+      if (renamedSetIds.has(r.setId)) continue;
+      await updateFlashcardSet(r.setId, r.suggestedSetName);
+      setRenamedSetIds((prev) => new Set(prev).add(r.setId));
+    }
+    if (!silent) toast.success(t("flashcardTidyRenamesDone"));
+  };
+
+  const applyMoves = async (silent = false) => {
+    if (!result?.moves.length) return;
+    await runFlashcardBulkMutation(async () => {
+      const cache = new Map<string, string>();
+      for (const m of result.moves) {
+        if (movedCardIds.has(m.cardId)) continue;
+        const targetId = await resolveSetId(
+          m.suggestedSetName,
+          cache,
+          m.targetAction,
+        );
+        if (!targetId) continue;
+        await moveFlashcardToSet(m.cardId, targetId);
+        setMovedCardIds((prev) => new Set(prev).add(m.cardId));
+      }
+    });
+    if (!silent) toast.success(t("flashcardTidyMovesDone"));
+  };
+
+  const applyFillAll = async (silent = false) => {
+    const fresh = await getAllFlashcards();
+    setCards(fresh);
+    const needed = countFlashcardsNeedingCurate(fresh);
+    if (needed <= 0) {
+      setCurateNeeded(0);
+      if (!silent) toast.info(t("flashcardTidyFillAllComplete"));
+      return;
+    }
+    setCurateNeeded(needed);
+    const bulk = await curateFlashcardsBulk(fresh, {
+      onProgress: setFillProgress,
+    });
+    setFilledCount((n) => n + bulk.updated);
+    setCurateNeeded(Math.max(0, needed - bulk.updated));
+    setFillProgress(null);
+    if (!silent) {
+      if (bulk.updated > 0) {
+        toast.success(
+          t("flashcardTidyFillResult").replace("{n}", String(bulk.updated)),
+        );
+      } else {
+        toast.info(t("flashcardTidyFillAllComplete"));
+      }
+    }
   };
 
   const applyAllRenames = async () => {
     if (!result?.setRenames.length) return;
     setApplying(true);
     try {
-      for (const r of result.setRenames) {
-        if (renamedSetIds.has(r.setId)) continue;
-        await updateFlashcardSet(r.setId, r.suggestedSetName);
-        setRenamedSetIds((prev) => new Set(prev).add(r.setId));
-      }
-      toast.success("Set names updated");
+      await applyRenames();
       onApplied();
     } catch {
-      toast.error("Some renames failed");
+      toast.error(t("flashcardTidyRenamesFailed"));
     } finally {
       setApplying(false);
     }
@@ -93,18 +167,37 @@ export function FlashcardOrganizeAllModal({
     if (!result?.moves.length) return;
     setApplying(true);
     try {
-      const cache = new Map<string, string>();
-      for (const m of result.moves) {
-        if (movedCardIds.has(m.cardId)) continue;
-        const targetId = await resolveSetId(m.suggestedSetName, cache);
-        if (!targetId) continue;
-        await moveFlashcardToSet(m.cardId, targetId);
-        setMovedCardIds((prev) => new Set(prev).add(m.cardId));
-      }
-      toast.success("Cards moved");
+      await applyMoves();
       onApplied();
     } catch {
-      toast.error("Some moves failed");
+      toast.error(t("flashcardTidyMovesFailed"));
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  const applyFillAllClick = async () => {
+    setApplying(true);
+    try {
+      await applyFillAll();
+      onApplied();
+    } catch {
+      toast.error(t("flashcardTidyFillFailed"));
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  const applyEverything = async () => {
+    setApplying(true);
+    try {
+      await applyRenames(true);
+      await applyMoves(true);
+      await applyFillAll(true);
+      toast.success(t("flashcardTidyApplyAllDone"));
+      onApplied();
+    } catch {
+      toast.error(t("flashcardTidyApplyAllFailed"));
     } finally {
       setApplying(false);
     }
@@ -114,6 +207,9 @@ export function FlashcardOrganizeAllModal({
     result?.setRenames.filter((r) => !renamedSetIds.has(r.setId)) ?? [];
   const pendingMoves =
     result?.moves.filter((m) => !movedCardIds.has(m.cardId)) ?? [];
+  const pendingFill = Math.max(0, curateNeeded - filledCount);
+  const hasPendingWork =
+    pendingRenames.length > 0 || pendingMoves.length > 0 || pendingFill > 0;
 
   return (
     <div
@@ -130,10 +226,12 @@ export function FlashcardOrganizeAllModal({
           <div>
             <h2 className="flex items-center gap-2 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
               <Sparkles className="h-5 w-5 text-amber-600" />
-              Tidy up
+              {t("flashcardTidyTitle")}
             </h2>
             <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-              {setCount} collections · {cardCount} cards — gentle suggestions only; you choose what to apply
+              {t("flashcardTidyAllSubtitle")
+                .replace("{sets}", String(setCount))
+                .replace("{cards}", String(cardCount))}
             </p>
           </div>
           <button
@@ -152,28 +250,42 @@ export function FlashcardOrganizeAllModal({
             onClick={() => void run()}
             className="mt-4 w-full rounded-lg bg-zinc-900 py-2.5 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
           >
-            Review suggestions
+            {t("flashcardTidyReview")}
           </button>
         )}
 
         {loading && (
           <div className="mt-6 flex flex-col items-center gap-2 py-10 text-sm text-zinc-500">
             <Loader2 className="h-6 w-6 animate-spin" />
-            Looking at your collections…
+            {t("flashcardTidyLoading")}
           </div>
         )}
 
         {result && (
           <div className="mt-4 space-y-4">
+            {hasPendingWork ? (
+              <button
+                type="button"
+                disabled={applying}
+                onClick={() => void applyEverything()}
+                className="w-full rounded-lg border border-sky-200 bg-sky-50 py-2.5 text-sm font-medium text-sky-900 hover:bg-sky-100 disabled:opacity-50 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100 dark:hover:bg-sky-950/60"
+              >
+                {applying ? t("flashcardTidyApplying") : t("flashcardTidyApplyAll")}
+              </button>
+            ) : null}
+
             {result.summary ? (
-              <p className="text-sm text-zinc-600 dark:text-zinc-400">{result.summary}</p>
+              <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                {result.summary}
+              </p>
             ) : null}
 
             {result.setRenames.length > 0 ? (
               <section>
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-                    Clearer names ({pendingRenames.length} left)
+                    {t("flashcardTidyRenames")} ({pendingRenames.length}{" "}
+                    {t("flashcardTidyFillLeft")})
                   </h3>
                   {pendingRenames.length > 0 ? (
                     <button
@@ -182,7 +294,7 @@ export function FlashcardOrganizeAllModal({
                       onClick={() => void applyAllRenames()}
                       className="text-xs font-medium text-zinc-800 underline-offset-2 hover:underline dark:text-zinc-200"
                     >
-                      Apply all
+                      {t("flashcardTidyApplyAllSection")}
                     </button>
                   ) : null}
                 </div>
@@ -198,21 +310,24 @@ export function FlashcardOrganizeAllModal({
                       </p>
                       <p className="mt-0.5 text-xs text-zinc-500">{r.reason}</p>
                       {renamedSetIds.has(r.setId) ? (
-                        <span className="text-xs text-emerald-600">Done</span>
+                        <span className="text-xs text-emerald-600">
+                          {t("flashcardTidyDone")}
+                        </span>
                       ) : null}
                     </li>
                   ))}
                 </ul>
               </section>
             ) : (
-              <p className="text-sm text-zinc-500">Set names look fine.</p>
+              <p className="text-sm text-zinc-500">{t("flashcardTidyNamesOk")}</p>
             )}
 
             {result.moves.length > 0 ? (
               <section>
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-                    May fit better elsewhere ({pendingMoves.length} left)
+                    {t("flashcardTidyMoves")} ({pendingMoves.length}{" "}
+                    {t("flashcardTidyFillLeft")})
                   </h3>
                   {pendingMoves.length > 0 ? (
                     <button
@@ -221,7 +336,7 @@ export function FlashcardOrganizeAllModal({
                       onClick={() => void applyAllMoves()}
                       className="text-xs font-medium text-zinc-800 underline-offset-2 hover:underline dark:text-zinc-200"
                     >
-                      Move all
+                      {t("flashcardTidyApplyAllSection")}
                     </button>
                   ) : null}
                 </div>
@@ -234,10 +349,17 @@ export function FlashcardOrganizeAllModal({
                       <p className="font-medium">{m.word}</p>
                       <p className="text-xs text-zinc-500">
                         {m.fromSetName} → {m.suggestedSetName}
+                        {m.targetAction === "create" ? (
+                          <span className="ml-1 text-amber-700 dark:text-amber-300">
+                            ({t("flashcardTidyNewCollection")})
+                          </span>
+                        ) : null}
                       </p>
                       <p className="mt-0.5 text-xs text-zinc-500">{m.reason}</p>
                       {movedCardIds.has(m.cardId) ? (
-                        <span className="text-xs text-emerald-600">Moved</span>
+                        <span className="text-xs text-emerald-600">
+                          {t("flashcardTidyDone")}
+                        </span>
                       ) : null}
                     </li>
                   ))}
@@ -245,9 +367,17 @@ export function FlashcardOrganizeAllModal({
               </section>
             ) : (
               <p className="text-sm text-emerald-700 dark:text-emerald-400">
-                No cross-set moves suggested.
+                {t("flashcardTidyNoMoves")}
               </p>
             )}
+
+            <FlashcardTidyFillSection
+              neededCount={curateNeeded}
+              applying={applying}
+              fillProgress={fillProgress}
+              filledDone={filledCount}
+              onFillAll={() => void applyFillAllClick()}
+            />
           </div>
         )}
       </div>

@@ -10,6 +10,7 @@ import { AddFlashcardModal } from "@/components/ielts";
 import { storeEngooCallContext } from "@/lib/engoo-call-context";
 import { buildHbrEngooTutorPayload } from "@/lib/guardian-engoo-tutor-payload";
 import { ArticleReadBody } from "@/components/articles/article-read-body";
+import { ArticleListenPlayer } from "@/components/articles/article-listen-player";
 import { createArticleReadLoadGeneration } from "@/lib/article-read-load-generation";
 import { shouldDismissSelectionLookup } from "@/components/lookup/selection-lookup-floating";
 import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
@@ -473,6 +474,12 @@ function HbrReadInner() {
           ) : (
             <div className="rounded-3xl border border-zinc-200/70 bg-white px-5 py-8 shadow-[0_4px_32px_-8px_rgba(15,23,42,0.08)] dark:border-zinc-800 dark:bg-zinc-900/85 sm:px-8 sm:py-10">
               <article className="w-full min-w-0">
+                <ArticleListenPlayer
+                  cacheKey={urlParam}
+                  title={title ?? ""}
+                  html={html ?? ""}
+                  articleBodyRef={articleBodyRef}
+                />
                 <h1 className="text-balance text-[1.65rem] font-bold leading-snug tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
                   {title}
                 </h1>

@@ -1124,58 +1124,6 @@ export function DolphinOpenProfilePairPanel({
     void fetch("/api/local-mac-audio-on", { method: "DELETE" }).catch(() => {});
   }
 
-  async function maybeHeartTutorFromStudent(studentProfileId: string, tutorProfileId: string) {
-    if (profilesStoppedRef.current) return;
-    if (!alwaysLessonChatTabs || typeof window === "undefined") return;
-    const h = window.location.hostname;
-    if (h !== "localhost" && h !== "127.0.0.1") return;
-
-    const key = `preply_heart_last_ms:${studentProfileId}`;
-    const last = Number(window.localStorage.getItem(key) ?? "0");
-    if (Number.isFinite(last) && Date.now() - last < 12 * 60 * 60 * 1000) {
-      return;
-    }
-
-    try {
-      const urlRes = await authFetch(
-        `/api/dolphin/tutor-public-url?profileId=${encodeURIComponent(tutorProfileId)}`,
-      );
-      const urlJson = (await urlRes.json().catch(() => null)) as
-        | { ok: true; tutorPublicUrl: string }
-        | { ok: false; reason?: string }
-        | null;
-      if (!urlRes.ok || !urlJson || !urlJson.ok || !urlJson.tutorPublicUrl) {
-        return;
-      }
-
-      const knownWsEndpoint = readCachedDolphinWsEndpoint(studentProfileId);
-      const res = await authFetch("/api/dolphin/preply-tutor-heart", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          profileId: studentProfileId,
-          tutorPublicUrl: urlJson.tutorPublicUrl,
-          ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
-          ...(knownWsEndpoint && !profilesStoppedRef.current
-            ? { profileAlreadyOpen: true }
-            : {}),
-        }),
-      });
-      const json = (await res.json().catch(() => null)) as
-        | { ok: true; saved: boolean }
-        | { ok: false; reason?: string }
-        | null;
-      if (res.ok && json && json.ok) {
-        window.localStorage.setItem(key, String(Date.now()));
-        if (json.saved) {
-          toast.info("Saved tutor (heart)");
-        }
-      }
-    } catch {
-      // non-fatal
-    }
-  }
-
   /** When Preply redirects to /login, retry using creds from Dolphin profile Notes. */
   async function ensurePreplyLoginFromProfileNotes(
     profileId: string,
@@ -1757,9 +1705,6 @@ export function DolphinOpenProfilePairPanel({
             setWsStudent(studentRes.wsEndpoint);
             wsStudentRef.current = studentRes.wsEndpoint;
             setStudentStartError(null);
-            if (!isCancelled()) {
-              void maybeHeartTutorFromStudent(sid, tid);
-            }
           }
 
           classroomJoined = Boolean(tutorRes?.ok && studentRes?.ok);

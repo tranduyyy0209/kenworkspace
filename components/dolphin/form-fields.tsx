@@ -802,7 +802,7 @@ export function FormFields({
           data-1p-ignore="true"
           data-lpignore="true"
           data-form-type="other"
-          placeholder="http://host:port:user:pass"
+          placeholder="label|host:port:user:pass"
           className={`${DOLPHIN_INPUT_CLASS} w-full font-mono`}
         />
         </div>

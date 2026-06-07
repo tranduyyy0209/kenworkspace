@@ -37,7 +37,7 @@ export function realtimeSessionAudioConfig(
       },
       output: {
         format: { type: "audio/pcm" as const, rate: 24000 },
-        voice: "cedar" as const,
+        voice: "shimmer" as const,
       },
     },
   };
@@ -47,8 +47,9 @@ export function vocabRealtimeSessionConfig(speakingSpeed: "slow" | "normal" | "f
   return realtimeSessionAudioConfig(
     speakingSpeed,
     "User speaks English; vocabulary practice.",
+    { patientTurnTaking: true },
   );
 }
 
 export const VOCAB_REALTIME_KICKOFF_FALLBACK =
-  "I'm ready to practice vocabulary. Please start now — greet me briefly in English and ask your first question about the word in your instructions.";
+  "Explain the word's definition and brief context first, then ask for an example sentence. Do not read synonyms or saved examples.";

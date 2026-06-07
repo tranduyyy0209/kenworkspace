@@ -135,7 +135,10 @@ export function BulkCreateForm({
   }, [parsedNames, parsedProxies, parsedNotes, parsedRefLinks]);
 
   const preflightError = useMemo<string | null>(() => {
-    if (proxyErrors.length > 0) return "Fix proxy parse errors first.";
+    if (proxyErrors.length > 0) {
+      const first = proxyErrors[0]!;
+      return `Proxy dòng ${first.line}: ${first.reason}`;
+    }
     if (nameErrors.length > 0) return "Fix name parse errors first.";
     if (refLinkErrors.length > 0) return "Fix Preply ref link errors first.";
     if (parsedNames.length === 0) return null;

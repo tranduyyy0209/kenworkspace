@@ -1,5 +1,6 @@
 import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
 import { DIARY_PATH } from "@/lib/diary-route";
+import { VOCAB_AI_DAILY_LABEL } from "@/lib/vocab-ai-daily";
 
 /** Lichess library + game (`gp_*`) puzzles share one daily counter. */
 export const CHESS_PUZZLES_DAILY_TARGET = 15;
@@ -47,35 +48,19 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     is_default: true,
   },
   {
-    id: "vocab_add_5",
-    label: "New words",
+    id: "vocab_10",
+    label: VOCAB_AI_DAILY_LABEL,
     href: "/flashcards",
     sort_order: 4,
     target_count: 5,
     is_default: true,
   },
   {
-    id: "vocab_10",
-    label: "Check words",
-    href: "/flashcards",
-    sort_order: 5,
-    target_count: 5,
-    is_default: true,
-  },
-  {
     id: "vocab_practice_daily",
-    label: "Vocab practice",
+    label: "Word practice",
     href: "/flashcards/practice",
-    sort_order: 6,
+    sort_order: 5,
     target_count: 10,
-    is_default: true,
-  },
-  {
-    id: "vocab_reminder_daily",
-    label: "Word reminder",
-    href: "/flashcards?vocabGate=1",
-    sort_order: 7,
-    target_count: 5,
     is_default: true,
   },
   {

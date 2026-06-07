@@ -28,7 +28,7 @@ async function createRealtimeEphemeralKey() {
             model: "gpt-realtime",
             audio: {
                 output: {
-                    voice: "cedar",
+                    voice: "shimmer",
                 },
             },
             instructions:

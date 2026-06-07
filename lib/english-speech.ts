@@ -43,7 +43,7 @@ export function speakEnglish(
 
   const utterance = new SpeechSynthesisUtterance(spoken);
   utterance.lang = opts.lang ?? "en-US";
-  utterance.rate = opts.rate ?? 0.92;
+  utterance.rate = opts.rate ?? 0.82;
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(utterance);
 }

@@ -12,8 +12,37 @@ import {
     legacyFieldsFromSnapshot,
     parseFlashcardSenseSnapshot,
 } from "@/lib/flashcard-sense-snapshot";
+import { incrementVocabSaveCountersServer } from "@/lib/vocab-save-daily-counter";
 
 const MAX_ACTIVE_PER_SET = 5;
+
+function patchCountsForVocabDaily(updates: Record<string, unknown>): boolean {
+  return (
+    "word" in updates ||
+    "definition" in updates ||
+    "example" in updates ||
+    "ipa" in updates ||
+    "sense_snapshot" in updates ||
+    "part_of_speech" in updates ||
+    "short_definition" in updates
+  );
+}
+
+async function attachVocabDailyCounter(
+  userId: string,
+  payload: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const vocabCounter = await incrementVocabSaveCountersServer(
+    supabaseServer,
+    userId,
+    1,
+  );
+  return {
+    ...payload,
+    vocabDailyCount: vocabCounter?.vocabDailyCount ?? null,
+    vocabDailyCompleted: vocabCounter?.vocabDailyCompleted ?? false,
+  };
+}
 
 export async function PATCH(req: Request, { params }: {
     params: Promise<{
@@ -165,7 +194,18 @@ export async function PATCH(req: Request, { params }: {
             }
             throw error;
         }
-        return NextResponse.json(mapFlashcardRow(data as FlashcardApiRow));
+        const row = mapFlashcardRow(data as FlashcardApiRow);
+        const countsDaily = patchCountsForVocabDaily(
+            updates as Record<string, unknown>,
+        );
+        if (countsDaily) {
+            return NextResponse.json(
+                await attachVocabDailyCounter(user.id, {
+                    ...(row as unknown as Record<string, unknown>),
+                }),
+            );
+        }
+        return NextResponse.json(row);
     }
     catch (e) {
         console.error("flashcards card PATCH", e);
@@ -189,7 +229,9 @@ export async function DELETE(req: Request, { params }: {
             .eq("user_id", user.id);
         if (error)
             throw error;
-        return NextResponse.json({ ok: true });
+        return NextResponse.json(
+            await attachVocabDailyCounter(user.id, { ok: true }),
+        );
     }
     catch (e) {
         console.error("flashcards card DELETE", e);

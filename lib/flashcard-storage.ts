@@ -57,6 +57,56 @@ function mapFlashcardFromApi(r: {
     };
 }
 const API = "/api/flashcards";
+
+export const FLASHCARD_CHANGED_EVENT = "flashcard-changed";
+
+let bulkMutationDepth = 0;
+let notifyDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+let allCardsCache: FlashcardWithSetName[] | null = null;
+let allCardsInflight: Promise<FlashcardWithSetName[]> | null = null;
+let setsCache: FlashcardSet[] | null = null;
+let setsInflight: Promise<FlashcardSet[]> | null = null;
+const cardsBySetCache = new Map<string, Flashcard[]>();
+const cardsBySetInflight = new Map<string, Promise<Flashcard[]>>();
+
+export function invalidateFlashcardListCaches(): void {
+    allCardsCache = null;
+    setsCache = null;
+    cardsBySetCache.clear();
+}
+
+/** Batch many card writes — one cache bust + one change event at the end. */
+export async function runFlashcardBulkMutation<T>(
+    fn: () => Promise<T>,
+): Promise<T> {
+    bulkMutationDepth++;
+    try {
+        return await fn();
+    } finally {
+        bulkMutationDepth--;
+        if (bulkMutationDepth === 0) {
+            invalidateFlashcardListCaches();
+            notifyFlashcardChanged();
+        }
+    }
+}
+
+function notifyFlashcardChanged(cardId?: string) {
+    if (typeof window === "undefined") return;
+    if (bulkMutationDepth > 0) return;
+    if (notifyDebounceTimer) clearTimeout(notifyDebounceTimer);
+    notifyDebounceTimer = setTimeout(() => {
+        notifyDebounceTimer = null;
+        invalidateFlashcardListCaches();
+        window.dispatchEvent(
+            new CustomEvent(FLASHCARD_CHANGED_EVENT, {
+                detail: { cardId: cardId?.trim() || null },
+            }),
+        );
+    }, 250);
+}
+
 async function getJson<T>(res: Response): Promise<T> {
     const data = await res.json();
     if (!res.ok)
@@ -88,82 +138,112 @@ export async function getFlashcardStudyMeta(): Promise<{
 }
 
 export async function getFlashcardSets(): Promise<FlashcardSet[]> {
-    const res = await ieltsGuestFetch(API + "/sets");
-    const data = await getJson<Array<{
-        id: string;
-        name: string;
-        createdAt?: string;
-        created_at?: string;
-        topic?: FlashcardRegister;
-        pinned?: boolean;
-        cardCount?: number;
-        activeCount?: number;
-    }>>(res);
-    return data.map((r) => ({
-        id: r.id,
-        name: r.name,
-        createdAt: r.createdAt ?? r.created_at ?? "",
-        topic: r.topic,
-        pinned: r.pinned ?? false,
-        cardCount: r.cardCount ?? 0,
-        activeCount: r.activeCount ?? 0,
-    }));
+    if (setsCache) return setsCache;
+    if (setsInflight) return setsInflight;
+    setsInflight = (async () => {
+        const res = await ieltsGuestFetch(API + "/sets");
+        const data = await getJson<Array<{
+            id: string;
+            name: string;
+            createdAt?: string;
+            created_at?: string;
+            topic?: FlashcardRegister;
+            pinned?: boolean;
+            cardCount?: number;
+            activeCount?: number;
+        }>>(res);
+        const mapped = data.map((r) => ({
+            id: r.id,
+            name: r.name,
+            createdAt: r.createdAt ?? r.created_at ?? "",
+            topic: r.topic,
+            pinned: r.pinned ?? false,
+            cardCount: r.cardCount ?? 0,
+            activeCount: r.activeCount ?? 0,
+        }));
+        setsCache = mapped;
+        return mapped;
+    })().finally(() => {
+        setsInflight = null;
+    });
+    return setsInflight;
 }
 export type FlashcardWithSetName = Flashcard & { setName: string };
 
 export async function getAllFlashcards(): Promise<FlashcardWithSetName[]> {
-    const res = await ieltsGuestFetch(`${API}/cards`);
-    const data = await getJson<{
-        cards: Array<{
+    if (allCardsCache) return allCardsCache;
+    if (allCardsInflight) return allCardsInflight;
+    allCardsInflight = (async () => {
+        const res = await ieltsGuestFetch(`${API}/cards`);
+        const data = await getJson<{
+            cards: Array<{
+                id: string;
+                setId: string;
+                setName: string;
+                word: string;
+                definition: string;
+                example: string;
+                partOfSpeech?: string;
+                ipa?: string;
+                isActive?: boolean;
+                createdAt: string;
+                senseSnapshot?: FlashcardSenseSnapshot;
+            }>;
+        }>(res);
+        const mapped = (data.cards ?? []).map((r) => ({
+            ...mapFlashcardFromApi(r),
+            setName: r.setName,
+        }));
+        allCardsCache = mapped;
+        return mapped;
+    })().finally(() => {
+        allCardsInflight = null;
+    });
+    return allCardsInflight;
+}
+
+export async function getFlashcardsBySet(setId: string): Promise<Flashcard[]> {
+    const cached = cardsBySetCache.get(setId);
+    if (cached) return cached;
+    const inflight = cardsBySetInflight.get(setId);
+    if (inflight) return inflight;
+    const promise = (async () => {
+        const res = await ieltsGuestFetch(`${API}/sets/${setId}/cards`);
+        const data = await getJson<Array<{
             id: string;
-            setId: string;
-            setName: string;
+            setId?: string;
+            set_id?: string;
             word: string;
             definition: string;
             example: string;
             partOfSpeech?: string;
             ipa?: string;
             isActive?: boolean;
-            createdAt: string;
+            createdAt?: string;
+            created_at?: string;
             senseSnapshot?: FlashcardSenseSnapshot;
-        }>;
-    }>(res);
-    return (data.cards ?? []).map((r) => ({
-        ...mapFlashcardFromApi(r),
-        setName: r.setName,
-    }));
-}
-
-export async function getFlashcardsBySet(setId: string): Promise<Flashcard[]> {
-    const res = await ieltsGuestFetch(`${API}/sets/${setId}/cards`);
-    const data = await getJson<Array<{
-        id: string;
-        setId?: string;
-        set_id?: string;
-        word: string;
-        definition: string;
-        example: string;
-        partOfSpeech?: string;
-        ipa?: string;
-        isActive?: boolean;
-        createdAt?: string;
-        created_at?: string;
-        senseSnapshot?: FlashcardSenseSnapshot;
-    }>>(res);
-    return data.map((r) =>
-        mapFlashcardFromApi({
-            id: r.id,
-            setId: r.setId ?? r.set_id ?? "",
-            word: r.word,
-            definition: r.definition,
-            example: r.example,
-            partOfSpeech: r.partOfSpeech,
-            ipa: r.ipa,
-            isActive: r.isActive,
-            createdAt: r.createdAt ?? r.created_at ?? "",
-            senseSnapshot: r.senseSnapshot,
-        }),
-    );
+        }>>(res);
+        const mapped = data.map((r) =>
+            mapFlashcardFromApi({
+                id: r.id,
+                setId: r.setId ?? r.set_id ?? "",
+                word: r.word,
+                definition: r.definition,
+                example: r.example,
+                partOfSpeech: r.partOfSpeech,
+                ipa: r.ipa,
+                isActive: r.isActive,
+                createdAt: r.createdAt ?? r.created_at ?? "",
+                senseSnapshot: r.senseSnapshot,
+            }),
+        );
+        cardsBySetCache.set(setId, mapped);
+        return mapped;
+    })().finally(() => {
+        cardsBySetInflight.delete(setId);
+    });
+    cardsBySetInflight.set(setId, promise);
+    return promise;
 }
 export async function createFlashcardSet(
     name: string,
@@ -185,6 +265,7 @@ export async function createFlashcardSet(
         topic?: FlashcardRegister;
         pinned?: boolean;
     }>(res);
+    invalidateFlashcardListCaches();
     return {
         id: r.id,
         name: r.name,
@@ -277,6 +358,7 @@ export async function tidyAllFlashcardSets(): Promise<TidyAllResult> {
 export async function deleteFlashcardSet(setId: string): Promise<void> {
     const res = await ieltsGuestFetch(`${API}/sets/${setId}`, { method: "DELETE" });
     await getJson(res);
+    invalidateFlashcardListCaches();
 }
 export async function addFlashcard(
     setId: string,
@@ -321,6 +403,7 @@ export async function addFlashcard(
             applyVocabSaveDailyCounterFromResponse(r, 1),
         )
         .catch(() => {});
+    notifyFlashcardChanged(r.id);
     return mapFlashcardFromApi(r);
 }
 
@@ -354,7 +437,17 @@ export async function setFlashcardActive(
 }
 export async function deleteFlashcard(id: string): Promise<void> {
     const res = await ieltsGuestFetch(`${API}/cards/${id}`, { method: "DELETE" });
-    await getJson(res);
+    const r = await getJson<{
+        ok?: boolean;
+        vocabDailyCount?: number | null;
+        vocabDailyCompleted?: boolean;
+    }>(res);
+    import("@/lib/vocab-save-daily-counter")
+        .then(({ applyVocabSaveDailyCounterFromResponse }) =>
+            applyVocabSaveDailyCounterFromResponse(r, 1),
+        )
+        .catch(() => {});
+    notifyFlashcardChanged(id);
 }
 export async function updateFlashcard(
     id: string,
@@ -363,6 +456,7 @@ export async function updateFlashcard(
     example: string = "",
     ipa?: string,
     senseSnapshot?: FlashcardSenseSnapshot | null,
+    opts?: { skipNotify?: boolean; skipDailyCounter?: boolean },
 ): Promise<Flashcard | null> {
     const body: Record<string, unknown> = {
         word: word.trim(),
@@ -391,7 +485,21 @@ export async function updateFlashcard(
         isActive?: boolean;
         createdAt: string;
         senseSnapshot?: FlashcardSenseSnapshot;
+        vocabDailyCount?: number | null;
+        vocabDailyCompleted?: boolean;
     }>(res);
+    if (!opts?.skipDailyCounter) {
+        import("@/lib/vocab-save-daily-counter")
+            .then(({ applyVocabSaveDailyCounterFromResponse }) =>
+                applyVocabSaveDailyCounterFromResponse(r, 1),
+            )
+            .catch(() => {});
+    }
+    if (!opts?.skipNotify) {
+        notifyFlashcardChanged(id);
+    } else {
+        invalidateFlashcardListCaches();
+    }
     return mapFlashcardFromApi(r);
 }
 export async function moveFlashcardToSet(
@@ -430,5 +538,6 @@ export async function moveFlashcardToSet(
         createdAt: string;
         senseSnapshot?: FlashcardSenseSnapshot;
     };
+    notifyFlashcardChanged(cardId);
     return mapFlashcardFromApi(r);
 }

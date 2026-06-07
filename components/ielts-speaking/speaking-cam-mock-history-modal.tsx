@@ -22,23 +22,30 @@ export function SpeakingCamMockHistoryModal({
   open,
   session,
   practiceQuestions = [],
-  deleting,
+  deletingKey = null,
   onClose,
-  onDelete,
+  onDeleteMock,
+  onDeleteAttempt,
+  onDeleteQuestion,
 }: {
   open: boolean;
   session: CamMockHistorySession | null;
   practiceQuestions?: CamPracticeHistoryQuestion[];
-  deleting?: boolean;
+  deletingKey?: string | null;
   onClose: () => void;
-  onDelete: () => void | Promise<void>;
+  onDeleteMock?: () => void | Promise<void>;
+  onDeleteAttempt?: (input: {
+    questionId: string;
+    practicedAt: string;
+  }) => void | Promise<void>;
+  onDeleteQuestion?: (questionId: string) => void | Promise<void>;
 }) {
   const { t } = useI18n();
 
   const handleClose = useCallback(() => {
-    if (deleting) return;
+    if (deletingKey) return;
     onClose();
-  }, [deleting, onClose]);
+  }, [deletingKey, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -57,11 +64,13 @@ export function SpeakingCamMockHistoryModal({
       Boolean(session.audioUrl) ||
       (session.audioParts?.some((p) => p.audioUrl) ?? false));
   const hasPractice = practiceQuestions.length > 0;
+  const mockDeleting = deletingKey === "mock";
 
-  async function confirmDelete() {
-    const ok = window.confirm(t("speakingCamMockHistoryDeleteConfirm"));
+  async function confirmDeleteMock() {
+    if (!onDeleteMock) return;
+    const ok = window.confirm(t("speakingCamHistoryDeleteMockConfirm"));
     if (!ok) return;
-    await onDelete();
+    await onDeleteMock();
   }
 
   return (
@@ -86,39 +95,41 @@ export function SpeakingCamMockHistoryModal({
               {t("speakingCamMockHistory")}
             </h2>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={() => void confirmDelete()}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/40"
-            >
-              {deleting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Trash2 className="h-3.5 w-3.5" />
-              )}
-              {t("speakingCamMockHistoryDelete")}
-            </button>
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={handleClose}
-              className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
-              aria-label={t("ariaClose")}
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={Boolean(deletingKey)}
+            onClick={handleClose}
+            className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+            aria-label={t("ariaClose")}
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
           <div className="flex flex-col gap-6">
             {hasMock && session ? (
               <section>
-                <p className="mb-3 text-xs font-bold uppercase tracking-wide text-emerald-800/90 dark:text-emerald-300/90">
-                  {t("speakingCamHistoryFullTestSection")}
-                </p>
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-wide text-emerald-800/90 dark:text-emerald-300/90">
+                    {t("speakingCamHistoryFullTestSection")}
+                  </p>
+                  {onDeleteMock ? (
+                    <button
+                      type="button"
+                      disabled={Boolean(deletingKey)}
+                      onClick={() => void confirmDeleteMock()}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                    >
+                      {mockDeleting ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                      {t("speakingCamHistoryDeleteMock")}
+                    </button>
+                  ) : null}
+                </div>
                 <SpeakingCamMockReview
                   title={session.title}
                   conversation={session.conversation}
@@ -145,6 +156,9 @@ export function SpeakingCamMockHistoryModal({
                   questions={practiceQuestions}
                   embedded
                   hideSectionTitle
+                  deletingKey={deletingKey}
+                  onDeleteAttempt={onDeleteAttempt}
+                  onDeleteQuestion={onDeleteQuestion}
                 />
               </section>
             ) : null}

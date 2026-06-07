@@ -12,14 +12,16 @@ import {
 } from "@/lib/daily-task-defaults";
 import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
 import { LEGACY_CHESS_TASK_IDS, RETIRED_DAILY_TASK_IDS } from "@/lib/daily-task-groups";
-import { ensureVocabAddFiveTemplate } from "@/lib/daily-task-vocab-migrations";
 import { ensureIeltsSpeakingPracticeTemplate } from "@/lib/daily-task-ielts-migrations";
 import { reconcileIeltsWritingDailyCompletion } from "@/lib/daily-ielts-writing-task";
 import {
   VOCAB_AI_DAILY_LABEL,
   VOCAB_AI_DAILY_TARGET,
 } from "@/lib/vocab-ai-daily";
-import { VOCAB_REMINDER_DAILY_TARGET } from "@/lib/vocab-reminder-daily";
+import {
+  VOCAB_PRACTICE_DAILY_LABEL,
+  VOCAB_PRACTICE_DAILY_TARGET,
+} from "@/lib/vocab-practice-daily";
 
 type TemplateRow = {
   id: string;
@@ -46,8 +48,7 @@ async function respondWithTemplates(
   userId: string,
   rows: TemplateRow[],
 ) {
-  const withVocab = await ensureVocabAddFiveTemplate(db, userId, rows);
-  const withIelts = await ensureIeltsSpeakingPracticeTemplate(db, userId, withVocab);
+  const withIelts = await ensureIeltsSpeakingPracticeTemplate(db, userId, rows);
   return NextResponse.json(withIelts.map((r) => toClient(r)));
 }
 
@@ -141,6 +142,96 @@ async function mergeChessGamePuzzleCounterIntoUnified(
   );
 }
 
+/** Merge retired Word reminder counter into unified `vocab_practice`. */
+async function mergeVocabReminderCounterIntoPractice(
+  db: ReturnType<typeof supabaseForUserData>,
+  userId: string,
+): Promise<void> {
+  const today = new Date().toISOString().slice(0, 10);
+  const { data } = await db
+    .from("daily_task_counters")
+    .select("counter_key, value")
+    .eq("user_id", userId)
+    .eq("counter_date", today)
+    .in("counter_key", ["vocab_practice", "vocab_reminder"]);
+  const practice = Number(
+    data?.find((r) => r.counter_key === "vocab_practice")?.value ?? 0,
+  );
+  const reminder = Number(
+    data?.find((r) => r.counter_key === "vocab_reminder")?.value ?? 0,
+  );
+  if (reminder <= 0) return;
+  const merged = practice + reminder;
+  await db.from("daily_task_counters").upsert(
+    {
+      user_id: userId,
+      counter_date: today,
+      counter_key: "vocab_practice",
+      value: merged,
+    },
+    { onConflict: "user_id,counter_date,counter_key" },
+  );
+  await db
+    .from("daily_task_counters")
+    .delete()
+    .eq("user_id", userId)
+    .eq("counter_date", today)
+    .eq("counter_key", "vocab_reminder");
+  await syncCounterTaskCompletion(
+    db,
+    userId,
+    today,
+    "vocab_practice_daily",
+    merged,
+    VOCAB_PRACTICE_DAILY_TARGET,
+  );
+}
+
+/** Merge retired Format vocabulary cards counter into unified `vocab_ai`. */
+async function mergeVocabSaveCounterIntoCheckWords(
+  db: ReturnType<typeof supabaseForUserData>,
+  userId: string,
+): Promise<void> {
+  const today = new Date().toISOString().slice(0, 10);
+  const { data } = await db
+    .from("daily_task_counters")
+    .select("counter_key, value")
+    .eq("user_id", userId)
+    .eq("counter_date", today)
+    .in("counter_key", ["vocab_ai", "vocab_save"]);
+  const ai = Number(
+    data?.find((r) => r.counter_key === "vocab_ai")?.value ?? 0,
+  );
+  const save = Number(
+    data?.find((r) => r.counter_key === "vocab_save")?.value ?? 0,
+  );
+  if (save <= 0) return;
+  const merged = ai + save;
+  await db.from("daily_task_counters").upsert(
+    {
+      user_id: userId,
+      counter_date: today,
+      counter_key: "vocab_ai",
+      value: merged,
+    },
+    { onConflict: "user_id,counter_date,counter_key" },
+  );
+  await db
+    .from("daily_task_counters")
+    .delete()
+    .eq("user_id", userId)
+    .eq("counter_date", today)
+    .eq("counter_key", "vocab_save");
+  await syncCounterTaskCompletion(
+    db,
+    userId,
+    today,
+    "vocab_10",
+    merged,
+    VOCAB_AI_DAILY_TARGET,
+  );
+}
+
 /** Drop retired tasks (e.g. sentence check merged into vocab practice). */
 async function purgeRetiredTemplates(
   db: ReturnType<typeof supabaseForUserData>,
@@ -153,6 +244,12 @@ async function purgeRetiredTemplates(
   if (retired.length === 0) return rows;
   if (retired.some((r) => r.id === "chess_game_puzzles_5")) {
     await mergeChessGamePuzzleCounterIntoUnified(db, userId);
+  }
+  if (retired.some((r) => r.id === "vocab_reminder_daily")) {
+    await mergeVocabReminderCounterIntoPractice(db, userId);
+  }
+  if (retired.some((r) => r.id === "vocab_add_5")) {
+    await mergeVocabSaveCounterIntoCheckWords(db, userId);
   }
   await db
     .from("daily_task_templates")
@@ -237,10 +334,10 @@ export async function GET(req: Request) {
     await db.from("daily_task_templates").insert({
       user_id: user.id,
       id: "vocab_practice_daily",
-      label: "Vocab practice",
+      label: VOCAB_PRACTICE_DAILY_LABEL,
       href: "/flashcards/practice",
       sort_order: insertAt,
-      target_count: 10,
+      target_count: VOCAB_PRACTICE_DAILY_TARGET,
       is_default: true,
     });
     rows = await fetchUserTemplates(db, user.id);
@@ -249,63 +346,19 @@ export async function GET(req: Request) {
   const practiceTask = rows.find((r) => r.id === "vocab_practice_daily");
   if (
     practiceTask &&
-    (practiceTask.target_count !== 10 ||
-      practiceTask.label === "1 vocab practice")
-  ) {
-    await db
-      .from("daily_task_templates")
-      .update({ label: "Vocab practice", target_count: 10 })
-      .eq("user_id", user.id)
-      .eq("id", "vocab_practice_daily");
-    practiceTask.label = "Vocab practice";
-    practiceTask.target_count = 10;
-  }
-
-  const hasReminderTask = rows.some((r) => r.id === "vocab_reminder_daily");
-  if (!hasReminderTask && rows.some((r) => r.id === "vocab_practice_daily")) {
-    const practiceOrder =
-      rows.find((r) => r.id === "vocab_practice_daily")?.sort_order ?? 6;
-    const insertAt = practiceOrder + 1;
-    const { data: bumpRows } = await db
-      .from("daily_task_templates")
-      .select("id, sort_order")
-      .eq("user_id", user.id)
-      .gte("sort_order", insertAt);
-    for (const r of bumpRows ?? []) {
-      await db
-        .from("daily_task_templates")
-        .update({ sort_order: r.sort_order + 1 })
-        .eq("user_id", user.id)
-        .eq("id", r.id);
-    }
-    await db.from("daily_task_templates").insert({
-      user_id: user.id,
-      id: "vocab_reminder_daily",
-      label: "Word reminder",
-      href: "/flashcards?vocabGate=1",
-      sort_order: insertAt,
-      target_count: VOCAB_REMINDER_DAILY_TARGET,
-      is_default: true,
-    });
-    rows = await fetchUserTemplates(db, user.id);
-  }
-
-  const reminderTask = rows.find((r) => r.id === "vocab_reminder_daily");
-  if (
-    reminderTask &&
-    (reminderTask.target_count !== VOCAB_REMINDER_DAILY_TARGET ||
-      reminderTask.label !== "Word reminder")
+    (practiceTask.target_count !== VOCAB_PRACTICE_DAILY_TARGET ||
+      practiceTask.label !== VOCAB_PRACTICE_DAILY_LABEL)
   ) {
     await db
       .from("daily_task_templates")
       .update({
-        label: "Word reminder",
-        target_count: VOCAB_REMINDER_DAILY_TARGET,
+        label: VOCAB_PRACTICE_DAILY_LABEL,
+        target_count: VOCAB_PRACTICE_DAILY_TARGET,
       })
       .eq("user_id", user.id)
-      .eq("id", "vocab_reminder_daily");
-    reminderTask.label = "Word reminder";
-    reminderTask.target_count = VOCAB_REMINDER_DAILY_TARGET;
+      .eq("id", "vocab_practice_daily");
+    practiceTask.label = VOCAB_PRACTICE_DAILY_LABEL;
+    practiceTask.target_count = VOCAB_PRACTICE_DAILY_TARGET;
   }
 
   const staleChessLabels: Record<string, string> = {
@@ -557,6 +610,7 @@ export async function GET(req: Request) {
     if (/discuss.*\d+.*word/i.test(label)) return true;
     if (/trao đổi.*\d+.*từ/i.test(label)) return true;
     if (/^call\s*ai$/i.test(label)) return true;
+    if (/format vocab/i.test(label)) return true;
     if (r.target_count != null && r.target_count !== VOCAB_AI_DAILY_TARGET) return true;
     return false;
   });

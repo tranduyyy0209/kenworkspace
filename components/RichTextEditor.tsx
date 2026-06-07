@@ -1507,6 +1507,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
 
         .tiptap-notes-editor-wrap .tiptap {
           font-family: inherit;
+          font-size: ${RTE_DEFAULT_FONT_PX}px;
           line-height: var(--tiptap-line-height, 1.65);
           text-align: start;
         }
@@ -1805,6 +1806,8 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
           cursor: text;
           user-select: text;
           -webkit-user-select: text;
+          font-size: inherit;
+          line-height: inherit;
         }
 
         /* Kéo độ rộng cột (prosemirror-tables / TipTap) */
@@ -1847,11 +1850,19 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
           text-align: start !important;
           user-select: text;
           -webkit-user-select: text;
+          font-size: inherit;
+          line-height: inherit;
         }
 
-        .tiptap table td :is(h1, h2, h3),
-        .tiptap table th :is(h1, h2, h3) {
-          text-align: start !important;
+        /* Vocabulary / notes tables: no giant h1–h3 inside cells */
+        .tiptap-notes-editor-wrap .tiptap table :is(h1, h2, h3) {
+          font-size: inherit !important;
+          font-weight: 600;
+          line-height: inherit !important;
+        }
+
+        .tiptap-notes-editor-wrap .tiptap table span[style*="font-size"] {
+          line-height: inherit;
         }
 
         .tiptap ::selection {

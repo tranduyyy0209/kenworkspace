@@ -1,6 +1,7 @@
 "use client";
 
 import { Volume2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import {
   headwordForSpeech,
   plainTextForSpeech,
@@ -8,6 +9,10 @@ import {
   speakEnglishHeadword,
   speechSynthesisSupported,
 } from "@/lib/english-speech";
+import {
+  articleTtsAvailable,
+  playOpenAiSpeech,
+} from "@/lib/article-tts-client";
 
 type Props = {
   text: string;
@@ -31,7 +36,15 @@ export function WordPronounceButton({
   className = "",
   size = "sm",
 }: Props) {
-  if (!speechSynthesisSupported()) return null;
+  const [openAiReady, setOpenAiReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    void articleTtsAvailable().then(setOpenAiReady);
+  }, []);
+
+  if (!speechSynthesisSupported() && !openAiReady) return null;
   const spoken = headwordOnly ? headwordForSpeech(text) : plainTextForSpeech(text);
   if (!spoken) return null;
 
@@ -40,14 +53,31 @@ export function WordPronounceButton({
       type="button"
       title={label}
       aria-label={label}
+      disabled={busy}
       onClick={(e) => {
         e.stopPropagation();
         e.preventDefault();
-        if (headwordOnly) speakEnglishHeadword(text);
-        else speakEnglish(text);
+        abortRef.current?.abort();
+        window.speechSynthesis?.cancel();
+
+        void (async () => {
+          setBusy(true);
+          const ac = new AbortController();
+          abortRef.current = ac;
+          try {
+            if (openAiReady) {
+              const ok = await playOpenAiSpeech(spoken, ac.signal);
+              if (ok) return;
+            }
+            if (headwordOnly) speakEnglishHeadword(text);
+            else speakEnglish(text);
+          } finally {
+            if (!ac.signal.aborted) setBusy(false);
+          }
+        })();
       }}
       onMouseDown={(e) => e.preventDefault()}
-      className={`inline-flex shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 ${sizeClass[size]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-60 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 ${sizeClass[size]} ${className}`}
     >
       <Volume2 aria-hidden />
     </button>

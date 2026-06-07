@@ -14,8 +14,19 @@ import type {
   Validation,
 } from "@/lib/dolphin/types";
 
-export function parseProxyString(raw: string): ParsedProxy | null {
+export function normalizeProxyLine(raw: string): string {
   const trimmed = raw.trim();
+  const pipeIdx = trimmed.indexOf("|");
+  if (pipeIdx === -1) return trimmed;
+  const after = trimmed.slice(pipeIdx + 1).trim();
+  if (/^(?:https?:\/\/)?[0-9.]+:\d+:/.test(after)) {
+    return after;
+  }
+  return trimmed;
+}
+
+export function parseProxyString(raw: string): ParsedProxy | null {
+  const trimmed = normalizeProxyLine(raw);
   if (!trimmed) return null;
   const match = PROXY_REGEX.exec(trimmed);
   if (!match) return null;
@@ -24,7 +35,7 @@ export function parseProxyString(raw: string): ParsedProxy | null {
   if (!Number.isInteger(port) || port < 1 || port > 65_535) return null;
   if (!user || !pass) return null;
   return {
-    raw: trimmed,
+    raw: raw.trim(),
     type: "http",
     host,
     port,
@@ -40,7 +51,8 @@ export function validateProxyString(raw: string): ProxyValidation {
   if (!proxy) {
     return {
       ok: false,
-      reason: "Invalid format. Expected http://host:port:user:pass",
+      reason:
+        "Invalid format. Expected host:port:user:pass (optional label| prefix or http://)",
     };
   }
   return { ok: true, proxy };
@@ -137,6 +149,23 @@ export function parseNotesList(text: string): string[] {
 }
 
 /** Student referral invite (e.g. `?pref=…&id=…&ep=w1`), not `preply.com/en/` homepage. */
+export function normalizePreplyReferralLink(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || !/pref=/i.test(trimmed)) return null;
+
+  const full = trimmed.match(
+    /https?:\/\/(?:www\.)?preply\.com[^\s"'<>\])}]+/i,
+  )?.[0];
+  if (full && /pref=/i.test(full)) return full;
+
+  const partial = trimmed.match(/preply\.com\/[^\s"'<>\])}]+/i)?.[0];
+  if (partial && /pref=/i.test(partial)) {
+    return `https://${partial.replace(/^\/\//, "")}`;
+  }
+  return null;
+}
+
+/** Validate Preply referral URL shape (must include pref=). */
 export function validatePreplyReferralLink(url: URL): string | null {
   const host = url.hostname.replace(/^www\./i, "").toLowerCase();
   if (host !== "preply.com") {
@@ -184,7 +213,7 @@ export function preplyTutorIdFromRefLink(refLink: string): string | null {
   return null;
 }
 
-/** `…?pref=…&id=7828966…` or `…/tutor/7828966` → public profile URL for tag lookup + student heart. */
+/** `…?pref=…&id=7828966…` or `…/tutor/7828966` → public profile URL for tag lookup. */
 export function preplyTutorPublicUrlFromReferralLink(
   refLink: string,
   locale = "en",

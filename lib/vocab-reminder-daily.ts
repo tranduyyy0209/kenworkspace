@@ -1,18 +1,15 @@
-/** Daily task `vocab_reminder_daily` — open vocab push reminders (counter `vocab_reminder`). */
-export const VOCAB_REMINDER_DAILY_TARGET = 5;
-export const VOCAB_REMINDER_COUNTER_KEY = "vocab_reminder";
-export const VOCAB_REMINDER_TASK_ID = "vocab_reminder_daily";
+import {
+  VOCAB_PRACTICE_COUNTER_KEY,
+  VOCAB_PRACTICE_DAILY_TARGET,
+  VOCAB_PRACTICE_TASK_ID,
+  canIncrementVocabPracticeDaily,
+  isVocabPracticeDailyComplete,
+} from "@/lib/vocab-practice-daily";
 
-export function isVocabReminderDailyComplete(
-  count: number,
-  target = VOCAB_REMINDER_DAILY_TARGET,
-): boolean {
-  return count >= target;
-}
+/** @deprecated Merged into {@link VOCAB_PRACTICE_TASK_ID} — use vocab-practice-daily.ts */
+export const VOCAB_REMINDER_DAILY_TARGET = VOCAB_PRACTICE_DAILY_TARGET;
+export const VOCAB_REMINDER_COUNTER_KEY = VOCAB_PRACTICE_COUNTER_KEY;
+export const VOCAB_REMINDER_TASK_ID = VOCAB_PRACTICE_TASK_ID;
 
-export function canIncrementVocabReminderDaily(
-  count: number,
-  target = VOCAB_REMINDER_DAILY_TARGET,
-): boolean {
-  return count < target;
-}
+export const isVocabReminderDailyComplete = isVocabPracticeDailyComplete;
+export const canIncrementVocabReminderDaily = canIncrementVocabPracticeDaily;

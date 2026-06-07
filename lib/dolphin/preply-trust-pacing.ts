@@ -1,7 +1,8 @@
 import { randInt, randomPauseMs } from "@/lib/dolphin/human-random";
+import { dolphinProfileTimezone } from "@/lib/dolphin/profile-timezone";
 
-/** VN residential proxies — align Dolphin fingerprint with Preply VN usage. */
-export const PREPLY_BULK_PROFILE_TIMEZONE = "Asia/Ho_Chi_Minh";
+/** US proxy profiles — align Dolphin fingerprint timezone with proxy region. */
+export const PREPLY_BULK_PROFILE_TIMEZONE = dolphinProfileTimezone();
 
 /** Pause after proxy is assigned (profile created) before first Preply navigation. */
 export const PROXY_SETTLE_MS_MIN = 2 * 60_000;

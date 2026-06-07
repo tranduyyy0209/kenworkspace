@@ -10,9 +10,8 @@ import {
   isPreplyOnlineTutorCatalogUrl,
   isPreplyTutorPublicProfileUrl,
   preplyCatalogSendMessageAndResendVerification,
-  randomPreplyCatalogLaunchHeartCount,
-  saveTutorHeartOnPublicProfilePage,
-  saveTutorsOnPreplyCatalog,
+  warmPreplyCatalogPage,
+  warmPreplyTutorPublicProfilePage,
 } from "@/lib/dolphin/preply-catalog-save-tutors";
 import {
   isSmail1sReaderUrl,
@@ -1001,11 +1000,9 @@ async function openPreplyPostSignupTabs(
           timeout: isCatalog ? 45_000 : 22_000,
         });
         if (isCatalog && opts?.enableCatalogWarmup) {
-          await saveTutorsOnPreplyCatalog(tab, log, {
-            count: randomPreplyCatalogLaunchHeartCount(),
-          }).catch((err) => {
+          await warmPreplyCatalogPage(tab, log).catch((err) => {
             log(
-              "Preply catalog hearts error (non-fatal)",
+              "Preply catalog warmup error (non-fatal)",
               err instanceof Error ? err.message : err,
             );
           });
@@ -1160,7 +1157,7 @@ async function runProfileMailOnboarding(
 
       const tutorPublic = opts.preplyTutorPublicProfileUrl?.trim();
       if (tutorPublic && isPreplyTutorPublicProfileUrl(tutorPublic)) {
-        log("Phase 1 — Student: tutor public profile tab + heart click", tutorPublic);
+        log("Phase 1 — Student: tutor public profile warmup (no heart)", tutorPublic);
         const tutorTab = await context.newPage();
         tutorTab.setDefaultTimeout(45_000);
         try {
@@ -1178,9 +1175,9 @@ async function runProfileMailOnboarding(
               return false;
             });
           if (navOk) {
-            await saveTutorHeartOnPublicProfilePage(tutorTab, log).catch((err) => {
+            await warmPreplyTutorPublicProfilePage(tutorTab, log).catch((err) => {
               log(
-                "Tutor public profile heart click failed (non-fatal)",
+                "Preply tutor public profile warmup failed (non-fatal)",
                 err instanceof Error ? err.message : err,
               );
             });

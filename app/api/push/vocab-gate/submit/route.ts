@@ -13,7 +13,7 @@ import {
 } from "@/lib/push/vocab-push-gate-db";
 import { incrementVocabReminderOnPass } from "@/lib/push/increment-vocab-reminder-server";
 import { bumpVocabPushOffset } from "@/lib/push/send-vocab-reminder";
-import { VOCAB_REMINDER_DAILY_TARGET } from "@/lib/vocab-reminder-daily";
+import { VOCAB_PRACTICE_DAILY_TARGET } from "@/lib/vocab-practice-daily";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 const bodySchema = z.object({
@@ -89,7 +89,7 @@ export async function POST(req: Request) {
       const counter = await incrementVocabReminderOnPass(db, user.id);
       reminderCount = counter.value;
       reminderCompleted = counter.completed;
-      reminderTarget = VOCAB_REMINDER_DAILY_TARGET;
+      reminderTarget = VOCAB_PRACTICE_DAILY_TARGET;
     }
 
     return NextResponse.json({

@@ -14,12 +14,12 @@ import {
 } from "@/lib/push/send-vocab-reminder";
 import { isVocabPushQuietNow } from "@/lib/push/vocab-push-schedule";
 import { plainTextFromMaybeHtml } from "@/lib/vocab-gate-challenge";
-import { gateRowToChallenge } from "@/lib/vocab-gate-challenge-server";
+import { hydrateVocabGateChallengeFromLive } from "@/lib/vocab-gate-challenge-server";
 import type { VocabGateChallenge } from "@/lib/vocab-gate-challenge";
 import {
-  VOCAB_REMINDER_COUNTER_KEY,
-  VOCAB_REMINDER_DAILY_TARGET,
-} from "@/lib/vocab-reminder-daily";
+  VOCAB_PRACTICE_COUNTER_KEY,
+  VOCAB_PRACTICE_DAILY_TARGET,
+} from "@/lib/vocab-practice-daily";
 import type { VocabItem } from "@/lib/push/send-vocab-reminder";
 
 function localDateYmd(): string {
@@ -35,7 +35,7 @@ export async function fetchVocabReminderCount(
     .select("value")
     .eq("user_id", userId)
     .eq("counter_date", localDateYmd())
-    .eq("counter_key", VOCAB_REMINDER_COUNTER_KEY)
+    .eq("counter_key", VOCAB_PRACTICE_COUNTER_KEY)
     .maybeSingle();
   return typeof data?.value === "number" ? data.value : 0;
 }
@@ -82,7 +82,7 @@ export async function ensureVocabGateForUser(
   db: SupabaseClient,
   userId: string,
 ): Promise<EnsureVocabGateResult> {
-  const reminderTarget = VOCAB_REMINDER_DAILY_TARGET;
+  const reminderTarget = VOCAB_PRACTICE_DAILY_TARGET;
   const reminderCount = await fetchVocabReminderCount(db, userId);
 
   if (reminderCount >= reminderTarget) {
@@ -111,7 +111,17 @@ export async function ensureVocabGateForUser(
     const gates = await fetchVocabPushGates(db, [userId]);
     const existing = gates.get(userId);
     if (existing) {
-      const challenge = gateRowToChallenge(existing);
+      const challenge = await hydrateVocabGateChallengeFromLive(db, userId, existing);
+      if (!challenge) {
+        return {
+          shouldShowPopup: false,
+          pending: false,
+          dailyComplete: false,
+          quietHours: false,
+          reminderCount,
+          reminderTarget,
+        };
+      }
       return {
         shouldShowPopup: true,
         pending: true,
@@ -119,7 +129,7 @@ export async function ensureVocabGateForUser(
         quietHours: false,
         reminderCount,
         reminderTarget,
-        challenge: challenge ?? undefined,
+        challenge,
       };
     }
 

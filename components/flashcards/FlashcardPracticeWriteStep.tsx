@@ -7,7 +7,7 @@ import { authFetch } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
 import { FlashcardSentenceMicButton } from "@/components/flashcards/FlashcardSentenceMicButton";
 import { SentenceFeedbackPanel } from "@/components/flashcards/SentenceFeedbackPanel";
-import { useBrowserSpeechInput } from "@/lib/use-browser-speech-input";
+import { useWhisperSpeechInput } from "@/lib/use-whisper-speech-input";
 import { cardLemma } from "@/lib/flashcard-quiz";
 import { FLASHCARD_DRILL_BODY_CLASS } from "@/lib/flashcard-display";
 import type { Flashcard } from "@/lib/flashcard-storage";
@@ -49,7 +49,6 @@ export function FlashcardPracticeWriteStep({
 
   const revealed = feedback !== null;
   const passed = feedback?.status === "good";
-  const inputLocked = checking || (revealed && passed);
 
   const appendSpeech = useCallback((chunk: string) => {
     const spoken = chunk.trim();
@@ -61,11 +60,13 @@ export function FlashcardPracticeWriteStep({
     setFeedback(null);
   }, []);
 
-  const speech = useBrowserSpeechInput({
-    lang: "en-US",
-    disabled: inputLocked,
+  const speech = useWhisperSpeechInput({
+    targetWord: cardLemma(card),
+    disabled: checking || (revealed && passed),
     onAppendFinal: appendSpeech,
   });
+
+  const inputLocked = checking || speech.transcribing || (revealed && passed);
 
   function handleMicToggle() {
     if (!speech.supported) {
@@ -104,7 +105,7 @@ export function FlashcardPracticeWriteStep({
     const trimmed = (opts?.sentence ?? text).trim();
     if (!sentenceCountsAsProduction(trimmed)) return;
     if (checkInFlight.current) return;
-    if (speech.listening) speech.stop({ withEndBeep: false });
+    if (speech.busy) speech.stop({ withEndBeep: false });
     const expectedCorrection = resolveExpectedCorrection(
       trimmed,
       opts?.expectedCorrection,
@@ -218,10 +219,9 @@ export function FlashcardPracticeWriteStep({
 
       <div className="relative">
         <textarea
-          value={speech.listening ? speech.withInterim(text) : text}
+          value={text}
           onChange={(e) => {
             setText(e.target.value);
-            if (speech.listening) speech.clearInterim();
             if (feedback) setFeedback(null);
           }}
           onKeyDown={(e) => {
@@ -240,12 +240,17 @@ export function FlashcardPracticeWriteStep({
         <div className="absolute bottom-2 right-2">
           <FlashcardSentenceMicButton
             listening={speech.listening}
-            disabled={inputLocked}
+            transcribing={speech.transcribing}
+            disabled={inputLocked || speech.transcribing}
             onToggle={handleMicToggle}
           />
         </div>
       </div>
-      {speech.listening ? (
+      {speech.transcribing ? (
+        <p className="text-xs text-violet-600 dark:text-violet-400">
+          {t("flashcardSentenceMicTranscribing")}
+        </p>
+      ) : speech.listening ? (
         <p className="text-xs text-rose-600 dark:text-rose-400">
           {t("flashcardSentenceMicListening")}
         </p>

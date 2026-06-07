@@ -106,7 +106,9 @@ export function SpeakingCamTestView({
     CamPracticeHistoryQuestion[]
   >([]);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [historyDeleting, setHistoryDeleting] = useState(false);
+  const [historyDeletingKey, setHistoryDeletingKey] = useState<string | null>(
+    null,
+  );
   const questionBodyRef = useRef<HTMLDivElement>(null);
 
   const partTitle = useCallback(
@@ -224,28 +226,53 @@ export function SpeakingCamTestView({
     void refreshCamHistory();
   }
 
-  async function deleteMockHistory() {
-    setHistoryDeleting(true);
+  function camHistoryDeleteUrl(params: Record<string, string>) {
+    const q = new URLSearchParams({
+      setId,
+      testId,
+      ...params,
+    });
+    return `/api/ielts-speaking/cam-history?${q.toString()}`;
+  }
+
+  async function runHistoryDelete(
+    deletingKey: string,
+    params: Record<string, string>,
+  ) {
+    setHistoryDeletingKey(deletingKey);
     try {
-      const res = await fetch(
-        `/api/ielts-speaking/cam-history?setId=${encodeURIComponent(setId)}&testId=${encodeURIComponent(testId)}`,
-        { method: "DELETE" },
-      );
+      const res = await fetch(camHistoryDeleteUrl(params), { method: "DELETE" });
       if (!res.ok) {
         window.alert(t("speakingCamMockHistoryDeleteFailed"));
         return;
       }
-      setMockSession(null);
-      setPracticeHistory([]);
-      setHistoryOpen(false);
-      setProgress({});
-      void refreshProgress();
+      await refreshCamHistory();
+      await refreshProgress();
     } catch {
       window.alert(t("speakingCamMockHistoryDeleteFailed"));
     } finally {
-      setHistoryDeleting(false);
+      setHistoryDeletingKey(null);
     }
   }
+
+  const deleteMockHistory = () =>
+    runHistoryDelete("mock", { scope: "mock" });
+
+  const deletePracticeQuestion = (questionId: string) =>
+    runHistoryDelete(`question:${questionId}`, {
+      scope: "question",
+      questionId,
+    });
+
+  const deletePracticeAttempt = (input: {
+    questionId: string;
+    practicedAt: string;
+  }) =>
+    runHistoryDelete(`attempt:${input.questionId}:${input.practicedAt}`, {
+      scope: "attempt",
+      questionId: input.questionId,
+      practicedAt: input.practicedAt,
+    });
 
   async function copyTutorLink() {
     const url =
@@ -343,9 +370,11 @@ export function SpeakingCamTestView({
           open={historyOpen}
           session={mockSession}
           practiceQuestions={practiceHistory}
-          deleting={historyDeleting}
+          deletingKey={historyDeletingKey}
           onClose={() => setHistoryOpen(false)}
-          onDelete={deleteMockHistory}
+          onDeleteMock={deleteMockHistory}
+          onDeleteQuestion={deletePracticeQuestion}
+          onDeleteAttempt={deletePracticeAttempt}
         />
       ) : null}
 

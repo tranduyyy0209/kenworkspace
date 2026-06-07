@@ -6,13 +6,13 @@ import { supabaseServer } from "@/lib/supabase-server";
 import {
   areNearDuplicateSetNames,
   buildTidyAllPrompt,
-  coerceMoveToExistingSet,
   FLASHCARD_REGISTERS,
   humanizeSetNameSuggestion,
   isFragmentationRename,
   isMeaningfulSetRename,
   looksLikeTaxonomySetName,
   parseJsonFromModel,
+  resolveMoveTarget,
   type SetSnapshot,
   type TidyAllMove,
   type TidyAllResult,
@@ -63,6 +63,7 @@ function buildNearDuplicateConsolidationMoves(
           suggestedSetName: large.name,
           register: "other",
           reason: `Same topic as “${large.name}” — merge piles`,
+          targetAction: "existing",
         });
       }
     }
@@ -181,16 +182,17 @@ export async function POST(req: Request) {
     const aiMoves = parsed.moves
       .filter((m) => validCardIds.has(m.cardId))
       .flatMap((m) => {
-        const target = coerceMoveToExistingSet(m.suggestedSetName, setSnapshots);
-        if (!target) return [];
+        const resolved = resolveMoveTarget(m.suggestedSetName, setSnapshots);
+        if (!resolved) return [];
         const from = m.fromSetName.trim();
-        if (from.toLowerCase() === target.toLowerCase()) return [];
+        if (from.toLowerCase() === resolved.setName.toLowerCase()) return [];
         return [
           {
             cardId: m.cardId,
             word: m.word,
             fromSetName: from,
-            suggestedSetName: target,
+            suggestedSetName: resolved.setName,
+            targetAction: resolved.action,
             register: FLASHCARD_REGISTERS.includes(
               m.register as (typeof FLASHCARD_REGISTERS)[number],
             )

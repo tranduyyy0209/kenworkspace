@@ -1,7 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { ArrowRightLeft, Check, Pencil, Sparkles, Trash2 } from "lucide-react";
+import { memo, useCallback, useEffect, useState } from "react";
+import {
+  ArrowRightLeft,
+  Check,
+  ListChecks,
+  Loader2,
+  Pencil,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import { toast } from "react-toastify";
 import { cardLemma } from "@/lib/flashcard-quiz";
 import { useI18n } from "@/components/i18n-provider";
 import type { Flashcard } from "@/lib/flashcard-storage";
@@ -13,6 +22,7 @@ import {
   flashcardHeadingParenthetical,
   resolveFlashcardIpa,
 } from "@/lib/flashcard-display";
+import { buildCuratedFlashcardPayload } from "@/lib/flashcard-curate-card";
 import { EditableSenseFields } from "@/components/flashcards/EditableSenseFields";
 import { isCardUsedToday } from "@/lib/flashcard-study-local";
 import {
@@ -43,7 +53,11 @@ export type FlashcardCardItemProps = {
   onAiSpeak: () => void;
 };
 
-export function FlashcardCardItem({
+export function FlashcardCardItem(props: FlashcardCardItemProps) {
+  return <FlashcardCardItemInner {...props} />;
+}
+
+const FlashcardCardItemInner = memo(function FlashcardCardItemInner({
   card,
   setName,
   savingCard,
@@ -65,6 +79,7 @@ export function FlashcardCardItem({
   const [baselineDraft, setBaselineDraft] = useState<string | null>(null);
   const [editingHeadword, setEditingHeadword] = useState(false);
   const [usedToday, setUsedToday] = useState(false);
+  const [curating, setCurating] = useState(false);
 
   const refreshLocal = useCallback(() => {
     setUsedToday(isCardUsedToday(card.id));
@@ -131,6 +146,23 @@ export function FlashcardCardItem({
       senseSnapshot: snapshot,
     });
   };
+
+  const handleCurateCard = useCallback(async () => {
+    if (curating) return;
+    setCurating(true);
+    try {
+      const payload = await buildCuratedFlashcardPayload(card);
+      if (!payload) {
+        toast.info(t("flashcardCurateAlreadyComplete"));
+        return;
+      }
+      await Promise.resolve(onSave(payload));
+    } catch {
+      toast.error(t("flashcardCurateFailed"));
+    } finally {
+      setCurating(false);
+    }
+  }, [card, curating, onSave, t]);
 
   return (
     <li
@@ -295,6 +327,20 @@ export function FlashcardCardItem({
           </button>
           <button
             type="button"
+            onClick={() => void handleCurateCard()}
+            disabled={curating || savingCard}
+            className={`${cardActionBtn} text-sky-600 hover:!text-sky-700 disabled:opacity-50 dark:text-sky-400 dark:hover:!text-sky-300`}
+            title={t("flashcardCurateTitle")}
+            aria-label={t("flashcardCurateTitle")}
+          >
+            {curating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <ListChecks className="h-3.5 w-3.5" />
+            )}
+          </button>
+          <button
+            type="button"
             onClick={onAiSpeak}
             className={`${cardActionBtn} text-rose-500 hover:!text-rose-600 dark:text-rose-400`}
             title={t("vocabAiTutorQuickSpeak")}
@@ -346,4 +392,4 @@ export function FlashcardCardItem({
       )}
     </li>
   );
-}
+});

@@ -17,11 +17,12 @@ import {
   type VocabGateChallenge,
 } from "@/lib/vocab-gate-challenge";
 import {
-  VOCAB_REMINDER_COUNTER_KEY,
-  VOCAB_REMINDER_DAILY_TARGET,
-} from "@/lib/vocab-reminder-daily";
+  VOCAB_PRACTICE_COUNTER_KEY,
+  VOCAB_PRACTICE_DAILY_TARGET,
+} from "@/lib/vocab-practice-daily";
 import { clearVocabGatePopupSnooze } from "@/lib/vocab-gate-in-app-schedule";
 import type { Flashcard } from "@/lib/flashcard-storage";
+import { FLASHCARD_CHANGED_EVENT } from "@/lib/flashcard-storage";
 
 function challengeToCard(
   c: VocabGateChallenge,
@@ -47,22 +48,18 @@ function GateWordPreview({
   challenge,
   definition,
   example,
-  onDefinitionChange,
-  onExampleChange,
 }: {
   challenge: VocabGateChallenge;
   definition: string;
   example: string;
-  onDefinitionChange: (value: string) => void;
-  onExampleChange: (value: string) => void;
 }) {
   const { t } = useI18n();
   const raw = flashcardWordWithoutGloss(challenge.word);
   const { lemma, posLabel } = flashcardHeading(raw, challenge.partOfSpeech ?? undefined);
   const displayLemma = lemma.trim() || raw.trim() || challenge.word.trim();
   const ipa = challenge.ipa?.trim();
-  const fieldClass =
-    "mt-1 w-full resize-y rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm leading-relaxed text-zinc-800 placeholder:text-zinc-400 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-200/80 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:ring-zinc-600";
+  const blockClass =
+    "mt-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm leading-relaxed text-zinc-800 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100";
   const labelClass =
     "text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400";
 
@@ -82,32 +79,18 @@ function GateWordPreview({
         ) : null}
       </p>
       <div className="mt-3 space-y-3">
-        <div>
-          <label className={labelClass} htmlFor="vocab-gate-definition">
-            {t("meaning")}
-          </label>
-          <textarea
-            id="vocab-gate-definition"
-            rows={2}
-            value={definition}
-            onChange={(e) => onDefinitionChange(e.target.value)}
-            placeholder={t("meaning")}
-            className={fieldClass}
-          />
-        </div>
-        <div>
-          <label className={labelClass} htmlFor="vocab-gate-example">
-            {t("example")}
-          </label>
-          <textarea
-            id="vocab-gate-example"
-            rows={2}
-            value={example}
-            onChange={(e) => onExampleChange(e.target.value)}
-            placeholder={t("example")}
-            className={`${fieldClass} italic`}
-          />
-        </div>
+        {definition.trim() ? (
+          <div>
+            <p className={labelClass}>{t("meaning")}</p>
+            <p className={blockClass}>{definition}</p>
+          </div>
+        ) : null}
+        {example.trim() ? (
+          <div>
+            <p className={labelClass}>{t("example")}</p>
+            <p className={`${blockClass} italic`}>{example}</p>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -130,8 +113,8 @@ export function VocabPushGateModal({
   const router = useRouter();
   const { user, isLoading: authLoading, openAuthModal } = useAuth();
   const { counters, refresh: refreshDailyTasks } = useDailyTasks();
-  const reminderCount = counters[VOCAB_REMINDER_COUNTER_KEY] ?? 0;
-  const reminderTarget = VOCAB_REMINDER_DAILY_TARGET;
+  const reminderCount = counters[VOCAB_PRACTICE_COUNTER_KEY] ?? 0;
+  const reminderTarget = VOCAB_PRACTICE_DAILY_TARGET;
   const [loading, setLoading] = useState(false);
   const [challenge, setChallenge] = useState<VocabGateChallenge | null>(null);
   const [editDefinition, setEditDefinition] = useState("");
@@ -216,6 +199,23 @@ export function VocabPushGateModal({
     void load();
   }, [open, authLoading, user, user?.id, load, openAuthModal, reloadKey]);
 
+  useEffect(() => {
+    if (!open) return;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const onFlashcardChanged = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        void load();
+      }, 400);
+    };
+    window.addEventListener(FLASHCARD_CHANGED_EVENT, onFlashcardChanged);
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      window.removeEventListener(FLASHCARD_CHANGED_EVENT, onFlashcardChanged);
+    };
+  }, [open, load]);
+
   function handleGatePassed() {
     clearVocabGatePopupSnooze();
     void refreshDailyTasks();
@@ -291,8 +291,6 @@ export function VocabPushGateModal({
               challenge={challenge!}
               definition={editDefinition}
               example={editExample}
-              onDefinitionChange={setEditDefinition}
-              onExampleChange={setEditExample}
             />
             <FlashcardPracticeWriteStep
               card={card}

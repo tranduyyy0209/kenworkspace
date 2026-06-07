@@ -52,4 +52,5 @@ export const ARTICLE_READ_BODY_CLASS = [
   // Live blog update blocks — Guardian wraps each update in <article> inside the main <article>
   "[&_article]:mt-10 [&_article]:border-t [&_article]:border-zinc-200/70 [&_article]:pt-8 dark:[&_article]:border-zinc-700/50",
   "[&_article:first-child]:mt-0 [&_article:first-child]:border-none [&_article:first-child]:pt-0",
+  "[&_.article-listen-sentence.is-active]:rounded-[3px] [&_.article-listen-sentence.is-active]:bg-[#fff9c4] [&_.article-listen-sentence.is-active]:px-0.5 [&_.article-listen-sentence.is-active]:font-medium [&_.article-listen-sentence.is-active]:text-black dark:[&_.article-listen-sentence.is-active]:bg-amber-200/50 dark:[&_.article-listen-sentence.is-active]:text-zinc-950",
 ].join(" ");

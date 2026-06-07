@@ -124,29 +124,9 @@ export function flashcardDrillLemma(
 }
 
 /** Learner-facing IPA, wrapped in slashes when missing them. */
-const VIETNAMESE_CHARS =
-  /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ]/;
-
-/** Drop bilingual learner notes (`tiết lộ - reveal`, `word(pos) = gloss`). */
-function stripBilingualGlossPrefix(label: string): string {
-  let s = label.trim();
-  const eq = s.indexOf("=");
-  if (eq > 0 && eq < 96) {
-    const right = s.slice(eq + 1).trim();
-    if (right.length >= 8 && /[a-z]/i.test(right)) s = right;
-  }
-  const dash = s.match(/^(.+?)\s*[-–—]\s+(.+)$/);
-  if (dash) {
-    const left = dash[1]!.trim();
-    const right = dash[2]!.trim();
-    const rightEnglish = /^[("'a-z]/i.test(right) && /[a-z]{3}/i.test(right);
-    const leftVietnamese = VIETNAMESE_CHARS.test(left);
-    const leftNonLatin =
-      !/[a-zA-Z]{4}/.test(left) && /[\u0080-\uFFFF]/.test(left);
-    if (rightEnglish && (leftVietnamese || leftNonLatin)) return right;
-  }
-  return s;
-}
+import {
+  flashcardEnglishMeaningOnly,
+} from "@/lib/flashcard-bilingual-meaning";
 
 function trimDanglingMcPunctuation(label: string): string {
   return label
@@ -171,7 +151,7 @@ export function sanitizeMcOptionLabel(label: string): string {
     .replace(/\s*[''']\/[^/]+\/[''']?\s*/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  s = stripBilingualGlossPrefix(s);
+  s = flashcardEnglishMeaningOnly(s);
   s = trimDanglingMcPunctuation(s);
   s = normalizeMcGlossCase(s);
   return s.trim();

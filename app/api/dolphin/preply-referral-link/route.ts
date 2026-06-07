@@ -8,6 +8,7 @@ import {
   materializeDolphinBrowserProfile,
 } from "@/lib/dolphin/local-api-start-profile";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { normalizePreplyReferralLink } from "@/lib/dolphin/parsers";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 
 export const maxDuration = 120;
@@ -32,41 +33,113 @@ function looksLikePreplyLoginUrl(url: string): boolean {
 async function extractPreplyReferralLink(
   page: import("playwright-core").Page,
 ): Promise<string | null> {
-  return page.evaluate(() => {
-    const RE = /https:\/\/preply\.com[^\s"'<>]*pref=[^\s"'<>]*/;
-    // 0. Known modal input id
-    const linkEl = document.querySelector<HTMLInputElement>('input#link[type="text"]');
-    if (linkEl) {
-      const v = (linkEl.value ?? "").trim();
-      if (RE.test(v)) return v;
+  const fromDom = await page.evaluate(() => {
+    const candidates: string[] = [];
+    const push = (raw: string | null | undefined) => {
+      const v = (raw ?? "").trim();
+      if (v) candidates.push(v);
+    };
+
+    push(document.querySelector<HTMLInputElement>('input#link[type="text"]')?.value);
+    for (const el of document.querySelectorAll("input, textarea")) {
+      push((el as HTMLInputElement).value);
+      push(el.getAttribute("placeholder"));
+      push(el.getAttribute("data-value"));
     }
-    // 1. Input values
-    for (const el of document.querySelectorAll("input")) {
-      const v = el.value.trim();
-      if (RE.test(v)) return v;
-    }
-    // 2. Anchor hrefs
     for (const el of document.querySelectorAll("a[href]")) {
-      const h = (el as HTMLAnchorElement).href;
-      if (RE.test(h)) return h;
+      push((el as HTMLAnchorElement).href);
     }
-    // 3. Text nodes / spans (link shown as text)
+    for (const el of document.querySelectorAll("[data-href], [data-url], [data-link]")) {
+      push(el.getAttribute("data-href"));
+      push(el.getAttribute("data-url"));
+      push(el.getAttribute("data-link"));
+    }
+
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node: Node | null;
     while ((node = walker.nextNode())) {
-      const m = (node.textContent ?? "").match(RE);
-      if (m) return m[0];
-    }
-    // 4. Any element's textContent that looks like a URL
-    for (const el of document.querySelectorAll("*")) {
-      const txt = (el as HTMLElement).innerText ?? "";
-      if (txt.length < 300) {
-        const m = txt.match(RE);
-        if (m) return m[0];
+      const txt = node.textContent ?? "";
+      if (txt.includes("pref=") && txt.includes("preply.com")) {
+        candidates.push(txt);
       }
     }
-    return null;
+    for (const el of document.querySelectorAll("*")) {
+      const txt = (el as HTMLElement).innerText ?? "";
+      if (txt.length > 0 && txt.length < 400 && txt.includes("pref=")) {
+        candidates.push(txt);
+      }
+    }
+
+    return candidates;
   });
+
+  for (const raw of fromDom) {
+    const normalized = normalizePreplyReferralLink(raw);
+    if (normalized) return normalized;
+    const m = raw.match(
+      /https?:\/\/(?:www\.)?preply\.com[^\s"'<>\])}]+/gi,
+    );
+    if (m) {
+      for (const hit of m) {
+        const link = normalizePreplyReferralLink(hit);
+        if (link) return link;
+      }
+    }
+  }
+
+  const html = await page.content().catch(() => "");
+  const htmlHits = html.match(
+    /https?:\\\/\\\/(?:www\\.)?preply\.com[^"'\\]+pref=[^"'\\]+/gi,
+  );
+  if (htmlHits) {
+    for (const hit of htmlHits) {
+      const decoded = hit.replace(/\\\//g, "/");
+      const link = normalizePreplyReferralLink(decoded);
+      if (link) return link;
+    }
+  }
+  const plainHits = html.match(
+    /https?:\/\/(?:www\.)?preply\.com[^"'<>\\]+pref=[^"'<>\\]+/gi,
+  );
+  if (plainHits) {
+    for (const hit of plainHits) {
+      const link = normalizePreplyReferralLink(hit);
+      if (link) return link;
+    }
+  }
+
+  return null;
+}
+
+async function tryReadReferralFromClipboard(
+  page: import("playwright-core").Page,
+): Promise<string | null> {
+  try {
+    const text = await page.evaluate(async () => {
+      return await navigator.clipboard.readText();
+    });
+    return normalizePreplyReferralLink(text);
+  } catch {
+    return null;
+  }
+}
+
+async function tryDirectCopyOnReferralPage(
+  page: import("playwright-core").Page,
+): Promise<void> {
+  const copyTargets = [
+    page.getByRole("button", { name: /copy\s*(referral\s*)?(link|url)?/i }).first(),
+    page.getByRole("button", { name: /^copy$/i }).first(),
+    page.locator('button[title="Copy"], button[aria-label*="Copy"]').first(),
+    page.locator('[data-qa*="copy"], [data-testid*="copy"]').first(),
+  ];
+  for (const loc of copyTargets) {
+    if (!(await loc.isVisible({ timeout: 1_500 }).catch(() => false))) continue;
+    await loc.scrollIntoViewIfNeeded({ timeout: 4_000 }).catch(() => {});
+    await loc.click({ timeout: 8_000 }).catch(() => {});
+    await page.waitForTimeout(450);
+    return;
+  }
 }
 
 async function tryClickCopyLinkButton(
@@ -270,14 +343,24 @@ export async function POST(req: Request) {
             ok: false,
             profileId,
             reason:
-              "Preply login required in this Farm profile. Please login in Dolphin once, then re-select the Farm dropdown to fetch the referral link again.",
+              "Farm profile chưa login Preply. Mở profile Dolphin, login Preply một lần, rồi bấm Get link lại.",
           } satisfies ErrResponse,
           { status: 409 },
         );
       }
 
+      await dismissCookieBanner(page);
+
       // Check if link is already visible without clicking (returning user)
       referralLink = (await extractPreplyReferralLink(page)) ?? "";
+
+      if (!referralLink) {
+        await tryDirectCopyOnReferralPage(page);
+        referralLink =
+          (await extractPreplyReferralLink(page)) ??
+          (await tryReadReferralFromClipboard(page)) ??
+          "";
+      }
 
       if (!referralLink) {
         const opened = await openInviteFriendsModal(page);
@@ -295,7 +378,10 @@ export async function POST(req: Request) {
           if (!referralLink) {
             for (let attempt = 0; attempt < 2; attempt++) {
               await tryClickCopyLinkButton(page);
-              referralLink = (await extractPreplyReferralLink(page)) ?? "";
+              referralLink =
+                (await extractPreplyReferralLink(page)) ??
+                (await tryReadReferralFromClipboard(page)) ??
+                "";
               if (referralLink) break;
               await page.waitForTimeout(650);
             }
@@ -305,20 +391,18 @@ export async function POST(req: Request) {
           try {
             await page.waitForFunction(
               () => {
-                const re = /https:\/\/preply\.com[^\s"'<>]*pref=[^\s"'<>]*/;
-                for (const el of document.querySelectorAll("input")) {
-                  if (re.test(el.value)) return true;
+                const re = /pref=[^\s"'<>]+/i;
+                for (const el of document.querySelectorAll("input, textarea")) {
+                  const v = (el as HTMLInputElement).value ?? "";
+                  if (v.includes("preply.com") && re.test(v)) return true;
                 }
                 for (const el of document.querySelectorAll("a[href]")) {
-                  if (re.test((el as HTMLAnchorElement).href)) return true;
+                  const h = (el as HTMLAnchorElement).href;
+                  if (h.includes("preply.com") && re.test(h)) return true;
                 }
-                // Text scan (capped at 500 chars per node)
-                const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-                let node: Node | null;
-                while ((node = walker.nextNode())) {
-                  if (re.test(node.textContent ?? "")) return true;
-                }
-                return false;
+                const html = document.documentElement.innerHTML;
+                return /https?:\\\/\\\/(?:www\\.)?preply\.com[^"'\\]+pref=/i.test(html)
+                  || /https?:\/\/(?:www\.)?preply\.com[^"'<>]+pref=/i.test(html);
               },
               { timeout: 25_000, polling: 400 },
             );
@@ -326,7 +410,10 @@ export async function POST(req: Request) {
             // Timeout — still try to extract whatever is on the page
           }
 
-          referralLink = (await extractPreplyReferralLink(page)) ?? "";
+          referralLink =
+            (await extractPreplyReferralLink(page)) ??
+            (await tryReadReferralFromClipboard(page)) ??
+            "";
         }
       }
     } finally {
@@ -334,11 +421,14 @@ export async function POST(req: Request) {
     }
 
     if (!referralLink) {
+      const onReferralPage = /\/referral\b/i.test(lastUrl);
       return NextResponse.json(
         {
           ok: false,
           profileId,
-          reason: `Could not extract referral link from the page. Current URL: ${lastUrl || REFERRAL_URL}`,
+          reason: onReferralPage
+            ? "Vào được trang referral nhưng không thấy link pref=. Trong profile Farm: login Preply → mở Invite friends / Copy link thủ công một lần → bấm Get link lại (hoặc dán link vào ô ref)."
+            : `Could not extract referral link from the page. Current URL: ${lastUrl || REFERRAL_URL}`,
         } satisfies ErrResponse,
         { status: 502 },
       );

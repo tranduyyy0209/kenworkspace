@@ -1,4 +1,4 @@
-/** Daily task `vocab_10` — check words with AI tutor (counter `vocab_ai`). */
+/** Daily task `vocab_10` — add, edit, delete, format/fill cards, and AI tutor (counter `vocab_ai`). */
 export const VOCAB_AI_DAILY_TARGET = 5;
 export const VOCAB_AI_DAILY_LABEL = "Check words";
 export const VOCAB_AI_COUNTER_KEY = "vocab_ai";

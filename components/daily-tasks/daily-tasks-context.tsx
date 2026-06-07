@@ -8,6 +8,7 @@ import {
   DAILY_COUNTER_STORAGE_PING,
 } from "@/lib/daily-task-counter-broadcast";
 import { DailyShutdownModal } from "./daily-shutdown-modal";
+import { filterVisibleDailyTaskTemplates } from "@/lib/daily-task-groups";
 
 export type TaskTemplate = {
   id: string;
@@ -112,7 +113,9 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
     try {
       const res = await ieltsGuestFetch("/api/daily-tasks/templates");
       if (res.ok) {
-        const data = await res.json() as TaskTemplate[];
+        const data = filterVisibleDailyTaskTemplates(
+          (await res.json()) as TaskTemplate[],
+        );
         setTemplates(data);
         templatesRef.current = data;
         return data;
