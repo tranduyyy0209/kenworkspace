@@ -103,6 +103,8 @@ async function tryPersistRecording(input: {
   buffer: Buffer;
   contentType: string;
   durationSec: number;
+  /** Fresh exam/practice take — never merge with stored draft. */
+  replacePrevious?: boolean;
 }): Promise<{
   audioPath?: string;
   shareId?: string;
@@ -125,11 +127,13 @@ async function tryPersistRecording(input: {
     await uploadSpeakingAudio(db, input.audioPath, input.buffer, input.contentType);
 
     const { draft: prevDraft, meta } = await getPracticeMeta(db, input.questionId);
-    const accumulated =
-      input.transcriptIn?.trim() ||
-      (prevDraft.trim() && input.clipText
-        ? `${prevDraft.trim()} ${input.clipText}`
-        : input.clipText || prevDraft);
+    const clip = input.clipText.trim();
+    const accumulated = input.replacePrevious
+      ? input.transcriptIn?.trim() || clip
+      : input.transcriptIn?.trim() ||
+        (prevDraft.trim() && clip
+          ? `${prevDraft.trim()} ${clip}`
+          : clip || prevDraft);
 
     const { shareId } = await upsertSpeakingPublicShare(db, {
       questionId: input.questionId,
@@ -217,6 +221,9 @@ export async function POST(req: Request) {
     const contentType =
       file.type?.split(";")[0]?.trim() || mimeTypeForAudioExt(ext);
 
+    const replacePrevious =
+      form.get("replacePrevious") === "true" ||
+      form.get("replacePrevious") === "1";
     const skipTranscribe =
       form.get("skipTranscribe") === "true" || form.get("skipTranscribe") === "1";
     const clipTextRaw = form.get("clipText");
@@ -268,6 +275,7 @@ export async function POST(req: Request) {
       buffer,
       contentType,
       durationSec,
+      replacePrevious,
     });
 
     return NextResponse.json({

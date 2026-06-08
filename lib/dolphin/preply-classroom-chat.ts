@@ -53,11 +53,11 @@ export function isPreplyClassroomUrl(url: string): boolean {
 export function preplyClassroomChatComposer(page: Page): Locator {
   const qa = PREPLY_CLASSROOM_MESSAGE_FIELD_QA_ID;
   return page
-    .locator(`textarea[data-qa-id="${qa}"]`)
-    .or(page.locator(`[data-qa-id="${qa}"]`))
+    .locator(`textarea[data-qa-id="${qa}"]:visible`)
+    .or(page.locator(`[data-qa-id="${qa}"]:visible`))
     .or(page.getByPlaceholder(/^your message$/i))
-    .or(page.locator('[data-qa-id*="chat-input" i]'))
-    .or(page.locator('[data-qa-id*="message-input" i]'))
+    .or(page.locator('[data-qa-id*="chat-input" i]:visible'))
+    .or(page.locator('[data-qa-id*="message-input" i]:visible'))
     .or(
       page.getByPlaceholder(
         /type a message|write a message|send a message|message\.\.\./i,

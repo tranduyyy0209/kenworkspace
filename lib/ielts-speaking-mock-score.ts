@@ -3,6 +3,9 @@ import {
   formatIeltsBand,
   type SpeakingFeedbackResult,
   type SpeakingPart,
+  type SpeakingCriteriaBandAverages,
+  averageCriteriaBandsFromFeedbacks,
+  overallBandFromFeedbacks,
 } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
 
@@ -12,6 +15,10 @@ export type MockScoreQuestionInput = {
   part: SpeakingPart;
   progressLabel: string;
   topicName?: string;
+  /** Current mock session answer — do not fall back to stored practice rows. */
+  sessionAnswer?: boolean;
+  transcript?: string;
+  audioPath?: string;
 };
 
 export type MockScoredQuestion = {
@@ -41,6 +48,9 @@ export type MockScoreAggregate = {
     "3": MockPartScore | null;
   };
   mockOverallBand: number | null;
+  /** Hover tooltip — session average per criterion. */
+  criteriaOverall: SpeakingCriteriaBandAverages | null;
+  criteriaByPart: Record<SpeakingPart, SpeakingCriteriaBandAverages | null>;
 };
 
 function averageBands(bands: number[]): number | null {
@@ -66,14 +76,36 @@ export function aggregateMockScores(
     "3": bandPart(byPart["3"]),
   };
 
-  const partBandValues = (["1", "2", "3"] as const)
-    .map((p) => parts[p]?.band)
-    .filter((b): b is number => typeof b === "number");
+  const sessionFeedbacks = questions
+    .map((q) => q.feedback)
+    .filter((f): f is SpeakingFeedbackResult => f != null);
+
+  const mockOverallBand =
+    sessionFeedbacks.length > 0
+      ? overallBandFromFeedbacks(sessionFeedbacks)
+      : null;
+
+  const criteriaOverall = averageCriteriaBandsFromFeedbacks(sessionFeedbacks);
+  const criteriaByPart: Record<SpeakingPart, SpeakingCriteriaBandAverages | null> =
+    {
+      "1": null,
+      "2": null,
+      "3": null,
+    };
+  for (const part of ["1", "2", "3"] as const) {
+    criteriaByPart[part] = averageCriteriaBandsFromFeedbacks(
+      questions
+        .filter((q) => q.part === part && q.feedback)
+        .map((q) => q.feedback!),
+    );
+  }
 
   return {
     questions,
     parts,
-    mockOverallBand: averageBands(partBandValues),
+    mockOverallBand,
+    criteriaOverall,
+    criteriaByPart,
   };
 }
 

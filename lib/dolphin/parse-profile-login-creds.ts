@@ -1,17 +1,16 @@
 /**
- * Parse Notes creds.
+ * Parse Notes creds (MAIL pool / bulk create).
  *
- * Supported formats:
- * - Single-line pipe: email|password|totp
- * - Single-line pipe: email|password|recovery|totp
- * - Single-line pipe: email|password|recovery|totp|displayName
- * - Multi-line: first non-empty line = email, second = password (rest ignored)
+ * Pipe format uses **only the first 3 fields** — extra columns (country, year, …) are ignored:
+ * `email|password|recovery_or_totp`
+ *
+ * Multi-line: first line = email, second = password (rest ignored).
+ * Preply display name is never taken from notes; login picks a random first name.
  */
 export function parseProfileLoginCreds(notes: string | undefined): {
   email: string;
   password: string;
   totp: string;
-  preplyDisplayName?: string;
 } | null {
   if (!notes) return null;
   const raw = notes.trim();
@@ -31,19 +30,12 @@ export function parseProfileLoginCreds(notes: string | undefined): {
   if (!email || !password) return null;
 
   let totp = "";
-  let displayName: string | undefined;
-
-  if (pipeParts.length >= 2) {
-    if (pipeParts.length >= 5 && pipeParts[4]?.trim()) {
-      displayName = pipeParts[4].trim();
-    }
-    if (pipeParts.length >= 4) {
-      totp = normalizeTotpSecret(pipeParts[3] ?? "");
-    } else if (pipeParts.length === 3) {
-      const third = pipeParts[2] ?? "";
-      if (looksLikeTotpSecret(third)) {
-        totp = normalizeTotpSecret(third);
-      }
+  if (pipeParts.length >= 3) {
+    const third = pipeParts[2] ?? "";
+    if (third) {
+      totp = looksLikeTotpSecret(third)
+        ? normalizeTotpSecret(third)
+        : third.trim();
     }
   }
 
@@ -51,7 +43,6 @@ export function parseProfileLoginCreds(notes: string | undefined): {
     email,
     password,
     totp,
-    ...(displayName ? { preplyDisplayName: displayName } : {}),
   };
 }
 
@@ -75,10 +66,9 @@ export function inferNotesMailProvider(notes: string | undefined): {
   if (!raw) return { mailProvider: "gmail" };
   const pipeParts = raw.split("|").map((s) => s.trim()).filter(Boolean);
   const email = pipeParts[0] ?? "";
+  const third = pipeParts[2] ?? "";
   const oauthLike =
-    pipeParts.length >= 4 &&
-    pipeParts[2]!.length > 12 &&
-    !/^\d{6}$/.test(pipeParts[2]!);
+    third.length > 12 && !/^\d{6}$/.test(third) && looksLikeTotpSecret(third);
   if (
     oauthLike ||
     /@(outlook|hotmail|live)\./i.test(email)

@@ -1,9 +1,13 @@
 import type { Page } from "playwright-core";
 
-const NAV_TIMEOUT_MS = 20_000;
-const UI_TIMEOUT_MS = 8_000;
+const NAV_TIMEOUT_MS = 45_000;
+const UI_TIMEOUT_MS = 12_000;
 /** How long to wait for the visibility indicator to appear after navigation. */
-const STATUS_WAIT_MS = 5_000;
+const STATUS_WAIT_MS = 22_000;
+const PROFILE_STATUS_TOGGLE_QA = "profile-status-toggle-container";
+const PROFILE_STATUS_HIDDEN_QA = "profile-visibility-status-hidden";
+const PROFILE_STATUS_VISIBLE_QA = "profile-visibility-status-visible";
+const PROFILE_MAKE_VISIBLE_BTN_QA = "profile-status-btn";
 const VERIFY_POLL_MS = 150;
 const VERIFY_DEADLINE_MS = 3_000;
 
@@ -23,6 +27,10 @@ export function preplyTutorDescriptionsUrl(locale = "en"): string {
  * Returns "hidden" | "visible" | "timeout".
  * NEVER returns "visible" speculatively — only when the indicator is actually present.
  */
+function profileStatusToggle(page: Page) {
+  return page.locator(`[data-qa-id="${PROFILE_STATUS_TOGGLE_QA}"]`).first();
+}
+
 async function waitForVisibilityIndicator(
   page: Page,
   timeoutMs: number,
@@ -31,25 +39,54 @@ async function waitForVisibilityIndicator(
   while (Date.now() < deadline) {
     if (
       await page
-        .locator('[data-qa-id="profile-visibility-status-hidden"]')
+        .locator(`[data-qa-id="${PROFILE_STATUS_HIDDEN_QA}"]`)
         .first()
         .isVisible()
         .catch(() => false)
-    ) return "hidden";
+    ) {
+      return "hidden";
+    }
+    if (
+      await page
+        .locator(`[data-qa-id="${PROFILE_STATUS_VISIBLE_QA}"]`)
+        .first()
+        .isVisible()
+        .catch(() => false)
+    ) {
+      return "visible";
+    }
     if (
       await page
         .getByText(/^Profile is hidden$/i)
         .first()
         .isVisible()
         .catch(() => false)
-    ) return "hidden";
+    ) {
+      return "hidden";
+    }
     if (
       await page
         .getByText(/^Profile is visible$/i)
         .first()
         .isVisible()
         .catch(() => false)
-    ) return "visible";
+    ) {
+      return "visible";
+    }
+    if (await profileStatusToggle(page).isVisible().catch(() => false)) {
+      const hiddenInside = await profileStatusToggle(page)
+        .locator(`[data-qa-id="${PROFILE_STATUS_HIDDEN_QA}"]`)
+        .first()
+        .isVisible()
+        .catch(() => false);
+      if (hiddenInside) return "hidden";
+      const visibleInside = await profileStatusToggle(page)
+        .locator(`[data-qa-id="${PROFILE_STATUS_VISIBLE_QA}"]`)
+        .first()
+        .isVisible()
+        .catch(() => false);
+      if (visibleInside) return "visible";
+    }
     await page.waitForTimeout(VERIFY_POLL_MS);
   }
   return "timeout";
@@ -83,6 +120,12 @@ async function gotoIfNeeded(
     waitUntil: "domcontentloaded",
     timeout: NAV_TIMEOUT_MS,
   });
+  await page
+    .waitForLoadState("networkidle", { timeout: 12_000 })
+    .catch(() => {});
+  await profileStatusToggle(page)
+    .waitFor({ state: "visible", timeout: STATUS_WAIT_MS })
+    .catch(() => {});
 }
 
 /**
@@ -90,16 +133,24 @@ async function gotoIfNeeded(
  * DOM: <p data-qa-id="profile-visibility-status-hidden"><span>Profile is hidden</span></p>
  */
 async function clickProfileStatusToggle(page: Page, log: (...args: unknown[]) => void): Promise<boolean> {
-  // Primary: data-qa-id observed in live DOM
-  const byQa = page.locator('[data-qa-id="profile-visibility-status-hidden"]').first();
-  if (await byQa.isVisible({ timeout: 500 }).catch(() => false)) {
+  const container = profileStatusToggle(page);
+  if (await container.isVisible({ timeout: 2_000 }).catch(() => false)) {
+    log("Tutor profile: clicking profile-status-toggle-container");
+    await container.scrollIntoViewIfNeeded().catch(() => {});
+    await container.click({ timeout: UI_TIMEOUT_MS });
+    return true;
+  }
+  const byQa = page
+    .locator(`[data-qa-id="${PROFILE_STATUS_HIDDEN_QA}"]`)
+    .first();
+  if (await byQa.isVisible({ timeout: 800 }).catch(() => false)) {
     log("Tutor profile: clicking hidden toggle by qa-id");
+    await byQa.scrollIntoViewIfNeeded().catch(() => {});
     await byQa.click({ timeout: UI_TIMEOUT_MS });
     return true;
   }
-  // Fallback: any element with the hidden text
   const byText = page.getByText(/^Profile is hidden$/i).first();
-  if (await byText.isVisible({ timeout: 500 }).catch(() => false)) {
+  if (await byText.isVisible({ timeout: 800 }).catch(() => false)) {
     log("Tutor profile: clicking hidden toggle by text");
     await byText.click({ timeout: UI_TIMEOUT_MS });
     return true;
@@ -111,11 +162,25 @@ async function clickProfileStatusToggle(page: Page, log: (...args: unknown[]) =>
  * Click the "Make visible" option after the toggle dropdown opens.
  */
 async function clickMakeVisibleOption(page: Page, log: (...args: unknown[]) => void): Promise<boolean> {
-  // qa-id patterns
+  const byStatusBtn = page
+    .locator(`button[data-qa-id="${PROFILE_MAKE_VISIBLE_BTN_QA}"]`)
+    .first();
+  if (await byStatusBtn.isVisible({ timeout: 4_000 }).catch(() => false)) {
+    log("Tutor profile: clicking Make visible (profile-status-btn)");
+    await byStatusBtn.click({ timeout: UI_TIMEOUT_MS });
+    return true;
+  }
+
+  const byRoleBtn = page.getByRole("button", { name: /^make visible$/i }).first();
+  if (await byRoleBtn.isVisible({ timeout: 1_500 }).catch(() => false)) {
+    log("Tutor profile: clicking Make visible by role button");
+    await byRoleBtn.click({ timeout: UI_TIMEOUT_MS });
+    return true;
+  }
+
   for (const qaPattern of [
     '[data-qa-id*="make-visible"]',
     '[data-qa-id*="make_visible"]',
-    '[data-qa-id*="visible"]',
   ]) {
     const el = page.locator(qaPattern).first();
     if (await el.isVisible({ timeout: 800 }).catch(() => false)) {
@@ -124,20 +189,9 @@ async function clickMakeVisibleOption(page: Page, log: (...args: unknown[]) => v
       return true;
     }
   }
-  // Role-based
-  for (const name of [/^make visible$/i, /make visible/i]) {
-    for (const role of ["button", "menuitem", "option"] as const) {
-      const el = page.getByRole(role, { name }).first();
-      if (await el.isVisible({ timeout: 600 }).catch(() => false)) {
-        log("Tutor profile: clicking Make visible by role", role);
-        await el.click({ timeout: UI_TIMEOUT_MS });
-        return true;
-      }
-    }
-  }
-  // Text fallback
+
   const byText = page.getByText(/^Make visible$/i).first();
-  if (await byText.isVisible({ timeout: 600 }).catch(() => false)) {
+  if (await byText.isVisible({ timeout: 800 }).catch(() => false)) {
     log("Tutor profile: clicking Make visible by text");
     await byText.click({ timeout: UI_TIMEOUT_MS });
     return true;
@@ -164,7 +218,7 @@ export async function makeTutorProfileVisibleOnDescriptions(
   // Step 1: ensure we're on a page that shows the visibility toggle.
   if (onPreply) {
     // Give the current page up to 3s to show the toggle before navigating away.
-    const currentStatus = await waitForVisibilityIndicator(page, 3_000);
+    const currentStatus = await waitForVisibilityIndicator(page, 8_000);
     if (currentStatus === "timeout") {
       log("Tutor profile: toggle not found on current page, navigating to home");
       await gotoIfNeeded(page, homeUrl, log);
@@ -208,8 +262,11 @@ export async function makeTutorProfileVisibleOnDescriptions(
     return { madeVisible: false };
   }
 
-  // Small wait for dropdown animation.
-  await page.waitForTimeout(500);
+  await page
+    .locator(`button[data-qa-id="${PROFILE_MAKE_VISIBLE_BTN_QA}"]`)
+    .first()
+    .waitFor({ state: "visible", timeout: 6_000 })
+    .catch(() => {});
 
   const clicked = await clickMakeVisibleOption(page, log);
   if (!clicked) {

@@ -32,6 +32,11 @@ import {
   snapDatetimeLocalTo30,
 } from "@/lib/dolphin/pretrial-send-schedule";
 import {
+  defaultPretrialNearNowOpenLocals,
+  dolphinScheduleTimeZoneLabel,
+  getDolphinScheduleTimeZone,
+} from "@/lib/dolphin/dolphin-schedule-time";
+import {
   PREPLY_HELLO_AUTOMATION_MAX_CHARS,
   normalizeMessageForPreplyComposer,
 } from "@/lib/dolphin/preply-hello-composer-shared";
@@ -207,17 +212,13 @@ function initialFormFields(
 ): FormDraftV1 {
   const draft = loadFormDraft(formKey);
   const defaultLesson = defaultPretrialLessonStartLocal(scheduleSlotOffsetMs);
-  const lessonParsed = parseDatetimeLocalInput(defaultLesson);
-  const rolled = rollPretrialThreePhaseOpenTimes(lessonParsed);
+  const nearNow = defaultPretrialNearNowOpenLocals(Date.now() + scheduleSlotOffsetMs);
   const defaultTutor =
-    draft?.tutorSendInput?.trim() ||
-    formatDatetimeLocalValueExact(rolled.tutorAt);
+    draft?.tutorSendInput?.trim() || nearNow.tutorAt;
   const defaultStudent =
-    draft?.studentSendInput?.trim() ||
-    formatDatetimeLocalValueExact(rolled.studentAt);
+    draft?.studentSendInput?.trim() || nearNow.studentAt;
   const defaultCatalogResolved =
-    draft?.studentCatalogSendInput?.trim() ||
-    formatDatetimeLocalValueExact(rolled.studentCatalogAt);
+    draft?.studentCatalogSendInput?.trim() || nearNow.studentCatalogAt;
 
   return {
     v: 1,
@@ -369,6 +370,7 @@ type StartErr = {
 
 function formatPlannedSend(d: Date, locale: Locale): string {
   return d.toLocaleString(locale === "vi" ? "vi-VN" : "en-US", {
+    timeZone: getDolphinScheduleTimeZone(),
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -414,6 +416,7 @@ export type DolphinOpenProfilePairPanelProps = {
   dolphinProfiles?: DolphinProfileOption[] | null;
   dolphinProfilesLoading?: boolean;
   dolphinProfilesError?: string | null;
+  onRetryDolphinProfiles?: () => void;
   /** When provided, hides the subject dropdown and uses this subject. */
   forcedSubject?: string;
   /** When provided, hides the lesson start field and uses this datetime-local value. */
@@ -446,6 +449,7 @@ export function DolphinOpenProfilePairPanel({
   dolphinProfiles = null,
   dolphinProfilesLoading = false,
   dolphinProfilesError = null,
+  onRetryDolphinProfiles,
   forcedSubject,
   forcedLessonStart,
   forcedTutorProfileId,
@@ -732,13 +736,6 @@ export function DolphinOpenProfilePairPanel({
         parsedSendPlan.tutorAt,
         parsedSendPlan.studentAt,
       );
-
-  function snapOpenTimeInput(raw: string): string {
-    if (!raw) return raw;
-    const d = parseDatetimeLocalInput(raw);
-    if (!d) return raw;
-    return formatDatetimeLocalValueExact(d);
-  }
 
   function applyRandomOpenTimes() {
     const rolled = rollPretrialThreePhaseOpenTimes(parsedLessonStart);
@@ -1287,7 +1284,7 @@ export function DolphinOpenProfilePairPanel({
       const profileAlreadyOpen =
         Boolean(knownWsEndpoint) &&
         !profilesStoppedRef.current &&
-        (assumeProfileOpen || Boolean(knownWsEndpoint));
+        assumeProfileOpen;
       const attachOnly =
         profileAlreadyOpen && !openHello && !alwaysLessonChatTabs && !homeWarmup;
       const messagesOnly = pretrialLaunch && profileAlreadyOpen && openHello;
@@ -1474,6 +1471,22 @@ export function DolphinOpenProfilePairPanel({
     }
 
     try {
+      if (
+        mode === "fresh" &&
+        alwaysLessonChatTabs &&
+        (tid || sid)
+      ) {
+        await stopDolphinProfilesViaApi([tid, sid].filter(Boolean));
+        if (tid) clearCachedDolphinWsEndpoint(tid);
+        if (sid) clearCachedDolphinWsEndpoint(sid);
+        wsTutorRef.current = null;
+        wsStudentRef.current = null;
+        setWsTutor(null);
+        setWsStudent(null);
+        await new Promise<void>((r) => setTimeout(r, 1_200));
+        if (isCancelled()) return;
+      }
+
       let ilThread =
         inLessonOverride ?? (alwaysLessonChatTabs ? inLessonThread : null);
 
@@ -1646,10 +1659,9 @@ export function DolphinOpenProfilePairPanel({
 
         if (needClassroomEntry) {
           toast.info(t("dolphinOpenProfileLessonHomeWarmup"));
-          const [tutorWarm, studentWarm] = await Promise.all([
-            startLessonProfile(tid, "tutor", true),
-            startLessonProfile(sid, "student", true),
-          ]);
+          const tutorWarm = await startLessonProfile(tid, "tutor", true);
+          if (isCancelled()) return;
+          const studentWarm = await startLessonProfile(sid, "student", true);
           if (isCancelled()) return;
           if (tutorWarm?.ok) {
             setWsTutor(tutorWarm.wsEndpoint);
@@ -1677,10 +1689,9 @@ export function DolphinOpenProfilePairPanel({
           }
           triggerLocalMacAudioOn();
 
-          const [tutorRes, studentRes] = await Promise.all([
-            startLessonProfile(tid, "tutor", false),
-            startLessonProfile(sid, "student", false),
-          ]);
+          const tutorRes = await startLessonProfile(tid, "tutor", false);
+          if (isCancelled()) return;
+          const studentRes = await startLessonProfile(sid, "student", false);
           if (isCancelled()) return;
 
           if (tutorRes && !tutorRes.ok) {
@@ -2038,9 +2049,38 @@ export function DolphinOpenProfilePairPanel({
     setArmedResume(null);
   }
 
+  async function stopDolphinProfilesViaApi(
+    profileIds: string[],
+  ): Promise<void> {
+    const unique = [...new Set(profileIds.map((id) => id.trim()).filter(Boolean))];
+    if (unique.length === 0) return;
+    const results = await Promise.allSettled(
+      unique.map(async (profileId) => {
+        const res = await authFetch("/api/dolphin/stop-profile", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profileId }),
+        });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+        } | null;
+        if (!res.ok || !json?.ok) {
+          throw new Error(profileId);
+        }
+      }),
+    );
+    const failed = results.filter((r) => r.status === "rejected").length;
+    if (failed > 0 && failed < unique.length) {
+      toast.warning(t("dolphinOpenProfileStopPartial"));
+    } else if (failed > 0) {
+      toast.warning(t("dolphinOpenProfileStopIdle"));
+    }
+  }
+
   async function handleStopProfiles() {
     triggerLocalMacAudioOff();
     scheduleGenRef.current += 1;
+    scheduleAutoResumeRef.current = true;
     lessonTimelineActiveRef.current = false;
     inLessonScheduleCancelRef.current?.();
     inLessonScheduleCancelRef.current = null;
@@ -2062,6 +2102,7 @@ export function DolphinOpenProfilePairPanel({
     wsStudentRef.current = null;
     setTutorStartError(null);
     setStudentStartError(null);
+    await stopDolphinProfilesViaApi([tid, sid]);
     toast.info(t("dolphinOpenProfileStopSuccess"));
   }
 
@@ -2357,6 +2398,7 @@ export function DolphinOpenProfilePairPanel({
 
     scheduleGenRef.current += 1;
     profilesStoppedRef.current = false;
+    scheduleAutoResumeRef.current = false;
     setTutorStartError(null);
     setStudentStartError(null);
     dismissArmedResume();
@@ -2413,19 +2455,14 @@ export function DolphinOpenProfilePairPanel({
 
   const tableColSpan = showPretrialScheduleUi ? 3 : 2;
 
-  const runFailed = Boolean(tutorStartError || studentStartError);
-  /** Running schedule — show Stop/Cancel.
-   * In flat mode: drive purely from busy/armedResume so the button only changes
-   * while the schedule is actively running, not just because wsTutor was captured. */
+  /** Running schedule — show Stop/Cancel (keep visible even after start errors). */
   const profileRunActive =
-    !runFailed &&
-    (flat
+    flat
       ? busy || armedResume !== null
       : busy ||
-        lessonTimelineActiveRef.current ||
         armedResume !== null ||
         Boolean(wsTutor) ||
-        Boolean(wsStudent));
+        Boolean(wsStudent);
 
   return (
     <section aria-labelledby={`${idPrefix}-heading`} className="scroll-mt-4">
@@ -2524,6 +2561,8 @@ export function DolphinOpenProfilePairPanel({
                     profiles={dolphinProfiles}
                     loading={dolphinProfilesLoading}
                     error={dolphinProfilesError}
+                    onRetry={onRetryDolphinProfiles}
+                    retryLabel={t("dolphinOpenProfileListRetry")}
                     roleHint="tutor"
                     pickLabel={t("dolphinOpenProfilePickProfile")}
                     pickFromListLabel={t("dolphinOpenProfilePickFromList")}
@@ -2545,6 +2584,8 @@ export function DolphinOpenProfilePairPanel({
                     profiles={dolphinProfiles}
                     loading={dolphinProfilesLoading}
                     error={dolphinProfilesError}
+                    onRetry={onRetryDolphinProfiles}
+                    retryLabel={t("dolphinOpenProfileListRetry")}
                     roleHint="student"
                     pickLabel={t("dolphinOpenProfilePickProfile")}
                     pickFromListLabel={t("dolphinOpenProfilePickFromList")}
@@ -2663,6 +2704,12 @@ export function DolphinOpenProfilePairPanel({
                           </button>
                         ) : null}
                       </div>
+                      <p className="text-[10px] leading-snug text-zinc-500 dark:text-zinc-400">
+                        {t("dolphinOpenProfileScheduleTzHint").replace(
+                          "{tz}",
+                          dolphinScheduleTimeZoneLabel(),
+                        )}
+                      </p>
                     </div>
                   ) : null}
                   {alwaysLessonChatTabs ? (
@@ -2703,6 +2750,8 @@ export function DolphinOpenProfilePairPanel({
                       profiles={dolphinProfiles}
                       loading={dolphinProfilesLoading}
                       error={dolphinProfilesError}
+                      onRetry={onRetryDolphinProfiles}
+                      retryLabel={t("dolphinOpenProfileListRetry")}
                       roleHint="tutor"
                       pickLabel={t("dolphinOpenProfilePickProfile")}
                       pickFromListLabel={t("dolphinOpenProfilePickFromList")}
@@ -2712,16 +2761,14 @@ export function DolphinOpenProfilePairPanel({
                   </td>
                   {showPretrialScheduleUi ? (
                     <td className="px-4 py-3 align-top">
-                      <input
+                      <DatetimeLocal30Input
                         id={`${idPrefix}-tutor-open`}
-                        type="datetime-local"
-                        step={60}
                         value={tutorSendInput}
-                        onChange={(e) =>
-                          setTutorSendInput(snapOpenTimeInput(e.target.value))
-                        }
+                        onChange={setTutorSendInput}
                         disabled={!allowed || busy}
-                        className="w-full max-w-[min(100%,20rem)] rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums text-zinc-900 shadow-sm disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+                        variant="compact"
+                        minuteMode="any"
+                        className="max-w-[min(100%,20rem)]"
                       />
                     </td>
                   ) : null}
@@ -2741,6 +2788,8 @@ export function DolphinOpenProfilePairPanel({
                       profiles={dolphinProfiles}
                       loading={dolphinProfilesLoading}
                       error={dolphinProfilesError}
+                      onRetry={onRetryDolphinProfiles}
+                      retryLabel={t("dolphinOpenProfileListRetry")}
                       roleHint="student"
                       pickLabel={t("dolphinOpenProfilePickProfile")}
                       pickFromListLabel={t("dolphinOpenProfilePickFromList")}
@@ -2758,18 +2807,13 @@ export function DolphinOpenProfilePairPanel({
                           >
                             {t("dolphinOpenProfileStudentCatalogOpenLabel")}
                           </label>
-                          <input
+                          <DatetimeLocal30Input
                             id={`${idPrefix}-student-catalog-open`}
-                            type="datetime-local"
-                            step={60}
                             value={studentCatalogSendInput}
-                            onChange={(e) =>
-                              setStudentCatalogSendInput(
-                                snapOpenTimeInput(e.target.value),
-                              )
-                            }
+                            onChange={setStudentCatalogSendInput}
                             disabled={!allowed || busy}
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums text-zinc-900 shadow-sm disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+                            variant="compact"
+                            minuteMode="any"
                           />
                         </div>
                         <div>
@@ -2779,18 +2823,13 @@ export function DolphinOpenProfilePairPanel({
                           >
                             {t("dolphinOpenProfileStudentMessagesOpenLabel")}
                           </label>
-                          <input
+                          <DatetimeLocal30Input
                             id={`${idPrefix}-student-open`}
-                            type="datetime-local"
-                            step={60}
                             value={studentSendInput}
-                            onChange={(e) =>
-                              setStudentSendInput(
-                                snapOpenTimeInput(e.target.value),
-                              )
-                            }
+                            onChange={setStudentSendInput}
                             disabled={!allowed || busy}
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums text-zinc-900 shadow-sm disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+                            variant="compact"
+                            minuteMode="any"
                           />
                         </div>
                       </div>

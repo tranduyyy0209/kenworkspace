@@ -1,11 +1,15 @@
 "use client";
 
 import { SpeakingFeedbackPanel } from "@/components/ielts-speaking/SpeakingFeedbackPanel";
+import { SpeakingCriteriaBandTooltip } from "@/components/ielts-speaking/speaking-criteria-band-tooltip";
 import {
   formatBandDisplay,
   type MockScoreAggregate,
 } from "@/lib/ielts-speaking-mock-score";
-import type { SpeakingPart } from "@/lib/ielts-speaking-feedback";
+import {
+  criteriaBandsFromFeedback,
+  type SpeakingPart,
+} from "@/lib/ielts-speaking-feedback";
 import type { TranslationKey } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n-provider";
 import { useState } from "react";
@@ -73,14 +77,14 @@ export function SpeakingMockResults({
         <p className="text-xs font-semibold uppercase tracking-wide text-amber-800/80 dark:text-amber-300/90">
           {t(overallLabelKey)}
         </p>
-        <p className="mt-1 font-mono text-5xl font-bold tabular-nums text-amber-900 dark:text-amber-100">
-          {formatBandDisplay(result.mockOverallBand)}
-        </p>
-        {!singleQuestion ? (
-          <p className="mt-2 text-[11px] text-amber-900/70 dark:text-amber-200/70">
-            {t("speakingMockOverallBandHint")}
+        <SpeakingCriteriaBandTooltip
+          criteria={result.criteriaOverall}
+          className="mt-1 inline-block"
+        >
+          <p className="font-mono text-5xl font-bold tabular-nums text-amber-900 dark:text-amber-100">
+            {formatBandDisplay(result.mockOverallBand)}
           </p>
-        ) : null}
+        </SpeakingCriteriaBandTooltip>
         {(() => {
           const scored = result.questions.filter(
             (q) => q.overall_band != null,
@@ -109,9 +113,14 @@ export function SpeakingMockResults({
               <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
                 {t(PART_TITLE[part])}
               </p>
-              <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
-                {formatBandDisplay(ps?.band ?? null)}
-              </p>
+              <SpeakingCriteriaBandTooltip
+                criteria={result.criteriaByPart[part]}
+                className="mt-1 inline-block"
+              >
+                <p className="font-mono text-2xl font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+                  {formatBandDisplay(ps?.band ?? null)}
+                </p>
+              </SpeakingCriteriaBandTooltip>
               {ps ? (
                 <p className="mt-0.5 text-[10px] text-zinc-500">
                   {t("speakingMockPartQuestions").replace(
@@ -166,11 +175,16 @@ export function SpeakingMockResults({
                       {q.questionText.length > 120 ? "…" : ""}
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-lg font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
-                    {q.overall_band != null
-                      ? formatBandDisplay(q.overall_band)
-                      : "—"}
-                  </span>
+                  <SpeakingCriteriaBandTooltip
+                    criteria={criteriaBandsFromFeedback(q.feedback)}
+                    className="shrink-0"
+                  >
+                    <span className="font-mono text-lg font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+                      {q.overall_band != null
+                        ? formatBandDisplay(q.overall_band)
+                        : "—"}
+                    </span>
+                  </SpeakingCriteriaBandTooltip>
                 </button>
                 {open && q.feedback ? (
                   <div className="border-t border-zinc-100 px-2 pb-3 pt-2 dark:border-zinc-700">

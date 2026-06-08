@@ -89,12 +89,12 @@ export async function POST(req: Request) {
   const lo = (preplyLocale ?? "en").replace(/[^a-z]/gi, "").slice(0, 2).toLowerCase();
   const locale = lo.length === 2 ? lo : "en";
 
-  /** In-lesson: human-paced typing; typos on by default (same as start-profile). */
+  /** In-lesson: exact copy, human-paced — typos off for reliability. */
   const typing = {
     simulateTypoCorrections:
       preplyHelloTypingTypoSim !== undefined
         ? Boolean(preplyHelloTypingTypoSim)
-        : true,
+        : false,
     simulatePasteLikeBurst:
       preplyHelloTypingPasteSim !== undefined
         ? Boolean(preplyHelloTypingPasteSim)

@@ -90,6 +90,8 @@ export function SpeakingCamTestView({
     part: "1" | "2" | "3";
     number: number;
   } | null>(null);
+  /** Bumps on each Mic click so the runner remounts with a clean session. */
+  const [practiceRunKey, setPracticeRunKey] = useState(0);
   const [continuousOpen, setContinuousOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [questionPage, setQuestionPage] = useState(0);
@@ -289,6 +291,7 @@ export function SpeakingCamTestView({
   }
 
   function openPractice(part: "1" | "2" | "3", number: number) {
+    setPracticeRunKey((k) => k + 1);
     setPracticeQuestion({ part, number });
   }
 
@@ -380,6 +383,7 @@ export function SpeakingCamTestView({
 
       {practiceQuestion ? (
         <SpeakingExamRunner
+          key={`${practiceQuestion.part}-${practiceQuestion.number}-${practiceRunKey}`}
           exam={camSingleQuestionExam(
             setId,
             testId,

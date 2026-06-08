@@ -70,8 +70,12 @@ export function DolphinOpenProfileView({
     if (!allowed || dolphinProfilesProp !== undefined) return;
     setDolphinProfilesError(null);
     setDolphinProfilesLoading(true);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 45_000);
     try {
-      const res = await authFetch("/api/dolphin/list-profiles");
+      const res = await authFetch("/api/dolphin/list-profiles", {
+        signal: controller.signal,
+      });
       const json = (await res.json().catch(() => null)) as
         | { ok: true; profiles: DolphinProfileOption[] }
         | { ok: false; reason: string }
@@ -86,10 +90,17 @@ export function DolphinOpenProfileView({
         return;
       }
       setDolphinProfilesInternal(json.profiles);
-    } catch {
+    } catch (e) {
       setDolphinProfilesInternal(null);
-      setDolphinProfilesError(t("dolphinOpenProfileListLoadError"));
+      const aborted =
+        e instanceof DOMException && e.name === "AbortError";
+      setDolphinProfilesError(
+        aborted
+          ? t("dolphinOpenProfileListLoadTimeout")
+          : t("dolphinOpenProfileListLoadError"),
+      );
     } finally {
+      window.clearTimeout(timer);
       setDolphinProfilesLoading(false);
     }
   }, [allowed, dolphinProfilesProp, t]);
@@ -182,6 +193,7 @@ export function DolphinOpenProfileView({
             dolphinProfiles={dolphinProfiles}
             dolphinProfilesLoading={dolphinProfilesLoading}
             dolphinProfilesError={dolphinProfilesError}
+            onRetryDolphinProfiles={loadDolphinProfiles}
             forcedSubject={subject}
             forcedLessonStart={lessonStartInput}
             forcedTutorProfileId={tutorProfileId}
@@ -211,6 +223,7 @@ export function DolphinOpenProfileView({
             dolphinProfiles={dolphinProfiles}
             dolphinProfilesLoading={dolphinProfilesLoading}
             dolphinProfilesError={dolphinProfilesError}
+            onRetryDolphinProfiles={loadDolphinProfiles}
             hideTitle={flat}
             flat={flat}
             embeddedLessonLayout={

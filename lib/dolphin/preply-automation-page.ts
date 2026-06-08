@@ -48,13 +48,28 @@ async function gotoPreplyHome(page: Page, homeUrl: string): Promise<void> {
 }
 
 export type AcquirePreplyLessonPageOpts = {
-  /** Fresh tab on `…/{locale}/home` so Join lesson is always visible. */
+  /**
+   * Open a fresh tab — use only when no Preply tab exists.
+   * Default reuses the lesson/home shell tab to avoid tab sprawl across API calls.
+   */
   preferNewTab?: boolean;
 };
 
+/** Close duplicate Preply home/lesson tabs, keeping the active one. */
+export async function pruneDuplicatePreplyLessonTabs(
+  context: BrowserContext,
+  keep: Page,
+): Promise<void> {
+  for (const page of openPreplyPages(context)) {
+    if (page === keep || page.isClosed()) continue;
+    if (!isPreplyLessonShellUrl(page.url())) continue;
+    await page.close().catch(() => {});
+  }
+}
+
 /**
  * Preply lesson chats: land on `…/{locale}/home` first.
- * Default `preferNewTab` opens a new tab (Join lesson button on home).
+ * Reuses an existing lesson/home tab by default (warmup + classroom share one tab).
  */
 export async function acquirePreplyLessonPage(
   context: BrowserContext,
@@ -62,24 +77,21 @@ export async function acquirePreplyLessonPage(
   existing?: Page | null,
   opts?: AcquirePreplyLessonPageOpts,
 ): Promise<Page> {
-  if (opts?.preferNewTab) {
-    const page = await context.newPage();
-    await gotoPreplyHome(page, startUrl);
-    return page;
-  }
-
   let page: Page | null =
-    existing && !existing.isClosed()
-      ? existing
-      : findAnyPreplyPage(context) ??
-        openPreplyPages(context)[0] ??
-        null;
+    existing && !existing.isClosed() ? existing : null;
 
   if (!page) {
+    page = findPreplyLessonShellPage(context) ?? findAnyPreplyPage(context);
+  }
+
+  if (!page && opts?.preferNewTab) {
     page = await context.newPage();
+  } else if (!page) {
+    page = openPreplyPages(context)[0] ?? (await context.newPage());
   }
 
   await gotoPreplyHome(page, startUrl);
+  await pruneDuplicatePreplyLessonTabs(context, page);
   return page;
 }
 

@@ -277,7 +277,6 @@ export async function POST(req: Request) {
         wsEndpoint,
         locale: preplyLocale,
         lessonEntryStartUrl: preplyLessonEntryStartUrl,
-        preferNewTab: true,
       });
       preplyLessonTabsOpened = true;
     } else if (preplyLessonEntryRole) {

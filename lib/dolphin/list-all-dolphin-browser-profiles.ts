@@ -2,6 +2,7 @@ import {
   type DolphinBrowserProfileRow,
   listDolphinBrowserProfiles,
 } from "@/lib/dolphin/dolphin-cloud-list-profiles";
+import { listDolphinBrowserProfilesFromLocalApi } from "@/lib/dolphin/dolphin-local-list-profiles";
 
 export {
   filterDolphinProfilesByRoleHint,
@@ -12,8 +13,17 @@ export {
   isDolphinTutorProfileName,
 } from "@/lib/dolphin/dolphin-profile-role-hints";
 
-/** Paginated fetch of every Anty profile (id + name) from Dolphin Cloud API. */
-export async function listAllDolphinBrowserProfiles(params?: {
+function sortProfileRows(rows: DolphinBrowserProfileRow[]): DolphinBrowserProfileRow[] {
+  return [...rows].sort((a, b) => {
+    const byName = a.name.localeCompare(b.name, undefined, {
+      sensitivity: "base",
+    });
+    if (byName !== 0) return byName;
+    return a.id.localeCompare(b.id, undefined, { numeric: true });
+  });
+}
+
+async function listAllFromCloud(params?: {
   maxPages?: number;
 }): Promise<DolphinBrowserProfileRow[]> {
   const maxPages = params?.maxPages ?? 15;
@@ -31,13 +41,25 @@ export async function listAllDolphinBrowserProfiles(params?: {
     if (rows.length < 100) break;
   }
 
-  out.sort((a, b) => {
-    const byName = a.name.localeCompare(b.name, undefined, {
-      sensitivity: "base",
-    });
-    if (byName !== 0) return byName;
-    return a.id.localeCompare(b.id, undefined, { numeric: true });
-  });
+  return sortProfileRows(out);
+}
 
-  return out;
+/**
+ * Paginated fetch of every Anty profile (id + name).
+ * Prefers Dolphin **Local API** (fast, desktop) then falls back to Cloud API.
+ */
+export async function listAllDolphinBrowserProfiles(params?: {
+  maxPages?: number;
+}): Promise<DolphinBrowserProfileRow[]> {
+  try {
+    const local = await listDolphinBrowserProfilesFromLocalApi(params);
+    if (local.length > 0) return sortProfileRows(local);
+  } catch (localErr) {
+    console.warn(
+      "[dolphin] Local API profile list failed — trying cloud:",
+      localErr instanceof Error ? localErr.message : localErr,
+    );
+  }
+
+  return listAllFromCloud(params);
 }

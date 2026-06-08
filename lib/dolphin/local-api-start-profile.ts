@@ -21,12 +21,64 @@ export type AttachDolphinBrowserProfileOptions = {
   profileAlreadyOpen?: boolean;
 };
 
-export const START_PROFILE_RETRY_ATTEMPTS = 5;
+export const START_PROFILE_RETRY_ATTEMPTS = 8;
 export const START_PROFILE_RETRY_DELAY_MS = 2_000;
 export const START_PROFILE_NOT_FOUND_DELAY_MS = 4_000;
-export const START_PROFILE_INIT_CONNECTION_DELAY_MS = 3_000;
+export const START_PROFILE_INIT_CONNECTION_DELAY_MS = 4_000;
+/** Poll Local API / CDP while Dolphin browser is still booting after initConnectionError. */
+export const DOLPHIN_CDP_POLL_INTERVAL_MS = 1_500;
+export const DOLPHIN_CDP_READY_TIMEOUT_MS = 90_000;
+export const DOLPHIN_CDP_CONNECT_TIMEOUT_MS = 10_000;
 
-export async function authenticateDolphinLocalApi(): Promise<void> {
+/** Set-Cookie from login-with-token — Node fetch does not keep a jar automatically. */
+let localApiSessionCookie: string | null = null;
+
+function sessionCookiesFromResponse(res: Response): string {
+  const parts: string[] = [];
+  if (typeof res.headers.getSetCookie === "function") {
+    for (const sc of res.headers.getSetCookie()) {
+      const nv = sc.split(";")[0]?.trim();
+      if (nv) parts.push(nv);
+    }
+  } else {
+    const raw = res.headers.get("set-cookie");
+    if (raw) {
+      for (const sc of raw.split(/,(?=\s*[^;,]+=)/)) {
+        const nv = sc.split(";")[0]?.trim();
+        if (nv) parts.push(nv);
+      }
+    }
+  }
+  return parts.join("; ");
+}
+
+/** Authenticated Local API fetch (login-with-token session cookie). */
+export async function fetchDolphinLocalApiWithSession(
+  url: string,
+  init?: RequestInit,
+): Promise<Response> {
+  await authenticateDolphinLocalApi();
+  const headers = new Headers(init?.headers);
+  if (localApiSessionCookie) {
+    headers.set("Cookie", localApiSessionCookie);
+  }
+  let res = await fetchDolphinLocalApi(url, { ...init, headers });
+  if (res.status === 401 && localApiSessionCookie) {
+    localApiSessionCookie = null;
+    await authenticateDolphinLocalApi(true);
+    const retryHeaders = new Headers(init?.headers);
+    if (localApiSessionCookie) {
+      retryHeaders.set("Cookie", localApiSessionCookie);
+    }
+    res = await fetchDolphinLocalApi(url, { ...init, headers: retryHeaders });
+  }
+  return res;
+}
+
+export async function authenticateDolphinLocalApi(
+  force = false,
+): Promise<void> {
+  if (!force && localApiSessionCookie) return;
   const token = process.env[DOLPHIN_API_TOKEN_ENV]?.trim();
   if (!token) {
     throw new Error(
@@ -77,6 +129,7 @@ export async function authenticateDolphinLocalApi(): Promise<void> {
       }`,
     );
   }
+  localApiSessionCookie = sessionCookiesFromResponse(res);
 }
 
 export async function materializeDolphinBrowserProfile(
@@ -84,7 +137,7 @@ export async function materializeDolphinBrowserProfile(
 ): Promise<void> {
   const url = `${dolphinLocalApiV1Base()}/browser_profiles/${profileId}`;
   try {
-    await fetchDolphinLocalApi(url, { cache: "no-store" });
+    await fetchDolphinLocalApiWithSession(url, { cache: "no-store" });
   } catch {
     // best-effort — start will fail with clearer error if not reachable
   }
@@ -170,10 +223,13 @@ function deepFindAutomationInJson(
   return null;
 }
 
-async function verifyDolphinWsEndpoint(wsEndpoint: string): Promise<boolean> {
+async function verifyDolphinWsEndpoint(
+  wsEndpoint: string,
+  connectTimeoutMs = DOLPHIN_CDP_CONNECT_TIMEOUT_MS,
+): Promise<boolean> {
   try {
     const browser = await chromium.connectOverCDP(wsEndpoint, {
-      timeout: 12_000,
+      timeout: connectTimeoutMs,
     });
     void browser.contexts();
     // Do not browser.close() — on Dolphin CDP that shuts down the profile window.
@@ -183,17 +239,68 @@ async function verifyDolphinWsEndpoint(wsEndpoint: string): Promise<boolean> {
   }
 }
 
+/** Poll until profile automation port responds on CDP (browser still booting). */
+async function pollForRunningProfileAutomation(
+  profileId: string,
+  maxMs = DOLPHIN_CDP_READY_TIMEOUT_MS,
+): Promise<string | null> {
+  const deadline = Date.now() + maxMs;
+  while (Date.now() < deadline) {
+    const ws = await fetchRunningProfileAutomation(profileId);
+    if (ws) return ws;
+    await new Promise<void>((r) => setTimeout(r, DOLPHIN_CDP_POLL_INTERVAL_MS));
+  }
+  return null;
+}
+
+/** Wait until a ws endpoint (or refreshed port from Local API) accepts CDP. */
+async function waitForVerifiedWsEndpoint(
+  profileId: string,
+  wsEndpoint: string,
+  maxMs = DOLPHIN_CDP_READY_TIMEOUT_MS,
+): Promise<string> {
+  const deadline = Date.now() + maxMs;
+  let candidate = wsEndpoint;
+  while (Date.now() < deadline) {
+    if (await verifyDolphinWsEndpoint(candidate)) return candidate;
+    const fromApi = await fetchRunningProfileAutomation(profileId);
+    if (fromApi) candidate = fromApi;
+    await new Promise<void>((r) => setTimeout(r, DOLPHIN_CDP_POLL_INTERVAL_MS));
+  }
+  throw new Error(
+    `Dolphin profile ${profileId} started but CDP did not become ready within ${Math.round(maxMs / 1000)}s.`,
+  );
+}
+
 /** Dolphin UI shows "running" but automation port is dead — reset once via Local API stop. */
 async function recoverZombieRunningProfile(
   profileId: string,
 ): Promise<StartDolphinBrowserProfileResult | null> {
   await stopDolphinBrowserProfileLoose(profileId);
-  await new Promise<void>((r) => setTimeout(r, 1_600));
+  await new Promise<void>((r) => setTimeout(r, 2_400));
+  const polled = await pollForRunningProfileAutomation(profileId, 12_000);
+  if (polled) {
+    return { wsEndpoint: polled, recoveredZombieProfile: true };
+  }
   const fresh = await startProfileOnce(profileId);
-  if (!fresh.ok) return null;
+  if (!fresh.ok) {
+    const afterFail = await pollForRunningProfileAutomation(profileId, 45_000);
+    if (afterFail) {
+      return { wsEndpoint: afterFail, recoveredZombieProfile: true };
+    }
+    return null;
+  }
   const ws = normalizeDolphinWsEndpoint(fresh.wsEndpoint, fresh.port);
-  if (!(await verifyDolphinWsEndpoint(ws))) return null;
-  return { wsEndpoint: ws, recoveredZombieProfile: true };
+  try {
+    const verified = await waitForVerifiedWsEndpoint(profileId, ws, 60_000);
+    return { wsEndpoint: verified, recoveredZombieProfile: true };
+  } catch {
+    const afterStart = await pollForRunningProfileAutomation(profileId, 30_000);
+    if (afterStart) {
+      return { wsEndpoint: afterStart, recoveredZombieProfile: true };
+    }
+    return null;
+  }
 }
 
 async function fetchRunningProfileAutomation(
@@ -208,7 +315,7 @@ async function fetchRunningProfileAutomation(
   ];
   for (const path of paths) {
     try {
-      const res = await fetchDolphinLocalApi(`${base}${path}`, {
+      const res = await fetchDolphinLocalApiWithSession(`${base}${path}`, {
         cache: "no-store",
       });
       if (!res.ok) continue;
@@ -223,7 +330,7 @@ async function fetchRunningProfileAutomation(
   }
 
   try {
-    const res = await fetchDolphinLocalApi(
+    const res = await fetchDolphinLocalApiWithSession(
       `${base}/browser_profiles?limit=200`,
       { cache: "no-store" },
     );
@@ -321,7 +428,7 @@ async function startProfileOnce(profileId: string): Promise<
   const url = `${dolphinLocalApiV1Base()}/browser_profiles/${profileId}/start?automation=1`;
   let res: Response;
   try {
-    res = await fetchDolphinLocalApi(url, { cache: "no-store" });
+    res = await fetchDolphinLocalApiWithSession(url, { cache: "no-store" });
   } catch (err) {
     throw new Error(
       `Cannot reach Dolphin Local API at ${localApiOriginLabel()}. Is the Dolphin Anty desktop app running and is Local API enabled? (${
@@ -415,11 +522,15 @@ export async function attachDolphinBrowserProfile(
     if (await verifyDolphinWsEndpoint(known)) {
       return { wsEndpoint: known, reusedRunningProfile: true };
     }
+    const polledKnown = await pollForRunningProfileAutomation(profileId, 18_000);
+    if (polledKnown) {
+      return { wsEndpoint: polledKnown, reusedRunningProfile: true };
+    }
     // Stale cache — fall through to Local API attach / zombie recovery.
   }
 
   if (opts?.profileAlreadyOpen) {
-    const runningWs = await fetchRunningProfileAutomation(profileId);
+    const runningWs = await pollForRunningProfileAutomation(profileId, 60_000);
     if (runningWs) {
       return { wsEndpoint: runningWs, reusedRunningProfile: true };
     }
@@ -428,10 +539,10 @@ export async function attachDolphinBrowserProfile(
      * active automation port, treat it as "not running yet" and start it
      * normally (no stop/restart).
      */
-    return startDolphinBrowserProfile(profileId);
+    return startDolphinBrowserProfile(profileId, opts);
   }
 
-  return startDolphinBrowserProfile(profileId);
+  return startDolphinBrowserProfile(profileId, opts);
 }
 
 /**
@@ -443,40 +554,71 @@ export async function startDolphinBrowserProfile(
   profileId: string,
   opts?: AttachDolphinBrowserProfileOptions,
 ): Promise<StartDolphinBrowserProfileResult> {
+  const existing = await fetchRunningProfileAutomation(profileId);
+  if (existing) {
+    return { wsEndpoint: existing, reusedRunningProfile: true };
+  }
+
   let lastError: { status: number; body: string } | null = null;
   for (let attempt = 1; attempt <= START_PROFILE_RETRY_ATTEMPTS; attempt++) {
     const result = await startProfileOnce(profileId);
     if (result.ok) {
-      return {
-        wsEndpoint: normalizeDolphinWsEndpoint(
-          result.wsEndpoint,
-          result.port,
-        ),
-      };
+      const ws = normalizeDolphinWsEndpoint(result.wsEndpoint, result.port);
+      try {
+        const verified = await waitForVerifiedWsEndpoint(profileId, ws);
+        return { wsEndpoint: verified };
+      } catch (cdpErr) {
+        lastError = {
+          status: 200,
+          body:
+            cdpErr instanceof Error
+              ? cdpErr.message
+              : "CDP not ready after successful start",
+        };
+        const polled = await pollForRunningProfileAutomation(profileId, 30_000);
+        if (polled) {
+          return { wsEndpoint: polled, reusedRunningProfile: true };
+        }
+        if (attempt < START_PROFILE_RETRY_ATTEMPTS) {
+          await stopDolphinBrowserProfileLoose(profileId);
+          await new Promise<void>((r) => setTimeout(r, 2_000));
+          continue;
+        }
+        break;
+      }
     }
-    lastError = { status: result.status, body: result.body };
+
+    if (!result.ok) {
+      lastError = { status: result.status, body: result.body };
+    }
 
     const reused = await reuseRunningDolphinProfile(profileId, lastError, opts);
     if (reused) return reused;
 
-    // Dolphin can return HTTP 200 with `{ success:false, message:"initConnectionError", error:"…timed out" }`.
-    // Treat that as retriable: Dolphin may still be spinning up the profile process.
-    if (
-      isDolphinInitConnectionError(result.body) &&
-      attempt < START_PROFILE_RETRY_ATTEMPTS
-    ) {
-      // Occasionally the profile is stuck; try one best-effort stop before retrying.
-      if (attempt === 3 && !opts?.profileAlreadyOpen) {
-        await stopDolphinBrowserProfileLoose(profileId);
-        await new Promise<void>((r) => setTimeout(r, 1_200));
-      }
-      await new Promise((r) =>
-        setTimeout(r, START_PROFILE_INIT_CONNECTION_DELAY_MS),
+    // initConnectionError: Dolphin often still booting the browser — poll before /start again.
+    if (!result.ok && isDolphinInitConnectionError(result.body)) {
+      const polled = await pollForRunningProfileAutomation(
+        profileId,
+        DOLPHIN_CDP_READY_TIMEOUT_MS,
       );
-      continue;
+      if (polled) {
+        return { wsEndpoint: polled, reusedRunningProfile: true };
+      }
+      if (attempt < START_PROFILE_RETRY_ATTEMPTS) {
+        await stopDolphinBrowserProfileLoose(profileId);
+        await new Promise<void>((r) => setTimeout(r, 2_400));
+        await new Promise((r) =>
+          setTimeout(
+            r,
+            START_PROFILE_INIT_CONNECTION_DELAY_MS + attempt * 1_000,
+          ),
+        );
+        continue;
+      }
     }
 
     if (
+      !result.ok &&
       (result.status === 404 || result.status === 500) &&
       /basic browser profile not found/i.test(result.body) &&
       attempt < START_PROFILE_RETRY_ATTEMPTS
@@ -486,18 +628,28 @@ export async function startDolphinBrowserProfile(
       );
       continue;
     }
-    if (result.status >= 500 && attempt < START_PROFILE_RETRY_ATTEMPTS) {
+    if (!result.ok && result.status >= 500 && attempt < START_PROFILE_RETRY_ATTEMPTS) {
       await new Promise((r) => setTimeout(r, START_PROFILE_RETRY_DELAY_MS));
       continue;
     }
     break;
   }
+
+  const finalPoll = await pollForRunningProfileAutomation(
+    profileId,
+    DOLPHIN_CDP_READY_TIMEOUT_MS,
+  );
+  if (finalPoll) {
+    return { wsEndpoint: finalPoll, reusedRunningProfile: true };
+  }
+
   if (
     !opts?.profileAlreadyOpen &&
-    isDolphinProfileAlreadyRunningError(
+    (isDolphinProfileAlreadyRunningError(
       lastError?.status ?? 0,
       lastError?.body ?? "",
-    )
+    ) ||
+      isDolphinInitConnectionError(lastError?.body ?? ""))
   ) {
     const recovered = await recoverZombieRunningProfile(profileId);
     if (recovered) return recovered;
@@ -505,7 +657,7 @@ export async function startDolphinBrowserProfile(
 
   const detail = lastError ? ` - ${formatDolphinAttachDetail(lastError)}` : "";
   throw new Error(
-    `Dolphin Local API could not attach to profile ${profileId} after ${START_PROFILE_RETRY_ATTEMPTS} attempts.${detail} Tried reusing a running profile and one automatic stop/restart. If it still fails, use Stop in Dolphin or here, then try again. If the error mentions 'basic browser profile not found', wait for Cloud sync in Dolphin Anty, refresh profiles, then try again.`,
+    `Dolphin Local API could not attach to profile ${profileId} after ${START_PROFILE_RETRY_ATTEMPTS} attempts.${detail} Automatic stop/restart and CDP polling (${Math.round(DOLPHIN_CDP_READY_TIMEOUT_MS / 1000)}s) were tried. If it still fails, stop other running Dolphin profiles to reduce load, then try again.`,
   );
 }
 
@@ -518,7 +670,7 @@ export async function stopDolphinBrowserProfile(profileId: string): Promise<void
   const url = `${dolphinLocalApiV1Base()}/browser_profiles/${id}/stop`;
   let res: Response;
   try {
-    res = await fetchDolphinLocalApi(url, { method: "GET", cache: "no-store" });
+    res = await fetchDolphinLocalApiWithSession(url, { method: "GET", cache: "no-store" });
   } catch (err) {
     throw new Error(
       `Cannot reach Dolphin Local API at ${localApiOriginLabel()} to stop profile. (${

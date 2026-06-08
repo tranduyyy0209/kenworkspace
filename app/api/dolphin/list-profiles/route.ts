@@ -3,6 +3,9 @@ import { listAllDolphinBrowserProfiles } from "@/lib/dolphin/list-all-dolphin-br
 import { getAuthUser } from "@/lib/get-auth-user";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
 type Ok = {
   ok: true;
   profiles: Array<{ profileId: string; profileName: string }>;

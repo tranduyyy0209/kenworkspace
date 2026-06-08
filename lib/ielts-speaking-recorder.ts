@@ -199,6 +199,8 @@ export async function uploadSpeakingClip(input: {
   part: "1" | "2" | "3";
   topicName?: string;
   priorTranscript?: string;
+  /** When true, do not append to stored draft (exam / fresh take). */
+  replacePrevious?: boolean;
   /** When false, only transcribe (no Supabase). Default: persist to storage + DB. */
   persist?: boolean;
 }): Promise<UploadSpeakingClipResult> {
@@ -214,6 +216,9 @@ export async function uploadSpeakingClip(input: {
     formData.append("persist", "false");
   }
   if (input.topicName) formData.append("topicName", input.topicName);
+  if (input.replacePrevious) {
+    formData.append("replacePrevious", "true");
+  }
   const prior = input.priorTranscript?.trim();
   if (prior) {
     formData.append("transcript", prior);
@@ -238,12 +243,15 @@ export async function uploadSpeakingClip(input: {
     throw new Error(data?.error || "upload_failed");
   }
 
-  const accumulated =
-    typeof data.transcript === "string" && data.transcript
-      ? data.transcript
-      : input.priorTranscript?.trim()
-        ? `${input.priorTranscript.trim()} ${data.text}`
-        : (data.text as string);
+  const freshText = (data.text as string)?.trim() ?? "";
+  const serverTranscript =
+    typeof data.transcript === "string" ? data.transcript.trim() : "";
+  const accumulated = input.replacePrevious
+    ? serverTranscript || freshText
+    : serverTranscript ||
+      (input.priorTranscript?.trim()
+        ? `${input.priorTranscript.trim()} ${freshText}`.trim()
+        : freshText);
 
   return {
     text: data.text as string,

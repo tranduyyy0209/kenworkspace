@@ -115,6 +115,112 @@ export function computeSpeakingOverallBand(
   return clampIeltsBand(avg);
 }
 
+/**
+ * Session overall (mock / full test): average each criterion across all answers,
+ * then overall = mean of those four (same rule as one answer, closer to real IELTS).
+ */
+export function overallBandFromFeedbacks(
+  feedbacks: SpeakingFeedbackResult[],
+): number | null {
+  if (feedbacks.length === 0) return null;
+  const mean = (values: number[]) =>
+    values.reduce((sum, b) => sum + b, 0) / values.length;
+  return computeSpeakingOverallBand({
+    fluency_coherence: {
+      band: clampIeltsBand(
+        mean(feedbacks.map((f) => f.criteria.fluency_coherence.band)),
+      ),
+      summary: "",
+      strengths: [],
+      to_improve: [],
+    },
+    lexical_resource: {
+      band: clampIeltsBand(
+        mean(feedbacks.map((f) => f.criteria.lexical_resource.band)),
+      ),
+      summary: "",
+      strengths: [],
+      to_improve: [],
+    },
+    grammatical_range: {
+      band: clampIeltsBand(
+        mean(feedbacks.map((f) => f.criteria.grammatical_range.band)),
+      ),
+      summary: "",
+      strengths: [],
+      to_improve: [],
+    },
+    pronunciation: {
+      band: clampIeltsBand(
+        mean(feedbacks.map((f) => f.criteria.pronunciation.band)),
+      ),
+      summary: "",
+      strengths: [],
+      to_improve: [],
+    },
+  });
+}
+
+export type SpeakingCriteriaBandAverages = {
+  fluency_coherence: number;
+  lexical_resource: number;
+  grammatical_range: number;
+  pronunciation: number;
+};
+
+export function criteriaBandsFromFeedback(
+  feedback: SpeakingFeedbackResult | null | undefined,
+): SpeakingCriteriaBandAverages | null {
+  if (!feedback) return null;
+  return {
+    fluency_coherence: feedback.criteria.fluency_coherence.band,
+    lexical_resource: feedback.criteria.lexical_resource.band,
+    grammatical_range: feedback.criteria.grammatical_range.band,
+    pronunciation: feedback.criteria.pronunciation.band,
+  };
+}
+
+/** Mean of each criterion across multiple scored answers. */
+export function averageCriteriaBandsFromFeedbacks(
+  feedbacks: SpeakingFeedbackResult[],
+): SpeakingCriteriaBandAverages | null {
+  if (feedbacks.length === 0) return null;
+  const mean = (pick: (f: SpeakingFeedbackResult) => number) =>
+    clampIeltsBand(
+      feedbacks.reduce((sum, f) => sum + pick(f), 0) / feedbacks.length,
+    );
+  return {
+    fluency_coherence: mean((f) => f.criteria.fluency_coherence.band),
+    lexical_resource: mean((f) => f.criteria.lexical_resource.band),
+    grammatical_range: mean((f) => f.criteria.grammatical_range.band),
+    pronunciation: mean((f) => f.criteria.pronunciation.band),
+  };
+}
+
+/** Parse stored attempt feedback when criteria breakdown is available. */
+export function speakingFeedbackFromAttempt(
+  attempt: unknown,
+): SpeakingFeedbackResult | null {
+  if (!attempt || typeof attempt !== "object" || Array.isArray(attempt)) {
+    return null;
+  }
+  const detail = (attempt as { feedbackDetail?: unknown }).feedbackDetail;
+  if (!detail || typeof detail !== "object" || Array.isArray(detail)) {
+    return null;
+  }
+  const fb = detail as SpeakingFeedbackResult;
+  if (
+    typeof fb.overall_band !== "number" ||
+    !fb.criteria?.fluency_coherence?.band ||
+    !fb.criteria?.lexical_resource?.band ||
+    !fb.criteria?.grammatical_range?.band ||
+    !fb.criteria?.pronunciation?.band
+  ) {
+    return null;
+  }
+  return fb;
+}
+
 export function speakingBandsLookUniformlyScored(
   criteria: SpeakingFeedbackResult["criteria"],
 ): boolean {

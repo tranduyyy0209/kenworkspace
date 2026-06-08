@@ -1,3 +1,7 @@
+import {
+  overallBandFromFeedbacks,
+  speakingFeedbackFromAttempt,
+} from "@/lib/ielts-speaking-feedback";
 import type { SpeakingPartContent } from "@/lib/speaking-cam-content";
 import { getSpeakingCamContent } from "@/lib/speaking-cam-content";
 import { signedSpeakingAudioUrl } from "@/lib/ielts-speaking-audio-storage";
@@ -57,20 +61,29 @@ export function aggregateMockBandFromQuestions(
   questionIds: string[],
   practiceById: Map<string, { meta?: unknown; history?: unknown }>,
 ): number | null {
-  const bands: number[] = [];
+  const feedbacks = [];
+  const fallbackBands: number[] = [];
   for (const id of questionIds) {
     const row = practiceById.get(id);
     const history = Array.isArray(row?.history) ? row.history : [];
+    const fb = speakingFeedbackFromAttempt(history[0]);
+    if (fb) {
+      feedbacks.push(fb);
+      continue;
+    }
     const last = history[0] as
       | { overall_band?: number; score?: number }
       | undefined;
     const band = last?.overall_band ?? last?.score;
     if (typeof band === "number" && Number.isFinite(band)) {
-      bands.push(band);
+      fallbackBands.push(band);
     }
   }
-  if (bands.length === 0) return null;
-  const avg = bands.reduce((a, b) => a + b, 0) / bands.length;
+  if (feedbacks.length > 0) {
+    return overallBandFromFeedbacks(feedbacks);
+  }
+  if (fallbackBands.length === 0) return null;
+  const avg = fallbackBands.reduce((a, b) => a + b, 0) / fallbackBands.length;
   return Math.round(avg * 2) / 2;
 }
 

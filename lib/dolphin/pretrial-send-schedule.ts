@@ -1,3 +1,13 @@
+import {
+  ceilTo30InScheduleZone,
+  defaultPretrialNearNowOpenLocals,
+  formatDolphinScheduleLocal30,
+  formatDolphinScheduleLocalExact,
+  getDolphinScheduleTimeZone,
+  parseDolphinScheduleLocal,
+  snapDolphinScheduleLocalTo30Ceil,
+} from "@/lib/dolphin/dolphin-schedule-time";
+
 export const PRETRIAL_WINDOW_MS = 5 * 60 * 60 * 1000;
 /** @deprecated UI no longer enforces a minimum gap; kept for default lesson offset. */
 export const PRETRIAL_MIN_TUTOR_TO_STUDENT_MS = 90 * 60 * 1000;
@@ -44,18 +54,14 @@ export function ceilTo30MinuteBoundary(d: Date): Date {
   return out;
 }
 
-/** Value for `<input type="datetime-local" />` in local time. */
+/** Value for schedule UI — next :00/:30 in US Eastern (not browser local). */
 export function formatDatetimeLocalValue(d: Date): string {
-  const r = roundTo30MinuteBoundary(d);
-  return `${r.getFullYear()}-${pad2(r.getMonth() + 1)}-${pad2(r.getDate())}T${pad2(r.getHours())}:${pad2(r.getMinutes())}`;
+  return formatDolphinScheduleLocal30(d);
 }
 
-/** Same as {@link formatDatetimeLocalValue} but keeps exact minutes (no :00/:30 snap). */
+/** Exact wall clock in schedule TZ (irregular minutes allowed). */
 export function formatDatetimeLocalValueExact(d: Date): string {
-  const r = new Date(d);
-  r.setSeconds(0, 0);
-  r.setMilliseconds(0);
-  return `${r.getFullYear()}-${pad2(r.getMonth() + 1)}-${pad2(r.getDate())}T${pad2(r.getHours())}:${pad2(r.getMinutes())}`;
+  return formatDolphinScheduleLocalExact(d);
 }
 
 const IRREGULAR_MINUTES: number[] = (() => {
@@ -82,17 +88,12 @@ export function withIrregularMinute(d: Date): Date {
 }
 
 export function parseDatetimeLocalInput(value: string): Date | null {
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return null;
-  return d;
+  return parseDolphinScheduleLocal(value);
 }
 
-/** Snap `YYYY-MM-DDTHH:mm` to :00 or :30 for datetime-local values. */
+/** Snap to next :00 or :30 in US schedule TZ (8:24 → 8:30). */
 export function snapDatetimeLocalTo30(value: string): string {
-  if (!value.trim()) return value;
-  const d = parseDatetimeLocalInput(value);
-  if (!d) return value;
-  return formatDatetimeLocalValue(roundTo30MinuteBoundary(d));
+  return snapDolphinScheduleLocalTo30Ceil(value);
 }
 
 export type DatetimeLocal30Parts = {
@@ -100,6 +101,28 @@ export type DatetimeLocal30Parts = {
   hour: string;
   minute: "00" | "30";
 };
+
+export type DatetimeLocalExactParts = {
+  datePart: string;
+  hour: string;
+  minute: string;
+};
+
+export function parseDatetimeLocalExactParts(
+  value: string,
+): DatetimeLocalExactParts | null {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(value.trim());
+  if (!m?.[1] || !m[2] || !m[3]) return null;
+  return { datePart: m[1], hour: m[2], minute: m[3] };
+}
+
+export function joinDatetimeLocalExactParts(
+  parts: DatetimeLocalExactParts,
+): string {
+  const h = Math.max(0, Math.min(23, Number.parseInt(parts.hour, 10) || 0));
+  const min = Math.max(0, Math.min(59, Number.parseInt(parts.minute, 10) || 0));
+  return `${parts.datePart}T${pad2(h)}:${pad2(min)}`;
+}
 
 export function parseDatetimeLocal30Parts(
   value: string,
@@ -119,7 +142,7 @@ export function joinDatetimeLocal30Parts(parts: DatetimeLocal30Parts): string {
   return `${parts.datePart}T${pad2(h)}:${parts.minute}`;
 }
 
-/** Lesson time (reference + random helper). */
+/** Lesson time default — US schedule TZ, ceil to next :30. */
 export function defaultPretrialLessonStartLocal(offsetMs = 0): string {
   const now = Date.now();
   const minMs =
@@ -127,31 +150,31 @@ export function defaultPretrialLessonStartLocal(offsetMs = 0): string {
       now + PRETRIAL_MIN_TUTOR_TO_STUDENT_MS,
       now + 60 * 60 * 1000,
     ) + offsetMs;
-  return formatDatetimeLocalValue(ceilTo30MinuteBoundary(new Date(minMs)));
+  return formatDolphinScheduleLocal30(new Date(minMs));
 }
 
 function defaultOpenAnchorMs(offsetMs = 0): number {
   return Date.now() + offsetMs;
 }
 
-/** Default tutor open time; optional offset (e.g. pair B +2h). */
+/** Default tutor open — US schedule TZ, ceil to next :30. */
 export function defaultPretrialTutorOpenLocal(offsetMs = 0): string {
-  return formatDatetimeLocalValue(
-    ceilTo30MinuteBoundary(new Date(defaultOpenAnchorMs(offsetMs) + 5 * 60 * 1000)),
+  return formatDolphinScheduleLocal30(
+    new Date(defaultOpenAnchorMs(offsetMs) + 5 * 60 * 1000),
   );
 }
 
 /** When to open the student profile (default: shortly after tutor). */
 export function defaultPretrialStudentOpenLocal(tutorAt: Date): string {
-  return formatDatetimeLocalValue(
-    roundTo30MinuteBoundary(new Date(tutorAt.getTime() + 15 * 60 * 1000)),
+  return formatDolphinScheduleLocal30(
+    new Date(tutorAt.getTime() + 15 * 60 * 1000),
   );
 }
 
-/** Phase 1 default: student catalog (save + outreach) before tutor Messages. */
+/** Phase 1 default: student catalog before tutor Messages. */
 export function defaultPretrialStudentCatalogOpenLocal(offsetMs = 0): string {
-  return formatDatetimeLocalValueExact(
-    withIrregularMinute(new Date(defaultOpenAnchorMs(offsetMs) + 2 * 60 * 1000)),
+  return formatDolphinScheduleLocal30(
+    new Date(defaultOpenAnchorMs(offsetMs) + 2 * 60 * 1000),
   );
 }
 

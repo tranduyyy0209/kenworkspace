@@ -35,6 +35,8 @@ export function DolphinProfileIdSelect({
   pickLabel,
   pickFromListLabel,
   manualPlaceholder,
+  onRetry,
+  retryLabel,
   inputClassName = defaultInputClass,
 }: {
   id: string;
@@ -48,6 +50,8 @@ export function DolphinProfileIdSelect({
   pickLabel: string;
   pickFromListLabel: string;
   manualPlaceholder: string;
+  onRetry?: () => void;
+  retryLabel?: string;
   inputClassName?: string;
 }) {
   const [manual, setManual] = useState(() => {
@@ -93,7 +97,22 @@ export function DolphinProfileIdSelect({
           <p className="text-xs text-zinc-500 dark:text-zinc-400">{pickLabel}…</p>
         ) : null}
         {error ? (
-          <p className="text-xs text-amber-700 dark:text-amber-400">{error}</p>
+          <p className="text-xs text-amber-700 dark:text-amber-400">
+            {error}
+            {onRetry && retryLabel ? (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  disabled={disabled || loading}
+                  onClick={onRetry}
+                  className="font-medium underline-offset-2 hover:underline disabled:opacity-50"
+                >
+                  {retryLabel}
+                </button>
+              </>
+            ) : null}
+          </p>
         ) : null}
       </div>
     );

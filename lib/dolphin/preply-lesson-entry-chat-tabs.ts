@@ -7,6 +7,7 @@ import { randomPauseMs } from "@/lib/dolphin/human-random";
 import { resolvePreplyAutomationContext } from "@/lib/dolphin/preply-automation-context";
 import {
   enterPreplyClassroomWithChat,
+  findPreplyClassroomPage,
   reloadPreplyLessonTab,
 } from "@/lib/dolphin/preply-classroom-chat";
 import {
@@ -57,8 +58,6 @@ export async function runPreplyLessonTabRefreshOnly(params: {
   const startUrl =
     params.lessonEntryStartUrl?.trim() ||
     defaultPreplyLessonStartUrl("tutor", lo);
-  const preferNewTab = params.preferNewTab !== false;
-
   const { acquirePreplyLessonPage } = await import(
     "@/lib/dolphin/preply-automation-page"
   );
@@ -66,7 +65,9 @@ export async function runPreplyLessonTabRefreshOnly(params: {
   const browser = await chromium.connectOverCDP(params.wsEndpoint);
   try {
     const context = await resolvePreplyAutomationContext(browser);
-    await acquirePreplyLessonPage(context, startUrl, null, { preferNewTab });
+    await acquirePreplyLessonPage(context, startUrl, null, {
+      preferNewTab: params.preferNewTab === true,
+    });
   } finally {
     // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.
   }
@@ -136,9 +137,42 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
     const context = await resolvePreplyAutomationContext(browser);
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
-        lessonPage = await acquirePreplyLessonPage(context, startUrl, lessonPage, {
-          preferNewTab: lessonPage == null,
-        });
+        const existingClassroom = await findPreplyClassroomPage(context);
+        if (existingClassroom) {
+          const { ensurePreplyClassroomChatOpen } = await import(
+            "@/lib/dolphin/preply-classroom-chat"
+          );
+          try {
+            await ensurePreplyClassroomChatOpen(existingClassroom);
+            if (!params.openHello) return;
+            if (
+              useInLesson &&
+              params.preplyInLessonBubbles &&
+              params.preplyLessonDurationSec &&
+              params.preplyLessonTimelineAnchorMs != null
+            ) {
+              await runPreplyInLessonBubbleSequence(
+                existingClassroom,
+                undefined,
+                params.preplyLessonTimelineAnchorMs,
+                params.preplyLessonDurationSec,
+                params.preplyInLessonBubbles,
+                params.typing,
+              );
+            } else {
+              await sendPreplyClassroomChatBubble(
+                existingClassroom,
+                raw,
+                params.typing,
+              );
+            }
+            return;
+          } catch {
+            /* stale classroom tab — fall through to home → join */
+          }
+        }
+
+        lessonPage = await acquirePreplyLessonPage(context, startUrl, lessonPage);
         lessonPage.setDefaultTimeout(60_000);
         await humanWait(600, 1_400);
 

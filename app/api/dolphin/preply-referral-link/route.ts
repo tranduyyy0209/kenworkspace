@@ -9,9 +9,14 @@ import {
 } from "@/lib/dolphin/local-api-start-profile";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { normalizePreplyReferralLink } from "@/lib/dolphin/parsers";
+import {
+  PREPLY_REFERRAL_NOT_LOGGED_IN,
+  PREPLY_REFERRAL_NO_PREF_ON_PAGE,
+  preplyReferralExtractFailed,
+} from "@/lib/dolphin/preply-referral-errors";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 export const runtime = "nodejs";
 
 const REFERRAL_URL = "https://preply.com/en/referral?source=w1";
@@ -205,86 +210,63 @@ async function dismissCookieBanner(page: import("playwright-core").Page): Promis
 async function openInviteFriendsModal(
   page: import("playwright-core").Page,
 ): Promise<boolean> {
-  // Old flow: click "Earn $50 credit" to open invite modal.
-  const earnBtn = page.getByRole("button", { name: /earn\s*\$?50\s*credit/i }).first();
-  if (await earnBtn.isVisible({ timeout: 2_500 }).catch(() => false)) {
-    await earnBtn.scrollIntoViewIfNeeded({ timeout: 6_000 }).catch(() => {});
-    await earnBtn.click({ timeout: 10_000 }).catch(() => {});
-    // Modal signal: referral input appears.
-    const inputReady = await page
-      .locator('input[value*="pref="]')
-      .first()
-      .isVisible({ timeout: 5_000 })
-      .catch(() => false);
-    if (inputReady) return true;
-    // Or the copy button appears.
-    const modalReady = await page
-      .locator('button[title="Copy"], button:has-text("Copy link")')
-      .first()
-      .isVisible({ timeout: 4_000 })
-      .catch(() => false);
-    if (modalReady) return true;
-  }
-
-  // Prefer role-based selector (more stable than hashed classes).
-  const btn = page
-    .getByRole("button", { name: /invite your friends|mời bạn bè/i })
-    .first();
-
-  const stable = async (loc: import("playwright-core").Locator): Promise<boolean> => {
-    const a = await loc.boundingBox().catch(() => null);
-    if (!a) return false;
-    await page.waitForTimeout(200);
-    const b = await loc.boundingBox().catch(() => null);
-    if (!b) return false;
-    const dx = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-    const ds = Math.abs(a.width - b.width) + Math.abs(a.height - b.height);
-    return dx + ds < 0.5;
+  const clickIfVisible = async (
+    loc: import("playwright-core").Locator,
+    timeoutMs = 2_500,
+  ): Promise<boolean> => {
+    if (!(await loc.isVisible({ timeout: timeoutMs }).catch(() => false))) {
+      return false;
+    }
+    await loc.scrollIntoViewIfNeeded({ timeout: 6_000 }).catch(() => {});
+    await page.waitForTimeout(180);
+    await loc.click({ timeout: 10_000 }).catch(() => {});
+    return true;
   };
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await dismissCookieBanner(page);
-    const visible = await btn.isVisible({ timeout: 2_500 }).catch(() => false);
-    if (visible) {
-      await btn.scrollIntoViewIfNeeded({ timeout: 6_000 }).catch(() => {});
-      if (!(await stable(btn))) {
-        await page.waitForTimeout(350);
-      }
-      await btn.click({ timeout: 10_000 }).catch(() => {});
-    } else {
-      // Fallback to legacy selectors if role match fails.
-      const legacy = page
-        .locator(
-          'button:has-text("Invite your friends"), button:has-text("Mời bạn bè")',
-        )
-        .first();
-      if (await legacy.isVisible({ timeout: 2_500 }).catch(() => false)) {
-        await legacy.scrollIntoViewIfNeeded({ timeout: 6_000 }).catch(() => {});
-        if (!(await stable(legacy))) {
-          await page.waitForTimeout(350);
-        }
-        await legacy.click({ timeout: 10_000 }).catch(() => {});
-      }
-    }
-
-    // Modal signal: copy icon or copy button appears.
-    const modalReady = await page
-      .locator('button[title="Copy"], button:has-text("Copy link")')
-      .first()
-      .isVisible({ timeout: 4_000 })
-      .catch(() => false);
-    if (modalReady) return true;
-    // Alternate modal signal: referral input appears (no need to click Copy at all).
-    const inputReady = await page
-      .locator('input[value*="pref="]')
+  const modalVisible = async (): Promise<boolean> => {
+    const copyReady = await page
+      .locator(
+        'button[title="Copy"], button:has-text("Copy link"), [data-qa*="copy"], [data-testid*="copy"]',
+      )
       .first()
       .isVisible({ timeout: 2_500 })
       .catch(() => false);
-    if (inputReady) return true;
-    await page.waitForTimeout(600);
+    if (copyReady) return true;
+    return page
+      .locator('input[value*="pref="], input#link[type="text"], textarea[value*="pref="]')
+      .first()
+      .isVisible({ timeout: 2_500 })
+      .catch(() => false);
+  };
+
+  await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+  await dismissCookieBanner(page);
+
+  const triggers: import("playwright-core").Locator[] = [
+    page.getByRole("button", { name: /earn\s*\$?\d+\s*credit/i }).first(),
+    page.getByRole("button", { name: /invite your friends|mời bạn bè|refer a friend/i }).first(),
+    page.getByRole("link", { name: /invite|refer a friend|share.*link/i }).first(),
+    page.getByRole("button", { name: /invite|refer|share.*link|get started/i }).first(),
+    page.locator('button:has-text("Invite"), button:has-text("Refer"), a:has-text("Invite friends")').first(),
+    page.locator('[data-qa*="referral"], [data-testid*="referral"]').first(),
+  ];
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await dismissCookieBanner(page);
+    if (await modalVisible()) return true;
+
+    for (const trigger of triggers) {
+      if (await clickIfVisible(trigger)) {
+        await page.waitForTimeout(800);
+        if (await modalVisible()) return true;
+      }
+    }
+
+    await page.evaluate(() => window.scrollBy(0, Math.min(window.innerHeight, 720))).catch(() => {});
+    await page.waitForTimeout(500);
   }
 
-  return false;
+  return modalVisible();
 }
 
 export async function POST(req: Request) {
@@ -342,8 +324,7 @@ export async function POST(req: Request) {
           {
             ok: false,
             profileId,
-            reason:
-              "Farm profile chưa login Preply. Mở profile Dolphin, login Preply một lần, rồi bấm Get link lại.",
+            reason: PREPLY_REFERRAL_NOT_LOGGED_IN,
           } satisfies ErrResponse,
           { status: 409 },
         );
@@ -427,8 +408,8 @@ export async function POST(req: Request) {
           ok: false,
           profileId,
           reason: onReferralPage
-            ? "Vào được trang referral nhưng không thấy link pref=. Trong profile Farm: login Preply → mở Invite friends / Copy link thủ công một lần → bấm Get link lại (hoặc dán link vào ô ref)."
-            : `Could not extract referral link from the page. Current URL: ${lastUrl || REFERRAL_URL}`,
+            ? PREPLY_REFERRAL_NO_PREF_ON_PAGE
+            : preplyReferralExtractFailed(lastUrl, REFERRAL_URL),
         } satisfies ErrResponse,
         { status: 502 },
       );

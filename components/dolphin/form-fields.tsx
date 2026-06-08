@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Loader2 } from "lucide-react";
+import { Check, Link, Loader2 } from "lucide-react";
 import { toast } from "react-toastify";
+import { useI18n } from "@/components/i18n-provider";
 import { authFetch } from "@/lib/auth-context";
 import {
   readCachedDolphinWsEndpoint,
@@ -31,6 +32,7 @@ import {
   parseDatetimeLocalInput,
 } from "@/lib/dolphin/pretrial-send-schedule";
 import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
+import { parsePreplyRefLinkList } from "@/lib/dolphin/parsers";
 import type { BulkCreateFormValues } from "@/lib/dolphin/types";
 import {
   DOLPHIN_INPUT_CLASS,
@@ -91,6 +93,7 @@ export function FormFields({
   onSubjectChange?: (subject: string | undefined) => void;
   dolphinProfiles?: DolphinProfileOption[] | null;
 }) {
+  const { t } = useI18n();
   const [proxyDays, setProxyDays] = useState(1);
   const [proxyFetchLoading, setProxyFetchLoading] = useState(false);
   const [proxyFetchError, setProxyFetchError] = useState<string | null>(null);
@@ -116,7 +119,12 @@ export function FormFields({
   const [farmProfilesLoading, setFarmProfilesLoading] = useState(false);
   // selectedFarmId lives in values so it survives re-renders and page reloads
   const selectedFarmId = values.selectedFarmProfileId;
+  const refLinkReady = useMemo(() => {
+    const { parsed, errors } = parsePreplyRefLinkList(values.preplyRefLinksText);
+    return parsed.length > 0 && errors.length === 0;
+  }, [values.preplyRefLinksText]);
   const [farmRefLoading, setFarmRefLoading] = useState(false);
+  const [farmRefError, setFarmRefError] = useState<string | null>(null);
   const farmRefAbortRef = useRef<AbortController | null>(null);
 
   // Derived Buff info from selected Farm
@@ -337,42 +345,16 @@ export function FormFields({
       farmRefAbortRef.current = ac;
 
       setFarmRefLoading(true);
+      setFarmRefError(null);
 
       try {
-        // 1) Open Farm window (as before) so you can see it.
-        const openRes = await authFetch("/api/dolphin/start-profile", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            profileId: id,
-            browserOnly: true,
-            preplyLocale: "en",
-          }),
-          signal: ac.signal,
-        });
-        const openJson = (await openRes.json().catch(() => null)) as
-          | { ok: true; wsEndpoint: string }
-          | { ok: false; reason?: string }
-          | null;
-        if (!openRes.ok || !openJson?.ok || !openJson.wsEndpoint) {
-          const reason =
-            openJson && "reason" in openJson && openJson.reason
-              ? String(openJson.reason)
-              : "Could not open Farm profile.";
-          toast.error(reason);
-          return;
-        }
-        writeCachedDolphinWsEndpoint(id, openJson.wsEndpoint);
-
-        // 2) Extract referral link via the open profile (reuse cached ws).
-        const knownWs = readCachedDolphinWsEndpoint(id) || openJson.wsEndpoint;
+        const knownWs = readCachedDolphinWsEndpoint(id);
         const res = await authFetch("/api/dolphin/preply-referral-link", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             profileId: id,
-            knownWsEndpoint: knownWs,
-            profileAlreadyOpen: true,
+            ...(knownWs ? { knownWsEndpoint: knownWs } : {}),
           }),
           signal: ac.signal,
         });
@@ -384,6 +366,7 @@ export function FormFields({
           const reason =
             json && "reason" in json ? String(json.reason) : "Failed to get link.";
           toast.error(reason);
+          setFarmRefError(reason);
           return;
         }
         if (json.wsEndpoint) writeCachedDolphinWsEndpoint(id, json.wsEndpoint);
@@ -392,9 +375,12 @@ export function FormFields({
         const n = Math.max(1, countNonEmptyLines(values.profileNamesText));
         const lines = Array.from({ length: n }, () => link).join("\n");
         set("preplyRefLinksText", lines);
+        setFarmRefError(null);
       } catch (e) {
         if (ac.signal.aborted) return;
-        toast.error(e instanceof Error ? e.message : "Fetch ref link failed.");
+        const msg = e instanceof Error ? e.message : "Fetch ref link failed.";
+        toast.error(msg);
+        setFarmRefError(msg);
       } finally {
         if (farmRefAbortRef.current === ac) {
           farmRefAbortRef.current = null;
@@ -645,6 +631,7 @@ export function FormFields({
                   farmRefAbortRef.current = null;
                 }
                 setFarmRefLoading(false);
+                setFarmRefError(null);
                 if (id) {
                   const profile = (farmProfiles ?? []).find((p) => p.profileId === id);
                   if (profile) {
@@ -693,9 +680,42 @@ export function FormFields({
               ) : (
                 <Link className="h-4 w-4" />
               )}
-              {farmRefLoading ? "Getting…" : "Get link"}
+              {farmRefLoading ? t("dolphinBulkGettingLink") : t("dolphinBulkGetLink")}
             </button>
+            {refLinkReady && !farmRefLoading ? (
+              <span
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:ring-emerald-800/50"
+                title={t("dolphinBulkRefLinkReady")}
+                aria-label={t("dolphinBulkRefLinkReady")}
+              >
+                <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden />
+              </span>
+            ) : null}
           </div>
+          {farmRefError ? (
+            <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-400">{farmRefError}</p>
+          ) : selectedFarmId && !refLinkReady && !farmRefLoading ? (
+            <p className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+              {t("dolphinBulkFarmGetLinkHint")}
+            </p>
+          ) : null}
+        </Field>
+
+        <Field label={t("dolphinBulkRefLinkLabel")}>
+          <textarea
+            value={values.preplyRefLinksText}
+            onChange={(e) => {
+              setFarmRefError(null);
+              set("preplyRefLinksText", e.target.value);
+            }}
+            disabled={disabled}
+            rows={2}
+            placeholder={t("dolphinBulkRefLinkPlaceholder")}
+            className={`${DOLPHIN_INPUT_CLASS} font-mono text-xs`}
+          />
+          <p className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+            {t("dolphinBulkRefLinkHint")}
+          </p>
         </Field>
       </div>
 

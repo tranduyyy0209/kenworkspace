@@ -1,6 +1,11 @@
 import {
   clampIeltsBand,
+  type SpeakingFeedbackResult,
   type SpeakingPart,
+  type SpeakingCriteriaBandAverages,
+  averageCriteriaBandsFromFeedbacks,
+  overallBandFromFeedbacks,
+  speakingFeedbackFromAttempt,
 } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingQuestionWithTopic } from "@/lib/ielts-speaking-storage";
 import { camMockSessionId } from "@/lib/speaking-cam-mock-session";
@@ -22,11 +27,13 @@ export type CamPracticePartScore = {
   band: number | null;
   scoredCount: number;
   totalCount: number;
+  criteria: SpeakingCriteriaBandAverages | null;
 };
 
 export type CamPracticeScoreSummary = {
   parts: Record<SpeakingPart, CamPracticePartScore>;
   overallBand: number | null;
+  criteriaOverall: SpeakingCriteriaBandAverages | null;
   practiceRecordedCount: number;
   scoredCount: number;
   totalCount: number;
@@ -62,14 +69,21 @@ export function computeCamPracticeScores(input: {
 }): CamPracticeScoreSummary {
   const partBands: Record<SpeakingPart, number[]> = { "1": [], "2": [], "3": [] };
   const parts: Record<SpeakingPart, CamPracticePartScore> = {
-    "1": { band: null, scoredCount: 0, totalCount: 0 },
-    "2": { band: null, scoredCount: 0, totalCount: 0 },
-    "3": { band: null, scoredCount: 0, totalCount: 0 },
+    "1": { band: null, scoredCount: 0, totalCount: 0, criteria: null },
+    "2": { band: null, scoredCount: 0, totalCount: 0, criteria: null },
+    "3": { band: null, scoredCount: 0, totalCount: 0, criteria: null },
+  };
+
+  const feedbacksByPart: Record<SpeakingPart, SpeakingFeedbackResult[]> = {
+    "1": [],
+    "2": [],
+    "3": [],
   };
 
   let practiceRecordedCount = 0;
   let scoredCount = 0;
   const totalCount = input.questions.length;
+  const sessionFeedbacks: SpeakingFeedbackResult[] = [];
 
   for (const q of input.questions) {
     const practice = input.practiceById.get(q.id);
@@ -87,7 +101,14 @@ export function computeCamPracticeScores(input: {
     }
     practiceRecordedCount += 1;
 
-    const band = latestPracticeBand(practice);
+    const history = Array.isArray(practice?.history) ? practice.history : [];
+    const fb = speakingFeedbackFromAttempt(history[0]);
+    if (fb) {
+      sessionFeedbacks.push(fb);
+      feedbacksByPart[q.part].push(fb);
+    }
+
+    const band = fb?.overall_band ?? latestPracticeBand(practice);
     if (band != null) {
       partBands[q.part].push(band);
       parts[q.part].scoredCount += 1;
@@ -97,23 +118,24 @@ export function computeCamPracticeScores(input: {
 
   for (const part of ["1", "2", "3"] as const) {
     parts[part].band = averageBands(partBands[part]);
+    parts[part].criteria = averageCriteriaBandsFromFeedbacks(
+      feedbacksByPart[part],
+    );
   }
-
-  const partBandValues = (["1", "2", "3"] as const)
-    .map((p) => parts[p].band)
-    .filter((b): b is number => typeof b === "number");
 
   const allRecorded =
     totalCount > 0 && practiceRecordedCount >= totalCount;
   const allScored = totalCount > 0 && scoredCount >= totalCount;
   const overallBand =
-    allScored && partBandValues.length === 3
-      ? averageBands(partBandValues)
+    allScored && sessionFeedbacks.length > 0
+      ? overallBandFromFeedbacks(sessionFeedbacks)
       : null;
+  const criteriaOverall = averageCriteriaBandsFromFeedbacks(sessionFeedbacks);
 
   return {
     parts,
     overallBand,
+    criteriaOverall,
     practiceRecordedCount,
     scoredCount,
     totalCount,

@@ -20,6 +20,7 @@ import {
   PREPLY_RANDOM_TUTOR_TABS_PER_PROFILE,
 } from "@/lib/dolphin/constants";
 import {
+  clearCachedDolphinWsEndpoint,
   readCachedDolphinWsEndpoint,
   writeCachedDolphinWsEndpoint,
 } from "@/lib/dolphin/dolphin-ws-session-cache";
@@ -215,13 +216,20 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
 
       setState((s) => ({
         ...s,
-        pauseReason: "Step 1 — opening tutor Dolphin profile…",
+        pauseReason: "Step 1/3 — Tutor: Make visible (opening Dolphin)…",
       }));
 
       {
         const tutorProfileId = tutorId;
+        const TUTOR_PREP_MS = 180_000;
+        const prepStartedAt = Date.now();
+        const prepAc = new AbortController();
+        let prepTimer: ReturnType<typeof setTimeout> | null = null;
         try {
-          const cachedTutorWs = readCachedDolphinWsEndpoint(tutorProfileId);
+          clearCachedDolphinWsEndpoint(tutorProfileId);
+          prepTimer = setTimeout(() => prepAc.abort(), TUTOR_PREP_MS);
+          const onParentAbort = () => prepAc.abort();
+          signal.addEventListener("abort", onParentAbort);
           const prepRes = await authFetch("/api/dolphin/start-profile", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -229,20 +237,23 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
               profileId: tutorProfileId,
               preplyTutorMakeVisibleOnly: true,
               preplyLocale: "en",
-              // Reuse existing CDP connection if available — avoids cold-starting the browser.
-              ...(cachedTutorWs
-                ? { knownWsEndpoint: cachedTutorWs, profileAlreadyOpen: true }
-                : {}),
             }),
-            signal,
+            signal: prepAc.signal,
           });
+          clearTimeout(prepTimer!);
+          signal.removeEventListener("abort", onParentAbort);
           const prepJson = (await prepRes.json().catch(() => null)) as
             | {
                 ok?: boolean;
                 reason?: string;
+                wsEndpoint?: string;
                 preplyTutorMadeVisible?: boolean;
               }
             | null;
+
+          if (prepJson?.ok && prepJson.wsEndpoint) {
+            writeCachedDolphinWsEndpoint(tutorProfileId, prepJson.wsEndpoint);
+          }
 
           if (signal.aborted) {
             runRef.current = null;
@@ -312,6 +323,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             ],
           }));
         } catch (err) {
+          if (prepTimer) clearTimeout(prepTimer);
           if (signal.aborted) {
             runRef.current = null;
             setState((s) => ({
@@ -323,11 +335,16 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           }
           const reason =
             err instanceof Error ? err.message : "Tutor prep network error";
+          const timedOut =
+            prepAc.signal.aborted ||
+            Date.now() - prepStartedAt >= TUTOR_PREP_MS - 500;
           setState((s) => ({
             ...s,
             status: "failed",
             pauseReason: null,
-            errorMessage: reason,
+            errorMessage: timedOut
+              ? "Tutor Make visible timed out (3 min). Open Dolphin Anty, stop other profiles, then retry."
+              : reason,
             results: [
               {
                 kind: "tutor_prep",
@@ -679,7 +696,6 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           );
         const creds = parseProfileLoginCreds(pair.notes);
         if (!creds) return null;
-        const { preplyDisplayName, ...loginFields } = creds;
         const catalogUrl = coherent.catalogSearchUrl?.trim();
         const combinedAfterPreplyUrls = catalogUrl ? [catalogUrl] : [];
         try {
@@ -688,14 +704,13 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               profileId,
-              ...loginFields,
+              ...creds,
               mailProvider: form.notesMailProvider,
               ...(form.notesMailProvider === "hotmail" && pair.notes?.trim()
                 ? { mailReaderLine: pair.notes.trim() }
                 : {}),
               preplyRefLink: pair.preplyRefLink,
               preplyTutorPublicProfileUrl: tutorPublicUrl,
-              ...(preplyDisplayName ? { preplyDisplayName } : {}),
               ...(combinedAfterPreplyUrls.length > 0
                 ? { afterPreplyUrls: combinedAfterPreplyUrls }
                 : {}),
@@ -828,12 +843,20 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
 
       const tasks = pairs.map((pair) =>
         limit(async () => {
+          setState((s) => ({
+            ...s,
+            pauseReason: `Step 2/3 — Creating profile ${pair.name}…`,
+          }));
           const createResult = await processOne(pair);
           setState((s) => ({
             ...s,
             results: [...s.results, { kind: "create", ...createResult }],
           }));
           if (createResult.ok && !signal.aborted) {
+            setState((s) => ({
+              ...s,
+              pauseReason: `Step 3/3 — Login Preply (${pair.name})…`,
+            }));
             const loginResult = await loginLimit(async () => {
               return tryLogin(pair, createResult.profileId, bulkCatalogSession, {
                 freshProfile: true,
@@ -977,7 +1000,6 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
       }
 
       const coherent = bulkCatalogSession;
-      const { preplyDisplayName, ...loginFields } = creds;
       const catalogUrl = coherent.catalogSearchUrl?.trim();
       const combinedAfterPreplyUrls = catalogUrl ? [catalogUrl] : [];
 
@@ -987,14 +1009,13 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             profileId,
-            ...loginFields,
+            ...creds,
             mailProvider: form.notesMailProvider,
             ...(form.notesMailProvider === "hotmail" && pair.notes?.trim()
               ? { mailReaderLine: pair.notes.trim() }
               : {}),
             preplyRefLink: pair.preplyRefLink,
             preplyTutorPublicProfileUrl: tutorPublicUrl || undefined,
-            ...(preplyDisplayName ? { preplyDisplayName } : {}),
             ...(combinedAfterPreplyUrls.length > 0
               ? { afterPreplyUrls: combinedAfterPreplyUrls }
               : {}),

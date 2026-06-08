@@ -429,15 +429,18 @@ export const translations = {
     dolphinOpenProfilePickFromList: "Pick from Dolphin list",
     dolphinOpenProfileManualId: "Enter ID manually",
     dolphinOpenProfileListLoadError:
-      "Could not load Dolphin profiles — paste ID or check DOLPHIN_API_TOKEN.",
+      "Could not load Dolphin profiles — is Dolphin Anty open with Local API enabled? You can paste a profile ID manually.",
+    dolphinOpenProfileListLoadTimeout:
+      "Dolphin profile list timed out — open Dolphin Anty, then retry.",
+    dolphinOpenProfileListRetry: "Retry",
     dolphinOpenProfileSubmit: "Start profile",
     dolphinOpenProfileStop: "Cancel schedule",
     dolphinOpenProfileStopSuccess:
-      "Schedule cancelled. Dolphin profiles were not closed — shut them down manually in Anty when you are done.",
+      "Schedule cancelled and Dolphin profiles closed.",
     dolphinOpenProfileStopPartial:
-      "Schedule cancelled. Dolphin profiles were not closed — shut them down manually in Anty when you are done.",
+      "Schedule cancelled. One profile may still be open in Dolphin — close it manually in Anty.",
     dolphinOpenProfileStopIdle:
-      "Schedule cleared. Dolphin profiles were not closed.",
+      "Schedule cancelled. Could not close Dolphin via API — stop profiles manually in Anty.",
     dolphinOpenProfileLessonChatTabs:
       "Enter classroom, then in-lesson chat (no Messages tab)",
     dolphinOpenProfileLessonChatTabsHint:
@@ -553,6 +556,8 @@ export const translations = {
     dolphinOpenProfileLessonStartNotFeasible:
       "Lesson time is in the past or too soon: the 5-hour pre-trial window has no future send slots left. Move lesson start later.",
     dolphinOpenProfileRandomOpenTimes: "Random open times",
+    dolphinOpenProfileScheduleTzHint:
+      "Schedule times use {tz} (US student timeline). Tutor profiles open at the same wall clock, regardless of Dolphin timezone.",
     dolphinOpenProfileOpenTimesHint:
       "Set when each Dolphin profile opens. Tutor can be now or earlier (opens immediately on Start). Student must be in the future and at least 90 minutes after tutor. Random picks irregular minutes (not :00 or :30) and keeps both opens before the lesson above.",
     dolphinOpenProfileInvalidOpenTimes:
@@ -576,6 +581,42 @@ export const translations = {
     dolphinOpenProfilePlannedSendColumn: "Open profile at",
     dolphinOpenProfileScheduleArmed:
       "Armed: tutor at {tutor}, then student at {student}. Leave this tab open.",
+    dolphinBulkPreflightReady: "Ready to Create",
+    dolphinBulkPreflightBlocked: "Missing / errors",
+    dolphinBulkCreateBlocked: "Create blocked:",
+    dolphinBulkCreateReady: "All steps OK — you can Create.",
+    dolphinBulkCreateNeedPairs: "Create blocked: need profile name(s) and proxy.",
+    dolphinBulkStepRefLink: "Preply ref link",
+    dolphinBulkStepProfileName: "Profile name",
+    dolphinBulkStepProxy: "Proxy",
+    dolphinBulkStepMail: "Mail / Notes",
+    dolphinBulkStepPairing: "Row counts",
+    dolphinBulkRefPending: "Click Get link or paste ref below",
+    dolphinBulkRefOk: "Ref link ready",
+    dolphinBulkRefErrorLine: "Line {line}: {reason}",
+    dolphinBulkProfilePending: "Select a Farm profile",
+    dolphinBulkProfilePendingFarm: "Auto-filled when Farm is selected",
+    dolphinBulkProfileOk: "{count} profile(s)",
+    dolphinBulkProfileErrorLine: "Line {line}: {reason}",
+    dolphinBulkProxyPending: "Fetch proxy or paste one",
+    dolphinBulkProxyOk: "{count} proxy/proxies",
+    dolphinBulkProxyErrorLine: "Line {line}: {reason}",
+    dolphinBulkMailOptional: "Optional",
+    dolphinBulkMailOk: "{count} line(s)",
+    dolphinBulkMailMismatch: "{mail} mail line(s) ≠ {profiles} profile(s)",
+    dolphinBulkPairingOk: "Names, proxies, and ref counts match",
+    dolphinBulkPairingNameProxy: "{names} name(s) ≠ {proxies} proxy/proxies",
+    dolphinBulkPairingRefProfile: "{refs} ref(s) ≠ {profiles} profile(s)",
+    dolphinBulkFarmGetLinkHint:
+      "Next: click Get link, or paste your ref URL below",
+    dolphinBulkRefLinkLabel: "Preply ref link",
+    dolphinBulkRefLinkPlaceholder:
+      "https://preply.com/…?pref=… — auto-filled by Get link, or paste manually",
+    dolphinBulkRefLinkHint:
+      "One line per Buff profile. URL must include pref= in the query string.",
+    dolphinBulkRefLinkReady: "Ref link ready",
+    dolphinBulkGetLink: "Get link",
+    dolphinBulkGettingLink: "Getting…",
     studySchedule: "Study grid",
     studyScheduleHeading: "Scheduling",
     studyScheduleTitle: "Study schedule",
@@ -1251,6 +1292,7 @@ export const translations = {
       "This article is not in your browser storage anymore. It may have been cleared or opened on another device.",
     articleBackHome: "Back to readings",
     articleOpenSource: "Original page",
+    readPopupLabel: "Read · Listen",
     readAnyBack: "← Bookmarklets",
     readAnyOriginal: "Original page",
     readAnyLoading: "Extracting article…",
@@ -1938,10 +1980,10 @@ export const translations = {
     speakingExamRunnerScoringProgress: "Scoring {done} of {total}…",
     speakingMockResultsTitle: "Mock exam results",
     speakingMockResultsSubtitle:
-      "Band per question, part averages, and mock overall (average of Parts 1–3).",
+      "Band per question, part averages, and mock overall (average of four criteria across the test).",
     speakingMockOverallBand: "Mock overall band",
     speakingMockOverallBandHint:
-      "Average of each Part band that was scored (Parts with no score are omitted) — practice estimate, not official IELTS.",
+      "Average of Fluency, Lexical, Grammar, and Pronunciation across all scored answers (rounded to 0.5) — practice estimate, not official IELTS.",
     speakingMockScoredCount: "{scored} of {total} answers scored",
     speakingMockPartQuestions: "{n} questions scored",
     speakingMockPartNoScore: "No score",
@@ -2023,8 +2065,9 @@ export const translations = {
     speakingCamPracticeRecorded: "Practice saved",
     speakingCamPracticeScoresTitle: "Per-question practice scores",
     speakingCamPracticeScoresProgress: "Scored {n} of {total} questions",
-    speakingCamPracticeScoresComplete: "All questions scored — overall band saved",
+    speakingCamPracticeScoresComplete: "All questions scored — overall band saved (4-criteria average)",
     speakingCamPracticeOverallBand: "Overall band",
+    speakingCamPracticeOverallBandHint: "Average of four criteria across all answers (rounded to 0.5)",
     speakingCamPracticePartProgress: "{scored}/{total} scored",
     speakingCamHubPracticeDone: "Per question · {band}",
     speakingCamTutorLinkFull: "Tutor link",
@@ -2840,15 +2883,18 @@ export const translations = {
     dolphinOpenProfilePickFromList: "Chọn từ danh sách Dolphin",
     dolphinOpenProfileManualId: "Nhập ID thủ công",
     dolphinOpenProfileListLoadError:
-      "Không tải được danh sách Dolphin — dán ID hoặc kiểm tra DOLPHIN_API_TOKEN.",
+      "Không tải được danh sách Dolphin — mở Dolphin Anty + bật Local API, hoặc dán ID thủ công.",
+    dolphinOpenProfileListLoadTimeout:
+      "Tải danh sách profile quá lâu — mở Dolphin Anty rồi thử lại.",
+    dolphinOpenProfileListRetry: "Thử lại",
     dolphinOpenProfileSubmit: "Chạy profile",
     dolphinOpenProfileStop: "Hủy lịch",
     dolphinOpenProfileStopSuccess:
-      "Đã hủy lịch automation. Không đóng profile Dolphin — bạn tự tắt trong Anty khi xong.",
+      "Đã hủy lịch và đóng profile Dolphin.",
     dolphinOpenProfileStopPartial:
-      "Đã hủy lịch automation. Không đóng profile Dolphin — bạn tự tắt trong Anty khi xong.",
+      "Đã hủy lịch. Có thể còn một profile mở trong Anty — tắt tay nếu cần.",
     dolphinOpenProfileStopIdle:
-      "Đã xóa lịch. Profile Dolphin vẫn mở (không gọi stop).",
+      "Đã hủy lịch. Không gọi được stop API — tắt profile thủ công trong Anty.",
     dolphinOpenProfileLessonChatTabs:
       "Vào classroom, chat trong giờ học (không tab Messages)",
     dolphinOpenProfileLessonChatTabsHint:
@@ -2962,6 +3008,8 @@ export const translations = {
     dolphinOpenProfileLessonStartNotFeasible:
       "Giờ học đã qua hoặc quá sát: trong cửa sổ 5 giờ trước buổi học không còn mốc gửi ngẫu nhiên nào ở tương lai. Đẩy giờ học ra sau hơn.",
     dolphinOpenProfileRandomOpenTimes: "Giờ mở ngẫu nhiên",
+    dolphinOpenProfileScheduleTzHint:
+      "Giờ hẹn theo {tz} (timeline học viên Mỹ). Gia sư mở profile cùng mốc giờ đó, bất kể múi giờ Dolphin.",
     dolphinOpenProfileOpenTimesHint:
       "Chọn lúc mở từng profile Dolphin. Gia sư có thể là bây giờ hoặc sớm hơn (bấm Start sẽ mở ngay). Học viên phải ở tương lai và cách gia sư ít nhất 90 phút. Nút ngẫu nhiên chọn phút lẻ (không :00/:30) và đặt cả hai trước giờ học phía trên.",
     dolphinOpenProfileInvalidOpenTimes:
@@ -2985,6 +3033,42 @@ export const translations = {
     dolphinOpenProfilePlannedSendColumn: "Mở profile lúc",
     dolphinOpenProfileScheduleArmed:
       "Đã hẹn: gia sư {tutor}, học viên {student}. Giữ tab này mở.",
+    dolphinBulkPreflightReady: "Sẵn sàng Create",
+    dolphinBulkPreflightBlocked: "Còn thiếu / lỗi",
+    dolphinBulkCreateBlocked: "Create bị chặn:",
+    dolphinBulkCreateReady: "Mọi bước OK — có thể Create.",
+    dolphinBulkCreateNeedPairs: "Create bị chặn: cần tên profile + proxy.",
+    dolphinBulkStepRefLink: "Preply ref link",
+    dolphinBulkStepProfileName: "Tên profile",
+    dolphinBulkStepProxy: "Proxy",
+    dolphinBulkStepMail: "Mail / Notes",
+    dolphinBulkStepPairing: "Khớp số lượng",
+    dolphinBulkRefPending: "Bấm Get link hoặc dán ref bên dưới",
+    dolphinBulkRefOk: "Đã có ref",
+    dolphinBulkRefErrorLine: "Dòng {line}: {reason}",
+    dolphinBulkProfilePending: "Chọn Farm profile",
+    dolphinBulkProfilePendingFarm: "Tự điền khi chọn Farm",
+    dolphinBulkProfileOk: "{count} profile",
+    dolphinBulkProfileErrorLine: "Dòng {line}: {reason}",
+    dolphinBulkProxyPending: "Fetch proxy hoặc dán proxy",
+    dolphinBulkProxyOk: "{count} proxy",
+    dolphinBulkProxyErrorLine: "Dòng {line}: {reason}",
+    dolphinBulkMailOptional: "Tuỳ chọn",
+    dolphinBulkMailOk: "{count} dòng",
+    dolphinBulkMailMismatch: "{mail} dòng mail ≠ {profiles} profile",
+    dolphinBulkPairingOk: "Tên ↔ proxy ↔ ref khớp",
+    dolphinBulkPairingNameProxy: "{names} tên ≠ {proxies} proxy",
+    dolphinBulkPairingRefProfile: "{refs} ref ≠ {profiles} profile",
+    dolphinBulkFarmGetLinkHint:
+      "Bước tiếp theo: bấm Get link, hoặc dán ref vào ô bên dưới",
+    dolphinBulkRefLinkLabel: "Preply ref link",
+    dolphinBulkRefLinkPlaceholder:
+      "https://preply.com/…?pref=… — Get link tự điền, hoặc dán tay",
+    dolphinBulkRefLinkHint:
+      "Một dòng mỗi profile Buff. URL phải có pref= trong query.",
+    dolphinBulkRefLinkReady: "Đã lấy ref link",
+    dolphinBulkGetLink: "Get link",
+    dolphinBulkGettingLink: "Getting…",
     studySchedule: "Bảng lịch",
     studyScheduleHeading: "Đặt lịch",
     studyScheduleTitle: "Bảng lịch học",
@@ -3652,6 +3736,7 @@ export const translations = {
       "Bài này không còn trong bộ nhớ trình duyệt. Có thể đã xoá hoặc mở trên thiết bị khác.",
     articleBackHome: "Về trang đọc",
     articleOpenSource: "Trang gốc",
+    readPopupLabel: "Đọc · Nghe",
     readAnyBack: "← Bookmarklets",
     readAnyOriginal: "Trang gốc",
     readAnyLoading: "Đang trích bài…",
@@ -4331,10 +4416,10 @@ export const translations = {
     speakingExamRunnerScoringProgress: "Đang chấm {done}/{total}…",
     speakingMockResultsTitle: "Kết quả thi thử",
     speakingMockResultsSubtitle:
-      "Band từng câu, trung bình từng Part, và overall mock (trung bình Part 1–3).",
+      "Band từng câu, trung bình từng Part, và overall mock (trung bình 4 tiêu chí cả bài).",
     speakingMockOverallBand: "Overall mock",
     speakingMockOverallBandHint:
-      "Trung bình các Part đã chấm được (Part không có điểm sẽ bỏ qua) — ước lượng luyện tập, không phải IELTS chính thức.",
+      "Trung bình Fluency, Lexical, Grammar, Pronunciation trên mọi câu đã chấm (làm tròn 0.5) — ước lượng luyện tập, không phải IELTS chính thức.",
     speakingMockScoredCount: "Đã chấm {scored}/{total} câu",
     speakingMockPartQuestions: "{n} câu đã chấm",
     speakingMockPartNoScore: "Chưa có điểm",
@@ -4418,8 +4503,9 @@ export const translations = {
     speakingCamPracticeRecorded: "Đã luyện riêng",
     speakingCamPracticeScoresTitle: "Điểm luyện từng câu",
     speakingCamPracticeScoresProgress: "Đã chấm {n}/{total} câu",
-    speakingCamPracticeScoresComplete: "Đủ 11 câu — đã lưu điểm trung bình",
+    speakingCamPracticeScoresComplete: "Đủ 11 câu — overall = TB 4 tiêu chí cả bài",
     speakingCamPracticeOverallBand: "Overall trung bình",
+    speakingCamPracticeOverallBandHint: "Trung bình 4 tiêu chí trên mọi câu (làm tròn 0.5)",
     speakingCamPracticePartProgress: "Đã chấm {scored}/{total}",
     speakingCamHubPracticeDone: "Từng câu · {band}",
     speakingCamTutorLinkFull: "Link cô (cả bài)",

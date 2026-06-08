@@ -6,7 +6,9 @@ export type DolphinBrowserProfileRow = {
   tags: string[];
 };
 
-function extractProfileRows(data: unknown): DolphinBrowserProfileRow[] {
+export function extractDolphinBrowserProfileRows(
+  data: unknown,
+): DolphinBrowserProfileRow[] {
   const rows = Array.isArray(data)
     ? data
     : data && typeof data === "object"
@@ -51,6 +53,7 @@ export async function listDolphinBrowserProfiles(params?: {
     {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
     },
   );
   if (!res.ok) {
@@ -60,7 +63,7 @@ export async function listDolphinBrowserProfiles(params?: {
     );
   }
   const data: unknown = await res.json().catch(() => null);
-  return extractProfileRows(data);
+  return extractDolphinBrowserProfileRows(data);
 }
 
 /** @deprecated Use `resolveDolphinTutorProfile` — strict tag URL match only. */

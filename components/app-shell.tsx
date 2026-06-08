@@ -28,6 +28,7 @@ const STANDALONE_AUTH_PATHS = new Set([
     "/reset-password",
     "/define-popup",
     "/translate-popup",
+    "/read-popup",
 ]);
 
 export function AppShell({ children }: { children: React.ReactNode }) {

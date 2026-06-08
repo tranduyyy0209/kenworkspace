@@ -200,7 +200,9 @@ export async function sendPreplyClassroomChatBubble(
   typing?: PreplyHelloTypingBehavior,
 ): Promise<void> {
   const raw = normalizeMessageForPreplyComposer(text);
+  await page.bringToFront().catch(() => {});
   const composer = await ensurePreplyClassroomChatOpen(page);
+  await composer.scrollIntoViewIfNeeded({ timeout: 12_000 }).catch(() => {});
   await warmPreplyComposerBeforeTyping(page, composer);
   await typeLikeHuman(page, composer, raw, typing);
   await humanWait(1_100, 4_400);
@@ -245,26 +247,23 @@ export async function runPreplySendOneInLessonBubble(params: {
       "@/lib/dolphin/preply-automation-page"
     );
     let page = await findPreplyClassroomPage(context);
-    if (!page) {
-      page =
-        findPreplyLessonShellPage(context) ??
-        (await acquirePreplyLessonPage(context, startUrl));
-      page = await enterPreplyClassroomWithChat(page, {
-        locale,
-        maxAttempts: 3,
-      });
-    } else {
+    if (page) {
       try {
-        await ensurePreplyClassroomChatOpen(page, {
-          composerTimeoutMs: 18_000,
-        });
+        await ensurePreplyClassroomChatOpen(page, { composerTimeoutMs: 18_000 });
+        await sendPreplyClassroomChatBubble(page, params.text, params.typing);
+        return;
       } catch {
-        page = await enterPreplyClassroomWithChat(page, {
-          locale,
-          maxAttempts: 3,
-        });
+        /* classroom tab stale — re-enter below */
       }
     }
+
+    page =
+      findPreplyLessonShellPage(context) ??
+      (await acquirePreplyLessonPage(context, startUrl));
+    page = await enterPreplyClassroomWithChat(page, {
+      locale,
+      maxAttempts: 2,
+    });
 
     await sendPreplyClassroomChatBubble(page, params.text, params.typing);
   } finally {

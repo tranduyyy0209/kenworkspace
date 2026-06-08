@@ -276,6 +276,11 @@ export async function runSpeakingExamMachine(
   }[] = [];
   const emptyScoring = { scoringTotal: 0, scoringDone: 0 };
 
+  const sessionAnswers = new Map<
+    string,
+    { transcript: string; audioPath: string }
+  >();
+
   const queueSegmentUpload = (
     seg: ExamSegment,
     blob: Blob,
@@ -296,6 +301,7 @@ export async function runSpeakingExamMachine(
               part: seg.question.part,
               topicName: seg.question.topicName,
               priorTranscript: liveTranscript,
+              replacePrevious: true,
             }),
             50_000,
             "upload_timeout",
@@ -313,11 +319,23 @@ export async function runSpeakingExamMachine(
           } catch (draftErr) {
             console.warn("exam saveDraft", draftErr);
           }
+          sessionAnswers.set(seg.question.id, {
+            transcript: uploaded.transcript,
+            audioPath: uploaded.audioPath ?? "",
+          });
           void tryMarkSpeakingDailyTaskIfExamPartComplete(exam, seg.question.part);
           uploadedCount += 1;
         } catch (e) {
           console.error("exam segment upload", e);
           uploadSkippedCount += 1;
+          const fallbackTranscript =
+            liveTranscript?.trim() ||
+            getSegmentTranscript?.(seg.segmentKey)?.trim() ||
+            "";
+          sessionAnswers.set(seg.question.id, {
+            transcript: fallbackTranscript,
+            audioPath: "",
+          });
         }
         handlers.onUploadStats?.(uploadedCount, uploadSkippedCount);
       })(),
@@ -520,7 +538,40 @@ export async function runSpeakingExamMachine(
   stopExaminerSpeech();
   await Promise.allSettled(pendingUploads);
 
-  const scoreInputs = buildMockScoreInputsFromSegments(segments);
+  for (const rec of sessionRecordings) {
+    if (sessionAnswers.has(rec.seg.question.id)) continue;
+    sessionAnswers.set(rec.seg.question.id, {
+      transcript:
+        rec.transcript.trim() ||
+        getSegmentTranscript?.(rec.seg.segmentKey)?.trim() ||
+        "",
+      audioPath: "",
+    });
+  }
+
+  const scoreInputs = buildMockScoreInputsFromSegments(segments).map(
+    (input) => {
+      const fromSession = sessionAnswers.get(input.questionId);
+      const rec = sessionRecordings.find(
+        (r) => r.seg.question.id === input.questionId,
+      );
+      const liveTranscript =
+        rec?.transcript.trim() ||
+        (rec ? getSegmentTranscript?.(rec.seg.segmentKey)?.trim() : "") ||
+        "";
+      const storedTranscript = fromSession?.transcript?.trim() ?? "";
+      const transcript =
+        liveTranscript.length >= storedTranscript.length
+          ? liveTranscript
+          : storedTranscript;
+      return {
+        ...input,
+        sessionAnswer: true,
+        transcript,
+        audioPath: fromSession?.audioPath ?? "",
+      };
+    },
+  );
 
   if (scoreInputs.length === 0) {
     pushContext({

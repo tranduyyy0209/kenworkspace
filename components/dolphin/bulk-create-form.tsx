@@ -11,12 +11,17 @@ import { FormFields } from "@/components/dolphin/form-fields";
 import { RunControls } from "@/components/dolphin/run-controls";
 import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
 import { authFetch } from "@/lib/auth-context";
+import { useI18n } from "@/components/i18n-provider";
 import {
   parseProxyList,
   parseNotesList,
   parsePreplyRefLinkList,
   parseProfileNamesList,
 } from "@/lib/dolphin/parsers";
+import {
+  buildBulkCreatePreflightSteps,
+  bulkPreflightMessagesFromT,
+} from "@/lib/dolphin/bulk-create-preflight";
 
 const INITIAL_FORM: BulkCreateFormValues = {
   useExistingProfiles: false,
@@ -77,6 +82,7 @@ export function BulkCreateForm({
   onBulkRunState?: (s: BulkRunState) => void;
   dolphinProfiles?: DolphinProfileOption[] | null;
 } = {}) {
+  const { t } = useI18n();
   const [values, setValues] = useState<BulkCreateFormValues>(INITIAL_FORM);
   const hydratedRef = useRef(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -134,41 +140,33 @@ export function BulkCreateForm({
     }));
   }, [parsedNames, parsedProxies, parsedNotes, parsedRefLinks]);
 
-  const preflightError = useMemo<string | null>(() => {
-    if (proxyErrors.length > 0) {
-      const first = proxyErrors[0]!;
-      return `Proxy dòng ${first.line}: ${first.reason}`;
-    }
-    if (nameErrors.length > 0) return "Fix name parse errors first.";
-    if (refLinkErrors.length > 0) return "Fix Preply ref link errors first.";
-    if (parsedNames.length === 0) return null;
-    if (parsedProxies.length === 0) return "Add a proxy.";
-    // Old flow: user opens Farm + fetches ref link BEFORE running.
-    // If a Farm is selected, require at least one ref link line to avoid Step 0 automation.
-    if (values.selectedFarmProfileId?.trim() && parsedRefLinks.length === 0) {
-      return "Get Preply referral link from Farm first (Farm profile → Open/Get Link), then run.";
-    }
-    // Card fields are optional; if provided, payment flow can run later in /api/dolphin/login.
-    if (parsedNames.length !== parsedProxies.length) {
-      return `Names (${parsedNames.length}) and proxies (${parsedProxies.length}) must match.`;
-    }
-    if (parsedNotes.length > 0 && parsedNotes.length !== parsedNames.length) {
-      return `Notes (${parsedNotes.length}) and names (${parsedNames.length}) count must match.`;
-    }
-    if (parsedRefLinks.length > 0 && parsedRefLinks.length !== parsedNames.length) {
-      return `Ref links (${parsedRefLinks.length}) and names (${parsedNames.length}) count must match.`;
-    }
-    return null;
-  }, [
-    parsedNames,
-    parsedProxies,
-    parsedNotes,
-    parsedRefLinks,
-    nameErrors,
-    proxyErrors,
-    refLinkErrors,
-    values.selectedFarmProfileId,
-  ]);
+  const preflightMessages = useMemo(() => bulkPreflightMessagesFromT(t), [t]);
+
+  const { steps: preflightSteps, blockingMessage: preflightError } = useMemo(
+    () =>
+      buildBulkCreatePreflightSteps({
+        selectedFarmProfileId: values.selectedFarmProfileId,
+        parsedNames,
+        parsedProxies,
+        parsedNotes,
+        parsedRefLinks,
+        nameErrors,
+        proxyErrors,
+        refLinkErrors,
+        messages: preflightMessages,
+      }),
+    [
+      values.selectedFarmProfileId,
+      parsedNames,
+      parsedProxies,
+      parsedNotes,
+      parsedRefLinks,
+      nameErrors,
+      proxyErrors,
+      refLinkErrors,
+      preflightMessages,
+    ],
+  );
 
   const canRun = useMemo(
     () =>
@@ -202,6 +200,7 @@ export function BulkCreateForm({
         proxyErrors={proxyErrors}
         nameErrors={nameErrors}
         preflightError={preflightError}
+        preflightSteps={preflightSteps}
         hideButton={!!onBulkRunState}
       />
     </>

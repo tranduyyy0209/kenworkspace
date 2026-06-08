@@ -111,7 +111,7 @@ export async function GET(req: NextRequest) {
       profileId,
       creds: null,
       reason:
-        "No creds in Dolphin profile Notes. Format: email|password|recovery|totp|displayName",
+        "No creds in Dolphin profile Notes. Format: email|password|recovery_or_totp",
     } satisfies Ok);
   }
   const mail = inferNotesMailProvider(notesText);

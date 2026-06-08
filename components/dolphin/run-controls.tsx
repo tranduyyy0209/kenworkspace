@@ -1,7 +1,17 @@
 "use client";
 
-import { Loader2, Play, RotateCcw, Square } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  Circle,
+  Loader2,
+  Play,
+  RotateCcw,
+  Square,
+} from "lucide-react";
+import { useI18n } from "@/components/i18n-provider";
 import { useDolphin } from "@/lib/dolphin/context";
+import type { BulkPreflightStep } from "@/lib/dolphin/bulk-create-preflight";
 import type {
   BulkCreateFormValues,
   NameParseError,
@@ -17,12 +27,92 @@ function formatPauseBanner(remainingMs: number, reason: string | null): string {
   return `Rate-limited — resuming in ${seconds}s.`;
 }
 
+function StepIcon({ status }: { status: BulkPreflightStep["status"] }) {
+  if (status === "ok") {
+    return (
+      <Check
+        className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+        strokeWidth={2.5}
+        aria-hidden
+      />
+    );
+  }
+  if (status === "error") {
+    return (
+      <AlertCircle
+        className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400"
+        aria-hidden
+      />
+    );
+  }
+  return (
+    <Circle
+      className="h-4 w-4 shrink-0 text-amber-500 dark:text-amber-400"
+      aria-hidden
+    />
+  );
+}
+
+function PreflightChecklist({
+  steps,
+  ready,
+  readyLabel,
+  blockedLabel,
+}: {
+  steps: BulkPreflightStep[];
+  ready: boolean;
+  readyLabel: string;
+  blockedLabel: string;
+}) {
+  if (steps.length === 0) return null;
+
+  return (
+    <div
+      className={
+        ready
+          ? "rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2.5 dark:border-emerald-900/50 dark:bg-emerald-950/30"
+          : "rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-900/50"
+      }
+    >
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+        {ready ? readyLabel : blockedLabel}
+      </p>
+      <ul className="space-y-1.5">
+        {steps.map((step) => (
+          <li key={step.id} className="flex items-start gap-2 text-sm">
+            <StepIcon status={step.status} />
+            <span className="min-w-0 flex-1">
+              <span
+                className={
+                  step.status === "error"
+                    ? "font-medium text-rose-800 dark:text-rose-200"
+                    : step.status === "pending"
+                      ? "font-medium text-amber-900 dark:text-amber-100"
+                      : "font-medium text-zinc-800 dark:text-zinc-200"
+                }
+              >
+                {step.label}
+              </span>
+              {step.hint ? (
+                <span className="ml-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+                  — {step.hint}
+                </span>
+              ) : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function RunControls({
   values,
   pairs,
   proxyErrors,
   nameErrors,
   preflightError,
+  preflightSteps,
   hideButton = false,
 }: {
   values: BulkCreateFormValues;
@@ -30,8 +120,10 @@ export function RunControls({
   proxyErrors: ProxyParseError[];
   nameErrors: NameParseError[];
   preflightError: string | null;
+  preflightSteps: BulkPreflightStep[];
   hideButton?: boolean;
 }) {
+  const { t } = useI18n();
   const { state, runBulkCreate, cancelRun, resetResults } = useDolphin();
 
   const isActive = state.status === "running" || state.status === "paused";
@@ -42,17 +134,31 @@ export function RunControls({
     state.status === "failed";
   const canRun = isTerminal && pairs.length > 0 && preflightError === null;
   const showReset = isTerminal && state.results.length > 0;
-  const parseErrorCount = nameErrors.length + proxyErrors.length;
 
   return (
     <div className="space-y-3">
+      <PreflightChecklist
+        steps={preflightSteps}
+        ready={canRun}
+        readyLabel={t("dolphinBulkPreflightReady")}
+        blockedLabel={t("dolphinBulkPreflightBlocked")}
+      />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            {parseErrorCount > 0
-              ? `${parseErrorCount} parse error${parseErrorCount === 1 ? "" : "s"}`
-              : ""}
-          </span>
+        <div className="min-w-0 flex-1">
+          {!canRun && preflightError && !isActive ? (
+            <p className="text-sm font-medium text-rose-700 dark:text-rose-300">
+              {t("dolphinBulkCreateBlocked")} {preflightError}
+            </p>
+          ) : canRun ? (
+            <p className="text-sm text-emerald-700 dark:text-emerald-300">
+              {t("dolphinBulkCreateReady")}
+            </p>
+          ) : pairs.length === 0 && !preflightError ? (
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              {t("dolphinBulkCreateNeedPairs")}
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
           {!hideButton && (
@@ -60,6 +166,7 @@ export function RunControls({
               type="button"
               onClick={() => void runBulkCreate(pairs, values)}
               disabled={!canRun}
+              title={!canRun && preflightError ? preflightError : undefined}
               className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
             >
               {state.status === "running" ? (
@@ -104,12 +211,6 @@ export function RunControls({
       {state.status === "running" && state.pauseReason ? (
         <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-200">
           {state.pauseReason}
-        </div>
-      ) : null}
-
-      {preflightError && !canRun ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-100">
-          {preflightError}
         </div>
       ) : null}
 

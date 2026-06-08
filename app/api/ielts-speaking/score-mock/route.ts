@@ -22,6 +22,10 @@ const bodySchema = z.object({
         part: z.enum(["1", "2", "3"]),
         progressLabel: z.string().max(80),
         topicName: z.string().max(200).optional(),
+        /** When true, score only the payload below — never reuse stored practice. */
+        sessionAnswer: z.boolean().optional(),
+        transcript: z.string().max(24_000).optional(),
+        audioPath: z.string().max(512).optional(),
       }),
     )
     .min(1)
@@ -88,9 +92,22 @@ export async function POST(req: Request) {
     };
 
     try {
-      const { draft, meta } = await getPracticeMeta(db, q.questionId);
-      const transcript = draft.trim() || meta.lastTranscript?.trim() || "";
-      const audioPath = meta.lastAudioPath?.trim() || "";
+      let transcript: string;
+      let audioPath: string;
+
+      if (q.sessionAnswer === true) {
+        transcript = q.transcript?.trim() ?? "";
+        audioPath = q.audioPath?.trim() ?? "";
+      } else {
+        const { draft, meta } = await getPracticeMeta(db, q.questionId);
+        transcript =
+          q.transcript?.trim() ||
+          draft.trim() ||
+          meta.lastTranscript?.trim() ||
+          "";
+        audioPath =
+          q.audioPath?.trim() || meta.lastAudioPath?.trim() || "";
+      }
 
       if (!transcript && !audioPath) {
         row.error = "no_answer";

@@ -3,13 +3,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { dolphinScheduleTodayYmd } from "@/lib/dolphin/dolphin-schedule-time";
 import {
   joinDatetimeLocal30Parts,
+  joinDatetimeLocalExactParts,
   parseDatetimeLocal30Parts,
+  parseDatetimeLocalExactParts,
   snapDatetimeLocalTo30,
 } from "@/lib/dolphin/pretrial-send-schedule";
 
 const HOURS = Array.from({ length: 24 }, (_, i) =>
+  String(i).padStart(2, "0"),
+);
+
+const MINUTES_ANY = Array.from({ length: 60 }, (_, i) =>
   String(i).padStart(2, "0"),
 );
 
@@ -106,7 +113,7 @@ function LessonDatePicker({
     };
   }, [open]);
 
-  const todayPart = toDatePart(new Date());
+  const todayPart = dolphinScheduleTodayYmd();
   const cells = useMemo(
     () => buildMonthCells(viewYear, viewMonth),
     [viewYear, viewMonth],
@@ -223,7 +230,7 @@ function LessonDatePicker({
           <div className="mt-2 flex justify-end border-t border-zinc-100 pt-2 dark:border-zinc-800">
             <button
               type="button"
-              onClick={() => pickDay(new Date())}
+              onClick={() => onChange(todayPart)}
               className="rounded-md px-2 py-0.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
               Today
@@ -242,6 +249,7 @@ export function DatetimeLocal30Input({
   disabled,
   className,
   variant = "default",
+  minuteMode = "30",
 }: {
   id: string;
   value: string;
@@ -249,25 +257,109 @@ export function DatetimeLocal30Input({
   disabled?: boolean;
   className?: string;
   variant?: "default" | "compact";
+  /** `"30"` snaps to :00/:30; `"any"` keeps exact minutes (random open times). */
+  minuteMode?: "30" | "any";
 }) {
-  const parts =
+  const useAnyMinute = minuteMode === "any";
+  const parts30 =
     parseDatetimeLocal30Parts(value) ??
     parseDatetimeLocal30Parts(snapDatetimeLocalTo30(value));
+  const partsAny = parseDatetimeLocalExactParts(value);
 
-  const datePart = parts?.datePart ?? value.slice(0, 10);
-  const hour = parts?.hour ?? "09";
-  const minute = parts?.minute ?? "00";
+  const datePart =
+    (useAnyMinute ? partsAny?.datePart : parts30?.datePart) ??
+    value.slice(0, 10);
+  const hour =
+    (useAnyMinute ? partsAny?.hour : parts30?.hour) ?? "09";
+  const minute30 = parts30?.minute ?? "00";
+  const minuteAny = partsAny?.minute ?? "00";
   const compact = variant === "compact";
 
-  function emit(next: { datePart?: string; hour?: string; minute?: "00" | "30" }) {
+  function emit30(next: {
+    datePart?: string;
+    hour?: string;
+    minute?: "00" | "30";
+  }) {
     onChange(
       joinDatetimeLocal30Parts({
         datePart: next.datePart ?? datePart,
         hour: next.hour ?? hour,
-        minute: next.minute ?? minute,
+        minute: next.minute ?? minute30,
       }),
     );
   }
+
+  function emitAny(next: {
+    datePart?: string;
+    hour?: string;
+    minute?: string;
+  }) {
+    onChange(
+      joinDatetimeLocalExactParts({
+        datePart: next.datePart ?? datePart,
+        hour: next.hour ?? hour,
+        minute: next.minute ?? minuteAny,
+      }),
+    );
+  }
+
+  const minuteSelect = useAnyMinute ? (
+    <select
+      aria-label="Minute"
+      value={minuteAny}
+      onChange={(e) => emitAny({ minute: e.target.value })}
+      disabled={disabled}
+      className={`${segmentClass} w-[3.25rem] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50`}
+    >
+      {MINUTES_ANY.map((m) => (
+        <option key={m} value={m}>
+          {m}
+        </option>
+      ))}
+    </select>
+  ) : (
+    <select
+      aria-label="Minute"
+      value={minute30}
+      onChange={(e) =>
+        emit30({ minute: e.target.value === "30" ? "30" : "00" })
+      }
+      disabled={disabled}
+      className={`${segmentClass} w-[3.25rem] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50`}
+    >
+      <option value="00">00</option>
+      <option value="30">30</option>
+    </select>
+  );
+
+  const minuteSelectDefault = useAnyMinute ? (
+    <select
+      aria-label="Minute"
+      value={minuteAny}
+      onChange={(e) => emitAny({ minute: e.target.value })}
+      disabled={disabled}
+      className={`${fieldClass} w-[3.75rem] px-2`}
+    >
+      {MINUTES_ANY.map((m) => (
+        <option key={m} value={m}>
+          {m}
+        </option>
+      ))}
+    </select>
+  ) : (
+    <select
+      aria-label="Minute"
+      value={minute30}
+      onChange={(e) =>
+        emit30({ minute: e.target.value === "30" ? "30" : "00" })
+      }
+      disabled={disabled}
+      className={`${fieldClass} w-[3.75rem] px-2`}
+    >
+      <option value="00">00</option>
+      <option value="30">30</option>
+    </select>
+  );
 
   if (compact) {
     return (
@@ -277,7 +369,11 @@ export function DatetimeLocal30Input({
         <LessonDatePicker
           id={id}
           datePart={datePart}
-          onChange={(nextDate) => emit({ datePart: nextDate })}
+          onChange={(nextDate) =>
+            useAnyMinute
+              ? emitAny({ datePart: nextDate })
+              : emit30({ datePart: nextDate })
+          }
           disabled={disabled}
           compact
         />
@@ -285,7 +381,11 @@ export function DatetimeLocal30Input({
           <select
             aria-label="Hour"
             value={hour}
-            onChange={(e) => emit({ hour: e.target.value })}
+            onChange={(e) =>
+              useAnyMinute
+                ? emitAny({ hour: e.target.value })
+                : emit30({ hour: e.target.value })
+            }
             disabled={disabled}
             className={`${segmentClass} w-[3.25rem] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50`}
           >
@@ -296,18 +396,7 @@ export function DatetimeLocal30Input({
             ))}
           </select>
           <span className="text-xs text-zinc-400">:</span>
-          <select
-            aria-label="Minute"
-            value={minute}
-            onChange={(e) =>
-              emit({ minute: e.target.value === "30" ? "30" : "00" })
-            }
-            disabled={disabled}
-            className={`${segmentClass} w-[3.25rem] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50`}
-          >
-            <option value="00">00</option>
-            <option value="30">30</option>
-          </select>
+          {minuteSelect}
         </div>
       </div>
     );
@@ -320,14 +409,22 @@ export function DatetimeLocal30Input({
       <LessonDatePicker
         id={id}
         datePart={datePart}
-        onChange={(nextDate) => emit({ datePart: nextDate })}
+        onChange={(nextDate) =>
+          useAnyMinute
+            ? emitAny({ datePart: nextDate })
+            : emit30({ datePart: nextDate })
+        }
         disabled={disabled}
       />
       <div className="flex shrink-0 items-center gap-1.5">
         <select
           aria-label="Hour"
           value={hour}
-          onChange={(e) => emit({ hour: e.target.value })}
+          onChange={(e) =>
+            useAnyMinute
+              ? emitAny({ hour: e.target.value })
+              : emit30({ hour: e.target.value })
+          }
           disabled={disabled}
           className={`${fieldClass} w-[3.75rem] px-2`}
         >
@@ -338,18 +435,7 @@ export function DatetimeLocal30Input({
           ))}
         </select>
         <span className="text-sm text-zinc-500 dark:text-zinc-400">:</span>
-        <select
-          aria-label="Minute"
-          value={minute}
-          onChange={(e) =>
-            emit({ minute: e.target.value === "30" ? "30" : "00" })
-          }
-          disabled={disabled}
-          className={`${fieldClass} w-[3.75rem] px-2`}
-        >
-          <option value="00">00</option>
-          <option value="30">30</option>
-        </select>
+        {minuteSelectDefault}
       </div>
     </div>
   );

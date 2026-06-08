@@ -4,6 +4,7 @@ import { formatBandDisplay } from "@/lib/ielts-speaking-mock-score";
 import type { CamPracticeScoreSummary } from "@/lib/speaking-cam-practice-scores";
 import { useI18n } from "@/components/i18n-provider";
 import { speakingPartAccent } from "@/components/ielts-speaking/speaking-part-accent";
+import { SpeakingCriteriaBandTooltip } from "@/components/ielts-speaking/speaking-criteria-band-tooltip";
 
 function PartScoreCard({
   part,
@@ -25,9 +26,14 @@ function PartScoreCard({
       <p className="text-xs font-semibold uppercase tracking-wide opacity-80">
         {label}
       </p>
-      <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-zinc-900 dark:text-zinc-50">
-        {hasScore ? formatBandDisplay(score.band) : "—"}
-      </p>
+      <SpeakingCriteriaBandTooltip
+        criteria={hasScore ? score.criteria : null}
+        className="mt-1 inline-block"
+      >
+        <p className="font-mono text-2xl font-bold tabular-nums text-zinc-900 dark:text-zinc-50">
+          {hasScore ? formatBandDisplay(score.band) : "—"}
+        </p>
+      </SpeakingCriteriaBandTooltip>
       <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
         {t("speakingCamPracticePartProgress")
           .replace("{scored}", String(score.scoredCount))
@@ -66,9 +72,14 @@ export function SpeakingCamPracticeScoresPanel({
             <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800/90 dark:text-emerald-200/90">
               {t("speakingCamPracticeOverallBand")}
             </p>
-            <p className="mt-0.5 font-mono text-3xl font-bold tabular-nums text-emerald-950 dark:text-emerald-50">
-              {formatBandDisplay(scores.overallBand)}
-            </p>
+            <SpeakingCriteriaBandTooltip
+              criteria={scores.criteriaOverall}
+              className="mt-0.5 inline-block"
+            >
+              <p className="font-mono text-3xl font-bold tabular-nums text-emerald-950 dark:text-emerald-50">
+                {formatBandDisplay(scores.overallBand)}
+              </p>
+            </SpeakingCriteriaBandTooltip>
           </div>
         ) : null}
       </div>
