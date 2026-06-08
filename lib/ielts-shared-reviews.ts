@@ -5,7 +5,9 @@ export type IeltsSharedReviewExamType =
   | "reading"
   | "listening"
   | "writing"
-  | "speaking_cam";
+  | "speaking_cam"
+  | "speaking_topic"
+  | "writing_custom";
 
 export async function getSharedIeltsReviews(
   examType: IeltsSharedReviewExamType,

@@ -3,15 +3,30 @@ import type { Highlight } from "@/components/ielts";
 import { parseHighlights } from "@/lib/ielts-exam-progress-shared";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
-const EXAM_TYPES = new Set(["reading", "listening", "writing", "speaking_cam"]);
+const EXAM_TYPES = new Set([
+  "reading",
+  "listening",
+  "writing",
+  "speaking_cam",
+  "speaking_topic",
+  "writing_custom",
+]);
 
-type ExamType = "reading" | "listening" | "writing" | "speaking_cam";
+type ExamType =
+  | "reading"
+  | "listening"
+  | "writing"
+  | "speaking_cam"
+  | "speaking_topic"
+  | "writing_custom";
 
 const LEGACY_TABLE: Record<ExamType, string> = {
   reading: "reading_progress",
   listening: "listening_progress",
   writing: "writing_progress",
   speaking_cam: "reading_progress",
+  speaking_topic: "reading_progress",
+  writing_custom: "writing_progress",
 };
 
 function mergeHighlights(rows: Highlight[][]): Highlight[] {
@@ -31,7 +46,9 @@ async function migrateLegacyHighlights(
   setId: string,
   testId: string,
 ): Promise<Highlight[]> {
-  if (examType === "speaking_cam") return [];
+  if (examType === "speaking_cam" || examType === "speaking_topic" || examType === "writing_custom") {
+    return [];
+  }
 
   const table = LEGACY_TABLE[examType];
   const { data, error } = await db

@@ -1,6 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { BookText } from "lucide-react";
+import { WritingCustomListSection } from "@/components/ielts-writing/writing-custom-list-section";
 import { useI18n } from "@/components/i18n-provider";
 
 const WritingListContent = dynamic(
@@ -53,6 +54,8 @@ export default function WritingHomePage() {
           {t("ieltsWritingIntro")}
         </p>
       </section>
+
+      <WritingCustomListSection />
 
       <WritingListContent />
     </div>

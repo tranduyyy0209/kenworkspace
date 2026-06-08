@@ -5,7 +5,7 @@ import { computeWritingTasksBitmask } from "@/lib/writing-progress";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 const SELECT_COLS =
-  "set_id,test_id,task1_html,task2_html,tasks_completed,highlights,is_public,updated_at";
+  "set_id,test_id,task1_html,task2_html,tasks_completed,highlights,is_public,feedback,updated_at";
 
 function mapApiRow(r: {
   set_id: string;
@@ -15,6 +15,7 @@ function mapApiRow(r: {
   tasks_completed: number | null;
   highlights: unknown;
   is_public: boolean | null;
+  feedback?: unknown;
   updated_at: string;
 }) {
   return {
@@ -25,6 +26,10 @@ function mapApiRow(r: {
     tasksCompleted: r.tasks_completed ?? 0,
     highlights: Array.isArray(r.highlights) ? r.highlights : [],
     isPublic: r.is_public !== false,
+    feedback:
+      r.feedback && typeof r.feedback === "object" && !Array.isArray(r.feedback)
+        ? r.feedback
+        : {},
     updatedAt: r.updated_at,
   };
 }
@@ -76,23 +81,33 @@ export async function PUT(req: Request) {
     const highlights = Array.isArray(body?.highlights) ? body.highlights : [];
     const tasksCompleted = computeWritingTasksBitmask(task1Html, task2Html);
     const now = new Date().toISOString();
+    const feedback =
+      body?.feedback &&
+      typeof body.feedback === "object" &&
+      !Array.isArray(body.feedback)
+        ? body.feedback
+        : undefined;
+    const isPublic =
+      typeof body?.isPublic === "boolean" ? body.isPublic : true;
 
     const db = supabaseForUserData();
 
-    const { error } = await db.from("writing_progress").upsert(
-      {
-        user_id: user.id,
-        set_id: setId,
-        test_id: testId,
-        task1_html: task1Html,
-        task2_html: task2Html,
-        tasks_completed: tasksCompleted,
-        highlights,
-        is_public: true,
-        updated_at: now,
-      },
-      { onConflict: "user_id,set_id,test_id" },
-    );
+    const row: Record<string, unknown> = {
+      user_id: user.id,
+      set_id: setId,
+      test_id: testId,
+      task1_html: task1Html,
+      task2_html: task2Html,
+      tasks_completed: tasksCompleted,
+      highlights,
+      is_public: isPublic,
+      updated_at: now,
+    };
+    if (feedback !== undefined) row.feedback = feedback;
+
+    const { error } = await db.from("writing_progress").upsert(row, {
+      onConflict: "user_id,set_id,test_id",
+    });
     if (error) throw error;
 
     const daily = await syncIeltsWritingWordsDailyCounter(db, user.id);

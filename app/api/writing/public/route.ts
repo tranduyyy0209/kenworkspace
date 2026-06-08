@@ -1,13 +1,25 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { syncIeltsWritingWordsDailyCounter } from "@/lib/daily-ielts-writing-task";
 import { resolvePublicAuthor } from "@/lib/ensure-ielts-public-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { countWordsFromHtml } from "@/lib/diary-stats";
+import {
+  isWritingCustomSetId,
+  writingCustomTopicIdFromSetId,
+} from "@/lib/custom-writing-ids";
 import { computeWritingTasksBitmask } from "@/lib/writing-progress";
 
 const SELECT_COLS =
-  "user_id,set_id,test_id,task1_html,task2_html,tasks_completed,updated_at";
+  "user_id,set_id,test_id,task1_html,task2_html,tasks_completed,feedback,updated_at";
+
+function getContentSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error("Missing Supabase env");
+  return createClient(url, key);
+}
 
 function hasDraft(task1: string, task2: string) {
   return countWordsFromHtml(task1) > 0 || countWordsFromHtml(task2) > 0;
@@ -46,7 +58,7 @@ export async function GET(req: Request) {
         );
       }
 
-      return NextResponse.json({
+      const base = {
         username: author.username,
         userId: author.id,
         setId: row.set_id,
@@ -54,8 +66,52 @@ export async function GET(req: Request) {
         task1Html: row.task1_html ?? "",
         task2Html: row.task2_html ?? "",
         tasksCompleted: row.tasks_completed ?? 0,
+        feedback:
+          row.feedback &&
+          typeof row.feedback === "object" &&
+          !Array.isArray(row.feedback)
+            ? row.feedback
+            : {},
         updatedAt: row.updated_at,
         isOwner: viewer != null && author.id === viewer.id,
+      };
+
+      if (!isWritingCustomSetId(setId)) {
+        return NextResponse.json(base);
+      }
+
+      const topicId = writingCustomTopicIdFromSetId(setId);
+      if (!topicId) {
+        return NextResponse.json(base);
+      }
+
+      const contentDb = getContentSupabase();
+      const { data: topic } = await contentDb
+        .from("writing_topics")
+        .select("id,name,is_public")
+        .eq("id", topicId)
+        .maybeSingle();
+      if (topic?.is_public === false) {
+        return NextResponse.json(
+          { error: "Writing not found or not public" },
+          { status: 404 },
+        );
+      }
+
+      const { data: prompts } = await contentDb
+        .from("writing_prompts")
+        .select("id,task,prompt_text,image_url,sort_order")
+        .eq("topic_id", topicId)
+        .order("task")
+        .order("sort_order");
+
+      return NextResponse.json({
+        ...base,
+        customTopic: {
+          title: topic?.name ?? "",
+          topicId,
+          prompts: prompts ?? [],
+        },
       });
     }
 

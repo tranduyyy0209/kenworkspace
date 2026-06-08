@@ -12,13 +12,14 @@ export async function GET() {
         const supabase = getSupabase();
         const { data, error } = await supabase
             .from("ielts_topics")
-            .select("id,name,created_at")
+            .select("id,name,is_public,created_at")
             .order("created_at", { ascending: false });
         if (error)
             throw error;
         const topics = (data ?? []).map((r) => ({
             id: r.id,
             name: r.name,
+            isPublic: r.is_public !== false,
             createdAt: r.created_at,
         }));
         return NextResponse.json(topics);
@@ -35,14 +36,15 @@ export async function POST(req: Request) {
         const supabase = getSupabase();
         const { data, error } = await supabase
             .from("ielts_topics")
-            .insert({ name })
-            .select("id,name,created_at")
+            .insert({ name, is_public: true })
+            .select("id,name,is_public,created_at")
             .single();
         if (error)
             throw error;
         return NextResponse.json({
             id: data.id,
             name: data.name,
+            isPublic: data.is_public !== false,
             createdAt: data.created_at,
         });
     }

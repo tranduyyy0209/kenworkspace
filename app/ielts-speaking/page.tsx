@@ -50,7 +50,7 @@ export default function IeltsSpeakingPage() {
         if (!trimmed)
             return;
         try {
-            await updateTopic(id, trimmed);
+            await updateTopic(id, { name: trimmed });
             await refresh();
         }
         catch {

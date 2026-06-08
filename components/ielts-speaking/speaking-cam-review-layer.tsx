@@ -12,6 +12,7 @@ import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
+import type { IeltsSharedReviewExamType } from "@/lib/ielts-shared-reviews";
 import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 
 const AddFlashcardModal = dynamic(
@@ -23,15 +24,17 @@ const AddFlashcardModal = dynamic(
 export function SpeakingCamReviewLayer({
   setId,
   testId,
+  examType = "speaking_cam",
   children,
 }: {
   setId: string;
   testId: string;
+  examType?: IeltsSharedReviewExamType;
   children: ReactNode;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
   const { highlights, setHighlights } = useIeltsSharedReviewSync(
-    "speaking_cam",
+    examType,
     setId,
     testId,
   );

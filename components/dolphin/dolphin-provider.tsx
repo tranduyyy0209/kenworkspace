@@ -221,12 +221,13 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
 
       {
         const tutorProfileId = tutorId;
-        const TUTOR_PREP_MS = 180_000;
+        /** Match `/api/dolphin/start-profile` maxDuration (300s) with a small client margin. */
+        const TUTOR_PREP_MS = 280_000;
         const prepStartedAt = Date.now();
         const prepAc = new AbortController();
         let prepTimer: ReturnType<typeof setTimeout> | null = null;
         try {
-          clearCachedDolphinWsEndpoint(tutorProfileId);
+          const cachedTutorWs = readCachedDolphinWsEndpoint(tutorProfileId);
           prepTimer = setTimeout(() => prepAc.abort(), TUTOR_PREP_MS);
           const onParentAbort = () => prepAc.abort();
           signal.addEventListener("abort", onParentAbort);
@@ -237,6 +238,9 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
               profileId: tutorProfileId,
               preplyTutorMakeVisibleOnly: true,
               preplyLocale: "en",
+              ...(cachedTutorWs
+                ? { knownWsEndpoint: cachedTutorWs, profileAlreadyOpen: true }
+                : {}),
             }),
             signal: prepAc.signal,
           });
@@ -266,6 +270,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           }
 
           if (!prepRes.ok || !prepJson?.ok) {
+            clearCachedDolphinWsEndpoint(tutorProfileId);
             const reason =
               prepJson?.reason ??
               (prepRes.status === 401 || prepRes.status === 403
@@ -343,7 +348,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             status: "failed",
             pauseReason: null,
             errorMessage: timedOut
-              ? "Tutor Make visible timed out (3 min). Open Dolphin Anty, stop other profiles, then retry."
+              ? "Tutor Make visible timed out (~5 min). Open Dolphin Anty, stop other running profiles, then retry."
               : reason,
             results: [
               {
@@ -699,7 +704,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         const catalogUrl = coherent.catalogSearchUrl?.trim();
         const combinedAfterPreplyUrls = catalogUrl ? [catalogUrl] : [];
         try {
-          const res = await fetch("/api/dolphin/login", {
+          const res = await authFetch("/api/dolphin/login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

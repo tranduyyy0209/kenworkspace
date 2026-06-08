@@ -17,7 +17,7 @@ export async function GET(_req: Request, { params }: {
         const supabase = getSupabase();
         const { data, error } = await supabase
             .from("ielts_topics")
-            .select("id,name,created_at")
+            .select("id,name,is_public,created_at")
             .eq("id", topicId)
             .single();
         if (error || !data) {
@@ -26,6 +26,7 @@ export async function GET(_req: Request, { params }: {
         return NextResponse.json({
             id: data.id,
             name: data.name,
+            isPublic: data.is_public !== false,
             createdAt: data.created_at,
         });
     }
@@ -42,13 +43,20 @@ export async function PATCH(req: Request, { params }: {
     const { topicId } = await params;
     try {
         const body = await req.json();
-        const name = typeof body?.name === "string" ? body.name.trim() : null;
-        if (!name)
-            return NextResponse.json({ error: "name required" }, { status: 400 });
+        const updates: Record<string, unknown> = {};
+        if (typeof body?.name === "string" && body.name.trim()) {
+            updates.name = body.name.trim();
+        }
+        if (typeof body?.isPublic === "boolean") {
+            updates.is_public = body.isPublic;
+        }
+        if (Object.keys(updates).length === 0) {
+            return NextResponse.json({ error: "No updates" }, { status: 400 });
+        }
         const supabase = getSupabase();
         const { error } = await supabase
             .from("ielts_topics")
-            .update({ name })
+            .update(updates)
             .eq("id", topicId);
         if (error)
             throw error;

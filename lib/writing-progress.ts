@@ -8,6 +8,11 @@ import {
   ieltsExamHubRowClass,
 } from "@/lib/ielts-exam-progress-shared";
 
+export type WritingProgressFeedback = {
+  task1?: unknown;
+  task2?: unknown;
+};
+
 export type WritingProgressEntry = {
   setId: string;
   testId: string;
@@ -16,6 +21,7 @@ export type WritingProgressEntry = {
   tasksCompleted: number;
   highlights: Highlight[];
   isPublic: boolean;
+  feedback: WritingProgressFeedback;
   updatedAt: string;
 };
 
@@ -25,6 +31,14 @@ export type PublicWritingListItem = {
   testId: string;
   tasksCompleted: number;
   updatedAt: string;
+};
+
+export type PublicWritingCustomPrompt = {
+  id: string;
+  task: number;
+  prompt_text: string;
+  image_url: string | null;
+  sort_order: number;
 };
 
 export type PublicWritingDetail = {
@@ -37,6 +51,12 @@ export type PublicWritingDetail = {
   tasksCompleted: number;
   updatedAt: string;
   isOwner: boolean;
+  feedback?: WritingProgressFeedback;
+  customTopic?: {
+    title: string;
+    topicId: string;
+    prompts: PublicWritingCustomPrompt[];
+  };
 };
 
 export type UpsertWritingProgressInput = {
@@ -45,6 +65,8 @@ export type UpsertWritingProgressInput = {
   task1Html: string;
   task2Html: string;
   highlights?: Highlight[];
+  feedback?: WritingProgressFeedback;
+  isPublic?: boolean;
 };
 
 export const WRITING_TASK_COUNT = 2;
@@ -113,6 +135,12 @@ function mapRow(row: Record<string, unknown>): WritingProgressEntry {
     tasksCompleted: Number(row.tasksCompleted) || 0,
     highlights: parseHighlights(row.highlights),
     isPublic: row.isPublic !== false,
+    feedback:
+      row.feedback &&
+      typeof row.feedback === "object" &&
+      !Array.isArray(row.feedback)
+        ? (row.feedback as WritingProgressFeedback)
+        : {},
     updatedAt: String(row.updatedAt ?? ""),
   };
 }
@@ -148,6 +176,26 @@ export async function getPublicWritingByUsername(
     const row = await res.json();
     if (!row || typeof row !== "object") return null;
     const r = row as Record<string, unknown>;
+    const feedback =
+      r.feedback &&
+      typeof r.feedback === "object" &&
+      !Array.isArray(r.feedback)
+        ? (r.feedback as WritingProgressFeedback)
+        : undefined;
+    const customRaw = r.customTopic;
+    const customTopic =
+      customRaw &&
+      typeof customRaw === "object" &&
+      typeof (customRaw as { title?: unknown }).title === "string"
+        ? {
+            title: String((customRaw as { title: string }).title),
+            topicId: String((customRaw as { topicId?: unknown }).topicId ?? ""),
+            prompts: Array.isArray((customRaw as { prompts?: unknown }).prompts)
+              ? ((customRaw as { prompts: PublicWritingCustomPrompt[] }).prompts ??
+                [])
+              : [],
+          }
+        : undefined;
     return {
       username: String(r.username ?? ""),
       userId: String(r.userId ?? ""),
@@ -158,6 +206,8 @@ export async function getPublicWritingByUsername(
       tasksCompleted: Number(r.tasksCompleted) || 0,
       updatedAt: String(r.updatedAt ?? ""),
       isOwner: Boolean(r.isOwner),
+      feedback,
+      customTopic,
     };
   } catch {
     return null;
@@ -277,6 +327,10 @@ export async function upsertWritingProgress(
         task1Html: input.task1Html,
         task2Html: input.task2Html,
         highlights: input.highlights ?? [],
+        ...(input.feedback ? { feedback: input.feedback } : {}),
+        ...(typeof input.isPublic === "boolean"
+          ? { isPublic: input.isPublic }
+          : {}),
       }),
     });
     if (!res.ok) return fail;

@@ -9,6 +9,7 @@ export type SpeakingPart = "1" | "2" | "3";
 export type Topic = {
     id: string;
     name: string;
+    isPublic?: boolean;
     createdAt: string;
 };
 export type SpeakingQuestion = {
@@ -113,10 +114,17 @@ export async function getTopics(): Promise<Topic[]> {
     const data = await getJson<{
         id: string;
         name: string;
+        isPublic?: boolean;
+        is_public?: boolean;
         created_at: string;
     }[]>(`${API}/topics`);
     return data
-        .map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at }))
+        .map((r) => ({
+            id: r.id,
+            name: r.name,
+            isPublic: r.isPublic ?? r.is_public !== false,
+            createdAt: r.created_at,
+        }))
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 export async function addTopic(name: string): Promise<Topic> {
@@ -132,16 +140,26 @@ export async function getTopic(id: string): Promise<Topic | null> {
         const r = await getJson<{
             id: string;
             name: string;
+            isPublic?: boolean;
+            is_public?: boolean;
             created_at: string;
         }>(`${API}/topics/${id}`);
-        return { id: r.id, name: r.name, createdAt: r.created_at };
+        return {
+            id: r.id,
+            name: r.name,
+            isPublic: r.isPublic ?? r.is_public !== false,
+            createdAt: r.created_at,
+        };
     }
     catch {
         return null;
     }
 }
-export async function updateTopic(id: string, name: string): Promise<void> {
-    await patchJson(`${API}/topics/${id}`, { name });
+export async function updateTopic(
+    id: string,
+    updates: { name?: string; isPublic?: boolean },
+): Promise<void> {
+    await patchJson(`${API}/topics/${id}`, updates);
 }
 export async function deleteTopic(id: string): Promise<void> {
     await deleteReq(`${API}/topics/${id}`);

@@ -369,8 +369,10 @@ type StartErr = {
 };
 
 function formatPlannedSend(d: Date, locale: Locale): string {
-  return d.toLocaleString(locale === "vi" ? "vi-VN" : "en-US", {
-    timeZone: getDolphinScheduleTimeZone(),
+  const tz = getDolphinScheduleTimeZone();
+  const tzLabel = dolphinScheduleTimeZoneLabel(tz);
+  const wall = d.toLocaleString(locale === "vi" ? "vi-VN" : "en-US", {
+    timeZone: tz,
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -378,6 +380,34 @@ function formatPlannedSend(d: Date, locale: Locale): string {
     minute: "2-digit",
     second: "2-digit",
   });
+  return `${wall} ${tzLabel}`;
+}
+
+function formatBrowserLocalTime(d: Date, locale: Locale): string {
+  return d.toLocaleString(locale === "vi" ? "vi-VN" : "en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function formatJoinCountdown(msLeft: number, locale: Locale): string {
+  const totalSec = Math.max(0, Math.ceil(msLeft / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (h > 0) {
+    return locale === "vi"
+      ? `${h} giờ ${m} phút ${s} giây`
+      : `${h}h ${m}m ${s}s`;
+  }
+  if (m > 0) {
+    return locale === "vi" ? `${m} phút ${s} giây` : `${m}m ${s}s`;
+  }
+  return locale === "vi" ? `${s} giây` : `${s}s`;
 }
 
 /** Sleep until `target` or return false if `isCancelled()` becomes true (wake every ≤60s). */
@@ -567,6 +597,36 @@ export function DolphinOpenProfilePairPanel({
     tutorAt: Date;
     studentAt: Date;
   } | null>(null);
+  const [lessonJoinCountdown, setLessonJoinCountdown] = useState<string | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!busy || !plannedLessonOpens) {
+      setLessonJoinCountdown(null);
+      return;
+    }
+    const targetMs = plannedLessonOpens.tutorAt.getTime();
+    function tick() {
+      const left = targetMs - Date.now();
+      if (left <= 0) {
+        setLessonJoinCountdown(
+          t("dolphinOpenProfileLessonPlannedOpensCountdownSoon"),
+        );
+        return;
+      }
+      setLessonJoinCountdown(
+        t("dolphinOpenProfileLessonPlannedOpensCountdown").replace(
+          "{countdown}",
+          formatJoinCountdown(left, locale),
+        ),
+      );
+    }
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [busy, plannedLessonOpens, locale, t]);
+
   /** Shown in flat/pretrial mode after Start — the 3 rolled phase times. */
   const [plannedPretrialPhases, setPlannedPretrialPhases] = useState<{
     catalogAt: Date;
@@ -2145,9 +2205,27 @@ export function DolphinOpenProfilePairPanel({
     }
 
     const lessonStart = parseDatetimeLocalInput(snap.lessonStartInput);
-    const rolled =
+    const lessonPlan =
       kind === "lesson" && lessonStart
         ? rollLessonProfileOpenPlan(lessonStart)
+        : null;
+    const savedTutorAt = new Date(snap.plannedTutorAt);
+    const savedStudentAt = new Date(snap.plannedStudentAt);
+    const preserveSavedLessonOpens =
+      Boolean(lessonPlan) &&
+      !lessonPlan!.openNow &&
+      !(snap.classroomJoined ?? snap.tutorSent) &&
+      !Number.isNaN(savedTutorAt.getTime()) &&
+      !Number.isNaN(savedStudentAt.getTime());
+    const rolled =
+      lessonPlan != null
+        ? {
+            tutorAt: preserveSavedLessonOpens ? savedTutorAt : lessonPlan.tutorAt,
+            studentAt: preserveSavedLessonOpens
+              ? savedStudentAt
+              : lessonPlan.studentAt,
+            openNow: lessonPlan.openNow,
+          }
         : {
             studentCatalogAt: catalogAt,
             tutorAt: new Date(snap.plannedTutorAt),
@@ -2924,7 +3002,10 @@ export function DolphinOpenProfilePairPanel({
           {busy && plannedLessonOpens && alwaysLessonChatTabs ? (
             <div className="rounded-lg border border-amber-200 bg-amber-50/90 p-3 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100">
               <p className="font-semibold">
-                {t("dolphinOpenProfileLessonPlannedOpensTitle")}
+                {t("dolphinOpenProfileLessonPlannedOpensTitle").replace(
+                  "{tz}",
+                  dolphinScheduleTimeZoneLabel(),
+                )}
               </p>
               <p className="mt-1">
                 {t("dolphinOpenProfileLessonPlannedOpensBoth").replace(
@@ -2932,6 +3013,17 @@ export function DolphinOpenProfilePairPanel({
                   formatPlannedSend(plannedLessonOpens.tutorAt, locale),
                 )}
               </p>
+              <p className="mt-1 text-amber-800/90 dark:text-amber-200/90">
+                {t("dolphinOpenProfileLessonPlannedOpensMacClock").replace(
+                  "{time}",
+                  formatBrowserLocalTime(plannedLessonOpens.tutorAt, locale),
+                )}
+              </p>
+              {lessonJoinCountdown ? (
+                <p className="mt-1 font-medium text-amber-900 dark:text-amber-100">
+                  {lessonJoinCountdown}
+                </p>
+              ) : null}
               <p className="mt-1 text-amber-800/90 dark:text-amber-200/90">
                 {t("dolphinOpenProfileLessonPlannedOpensPairedNote")}
               </p>

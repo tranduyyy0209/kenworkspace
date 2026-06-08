@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -10,6 +11,7 @@ import {
   Square,
 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
+import { DolphinResultLog } from "@/components/dolphin/result-log";
 import { useDolphin } from "@/lib/dolphin/context";
 import type { BulkPreflightStep } from "@/lib/dolphin/bulk-create-preflight";
 import type {
@@ -134,6 +136,21 @@ export function RunControls({
     state.status === "failed";
   const canRun = isTerminal && pairs.length > 0 && preflightError === null;
   const showReset = isTerminal && state.results.length > 0;
+  const showResultLog = isActive || showReset;
+
+  const [runElapsedSec, setRunElapsedSec] = useState(0);
+  useEffect(() => {
+    if (!isActive) {
+      setRunElapsedSec(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const tick = () =>
+      setRunElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [isActive]);
 
   return (
     <div className="space-y-3">
@@ -149,6 +166,10 @@ export function RunControls({
           {!canRun && preflightError && !isActive ? (
             <p className="text-sm font-medium text-rose-700 dark:text-rose-300">
               {t("dolphinBulkCreateBlocked")} {preflightError}
+            </p>
+          ) : state.status === "failed" && state.errorMessage ? (
+            <p className="text-sm font-medium text-rose-700 dark:text-rose-300">
+              {t("dolphinBulkCreateFailed")}: {state.errorMessage}
             </p>
           ) : canRun ? (
             <p className="text-sm text-emerald-700 dark:text-emerald-300">
@@ -209,9 +230,19 @@ export function RunControls({
       ) : null}
 
       {state.status === "running" && state.pauseReason ? (
-        <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-200">
-          {state.pauseReason}
+        <div className="rounded-xl border border-sky-200 bg-sky-50/90 p-3 text-sm text-sky-950 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-100">
+          <p className="font-medium">{state.pauseReason}</p>
+          <p className="mt-1 text-xs text-sky-800/90 dark:text-sky-200/90">
+            {t("dolphinBulkCreateRunningHint")}{" "}
+            {runElapsedSec > 0
+              ? `(${Math.floor(runElapsedSec / 60)}:${String(runElapsedSec % 60).padStart(2, "0")})`
+              : null}
+          </p>
         </div>
+      ) : null}
+
+      {showResultLog ? (
+        <DolphinResultLog />
       ) : null}
 
       {nameErrors.length > 0 ? (

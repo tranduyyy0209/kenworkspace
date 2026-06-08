@@ -492,7 +492,13 @@ export const translations = {
     dolphinOpenProfilePretrialPreviewTitle: "Pre-trial pair for this run",
     dolphinOpenProfileLessonStartLabel: "Lesson start",
     dolphinOpenProfileLessonPlannedOpensTitle:
-      "Scheduled Dolphin opens (local time)",
+      "Scheduled classroom join ({tz})",
+    dolphinOpenProfileLessonPlannedOpensMacClock:
+      "On your Mac clock: {time}",
+    dolphinOpenProfileLessonPlannedOpensCountdown:
+      "Join classroom in {countdown}",
+    dolphinOpenProfileLessonPlannedOpensCountdownSoon:
+      "Join classroom starting now…",
     dolphinOpenProfileLessonPlannedOpensTutor: "Tutor profile: {time}",
     dolphinOpenProfileLessonPlannedOpensStudent: "Student profile: {time}",
     dolphinOpenProfileLessonPlannedOpensBoth: "Both profiles: {time}",
@@ -585,6 +591,9 @@ export const translations = {
     dolphinBulkPreflightBlocked: "Missing / errors",
     dolphinBulkCreateBlocked: "Create blocked:",
     dolphinBulkCreateReady: "All steps OK — you can Create.",
+    dolphinBulkCreateFailed: "Create failed",
+    dolphinBulkCreateRunningHint:
+      "Opening Dolphin profiles can take a few minutes — keep Dolphin Anty open with Local API enabled.",
     dolphinBulkCreateNeedPairs: "Create blocked: need profile name(s) and proxy.",
     dolphinBulkStepRefLink: "Preply ref link",
     dolphinBulkStepProfileName: "Profile name",
@@ -1873,6 +1882,36 @@ export const translations = {
     ariaRenameTopic: "Rename topic",
     ariaDeleteTopic: "Delete topic",
     confirmDeleteTopic: "Delete this topic and all its questions?",
+    confirmDeleteQuestion: "Delete this question?",
+    backToSpeaking: "Back to Speaking",
+    ieltsSpeakingTopicPageHint:
+      "Add questions per part, practice one-by-one, and share your topic or each answer publicly.",
+    speakingTopicCamStyleHint:
+      "Cambridge-style pager — add questions per part, practice, and share.",
+    speakingSharePublicOn: "Public share on",
+    speakingSharePublicOff: "Public share off",
+    speakingSharePublicLink: "Question share link",
+    speakingTopicShareLink: "Topic share link",
+    speakingAddQuestionPart: "Add Part {part} question",
+    speakingTopicNoQuestionsYet: "No questions yet — use + Add above.",
+    speakingShareNotPublic: "This topic is not shared publicly.",
+    speakingTopicSharePageHint:
+      "Public view of all questions, recordings, and band feedback.",
+    speakingTopicOpenPractice: "Open practice page",
+    speakingTopicShareEmpty: "No shared answers yet.",
+    writingCustomTopicsTitle: "Custom writing topics",
+    writingNewTopic: "New topic",
+    writingTopicNamePlaceholder: "Topic name",
+    writingCustomTopicsHint:
+      "Create your own Task 1 & 2 prompts, write essays, get AI feedback, and share publicly.",
+    writingNoTopicsYet: "No custom topics yet.",
+    writingCustomPracticeHint:
+      "Add Task 1 / Task 2 prompts, write your essays, and request AI band feedback.",
+    writingAddTask1Prompt: "Add Task 1 prompt",
+    writingAddTask2Prompt: "Add Task 2 prompt",
+    writingPromptPlaceholder: "Paste or type the exam prompt…",
+    writingNoPromptYet: "No prompt yet — add one above.",
+    writingCustomOpenPractice: "Open practice page",
     noTopicsYet: 'No topics yet. Click "New topic" to create one.',
     newTopic: "New topic",
     examPracticeAll: "Exam — practice with questions from all topics",
@@ -2944,7 +2983,12 @@ export const translations = {
       "Không start profile học viên vì bước gia sư thất bại (gia sư phải gửi tin trước).",
     dolphinOpenProfilePretrialPreviewTitle: "Cặp pre-trial cho lần chạy này",
     dolphinOpenProfileLessonStartLabel: "Giờ học",
-    dolphinOpenProfileLessonPlannedOpensTitle: "Giờ mở Dolphin (giờ máy)",
+    dolphinOpenProfileLessonPlannedOpensTitle: "Giờ vào classroom ({tz})",
+    dolphinOpenProfileLessonPlannedOpensMacClock: "Trên đồng hồ Mac: {time}",
+    dolphinOpenProfileLessonPlannedOpensCountdown:
+      "Còn {countdown} nữa mới Join classroom",
+    dolphinOpenProfileLessonPlannedOpensCountdownSoon:
+      "Sắp Join classroom…",
     dolphinOpenProfileLessonPlannedOpensTutor: "Profile gia sư: {time}",
     dolphinOpenProfileLessonPlannedOpensStudent: "Profile học viên: {time}",
     dolphinOpenProfileLessonPlannedOpensBoth: "Cả hai profile: {time}",
@@ -3037,6 +3081,9 @@ export const translations = {
     dolphinBulkPreflightBlocked: "Còn thiếu / lỗi",
     dolphinBulkCreateBlocked: "Create bị chặn:",
     dolphinBulkCreateReady: "Mọi bước OK — có thể Create.",
+    dolphinBulkCreateFailed: "Create thất bại",
+    dolphinBulkCreateRunningHint:
+      "Mở profile Dolphin có thể mất vài phút — giữ Dolphin Anty mở và bật Local API.",
     dolphinBulkCreateNeedPairs: "Create bị chặn: cần tên profile + proxy.",
     dolphinBulkStepRefLink: "Preply ref link",
     dolphinBulkStepProfileName: "Tên profile",
@@ -4310,6 +4357,36 @@ export const translations = {
     ariaRenameTopic: "Đổi tên chủ đề",
     ariaDeleteTopic: "Xóa chủ đề",
     confirmDeleteTopic: "Xóa chủ đề này và toàn bộ câu hỏi?",
+    confirmDeleteQuestion: "Xóa câu hỏi này?",
+    backToSpeaking: "Về Speaking",
+    ieltsSpeakingTopicPageHint:
+      "Thêm câu theo từng part, luyện từng câu, chia sẻ chủ đề hoặc từng câu trả lời công khai.",
+    speakingTopicCamStyleHint:
+      "Giao diện kiểu Cambridge — thêm câu theo part, luyện tập và chia sẻ.",
+    speakingSharePublicOn: "Chia sẻ công khai: bật",
+    speakingSharePublicOff: "Chia sẻ công khai: tắt",
+    speakingSharePublicLink: "Link chia sẻ câu hỏi",
+    speakingTopicShareLink: "Link chia sẻ chủ đề",
+    speakingAddQuestionPart: "Thêm câu Part {part}",
+    speakingTopicNoQuestionsYet: "Chưa có câu hỏi — bấm + Thêm ở trên.",
+    speakingShareNotPublic: "Chủ đề này không được chia sẻ công khai.",
+    speakingTopicSharePageHint:
+      "Xem công khai toàn bộ câu hỏi, bản ghi và band feedback.",
+    speakingTopicOpenPractice: "Mở trang luyện tập",
+    speakingTopicShareEmpty: "Chưa có câu trả lời được chia sẻ.",
+    writingCustomTopicsTitle: "Chủ đề Writing tự tạo",
+    writingNewTopic: "Chủ đề mới",
+    writingTopicNamePlaceholder: "Tên chủ đề",
+    writingCustomTopicsHint:
+      "Tự tạo đề Task 1 & 2, viết bài, nhận gợi ý AI và chia sẻ công khai.",
+    writingNoTopicsYet: "Chưa có chủ đề tự tạo.",
+    writingCustomPracticeHint:
+      "Thêm đề Task 1 / Task 2, viết bài và xin gợi ý band AI.",
+    writingAddTask1Prompt: "Thêm đề Task 1",
+    writingAddTask2Prompt: "Thêm đề Task 2",
+    writingPromptPlaceholder: "Dán hoặc gõ đề bài…",
+    writingNoPromptYet: "Chưa có đề — thêm ở trên.",
+    writingCustomOpenPractice: "Mở trang luyện tập",
     noTopicsYet: 'Chưa có chủ đề. Bấm "Thêm chủ đề" để tạo.',
     newTopic: "Thêm chủ đề",
     examPracticeAll: "Thi — luyện với câu hỏi từ tất cả chủ đề",

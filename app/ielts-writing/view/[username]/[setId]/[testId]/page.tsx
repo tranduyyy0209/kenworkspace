@@ -6,11 +6,15 @@ import Image from "next/image";
 import dynamic from "next/dynamic";
 import { notFound, useParams } from "next/navigation";
 import { BookText, ChevronLeft, Link2 } from "lucide-react";
+import { WritingFeedbackPanel } from "@/components/ielts";
 import { getWritingTest } from "@/lib/writing-data";
 import { getWritingContent } from "@/lib/writing-content";
 import { useI18n } from "@/components/i18n-provider";
+import { isWritingCustomSetId } from "@/lib/custom-writing-ids";
+import { parseStoredWritingFeedback } from "@/lib/ielts-writing-feedback-parse";
 import {
   getPublicWritingByUsername,
+  type PublicWritingDetail,
   upsertPublicWriting,
 } from "@/lib/writing-progress";
 import { countWordsFromHtml } from "@/lib/diary-stats";
@@ -37,8 +41,16 @@ export default function WritingPublicViewPage() {
   const username = decodeURIComponent(params.username ?? "");
   const setId = params.setId ?? "";
   const testId = params.testId ?? "";
-  const data = useMemo(() => getWritingTest(setId, testId), [setId, testId]);
-  const content = useMemo(() => getWritingContent(setId, testId), [setId, testId]);
+  const isCustom = isWritingCustomSetId(setId);
+  const data = useMemo(
+    () => (isCustom ? null : getWritingTest(setId, testId)),
+    [isCustom, setId, testId],
+  );
+  const content = useMemo(
+    () => (isCustom ? null : getWritingContent(setId, testId)),
+    [isCustom, setId, testId],
+  );
+  const [publicRow, setPublicRow] = useState<PublicWritingDetail | null>(null);
   const [task1Html, setTask1Html] = useState("");
   const [task2Html, setTask2Html] = useState("");
   const [loading, setLoading] = useState(true);
@@ -64,9 +76,11 @@ export default function WritingPublicViewPage() {
       if (cancelled) return;
       if (!row) {
         setMissing(true);
+        setPublicRow(null);
         setTask1Html("");
         setTask2Html("");
       } else {
+        setPublicRow(row);
         setTask1Html(row.task1Html);
         setTask2Html(row.task2Html);
       }
@@ -105,7 +119,17 @@ export default function WritingPublicViewPage() {
     });
   }, [shareUrl]);
 
-  if (!data) notFound();
+  if (!isCustom && !data) notFound();
+
+  const customTopic = publicRow?.customTopic;
+  const task1Prompt = customTopic?.prompts.find((p) => p.task === 1);
+  const task2Prompt = customTopic?.prompts.find((p) => p.task === 2);
+  const task1Fb = parseStoredWritingFeedback(publicRow?.feedback?.task1);
+  const task2Fb = parseStoredWritingFeedback(publicRow?.feedback?.task2);
+  const examLabel = isCustom
+    ? customTopic?.title ?? t("writingCustomTopicsTitle")
+    : data!.set.examLabel;
+  const testLabel = isCustom ? t("writingTask1") + " & " + t("writingTask2") : data!.label;
 
   const hasContent =
     countWordsFromHtml(task1Html) > 0 || countWordsFromHtml(task2Html) > 0;
@@ -122,7 +146,7 @@ export default function WritingPublicViewPage() {
               {t("ieltsWritingTest")}
             </p>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              @{username} · {data.set.examLabel} – {data.label}
+              @{username} · {examLabel} – {testLabel}
             </p>
           </div>
         </div>
@@ -169,7 +193,7 @@ export default function WritingPublicViewPage() {
         <div className="rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-zinc-900">
           <p className="text-zinc-600 dark:text-zinc-400">{t("writingNotPublic")}</p>
         </div>
-      ) : content ? (
+      ) : content || isCustom ? (
         <div className="space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
           <section className="border-b border-zinc-200 pb-8 dark:border-zinc-700">
             <h2 className="mb-3 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
@@ -177,13 +201,13 @@ export default function WritingPublicViewPage() {
             </h2>
             <div className="mb-4 rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
               <p className="whitespace-pre-line text-zinc-900 dark:text-zinc-100">
-                {content.task1.prompt}
+                {isCustom ? task1Prompt?.prompt_text : content!.task1.prompt}
               </p>
             </div>
-            {content.task1.imageUrl ? (
+            {(isCustom ? task1Prompt?.image_url : content!.task1.imageUrl) ? (
               <div className="relative mb-4 aspect-video max-h-80 w-full overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700">
                 <Image
-                  src={content.task1.imageUrl}
+                  src={(isCustom ? task1Prompt!.image_url : content!.task1.imageUrl)!}
                   alt={t("writingTask1ImageAlt")}
                   fill
                   className="object-contain"
@@ -200,6 +224,9 @@ export default function WritingPublicViewPage() {
               placeholder={t("writingTask1Placeholder")}
               minHeightClassName="min-h-[200px]"
             />
+            {task1Fb ? (
+              <WritingFeedbackPanel task={1} feedback={task1Fb} t={t} />
+            ) : null}
           </section>
           <section className="pt-2">
             <h2 className="mb-3 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
@@ -207,7 +234,7 @@ export default function WritingPublicViewPage() {
             </h2>
             <div className="mb-4 rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
               <p className="whitespace-pre-line text-zinc-900 dark:text-zinc-100">
-                {content.task2.prompt}
+                {isCustom ? task2Prompt?.prompt_text : content!.task2.prompt}
               </p>
             </div>
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
@@ -219,6 +246,9 @@ export default function WritingPublicViewPage() {
               placeholder={t("writingTask2Placeholder")}
               minHeightClassName="min-h-[300px]"
             />
+            {task2Fb ? (
+              <WritingFeedbackPanel task={2} feedback={task2Fb} t={t} />
+            ) : null}
           </section>
         </div>
       ) : (
