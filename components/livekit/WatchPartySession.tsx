@@ -348,10 +348,58 @@ export function WatchPartySession({
 }
 
 const SEEK_BROADCAST_MS = 220;
-/** After pointer leaves the control strip, hide chrome this fast (ms). */
-const WATCH_CONTROLS_HIDE_DELAY_MS = 100;
 const WATCH_VIDEO_FIT_KEY = "watch-video-fit";
+const WATCH_SUBTITLE_STYLE_KEY = "watch-subtitle-style";
 type WatchVideoFit = "contain" | "cover";
+type SubtitleSizePreset = "sm" | "md" | "lg" | "custom";
+
+type SubtitleStylePrefs = {
+  size: SubtitleSizePreset;
+  customPx: number;
+  bgOpacity: number;
+  hoverHide: boolean;
+};
+
+const SUBTITLE_PRESET_PX: Record<Exclude<SubtitleSizePreset, "custom">, number> = {
+  sm: 14,
+  md: 17,
+  lg: 22,
+};
+
+function readSubtitleStylePrefs(): SubtitleStylePrefs {
+  const fallback: SubtitleStylePrefs = {
+    size: "md",
+    customPx: 18,
+    bgOpacity: 78,
+    hoverHide: false,
+  };
+  if (typeof window === "undefined") {
+    return fallback;
+  }
+  try {
+    const raw = localStorage.getItem(WATCH_SUBTITLE_STYLE_KEY);
+    if (!raw) {
+      return fallback;
+    }
+    const parsed = JSON.parse(raw) as Partial<SubtitleStylePrefs>;
+    const size =
+      parsed.size === "sm" || parsed.size === "md" || parsed.size === "lg" || parsed.size === "custom"
+        ? parsed.size
+        : fallback.size;
+    const customPx =
+      typeof parsed.customPx === "number" && parsed.customPx >= 10 && parsed.customPx <= 40
+        ? Math.round(parsed.customPx)
+        : fallback.customPx;
+    const bgOpacity =
+      typeof parsed.bgOpacity === "number" && parsed.bgOpacity >= 0 && parsed.bgOpacity <= 100
+        ? Math.round(parsed.bgOpacity)
+        : fallback.bgOpacity;
+    const hoverHide = typeof parsed.hoverHide === "boolean" ? parsed.hoverHide : fallback.hoverHide;
+    return { size, customPx, bgOpacity, hoverHide };
+  } catch {
+    return fallback;
+  }
+}
 
 function readStoredVideoFit(): WatchVideoFit {
   if (typeof window === "undefined") return "cover";
@@ -460,6 +508,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const subtitleRawRef = useRef<string | null>(null);
   const subtitleCuesRef = useRef<VttCue[]>([]);
   const [subtitleOverlay, setSubtitleOverlay] = useState("");
+  const [subtitleStyle, setSubtitleStyle] = useState<SubtitleStylePrefs>(readSubtitleStylePrefs);
   const subtitleMenuRef = useRef<HTMLDivElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
   const standaloneSubInputRef = useRef<HTMLInputElement>(null);
@@ -480,41 +529,6 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const [videoFit, setVideoFit] = useState<WatchVideoFit>(readStoredVideoFit);
   const [sourceBarOpen, setSourceBarOpen] = useState(true);
   const autoCollapsedSourceBarRef = useRef(false);
-  const [watchControlsVisible, setWatchControlsVisible] = useState(false);
-  const watchControlsHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const watchControlsPinned =
-    scrubbing || showSettings || showSubtitleMenu;
-
-  const revealWatchControls = useCallback(() => {
-    if (watchControlsHideTimerRef.current) {
-      clearTimeout(watchControlsHideTimerRef.current);
-      watchControlsHideTimerRef.current = null;
-    }
-    setWatchControlsVisible(true);
-  }, []);
-
-  const concealWatchControls = useCallback(() => {
-    if (watchControlsPinned) return;
-    if (watchControlsHideTimerRef.current) {
-      clearTimeout(watchControlsHideTimerRef.current);
-    }
-    watchControlsHideTimerRef.current = setTimeout(() => {
-      setWatchControlsVisible(false);
-      watchControlsHideTimerRef.current = null;
-    }, WATCH_CONTROLS_HIDE_DELAY_MS);
-  }, [watchControlsPinned]);
-
-  useEffect(() => {
-    if (watchControlsPinned) revealWatchControls();
-  }, [watchControlsPinned, revealWatchControls]);
-
-  useEffect(() => {
-    return () => {
-      if (watchControlsHideTimerRef.current) {
-        clearTimeout(watchControlsHideTimerRef.current);
-      }
-    };
-  }, []);
   type YoutubeSyncMsg = Extract<WatchSyncEnvelope, { kind: "state" }> & {
     source: "youtube";
     youtubeId: string;
@@ -1635,12 +1649,15 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
               return;
             }
             await fetchCloudFolders();
+            const title = stripExt(file.name || "Video");
+            activeMediaTitleRef.current = title;
+            ingestCloudUrl(publicUrl);
             setCloudDraft({
               url: publicUrl,
               key: objectKey,
-              suggestedTitle: stripExt(file.name || "Video"),
+              suggestedTitle: title,
             });
-            setCloudTitle(stripExt(file.name || "Video"));
+            setCloudTitle(title);
             setCloudFolder("General");
           } catch {
             toast.error(t("watchCloudUploadFailed"));
@@ -1651,7 +1668,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
         xhr.send(file);
       })();
     },
-    [fetchCloudFolders, t, user],
+    [fetchCloudFolders, ingestCloudUrl, t, user],
   );
 
   const onCloudFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1945,6 +1962,11 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const durationSafe = Number.isFinite(duration) && duration > 0 ? duration : 0;
   const hasMedia = Boolean(objectUrl || (youtubeId && ytReady));
   const showEmptyStage = !objectUrl && !youtubeId;
+  const showFilePlayPrompt =
+    Boolean(objectUrl)
+    && !youtubeId
+    && fileVideoLoadState === "ready"
+    && !playing;
 
   const setVideoFitMode = useCallback((fit: WatchVideoFit) => {
     setVideoFit(fit);
@@ -1954,6 +1976,23 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       /* ignore */
     }
   }, []);
+
+  const patchSubtitleStyle = useCallback((patch: Partial<SubtitleStylePrefs>) => {
+    setSubtitleStyle((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem(WATCH_SUBTITLE_STYLE_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
+
+  const subtitleFontPx =
+    subtitleStyle.size === "custom"
+      ? subtitleStyle.customPx
+      : SUBTITLE_PRESET_PX[subtitleStyle.size];
 
   useEffect(() => {
     if (!hasMedia) {
@@ -2292,6 +2331,49 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
           >
             <MessageSquare className="h-3.5 w-3.5" aria-hidden />
           </button>
+          <div className="relative hidden sm:block">
+            <WatchPlaylistMenu onPickClip={loadFromPlaylistUrl} />
+          </div>
+          {hasMedia ? (
+            sourceBarOpen ? (
+              <button
+                type="button"
+                onClick={() => setSourceBarOpen(false)}
+                className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 text-[11px] font-semibold text-zinc-700 shadow-sm hover:bg-zinc-50"
+                title={t("watchSourceBarHide")}
+                aria-label={t("watchSourceBarHide")}
+              >
+                <span className="hidden md:inline">{t("watchSourceBarHide")}</span>
+                <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSourceBarOpen(true)}
+                className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 text-[11px] font-semibold text-zinc-700 shadow-sm hover:bg-zinc-50"
+                title={t("watchSourceBarShow")}
+                aria-label={t("watchSourceBarShow")}
+              >
+                <span className="hidden md:inline">{t("watchSourceBarShow")}</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              </button>
+            )
+          ) : null}
+          <div className="relative sm:hidden">
+            <WatchPlaylistMenu onPickClip={loadFromPlaylistUrl} />
+          </div>
+          {!hasMedia ? (
+            <button
+              type="button"
+              onClick={() => setSourceBarOpen(true)}
+              className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 text-[11px] font-semibold text-zinc-700 shadow-sm hover:bg-zinc-50 sm:hidden"
+              title={t("watchSourceBarShow")}
+              aria-label={t("watchSourceBarShow")}
+            >
+              {t("watchSourceBarShow")}
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => void leave()}
@@ -2307,29 +2389,13 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
         </div>
       </header>
 
-      {/* Source toolbar — pinned under header; collapses while playing to maximize video */}
+      {/* Source toolbar — hidden while playing (controls live in header) */}
+      {sourceBarOpen || !hasMedia || uploading ? (
       <div
         title={t("watchDropZonePrompt")}
         className="flex shrink-0 flex-col gap-1 border-b border-zinc-200 bg-white px-2 py-1 sm:px-3 sm:py-1.5"
       >
-        {!sourceBarOpen ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <p className="min-w-0 flex-1 truncate text-[11px] font-medium text-zinc-600">
-              {activeMediaTitleRef.current
-                ? t("watchSourceBarNowPlaying").replace("{title}", activeMediaTitleRef.current)
-                : t("watchSourceBarPlaying")}
-            </p>
-            <WatchPlaylistMenu onPickClip={loadFromPlaylistUrl} />
-            <button
-              type="button"
-              onClick={() => setSourceBarOpen(true)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50"
-            >
-              {t("watchSourceBarShow")}
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-            </button>
-          </div>
-        ) : (
+        {(sourceBarOpen || !hasMedia) ? (
         <div className="flex min-w-0 items-center gap-2">
           <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 max-sm:overflow-x-auto max-sm:pb-0.5">
             <input
@@ -2389,7 +2455,6 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             </button>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <WatchPlaylistMenu onPickClip={loadFromPlaylistUrl} />
             <button
               type="button"
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700"
@@ -2398,20 +2463,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             >
               <Info className="h-4 w-4" strokeWidth={2} aria-hidden />
             </button>
-            {hasMedia ? (
-              <button
-                type="button"
-                onClick={() => setSourceBarOpen(false)}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700"
-                title={t("watchSourceBarHide")}
-                aria-label={t("watchSourceBarHide")}
-              >
-                <ChevronUp className="h-4 w-4" aria-hidden />
-              </button>
-            ) : null}
           </div>
         </div>
-        )}
+        ) : null}
         {uploading ? (
           <div className="flex min-w-0 items-center gap-2 pb-0.5">
             <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-zinc-200">
@@ -2426,6 +2480,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
           </div>
         ) : null}
       </div>
+      ) : null}
 
       {showPartnerPlayBanner ? (
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950 sm:text-sm">
@@ -2641,7 +2696,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                   </div>
                 </div>
 
-                <div className="watch-party-video-area relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-t-lg bg-black">
+                <div className="watch-party-video-area relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-t-lg">
                   {showEmptyStage ? (
                     <div
                       className="pointer-events-none absolute inset-0 z-[1] flex flex-col items-center justify-center gap-2 rounded-[inherit] bg-zinc-950/95 px-6 text-center"
@@ -2678,8 +2733,25 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       {objectUrl &&
                       !youtubeId &&
                       fileVideoLoadState === "loading" ? (
-                        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/80 px-4 text-center text-xs text-zinc-300 sm:text-sm">
-                          {t("watchFileLoading")}
+                        <div className="watch-party-media-status pointer-events-none">
+                          <Film className="h-10 w-10 animate-pulse text-zinc-400" strokeWidth={1.5} aria-hidden />
+                          <p className="text-sm font-medium text-zinc-200">{t("watchFileLoading")}</p>
+                        </div>
+                      ) : null}
+                      {showFilePlayPrompt ? (
+                        <div className="watch-party-media-status">
+                          <button
+                            type="button"
+                            onClick={togglePlay}
+                            className="watch-party-play-prompt-btn"
+                            aria-label={t("watchPlayerPlay")}
+                          >
+                            <Play className="h-8 w-8" strokeWidth={2} fill="currentColor" aria-hidden />
+                          </button>
+                          <p className="max-w-sm text-sm font-medium text-zinc-100">
+                            {activeMediaTitleRef.current || t("watchTapToPlay")}
+                          </p>
+                          <p className="text-xs text-zinc-400">{t("watchTapToPlayHint")}</p>
                         </div>
                       ) : null}
                       {objectUrl &&
@@ -2789,8 +2861,17 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                     />
                       {subtitleUrl && subtitleOverlay ? (
                         <div
-                          className="watch-party-subtitle-overlay"
+                          className={`watch-party-subtitle-overlay${
+                            subtitleStyle.hoverHide ? " watch-party-subtitle-hover-hide" : ""
+                          }`}
+                          style={
+                            {
+                              "--watch-sub-size": `${subtitleFontPx}px`,
+                              "--watch-sub-bg": `rgba(0,0,0,${subtitleStyle.bgOpacity / 100})`,
+                            } as React.CSSProperties
+                          }
                           aria-live="polite"
+                          title={subtitleStyle.hoverHide ? t("watchSubtitleHoverHideHint") : undefined}
                         >
                           {subtitleOverlay.split("\n").map((line, i) => (
                             <p key={`${i}-${line}`}>{line}</p>
@@ -2803,26 +2884,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                   ) : null}
                 </div>
 
-                <div
-                  className={`watch-party-controls-dock relative z-30 flex w-full shrink-0 flex-col justify-end overflow-visible rounded-b-lg ${
-                    watchControlsVisible || watchControlsPinned ? "" : "h-10"
-                  }`}
-                  onMouseEnter={revealWatchControls}
-                  onMouseLeave={concealWatchControls}
-                  onFocusCapture={revealWatchControls}
-                  onBlurCapture={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                      concealWatchControls();
-                    }
-                  }}
-                >
-                  <div
-                    className={`overflow-visible transition-[max-height,opacity] duration-150 ease-out ${
-                      watchControlsVisible || watchControlsPinned
-                        ? "max-h-36 opacity-100"
-                        : "max-h-0 opacity-0"
-                    }`}
-                  >
+                <div className="watch-party-controls-dock relative z-30 flex w-full shrink-0 flex-col justify-end overflow-visible rounded-b-lg">
                   <div
                     className="watch-party-controls flex flex-col gap-2 border-t border-zinc-800/90 bg-zinc-950/95 px-3 py-2 backdrop-blur-md"
                     style={{
@@ -3112,6 +3174,83 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                               ) : null}
                             </div>
 
+                            {/* Size + style */}
+                            <div className="border-b border-zinc-700 px-3 py-2.5">
+                              <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                                {t("watchSubtitleSizeSection")}
+                              </p>
+                              <div className="flex flex-wrap gap-1">
+                                {(["sm", "md", "lg", "custom"] as const).map((preset) => (
+                                  <button
+                                    key={preset}
+                                    type="button"
+                                    onClick={() => patchSubtitleStyle({ size: preset })}
+                                    aria-pressed={subtitleStyle.size === preset}
+                                    className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                                      subtitleStyle.size === preset
+                                        ? "bg-white text-zinc-900"
+                                        : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                                    }`}
+                                  >
+                                    {preset === "custom"
+                                      ? t("watchSubtitleSizeCustom")
+                                      : t(
+                                          preset === "sm"
+                                            ? "watchSubtitleSizeSm"
+                                            : preset === "md"
+                                              ? "watchSubtitleSizeMd"
+                                              : "watchSubtitleSizeLg",
+                                        )}
+                                  </button>
+                                ))}
+                              </div>
+                              {subtitleStyle.size === "custom" ? (
+                                <div className="mt-2 flex items-center gap-2">
+                                  <input
+                                    type="range"
+                                    min={10}
+                                    max={40}
+                                    step={1}
+                                    value={subtitleStyle.customPx}
+                                    onChange={(e) =>
+                                      patchSubtitleStyle({ customPx: Number(e.target.value) })
+                                    }
+                                    className="min-w-0 flex-1 accent-amber-400"
+                                    aria-label={t("watchSubtitleSizeCustom")}
+                                  />
+                                  <span className="w-8 shrink-0 text-right text-[10px] font-mono text-zinc-400">
+                                    {subtitleStyle.customPx}px
+                                  </span>
+                                </div>
+                              ) : null}
+                              <label className="mt-2 flex items-center justify-between gap-2 text-[10px] text-zinc-400">
+                                <span>{t("watchSubtitleBgOpacity")}</span>
+                                <input
+                                  type="range"
+                                  min={0}
+                                  max={100}
+                                  step={5}
+                                  value={subtitleStyle.bgOpacity}
+                                  onChange={(e) =>
+                                    patchSubtitleStyle({ bgOpacity: Number(e.target.value) })
+                                  }
+                                  className="w-24 accent-amber-400"
+                                  aria-label={t("watchSubtitleBgOpacity")}
+                                />
+                              </label>
+                              <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] text-zinc-300">
+                                <input
+                                  type="checkbox"
+                                  checked={subtitleStyle.hoverHide}
+                                  onChange={(e) =>
+                                    patchSubtitleStyle({ hoverHide: e.target.checked })
+                                  }
+                                  className="rounded border-zinc-600"
+                                />
+                                {t("watchSubtitleHoverHide")}
+                              </label>
+                            </div>
+
                             {/* Delay control */}
                             <div className="border-b border-zinc-700 px-3 py-2.5">
                               <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">{t("watchSubtitleDelaySection")}</p>
@@ -3325,7 +3464,6 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                     >
                       {stageFullscreen ? <Minimize2 className="h-4 w-4 " /> : <Maximize2 className="h-4 w-4 " />}
                     </button>
-                  </div>
                   </div>
                   </div>
                 </div>
