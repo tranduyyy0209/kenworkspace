@@ -38,9 +38,10 @@ function getBulletLevel(
     bulletStyle: NotesBulletStyle,
 ): number | null {
     const t = line.trimStart();
-    if (bulletStyle === "hyphen-plus") {
-        if (/^\+/.test(t)) return 1;
-        if (/^-\s/.test(t)) return 0;
+    if (bulletStyle === "hyphen-plus" || bulletStyle === "hyphen-circle") {
+        if (bulletStyle === "hyphen-circle" && /^[○◦]/.test(t)) return 1;
+        if (bulletStyle === "hyphen-plus" && /^\+/.test(t)) return 1;
+        if (/^-\s*/.test(t)) return 0;
         return null;
     }
     if (keepDashBullet && /^(?:\u2013|-)\s/.test(t))
@@ -76,22 +77,45 @@ function tryAppendInlineSuffixAfterBlank(
     bulletStyle: NotesBulletStyle,
 ): number {
     if (!parts.some((p) => p.type === "blank")) return i;
-    const next = stream[i];
-    if (!next || next.kind !== "text") return i;
-    const nextTrimmed = trimLine(next.line);
-    if (
-        !nextTrimmed ||
-        getBulletLevel(next.line, keepDashBullet, bulletStyle) !== null ||
-        splitLabelAndTail(nextTrimmed) ||
-        !shouldMergeSuffixAfterBlank(
-            parts.slice(0, -1),
-            next.line,
-        )
-    ) {
-        return i;
+
+    while (i < stream.length) {
+        const next = stream[i];
+        if (next?.kind === "blank") {
+            parts.push({ type: "blank", qNum: next.qNum });
+            i++;
+            continue;
+        }
+        if (!next || next.kind !== "text") break;
+        const nextTrimmed = trimLine(next.line);
+        if (!nextTrimmed) {
+            i++;
+            continue;
+        }
+        if (getBulletLevel(next.line, keepDashBullet, bulletStyle) !== null) {
+            break;
+        }
+        if (splitLabelAndTail(nextTrimmed)) break;
+        const partsBeforeLastBlank = parts.slice(0, -1);
+        if (
+            !shouldMergeSuffixAfterBlank(
+                partsBeforeLastBlank.length > 0
+                    ? partsBeforeLastBlank
+                    : parts.filter((p) => p.type === "text"),
+                next.line,
+            )
+        ) {
+            break;
+        }
+        const trimmed = next.line.trimStart();
+        const prefix =
+            /^[.,;:)\-+○◦]/.test(trimmed) ? "" : " ";
+        parts.push({
+            type: "text",
+            text: next.line.startsWith(" ") ? next.line : prefix + trimmed,
+        });
+        i++;
     }
-    parts.push({ type: "text", text: " " + next.line.trim() });
-    return i + 1;
+    return i;
 }
 /** Strip \\n around blanks so trailing text stays on the same line (Cam 11–19 scrape). */
 export function normalizeCellPartsInline(
@@ -102,6 +126,7 @@ export function normalizeCellPartsInline(
         if (!("text" in part)) return part;
         let text = part.text;
         if (idx > 0 && "blank" in content[idx - 1]!) {
+            text = text.replace(/^\n+(?=[-+○◦])/, "");
             text = text.replace(/^\n+/, " ");
         }
         if (idx + 1 < content.length && "blank" in content[idx + 1]!) {
@@ -126,8 +151,9 @@ function isLikelyOrphanSuffix(text: string): boolean {
     ) {
         return false;
     }
+    if (/^[.,;:]$/.test(t)) return true;
+    if (/^[.,;:]\s*[\d"a-z(/]/i.test(t)) return true;
     if (/^[a-z("'/(]/.test(t)) return true;
-    if (/^[.,;:]\s*[a-z]/i.test(t)) return true;
     if (
         /^(or|and|to|of|in|at|for|with|where|when|while|that|which|who|was|were|is|are|a|an|the)\s/i.test(
             t,
@@ -144,26 +170,11 @@ function shouldMergeSuffixAfterBlank(
 ): boolean {
     if (!isLikelyOrphanSuffix(suffixText)) return false;
     const suffix = suffixText.trim();
-    if (
-        /^(or|and|to|of|in|at|for|with|where|when|a|an|the)\s/i.test(suffix)
-    ) {
-        return true;
+    // Standalone subsection labels (e.g. "Safety:") stay on their own row.
+    if (/^[A-Z][a-zA-Z0-9\s()-]+:\s*$/.test(suffix) && suffix.length <= 45) {
+        return false;
     }
-    const beforeBlank = partsBeforeBlank
-        .filter((p): p is { type: "text"; text: string } => p.type === "text")
-        .map((p) => p.text)
-        .join("");
-    const trimmedBefore = beforeBlank.trimEnd();
-    if (/,\s*$/.test(beforeBlank)) return true;
-    if (
-        /\b(the|a|an|as|in|to|for|with|of|at|from|by|such|into|onto|upon|like)\s*$/i.test(
-            trimmedBefore,
-        )
-    ) {
-        return true;
-    }
-    if (/^[a-z("'/(]/.test(suffix) && suffix.length <= 30) return true;
-    return false;
+    return true;
 }
 
 export function normalizeInlineParts(parts: InlinePart[]): InlinePart[] {
@@ -171,6 +182,7 @@ export function normalizeInlineParts(parts: InlinePart[]): InlinePart[] {
         if (p.type !== "text") return p;
         let text = p.text;
         if (idx > 0 && parts[idx - 1]?.type === "blank") {
+            text = text.replace(/^\n+(?=[-+○◦])/, "");
             text = text.replace(/^\n+/, " ");
         }
         if (idx + 1 < parts.length && parts[idx + 1]?.type === "blank") {
@@ -204,11 +216,16 @@ export function consolidateInlineBlankSuffixes(nodes: NotesNode[]): NotesNode[] 
             const first = next.parts[0];
                 if (
                     first?.type === "text" &&
-                    shouldMergeSuffixAfterBlank(parts, first.text)
+                    shouldMergeSuffixAfterBlank(
+                        last?.type === "blank" ? parts.slice(0, -1) : parts,
+                        first.text,
+                    )
                 ) {
+                    const trimmed = first.text.trimStart();
+                    const prefix = /^[.,;:)]/.test(trimmed) ? "" : " ";
                     const suffix = first.text.startsWith(" ")
                         ? first.text
-                        : ` ${first.text.trimStart()}`;
+                        : prefix + trimmed;
                     parts.push({ type: "text", text: suffix });
                     const remaining = normalizeInlineParts(next.parts.slice(1));
                     out.push({ ...node, parts });
@@ -280,43 +297,13 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
             const qNum = item.qNum;
             i++;
             const parts: InlinePart[] = [{ type: "blank", qNum }];
-            while (i < stream.length) {
-                const next = stream[i];
-                if (next.kind === "blank") {
-                    break;
-                }
-                if (next.kind !== "text") break;
-                const trimmed = trimLine(next.line);
-                if (!trimmed) {
-                    i++;
-                    continue;
-                }
-                if (getBulletLevel(next.line, keepDashBullet, bulletStyle) !== null) {
-                    break;
-                }
-                const labelTail = splitLabelAndTail(trimmed);
-                if (labelTail) {
-                    if (parts.length === 1) {
-                        const [labelText, sameLineTail] = labelTail;
-                        parts.unshift({
-                            type: "text",
-                            text: labelText,
-                            boldLabel: true,
-                        });
-                        if (sameLineTail) {
-                            parts.push({ type: "text", text: sameLineTail });
-                        }
-                        i++;
-                    }
-                    break;
-                }
-                parts.push({
-                    type: "text",
-                    text: ` ${next.line.trimStart()}`,
-                });
-                i++;
-                break;
-            }
+            i = tryAppendInlineSuffixAfterBlank(
+                parts,
+                stream,
+                i,
+                keepDashBullet,
+                bulletStyle,
+            );
             const startsBullet =
                 parts[0]?.type === "text" &&
                 /^(?:●|•|\u2022)\s*$/.test(parts[0].text.trim());

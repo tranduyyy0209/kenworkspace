@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
-import { ArticleReadBody } from "@/components/articles/article-read-body";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { NewsArticleReadArticle } from "@/components/articles/news-article-read-article";
+import { NewsArticleReadSkeleton } from "@/components/articles/news-article-read-skeleton";
 import { createArticleReadLoadGeneration } from "@/lib/article-read-load-generation";
 import { FOOTBALL_READ_BODY_CLASS } from "@/lib/football-read-body-class";
 
@@ -32,6 +33,8 @@ function FootballReadInner() {
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const articleBodyRef = useRef<HTMLDivElement>(null);
+  const bodyContentReadyRef = useRef<(() => void) | null>(null);
   const articleLoadGen = useRef(createArticleReadLoadGeneration());
 
   useEffect(() => {
@@ -92,8 +95,8 @@ function FootballReadInner() {
   }
 
   return (
-    <div className="min-h-screen w-full bg-zinc-100/90 font-sans text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-      <div className="mx-auto max-w-6xl px-3 pb-20 pt-6 sm:px-4 sm:pt-8">
+    <div className="relative min-h-screen w-full bg-zinc-100/90 pb-20 font-sans text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <div className="mx-auto max-w-6xl px-3 pt-6 sm:px-4 sm:pt-8">
         <header className="mb-4 overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/95 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] dark:border-zinc-800 dark:bg-zinc-900/95">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
             <Link
@@ -125,10 +128,12 @@ function FootballReadInner() {
         </header>
 
         <main className="w-full min-w-0">
-          {loading ? (
-            <div className="py-24 text-center text-sm text-zinc-500 dark:text-zinc-400">
-              Loading article…
-            </div>
+          {loading && !html ? (
+            <NewsArticleReadSkeleton
+              title={title}
+              kicker="Reader view · BBC Sport"
+              loadingLabel="Loading article…"
+            />
           ) : error ? (
             <div className="rounded-2xl border border-red-200 bg-red-50/80 px-5 py-8 text-center text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
               <p>{error}</p>
@@ -144,22 +149,15 @@ function FootballReadInner() {
               ) : null}
             </div>
           ) : (
-            <div className="overflow-hidden rounded-3xl border border-zinc-200/70 bg-white px-5 py-8 shadow-[0_4px_32px_-8px_rgba(15,23,42,0.08)] dark:border-zinc-800 dark:bg-zinc-900/85 sm:px-8 sm:py-10">
-              <article className="w-full min-w-0">
-                <h1 className="text-balance text-[1.65rem] font-bold leading-snug tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
-                  {title}
-                </h1>
-                <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-500 dark:text-zinc-400">
-                  Reader view · BBC Sport
-                </p>
-                <hr className="my-8 border-0 border-t border-zinc-200/80 dark:border-zinc-700/80 sm:my-10" />
-                <ArticleReadBody
-                  key={urlParam}
-                  html={html ?? ""}
-                  className={FOOTBALL_READ_BODY_CLASS}
-                />
-              </article>
-            </div>
+            <NewsArticleReadArticle
+              cacheKey={urlParam}
+              title={title ?? ""}
+              html={html ?? ""}
+              kicker="Reader view · BBC Sport"
+              articleBodyRef={articleBodyRef}
+              bodyContentReadyRef={bodyContentReadyRef}
+              bodyClassName={FOOTBALL_READ_BODY_CLASS}
+            />
           )}
         </main>
       </div>

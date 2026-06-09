@@ -1092,21 +1092,6 @@ export function DolphinOpenProfilePairPanel({
     ? !inLessonThread || inLessonCharsOk
     : pretrialMessagesWithinAutomationLimit;
 
-  const lessonStartDisabledHint = alwaysLessonChatTabs
-    ? !tutorProfileId.trim() || (!flat && !studentProfileId.trim())
-      ? t("dolphinOpenProfileNeedBothIds")
-      : !scheduleFeasible
-        ? t("dolphinOpenProfileInvalidLessonStart")
-        : inLessonError && !inLessonThread
-          ? inLessonError
-            : inLessonThread && !inLessonCharsOk
-            ? t("dolphinOpenProfilePretrialMessageTooLong").replace(
-                "{max}",
-                String(PREPLY_HELLO_AUTOMATION_MAX_CHARS),
-              )
-            : null
-    : null;
-
   async function fetchInLessonThreadFromApi(
     timeoutMs: number,
   ): Promise<InLessonThread | null> {
@@ -2747,11 +2732,6 @@ export function DolphinOpenProfilePairPanel({
           : "space-y-2"
       }
     >
-      {alwaysLessonChatTabs ? (
-        <p className="text-center text-[11px] text-zinc-600 dark:text-zinc-300">
-          {t("dolphinOpenProfileLessonVoiceAutoHint")}
-        </p>
-      ) : null}
       <div className="flex flex-col gap-2 sm:flex-row">
         {profileRunActive ? (
           <button
@@ -2785,11 +2765,6 @@ export function DolphinOpenProfilePairPanel({
           </button>
         )}
       </div>
-      {lessonStartDisabledHint && !profileRunActive ? (
-        <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
-          {lessonStartDisabledHint}
-        </p>
-      ) : null}
       {process.env.NODE_ENV === "development" ? (
         <p
           className="text-center font-mono text-[10px] text-zinc-400 dark:text-zinc-500"
@@ -3100,12 +3075,6 @@ export function DolphinOpenProfilePairPanel({
                           </button>
                         ) : null}
                       </div>
-                      <p className="text-[10px] leading-snug text-zinc-500 dark:text-zinc-400">
-                        {t("dolphinOpenProfileScheduleTzHint").replace(
-                          "{tz}",
-                          dolphinScheduleTimeZoneLabel(),
-                        )}
-                      </p>
                     </div>
                   ) : null}
                   {alwaysLessonChatTabs ? (
@@ -3118,11 +3087,6 @@ export function DolphinOpenProfilePairPanel({
                     </>
                   ) : (
                     <>
-                      {pairLoading ? (
-                        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                          {t("dolphinOpenProfilePairLoadingHint")}
-                        </p>
-                      ) : null}
                       {pairError ? (
                         <p className="mt-2 text-xs text-red-600 dark:text-red-400">
                           {t("dolphinOpenProfilePairLoadError")}
@@ -3425,9 +3389,6 @@ export function DolphinOpenProfilePairPanel({
 
           {wsTutor && wsStudent && wsTutor === wsStudent ? (
             <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-600 dark:bg-zinc-800/80">
-              <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                {t("preplyChatSameWsHint")}
-              </p>
               <code className="break-all text-xs text-zinc-800 dark:text-zinc-200">
                 {wsTutor}
               </code>
@@ -3437,8 +3398,7 @@ export function DolphinOpenProfilePairPanel({
               {wsTutor ? (
                 <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-600 dark:bg-zinc-800/80">
                   <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                    {t("dolphinOpenProfileColumnTutor")} —{" "}
-                    {t("dolphinOpenProfileWsHint")}
+                    {t("dolphinOpenProfileColumnTutor")}
                   </p>
                   <code className="break-all text-xs text-zinc-800 dark:text-zinc-200">
                     {wsTutor}
@@ -3448,8 +3408,7 @@ export function DolphinOpenProfilePairPanel({
               {wsStudent ? (
                 <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-600 dark:bg-zinc-800/80">
                   <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                    {t("dolphinOpenProfileColumnStudent")} —{" "}
-                    {t("dolphinOpenProfileWsHint")}
+                    {t("dolphinOpenProfileColumnStudent")}
                   </p>
                   <code className="break-all text-xs text-zinc-800 dark:text-zinc-200">
                     {wsStudent}

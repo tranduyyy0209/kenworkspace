@@ -5,7 +5,12 @@ import {
   extractDolphinProfileNotes,
   fetchDolphinBrowserProfile,
 } from "@/lib/dolphin/dolphin-cloud-profile-notes";
-import { parseProfileLoginCreds, inferNotesMailProvider } from "@/lib/dolphin/parse-profile-login-creds";
+import {
+  inferGmailVerification,
+  inferNotesMailProvider,
+  parseProfileLoginCreds,
+  type GmailVerificationMode,
+} from "@/lib/dolphin/parse-profile-login-creds";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 
@@ -20,6 +25,8 @@ type Ok =
         preplyDisplayName?: string;
         mailProvider: "gmail" | "hotmail";
         mailReaderLine?: string;
+        gmailVerificationMode?: GmailVerificationMode | null;
+        recoveryEmail?: string;
       };
     }
   | { ok: true; profileId: string; creds: null; reason: string };
@@ -90,6 +97,7 @@ export async function GET(req: NextRequest) {
     } satisfies Ok);
   }
   const mail = inferNotesMailProvider(notesText);
+  const gmailVerify = inferGmailVerification(creds.totp);
   return NextResponse.json({
     ok: true,
     profileId,
@@ -97,6 +105,10 @@ export async function GET(req: NextRequest) {
       ...creds,
       mailProvider: mail.mailProvider,
       ...(mail.mailReaderLine ? { mailReaderLine: mail.mailReaderLine } : {}),
+      gmailVerificationMode: gmailVerify.mode,
+      ...(gmailVerify.recoveryEmail
+        ? { recoveryEmail: gmailVerify.recoveryEmail }
+        : {}),
     },
   } satisfies Ok);
 }

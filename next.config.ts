@@ -63,6 +63,8 @@ const nextConfig: NextConfig = {
         "jsdom",
         "linkedom",
         "@mozilla/readability",
+        "fluent-ffmpeg",
+        "@ffmpeg-installer/ffmpeg",
         // pg has its own native binding (pg-native is optional, default is
         // pure JS, but we keep it external so webpack doesn't try to
         // bundle the connection-pool internals).
@@ -95,6 +97,16 @@ const nextConfig: NextConfig = {
             {
                 source: "/notes/diary/:path*",
                 destination: "/diary/:path*",
+                permanent: true,
+            },
+            {
+                source: "/ielts-reading",
+                destination: "/reading",
+                permanent: true,
+            },
+            {
+                source: "/ielts-reading/:setId/:testId",
+                destination: "/reading/:setId/:testId",
                 permanent: true,
             },
         ];

@@ -7,8 +7,9 @@ import {
   type DolphinProfileRoleRow,
 } from "@/lib/dolphin/dolphin-profile-role-hints";
 
-const defaultInputClass =
-  "w-full max-w-md rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm outline-none transition focus:border-zinc-400 focus:ring-2 focus:ring-zinc-200/80 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-500 dark:focus:ring-zinc-700/60";
+import { DOLPHIN_INPUT_CLASS } from "@/components/dolphin/shared/field";
+
+const defaultInputClass = DOLPHIN_INPUT_CLASS;
 
 export type DolphinProfileOption = {
   profileId: string;

@@ -2236,18 +2236,34 @@ export function getListeningAudioUrls(set: ListeningSet, test: ListeningTest, pa
     const t = test.testNumber;
     const seen = new Set<string>();
     const out: string[] = [];
+    const engnovate = engnovateListeningAudioCandidates(book, t, part);
+
+    // R2 part-4 files are missing for Cam 20 — prefer working Engnovate URLs first.
+    if (book === 20 && part === 4) {
+        for (const u of engnovate) {
+            if (!seen.has(u)) {
+                seen.add(u);
+                out.push(u);
+            }
+        }
+    }
+
     if (AUDIO_BASE_URL) {
         const base = AUDIO_BASE_URL.replace(/\/$/, "");
         const primary = `${base}/cambridge-${book}/test-${t}/part-${part}.mp3`;
-        seen.add(primary);
-        out.push(primary);
+        if (!seen.has(primary)) {
+            seen.add(primary);
+            out.push(primary);
+        }
     }
     else {
         const local = `/${path(book, t, part)}`;
-        seen.add(local);
-        out.push(local);
+        if (!seen.has(local)) {
+            seen.add(local);
+            out.push(local);
+        }
     }
-    for (const u of engnovateListeningAudioCandidates(book, t, part)) {
+    for (const u of engnovate) {
         if (!seen.has(u)) {
             seen.add(u);
             out.push(u);

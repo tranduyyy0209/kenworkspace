@@ -30,6 +30,8 @@ type Props = {
   vocabGateSubmit?: boolean;
   /** Override gate definition for this attempt (local edits in reminder modal). */
   gateDefinition?: string;
+  /** Compact layout inside vocab gate card (no nested boxes). */
+  embeddedInGate?: boolean;
   onGatePassed?: () => void;
 };
 
@@ -39,6 +41,7 @@ export function FlashcardPracticeWriteStep({
   onSkip,
   vocabGateSubmit = false,
   gateDefinition,
+  embeddedInGate = false,
   onGatePassed,
 }: Props) {
   const { t } = useI18n();
@@ -214,8 +217,8 @@ export function FlashcardPracticeWriteStep({
   }
 
   return (
-    <div className="space-y-4">
-      <FlashcardDrillHeadword card={card} />
+    <div className={embeddedInGate ? "space-y-3" : "space-y-4"}>
+      {!vocabGateSubmit ? <FlashcardDrillHeadword card={card} /> : null}
 
       <div className="relative">
         <textarea
@@ -235,7 +238,11 @@ export function FlashcardPracticeWriteStep({
           maxLength={1200}
           spellCheck
           disabled={inputLocked}
-          className={`max-h-40 min-h-[4.5rem] w-full resize-y rounded-xl border border-zinc-200 bg-zinc-50/80 py-2.5 pl-3 pr-12 placeholder:text-sm placeholder:text-zinc-400 focus:border-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-200/80 disabled:opacity-70 dark:border-zinc-700 dark:bg-zinc-800/50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:ring-zinc-700 ${FLASHCARD_DRILL_BODY_CLASS}`}
+          className={
+            embeddedInGate
+              ? `max-h-36 min-h-[4.25rem] w-full resize-y rounded-lg border-0 bg-white/80 py-2.5 pl-3 pr-12 text-sm leading-relaxed text-zinc-800 shadow-sm ring-1 ring-zinc-200/90 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-300/80 disabled:opacity-70 dark:bg-zinc-900/50 dark:text-zinc-100 dark:ring-zinc-600/80 dark:placeholder:text-zinc-500 dark:focus:ring-zinc-500`
+              : `max-h-40 min-h-[4.5rem] w-full resize-y rounded-xl border border-zinc-200 bg-zinc-50/80 py-2.5 pl-3 pr-12 placeholder:text-sm placeholder:text-zinc-400 focus:border-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-200/80 disabled:opacity-70 dark:border-zinc-700 dark:bg-zinc-800/50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:ring-zinc-700 ${FLASHCARD_DRILL_BODY_CLASS}`
+          }
         />
         <div className="absolute bottom-2 right-2">
           <FlashcardSentenceMicButton

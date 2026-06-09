@@ -7,6 +7,8 @@ import { Tooltip } from "@/components/ui/Tooltip";
 interface Props {
   src: string;
   onError?: () => void;
+  /** Inline toolbar — smaller controls, tighter padding. */
+  compact?: boolean;
 }
 
 function fmt(s: number) {
@@ -16,7 +18,7 @@ function fmt(s: number) {
   return `${m}:${sec.toString().padStart(2, "0")}`;
 }
 
-export function AudioPlayer({ src, onError }: Props) {
+export function AudioPlayer({ src, onError, compact = false }: Props) {
   const { t } = useI18n();
   const audioRef = useRef<HTMLAudioElement>(null);
   const ctxRef = useRef<AudioContext | null>(null);
@@ -133,7 +135,13 @@ export function AudioPlayer({ src, onError }: Props) {
     dragPct !== null ? (dragPct / 100) * duration : currentTime;
 
   return (
-    <div className="listening-audio-bar flex w-full min-w-0 flex-wrap items-center gap-2">
+    <div
+      className={
+        compact
+          ? "listening-audio-bar flex w-full min-w-0 items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1 dark:border-zinc-600 dark:bg-zinc-800/80"
+          : "listening-audio-bar flex w-full min-w-0 items-center gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 shadow-sm dark:border-zinc-600 dark:bg-zinc-800/80 sm:gap-3 sm:px-4 sm:py-3"
+      }
+    >
       <audio
         ref={audioRef}
         src={src}
@@ -151,14 +159,16 @@ export function AudioPlayer({ src, onError }: Props) {
         onEnded={() => setPlaying(false)}
       />
 
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className={`flex shrink-0 items-center ${compact ? "gap-0.5" : "gap-1"}`}>
         <Tooltip content={t("audioBack10s")}>
           <button
             type="button"
             onClick={() => skip(-10)}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-200/80 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+            className={`flex cursor-pointer items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-50 ${
+              compact ? "h-7 w-7" : "h-9 w-9 rounded-lg"
+            }`}
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
           </button>
         </Tooltip>
 
@@ -166,10 +176,12 @@ export function AudioPlayer({ src, onError }: Props) {
           <button
             type="button"
             onClick={togglePlay}
-            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-zinc-900 text-white hover:bg-zinc-800 active:scale-95 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+            className={`flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-zinc-900 text-white hover:bg-zinc-800 active:scale-95 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 ${
+              compact ? "h-7 w-7" : "h-10 w-10 shadow-sm"
+            }`}
           >
             {playing ? (
-              <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5">
+              <svg viewBox="0 0 16 16" fill="currentColor" className={compact ? "h-3 w-3" : "h-4 w-4"}>
                 <rect x="3" y="2" width="4" height="12" rx="1" />
                 <rect x="9" y="2" width="4" height="12" rx="1" />
               </svg>
@@ -177,7 +189,7 @@ export function AudioPlayer({ src, onError }: Props) {
               <svg
                 viewBox="0 0 16 16"
                 fill="currentColor"
-                className="h-3.5 w-3.5 translate-x-px"
+                className={`translate-x-px ${compact ? "h-3 w-3" : "h-4 w-4"}`}
               >
                 <path d="M4 2.5l9 5.5-9 5.5V2.5z" />
               </svg>
@@ -189,59 +201,88 @@ export function AudioPlayer({ src, onError }: Props) {
           <button
             type="button"
             onClick={() => skip(10)}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-200/80 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+            className={`flex cursor-pointer items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-50 ${
+              compact ? "h-7 w-7" : "h-9 w-9 rounded-lg"
+            }`}
           >
-            <RotateCw className="h-3.5 w-3.5" />
+            <RotateCw className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
           </button>
         </Tooltip>
       </div>
 
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <span className="w-8 shrink-0 text-right text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+      <div className={`flex min-w-0 flex-1 items-center ${compact ? "gap-1" : "gap-2"}`}>
+        <span
+          className={`hidden shrink-0 text-right tabular-nums text-zinc-600 dark:text-zinc-300 sm:inline ${
+            compact ? "w-8 text-[10px]" : "w-10 text-xs"
+          }`}
+        >
           {fmt(displayTime)}
         </span>
 
         <div
           ref={barRef}
-          className="group relative h-2.5 min-w-0 flex-1 cursor-pointer"
+          className={`group relative min-w-[4rem] flex-1 cursor-pointer ${
+            compact ? "h-2.5 sm:min-w-[5rem]" : "h-4 sm:min-w-[8rem]"
+          }`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
         >
-          <div className="absolute inset-y-[4px] w-full rounded-full bg-zinc-200 dark:bg-zinc-700" />
           <div
-            className="absolute inset-y-[4px] rounded-full bg-zinc-700 dark:bg-zinc-300"
+            className={`absolute w-full rounded-full bg-zinc-200 dark:bg-zinc-600 ${
+              compact ? "inset-y-[3px]" : "inset-y-[5px]"
+            }`}
+          />
+          <div
+            className={`absolute rounded-full bg-zinc-800 dark:bg-zinc-200 ${
+              compact ? "inset-y-[3px]" : "inset-y-[5px]"
+            }`}
             style={{ width: `${displayPct}%` }}
           />
           <div
-            className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-zinc-800 shadow group-hover:scale-110 dark:bg-white"
+            className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-zinc-900 group-hover:scale-110 dark:border-zinc-800 dark:bg-zinc-100 ${
+              compact ? "h-2.5 w-2.5" : "h-3.5 w-3.5 shadow"
+            }`}
             style={{ left: `${displayPct}%` }}
           />
         </div>
 
-        <span className="w-8 shrink-0 text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+        <span
+          className={`hidden shrink-0 tabular-nums text-zinc-600 dark:text-zinc-300 sm:inline ${
+            compact ? "w-8 text-[10px]" : "w-10 text-xs"
+          }`}
+        >
           {fmt(duration)}
+        </span>
+        <span
+          className={`shrink-0 tabular-nums text-zinc-600 dark:text-zinc-300 sm:hidden ${
+            compact ? "text-[10px]" : "text-xs"
+          }`}
+        >
+          {fmt(displayTime)}/{fmt(duration)}
         </span>
       </div>
 
-      <div className="hidden shrink-0 items-center gap-0.5 sm:flex">
+      <div className={`flex shrink-0 items-center ${compact ? "gap-0.5" : "gap-1.5"}`}>
         <Tooltip content={t("audioMuteTooltip")}>
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-200/80 dark:text-zinc-400 dark:hover:bg-zinc-800"
+            className={`flex cursor-pointer items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-700 ${
+              compact ? "h-7 w-7" : "h-9 w-9 rounded-lg"
+            }`}
           >
             {muted ? (
-              <VolumeX className="h-3.5 w-3.5" />
+              <VolumeX className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
             ) : (
-              <Volume2 className="h-3.5 w-3.5" />
+              <Volume2 className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
             )}
           </button>
         </Tooltip>
 
         <Tooltip content={t("audioVolumeTooltip")}>
-          <div className="flex items-center gap-1">
+          <div className={`hidden items-center sm:flex ${compact ? "gap-1" : "gap-1.5"}`}>
             <input
               type="range"
               min={0}
@@ -255,17 +296,21 @@ export function AudioPlayer({ src, onError }: Props) {
                 if (v > 1) ensureWebAudio();
               }}
               aria-label={t("audioVolumeTooltip")}
-              className="h-1 w-16 cursor-pointer accent-zinc-600"
-            />
-            <span
-              className={`w-8 text-right text-[10px] tabular-nums ${
-                displayVol > 1
-                  ? "font-semibold text-amber-500"
-                  : "text-zinc-400 dark:text-zinc-500"
+              className={`cursor-pointer accent-zinc-700 dark:accent-zinc-300 ${
+                compact ? "h-1 w-14" : "h-1.5 w-20"
               }`}
-            >
-              {Math.round(displayVol * 100)}%
-            </span>
+            />
+            {!compact ? (
+              <span
+                className={`w-9 text-right text-xs tabular-nums ${
+                  displayVol > 1
+                    ? "font-semibold text-amber-600 dark:text-amber-400"
+                    : "text-zinc-500 dark:text-zinc-400"
+                }`}
+              >
+                {Math.round(displayVol * 100)}%
+              </span>
+            ) : null}
           </div>
         </Tooltip>
       </div>

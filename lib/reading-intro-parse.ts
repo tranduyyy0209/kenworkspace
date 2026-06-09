@@ -6,12 +6,43 @@ import {
 } from "@/lib/reading-question-utils";
 
 const RULE_LINE_RE = /^(TRUE|FALSE|NOT GIVEN|YES|NO)\s+if\s/i;
+const INLINE_RULE_SPLIT_RE =
+    /\s+(?=(?:TRUE|FALSE|NOT GIVEN|YES|NO)\s+if\s)/gi;
 
-/** Parse Cambridge-style instructions into blue-panel lines. */
+/** Expand one-line Cambridge instructions into paragraph breaks. */
+export function normalizeReadingInstruction(instruction: string): string {
+    const raw = instruction.replace(/\r\n/g, "\n").trim();
+    if (/\n{2,}/.test(raw)) return raw;
+
+    let text = raw.replace(/\n/g, " ").replace(/\s+/g, " ").trim();
+
+    text = text.replace(/\s+(NB\s)/i, "\n\n$1");
+    text = text.replace(/\s+(N\.B\.\s)/i, "\n\n$1");
+    text = text.replace(INLINE_RULE_SPLIT_RE, "\n");
+    text = text.replace(/(\?)\s+(In boxes\b)/i, "$1\n\n$2");
+    text = text.replace(
+        /(\?)\s+(Write\s+(?:TRUE|FALSE|YES|NO|NOT GIVEN)\b)/i,
+        "$1\n\n$2",
+    );
+    text = text.replace(
+        /(answer sheet,?\s*)(write)\s+/i,
+        "$1\n\nWrite\n\n",
+    );
+    text = text.replace(
+        /\b(Write)\s+(?=(?:TRUE|FALSE|YES|NO|NOT GIVEN)\s+if\s)/i,
+        "\n\n$1\n\n",
+    );
+    text = text.replace(/\.\s+(Which section\b)/i, ".\n\n$1");
+    text = text.replace(/\.\s+(Match each\b)/i, ".\n\n$1");
+    text = text.replace(/\.\s+(Look at the following\b)/i, ".\n\n$1");
+
+    return text.trim();
+}
+
+/** Parse Cambridge-style instructions into intro lines. */
 export function parseReadingInstructionLines(instruction: string): IeltsIntroLine[] {
-    const parts = instruction
-        .replace(/\r\n/g, "\n")
-        .trim()
+    const normalized = normalizeReadingInstruction(instruction);
+    const parts = normalized
         .split(/\n\n+/)
         .map((p) => p.trim())
         .filter(Boolean);
@@ -23,7 +54,10 @@ export function parseReadingInstructionLines(instruction: string): IeltsIntroLin
             continue;
         }
         if (RULE_LINE_RE.test(part)) {
-            for (const rule of part.split(/\n/).map((r) => r.trim()).filter(Boolean)) {
+            for (const rule of part
+                .split(/\n/)
+                .map((r) => r.trim().replace(/,\s*$/, ""))
+                .filter(Boolean)) {
                 lines.push({ id: `rule-${lines.length}`, text: rule });
             }
             continue;
@@ -96,7 +130,19 @@ export type ReadingBlockIntroContent = {
     title?: string;
 };
 
-/** Build blue-panel intro content for any reading question block. */
+function completionIntroLines(
+    instruction: string,
+    instructionSub: string,
+): IeltsIntroLine[] {
+    const lines = parseReadingInstructionLines(instruction);
+    const sub = instructionSub.replace(/\n\n+/g, " ").trim();
+    if (sub) {
+        lines.push({ id: "instsub", text: sub, emphasis: true });
+    }
+    return lines;
+}
+
+/** Build intro content for any reading question block. */
 export function buildReadingBlockIntro(
     block: ReadingQuestionBlock,
 ): ReadingBlockIntroContent | null {
@@ -104,14 +150,10 @@ export function buildReadingBlockIntro(
     if (!range) return null;
 
     if (block.type === "notes" || block.type === "tableCompletion") {
-        const sub = block.instructionSub.replace(/\n\n+/g, " ").trim();
         return {
             qStart: range.start,
             qEnd: range.end,
-            lines: [
-                { id: "inst", text: block.instruction },
-                { id: "instsub", text: sub, emphasis: true },
-            ],
+            lines: completionIntroLines(block.instruction, block.instructionSub),
             title: block.title || undefined,
         };
     }
@@ -125,26 +167,18 @@ export function buildReadingBlockIntro(
     }
 
     if (block.type === "sentenceCompletion") {
-        const sub = block.instructionSub.replace(/\n\n+/g, " ").trim();
         return {
             qStart: range.start,
             qEnd: range.end,
-            lines: [
-                { id: "inst", text: block.instruction },
-                { id: "instsub", text: sub, emphasis: true },
-            ],
+            lines: completionIntroLines(block.instruction, block.instructionSub),
         };
     }
 
     if (block.type === "summary") {
-        const sub = block.instructionSub.replace(/\n\n+/g, " ").trim();
         return {
             qStart: range.start,
             qEnd: range.end,
-            lines: [
-                { id: "inst", text: block.instruction },
-                { id: "instsub", text: sub, emphasis: true },
-            ],
+            lines: completionIntroLines(block.instruction, block.instructionSub),
             title: block.title || undefined,
         };
     }

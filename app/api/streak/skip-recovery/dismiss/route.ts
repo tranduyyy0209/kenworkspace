@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { appLocalDateYmd } from "@/lib/app-timezone";
+import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { getStreakStatus } from "@/lib/streak-status";
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   }
 
   const db = supabaseForUserData();
-  const today = appLocalDateYmd();
+  const today = dailyTaskLocalDate();
 
   // Idempotent — re-dismiss same day just updates action.
   const { error } = await db

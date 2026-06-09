@@ -1,7 +1,7 @@
 "use client";
 
 import { HighlightableSegment } from "@/components/ielts/HighlightContext";
-import { InstructionSubBold } from "@/app/listening/[setId]/[testId]/components/shared/InstructionSubBold";
+import { IeltsInstructionHighlight } from "@/components/ielts/IeltsInstructionHighlight";
 import { formatIeltsQuestionRange } from "@/lib/ielts-question-utils";
 
 export type IeltsIntroLine = {
@@ -20,9 +20,11 @@ type Props = {
     instructionSub?: string;
     lines?: IeltsIntroLine[];
     title?: string;
+    /** Extra class on the instructions wrapper (e.g. reading plain style). */
+    instructionsClassName?: string;
 };
 
-/** YouPass-style compact question block: blue panel + optional centered title. */
+/** YouPass-style compact question block: instruction panel + optional centered title. */
 export function IeltsQuestionIntro({
     qStart,
     qEnd,
@@ -31,6 +33,7 @@ export function IeltsQuestionIntro({
     instructionSub,
     lines,
     title,
+    instructionsClassName = "",
 }: Props) {
     const introLines: IeltsIntroLine[] =
         lines ??
@@ -51,7 +54,9 @@ export function IeltsQuestionIntro({
 
     return (
         <header className="ielts-qblock-intro">
-            <div className="ielts-qblock-instructions">
+            <div
+                className={`ielts-qblock-instructions ${instructionsClassName}`.trim()}
+            >
                 <p className="ielts-qblock-range">
                     {formatIeltsQuestionRange(qStart, qEnd)}
                 </p>
@@ -64,18 +69,9 @@ export function IeltsQuestionIntro({
                                 : "ielts-qblock-line"
                         }
                     >
-                        {id === "instsub" ? (
-                            <span
-                                data-segment-id={`${segmentIdPrefix}-${id}`}
-                                className="highlight-segment"
-                            >
-                                <InstructionSubBold text={text} />
-                            </span>
-                        ) : (
-                            <HighlightableSegment id={`${segmentIdPrefix}-${id}`}>
-                                {text}
-                            </HighlightableSegment>
-                        )}
+                        <HighlightableSegment id={`${segmentIdPrefix}-${id}`}>
+                            <IeltsInstructionHighlight text={text} />
+                        </HighlightableSegment>
                     </p>
                 ))}
             </div>

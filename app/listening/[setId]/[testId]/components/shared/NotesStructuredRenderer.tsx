@@ -97,7 +97,7 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
     return (
         <span
             key={key}
-            className="mx-0.5 inline-flex items-baseline gap-1.5 align-baseline whitespace-nowrap"
+            className="mx-0.5 inline align-baseline whitespace-normal"
             data-question-number={qNum}
         >
             <QBadge
@@ -114,11 +114,11 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
                     onChange={(e) => props.updateAnswer(qNum, e.target.value)}
                     disabled={props.submitted}
                     aria-label={`Answer ${qNum}`}
-                    className={inputClass(correct, props.defaultWidth)}
+                    className={`${inputClass(correct, props.defaultWidth)} ml-1 inline-block align-baseline`}
                 />
             )}
             {!props.pdfMode && correctText ? (
-                <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                <span className="ml-1 text-xs font-medium text-rose-600 dark:text-rose-400">
                     ({correctText})
                 </span>
             ) : null}
@@ -152,12 +152,12 @@ function renderNode(
                 const re = hyphenPlus
                     ? isSub
                         ? bulletStyle === "hyphen-circle"
-                            ? /^[○◦]\s*/
-                            : /^\+\s*/
-                        : /^-\s*/
+                            ? /^\s*[○◦]\s*/
+                            : /^\s*\+\s*/
+                        : /^\s*-\s*/
                     : isSub
-                      ? /^(?:\u2013|-|\u2022|●|•)\s+/
-                      : /^(?:●|•|\u2022)\s+/;
+                      ? /^\s*(?:\u2013|-|\u2022|●|•)\s+/
+                      : /^\s*(?:●|•|\u2022)\s+/;
                 const t = parts[0].text.replace(re, "");
                 if (t === parts[0].text)
                     return parts;

@@ -238,6 +238,7 @@ const FlashcardCardItemInner = memo(function FlashcardCardItemInner({
                 sense={draft.sense}
                 wordFamily={draft.wordFamily}
                 readingExampleHtml={draft.readingExampleHtml}
+                meaningLemma={draft.snapshotLemma.trim() || cardLemma(card)}
                 onSenseChange={(sense) =>
                   setDraft((d) => (d ? { ...d, sense } : d))
                 }

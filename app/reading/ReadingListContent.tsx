@@ -131,7 +131,7 @@ export function ReadingListContent() {
                 return enabled ? (
                   <Link
                     key={test.id}
-                    href={`/ielts-reading/${set.id}/${test.id}`}
+                    href={`/reading/${set.id}/${test.id}`}
                     className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition ${readingHubRowClass(status)}`}
                   >
                     <span className="flex min-w-0 items-center gap-2">

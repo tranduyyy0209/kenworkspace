@@ -1,6 +1,7 @@
 "use client";
 import type { ChooseTwoBlock } from "@/lib/listening-part-content";
 import { HighlightableSegment } from "../HighlightContext";
+import { IeltsInstructionHighlight } from "@/components/ielts/IeltsInstructionHighlight";
 import { tickClass, listeningTitleClass, listeningOptionClass, listeningSectionCardClass, } from "./questionStyles";
 import { QBadge } from "./QBadge";
 function LetterCheckboxCircle({ letter, selected, disabled, isWrong, isCorrect, }: {
@@ -51,7 +52,9 @@ export function ChooseTwoSection({ block, segmentIdPrefix, isCorrect, submitted,
     return (<>
       {!instructionOutside ? (
       <p className="mb-2 text-base font-semibold text-zinc-800 dark:text-zinc-200">
-        <HighlightableSegment id={`${key}-inst`}>{block.instruction}</HighlightableSegment>
+        <HighlightableSegment id={`${key}-inst`}>
+          <IeltsInstructionHighlight text={block.instruction} />
+        </HighlightableSegment>
       </p>
       ) : null}
       <div className="mb-2 flex flex-wrap items-baseline gap-2">

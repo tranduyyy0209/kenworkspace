@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
-import { appLocalDateYmd } from "@/lib/app-timezone";
+import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
+import {
+  GUARDIAN_HBR_DAILY_LABEL,
+  GUARDIAN_HBR_DAILY_TARGET,
+  GUARDIAN_HBR_READ_TASK_ID,
+} from "@/lib/daily-guardian-hbr-read";
 import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
 import { normalizeDailyTaskHref } from "@/lib/daily-task-href";
 import {
@@ -110,7 +115,7 @@ async function mergeChessGamePuzzleCounterIntoUnified(
   db: ReturnType<typeof supabaseForUserData>,
   userId: string,
 ): Promise<void> {
-  const today = appLocalDateYmd();
+  const today = dailyTaskLocalDate();
   const { data } = await db
     .from("daily_task_counters")
     .select("counter_key, value")
@@ -149,7 +154,7 @@ async function mergeVocabReminderCounterIntoPractice(
   db: ReturnType<typeof supabaseForUserData>,
   userId: string,
 ): Promise<void> {
-  const today = appLocalDateYmd();
+  const today = dailyTaskLocalDate();
   const { data } = await db
     .from("daily_task_counters")
     .select("counter_key, value")
@@ -194,7 +199,7 @@ async function mergeVocabSaveCounterIntoCheckWords(
   db: ReturnType<typeof supabaseForUserData>,
   userId: string,
 ): Promise<void> {
-  const today = appLocalDateYmd();
+  const today = dailyTaskLocalDate();
   const { data } = await db
     .from("daily_task_counters")
     .select("counter_key, value")
@@ -457,11 +462,11 @@ export async function GET(req: Request) {
     }
     await db.from("daily_task_templates").insert({
       user_id: user.id,
-      id: "read_guardian",
-      label: "The Guardian",
+      id: GUARDIAN_HBR_READ_TASK_ID,
+      label: GUARDIAN_HBR_DAILY_LABEL,
       href: dailyNewsHubHref("guardian"),
       sort_order: insertAt,
-      target_count: 2,
+      target_count: GUARDIAN_HBR_DAILY_TARGET,
       is_default: true,
     });
     rows = await purgeRetiredTemplates(
@@ -639,30 +644,23 @@ export async function GET(req: Request) {
     vocabLabelStale.href = VOCAB_AI_DAILY_HREF;
   }
 
-  const guardianRow = rows.find((r) => r.id === "read_guardian");
-  if (
+  const guardianRow = rows.find((r) => r.id === GUARDIAN_HBR_READ_TASK_ID);
+  const guardianLabelStale =
     guardianRow &&
-    (guardianRow.target_count == null || guardianRow.target_count < 2)
-  ) {
-    await db
-      .from("daily_task_templates")
-      .update({ target_count: 2, label: "The Guardian" })
-      .eq("user_id", user.id)
-      .eq("id", "read_guardian");
-    guardianRow.target_count = 2;
-    guardianRow.label = "The Guardian";
-  }
-
-  const guardianLabelStale = rows.find(
-    (r) => r.id === "read_guardian" && r.label?.includes("article"),
-  );
+    (guardianRow.label !== GUARDIAN_HBR_DAILY_LABEL ||
+      guardianRow.target_count == null ||
+      guardianRow.target_count < GUARDIAN_HBR_DAILY_TARGET);
   if (guardianLabelStale) {
     await db
       .from("daily_task_templates")
-      .update({ label: "The Guardian" })
+      .update({
+        target_count: GUARDIAN_HBR_DAILY_TARGET,
+        label: GUARDIAN_HBR_DAILY_LABEL,
+      })
       .eq("user_id", user.id)
-      .eq("id", "read_guardian");
-    guardianLabelStale.label = "The Guardian";
+      .eq("id", GUARDIAN_HBR_READ_TASK_ID);
+    guardianRow!.target_count = GUARDIAN_HBR_DAILY_TARGET;
+    guardianRow!.label = GUARDIAN_HBR_DAILY_LABEL;
   }
 
   const ieltsWritingRow = rows.find((r) => r.id === "ielts_watch");

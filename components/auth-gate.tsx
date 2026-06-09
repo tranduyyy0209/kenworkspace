@@ -27,8 +27,9 @@ function isDailyNewsPublicPath(pathname: string) {
 /** All IELTS practice + review flows — public read/write (guest or share link). */
 function isIeltsPublicPath(pathname: string) {
     if (
-        pathname === "/ielts-reading" ||
-        pathname.startsWith("/ielts-reading/") ||
+        pathname === "/reading" ||
+        (pathname.startsWith("/reading/") &&
+            !pathname.startsWith("/reading/import")) ||
         pathname === "/listening" ||
         pathname.startsWith("/listening/") ||
         pathname === "/ielts-writing" ||

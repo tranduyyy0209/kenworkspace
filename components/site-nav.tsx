@@ -22,6 +22,7 @@ import {
   ChessKing,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Clapperboard,
   FileText,
   FolderOpen,
@@ -47,6 +48,7 @@ import {
   School,
   Search,
   Sparkles,
+  Sprout,
   Sun,
   UserCircle,
   X,
@@ -72,7 +74,7 @@ const ieltsSkillLinks: {
   icon: typeof Headphones;
 }[] = [
   { href: "/listening", labelKey: "listen", icon: Headphones },
-  { href: "/ielts-reading", labelKey: "read", icon: BookText },
+  { href: "/reading", labelKey: "read", icon: BookText },
   { href: "/ielts-writing", labelKey: "write", icon: PenLine },
 ];
 const ieltsSpeakingHub = {
@@ -151,15 +153,27 @@ const scheduleSectionLinks: {
   { href: "/calendar", labelKey: "calendar", icon: CalendarDays },
   { href: "/call", labelKey: "meets", icon: PhoneCall },
 ];
-const preplySectionLinks: {
+const beginningLevelLinks: {
+  href: string;
+  labelKey: TranslationKey;
+  icon: LucideIcon;
+}[] = [
+  { href: "/dolphin/mail-login", labelKey: "mailLoginNav", icon: Mail },
+  { href: "/preply-login", labelKey: "preplyLogin", icon: LogIn },
+];
+const preplyStandaloneLinks: {
   href: string;
   labelKey: TranslationKey;
   icon: LucideIcon;
 }[] = [
   { href: "/dolphin/bulk-create", labelKey: "dolphin", icon: Sparkles },
   { href: "/preply-chats", labelKey: "preplyChats", icon: MessagesSquare },
-  { href: "/preply-login", labelKey: "preplyLogin", icon: LogIn },
 ];
+const preplySectionLinks: {
+  href: string;
+  labelKey: TranslationKey;
+  icon: LucideIcon;
+}[] = [...beginningLevelLinks, ...preplyStandaloneLinks];
 const portfolioSectionLinks: {
   href: string;
   labelKey: TranslationKey;
@@ -183,13 +197,16 @@ const dictionarySectionLinks: {
 
 /** Accent nav rows: clearer active + hover (neutral zinc palette) */
 const NAV_LINK_ROW_ACTIVE =
-  "border-l-2 border-zinc-900 bg-zinc-100 pl-[30px] font-semibold text-[#111827] dark:border-zinc-400 dark:bg-zinc-800 dark:text-white";
+  "border-l-[3px] border-zinc-900 bg-zinc-100 pl-[30px] font-semibold text-[#111827] dark:border-zinc-300 dark:bg-zinc-800 dark:text-white";
 const NAV_LINK_ROW_IDLE =
   "border-l-2 border-transparent pl-8 font-medium text-zinc-600 hover:border-zinc-200 hover:bg-zinc-50/90 hover:text-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-500/25 dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
+/** Expanded group that contains the current page — lighter than the leaf row. */
+const NAV_LINK_GROUP_HAS_ACTIVE =
+  "border-l-2 border-zinc-300/90 bg-transparent pl-8 font-medium text-zinc-700 dark:border-zinc-600 dark:text-zinc-300";
 const NAV_LINK_SUB_ACTIVE =
-  "border-l-2 border-zinc-900 bg-zinc-100 pl-[38px] font-semibold text-[#111827] dark:border-zinc-400 dark:bg-zinc-800 dark:text-white";
+  "border-l-[3px] border-sky-600 bg-sky-50 pl-[38px] font-semibold text-sky-950 shadow-sm ring-1 ring-inset ring-sky-500/10 dark:border-sky-400 dark:bg-sky-950/50 dark:text-sky-50 dark:ring-sky-400/15";
 const NAV_LINK_SUB_IDLE =
-  "border-l-2 border-transparent pl-11 font-medium text-zinc-600 hover:border-zinc-200 hover:bg-zinc-50/90 hover:text-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-500/25 dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
+  "border-l-2 border-transparent pl-11 font-medium text-zinc-600 hover:border-sky-200/80 hover:bg-sky-50/40 hover:text-zinc-900 dark:text-zinc-400 dark:hover:border-sky-500/20 dark:hover:bg-sky-950/20 dark:hover:text-zinc-100";
 /** Meets đang trong cuộc gọi — nổi bật cả khi đang ở route khác (Calendar, …). */
 const NAV_LINK_ROW_MEETS_LIVE =
   "border-l-2 border-red-500 bg-gradient-to-r from-red-50 via-orange-50/40 to-transparent pl-[30px] font-semibold text-red-950 shadow-sm ring-1 ring-red-200/60 dark:border-red-400 dark:from-red-950/55 dark:via-red-950/25 dark:to-transparent dark:text-red-50 dark:ring-red-500/25";
@@ -212,6 +229,16 @@ function EntertainmentNewsGroupTitle({ label }: { label: string }) {
   );
 }
 
+function isIeltsReadingPath(pathname: string) {
+  if (pathname === "/reading") return true;
+  return /^\/reading\/[^/]+\/[^/]+/.test(pathname);
+}
+function isReadingImportPath(pathname: string) {
+  return (
+    pathname === "/reading/import" || pathname.startsWith("/reading/import/")
+  );
+}
+
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/" || pathname === "/portfolio";
   if (href === "/dictionary") return pathname === "/dictionary";
@@ -220,6 +247,8 @@ function isActive(pathname: string, href: string) {
     return pathname === "/study-kit" || pathname === "/study-kit/";
   /** Diary is a separate route; `/notes` should not stay highlighted there. */
   if (href === "/notes") return pathname === "/notes";
+  /** IELTS reading tests only — not `/reading/import` (Daily News). */
+  if (href === "/reading") return isIeltsReadingPath(pathname);
   return pathname.startsWith(href);
 }
 function isPortfolioPath(pathname: string) {
@@ -228,8 +257,10 @@ function isPortfolioPath(pathname: string) {
 }
 function isIeltsPath(pathname: string) {
   return (
-    ieltsSkillLinks.some((link) => pathname.startsWith(link.href)) ||
-    pathname.startsWith("/ielts-speaking")
+    pathname.startsWith("/listening") ||
+    pathname.startsWith("/ielts-writing") ||
+    pathname.startsWith("/ielts-speaking") ||
+    isIeltsReadingPath(pathname)
   );
 }
 function isStudyPath(pathname: string) {
@@ -240,7 +271,7 @@ function isNewsPath(pathname: string) {
     pathname === "/news" ||
     pathname.startsWith("/news/") ||
     pathname.startsWith("/articles/") ||
-    pathname.startsWith("/reading/")
+    isReadingImportPath(pathname)
   )
     return true;
   return false;
@@ -272,7 +303,7 @@ function isEngooDailyNewsNavActive(
   pathname: string,
   src: string | null,
 ): boolean {
-  if (pathname.startsWith("/reading/") || pathname.startsWith("/articles/"))
+  if (isReadingImportPath(pathname) || pathname.startsWith("/articles/"))
     return true;
   if (pathname.startsWith("/news/guardian")) return false;
   if (pathname.startsWith("/news/football")) return true;
@@ -310,6 +341,11 @@ function isSchedulePath(pathname: string) {
     return pathname === link.href || pathname.startsWith(`${link.href}/`);
   });
 }
+function isBeginningLevelPath(pathname: string) {
+  return beginningLevelLinks.some((link) => {
+    return pathname === link.href || pathname.startsWith(`${link.href}/`);
+  });
+}
 function isPreplyPath(pathname: string) {
   if (pathname === "/dolphin" || pathname.startsWith("/dolphin/")) return true;
   return preplySectionLinks.some((link) => {
@@ -322,6 +358,117 @@ function isDictionaryPath(pathname: string) {
     if (link.href === "/notes") return pathname === "/notes";
     return pathname === link.href || pathname.startsWith(`${link.href}/`);
   });
+}
+function PreplyExpandedNavLinks({
+  pathname,
+  filterQuery = "",
+  onLinkClick,
+  beginningLevelOpen,
+  onToggleBeginningLevel,
+}: {
+  pathname: string;
+  filterQuery?: string;
+  onLinkClick?: () => void;
+  beginningLevelOpen: boolean;
+  onToggleBeginningLevel: () => void;
+}) {
+  const { navT } = useNavLabels();
+  const { t } = useI18n();
+  const rowBase =
+    "group flex items-center gap-3 rounded-r-xl py-2.5 pr-4 text-base transition-all duration-200";
+  const subBase =
+    "group flex items-center gap-3 rounded-r-xl py-2 pr-4 text-sm transition-all duration-200";
+  const fq = filterQuery.trim();
+  const preplyHit =
+    !fq ||
+    navMatches(navT("navPreplySection"), fq) ||
+    navMatches(navT("navBeginningLevelSection"), fq);
+  const matchKey = (key: TranslationKey) =>
+    !fq || preplyHit || navMatches(navT(key), fq);
+  const filteredBeginning = beginningLevelLinks.filter((l) =>
+    matchKey(l.labelKey),
+  );
+  const filteredStandalone = preplyStandaloneLinks.filter((l) =>
+    matchKey(l.labelKey),
+  );
+  const beginningChildActive = isBeginningLevelPath(pathname);
+  const toggleAria = t("ariaToggleNavSection");
+
+  return (
+    <>
+      {filteredBeginning.length > 0 ? (
+        <>
+          <button
+            type="button"
+            onClick={onToggleBeginningLevel}
+            aria-label={toggleAria}
+            aria-expanded={beginningLevelOpen}
+            className={[
+              rowBase,
+              beginningChildActive
+                ? NAV_LINK_GROUP_HAS_ACTIVE
+                : NAV_LINK_ROW_IDLE,
+            ].join(" ")}
+          >
+            <Sprout
+              className={`h-4 w-4 shrink-0 ${beginningChildActive ? "text-emerald-700 opacity-90 dark:text-emerald-400" : "opacity-70"}`}
+              aria-hidden
+            />
+            <NavSectionEditableTitle
+              labelKey="navBeginningLevelSection"
+              className="min-w-0 flex-1 text-left text-base font-medium"
+            />
+            <ChevronDown
+              className={[
+                "h-5 w-5 shrink-0 text-zinc-400 transition-transform",
+                beginningLevelOpen && "rotate-180",
+              ].join(" ")}
+              aria-hidden
+            />
+          </button>
+          {beginningLevelOpen
+            ? filteredBeginning.map((link) => {
+                const active = isActive(pathname, link.href);
+                const Icon = link.icon;
+                return (
+                  <NavSidebarRow
+                    key={link.href}
+                    href={link.href}
+                    labelKey={link.labelKey}
+                    onLinkClick={onLinkClick}
+                    className={[
+                      subBase,
+                      active ? NAV_LINK_SUB_ACTIVE : NAV_LINK_SUB_IDLE,
+                    ].join(" ")}
+                    active={active}
+                    sub
+                    icon={Icon}
+                  />
+                );
+              })
+            : null}
+        </>
+      ) : null}
+      {filteredStandalone.map((link) => {
+        const active = isActive(pathname, link.href);
+        const Icon = link.icon;
+        return (
+          <NavSidebarRow
+            key={link.href}
+            href={link.href}
+            labelKey={link.labelKey}
+            onLinkClick={onLinkClick}
+            className={[
+              rowBase,
+              active ? NAV_LINK_ROW_ACTIVE : NAV_LINK_ROW_IDLE,
+            ].join(" ")}
+            active={active}
+            icon={Icon}
+          />
+        );
+      })}
+    </>
+  );
 }
 function navSearchNormalize(s: string): string {
   try {
@@ -552,6 +699,7 @@ function SiteNavInner() {
   const [studyOpen, setStudyOpen] = useState(true);
   const [scheduleOpen, setScheduleOpen] = useState(true);
   const [preplyOpen, setPreplyOpen] = useState(true);
+  const [beginningLevelOpen, setBeginningLevelOpen] = useState(true);
   const [entertainmentOpen, setEntertainmentOpen] = useState(true);
   const [dictionaryOpen, setDictionaryOpen] = useState(true);
   const [portfolioOpen, setPortfolioOpen] = useState(true);
@@ -661,6 +809,7 @@ function SiteNavInner() {
       allowPreplyNav &&
       (!fq ||
         match(navT("navPreplySection")) ||
+        match(navT("navBeginningLevelSection")) ||
         match(navT("dolphin")) ||
         preplyLinks.length > 0);
     const ieltsLinksMatch = [
@@ -706,6 +855,7 @@ function SiteNavInner() {
     setEntertainmentOpen(true);
     setScheduleOpen(true);
     setPreplyOpen(true);
+    setBeginningLevelOpen(true);
   }, [navSearch]);
   useEffect(() => {
     const onClear = () => setNavSearch("");
@@ -774,6 +924,11 @@ function SiteNavInner() {
       setEntertainmentOpen(savedEntertainment === "true");
     const savedPreply = window.localStorage.getItem("preplySectionOpen");
     if (savedPreply !== null) setPreplyOpen(savedPreply === "true");
+    const savedBeginning = window.localStorage.getItem(
+      "beginningLevelSectionOpen",
+    );
+    if (savedBeginning !== null)
+      setBeginningLevelOpen(savedBeginning === "true");
   }, []);
   useEffect(() => {
     if (isIeltsPath(pathname)) setIeltsOpen(true);
@@ -789,6 +944,12 @@ function SiteNavInner() {
   }, [pathname]);
   useEffect(() => {
     if (isPreplyPath(pathname)) setPreplyOpen(true);
+  }, [pathname]);
+  useEffect(() => {
+    if (isBeginningLevelPath(pathname)) {
+      setPreplyOpen(true);
+      setBeginningLevelOpen(true);
+    }
   }, [pathname]);
   useEffect(() => {
     if (isDictionaryPath(pathname)) setDictionaryOpen(true);
@@ -815,6 +976,11 @@ function SiteNavInner() {
     const next = !preplyOpen;
     setPreplyOpen(next);
     window.localStorage.setItem("preplySectionOpen", String(next));
+  }
+  function toggleBeginningLevelSection() {
+    const next = !beginningLevelOpen;
+    setBeginningLevelOpen(next);
+    window.localStorage.setItem("beginningLevelSectionOpen", String(next));
   }
   function toggleEntertainmentSection() {
     const next = !entertainmentOpen;
@@ -1334,25 +1500,15 @@ function SiteNavInner() {
                         : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200/80 group-hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-400 dark:group-hover:bg-zinc-700 dark:group-hover:text-zinc-100",
                     ].join(" ")}
                   />
-                  {preplyOpen &&
-                    navFilter.preplyLinks.map((link) => {
-                      const active = isActive(pathname, link.href);
-                      const Icon = link.icon;
-                      return (
-                        <NavSidebarRow
-                          key={link.href}
-                          href={link.href}
-                          labelKey={link.labelKey}
-                          onLinkClick={clearQuickSearch}
-                          className={[
-                            "group flex items-center gap-3 rounded-r-xl py-2.5 pr-4 text-base transition-all duration-200",
-                            active ? NAV_LINK_ROW_ACTIVE : NAV_LINK_ROW_IDLE,
-                          ].join(" ")}
-                          active={active}
-                          icon={Icon}
-                        />
-                      );
-                    })}
+                  {preplyOpen ? (
+                    <PreplyExpandedNavLinks
+                      pathname={pathname}
+                      filterQuery={navSearch}
+                      onLinkClick={clearQuickSearch}
+                      beginningLevelOpen={beginningLevelOpen}
+                      onToggleBeginningLevel={toggleBeginningLevelSection}
+                    />
+                  ) : null}
                 </div>
               ) : null}
             </nav>
@@ -1820,25 +1976,15 @@ function SiteNavInner() {
                       : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200/80 group-hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-400 dark:group-hover:bg-zinc-700 dark:group-hover:text-zinc-100",
                   ].join(" ")}
                 />
-                {preplyOpen &&
-                  navFilter.preplyLinks.map((link) => {
-                    const active = isActive(pathname, link.href);
-                    const Icon = link.icon;
-                    return (
-                      <NavSidebarRow
-                        key={link.href}
-                        href={link.href}
-                        labelKey={link.labelKey}
-                        onLinkClick={clearQuickSearch}
-                        className={[
-                          "group flex items-center gap-3 rounded-r-xl py-2.5 pr-4 text-base transition-all duration-200",
-                          active ? NAV_LINK_ROW_ACTIVE : NAV_LINK_ROW_IDLE,
-                        ].join(" ")}
-                        active={active}
-                        icon={Icon}
-                      />
-                    );
-                  })}
+                {preplyOpen ? (
+                  <PreplyExpandedNavLinks
+                    pathname={pathname}
+                    filterQuery={navSearch}
+                    onLinkClick={clearQuickSearch}
+                    beginningLevelOpen={beginningLevelOpen}
+                    onToggleBeginningLevel={toggleBeginningLevelSection}
+                  />
+                ) : null}
               </div>
             ) : null}
           </nav>

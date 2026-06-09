@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { TtsVoiceSelect } from "@/components/tts/tts-voice-select";
 import {
   examinerConvoText,
   SpeakingExamConversation,
@@ -35,6 +36,7 @@ import {
   stopExaminerSpeech,
   type ExaminerVoiceMode,
 } from "@/lib/ielts-speaking-examiner-tts";
+import { TTS_VOICE_CHANGE_EVENT } from "@/lib/tts-voice-preference";
 import type { MockScoreAggregate } from "@/lib/ielts-speaking-mock-score";
 import type { TranslationKey } from "@/lib/i18n";
 import {
@@ -168,15 +170,19 @@ export function SpeakingExamRunner({
     onExit();
   }, [onComplete, onExit]);
 
-  useEffect(() => {
-    let cancelled = false;
-    void resolveExaminerVoiceMode().then((mode) => {
-      if (!cancelled) setExaminerVoice(mode);
-    });
-    return () => {
-      cancelled = true;
-    };
+  const refreshExaminerVoice = useCallback(() => {
+    void resolveExaminerVoiceMode().then((mode) => setExaminerVoice(mode));
   }, []);
+
+  useEffect(() => {
+    refreshExaminerVoice();
+  }, [refreshExaminerVoice]);
+
+  useEffect(() => {
+    const onVoiceChange = () => refreshExaminerVoice();
+    window.addEventListener(TTS_VOICE_CHANGE_EVENT, onVoiceChange);
+    return () => window.removeEventListener(TTS_VOICE_CHANGE_EVENT, onVoiceChange);
+  }, [refreshExaminerVoice]);
 
   useEffect(() => {
     return () => {
@@ -679,7 +685,8 @@ export function SpeakingExamRunner({
                     ) : null}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <TtsVoiceSelect compact />
                     {phase === "examiner" && examinerVoice !== "off" ? (
                       <button
                         type="button"

@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
+import { isValidOpenAiTtsVoice } from "@/lib/tts-voice-preference";
 
-async function createRealtimeEphemeralKey() {
+async function createRealtimeEphemeralKey(voiceParam: string | null) {
     const apiKey = process.env.OPENAI_API_KEY?.trim();
     if (!apiKey) {
         return NextResponse.json(
@@ -28,7 +29,10 @@ async function createRealtimeEphemeralKey() {
             model: "gpt-realtime",
             audio: {
                 output: {
-                    voice: "shimmer",
+                    voice:
+                        voiceParam && isValidOpenAiTtsVoice(voiceParam)
+                            ? voiceParam
+                            : "shimmer",
                 },
             },
             instructions:
@@ -46,9 +50,10 @@ async function createRealtimeEphemeralKey() {
     return NextResponse.json({ apiKey: ek });
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
     try {
-        return await createRealtimeEphemeralKey();
+        const voice = req.nextUrl.searchParams.get("voice");
+        return await createRealtimeEphemeralKey(voice);
     } catch (e) {
         console.error("realtime-client-secret", e);
         const message =
@@ -57,6 +62,6 @@ export async function GET() {
     }
 }
 
-export async function POST() {
-    return GET();
+export async function POST(req: NextRequest) {
+    return GET(req);
 }

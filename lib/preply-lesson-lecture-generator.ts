@@ -1,7 +1,13 @@
 import OpenAI from "openai";
 import { z } from "zod";
 import {
+  lectureSpeechFillRatio,
+  segmentTargetCount,
+  speechTargetSec,
+} from "@/lib/preply-lesson-voice-density";
+import {
   buildLessonVoiceScript,
+  densifyTutorSpeechForLesson,
   estimateVoiceDurationSec,
   resolveNonOverlappingVoiceTimeline,
   splitSpeechChunks,
@@ -9,37 +15,30 @@ import {
   type LessonVoiceSegment,
 } from "@/lib/preply-lesson-voice-script";
 
+export { lectureSpeechFillRatio, speechTargetSec } from "@/lib/preply-lesson-voice-density";
+
 const segmentSchema = z.object({
   segments: z.array(
     z.object({
       role: z.enum(["teacher", "student"]),
-      text: z.string().min(20).max(500),
+      text: z.string().min(20).max(1000),
     }),
   ),
 });
 
-/** Target spoken seconds as fraction of lesson (50p ≈ 44 min speech). */
-export function lectureSpeechFillRatio(durationSec: number): number {
-  if (durationSec <= 26 * 60) return 0.62;
-  if (durationSec <= 55 * 60) return 0.88;
-  return 0.9;
-}
+const AI_BATCH_SIZE = 45;
 
-function segmentTargetCount(durationSec: number): number {
-  const fill = lectureSpeechFillRatio(durationSec);
-  const targetSpeechSec = durationSec * fill;
-  const avgSec = 22;
-  return Math.min(
-    220,
-    Math.max(60, Math.ceil(targetSpeechSec / avgSec)),
-  );
+function estimatedTutorSpeechSec(segments: LessonVoiceSegment[]): number {
+  return segments
+    .filter((s) => s.role === "teacher")
+    .reduce((n, s) => n + estimateVoiceDurationSec(s.text), 0);
 }
 
 function chatTranscriptForPrompt(messages: LessonVoiceMessage[]): string {
   return messages
     .filter((m) => m.text.trim())
     .map((m) => {
-      const t = m.text.replace(/\s+/g, " ").trim().slice(0, 600);
+      const t = m.text.replace(/\s+/g, " ").trim().slice(0, 2400);
       const at =
         typeof m.atSec === "number" ? ` @${Math.round(m.atSec / 60)}m` : "";
       return `[${m.role}${at}] ${t}`;
@@ -52,7 +51,7 @@ export function padLectureToTargetDuration(
   segments: LessonVoiceSegment[],
   durationSec: number,
 ): LessonVoiceSegment[] {
-  const targetSec = durationSec * lectureSpeechFillRatio(durationSec);
+  const targetSec = speechTargetSec(durationSec);
   let tutors = segments.filter((s) => s.role === "teacher");
   const students = segments.filter((s) => s.role === "student");
   if (tutors.length === 0) return segments;
@@ -63,7 +62,7 @@ export function padLectureToTargetDuration(
       (n, s) => n + estimateVoiceDurationSec(s.text),
       0,
     ) < targetSec &&
-    guard < 600
+    guard < 6000
   ) {
     guard += 1;
     const src = tutors[guard % tutors.length]!;
@@ -86,20 +85,23 @@ export function padLectureToTargetDuration(
   return [...tutors, ...students];
 }
 
-async function generateLectureViaOpenAi(
+async function generateLectureBatch(
+  openai: OpenAI,
+  model: string,
   messages: LessonVoiceMessage[],
   durationSec: number,
+  batchCount: number,
+  batchIndex: number,
+  prior: LessonVoiceSegment[],
 ): Promise<LessonVoiceSegment[] | null> {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!apiKey) return null;
-
-  const n = segmentTargetCount(durationSec);
   const minutes = Math.round(durationSec / 60);
-  const speechMin = Math.round((durationSec * lectureSpeechFillRatio(durationSec)) / 60);
+  const speechMin = Math.round(speechTargetSec(durationSec) / 60);
   const transcript = chatTranscriptForPrompt(messages);
-
-  const openai = new OpenAI({ apiKey });
-  const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
+  const studentCap = Math.max(2, Math.round(batchCount * 0.05));
+  const priorTail = prior
+    .slice(-6)
+    .map((s) => `[${s.role}] ${s.text.slice(0, 200)}`)
+    .join("\n");
 
   try {
     const response = await openai.responses.create({
@@ -107,24 +109,25 @@ async function generateLectureViaOpenAi(
       input: [
         {
           role: "system",
-          content: `You write a FULL spoken lesson for a Preply tutor — dense continuous teaching like a real 50-minute class.
-Voice is the main channel. Expand every topic from the chat into spoken explanations, examples, and step-by-step reasoning.
-Do NOT say "check chat", "take your time", "type in chat", or other meta filler.
-Teacher segments dominate (~95%). Student segments only brief realistic replies (max ${Math.max(3, Math.round(n * 0.06))} total).
-Each segment must be 280-400 characters of substantive speech.`,
+          content: `You write a COMPLETE spoken university-style lecture for Preply — tutor talks nonstop like a real 50-minute class recording.
+Turn every chat topic into long explanations: definitions, intuition, worked examples, common mistakes, practice prompts, summaries.
+Never say "check chat", "type in chat", "take your time", or meta filler.
+~97% teacher. Student: max ${studentCap} very short replies in this batch only.
+Each segment: 450-950 characters of dense teaching speech. Never repeat prior lines.`,
         },
         {
           role: "user",
-          content: `Lesson length: ${minutes} minutes. Target ~${speechMin} minutes of tutor speech.
-Generate exactly ${n} segments in order (mostly teacher).
+          content: `Class slot: ${minutes} min on calendar. Generate ~${speechMin} minutes of CONTINUOUS tutor speech total across all batches.
+Batch ${batchIndex + 1}: exactly ${batchCount} NEW segments (continue the full lecture — do not wrap up early).
 
-CHAT THREAD — turn this into a full lecture:
+CHAT SOURCE:
 ${transcript}
+${priorTail ? `\nRECENT SPEECH (do not repeat):\n${priorTail}` : ""}
 
 Return JSON only.`,
         },
       ],
-      temperature: 0.85,
+      temperature: 0.88,
       text: {
         format: {
           type: "json_schema",
@@ -135,7 +138,8 @@ Return JSON only.`,
             properties: {
               segments: {
                 type: "array",
-                minItems: Math.min(n, 40),
+                minItems: Math.min(batchCount, 12),
+                maxItems: batchCount,
                 items: {
                   type: "object",
                   additionalProperties: false,
@@ -158,20 +162,60 @@ Return JSON only.`,
     const parsed = segmentSchema.safeParse(json);
     if (!parsed.success) return null;
 
-    const segs: LessonVoiceSegment[] = parsed.data.segments.map((s, i) => ({
-      role: s.role,
-      text: s.text.trim(),
-      atSec: i,
-    }));
-
-    return segs.filter((s) => s.text.length >= 20);
+    return parsed.data.segments
+      .map((s) => ({
+        role: s.role,
+        text: s.text.trim(),
+        atSec: 0,
+      }))
+      .filter((s) => s.text.length >= 20);
   } catch (e) {
     console.warn(
-      "[preply-lecture] OpenAI:",
+      "[preply-lecture] OpenAI batch:",
       e instanceof Error ? e.message : e,
     );
     return null;
   }
+}
+
+async function generateLectureViaOpenAi(
+  messages: LessonVoiceMessage[],
+  durationSec: number,
+): Promise<LessonVoiceSegment[] | null> {
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const totalN = segmentTargetCount(durationSec);
+  const targetSpeech = speechTargetSec(durationSec);
+  const openai = new OpenAI({ apiKey });
+  const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
+  const all: LessonVoiceSegment[] = [];
+  let emptyBatches = 0;
+
+  while (
+    all.length < totalN &&
+    estimatedTutorSpeechSec(all) < targetSpeech * 0.9
+  ) {
+    const batchCount = Math.min(AI_BATCH_SIZE, totalN - all.length);
+    const batch = await generateLectureBatch(
+      openai,
+      model,
+      messages,
+      durationSec,
+      batchCount,
+      Math.floor(all.length / AI_BATCH_SIZE),
+      all,
+    );
+    if (!batch?.length) {
+      emptyBatches += 1;
+      if (emptyBatches >= 4) break;
+      continue;
+    }
+    emptyBatches = 0;
+    all.push(...batch);
+  }
+
+  return all.length >= 20 ? all : null;
 }
 
 /**
@@ -193,18 +237,7 @@ export async function buildFullLessonVoiceScript(
   }
 
   segments = padLectureToTargetDuration(segments, d);
-
-  const targetSec = d * lectureSpeechFillRatio(d);
-  let tutors = segments.filter((s) => s.role === "teacher");
-  const students = segments.filter((s) => s.role === "student");
-  while (
-    tutors.reduce((n, s) => n + estimateVoiceDurationSec(s.text), 0) >
-      targetSec + 120 &&
-    tutors.length > 30
-  ) {
-    tutors.pop();
-  }
-  segments = [...tutors, ...students];
+  segments = densifyTutorSpeechForLesson(segments, d);
 
   segments = resolveNonOverlappingVoiceTimeline(segments, d);
 
@@ -213,7 +246,7 @@ export async function buildFullLessonVoiceScript(
     .reduce((n, s) => n + estimateVoiceDurationSec(s.text), 0);
 
   console.log(
-    `[preply-lecture] ${segments.length} segments, ~${Math.round(speechSec / 60)} min tutor speech / ${Math.round(d / 60)} min lesson`,
+    `[preply-lecture] ${segments.length} segments, ~${Math.round(speechSec / 60)} min tutor speech (target ~${Math.round(speechTargetSec(d) / 60)} min, ${Math.round(d / 60)} min class)`,
   );
 
   return segments;

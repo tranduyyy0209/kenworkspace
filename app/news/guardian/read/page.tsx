@@ -9,8 +9,8 @@ import { useI18n } from "@/components/i18n-provider";
 import { AddFlashcardModal } from "@/components/ielts";
 import { storeEngooCallContext } from "@/lib/engoo-call-context";
 import { buildGuardianEngooTutorPayload } from "@/lib/guardian-engoo-tutor-payload";
-import { ArticleReadBody } from "@/components/articles/article-read-body";
-import { ArticleListenPlayer } from "@/components/articles/article-listen-player";
+import { NewsArticleReadArticle } from "@/components/articles/news-article-read-article";
+import { NewsArticleReadSkeleton } from "@/components/articles/news-article-read-skeleton";
 import { createArticleReadLoadGeneration } from "@/lib/article-read-load-generation";
 import { shouldDismissSelectionLookup } from "@/components/lookup/selection-lookup-floating";
 import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
@@ -72,6 +72,7 @@ function GuardianReadInner() {
   const tutorAutoOpenedRef = useRef(false);
 
   const articleBodyRef = useRef<HTMLDivElement>(null);
+  const bodyContentReadyRef = useRef<(() => void) | null>(null);
   const [flashcardWord, setFlashcardWord] = useState<string | null>(null);
   const [flashcardExample, setFlashcardExample] = useState("");
   const [selectionTooltip, setSelectionTooltip] = useState<{
@@ -400,8 +401,8 @@ function GuardianReadInner() {
         setHtml(data.html ?? "");
         setSourceUrl(data.url ?? urlParam);
         import("@/components/daily-tasks/daily-tasks-auto-detect")
-          .then(({ tryIncrementGuardianReadCounter }) =>
-            tryIncrementGuardianReadCounter(urlParam),
+          .then(({ tryIncrementGuardianHbrReadCounter }) =>
+            tryIncrementGuardianHbrReadCounter(urlParam),
           )
           .catch(() => {});
       } catch {
@@ -462,10 +463,12 @@ function GuardianReadInner() {
         </header>
 
         <main className="w-full min-w-0">
-          {loading ? (
-            <div className="py-24 text-center text-sm text-zinc-500 dark:text-zinc-400">
-              {t("guardianReadLoading")}
-            </div>
+          {loading && !html ? (
+            <NewsArticleReadSkeleton
+              title={title}
+              kicker={t("guardianReadKicker")}
+              loadingLabel={t("guardianReadLoading")}
+            />
           ) : error ? (
             <div className="rounded-2xl border border-red-200 bg-red-50/80 px-5 py-8 text-center text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
               <p>{error}</p>
@@ -481,28 +484,14 @@ function GuardianReadInner() {
               ) : null}
             </div>
           ) : (
-            <div className="rounded-3xl border border-zinc-200/70 bg-white px-5 py-8 shadow-[0_4px_32px_-8px_rgba(15,23,42,0.08)] dark:border-zinc-800 dark:bg-zinc-900/85 sm:px-8 sm:py-10">
-              <article className="w-full min-w-0">
-                <ArticleListenPlayer
-                  cacheKey={urlParam}
-                  title={title ?? ""}
-                  html={html ?? ""}
-                  articleBodyRef={articleBodyRef}
-                />
-                <h1 className="text-balance text-[1.65rem] font-bold leading-snug tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
-                  {title}
-                </h1>
-                <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-500 dark:text-zinc-400">
-                  {t("guardianReadKicker")}
-                </p>
-                <hr className="my-8 border-0 border-t border-zinc-200/80 dark:border-zinc-700/80 sm:my-10" />
-                <ArticleReadBody
-                  key={urlParam}
-                  html={html ?? ""}
-                  bodyRef={articleBodyRef}
-                />
-              </article>
-            </div>
+            <NewsArticleReadArticle
+              cacheKey={urlParam}
+              title={title ?? ""}
+              html={html ?? ""}
+              kicker={t("guardianReadKicker")}
+              articleBodyRef={articleBodyRef}
+              bodyContentReadyRef={bodyContentReadyRef}
+            />
           )}
         </main>
       </div>

@@ -156,8 +156,8 @@ export type Part1Table4ColContentData = {
 export type Part1NotesContentData = {
   instruction: string;
   instructionSub: string;
-  /** Cambridge carers-style notes: main `-`, sub `+`. */
-  bulletStyle?: "hyphen-plus";
+  /** Cambridge carers-style notes: main `-`, sub `+` or `○`. */
+  bulletStyle?: "hyphen-plus" | "hyphen-circle";
   /** Part 1 sometimes opens with MCQ before notes (e.g. Cam 11 Test 3). */
   singleChoice?: {
     instruction: string;
@@ -203,8 +203,10 @@ export type Part4NotesContentData = {
   instruction: string;
   instructionSub: string;
   title?: string;
+  bulletStyle?: import("./listening-notes-schema").NotesBulletStyle;
   sections: Array<{
     title: string;
+    bulletStyle?: import("./listening-notes-schema").NotesBulletStyle;
     content?: Part1CellPart[];
     nodes?: import("./listening-notes-schema").NotesNode[];
   }>;
@@ -297,19 +299,19 @@ const cam20Test4Part1: Part1NotesContentData = {
 const cam20Test4Part4: Part4NotesContentData = {
   instruction: "Complete the notes below.",
   instructionSub: "Write ONE WORD ONLY for each answer.",
-  title: "Research in the Area Around the Chembe Bird Sanctuary",
+  bulletStyle: "hyphen-plus",
   sections: [
     {
-      title: "The importance of birds of prey to local communities",
+      title: "The importance of birds of prey to the local communities",
       content: [
-        { text: "They destroy " },
+        { text: "- They destroy " },
         { blank: 31 },
         {
-          text: " and other rodents.\nThey help prevent farmers from being bitten by ",
+          text: " and other rodents.\n- They help to prevent farmers from being bitten by ",
         },
         { blank: 32 },
         {
-          text: ".\nThey have been an important part of local culture for many years.\nThey now support the economy by encouraging ",
+          text: ".\n- They have been an important part of the local culture for many years.\n- They now support the economy by encouraging ",
         },
         { blank: 33 },
         { text: " in the area." },
@@ -318,13 +320,13 @@ const cam20Test4Part4: Part4NotesContentData = {
     {
       title: "Falling numbers of birds of prey",
       content: [
-        { text: "– The birds may be accidentally killed:\nBy " },
+        { text: "- The birds may be accidentally killed\n+ by " },
         { blank: 34 },
         {
-          text: " when hunting or sleeping.\nBy electrocution from power lines, especially during times of high ",
+          text: " when they are hunting or sleeping\n+ by electrocution from contact with power lines, especially at times when there is a lot of ",
         },
         { blank: 35 },
-        { text: ".\n– Local farmers may illegally shoot them or " },
+        { text: "\n- Local farmers may illegally shoot them or " },
         { blank: 36 },
         { text: " them." },
       ],
@@ -332,15 +334,15 @@ const cam20Test4Part4: Part4NotesContentData = {
     {
       title: "Ways of protecting chickens from birds of prey",
       content: [
-        { text: "– Clearing away vegetation (unhelpful).\n– Providing a " },
+        { text: "- clearing away vegetation from the area (unhelpful)\n- providing a " },
         { blank: 37 },
         {
-          text: " for chickens (expensive).\n– Frightening birds of prey by:\nKeeping a ",
+          text: " for chickens (expensive)\n- frightening birds of prey by\n+ keeping a ",
         },
         { blank: 38 },
-        { text: ".\nMaking a " },
+        { text: "\n+ making a " },
         { blank: 39 },
-        { text: " (e.g., with metal objects).\n– A " },
+        { text: " – e.g. with metal objects\n- A " },
         { blank: 40 },
         { text: " of methods is usually most effective." },
       ],
@@ -601,53 +603,54 @@ const cambridge20Content: Record<string, PartContentMap> = {
     part4: {
       instruction: "Complete the notes below.",
       instructionSub: "Write ONE WORD ONLY for each answer.",
+      bulletStyle: "hyphen-plus",
       sections: [
         {
-          title: "Reclaiming Urban Rivers",
+          title: "Historical background",
           content: [
             {
-              text: "Historical Background\nNearly all major cities were built on a river.\nRivers were traditionally used for transport, fishing, and recreation.\nIndustrial development and rising populations later led to:\n- More sewage from houses being discharged into the river.\n- Pollution from ",
+              text: "- Nearly all major cities were built on a river.\n- Rivers were traditionally used by city dwellers for transport, fishing and recreation.\n- Industrial development and rising populations later led to:\n+ more sewage from houses being discharged into the river\n+ pollution from ",
             },
             { blank: 31 },
             {
-              text: " on the river bank.\nIn 1957, the River Thames in London was declared biologically ",
+              text: " on the river bank.\n- In 1957, the River Thames in London was declared biologically ",
             },
             { blank: 32 },
-            { text: "" },
+            { text: "." },
           ],
         },
         {
-          title: "Recent Improvements",
+          title: "Recent improvements",
           content: [
-            { text: "Seals and even a " },
+            { text: "- Seals and even a " },
             { blank: 33 },
             {
-              text: " have been seen in the River Thames.\nRiverside warehouses are converted to restaurants and ",
+              text: " have been seen in the River Thames.\n- Riverside warehouses are converted to restaurants and ",
             },
             { blank: 34 },
             {
-              text: "\nIn Los Angeles, there are plans to:\nBuild a riverside ",
+              text: ".\n- In Los Angeles, there are plans to:\n+ build a riverside ",
             },
             { blank: 35 },
-            { text: "\nDisplay " },
+            { text: "+ display " },
             { blank: 36 },
-            { text: " projects.\nIn Paris, " },
+            { text: " projects.\n- In Paris, " },
             { blank: 37 },
             { text: " are created on the sides of the river every summer." },
           ],
         },
         {
-          title: "Transport Possibilities",
+          title: "Transport possibilities",
           content: [
-            { text: "Over 2 billion passengers already travel by " },
+            { text: "- Over 2 billion passengers already travel by " },
             { blank: 38 },
             {
-              text: " in cities around the world.\nChanges in shopping habits mean the number of deliveries that are made is increasing.\nInstead of road transport, goods can be transported by large freight barges and electric ",
+              text: " in cities round the world.\n- Changes in shopping habits mean the number of deliveries that are made is increasing.\n- Instead of road transport, goods could be transported by large freight barges and electric ",
             },
             { blank: 39 },
-            { text: ", or, in future, by " },
+            { text: ", or in future, by " },
             { blank: 40 },
-            { text: "" },
+            { text: "." },
           ],
         },
       ],
@@ -850,13 +853,13 @@ const cambridge20Content: Record<string, PartContentMap> = {
     part1: {
       instruction: "Complete the table below.",
       instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer.",
-      bulletStyle: "hyphen-plus",
+      bulletStyle: "hyphen-circle",
       sections: [
         {
           title: "",
           content: [
             {
-              text: "Local councils can arrange practical support to help those caring for elderly people at home.\n\nThis can give the carer:\n- time for other responsibilities\n+ a ",
+              text: "Local councils can arrange practical support to help those caring for elderly people at home.\n\nThis can give the carer:\n- time for other responsibilities\n- a ",
             },
             { blank: 1 },
             { text: "" },
@@ -870,20 +873,20 @@ const cambridge20Content: Record<string, PartContentMap> = {
             },
             { blank: 2 },
             {
-              text: " the caring involves\n- what types of tasks are involved, e.g.\n+ help with dressing\n+ helping her have a ",
+              text: " the caring involves\n- what types of tasks are involved, e.g.\n○ help with dressing\n○ helping her have a ",
             },
             { blank: 3 },
             {
-              text: "\n+ shopping\n+ helping with meals\n+ dealing with ",
+              text: "\n○ shopping\n○ helping with meals\n○ dealing with ",
             },
             { blank: 4 },
             {
-              text: "\n- any aspects of caring that are especially difficult, e.g.\n+ loss of ",
+              text: "\n- any aspects of caring that are especially difficult, e.g.\n○ loss of ",
             },
             { blank: 5 },
-            { text: "\n+ " },
+            { text: "\n○ " },
             { blank: 6 },
-            { text: " her\n+ preventing a " },
+            { text: " her\n○ preventing a " },
             { blank: 7 },
             { text: "" },
           ],
@@ -1056,18 +1059,21 @@ const cambridge20Content: Record<string, PartContentMap> = {
     part4: {
       instruction: "Complete the notes below.",
       instructionSub: "Write ONE WORD ONLY for each answer.",
+      bulletStyle: "hyphen-plus",
       sections: [
         {
-          title: "Developing Food Trends",
+          title: "Developing food trends",
           content: [
-            { text: "The growth in interest in food fashions started with " },
+            {
+              text: "- The growth in interest in food fashions started with ",
+            },
             { blank: 31 },
             {
-              text: " of food being shared on social media.\nThe UK food industry is constantly developing products which are new or different.\nInfluencers on social media become 'ambassadors' for a brand.\nSales of ",
+              text: " of food being shared on social media.\n- The UK food industry is constantly developing products which are new or different.\n- Influencers on social media become 'ambassadors' for a brand.\n+ Sales of ",
             },
             { blank: 32 },
             {
-              text: " food brands have grown rapidly this way.\nSupermarkets track demand for ingredients on social media.\nFamous ",
+              text: " food brands have grown rapidly this way.\n- Supermarkets track demand for ingredients on social media.\n+ Famous ",
             },
             { blank: 33 },
             { text: " are influential." },
@@ -1076,43 +1082,29 @@ const cambridge20Content: Record<string, PartContentMap> = {
         {
           title: "Marketing campaigns",
           content: [
-            { text: "The avocado:\n— " },
+            { text: "- The avocado:\n+ " },
             { blank: 34 },
             {
-              text: " were invited to visit growers in South Africa.\n— Advertising focused on its ",
+              text: " were invited to visit growers in South Africa.\n+ Advertising focused on its ",
             },
             { blank: 35 },
-            { text: " benefits." },
-          ],
-        },
-        {
-          title: "Oat milk:",
-          content: [
             {
-              text: "— A Swedish brand's media campaign received publicity by upsetting competitors.\n— Promotion in the USA through ",
+              text: " benefits.\n- Oat milk:\n+ A Swedish brand's media campaign received publicity by upsetting competitors.\n+ Promotion in the USA through ",
             },
             { blank: 36 },
             {
-              text: " shops reduced the need for advertising.\n— It appealed to consumers who are concerned about the ",
+              text: " shops reduced the need for advertising.\n+ It appealed to consumers who are concerned about the ",
             },
             { blank: 37 },
-            { text: "" },
-          ],
-        },
-        {
-          title: "Norwegian skrei:",
-          content: [
-            { text: "— has helped strengthen the " },
+            {
+              text: ".\n- Norwegian skrei:\n+ has helped strengthen the ",
+            },
             { blank: 38 },
-            { text: " of Norwegian seafood." },
-          ],
-        },
-        {
-          title: "Ethical concerns – Quinoa:",
-          content: [
-            { text: "— Its success led to an increase in its " },
+            {
+              text: " of Norwegian seafood.\n- Ethical concerns\n- Quinoa:\n+ Its success led to an increase in its ",
+            },
             { blank: 39 },
-            { text: ".\n— Overuse of resources resulted in poor quality " },
+            { text: ".\n+ Overuse of resources resulted in poor quality " },
             { blank: 40 },
             { text: "." },
           ],
@@ -1122,7 +1114,7 @@ const cambridge20Content: Record<string, PartContentMap> = {
   },
   "cambridge-20|test-3": {
     part1: {
-      instruction: "Complete the notes below.",
+      instruction: "Complete the table below.",
       instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer.",
       title: "Furniture Rental Companies",
       columns: [
@@ -1257,8 +1249,7 @@ const cambridge20Content: Record<string, PartContentMap> = {
           { qNum: 19, text: "meeting hall" },
           { qNum: 20, text: "fish pond" },
         ],
-        imageUrl:
-          "https://i0.wp.com/engnovate.com/wp-content/uploads/2025/07/cambridge-ielts-20-academic-reading-test-3%E2%80%9317-20.png?w=690&ssl=1",
+        imageUrl: "/ielts/cambridge-20/listening-test-3-map-17-20.png",
       },
     },
     part3: {
@@ -1363,9 +1354,10 @@ const cambridge20Content: Record<string, PartContentMap> = {
     part4: {
       instruction: "Complete the notes below.",
       instructionSub: "Write ONE WORD ONLY for each answer.",
+      bulletStyle: "hyphen-plus",
       sections: [
         {
-          title: "I. Inclusive Design",
+          title: "Inclusive design",
           content: [
             {
               text: "Definition:\n- Designing products that can be accessed by a diverse range of people without the need for any ",
@@ -1375,57 +1367,41 @@ const cambridge20Content: Record<string, PartContentMap> = {
               text: ".\n- Not the same as universal design: that is design for everyone, including catering for people with ",
             },
             { blank: 32 },
-            { text: " problems." },
-          ],
-        },
-        {
-          title: "Examples of Inclusive Design:",
-          content: [
-            { text: "- " },
+            {
+              text: " problems.\n\nExamples of inclusive design:\n- ",
+            },
             { blank: 33 },
             {
               text: " which are adjustable, avoiding back or neck problems\n- ",
             },
             { blank: 34 },
-            { text: " in public toilets which are easier to use" },
-          ],
-        },
-        {
-          title: "To assist the elderly:",
-          content: [
-            { text: "- Designers avoid using " },
+            {
+              text: " in public toilets which are easier to use\n\nTo assist the elderly:\n+ designers avoid using ",
+            },
             { blank: 35 },
             {
-              text: " in interfaces\n- People can make commands using a mouse, keyboard, or their ",
+              text: " in interfaces\n+ people can make commands using a mouse, keyboard or their ",
             },
             { blank: 36 },
             { text: "" },
           ],
         },
         {
-          title: "II. Impact of Non-Inclusive Designs",
+          title: "Impact of non-inclusive designs",
           content: [
-            { text: "Access:\n- Loss of independence for disabled people." },
-          ],
-        },
-        {
-          title: "Safety:",
-          content: [
-            { text: "- Seatbelts are especially problematic for " },
+            {
+              text: "Access:\n+ Loss of independence for disabled people.\n\nSafety:\n+ Seatbelts are especially problematic for ",
+            },
             { blank: 37 },
             {
-              text: " women.\n- PPE jackets are often unsuitable because of the size of women's ",
+              text: " women.\n+ PPE jackets are often unsuitable because of the size of women's ",
             },
             { blank: 38 },
-            { text: ".\n- PPE for female " },
+            { text: ".\n+ PPE for female " },
             { blank: 39 },
-            { text: " officers dealing with emergencies is the worst." },
-          ],
-        },
-        {
-          title: "Comfort in the Workplace:",
-          content: [
-            { text: "- The " },
+            {
+              text: " officers dealing with emergencies is the worst.\n\nComfort in the workplace:\n+ The ",
+            },
             { blank: 40 },
             { text: " in offices is often too low for women." },
           ],

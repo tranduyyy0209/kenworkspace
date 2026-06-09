@@ -10,9 +10,15 @@ import {
   hasChipItems,
   parseChipFieldText,
 } from "@/lib/flashcard-chip-fields";
-import { FLASHCARD_DICTIONARY_EXAMPLES_MAX } from "@/lib/flashcard-examples";
+import {
+  FLASHCARD_DICTIONARY_EXAMPLES_MAX,
+  plainTextFromExampleHtml,
+} from "@/lib/flashcard-examples";
 import { sanitizeFlashcardDefinitionHtml } from "@/lib/sanitize-html-app";
-import { plainTextFromExampleHtml } from "@/lib/flashcard-examples";
+import {
+  formatFlashcardBilingualMeaning,
+  parseFlashcardBilingualMeaning,
+} from "@/lib/flashcard-bilingual-meaning";
 
 const RichTextEditor = dynamic(
   () => import("@/components/RichTextEditor").then((m) => m.RichTextEditor),
@@ -36,6 +42,7 @@ const exampleListClass =
 
 export type EditableFieldId =
   | "wordFamily"
+  | "vietnamese"
   | "meaning"
   | "collocations"
   | "phrasalVerbs"
@@ -149,6 +156,8 @@ export type EditableSenseFieldsProps = {
   readingExampleHtml?: string;
   showWordFamily?: boolean;
   showReading?: boolean;
+  /** Lemma for `{lemma}: {vi} - {en}` meaning format (tidy / flashcards). */
+  meaningLemma?: string;
   onSenseChange: (sense: DictionarySense) => void;
   onWordFamilyChange?: (items: string[]) => void;
   onReadingExampleChange?: (html: string) => void;
@@ -160,6 +169,7 @@ export function EditableSenseFields({
   readingExampleHtml = "",
   showWordFamily = true,
   showReading = true,
+  meaningLemma = "",
   onSenseChange,
   onWordFamilyChange,
   onReadingExampleChange,
@@ -168,8 +178,24 @@ export function EditableSenseFields({
   const chipPh = t("flashcardChipFieldHint");
   const [editing, setEditing] = useState<EditableFieldId | null>(null);
 
+  const parsedMeaning = parseFlashcardBilingualMeaning(sense.meaning);
+  const meaningHead =
+    meaningLemma.trim() || parsedMeaning.lemma?.trim() || "";
+  const englishMeaning = parsedMeaning.english.trim();
+  const vietnameseMeaning = parsedMeaning.vietnamese?.trim() ?? "";
+
   const patch = (p: Partial<DictionarySense>) =>
     onSenseChange({ ...sense, ...p });
+
+  const patchBilingual = (vietnamese: string, english: string) => {
+    patch({
+      meaning: formatFlashcardBilingualMeaning(
+        meaningHead,
+        vietnamese,
+        english,
+      ),
+    });
+  };
 
   const displayExamples = sense.examples
     .map((e) => e.trim())
@@ -183,10 +209,12 @@ export function EditableSenseFields({
     (readingPlain.length > 0 || editing === "reading");
 
   const meaningRef = useRef<HTMLTextAreaElement>(null);
+  const vietnameseRef = useRef<HTMLTextAreaElement>(null);
   const exampleRefs = useRef<(HTMLTextAreaElement | null)[]>([]);
 
   useEffect(() => {
     if (editing === "meaning") meaningRef.current?.focus();
+    if (editing === "vietnamese") vietnameseRef.current?.focus();
     if (editing?.startsWith("example-")) {
       const i = Number(editing.split("-")[1]);
       exampleRefs.current[i]?.focus();
@@ -209,15 +237,16 @@ export function EditableSenseFields({
       ) : null}
 
       <div>
-        <FieldLabel>{t("meaning")}</FieldLabel>
-        {editing === "meaning" ? (
+        <FieldLabel>{t("flashcardVietnameseMeaning")}</FieldLabel>
+        {editing === "vietnamese" ? (
           <textarea
-            ref={meaningRef}
+            ref={vietnameseRef}
             rows={2}
-            defaultValue={sense.meaning}
+            defaultValue={vietnameseMeaning}
+            placeholder={t("flashcardVietnamesePlaceholder")}
             className={`${areaClass} resize-y`}
             onBlur={(e) => {
-              patch({ meaning: e.target.value });
+              patchBilingual(e.target.value.trim(), englishMeaning);
               setEditing(null);
             }}
             onKeyDown={(e) => {
@@ -226,10 +255,36 @@ export function EditableSenseFields({
           />
         ) : (
           <ReadBlock
-            empty={!sense.meaning.trim()}
+            empty={!vietnameseMeaning}
+            onEdit={() => setEditing("vietnamese")}
+          >
+            {vietnameseMeaning || "—"}
+          </ReadBlock>
+        )}
+      </div>
+
+      <div>
+        <FieldLabel>{t("meaning")}</FieldLabel>
+        {editing === "meaning" ? (
+          <textarea
+            ref={meaningRef}
+            rows={2}
+            defaultValue={englishMeaning}
+            className={`${areaClass} resize-y`}
+            onBlur={(e) => {
+              patchBilingual(vietnameseMeaning, e.target.value.trim());
+              setEditing(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setEditing(null);
+            }}
+          />
+        ) : (
+          <ReadBlock
+            empty={!englishMeaning.trim()}
             onEdit={() => setEditing("meaning")}
           >
-            {sense.meaning.trim() || "—"}
+            {englishMeaning.trim() || "—"}
           </ReadBlock>
         )}
       </div>

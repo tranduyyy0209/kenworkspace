@@ -8,9 +8,16 @@ import type { TranslationKey } from "@/lib/i18n";
 const TABS: { href: string; labelKey: TranslationKey; match: (path: string) => boolean }[] =
   [
     {
+      href: "/dolphin/mail-login",
+      labelKey: "mailLoginNav",
+      match: (p) => p === "/dolphin/mail-login" || p.startsWith("/dolphin/mail-login/"),
+    },
+    {
       href: "/dolphin/bulk-create",
       labelKey: "dolphin",
-      match: (p) => p === "/dolphin" || p.startsWith("/dolphin/"),
+      match: (p) =>
+        p === "/dolphin" ||
+        (p.startsWith("/dolphin/") && !p.startsWith("/dolphin/mail-login")),
     },
     {
       href: "/preply-chats",
@@ -41,7 +48,7 @@ export function PreplySectionTabs() {
             href={tab.href}
             className={
               active
-                ? "border-b-2 border-zinc-900 px-4 py-2.5 text-sm font-semibold text-zinc-900 dark:border-zinc-100 dark:text-zinc-50"
+                ? "border-b-2 border-sky-600 px-4 py-2.5 text-sm font-semibold text-sky-900 dark:border-sky-400 dark:text-sky-100"
                 : "border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-zinc-500 transition hover:border-zinc-300 hover:text-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200"
             }
             aria-current={active ? "page" : undefined}

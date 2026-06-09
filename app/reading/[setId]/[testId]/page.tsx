@@ -44,7 +44,7 @@ import {
     IELTS_EXAM_SPLIT_MIN_PCT,
     IeltsExamSplitLayout,
 } from "@/components/ielts/IeltsExamSplitLayout";
-import { useIeltsExamSplitResize } from "@/components/ielts/useIeltsExamSplitResize";
+import { useIeltsExamSplitResize, beginIeltsExamSplitDrag } from "@/components/ielts/useIeltsExamSplitResize";
 import { IeltsExamPageShell } from "@/components/ielts/IeltsExamPageShell";
 import { IeltsExamSectionFrame } from "@/components/ielts/IeltsExamSectionFrame";
 const TOTAL_PARTS = 3;
@@ -121,6 +121,7 @@ export default function ReadingTestPage() {
     }, [highlights]);
     useEffect(() => {
         const onMouseUp = () => {
+            if (isDraggingSplitRef.current) return;
             setTimeout(() => {
                 const sel = window.getSelection();
                 if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
@@ -383,7 +384,7 @@ export default function ReadingTestPage() {
         <p className="text-zinc-600 dark:text-zinc-400">
           {t("readingNoContent")}
         </p>
-        <Link href="/ielts-reading" className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
+        <Link href="/reading" className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
           <ArrowLeft className="h-4 w-4"/>
           {t("backToTests")}
         </Link>
@@ -450,11 +451,11 @@ export default function ReadingTestPage() {
         passage?.content ?? "",
     );
     const passageBody = (
-        <div className="text-base leading-relaxed text-zinc-700 select-text dark:text-zinc-300">
+        <div className="ielts-reading-passage-body text-base leading-relaxed text-zinc-700 select-text dark:text-zinc-300">
             {submitted ? (
                 <div
                     data-segment-id={`passage-${currentPart}`}
-                    className="highlight-segment whitespace-pre-line text-justify"
+                    className="highlight-segment whitespace-pre-line"
                 >
                     <PassageWithAnswerHighlights
                         content={passage?.content ?? ""}
@@ -468,7 +469,7 @@ export default function ReadingTestPage() {
             ) : (
                 <HighlightableSegment
                     id={`passage-${currentPart}`}
-                    className="block whitespace-pre-line text-justify"
+                    className="block whitespace-pre-line"
                 >
                     {passageParagraphs.join("\n\n")}
                 </HighlightableSegment>
@@ -476,25 +477,21 @@ export default function ReadingTestPage() {
         </div>
     );
     const questionsBody = (
-        <div className="space-y-6">
+        <div className="space-y-5">
             {partBlocks.map((block, i) => (
-                <div
+                <ReadingBlockRenderer
                     key={i}
-                    className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-3 sm:p-4 dark:border-zinc-800 dark:bg-zinc-950/50"
-                >
-                    <ReadingBlockRenderer
-                        block={block}
-                        blockIndex={i}
-                        answers={answers}
-                        updateAnswer={updateAnswer}
-                        isCorrect={isCorrect}
-                        submitted={submitted}
-                        noParserRules={content?.noParserRules}
-                        getCorrectAnswerText={
-                            correctAnswers ? (q) => correctAnswers[q] : undefined
-                        }
-                    />
-                </div>
+                    block={block}
+                    blockIndex={i}
+                    answers={answers}
+                    updateAnswer={updateAnswer}
+                    isCorrect={isCorrect}
+                    submitted={submitted}
+                    noParserRules={content?.noParserRules}
+                    getCorrectAnswerText={
+                        correctAnswers ? (q) => correctAnswers[q] : undefined
+                    }
+                />
             ))}
         </div>
     );
@@ -549,7 +546,7 @@ export default function ReadingTestPage() {
               </button>
             </Tooltip>
             <Tooltip content={t("ariaBackToTestList")}>
-              <Link href="/ielts-reading" className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-zinc-200 px-2.5 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600" aria-label={t("ariaBackToTestList")}>
+              <Link href="/reading" className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-zinc-200 px-2.5 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600" aria-label={t("ariaBackToTestList")}>
                 <ChevronLeft className="h-4 w-4"/>
                 <span>{t("testList")}</span>
               </Link>
@@ -678,12 +675,15 @@ export default function ReadingTestPage() {
           resizerAriaLabel={t("readingExamSplitResize")}
           onResizerDragStart={() => {
             isDraggingSplitRef.current = true;
+            beginIeltsExamSplitDrag();
           }}
           leftHeader={passageHeader}
           leftScroll={passageBody}
           leftScrollRef={passageScrollRef}
+          leftScrollClassName="ielts-reading-passage-scroll"
           rightScroll={questionsBody}
           rightScrollRef={questionsRef}
+          rightScrollClassName="space-y-5 px-4 py-4 pb-5 text-base text-zinc-800 dark:text-zinc-100"
         />
         {toolbar ? (
             <IeltsExamLookupStack

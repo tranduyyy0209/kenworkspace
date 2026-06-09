@@ -95,11 +95,6 @@ function PreflightChecklist({
               >
                 {step.label}
               </span>
-              {step.hint ? (
-                <span className="ml-1.5 text-xs text-zinc-600 dark:text-zinc-400">
-                  — {step.hint}
-                </span>
-              ) : null}
             </span>
           </li>
         ))}
@@ -232,12 +227,12 @@ export function RunControls({
       {state.status === "running" && state.pauseReason ? (
         <div className="rounded-xl border border-sky-200 bg-sky-50/90 p-3 text-sm text-sky-950 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-100">
           <p className="font-medium">{state.pauseReason}</p>
-          <p className="mt-1 text-xs text-sky-800/90 dark:text-sky-200/90">
-            {t("dolphinBulkCreateRunningHint")}{" "}
-            {runElapsedSec > 0
-              ? `(${Math.floor(runElapsedSec / 60)}:${String(runElapsedSec % 60).padStart(2, "0")})`
-              : null}
-          </p>
+          {runElapsedSec > 0 ? (
+            <p className="mt-1 text-xs text-sky-800/90 dark:text-sky-200/90">
+              {Math.floor(runElapsedSec / 60)}:
+              {String(runElapsedSec % 60).padStart(2, "0")}
+            </p>
+          ) : null}
         </div>
       ) : null}
 

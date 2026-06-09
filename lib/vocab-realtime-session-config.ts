@@ -1,3 +1,6 @@
+import type { OpenAiTtsVoiceId } from "@/lib/tts-voice-preference";
+import { preferredRealtimeVoice } from "@/lib/tts-voice-preference";
+
 /** Realtime session audio — must include output or SDK shallow-merge drops assistant voice. */
 export function realtimeSessionAudioConfig(
   speakingSpeed: "slow" | "normal" | "fast",
@@ -37,7 +40,9 @@ export function realtimeSessionAudioConfig(
       },
       output: {
         format: { type: "audio/pcm" as const, rate: 24000 },
-        voice: "shimmer" as const,
+        voice: (typeof window !== "undefined"
+          ? preferredRealtimeVoice()
+          : "shimmer") as OpenAiTtsVoiceId,
       },
     },
   };

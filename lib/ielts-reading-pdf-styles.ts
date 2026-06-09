@@ -1,5 +1,48 @@
-/** Self-contained PDF styles (hex/rgb only — safe for html-to-image). */
-export const IELTS_READING_PDF_CSS = `
+/** Scope PDF-only rules so they never override the live exam UI. */
+const READING_PDF_SCOPE = ".ielts-exam-pdf-source";
+
+function scopeReadingPdfCss(css: string, scope = READING_PDF_SCOPE): string {
+    let result = "";
+    let i = 0;
+
+    while (i < css.length) {
+        const open = css.indexOf("{", i);
+        if (open === -1) {
+            result += css.slice(i);
+            break;
+        }
+
+        let selStart = css.lastIndexOf("}", open);
+        selStart = selStart === -1 ? 0 : selStart + 1;
+        const selector = css.slice(selStart, open).trim();
+        const close = css.indexOf("}", open + 1);
+        if (close === -1) {
+            result += css.slice(i);
+            break;
+        }
+
+        const body = css.slice(open, close + 1);
+        if (selector && !selector.startsWith("@")) {
+            const scoped = selector
+                .split(",")
+                .map((part) => {
+                    const s = part.trim().replace(/\s+/g, " ");
+                    if (!s) return s;
+                    if (s === "*") return `${scope} *`;
+                    return `${scope} ${s}`;
+                })
+                .join(", ");
+            result += css.slice(i, selStart) + scoped + body;
+        } else {
+            result += css.slice(i, close + 1);
+        }
+        i = close + 1;
+    }
+
+    return result;
+}
+
+const READING_PDF_CSS_RAW = `
   * { box-sizing: border-box; }
 
   .ielts-reading-print-sheet {
@@ -129,18 +172,19 @@ export const IELTS_READING_PDF_CSS = `
     margin-bottom: 0;
   }
 
-  /* Question block intro (YouPass blue panel) */
+  /* Question block intro — match live exam (zinc gray panel) */
   .ielts-qblock-intro {
     margin-bottom: 0.55rem;
   }
 
   .ielts-qblock-instructions {
-    background: #d6ebff;
+    background: #f4f4f5;
+    border: 1px solid #e4e4e7;
     padding: 0.45rem 0.55rem;
-    color: #111827;
+    color: #27272a;
     font-size: 10.5pt;
     line-height: 1.45;
-    border-radius: 2px;
+    border-radius: 4px;
   }
 
   .ielts-qblock-range {
@@ -156,6 +200,10 @@ export const IELTS_READING_PDF_CSS = `
 
   .ielts-qblock-line-emphasis {
     font-weight: 600;
+  }
+
+  .ielts-qblock-highlight {
+    font-weight: 700;
   }
 
   .ielts-qblock-title {
@@ -432,3 +480,6 @@ export const IELTS_READING_PDF_CSS = `
     line-height: 1.55;
   }
 `;
+
+/** Self-contained PDF styles (hex/rgb only — safe for html-to-image). */
+export const IELTS_READING_PDF_CSS = scopeReadingPdfCss(READING_PDF_CSS_RAW);

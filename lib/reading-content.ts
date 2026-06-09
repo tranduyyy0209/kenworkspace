@@ -254,7 +254,7 @@ The fact that stress increases the likelihood that we will focus more on alarmin
                         items: [
                             { qNum: 7, prefix: "● diet consists of fern fronds, various parts of a tree and ", suffix: "" },
                             { qNum: 8, prefix: "● nests are created in ", suffix: " where eggs are laid." },
-                            { qNum: 9, prefix: "● the ", suffix: " of the käkāpō were used to make clothes." },
+                            { qNum: 9, prefix: "● the ", suffix: " of the kākāpō were used to make clothes." },
                             { qNum: 10, prefix: "● ", suffix: " were an animal which they introduced that ate the kākāpō's food sources." },
                             { qNum: 11, prefix: "● a definite sighting of female kākāpō on Rakiura Island was reported in the year ", suffix: "" },
                             { qNum: 12, prefix: "● the Recovery Plan included an increase in ", suffix: "" },
@@ -619,8 +619,8 @@ I decided to email Alva Noë, a professor at Berkeley University and a baseball 
                             { letter: "E", text: "They have poorer relationships with colleagues." },
                         ],
                         items: [
-                            { qNum: 23, text: "Answer 1" },
-                            { qNum: 24, text: "Answer 2" },
+                            { qNum: 23, text: "" },
+                            { qNum: 24, text: "" },
                         ],
                     },
                     {
@@ -635,8 +635,8 @@ I decided to email Alva Noë, a professor at Berkeley University and a baseball 
                             { letter: "E", text: "avoiding things that stop us concentrating on our tasks" },
                         ],
                         items: [
-                            { qNum: 25, text: "Answer 1" },
-                            { qNum: 26, text: "Answer 2" },
+                            { qNum: 25, text: "" },
+                            { qNum: 26, text: "" },
                         ],
                     },
                 ],
@@ -986,8 +986,8 @@ Finally, on the question of science fiction, Richardson pointed out that in mode
                             { letter: "E", text: "alterations in the usual flow of water in the seas" },
                         ],
                         items: [
-                            { qNum: 20, text: "Answer 1" },
-                            { qNum: 21, text: "Answer 2" },
+                            { qNum: 20, text: "" },
+                            { qNum: 21, text: "" },
                         ],
                     },
                     {
@@ -1002,8 +1002,8 @@ Finally, on the question of science fiction, Richardson pointed out that in mode
                             { letter: "E", text: "They are investigating materials that might protect reefs from higher temperatures." },
                         ],
                         items: [
-                            { qNum: 22, text: "Answer 1" },
-                            { qNum: 23, text: "Answer 2" },
+                            { qNum: 22, text: "" },
+                            { qNum: 23, text: "" },
                         ],
                     },
                     {
@@ -1172,7 +1172,7 @@ G. The evidence so far, however, indicates that these consequences aren't always
                     },
                     {
                         type: "trueFalseNg",
-                        instruction: "Do the following statements agree with the information given in Reading Passage? Write TRUE if the statement agrees with the information, FALSE if the statement contradicts the information, NOT GIVEN if there is no information on this.",
+                        instruction: "Do the following statements agree with the information given in Reading Passage 1? Write TRUE if the statement agrees with the information, FALSE if the statement contradicts the information, NOT GIVEN if there is no information on this.",
                         questions: [
                             { qNum: 8, text: "Georgia O'Keeffe's style was greatly influenced by the changing fashions in art over the seven decades of her career." },
                             { qNum: 9, text: "When O'Keeffe finished high school, she had already made her mind up about the career that she wanted." },

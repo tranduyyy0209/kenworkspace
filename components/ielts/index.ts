@@ -7,6 +7,7 @@ export {
   WritingReviewButton,
 } from "./WritingFeedbackPanel";
 export { IeltsQuestionIntro, type IeltsIntroLine } from "./IeltsQuestionIntro";
+export { IeltsInstructionHighlight } from "./IeltsInstructionHighlight";
 export { IeltsExamLookupStack, type IeltsExamToolbarState, } from "./IeltsExamLookupStack";
 export { getSelectionHighlightInfo, type SelectionHighlightInfo, } from "./getSelectionHighlightInfo";
 export { useFullscreen } from "./useFullscreen";

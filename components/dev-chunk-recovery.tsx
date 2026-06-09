@@ -19,15 +19,16 @@ function isStaleChunkError(reason: unknown): boolean {
 /** Dev-only: one auto-reload when webpack chunks go stale after `npm run dev` restart. */
 export function DevChunkRecovery() {
   useEffect(() => {
-    if (process.env.NODE_ENV !== "development") return;
-
-    // Keep Ken auth in one localStorage origin (matches `npm run dev --hostname 127.0.0.1`).
+    // `npm run dev` binds 127.0.0.1 only; a stray `npm run start` on :3000 can steal
+    // localhost (IPv6) and serve HTML without dev CSS — always use 127.0.0.1 locally.
     if (window.location.hostname === "localhost") {
       const url = new URL(window.location.href);
       url.hostname = "127.0.0.1";
       window.location.replace(url.toString());
       return;
     }
+
+    if (process.env.NODE_ENV !== "development") return;
 
     const reloadOnce = (reason: unknown) => {
       if (!isStaleChunkError(reason)) return;

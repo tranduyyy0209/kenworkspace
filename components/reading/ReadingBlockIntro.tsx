@@ -9,7 +9,7 @@ type Props = {
     blockIndex: number;
 };
 
-/** YouPass-style blue instruction panel for a reading question block. */
+/** Cambridge-style instruction header for a reading question block. */
 export function ReadingBlockIntro({ block, blockIndex }: Props) {
     const intro = buildReadingBlockIntro(block);
     if (!intro) return null;

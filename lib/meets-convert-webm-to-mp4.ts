@@ -1,7 +1,7 @@
 "use client";
 
-import { FFmpeg } from "@ffmpeg/ffmpeg";
-import { fetchFile, toBlobURL } from "@ffmpeg/util";
+import { fetchFile } from "@ffmpeg/util";
+import { getFfmpegWasm } from "@/lib/ffmpeg-wasm-client";
 
 /**
  * Client-side WebM → MP4 conversion via ffmpeg.wasm.
@@ -11,44 +11,13 @@ import { fetchFile, toBlobURL } from "@ffmpeg/util";
  * universally play back), callers must treat a throw as "use .webm fallback".
  */
 
-const CORE_VERSION = "0.12.6";
-const CORE_BASE_URL = `https://unpkg.com/@ffmpeg/core@${CORE_VERSION}/dist/umd`;
-
-let ffmpegInstance: FFmpeg | null = null;
-let loadPromise: Promise<FFmpeg> | null = null;
-
-async function getFfmpeg(): Promise<FFmpeg> {
-    if (ffmpegInstance) {
-        return ffmpegInstance;
-    }
-    if (loadPromise) {
-        return loadPromise;
-    }
-    loadPromise = (async () => {
-        const ff = new FFmpeg();
-        const [coreURL, wasmURL] = await Promise.all([
-            toBlobURL(`${CORE_BASE_URL}/ffmpeg-core.js`, "text/javascript"),
-            toBlobURL(`${CORE_BASE_URL}/ffmpeg-core.wasm`, "application/wasm"),
-        ]);
-        await ff.load({ coreURL, wasmURL });
-        ffmpegInstance = ff;
-        return ff;
-    })();
-    try {
-        return await loadPromise;
-    } catch (e) {
-        loadPromise = null;
-        throw e;
-    }
-}
-
 export type ConvertProgress = (percent: number) => void;
 
 export async function convertWebmToMp4(
     input: Blob,
     onProgress?: ConvertProgress,
 ): Promise<Blob> {
-    const ff = await getFfmpeg();
+    const ff = await getFfmpegWasm();
 
     const handleProgress = ({ progress }: { progress: number }) => {
         if (!onProgress) return;

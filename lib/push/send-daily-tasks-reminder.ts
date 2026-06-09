@@ -6,7 +6,7 @@ import {
   webpush,
 } from "@/lib/push/web-push-config";
 import { shouldDropPushSubscription } from "@/lib/push/should-drop-push-subscription";
-import { getCalendarEventStorageTimeZone } from "@/lib/calendar/event-start-utc";
+import { getDailyTaskTimeZone } from "@/lib/daily-task-date";
 import { filterVisibleDailyTaskTemplates } from "@/lib/daily-task-groups";
 
 /** Hour (0-23) in user-local time to fire the pending-tasks reminder. */
@@ -55,7 +55,7 @@ async function runDailyTasksReminderSweepImpl(
   }
 
   // Only fire during the configured evening hour (local TZ).
-  const tz = getCalendarEventStorageTimeZone();
+  const tz = getDailyTaskTimeZone();
   const now = new Date();
   const hh = Number(formatInTimeZone(now, tz, "HH"));
   if (hh !== REMINDER_HOUR) {

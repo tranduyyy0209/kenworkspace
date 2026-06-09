@@ -32,6 +32,14 @@ import {
   READING_TASK_SET,
   VOCAB_TASK_SET,
 } from "@/lib/daily-task-groups";
+import { GUARDIAN_HBR_READ_TASK_ID } from "@/lib/daily-guardian-hbr-read";
+
+function templateDisplayLabel(tmpl: { id: string; label: string }, isVi: boolean): string {
+  if (tmpl.id === GUARDIAN_HBR_READ_TASK_ID) {
+    return isVi ? "Tin Guardian & HBR" : "Guardian & HBR";
+  }
+  return tmpl.label;
+}
 
 /** ── Inline edit row ─────────────────────────────────────────────────────
  * Replaces the normal row when user clicks the edit icon. Saves on Enter
@@ -396,7 +404,7 @@ export function DailyTasksSidebar({
             className={labelClasses}
             onClick={openVocabGateOnClick}
           >
-            {tmpl.label}
+            {templateDisplayLabel(tmpl, isVi)}
           </DailyTaskNavLink>
         ) : (
           <button
@@ -404,7 +412,7 @@ export function DailyTasksSidebar({
             onClick={() => (done ? unmarkTask(tmpl.id) : markTask(tmpl.id))}
             className={`${labelClasses} text-left`}
           >
-            {tmpl.label}
+            {templateDisplayLabel(tmpl, isVi)}
           </button>
         )}
 

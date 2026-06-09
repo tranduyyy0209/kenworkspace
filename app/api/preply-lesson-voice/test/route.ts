@@ -28,7 +28,8 @@ const bodySchema = z
       )
       .optional(),
     durationSec: z.number().int().positive().optional(),
-    maxSegments: z.number().int().min(2).max(12).optional(),
+    maxSegments: z.number().int().min(2).max(400).optional(),
+    quick: z.boolean().optional(),
   })
   .optional();
 

@@ -85,7 +85,7 @@ async function routeBlackholeForVoice(): Promise<
   if (!route.ok) return route;
   const monitor =
     route.monitorOutput ?? (await getMonitorOutputDevice());
-  console.log("[preply-voice] mic route → BlackHole (TTS dialogue pump ready)");
+  console.log("[preply-voice] mic route → BlackHole (TTS only, no noise bed)");
   return { ok: true, monitor };
 }
 
@@ -123,7 +123,7 @@ async function synthesizeSegment(
     model: PREPLY_LESSON_TTS_MODEL,
     voice,
     speed: PREPLY_LESSON_TTS_SPEED,
-    maxInputChars: 500,
+    maxInputChars: 1000,
   });
   await writeFile(outPath, buf);
   return {
@@ -225,77 +225,36 @@ function resolvePlaybackAnchorMs(lessonStartMs: number): number {
   return lessonStartMs;
 }
 
-function createProgressiveVoiceScheduler(params: {
-  playbackAnchorMs: number;
+/** Queue TTS back-to-back — mic stays hot; chat timeline uses atSec separately. */
+function createContinuousVoiceScheduler(params: {
   monitor: string | null;
-  onFirstSegmentScheduled?: () => void;
+  onFirstSegmentQueued?: () => void;
 }): {
   schedule: (seg: PreparedSegment) => void;
   cancel: () => void;
 } {
-  const timers: ReturnType<typeof setTimeout>[] = [];
   let cancelled = false;
-  let firstScheduled = false;
+  let firstQueued = false;
 
   const cancel = () => {
     cancelled = true;
-    for (const t of timers) clearTimeout(t);
   };
 
   const schedule = (seg: PreparedSegment) => {
     if (cancelled) return;
-    const targetMs = params.playbackAnchorMs + seg.atSec * 1000;
-    let delay = Math.max(0, targetMs - Date.now());
-    if (!firstScheduled) {
-      firstScheduled = true;
-      delay = Math.min(delay, 2_000);
-      params.onFirstSegmentScheduled?.();
-      console.log(
-        `[preply-voice] ffmpeg TTS → BlackHole in ${Math.round(delay / 1000)}s (${seg.role})`,
-      );
+    if (!firstQueued) {
+      firstQueued = true;
+      params.onFirstSegmentQueued?.();
+      console.log(`[preply-voice] ffmpeg TTS queue → BlackHole (${seg.role})`);
     }
-    const t = setTimeout(() => {
-      if (cancelled) return;
-      const gen = playGeneration;
-      playChain = playChain.then(() => {
-        if (cancelled || gen !== playGeneration || !activeVoiceSession) return;
-        return playLessonSegmentMp3(seg.file, params.monitor);
-      });
-    }, delay);
-    timers.push(t);
+    const gen = playGeneration;
+    playChain = playChain.then(async () => {
+      if (cancelled || gen !== playGeneration || !activeVoiceSession) return;
+      await playLessonSegmentMp3(seg.file, params.monitor);
+    });
   };
 
   return { schedule, cancel };
-}
-
-function scheduleVoicePlayback(
-  sessionId: string,
-  lessonStartMs: number,
-  prepared: PreparedSegment[],
-): () => void {
-  void sessionId;
-  const playbackAnchorMs = resolvePlaybackAnchorMs(lessonStartMs);
-  let schedulerCancel: (() => void) | null = null;
-
-  void (async () => {
-    const armed = await routeBlackholeForVoice();
-    if (!armed.ok) {
-      console.warn("[preply-voice] BlackHole arm:", armed.error);
-      return;
-    }
-
-    const scheduler = createProgressiveVoiceScheduler({
-      playbackAnchorMs,
-      monitor: armed.monitor,
-    });
-    schedulerCancel = scheduler.cancel;
-
-    for (const seg of prepared) {
-      scheduler.schedule(seg);
-    }
-  })();
-
-  return () => schedulerCancel?.();
 }
 
 export async function startPreplyLessonVoicePlayback(params: {
@@ -336,7 +295,7 @@ export async function startPreplyLessonVoicePlayback(params: {
       durationSec,
     );
     if (durationSec <= 26 * 60) {
-      segments = capVoiceSegmentsForTrial(segments, 180);
+      segments = capVoiceSegmentsForTrial(segments, 900);
     }
     if (segments.length === 0) {
       return { ok: false, error: "No speakable voice segments" };
@@ -360,10 +319,9 @@ export async function startPreplyLessonVoicePlayback(params: {
     const prepared: PreparedSegment[] = [];
     let schedulerCancel: (() => void) | null = null;
 
-    const scheduler = createProgressiveVoiceScheduler({
-      playbackAnchorMs,
+    const scheduler = createContinuousVoiceScheduler({
       monitor: armed.monitor,
-      onFirstSegmentScheduled: markPreparingDone,
+      onFirstSegmentQueued: markPreparingDone,
     });
     schedulerCancel = scheduler.cancel;
 
@@ -416,12 +374,21 @@ export async function startPreplyLessonVoicePlayback(params: {
       cancel: sessionCancel,
     };
 
+    const synthConcurrency = 8;
     if (segments.length > 1) {
       void (async () => {
         try {
-          for (let i = 1; i < segments.length; i++) {
-            if (!(await synthesizeOne(i))) return;
-          }
+          let next = 1;
+          const workers = Array.from(
+            { length: Math.min(synthConcurrency, segments.length - 1) },
+            async () => {
+              while (next < segments.length) {
+                const i = next++;
+                if (!(await synthesizeOne(i))) return;
+              }
+            },
+          );
+          await Promise.all(workers);
           if (armEpoch !== voiceArmEpoch) {
             scheduler.cancel();
             return;
@@ -467,10 +434,8 @@ export function isPreplyLessonVoicePreparing(): boolean {
   return voicePreparingCount > 0;
 }
 
-const ROOM_TEST_GAP_SEC = 10;
-
 /**
- * Quick room test: first ~8 voice segments from chat, starts now.
+ * Room test — full AI lecture by default (use maxSegments to trim).
  * Plays to BlackHole (Preply mic) + Mac speakers.
  */
 export async function startPreplyLessonVoiceRoomTest(params?: {
@@ -478,6 +443,8 @@ export async function startPreplyLessonVoiceRoomTest(params?: {
   durationSec?: number;
   maxSegments?: number;
   tutorGender?: TutorVoiceGender;
+  /** Skip AI lecture — fast rule-based script only. */
+  quick?: boolean;
 }): Promise<
   | {
       ok: true;
@@ -495,7 +462,7 @@ export async function startPreplyLessonVoiceRoomTest(params?: {
     return { ok: false, error: "Lesson voice disabled or missing OPENAI_API_KEY" };
   }
 
-  const durationSec = params?.durationSec ?? 25 * 60;
+  const durationSec = params?.durationSec ?? 50 * 60;
   const messages =
     params?.messages ??
     ([
@@ -523,13 +490,14 @@ export async function startPreplyLessonVoiceRoomTest(params?: {
 
   cancelActiveVoiceSession();
 
-  let segments = buildLessonVoiceScript(messages, durationSec);
+  let segments = params?.quick
+    ? buildLessonVoiceScript(messages, durationSec)
+    : await buildFullLessonVoiceScript(messages, durationSec);
   segments = resolveNonOverlappingVoiceTimeline(segments, durationSec);
-  const maxSeg = params?.maxSegments ?? 8;
-  segments = segments.slice(0, maxSeg).map((s, i) => ({
-    ...s,
-    atSec: i * ROOM_TEST_GAP_SEC,
-  }));
+  const maxSeg = params?.maxSegments;
+  if (maxSeg != null && maxSeg > 0) {
+    segments = segments.slice(0, maxSeg);
+  }
 
   const tutorGender = parseTutorVoiceGender(params?.tutorGender);
   const voices: LessonVoiceProfiles = {
@@ -542,21 +510,49 @@ export async function startPreplyLessonVoiceRoomTest(params?: {
   const dir = path.join(SESSION_ROOT, sessionId);
   mkdirSync(dir, { recursive: true });
 
-  const prepared: PreparedSegment[] = [];
-  for (let i = 0; i < segments.length; i++) {
-    const seg = segments[i]!;
-    const file = path.join(dir, `seg-${String(i).padStart(3, "0")}.mp3`);
-    const withDur = await synthesizeSegment(seg, file, voices);
-    prepared.push({ ...withDur, file });
-  }
-
   const armed = await routeBlackholeForVoice();
   if (!armed.ok) return armed;
 
+  const scheduler = createContinuousVoiceScheduler({ monitor: armed.monitor });
+  const prepared: PreparedSegment[] = [];
+  const synthConcurrency = 8;
+  let next = 0;
   const lessonStartMs = Date.now();
-  const cancel = scheduleVoicePlayback(sessionId, lessonStartMs, prepared);
 
-  activeVoiceSession = { sessionId, lessonStartMs, cancel };
+  const synthOne = async (i: number): Promise<void> => {
+    const seg = segments[i]!;
+    const file = path.join(dir, `seg-${String(i).padStart(3, "0")}.mp3`);
+    const withDur = await synthesizeSegment(seg, file, voices);
+    const row: PreparedSegment = { ...withDur, file };
+    prepared.push(row);
+    scheduler.schedule(row);
+  };
+
+  if (segments.length > 0) {
+    await synthOne(0);
+  }
+
+  activeVoiceSession = {
+    sessionId,
+    lessonStartMs,
+    cancel: () => scheduler.cancel(),
+  };
+
+  if (segments.length > 1) {
+    void (async () => {
+      let cursor = 1;
+      const workers = Array.from(
+        { length: Math.min(synthConcurrency, segments.length - 1) },
+        async () => {
+          while (cursor < segments.length) {
+            const i = cursor++;
+            await synthOne(i);
+          }
+        },
+      );
+      await Promise.all(workers);
+    })();
+  }
   writeFileSync(
     ACTIVE_SESSION_FILE,
     JSON.stringify({ sessionId, mode: "voice_test" }),

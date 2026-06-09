@@ -20,19 +20,32 @@ export function chunkTextForTts(
   if (!trimmed) return [];
   if (trimmed.length <= maxLen) return [trimmed];
 
+  /** Smaller first chunk → faster time-to-first-play (~2–4s vs ~6–10s). */
+  const FIRST_CHUNK_MAX = 420;
+
   const chunks: string[] = [];
   let remaining = trimmed;
+  let isFirst = true;
+
   while (remaining.length > 0) {
-    if (remaining.length <= maxLen) {
+    const limit = isFirst ? Math.min(FIRST_CHUNK_MAX, maxLen) : maxLen;
+    isFirst = false;
+
+    if (remaining.length <= limit) {
       chunks.push(remaining);
       break;
     }
-    let cut = remaining.lastIndexOf("\n\n", maxLen);
-    if (cut < maxLen * 0.45) cut = remaining.lastIndexOf(". ", maxLen);
-    if (cut < maxLen * 0.25) cut = maxLen;
-    chunks.push(remaining.slice(0, cut).trim());
+
+    let cut = remaining.lastIndexOf("\n\n", limit);
+    if (cut < limit * 0.45) cut = remaining.lastIndexOf(". ", limit);
+    if (cut < limit * 0.25) cut = remaining.lastIndexOf(" ", limit);
+    if (cut < 1) cut = limit;
+
+    const piece = remaining.slice(0, cut).trim();
+    if (piece) chunks.push(piece);
     remaining = remaining.slice(cut).trim();
   }
+
   return chunks.filter(Boolean);
 }
 
@@ -49,6 +62,42 @@ export type ArticleListenTimedSentence = {
   startTime: number;
   endTime: number;
 };
+
+/** Map each TTS chunk to global sentence indices for per-chunk highlight sync. */
+export function mapTtsChunksToSentenceRanges(
+  allSentences: string[],
+  chunkTexts: string[],
+): Array<{ start: number; end: number }> {
+  if (!allSentences.length) return [];
+  if (!chunkTexts.length) {
+    return [{ start: 0, end: allSentences.length }];
+  }
+
+  const ranges: Array<{ start: number; end: number }> = [];
+  let si = 0;
+
+  for (const chunk of chunkTexts) {
+    const start = si;
+    const targetLen = chunk.replace(/\s+/g, " ").trim().length;
+    let acc = "";
+    while (si < allSentences.length) {
+      acc = acc ? `${acc} ${allSentences[si]}` : allSentences[si]!;
+      si += 1;
+      if (targetLen <= 0 || acc.replace(/\s+/g, " ").trim().length >= targetLen * 0.92) {
+        break;
+      }
+    }
+    if (si === start && si < allSentences.length) {
+      si += 1;
+    }
+    ranges.push({ start, end: si });
+  }
+
+  if (ranges.length && si < allSentences.length) {
+    ranges[ranges.length - 1]!.end = allSentences.length;
+  }
+  return ranges;
+}
 
 /** Proportional sentence timeline from total audio duration (no word-level timestamps). */
 export function buildArticleListenTimeline(

@@ -9,7 +9,7 @@
 
 import { isVisibleDailyTaskTemplate } from "@/lib/daily-task-groups";
 import { computeStreak, type StreakOutput } from "@/lib/streak-compute";
-import { appLocalDateYmd } from "@/lib/app-timezone";
+import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 const DEFAULT_LOOKBACK_DAYS = 90;
@@ -50,7 +50,7 @@ export async function getStreakStatus(
 
     const thresholdPct = prefs?.threshold_pct ?? 100;
     const skipRecoveryEnabled = prefs?.skip_recovery_enabled ?? true;
-    const today = clientToday ?? appLocalDateYmd();
+    const today = clientToday ?? dailyTaskLocalDate();
     const visibleTemplateIds = (templates ?? [])
         .map((t) => t.id)
         .filter((id) => isVisibleDailyTaskTemplate(id));

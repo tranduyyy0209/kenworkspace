@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { synthesizeOpenAiSpeechMp3 } from "@/lib/openai-tts-server";
+import { isValidOpenAiTtsVoice } from "@/lib/tts-voice-preference";
+import { OPENAI_TTS_VOICE } from "@/lib/openai-tts-config";
 
 export async function GET() {
   return NextResponse.json({
@@ -10,6 +12,7 @@ export async function GET() {
 
 const bodySchema = z.object({
   text: z.string().min(1).max(4000),
+  voice: z.string().optional(),
 });
 
 export async function POST(req: Request) {
@@ -33,7 +36,11 @@ export async function POST(req: Request) {
   }
 
   try {
-    const buffer = await synthesizeOpenAiSpeechMp3(parsed.data.text);
+    const voice =
+      parsed.data.voice && isValidOpenAiTtsVoice(parsed.data.voice)
+        ? parsed.data.voice
+        : OPENAI_TTS_VOICE;
+    const buffer = await synthesizeOpenAiSpeechMp3(parsed.data.text, { voice });
     return NextResponse.json({
       audioBase64: buffer.toString("base64"),
       contentType: "audio/mpeg",

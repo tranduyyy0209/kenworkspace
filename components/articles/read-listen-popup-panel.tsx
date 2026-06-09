@@ -38,6 +38,7 @@ export function ReadListenPopupPanel() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(urlParam));
   const articleBodyRef = useRef<HTMLDivElement>(null);
+  const bodyContentReadyRef = useRef<(() => void) | null>(null);
   const articleLoadGen = useRef(createArticleReadLoadGeneration());
 
   useEffect(() => {
@@ -151,12 +152,14 @@ export function ReadListenPopupPanel() {
               title={title}
               html={html}
               articleBodyRef={articleBodyRef}
+              bodyContentReadyRef={bodyContentReadyRef}
             />
             <ArticleReadBody
               key={urlParam}
               html={html}
               bodyRef={articleBodyRef}
               className={POPUP_BODY_CLASS}
+              onContentReady={() => bodyContentReadyRef.current?.()}
             />
           </article>
         ) : null}

@@ -36,12 +36,15 @@ function parsePart4Section(
         title: string;
         content?: import("@/lib/listening-part-content").Part1CellPart[];
         nodes?: import("@/lib/listening-notes-schema").NotesNode[];
+        bulletStyle?: import("@/lib/listening-notes-schema").NotesBulletStyle;
     },
     linear: boolean,
+    defaultBulletStyle?: import("@/lib/listening-notes-schema").NotesBulletStyle,
 ): NotesSection {
     if (section.nodes?.length) {
         return {
             sectionTitle: section.title.trim() || undefined,
+            bulletStyle: section.bulletStyle ?? defaultBulletStyle,
             nodes: consolidateInlineBlankSuffixes(section.nodes),
         };
     }
@@ -55,9 +58,11 @@ function parsePart4Section(
                   .replace(/\n{2,}/g, "\n");
               return { ...part, text: t };
           });
+    const bulletStyle = section.bulletStyle ?? defaultBulletStyle ?? "default";
     const opts = {
         sectionTitle: section.title,
-        keepDashBullet: true as const,
+        keepDashBullet: bulletStyle === "default" ? (true as const) : (false as const),
+        bulletStyle: bulletStyle as import("@/lib/listening-notes-schema").NotesBulletStyle,
     };
     return linear
         ? parseNotesSectionLinear(normalizedContent, opts)
@@ -110,10 +115,10 @@ function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
               </p>)}
             {(function () {
                 const parsedSections = notes.sections.map((section) =>
-                    parsePart4Section(section, linearNotes),
+                    parsePart4Section(section, linearNotes, notes.bulletStyle),
                 );
                 return parsedSections.map((section, i) => (<div key={i} className={i > 0 ? notesSectionGapClass : ""}>
-                  <NotesStructuredRenderer section={section} sectionIndex={i} segmentIdPrefix={seg(`notes-sec-${i}`)} isFirstSection={i === 0} {...cellProps} defaultWidth="min-w-[6.5rem]" badgeVariant="outline"/>
+                  <NotesStructuredRenderer section={section} sectionIndex={i} segmentIdPrefix={seg(`notes-sec-${i}`)} isFirstSection={i === 0} {...cellProps} defaultWidth="w-24" badgeVariant="outline"/>
                 </div>));
             })()}
           </section>
@@ -145,10 +150,10 @@ function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
             </p>)}
           {(function () {
                 const parsedSections = content.sections.map((section) =>
-                    parsePart4Section(section, linearNotes),
+                    parsePart4Section(section, linearNotes, content.bulletStyle),
                 );
                 return parsedSections.map((section, i) => (<div key={i} className={i > 0 ? notesSectionGapClass : ""}>
-                <NotesStructuredRenderer section={section} sectionIndex={i} segmentIdPrefix={seg(`sec-${i}`)} isFirstSection={i === 0} {...cellProps} defaultWidth="min-w-[6.5rem]" badgeVariant="outline"/>
+                <NotesStructuredRenderer section={section} sectionIndex={i} segmentIdPrefix={seg(`sec-${i}`)} isFirstSection={i === 0} {...cellProps} defaultWidth="w-24" badgeVariant="outline"/>
               </div>));
             })()}
         </section>

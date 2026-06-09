@@ -1,3 +1,8 @@
+import {
+  GUARDIAN_HBR_DAILY_LABEL,
+  GUARDIAN_HBR_DAILY_TARGET,
+  GUARDIAN_HBR_READ_TASK_ID,
+} from "@/lib/daily-guardian-hbr-read";
 import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
 import { DIARY_PATH } from "@/lib/diary-route";
 import { VOCAB_AI_DAILY_HREF, VOCAB_AI_DAILY_LABEL } from "@/lib/vocab-ai-daily";
@@ -24,17 +29,17 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     is_default: true,
   },
   {
-    id: "read_guardian",
-    label: "The Guardian",
+    id: GUARDIAN_HBR_READ_TASK_ID,
+    label: GUARDIAN_HBR_DAILY_LABEL,
     href: dailyNewsHubHref("guardian"),
     sort_order: 1,
-    target_count: 2,
+    target_count: GUARDIAN_HBR_DAILY_TARGET,
     is_default: true,
   },
   {
     id: "ielts_reading_passage",
     label: "IELTS Reading",
-    href: "/ielts-reading",
+    href: "/reading",
     sort_order: 2,
     target_count: 1,
     is_default: true,

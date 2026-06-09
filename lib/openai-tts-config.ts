@@ -14,10 +14,10 @@ export const OPENAI_TTS_SPEED = 0.82;
 export const OPENAI_TTS_ARTICLE_SPEED = 0.94;
 
 /**
- * Keep article TTS chunks small — large inputs hit OpenAI slowly and Netlify
- * returns 504 before the MP3 JSON body finishes.
+ * Article chunk size — balance OpenAI latency vs Netlify function timeout.
+ * Client synthesizes chunks in parallel (see article-tts-client.ts).
  */
-export const OPENAI_TTS_ARTICLE_CHUNK_MAX = 600;
+export const OPENAI_TTS_ARTICLE_CHUNK_MAX = 900;
 
-/** Bump when voice/model/speed changes so client audio cache refreshes. */
-export const OPENAI_TTS_CACHE_VERSION = "article-tts-v2-shimmer-s094-v1";
+/** Bump when voice/model/speed/chunking changes so client audio cache refreshes. */
+export const OPENAI_TTS_CACHE_VERSION = "article-tts-v4-faststart-idb-v1";

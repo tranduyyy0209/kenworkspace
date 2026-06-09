@@ -19,7 +19,7 @@ const PATHS: { path: string; changeFrequency: ChangeFreq; priority: number }[] =
     { path: "/notes", changeFrequency: "weekly", priority: 0.8 },
     { path: "/history", changeFrequency: "weekly", priority: 0.75 },
     { path: "/listening", changeFrequency: "weekly", priority: 0.85 },
-    { path: "/ielts-reading", changeFrequency: "weekly", priority: 0.85 },
+    { path: "/reading", changeFrequency: "weekly", priority: 0.85 },
     { path: "/ielts-writing", changeFrequency: "weekly", priority: 0.85 },
     { path: "/ielts-speaking", changeFrequency: "weekly", priority: 0.85 },
     { path: "/call", changeFrequency: "weekly", priority: 0.8 },

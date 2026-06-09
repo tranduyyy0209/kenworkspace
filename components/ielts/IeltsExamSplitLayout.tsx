@@ -77,7 +77,7 @@ export function IeltsExamSplitLayout({
   if (singleColumn) {
     return (
       <div ref={contentRef} className="ielts-exam-split-pane min-h-0 flex-1">
-        <div className="ielts-exam-split-row h-full min-h-0 flex-1">
+        <div className="ielts-exam-split-row ielts-exam-split-row--single h-full min-h-0 flex-1">
           <div
             className={`ielts-exam-split-pane min-h-0 min-w-0 flex-1 ${rightPaneClassName}`}
           >
@@ -101,7 +101,7 @@ export function IeltsExamSplitLayout({
         style={splitStyle}
       >
         <div
-          className={`ielts-exam-split-pane min-h-0 border-b border-zinc-200 md:w-[var(--ielts-split-left-w)] md:shrink-0 md:border-b-0 md:border-r dark:border-zinc-700 ${leftPaneClassName}`}
+          className={`ielts-exam-split-pane ielts-exam-split-pane-left min-h-0 border-b border-zinc-200 md:border-b-0 md:border-r dark:border-zinc-700 ${leftPaneClassName}`}
         >
           {leftHeader}
           <ExamScrollPane
@@ -119,7 +119,7 @@ export function IeltsExamSplitLayout({
           />
         ) : null}
         <div
-          className={`ielts-exam-split-pane min-h-0 min-w-0 flex-1 ${rightPaneClassName}`}
+          className={`ielts-exam-split-pane ielts-exam-split-pane-right min-h-0 min-w-0 ${rightPaneClassName}`}
         >
           <ExamScrollPane
             scrollRef={rightScrollRef}

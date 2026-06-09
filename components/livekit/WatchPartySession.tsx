@@ -55,11 +55,12 @@ import {
 import { toast } from "react-toastify";
 import { CallChatPanel } from "@/components/livekit/CallChatPanel";
 import { MicLevelBars } from "@/components/livekit/MicLevelBars";
+import { WatchSeekBar } from "@/components/livekit/WatchSeekBar";
 import { WatchPlaylistMenu, type WatchPlaylistClip } from "@/components/livekit/WatchPlaylistMenu";
 import { useI18n } from "@/components/i18n-provider";
 import { authFetch, getAuthToken, useAuth } from "@/lib/auth-context";
 import { isIeltsWatchFolder } from "@/lib/daily-ielts-watch";
-import { isLikelyUnsupportedBrowserVideoUrl } from "@/lib/r2-url";
+import { isLikelyUnsupportedBrowserVideoUrl, isR2PublicMoviesUrl, r2KeyFromPublicUrl } from "@/lib/r2-url";
 import { findActiveCueText, parseVttCues, type VttCue } from "@/lib/vtt-parse";
 import {
   applyRemoteVideoState,
@@ -79,6 +80,17 @@ import {
   type YtPlayerApi,
 } from "@/lib/youtube-watch";
 import { useMeetsLocalMicLevel } from "@/lib/use-meets-local-mic-level";
+import { useWatchHlsVideo } from "@/hooks/use-watch-hls-video";
+import {
+  playbackKindFromUrl,
+  resolveWatchPlaybackUrl,
+  shouldTranscodeToHls,
+  type WatchPlaybackKind,
+} from "@/lib/watch-hls-url";
+import {
+  applyMp4Faststart,
+  shouldApplyMp4Faststart,
+} from "@/lib/watch-video-faststart";
 import {
   WATCH_LIVEKIT_CONNECT_OPTIONS,
   WATCH_LIVEKIT_ROOM_OPTIONS,
@@ -349,6 +361,8 @@ export function WatchPartySession({
 
 const SEEK_BROADCAST_MS = 220;
 const WATCH_VIDEO_FIT_KEY = "watch-video-fit";
+/** HTMLMediaElement.HAVE_FUTURE_DATA — enough buffered to start playback. */
+const VIDEO_HAVE_FUTURE_DATA = 3;
 const WATCH_SUBTITLE_STYLE_KEY = "watch-subtitle-style";
 type WatchVideoFit = "contain" | "cover";
 type SubtitleSizePreset = "sm" | "md" | "lg" | "custom";
@@ -477,12 +491,15 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cloudInputRef = useRef<HTMLInputElement>(null);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [playbackKind, setPlaybackKind] = useState<WatchPlaybackKind | null>(null);
+  const [fileBuffering, setFileBuffering] = useState(false);
   const [fileVideoLoadState, setFileVideoLoadState] = useState<
     "idle" | "loading" | "ready" | "error"
   >("idle");
   const applyingRemote = useRef(false);
   const lastSeekBroadcast = useRef(0);
   const scrubbingRef = useRef(false);
+  const videoTapClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingVideoUiTimeRef = useRef(0);
   const videoUiTimeRafRef = useRef<number | null>(null);
   const lastYtUiSampleRef = useRef(0);
@@ -568,6 +585,17 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   useEffect(() => {
     objectUrlRef.current = objectUrl;
   }, [objectUrl]);
+
+  useWatchHlsVideo(videoRef, objectUrl, playbackKind);
+
+  const markVideoPlayable = useCallback((v: HTMLVideoElement) => {
+    if (
+      v.readyState >= VIDEO_HAVE_FUTURE_DATA
+      || (Number.isFinite(v.duration) && v.duration > 0)
+    ) {
+      setFileVideoLoadState("ready");
+    }
+  }, []);
 
   /** Build a new subtitle blob URL from raw content + delay, revoke the previous blob. */
   const rebuildSubtitleBlob = useCallback((raw: string, delaySec: number) => {
@@ -790,26 +818,27 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       return;
     }
     const v = videoRef.current;
-    if (!v?.src) {
+    if (!v && !objectUrlRef.current) {
       return;
     }
-    const src = v.currentSrc || v.src;
+    const cloudSrc = objectUrlRef.current;
     const msg: WatchSyncEnvelope = {
       v: 1,
       kind: "state",
-      currentTime: v.currentTime,
-      playing: !v.paused,
+      currentTime: v?.currentTime ?? 0,
+      playing: v ? !v.paused : false,
       sentAt: Date.now(),
       source: "file",
     };
     if (
-      !src.startsWith("blob:")
-      && (src.startsWith("https:")
-        || src.startsWith("http://127.0.0.1")
-        || src.startsWith("http://localhost"))
-      && isAllowedSyncedMediaUrl(src)
+      cloudSrc
+      && !cloudSrc.startsWith("blob:")
+      && (cloudSrc.startsWith("https:")
+        || cloudSrc.startsWith("http://127.0.0.1")
+        || cloudSrc.startsWith("http://localhost"))
+      && isAllowedSyncedMediaUrl(cloudSrc)
     ) {
-      msg.fileUrl = src;
+      msg.fileUrl = cloudSrc;
       const su = subtitleUrl.trim();
       if (su && isAllowedSyncedMediaUrl(su)) {
         msg.subtitleUrl = su;
@@ -952,6 +981,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
           playing: msg.playing,
         };
         setSubtitleUrl(sub);
+        setPlaybackKind(playbackKindFromUrl(url));
         setObjectUrl((prev) => {
           if (prev === url) {
             return prev;
@@ -1045,6 +1075,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       setUiTime(0);
       setScrubTime(0);
       setPlaying(false);
+      setPlaybackKind(null);
+      setFileBuffering(false);
     }
   }, [objectUrl, youtubeId]);
 
@@ -1401,6 +1433,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       toast.info(t("watchLocalFileNotSynced"), { autoClose: 7000 });
     }
     setFileVideoLoadState(f ? "loading" : "idle");
+    setPlaybackKind(f ? "progressive" : null);
     setObjectUrl((prev) => {
       if (prev && prev.startsWith("blob:")) {
         URL.revokeObjectURL(prev);
@@ -1411,6 +1444,41 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       return URL.createObjectURL(f);
     });
   }, [room.remoteParticipants.size, room.state, t]);
+
+  const requestHlsTranscode = useCallback(
+    (sourceKey: string, mp4Url: string, opts?: { quiet?: boolean }) => {
+      if (!opts?.quiet) {
+        toast.info(t("watchHlsTranscoding"), { autoClose: 6000 });
+      }
+      void (async () => {
+        try {
+          const res = await authFetch("/api/r2/transcode-hls", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ key: sourceKey }),
+          });
+          if (!res.ok) {
+            toast.warning(t("watchHlsTranscodeFailed"), { autoClose: 8000 });
+            return;
+          }
+          const data = (await res.json()) as { hlsUrl?: string; skipped?: boolean };
+          if (data.skipped || !data.hlsUrl) {
+            return;
+          }
+          const cur = objectUrlRef.current;
+          if (cur === mp4Url || cur === data.hlsUrl) {
+            setPlaybackKind("hls");
+            setObjectUrl(data.hlsUrl);
+            toast.success(t("watchHlsReady"), { autoClose: 5000 });
+            void publishStateRef.current();
+          }
+        } catch {
+          toast.warning(t("watchHlsTranscodeFailed"), { autoClose: 8000 });
+        }
+      })();
+    },
+    [t],
+  );
 
   const ingestCloudUrl = useCallback(
     (url: string) => {
@@ -1423,11 +1491,15 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
         toast.warning(t("watchFileMkvWarning"), { autoClose: 12_000 });
       }
       setFileVideoLoadState("loading");
-      setObjectUrl((prev) => {
-        if (prev && prev.startsWith("blob:")) {
-          URL.revokeObjectURL(prev);
-        }
-        return url;
+      setFileBuffering(false);
+      void resolveWatchPlaybackUrl(url).then(({ url: playbackUrl, kind }) => {
+        setPlaybackKind(kind);
+        setObjectUrl((prev) => {
+          if (prev && prev.startsWith("blob:")) {
+            URL.revokeObjectURL(prev);
+          }
+          return playbackUrl;
+        });
       });
     },
     [t],
@@ -1485,6 +1557,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
         URL.revokeObjectURL(objectUrl);
         setObjectUrl(null);
       }
+      setPlaybackKind(null);
       setYoutubeUrlDraft("");
       setYoutubeId(id);
       const lp = room.localParticipant;
@@ -1533,10 +1606,16 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       } else {
             setSubtitleUrl((clip.subtitleUrl || "").trim());
             ingestCloudUrl(url);
+            if (isR2PublicMoviesUrl(url)) {
+              const key = r2KeyFromPublicUrl(url);
+              if (key) {
+                requestHlsTranscode(key, url, { quiet: true });
+              }
+            }
       }
             activePlaylistFolderRef.current = folder;
     },
-    [ingestCloudUrl, loadYoutubeFromRaw, room.state, t],
+    [ingestCloudUrl, loadYoutubeFromRaw, requestHlsTranscode, room.state, t],
   );
 
   const leave = async () => {
@@ -1580,15 +1659,30 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       uploadPctDedupeRef.current = -1;
 
       void (async () => {
-        const contentType = inferVideoContentTypeForPresign(file);
+        let uploadFile = file;
+        if (shouldApplyMp4Faststart(file)) {
+          try {
+            uploadFile = await applyMp4Faststart(file, (pct) => {
+              if (pct !== uploadPctDedupeRef.current) {
+                uploadPctDedupeRef.current = pct;
+                setUploadPct(pct);
+              }
+            });
+          } catch {
+            toast.warning(t("watchFaststartSkipped"), { autoClose: 8000 });
+            uploadFile = file;
+          }
+        }
+
+        const contentType = inferVideoContentTypeForPresign(uploadFile);
 
         const presignRes = await authFetch("/api/r2/presign", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            fileName: file.name,
+            fileName: uploadFile.name,
             contentType,
-            size: file.size,
+            size: uploadFile.size,
           }),
         });
 
@@ -1649,7 +1743,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
               return;
             }
             await fetchCloudFolders();
-            const title = stripExt(file.name || "Video");
+            const title = stripExt(uploadFile.name || "Video");
             activeMediaTitleRef.current = title;
             ingestCloudUrl(publicUrl);
             setCloudDraft({
@@ -1659,16 +1753,19 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             });
             setCloudTitle(title);
             setCloudFolder("General");
+            if (shouldTranscodeToHls(uploadFile)) {
+              requestHlsTranscode(objectKey, publicUrl);
+            }
           } catch {
             toast.error(t("watchCloudUploadFailed"));
           } finally {
             setUploading(false);
           }
         };
-        xhr.send(file);
+        xhr.send(uploadFile);
       })();
     },
-    [fetchCloudFolders, ingestCloudUrl, t, user],
+    [fetchCloudFolders, ingestCloudUrl, requestHlsTranscode, t, user],
   );
 
   const onCloudFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1965,8 +2062,10 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const showFilePlayPrompt =
     Boolean(objectUrl)
     && !youtubeId
-    && fileVideoLoadState === "ready"
+    && (fileVideoLoadState === "ready" || durationSafe > 0)
     && !playing;
+  const fileLoadFailed =
+    Boolean(objectUrl) && !youtubeId && fileVideoLoadState === "error";
 
   const setVideoFitMode = useCallback((fit: WatchVideoFit) => {
     setVideoFit(fit);
@@ -2006,6 +2105,40 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
     }
   }, [hasMedia]);
 
+  const handleSeekScrubStart = useCallback(() => {
+    if (youtubeId && ytPlayerRef.current && durationSafe > 0) {
+      try {
+        scrubbingRef.current = true;
+        setScrubbing(true);
+        setScrubTime(ytPlayerRef.current.getCurrentTime());
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    const v = videoRef.current;
+    if (!v?.src || durationSafe <= 0) return;
+    scrubbingRef.current = true;
+    setScrubbing(true);
+    setScrubTime(v.currentTime);
+  }, [youtubeId, durationSafe]);
+
+  const handleSeekScrubChange = useCallback(
+    (x: number) => {
+      if (!Number.isFinite(x)) return;
+      if (youtubeId && ytPlayerRef.current) {
+        ytPlayerRef.current.seekTo(x, true);
+        setScrubTime(x);
+        return;
+      }
+      const v = videoRef.current;
+      if (!v?.src) return;
+      setScrubTime(x);
+      v.currentTime = x;
+    },
+    [youtubeId],
+  );
+
   const togglePlay = () => {
     if (youtubeId && ytPlayerRef.current) {
       const p = ytPlayerRef.current;
@@ -2023,7 +2156,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       return;
     }
     const v = videoRef.current;
-    if (!v?.src) {
+    if (!v || !objectUrl) {
       return;
     }
     if (v.paused) {
@@ -2139,6 +2272,25 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
         }
       }
     })();
+  };
+
+  const onVideoAreaTap = () => {
+    if (videoTapClickTimerRef.current) {
+      clearTimeout(videoTapClickTimerRef.current);
+    }
+    videoTapClickTimerRef.current = setTimeout(() => {
+      videoTapClickTimerRef.current = null;
+      togglePlay();
+    }, 220);
+  };
+
+  const onVideoAreaDoubleTap = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (videoTapClickTimerRef.current) {
+      clearTimeout(videoTapClickTimerRef.current);
+      videoTapClickTimerRef.current = null;
+    }
+    toggleStageFullscreen();
   };
 
   useEffect(() => {
@@ -2732,18 +2884,30 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       ) : null}
                       {objectUrl &&
                       !youtubeId &&
-                      fileVideoLoadState === "loading" ? (
+                      fileVideoLoadState === "loading" &&
+                      durationSafe <= 0 ? (
                         <div className="watch-party-media-status pointer-events-none">
                           <Film className="h-10 w-10 animate-pulse text-zinc-400" strokeWidth={1.5} aria-hidden />
                           <p className="text-sm font-medium text-zinc-200">{t("watchFileLoading")}</p>
                         </div>
                       ) : null}
+                      {objectUrl &&
+                      !youtubeId &&
+                      fileBuffering &&
+                      playing &&
+                      fileVideoLoadState !== "error" ? (
+                        <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-4">
+                          <p className="rounded-full bg-black/70 px-3 py-1 text-xs text-zinc-200">
+                            {t("watchFileStalled")}
+                          </p>
+                        </div>
+                      ) : null}
                       {showFilePlayPrompt ? (
-                        <div className="watch-party-media-status">
+                        <div className="watch-party-media-status pointer-events-none">
                           <button
                             type="button"
                             onClick={togglePlay}
-                            className="watch-party-play-prompt-btn"
+                            className="watch-party-play-prompt-btn pointer-events-auto"
                             aria-label={t("watchPlayerPlay")}
                           >
                             <Play className="h-8 w-8" strokeWidth={2} fill="currentColor" aria-hidden />
@@ -2754,10 +2918,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                           <p className="text-xs text-zinc-400">{t("watchTapToPlayHint")}</p>
                         </div>
                       ) : null}
-                      {objectUrl &&
-                      !youtubeId &&
-                      fileVideoLoadState === "error" ? (
-                        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-black/90 px-4 text-center">
+                      {fileLoadFailed ? (
+                        <div className="watch-party-media-error absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/90 px-4 text-center">
                           <p className="text-xs text-zinc-300 sm:text-sm">
                             {t("watchFileLoadError")}
                           </p>
@@ -2782,16 +2944,11 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       key={objectUrl}
                       ref={videoRef}
                       className="watch-party-video-el absolute inset-0 z-[2] h-full w-full"
-                      crossOrigin={
-                        subtitleUrl && !subtitleUrl.startsWith("blob:")
-                          ? "anonymous"
-                          : undefined
-                      }
                       playsInline
-                      preload="auto"
-                      src={objectUrl}
+                      preload="metadata"
                       onPlay={() => {
                         setPlaying(true);
+                        setFileBuffering(false);
                         clearPartnerPlayGate();
                         onLocalInteraction();
                       }}
@@ -2803,28 +2960,13 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         syncSubtitleOverlay(e.currentTarget.currentTime);
                         onSeeked();
                       }}
-                      onLoadedData={() => {
-                        setFileVideoLoadState("ready");
-                      }}
-                      onWaiting={() => {
-                        setFileVideoLoadState("loading");
-                      }}
-                      onPlaying={() => {
-                        setFileVideoLoadState("ready");
-                      }}
-                      onError={() => {
-                        setFileVideoLoadState("error");
-                        toast.error(t("watchFileLoadError"), { autoClose: 10_000 });
-                      }}
                       onLoadedMetadata={(e) => {
                         const v = e.currentTarget;
                         setDuration(v.duration);
                         setUiTime(v.currentTime);
                         setVolume(v.volume);
                         setPlaying(!v.paused);
-                        if (Number.isFinite(v.duration) && v.duration > 0) {
-                          setFileVideoLoadState("ready");
-                        }
+                        markVideoPlayable(v);
                         const pending = pendingFileSyncRef.current;
                         if (pending) {
                           pendingFileSyncRef.current = null;
@@ -2842,6 +2984,32 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                             });
                           }
                         }
+                      }}
+                      onLoadedData={(e) => {
+                        markVideoPlayable(e.currentTarget);
+                      }}
+                      onCanPlay={(e) => {
+                        markVideoPlayable(e.currentTarget);
+                        setFileBuffering(false);
+                      }}
+                      onPlaying={(e) => {
+                        markVideoPlayable(e.currentTarget);
+                        setFileBuffering(false);
+                      }}
+                      onWaiting={() => {
+                        setFileBuffering(true);
+                      }}
+                      onError={(e) => {
+                        const v = e.currentTarget;
+                        const code = v.error?.code;
+                        if (code === MediaError.MEDIA_ERR_ABORTED) {
+                          return;
+                        }
+                        if (v.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !v.paused) {
+                          return;
+                        }
+                        setFileVideoLoadState("error");
+                        toast.error(t("watchFileLoadError"), { autoClose: 10_000 });
                       }}
                       onTimeUpdate={(e) => {
                         if (scrubbingRef.current) {
@@ -2880,6 +3048,15 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       ) : null}
                       </>
                       ) : null}
+                      {hasMedia && !fileLoadFailed ? (
+                        <button
+                          type="button"
+                          className="watch-party-video-tap-layer"
+                          aria-label={playing ? t("watchPlayerPause") : t("watchPlayerPlay")}
+                          onClick={onVideoAreaTap}
+                          onDoubleClick={onVideoAreaDoubleTap}
+                        />
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -2897,43 +3074,20 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                     <span className="tabular-nums text-[10px] text-zinc-400 shrink-0 w-10 text-right">
                       {formatWatchTime(displayTime)}
                     </span>
-                    <input
-                      type="range"
-                      aria-label={t("watchPlayerSeek")}
+                    <WatchSeekBar
+                      duration={durationSafe}
+                      displayTime={displayTime}
                       disabled={!hasMedia || durationSafe <= 0}
-                      min={0}
-                      max={durationSafe > 0 ? durationSafe : 1}
-                      step={0.1}
-                      value={durationSafe > 0 ? Math.min(displayTime, durationSafe) : 0}
-                      onPointerDown={() => {
-                        if (youtubeId && ytPlayerRef.current && durationSafe > 0) {
-                          try {
-                            scrubbingRef.current = true;
-                            setScrubbing(true);
-                            setScrubTime(ytPlayerRef.current.getCurrentTime());
-                          } catch { /* ignore */ }
-                          return;
-                        }
-                        const v = videoRef.current;
-                        if (!v?.src || durationSafe <= 0) return;
-                        scrubbingRef.current = true;
-                        setScrubbing(true);
-                        setScrubTime(v.currentTime);
+                      seekLabel={t("watchPlayerSeek")}
+                      formatTime={formatWatchTime}
+                      youtubeId={youtubeId}
+                      videoSrc={objectUrl && !youtubeId ? objectUrl : null}
+                      onPointerDownScrub={handleSeekScrubStart}
+                      onScrubChange={handleSeekScrubChange}
+                      onScrubEnd={() => {
+                        scrubbingRef.current = false;
+                        setScrubbing(false);
                       }}
-                      onChange={(e) => {
-                        const x = Number(e.target.value);
-                        if (!Number.isFinite(x)) return;
-                        if (youtubeId && ytPlayerRef.current) {
-                          ytPlayerRef.current.seekTo(x, true);
-                          setScrubTime(x);
-                          return;
-                        }
-                        const v = videoRef.current;
-                        if (!v?.src) return;
-                        setScrubTime(x);
-                        v.currentTime = x;
-                      }}
-                      className="watch-party-range watch-party-range--seek disabled:opacity-40"
                     />
                     <span className="tabular-nums text-[10px] leading-none text-zinc-400 shrink-0 w-10 text-left">
                       {formatWatchTime(durationSafe)}

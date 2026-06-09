@@ -247,9 +247,7 @@ export function PreplyLoginPanel({
               autoComplete="off"
               value={email}
               placeholder={
-                credsLoading
-                  ? t("preplyLoginLoadingNotes")
-                  : t("preplyLoginShortHint")
+                credsLoading ? t("preplyLoginLoadingNotes") : ""
               }
               disabled={busy || credsLoading || !profileId.trim()}
               className={`${DOLPHIN_INPUT_CLASS} cursor-default`}
@@ -264,9 +262,7 @@ export function PreplyLoginPanel({
                 autoComplete="off"
                 value={password}
                 placeholder={
-                  credsLoading
-                    ? t("preplyLoginLoadingNotes")
-                    : t("preplyLoginShortHint")
+                  credsLoading ? t("preplyLoginLoadingNotes") : ""
                 }
                 disabled={busy || credsLoading || !profileId.trim()}
                 className={`${DOLPHIN_INPUT_CLASS} cursor-default pr-11`}
@@ -287,10 +283,6 @@ export function PreplyLoginPanel({
             </div>
           </Field>
         </div>
-
-        <p className="text-center text-[11px] text-zinc-500 dark:text-zinc-400">
-          {t("preplyLoginShortHint")}
-        </p>
 
         <button
           type="button"

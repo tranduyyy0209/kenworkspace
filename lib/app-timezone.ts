@@ -1,6 +1,6 @@
 import { fromZonedTime, toZonedTime } from "date-fns-tz";
 
-/** App-wide timezone for daily tasks, calendar, push, streak (US Eastern). */
+/** App-wide timezone for calendar, push quiet hours, etc. (US Eastern). Daily Tasks use {@link DAILY_TASK_TIMEZONE} in lib/daily-task-date.ts. */
 export const DEFAULT_APP_TIMEZONE = "America/New_York";
 
 /** Legacy VN zones — migrated to {@link DEFAULT_APP_TIMEZONE}. */

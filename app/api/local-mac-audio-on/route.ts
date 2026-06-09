@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json(
     {
       error:
-        "Cần JSON voice (TTS hội thoại). Test pink noise: npm run blackhole:feed",
+        "Cần JSON voice (TTS hội thoại).",
     },
     { status: 400 },
   );

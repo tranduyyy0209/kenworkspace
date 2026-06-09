@@ -8,13 +8,15 @@ export type LessonVoiceSegment = {
   durationSec?: number;
 };
 
+import { speechTargetSec } from "@/lib/preply-lesson-voice-density";
+
 export type LessonVoiceMessage = {
   role: LessonVoiceRole;
   text: string;
   atSec?: number;
 };
 
-const MAX_CHUNK_CHARS = 380;
+const MAX_CHUNK_CHARS = 520;
 
 const STUDENT_OPENER_SPOKEN = [
   "I am ready, I have the lesson chat open.",
@@ -215,16 +217,14 @@ const LECTURE_FRAMES: ((t: string) => string)[] = [
 ];
 
 /** Pad sparse scripts until ~full lesson speech. */
-function densifyTutorSpeech(
+export function densifyTutorSpeechForLesson(
   segments: LessonVoiceSegment[],
   durationSec: number,
 ): LessonVoiceSegment[] {
-  const targetRatio =
-    durationSec <= 26 * 60 ? 0.62 : durationSec <= 55 * 60 ? 0.88 : 0.9;
-  const targetSec = durationSec * targetRatio;
+  const targetSec = speechTargetSec(durationSec);
   let out = [...segments];
   let guard = 0;
-  const maxGuard = durationSec <= 26 * 60 ? 200 : 500;
+  const maxGuard = durationSec <= 26 * 60 ? 800 : 8000;
 
   while (totalSpeechSec(out) < targetSec && guard < maxGuard) {
     guard += 1;
@@ -276,8 +276,8 @@ export function voiceCaps(
 
   const isTrial = durationSec <= 26 * 60;
   const tutorTarget = isTrial
-    ? clampInt(Math.round(minutes * 6), 80, 200)
-    : clampInt(Math.round(minutes * 5), 180, 600);
+    ? clampInt(Math.round(minutes * 22), 200, 900)
+    : clampInt(Math.round(minutes * 38), 600, 2800);
 
   const studentTarget = isTrial
     ? clampInt(Math.round(minutes * 0.12), 2, 4)
@@ -402,7 +402,7 @@ export function buildLessonVoiceScript(
     studentCount += 1;
   }
 
-  let dense = densifyTutorSpeech(out, d);
+  let dense = densifyTutorSpeechForLesson(out, d);
   dense.sort((a, b) => a.atSec - b.atSec);
   return dense;
 }
@@ -426,7 +426,7 @@ export function resolveNonOverlappingVoiceTimeline(
   for (const seg of tutors) {
     const dur = seg.durationSec!;
     out.push({ ...seg, atSec: cursor, durationSec: dur });
-    cursor += dur + 1 + Math.floor(Math.random() * 2);
+    cursor += dur;
     cursor = clampInt(cursor, 0, durationSec - 4);
   }
 

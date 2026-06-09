@@ -1,6 +1,7 @@
 "use client";
 
-import { HighlightableSegment, inputClass, selectClass } from "@/components/ielts";
+import type { ReactNode } from "react";
+import { HighlightableSegment, inputClass, selectClass, ieltsSectionCardClass } from "@/components/ielts";
 import { groupSummaryBlankParagraphs } from "@/lib/reading-passage-format";
 import { QBadge } from "@/app/listening/[setId]/[testId]/components/shared/QBadge";
 import type { ReadingQuestionBlock } from "@/lib/reading-content";
@@ -19,14 +20,31 @@ function formatCorrectAnswer(ans: string | string[] | undefined): string {
     return Array.isArray(ans) ? ans.join(" / ") : String(ans);
 }
 
+const readingGapInputWidth = "w-[5.25rem] min-w-[4.5rem] max-w-[6rem]";
+
 const readingInputClass = (correct: boolean | null) =>
-    inputClass(correct, "min-w-[7rem]");
+    inputClass(correct, readingGapInputWidth);
 
 const summarySelectClass = (correct: boolean | null) =>
     `${selectClass(correct)} inline-block w-[3.25rem] max-w-[4rem] shrink-0 align-baseline mx-0.5`;
 
 const summaryInputClass = (correct: boolean | null) =>
     `${readingInputClass(correct)} inline-block align-baseline mx-0.5`;
+
+const readingAnswerRowClass =
+    "ielts-reading-answer-row flex flex-wrap items-start gap-x-2 gap-y-1.5";
+
+const readingNarrowSelectClass = (correct: boolean | null) =>
+    `${selectClass(correct)} h-10 w-[4.25rem] shrink-0 px-2 text-sm`;
+
+const readingTfngSelectClass = (correct: boolean | null) =>
+    `${selectClass(correct)} h-10 w-[7.75rem] shrink-0 px-2 text-sm`;
+
+function ReadingSectionCard({ children }: { children: ReactNode }) {
+    return (
+        <section className={`mt-2 ${ieltsSectionCardClass}`}>{children}</section>
+    );
+}
 
 export type ReadingBlockRendererProps = {
     block: ReadingQuestionBlock;
@@ -103,7 +121,8 @@ export function ReadingBlockRenderer({
         return (
             <div className="ielts-reading-tfng-block space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
-                <ul className="ielts-reading-tfng-questions">
+                <ReadingSectionCard>
+                <ul className="ielts-reading-tfng-questions space-y-2">
                     {block.questions.map(({ qNum, text }) => {
                         const correct = isCorrect(qNum);
                         const val = answers[qNum] ?? "";
@@ -111,7 +130,7 @@ export function ReadingBlockRenderer({
                             <li
                                 key={qNum}
                                 id={`reading-answer-${qNum}`}
-                                className="ielts-reading-tfng-row"
+                                className={readingAnswerRowClass}
                                 data-question-number={qNum}
                             >
                                 <QBadge
@@ -131,7 +150,7 @@ export function ReadingBlockRenderer({
                                         }
                                         disabled={submitted}
                                         aria-label={`Answer ${qNum}`}
-                                        className={`${selectClass(correct)} ielts-reading-tfng-select`}
+                                        className={readingTfngSelectClass(correct)}
                                     >
                                         <option value=""> </option>
                                         {options.map(({ value, label }) => (
@@ -141,10 +160,9 @@ export function ReadingBlockRenderer({
                                         ))}
                                     </select>
                                 )}
-                                <div className="ielts-reading-tfng-statement-wrap">
+                                <div className="ielts-reading-question-text min-w-[8rem] flex-1">
                                     <HighlightableSegment
                                         id={seg("q", qNum)}
-                                        className="ielts-reading-tfng-statement"
                                     >
                                         {text}
                                     </HighlightableSegment>
@@ -161,6 +179,7 @@ export function ReadingBlockRenderer({
                         );
                     })}
                 </ul>
+                </ReadingSectionCard>
             </div>
         );
     }
@@ -169,8 +188,9 @@ export function ReadingBlockRenderer({
         return (
             <div className="ielts-reading-tfng-block space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
+                <ReadingSectionCard>
                 {block.exampleText ? (
-                    <p className="ielts-reading-example whitespace-pre-line">
+                    <p className="ielts-reading-example mb-3 whitespace-pre-line">
                         <HighlightableSegment id={seg("example")}>
                             {block.exampleText}
                         </HighlightableSegment>
@@ -179,13 +199,13 @@ export function ReadingBlockRenderer({
                 {block.headings ? (
                     <>
                         {block.listTitle ? (
-                            <p className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">
+                            <p className="mb-2 text-sm font-semibold text-zinc-600 dark:text-zinc-400">
                                 <HighlightableSegment id={seg("listtitle")}>
                                     {block.listTitle}
                                 </HighlightableSegment>
                             </p>
                         ) : null}
-                        <ul className="ielts-reading-list-box">
+                        <ul className="ielts-reading-list-box mb-4">
                             {block.headings.map(({ letter, text }) => (
                                 <li key={letter}>
                                     <strong className="font-semibold">
@@ -201,15 +221,16 @@ export function ReadingBlockRenderer({
                         </ul>
                     </>
                 ) : null}
-                <ul className="ielts-reading-tfng-questions">
+                <ul className="ielts-reading-tfng-questions space-y-2">
                     {block.items.map(({ qNum, text }) => {
                         const correct = isCorrect(qNum);
                         const val = answers[qNum] ?? "";
+                        const showText = text.trim().length > 0;
                         return (
                             <li
                                 key={qNum}
                                 id={`reading-answer-${qNum}`}
-                                className="ielts-reading-question-row ielts-reading-question-row--narrow-select"
+                                className={readingAnswerRowClass}
                                 data-question-number={qNum}
                             >
                                 <QBadge
@@ -227,7 +248,7 @@ export function ReadingBlockRenderer({
                                         }
                                         disabled={submitted}
                                         aria-label={`Answer ${qNum}`}
-                                        className={`${selectClass(correct)} ielts-reading-tfng-select`}
+                                        className={readingNarrowSelectClass(correct)}
                                     >
                                         <option value=""> </option>
                                         {block.letters.map((L) => (
@@ -237,7 +258,8 @@ export function ReadingBlockRenderer({
                                         ))}
                                     </select>
                                 )}
-                                <div className="ielts-reading-question-text">
+                                {showText ? (
+                                <div className="ielts-reading-question-text min-w-[8rem] flex-1">
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
@@ -250,10 +272,19 @@ export function ReadingBlockRenderer({
                                         />
                                     ) : null}
                                 </div>
+                                ) : !pdfMode && submitted ? (
+                                    <ReadingAnswerFeedback
+                                        correct={correct}
+                                        correctText={formatCorrectAnswer(
+                                            getCorrectAnswerText?.(qNum),
+                                        )}
+                                    />
+                                ) : null}
                             </li>
                         );
                     })}
                 </ul>
+                </ReadingSectionCard>
             </div>
         );
     }
@@ -262,6 +293,7 @@ export function ReadingBlockRenderer({
         return (
             <div className="space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
+                <ReadingSectionCard>
                 <ul className="list-disc space-y-2 pl-6 text-base">
                     {block.items.map(({ qNum, textBefore, textAfter }) => {
                         const correct = isCorrect(qNum);
@@ -300,6 +332,7 @@ export function ReadingBlockRenderer({
                         );
                     })}
                 </ul>
+                </ReadingSectionCard>
             </div>
         );
     }
@@ -308,12 +341,13 @@ export function ReadingBlockRenderer({
         return (
             <div className="ielts-reading-tfng-block space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
-                <p className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">
+                <ReadingSectionCard>
+                <p className="mb-2 text-sm font-semibold text-zinc-600 dark:text-zinc-400">
                     <HighlightableSegment id={seg("listlabel")}>
                         {block.listLabel ?? "List of Endings"}
                     </HighlightableSegment>
                 </p>
-                <ul className="ielts-reading-list-box">
+                <ul className="ielts-reading-list-box mb-4">
                     {block.people.map(({ letter, name }) => (
                         <li key={letter}>
                             <strong className="font-semibold">{letter}</strong>{" "}
@@ -323,7 +357,7 @@ export function ReadingBlockRenderer({
                         </li>
                     ))}
                 </ul>
-                <ul className="ielts-reading-tfng-questions">
+                <ul className="ielts-reading-tfng-questions space-y-2">
                     {block.items.map(({ qNum, text }) => {
                         const correct = isCorrect(qNum);
                         const val = answers[qNum] ?? "";
@@ -331,7 +365,7 @@ export function ReadingBlockRenderer({
                             <li
                                 key={qNum}
                                 id={`reading-answer-${qNum}`}
-                                className="ielts-reading-question-row ielts-reading-question-row--narrow-select"
+                                className={readingAnswerRowClass}
                                 data-question-number={qNum}
                             >
                                 <QBadge
@@ -349,7 +383,7 @@ export function ReadingBlockRenderer({
                                         }
                                         disabled={submitted}
                                         aria-label={`Answer ${qNum}`}
-                                        className={`${selectClass(correct)} ielts-reading-tfng-select`}
+                                        className={readingNarrowSelectClass(correct)}
                                     >
                                         <option value=""> </option>
                                         {block.people.map(({ letter: L }) => (
@@ -359,7 +393,7 @@ export function ReadingBlockRenderer({
                                         ))}
                                     </select>
                                 )}
-                                <div className="ielts-reading-question-text">
+                                <div className="ielts-reading-question-text min-w-[8rem] flex-1">
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
@@ -376,6 +410,7 @@ export function ReadingBlockRenderer({
                         );
                     })}
                 </ul>
+                </ReadingSectionCard>
             </div>
         );
     }
@@ -387,7 +422,8 @@ export function ReadingBlockRenderer({
         return (
             <div className="space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
-                <div className="summary-body">
+                <ReadingSectionCard>
+                <div className="summary-body leading-relaxed">
                     {paragraphs.map((group, gi) => (
                         <p key={gi}>
                             {group.map(({ qNum, prefix, suffix }) => {
@@ -447,6 +483,7 @@ export function ReadingBlockRenderer({
                         </p>
                     ))}
                 </div>
+                </ReadingSectionCard>
             </div>
         );
     }
@@ -455,6 +492,8 @@ export function ReadingBlockRenderer({
         return (
             <div className="ielts-reading-mc-block space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
+                <ReadingSectionCard>
+                <div className="space-y-4">
                 {block.questions.map(({ qNum, text, options }) => {
                     const correct = isCorrect(qNum);
                     const val = answers[qNum] ?? "";
@@ -465,13 +504,13 @@ export function ReadingBlockRenderer({
                             className="ielts-reading-mc-item"
                             data-question-number={qNum}
                         >
-                            <div className="ielts-reading-mc-stem">
+                            <div className="ielts-reading-mc-stem flex flex-nowrap items-start gap-2">
                                 <QBadge
                                     qNum={qNum}
                                     correct={correct}
                                     variant={badgeVariant}
                                 />
-                                <div className="ielts-reading-question-text">
+                                <div className="ielts-reading-question-text min-w-0 flex-1">
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
@@ -549,6 +588,8 @@ export function ReadingBlockRenderer({
                         </div>
                     );
                 })}
+                </div>
+                </ReadingSectionCard>
             </div>
         );
     }
@@ -560,7 +601,8 @@ export function ReadingBlockRenderer({
         return (
             <div className="space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
-                <div className="summary-options-grid ielts-reading-list-box">
+                <ReadingSectionCard>
+                <div className="summary-options-grid ielts-reading-list-box mb-4">
                     {block.options.map(({ letter, text }) => (
                         <p key={letter}>
                             <strong>{letter}.</strong>{" "}
@@ -641,6 +683,7 @@ export function ReadingBlockRenderer({
                         </p>
                     ))}
                 </div>
+                </ReadingSectionCard>
             </div>
         );
     }

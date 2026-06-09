@@ -1,5 +1,6 @@
 /** Browser TTS for English headwords (US). */
 
+import { resolveBrowserSpeechVoice } from "@/lib/tts-voice-preference";
 import {
   flashcardHeading,
   flashcardWordWithoutGloss,
@@ -44,6 +45,8 @@ export function speakEnglish(
   const utterance = new SpeechSynthesisUtterance(spoken);
   utterance.lang = opts.lang ?? "en-US";
   utterance.rate = opts.rate ?? 0.82;
+  const voice = resolveBrowserSpeechVoice();
+  if (voice) utterance.voice = voice;
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(utterance);
 }

@@ -92,47 +92,64 @@ function replaceBlockWithSentenceSpans(
   return startIndex + parts.length;
 }
 
-/** Inject per-sentence spans using the canonical body sentence list. */
+/** Count injected sentence spans (0 if none). */
+export function countArticleListenMarkers(root: ParentNode | null): number {
+  if (!root) return 0;
+  return root.querySelectorAll("[data-article-sidx]").length;
+}
+
+/** Wrap each block's sentences in highlight spans; returns sentences injected. */
 export function injectArticleListenMarkers(
   root: HTMLElement | null,
-  bodySentences: string[],
-): void {
-  if (!root || !bodySentences.length) return;
+  _bodySentences?: string[],
+): number {
+  if (!root) return 0;
 
   let idx = 0;
+  let injected = 0;
   for (const block of collectBlocks(root)) {
-    if (block.querySelector("[data-article-sidx]")) continue;
+    if (block.querySelector("[data-article-sidx]")) {
+      const blockText = normalizeArticleListenText(block.textContent ?? "");
+      const parts = splitArticleSentences(blockText);
+      idx += parts.length;
+      continue;
+    }
     const blockText = normalizeArticleListenText(block.textContent ?? "");
     if (!blockText) continue;
 
     const parts = splitArticleSentences(blockText);
     if (!parts.length) continue;
 
-    const expected = bodySentences.slice(idx, idx + parts.length);
-    const matches =
-      expected.length === parts.length &&
-      expected.every((s, i) => s === parts[i]);
-
-    if (!matches) {
-      idx += parts.length;
-      continue;
-    }
-
+    const before = idx;
     idx = replaceBlockWithSentenceSpans(block as HTMLElement, idx);
+    injected += idx - before;
   }
+  return injected;
 }
 
-export function setActiveArticleListenSentence(activeIndex: number): void {
-  document
+export function setActiveArticleListenSentence(
+  activeIndex: number,
+  root?: ParentNode | null,
+  options?: { autoScroll?: boolean },
+): void {
+  const scope = root ?? document;
+  scope
     .querySelectorAll<HTMLElement>(".article-listen-sentence.is-active")
     .forEach((el) => {
       el.classList.remove("is-active");
     });
   if (activeIndex < 0) return;
-  const el = document.querySelector<HTMLElement>(
+  const el = scope.querySelector<HTMLElement>(
     `[data-article-sidx="${activeIndex}"]`,
   );
   if (!el) return;
   el.classList.add("is-active");
-  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (options?.autoScroll === false) return;
+
+  const rect = el.getBoundingClientRect();
+  const vh = window.innerHeight || document.documentElement.clientHeight;
+  const fullyOffScreen = rect.bottom < 0 || rect.top > vh;
+  if (fullyOffScreen) {
+    el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
 }

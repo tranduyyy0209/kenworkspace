@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { appLocalDateYmd, getAppTimeZone } from "@/lib/app-timezone";
+import {
+  dailyTaskLocalDate,
+  getDailyTaskTimeZone,
+} from "@/lib/daily-task-date";
 import {
   CHESS_PUZZLES_DAILY_COUNTER_KEY,
   CHESS_PUZZLES_DAILY_TASK_KEY,
@@ -25,14 +28,14 @@ export async function chessDailyCounterDateForUser(
   _userId: string,
   _db: SupabaseClient = supabaseForUserData(),
 ): Promise<string> {
-  return appLocalDateYmd();
+  return dailyTaskLocalDate();
 }
 
 export async function chessDailyCounterTimezoneForUser(
   _userId: string,
   _db: SupabaseClient = supabaseForUserData(),
 ): Promise<string> {
-  return getAppTimeZone();
+  return getDailyTaskTimeZone();
 }
 
 export async function readChessDailyCounterSnapshot(

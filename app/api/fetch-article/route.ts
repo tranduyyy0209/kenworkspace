@@ -454,6 +454,44 @@ async function extractArticle(
     return finalizeExtractedArticle(readabilityPayload);
 }
 
+/** HBR: fetch direct + Wayback in parallel, then keep the fuller body. */
+async function fetchHbrArticle(key: string): Promise<{
+    article: ArticlePayload | null;
+    source: "direct" | "wayback" | null;
+}> {
+    const [directResult, waybackHtml] = await Promise.all([
+        fetchHtml(key).catch(() => null),
+        fetchViaWayback(key),
+    ]);
+
+    const directArticle = directResult
+        ? await extractArticle(directResult.html, directResult.finalUrl)
+        : null;
+    const waybackArticle = waybackHtml
+        ? await extractArticle(waybackHtml, key)
+        : null;
+
+    const directLen = directArticle?.textContent?.length ?? 0;
+    const waybackLen = waybackArticle?.textContent?.length ?? 0;
+
+    if (directLen >= 2000 && directLen >= waybackLen) {
+        return { article: directArticle, source: "direct" };
+    }
+    if (waybackLen >= 2000 && waybackLen > directLen) {
+        return { article: waybackArticle, source: "wayback" };
+    }
+    if (directLen >= waybackLen && directArticle && directLen >= 80) {
+        return { article: directArticle, source: "direct" };
+    }
+    if (waybackArticle && waybackLen >= 80) {
+        return { article: waybackArticle, source: "wayback" };
+    }
+    if (directArticle) {
+        return { article: directArticle, source: "direct" };
+    }
+    return { article: waybackArticle, source: waybackArticle ? "wayback" : null };
+}
+
 export async function GET(req: NextRequest) {
     // Outermost safety net: Netlify converts any uncaught throw into a plain
     // "Internal Server Error" text body, which breaks res.json() on the client.
@@ -486,32 +524,32 @@ export async function GET(req: NextRequest) {
             /* cache read failed — fall through to live fetch */
         }
 
-        // HBR serves a corrupted articleBody to datacenter IPs. Wayback's
-        // archived snapshot was captured by a real browser session, so the
-        // text is intact. Try it first; fall through to direct fetch if no
-        // snapshot exists yet or extraction is too short to trust.
+        // HBR: race direct fetch vs Wayback (datacenter IPs get corrupted bodies).
         if (isHbrArticleUrl(key)) {
             try {
-                const waybackHtml = await fetchViaWayback(key);
-                if (waybackHtml) {
-                    const article = await extractArticle(waybackHtml, key);
-                    if (article && (article.textContent?.length ?? 0) > 2000) {
-                        try {
-                            cacheSet(key, article, ARCHIVE_CACHE_TTL_MS);
-                        } catch {
-                            /* cache write failed — still return the article */
-                        }
-                        return NextResponse.json(article, {
-                            headers: {
-                                "x-article-cache": "miss",
-                                "x-article-source": "wayback",
-                                ...NO_CACHE_HEADERS,
-                            },
-                        });
+                const { article, source } = await fetchHbrArticle(key);
+                if (article) {
+                    try {
+                        cacheSet(
+                            key,
+                            article,
+                            source === "wayback"
+                                ? ARCHIVE_CACHE_TTL_MS
+                                : CACHE_TTL_MS,
+                        );
+                    } catch {
+                        /* cache write failed — still return the article */
                     }
+                    return NextResponse.json(article, {
+                        headers: {
+                            "x-article-cache": "miss",
+                            "x-article-source": source ?? "direct",
+                            ...NO_CACHE_HEADERS,
+                        },
+                    });
                 }
             } catch {
-                /* Wayback failed — fall through to direct fetch */
+                /* HBR parallel fetch failed — fall through to generic path */
             }
         }
 

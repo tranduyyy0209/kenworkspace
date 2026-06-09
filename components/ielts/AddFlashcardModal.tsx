@@ -30,6 +30,11 @@ import {
   type EditableSenseDraft,
 } from "@/lib/flashcard-sense-edit";
 import {
+  formatFlashcardBilingualMeaning,
+  flashcardMeaningHasVietnamese,
+  parseFlashcardBilingualMeaning,
+} from "@/lib/flashcard-bilingual-meaning";
+import {
   dictionaryPosToFlashcardDb,
   formatWordWithPosShort,
 } from "@/lib/dictionary-pos";
@@ -86,8 +91,12 @@ export function AddFlashcardModal({
   const contextExampleRef = useRef(initialExample?.trim() ?? "");
   const skipDefineDebounceRef = useRef(false);
   const [lookupVersion, setLookupVersion] = useState(0);
+  const viEnrichKeyRef = useRef("");
 
-  const definitionPlain = draft?.sense.meaning ?? "";
+  const definitionPlain = draft
+    ? parseFlashcardBilingualMeaning(draft.sense.meaning).english.trim() ||
+      draft.sense.meaning.trim()
+    : "";
 
   useEffect(() => {
     setSearchInput(initialWord.trim());
@@ -183,6 +192,59 @@ export function AddFlashcardModal({
       abortRef.current?.abort();
     };
   }, [searchInput, lookupVersion, t]);
+
+  useEffect(() => {
+    if (!entry || !draft || defLoading) return;
+    if (flashcardMeaningHasVietnamese(draft.sense.meaning)) return;
+
+    const english =
+      parseFlashcardBilingualMeaning(draft.sense.meaning).english.trim() ||
+      draft.sense.meaning.trim();
+    if (!english) return;
+
+    const enrichKey = `${entry.word}:${selectedSenseIndex}:${english.slice(0, 80)}`;
+    if (viEnrichKeyRef.current === enrichKey) return;
+    viEnrichKeyRef.current = enrichKey;
+
+    const ctrl = new AbortController();
+    void fetch("/api/flashcards/enrich-gaps", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        word: entry.word.trim(),
+        partOfSpeech: draft.sense.partOfSpeech,
+        meaning: english,
+        needsSynonyms: false,
+        needsAntonyms: false,
+        needsDictionaryExample: false,
+        needsVietnameseMeaning: true,
+      }),
+      signal: ctrl.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { vietnameseMeaning?: string } | null) => {
+        if (ctrl.signal.aborted || !data?.vietnameseMeaning?.trim()) return;
+        setDraft((d) => {
+          if (!d || flashcardMeaningHasVietnamese(d.sense.meaning)) return d;
+          const parsed = parseFlashcardBilingualMeaning(d.sense.meaning);
+          const en = parsed.english.trim() || d.sense.meaning.trim();
+          return {
+            ...d,
+            sense: {
+              ...d.sense,
+              meaning: formatFlashcardBilingualMeaning(
+                entry.word.trim(),
+                data.vietnameseMeaning!,
+                en,
+              ),
+            },
+          };
+        });
+      })
+      .catch(() => {});
+
+    return () => ctrl.abort();
+  }, [defLoading, draft, entry, selectedSenseIndex]);
 
   function runDefineNow() {
     const w = searchInput.trim();
@@ -313,8 +375,14 @@ export function AddFlashcardModal({
     }
   };
 
+  useEffect(() => {
+    viEnrichKeyRef.current = "";
+  }, [lookupVersion]);
+
   const canSave =
-    !!draft?.word.trim() && !!draft.sense.meaning.trim() && !!entry;
+    !!draft?.word.trim() &&
+    !!definitionPlain &&
+    !!entry;
 
   const handleCreateSet = async () => {
     const name = newSetName.trim() || t("newSet");
@@ -497,11 +565,11 @@ export function AddFlashcardModal({
                   {t("searchButton")}
                 </button>
               </div>
-              <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                {searchInput.trim().length < 2
-                  ? t("flashcardAddWordMin")
-                  : t("flashcardAddWordHint")}
-              </p>
+              {searchInput.trim().length < 2 ? (
+                <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                  {t("flashcardAddWordMin")}
+                </p>
+              ) : null}
             </div>
 
             <div className="rounded-xl border border-zinc-200 bg-zinc-50/40 p-3 dark:border-zinc-700 dark:bg-zinc-800/25">
@@ -557,6 +625,7 @@ export function AddFlashcardModal({
                     sense={draft.sense}
                     wordFamily={draft.wordFamily}
                     readingExampleHtml={draft.readingExampleHtml}
+                    meaningLemma={entry.word.trim() || draft.snapshotLemma}
                     onSenseChange={(sense) =>
                       setDraft((d) => (d ? { ...d, sense } : d))
                     }

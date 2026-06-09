@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { VocabSpeakingBar } from "@/components/flashcards/VocabSpeakingBar";
+import { TtsVoiceSelect } from "@/components/tts/tts-voice-select";
 import { AgentSpeakingAvatar } from "@/features/call-ken/components/agent-speaking-avatar";
 import { MessageItem } from "@/features/call-ken/components/application/messaging/messaging";
 import { Button } from "@/features/call-ken/components/base/buttons/button";
@@ -1032,24 +1033,27 @@ When speaking aloud:
           ) : null}
 
           {isEmbedded && !isCompactEmbed ? (
-            <div className="flex w-full items-start gap-3">
-              <AgentSpeakingAvatar
-                size="compact"
-                isSpeaking={isAgentSpeaking}
-                isCallActive={Boolean(session)}
-                className="shrink-0"
-              />
-              <div className="min-w-0 flex-1 pt-0.5">
-                <p className="text-sm font-semibold leading-tight text-zinc-900 dark:text-zinc-100">
-                  {embeddedTitle?.trim() || "Your English Tutor"}
-                </p>
-                <p
-                  className="mt-1 text-xs leading-snug text-zinc-500 dark:text-zinc-400"
-                  aria-live="polite"
-                >
-                  {embeddedStatusText}
-                </p>
+            <div className="flex w-full flex-col gap-2">
+              <div className="flex w-full items-start gap-3">
+                <AgentSpeakingAvatar
+                  size="compact"
+                  isSpeaking={isAgentSpeaking}
+                  isCallActive={Boolean(session)}
+                  className="shrink-0"
+                />
+                <div className="min-w-0 flex-1 pt-0.5">
+                  <p className="text-sm font-semibold leading-tight text-zinc-900 dark:text-zinc-100">
+                    {embeddedTitle?.trim() || "Your English Tutor"}
+                  </p>
+                  <p
+                    className="mt-1 text-xs leading-snug text-zinc-500 dark:text-zinc-400"
+                    aria-live="polite"
+                  >
+                    {embeddedStatusText}
+                  </p>
+                </div>
               </div>
+              <TtsVoiceSelect compact className="w-full justify-start" />
             </div>
           ) : isEmbedded ? null : (
             <>
@@ -1140,6 +1144,10 @@ When speaking aloud:
                     <option value="fast">Fast</option>
                   </select>
                 </label>
+              </div>
+
+              <div className="z-10 flex w-full justify-end">
+                <TtsVoiceSelect />
               </div>
 
 
@@ -1242,38 +1250,43 @@ When speaking aloud:
           ) : null}
         </div>
         ) : isCompactEmbed ? (
-          <VocabSpeakingBar
-            phase={isVocabEmbed ? "live" : session ? "live" : "prep"}
-            loading={isVocabEmbed ? !session || loading : loading}
-            isAgentSpeaking={isAgentSpeaking}
-            statusText={embeddedStatusText}
-            idleLabel={
-              !isVocabEmbed ? embeddedIdleHint?.trim() || undefined : undefined
-            }
-            startLabel={!isVocabEmbed ? "Start call" : undefined}
-            startIconOnly={
-              embeddedVariant === "compact" && !isVocabEmbed && !isReadingCompactEmbed
-            }
-            minimal={isReadingCompactEmbed}
-            error={runtimeError}
-            onEnd={() => {
-              sessionRef.current?.close();
-              setSession(null);
-              setIsAgentSpeaking(false);
-            }}
-            onStart={
-              isVocabEmbed
-                ? runtimeError && !session
-                  ? () => {
-                      vocabAutoStartedRef.current = false;
-                      void startVocabSession();
-                    }
-                  : undefined
-                : !session
-                  ? () => void startEmbeddedCall()
-                  : undefined
-            }
-          />
+          <div className="flex w-full flex-col items-stretch gap-1.5">
+            <VocabSpeakingBar
+              phase={isVocabEmbed ? "live" : session ? "live" : "prep"}
+              loading={isVocabEmbed ? !session || loading : loading}
+              isAgentSpeaking={isAgentSpeaking}
+              statusText={embeddedStatusText}
+              idleLabel={
+                !isVocabEmbed ? embeddedIdleHint?.trim() || undefined : undefined
+              }
+              startLabel={!isVocabEmbed ? "Start call" : undefined}
+              startIconOnly={
+                embeddedVariant === "compact" && !isVocabEmbed && !isReadingCompactEmbed
+              }
+              minimal={isReadingCompactEmbed}
+              error={runtimeError}
+              onEnd={() => {
+                sessionRef.current?.close();
+                setSession(null);
+                setIsAgentSpeaking(false);
+              }}
+              onStart={
+                isVocabEmbed
+                  ? runtimeError && !session
+                    ? () => {
+                        vocabAutoStartedRef.current = false;
+                        void startVocabSession();
+                      }
+                    : undefined
+                  : !session
+                    ? () => void startEmbeddedCall()
+                    : undefined
+              }
+            />
+            {!isReadingCompactEmbed ? (
+              <TtsVoiceSelect compact className="justify-center px-1" />
+            ) : null}
+          </div>
         ) : null}
 
         {!isEmbedded && attachmentPreview ? (

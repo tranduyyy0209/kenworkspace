@@ -7,6 +7,7 @@ import {
   OPENAI_TTS_VOICE,
 } from "@/lib/openai-tts-config";
 import { synthesizeOpenAiSpeechMp3 } from "@/lib/openai-tts-server";
+import { isValidOpenAiTtsVoice } from "@/lib/tts-voice-preference";
 
 export const maxDuration = 60;
 
@@ -18,6 +19,7 @@ export async function GET() {
 
 const bodySchema = z.object({
   text: z.string().min(1).max(OPENAI_TTS_ARTICLE_CHUNK_MAX + 50),
+  voice: z.string().optional(),
 });
 
 function ttsErrorMessage(err: unknown): string {
@@ -60,9 +62,13 @@ export async function POST(req: Request) {
   }
 
   try {
+    const voice =
+      parsed.data.voice && isValidOpenAiTtsVoice(parsed.data.voice)
+        ? parsed.data.voice
+        : OPENAI_TTS_VOICE;
     const buffer = await synthesizeOpenAiSpeechMp3(parsed.data.text, {
       model: OPENAI_TTS_ARTICLE_MODEL,
-      voice: OPENAI_TTS_VOICE,
+      voice,
       speed: OPENAI_TTS_ARTICLE_SPEED,
       maxInputChars: OPENAI_TTS_ARTICLE_CHUNK_MAX,
     });

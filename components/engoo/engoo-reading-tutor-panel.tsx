@@ -29,10 +29,10 @@ export function EngooReadingTutorPanel({
 }) {
   const getApiKey = useMemo(
     () => async () => {
-      const res = await fetch("/api/realtime-client-secret");
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed to get session");
-      return { apiKey: data.apiKey };
+      const { fetchRealtimeClientSecret } = await import(
+        "@/lib/fetch-realtime-client-secret"
+      );
+      return { apiKey: await fetchRealtimeClientSecret() };
     },
     [],
   );

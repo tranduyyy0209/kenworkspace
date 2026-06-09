@@ -6,6 +6,10 @@ import {
   ENGOO_READ_TASK_ID,
 } from "@/lib/daily-engoo-read";
 import {
+  GUARDIAN_HBR_READ_COUNTER_KEY,
+  GUARDIAN_HBR_READ_TASK_ID,
+} from "@/lib/daily-guardian-hbr-read";
+import {
   IELTS_WRITING_DAILY_TARGET_WORDS,
   IELTS_WRITING_DAILY_TASK_ID,
   IELTS_WRITING_WORDS_COUNTER_KEY,
@@ -45,7 +49,7 @@ export type CounterTaskConfig = {
 /** Counter-backed tasks — threshold lives on template `target_count`. */
 export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
   [ENGOO_READ_TASK_ID]: { counterKey: ENGOO_READ_COUNTER_KEY },
-  read_guardian: { counterKey: "guardian_read" },
+  [GUARDIAN_HBR_READ_TASK_ID]: { counterKey: GUARDIAN_HBR_READ_COUNTER_KEY },
   vocab_10: { counterKey: "vocab_ai" },
   vocab_practice_daily: { counterKey: "vocab_practice" },
   chess_puzzles_15: { counterKey: "chess" },
@@ -124,18 +128,21 @@ export function publishIeltsWritingWordsCounter(
   });
 }
 
-const GUARDIAN_READ_COUNT_STORAGE_PREFIX = "guardian_read_counted_v1_";
+const NEWS_LONG_READ_COUNT_STORAGE_PREFIX = "news_long_read_counted_v1_";
 
-/** +1 toward Guardian daily read (2 distinct articles per day). */
-export function tryIncrementGuardianReadCounter(articleUrl: string): void {
+/** +1 toward Guardian & HBR daily read (2 distinct articles per day, either source). */
+export function tryIncrementGuardianHbrReadCounter(articleUrl: string): void {
   if (typeof window === "undefined") return;
   const trimmed = articleUrl.trim();
   if (!trimmed) return;
-  const dedupeKey = `${GUARDIAN_READ_COUNT_STORAGE_PREFIX}${localDate()}:${trimmed.toLowerCase()}`;
+  const dedupeKey = `${NEWS_LONG_READ_COUNT_STORAGE_PREFIX}${localDate()}:${trimmed.toLowerCase()}`;
   if (sessionStorage.getItem(dedupeKey)) return;
   sessionStorage.setItem(dedupeKey, "1");
-  void incrementDailyCounter("guardian_read", "read_guardian");
+  void incrementDailyCounter(GUARDIAN_HBR_READ_COUNTER_KEY, GUARDIAN_HBR_READ_TASK_ID);
 }
+
+/** @deprecated Use {@link tryIncrementGuardianHbrReadCounter}. */
+export const tryIncrementGuardianReadCounter = tryIncrementGuardianHbrReadCounter;
 
 /** +1 after discussing one word with the vocab AI tutor. */
 export async function incrementVocabAiCounter(): Promise<{

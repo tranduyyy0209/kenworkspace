@@ -2,7 +2,7 @@
 
 import { NotesStructuredRenderer } from "@/app/listening/[setId]/[testId]/components/shared/NotesStructuredRenderer";
 import { consolidateInlineBlankSuffixes } from "@/lib/listening-notes-schema";
-import { HighlightableSegment, tickClass, inputClass } from "@/components/ielts";
+import { HighlightableSegment, tickClass, inputClass, ieltsSectionCardClass } from "@/components/ielts";
 import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
 import { PdfFillBlank } from "@/components/reading/reading-pdf-ui";
 import type { ReadingNotesCompletionBlock } from "@/lib/reading-content";
@@ -13,7 +13,7 @@ function formatCorrectAnswer(ans: string | string[] | undefined): string {
 }
 
 const readingInputClass = (correct: boolean | null) =>
-    inputClass(correct, "min-w-[6.5rem] max-w-full");
+    inputClass(correct, "w-[5.25rem] min-w-[4.5rem] max-w-[6rem]");
 
 type Props = {
     block: ReadingNotesCompletionBlock;
@@ -51,6 +51,7 @@ export function ReadingNotesRenderer({
         <div className="ielts-reading-notes-block">
             <ReadingBlockIntro block={block} blockIndex={blockIndex} />
 
+            <section className={`mt-2 ${ieltsSectionCardClass}`}>
             {block.sections && block.sections.length > 0 ? (
                 <div className="reading-notes-structured text-base">
                     {block.sections.map((section, sectionIndex) => (
@@ -69,7 +70,7 @@ export function ReadingNotesRenderer({
                             submitted={submitted}
                             segmentIdPrefix={`reading-b${blockIndex}`}
                             getCorrectAnswerText={getCorrect}
-                            defaultWidth="min-w-[6.5rem]"
+                            defaultWidth="w-[5.25rem] min-w-[4.5rem] max-w-[6rem]"
                             badgeVariant={pdfMode ? "pdf" : "badge"}
                             isFirstSection={sectionIndex === 0 && !block.title}
                             compactInlineBlank={block.compactInlineBlank ?? true}
@@ -138,6 +139,7 @@ export function ReadingNotesRenderer({
                     ))}
                 </div>
             )}
+            </section>
         </div>
     );
 }

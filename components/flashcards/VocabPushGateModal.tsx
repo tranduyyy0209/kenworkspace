@@ -48,50 +48,56 @@ function GateWordPreview({
   challenge,
   definition,
   example,
+  embedded = false,
 }: {
   challenge: VocabGateChallenge;
   definition: string;
   example: string;
+  embedded?: boolean;
 }) {
   const { t } = useI18n();
   const raw = flashcardWordWithoutGloss(challenge.word);
   const { lemma, posLabel } = flashcardHeading(raw, challenge.partOfSpeech ?? undefined);
   const displayLemma = lemma.trim() || raw.trim() || challenge.word.trim();
   const ipa = challenge.ipa?.trim();
-  const blockClass =
-    "mt-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm leading-relaxed text-zinc-800 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100";
   const labelClass =
-    "text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400";
+    "text-[11px] font-medium uppercase tracking-wide text-zinc-400 dark:text-zinc-500";
+  const bodyClass =
+    "mt-1 text-sm leading-relaxed text-zinc-700 dark:text-zinc-200";
 
   return (
-    <div className="mb-4 rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-800/40">
-      <p className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+    <div className={embedded ? "px-4 pt-4 pb-3" : "mb-4 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-800/40"}>
+      <p className="text-[15px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50">
         {displayLemma}
         {posLabel ? (
-          <span className="ml-2 text-sm font-normal text-zinc-500 dark:text-zinc-400">
+          <span className="ml-1.5 text-sm font-normal text-zinc-500 dark:text-zinc-400">
             ({posLabel})
           </span>
         ) : null}
         {ipa ? (
-          <span className="ml-2 text-sm font-normal tabular-nums text-zinc-500 dark:text-zinc-400">
+          <span className="ml-1.5 text-sm font-normal tabular-nums text-zinc-500 dark:text-zinc-400">
             /{ipa.replace(/^\/+|\/+$/g, "")}/
           </span>
         ) : null}
       </p>
-      <div className="mt-3 space-y-3">
-        {definition.trim() ? (
-          <div>
-            <p className={labelClass}>{t("meaning")}</p>
-            <p className={blockClass}>{definition}</p>
-          </div>
-        ) : null}
-        {example.trim() ? (
-          <div>
-            <p className={labelClass}>{t("example")}</p>
-            <p className={`${blockClass} italic`}>{example}</p>
-          </div>
-        ) : null}
-      </div>
+      {(definition.trim() || example.trim()) ? (
+        <div className="mt-3 space-y-3 border-t border-zinc-200/80 pt-3 dark:border-zinc-700/80">
+          {definition.trim() ? (
+            <div>
+              <p className={labelClass}>{t("meaning")}</p>
+              <p className={bodyClass}>{definition}</p>
+            </div>
+          ) : null}
+          {example.trim() ? (
+            <div>
+              <p className={labelClass}>{t("example")}</p>
+              <p className={`${bodyClass} italic text-zinc-600 dark:text-zinc-300`}>
+                {example}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -290,19 +296,23 @@ export function VocabPushGateModal({
             {t("vocabPushGateNone")}
           </p>
         ) : (
-          <>
+          <div className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/30">
             <GateWordPreview
+              embedded
               challenge={challenge!}
               definition={editDefinition}
               example={editExample}
             />
-            <FlashcardPracticeWriteStep
-              card={card}
-              vocabGateSubmit
-              gateDefinition={editDefinition.trim() || undefined}
-              onGatePassed={handleGatePassed}
-            />
-          </>
+            <div className="border-t border-zinc-200/80 px-4 py-3 dark:border-zinc-700/80">
+              <FlashcardPracticeWriteStep
+                card={card}
+                vocabGateSubmit
+                embeddedInGate
+                gateDefinition={editDefinition.trim() || undefined}
+                onGatePassed={handleGatePassed}
+              />
+            </div>
+          </div>
         )}
       </div>
     </div>

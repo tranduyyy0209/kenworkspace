@@ -32,4 +32,5 @@ export const FOOTBALL_READ_BODY_CLASS = [
   "[&_.bbc-reader-table-wrap]:my-8 [&_.bbc-reader-table-wrap]:overflow-x-auto [&_.bbc-reader-table-wrap]:rounded-xl [&_.bbc-reader-table-wrap]:border [&_.bbc-reader-table-wrap]:border-zinc-200/80 [&_.bbc-reader-table-wrap]:bg-white/80 [&_.bbc-reader-table-wrap]:shadow-sm dark:[&_.bbc-reader-table-wrap]:border-zinc-700 dark:[&_.bbc-reader-table-wrap]:bg-zinc-950/40",
   "[&_a]:font-medium [&_a]:text-rose-700 [&_a]:underline-offset-2 [&_a]:transition-colors hover:[&_a]:text-rose-800 hover:[&_a]:underline dark:[&_a]:text-rose-400 dark:hover:[&_a]:text-rose-300",
   "[&_hr]:my-10 [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-zinc-200 dark:[&_hr]:border-zinc-700",
+  "[&_.article-listen-sentence.is-active]:rounded-[3px] [&_.article-listen-sentence.is-active]:bg-[#fff9c4] [&_.article-listen-sentence.is-active]:px-0.5 [&_.article-listen-sentence.is-active]:font-medium [&_.article-listen-sentence.is-active]:text-black dark:[&_.article-listen-sentence.is-active]:bg-amber-200/50 dark:[&_.article-listen-sentence.is-active]:text-zinc-950",
 ].join(" ");

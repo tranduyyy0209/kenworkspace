@@ -76,7 +76,7 @@ function highlightCovering(
 
 export function HighlightableSegment({ id, children, as = "span", className = "", italicRanges, }: {
     id: string;
-    children: string;
+    children: ReactNode;
     as?: "span" | "strong";
     className?: string;
     /** Ranges in `children` (plain text) to render as <em>; from parseEngooUnderscoreItalic. */
@@ -91,21 +91,24 @@ export function HighlightableSegment({ id, children, as = "span", className = ""
         .sort((a, b) => a.start - b.start), [highlights, id]);
     const Tag = as === "strong" ? "strong" : "span";
     const baseClass = `highlight-segment ${className}`.trim();
+    const plainText = typeof children === "string" ? children : null;
     const italics = italicRanges ?? [];
-    const useRich = italics.length > 0 || segmentHighlights.length > 0;
-    if (!useRich) {
+    const useRich =
+        plainText != null &&
+        (italics.length > 0 || segmentHighlights.length > 0);
+    if (plainText == null || !useRich) {
         return (<Tag data-segment-id={id} className={baseClass}>
         {children}
       </Tag>);
     }
-    const bps = mergeSegmentBreakpoints(children.length, italics, segmentHighlights);
+    const bps = mergeSegmentBreakpoints(plainText.length, italics, segmentHighlights);
     const parts: ReactNode[] = [];
     for (let i = 0; i < bps.length - 1; i++) {
         const a = bps[i];
         const b = bps[i + 1];
         if (a >= b)
             continue;
-        const sub = children.slice(a, b);
+        const sub = plainText.slice(a, b);
         if (!sub)
             continue;
         let inner: ReactNode = sub;

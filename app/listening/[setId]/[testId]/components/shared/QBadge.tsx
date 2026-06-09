@@ -37,7 +37,7 @@ function QBadgeInner({ qNum, correct, variant = "badge", label }: Props) {
                 ? "border-rose-500 bg-rose-50/90 text-rose-800 dark:border-rose-600 dark:bg-rose-950/50 dark:text-rose-200"
                 : "border-zinc-300 bg-white text-zinc-800 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
         const El = scrollToAnswer ? "button" : "span";
-        const el = (<El type={scrollToAnswer ? "button" : undefined} onClick={scrollToAnswer ? handleClick : undefined} className={`flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md border px-1 text-xs font-semibold transition-colors ${color} ${clickableClass}`}>
+        const el = (<El type={scrollToAnswer ? "button" : undefined} onClick={scrollToAnswer ? handleClick : undefined} className={`inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md border px-1 align-middle text-xs font-semibold transition-colors ${color} ${clickableClass}`}>
         {display}
       </El>);
         return scrollTitle ? <Tooltip content={scrollTitle}>{el}</Tooltip> : el;

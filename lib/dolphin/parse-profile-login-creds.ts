@@ -11,8 +11,11 @@
 export type ProfileLoginCreds = {
   email: string;
   password: string;
+  /** Third Notes field — TOTP secret or recovery email depending on format. */
   totp: string;
 };
+
+export type GmailVerificationMode = "totp" | "recovery_email";
 
 /** Dolphin bulk-create stores pipe fields as HTML `<br>` — decode before parsing. */
 export function decodeDolphinNotesRaw(notes: string): string {
@@ -112,10 +115,43 @@ function normalizeTotpSecret(raw: string): string {
 }
 
 /** Base32 Google Authenticator secrets are usually 16+ chars (spaces allowed). */
-function looksLikeTotpSecret(raw: string): boolean {
+export function looksLikeTotpSecret(raw: string): boolean {
   const clean = raw.replace(/\s+/g, "");
   if (clean.length < 16) return false;
   return /^[A-Z2-7]+$/i.test(clean);
+}
+
+export function looksLikeRecoveryEmail(raw: string): boolean {
+  const t = raw.trim();
+  if (!t || !/@/.test(t)) return false;
+  if (looksLikeTotpSecret(t)) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t);
+}
+
+/** Classify Notes field 3 for Gmail login (2FA secret vs recovery email). */
+export function inferGmailVerification(thirdField: string): {
+  mode: GmailVerificationMode | null;
+  totpSecret: string;
+  recoveryEmail: string;
+} {
+  const third = thirdField.trim();
+  if (!third) {
+    return { mode: null, totpSecret: "", recoveryEmail: "" };
+  }
+  if (looksLikeRecoveryEmail(third)) {
+    return { mode: "recovery_email", totpSecret: "", recoveryEmail: third };
+  }
+  if (looksLikeTotpSecret(third)) {
+    return {
+      mode: "totp",
+      totpSecret: normalizeTotpSecret(third),
+      recoveryEmail: "",
+    };
+  }
+  if (/@/.test(third)) {
+    return { mode: "recovery_email", totpSecret: "", recoveryEmail: third };
+  }
+  return { mode: "totp", totpSecret: third, recoveryEmail: "" };
 }
 
 /** Infer Gmail vs Hotmail OAuth notes for `/api/dolphin/login`. */
@@ -129,8 +165,12 @@ export function inferNotesMailProvider(notes: string | undefined): {
   if (!creds) return { mailProvider: "gmail" };
   const pipeLine = formatProfileLoginNotesPipe(creds);
   const third = creds.totp;
+  const gmailVerify = inferGmailVerification(third);
   const oauthLike =
-    third.length > 12 && !/^\d{6}$/.test(third) && looksLikeTotpSecret(third);
+    gmailVerify.mode === "totp" &&
+    third.length > 12 &&
+    !/^\d{6}$/.test(third) &&
+    looksLikeTotpSecret(third);
   if (oauthLike || /@(outlook|hotmail|live)\./i.test(creds.email)) {
     return { mailProvider: "hotmail", mailReaderLine: pipeLine };
   }

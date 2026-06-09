@@ -5,6 +5,10 @@ import {
   DEFAULT_DAILY_TASK_TEMPLATES,
 } from "@/lib/daily-task-defaults";
 import {
+  GUARDIAN_HBR_READ_COUNTER_KEY,
+  GUARDIAN_HBR_READ_TASK_ID,
+} from "@/lib/daily-guardian-hbr-read";
+import {
   ENGOO_READ_COUNTER_KEY,
   ENGOO_READ_TASK_ID,
 } from "@/lib/daily-engoo-read";
@@ -17,7 +21,7 @@ import {
 /** Counter-backed daily tasks — keep in sync with daily-tasks-auto-detect.ts */
 export const DAILY_COUNTER_TASKS: Record<string, { counterKey: string }> = {
   [ENGOO_READ_TASK_ID]: { counterKey: ENGOO_READ_COUNTER_KEY },
-  read_guardian: { counterKey: "guardian_read" },
+  [GUARDIAN_HBR_READ_TASK_ID]: { counterKey: GUARDIAN_HBR_READ_COUNTER_KEY },
   vocab_10: { counterKey: "vocab_ai" },
   vocab_practice_daily: { counterKey: "vocab_practice" },
   chess_puzzles_15: { counterKey: "chess" },

@@ -1,6 +1,7 @@
 "use client";
 import type { SingleChoiceQuestion } from "@/lib/listening-part-content";
 import { HighlightableSegment } from "../HighlightContext";
+import { IeltsInstructionHighlight } from "@/components/ielts/IeltsInstructionHighlight";
 import { tickClass, listeningTitleClass, listeningQuestionTextClass, listeningOptionClass, listeningSectionCardClass, } from "./questionStyles";
 import { QBadge } from "./QBadge";
 function LetterRadioCircle({ letter, selected, disabled, isWrong, isCorrect, }: {
@@ -44,7 +45,9 @@ export function SingleChoiceSection({ instruction, questions, segmentIdPrefix, a
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
     return (<>
       {!instructionOutside && (<p className={`mb-2 text-base font-semibold text-zinc-800 dark:text-zinc-200`}>
-          <HighlightableSegment id={seg("single-inst")}>{instruction}</HighlightableSegment>
+          <HighlightableSegment id={seg("single-inst")}>
+            <IeltsInstructionHighlight text={instruction} />
+          </HighlightableSegment>
         </p>)}
       <section className={`${instructionOutside ? "mt-4" : "mt-4"} ${listeningSectionCardClass}`}>
         {title && (<p className="mb-4 text-center text-lg font-bold text-zinc-900 dark:text-zinc-100">

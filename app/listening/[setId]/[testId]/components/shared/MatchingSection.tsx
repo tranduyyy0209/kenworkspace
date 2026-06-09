@@ -1,5 +1,6 @@
 "use client";
 import { HighlightableSegment } from "../HighlightContext";
+import { IeltsInstructionHighlight } from "@/components/ielts/IeltsInstructionHighlight";
 import { QBadge } from "./QBadge";
 import { listeningSectionCardClass, selectClass, tickClass } from "./questionStyles";
 type Option = {
@@ -56,7 +57,7 @@ function renderItemRow({
     return (
         <li
             key={qNum}
-            className="flex flex-wrap items-center gap-2"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1"
             data-question-number={qNum}
         >
             {itemsBullet ? (
@@ -68,7 +69,7 @@ function renderItemRow({
                 </span>
             ) : null}
             <QBadge qNum={qNum} correct={correct} variant="border" />
-            <span className="min-w-0 flex-1 text-zinc-700 dark:text-zinc-300">
+            <span className="text-zinc-700 dark:text-zinc-300">
                 <HighlightableSegment id={`${segmentIdPrefix}-item-${qNum}`}>
                     {String(label)}
                 </HighlightableSegment>
@@ -141,7 +142,9 @@ export function MatchingSection({ instruction, title, optionsHeading, itemsHeadi
     return (<>
       {!instructionOutside ? (
       <p className="mb-2 text-base font-semibold text-zinc-800 dark:text-zinc-200">
-        <HighlightableSegment id={seg("inst")}>{instruction}</HighlightableSegment>
+        <HighlightableSegment id={seg("inst")}>
+          <IeltsInstructionHighlight text={instruction} />
+        </HighlightableSegment>
       </p>
       ) : null}
       {title && (<p className="mb-2 font-semibold text-zinc-700 dark:text-zinc-300">

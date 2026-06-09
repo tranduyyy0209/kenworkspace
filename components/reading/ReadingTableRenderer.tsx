@@ -2,6 +2,7 @@
 
 import { NotesCellParts } from "@/app/listening/[setId]/[testId]/components/shared/NotesCellParts";
 import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
+import { ieltsSectionCardClass } from "@/components/ielts";
 import type { ReadingTableCompletionBlock } from "@/lib/reading-content";
 import type { Part1CellPart } from "@/lib/listening-part-content";
 import type { ComponentProps } from "react";
@@ -48,7 +49,7 @@ export function ReadingTableRenderer({
         isCorrect,
         submitted,
         getCorrectAnswerText: getCorrect,
-        defaultWidth: "min-w-[6.5rem]",
+        defaultWidth: "w-[5.25rem] min-w-[4.5rem] max-w-[6rem]",
         badgeVariant: pdfMode ? "pdf" : "badge",
         pdfMode,
         simpleLineBreaks: true,
@@ -59,6 +60,7 @@ export function ReadingTableRenderer({
     return (
         <div className="ielts-reading-table-block">
             <ReadingBlockIntro block={block} blockIndex={blockIndex} />
+            <section className={`mt-2 overflow-x-auto ${ieltsSectionCardClass}`}>
             <div className="ielts-reading-table-wrap">
                 <table>
                     <thead>
@@ -116,6 +118,7 @@ export function ReadingTableRenderer({
                     </tbody>
                 </table>
             </div>
+            </section>
         </div>
     );
 }

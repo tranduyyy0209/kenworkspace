@@ -14,17 +14,6 @@ import {
   type BulkTutorQueueEntry,
   uniqueBulkTutorQueueKeys,
 } from "@/lib/dolphin/bulk-tutor-rotation";
-import { pickRandomPreplyFallbackLoaiproxy } from "@/lib/dolphin/proxyvn-fallback";
-import {
-  PROXYVN_DEFAULT_LOAIPROXY,
-  type ProxyVnLoaiproxy,
-} from "@/lib/dolphin/proxyvn";
-import {
-  loadSavedProxyLoaiproxy,
-  PROXYVN_LOAIPROXY_GROUPS,
-  proxyLoaiproxyLabel,
-  saveProxyLoaiproxy,
-} from "@/lib/dolphin/proxyvn-ui";
 import {
   formatDatetimeLocalValue,
   formatDatetimeLocalValueExact,
@@ -32,11 +21,14 @@ import {
   parseDatetimeLocalInput,
 } from "@/lib/dolphin/pretrial-send-schedule";
 import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
+import { DolphinProxyFetchRow } from "@/components/dolphin/dolphin-proxy-fetch-row";
 import { parsePreplyRefLinkList } from "@/lib/dolphin/parsers";
 import type { BulkCreateFormValues } from "@/lib/dolphin/types";
 import {
   DOLPHIN_INPUT_CLASS,
+  DOLPHIN_MONO_INPUT_CLASS,
   DOLPHIN_SELECT_COMPACT_CLASS,
+  DOLPHIN_TEXTAREA_MONO_CLASS,
   Field,
 } from "@/components/dolphin/shared/field";
 
@@ -94,17 +86,6 @@ export function FormFields({
   dolphinProfiles?: DolphinProfileOption[] | null;
 }) {
   const { t } = useI18n();
-  const [proxyDays, setProxyDays] = useState(1);
-  const [proxyFetchLoading, setProxyFetchLoading] = useState(false);
-  const [proxyFetchError, setProxyFetchError] = useState<string | null>(null);
-  const [loaiproxy, setLoaiproxy] = useState<ProxyVnLoaiproxy>(
-    PROXYVN_DEFAULT_LOAIPROXY,
-  );
-  const [loaiproxyUndo, setLoaiproxyUndo] = useState<ProxyVnLoaiproxy | null>(
-    null,
-  );
-  const proxiesTextUndoRef = useRef<string | null>(null);
-  const [canUndoProxyFetch, setCanUndoProxyFetch] = useState(false);
 
   const [notesMailPoolCount, setNotesMailPoolCount] = useState<number | null>(
     null,
@@ -176,10 +157,6 @@ export function FormFields({
   }, []);
 
   useEffect(() => { void loadFarmProfiles(); }, [loadFarmProfiles]);
-
-  useEffect(() => {
-    setLoaiproxy(loadSavedProxyLoaiproxy());
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -296,29 +273,6 @@ export function FormFields({
         window.setTimeout(() => setCardPoolMsg(null), 2000);
       });
   }, [values, onChange]);
-
-  function selectLoaiproxy(next: ProxyVnLoaiproxy): void {
-    setLoaiproxy((prev) => {
-      if (prev !== next) setLoaiproxyUndo(prev);
-      return next;
-    });
-    saveProxyLoaiproxy(next);
-  }
-
-  function undoLoaiproxySelection(): void {
-    if (loaiproxyUndo == null) return;
-    const prev = loaiproxyUndo;
-    setLoaiproxy(prev);
-    setLoaiproxyUndo(null);
-    saveProxyLoaiproxy(prev);
-  }
-
-  function undoLastProxyFetch(): void {
-    if (proxiesTextUndoRef.current === null) return;
-    set("proxiesText", proxiesTextUndoRef.current);
-    proxiesTextUndoRef.current = null;
-    setCanUndoProxyFetch(false);
-  }
 
   const set = <K extends keyof BulkCreateFormValues>(
     key: K,
@@ -482,57 +436,6 @@ export function FormFields({
     return String(notesMailPoolCount);
   }, [notesMailPoolCount]);
 
-  async function fetchProxies(loaiproxyOverride?: ProxyVnLoaiproxy): Promise<void> {
-    setProxyFetchError(null);
-    setProxyFetchLoading(true);
-    proxiesTextUndoRef.current = values.proxiesText;
-    setCanUndoProxyFetch(true);
-    const chosen = loaiproxyOverride ?? loaiproxy;
-    try {
-      const res = await fetch("/api/proxyvn/buy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          qty: 1,
-          days: proxyDays,
-          loaiproxy: chosen,
-        }),
-      });
-      const data: unknown = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const rec =
-          typeof data === "object" && data !== null
-            ? (data as Record<string, unknown>)
-            : {};
-        const msg =
-          (typeof rec.message === "string" && rec.message) ||
-          (typeof rec.error === "string" && rec.error) ||
-          "Failed to fetch proxies.";
-        setProxyFetchError(String(msg));
-        return;
-      }
-      const rec =
-        typeof data === "object" && data !== null
-          ? (data as Record<string, unknown>)
-          : {};
-      const rawProxies = rec.proxies;
-      const list = Array.isArray(rawProxies)
-        ? rawProxies.filter(
-            (p): p is string => typeof p === "string" && p.length > 0,
-          )
-        : [];
-      if (list.length === 0) {
-        setProxyFetchError("Proxy.vn returned no proxies.");
-        return;
-      }
-      set("proxiesText", list[0] ?? "");
-    } catch (e) {
-      setProxyFetchError(e instanceof Error ? e.message : "Fetch failed.");
-    } finally {
-      setProxyFetchLoading(false);
-    }
-  }
-
   const [tutorOptions, setTutorOptions] = useState<BulkTutorQueueEntry[]>([]);
   const [tutorListLoading, setTutorListLoading] = useState(false);
   const [tutorListError, setTutorListError] = useState<string | null>(null);
@@ -694,10 +597,6 @@ export function FormFields({
           </div>
           {farmRefError ? (
             <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-400">{farmRefError}</p>
-          ) : selectedFarmId && !refLinkReady && !farmRefLoading ? (
-            <p className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-              {t("dolphinBulkFarmGetLinkHint")}
-            </p>
           ) : null}
         </Field>
 
@@ -711,121 +610,18 @@ export function FormFields({
             disabled={disabled}
             rows={2}
             placeholder={t("dolphinBulkRefLinkPlaceholder")}
-            className={`${DOLPHIN_INPUT_CLASS} font-mono text-xs`}
+            className={`${DOLPHIN_TEXTAREA_MONO_CLASS} min-h-[4.5rem] text-xs`}
           />
-          <p className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400">
-            {t("dolphinBulkRefLinkHint")}
-          </p>
         </Field>
       </div>
 
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-            Proxy
-          </span>
-          <select
-            value={loaiproxy}
-            onChange={(e) =>
-              selectLoaiproxy(e.target.value as ProxyVnLoaiproxy)
-            }
-            disabled={disabled || proxyFetchLoading}
-            title="Proxy.vn line type"
-            className={DOLPHIN_SELECT_COMPACT_CLASS}
-          >
-            {PROXYVN_LOAIPROXY_GROUPS.map((group) => (
-              <optgroup key={group.label} label={group.label}>
-                {group.types.map((type) => (
-                  <option key={type} value={type}>
-                    {proxyLoaiproxyLabel(type)}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          <label className="flex items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-300">
-            <span>Days</span>
-            <input
-              type="number"
-              min={1}
-              max={365}
-              value={proxyDays}
-              onChange={(e) =>
-                setProxyDays(Number.parseInt(e.target.value, 10) || 1)
-              }
-              disabled={disabled || proxyFetchLoading}
-              className={`${DOLPHIN_INPUT_CLASS} w-16 rounded-lg px-2 py-1 text-xs`}
-            />
-          </label>
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => void fetchProxies()}
-              disabled={disabled || proxyFetchLoading}
-              className="rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-            >
-              {proxyFetchLoading ? "Fetching…" : "Fetch proxy"}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                void fetchProxies(pickRandomPreplyFallbackLoaiproxy())
-              }
-              disabled={disabled || proxyFetchLoading}
-              title="Random FPT, VNPT, or Viettel"
-              className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
-            >
-              Random ISP
-            </button>
-          </div>
-        </div>
-        {loaiproxyUndo != null || canUndoProxyFetch ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {loaiproxyUndo != null ? (
-              <button
-                type="button"
-                onClick={undoLoaiproxySelection}
-                disabled={disabled || proxyFetchLoading}
-                className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
-              >
-                Undo type → {proxyLoaiproxyLabel(loaiproxyUndo)}
-              </button>
-            ) : null}
-            {canUndoProxyFetch ? (
-              <button
-                type="button"
-                onClick={undoLastProxyFetch}
-                disabled={disabled || proxyFetchLoading}
-                className="rounded-lg border border-amber-300/80 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 transition hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-950/70"
-              >
-                Undo last fetch
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        {proxyFetchError ? (
-          <p className="text-xs text-rose-600 dark:text-rose-400">
-            {proxyFetchError}
-          </p>
-        ) : null}
-
-        <input
-          id="dolphin-proxies"
-          type="text"
-          value={firstNonEmptyLine(values.proxiesText)}
-          onChange={(e) => set("proxiesText", firstNonEmptyLine(e.target.value))}
-          disabled={disabled}
-          spellCheck={false}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          data-1p-ignore="true"
-          data-lpignore="true"
-          data-form-type="other"
-          placeholder="label|host:port:user:pass"
-          className={`${DOLPHIN_INPUT_CLASS} w-full font-mono`}
-        />
-        </div>
+      <DolphinProxyFetchRow
+        value={firstNonEmptyLine(values.proxiesText)}
+        onChange={(line) => set("proxiesText", line)}
+        disabled={disabled}
+        inputId="dolphin-proxies"
+        inputClassName={DOLPHIN_MONO_INPUT_CLASS}
+      />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1.5">
@@ -891,7 +687,7 @@ export function FormFields({
                 ? "email|pass|refresh_token|client_id"
                 : "email|password|totp_secret"
             }
-            className={`${DOLPHIN_INPUT_CLASS} w-full font-mono`}
+            className={`${DOLPHIN_TEXTAREA_MONO_CLASS} min-h-[4.5rem]`}
           />
           {notesMailPoolMsg ? (
             <p className="text-xs text-zinc-500 dark:text-zinc-400">{notesMailPoolMsg}</p>
@@ -942,7 +738,7 @@ export function FormFields({
             data-lpignore="true"
             data-form-type="other"
             placeholder="4242424242424242|12/26|123"
-            className={`${DOLPHIN_INPUT_CLASS} w-full font-mono`}
+            className={`${DOLPHIN_TEXTAREA_MONO_CLASS} min-h-[4.5rem]`}
           />
 
           {cardPoolMsg ? (

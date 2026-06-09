@@ -3,6 +3,11 @@ import {
   speechSynthesisSupported,
   type SpeakEnglishOptions,
 } from "@/lib/english-speech";
+import {
+  preferredOpenAiTtsVoice,
+  readTtsVoicePrefs,
+  resolveBrowserSpeechVoice,
+} from "@/lib/tts-voice-preference";
 import type { ExamSegment } from "@/lib/ielts-speaking-exam-segments";
 import { parsePart2Cue } from "@/lib/ielts-speaking-exam-segments";
 import { uniqueMockQuestionsFromSegments } from "@/lib/ielts-speaking-mock-score";
@@ -97,7 +102,7 @@ async function speakOpenAiText(
         res = await fetch("/api/ielts-speaking/examiner-tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text }),
+          body: JSON.stringify({ text, voice: preferredOpenAiTtsVoice() }),
           signal: fetchController.signal,
         });
       } catch {
@@ -181,29 +186,7 @@ export async function speakEnglishAndWait(
 
   const synth = window.speechSynthesis;
 
-  const voices = await new Promise<SpeechSynthesisVoice[]>((resolve) => {
-    const existing = synth.getVoices();
-    if (existing.length > 0) {
-      resolve(existing);
-      return;
-    }
-    const onVoices = () => {
-      synth.removeEventListener("voiceschanged", onVoices);
-      resolve(synth.getVoices());
-    };
-    synth.addEventListener("voiceschanged", onVoices);
-    setTimeout(() => {
-      synth.removeEventListener("voiceschanged", onVoices);
-      resolve(synth.getVoices());
-    }, 400);
-  });
-
-  const voice =
-    voices.find((v) => v.lang.startsWith("en-US") && v.name.includes("Google")) ??
-    voices.find((v) => v.lang.startsWith("en-US") && !v.localService) ??
-    voices.find((v) => v.lang.startsWith("en-US")) ??
-    voices.find((v) => v.lang.startsWith("en")) ??
-    null;
+  const voice = resolveBrowserSpeechVoice();
 
   await new Promise<void>((resolve) => {
     let settled = false;
@@ -255,9 +238,15 @@ export async function speakExaminerScript(
   }
 }
 
-/** Prefer OpenAI voice when API key is configured; else browser TTS. */
+/** Respects global TTS voice prefs (auto / OpenAI / browser). */
 export async function resolveExaminerVoiceMode(): Promise<ExaminerVoiceMode> {
   if (typeof window === "undefined") return "off";
+  const prefs = readTtsVoicePrefs();
+  if (prefs.engine === "browser") {
+    return speechSynthesisSupported() ? "browser" : "off";
+  }
+
+  let openAiAvailable = false;
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8_000);
@@ -266,14 +255,27 @@ export async function resolveExaminerVoiceMode(): Promise<ExaminerVoiceMode> {
         signal: controller.signal,
       });
       const data = await res.json();
-      if (res.ok && data?.available === true) return "openai";
+      openAiAvailable = res.ok && data?.available === true;
     } finally {
       clearTimeout(timer);
     }
   } catch {
     /* fall through */
   }
-  return speechSynthesisSupported() ? "browser" : "off";
+
+  if (prefs.engine === "openai") {
+    return openAiAvailable
+      ? "openai"
+      : speechSynthesisSupported()
+        ? "browser"
+        : "off";
+  }
+
+  return openAiAvailable
+    ? "openai"
+    : speechSynthesisSupported()
+      ? "browser"
+      : "off";
 }
 
 export type ExaminerSegmentOptions = {

@@ -145,15 +145,10 @@ export function VocabAiTutorPanel({
   }, [speakWord, progress]);
 
   const getApiKey = useCallback(async () => {
-    const res = await fetch("/api/realtime-client-secret");
-    const data = (await res.json()) as { apiKey?: string; error?: string };
-    if (!res.ok) {
-      throw new Error(data.error ?? "Failed to get session");
-    }
-    if (!data.apiKey?.trim()) {
-      throw new Error("Failed to get session");
-    }
-    return { apiKey: data.apiKey };
+    const { fetchRealtimeClientSecret } = await import(
+      "@/lib/fetch-realtime-client-secret"
+    );
+    return { apiKey: await fetchRealtimeClientSecret() };
   }, []);
 
   const tryCountDailyWord = useCallback(async () => {

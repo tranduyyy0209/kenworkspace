@@ -45,7 +45,7 @@ export function useAppSidebarOpen(): boolean {
 
 export function isIeltsExamPath(path: string): boolean {
     return (
-        /^\/ielts-reading\/[^/]+\/[^/]+/.test(path) ||
+        /^\/reading\/[^/]+\/[^/]+/.test(path) ||
         /^\/listening\/[^/]+\/[^/]+/.test(path)
     );
 }
