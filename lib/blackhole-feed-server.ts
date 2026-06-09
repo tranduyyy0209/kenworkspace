@@ -97,28 +97,35 @@ async function saveSnapshot(snap: AudioSnapshot): Promise<void> {
   await writeFile(RESTORE_FILE, JSON.stringify(snap));
 }
 
-/** Remember current output/input before routing to BlackHole (any Mac, no .env). */
-async function snapshotCurrentAudioDevices(): Promise<void> {
-  const output = await switchAudio(["-c"]);
-  const input = await switchAudio(["-t", "input", "-c"]);
-  if (!output || !input) return;
+/** Pick first real (non-BlackHole) device from list. */
+async function pickRealAudioDevice(input: boolean): Promise<string | null> {
+  const devices = await listAudioDevices(input);
+  return devices.find((d) => !isBlackholeName(d)) ?? null;
+}
 
-  if (!isBlackholeName(output) || !isBlackholeName(input)) {
-    await saveSnapshot({ output, input });
-    return;
-  }
+/** Remember real output/input — never snapshot BlackHole (restore would stick on virtual mic). */
+async function snapshotCurrentAudioDevices(): Promise<void> {
+  const currentOut = await switchAudio(["-c"]);
+  const currentIn = await switchAudio(["-t", "input", "-c"]);
+  if (!currentOut || !currentIn) return;
 
   const fromDisk = await readSnapshotFromDisk();
-  if (fromDisk) {
-    memSnapshot = fromDisk;
-    return;
-  }
 
-  const outputs = await listAudioDevices(false);
-  const inputs = await listAudioDevices(true);
-  const out = outputs.find((d) => !isBlackholeName(d));
-  const inp = inputs.find((d) => !isBlackholeName(d));
-  if (out && inp) await saveSnapshot({ output: out, input: inp });
+  const output = isBlackholeName(currentOut)
+    ? (fromDisk?.output && !isBlackholeName(fromDisk.output)
+        ? fromDisk.output
+        : await pickRealAudioDevice(false))
+    : currentOut;
+
+  const input = isBlackholeName(currentIn)
+    ? (fromDisk?.input && !isBlackholeName(fromDisk.input)
+        ? fromDisk.input
+        : await pickRealAudioDevice(true))
+    : currentIn;
+
+  if (output && input && !isBlackholeName(output) && !isBlackholeName(input)) {
+    await saveSnapshot({ output, input });
+  }
 }
 
 async function switchAudioToBlackhole(): Promise<void> {
@@ -135,27 +142,24 @@ async function switchMicToBlackhole(): Promise<void> {
 
 async function switchMicToRestore(): Promise<void> {
   const snap = memSnapshot ?? (await readSnapshotFromDisk());
-  if (snap?.input) {
+  if (snap?.input && !isBlackholeName(snap.input)) {
     await switchAudio(["-t", "input", "-s", snap.input]);
     return;
   }
-  const inputs = await listAudioDevices(true);
-  const inp = inputs.find((d) => !isBlackholeName(d));
+  const inp = await pickRealAudioDevice(true);
   if (inp) await switchAudio(["-t", "input", "-s", inp]);
 }
 
 async function switchAudioToRestore(): Promise<void> {
   const snap = memSnapshot ?? (await readSnapshotFromDisk());
-  if (snap) {
-    await switchAudio(["-s", snap.output]);
-    await switchAudio(["-t", "input", "-s", snap.input]);
-    return;
-  }
-
-  const outputs = await listAudioDevices(false);
-  const inputs = await listAudioDevices(true);
-  const out = outputs.find((d) => !isBlackholeName(d));
-  const inp = inputs.find((d) => !isBlackholeName(d));
+  const out =
+    snap?.output && !isBlackholeName(snap.output)
+      ? snap.output
+      : await pickRealAudioDevice(false);
+  const inp =
+    snap?.input && !isBlackholeName(snap.input)
+      ? snap.input
+      : await pickRealAudioDevice(true);
   if (out) await switchAudio(["-s", out]);
   if (inp) await switchAudio(["-t", "input", "-s", inp]);
 }
@@ -413,11 +417,26 @@ export async function turnOnBlackholeLessonAudio(): Promise<
   }
 }
 
-/** turnoff — stop ffmpeg + restore mic from snapshot. */
+/** Stop lesson audio + restore real mic/speakers (not BlackHole). */
 export async function turnOffBlackholeLessonAudio(): Promise<void> {
   if (!isBlackholeLessonAudioEnabled()) return;
   await killTrackedFfmpeg();
-  await switchMicToRestore();
+  await killAllVoicePumpProcesses();
+  await switchAudioToRestore();
+}
+
+/** Manual restore after lesson — same as DELETE /api/local-mac-audio-on */
+export async function restoreMacAudioAfterLesson(): Promise<{
+  output: string | null;
+  input: string | null;
+}> {
+  await killTrackedFfmpeg();
+  await killAllVoicePumpProcesses();
+  await switchAudioToRestore();
+  return {
+    output: await switchAudio(["-c"]),
+    input: await switchAudio(["-t", "input", "-c"]),
+  };
 }
 
 /** @deprecated Use {@link turnOnBlackholeLessonAudio}. */

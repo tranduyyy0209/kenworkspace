@@ -24,7 +24,8 @@
     "blackhole:feed": "bash scripts/blackhole-feed.sh",
     "blackhole:voice-test": "bash scripts/blackhole-voice-test.sh",
     "blackhole:lesson-voice-trial": "bash scripts/blackhole-lesson-voice-trial.sh",
-    "blackhole:diagnose": "bash scripts/blackhole-loopback-test.sh"
+    "blackhole:diagnose": "bash scripts/blackhole-loopback-test.sh",
+    "blackhole:restore": "bash scripts/blackhole-restore-audio.sh"
   },
   "dependencies": {
     "@aws-sdk/lib-storage": "^3.1022.0",
