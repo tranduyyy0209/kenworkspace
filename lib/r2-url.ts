@@ -48,6 +48,17 @@ export function isR2PublicSubtitlesUrl(raw: string): boolean {
     }
 }
 
+/** Chrome often cannot decode MKV in HTML video — warn in UI. */
+export function isLikelyUnsupportedBrowserVideoUrl(raw: string): boolean {
+    try {
+        const path = new URL(raw).pathname.toLowerCase();
+        return path.endsWith(".mkv");
+    }
+    catch {
+        return /\.mkv(\?|$)/i.test(raw);
+    }
+}
+
 export function r2KeyFromPublicUrl(raw: string): string | null {
     try {
         const u = new URL(raw);

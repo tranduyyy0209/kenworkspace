@@ -11,6 +11,8 @@ import { createPortal } from "react-dom";
 import { useDebounce } from "use-debounce";
 import { useRouter } from "next/navigation";
 import {
+  ChevronDown,
+  ChevronUp,
   Clapperboard,
   FastForward,
   Film,
@@ -57,6 +59,8 @@ import { WatchPlaylistMenu, type WatchPlaylistClip } from "@/components/livekit/
 import { useI18n } from "@/components/i18n-provider";
 import { authFetch, getAuthToken, useAuth } from "@/lib/auth-context";
 import { isIeltsWatchFolder } from "@/lib/daily-ielts-watch";
+import { isLikelyUnsupportedBrowserVideoUrl } from "@/lib/r2-url";
+import { findActiveCueText, parseVttCues, type VttCue } from "@/lib/vtt-parse";
 import {
   applyRemoteVideoState,
   encodeWatchSync,
@@ -113,6 +117,16 @@ type SubtitleUploadDraft = {
 
 function stripExt(name: string): string {
   return name.replace(/\.[a-zA-Z0-9]{1,8}$/, "");
+}
+
+function titleFromMediaUrl(url: string): string {
+  try {
+    const seg = decodeURIComponent(new URL(url).pathname.split("/").pop() || "");
+    const base = seg.replace(/^[a-f0-9-]{8,}-/i, "");
+    return stripExt(base) || stripExt(seg);
+  } catch {
+    return "";
+  }
 }
 
 /** Shift all SRT/VTT timestamps by `delaySec` seconds (can be negative). */
@@ -336,6 +350,19 @@ export function WatchPartySession({
 const SEEK_BROADCAST_MS = 220;
 /** After pointer leaves the control strip, hide chrome this fast (ms). */
 const WATCH_CONTROLS_HIDE_DELAY_MS = 100;
+const WATCH_VIDEO_FIT_KEY = "watch-video-fit";
+type WatchVideoFit = "contain" | "cover";
+
+function readStoredVideoFit(): WatchVideoFit {
+  if (typeof window === "undefined") return "cover";
+  try {
+    const stored = localStorage.getItem(WATCH_VIDEO_FIT_KEY);
+    if (stored === "contain" || stored === "cover") return stored;
+  } catch {
+    /* ignore */
+  }
+  return "cover";
+}
 const WATCH_SKIP_SECONDS = 10;
 const SPEED_OPTIONS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const WATCH_QUALITY_ROWS: { key: string; labelKey: TranslationKey }[] = [
@@ -397,11 +424,14 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const rawMicStreamRef = useRef<MediaStream | null>(null);
   const customMicTrackRef = useRef<LocalAudioTrack | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
-  const [desktopChatOpen, setDesktopChatOpen] = useState(true);
+  const [desktopChatOpen, setDesktopChatOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cloudInputRef = useRef<HTMLInputElement>(null);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [fileVideoLoadState, setFileVideoLoadState] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
   const applyingRemote = useRef(false);
   const lastSeekBroadcast = useRef(0);
   const scrubbingRef = useRef(false);
@@ -428,6 +458,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const [subtitleDelay, setSubtitleDelay] = useState(0);
   const [showSubtitleMenu, setShowSubtitleMenu] = useState(false);
   const subtitleRawRef = useRef<string | null>(null);
+  const subtitleCuesRef = useRef<VttCue[]>([]);
+  const [subtitleOverlay, setSubtitleOverlay] = useState("");
   const subtitleMenuRef = useRef<HTMLDivElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
   const standaloneSubInputRef = useRef<HTMLInputElement>(null);
@@ -445,6 +477,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const ccEnabledRef = useRef(false);
   ccEnabledRef.current = ccEnabled;
   const [showSettings, setShowSettings] = useState(false);
+  const [videoFit, setVideoFit] = useState<WatchVideoFit>(readStoredVideoFit);
+  const [sourceBarOpen, setSourceBarOpen] = useState(true);
+  const autoCollapsedSourceBarRef = useRef(false);
   const [watchControlsVisible, setWatchControlsVisible] = useState(false);
   const watchControlsHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const watchControlsPinned =
@@ -489,6 +524,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const objectUrlRef = useRef<string | null>(null);
   /** Set when user picks a clip from the shared playlist (IELTS folder tracking). */
   const activePlaylistFolderRef = useRef<string | null>(null);
+  /** Movie title hint for OpenSubtitles search while watching. */
+  const activeMediaTitleRef = useRef("");
 
   const [uploading, setUploading] = useState(false);
   const [uploadPct, setUploadPct] = useState<number>(0);
@@ -497,6 +534,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const [subtitleUploading, setSubtitleUploading] = useState(false);
   const [subtitlePct, setSubtitlePct] = useState<number>(0);
   const [subtitleSearchOpen, setSubtitleSearchOpen] = useState(false);
+  const [playbackSubtitleSearchOpen, setPlaybackSubtitleSearchOpen] = useState(false);
   const [subtitleQuery, setSubtitleQuery] = useState("");
   const [subtitleSearching, setSubtitleSearching] = useState(false);
   const [subtitleResults, setSubtitleResults] = useState<
@@ -528,31 +566,61 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
     });
   }, []);
 
-  /** When a cloud subtitle URL loads (https), fetch its raw content so delay can be applied. */
+  /** Load + parse subtitles for custom overlay (native <track> shrinks the video). */
   useEffect(() => {
-    if (!subtitleUrl || subtitleUrl.startsWith("blob:")) return;
+    if (!subtitleUrl) {
+      subtitleCuesRef.current = [];
+      setSubtitleOverlay("");
+      return;
+    }
     let cancelled = false;
-    fetch(subtitleUrl)
-      .then((r) => r.text())
-      .then((text) => {
-        if (cancelled) return;
-        subtitleRawRef.current = text;
-        if (subtitleDelay !== 0) {
-          rebuildSubtitleBlob(text, subtitleDelay);
+    void (async () => {
+      let raw = subtitleRawRef.current;
+      if (!raw) {
+        try {
+          raw = await fetch(subtitleUrl).then((r) => r.text());
+          if (!cancelled) {
+            subtitleRawRef.current = raw;
+          }
         }
-      })
-      .catch(() => { /* CORS or network error — delay control won't work but playback still does */ });
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        catch {
+          if (!cancelled) {
+            subtitleCuesRef.current = [];
+            setSubtitleOverlay("");
+          }
+          return;
+        }
+      }
+      if (!raw) {
+        return;
+      }
+      const vtt = shiftSubtitleContent(srtToVtt(raw), subtitleDelay);
+      if (!cancelled) {
+        subtitleCuesRef.current = parseVttCues(vtt);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [subtitleUrl, subtitleDelay]);
+
+  const syncSubtitleOverlay = useCallback((timeSec: number) => {
+    if (!subtitleUrl) {
+      return;
+    }
+    const text = findActiveCueText(subtitleCuesRef.current, timeSec);
+    setSubtitleOverlay((prev) => (prev === text ? prev : text));
   }, [subtitleUrl]);
 
-  /** When delay changes, rebuild the blob from raw content if available. */
+  /** Prefill OpenSubtitles search when opening the playback subtitle menu. */
   useEffect(() => {
-    const raw = subtitleRawRef.current;
-    if (!raw) return;
-    rebuildSubtitleBlob(raw, subtitleDelay);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subtitleDelay]);
+    if (!showSubtitleMenu) {
+      setPlaybackSubtitleSearchOpen(false);
+      return;
+    }
+    setPlaybackSubtitleSearchOpen(true);
+    setSubtitleQuery((q) => q || activeMediaTitleRef.current);
+  }, [showSubtitleMenu]);
 
   /** Close subtitle menu on outside click. */
   useEffect(() => {
@@ -606,6 +674,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       return "";
     });
     subtitleRawRef.current = null;
+    subtitleCuesRef.current = [];
+    setSubtitleOverlay("");
     setSubtitleDelay(0);
     setShowSubtitleMenu(false);
   }, []);
@@ -1303,8 +1373,12 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
 
   const ingestPickedFile = useCallback((f: File | null) => {
     activePlaylistFolderRef.current = null;
+    activeMediaTitleRef.current = f ? stripExt(f.name || "Video") : "";
     setYoutubeId(null);
     setSubtitleUrl("");
+    if (f && /\.mkv$/i.test(f.name)) {
+      toast.warning(t("watchFileMkvWarning"), { autoClose: 12_000 });
+    }
     if (
       f
       && room.state === ConnectionState.Connected
@@ -1312,6 +1386,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
     ) {
       toast.info(t("watchLocalFileNotSynced"), { autoClose: 7000 });
     }
+    setFileVideoLoadState(f ? "loading" : "idle");
     setObjectUrl((prev) => {
       if (prev && prev.startsWith("blob:")) {
         URL.revokeObjectURL(prev);
@@ -1323,16 +1398,26 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
     });
   }, [room.remoteParticipants.size, room.state, t]);
 
-  const ingestCloudUrl = useCallback((url: string) => {
-    setYoutubeId(null);
-    setYoutubeUrlDraft("");
-    setObjectUrl((prev) => {
-      if (prev && prev.startsWith("blob:")) {
-        URL.revokeObjectURL(prev);
+  const ingestCloudUrl = useCallback(
+    (url: string) => {
+      if (!activeMediaTitleRef.current) {
+        activeMediaTitleRef.current = titleFromMediaUrl(url);
       }
-      return url;
-    });
-  }, []);
+      setYoutubeId(null);
+      setYoutubeUrlDraft("");
+      if (isLikelyUnsupportedBrowserVideoUrl(url)) {
+        toast.warning(t("watchFileMkvWarning"), { autoClose: 12_000 });
+      }
+      setFileVideoLoadState("loading");
+      setObjectUrl((prev) => {
+        if (prev && prev.startsWith("blob:")) {
+          URL.revokeObjectURL(prev);
+        }
+        return url;
+      });
+    },
+    [t],
+  );
 
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0] ?? null;
@@ -1422,6 +1507,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
         (clip: WatchPlaylistClip) => {
             const folder = (clip.folderName || "").trim() || null;
             const url = (clip.youtubeUrl || "").trim();
+            activeMediaTitleRef.current =
+              (clip.title || "").trim() || titleFromMediaUrl(url);
             if (room.state !== ConnectionState.Connected) {
               toast.info(t("watchPlaylistOfflineHint"), { autoClose: 8000 });
             }
@@ -1690,22 +1777,35 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   }, [t]);
 
   useEffect(() => {
-    if (!subtitleSearchOpen) {
+    if (!subtitleSearchOpen && !playbackSubtitleSearchOpen) {
       return;
     }
     void searchSubtitles(debouncedSubtitleQuery);
-  }, [debouncedSubtitleQuery, searchSubtitles, subtitleSearchOpen]);
+  }, [
+    debouncedSubtitleQuery,
+    playbackSubtitleSearchOpen,
+    searchSubtitles,
+    subtitleSearchOpen,
+  ]);
 
-  const importSubtitle = useCallback(
-    async (fileId: number) => {
+  const importSubtitleByFileId = useCallback(
+    async (fileId: number, mode: "draft" | "playback") => {
+      if (mode === "playback" && !user) {
+        toast.info(t("watchPlaylistLogin"));
+        return;
+      }
       setSubtitleSearching(true);
       try {
+        const titleHint =
+          mode === "draft"
+            ? cloudTitle || cloudDraft?.suggestedTitle || "subtitle"
+            : activeMediaTitleRef.current || "subtitle";
         const res = await authFetch("/api/subtitles/download", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             fileId,
-            fileName: `${(cloudTitle || cloudDraft?.suggestedTitle || "subtitle").slice(0, 80)}.srt`,
+            fileName: `${titleHint.slice(0, 80)}.srt`,
           }),
         });
         if (!res.ok) {
@@ -1719,9 +1819,15 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
         }
         const data = (await res.json()) as { url?: string; key?: string };
         if (data.url && data.key) {
-          setSubtitleDraft({ url: data.url, key: data.key, name: "opensubtitles" });
+          if (mode === "draft") {
+            setSubtitleDraft({ url: data.url, key: data.key, name: "opensubtitles" });
+            setSubtitleSearchOpen(false);
+          } else {
+            subtitleRawRef.current = null;
+            setSubtitleDelay(0);
+            setSubtitleUrl(data.url);
+          }
           toast.success(t("watchSubtitleImported"));
-          setSubtitleSearchOpen(false);
         }
       } catch {
         toast.error(t("watchSubtitleSearchFailed"));
@@ -1729,7 +1835,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
         setSubtitleSearching(false);
       }
     },
-    [cloudDraft, cloudTitle, t],
+    [cloudDraft, cloudTitle, t, user],
   );
 
   const saveCloudClip = useCallback(async () => {
@@ -1839,6 +1945,27 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const durationSafe = Number.isFinite(duration) && duration > 0 ? duration : 0;
   const hasMedia = Boolean(objectUrl || (youtubeId && ytReady));
   const showEmptyStage = !objectUrl && !youtubeId;
+
+  const setVideoFitMode = useCallback((fit: WatchVideoFit) => {
+    setVideoFit(fit);
+    try {
+      localStorage.setItem(WATCH_VIDEO_FIT_KEY, fit);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hasMedia) {
+      autoCollapsedSourceBarRef.current = false;
+      setSourceBarOpen(true);
+      return;
+    }
+    if (!autoCollapsedSourceBarRef.current) {
+      autoCollapsedSourceBarRef.current = true;
+      setSourceBarOpen(false);
+    }
+  }, [hasMedia]);
 
   const togglePlay = () => {
     if (youtubeId && ytPlayerRef.current) {
@@ -2180,6 +2307,126 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
         </div>
       </header>
 
+      {/* Source toolbar — pinned under header; collapses while playing to maximize video */}
+      <div
+        title={t("watchDropZonePrompt")}
+        className="flex shrink-0 flex-col gap-1 border-b border-zinc-200 bg-white px-2 py-1 sm:px-3 sm:py-1.5"
+      >
+        {!sourceBarOpen ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <p className="min-w-0 flex-1 truncate text-[11px] font-medium text-zinc-600">
+              {activeMediaTitleRef.current
+                ? t("watchSourceBarNowPlaying").replace("{title}", activeMediaTitleRef.current)
+                : t("watchSourceBarPlaying")}
+            </p>
+            <WatchPlaylistMenu onPickClip={loadFromPlaylistUrl} />
+            <button
+              type="button"
+              onClick={() => setSourceBarOpen(true)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50"
+            >
+              {t("watchSourceBarShow")}
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </div>
+        ) : (
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 max-sm:overflow-x-auto max-sm:pb-0.5">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="video/*,.mkv,.webm,.mp4,.mov,.m4v"
+              className="sr-only"
+              onChange={onFileChange}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="shrink-0 rounded-md bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-zinc-800"
+            >
+              {t("watchTogetherChooseFile")}
+            </button>
+            <input
+              ref={cloudInputRef}
+              type="file"
+              accept="video/*,.mkv,.webm,.mp4,.mov,.m4v"
+              className="sr-only"
+              onChange={onCloudFileChange}
+            />
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => cloudInputRef.current?.click()}
+              className="shrink-0 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+            >
+              {t("watchCloudUpload")}
+            </button>
+            <span
+              className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-zinc-400"
+              aria-hidden
+            >
+              {t("watchSourceOr")}
+            </span>
+            <input
+              type="url"
+              value={youtubeUrlDraft}
+              onChange={(e) => setYoutubeUrlDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  loadYoutubeFromDraft();
+                }
+              }}
+              placeholder={t("watchYoutubePlaceholder")}
+              className="h-8 min-w-[6rem] flex-1 rounded-md border border-zinc-200 bg-white px-2 text-xs text-zinc-900 placeholder:text-zinc-400 sm:min-w-[10rem] sm:max-w-md"
+              autoComplete="off"
+            />
+            <button
+              type="button"
+              onClick={loadYoutubeFromDraft}
+              className="shrink-0 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
+            >
+              {t("watchYoutubeLoad")}
+            </button>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <WatchPlaylistMenu onPickClip={loadFromPlaylistUrl} />
+            <button
+              type="button"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700"
+              title={t("watchTogetherHint")}
+              aria-label={t("watchTogetherHint")}
+            >
+              <Info className="h-4 w-4" strokeWidth={2} aria-hidden />
+            </button>
+            {hasMedia ? (
+              <button
+                type="button"
+                onClick={() => setSourceBarOpen(false)}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700"
+                title={t("watchSourceBarHide")}
+                aria-label={t("watchSourceBarHide")}
+              >
+                <ChevronUp className="h-4 w-4" aria-hidden />
+              </button>
+            ) : null}
+          </div>
+        </div>
+        )}
+        {uploading ? (
+          <div className="flex min-w-0 items-center gap-2 pb-0.5">
+            <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-zinc-200">
+              <div
+                className="h-full bg-zinc-900 transition-[width]"
+                style={{ width: `${uploadPct}%` }}
+              />
+            </div>
+            <span className="shrink-0 text-[10px] font-medium tabular-nums text-zinc-600">
+              {t("watchCloudUploading").replace("{pct}", String(uploadPct))}
+            </span>
+          </div>
+        ) : null}
+      </div>
+
       {showPartnerPlayBanner ? (
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950 sm:text-sm">
           <span className="min-w-0 leading-snug">
@@ -2219,104 +2466,11 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div
-          className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-2 pb-2 pt-2 sm:gap-2.5 sm:px-3 sm:pb-3 sm:pt-2.5"
+          className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden px-2 pb-2 pt-1.5 sm:gap-2 sm:px-3 sm:pb-3 sm:pt-2"
           onDragOver={onVideoDragOver}
           onDragLeave={onVideoDragLeave}
           onDrop={onVideoDrop}
         >
-          {/* Toolbar: file/URL controls scroll on mobile; playlist + info stay
-              pinned at the right edge so their dropdowns aren't clipped by
-              the overflow-x-auto scroll container. */}
-          <div
-            title={t("watchDropZonePrompt")}
-            className="flex min-w-0 shrink-0 items-center gap-2 py-0.5"
-          >
-            {/* Scrollable section on mobile */}
-            <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 max-sm:overflow-x-auto max-sm:pb-0.5">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="video/*,.mkv,.webm,.mp4,.mov,.m4v"
-                className="sr-only"
-                onChange={onFileChange}
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="shrink-0 rounded-md bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-zinc-800"
-              >
-                {t("watchTogetherChooseFile")}
-              </button>
-              <input
-                ref={cloudInputRef}
-                type="file"
-                accept="video/*,.mkv,.webm,.mp4,.mov,.m4v"
-                className="sr-only"
-                onChange={onCloudFileChange}
-              />
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => cloudInputRef.current?.click()}
-                className="shrink-0 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
-              >
-                {t("watchCloudUpload")}
-              </button>
-              <span
-                className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-zinc-400"
-                aria-hidden
-              >
-                {t("watchSourceOr")}
-              </span>
-              <input
-                type="url"
-                value={youtubeUrlDraft}
-                onChange={(e) => setYoutubeUrlDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    loadYoutubeFromDraft();
-                  }
-                }}
-                placeholder={t("watchYoutubePlaceholder")}
-                className="h-8 min-w-[6rem] flex-1 rounded-md border border-zinc-200 bg-white px-2 text-xs text-zinc-900 placeholder:text-zinc-400 sm:min-w-[10rem] sm:max-w-md"
-                autoComplete="off"
-              />
-              <button
-                type="button"
-                onClick={loadYoutubeFromDraft}
-                className="shrink-0 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
-              >
-                {t("watchYoutubeLoad")}
-              </button>
-            </div>
-            {/* Playlist + Info — outside the overflow-x container so the
-                dropdown is never clipped on mobile */}
-            <div className="flex shrink-0 items-center gap-1">
-              <WatchPlaylistMenu onPickClip={loadFromPlaylistUrl} />
-              <button
-                type="button"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700"
-                title={t("watchTogetherHint")}
-                aria-label={t("watchTogetherHint")}
-              >
-                <Info className="h-4 w-4" strokeWidth={2} aria-hidden />
-              </button>
-            </div>
-          </div>
-          {uploading ? (
-            <div className="mt-2 w-full max-w-md">
-              <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-200">
-                <div
-                  className="h-full bg-zinc-900 transition-[width]"
-                  style={{ width: `${uploadPct}%` }}
-                />
-              </div>
-              <div className="mt-1 text-[11px] font-medium text-zinc-600">
-                {t("watchCloudUploading").replace("{pct}", String(uploadPct))}
-              </div>
-            </div>
-          ) : null}
-
           {cloudDraft && typeof document !== "undefined" ? createPortal(
             <div
               className="fixed inset-0 z-[210] flex items-center justify-center bg-black/50 p-4 dark:bg-black/60"
@@ -2419,7 +2573,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                                 <button
                                   type="button"
                                   disabled={subtitleSearching}
-                                  onClick={() => void importSubtitle(r.fileId)}
+                                  onClick={() => void importSubtitleByFileId(r.fileId, "draft")}
                                   className="shrink-0 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                                 >
                                   {t("watchSubtitleUse")}
@@ -2472,7 +2626,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:min-w-0">
               <div
                 ref={videoStageRef}
-                className={`watch-party-video-stage relative flex min-h-[38svh] flex-1 flex-col overflow-visible rounded-lg border border-zinc-200/80 bg-zinc-950 shadow-none lg:min-h-0 ${
+                className={`watch-party-video-stage relative flex min-h-0 flex-1 flex-col overflow-visible rounded-lg border border-zinc-200/80 bg-zinc-950 shadow-none ${
                   fileDropActive
                     ? "ring-2 ring-zinc-500 ring-offset-1 ring-offset-[#f9fafb]"
                     : ""
@@ -2487,7 +2641,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                   </div>
                 </div>
 
-                <div className="watch-party-video-area relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-t-lg bg-black">
+                <div className="watch-party-video-area relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-t-lg bg-black">
                   {showEmptyStage ? (
                     <div
                       className="pointer-events-none absolute inset-0 z-[1] flex flex-col items-center justify-center gap-2 rounded-[inherit] bg-zinc-950/95 px-6 text-center"
@@ -2508,7 +2662,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                     </div>
                   ) : null}
                   {!showEmptyStage ? (
-                    <div className="watch-party-video-frame">
+                    <div
+                      className={`watch-party-video-frame absolute inset-0 watch-party-video-fit-${videoFit}`}
+                    >
                       <div
                         ref={ytHostRef}
                         className={`watch-party-yt-host absolute inset-0 z-0 ${youtubeId ? "" : "hidden"}`}
@@ -2519,13 +2675,48 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                           {t("watchYoutubeLoading")}
                         </div>
                       ) : null}
+                      {objectUrl &&
+                      !youtubeId &&
+                      fileVideoLoadState === "loading" ? (
+                        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/80 px-4 text-center text-xs text-zinc-300 sm:text-sm">
+                          {t("watchFileLoading")}
+                        </div>
+                      ) : null}
+                      {objectUrl &&
+                      !youtubeId &&
+                      fileVideoLoadState === "error" ? (
+                        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-black/90 px-4 text-center">
+                          <p className="text-xs text-zinc-300 sm:text-sm">
+                            {t("watchFileLoadError")}
+                          </p>
+                          <button
+                            type="button"
+                            className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+                            onClick={() => {
+                              const v = videoRef.current;
+                              if (!v) return;
+                              setFileVideoLoadState("loading");
+                              v.load();
+                            }}
+                          >
+                            <RefreshCw className="mr-1 inline h-3.5 w-3.5" />
+                            Retry
+                          </button>
+                        </div>
+                      ) : null}
                       {objectUrl && !youtubeId ? (
+                      <>
                       <video
+                      key={objectUrl}
                       ref={videoRef}
-                      className="absolute inset-0 z-[2] h-full w-full object-contain"
-                      crossOrigin="anonymous"
+                      className="watch-party-video-el absolute inset-0 z-[2] h-full w-full"
+                      crossOrigin={
+                        subtitleUrl && !subtitleUrl.startsWith("blob:")
+                          ? "anonymous"
+                          : undefined
+                      }
                       playsInline
-                      preload="metadata"
+                      preload="auto"
                       src={objectUrl}
                       onPlay={() => {
                         setPlaying(true);
@@ -2536,13 +2727,32 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         setPlaying(false);
                         onLocalInteraction();
                       }}
-                      onSeeked={onSeeked}
+                      onSeeked={(e) => {
+                        syncSubtitleOverlay(e.currentTarget.currentTime);
+                        onSeeked();
+                      }}
+                      onLoadedData={() => {
+                        setFileVideoLoadState("ready");
+                      }}
+                      onWaiting={() => {
+                        setFileVideoLoadState("loading");
+                      }}
+                      onPlaying={() => {
+                        setFileVideoLoadState("ready");
+                      }}
+                      onError={() => {
+                        setFileVideoLoadState("error");
+                        toast.error(t("watchFileLoadError"), { autoClose: 10_000 });
+                      }}
                       onLoadedMetadata={(e) => {
                         const v = e.currentTarget;
                         setDuration(v.duration);
                         setUiTime(v.currentTime);
                         setVolume(v.volume);
                         setPlaying(!v.paused);
+                        if (Number.isFinite(v.duration) && v.duration > 0) {
+                          setFileVideoLoadState("ready");
+                        }
                         const pending = pendingFileSyncRef.current;
                         if (pending) {
                           pendingFileSyncRef.current = null;
@@ -2565,7 +2775,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         if (scrubbingRef.current) {
                           return;
                         }
-                        scheduleVideoUiTime(e.currentTarget.currentTime);
+                        const t = e.currentTarget.currentTime;
+                        scheduleVideoUiTime(t);
+                        syncSubtitleOverlay(t);
                       }}
                       onVolumeChange={(e) => {
                         setVolume(e.currentTarget.volume);
@@ -2574,18 +2786,18 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         setPlaying(false);
                         onLocalInteraction();
                       }}
-                    >
-                      {subtitleUrl ? (
-                        <track
-                          key={subtitleUrl}
-                          src={subtitleUrl}
-                          kind="subtitles"
-                          srcLang="en"
-                          label="English"
-                          default
-                        />
+                    />
+                      {subtitleUrl && subtitleOverlay ? (
+                        <div
+                          className="watch-party-subtitle-overlay"
+                          aria-live="polite"
+                        >
+                          {subtitleOverlay.split("\n").map((line, i) => (
+                            <p key={`${i}-${line}`}>{line}</p>
+                          ))}
+                        </div>
                       ) : null}
-                    </video>
+                      </>
                       ) : null}
                     </div>
                   ) : null}
@@ -2737,6 +2949,35 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                     {/* Spacer */}
                     <div className="flex-1" />
 
+                    {/* Fill / fit toggle */}
+                    <button
+                      type="button"
+                      disabled={!hasMedia}
+                      onClick={() =>
+                        setVideoFitMode(videoFit === "cover" ? "contain" : "cover")
+                      }
+                      aria-pressed={videoFit === "cover"}
+                      aria-label={
+                        videoFit === "cover"
+                          ? t("watchVideoFitCover")
+                          : t("watchVideoFitContain")
+                      }
+                      title={
+                        videoFit === "cover"
+                          ? t("watchVideoFitCover")
+                          : t("watchVideoFitContain")
+                      }
+                      className={`inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-1.5 text-[10px] font-bold transition-colors disabled:opacity-40 ${
+                        videoFit === "cover"
+                          ? "border-amber-400/80 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                          : "border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                      }`}
+                    >
+                      {videoFit === "cover"
+                        ? t("watchVideoFitCoverShort")
+                        : t("watchVideoFitContainShort")}
+                    </button>
+
                     {/* Sync now */}
                     <button
                       type="button"
@@ -2801,7 +3042,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
 
                         {showSubtitleMenu && (
                           <div
-                            className="absolute bottom-10 right-0 z-40 w-60 overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl"
+                            className="absolute bottom-10 right-0 z-40 flex max-h-[min(70vh,28rem)] w-72 flex-col overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl"
                             role="dialog"
                             aria-label={t("watchSubtitleMenuTitle")}
                           >
@@ -2815,6 +3056,60 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                               >
                                 <X className="h-3.5 w-3.5" />
                               </button>
+                            </div>
+
+                            <div className="min-h-0 flex-1 overflow-y-auto">
+                            {/* Online search */}
+                            <div className="border-b border-zinc-700 px-3 py-2.5">
+                              <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                                {t("watchSubtitleSearch")}
+                              </p>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  value={subtitleQuery}
+                                  onChange={(e) => setSubtitleQuery(e.target.value)}
+                                  placeholder={t("watchSubtitleSearchPlaceholder")}
+                                  className="h-8 min-w-0 flex-1 rounded-md border border-zinc-600 bg-zinc-800 px-2 text-xs text-zinc-100 placeholder:text-zinc-500"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={subtitleSearching || !subtitleQuery.trim()}
+                                  onClick={() => void searchSubtitles(subtitleQuery)}
+                                  className="shrink-0 rounded-md border border-zinc-600 bg-zinc-800 px-2 py-1 text-[10px] font-semibold text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
+                                >
+                                  {subtitleSearching ? t("loading") : t("watchSubtitleSearchGo")}
+                                </button>
+                              </div>
+                              {subtitleResults.length > 0 ? (
+                                <ul className="mt-2 max-h-36 space-y-1 overflow-y-auto">
+                                  {subtitleResults.map((r) => (
+                                    <li
+                                      key={r.fileId}
+                                      className="flex items-center justify-between gap-2 rounded-md px-1 py-0.5 hover:bg-zinc-800/80"
+                                    >
+                                      <div className="min-w-0 flex-1">
+                                        <div className="truncate text-[11px] font-semibold text-zinc-100">
+                                          {r.title}
+                                        </div>
+                                        <div className="text-[10px] text-zinc-500">
+                                          {r.lang.toUpperCase()} ·{" "}
+                                          {t("watchSubtitleDownloads").replace("{n}", String(r.downloads))}
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        disabled={subtitleSearching}
+                                        onClick={() => void importSubtitleByFileId(r.fileId, "playback")}
+                                        className="shrink-0 rounded-md border border-zinc-600 bg-zinc-800 px-2 py-0.5 text-[10px] font-semibold text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
+                                      >
+                                        {t("watchSubtitleUse")}
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : subtitleSearching ? null : subtitleQuery.trim() ? (
+                                <p className="mt-2 text-[10px] text-zinc-500">{t("watchSubtitleSearchEmpty")}</p>
+                              ) : null}
                             </div>
 
                             {/* Delay control */}
@@ -2912,6 +3207,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                                 </button>
                               )}
                             </div>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -2938,6 +3234,28 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                           role="dialog"
                           aria-label={t("watchPlayerSettings")}
                         >
+                          {/* Video size */}
+                          <div className="border-b border-zinc-700 px-3 py-2">
+                            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">{t("watchVideoFit")}</p>
+                            <div className="flex gap-1">
+                              {(["cover", "contain"] as const).map((fit) => (
+                                <button
+                                  key={fit}
+                                  type="button"
+                                  onClick={() => setVideoFitMode(fit)}
+                                  aria-pressed={videoFit === fit}
+                                  className={`flex-1 rounded px-2 py-1 text-[10px] font-medium transition-colors ${
+                                    videoFit === fit
+                                      ? "bg-white text-zinc-900"
+                                      : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                                  }`}
+                                >
+                                  {fit === "cover" ? t("watchVideoFitCover") : t("watchVideoFitContain")}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
                           {/* Speed */}
                           <div className="border-b border-zinc-700 px-3 py-2">
                             <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">{t("watchPlaybackSpeed")}</p>

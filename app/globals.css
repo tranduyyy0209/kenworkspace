@@ -480,7 +480,7 @@ body {
   }
 }
 
-/* Watch Together: fit 16:9 inside the stage (avoids tall letterbox bars) */
+/* Watch Together: video frame fills the stage; fit mode toggles contain vs cover */
 .watch-party-video-area {
   container-type: size;
   container-name: watch-video;
@@ -488,22 +488,58 @@ body {
 
 .watch-party-video-frame {
   position: relative;
-  aspect-ratio: 16 / 9;
-  width: min(100cqw, calc(100cqh * 16 / 9));
-  height: min(100cqh, calc(100cqw * 9 / 16));
-  max-width: 100%;
-  max-height: 100%;
-  flex: 0 0 auto;
+  width: 100%;
+  height: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
   background: #000;
 }
 
-@supports not (width: 1cqw) {
-  .watch-party-video-frame {
-    width: 100%;
-    height: auto;
-    max-height: 100%;
-  }
+/* Fill: crop letterbox — file video + YouTube iframe */
+.watch-party-video-fit-cover .watch-party-video-el {
+  object-fit: cover;
+  transform: scale(1.04);
+  transform-origin: center center;
+}
+
+.watch-party-video-fit-contain .watch-party-video-el {
+  object-fit: contain;
+}
+
+.watch-party-video-fit-cover .watch-party-yt-host {
+  transform: scale(1.35);
+  transform-origin: center center;
+}
+
+/* Custom subtitle overlay — avoids native <track> shrinking the video picture */
+.watch-party-subtitle-overlay {
+  position: absolute;
+  inset-inline: 4%;
+  bottom: 10%;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  pointer-events: none;
+  text-align: center;
+}
+
+.watch-party-subtitle-overlay p {
+  display: inline-block;
+  max-width: min(92%, 48rem);
+  margin: 0;
+  padding: 0.25em 0.55em;
+  border-radius: 0.3rem;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-size: clamp(0.8rem, 2.1vw, 1.2rem);
+  font-weight: 500;
+  line-height: 1.35;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  white-space: pre-wrap;
 }
 
 /* IFrame API mặc định 640×360 — ép iframe full ô frame 16:9 */
@@ -675,14 +711,14 @@ body {
   min-height: 0;
   min-width: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: stretch;
+  justify-content: stretch;
   position: relative;
 }
 
 .watch-party-video-stage:fullscreen .watch-party-video-frame {
-  width: min(100cqw, calc(100cqh * 16 / 9));
-  height: min(100cqh, calc(100cqw * 9 / 16));
+  width: 100%;
+  height: 100%;
 }
 
 .watch-party-video-stage:-webkit-full-screen {
@@ -701,14 +737,14 @@ body {
   min-height: 0;
   min-width: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: stretch;
+  justify-content: stretch;
   position: relative;
 }
 
 .watch-party-video-stage:-webkit-full-screen .watch-party-video-frame {
-  width: min(100cqw, calc(100cqh * 16 / 9));
-  height: min(100cqh, calc(100cqw * 9 / 16));
+  width: 100%;
+  height: 100%;
 }
 
 .watch-party-video-stage:-moz-full-screen {
@@ -727,14 +763,14 @@ body {
   min-height: 0;
   min-width: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: stretch;
+  justify-content: stretch;
   position: relative;
 }
 
 .watch-party-video-stage:-moz-full-screen .watch-party-video-frame {
-  width: min(100cqw, calc(100cqh * 16 / 9));
-  height: min(100cqh, calc(100cqw * 9 / 16));
+  width: 100%;
+  height: 100%;
 }
 
 .watch-party-video-stage:fullscreen .watch-party-controls-dock {
