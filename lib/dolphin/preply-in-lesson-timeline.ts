@@ -10,6 +10,10 @@ function clampInt(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, Math.round(n)));
 }
 
+function randomInt(lo: number, hi: number): number {
+  return lo + Math.floor(Math.random() * (hi - lo + 1));
+}
+
 function lessonContentBounds(
   durationSec: number,
   shape: LessonShape,
@@ -35,9 +39,24 @@ function lessonContentBounds(
   };
 }
 
+function gapAfterMessage(
+  prev: LessonTimelineMessage,
+  longSession: boolean,
+): number {
+  if (prev.role === "teacher") {
+    let gap = randomInt(28, longSession ? 240 : 190);
+    if (Math.random() < 0.22) gap += randomInt(75, longSession ? 320 : 260);
+    if (Math.random() < 0.08) gap += randomInt(40, 95);
+    return gap;
+  }
+  let gap = randomInt(6, longSession ? 48 : 38);
+  if (Math.random() < 0.35) gap += randomInt(12, 55);
+  return gap;
+}
+
 /**
  * Spread message timestamps across a lesson with messy human-ish spacing.
- * Long sessions use a wider middle band so drills do not cluster around ~50% runtime.
+ * Role-aware gaps: students often pause longer after a drill; tutors reply faster.
  */
 export function buildLessonTimeline(
   messages: LessonTimelineMessage[],
@@ -50,12 +69,6 @@ export function buildLessonTimeline(
   const { contentStart, contentEnd, openingWindowSec, closingWindowSec } =
     lessonContentBounds(durationSec, shape);
   const longSession = shape === "session2" && durationSec >= 45 * 60;
-  const midBandStart = longSession
-    ? contentStart + Math.round((contentEnd - contentStart) * 0.1)
-    : contentStart;
-  const midBandEnd = longSession
-    ? contentEnd - Math.round((contentEnd - contentStart) * 0.08)
-    : contentEnd;
 
   const out = messages.map((m) => ({ ...m }));
 
@@ -66,44 +79,26 @@ export function buildLessonTimeline(
   );
 
   for (let i = 0; i < Math.min(openingCount, n); i++) {
-    const t = (i / Math.max(1, openingCount - 1)) * (openingWindowSec - 10);
-    out[i]!.atSec = clampInt(t + Math.random() * 12, 0, durationSec);
+    const spread = openingCount <= 1 ? 0 : i / (openingCount - 1);
+    const t = spread * (openingWindowSec - 12) + randomInt(0, 18);
+    out[i]!.atSec = clampInt(t, 0, durationSec);
   }
 
-  const midStartIdx = openingCount;
-  const midEndIdx = Math.max(midStartIdx, n - 2);
-  const midCount = Math.max(0, midEndIdx - midStartIdx);
-  for (let k = 0; k < midCount; k++) {
-    const i = midStartIdx + k;
-    const midBase =
-      midCount === 1
-        ? (midBandStart + midBandEnd) / 2
-        : midBandStart + (k / (midCount - 1)) * (midBandEnd - midBandStart);
-    const jitter = (Math.random() - 0.5) * (55 + Math.random() * 55);
-    let t = clampInt(midBase + jitter, midBandStart, midBandEnd);
+  let t =
+    out[Math.min(openingCount, n) - 1]?.atSec ??
+    randomInt(8, Math.max(12, openingWindowSec - 20));
 
-    const prev = out[i - 1];
-    if (prev?.text) {
-      const len = prev.text.length;
-      if (Math.random() < 0.42) {
-        t += clampInt(
-          Math.min(125, Math.floor(len / 26)) + Math.floor(Math.random() * 58),
-          0,
-          200,
-        );
-      }
-      if (Math.random() < 0.22) {
-        t += 42 + Math.floor(Math.random() * 155);
-      }
-    }
-    out[i]!.atSec = clampInt(t, midBandStart, midBandEnd);
+  for (let i = openingCount; i < Math.max(openingCount, n - 2); i++) {
+    const prev = out[i - 1]!;
+    t += gapAfterMessage(prev, longSession);
+    if (Math.random() < 0.12) t += randomInt(50, 140);
+    out[i]!.atSec = clampInt(t, contentStart, contentEnd);
   }
 
   let last = 0;
   for (const m of out) {
-    const raw = m.atSec ?? last;
-    m.atSec = Math.max(last, raw);
-    last = m.atSec;
+    m.atSec = Math.max(last, m.atSec ?? last);
+    last = m.atSec!;
   }
 
   const burstMaxGap = longSession ? 72 : 42;

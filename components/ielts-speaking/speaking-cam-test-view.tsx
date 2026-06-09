@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { HighlightableSegment } from "@/components/ielts";
 import { SpeakingCamMockHistoryModal } from "@/components/ielts-speaking/speaking-cam-mock-history-modal";
 import { SpeakingCamReviewLayer } from "@/components/ielts-speaking/speaking-cam-review-layer";
+import { Part2CueCardDisplay } from "@/components/ielts-speaking/part2-cue-card";
 import { SpeakingExamRunner } from "@/components/ielts-speaking/exam-runner";
 import { camSingleQuestionExam } from "@/lib/speaking-cam-single-question-exam";
 import type { SpeakingPartContent } from "@/lib/speaking-cam-content";
@@ -494,22 +495,24 @@ export function SpeakingCamTestView({
                           String(currentQuestion.number),
                         )}
                       </p>
-                      <p
-                        className={`mt-3 text-lg leading-relaxed text-zinc-900 dark:text-zinc-100 ${
-                          currentQuestion.part === "2"
-                            ? "whitespace-pre-line"
-                            : ""
-                        }`}
-                      >
-                        <HighlightableSegment
-                          id={speakingCamSegmentId(
-                            currentQuestion.part,
-                            currentQuestion.number,
-                          )}
-                        >
-                          {currentQuestion.text}
-                        </HighlightableSegment>
-                      </p>
+                      <div className="mt-3 text-lg leading-relaxed text-zinc-900 dark:text-zinc-100">
+                        {currentQuestion.part === "2" ? (
+                          <Part2CueCardDisplay
+                            text={currentQuestion.text}
+                            t={t}
+                            questionClassName="font-medium text-lg"
+                          />
+                        ) : (
+                          <HighlightableSegment
+                            id={speakingCamSegmentId(
+                              currentQuestion.part,
+                              currentQuestion.number,
+                            )}
+                          >
+                            {currentQuestion.text}
+                          </HighlightableSegment>
+                        )}
+                      </div>
                     </div>
                     <div className="shrink-0 border-t border-zinc-200/80 px-5 py-3 dark:border-zinc-700">
                       <QuestionActions
@@ -532,6 +535,7 @@ export function SpeakingCamTestView({
                       {t("previousPage")}
                     </button>
 
+                    {totalQuestions > 1 ? (
                     <div className="hidden h-2.5 min-w-[8rem] flex-1 items-center justify-center gap-1.5 sm:flex">
                       {questionPages.map((q, i) => (
                         <button
@@ -555,6 +559,9 @@ export function SpeakingCamTestView({
                         />
                       ))}
                     </div>
+                    ) : (
+                      <span className="hidden flex-1 sm:block" aria-hidden />
+                    )}
 
                     <button
                       type="button"

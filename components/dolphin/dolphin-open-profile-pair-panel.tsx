@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import { Loader2 } from "lucide-react";
 import { authFetch } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
+import type { TranslationKey } from "@/lib/i18n";
 import {
   SUBJECT_LABELS,
   SUBJECT_VALUES,
@@ -20,6 +21,7 @@ import {
   PreplyPretrialPairPreview,
   type LessonLengthMode,
 } from "@/components/preply-chat-pairs";
+import type { TutorVoiceGender } from "@/lib/preply-lesson-voice-config";
 import {
   defaultPretrialLessonStartLocal,
   formatDatetimeLocalValueExact,
@@ -134,6 +136,7 @@ type FormDraftV1 = {
   lessonStartInput: string;
   subject: Subject;
   lessonLength: LessonLengthMode;
+  tutorVoiceGender: TutorVoiceGender;
   tutorSendInput: string;
   /** Phase 1: student catalog save + outreach. */
   studentCatalogSendInput: string;
@@ -148,6 +151,10 @@ function parseStoredLessonLength(raw: unknown): LessonLengthMode | null {
     return raw;
   }
   return null;
+}
+
+function parseStoredTutorVoiceGender(raw: unknown): TutorVoiceGender {
+  return raw === "female" ? "female" : "male";
 }
 
 function parseStoredSubject(raw: unknown): Subject | null {
@@ -180,6 +187,7 @@ function loadFormDraft(formKey: string): FormDraftV1 | null {
         typeof o.lessonStartInput === "string" ? o.lessonStartInput : "",
       subject,
       lessonLength,
+      tutorVoiceGender: parseStoredTutorVoiceGender(o.tutorVoiceGender),
       tutorSendInput:
         typeof o.tutorSendInput === "string" ? o.tutorSendInput : "",
       studentCatalogSendInput:
@@ -227,6 +235,7 @@ function initialFormFields(
     lessonStartInput: draft?.lessonStartInput?.trim() || defaultLesson,
     subject: draft?.subject ?? "english_general",
     lessonLength: draft?.lessonLength ?? "session_50",
+    tutorVoiceGender: draft?.tutorVoiceGender ?? "male",
     tutorSendInput: defaultTutor,
     studentCatalogSendInput: defaultCatalogResolved,
     studentSendInput: defaultStudent,
@@ -367,6 +376,32 @@ type StartErr = {
   code?: "preply_login_required" | "schedule_stopped";
   preplyUrl?: string;
 };
+
+async function parseStartProfileResponse(
+  res: Response,
+  profileId: string,
+  t: (key: TranslationKey) => string,
+): Promise<StartOk | StartErr> {
+  const rawText = await res.text().catch(() => "");
+  if (rawText.trim()) {
+    try {
+      const data = JSON.parse(rawText) as StartOk | StartErr;
+      if (data && typeof data === "object" && "ok" in data) {
+        return data;
+      }
+    } catch {
+      // Plain-text/HTML error body (e.g. Next.js "Internal Server Error").
+    }
+  }
+  if (!res.ok) {
+    const reason =
+      res.status >= 500
+        ? t("dolphinOpenProfileServerError")
+        : rawText.trim().slice(0, 240) || t("dolphinOpenProfileFailed");
+    return { ok: false, profileId, reason };
+  }
+  return { ok: false, profileId, reason: t("dolphinOpenProfileFailed") };
+}
 
 function formatPlannedSend(d: Date, locale: Locale): string {
   const tz = getDolphinScheduleTimeZone();
@@ -516,6 +551,9 @@ export function DolphinOpenProfilePairPanel({
   }, [forcedSubject]);
   const [lessonLength, setLessonLength] = useState<LessonLengthMode>(
     initialForm.lessonLength,
+  );
+  const [tutorVoiceGender, setTutorVoiceGender] = useState<TutorVoiceGender>(
+    initialForm.tutorVoiceGender,
   );
   const [pair, setPair] = useState<PretrialPair | null>(null);
   const [pairLoading, setPairLoading] = useState(false);
@@ -674,6 +712,7 @@ export function DolphinOpenProfilePairPanel({
       lessonStartInput,
       subject,
       lessonLength,
+      tutorVoiceGender,
       tutorSendInput,
       studentCatalogSendInput,
       studentSendInput,
@@ -686,6 +725,7 @@ export function DolphinOpenProfilePairPanel({
     lessonStartInput,
     subject,
     lessonLength,
+    tutorVoiceGender,
     tutorSendInput,
     studentCatalogSendInput,
     studentSendInput,
@@ -713,6 +753,9 @@ export function DolphinOpenProfilePairPanel({
   const inLessonScheduleCancelRef = useRef<(() => void) | null>(null);
   const busyRef = useRef(false);
   const lessonTimelineActiveRef = useRef(false);
+  const lessonVoiceFetchAbortRef = useRef<AbortController | null>(null);
+  /** One voice arm per schedule generation — duplicate triggers cancel TTS on server. */
+  const lessonVoiceArmedGenRef = useRef<number | null>(null);
 
   useEffect(() => {
     wsTutorRef.current = wsTutor;
@@ -1166,27 +1209,159 @@ export function DolphinOpenProfilePairPanel({
     anchorMs: number;
   };
 
-  /** macOS local dev: SwitchAudioSource + BlackHole ffmpeg (turnon). */
-  function triggerLocalMacAudioOn() {
+  async function readLocalMacAudioStatus(): Promise<{
+    voicePlaying?: boolean;
+    voicePreparing?: boolean;
+    running?: boolean;
+  } | null> {
+    try {
+      const res = await fetch("/api/local-mac-audio-on");
+      return (await res.json().catch(() => null)) as {
+        voicePlaying?: boolean;
+        voicePreparing?: boolean;
+        running?: boolean;
+      } | null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** macOS: ffmpeg pump TTS dialogue into BlackHole when classroom is live. */
+  async function triggerLocalMacAudioOn(
+    thread: InLessonThread | null,
+    lessonStartMs: number,
+    opts?: { scheduleGen?: number; retry?: boolean },
+  ): Promise<void> {
     if (!alwaysLessonChatTabs || typeof window === "undefined") return;
     const h = window.location.hostname;
     if (h !== "localhost" && h !== "127.0.0.1") return;
-    void fetch("/api/local-mac-audio-on", { method: "POST" }).catch(() => {});
+    if (profilesStoppedRef.current) return;
+
+    const gen = opts?.scheduleGen ?? scheduleGenRef.current;
+    const st = await readLocalMacAudioStatus();
+    if (st?.voicePlaying || st?.voicePreparing) return;
+    if (!opts?.retry && lessonVoiceArmedGenRef.current === gen) return;
+
+    if (
+      lessonVoiceArmedGenRef.current !== null &&
+      lessonVoiceArmedGenRef.current !== gen &&
+      lessonVoiceFetchAbortRef.current
+    ) {
+      lessonVoiceFetchAbortRef.current.abort();
+      lessonVoiceFetchAbortRef.current = null;
+    }
+
+    lessonVoiceArmedGenRef.current = gen;
+
+    const payload = thread
+      ? {
+          voice: {
+            messages: thread.messages,
+            durationSec: thread.durationSec,
+            lessonStartMs,
+            tutorGender: tutorVoiceGender,
+          },
+        }
+      : undefined;
+
+    const voiceAbort = new AbortController();
+    lessonVoiceFetchAbortRef.current = voiceAbort;
+
+    try {
+      toast.info(t("dolphinOpenProfileLessonVoicePreparing"));
+      const res = await fetch("/api/local-mac-audio-on", {
+        method: "POST",
+        headers: payload ? { "Content-Type": "application/json" } : undefined,
+        body: payload ? JSON.stringify(payload) : undefined,
+        signal: voiceAbort.signal,
+      });
+      if (
+        profilesStoppedRef.current ||
+        lessonVoiceFetchAbortRef.current !== voiceAbort
+      ) {
+        return;
+      }
+      const json = (await res.json().catch(() => null)) as {
+        mode?: string;
+        segmentCount?: number;
+        voiceError?: string;
+        error?: string;
+        skipped?: boolean;
+        cancelled?: boolean;
+      } | null;
+      if (json?.cancelled || profilesStoppedRef.current) return;
+      if (!res.ok) {
+        toast.warning(
+          json?.error || t("dolphinOpenProfileLessonVoiceFailed"),
+        );
+        return;
+      }
+      if (json?.skipped) {
+        toast.warning(t("dolphinOpenProfileLessonVoiceSkipped"));
+        return;
+      }
+      if (json?.mode === "voice") {
+        toast.success(
+          t("dolphinOpenProfileLessonVoiceStarted")
+            .replace("{n}", String(json.segmentCount ?? "?"))
+            .replace(
+              "{gender}",
+              tutorVoiceGender === "female"
+                ? t("dolphinOpenProfileTutorVoiceFemale")
+                : t("dolphinOpenProfileTutorVoiceMale"),
+            ),
+        );
+        return;
+      }
+    } catch (e) {
+      if (
+        (e instanceof DOMException || e instanceof Error) &&
+        e.name === "AbortError"
+      ) {
+        return;
+      }
+      if (profilesStoppedRef.current) return;
+      toast.warning(t("dolphinOpenProfileLessonVoiceFailed"));
+    } finally {
+      if (lessonVoiceFetchAbortRef.current === voiceAbort) {
+        lessonVoiceFetchAbortRef.current = null;
+      }
+    }
   }
 
-  function triggerLocalMacAudioOff() {
+  async function ensureLocalMacLessonVoice(
+    thread: InLessonThread,
+    lessonStartMs: number,
+    scheduleGen: number,
+  ): Promise<void> {
+    const st = await readLocalMacAudioStatus();
+    if (st?.voicePlaying || st?.voicePreparing) return;
+    await triggerLocalMacAudioOn(thread, lessonStartMs, {
+      scheduleGen,
+      retry: true,
+    });
+  }
+
+  async function triggerLocalMacAudioOff(): Promise<void> {
     if (!alwaysLessonChatTabs || typeof window === "undefined") return;
     const h = window.location.hostname;
     if (h !== "localhost" && h !== "127.0.0.1") return;
-    void fetch("/api/local-mac-audio-on", { method: "DELETE" }).catch(() => {});
+    lessonVoiceFetchAbortRef.current?.abort();
+    lessonVoiceFetchAbortRef.current = null;
+    try {
+      await Promise.allSettled([
+        fetch("/api/local-mac-audio-on", { method: "DELETE" }),
+        fetch("/api/blackhole-feed", { method: "DELETE" }),
+      ]);
+    } catch {
+      /* optional */
+    }
   }
 
-  /** When Preply redirects to /login, retry using creds from Dolphin profile Notes. */
+  /** Trial 25p: student often lands on /login — run Preply login from Dolphin Notes. */
   async function ensurePreplyLoginFromProfileNotes(
     profileId: string,
-    _peerProfileId?: string,
   ): Promise<boolean> {
-    void _peerProfileId;
     const id = profileId.trim();
     if (!id) return false;
 
@@ -1380,7 +1555,7 @@ export function DolphinOpenProfilePairPanel({
             : {}),
         }),
       });
-      const data = (await res.json()) as StartOk | StartErr;
+      const data = await parseStartProfileResponse(res, profileId, t);
       if (data.ok) {
         writeCachedDolphinWsEndpoint(profileId, data.wsEndpoint);
         if (data.recoveredZombieProfile) {
@@ -1700,8 +1875,10 @@ export function DolphinOpenProfilePairPanel({
           if (
             !res.ok &&
             res.code === "preply_login_required" &&
+            lessonLength === "trial_25" &&
+            role === "student" &&
             !isCancelled() &&
-            (await ensurePreplyLoginFromProfileNotes(tid, sid))
+            (await ensurePreplyLoginFromProfileNotes(profileId))
           ) {
             if (isCancelled()) return res;
             res = await postStart(
@@ -1718,10 +1895,19 @@ export function DolphinOpenProfilePairPanel({
         }
 
         if (needClassroomEntry) {
+          if (
+            lessonLength === "trial_25" &&
+            sid &&
+            !isCancelled()
+          ) {
+            await ensurePreplyLoginFromProfileNotes(sid);
+            if (isCancelled()) return;
+          }
           toast.info(t("dolphinOpenProfileLessonHomeWarmup"));
-          const tutorWarm = await startLessonProfile(tid, "tutor", true);
-          if (isCancelled()) return;
-          const studentWarm = await startLessonProfile(sid, "student", true);
+          const [tutorWarm, studentWarm] = await Promise.all([
+            startLessonProfile(tid, "tutor", true),
+            startLessonProfile(sid, "student", true),
+          ]);
           if (isCancelled()) return;
           if (tutorWarm?.ok) {
             setWsTutor(tutorWarm.wsEndpoint);
@@ -1747,11 +1933,10 @@ export function DolphinOpenProfilePairPanel({
           } else {
             toast.info(t("dolphinOpenProfileLessonPairAutomationStarting"));
           }
-          triggerLocalMacAudioOn();
-
-          const tutorRes = await startLessonProfile(tid, "tutor", false);
-          if (isCancelled()) return;
-          const studentRes = await startLessonProfile(sid, "student", false);
+          const [tutorRes, studentRes] = await Promise.all([
+            startLessonProfile(tid, "tutor", false),
+            startLessonProfile(sid, "student", false),
+          ]);
           if (isCancelled()) return;
 
           if (tutorRes && !tutorRes.ok) {
@@ -1861,6 +2046,8 @@ export function DolphinOpenProfilePairPanel({
         }));
         const preplyLocale = locale === "vi" ? "vi" : "en";
 
+        await ensureLocalMacLessonVoice(ilThread, lessonStartMs, myGen);
+
         inLessonScheduleCancelRef.current?.();
         lessonTimelineActiveRef.current = true;
         inLessonScheduleCancelRef.current = schedulePreplyInLessonTimeline({
@@ -1876,7 +2063,7 @@ export function DolphinOpenProfilePairPanel({
             clearArmedKeys(keys.armedKey);
             clearScheduleRunning(keys.armedKey);
             setArmedResume(null);
-            triggerLocalMacAudioOff();
+            void triggerLocalMacAudioOff();
           },
           sendBubble: async (bubble) => {
             if (profilesStoppedRef.current || scheduleGenRef.current !== myGen) {
@@ -2138,8 +2325,10 @@ export function DolphinOpenProfilePairPanel({
   }
 
   async function handleStopProfiles() {
-    triggerLocalMacAudioOff();
+    profilesStoppedRef.current = true;
     scheduleGenRef.current += 1;
+    lessonVoiceArmedGenRef.current = null;
+    await triggerLocalMacAudioOff();
     scheduleAutoResumeRef.current = true;
     lessonTimelineActiveRef.current = false;
     inLessonScheduleCancelRef.current?.();
@@ -2155,7 +2344,6 @@ export function DolphinOpenProfilePairPanel({
     const sid = studentProfileId.trim();
     if (tid) clearCachedDolphinWsEndpoint(tid);
     if (sid) clearCachedDolphinWsEndpoint(sid);
-    profilesStoppedRef.current = true;
     setWsTutor(null);
     setWsStudent(null);
     wsTutorRef.current = null;
@@ -2470,11 +2658,20 @@ export function DolphinOpenProfilePairPanel({
 
     if (alwaysLessonChatTabs) {
       setBusy(true);
+      void fetch("/api/local-mac-audio-on")
+        .then((r) => r.json().catch(() => null))
+        .then((j: { enabled?: boolean; voiceEnabled?: boolean } | null) => {
+          if (!j?.enabled || !j?.voiceEnabled) {
+            toast.info(t("dolphinOpenProfileLessonVoiceDevOnlyHint"));
+          }
+        })
+        .catch(() => {});
     }
 
     persistFormDraft();
 
     scheduleGenRef.current += 1;
+    lessonVoiceArmedGenRef.current = null;
     profilesStoppedRef.current = false;
     scheduleAutoResumeRef.current = false;
     setTutorStartError(null);
@@ -2542,6 +2739,70 @@ export function DolphinOpenProfilePairPanel({
         Boolean(wsTutor) ||
         Boolean(wsStudent);
 
+  const lessonControlBar = (
+    <div
+      className={
+        alwaysLessonChatTabs
+          ? "space-y-2 rounded-xl border border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-600 dark:bg-zinc-800/50"
+          : "space-y-2"
+      }
+    >
+      {alwaysLessonChatTabs ? (
+        <p className="text-center text-[11px] text-zinc-600 dark:text-zinc-300">
+          {t("dolphinOpenProfileLessonVoiceAutoHint")}
+        </p>
+      ) : null}
+      <div className="flex flex-col gap-2 sm:flex-row">
+        {profileRunActive ? (
+          <button
+            type="button"
+            onClick={() => void handleStopProfiles()}
+            disabled={!allowed}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-300 bg-white px-4 py-3 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-800 dark:bg-zinc-900 dark:text-red-300 dark:hover:bg-red-950/40"
+          >
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : null}
+            {t("dolphinOpenProfileStop")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void handleStartBoth()}
+            disabled={
+              !allowed ||
+              !automationMessagesReady ||
+              (!alwaysLessonChatTabs && pairLoading) ||
+              !messagesWithinAutomationCharLimit
+            }
+            className={`inline-flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white ${alwaysLessonChatTabs ? "bg-zinc-900 py-3" : "rounded-xl bg-zinc-900 py-3"}`}
+          >
+            {bulkRunState?.canRun && bulkRunState.pairs.length > 0
+              ? `Start profile`
+              : alwaysLessonChatTabs
+                ? t("dolphinOpenProfileSubmitLessonWithVoice")
+                : t("dolphinOpenProfileSubmit")}
+          </button>
+        )}
+      </div>
+      {lessonStartDisabledHint && !profileRunActive ? (
+        <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
+          {lessonStartDisabledHint}
+        </p>
+      ) : null}
+      {process.env.NODE_ENV === "development" ? (
+        <p
+          className="text-center font-mono text-[10px] text-zinc-400 dark:text-zinc-500"
+          data-dev-build-stamp={
+            process.env.NEXT_PUBLIC_DEV_BUILD_STAMP ?? "no-stamp"
+          }
+        >
+          dev build {process.env.NEXT_PUBLIC_DEV_BUILD_STAMP ?? "?"}
+        </p>
+      ) : null}
+    </div>
+  );
+
   return (
     <section aria-labelledby={`${idPrefix}-heading`} className="scroll-mt-4">
       {!hideTitle && !flat && !alwaysLessonChatTabs && (
@@ -2586,9 +2847,7 @@ export function DolphinOpenProfilePairPanel({
                 </select>
               </Field>
             ) : null}
-            <div
-              className={`grid grid-cols-1 gap-3 ${forcedLessonStart === undefined ? "sm:grid-cols-2" : ""}`}
-            >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field
                 label={t("preplyChatLessonLength")}
                 htmlFor={`${idPrefix}-lesson-length`}
@@ -2603,12 +2862,43 @@ export function DolphinOpenProfilePairPanel({
                   className={inputClass}
                 >
                   <option value="trial_25">{t("preplyChatLenTrial25")}</option>
-                  <option value="session_50">{t("preplyChatLenSession50")}</option>
+                  <option value="session_50">
+                    {t("preplyChatLenSession50")}
+                  </option>
                   <option value="session_110">
                     {t("preplyChatLenSession110")}
                   </option>
                 </select>
               </Field>
+              {alwaysLessonChatTabs ? (
+                <Field
+                  label={t("dolphinOpenProfileTutorVoiceGender")}
+                  htmlFor={`${idPrefix}-tutor-voice-gender`}
+                >
+                  <select
+                    id={`${idPrefix}-tutor-voice-gender`}
+                    value={tutorVoiceGender}
+                    onChange={(e) =>
+                      setTutorVoiceGender(
+                        e.target.value === "female" ? "female" : "male",
+                      )
+                    }
+                    disabled={busy || !allowed}
+                    className={inputClass}
+                  >
+                    <option value="male">
+                      {t("dolphinOpenProfileTutorVoiceMale")}
+                    </option>
+                    <option value="female">
+                      {t("dolphinOpenProfileTutorVoiceFemale")}
+                    </option>
+                  </select>
+                </Field>
+              ) : null}
+            </div>
+            <div
+              className={`grid grid-cols-1 gap-3 ${forcedLessonStart === undefined ? "sm:grid-cols-2" : ""}`}
+            >
               {forcedLessonStart === undefined ? (
                 <Field
                   label={t("dolphinOpenProfileLessonStartLabel")}
@@ -2724,33 +3014,61 @@ export function DolphinOpenProfilePairPanel({
                       </div>
                     )}
                     {alwaysLessonChatTabs ? (
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-                        <label
-                          htmlFor={`${idPrefix}-lesson-length`}
-                          className="shrink-0 text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-300"
-                        >
-                          {t("preplyChatLessonLength")}
-                        </label>
-                        <select
-                          id={`${idPrefix}-lesson-length`}
-                          value={lessonLength}
-                          onChange={(e) =>
-                            setLessonLength(e.target.value as LessonLengthMode)
-                          }
-                          disabled={busy || !allowed}
-                          className="w-full min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
-                        >
-                          <option value="trial_25">
-                            {t("preplyChatLenTrial25")}
-                          </option>
-                          <option value="session_50">
-                            {t("preplyChatLenSession50")}
-                          </option>
-                          <option value="session_110">
-                            {t("preplyChatLenSession110")}
-                          </option>
-                        </select>
-                      </div>
+                      <>
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+                          <label
+                            htmlFor={`${idPrefix}-lesson-length`}
+                            className="shrink-0 text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-300"
+                          >
+                            {t("preplyChatLessonLength")}
+                          </label>
+                          <select
+                            id={`${idPrefix}-lesson-length`}
+                            value={lessonLength}
+                            onChange={(e) =>
+                              setLessonLength(e.target.value as LessonLengthMode)
+                            }
+                            disabled={busy || !allowed}
+                            className="w-full min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+                          >
+                            <option value="trial_25">
+                              {t("preplyChatLenTrial25")}
+                            </option>
+                            <option value="session_50">
+                              {t("preplyChatLenSession50")}
+                            </option>
+                            <option value="session_110">
+                              {t("preplyChatLenSession110")}
+                            </option>
+                          </select>
+                        </div>
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+                          <label
+                            htmlFor={`${idPrefix}-tutor-voice-gender-flat`}
+                            className="shrink-0 text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-300"
+                          >
+                            {t("dolphinOpenProfileTutorVoiceGender")}
+                          </label>
+                          <select
+                            id={`${idPrefix}-tutor-voice-gender-flat`}
+                            value={tutorVoiceGender}
+                            onChange={(e) =>
+                              setTutorVoiceGender(
+                                e.target.value === "female" ? "female" : "male",
+                              )
+                            }
+                            disabled={busy || !allowed}
+                            className="w-full min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+                          >
+                            <option value="male">
+                              {t("dolphinOpenProfileTutorVoiceMale")}
+                            </option>
+                            <option value="female">
+                              {t("dolphinOpenProfileTutorVoiceFemale")}
+                            </option>
+                          </select>
+                        </div>
+                      </>
                     ) : null}
                   </div>
                   {(showPretrialScheduleUi || showLessonStartUi) &&
@@ -2933,6 +3251,8 @@ export function DolphinOpenProfilePairPanel({
                   : "border-t border-zinc-200 p-4 dark:border-zinc-700"
           }`}
         >
+          {alwaysLessonChatTabs ? lessonControlBar : null}
+
           {armedResume && !busy && !lessonAutoResumedRef.current ? (
             <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-800 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-100">
               <p className="font-semibold">
@@ -3063,42 +3383,7 @@ export function DolphinOpenProfilePairPanel({
             </div>
           ) : null}
 
-          <div className="flex flex-col gap-2 sm:flex-row">
-            {profileRunActive ? (
-              <button
-                type="button"
-                onClick={() => void handleStopProfiles()}
-                disabled={!allowed}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-300 bg-white px-4 py-3 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-800 dark:bg-zinc-900 dark:text-red-300 dark:hover:bg-red-950/40"
-              >
-                {busy ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : null}
-                {t("dolphinOpenProfileStop")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void handleStartBoth()}
-                disabled={
-                  !allowed ||
-                  !automationMessagesReady ||
-                  (!alwaysLessonChatTabs && pairLoading) ||
-                  !messagesWithinAutomationCharLimit
-                }
-                className={`inline-flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white ${alwaysLessonChatTabs ? "bg-zinc-900" : "rounded-xl bg-zinc-900 py-3"}`}
-              >
-                {bulkRunState?.canRun && bulkRunState.pairs.length > 0
-                  ? `Start profile`
-                  : t("dolphinOpenProfileSubmit")}
-              </button>
-            )}
-          </div>
-          {lessonStartDisabledHint && !profileRunActive ? (
-            <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
-              {lessonStartDisabledHint}
-            </p>
-          ) : null}
+          {!alwaysLessonChatTabs ? lessonControlBar : null}
 
           {plannedPretrialPhases && !alwaysLessonChatTabs ? (
             <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-800/60">

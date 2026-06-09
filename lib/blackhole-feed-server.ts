@@ -6,7 +6,12 @@ import { writeFile } from "node:fs/promises";
 const execFileAsync = promisify(execFile);
 
 const DEFAULT_BLACKHOLE = "BlackHole 2ch";
-const NOISE_AMPLITUDE = "0.85";
+/** Pink noise level — same as scripts/blackhole-feed.sh (Preply mic meter should move). */
+export const BLACKHOLE_NOISE_AMPLITUDE = "0.85";
+const NOISE_AMPLITUDE = BLACKHOLE_NOISE_AMPLITUDE;
+/** TTS mp3 is quiet vs pink noise; boost when pumping into BlackHole input. */
+const DEFAULT_TTS_VOLUME =
+  process.env.BLACKHOLE_TTS_VOLUME?.trim() || "5.0";
 const PID_FILE = "/tmp/blackhole_ffmpeg.pid";
 const LOG_FILE = "/tmp/blackhole_ffmpeg.log";
 const RESTORE_FILE = "/tmp/blackhole_audio_restore.json";
@@ -18,6 +23,7 @@ type AudioSnapshot = { output: string; input: string };
 let feedProc: ChildProcess | null = null;
 let memSnapshot: AudioSnapshot | null = null;
 let resolvedBlackholeDevice: string | null = null;
+const activePumpProcs = new Set<ChildProcess>();
 
 function noiseSourcePattern(): string {
   return `anoisesrc=color=pink:amplitude=${NOISE_AMPLITUDE}:sample_rate=48000`;
@@ -60,7 +66,7 @@ async function listAudioDevices(input: boolean): Promise<string[]> {
   }
 }
 
-async function resolveBlackholeDevice(): Promise<string> {
+export async function resolveBlackholeDevice(): Promise<string> {
   if (resolvedBlackholeDevice) return resolvedBlackholeDevice;
   const outputs = await listAudioDevices(false);
   const hit =
@@ -119,6 +125,23 @@ async function switchAudioToBlackhole(): Promise<void> {
   const device = await resolveBlackholeDevice();
   await switchAudio(["-s", device]);
   await switchAudio(["-t", "input", "-s", device]);
+}
+
+/** Mic → BlackHole; speakers stay on real output so you hear the lesson in the room. */
+async function switchMicToBlackhole(): Promise<void> {
+  const device = await resolveBlackholeDevice();
+  await switchAudio(["-t", "input", "-s", device]);
+}
+
+async function switchMicToRestore(): Promise<void> {
+  const snap = memSnapshot ?? (await readSnapshotFromDisk());
+  if (snap?.input) {
+    await switchAudio(["-t", "input", "-s", snap.input]);
+    return;
+  }
+  const inputs = await listAudioDevices(true);
+  const inp = inputs.find((d) => !isBlackholeName(d));
+  if (inp) await switchAudio(["-t", "input", "-s", inp]);
 }
 
 async function switchAudioToRestore(): Promise<void> {
@@ -193,6 +216,132 @@ async function killTrackedFfmpeg(): Promise<void> {
   }
 }
 
+/** Route macOS input to BlackHole; leave speakers on the real output device. */
+export async function enableBlackholeMicRouteOnly(): Promise<
+  { ok: true; monitorOutput: string | null } | { ok: false; error: string }
+> {
+  if (!isBlackholeLessonAudioEnabled()) {
+    return { ok: false, error: "BlackHole lesson audio disabled or not macOS" };
+  }
+  await snapshotCurrentAudioDevices();
+  await switchMicToBlackhole();
+  const monitorOutput = await getMonitorOutputDevice();
+  return { ok: true, monitorOutput };
+}
+
+/** Stop pink-noise ffmpeg only (keep mic routed to BlackHole). */
+export async function stopPinkNoiseFeedOnly(): Promise<void> {
+  await killTrackedFfmpeg();
+}
+
+/**
+ * Pump an audio file into BlackHole via macOS ffmpeg (same path as pink noise feed).
+ * Output → BlackHole virtual input → Preply/Dolphin mic.
+ */
+export function pumpMp3ToBlackhole(
+  filePath: string,
+  opts?: { monitorDevice?: string | null; volume?: string },
+): Promise<void> {
+  return pumpMp3ToAudioDevices(filePath, opts);
+}
+
+async function pumpMp3ToAudioDevices(
+  filePath: string,
+  opts?: { monitorDevice?: string | null; volume?: string },
+): Promise<void> {
+  const blackhole = await resolveBlackholeDevice();
+  const vol = opts?.volume ?? DEFAULT_TTS_VOLUME;
+  const targets = [blackhole];
+  const monitor = opts?.monitorDevice;
+  if (monitor && monitor !== blackhole) targets.push(monitor);
+
+  await Promise.all(
+    targets.map((device) => pumpMp3ToDevice(filePath, device, vol)),
+  );
+}
+
+function pumpMp3ToDevice(
+  filePath: string,
+  device: string,
+  volume: string,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(
+      FFMPEG,
+      [
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-re",
+        "-i",
+        filePath,
+        "-af",
+        `volume=${volume}`,
+        "-ac",
+        "2",
+        "-f",
+        "audiotoolbox",
+        device,
+      ],
+      { stdio: "ignore" },
+    );
+    activePumpProcs.add(proc);
+    const finish = () => {
+      activePumpProcs.delete(proc);
+    };
+    proc.on("error", (e) => {
+      finish();
+      reject(e);
+    });
+    proc.on("exit", (code, signal) => {
+      finish();
+      if (code === 0 || signal === "SIGTERM") resolve();
+      else reject(new Error(`ffmpeg pump → ${device} exit ${code ?? signal}`));
+    });
+  });
+}
+
+/** Kill in-flight TTS ffmpeg (Cancel schedule / Stop). */
+export async function killAllVoicePumpProcesses(): Promise<void> {
+  for (const proc of [...activePumpProcs]) {
+    try {
+      proc.kill("SIGTERM");
+    } catch {
+      /* already dead */
+    }
+  }
+  activePumpProcs.clear();
+  try {
+    await execFileAsync(
+      "pkill",
+      ["-f", "preply-lesson-voice/.+/seg-"],
+      { timeout: 5_000 },
+    );
+  } catch {
+    /* none matched */
+  }
+}
+
+/** @deprecated Prefer {@link enableBlackholeMicRouteOnly}. */
+export async function enableBlackholeRouteOnly(): Promise<
+  { ok: true } | { ok: false; error: string }
+> {
+  const routed = await enableBlackholeMicRouteOnly();
+  if (!routed.ok) return routed;
+  return { ok: true };
+}
+
+/** Speaker device to mirror lesson TTS (hear tutor/student in the room). */
+export async function getMonitorOutputDevice(): Promise<string | null> {
+  const current = await switchAudio(["-c"]);
+  if (current && !isBlackholeName(current)) return current;
+  const snap = memSnapshot ?? (await readSnapshotFromDisk());
+  if (snap?.output && !isBlackholeName(snap.output)) return snap.output;
+  const outputs = await listAudioDevices(false);
+  return outputs.find((d) => !isBlackholeName(d)) ?? null;
+}
+
 /** turnon — snapshot devices, SwitchAudioSource → BlackHole, ffmpeg pink noise. */
 export async function turnOnBlackholeLessonAudio(): Promise<
   { ok: true; pid: number } | { ok: false; error: string }
@@ -209,9 +358,8 @@ export async function turnOnBlackholeLessonAudio(): Promise<
     if (pid && pid > 0) return { ok: true, pid };
   }
 
-  await snapshotCurrentAudioDevices();
-  await switchAudioToBlackhole();
-  await killTrackedFfmpeg();
+  const routed = await enableBlackholeMicRouteOnly();
+  if (!routed.ok) return routed;
 
   const device = await resolveBlackholeDevice();
   const logFd = openSync(LOG_FILE, "a");
@@ -265,11 +413,11 @@ export async function turnOnBlackholeLessonAudio(): Promise<
   }
 }
 
-/** turnoff — stop ffmpeg + restore devices from snapshot. */
+/** turnoff — stop ffmpeg + restore mic from snapshot. */
 export async function turnOffBlackholeLessonAudio(): Promise<void> {
   if (!isBlackholeLessonAudioEnabled()) return;
   await killTrackedFfmpeg();
-  await switchAudioToRestore();
+  await switchMicToRestore();
 }
 
 /** @deprecated Use {@link turnOnBlackholeLessonAudio}. */

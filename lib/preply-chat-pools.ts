@@ -157,17 +157,19 @@ const TUTOR_FRAMING_POOL: Record<FramingHint, readonly string[]> = {
     "Next one, type the work here so we do not mishear symbols on voice.",
   ],
   language: [
-    "One sentence needs tightening, fix the grammar but keep the meaning the student intended.",
-    "Same tense family as what we drilled on voice, rewrite the line so the time reference is consistent.",
-    "One clean line is fine, which tense fits the blank and why, in a short note?",
-    "Translation check, not a long essay, type the natural equivalent in the target language here.",
-    "Read aloud on your side if it helps, then type the fix, what is wrong with agreement or word order?",
-    "Exam answer sheet style, complete the sentence with the best single word or short phrase.",
-    "Before and after in one line, paste the broken sentence and your corrected version separated by a comma if needed.",
-    "Keep tone informal if the prompt is informal, match register, not only grammar rules.",
-    "Same tense puzzle, different vocabulary, fix lightly unless the scenario demands a rewrite.",
-    "One bubble is fine if grammar lands, otherwise put before and after in the same line separated by a comma.",
-    "Honest micro rewrite, no self lecture, ship the corrected line the scenario expects.",
+    "Please rewrite this.",
+    "Fix the grammar but keep your meaning.",
+    "Which word fits the blank?",
+    "Add the tone marks:",
+    "Choose the correct word:",
+    "Which one means table?",
+    "Type the natural translation here.",
+    "Same tense as before, fix the verb.",
+    "One line only, rewrite this:",
+    "Fill in the blank with one word:",
+    "Read it aloud if you want, then type your fix:",
+    "Try this one:",
+    "What is wrong with this line?",
   ],
   generic: [
     "Related micro task under time pressure, answer with the same care as the last item.",
@@ -186,22 +188,38 @@ const TUTOR_FRAMING_POOL: Record<FramingHint, readonly string[]> = {
 // D. TUTOR_REACTION_POOL, after student answer (typed chat, two lines)
 // Avoid praise-lexicon spikes (rule A1): no "perfect", "great", "nice", "good"., casual bridges OK with standard grammar (capital I, clauses).
 // =============================================================================
+/** Ultra-short tutor nudges (whole bubble, 1-4 words). Allowed sparingly per thread. */
+const TUTOR_MICRO_NUDGE_POOL: readonly string[] = [
+  "almost",
+  "try again",
+  "not quite",
+  "check the accent again",
+  "close",
+  "one more try",
+  "again",
+  "look at the tone mark",
+  "good",
+  "check again",
+];
+
 const TUTOR_REACTION_POOL = {
-  /** Intentionally empty: after a correct answer the tutor pastes the next exercise only. */
-  correct: [] as readonly string[],
+  /** Short ack after correct work — use at most once or twice per thread, then next drill. */
+  correct: [
+    "good",
+    "yes",
+    "that works",
+  ] as readonly string[],
   wrong: [
-    "I am not convinced the last line follows from the step before it, pause on voice if you want, then send a revised attempt here.",
-    "Something in the middle of your work does not line up with the prompt, read the question again and post one corrected chain.",
-    "The answer is close but a middle step is missing, try once more without deleting your first attempt.",
-    "You reached an answer, but it does not satisfy the original condition, check the wording and type a second try below.",
-    "I think a small algebra slip happened after your first correct move, re expand or re distribute slowly and paste the new line.",
-    "The direction of your reasoning makes sense early, then it drifts, isolate where it turns and fix from that point only.",
-    "Compare your final line to what the problem asked for specifically, they should match not only in number but in form if form matters.",
-    "You are close enough that one more careful pass should land it, do not erase everything, adjust the weak link only.",
-    "I see two different stories in your scratch and your final line, align them so the story is one continuous chain.",
-    "This is the kind of mistake people make when they hurry, take a breath, redo the critical step, send when ready.",
-    "The error is local, not a sign you forgot the whole topic, re read the term that couples two parts of the expression.",
-    "Not there yet, but the attempt is useful for diagnosis, voice can cover intuition, your next bubble should show corrected algebra.",
+    "not quite, try again",
+    "check the accent again",
+    "almost, one more try",
+    "read the prompt again and send another line",
+    "close, fix the middle step and resend",
+    "wrong tone mark, try again",
+    "that word order is off, rewrite the line",
+    "you mixed up two similar words, pick again",
+    "pause on voice if you want, then type a second attempt",
+    "the answer is close but not there yet, send one more line",
   ],
 } as const;
 
@@ -320,7 +338,8 @@ export type PickedPhrases = {
   tutorOpener: string;
   studentOpener: string;
   tutorFramings: string[]; // 3-5 framings, in order
-  tutorCorrectReactions: string[]; // 3-4 picked, no repeat
+  tutorMicroNudges: string[]; // 2-3 ultra-short acks
+  tutorCorrectReactions: string[]; // 0-1 picked
   tutorWrongReactions: string[]; // 1-2 picked
   studentReactions: string[]; // picked across thinking + writtenFollowup
   tutorClosing: string; // {weakness} substituted
@@ -342,7 +361,8 @@ export function pickPhrases(input: PickedPhrasesInput): PickedPhrases {
   const primaryHint = input.framingHints[0] ?? "generic";
   const primaryPool = TUTOR_FRAMING_POOL[primaryHint] ?? TUTOR_FRAMING_POOL.generic;
   const tutorFramings = pickN(primaryPool, 5);
-  const tutorCorrectReactions: string[] = [];
+  const tutorMicroNudges = pickN(TUTOR_MICRO_NUDGE_POOL, 3);
+  const tutorCorrectReactions = pickN(TUTOR_REACTION_POOL.correct, 1);
   const tutorWrongReactions = pickN(TUTOR_REACTION_POOL.wrong, 2);
   const studentReactions = [
     ...pickN(STUDENT_REACTION_POOL.thinking, 1),
@@ -358,6 +378,7 @@ export function pickPhrases(input: PickedPhrasesInput): PickedPhrases {
     tutorOpener: pick(TUTOR_OPENER_POOL),
     studentOpener: pick(STUDENT_OPENER_POOL),
     tutorFramings,
+    tutorMicroNudges,
     tutorCorrectReactions,
     tutorWrongReactions,
     studentReactions,
@@ -384,8 +405,9 @@ export function renderPhraseConstraints(p: PickedPhrases): string {
   }
   lines.push(
     `- Tutor framings - pick ONE per exercise from this pool, choose whichever fits the exercise content best. Don't reuse the same framing twice. Pool: ${p.tutorFramings.map((f) => `"${f}"`).join(", ")}`,
-    `- Tutor after-correct: NEVER add a reaction bubble when the student is right, paste the next exercise immediately (no "rolling forward", "variant queued", or similar).`,
-    `- Tutor reactions (OPTIONAL, keep rare, use verbatim if you use one) - wrong / partial: ${p.tutorWrongReactions.map((r) => `"${r}"`).join(", ")}`,
+    `- Tutor micro nudges (OPTIONAL, at most 2 whole thread, entire bubble verbatim, 1-4 words): ${p.tutorMicroNudges.map((n) => `"${n}"`).join(", ")}`,
+    `- Tutor after-correct (OPTIONAL, at most 1-2 per thread, verbatim micro ack then next drill): ${p.tutorCorrectReactions.map((r) => `"${r}"`).join(", ")}`,
+    `- Tutor reactions (OPTIONAL, wrong / partial, verbatim): ${p.tutorWrongReactions.map((r) => `"${r}"`).join(", ")}`,
     `- Student mid-thread POOL lines (never required - use AT MOST ONCE whole thread verbatim, ONLY about confusion on CURRENT exercise payload, NEVER small talk/life pings; commas ok, forbid "sentence, sentence."): ${p.studentReactions.map((r) => `"${r}"`).join(", ")}`,
     `- Tutor closing (Phase 3, second-to-last bubble): "${p.tutorClosing}"`,
     `- Student closing (Phase 3, last bubble): "${p.studentClosing}"`,
@@ -465,7 +487,18 @@ function tutorMessageHasDrillPayload(text: string): boolean {
 function isFakeTutorBridgeLine(text: string): boolean {
   const t = text.trim().toLowerCase();
   if (t.length < 4) return true;
+  /** Keep ultra-short human nudges ("almost", "try again", "good"). */
+  if (t.length <= 28 && !/\b(variant|rolling|drift|queued|skeleton)\b/.test(t)) {
+    return false;
+  }
   if (tutorMessageHasDrillPayload(text)) return false;
+  if (
+    /honest micro rewrite|exam answer sheet style|ship the corrected line|no self lecture|minimal pair:/i.test(
+      text,
+    )
+  ) {
+    return true;
+  }
   if (/^ok,?\s*yeah\b/.test(t)) return true;
   if (/^mm,\s/.test(t)) return true;
   if (/moving on\.?$/.test(t)) return true;
@@ -540,6 +573,30 @@ const BARE_STUDENT_SUBJECT_FIX: readonly [RegExp, string][] = [
   [/^sending\b/i, "I am sending"],
 ];
 
+/**
+ * Vocab/tone drills: real students often type only the answer word, not a lesson essay.
+ */
+function trimStudentOverExplanation(text: string, role: "teacher" | "student"): string {
+  if (role !== "student") return text;
+  let out = text.trim();
+  const becauseSplit = out.match(
+    /^(.{1,48}?),\s*(because|since|as|I think|I inserted|I put)\b/i,
+  );
+  if (becauseSplit?.[1]) {
+    const head = becauseSplit[1].trim();
+    if (head.length <= 40 && head.split(/\s+/).length <= 8) {
+      out = head;
+    }
+  }
+  const explainer = out.match(
+    /^([^,]{1,36}),\s+.{20,}$/,
+  );
+  if (explainer?.[1] && /^(bánh|bàn|má|mà|cảm ơn|[a-zàáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ\s]+)$/iu.test(explainer[1].trim())) {
+    out = explainer[1].trim();
+  }
+  return out;
+}
+
 function ensureStudentExplicitSubject(text: string, role: "teacher" | "student"): string {
   if (role !== "student") return text;
   const t = text.trim();
@@ -593,6 +650,7 @@ function postProcessBubble(text: string, role: "teacher" | "student"): string {
   out = normalizeInLessonSemicolons(out);
   out = normalizeInLessonHyphenatedWords(out);
   out = expandInLessonAbbreviations(out);
+  out = trimStudentOverExplanation(out, role);
   out = ensureStudentExplicitSubject(out, role);
 
   out = out.replace(/\bok\b/gi, "okay");

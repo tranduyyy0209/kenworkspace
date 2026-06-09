@@ -11,8 +11,10 @@ import { randomPauseMs } from "@/lib/dolphin/human-random";
 import {
   isPreplyLoggedInUrl,
   openPreplyLoginViaHomepageWarm,
+  ensurePreplyLoginFormReady,
+  clearPreplyLoginFormFields,
+  clickPreplyLoginSubmitButton,
 } from "@/lib/dolphin/preply-homepage-warm";
-import { approachClickLocator } from "@/lib/dolphin/playwright-human-macro";
 import {
   typeEmailOrDisplayNameHuman,
   typePasswordHuman,
@@ -41,9 +43,13 @@ async function loginPreplyEmailPassword(
 ) {
   const log = (...args: unknown[]) => console.log("[preply-login]", ...args);
 
-  await openPreplyLoginViaHomepageWarm(page, { locale, log });
+  await openPreplyLoginViaHomepageWarm(page, { locale, log, skipWarm: true });
 
   if (isPreplyLoggedInUrl(page.url())) return;
+
+  await ensurePreplyLoginFormReady(page, { locale, log });
+
+  await clearPreplyLoginFormFields(page, log);
 
   const email = page
     .locator('input[type="email"], input[name="email"], input[autocomplete="email"]')
@@ -61,11 +67,7 @@ async function loginPreplyEmailPassword(
   await typePasswordHuman(password, creds.password, page);
   await page.waitForTimeout(randomPauseMs(320, 880));
 
-  const submit = page
-    .getByRole("button", { name: /^log in$/i })
-    .first()
-    .or(page.locator('button[type="submit"]').first());
-  await approachClickLocator(page, submit, { timeout: 12_000 }).catch(() => {});
+  await clickPreplyLoginSubmitButton(page, log);
 
   const loginError = page.locator(
     "text=/incorrect|invalid|try again|something went wrong|captcha|verify/i",

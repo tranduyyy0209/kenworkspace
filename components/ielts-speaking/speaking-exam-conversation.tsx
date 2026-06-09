@@ -7,7 +7,10 @@ import {
   examinerDisplayForSegment,
   type ExaminerSegmentOptions,
 } from "@/lib/ielts-speaking-examiner-tts";
-import { parsePart2Cue } from "@/lib/ielts-speaking-exam-segments";
+import {
+  formatPart2CueCardText,
+  parsePart2Cue,
+} from "@/lib/ielts-speaking-exam-segments";
 import type { TranslationKey } from "@/lib/i18n";
 import { SpeakingParticipantTile } from "@/components/ielts-speaking/speaking-participant-tile";
 
@@ -76,11 +79,7 @@ export function examinerConvoText(
   const display = examinerDisplayForSegment(seg, segments, segmentIndex, opts);
   if (display.showCueCard) {
     const cue = parsePart2Cue(seg.question.text);
-    const bullets =
-      cue.points.length > 0
-        ? `\n\n${cue.points.map((p) => `· ${p}`).join("\n")}`
-        : "";
-    return { text: `${cue.question}${bullets}`, audioOnly: false };
+    return { text: formatPart2CueCardText(cue), audioOnly: false };
   }
   if (display.text) {
     return { text: display.text, audioOnly: false };

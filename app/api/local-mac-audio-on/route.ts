@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import {
   isBlackholeFeedRunning,
   isBlackholeLessonAudioEnabled,
   turnOffBlackholeLessonAudio,
-  turnOnBlackholeLessonAudio,
 } from "@/lib/blackhole-feed-server";
+import {
+  isPreplyLessonVoiceEnabled,
+  claimVoiceArmEpoch,
+  isPreplyLessonVoicePlaying,
+  isPreplyLessonVoicePreparing,
+  startPreplyLessonVoicePlayback,
+  stopPreplyLessonVoicePlayback,
+} from "@/lib/preply-lesson-voice-server";
 
 export const runtime = "nodejs";
 
@@ -14,7 +22,22 @@ function allowLocalDevOnly(req: NextRequest): boolean {
   return host.startsWith("127.0.0.1:") || host.startsWith("localhost:");
 }
 
-/** POST = turnon, DELETE = turnoff (macOS + localhost dev only; no .env required). */
+const voiceBodySchema = z.object({
+  voice: z.object({
+    messages: z.array(
+      z.object({
+        role: z.enum(["teacher", "student"]),
+        text: z.string().min(1),
+        atSec: z.number().int().nonnegative().optional(),
+      }),
+    ),
+    durationSec: z.number().int().positive(),
+    lessonStartMs: z.number().int().positive().optional(),
+    tutorGender: z.enum(["male", "female"]).optional(),
+  }),
+});
+
+/** POST = arm TTS dialogue → BlackHole (ffmpeg). DELETE = stop. */
 export async function POST(req: NextRequest) {
   if (!allowLocalDevOnly(req)) {
     return NextResponse.json(
@@ -30,11 +53,50 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const result = await turnOnBlackholeLessonAudio();
-  if (!result.ok) {
+  let body: unknown = null;
+  try {
+    const raw = await req.text();
+    if (raw.trim()) body = JSON.parse(raw);
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const parsed = voiceBodySchema.safeParse(body);
+  if (parsed.success && isPreplyLessonVoiceEnabled()) {
+    const { messages, durationSec, lessonStartMs, tutorGender } =
+      parsed.data.voice;
+    const armEpoch = claimVoiceArmEpoch();
+    const result = await startPreplyLessonVoicePlayback({
+      messages,
+      durationSec,
+      lessonStartMs: lessonStartMs ?? Date.now(),
+      tutorGender,
+      armEpoch,
+    });
+    if (!result.ok && result.error === "Voice cancelled") {
+      return NextResponse.json({ ok: true, cancelled: true }, { status: 200 });
+    }
+    if (result.ok) {
+      return NextResponse.json({
+        ok: true,
+        mode: result.mode,
+        sessionId: result.sessionId,
+        segmentCount: result.segmentCount,
+        tutorGender: result.tutorGender,
+        studentVoice: result.studentVoice,
+      });
+    }
+    console.warn("[local-mac-audio-on] voice failed:", result.error);
     return NextResponse.json({ error: result.error }, { status: 500 });
   }
-  return NextResponse.json({ ok: true, mode: "integrated", pid: result.pid });
+
+  return NextResponse.json(
+    {
+      error:
+        "Cần JSON voice (TTS hội thoại). Test pink noise: npm run blackhole:feed",
+    },
+    { status: 400 },
+  );
 }
 
 export async function DELETE(req: NextRequest) {
@@ -45,11 +107,12 @@ export async function DELETE(req: NextRequest) {
     );
   }
 
+  await stopPreplyLessonVoicePlayback();
   await turnOffBlackholeLessonAudio();
   return NextResponse.json({
     ok: true,
-    mode: "integrated",
     running: isBlackholeFeedRunning(),
+    voicePlaying: isPreplyLessonVoicePlaying(),
   });
 }
 
@@ -59,6 +122,9 @@ export async function GET(req: NextRequest) {
   }
   return NextResponse.json({
     enabled: isBlackholeLessonAudioEnabled(),
+    voiceEnabled: isPreplyLessonVoiceEnabled(),
     running: isBlackholeFeedRunning(),
+    voicePlaying: isPreplyLessonVoicePlaying(),
+    voicePreparing: isPreplyLessonVoicePreparing(),
   });
 }

@@ -13,7 +13,6 @@ import {
   loadRefLinkPool,
   type RefLinkPoolEntry,
 } from "@/lib/dolphin/preply-ref-link-pool";
-import { pickRandomCoherentPreplyTabSession } from "@/lib/dolphin/preply-tutor-urls";
 import { DOLPHIN_INPUT_CLASS, DOLPHIN_SELECT_COMPACT_CLASS, Field } from "@/components/dolphin/shared/field";
 
 type FarmProfile = { profileId: string; profileName: string };
@@ -148,8 +147,6 @@ export function SignupPanel() {
 
     setStatus({ kind: "running", step: "Starting profile…" });
 
-    const coherent = pickRandomCoherentPreplyTabSession("en", 1);
-    const catalogUrl = coherent.catalogSearchUrl;
     const knownWs = readCachedDolphinWsEndpoint(selectedProfile.profileId);
 
     try {
@@ -163,7 +160,6 @@ export function SignupPanel() {
           mailProvider,
           mailReaderLine: notesLine.trim(),
           preplyRefLink: selectedRef.link,
-          afterPreplyUrls: [catalogUrl],
           ...(preplyDisplayName ? { preplyDisplayName } : {}),
           ...(knownWs ? { knownWsEndpoint: knownWs } : {}),
         }),

@@ -42,7 +42,7 @@ const INITIAL_FORM: BulkCreateFormValues = {
   cardNumber: "",
   cardExpiryDate: "",
   cardCvv: "",
-  bookSecondTrialFromCatalog: true,
+  bookSecondTrialFromCatalog: false,
 };
 
 async function loadDraftFromServer(): Promise<Partial<BulkCreateFormValues> | null> {

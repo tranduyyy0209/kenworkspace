@@ -13,9 +13,15 @@ import {
 import {
   buildSpeakingExamSegments,
   SPEAKING_EXAM_TIMING,
+  isConversationalExamMode,
   type ExamSegment,
   type GeneratedSpeakingExam,
 } from "@/lib/ielts-speaking-exam-segments";
+import { runConversationalSpeakingExam } from "@/lib/ielts-speaking-conversational-exam";
+import {
+  waitForCandidateTurn,
+  waitSegmentTimer,
+} from "@/lib/ielts-speaking-turn-wait";
 import {
   examinerIntroScriptForSegment,
   examinerQuestionScriptForSegment,
@@ -26,7 +32,6 @@ import {
 } from "@/lib/ielts-speaking-examiner-tts";
 import { playBeep } from "@/lib/beep";
 import { tryMarkSpeakingDailyTaskIfExamPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
-import type { SpeakingPart } from "@/lib/ielts-speaking-feedback";
 import {
   setBoostedMicEnabled,
   startSegmentRecording,
@@ -65,6 +70,8 @@ export type SpeakingExamMachineContext = {
   scoringDone: number;
   error: string | null;
   segment: ExamSegment | null;
+  /** True while candidate is speaking (hide countdown in UI). */
+  listening?: boolean;
 };
 
 export const SPEAKING_EXAM_PHASE_FLOW: Record<
@@ -86,6 +93,7 @@ export type SpeakingExamMachineHandlers = {
   onContext: (ctx: SpeakingExamMachineContext) => void;
   onMockResult: (result: MockScoreAggregate) => void;
   onUploadStats?: (uploadedCount: number, uploadSkippedCount: number) => void;
+  onConvoTurn?: (turn: import("@/lib/speaking-cam-mock-session").CamMockConversationTurn) => void;
 };
 
 export type SpeakingExamControls = {
@@ -220,6 +228,11 @@ export async function runSpeakingExamMachine(
     controls,
     practiceOnly = false,
   } = opts;
+
+  if (isConversationalExamMode(practiceOnly)) {
+    return runConversationalSpeakingExam(opts);
+  }
+
   const segments = buildSpeakingExamSegments(exam);
   const segmentTotal = segments.length;
   const recordingQuestionTotal = uniqueMockQuestionsFromSegments(segments).length;
@@ -469,18 +482,38 @@ export async function runSpeakingExamMachine(
       void playBeep(440, 60, 0.02);
     }
 
-    await waitSeconds(
-      seg.durationSec,
-      (left) => {
-        pushContext({
-          phase: "segment",
-          secondsLeft: left,
-          ...baseCtx(seg, i),
-        });
-      },
-      cancelled,
-      controls?.shouldFinishSegment,
-    );
+    if (seg.recordsAudio) {
+      await waitForCandidateTurn({
+        stream: micSession.stream,
+        maxSec: seg.durationSec,
+        silenceMs: SPEAKING_EXAM_TIMING.silenceEndTurnMs,
+        minSpeechMs: SPEAKING_EXAM_TIMING.minSpeechBeforeSilenceMs,
+        cancelled,
+        shouldFinishEarly: controls?.shouldFinishSegment,
+        onTick: (left) => {
+          pushContext({
+            phase: "segment",
+            secondsLeft: left,
+            listening: true,
+            ...baseCtx(seg, i),
+          });
+        },
+      });
+    } else {
+      await waitSegmentTimer(
+        seg.durationSec,
+        (left) => {
+          pushContext({
+            phase: "segment",
+            secondsLeft: left,
+            listening: false,
+            ...baseCtx(seg, i),
+          });
+        },
+        cancelled,
+        controls?.shouldFinishSegment,
+      );
+    }
 
     if (cancelled()) {
       stopExaminerSpeech();

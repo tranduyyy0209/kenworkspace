@@ -31,6 +31,7 @@ export const NAV_LABEL_KEYS = [
     "calendar",
     "meets",
     "preplyChats",
+    "preplyLogin",
     "dolphin",
     "dolphinOpenProfile",
     "dolphinOpenProfileColumnTutor",

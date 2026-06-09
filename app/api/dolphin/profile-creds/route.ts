@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { DOLPHIN_API_BASE, DOLPHIN_API_TOKEN_ENV } from "@/lib/dolphin/constants";
+import { DOLPHIN_API_TOKEN_ENV } from "@/lib/dolphin/constants";
+import {
+  extractDolphinProfileNotes,
+  fetchDolphinBrowserProfile,
+} from "@/lib/dolphin/dolphin-cloud-profile-notes";
 import { parseProfileLoginCreds, inferNotesMailProvider } from "@/lib/dolphin/parse-profile-login-creds";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
@@ -61,49 +65,20 @@ export async function GET(req: NextRequest) {
   }
 
   const profileId = parsed.data.profileId;
-  const id = encodeURIComponent(profileId);
-  const res = await fetch(`${DOLPHIN_API_BASE}/browser_profiles/${id}`, {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
+  let json: unknown;
+  try {
+    json = await fetchDolphinBrowserProfile(profileId);
+  } catch (err) {
     return NextResponse.json(
       {
         ok: false,
-        reason: `Dolphin profile fetch failed (HTTP ${res.status}).${body ? ` ${body.slice(0, 200)}` : ""}`,
+        reason: err instanceof Error ? err.message : "Dolphin profile fetch failed.",
       } satisfies Err,
       { status: 502 },
     );
   }
 
-  const json: unknown = await res.json().catch(() => null);
-  const notes = (() => {
-    if (!json || typeof json !== "object") return "";
-    const obj = json as Record<string, unknown>;
-    const notesObj =
-      obj["notes"] && typeof obj["notes"] === "object"
-        ? (obj["notes"] as Record<string, unknown>)
-        : null;
-    const dataObj =
-      obj["data"] && typeof obj["data"] === "object"
-        ? (obj["data"] as Record<string, unknown>)
-        : null;
-    const dataNotesObj =
-      dataObj && dataObj["notes"] && typeof dataObj["notes"] === "object"
-        ? (dataObj["notes"] as Record<string, unknown>)
-        : null;
-
-    return (
-      (notesObj ? notesObj["content"] : undefined) ??
-      obj["notes"] ??
-      (dataNotesObj ? dataNotesObj["content"] : undefined) ??
-      (dataObj ? dataObj["notes"] : undefined) ??
-      ""
-    );
-  })();
-
-  const notesText = typeof notes === "string" ? notes : "";
+  const notesText = extractDolphinProfileNotes(json)?.content ?? "";
   const creds = parseProfileLoginCreds(notesText);
   if (!creds) {
     return NextResponse.json({
@@ -111,7 +86,7 @@ export async function GET(req: NextRequest) {
       profileId,
       creds: null,
       reason:
-        "No creds in Dolphin profile Notes. Format: email|password|recovery_or_totp",
+        "No email/password in Dolphin profile Notes. Use email|password or two lines (3rd field optional).",
     } satisfies Ok);
   }
   const mail = inferNotesMailProvider(notesText);

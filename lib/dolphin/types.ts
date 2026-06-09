@@ -73,6 +73,17 @@ export type DolphinWebgl = { mode: "real" } | { mode: "noise" };
 export type DolphinAutoField<T> = { mode: "auto"; value: T | null };
 export type DolphinManualField<T> = { mode: "manual"; value: T };
 
+export type DolphinGeolocationManual = {
+  mode: "manual";
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+};
+
+export type DolphinGeolocation =
+  | DolphinGeolocationManual
+  | { mode: "auto"; latitude?: number | null; longitude?: number | null; accuracy?: number | null };
+
 export type DolphinProxyPayload = {
   name: string;
   type: ProxyType;
@@ -92,6 +103,7 @@ export type DolphinCreateProfilePayload = {
   webgl: DolphinWebgl;
   webglInfo: DolphinWebglInfo;
   timezone?: DolphinAutoField<string> | DolphinManualField<string>;
+  geolocation?: DolphinGeolocation;
   locale?: DolphinAutoField<string> | DolphinManualField<string>;
   cpu?: DolphinManualField<number>;
   memory?: DolphinManualField<number>;

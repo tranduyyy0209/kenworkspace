@@ -9,8 +9,6 @@ import { randInt, randomPauseMs } from "@/lib/dolphin/human-random";
 import {
   isPreplyOnlineTutorCatalogUrl,
   isPreplyTutorPublicProfileUrl,
-  preplyCatalogSendMessageAndResendVerification,
-  warmPreplyCatalogPage,
   warmPreplyTutorPublicProfilePage,
 } from "@/lib/dolphin/preply-catalog-save-tutors";
 import {
@@ -29,6 +27,11 @@ import {
   dwellReadPage,
   hoverLocatorBrief,
 } from "@/lib/dolphin/playwright-human-macro";
+import {
+  dolphinPushProfileToCloudAfterLoginEnabled,
+  pushDolphinProfileDatadirToCloud,
+  readDolphinProfileCloudSyncStatus,
+} from "@/lib/dolphin/dolphin-cloud-sync";
 import { assertDolphinAutomationHostAllowed } from "@/lib/dolphin/local-api-origin";
 import { fillPreplyCheckoutCard } from "@/lib/dolphin/preply-checkout-card";
 import { bookPreplyTrialLesson } from "@/lib/dolphin/preply-book-trial";
@@ -107,6 +110,11 @@ type LoginResponse =
       wsEndpoint: string;
       reusedRunningProfile?: boolean;
       recoveredZombieProfile?: boolean;
+      /** From Dolphin Cloud API — null if token missing or fetch failed. */
+      cloudSyncDisabled?: boolean | null;
+      cloudSyncWarning?: string;
+      profileStoppedForCloudPush?: boolean;
+      cloudPushError?: string;
     }
   | { ok: false; profileId: string; reason: string };
 
@@ -969,6 +977,9 @@ async function loginGoogleInPage(
   }
 }
 
+type PlaywrightPage = import("playwright-core").Page;
+type PlaywrightContext = import("playwright-core").BrowserContext;
+
 /** Preply-only URLs — smail1s.com is never opened in this shared tab (see Phase 2). */
 function preplyOnlyAfterSignupUrls(urls: string[]): string[] {
   return urls
@@ -976,19 +987,49 @@ function preplyOnlyAfterSignupUrls(urls: string[]): string[] {
     .filter((u) => u.length > 0 && !isSmail1sReaderUrl(u));
 }
 
-async function openPreplyPostSignupTabs(
-  context: import("playwright-core").BrowserContext,
+function findOpenPreplyPage(context: PlaywrightContext): PlaywrightPage | null {
+  for (const page of context.pages()) {
+    if (page.isClosed()) continue;
+    if (/preply\.com/i.test(page.url())) return page;
+  }
+  return null;
+}
+
+/** Prefer an existing Preply tab — only open a new one when none is available. */
+async function reuseOrOpenPreplyPage(
+  context: PlaywrightContext,
+  preferred?: PlaywrightPage | null,
+): Promise<PlaywrightPage> {
+  if (preferred && !preferred.isClosed()) return preferred;
+  const existing = findOpenPreplyPage(context);
+  if (existing) return existing;
+  return context.newPage();
+}
+
+async function navigatePreplyPostSignupUrls(
+  context: PlaywrightContext,
   urls: string[],
   log: (...args: unknown[]) => void,
-  opts?: { enableCatalogWarmup?: boolean; keepTabOpen?: boolean },
-): Promise<void> {
+  opts?: {
+    keepTabOpen?: boolean;
+    existingPage?: PlaywrightPage | null;
+  },
+): Promise<PlaywrightPage | null> {
   const preplyUrls = preplyOnlyAfterSignupUrls(urls);
-  if (preplyUrls.length === 0) return;
+  if (preplyUrls.length === 0) return opts?.existingPage ?? null;
+
+  const reusedExisting =
+    opts?.existingPage && !opts.existingPage.isClosed()
+      ? opts.existingPage
+      : findOpenPreplyPage(context);
+  const tab = reusedExisting ?? (await context.newPage());
+  const openedNewTab = !reusedExisting;
+
   log(
-    `Preply post-signup: navigating ${preplyUrls.length} url(s) in one tab`,
+    `Preply post-signup: navigating ${preplyUrls.length} url(s) in ${openedNewTab ? "new" : "existing"} tab`,
     preplyUrls,
   );
-  const tab = await context.newPage();
+
   try {
     for (const url of preplyUrls) {
       try {
@@ -999,25 +1040,9 @@ async function openPreplyPostSignupTabs(
           waitUntil: "domcontentloaded",
           timeout: isCatalog ? 45_000 : 22_000,
         });
-        if (isCatalog && opts?.enableCatalogWarmup) {
-          await warmPreplyCatalogPage(tab, log).catch((err) => {
-            log(
-              "Preply catalog warmup error (non-fatal)",
-              err instanceof Error ? err.message : err,
-            );
-          });
-          await preplyCatalogSendMessageAndResendVerification(tab, log).catch(
-            (err) => {
-              log(
-                "Preply catalog send message / resend email error (non-fatal)",
-                err instanceof Error ? err.message : err,
-              );
-            },
-          );
-        }
       } catch (err) {
         log(
-          "Preply post-signup tab error (non-fatal)",
+          "Preply post-signup navigate error (non-fatal)",
           url,
           err instanceof Error ? err.message : err,
         );
@@ -1025,11 +1050,12 @@ async function openPreplyPostSignupTabs(
     }
   } finally {
     if (opts?.keepTabOpen) {
-      log("Preply post-signup: tab left open (Gmail login — never close tabs)");
-    } else {
+      log("Preply post-signup: tab left open");
+    } else if (openedNewTab) {
       await tab.close().catch(() => {});
     }
   }
+  return tab;
 }
 
 function resolveAfterPreplyUrls(
@@ -1089,6 +1115,7 @@ async function runProfileMailOnboarding(
   try {
     const context = browser.contexts()[0] ?? (await browser.newContext());
     const typingFast = resolveHumanTypingPace() === "fast";
+    let primaryPreplyTab: PlaywrightPage | null = null;
 
     log("Profile onboarding start", {
       profileId: opts.profileId,
@@ -1157,51 +1184,49 @@ async function runProfileMailOnboarding(
 
       const tutorPublic = opts.preplyTutorPublicProfileUrl?.trim();
       if (tutorPublic && isPreplyTutorPublicProfileUrl(tutorPublic)) {
-        log("Phase 1 — Student: tutor public profile warmup (no heart)", tutorPublic);
-        const tutorTab = await context.newPage();
-        tutorTab.setDefaultTimeout(45_000);
-        try {
-          const navOk = await tutorTab
-            .goto(tutorPublic, {
-              waitUntil: "domcontentloaded",
-              timeout: 30_000,
-            })
-            .then(() => true)
-            .catch((err) => {
-              log(
-                "Preply tutor public profile navigate error (non-fatal)",
-                err instanceof Error ? err.message : err,
-              );
-              return false;
-            });
-          if (navOk) {
-            await warmPreplyTutorPublicProfilePage(tutorTab, log).catch((err) => {
-              log(
-                "Preply tutor public profile warmup failed (non-fatal)",
-                err instanceof Error ? err.message : err,
-              );
-            });
-          }
-        } finally {
-          if (opts.mailProvider === "gmail") {
-            log("Phase 1 — Tutor public profile tab left open (Gmail login)");
-          } else {
-            await tutorTab.close().catch(() => {});
-          }
+        log(
+          "Phase 1 — Student: tutor public profile warmup (same tab, no heart)",
+          tutorPublic,
+        );
+        const navOk = await preplyTab
+          .goto(tutorPublic, {
+            waitUntil: "domcontentloaded",
+            timeout: 30_000,
+          })
+          .then(() => true)
+          .catch((err) => {
+            log(
+              "Preply tutor public profile navigate error (non-fatal)",
+              err instanceof Error ? err.message : err,
+            );
+            return false;
+          });
+        if (navOk) {
+          await warmPreplyTutorPublicProfilePage(preplyTab, log).catch((err) => {
+            log(
+              "Preply tutor public profile warmup failed (non-fatal)",
+              err instanceof Error ? err.message : err,
+            );
+          });
         }
       }
+      primaryPreplyTab = preplyTab;
 
       await sleepTrustMs(trustPhasePauseMs());
-      await openPreplyPostSignupTabs(context, afterPreplyUrls, log, {
-        enableCatalogWarmup: true,
-        keepTabOpen: opts.mailProvider === "gmail",
-      });
+      if (afterPreplyUrls.length > 0) {
+        await navigatePreplyPostSignupUrls(context, afterPreplyUrls, log, {
+          keepTabOpen: opts.mailProvider === "gmail",
+          existingPage: preplyTab,
+        });
+      }
       log("Phase 1 — Preply: done");
     } else if (afterPreplyUrls.length > 0) {
-      await openPreplyPostSignupTabs(context, afterPreplyUrls, log, {
-        enableCatalogWarmup: false,
-        keepTabOpen: opts.mailProvider === "gmail",
-      });
+      primaryPreplyTab = await navigatePreplyPostSignupUrls(
+        context,
+        afterPreplyUrls,
+        log,
+        { keepTabOpen: opts.mailProvider === "gmail" },
+      );
     }
 
     await sleepTrustMs(trustPhasePauseMs());
@@ -1258,8 +1283,8 @@ async function runProfileMailOnboarding(
         // Auto-book: click Book trial lesson → pick nearest slot → get checkout URL.
         const tutorPublic = opts.preplyTutorPublicProfileUrl?.trim();
         if (opts.bookTrialLesson && tutorPublic) {
-          log("Phase 4 — Book trial: opening tutor profile in new tab");
-          const bookTab = await context.newPage();
+          log("Phase 4 — Book trial: reusing Preply tab");
+          const bookTab = await reuseOrOpenPreplyPage(context, primaryPreplyTab);
           bookTab.setDefaultTimeout(60_000);
           resolvedCheckoutUrl =
             (await bookPreplyTrialLesson(bookTab, tutorPublic, log).catch((err) => {
@@ -1290,7 +1315,10 @@ async function runProfileMailOnboarding(
         // Manual checkout URL path (checkoutUrl provided directly).
         if (resolvedCheckoutUrl && !checkoutFilled) {
           log("Phase 4 — Checkout: navigating to", resolvedCheckoutUrl);
-          const checkoutTab = await context.newPage();
+          const checkoutTab = await reuseOrOpenPreplyPage(
+            context,
+            primaryPreplyTab,
+          );
           checkoutTab.setDefaultTimeout(60_000);
           await checkoutTab.goto(resolvedCheckoutUrl, {
             waitUntil: "domcontentloaded",
@@ -1320,7 +1348,7 @@ async function runProfileMailOnboarding(
             maxPage: 5,
           });
           log("Phase 4 — Second trial: opening price_lowest catalog", catalogUrlPaged);
-          const catalogTab = await context.newPage();
+          const catalogTab = await reuseOrOpenPreplyPage(context, primaryPreplyTab);
           catalogTab.setDefaultTimeout(60_000);
           await catalogTab.goto(catalogUrlPaged, {
             waitUntil: "domcontentloaded",
@@ -1428,6 +1456,29 @@ export async function POST(req: NextRequest) {
         freshProfile,
       },
     );
+
+    const cloudSync = await readDolphinProfileCloudSyncStatus(profileId);
+    let cloudSyncWarning: string | undefined;
+    if (cloudSync.cloudSyncDisabled === true) {
+      cloudSyncWarning =
+        "Cloud sync is OFF for this profile in Dolphin Anty — session/cookies stay on this PC only. Enable Cloud synchronization in the profile menu (desktop app); Transfer to Dolphin{cloud} is manual and has no API.";
+    }
+
+    let profileStoppedForCloudPush = false;
+    let cloudPushError: string | undefined;
+    if (dolphinPushProfileToCloudAfterLoginEnabled()) {
+      if (cloudSync.cloudSyncDisabled === true) {
+        cloudPushError = "Skipped cloud push — cloudSyncDisabled is true.";
+      } else {
+        const pushed = await pushDolphinProfileDatadirToCloud(profileId);
+        if (pushed.ok) {
+          profileStoppedForCloudPush = true;
+        } else {
+          cloudPushError = pushed.reason;
+        }
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       profileId,
@@ -1435,6 +1486,10 @@ export async function POST(req: NextRequest) {
       wsEndpoint: attached.wsEndpoint,
       reusedRunningProfile: attached.reusedRunningProfile,
       recoveredZombieProfile: attached.recoveredZombieProfile,
+      cloudSyncDisabled: cloudSync.cloudSyncDisabled,
+      ...(cloudSyncWarning ? { cloudSyncWarning } : {}),
+      ...(profileStoppedForCloudPush ? { profileStoppedForCloudPush: true } : {}),
+      ...(cloudPushError ? { cloudPushError } : {}),
     } satisfies LoginResponse);
   } catch (err) {
     const reason = err instanceof Error ? err.message : "Unknown error";

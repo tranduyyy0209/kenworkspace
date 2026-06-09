@@ -328,29 +328,48 @@ async function focusFieldHuman(field: Locator, page?: Page): Promise<void> {
   }
 }
 
+/** Select all + delete + fill — for autofill / saved values (Preply login, etc.). */
+export async function clearFieldThoroughly(
+  field: Locator,
+  page: Page,
+): Promise<void> {
+  await field.click({ timeout: 5_000 }).catch(() => {});
+  await selectAllShortcut(page);
+  await sleepHuman(50, 320);
+  await page.keyboard.press("Backspace").catch(() => {});
+  await sleepHuman(40, 280);
+  await field.fill("").catch(() => {});
+
+  let left = await field.inputValue().catch(() => "");
+  if (left) {
+    await field.fill("").catch(() => {});
+    left = await field.inputValue().catch(() => "");
+  }
+  if (left) {
+    await field.click({ clickCount: 3, timeout: 5_000 }).catch(() => {});
+    await page.keyboard.press("Backspace").catch(() => {});
+    await field.fill("").catch(() => {});
+  }
+  await sleepHuman(40, 220);
+}
+
 /** Clear without instant `.fill("")` when possible (Google watches input timing). */
 export async function clearFieldHuman(
   field: Locator,
   page?: Page,
 ): Promise<void> {
-  const mode = Math.random();
-  if (page && mode < 0.42) {
-    await selectAllShortcut(page);
-    await sleepHuman(50, 320);
-    await page.keyboard.press("Backspace").catch(() => {});
-    await sleepHuman(40, 280);
-    return;
-  }
-  if (mode < 0.72) {
-    const n = randInt(4, 14);
-    for (let i = 0; i < n; i++) {
-      await field.press("Backspace").catch(() => {});
-      await sleepHuman(28, 190);
+  const existing = await field.inputValue().catch(() => "");
+  if (existing.length > 0) {
+    if (page) {
+      await clearFieldThoroughly(field, page);
+      return;
     }
+    await field.fill("").catch(() => {});
+    await sleepHuman(40, 220);
     return;
   }
-  await field.fill("");
-  await sleepHuman(40, 220);
+
+  await sleepHuman(20, 80);
 }
 
 async function pressCharHuman(field: Locator, ch: string): Promise<void> {

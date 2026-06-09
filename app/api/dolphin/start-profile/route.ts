@@ -97,6 +97,8 @@ type Err = {
 };
 
 export async function POST(req: Request) {
+  let profileIdForErr = "";
+  try {
   const user = await getAuthUser(req);
   if (!user) {
     return NextResponse.json(
@@ -152,6 +154,7 @@ export async function POST(req: Request) {
     messagesOnly,
     preplyTutorMakeVisibleOnly,
   } = parsed.data;
+  profileIdForErr = profileId;
 
   const typoResolved =
     preplyHelloTypingTypoSim !== undefined
@@ -362,5 +365,18 @@ export async function POST(req: Request) {
       ...(loginRequired ? { code: "preply_login_required" as const } : {}),
       ...(preplyUrl ? { preplyUrl } : {}),
     } satisfies Err);
+  }
+  } catch (fatal) {
+    console.error("[start-profile] unhandled", fatal);
+    const reason =
+      fatal instanceof Error ? fatal.message : "Unexpected server error.";
+    return NextResponse.json(
+      {
+        ok: false,
+        profileId: profileIdForErr,
+        reason,
+      } satisfies Err,
+      { status: 500 },
+    );
   }
 }

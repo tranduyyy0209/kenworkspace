@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { BulkCreateForm } from "@/components/dolphin/bulk-create-form";
+import { PreplySectionTabs } from "@/components/dolphin/preply-section-tabs";
 import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
 import { authFetch, useAuth } from "@/lib/auth-context";
 
@@ -29,9 +30,8 @@ export default function DolphinBulkCreatePage() {
 
   return (
     <section className="mx-auto w-full max-w-6xl rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 md:p-5">
-      <h1 className="mb-4 text-center text-xl font-semibold text-zinc-900 dark:text-zinc-50">
-        Dolphin
-      </h1>
+      <PreplySectionTabs />
+      <h1 className="sr-only">Dolphin</h1>
       <div className="mx-auto w-full">
         <BulkCreateForm dolphinProfiles={dolphinProfiles} />
       </div>

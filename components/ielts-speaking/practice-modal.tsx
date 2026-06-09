@@ -1,8 +1,8 @@
 "use client";
 import { useI18n } from "@/components/i18n-provider";
-import { Part2Coach } from "@/components/ielts-speaking/part2-coach";
-import { SpeakingAiPracticePanel } from "@/components/ielts-speaking/SpeakingAiPracticePanel";
+import { Part2CueCardDisplay } from "@/components/ielts-speaking/part2-cue-card";
 import { SpeakingFeedbackPanel } from "@/components/ielts-speaking/SpeakingFeedbackPanel";
+import { SPEAKING_EXAM_TIMING } from "@/lib/ielts-speaking-exam-segments";
 import { AddFlashcardModal } from "@/components/ielts";
 import { IeltsExamLookupStack, type IeltsExamToolbarState } from "@/components/ielts/IeltsExamLookupStack";
 import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
@@ -41,8 +41,14 @@ import {
     X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-const PART2_PREP_SEC = 60;
-const PART2_SPEAK_SEC = 120;
+const PART2_PREP_SEC = SPEAKING_EXAM_TIMING.part2PrepSec;
+const PART2_SPEAK_SEC = SPEAKING_EXAM_TIMING.part2SpeakSec;
+const PART1_SPEAK_SEC = SPEAKING_EXAM_TIMING.part1AnswerSec;
+const PART3_SPEAK_SEC = SPEAKING_EXAM_TIMING.part3AnswerSec;
+
+function part13SpeakSec(part: string): number {
+    return part === "3" ? PART3_SPEAK_SEC : PART1_SPEAK_SEC;
+}
 function formatCountdown(sec: number): string {
     const m = Math.floor(sec / 60);
     const s = sec % 60;
@@ -71,21 +77,6 @@ async function hydrateTakeUrls(clips: SpeakingRecordingClip[]): Promise<LocalTak
         ...c,
         previewUrl: await fetchSpeakingClipUrl(c.audioPath),
     })));
-}
-function parsePart2Cue(text: string): {
-    question: string;
-    points: string[];
-} {
-    const normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-    const lines = normalized
-        .split("\n")
-        .map((s) => s.trim())
-        .filter(Boolean);
-    if (lines.length === 0)
-        return { question: text, points: [] };
-    if (lines.length === 1)
-        return { question: lines[0], points: [] };
-    return { question: lines[0], points: lines.slice(1) };
 }
 export function PracticeModal({
     question,
@@ -187,12 +178,31 @@ export function PracticeModal({
         setTranscriptToolbar(null);
         setTranscriptAiReview(null);
     }, [transcript]);
+    const isPart1 = question.part === "1";
     const isPart2 = question.part === "2";
-    const [part2Phase, setPart2Phase] = useState<"prep" | "speaking" | "done" | null>(() => (question.part === "2" && examMode ? "prep" : null));
-    const [countdownSeconds, setCountdownSeconds] = useState(() => question.part === "2" && examMode ? PART2_PREP_SEC : 0);
-    const part2AnswerDisabled = isPart2 && examMode && part2Phase === "prep";
+    const isPart3 = question.part === "3";
+    const isPart13 = isPart1 || isPart3;
+    const part2ExamFlow = isPart2;
+    const part13ExamFlow = isPart13;
+    const [part2Phase, setPart2Phase] = useState<"prep" | "speaking" | "done" | null>(() => (part2ExamFlow ? "prep" : null));
+    const [part13Phase, setPart13Phase] = useState<"speaking" | "done" | null>(() => (part13ExamFlow ? "speaking" : null));
+    const [countdownSeconds, setCountdownSeconds] = useState(() => {
+        if (part2ExamFlow) return PART2_PREP_SEC;
+        if (part13ExamFlow) return part13SpeakSec(question.part);
+        return 0;
+    });
+    const part2AnswerDisabled = part2ExamFlow && part2Phase === "prep";
     const part2PhaseRef = useRef(part2Phase);
     part2PhaseRef.current = part2Phase;
+    const part13PhaseRef = useRef(part13Phase);
+    part13PhaseRef.current = part13Phase;
+    const examSessionActive =
+        (part2ExamFlow && part2Phase !== "done" && part2Phase !== null) ||
+        (part13ExamFlow && part13Phase === "speaking");
+    const answerRevealed =
+        (!part2ExamFlow && !part13ExamFlow) ||
+        (part2ExamFlow && part2Phase === "done") ||
+        (part13ExamFlow && part13Phase === "done");
     useEffect(() => {
         let cancelled = false;
         if (examMode) {
@@ -211,8 +221,12 @@ export function PracticeModal({
             if (question.part === "2") {
                 setPart2Phase("prep");
                 setCountdownSeconds(PART2_PREP_SEC);
+            } else if (question.part === "1" || question.part === "3") {
+                setPart13Phase("speaking");
+                setCountdownSeconds(part13SpeakSec(question.part));
             } else {
                 setPart2Phase(null);
+                setPart13Phase(null);
                 setCountdownSeconds(0);
             }
             return () => {
@@ -262,39 +276,60 @@ export function PracticeModal({
             setSelectionSaved(Boolean(selectedId && data.meta?.lastAudioPath));
             setError(null);
             setExpandedHistoryId(null);
+            if (isPart2) {
+                setPart2Phase("prep");
+                setCountdownSeconds(PART2_PREP_SEC);
+                setTranscript("");
+            } else if (isPart13) {
+                setPart13Phase("speaking");
+                setCountdownSeconds(part13SpeakSec(question.part));
+                setTranscript("");
+                setFeedback(null);
+            }
         });
         return () => {
             cancelled = true;
         };
-    }, [question.id, examMode]);
+    }, [question.id, examMode, isPart2, isPart13, question.part]);
     useEffect(() => {
-        if (!examMode || isPart2) return;
+        if (!part13ExamFlow || part13Phase !== "speaking") return;
         const timer = window.setTimeout(() => {
             setRecording(true);
         }, 500);
         return () => window.clearTimeout(timer);
-    }, [examMode, isPart2, question.id]);
+    }, [part13ExamFlow, part13Phase, question.id]);
     useEffect(() => {
-        if (!examMode || (part2Phase !== "prep" && part2Phase !== "speaking"))
-            return;
+        const part2Active =
+            part2ExamFlow &&
+            (part2Phase === "prep" || part2Phase === "speaking");
+        const part13Active = part13ExamFlow && part13Phase === "speaking";
+        if (!part2Active && !part13Active) return;
         const id = setInterval(() => {
             setCountdownSeconds((s) => {
                 if (s <= 1) {
-                    const p = part2PhaseRef.current;
-                    if (p === "prep") {
+                    const p2 = part2PhaseRef.current;
+                    if (p2 === "prep") {
                         setPart2Phase("speaking");
                         setRecording(true);
                         return PART2_SPEAK_SEC;
                     }
-                    setPart2Phase("done");
-                    setRecording(false);
+                    if (p2 === "speaking") {
+                        setPart2Phase("done");
+                        setRecording(false);
+                        return 0;
+                    }
+                    if (part13PhaseRef.current === "speaking") {
+                        setPart13Phase("done");
+                        setRecording(false);
+                        return 0;
+                    }
                     return 0;
                 }
                 return s - 1;
             });
         }, 1000);
         return () => clearInterval(id);
-    }, [part2Phase]);
+    }, [part2Phase, part13Phase, part2ExamFlow, part13ExamFlow]);
     const recordingRef = useRef(false);
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const micBoostRef = useRef<BoostedMicSession | null>(null);
@@ -910,11 +945,12 @@ export function PracticeModal({
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, [closeModal]);
-    const showPart2Prep = isPart2 && examMode && part2Phase === "prep";
-    const showPart2Speaking = isPart2 && examMode && part2Phase === "speaking";
-    const showPart2Done = isPart2 && examMode && part2Phase === "done";
-    const showAnswerForm = true;
-    const part2Cue = isPart2 ? parsePart2Cue(question.text) : null;
+    const showPart2Prep = part2ExamFlow && part2Phase === "prep";
+    const showPart2Speaking = part2ExamFlow && part2Phase === "speaking";
+    const showPart2Done = part2ExamFlow && part2Phase === "done";
+    const showPart13Speaking = part13ExamFlow && part13Phase === "speaking";
+    const showPart13Done = part13ExamFlow && part13Phase === "done";
+    const showAnswerForm = answerRevealed;
     return (<div
       ref={modalRootRef}
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
@@ -940,17 +976,11 @@ export function PracticeModal({
           {t("question")}
         </p>
         <div className="mt-1 min-w-0 overflow-visible rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-          {isPart2 ? ((() => {
-            const { question: qLine, points } = parsePart2Cue(question.text);
-            return points.length > 0 ? (<>
-                  <p className="font-medium">{qLine}</p>
-                  <ol className="mt-2 list-inside list-decimal space-y-1 break-words pl-0.5 text-zinc-700 dark:text-zinc-300">
-                    {points.map((point, i) => (<li key={i} className="break-words">
-                        {point}
-                      </li>))}
-                  </ol>
-                </>) : (<p className="break-words">{question.text}</p>);
-        })()) : (<p className="break-words">{question.text}</p>)}
+          {isPart2 ? (
+            <Part2CueCardDisplay text={question.text} t={t} />
+          ) : (
+            <p className="break-words">{question.text}</p>
+          )}
         </div>
 
         {showPart2Prep && (<div className="mt-6 rounded-xl border-2 border-amber-200 bg-amber-50/80 p-6 text-center dark:border-amber-800 dark:bg-amber-950/50">
@@ -983,16 +1013,22 @@ export function PracticeModal({
             {t("timesUpReview")}
           </p>)}
 
-        {isPart2 && !examMode && part2Cue && part2Cue.points.length > 0 ? (
-          <Part2Coach t={t} bulletPoints={part2Cue.points} />
-        ) : null}
+        {showPart13Speaking && (<div className="mt-4 rounded-xl border-2 border-red-200 bg-red-50/80 p-4 text-center dark:border-red-800 dark:bg-red-950/50">
+            <p className="text-sm font-semibold text-red-800 dark:text-red-200">
+              {t("speakingTime")}
+            </p>
+            <p className="mt-1 flex items-center justify-center gap-2 text-2xl font-mono font-bold text-red-900 dark:text-red-100">
+              <Timer className="h-6 w-6"/>
+              {formatCountdown(countdownSeconds)}
+            </p>
+            <p className="mt-1 text-xs text-red-700 dark:text-red-300">
+              {t("speakNowRecording")}
+            </p>
+          </div>)}
 
-        {!examMode ? (
-          <SpeakingAiPracticePanel
-            question={question}
-            topicName={topicName}
-          />
-        ) : null}
+        {showPart13Done && (<p className="mt-3 text-sm font-medium text-zinc-600 dark:text-zinc-400">
+            {t("timesUpReview")}
+          </p>)}
 
         {showAnswerForm && (<>
             <p className="mt-4 text-sm font-medium text-zinc-700 dark:text-zinc-300">
@@ -1014,16 +1050,8 @@ export function PracticeModal({
                 setSelectionSaved(false);
             }} onKeyUp={handleTranscriptKeyUp} rows={8} disabled={part2AnswerDisabled} className="mt-1 min-h-[10rem] w-full resize-y rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm leading-relaxed text-zinc-900 placeholder:text-zinc-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"/>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {examMode && (recording || speech.listening) ? (
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
-                  <span className="relative flex h-2 w-2">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
-                  </span>
-                  {t("speakNowRecording")}
-                </span>
-              ) : null}
-              <button type="button" disabled={part2AnswerDisabled || (examMode && (recording || speech.listening))} onClick={() => {
+              {!examSessionActive ? (
+              <button type="button" disabled={part2AnswerDisabled || recording || speech.listening} onClick={() => {
                 if (recording) {
                     recordingRef.current = false;
                     setRecording(false);
@@ -1049,6 +1077,7 @@ export function PracticeModal({
                 <Mic className="h-4 w-4"/>
                 {recording || speech.listening ? t("stopButton") : t("voiceButton")}
               </button>
+              ) : null}
               {!examMode && takes.length > 0 ? (
                 <button
                   type="button"

@@ -1,15 +1,32 @@
 import type { SpeakingQuestionWithTopic } from "@/lib/ielts-speaking-storage";
 
 export const SPEAKING_EXAM_TIMING = {
+  /** Legacy per-question caps (practice-only single-question mode). */
   part1AnswerSec: 25,
   part3AnswerSec: 40,
   part2PrepSec: 60,
   part2SpeakSec: 120,
+  /** Full mock — part-level budgets (real-exam pacing). */
+  part1BudgetSec: 300,
+  part3BudgetSec: 300,
+  /** Per-turn safety caps inside a part budget. */
+  part1MaxTurnSec: 45,
+  part3MaxTurnSec: 90,
+  /** End turn after this much silence once speech started. */
+  silenceEndTurnMs: 2500,
+  minSpeechBeforeSilenceMs: 700,
   /** Brief pause between turns (conversation handoff). */
   transitionSec: 1.2,
   /** Pause after examiner finishes before candidate speaks. */
   handoffAfterExaminerSec: 0.7,
+  /** Spoken when Part 2 long turn ends early or at cap. */
+  part2SpeakClosing: "That's fine. Thank you.",
 } as const;
+
+/** Full mock uses conversational pacing; single-question practice keeps fixed timers. */
+export function isConversationalExamMode(practiceOnly: boolean): boolean {
+  return !practiceOnly;
+}
 
 export type ExamSegmentKind = "part1" | "part2_prep" | "part2_speak" | "part3";
 
@@ -77,6 +94,12 @@ export function buildSpeakingExamSegments(
   return segments;
 }
 
+const YOU_SHOULD_SAY_RE = /^you should say:?\s*$/i;
+
+function stripLeadingNumber(line: string): string {
+  return line.replace(/^\d+[\.\)]\s*/, "").trim();
+}
+
 export function parsePart2Cue(text: string): {
   question: string;
   points: string[];
@@ -84,9 +107,29 @@ export function parsePart2Cue(text: string): {
   const normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   const lines = normalized
     .split("\n")
-    .map((s) => s.trim())
+    .map((s) => stripLeadingNumber(s.trim()))
     .filter(Boolean);
-  if (lines.length === 0) return { question: text, points: [] };
+  if (lines.length === 0) return { question: text.trim(), points: [] };
   if (lines.length === 1) return { question: lines[0], points: [] };
-  return { question: lines[0], points: lines.slice(1) };
+
+  const question = lines[0];
+  let startIdx = 1;
+  if (YOU_SHOULD_SAY_RE.test(lines[startIdx] ?? "")) {
+    startIdx = 2;
+  }
+
+  const points = lines
+    .slice(startIdx)
+    .filter((p) => !YOU_SHOULD_SAY_RE.test(p));
+
+  return { question, points };
+}
+
+/** Plain-text cue card (exam screen / TTS companion layout). */
+export function formatPart2CueCardText(cue: {
+  question: string;
+  points: string[];
+}): string {
+  if (!cue.points.length) return cue.question;
+  return `${cue.question}\n\nYou should say:\n${cue.points.map((p) => `· ${p}`).join("\n")}`;
 }

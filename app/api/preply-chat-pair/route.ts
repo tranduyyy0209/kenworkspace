@@ -33,6 +33,7 @@ import {
   buildLessonTimeline,
   type LessonShape,
 } from "@/lib/dolphin/preply-in-lesson-timeline";
+import { buildLessonVoiceScript } from "@/lib/preply-lesson-voice-script";
 
 const KIND_VALUES = ["pretrial_pair", "trial", "session2"] as const;
 type Kind = (typeof KIND_VALUES)[number];
@@ -79,6 +80,7 @@ type TimedMessage = z.infer<typeof messageSchema>;
 function addTimeline(kind: Kind, messages: TimedMessage[]): {
   durationSec?: number;
   messages: TimedMessage[];
+  voiceSegments?: ReturnType<typeof buildLessonVoiceScript>;
 } {
   if (kind === "pretrial_pair") {
     return { messages };
@@ -86,9 +88,11 @@ function addTimeline(kind: Kind, messages: TimedMessage[]): {
 
   const durationSec = kind === "trial" ? 25 * 60 : 50 * 60;
   const shape: LessonShape = kind === "trial" ? "trial" : "session2";
+  const timed = buildLessonTimeline(messages, durationSec, shape);
   return {
     durationSec,
-    messages: buildLessonTimeline(messages, durationSec, shape),
+    messages: timed,
+    voiceSegments: buildLessonVoiceScript(timed, durationSec),
   };
 }
 
@@ -99,14 +103,17 @@ function addTimelineWithDuration(
 ): {
   durationSec?: number;
   messages: TimedMessage[];
+  voiceSegments?: ReturnType<typeof buildLessonVoiceScript>;
 } {
   if (kind === "pretrial_pair") return { messages };
   const durationSec =
     durationSecOverride ?? (kind === "trial" ? 25 * 60 : 50 * 60);
   const shape: LessonShape = kind === "trial" ? "trial" : "session2";
+  const timed = buildLessonTimeline(messages, durationSec, shape);
   return {
     durationSec,
-    messages: buildLessonTimeline(messages, durationSec, shape),
+    messages: timed,
+    voiceSegments: buildLessonVoiceScript(timed, durationSec),
   };
 }
 
@@ -142,10 +149,10 @@ Avoid stacks of 5+ tutor prose-only bubbles. Drill bubbles dominate; stray prose
 const SHARED_REALISM = `REALISM RULES.
 
 A. FEEDBACK DISCIPLINE
-A1. Praise / affirmation clichés across the WHOLE tutor+student thread - combined occurrences must stay at 0: "perfect", "great", "nice", "good", "excellent", "well done", "awesome", "amazing", "exactly", "correct" (standalone), "that's right", "spot on", "precisely", "nicely done", "lovely".
+A1. Ban tutor **paragraph** praise and AI-tutor tics: "perfect", "excellent", "well done", "awesome", "amazing", "exactly" (standalone feedback), "that's right", "spot on", "precisely", "nicely done", "lovely", "great job". **ALLOWED**: ultra-short micro nudges from PRE-PICKED pool only (1-4 words, e.g. "good", "almost", "try again") — at most 2 per whole thread.
 
 A1b. **"Exactly" regime - tutor MUST NOT use "exactly" / "that's exactly" / "precisely" / "spot on" as shorthand agreement** — even absent from praise list they'd read as fake AI-tutor tic. Allowed exception ONLY inside unavoidable technical wording (e.g. "evaluate exactly as written", "exactly-once semantics") nested in an exercise phrase, NOT as tutor reaction filler.
-A2. After a **correct** student answer, paste the **next exercise only**. ZERO tutor reaction bubbles in between (no "drift handled", "variant queued next", "rolling forward", "readable chain", "recovery typed cleaner", or any after-correct pool line). Do NOT stack multiple tutor bubbles back to back unless each one contains a new problem body. Still ZERO hits on A1 banned lemmas ("nice/good/great"...).
+A2. After a **correct** student answer, usually paste the **next exercise immediately**. Optionally ONE micro nudge from the pre-picked pool (entire bubble, verbatim), then the next drill. NEVER long coaching bridges ("drift handled", "variant queued", "rolling forward").
 A3. After a WRONG answer, do NOT immediately give the answer. Either ask ONE short guiding question or request a second attempt. Any explanation is spoken on mic, not typed.
 A4. At least once, leave a topic half-resolved: "we'll come back to that" / "ok we'll drill this next time" - but tied to the closing topic.
 A5. NEVER type a prose hint or partial explanation. Bubbles like "remember you need to track prev, curr, and next..." or "the trick here is..." are FORBIDDEN. Voice covers all explanation. Chat shows framings + exercise payloads, student attempts, rare thin tutor bridges, closing pair - not faux-texting filler.
@@ -154,7 +161,8 @@ B. STUDENT VOICE
 B1. For conversational student bubbles (everything except bare answer lines, bare steps, or pasted exercises): typed English should feel like real chat but stay **grammatical** and **formal enough for a tutor**: always **capital I**, always **explicit subject + finite verb** (write "I did it but I am unsure about #3", NEVER bare "did it but..."). Prefer ONE continuous message using commas / "and" where it stays readable.
 B2. PUNCTUATION - CONVERSATIONAL BUBBLES ONLY: Within ONE bubble, join clauses with **commas**, not a second sentence ending in "." (bad: "15% of 80 means 0.15 times 80. So 0.15 × 80 = 12." good: "15% of 80 means 0.15 times 80, so 0.15 × 80 = 12"). Never stack "Line one. Line two." in one bubble.
 B3. Student avoids polished exam-register jargon when the scenario marks them as weaker, but they still TYPE like a person in chat, not like muttering "got it" on mic.
-B4. Prefer **developed student answers** when reasoning/debug drills demand visibility — commas ok — while honoring section **K4** (occasionally bare minimal replies when mechanics allow). Wrong-attempt explanations should read like scratch streamed into chat — one extended breath beats three micro fragments. Keep **capital I** and clear subjects in any English prose (not inside pasted code).
+B4. Prefer **developed student answers** when reasoning/debug drills demand visibility — commas ok — while honoring section **K4** (often bare minimal replies when mechanics allow). Wrong-attempt explanations should read like scratch streamed into chat — one extended breath beats three micro fragments. Keep **capital I** and clear subjects in any English prose (not inside pasted code).
+B5. **SHORT ANSWERS FOR DRILLS**: For vocabulary, tone marks, fill-in-blank, minimal pairs, or "pick one word" tasks, the student usually types **only the answer** ("bánh", "cảm ơn", "bàn", one rewritten line). Do NOT append "because X means Y" unless the tutor explicitly asked why. At least **half** of student drill replies in PHASE 2 should be under 12 words.
 
 C. TUTOR VOICE
 C1. Tutor conversational bubbles remain rare — exercise framings usually carry scenario tint plus measurable ask, but section **K** requires **mixed length** across PHASE 2 (compact fragments sometimes; chunky prompts other times — never uniformly maximal preamble every cycle). Newline before raw problem body stays fine.
@@ -163,7 +171,8 @@ C2. Lead-in wording can run long IF it stays task-specific; pasted code/math/sen
 
 C3. Tutor keeps interpretive sermon on mic; chat still avoids multi-paragraph essay — dense task statements are GOOD, fluff reactions are BAD.
 
-C4. **PLAIN WORKSHEET TUTOR**, not coaching screenplay: type like a normal math tutor posting the next problem. FORBIDDEN tutor register: "variant queued", "rolling forward", "same skeleton uglier constants", "quick rep", "readable chain", "drift handled", "surface swap", "typed lanes helped", "I buy that algebra chain". Prefer blunt task lines ("solve for x", "expand and simplify", "same inequality again") over meta commentary about the lesson arc.
+C4. **PLAIN WORKSHEET TUTOR**, not coaching screenplay: type like a real teacher posting the next problem. FORBIDDEN tutor register: "variant queued", "rolling forward", "Honest micro rewrite", "Exam answer sheet style", "ship the corrected line", "no self lecture", "minimal pair:" as rubric preamble, prompt-engineering meta. Prefer blunt classroom lines ("Please rewrite this.", "Which one means cake?", "Add the tone marks:") then the exercise inline.
+C5. Tutor exercise lead-ins are **short questions or imperatives**, not LLM instructions to an imaginary student model.
 
 D. RHYTHM
 D1. Phase 2 should be MOSTLY tutor task -> student attempt -> tutor task chains. Skip extra social ping-pong entirely.
@@ -199,7 +208,7 @@ G9. **NO ABBREVIATIONS** in conversational prose: write full words (okay not ok,
 
 G10. **EXERCISE-FIRST**: well over 70% of PHASE 2 bubbles must be pasted drills, equations, code snippets, or substantive student workings. Phase 1 openers stay brief logistics only (no screen-share slide loading chatter); jump to the first exercise quickly.
 
-G11. **NO PERIOD PADDING**: never start or end a message with ".". Do not stack two short sentences as "Line one.\nLine two." or "Line one. Line two." — use one comma-linked line instead. After a correct student answer, SKIP tutor praise bridges entirely (no "okay yeah", "moving on", "sharp eye on that coefficient"); paste the next exercise immediately.
+G11. **NO PERIOD PADDING**: never start or end a message with ".". Do not stack two short sentences as "Line one.\nLine two." or "Line one. Line two." — use one comma-linked line instead. After a correct student answer, either paste the next exercise immediately OR use one micro nudge from the pre-picked pool (max 4 words), never a coaching paragraph.
 
 H. FORBIDDEN PHRASES + BENCHMARK STEMS
 - "Looking forward to..."
@@ -210,7 +219,7 @@ H. FORBIDDEN PHRASES + BENCHMARK STEMS
 - "common area to work on" / "that's a common one"
 - tutor standalone "Exactly" / "that's exactly right" / "precisely" / "spot on" as feedback (technical exercise phrases MAY contain "exactly" only when unavoidable per A1b)
 - tutor imperative stems that sound like exam-rubric copypasta: pairing **"clearly"** with **"applying/applying the [named rule]"** in one clause (e.g. "rewrite applying the chain rule clearly") — prefer informal chore verbs ("chain this", "derive whats below", "messy scratch ok just land clean final line")
-- coaching/cinematic tutor bridges (section C4): "variant queued", "rolling forward", "drift handled", "readable chain", "quick rep", "same skeleton", "uglier constants", "recovery typed cleaner", "I buy that algebra chain"
+- coaching/cinematic tutor bridges (section C4): "variant queued", "rolling forward", "drift handled", "readable chain", "quick rep", "same skeleton", "uglier constants", "recovery typed cleaner", "I buy that algebra chain", "Honest micro rewrite", "Exam answer sheet style", "ship the corrected line", "no self lecture"
 
 I. PRE-PICKED PHRASES
 You will receive a PRE-PICKED PHRASES block in the user prompt. Use those phrases VERBATIM in their assigned slots. The whole point is to lock surface form so threads don't repeat across runs - paraphrasing them defeats the purpose.
@@ -219,8 +228,8 @@ K. BEHAVIORAL VARIANCE (distribution realism across threads — avoid templated 
 K1. Tutor PHASE-2 intros MUST MIX shapes: at least TWO exercise lead-ins are **short** (under ~95 characters, e.g. "next one, solve for x" or "same inequality again, show the division step").
 K2. Do NOT paste rubric instructions before EVERY drill (avoid repeating "final numeric result only", "paste steps only", "show every differentiation step" as habits across cycles — AT MOST ONE such formatting-heavy mandate per ENTIRE thread; often ZERO).
 K3. **Stateful callbacks** (plain words only): at least TWO brief references to earlier work WITHOUT screenplay phrasing ("same sign issue as before?", "like the last distribution problem but harder numbers", "check the inequality direction again").
-K4. **Student verbosity must swing**: include at least ONE genuinely minimal bubble where mechanics allow (final answer line only, or bare intermediate plus answer), plus elsewhere maintain chunky workings — avoid locking every reply at identical elaboration depth.
-K5. Add ONE micro repair beat distinct from the required wrong-answer-no-spoiler beat — tutor fragment pushback ("check where the coefficient landed") OR student "I will scratch that" with corrected bubble immediately after **same speaker**. NO spoken jokes in chat (no "just kidding", no radians gag); those belong on voice only.
+K4. **Student verbosity must swing**: at least **half** of PHASE-2 student drill replies are minimal (one word, short phrase, or single corrected line). Longer workings only for multi-step math/code or when the student is wrong and retrying.
+K5. Add ONE micro repair beat distinct from the required wrong-answer-no-spoiler beat — tutor micro nudge ("almost", "check the accent again") OR student wrong guess then corrected bubble on the next line. Include at least ONE student mistake before fixing it. NO spoken jokes in chat (no "just kidding", no radians gag); those belong on voice only.
 K6. Tutor chat MAY stay informal in tone but MUST obey **G4** (capital **I**, sentence-case, subject + finite verb in full English clauses). Soft restarts use comma or period ("Actually, rewrite that...") — never spaced hyphen or em dash; not all-lowercase telegrams.
 K7. **Student cooperation realism**: forbid uniformly earnest/coachable narrator tone across EVERY reply — include at least ONE PHASE-2 moment with humble drift without lesson-meta essays ("Wait, do I reorder first or distribute? I'm typing anyway."), blunt shrug toward notation ("I messed up the exponent while rewriting."), or half-formed guess held briefly before correction bubble — NOT every student turn mirrors tutoring-blog etiquette. Still use **capital I** and grammatical clauses (see G4).
 
@@ -275,7 +284,7 @@ PHASE 1 - Pre-voice opener (2-3 bubbles STRICT - lean):
 - Optional at most ONE short logistics bubble if essential (screen/notebook) - preferably folded into opener energy on mic; typed logistics line should follow B2 punctuation (no faux two-sentence stacks). NO welcome speech, NO self-intro.
 
 PHASE 2 - During voice, typed content (the bulk of bubbles):
-- Primary pattern: **tutor task** → **student reply** → optionally terse tutor continuation → repeat across EVERY scenario exercise. NOT every tutor opener needs mega-multi-clause polish — obey SHARED_REALISM section K for short tutors + formatting restraint + callbacks across drills.
+- Primary pattern: **tutor task** → **student reply** (often one word) → optional micro nudge ("good", "almost") → next drill. Tutor lines sound like a real teacher ("Please rewrite this.", "Which one means cake?"), not like prompt engineering.
 - Run ONE cycle per exercise in the scenario card (do NOT add cycles for exercises not in the card).
 - Tutor omits evaluator interjections (see A1b); after correct work, silence in chat translates to skipping straight to following applied prompt.
 - At most ONE verbatim student mid-thread line from pool in the whole PHASE 2, only about confusion on the ACTIVE exercise - never standalone small talk between drills.

@@ -33,7 +33,7 @@ import {
   randomWindowsOsVersion,
 } from "@/lib/dolphin/profile-diversity";
 import { preplyLocaleFromReferralLink } from "@/lib/dolphin/parsers";
-import { PREPLY_BULK_PROFILE_TIMEZONE } from "@/lib/dolphin/preply-trust-pacing";
+import { randomUsProfileGeo } from "@/lib/dolphin/profile-us-geo";
 import {
   takeNextBulkTutor,
   type BulkTutorQueueEntry,
@@ -445,6 +445,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         if (!pair.proxy) {
           throw new Error("Missing proxy (create mode requires a proxy).");
         }
+        const usGeo = randomUsProfileGeo();
         const payload: DolphinCreateProfilePayload = {
           name: pair.name,
           platform: profileShape.platform,
@@ -455,10 +456,8 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           canvas: profileShape.canvas,
           webgl: profileShape.webgl,
           webglInfo,
-          timezone: {
-            mode: "manual",
-            value: PREPLY_BULK_PROFILE_TIMEZONE,
-          },
+          timezone: usGeo.timezone,
+          geolocation: usGeo.geolocation,
           locale: {
             mode: "manual",
             value: preplyLocaleFromReferralLink(pair.preplyRefLink ?? "", "en"),
@@ -702,7 +701,8 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         const creds = parseProfileLoginCreds(pair.notes);
         if (!creds) return null;
         const catalogUrl = coherent.catalogSearchUrl?.trim();
-        const combinedAfterPreplyUrls = catalogUrl ? [catalogUrl] : [];
+        const combinedAfterPreplyUrls =
+          tutorPublicUrl || !catalogUrl ? [] : [catalogUrl];
         try {
           const res = await authFetch("/api/dolphin/login", {
             method: "POST",
@@ -732,8 +732,8 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
               form.cardCvv?.trim()
                 ? { bookTrialLesson: true }
                 : {}),
-              // Always auto-book 2nd trial after paying the 1st when card info is present.
-              ...(form.cardNumber?.trim() &&
+              ...(form.bookSecondTrialFromCatalog &&
+              form.cardNumber?.trim() &&
               form.cardExpiryDate?.trim() &&
               form.cardCvv?.trim()
                 ? { bookSecondTrialFromCatalog: true }
@@ -748,9 +748,24 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
                 profileId: string;
                 email: string;
                 wsEndpoint?: string;
+                cloudSyncWarning?: string;
+                cloudPushError?: string;
+                profileStoppedForCloudPush?: boolean;
               }
             | { ok: false; profileId: string; reason: string };
           if (data.ok) {
+            if (data.cloudSyncWarning) {
+              console.warn("[bulk-create] cloud sync:", data.cloudSyncWarning);
+            }
+            if (data.cloudPushError) {
+              console.warn("[bulk-create] cloud push:", data.cloudPushError);
+            }
+            if (data.profileStoppedForCloudPush) {
+              console.info(
+                "[bulk-create] profile stopped — datadir upload to Dolphin cloud",
+                profileId,
+              );
+            }
             if (data.wsEndpoint) {
               writeCachedDolphinWsEndpoint(profileId, data.wsEndpoint);
             }
@@ -1006,7 +1021,8 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
 
       const coherent = bulkCatalogSession;
       const catalogUrl = coherent.catalogSearchUrl?.trim();
-      const combinedAfterPreplyUrls = catalogUrl ? [catalogUrl] : [];
+      const combinedAfterPreplyUrls =
+        tutorPublicUrl || !catalogUrl ? [] : [catalogUrl];
 
       try {
         const res = await fetch("/api/dolphin/login", {

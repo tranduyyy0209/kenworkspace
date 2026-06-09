@@ -406,6 +406,30 @@ export const translations = {
       "Could not match those phrases in your text — edit manually.",
     calendar: "Calendar",
     preplyChats: "Preply lesson chats",
+    preplyLogin: "Preply login",
+    preplySectionNavAria: "Preply tools",
+    preplyLoginTitle: "Log in",
+    preplyLoginProfileLabel: "Dolphin profile",
+    preplyLoginNotesHint:
+      "Email and password from Dolphin Notes — one line (email|password) or two lines.",
+    preplyLoginLoadingNotes: "Loading creds from Notes…",
+    preplyLoginEmail: "Email",
+    preplyLoginEmailPlaceholder: "Your email",
+    preplyLoginPassword: "Password",
+    preplyLoginPasswordPlaceholder: "Your password",
+    preplyLoginTogglePassword: "Reveal password",
+    preplyLoginSubmit: "Log in",
+    preplyLoginSuccess: "Preply login OK — profile is on home.",
+    preplyLoginFailed: "Preply login failed",
+    preplyLoginNeedProfile: "Select a Dolphin profile first",
+    preplyLoginNeedEmailPassword: "Email and password are required",
+    preplyLoginNoNotesCreds:
+      "No email/password in Dolphin Notes. Use email|password or two lines.",
+    preplyLoginCredsLoadFailed: "Could not load profile Notes",
+    preplyLoginShortHint: "Pick profile — email/password from Dolphin Notes.",
+    preplyLoginSelectProfileFirst: "Select a Dolphin profile — email and password load from Notes.",
+    preplyLoginEmailFromNotes: "From Dolphin Notes",
+    preplyLoginPasswordFromNotes: "From Dolphin Notes",
     preplyChatLessonLength: "Lesson length",
     preplyChatLenTrial25: "Trial — 25 minutes",
     preplyChatLenSession50: "50 minutes",
@@ -434,6 +458,7 @@ export const translations = {
       "Dolphin profile list timed out — open Dolphin Anty, then retry.",
     dolphinOpenProfileListRetry: "Retry",
     dolphinOpenProfileSubmit: "Start profile",
+    dolphinOpenProfileSubmitLessonWithVoice: "Start lesson + voice (mic)",
     dolphinOpenProfileStop: "Cancel schedule",
     dolphinOpenProfileStopSuccess:
       "Schedule cancelled and Dolphin profiles closed.",
@@ -448,6 +473,8 @@ export const translations = {
     dolphinOpenProfileSuccess: "Start command sent — check Dolphin Anty.",
     dolphinOpenProfileNeedId: "Enter a profile id.",
     dolphinOpenProfileFailed: "Could not start profile.",
+    dolphinOpenProfileServerError:
+      "Server error (request may have timed out). Check Dolphin — the profile may already be open.",
     dolphinOpenProfileAutoLoginTrying:
       "Preply login required — signing in from Dolphin Notes…",
     dolphinOpenProfileAutoLoginOk: "Preply login restored from Notes.",
@@ -476,6 +503,23 @@ export const translations = {
     dolphinOpenProfileWaitingInLessonThread: "Loading in-lesson chat script…",
     dolphinOpenProfileInLessonPreviewTitle:
       "In-lesson chat for this run (timeline)",
+    dolphinOpenProfileLessonVoiceAutoHint:
+      "Voice arms when classroom opens: ffmpeg pumps each TTS dialogue segment into BlackHole input (no hiss). Preply mic = BlackHole 2ch.",
+    dolphinOpenProfileTutorVoiceGender: "Tutor voice (lesson audio)",
+    dolphinOpenProfileTutorVoiceMale: "Male",
+    dolphinOpenProfileTutorVoiceFemale: "Female",
+    dolphinOpenProfileLessonVoicePreparing:
+      "Generating full lecture + TTS (~1–3 min prep, ~40+ min speech for 50p)…",
+    dolphinOpenProfileLessonVoiceStarted:
+      "Lesson voice on — tutor {gender}, ~{n} segments. Hear on Mac speakers; Preply mic = BlackHole.",
+    dolphinOpenProfileLessonVoiceFailed: "Lesson voice could not start",
+    dolphinOpenProfileLessonVoiceSkipped:
+      "Lesson voice skipped (not macOS or BLACKHOLE_LESSON_AUDIO=off)",
+    dolphinOpenProfileLessonVoicePinkFallback:
+      "Fell back to pink noise — not tutor speech. Check OPENAI_API_KEY:",
+    dolphinOpenProfileLessonVoiceDevOnlyHint:
+      "Voice/mic: only npm run dev on this Mac (no extra terminal). One-time: npm run blackhole:setup. Dolphin mic = BlackHole 2ch.",
+    dolphinOpenProfileLessonVoiceManual: "Start lesson voice (mic)",
     dolphinOpenProfileStartNeedsPair:
       "Wait until pre-trial messages finish loading.",
     dolphinOpenProfileStartNeedsInLessonChat:
@@ -1990,7 +2034,14 @@ export const translations = {
     speakingExamModeHint:
       "Hands-free: mic stays on, auto timer per question, saves audio + transcript. Manual: you stop/start each question yourself.",
     speakingExamRunnerIntro:
-      "An examiner voice reads each question and announces Part 1, 2, and 3. The app then records your answers automatically — no stop button between questions.",
+      "Real-exam pacing: conversational Part 1 and 3 with follow-ups, silence-based turn endings, and no per-question countdown.",
+    speakingExamRunnerListening: "Listening…",
+    speakingExamRunnerIntroPart1Budget:
+      "Part 1: ~{min} min conversation (examiner may follow up)",
+    speakingExamRunnerIntroPart2:
+      "Part 2: 1 min prep + long turn (~2 min, ends when you finish)",
+    speakingExamRunnerIntroPart3Budget:
+      "Part 3: ~{min} min discussion with follow-ups",
     speakingExamRunnerExaminer: "Examiner speaking",
     speakingExamRunnerExaminerWait: "Listen, then the timer starts.",
     speakingExamRunnerExaminerToggle: "Examiner reads questions aloud",
@@ -2210,6 +2261,7 @@ export const translations = {
     voiceInputTitle: "Voice input",
     speakingPart1: "Part 1",
     speakingPart2CueCard: "Part 2 (Cue Card)",
+    speakingPart2YouShouldSay: "You should say:",
     speakingPart3: "Part 3",
     speakingQuestionN: "Question {n}",
     writingTask1: "Task 1",
@@ -2899,6 +2951,31 @@ export const translations = {
       "Không khớp được cụm trong bài — bạn sửa tay nhé.",
     calendar: "Lịch học",
     preplyChats: "Hội thoại bài học Preply",
+    preplyLogin: "Đăng nhập Preply",
+    preplySectionNavAria: "Công cụ Preply",
+    preplyLoginTitle: "Log in",
+    preplyLoginProfileLabel: "Profile Dolphin",
+    preplyLoginNotesHint:
+      "Email và mật khẩu từ Notes Dolphin — một dòng (email|password) hoặc hai dòng.",
+    preplyLoginLoadingNotes: "Đang đọc Notes…",
+    preplyLoginEmail: "Email",
+    preplyLoginEmailPlaceholder: "Your email",
+    preplyLoginPassword: "Password",
+    preplyLoginPasswordPlaceholder: "Your password",
+    preplyLoginTogglePassword: "Hiện mật khẩu",
+    preplyLoginSubmit: "Log in",
+    preplyLoginSuccess: "Đăng nhập Preply OK — profile đã vào home.",
+    preplyLoginFailed: "Đăng nhập Preply thất bại",
+    preplyLoginNeedProfile: "Chọn profile Dolphin trước",
+    preplyLoginNeedEmailPassword: "Cần email và mật khẩu",
+    preplyLoginNoNotesCreds:
+      "Notes không có email/mật khẩu. Dùng email|password hoặc hai dòng.",
+    preplyLoginCredsLoadFailed: "Không đọc được Notes profile",
+    preplyLoginShortHint: "Chọn profile — email/password từ Notes Dolphin.",
+    preplyLoginSelectProfileFirst:
+      "Chọn profile Dolphin — email và mật khẩu tự lấy từ Notes.",
+    preplyLoginEmailFromNotes: "Từ Notes Dolphin",
+    preplyLoginPasswordFromNotes: "Từ Notes Dolphin",
     preplyChatLessonLength: "Độ dài buổi",
     preplyChatLenTrial25: "Trial — 25 phút",
     preplyChatLenSession50: "50 phút",
@@ -2927,6 +3004,7 @@ export const translations = {
       "Tải danh sách profile quá lâu — mở Dolphin Anty rồi thử lại.",
     dolphinOpenProfileListRetry: "Thử lại",
     dolphinOpenProfileSubmit: "Chạy profile",
+    dolphinOpenProfileSubmitLessonWithVoice: "Start buổi học + voice (mic)",
     dolphinOpenProfileStop: "Hủy lịch",
     dolphinOpenProfileStopSuccess:
       "Đã hủy lịch và đóng profile Dolphin.",
@@ -2941,6 +3019,8 @@ export const translations = {
     dolphinOpenProfileSuccess: "Đã gửi lệnh start — kiểm tra Dolphin Anty.",
     dolphinOpenProfileNeedId: "Nhập profile id.",
     dolphinOpenProfileFailed: "Không start được profile.",
+    dolphinOpenProfileServerError:
+      "Lỗi server (có thể timeout). Kiểm tra Dolphin — profile có thể đã mở sẵn.",
     dolphinOpenProfileAutoLoginTrying:
       "Cần đăng nhập Preply — đang login từ Notes Dolphin…",
     dolphinOpenProfileAutoLoginOk: "Đã đăng nhập Preply từ Notes.",
@@ -2969,6 +3049,23 @@ export const translations = {
       "Đang tải kịch bản chat trong giờ học…",
     dolphinOpenProfileInLessonPreviewTitle:
       "Chat trong giờ học (mốc thời gian)",
+    dolphinOpenProfileLessonVoiceAutoHint:
+      "Voice bật khi vào classroom: ffmpeg bơm từng đoạn TTS hội thoại vào BlackHole input (không ù). Preply mic = BlackHole 2ch.",
+    dolphinOpenProfileTutorVoiceGender: "Giọng gia sư (audio buổi học)",
+    dolphinOpenProfileTutorVoiceMale: "Nam",
+    dolphinOpenProfileTutorVoiceFemale: "Nữ",
+    dolphinOpenProfileLessonVoicePreparing:
+      "Đang sinh bài giảng + TTS (~1–3 phút, ~40+ phút nói cho buổi 50p)…",
+    dolphinOpenProfileLessonVoiceStarted:
+      "Đã bật voice — gia sư {gender}, ~{n} đoạn. Nghe loa Mac; Preply mic = BlackHole.",
+    dolphinOpenProfileLessonVoiceFailed: "Không bật được voice buổi học",
+    dolphinOpenProfileLessonVoiceSkipped:
+      "Bỏ qua voice (không phải macOS hoặc BLACKHOLE_LESSON_AUDIO=off)",
+    dolphinOpenProfileLessonVoicePinkFallback:
+      "Đang pink noise (ù) — không phải giọng nói. Kiểm tra OPENAI_API_KEY:",
+    dolphinOpenProfileLessonVoiceDevOnlyHint:
+      "Voice/mic: chỉ cần npm run dev trên Mac này (không cần terminal thứ 2). Lần đầu: npm run blackhole:setup. Dolphin mic = BlackHole 2ch.",
+    dolphinOpenProfileLessonVoiceManual: "Bật voice buổi học (mic)",
     dolphinOpenProfileStartNeedsPair:
       "Chờ tin pre-trial tải xong rồi mới Start.",
     dolphinOpenProfileStartNeedsInLessonChat:
@@ -4464,7 +4561,14 @@ export const translations = {
     speakingExamModeHint:
       "Một lượt: mic mở suốt, hẹn giờ từng câu, tự lưu audio + transcript. Từng câu: bạn tự bấm ghi/dừng mỗi câu.",
     speakingExamRunnerIntro:
-      "Giọng examiner đọc từng câu và báo chuyển Part 1, 2, 3. Sau đó app tự ghi âm — không cần bấm dừng giữa các câu.",
+      "Nhịp thi thật: Part 1 & 3 hội thoại có hỏi lại, kết thúc lượt khi im lặng — không đếm ngược từng câu.",
+    speakingExamRunnerListening: "Đang nghe…",
+    speakingExamRunnerIntroPart1Budget:
+      "Part 1: ~{min} phút hội thoại (có thể hỏi thêm)",
+    speakingExamRunnerIntroPart2:
+      "Part 2: 1 phút chuẩn bị + nói dài (~2 phút, hết khi bạn xong)",
+    speakingExamRunnerIntroPart3Budget:
+      "Part 3: ~{min} phút thảo luận có hỏi sâu",
     speakingExamRunnerExaminer: "Examiner đang đọc",
     speakingExamRunnerExaminerWait: "Nghe xong rồi mới bắt đầu đếm giờ.",
     speakingExamRunnerExaminerToggle: "Examiner đọc câu hỏi",
@@ -4687,6 +4791,7 @@ export const translations = {
     voiceInputTitle: "Nhập giọng nói",
     speakingPart1: "Part 1",
     speakingPart2CueCard: "Part 2 (Thẻ cue)",
+    speakingPart2YouShouldSay: "You should say:",
     speakingPart3: "Part 3",
     speakingQuestionN: "Câu hỏi {n}",
     writingTask1: "Task 1",

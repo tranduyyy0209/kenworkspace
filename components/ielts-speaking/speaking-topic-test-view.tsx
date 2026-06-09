@@ -1,17 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { HighlightableSegment } from "@/components/ielts";
+import { Part2CueCardDisplay } from "@/components/ielts-speaking/part2-cue-card";
+import {
+  SpeakingCamMockHistoryModal,
+  type CamMockHistorySession,
+} from "@/components/ielts-speaking/speaking-cam-mock-history-modal";
 import { SpeakingExamRunner } from "@/components/ielts-speaking/exam-runner";
 import { SpeakingTopicReviewLayer } from "@/components/ielts-speaking/speaking-topic-review-layer";
+import type { CamPracticeHistoryQuestion } from "@/lib/speaking-cam-practice-history";
 import { speakingPartAccent } from "@/components/ielts-speaking/speaking-part-accent";
 import {
   addQuestion,
   deleteQuestion,
   type SpeakingPart,
   type SpeakingQuestion,
-  updateTopic,
 } from "@/lib/ielts-speaking-storage";
 import {
   buildTopicQuestionPages,
@@ -22,13 +26,11 @@ import {
 import { speakingCamSegmentId } from "@/lib/speaking-cam-segment-id";
 import { useI18n } from "@/components/i18n-provider";
 import {
-  ArrowLeft,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Copy,
-  Globe,
-  GlobeLock,
+  History,
   Mic,
   Play,
   Plus,
@@ -49,17 +51,25 @@ type ProgressMap = Record<
 export function SpeakingTopicTestView({
   topicId,
   topicName: initialName,
-  isPublic: initialPublic,
 }: {
   topicId: string;
   topicName: string;
-  isPublic: boolean;
+  isPublic?: boolean;
 }) {
   const { t } = useI18n();
   const [topicName, setTopicName] = useState(initialName);
-  const [isPublic, setIsPublic] = useState(initialPublic);
   const [questions, setQuestions] = useState<SpeakingQuestion[]>([]);
   const [progress, setProgress] = useState<ProgressMap>({});
+  const [practiceHistory, setPracticeHistory] = useState<
+    CamPracticeHistoryQuestion[]
+  >([]);
+  const [mockSession, setMockSession] = useState<CamMockHistorySession | null>(
+    null,
+  );
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyDeletingKey, setHistoryDeletingKey] = useState<string | null>(
+    null,
+  );
   const [questionPage, setQuestionPage] = useState(0);
   const [practiceQuestionId, setPracticeQuestionId] = useState<string | null>(
     null,
@@ -95,7 +105,6 @@ export function SpeakingTopicTestView({
       const data = await res.json();
       if (!res.ok) return;
       setTopicName(data.topicName ?? topicName);
-      setIsPublic(data.isPublic !== false);
       setQuestions(
         (data.questions ?? []).map(
           (q: {
@@ -119,9 +128,38 @@ export function SpeakingTopicTestView({
     }
   }, [topicId, topicName]);
 
+  const refreshTopicHistory = useCallback(async () => {
+    try {
+      const res = await fetch(
+        `/api/ielts/topics/${encodeURIComponent(topicId)}/history`,
+      );
+      const data = await res.json();
+      if (res.ok) {
+        setPracticeHistory(
+          Array.isArray(data.practiceQuestions) ? data.practiceQuestions : [],
+        );
+        const session = data.mockSession;
+        if (session && Array.isArray(session.conversation)) {
+          setMockSession({
+            title: session.title ?? topicName,
+            conversation: session.conversation,
+            overallBand: session.overallBand ?? null,
+            completedAt: session.completedAt ?? null,
+            audioUrl: session.audioUrl ?? null,
+          });
+        } else {
+          setMockSession(null);
+        }
+      }
+    } catch {
+      /* keep prior history */
+    }
+  }, [topicId]);
+
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+    void refreshTopicHistory();
+  }, [refresh, refreshTopicHistory]);
 
   useEffect(() => {
     if (questionPage >= totalQuestions && totalQuestions > 0) {
@@ -149,15 +187,53 @@ export function SpeakingTopicTestView({
     }
   }
 
-  async function togglePublic() {
-    const next = !isPublic;
+  function openHistory() {
+    setHistoryOpen(true);
+    void refreshTopicHistory();
+  }
+
+  function topicHistoryDeleteUrl(params: Record<string, string>) {
+    const q = new URLSearchParams(params);
+    return `/api/ielts/topics/${encodeURIComponent(topicId)}/history?${q.toString()}`;
+  }
+
+  async function runHistoryDelete(
+    deletingKey: string,
+    params: Record<string, string>,
+  ) {
+    setHistoryDeletingKey(deletingKey);
     try {
-      await updateTopic(topicId, { isPublic: next });
-      setIsPublic(next);
+      const res = await fetch(topicHistoryDeleteUrl(params), {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        window.alert(t("speakingCamMockHistoryDeleteFailed"));
+        return;
+      }
+      await refreshTopicHistory();
+      await refresh();
     } catch {
-      /* ignore */
+      window.alert(t("speakingCamMockHistoryDeleteFailed"));
+    } finally {
+      setHistoryDeletingKey(null);
     }
   }
+
+  const deletePracticeQuestion = (questionId: string) =>
+    runHistoryDelete(`question:${questionId}`, {
+      scope: "question",
+      questionId,
+    });
+
+  const deletePracticeAttempt = (input: {
+    questionId: string;
+    practicedAt: string;
+  }) =>
+    runHistoryDelete(`attempt:${input.questionId}:${input.practicedAt}`, {
+      scope: "attempt",
+      questionId: input.questionId,
+      practicedAt: input.practicedAt,
+    });
 
   async function handleAddQuestion() {
     if (!addingPart || !newQuestionText.trim()) return;
@@ -206,7 +282,6 @@ export function SpeakingTopicTestView({
 
   function QuestionActions({ questionId }: { questionId: string }) {
     const p = progress[questionId];
-    const shareId = p?.shareId;
     return (
       <div className="flex min-h-[3rem] flex-wrap items-center gap-2">
         <button
@@ -226,16 +301,6 @@ export function SpeakingTopicTestView({
               : ""}
           </span>
         ) : null}
-        {shareId ? (
-          <Link
-            href={`/ielts-speaking/share/${encodeURIComponent(shareId)}`}
-            className="text-xs font-medium text-sky-700 underline dark:text-sky-300"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {t("speakingSharePublicLink")}
-          </Link>
-        ) : null}
         <button
           type="button"
           onClick={() => void handleDeleteQuestion(questionId)}
@@ -251,6 +316,18 @@ export function SpeakingTopicTestView({
 
   return (
     <>
+      {historyOpen ? (
+        <SpeakingCamMockHistoryModal
+          open={historyOpen}
+          session={mockSession}
+          practiceQuestions={practiceHistory}
+          deletingKey={historyDeletingKey}
+          onClose={() => setHistoryOpen(false)}
+          onDeleteQuestion={deletePracticeQuestion}
+          onDeleteAttempt={deletePracticeAttempt}
+        />
+      ) : null}
+
       {practiceQuestionId ? (
         <SpeakingExamRunner
           key={`${practiceQuestionId}-${practiceRunKey}`}
@@ -261,8 +338,14 @@ export function SpeakingTopicTestView({
           )}
           practiceOnly
           variant="embedded"
-          onExit={() => void handlePracticeClose(false)}
-          onComplete={() => void handlePracticeClose(true)}
+          onExit={() => {
+            void handlePracticeClose(false);
+            void refreshTopicHistory();
+          }}
+          onComplete={() => {
+            void handlePracticeClose(true);
+            void refreshTopicHistory();
+          }}
         />
       ) : continuousOpen ? (
         <SpeakingExamRunner
@@ -271,8 +354,12 @@ export function SpeakingTopicTestView({
           onExit={() => {
             setContinuousOpen(false);
             void refresh();
+            void refreshTopicHistory();
           }}
-          onComplete={() => void refresh()}
+          onComplete={() => {
+            void refresh();
+            void refreshTopicHistory();
+          }}
         />
       ) : (
         <>
@@ -297,25 +384,16 @@ export function SpeakingTopicTestView({
               </button>
               <button
                 type="button"
-                onClick={() => void togglePublic()}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-sm font-medium ${
-                  isPublic
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100"
-                    : "border-zinc-200 bg-white text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-                }`}
+                onClick={openHistory}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300/80 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-100 dark:hover:bg-emerald-950/60"
               >
-                {isPublic ? (
-                  <Globe className="h-4 w-4" />
-                ) : (
-                  <GlobeLock className="h-4 w-4" />
-                )}
-                {isPublic ? t("speakingSharePublicOn") : t("speakingSharePublicOff")}
+                <History className="h-4 w-4" />
+                {t("speakingCamMockHistory")}
               </button>
               <button
                 type="button"
                 onClick={() => void copyShareLink()}
-                disabled={!isPublic}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
               >
                 <Copy className="h-4 w-4" />
                 {linkCopied ? t("speakingTutorLinkCopied") : t("speakingTopicShareLink")}
@@ -416,20 +494,24 @@ export function SpeakingTopicTestView({
                               String(currentQuestion.number),
                             )}
                           </p>
-                          <p
-                            className={`mt-3 text-lg leading-relaxed text-zinc-900 dark:text-zinc-100 ${
-                              currentQuestion.part === "2" ? "whitespace-pre-line" : ""
-                            }`}
-                          >
-                            <HighlightableSegment
-                              id={speakingCamSegmentId(
-                                currentQuestion.part,
-                                currentQuestion.number,
-                              )}
-                            >
-                              {currentQuestion.text}
-                            </HighlightableSegment>
-                          </p>
+                          <div className="mt-3 text-lg leading-relaxed text-zinc-900 dark:text-zinc-100">
+                            {currentQuestion.part === "2" ? (
+                              <Part2CueCardDisplay
+                                text={currentQuestion.text}
+                                t={t}
+                                questionClassName="font-medium text-lg"
+                              />
+                            ) : (
+                              <HighlightableSegment
+                                id={speakingCamSegmentId(
+                                  currentQuestion.part,
+                                  currentQuestion.number,
+                                )}
+                              >
+                                {currentQuestion.text}
+                              </HighlightableSegment>
+                            )}
+                          </div>
                         </div>
                         <div className="shrink-0 border-t border-zinc-200/80 px-5 py-3 dark:border-zinc-700">
                           <QuestionActions questionId={currentQuestion.questionId} />

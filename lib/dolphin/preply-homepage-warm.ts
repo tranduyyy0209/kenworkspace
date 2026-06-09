@@ -5,6 +5,7 @@ import {
   approachClickLocator,
   dwellReadPage,
 } from "@/lib/dolphin/playwright-human-macro";
+import { clearFieldThoroughly } from "@/lib/dolphin/playwright-human-typing";
 import {
   preLoginWarmTargetMs,
   preSignupWarmTargetMs,
@@ -109,11 +110,55 @@ export function isPreplyLoggedInUrl(url: string): boolean {
   return /preply\.com/i.test(url) && !/\/(login|auth)\b/i.test(url);
 }
 
+export async function preplyLoginEmailFieldVisible(page: Page): Promise<boolean> {
+  return page
+    .locator(
+      'input[type="email"], input[name="email"], input[autocomplete="email"]',
+    )
+    .first()
+    .isVisible({ timeout: 2_500 })
+    .catch(() => false);
+}
+
+/** Header / landing "Log in" — `<a role="button" data-qa-id="header-login-btn">`. */
+export async function clickPreplyHeaderLogInButton(
+  page: Page,
+  log?: (...args: unknown[]) => void,
+): Promise<boolean> {
+  const tryClick = async (locator: ReturnType<Page["locator"]>): Promise<boolean> => {
+    if (!(await locator.isVisible({ timeout: 1_500 }).catch(() => false))) {
+      return false;
+    }
+    try {
+      await approachClickLocator(page, locator, { timeout: 8_000 });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const candidates = [
+    page.locator('[data-qa-id="header-login-btn"]').first(),
+    page.locator('a[href*="/login"][data-qa-id="header-login-btn"]').first(),
+    page.getByRole("button", { name: /^log in$/i }).first(),
+    page.getByRole("link", { name: /^log in$/i }).first(),
+    page.locator('a[href*="/login"]').filter({ hasText: /log in/i }).first(),
+  ];
+
+  for (const loc of candidates) {
+    if (await tryClick(loc)) {
+      log?.("Preply login: clicked header Log in");
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Warm homepage → header "Log in" (human click) → login form.
- * Falls back to direct /{locale}/login if the header control is missing.
+ * Open the email/password form: click header Log in when needed, else direct /login URL.
+ * Safe to call right before typing credentials.
  */
-export async function openPreplyLoginViaHomepageWarm(
+export async function ensurePreplyLoginFormReady(
   page: Page,
   opts?: {
     locale?: string;
@@ -123,85 +168,169 @@ export async function openPreplyLoginViaHomepageWarm(
   const log = opts?.log ?? (() => {});
   const locale = normalizePreplyLocale(opts?.locale);
   const loginUrl = `https://preply.com/${locale}/login`;
-  const homepageUrl = preplyHomepageUrlFromLocale(locale);
 
   page.setDefaultTimeout(45_000);
 
   if (isPreplyLoggedInUrl(page.url())) return;
 
-  const onLoginWithForm =
-    /\/login/i.test(page.url()) &&
-    (await page
-      .locator('input[type="email"], input[name="email"]')
-      .first()
-      .isVisible({ timeout: 2_500 })
-      .catch(() => false));
-  if (onLoginWithForm) {
-    await dismissPreplyCookieBanner(page);
-    return;
-  }
-
-  await warmPreplyHomepageOnPage(page, {
-    homepageUrl,
-    targetIdleMs: preLoginWarmTargetMs(),
-    log,
-  });
-  await sleepTrustMs(randomPauseMs(450, 1_600));
   await dismissPreplyCookieBanner(page);
 
-  if (Math.random() < 0.42) {
-    await dwellReadPage(page, { weight: "light" }).catch(() => {});
-  }
-  await sleepTrustMs(randomPauseMs(500, 1_400));
+  if (await preplyLoginEmailFieldVisible(page)) return;
 
-  let logInClicked = false;
-  const tryLogIn = async (fn: () => Promise<void>): Promise<boolean> => {
-    try {
-      await fn();
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  logInClicked =
-    (await tryLogIn(() =>
-      approachClickLocator(
-        page,
-        page.getByRole("link", { name: /^log in$/i }).first(),
-        { timeout: 8_000 },
-      ),
-    )) ||
-    (await tryLogIn(() =>
-      approachClickLocator(
-        page,
-        page.getByRole("button", { name: /^log in$/i }).first(),
-        { timeout: 8_000 },
-      ),
-    )) ||
-    (await tryLogIn(() =>
-      approachClickLocator(
-        page,
-        page.getByRole("link", { name: /log in/i }).first(),
-        { timeout: 8_000 },
-      ),
-    ));
-
-  if (!logInClicked) {
-    log("Preply login: header Log in not found — direct login URL");
-    await page.goto(loginUrl, {
-      waitUntil: "domcontentloaded",
-      timeout: 45_000,
-    });
-  } else {
+  const clicked = await clickPreplyHeaderLogInButton(page, log);
+  if (clicked) {
     await page
       .waitForURL(/\/login/i, {
         timeout: 18_000,
         waitUntil: "domcontentloaded",
       })
       .catch(() => {});
+    await sleepTrustMs(randomPauseMs(550, 1_700));
+    await dismissPreplyCookieBanner(page);
   }
 
-  await sleepTrustMs(randomPauseMs(550, 1_700));
-  await dismissPreplyCookieBanner(page);
+  if (!(await preplyLoginEmailFieldVisible(page))) {
+    log("Preply login: form not open — direct login URL");
+    await page.goto(loginUrl, {
+      waitUntil: "domcontentloaded",
+      timeout: 45_000,
+    });
+    await sleepTrustMs(randomPauseMs(450, 1_200));
+    await dismissPreplyCookieBanner(page);
+  }
+
+  await page
+    .locator(
+      'input[type="email"], input[name="email"], input[autocomplete="email"]',
+    )
+    .first()
+    .waitFor({ state: "visible", timeout: 25_000 });
+}
+
+/** Step before typing: wipe Preply autofill in email + password fields. */
+export async function clearPreplyLoginFormFields(
+  page: Page,
+  log?: (...args: unknown[]) => void,
+): Promise<void> {
+  const selectors = [
+    'input[type="email"], input[name="email"], input[autocomplete="email"]',
+    'input[type="password"], input[name="password"], input[autocomplete="current-password"]',
+  ] as const;
+
+  for (const sel of selectors) {
+    const field = page.locator(sel).first();
+    if (!(await field.isVisible({ timeout: 1_000 }).catch(() => false))) continue;
+    const val = await field.inputValue().catch(() => "");
+    if (!val) continue;
+    log?.("Preply login: clearing saved value in form field");
+    await clearFieldThoroughly(field, page);
+  }
+}
+
+/** Submit on login form — `<button data-qa-id="finish-login-btn" type="submit">Log in</button>`. */
+export async function clickPreplyLoginSubmitButton(
+  page: Page,
+  log?: (...args: unknown[]) => void,
+): Promise<void> {
+  const candidates = [
+    page.locator('[data-qa-id="finish-login-btn"]').first(),
+    page.locator('button[type="submit"][data-qa-id="finish-login-btn"]').first(),
+    page.getByRole("button", { name: /^log in$/i }).first(),
+    page.locator('button[type="submit"]').filter({ hasText: /^log in$/i }).first(),
+    page.locator('button[type="submit"]').first(),
+  ];
+
+  for (const loc of candidates) {
+    if (!(await loc.isVisible({ timeout: 2_000 }).catch(() => false))) continue;
+    log?.("Preply login: clicking submit (Log in)");
+    await approachClickLocator(page, loc, { timeout: 12_000 });
+    return;
+  }
+
+  throw new Error("Preply login submit button not found (finish-login-btn).");
+}
+
+/**
+ * Warm homepage → header "Log in" (human click) → login form.
+ * Falls back to direct /{locale}/login if the header control is missing.
+ */
+export async function openPreplyLoginViaHomepageWarm(
+  page: Page,
+  opts?: {
+    locale?: string;
+    log?: (...args: unknown[]) => void;
+    /** Preply login panel — skip 15–45s scroll warm; still clicks Log in when needed. */
+    skipWarm?: boolean;
+  },
+): Promise<void> {
+  const log = opts?.log ?? (() => {});
+  const locale = normalizePreplyLocale(opts?.locale);
+  const homepageUrl = preplyHomepageUrlFromLocale(locale);
+
+  page.setDefaultTimeout(45_000);
+
+  if (isPreplyLoggedInUrl(page.url())) return;
+
+  if (await preplyLoginEmailFieldVisible(page)) {
+    await dismissPreplyCookieBanner(page);
+    return;
+  }
+
+  // Already on Preply (e.g. homepage) — click Log in before a long warm scroll.
+  if (/preply\.com/i.test(page.url())) {
+    await dismissPreplyCookieBanner(page);
+    if (await clickPreplyHeaderLogInButton(page, log)) {
+      await page
+        .waitForURL(/\/login/i, {
+          timeout: 18_000,
+          waitUntil: "domcontentloaded",
+        })
+        .catch(() => {});
+      await sleepTrustMs(randomPauseMs(550, 1_700));
+      if (await preplyLoginEmailFieldVisible(page)) {
+        await dismissPreplyCookieBanner(page);
+        return;
+      }
+    }
+  }
+
+  if (!opts?.skipWarm) {
+    await warmPreplyHomepageOnPage(page, {
+      homepageUrl,
+      targetIdleMs: preLoginWarmTargetMs(),
+      log,
+    });
+    await sleepTrustMs(randomPauseMs(450, 1_600));
+    await dismissPreplyCookieBanner(page);
+
+    if (Math.random() < 0.42) {
+      await dwellReadPage(page, { weight: "light" }).catch(() => {});
+    }
+    await sleepTrustMs(randomPauseMs(500, 1_400));
+
+    await clickPreplyHeaderLogInButton(page, log);
+    await page
+      .waitForURL(/\/login/i, {
+        timeout: 18_000,
+        waitUntil: "domcontentloaded",
+      })
+      .catch(() => {});
+    await sleepTrustMs(randomPauseMs(550, 1_700));
+  } else {
+    await page
+      .goto(homepageUrl, { waitUntil: "domcontentloaded", timeout: 45_000 })
+      .catch(() => {});
+    await sleepTrustMs(randomPauseMs(800, 2_200));
+    await dismissPreplyCookieBanner(page);
+    await clickPreplyHeaderLogInButton(page, log);
+    await page
+      .waitForURL(/\/login/i, {
+        timeout: 18_000,
+        waitUntil: "domcontentloaded",
+      })
+      .catch(() => {});
+    await sleepTrustMs(randomPauseMs(550, 1_700));
+  }
+
+  await ensurePreplyLoginFormReady(page, { locale, log });
 }

@@ -158,6 +158,7 @@ const preplySectionLinks: {
 }[] = [
   { href: "/dolphin/bulk-create", labelKey: "dolphin", icon: Sparkles },
   { href: "/preply-chats", labelKey: "preplyChats", icon: MessagesSquare },
+  { href: "/preply-login", labelKey: "preplyLogin", icon: LogIn },
 ];
 const portfolioSectionLinks: {
   href: string;

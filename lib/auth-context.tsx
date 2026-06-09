@@ -42,11 +42,13 @@ export function setSessionExpiredHandler(fn: (() => void) | null) {
     onSessionExpired = fn;
 }
 export async function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    const hadToken = Boolean(getAuthToken());
     const res = await fetch(input, {
         ...init,
         headers: { ...getAuthHeaders(), ...(init?.headers as Record<string, string>) },
     });
-    if (res.status === 401) {
+    // Only treat 401 as session death when we sent a token — avoid login modal spam on public pages.
+    if (res.status === 401 && hadToken) {
         onSessionExpired?.();
     }
     return res;
@@ -240,6 +242,7 @@ export function AuthProvider({ children }: {
     const handleSessionExpired = useCallback(() => {
         if (typeof window !== "undefined") {
             window.localStorage.removeItem(AUTH_TOKEN_KEY);
+            window.localStorage.removeItem(AUTH_USER_KEY);
         }
         setUser(null);
         setAuthModalStartMode("login");

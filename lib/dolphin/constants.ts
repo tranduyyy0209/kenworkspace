@@ -33,15 +33,14 @@ export const NAME_PREFIX_MAX_LEN = 32;
 
 export const TAG_MAX_LEN = 64;
 
-/** Optional post-login URLs opened in new tabs (bulk Dolphin flow). */
-export const DOLPHIN_EXTRA_TAB_URLS_MAX = 2;
+/** Optional post-login URLs opened in the same Preply tab (bulk Dolphin flow). */
+export const DOLPHIN_EXTRA_TAB_URLS_MAX = 1;
 
 /** Warm-profile opens a single homepage tab (scroll only, no multi-tab list). */
 export const DOLPHIN_WARM_PROFILE_URLS_MAX = 1;
 
 /** Bulk login: proxy settle + homepage warm before ref — see `preply-trust-pacing.ts`. */
 export {
-  PREPLY_BULK_PROFILE_TIMEZONE,
   PROXY_SETTLE_MS_MIN,
   PROXY_SETTLE_MS_MAX,
   PRE_SIGNUP_WARM_IDLE_MS_MIN,

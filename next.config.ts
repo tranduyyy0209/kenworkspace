@@ -100,14 +100,25 @@ const nextConfig: NextConfig = {
         ];
     },
     async headers() {
+        const security = [
+            { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+            { key: "X-Content-Type-Options", value: "nosniff" },
+            { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        ];
+        const devNoCache =
+            process.env.NODE_ENV === "development"
+                ? [
+                      {
+                          key: "Cache-Control",
+                          value: "no-store, no-cache, must-revalidate",
+                      },
+                      { key: "Pragma", value: "no-cache" },
+                  ]
+                : [];
         return [
             {
                 source: "/:path*",
-                headers: [
-                    { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-                    { key: "X-Content-Type-Options", value: "nosniff" },
-                    { key: "X-Frame-Options", value: "SAMEORIGIN" },
-                ],
+                headers: [...security, ...devNoCache],
             },
         ];
     },

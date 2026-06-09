@@ -15,6 +15,7 @@ import {
 } from "@/components/ielts-speaking/speaking-part-accent";
 import {
   buildSpeakingExamSegments,
+  formatPart2CueCardText,
   parsePart2Cue,
   SPEAKING_EXAM_TIMING,
   type GeneratedSpeakingExam,
@@ -95,6 +96,7 @@ export function SpeakingExamRunner({
   const [scoringTotal, setScoringTotal] = useState(0);
   const [scoringDone, setScoringDone] = useState(0);
   const [convoTurns, setConvoTurns] = useState<ExamConvoTurn[]>([]);
+  const [listening, setListening] = useState(false);
   const [replayingQuestion, setReplayingQuestion] = useState(false);
 
   const cancelledRef = useRef(false);
@@ -200,6 +202,7 @@ export function SpeakingExamRunner({
     speechCaptureActiveRef.current = false;
     activeRecordingSegmentKeyRef.current = null;
     setConvoTurns([]);
+    setListening(false);
     prevPhaseRef.current = "ready";
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -262,6 +265,16 @@ export function SpeakingExamRunner({
       getSegmentTranscript: (segmentKey) =>
         segmentTranscriptText(transcriptLogRef.current, segmentKey),
       handlers: {
+        onConvoTurn: (turn) => {
+          setConvoTurns((prev) => [
+            ...prev,
+            {
+              id: turn.id,
+              role: turn.role,
+              text: turn.text,
+            },
+          ]);
+        },
         onContext: (ctx) => {
           const seg = ctx.segment;
           const recordingNow =
@@ -297,6 +310,7 @@ export function SpeakingExamRunner({
           }
 
           if (
+            practiceOnly &&
             prevPhaseRef.current === "examiner" &&
             ctx.phase === "segment" &&
             seg
@@ -326,6 +340,7 @@ export function SpeakingExamRunner({
           }
 
           if (
+            practiceOnly &&
             prevPhaseRef.current === "segment" &&
             ctx.phase !== "segment" &&
             ctx.phase !== "examiner" &&
@@ -349,6 +364,7 @@ export function SpeakingExamRunner({
           setSegmentIndex(ctx.segmentIndex);
           setRecordingQuestionIndex(ctx.recordingQuestionIndex);
           setSecondsLeft(ctx.secondsLeft);
+          setListening(Boolean(ctx.listening));
           setUploadSkippedCount(ctx.uploadSkippedCount);
           setScoringTotal(ctx.scoringTotal);
           setScoringDone(ctx.scoringDone);
@@ -383,9 +399,6 @@ export function SpeakingExamRunner({
       ? parsePart2Cue(segment.question.text)
       : null;
 
-  const p1Count = segments.filter((s) => s.kind === "part1").length;
-  const p3Count = segments.filter((s) => s.kind === "part3").length;
-
   const inExam =
     phase === "examiner" ||
     phase === "segment" ||
@@ -402,7 +415,7 @@ export function SpeakingExamRunner({
 
   const part2CueCardText =
     part2Cue && part2Cue.question.trim()
-      ? `${part2Cue.question}${part2Cue.points.length > 0 ? `\n\n${part2Cue.points.map((p) => `· ${p}`).join("\n")}` : ""}`
+      ? formatPart2CueCardText(part2Cue)
       : null;
 
   const showPersistentPart2Cue =
@@ -563,14 +576,13 @@ export function SpeakingExamRunner({
                 </p>
                 <ul className="mt-3 space-y-1 text-xs text-zinc-500">
                   <li>
-                    · Part 1: {p1Count} × {SPEAKING_EXAM_TIMING.part1AnswerSec}s
+                    · {t("speakingExamRunnerIntroPart1Budget").replace("{min}", String(Math.round(SPEAKING_EXAM_TIMING.part1BudgetSec / 60)))}
                   </li>
                   <li>
-                    · Part 2: {SPEAKING_EXAM_TIMING.part2PrepSec}s +{" "}
-                    {SPEAKING_EXAM_TIMING.part2SpeakSec}s
+                    · {t("speakingExamRunnerIntroPart2")}
                   </li>
                   <li>
-                    · Part 3: {p3Count} × {SPEAKING_EXAM_TIMING.part3AnswerSec}s
+                    · {t("speakingExamRunnerIntroPart3Budget").replace("{min}", String(Math.round(SPEAKING_EXAM_TIMING.part3BudgetSec / 60)))}
                   </li>
                 </ul>
                   </>
@@ -634,10 +646,22 @@ export function SpeakingExamRunner({
 
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 pt-3 dark:border-zinc-700/80">
                   <div className="flex min-w-0 flex-1 items-center gap-2">
-                    {phase === "segment" ? (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-zinc-100 px-3 py-1 font-mono text-xs font-semibold tabular-nums text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                    {phase === "segment" && listening ? (
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+                        <span className="relative flex h-2 w-2">
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
+                          <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
+                        </span>
+                        {t("speakingExamRunnerListening")}
+                      </span>
+                    ) : phase === "segment" && isPrep ? (
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
                         <Timer className="h-3.5 w-3.5 opacity-70" />
                         {formatCountdown(secondsLeft)}
+                      </span>
+                    ) : phase === "segment" ? (
+                      <span className="shrink-0 text-xs text-zinc-400">
+                        {t("speakingExamRunnerConvoYourTurn")}
                       </span>
                     ) : (
                       <span className="shrink-0 text-xs text-zinc-400">

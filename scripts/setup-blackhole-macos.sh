@@ -18,6 +18,13 @@ else
   echo "    ffmpeg: $(command -v ffmpeg)"
 fi
 
+echo "==> Cài SwitchAudioSource (switchaudio-osx)..."
+if ! command -v SwitchAudioSource >/dev/null 2>&1; then
+  brew install switchaudio-osx
+else
+  echo "    SwitchAudioSource: $(command -v SwitchAudioSource)"
+fi
+
 echo "==> Cài BlackHole 2ch (cask — sẽ hỏi mật khẩu macOS)..."
 if ! pkgutil --pkgs 2>/dev/null | grep -q "audio.existential.BlackHole2ch"; then
   brew install --cask blackhole-2ch
@@ -44,12 +51,14 @@ echo "==> ffmpeg devices..."
 ffmpeg -hide_banner -f avfoundation -list_devices true -i "" 2>&1 | grep -i black || echo "    (chưa thấy trong avfoundation)"
 
 chmod +x "$ROOT/scripts/blackhole-feed.sh"
+chmod +x "$ROOT/scripts/blackhole-voice-test.sh"
 
 echo ""
 echo "=== Xong phần script ==="
 echo "1. Nếu chưa thấy BlackHole: System Settings → Privacy → Microphone (bật Terminal/iTerm/Anty)"
 echo "2. REBOOT Mac mini (brew cảnh báo bắt buộc sau cài BlackHole)"
-echo "3. Sau reboot, test:"
+echo "3. Pink noise (mic ảo only — không phải giọng tutor):"
 echo "   $ROOT/scripts/blackhole-feed.sh"
-echo "4. Anty/Preply → mic → \"$DEVICE_NAME\""
-echo "5. File có sẵn: $ROOT/scripts/blackhole-feed.sh /path/to/audio.mp3"
+echo "4. Test giọng trial 25p (không ù): npm run dev → npm run blackhole:lesson-voice-trial"
+echo "5. Trong app: Dolphin lesson → Start (tự bật voice), Stop (tự tắt)"
+echo "6. Dolphin Anty (tutor + student) → mic → \"$DEVICE_NAME\""

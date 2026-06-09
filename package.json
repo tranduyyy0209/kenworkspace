@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack --hostname 127.0.0.1",
+    "dev": "NEXT_PUBLIC_DEV_BUILD_STAMP=$(date +%Y%m%d-%H%M%S) next dev --webpack --hostname 127.0.0.1",
+    "dev:fresh": "bash scripts/dev-fresh.sh",
+    "verify:preply-chats": "bash scripts/verify-preply-chats-ui.sh",
     "build": "next build --webpack",
     "build:clean": "rm -rf .next && next build --webpack",
     "build:netlify": "netlify build",
@@ -15,10 +17,13 @@
     "data:import": "tsx scripts/import-puzzles.ts",
     "flashcards:backfill-sense": "tsx scripts/backfill-flashcard-sense-snapshots.ts",
     "flashcards:backfill-topics": "tsx scripts/backfill-flashcard-set-topics.ts",
+    "dolphin:normalize-notes": "tsx scripts/normalize-dolphin-profile-notes.ts",
     "data:setup": "npm run data:download && npm run data:import",
     "data:build-prod": "tsx scripts/build-puzzles-prod.ts",
     "blackhole:setup": "bash scripts/setup-blackhole-macos.sh",
     "blackhole:feed": "bash scripts/blackhole-feed.sh",
+    "blackhole:voice-test": "bash scripts/blackhole-voice-test.sh",
+    "blackhole:lesson-voice-trial": "bash scripts/blackhole-lesson-voice-trial.sh",
     "blackhole:diagnose": "bash scripts/blackhole-loopback-test.sh"
   },
   "dependencies": {

@@ -38,6 +38,7 @@ export function DolphinProfileIdSelect({
   onRetry,
   retryLabel,
   inputClassName = defaultInputClass,
+  selectOnly = false,
 }: {
   id: string;
   value: string;
@@ -53,6 +54,8 @@ export function DolphinProfileIdSelect({
   onRetry?: () => void;
   retryLabel?: string;
   inputClassName?: string;
+  /** When true, never fall back to manual profile id input — dropdown only. */
+  selectOnly?: boolean;
 }) {
   const [manual, setManual] = useState(() => {
     if (!value.trim() || !profiles?.length) return false;
@@ -71,6 +74,45 @@ export function DolphinProfileIdSelect({
     !manual && Boolean(filtered?.length) && !loading && !error;
 
   if (!useSelect) {
+    if (selectOnly) {
+      return (
+        <div className="space-y-1.5">
+          <select
+            id={id}
+            value=""
+            disabled
+            className={inputClassName}
+          >
+            <option value="">
+              {loading ? `${pickLabel}…` : pickLabel}
+            </option>
+          </select>
+          {loading ? (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {pickLabel}…
+            </p>
+          ) : null}
+          {error ? (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              {error}
+              {onRetry && retryLabel ? (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    disabled={disabled || loading}
+                    onClick={onRetry}
+                    className="font-medium underline-offset-2 hover:underline disabled:opacity-50"
+                  >
+                    {retryLabel}
+                  </button>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
+      );
+    }
     return (
       <div className="space-y-1.5">
         <input

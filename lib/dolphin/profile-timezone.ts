@@ -1,10 +1,10 @@
 /** IANA timezone for new Dolphin browser profiles (bulk create). */
 export const DOLPHIN_PROFILE_TIMEZONE_ENV = "NEXT_PUBLIC_DOLPHIN_PROFILE_TIMEZONE";
 
-/** Default: US Eastern — matches typical US residential/datacenter proxies. */
+/** Default fallback when env forces an unknown zone. */
 export const DEFAULT_DOLPHIN_PROFILE_TIMEZONE = "America/New_York";
 
-/** Other common US values: America/Los_Angeles, America/Chicago, America/Denver */
+/** @deprecated Bulk create uses `randomUsProfileGeo()` — per-profile random US zones. */
 export function dolphinProfileTimezone(): string {
   const fromEnv =
     typeof process !== "undefined"

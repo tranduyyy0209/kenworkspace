@@ -12,6 +12,14 @@ export default function Error({ error, reset, }: {
     const { t } = useI18n();
     useEffect(() => {
         console.error(error);
+        if (
+            process.env.NODE_ENV === "development" &&
+            /Loading chunk|ChunkLoadError/i.test(error.message) &&
+            !sessionStorage.getItem("ken-dev-chunk-reload")
+        ) {
+            sessionStorage.setItem("ken-dev-chunk-reload", String(Date.now()));
+            window.location.reload();
+        }
     }, [error]);
     return (<div className="mx-auto flex max-w-lg flex-col items-center justify-center px-4 py-16 text-center">
       <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-100">

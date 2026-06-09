@@ -1,19 +1,60 @@
 /**
- * Parse Notes creds (MAIL pool / bulk create).
+ * Parse Notes creds (MAIL pool / bulk create / Dolphin profile Notes).
  *
- * Pipe format uses **only the first 3 fields** — extra columns (country, year, …) are ignored:
- * `email|password|recovery_or_totp`
+ * Minimum: **email + password** — separated by `|` on one line or on two lines.
+ * Optional 3rd field (recovery email / TOTP) — extra columns after that are ignored.
  *
- * Multi-line: first line = email, second = password (rest ignored).
+ * Also accepts Dolphin HTML notes (`<p>`, `<br>`).
  * Preply display name is never taken from notes; login picks a random first name.
  */
-export function parseProfileLoginCreds(notes: string | undefined): {
+
+export type ProfileLoginCreds = {
   email: string;
   password: string;
   totp: string;
+};
+
+/** Dolphin bulk-create stores pipe fields as HTML `<br>` — decode before parsing. */
+export function decodeDolphinNotesRaw(notes: string): string {
+  const withBreaks = notes
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>\s*<p[^>]*>/gi, "\n")
+    .replace(/<\/div>\s*<div[^>]*>/gi, "\n")
+    .replace(/<\/?p[^>]*>/gi, "\n")
+    .replace(/<\/?div[^>]*>/gi, "\n")
+    .replace(/<\/?[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\u00a0/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+
+  return withBreaks
+    .split(/\r?\n/g)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function formatProfileLoginNotesPipe(creds: ProfileLoginCreds): string {
+  const parts = [creds.email, creds.password];
+  if (creds.totp) parts.push(creds.totp);
+  return parts.join("|");
+}
+
+/** Canonical pipe line, or null when notes cannot be parsed. */
+export function normalizeProfileNotesContent(rawNotes: string | undefined): {
+  pipeLine: string;
+  creds: ProfileLoginCreds;
 } | null {
+  const creds = parseProfileLoginCreds(rawNotes);
+  if (!creds) return null;
+  return { pipeLine: formatProfileLoginNotesPipe(creds), creds };
+}
+
+export function parseProfileLoginCreds(notes: string | undefined): ProfileLoginCreds | null {
   if (!notes) return null;
-  const raw = notes.trim();
+  const raw = decodeDolphinNotesRaw(notes.trim());
   if (!raw) return null;
 
   const pipeParts = raw.split("|").map((s) => s.trim());
@@ -30,13 +71,11 @@ export function parseProfileLoginCreds(notes: string | undefined): {
   if (!email || !password) return null;
 
   let totp = "";
-  if (pipeParts.length >= 3) {
-    const third = pipeParts[2] ?? "";
-    if (third) {
-      totp = looksLikeTotpSecret(third)
-        ? normalizeTotpSecret(third)
-        : third.trim();
-    }
+  const third = pickThirdCredentialField(pipeParts, lineParts);
+  if (third) {
+    totp = looksLikeTotpSecret(third)
+      ? normalizeTotpSecret(third)
+      : third.trim();
   }
 
   return {
@@ -44,6 +83,28 @@ export function parseProfileLoginCreds(notes: string | undefined): {
     password,
     totp,
   };
+}
+
+function pickThirdCredentialField(
+  pipeParts: string[],
+  lineParts: string[],
+): string {
+  if (pipeParts.length >= 3) {
+    const third = (pipeParts[2] ?? "").trim();
+    if (third && !isNotesLabelLine(third)) return third;
+  }
+  if (lineParts.length >= 3) {
+    for (let i = 2; i < lineParts.length; i++) {
+      const line = (lineParts[i] ?? "").trim();
+      if (!line || isNotesLabelLine(line)) continue;
+      return line;
+    }
+  }
+  return "";
+}
+
+function isNotesLabelLine(line: string): boolean {
+  return /^backup code:?\s*$/i.test(line.trim());
 }
 
 function normalizeTotpSecret(raw: string): string {
@@ -64,16 +125,14 @@ export function inferNotesMailProvider(notes: string | undefined): {
 } {
   const raw = (notes ?? "").trim();
   if (!raw) return { mailProvider: "gmail" };
-  const pipeParts = raw.split("|").map((s) => s.trim()).filter(Boolean);
-  const email = pipeParts[0] ?? "";
-  const third = pipeParts[2] ?? "";
+  const creds = parseProfileLoginCreds(raw);
+  if (!creds) return { mailProvider: "gmail" };
+  const pipeLine = formatProfileLoginNotesPipe(creds);
+  const third = creds.totp;
   const oauthLike =
     third.length > 12 && !/^\d{6}$/.test(third) && looksLikeTotpSecret(third);
-  if (
-    oauthLike ||
-    /@(outlook|hotmail|live)\./i.test(email)
-  ) {
-    return { mailProvider: "hotmail", mailReaderLine: raw };
+  if (oauthLike || /@(outlook|hotmail|live)\./i.test(creds.email)) {
+    return { mailProvider: "hotmail", mailReaderLine: pipeLine };
   }
   return { mailProvider: "gmail" };
 }
