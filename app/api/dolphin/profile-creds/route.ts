@@ -11,24 +11,26 @@ import {
   parseProfileLoginCreds,
   type GmailVerificationMode,
 } from "@/lib/dolphin/parse-profile-login-creds";
+import {
+  getProfileMailCreds,
+  storedProfileMailCredsToLoginPayload,
+} from "@/lib/dolphin/profile-mail-creds-store";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 
+type CredsPayload = {
+  email: string;
+  password: string;
+  totp: string;
+  preplyDisplayName?: string;
+  mailProvider: "gmail" | "hotmail";
+  mailReaderLine?: string;
+  gmailVerificationMode?: GmailVerificationMode | null;
+  recoveryEmail?: string;
+};
+
 type Ok =
-  | {
-      ok: true;
-      profileId: string;
-      creds: {
-        email: string;
-        password: string;
-        totp: string;
-        preplyDisplayName?: string;
-        mailProvider: "gmail" | "hotmail";
-        mailReaderLine?: string;
-        gmailVerificationMode?: GmailVerificationMode | null;
-        recoveryEmail?: string;
-      };
-    }
+  | { ok: true; profileId: string; creds: CredsPayload; source?: "supabase" | "dolphin" }
   | { ok: true; profileId: string; creds: null; reason: string };
 type Err = { ok: false; reason: string };
 
@@ -63,6 +65,25 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const profileId = parsed.data.profileId;
+
+  try {
+    const stored = await getProfileMailCreds(user.id, profileId);
+    if (stored) {
+      return NextResponse.json({
+        ok: true,
+        profileId,
+        creds: storedProfileMailCredsToLoginPayload(stored),
+        source: "supabase",
+      } satisfies Ok);
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!/dolphin_profile_mail_creds/i.test(msg)) {
+      console.warn("[profile-creds] Supabase load failed:", msg);
+    }
+  }
+
   const token = process.env[DOLPHIN_API_TOKEN_ENV]?.trim();
   if (!token) {
     return NextResponse.json(
@@ -71,18 +92,18 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const profileId = parsed.data.profileId;
   let json: unknown;
   try {
     json = await fetchDolphinBrowserProfile(profileId);
   } catch (err) {
-    return NextResponse.json(
-      {
-        ok: false,
-        reason: err instanceof Error ? err.message : "Dolphin profile fetch failed.",
-      } satisfies Err,
-      { status: 502 },
-    );
+    const reason =
+      err instanceof Error ? err.message : "Dolphin profile fetch failed.";
+    return NextResponse.json({
+      ok: true,
+      profileId,
+      creds: null,
+      reason: `${reason} Run Mail login first to save creds, or enter email/password manually.`,
+    } satisfies Ok);
   }
 
   const notesText = extractDolphinProfileNotes(json)?.content ?? "";
@@ -93,7 +114,7 @@ export async function GET(req: NextRequest) {
       profileId,
       creds: null,
       reason:
-        "No email/password in Dolphin profile Notes. Use email|password or two lines (3rd field optional).",
+        "No saved creds for this profile. Complete Mail login first, or paste email|password in Dolphin Notes.",
     } satisfies Ok);
   }
   const mail = inferNotesMailProvider(notesText);
@@ -110,6 +131,6 @@ export async function GET(req: NextRequest) {
         ? { recoveryEmail: gmailVerify.recoveryEmail }
         : {}),
     },
+    source: "dolphin",
   } satisfies Ok);
 }
-

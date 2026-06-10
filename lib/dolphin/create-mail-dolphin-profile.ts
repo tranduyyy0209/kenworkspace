@@ -10,6 +10,7 @@ import {
   randomWindowsOsVersion,
 } from "@/lib/dolphin/profile-diversity";
 import { randomUsProfileGeo } from "@/lib/dolphin/profile-us-geo";
+import { normalizeProfileNotesContent } from "@/lib/dolphin/parse-profile-login-creds";
 import type {
   DolphinCreateProfilePayload,
   ParsedProxy,
@@ -86,12 +87,15 @@ export async function createMailDolphinProfile(
 
   const notes = input.notesPipeLine?.trim();
   if (notes) {
-    payload.notes = {
-      content: notes
+    const pipeLine =
+      normalizeProfileNotesContent(notes)?.pipeLine ??
+      notes
         .split("|")
         .map((s) => s.trim())
         .filter((s) => s.length > 0)
-        .join("<br>"),
+        .join("|");
+    payload.notes = {
+      content: pipeLine,
       color: "blue",
       style: "text",
     };

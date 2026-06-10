@@ -21,6 +21,32 @@ import { useYTPlayer } from "@/lib/yt-player-context";
 
 const SPEED_OPTIONS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
+function getDocumentFullscreenElement(): Element | null {
+  const doc = document as Document & {
+    webkitFullscreenElement?: Element | null;
+    mozFullScreenElement?: Element | null;
+  };
+  return (
+    document.fullscreenElement ??
+    doc.webkitFullscreenElement ??
+    doc.mozFullScreenElement ??
+    null
+  );
+}
+
+/** Crop YouTube iframe letterboxing (same idea as watch-party cover fit). */
+function youtubeEmbedCoverScale(width: number, height: number): number {
+  if (width <= 0 || height <= 0) return 1.35;
+  const videoAspect = 16 / 9;
+  const containerAspect = width / height;
+  const aspectScale =
+    containerAspect > videoAspect
+      ? containerAspect / videoAspect
+      : videoAspect / containerAspect;
+  // Extra headroom for YouTube's internal bars (watch party uses ~1.35 on 16:9).
+  return Math.min(Math.max(aspectScale * 1.12, 1.2), 2.2);
+}
+
 function fmt(s: number) {
   if (!isFinite(s) || s < 0) return "0:00";
   const h = Math.floor(s / 3600);
@@ -290,18 +316,112 @@ export function YouTubePlayer({
   const toggleFullscreen = useCallback(() => {
     const el = wrapperRef.current;
     if (!el) return;
-    if (!document.fullscreenElement) {
-      el.requestFullscreen().then(() => setFullscreen(true)).catch(() => { /* ignore */ });
-    } else {
-      document.exitFullscreen().then(() => setFullscreen(false)).catch(() => { /* ignore */ });
+
+    if (getDocumentFullscreenElement() === el) {
+      const doc = document as Document & {
+        webkitExitFullscreen?: () => Promise<void>;
+        mozCancelFullScreen?: () => void;
+      };
+      if (doc.webkitExitFullscreen) void doc.webkitExitFullscreen();
+      else if (doc.mozCancelFullScreen) doc.mozCancelFullScreen();
+      else void document.exitFullscreen();
+      return;
     }
+
+    void (async () => {
+      const node = el as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void>;
+        mozRequestFullScreen?: () => void;
+      };
+      let entered = false;
+      try {
+        if (node.requestFullscreen) {
+          await node.requestFullscreen();
+          entered = true;
+        } else if (node.webkitRequestFullscreen) {
+          await node.webkitRequestFullscreen();
+          entered = true;
+        } else if (node.mozRequestFullScreen) {
+          node.mozRequestFullScreen();
+          entered = true;
+        }
+      } catch {
+        /* iOS rejects div fullscreen — fall through */
+      }
+
+      if (entered && !getDocumentFullscreenElement()) {
+        entered = false;
+      }
+
+      if (!entered) {
+        const iframe = containerRef.current?.querySelector("iframe") as
+          | (HTMLIFrameElement & { webkitRequestFullscreen?: () => Promise<void> })
+          | null;
+        if (iframe?.webkitRequestFullscreen) {
+          void iframe.webkitRequestFullscreen();
+        }
+      }
+    })();
   }, []);
 
   useEffect(() => {
-    const onFsc = () => setFullscreen(!!document.fullscreenElement);
-    document.addEventListener("fullscreenchange", onFsc);
-    return () => document.removeEventListener("fullscreenchange", onFsc);
+    const syncFs = () => {
+      const el = wrapperRef.current;
+      setFullscreen(Boolean(el && getDocumentFullscreenElement() === el));
+    };
+    document.addEventListener("fullscreenchange", syncFs);
+    document.addEventListener("webkitfullscreenchange", syncFs);
+    document.addEventListener("mozfullscreenchange", syncFs);
+    syncFs();
+    return () => {
+      document.removeEventListener("fullscreenchange", syncFs);
+      document.removeEventListener("webkitfullscreenchange", syncFs);
+      document.removeEventListener("mozfullscreenchange", syncFs);
+    };
   }, []);
+
+  /** Keep IFrame API player sized to the video area; zoom in fullscreen to crop black bars. */
+  useEffect(() => {
+    if (!ready) return;
+    const host = containerRef.current;
+    const player = playerRef.current;
+    const stage = wrapperRef.current;
+    if (!host || !player) return;
+    const sync = () => {
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      try {
+        player.setSize?.(w, h);
+      } catch {
+        /* ignore */
+      }
+      const isStageFullscreen = Boolean(stage && getDocumentFullscreenElement() === stage);
+      if (isStageFullscreen) {
+        host.style.setProperty("--yt-cover-scale", String(youtubeEmbedCoverScale(w, h)));
+      } else {
+        host.style.removeProperty("--yt-cover-scale");
+      }
+    };
+    const syncAfterLayout = () => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(sync);
+      });
+    };
+    sync();
+    const ro = new ResizeObserver(syncAfterLayout);
+    ro.observe(host);
+    if (stage) ro.observe(stage);
+    document.addEventListener("fullscreenchange", syncAfterLayout);
+    document.addEventListener("webkitfullscreenchange", syncAfterLayout);
+    document.addEventListener("mozfullscreenchange", syncAfterLayout);
+    return () => {
+      ro.disconnect();
+      document.removeEventListener("fullscreenchange", syncAfterLayout);
+      document.removeEventListener("webkitfullscreenchange", syncAfterLayout);
+      document.removeEventListener("mozfullscreenchange", syncAfterLayout);
+    };
+  }, [ready, fullscreen]);
 
   const durationSafe = duration > 0 ? duration : 1;
   const displayTime = scrubRef.current ? scrubTime : currentTime;
@@ -309,10 +429,10 @@ export function YouTubePlayer({
   return (
     <div
       ref={wrapperRef}
-      className="flex flex-col w-full h-full bg-black rounded-xl overflow-hidden"
+      className="youtube-app-player-stage flex flex-col w-full h-full bg-black rounded-xl overflow-hidden"
     >
       {/* Player area */}
-      <div className="relative flex-1 min-h-0 bg-black">
+      <div className="youtube-app-player-area relative flex-1 min-h-0 bg-black">
         {/* YouTube iframe target — class fills IFrame API wrapper + iframe (mobile WebKit). */}
         <div
           ref={containerRef}
@@ -336,7 +456,7 @@ export function YouTubePlayer({
       </div>
 
       {/* Controls bar */}
-      <div className="shrink-0 bg-zinc-900 border-t border-zinc-800 px-3 py-2 flex flex-col gap-1.5">
+      <div className="youtube-app-player-controls shrink-0 bg-zinc-900 border-t border-zinc-800 px-3 py-2 flex flex-col gap-1.5">
         {/* Seek bar (hidden for live streams) */}
         {isLive ? (
           <div className="flex items-center gap-2">
@@ -355,7 +475,7 @@ export function YouTubePlayer({
             </span>
             <input
               type="range"
-              className="flex-1 h-1 accent-red-500 cursor-pointer"
+              className="youtube-app-range youtube-app-range--seek"
               min={0}
               max={durationSafe}
               step={0.1}
@@ -426,7 +546,7 @@ export function YouTubePlayer({
           </button>
           <input
             type="range"
-            className="hidden min-[380px]:block w-14 sm:w-16 min-w-0 h-1 accent-zinc-400 cursor-pointer"
+            className="youtube-app-range youtube-app-range--volume hidden min-[380px]:block"
             min={0}
             max={1}
             step={0.02}

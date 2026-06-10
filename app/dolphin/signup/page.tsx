@@ -1,18 +1,19 @@
-import type { Metadata } from "next";
-import { SignupPanel } from "@/components/dolphin/signup-panel";
+"use client";
 
-export const metadata: Metadata = {
-  title: "Tạo tài khoản Preply — Ken Workspace",
-  description: "Signup Preply via Farm profile + ref link pool, tự động wishlist tutors.",
-};
+import { SignupPanel } from "@/components/dolphin/signup-panel";
+import { PreplySectionTabs } from "@/components/dolphin/preply-section-tabs";
+import { useI18n } from "@/components/i18n-provider";
 
 export default function DolphinSignupPage() {
+  const { t } = useI18n();
+
   return (
-    <div className="mx-auto max-w-2xl px-4 py-8 md:py-10">
-      <h1 className="mb-6 text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-        Tạo tài khoản Preply
-      </h1>
-      <SignupPanel />
-    </div>
+    <section className="mx-auto w-full max-w-6xl rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 md:p-5">
+      <PreplySectionTabs />
+      <h1 className="sr-only">{t("preplySignupNav")}</h1>
+      <div className="mx-auto w-full max-w-2xl">
+        <SignupPanel />
+      </div>
+    </section>
   );
 }

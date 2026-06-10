@@ -6,6 +6,7 @@ import {
   attachDolphinBrowserProfile,
   authenticateDolphinLocalApi,
   materializeDolphinBrowserProfile,
+  stopDolphinBrowserProfileLoose,
 } from "@/lib/dolphin/local-api-start-profile";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { normalizePreplyReferralLink } from "@/lib/dolphin/parsers";
@@ -25,6 +26,8 @@ const bodySchema = z.object({
   profileId: z.string().trim().min(1).max(64),
   knownWsEndpoint: z.string().min(1).optional(),
   profileAlreadyOpen: z.boolean().optional().default(false),
+  /** When true (default), leave Dolphin browser tab open after automation. */
+  keepProfileOpen: z.boolean().optional().default(true),
 });
 
 type OkResponse = { ok: true; profileId: string; wsEndpoint: string; referralLink: string };
@@ -285,8 +288,10 @@ export async function POST(req: Request) {
     );
   }
 
-  const { profileId, knownWsEndpoint, profileAlreadyOpen } = body;
+  const { profileId, knownWsEndpoint, profileAlreadyOpen, keepProfileOpen } =
+    body;
 
+  let stopProfileAfterRun = false;
   try {
     assertDolphinAutomationHostAllowed();
     await authenticateDolphinLocalApi();
@@ -296,6 +301,7 @@ export async function POST(req: Request) {
       knownWsEndpoint,
       profileAlreadyOpen,
     });
+    stopProfileAfterRun = !keepProfileOpen;
 
     const browser = await chromium.connectOverCDP(wsEndpoint);
     let referralLink = "";
@@ -430,5 +436,9 @@ export async function POST(req: Request) {
       } satisfies ErrResponse,
       { status: 500 },
     );
+  } finally {
+    if (stopProfileAfterRun) {
+      await stopDolphinBrowserProfileLoose(profileId);
+    }
   }
 }

@@ -40,6 +40,7 @@ import {
   authenticateDolphinLocalApi,
   materializeDolphinBrowserProfile,
   attachDolphinBrowserProfile,
+  stopDolphinBrowserProfileLoose,
 } from "@/lib/dolphin/local-api-start-profile";
 import {
   preplyLocaleFromReferralLink,
@@ -57,6 +58,10 @@ import {
 } from "@/lib/dolphin/preply-trust-pacing";
 import { pickRandomPreplyFirstName } from "@/lib/dolphin/preply-random-first-names";
 import { waitForCloudflareClear } from "@/lib/dolphin/preply-cloudflare-wait";
+import {
+  confirmPreplyEmailFromGmail,
+  tryResendPreplyConfirmationEmail,
+} from "@/lib/dolphin/preply-gmail-email-confirm";
 import {
   hasLeftPreplySignup,
   waitForPreplyRecaptchaManualSolve,
@@ -100,6 +105,8 @@ const bodySchema = z.object({
   bookSecondTrialFromCatalog: z.boolean().optional().default(false),
   /** Profile just created with a new proxy — wait before first Preply navigation. */
   freshProfile: z.boolean().optional().default(false),
+  /** Get ref flow: signup + Gmail confirm only — no catalog/tutor/checkout. */
+  signupConfirmOnly: z.boolean().optional().default(false),
 });
 
 type LoginResponse =
@@ -591,6 +598,8 @@ async function runProfileMailOnboarding(
     bookSecondTrialFromCatalog?: boolean;
     /** Just created with new proxy — longer settle pause before Preply. */
     freshProfile?: boolean;
+    /** Stop after Preply signup only — no Gmail / Phase 2 (Get ref tab). */
+    signupConfirmOnly?: boolean;
   },
 ): Promise<void> {
   const log = (...args: unknown[]) => console.log("[login]", ...args);
@@ -680,7 +689,11 @@ async function runProfileMailOnboarding(
         log,
       );
 
-      const tutorPublic = opts.preplyTutorPublicProfileUrl?.trim();
+      await tryResendPreplyConfirmationEmail(preplyTab, log).catch(() => {});
+
+      const tutorPublic = opts.signupConfirmOnly
+        ? undefined
+        : opts.preplyTutorPublicProfileUrl?.trim();
       if (tutorPublic && isPreplyTutorPublicProfileUrl(tutorPublic)) {
         log(
           "Phase 1 — Student: tutor public profile warmup (same tab, no heart)",
@@ -711,13 +724,17 @@ async function runProfileMailOnboarding(
       primaryPreplyTab = preplyTab;
 
       await sleepTrustMs(trustPhasePauseMs());
-      if (afterPreplyUrls.length > 0) {
+      if (!opts.signupConfirmOnly && afterPreplyUrls.length > 0) {
         await navigatePreplyPostSignupUrls(context, afterPreplyUrls, log, {
           keepTabOpen: opts.mailProvider === "gmail",
           existingPage: preplyTab,
         });
       }
       log("Phase 1 — Preply: done");
+      if (opts.signupConfirmOnly) {
+        log("signupConfirmOnly: done after Phase 1 (Preply signup only)");
+        return;
+      }
     } else if (afterPreplyUrls.length > 0) {
       primaryPreplyTab = await navigatePreplyPostSignupUrls(
         context,
@@ -758,17 +775,37 @@ async function runProfileMailOnboarding(
       try {
         await loginGoogleInPage(gmailTab, creds, log, typingFast);
         log("Phase 2 — Gmail: session saved (tab left open on mail/account)");
+        if (opts.signupConfirmOnly) {
+          if (primaryPreplyTab) {
+            await tryResendPreplyConfirmationEmail(
+              primaryPreplyTab,
+              log,
+            ).catch(() => {});
+          }
+          await confirmPreplyEmailFromGmail(gmailTab, log).catch(() => {});
+        }
       } catch (err) {
         log(
           "Phase 2 — Gmail login failed (tab left open — finish manually in Dolphin)",
           err instanceof Error ? err.message : err,
         );
-        if (!continueAfterGmailFailure) throw err;
-        log(
-          "Phase 2 — Gmail failed; continuing to Phase 4 book/checkout (finish Gmail manually in Dolphin)",
-        );
+        if (!continueAfterGmailFailure && !opts.signupConfirmOnly) throw err;
+        if (opts.signupConfirmOnly) {
+          log(
+            "Phase 2 — signupConfirmOnly: Gmail failed; finish confirm manually",
+          );
+        } else {
+          log(
+            "Phase 2 — Gmail failed; continuing to Phase 4 book/checkout (finish Gmail manually in Dolphin)",
+          );
+        }
       }
       // Do not close gmailTab — closing looked like a no-op login flash; user needs inbox open.
+    }
+
+    if (opts.signupConfirmOnly) {
+      log("signupConfirmOnly: done (signup + email confirm)");
+      return;
     }
 
     // Phase 4 — Book trial lesson + fill checkout card.
@@ -925,6 +962,7 @@ export async function POST(req: NextRequest) {
     bookTrialLesson,
     bookSecondTrialFromCatalog,
     freshProfile,
+    signupConfirmOnly,
   } = parsed.data;
 
   try {
@@ -952,6 +990,7 @@ export async function POST(req: NextRequest) {
         bookTrialLesson,
         bookSecondTrialFromCatalog,
         freshProfile,
+        signupConfirmOnly,
       },
     );
 
@@ -963,8 +1002,12 @@ export async function POST(req: NextRequest) {
     }
 
     let profileStoppedForCloudPush = false;
+    let profileStoppedAfterPhase1 = false;
     let cloudPushError: string | undefined;
-    if (dolphinPushProfileToCloudAfterLoginEnabled()) {
+    if (signupConfirmOnly) {
+      await stopDolphinBrowserProfileLoose(profileId);
+      profileStoppedAfterPhase1 = true;
+    } else if (dolphinPushProfileToCloudAfterLoginEnabled()) {
       if (cloudSync.cloudSyncDisabled === true) {
         cloudPushError = "Skipped cloud push — cloudSyncDisabled is true.";
       } else {
@@ -987,6 +1030,7 @@ export async function POST(req: NextRequest) {
       cloudSyncDisabled: cloudSync.cloudSyncDisabled,
       ...(cloudSyncWarning ? { cloudSyncWarning } : {}),
       ...(profileStoppedForCloudPush ? { profileStoppedForCloudPush: true } : {}),
+      ...(profileStoppedAfterPhase1 ? { profileStoppedAfterPhase1: true } : {}),
       ...(cloudPushError ? { cloudPushError } : {}),
     } satisfies LoginResponse);
   } catch (err) {

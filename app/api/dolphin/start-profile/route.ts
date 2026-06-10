@@ -96,6 +96,28 @@ type Err = {
   preplyUrl?: string;
 };
 
+async function detectPreplyLoginPageUrl(
+  wsEndpoint: string,
+): Promise<string | null> {
+  try {
+    const browser = await chromium.connectOverCDP(wsEndpoint);
+    try {
+      const context = browser.contexts()[0] ?? (await browser.newContext());
+      const pages = context.pages().filter((p) => !p.isClosed());
+      const anyPreply = pages.find((p) => /preply\.com/i.test(p.url()));
+      const url = anyPreply?.url();
+      if (url && /\/login\b|\/auth\b/i.test(url)) {
+        return url;
+      }
+      return null;
+    } finally {
+      // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.
+    }
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(req: Request) {
   let profileIdForErr = "";
   try {
@@ -328,6 +350,18 @@ export async function POST(req: Request) {
       preplyHelloSent = true;
     }
 
+    const loginPageUrl = await detectPreplyLoginPageUrl(wsEndpoint);
+    if (loginPageUrl) {
+      return NextResponse.json({
+        ok: false,
+        profileId,
+        reason:
+          "Preply login required — profile landed on the login page. Auto-login will retry from Dolphin Notes.",
+        code: "preply_login_required" as const,
+        preplyUrl: loginPageUrl,
+      } satisfies Err);
+    }
+
     return NextResponse.json({
       ok: true,
       profileId,
@@ -338,25 +372,11 @@ export async function POST(req: Request) {
     } satisfies Ok);
   } catch (err) {
     const reason = err instanceof Error ? err.message : "Unknown error";
-    let preplyUrl: string | undefined;
-    let loginRequired = false;
-    try {
-      if (!wsEndpoint) throw new Error("no ws endpoint");
-      const browser = await chromium.connectOverCDP(wsEndpoint);
-      try {
-        const context = browser.contexts()[0] ?? (await browser.newContext());
-        const pages = context.pages().filter((p) => !p.isClosed());
-        const anyPreply = pages.find((p) => /preply\.com/i.test(p.url()));
-        preplyUrl = anyPreply?.url();
-        if (preplyUrl && /\/login\b|\/auth\b/i.test(preplyUrl)) {
-          loginRequired = true;
-        }
-      } finally {
-        // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.
-      }
-    } catch {
-      // best-effort only
-    }
+    const preplyUrl =
+      wsEndpoint != null
+        ? await detectPreplyLoginPageUrl(wsEndpoint)
+        : null;
+    const loginRequired = Boolean(preplyUrl);
 
     return NextResponse.json({
       ok: false,

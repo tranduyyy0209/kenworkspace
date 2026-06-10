@@ -33,6 +33,7 @@ import {
   Languages,
   LayoutDashboard,
   LibraryBig,
+  Link,
   LogIn,
   LogOut,
   Mail,
@@ -159,6 +160,7 @@ const beginningLevelLinks: {
   icon: LucideIcon;
 }[] = [
   { href: "/dolphin/mail-login", labelKey: "mailLoginNav", icon: Mail },
+  { href: "/dolphin/referral-links", labelKey: "dolphinReferralLinks", icon: Link },
   { href: "/preply-login", labelKey: "preplyLogin", icon: LogIn },
 ];
 const preplyStandaloneLinks: {

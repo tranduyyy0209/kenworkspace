@@ -1,14 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Mail } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { DolphinHostingBanner } from "@/components/dolphin/dolphin-hosting-banner";
 import { DolphinProxyFetchRow } from "@/components/dolphin/dolphin-proxy-fetch-row";
 import {
-  DOLPHIN_INPUT_CLASS,
-  DOLPHIN_MONO_INPUT_CLASS,
-  DOLPHIN_TEXTAREA_MONO_CLASS,
+  DOLPHIN_TOOL_GROW_CLASS,
+  DOLPHIN_TOOL_GROW_MONO_CLASS,
+  DOLPHIN_TOOL_SELECT_CLASS,
+  DOLPHIN_TOOL_POOL_BTN_CLASS,
+  DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS,
+  DOLPHIN_TOOL_PRIMARY_BTN_CLASS,
+  DOLPHIN_TOOL_ROW_CLASS,
+  DOLPHIN_TOOL_STACK_CLASS,
   Field,
 } from "@/components/dolphin/shared/field";
 import {
@@ -29,8 +34,21 @@ import {
   loadMailLoginDraft,
   saveMailLoginDraft,
 } from "@/lib/dolphin/mail-login-draft";
+import { saveMailLoginHandoff } from "@/lib/dolphin/mail-login-handoff";
 import type { GmailVerificationMode } from "@/lib/dolphin/parse-profile-login-creds";
 import type { NotesMailProvider } from "@/lib/dolphin/types";
+
+function normalizeMailPoolLines(raw: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const line of raw.split(/\r?\n/)) {
+    const v = line.trim();
+    if (!v || seen.has(v)) continue;
+    seen.add(v);
+    out.push(v);
+  }
+  return out;
+}
 
 export function MailLoginPanel() {
   const { t } = useI18n();
@@ -49,6 +67,10 @@ export function MailLoginPanel() {
   const [notesLine, setNotesLine] = useState(DEFAULT_MAIL_LOGIN_DRAFT.notesLine);
   const [proxyLine, setProxyLine] = useState(DEFAULT_MAIL_LOGIN_DRAFT.proxyLine);
   const [busy, setBusy] = useState(false);
+  const [notesMailPoolCount, setNotesMailPoolCount] = useState<number | null>(
+    null,
+  );
+  const [notesMailPoolMsg, setNotesMailPoolMsg] = useState<string | null>(null);
   const draftHydratedRef = useRef(false);
 
   useEffect(() => {
@@ -73,6 +95,136 @@ export function MailLoginPanel() {
       notesLine,
     });
   }, [profileName, proxyLine, mailProvider, gmailVerificationMode, notesLine]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setNotesMailPoolCount(null);
+    void authFetch(`/api/dolphin/notes-mail-pool?provider=${mailProvider}`, {
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json().catch(() => null)) as { count?: number } | null;
+      })
+      .then((data) => {
+        if (cancelled) return;
+        setNotesMailPoolCount(
+          typeof data?.count === "number" ? data.count : 0,
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setNotesMailPoolCount(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mailProvider]);
+
+  const poolCountLabel = useMemo(() => {
+    if (notesMailPoolCount == null) return "…";
+    return String(notesMailPoolCount);
+  }, [notesMailPoolCount]);
+
+  const addNotesMailPool = useCallback(() => {
+    const incoming = normalizeMailPoolLines(notesLine);
+    if (incoming.length === 0) {
+      setNotesMailPoolMsg("Paste some lines first.");
+      return;
+    }
+    void authFetch("/api/dolphin/notes-mail-pool", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider: mailProvider,
+        lines: incoming,
+      }),
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => null)) as
+          | { added?: number; count?: number; error?: string }
+          | null;
+        if (!res.ok) {
+          setNotesMailPoolMsg(data?.error || "Failed to add to pool.");
+          window.setTimeout(() => setNotesMailPoolMsg(null), 2000);
+          return;
+        }
+        setNotesLine("");
+        const added = typeof data?.added === "number" ? data.added : incoming.length;
+        setNotesMailPoolMsg(`Added ${added}.`);
+        if (typeof data?.count === "number") setNotesMailPoolCount(data.count);
+        window.setTimeout(() => setNotesMailPoolMsg(null), 1600);
+      })
+      .catch(() => {
+        setNotesMailPoolMsg("Failed to add to pool.");
+        window.setTimeout(() => setNotesMailPoolMsg(null), 2000);
+      });
+  }, [notesLine, mailProvider]);
+
+  const clearNotesMailPool = useCallback(() => {
+    setNotesMailPoolMsg(null);
+    void authFetch(`/api/dolphin/notes-mail-pool?provider=${mailProvider}`, {
+      method: "DELETE",
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          setNotesMailPoolMsg("Failed to clear pool.");
+          window.setTimeout(() => setNotesMailPoolMsg(null), 2000);
+          return;
+        }
+        setNotesMailPoolCount(0);
+        setNotesMailPoolMsg("Pool cleared.");
+        window.setTimeout(() => setNotesMailPoolMsg(null), 1600);
+      })
+      .catch(() => {
+        setNotesMailPoolMsg("Failed to clear pool.");
+        window.setTimeout(() => setNotesMailPoolMsg(null), 2000);
+      });
+  }, [mailProvider]);
+
+  const drawNotesMailPool = useCallback(() => {
+    setNotesMailPoolMsg(null);
+    void authFetch("/api/dolphin/notes-mail-pool/draw", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: mailProvider }),
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => null)) as
+          | { line?: string | null; count?: number; error?: string }
+          | null;
+        if (!res.ok) {
+          setNotesMailPoolMsg(data?.error || "Failed to draw.");
+          window.setTimeout(() => setNotesMailPoolMsg(null), 2000);
+          return;
+        }
+        const line = typeof data?.line === "string" ? data.line : null;
+        if (!line) {
+          setNotesMailPoolCount(0);
+          setNotesMailPoolMsg("Pool is empty.");
+          window.setTimeout(() => setNotesMailPoolMsg(null), 1600);
+          return;
+        }
+        setNotesLine(line);
+        setNotesMailPoolCount((prev) =>
+          typeof data?.count === "number"
+            ? data.count
+            : Math.max(0, (prev ?? 1) - 1),
+        );
+        setNotesMailPoolMsg(
+          typeof data?.count === "number"
+            ? `Drawn — removed from pool (${data.count} left).`
+            : "Drawn — removed from pool.",
+        );
+        window.setTimeout(() => setNotesMailPoolMsg(null), 1600);
+      })
+      .catch(() => {
+        setNotesMailPoolMsg("Failed to draw.");
+        window.setTimeout(() => setNotesMailPoolMsg(null), 2000);
+      });
+  }, [mailProvider]);
 
   const parsed = useMemo(
     () => parseMailLoginLine(notesLine, gmailVerificationMode),
@@ -141,6 +293,9 @@ export function MailLoginPanel() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           profileId: pid,
+          profileName:
+            profileName.trim() ||
+            mailProfileNameFromEmail(parsed.email),
           email: parsed.email,
           password: parsed.password,
           totp: parsed.totpSecret,
@@ -149,11 +304,12 @@ export function MailLoginPanel() {
           mailProvider,
           mailReaderLine: parsed.mailReaderLine,
           action,
+          poolConsumeLine: line,
           ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
         }),
       });
       const json = (await res.json().catch(() => null)) as
-        | { ok: true; wsEndpoint?: string }
+        | { ok: true; wsEndpoint?: string; poolCount?: number }
         | { ok: false; reason?: string }
         | null;
 
@@ -161,6 +317,24 @@ export function MailLoginPanel() {
         if (json.wsEndpoint) {
           writeCachedDolphinWsEndpoint(pid, json.wsEndpoint);
         }
+        if (typeof json.poolCount === "number") {
+          setNotesMailPoolCount(json.poolCount);
+        }
+        saveMailLoginHandoff({
+          profileId: pid,
+          profileName:
+            profileName.trim() ||
+            mailProfileNameFromEmail(parsed.email),
+          mailProvider,
+          gmailVerificationMode,
+          notesLine: line,
+          mailReaderLine: parsed.mailReaderLine,
+          email: parsed.email,
+          password: parsed.password,
+          totpSecret: parsed.totpSecret,
+          recoveryEmail: parsed.recoveryEmail,
+          completedAt: new Date().toISOString(),
+        });
         toast.success(
           action === "smail1s"
             ? t("mailLoginSmail1sSuccess")
@@ -196,22 +370,15 @@ export function MailLoginPanel() {
       : t("mailLoginGmailSubmit");
 
   return (
-    <div className="w-full overflow-visible rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
-      <div className="border-b border-zinc-100 px-3 py-2.5 dark:border-zinc-800">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
-            <Mail className="h-4 w-4" strokeWidth={2} aria-hidden />
-          </span>
-          <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-            {t("mailLoginTitle")}
-          </p>
-        </div>
-      </div>
+    <div className={DOLPHIN_TOOL_STACK_CLASS}>
+      <DolphinHostingBanner />
 
-      <div className="space-y-3 p-3">
-        <DolphinHostingBanner />
-
-        <Field label={t("mailLoginProfileNameLabel")} htmlFor="mail-login-profile-name">
+      <div className={DOLPHIN_TOOL_ROW_CLASS}>
+        <Field
+          label={t("mailLoginProfileNameLabel")}
+          htmlFor="mail-login-profile-name"
+          className="min-w-0 flex-[1.6]"
+        >
           <input
             id="mail-login-profile-name"
             type="text"
@@ -219,88 +386,127 @@ export function MailLoginPanel() {
             onChange={(e) => setProfileName(e.target.value)}
             placeholder={t("mailLoginProfileNamePlaceholder")}
             disabled={inputDisabled}
-            className={DOLPHIN_INPUT_CLASS}
+            className={DOLPHIN_TOOL_GROW_CLASS}
             autoComplete="off"
             spellCheck={false}
           />
-          <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-            {t("mailLoginProfileNameHint")}
-          </p>
         </Field>
-
-        <DolphinProxyFetchRow
-          value={proxyLine}
-          onChange={setProxyLine}
-          disabled={inputDisabled}
-          inputId="mail-login-proxy"
-          inputClassName={DOLPHIN_MONO_INPUT_CLASS}
-        />
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label={t("mailLoginProviderLabel")} htmlFor="mail-login-provider">
+        <Field
+          label={t("mailLoginProviderLabel")}
+          htmlFor="mail-login-provider"
+          className="min-w-0 flex-1 sm:min-w-[11rem]"
+        >
+          <select
+            id="mail-login-provider"
+            className={DOLPHIN_TOOL_SELECT_CLASS}
+            value={mailProvider}
+            disabled={inputDisabled}
+            onChange={(e) =>
+              setMailProvider(e.target.value === "hotmail" ? "hotmail" : "gmail")
+            }
+          >
+            <option value="gmail">{t("mailLoginProviderGmail")}</option>
+            <option value="hotmail">{t("mailLoginProviderOutlook")}</option>
+          </select>
+        </Field>
+        {mailProvider === "gmail" ? (
+          <Field
+            label={t("mailLoginGmailVerifyLabel")}
+            htmlFor="mail-login-gmail-mode"
+            className="min-w-0 flex-1 sm:min-w-[12rem]"
+          >
             <select
-              id="mail-login-provider"
-              className={DOLPHIN_INPUT_CLASS}
-              value={mailProvider}
+              id="mail-login-gmail-mode"
+              className={DOLPHIN_TOOL_SELECT_CLASS}
+              value={gmailVerificationMode}
               disabled={inputDisabled}
               onChange={(e) =>
-                setMailProvider(e.target.value === "hotmail" ? "hotmail" : "gmail")
+                setGmailVerificationMode(
+                  e.target.value === "recovery_email" ? "recovery_email" : "totp",
+                )
               }
             >
-              <option value="gmail">{t("mailLoginProviderGmail")}</option>
-              <option value="hotmail">{t("mailLoginProviderOutlook")}</option>
+              <option value="totp">{t("mailLoginGmailModeTotp")}</option>
+              <option value="recovery_email">
+                {t("mailLoginGmailModeRecovery")}
+              </option>
             </select>
           </Field>
-          {mailProvider === "gmail" ? (
-            <Field label={t("mailLoginGmailVerifyLabel")} htmlFor="mail-login-gmail-mode">
-              <select
-                id="mail-login-gmail-mode"
-                className={DOLPHIN_INPUT_CLASS}
-                value={gmailVerificationMode}
-                disabled={inputDisabled}
-                onChange={(e) =>
-                  setGmailVerificationMode(
-                    e.target.value === "recovery_email" ? "recovery_email" : "totp",
-                  )
-                }
-              >
-                <option value="totp">{t("mailLoginGmailModeTotp")}</option>
-                <option value="recovery_email">
-                  {t("mailLoginGmailModeRecovery")}
-                </option>
-              </select>
-            </Field>
-          ) : null}
-        </div>
+        ) : null}
+      </div>
 
-        <Field label={t("mailLoginPasteLabel")} htmlFor="mail-login-paste">
-          <textarea
-            id="mail-login-paste"
-            rows={4}
-            value={notesLine}
-            onChange={(e) => setNotesLine(e.target.value)}
-            placeholder={t("mailLoginPastePlaceholder")}
-            disabled={inputDisabled}
-            className={DOLPHIN_TEXTAREA_MONO_CLASS}
-            spellCheck={false}
-          />
-          {notesLine.trim() && !parsed ? (
-            <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
-              {t("mailLoginPasteParseFailed")}
-            </p>
-          ) : null}
-        </Field>
+      <DolphinProxyFetchRow
+        value={proxyLine}
+        onChange={setProxyLine}
+        disabled={inputDisabled}
+        inputId="mail-login-proxy"
+        inputClassName={DOLPHIN_TOOL_GROW_MONO_CLASS}
+      />
 
+      <div className={DOLPHIN_TOOL_ROW_CLASS}>
+        <span className="flex h-11 shrink-0 items-center text-sm font-semibold text-zinc-600 dark:text-zinc-300">
+          {t("mailLoginPasteLabel")}
+        </span>
+        <span className="flex h-11 shrink-0 items-center text-sm text-zinc-400 dark:text-zinc-500">
+          Pool: {poolCountLabel}
+        </span>
         <button
           type="button"
-          onClick={() => void handleOpenMail()}
-          disabled={submitDisabled}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+          onClick={addNotesMailPool}
+          disabled={inputDisabled}
+          className={DOLPHIN_TOOL_POOL_BTN_CLASS}
+          title="Paste lines above, then add to pool"
         >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-          {submitLabel}
+          Add
         </button>
+        <button
+          type="button"
+          onClick={drawNotesMailPool}
+          disabled={inputDisabled || (notesMailPoolCount ?? 0) === 0}
+          className={DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS}
+          title="Pick one random line — removed from pool immediately"
+        >
+          Random
+        </button>
+        <button
+          type="button"
+          onClick={clearNotesMailPool}
+          disabled={inputDisabled || (notesMailPoolCount ?? 0) === 0}
+          className={DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS}
+          title="Clear all lines in pool for this mail type"
+        >
+          Clear
+        </button>
+        <input
+          id="mail-login-paste"
+          type="text"
+          value={notesLine}
+          onChange={(e) => setNotesLine(e.target.value)}
+          placeholder={t("mailLoginPastePlaceholder")}
+          disabled={inputDisabled}
+          className={DOLPHIN_TOOL_GROW_MONO_CLASS}
+          spellCheck={false}
+          autoComplete="off"
+        />
       </div>
+      {notesMailPoolMsg ? (
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">{notesMailPoolMsg}</p>
+      ) : null}
+      {notesLine.trim() && !parsed ? (
+        <p className="text-xs text-amber-700 dark:text-amber-300">
+          {t("mailLoginPasteParseFailed")}
+        </p>
+      ) : null}
+
+      <button
+        type="button"
+        onClick={() => void handleOpenMail()}
+        disabled={submitDisabled}
+        className={DOLPHIN_TOOL_PRIMARY_BTN_CLASS}
+      >
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+        {submitLabel}
+      </button>
     </div>
   );
 }

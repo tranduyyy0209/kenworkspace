@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import {
+  clearNotesMailPool,
+  getNotesMailPoolCount,
+  normalizeNotesMailPoolLine,
+} from "@/lib/dolphin/notes-mail-pool-db";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
@@ -14,10 +19,6 @@ const queryProviderSchema = z.object({
   provider: providerSchema,
 });
 
-function normalizeLine(s: string): string {
-  return s.replace(/\s+/g, " ").trim();
-}
-
 export async function GET(req: NextRequest) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -30,16 +31,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Invalid provider" }, { status: 400 });
   }
 
-  const db = supabaseForUserData();
-  const { count, error } = await db
-    .from("dolphin_notes_mail_pool")
-    .select("line", { count: "exact", head: true })
-    .eq("user_id", user.id)
-    .eq("provider", parsed.data.provider);
-  if (error) {
+  try {
+    const count = await getNotesMailPoolCount(
+      user.id,
+      parsed.data.provider,
+    );
+    return NextResponse.json({ count });
+  } catch {
     return NextResponse.json({ error: "Failed to load pool" }, { status: 500 });
   }
-  return NextResponse.json({ count: count ?? 0 });
 }
 
 export async function POST(req: NextRequest) {
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
   const provider = parsed.data.provider;
   const uniq = new Set<string>();
   for (const raw of parsed.data.lines) {
-    const line = normalizeLine(raw);
+    const line = normalizeNotesMailPoolLine(raw);
     if (!line) continue;
     uniq.add(line);
   }
@@ -77,13 +77,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Failed to save pool" }, { status: 500 });
   }
 
-  const { count } = await db
-    .from("dolphin_notes_mail_pool")
-    .select("line", { count: "exact", head: true })
-    .eq("user_id", user.id)
-    .eq("provider", provider);
+  const count = await getNotesMailPoolCount(user.id, provider, db);
 
-  return NextResponse.json({ added: lines.length, count: count ?? null });
+  return NextResponse.json({ added: lines.length, count });
 }
 
 export async function DELETE(req: NextRequest) {
@@ -91,22 +87,27 @@ export async function DELETE(req: NextRequest) {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { searchParams } = new URL(req.url);
-  const parsed = queryProviderSchema.safeParse({
-    provider: searchParams.get("provider"),
-  });
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid provider" }, { status: 400 });
+  const providerParam = searchParams.get("provider");
+  const allProviders = providerParam === "all";
+
+  if (!allProviders) {
+    const parsed = queryProviderSchema.safeParse({ provider: providerParam });
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid provider" }, { status: 400 });
+    }
+    try {
+      await clearNotesMailPool(user.id, parsed.data.provider);
+      return NextResponse.json({ ok: true, count: 0 });
+    } catch {
+      return NextResponse.json({ error: "Failed to clear pool" }, { status: 500 });
+    }
   }
 
-  const db = supabaseForUserData();
-  const { error } = await db
-    .from("dolphin_notes_mail_pool")
-    .delete()
-    .eq("user_id", user.id)
-    .eq("provider", parsed.data.provider);
-  if (error) {
+  try {
+    await clearNotesMailPool(user.id);
+    return NextResponse.json({ ok: true, count: 0 });
+  } catch {
     return NextResponse.json({ error: "Failed to clear pool" }, { status: 500 });
   }
-  return NextResponse.json({ ok: true, count: 0 });
 }
 

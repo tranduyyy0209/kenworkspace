@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Loader2, RefreshCw, UserPlus } from "lucide-react";
+import { useI18n } from "@/components/i18n-provider";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
@@ -43,6 +44,7 @@ type SignupStatus =
   | { kind: "error"; reason: string };
 
 export function SignupPanel() {
+  const { t } = useI18n();
   const { user } = useAuth();
   const allowed = Boolean(user) && userHasPreplyFeatureAccess(user?.username);
 
@@ -132,7 +134,11 @@ export function SignupPanel() {
         return;
       }
       setNotesLine(line);
-      setDrawMsg(`Drawn (${data?.count ?? "?"} remaining in pool)`);
+      setDrawMsg(
+        typeof data?.count === "number"
+          ? `Drawn — removed from pool (${data.count} left).`
+          : "Drawn — removed from pool.",
+      );
     } catch {
       setDrawMsg("Network error");
     } finally {
@@ -253,11 +259,9 @@ export function SignupPanel() {
                 Pool trống —{" "}
                 <a
                   href="/dolphin/referral-links"
-                  target="_blank"
-                  rel="noreferrer"
                   className="underline hover:text-zinc-600"
                 >
-                  lấy link ref
+                  {t("dolphinReferralLinks")}
                 </a>{" "}
                 trước.
               </p>

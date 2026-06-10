@@ -1111,6 +1111,144 @@ body {
   color: rgb(63 63 70) !important;
 }
 
+/* YouTube player — seek/volume tracks visible on dark control bar (light page theme) */
+.youtube-app-player-controls {
+  color-scheme: dark;
+}
+
+.youtube-app-player-controls .youtube-app-range {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.youtube-app-player-controls .youtube-app-range--seek {
+  flex: 1;
+  height: 12px;
+  accent-color: #ef4444;
+}
+
+.youtube-app-player-controls .youtube-app-range--volume {
+  width: 3.5rem;
+  min-width: 0;
+  height: 12px;
+  flex-shrink: 0;
+  accent-color: rgb(161 161 170);
+}
+
+.youtube-app-player-controls .youtube-app-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border: none;
+  border-radius: 9999px;
+  background: rgb(82 82 91);
+}
+
+.youtube-app-player-controls .youtube-app-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border: none;
+  border-radius: 9999px;
+  background: #fafafa;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+
+.youtube-app-player-controls .youtube-app-range--seek::-webkit-slider-thumb {
+  background: #ef4444;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.95), 0 0 0 3px rgb(0 0 0 / 0.22);
+}
+
+.youtube-app-player-controls .youtube-app-range::-moz-range-track {
+  height: 4px;
+  border: none;
+  border-radius: 9999px;
+  background: rgb(82 82 91);
+}
+
+.youtube-app-player-controls .youtube-app-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 9999px;
+  background: #fafafa;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+
+.youtube-app-player-controls .youtube-app-range--seek::-moz-range-thumb {
+  background: #ef4444;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.95), 0 0 0 3px rgb(0 0 0 / 0.22);
+}
+
+.youtube-app-player-controls .youtube-app-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* YouTube dock — light panel seek bar */
+.youtube-dock-range {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.youtube-dock-range--seek {
+  flex: 1;
+  height: 12px;
+  accent-color: #ef4444;
+}
+
+.youtube-dock-range--seek::-webkit-slider-runnable-track {
+  height: 4px;
+  border: none;
+  border-radius: 9999px;
+  background: rgb(212 212 216);
+}
+
+.youtube-dock-range--seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border: none;
+  border-radius: 9999px;
+  background: #ef4444;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.95), 0 0 0 3px rgb(0 0 0 / 0.12);
+}
+
+.youtube-dock-range--seek::-moz-range-track {
+  height: 4px;
+  border: none;
+  border-radius: 9999px;
+  background: rgb(212 212 216);
+}
+
+.youtube-dock-range--seek::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 9999px;
+  background: #ef4444;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.95), 0 0 0 3px rgb(0 0 0 / 0.12);
+}
+
+.dark .youtube-dock-range--seek::-webkit-slider-runnable-track,
+.dark .youtube-dock-range--seek::-moz-range-track {
+  background: rgb(63 63 70);
+}
+
 /* Videos hub / dock: same IFrame API sizing — mobile WebKit often leaves a 0-height iframe without this */
 .youtube-app-player-host {
   position: absolute;
@@ -1142,6 +1280,45 @@ body {
   display: block !important;
   /* Block YouTube's built-in center play/pause flash — we use custom controls. */
   pointer-events: none !important;
+}
+
+/* Videos hub player: true viewport fill in Element.requestFullscreen */
+.youtube-app-player-stage:fullscreen,
+.youtube-app-player-stage:-webkit-full-screen,
+.youtube-app-player-stage:-moz-full-screen {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  border: none;
+  background: #000;
+}
+.youtube-app-player-stage:fullscreen .youtube-app-player-area,
+.youtube-app-player-stage:-webkit-full-screen .youtube-app-player-area,
+.youtube-app-player-stage:-moz-full-screen .youtube-app-player-area {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  position: relative;
+  overflow: hidden;
+}
+.youtube-app-player-stage:fullscreen .youtube-app-player-host,
+.youtube-app-player-stage:-webkit-full-screen .youtube-app-player-host,
+.youtube-app-player-stage:-moz-full-screen .youtube-app-player-host {
+  /* Crop YouTube iframe letterboxing — same approach as watch-party cover fit */
+  transform: scale(var(--yt-cover-scale, 1.35));
+  transform-origin: center center;
+}
+.youtube-app-player-stage:fullscreen .youtube-app-player-controls,
+.youtube-app-player-stage:-webkit-full-screen .youtube-app-player-controls,
+.youtube-app-player-stage:-moz-full-screen .youtube-app-player-controls {
+  flex-shrink: 0;
 }
 
 /* Watch party: true viewport fill in Element.requestFullscreen — avoids empty band under controls */

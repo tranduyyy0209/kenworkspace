@@ -9,22 +9,13 @@ import { useDolphin } from "@/lib/dolphin/context";
 import type { BulkCreateFormValues, ProfilePair } from "@/lib/dolphin/types";
 import { FormFields } from "@/components/dolphin/form-fields";
 import { RunControls } from "@/components/dolphin/run-controls";
+import { DOLPHIN_TOOL_STACK_CLASS } from "@/components/dolphin/shared/field";
 import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
 import { authFetch } from "@/lib/auth-context";
-import { useI18n } from "@/components/i18n-provider";
-import {
-  parseProxyList,
-  parseNotesList,
-  parsePreplyRefLinkList,
-  parseProfileNamesList,
-} from "@/lib/dolphin/parsers";
-import {
-  buildBulkCreatePreflightSteps,
-  bulkPreflightMessagesFromT,
-} from "@/lib/dolphin/bulk-create-preflight";
+import { normalizePreplyReferralLink } from "@/lib/dolphin/parsers";
 
 const INITIAL_FORM: BulkCreateFormValues = {
-  useExistingProfiles: false,
+  useExistingProfiles: true,
   namePrefix: DEFAULT_NAME_PREFIX,
   startIndex: DEFAULT_START_INDEX,
   tag: "",
@@ -44,6 +35,10 @@ const INITIAL_FORM: BulkCreateFormValues = {
   cardCvv: "",
   bookSecondTrialFromCatalog: false,
 };
+
+function firstNonEmptyLine(text: string): string {
+  return text.split(/\r?\n/).map((s) => s.trim()).find(Boolean) ?? "";
+}
 
 async function loadDraftFromServer(): Promise<Partial<BulkCreateFormValues> | null> {
   const res = await authFetch("/api/dolphin/bulk-create-draft");
@@ -75,17 +70,18 @@ export function BulkCreateForm({
   onValuesChange,
   onBulkRunState,
   dolphinProfiles,
+  profilesLoading = false,
 }: {
   onSubjectChange?: (subject: string | undefined) => void;
   onValuesChange?: (values: BulkCreateFormValues) => void;
-  /** When provided the "Create N profiles" button is hidden; parent drives it via Start profile. */
   onBulkRunState?: (s: BulkRunState) => void;
   dolphinProfiles?: DolphinProfileOption[] | null;
+  profilesLoading?: boolean;
 } = {}) {
-  const { t } = useI18n();
   const [values, setValues] = useState<BulkCreateFormValues>(INITIAL_FORM);
   const hydratedRef = useRef(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const credsLoadedForRef = useRef<string | null>(null);
   const { state } = useDolphin();
 
   useEffect(() => {
@@ -104,69 +100,65 @@ export function BulkCreateForm({
   useEffect(() => {
     if (!hydratedRef.current) return;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    // Debounce to avoid spamming DB on every keystroke.
     saveTimerRef.current = setTimeout(() => {
       void saveDraftToServer(values);
     }, 650);
     onValuesChange?.(values);
-  }, [values]);
+  }, [values, onValuesChange]);
+
+  const profileId = values.studentProfileId.trim();
+
+  useEffect(() => {
+    if (!profileId) {
+      credsLoadedForRef.current = null;
+      return;
+    }
+    if (values.notesText.trim()) return;
+    if (credsLoadedForRef.current === profileId) return;
+    credsLoadedForRef.current = profileId;
+    void authFetch(
+      `/api/dolphin/profile-creds?profileId=${encodeURIComponent(profileId)}`,
+      { cache: "no-store" },
+    )
+      .then(async (res) => {
+        const json = (await res.json().catch(() => null)) as
+          | {
+              ok: true;
+              creds: {
+                mailReaderLine?: string;
+                mailProvider?: "gmail" | "hotmail";
+              } | null;
+            }
+          | { ok: false }
+          | null;
+        const line = json?.ok ? json.creds?.mailReaderLine?.trim() : "";
+        if (!res.ok || !line) return;
+        setValues((prev) => ({
+          ...prev,
+          notesText: line,
+          notesMailProvider:
+            json!.creds!.mailProvider === "hotmail" ? "hotmail" : "gmail",
+        }));
+      })
+      .catch(() => {});
+  }, [profileId, values.notesText]);
 
   const isActive = state.status === "running" || state.status === "paused";
 
-  const { parsed: parsedProxies, errors: proxyErrors } = useMemo(
-    () => parseProxyList(values.proxiesText),
-    [values.proxiesText],
-  );
-  const { parsed: parsedNames, errors: nameErrors } = useMemo(
-    () => parseProfileNamesList(values.profileNamesText),
-    [values.profileNamesText],
-  );
-  const parsedNotes = useMemo(
-    () => parseNotesList(values.notesText),
-    [values.notesText],
-  );
-  const { parsed: parsedRefLinks, errors: refLinkErrors } = useMemo(
-    () => parsePreplyRefLinkList(values.preplyRefLinksText),
-    [values.preplyRefLinksText],
-  );
-
   const pairs = useMemo<ProfilePair[]>(() => {
-    if (parsedNames.length !== parsedProxies.length) return [];
-    return parsedProxies.map((proxy, i) => ({
-      name: parsedNames[i],
-      proxy,
-      notes: parsedNotes[i],
-      preplyRefLink: parsedRefLinks[i],
-    }));
-  }, [parsedNames, parsedProxies, parsedNotes, parsedRefLinks]);
-
-  const preflightMessages = useMemo(() => bulkPreflightMessagesFromT(t), [t]);
-
-  const { steps: preflightSteps, blockingMessage: preflightError } = useMemo(
-    () =>
-      buildBulkCreatePreflightSteps({
-        selectedFarmProfileId: values.selectedFarmProfileId,
-        parsedNames,
-        parsedProxies,
-        parsedNotes,
-        parsedRefLinks,
-        nameErrors,
-        proxyErrors,
-        refLinkErrors,
-        messages: preflightMessages,
-      }),
-    [
-      values.selectedFarmProfileId,
-      parsedNames,
-      parsedProxies,
-      parsedNotes,
-      parsedRefLinks,
-      nameErrors,
-      proxyErrors,
-      refLinkErrors,
-      preflightMessages,
-    ],
-  );
+    if (!profileId) return [];
+    const notesLine = firstNonEmptyLine(values.notesText);
+    const refRaw = firstNonEmptyLine(values.preplyRefLinksText);
+    const refLink = refRaw ? normalizePreplyReferralLink(refRaw) : undefined;
+    return [
+      {
+        name: profileId,
+        proxy: null,
+        notes: notesLine || undefined,
+        preplyRefLink: refLink ?? undefined,
+      },
+    ];
+  }, [profileId, values.notesText, values.preplyRefLinksText]);
 
   const canRun = useMemo(
     () =>
@@ -174,35 +166,30 @@ export function BulkCreateForm({
         state.status === "done" ||
         state.status === "cancelled" ||
         state.status === "failed") &&
-      pairs.length > 0 &&
-      preflightError === null,
-    [state.status, pairs.length, preflightError],
+      pairs.length > 0,
+    [state.status, pairs.length],
   );
 
   useEffect(() => {
     if (!onBulkRunState) return;
-    onBulkRunState({ pairs, values, canRun, preflightError });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pairs, values, canRun, preflightError, onBulkRunState]);
+    onBulkRunState({ pairs, values, canRun, preflightError: null });
+  }, [pairs, values, canRun, onBulkRunState]);
 
   return (
-    <>
+    <div className={DOLPHIN_TOOL_STACK_CLASS}>
       <FormFields
         values={values}
         onChange={setValues}
         disabled={isActive}
         onSubjectChange={onSubjectChange}
         dolphinProfiles={dolphinProfiles}
+        profilesLoading={profilesLoading}
       />
       <RunControls
         values={values}
         pairs={pairs}
-        proxyErrors={proxyErrors}
-        nameErrors={nameErrors}
-        preflightError={preflightError}
-        preflightSteps={preflightSteps}
         hideButton={!!onBulkRunState}
       />
-    </>
+    </div>
   );
 }

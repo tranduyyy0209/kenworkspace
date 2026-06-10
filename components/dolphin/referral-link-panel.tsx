@@ -1,22 +1,60 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, ClipboardCopy, Link, Loader2, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, Link, Loader2, RefreshCw, UserPlus } from "lucide-react";
+import { toast } from "react-toastify";
+import { useI18n } from "@/components/i18n-provider";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
 import {
-  readCachedDolphinWsEndpoint,
-  writeCachedDolphinWsEndpoint,
-} from "@/lib/dolphin/dolphin-ws-session-cache";
+  DOLPHIN_TOOL_ACTION_BTN_CLASS,
+  DOLPHIN_INPUT_CLASS,
+  DOLPHIN_TOOL_GROW_MONO_CLASS,
+  DOLPHIN_TOOL_SELECT_CLASS,
+  DOLPHIN_TOOL_SELECT_ROW_CLASS,
+  DOLPHIN_TOOL_ICON_BTN_CLASS,
+  DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS,
+  DOLPHIN_TOOL_PRIMARY_BTN_CLASS,
+  DOLPHIN_TOOL_ROW_CLASS,
+  DOLPHIN_TOOL_STACK_CLASS,
+  Field,
+} from "@/components/dolphin/shared/field";
+import { isDolphinBuffProfileName } from "@/lib/dolphin/dolphin-profile-role-hints";
 import {
-  addToRefLinkPool,
-  loadRefLinkPool,
-} from "@/lib/dolphin/preply-ref-link-pool";
+  clearCachedDolphinWsEndpoint,
+  readCachedDolphinWsEndpoint,
+} from "@/lib/dolphin/dolphin-ws-session-cache";
+import { loadMailLoginDraft } from "@/lib/dolphin/mail-login-draft";
+import { loadMailLoginHandoff } from "@/lib/dolphin/mail-login-handoff";
+import { parseMailLoginLine } from "@/lib/dolphin/mail-login-line";
+import { normalizePreplyReferralLink } from "@/lib/dolphin/parsers";
+import type { GmailVerificationMode } from "@/lib/dolphin/parse-profile-login-creds";
+import type { NotesMailProvider } from "@/lib/dolphin/types";
+import {
+  loadReferralLinkDraft,
+  saveReferralLinkDraft,
+} from "@/lib/dolphin/referral-link-draft";
+import { pushRefToBulkCreateDraft } from "@/lib/dolphin/preply-ref-draft-sync";
 
 type FarmProfile = { profileId: string; profileName: string };
 
+type AccountOption = {
+  key: string;
+  profileId: string;
+  profileName: string;
+  email: string;
+  mailReaderLine: string;
+  provider: NotesMailProvider;
+  gmailVerificationMode: GmailVerificationMode;
+};
+
+function accountOptionKey(profileId: string, mailReaderLine: string): string {
+  return `${profileId}::${mailReaderLine}`;
+}
+
 export function ReferralLinkPanel() {
+  const { t } = useI18n();
   const { user } = useAuth();
   const allowed = Boolean(user) && userHasPreplyFeatureAccess(user?.username);
 
@@ -24,11 +62,155 @@ export function ReferralLinkPanel() {
   const [profilesLoading, setProfilesLoading] = useState(false);
   const [profilesError, setProfilesError] = useState<string | null>(null);
 
+  const draftHydratedRef = useRef(false);
+  const signupAbortRef = useRef<AbortController | null>(null);
   const [selectedId, setSelectedId] = useState("");
+  const [linkInput, setLinkInput] = useState("");
+  const [farmLinks, setFarmLinks] = useState<Record<string, string>>({});
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [lastLink, setLastLink] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [signupRunning, setSignupRunning] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  const [buffProfileId, setBuffProfileId] = useState("");
+  const [accountOptionKeySel, setAccountOptionKeySel] = useState("");
+  const [accountOptions, setAccountOptions] = useState<AccountOption[]>([]);
+  const [notesLine, setNotesLine] = useState("");
+  const [mailProvider, setMailProvider] = useState<NotesMailProvider>("gmail");
+  const [gmailVerificationMode, setGmailVerificationMode] =
+    useState<GmailVerificationMode>("recovery_email");
+
+  const applyAccountOption = useCallback((opt: AccountOption) => {
+    setNotesLine(opt.mailReaderLine);
+    setMailProvider(opt.provider);
+    setGmailVerificationMode(opt.gmailVerificationMode);
+    setAccountOptionKeySel(opt.key);
+  }, []);
+
+  const mergeAccountOptions = useCallback(
+    (
+      items: Array<{
+        profileId: string;
+        profileName: string | null;
+        email: string;
+        mailReaderLine: string;
+        provider: NotesMailProvider;
+        gmailVerificationMode: GmailVerificationMode | null;
+      }>,
+    ): AccountOption[] => {
+      const out: AccountOption[] = [];
+      const seen = new Set<string>();
+      for (const row of items) {
+        const line = row.mailReaderLine.trim();
+        if (!line) continue;
+        const key = accountOptionKey(row.profileId, line);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+          key,
+          profileId: row.profileId,
+          profileName: row.profileName?.trim() || "Buff",
+          email: row.email.trim(),
+          mailReaderLine: line,
+          provider: row.provider,
+          gmailVerificationMode: row.gmailVerificationMode ?? "recovery_email",
+        });
+      }
+      const handoff = loadMailLoginHandoff();
+      if (handoff) {
+        const line = (handoff.mailReaderLine || handoff.notesLine).trim();
+        if (line) {
+          const key = accountOptionKey(handoff.profileId, line);
+          if (!seen.has(key)) {
+            out.unshift({
+              key,
+              profileId: handoff.profileId,
+              profileName: handoff.profileName || "Buff",
+              email: handoff.email,
+              mailReaderLine: line,
+              provider: handoff.mailProvider,
+              gmailVerificationMode: handoff.gmailVerificationMode,
+            });
+          }
+        }
+      }
+      return out;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const draft = loadReferralLinkDraft();
+    setSelectedId(draft.selectedFarmProfileId);
+    setFarmLinks(draft.linksByFarmName);
+    setBuffProfileId(draft.buffProfileId);
+    setAccountOptionKeySel(draft.accountOptionKey);
+    draftHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!allowed) return;
+    void authFetch("/api/dolphin/profile-mail-creds", { cache: "no-store" })
+      .then(async (res) => {
+        const json = (await res.json().catch(() => null)) as
+          | {
+              ok: true;
+              items: Array<{
+                profileId: string;
+                profileName: string | null;
+                email: string;
+                mailReaderLine: string;
+                provider: NotesMailProvider;
+                gmailVerificationMode: GmailVerificationMode | null;
+              }>;
+            }
+          | { ok: false }
+          | null;
+        if (!res.ok || !json?.ok) return;
+        const merged = mergeAccountOptions(json.items);
+        setAccountOptions(merged);
+
+        const draft = loadReferralLinkDraft();
+        const handoff = loadMailLoginHandoff();
+        const preferredKey =
+          draft.accountOptionKey ||
+          (handoff
+            ? accountOptionKey(
+                handoff.profileId,
+                handoff.mailReaderLine || handoff.notesLine,
+              )
+            : "");
+        const preferred =
+          merged.find((o) => o.key === preferredKey) ?? merged[0];
+        if (preferred) {
+          applyAccountOption(preferred);
+          if (draft.buffProfileId || handoff?.profileId) {
+            setBuffProfileId(draft.buffProfileId || handoff!.profileId);
+          } else {
+            setBuffProfileId(preferred.profileId);
+          }
+        } else {
+          const mailDraft = loadMailLoginDraft();
+          if (mailDraft?.notesLine.trim()) {
+            setNotesLine(mailDraft.notesLine);
+            setMailProvider(mailDraft.mailProvider);
+            setGmailVerificationMode(mailDraft.gmailVerificationMode);
+          }
+        }
+      })
+      .catch(() => {});
+  }, [allowed, applyAccountOption, mergeAccountOptions]);
+
+  useEffect(() => {
+    if (!draftHydratedRef.current) return;
+    saveReferralLinkDraft({
+      selectedFarmProfileId: selectedId,
+      linksByFarmName: farmLinks,
+      buffProfileId,
+      accountOptionKey: accountOptionKeySel,
+    });
+  }, [selectedId, farmLinks, buffProfileId, accountOptionKeySel]);
 
   const loadProfiles = useCallback(async () => {
     if (!allowed) return;
@@ -65,12 +247,110 @@ export function ReferralLinkPanel() {
       .map((p) => ({ profileId: p.profileId, profileName: p.profileName }));
   }, [profiles]);
 
+  const buffProfiles = useMemo<FarmProfile[]>(() => {
+    const out: FarmProfile[] = [];
+    const seen = new Set<string>();
+    for (const p of profiles ?? []) {
+      if (!isDolphinBuffProfileName(p.profileName)) continue;
+      if (seen.has(p.profileId)) continue;
+      seen.add(p.profileId);
+      out.push({ profileId: p.profileId, profileName: p.profileName });
+    }
+    for (const opt of accountOptions) {
+      if (seen.has(opt.profileId)) continue;
+      seen.add(opt.profileId);
+      out.push({ profileId: opt.profileId, profileName: opt.profileName });
+    }
+    return out;
+  }, [profiles, accountOptions]);
+
   const selectedProfile = farmProfiles.find((p) => p.profileId === selectedId);
 
-  async function handleRun() {
+  function handleBuffProfileChange(id: string) {
+    setBuffProfileId(id);
+    const match = accountOptions.find((o) => o.profileId === id);
+    if (match) applyAccountOption(match);
+  }
+
+  function handleAccountOptionChange(key: string) {
+    const opt = accountOptions.find((o) => o.key === key);
+    if (!opt) {
+      setAccountOptionKeySel("");
+      return;
+    }
+    applyAccountOption(opt);
+    setBuffProfileId(opt.profileId);
+  }
+
+  const parsedCreds = useMemo(
+    () => parseMailLoginLine(notesLine, gmailVerificationMode),
+    [notesLine, gmailVerificationMode],
+  );
+
+  const refLinkReady = Boolean(
+    linkInput.trim() && normalizePreplyReferralLink(linkInput),
+  );
+
+  const signupReady =
+    Boolean(buffProfileId) &&
+    Boolean(parsedCreds) &&
+    refLinkReady &&
+    !running &&
+    !signupRunning;
+
+  useEffect(() => {
+    if (!selectedId) {
+      setLinkInput("");
+      setLinkError(null);
+      setFetchError(null);
+      setSaved(false);
+      return;
+    }
+    if (!selectedProfile) return;
+    const existing = farmLinks[selectedProfile.profileName];
+    setLinkInput(existing ?? "");
+    setLinkError(null);
+    setFetchError(null);
+    setSaved(Boolean(existing && normalizePreplyReferralLink(existing)));
+  }, [selectedId, selectedProfile, farmLinks]);
+
+  const commitLink = useCallback(
+    (raw: string) => {
+      if (!selectedProfile) return false;
+      const trimmed = raw.trim();
+      if (!trimmed) {
+        setLinkError(null);
+        setSaved(false);
+        return false;
+      }
+      const normalized = normalizePreplyReferralLink(trimmed);
+      if (!normalized) {
+        setLinkError(t("dolphinReferralLinksInvalid"));
+        setSaved(false);
+        return false;
+      }
+      setLinkError(null);
+      setFarmLinks((prev) => ({
+        ...prev,
+        [selectedProfile.profileName]: normalized,
+      }));
+      setLinkInput(normalized);
+      setSaved(true);
+      void pushRefToBulkCreateDraft({
+        link: normalized,
+        farmProfileName: selectedProfile.profileName,
+        farmProfileId: selectedProfile.profileId,
+        dolphinProfiles: profiles,
+      });
+      return true;
+    },
+    [profiles, selectedProfile, t],
+  );
+
+  async function handleGetLink() {
     if (!selectedProfile || running) return;
-    setError(null);
-    setLastLink(null);
+    setFetchError(null);
+    setLinkError(null);
     setRunning(true);
     try {
       const knownWs = readCachedDolphinWsEndpoint(selectedProfile.profileId);
@@ -79,45 +359,152 @@ export function ReferralLinkPanel() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           profileId: selectedProfile.profileId,
+          keepProfileOpen: true,
           ...(knownWs ? { knownWsEndpoint: knownWs } : {}),
         }),
       });
       const json = (await res.json().catch(() => null)) as
-        | { ok: true; referralLink: string; wsEndpoint?: string }
+        | { ok: true; referralLink: string }
         | { ok: false; reason: string }
         | null;
-      if (!res.ok || !json?.ok) {
-        setError(
-          json && "reason" in json ? json.reason : "Failed to get referral link",
+      if (!res.ok || !json?.ok || !json.referralLink?.trim()) {
+        setFetchError(
+          json && "reason" in json
+            ? json.reason
+            : "Failed to get referral link",
         );
         return;
       }
-      if (json.wsEndpoint) {
-        writeCachedDolphinWsEndpoint(selectedProfile.profileId, json.wsEndpoint);
-      }
-      // Save to pool silently (used by Signup & Bulk Create)
-      addToRefLinkPool(selectedProfile.profileName, json.referralLink);
-      setLastLink(json.referralLink);
-      // Auto-advance to next profile that doesn't have a link yet
-      const poolNames = new Set(
-        loadRefLinkPool().map((e) => e.farmProfileName),
-      );
-      const next = farmProfiles.find(
-        (p) => p.profileId !== selectedId && !poolNames.has(p.profileName),
-      );
-      setSelectedId(next?.profileId ?? "");
+      clearCachedDolphinWsEndpoint(selectedProfile.profileId);
+      commitLink(json.referralLink.trim());
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unknown error");
+      setFetchError(e instanceof Error ? e.message : "Unknown error");
     } finally {
       setRunning(false);
     }
   }
 
-  async function copyLink() {
-    if (!lastLink) return;
-    await navigator.clipboard.writeText(lastLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  async function handleSignupConfirm() {
+    if (!signupReady || !parsedCreds) return;
+    const refLink = normalizePreplyReferralLink(linkInput.trim());
+    if (!refLink) {
+      toast.error(t("dolphinReferralNeedRefLink"));
+      return;
+    }
+    if (!buffProfileId) {
+      toast.error(t("dolphinReferralNeedHandoff"));
+      return;
+    }
+
+    const ac = new AbortController();
+    signupAbortRef.current = ac;
+    setSignupRunning(true);
+    const knownWs = readCachedDolphinWsEndpoint(buffProfileId);
+    try {
+      const res = await authFetch("/api/dolphin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: ac.signal,
+        body: JSON.stringify({
+          profileId: buffProfileId,
+          email: parsedCreds.email,
+          password: parsedCreds.password,
+          totp:
+            parsedCreds.totpSecret.trim() ||
+            parsedCreds.recoveryEmail.trim(),
+          mailProvider,
+          mailReaderLine: parsedCreds.mailReaderLine,
+          preplyRefLink: refLink,
+          signupConfirmOnly: true,
+          ...(knownWs ? { knownWsEndpoint: knownWs } : {}),
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as
+        | { ok: true; wsEndpoint?: string; email?: string }
+        | { ok: false; reason?: string }
+        | null;
+      if (!res.ok || !json?.ok) {
+        toast.error(
+          json && "reason" in json && json.reason
+            ? json.reason
+            : t("dolphinReferralSignupFailed"),
+        );
+        return;
+      }
+      clearCachedDolphinWsEndpoint(buffProfileId);
+      void authFetch("/api/dolphin/bulk-create-draft")
+        .then(async (draftRes) => {
+          const draftJson = (await draftRes.json().catch(() => null)) as
+            | { ok: true; draft: Record<string, unknown> | null }
+            | null;
+          const existing = draftJson?.ok ? (draftJson.draft ?? {}) : {};
+          await authFetch("/api/dolphin/bulk-create-draft", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...existing,
+              studentProfileId: buffProfileId,
+              preplyRefLinksText: refLink,
+              notesText: parsedCreds.mailReaderLine,
+              notesMailProvider: mailProvider,
+            }),
+          });
+        })
+        .catch(() => {});
+      toast.success(t("dolphinReferralSignupSuccess"));
+    } catch (err) {
+      if (ac.signal.aborted) return;
+      toast.error(t("dolphinReferralSignupFailed"));
+    } finally {
+      if (signupAbortRef.current === ac) signupAbortRef.current = null;
+      if (!ac.signal.aborted) setSignupRunning(false);
+    }
+  }
+
+  function handleCancelSignup() {
+    signupAbortRef.current?.abort();
+    signupAbortRef.current = null;
+    setSignupRunning(false);
+    if (buffProfileId) {
+      void authFetch("/api/dolphin/stop-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profileId: buffProfileId }),
+      }).catch(() => {});
+    }
+    toast.info(t("preplyLoginCancelled"));
+  }
+
+  function handleLinkChange(raw: string) {
+    setLinkInput(raw);
+    setSaved(false);
+    setFetchError(null);
+    if (selectedProfile) {
+      setFarmLinks((prev) => {
+        const next = { ...prev };
+        const trimmed = raw.trim();
+        if (!trimmed) {
+          delete next[selectedProfile.profileName];
+        } else {
+          next[selectedProfile.profileName] = raw;
+        }
+        return next;
+      });
+    }
+    if (!raw.trim()) {
+      setLinkError(null);
+      return;
+    }
+    const normalized = normalizePreplyReferralLink(raw);
+    if (normalized) {
+      commitLink(raw);
+      return;
+    }
+    if (raw.includes("preply.com") || raw.length > 24) {
+      setLinkError(t("dolphinReferralLinksInvalid"));
+    } else {
+      setLinkError(null);
+    }
   }
 
   if (!user)
@@ -128,82 +515,178 @@ export function ReferralLinkPanel() {
     return <p className="text-sm text-zinc-500">Access restricted.</p>;
 
   return (
-    <div className="space-y-3">
-      {/* Farm profile row */}
-      <div className="flex items-center gap-2">
-        {profilesLoading ? (
-          <div className="flex flex-1 items-center gap-2 text-sm text-zinc-400">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Loading profiles…
+    <div className={DOLPHIN_TOOL_STACK_CLASS}>
+      <div className="rounded-xl border border-zinc-200/90 bg-zinc-50/60 p-3 ring-1 ring-inset ring-zinc-950/[0.03] dark:border-zinc-700/80 dark:bg-zinc-800/30 dark:ring-white/[0.04]">
+        <div className="flex w-full min-w-0 flex-col gap-2 lg:flex-row lg:items-stretch">
+          {profilesLoading ? (
+            <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm text-zinc-400">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Loading profiles…
+            </div>
+          ) : profilesError ? (
+            <p className="min-h-11 min-w-0 flex-1 text-sm text-red-500">
+              {profilesError}
+            </p>
+          ) : (
+            <select
+              value={selectedId}
+              onChange={(e) => setSelectedId(e.target.value)}
+              disabled={running}
+              aria-label={t("dolphinReferralLinksFarmLabel")}
+              className={`w-full min-w-0 shrink-0 lg:max-w-[15rem] lg:flex-none ${DOLPHIN_INPUT_CLASS}`}
+            >
+              <option value="">— Farm profile —</option>
+              {farmProfiles.map((p) => (
+                <option key={p.profileId} value={p.profileId}>
+                  {p.profileName}
+                  {farmLinks[p.profileName] &&
+                  normalizePreplyReferralLink(farmLinks[p.profileName] ?? "")
+                    ? " ✓"
+                    : ""}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <input
+            type="url"
+            value={linkInput}
+            onChange={(e) => handleLinkChange(e.target.value)}
+            onPaste={(e) => {
+              const pasted = e.clipboardData.getData("text").trim();
+              if (!pasted) return;
+              e.preventDefault();
+              handleLinkChange(pasted);
+            }}
+            onBlur={() => {
+              if (linkInput.trim()) commitLink(linkInput);
+            }}
+            disabled={!selectedId || running}
+            aria-label={t("dolphinBulkRefLinkLabel")}
+            placeholder={t("dolphinBulkRefLinkPlaceholder")}
+            className={DOLPHIN_TOOL_GROW_MONO_CLASS}
+          />
+
+          <div className="flex shrink-0 items-stretch gap-2 self-end lg:self-auto">
+            <button
+              type="button"
+              onClick={() => void loadProfiles()}
+              disabled={profilesLoading || running}
+              title="Refresh"
+              className={DOLPHIN_TOOL_ICON_BTN_CLASS}
+            >
+              <RefreshCw className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleGetLink()}
+              disabled={!selectedId || running || profilesLoading}
+              className={DOLPHIN_TOOL_ACTION_BTN_CLASS}
+            >
+              {running ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Link className="h-4 w-4" />
+              )}
+              {running ? t("dolphinBulkGettingLink") : t("dolphinBulkGetLink")}
+            </button>
+
+            {saved && !running ? (
+              <span
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:ring-emerald-800/50"
+                title={t("dolphinReferralLinksSaved")}
+                aria-label={t("dolphinReferralLinksSaved")}
+              >
+                <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden />
+              </span>
+            ) : null}
           </div>
-        ) : profilesError ? (
-          <p className="flex-1 text-sm text-red-500">{profilesError}</p>
-        ) : (
+        </div>
+
+        {fetchError ? (
+          <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">
+            {fetchError}
+          </p>
+        ) : null}
+        {linkError ? (
+          <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">
+            {linkError}
+          </p>
+        ) : saved ? (
+          <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-300">
+            {t("dolphinReferralLinksSaved")}
+          </p>
+        ) : null}
+      </div>
+
+      <div className={DOLPHIN_TOOL_SELECT_ROW_CLASS}>
+        <Field
+          label={t("dolphinReferralBuffLabel")}
+          className="min-w-0"
+        >
           <select
-            value={selectedId}
-            onChange={(e) => { setSelectedId(e.target.value); setLastLink(null); }}
-            disabled={running}
-            className="flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-200/60 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+            value={buffProfileId}
+            onChange={(e) => handleBuffProfileChange(e.target.value)}
+            disabled={signupRunning || running || profilesLoading}
+            className={DOLPHIN_TOOL_SELECT_CLASS}
           >
-            <option value="">— Select Farm profile —</option>
-            {farmProfiles.map((p) => (
+            <option value="">— Buff —</option>
+            {buffProfiles.map((p) => (
               <option key={p.profileId} value={p.profileId}>
                 {p.profileName}
               </option>
             ))}
           </select>
-        )}
-
-        <button
-          type="button"
-          onClick={() => void loadProfiles()}
-          disabled={profilesLoading || running}
-          title="Refresh"
-          className="rounded-lg border border-zinc-200 p-2 text-zinc-500 transition hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+        </Field>
+        <Field
+          label={t("dolphinReferralCredsLabel")}
+          className="min-w-0"
         >
-          <RefreshCw className="h-4 w-4" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => void handleRun()}
-          disabled={!selectedId || running || !allowed}
-          className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-        >
-          {running ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Link className="h-4 w-4" />
-          )}
-          {running ? "Getting…" : "Get Link"}
-        </button>
+          <select
+            value={accountOptionKeySel}
+            onChange={(e) => handleAccountOptionChange(e.target.value)}
+            disabled={signupRunning || running || accountOptions.length === 0}
+            className={`${DOLPHIN_TOOL_SELECT_CLASS} font-mono text-sm tracking-tight`}
+          >
+            <option value="">— Account —</option>
+            {accountOptions.map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.email}
+              </option>
+            ))}
+          </select>
+        </Field>
       </div>
 
-      {/* Error */}
-      {error && (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300">
-          {error}
-        </p>
-      )}
-
-      {/* Result */}
-      {lastLink && (
-        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-800/50 dark:bg-emerald-950/20">
-          <p className="min-w-0 flex-1 truncate text-xs text-emerald-800 dark:text-emerald-200 font-mono">
-            {lastLink}
-          </p>
+      {signupRunning ? (
+        <div className={DOLPHIN_TOOL_ROW_CLASS}>
           <button
             type="button"
-            onClick={() => void copyLink()}
-            className="shrink-0 rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 dark:hover:bg-emerald-900"
+            disabled
+            className={`${DOLPHIN_TOOL_PRIMARY_BTN_CLASS} opacity-70`}
           >
-            {copied ? (
-              <span className="flex items-center gap-1"><Check className="h-3 w-3" /> Copied</span>
-            ) : (
-              <span className="flex items-center gap-1"><ClipboardCopy className="h-3 w-3" /> Copy</span>
-            )}
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            {t("dolphinReferralSignupRunning")}
+          </button>
+          <button
+            type="button"
+            onClick={handleCancelSignup}
+            className={DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS}
+          >
+            {t("cancel")}
           </button>
         </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => void handleSignupConfirm()}
+          disabled={!signupReady}
+          className={DOLPHIN_TOOL_PRIMARY_BTN_CLASS}
+        >
+          <UserPlus className="h-4 w-4" aria-hidden />
+          {t("dolphinReferralSignupRun")}
+        </button>
       )}
     </div>
   );

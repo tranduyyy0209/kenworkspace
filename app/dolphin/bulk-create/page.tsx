@@ -1,17 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BulkCreateForm } from "@/components/dolphin/bulk-create-form";
+import { BookLesson1Panel } from "@/components/dolphin/book-lesson-1-panel";
 import { PreplySectionTabs } from "@/components/dolphin/preply-section-tabs";
 import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
 import { authFetch, useAuth } from "@/lib/auth-context";
+import { useI18n } from "@/components/i18n-provider";
 
 export default function DolphinBulkCreatePage() {
+  const { t } = useI18n();
   const { user } = useAuth();
   const [dolphinProfiles, setDolphinProfiles] = useState<DolphinProfileOption[] | null>(null);
+  const [profilesLoading, setProfilesLoading] = useState(false);
 
   const loadProfiles = useCallback(async () => {
     if (!user) return;
+    setProfilesLoading(true);
     try {
       const res = await authFetch("/api/dolphin/list-profiles");
       const json = (await res.json().catch(() => null)) as
@@ -21,6 +25,8 @@ export default function DolphinBulkCreatePage() {
       if (json?.ok) setDolphinProfiles(json.profiles);
     } catch {
       /* ignore */
+    } finally {
+      setProfilesLoading(false);
     }
   }, [user]);
 
@@ -31,10 +37,11 @@ export default function DolphinBulkCreatePage() {
   return (
     <section className="mx-auto w-full max-w-6xl rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 md:p-5">
       <PreplySectionTabs />
-      <h1 className="sr-only">Dolphin</h1>
-      <div className="mx-auto w-full">
-        <BulkCreateForm dolphinProfiles={dolphinProfiles} />
-      </div>
+      <h1 className="sr-only">{t("dolphin")}</h1>
+      <BookLesson1Panel
+        dolphinProfiles={dolphinProfiles}
+        profilesLoading={profilesLoading}
+      />
     </section>
   );
 }

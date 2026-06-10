@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { toast } from "react-toastify";
 import {
@@ -43,6 +43,28 @@ export function PreplyLoginPanel({
     mailProvider: "gmail" | "hotmail";
     mailReaderLine?: string;
   } | null>(null);
+  const loginAbortRef = useRef<AbortController | null>(null);
+
+  function isAbortError(err: unknown): boolean {
+    return (
+      err instanceof DOMException && err.name === "AbortError"
+    );
+  }
+
+  function handleCancelLogin() {
+    loginAbortRef.current?.abort();
+    loginAbortRef.current = null;
+    setBusy(false);
+    const pid = profileId.trim();
+    if (pid) {
+      void authFetch("/api/dolphin/stop-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profileId: pid }),
+      }).catch(() => {});
+    }
+    toast.info(t("preplyLoginCancelled"));
+  }
 
   const loadCredsFromNotes = useCallback(
     async (id: string) => {
@@ -82,7 +104,11 @@ export function PreplyLoginPanel({
           return;
         }
         if (!json.creds) {
-          toast.warning(json.reason ?? t("preplyLoginNoNotesCreds"));
+          const msg = json.reason ?? t("preplyLoginNoNotesCreds");
+          toast.warning(
+            msg.length > 180 ? `${msg.slice(0, 180)}…` : msg,
+            { autoClose: 8000 },
+          );
           setEmail("");
           setPassword("");
           setCredsMeta(null);
@@ -122,9 +148,12 @@ export function PreplyLoginPanel({
       return;
     }
 
+    const ac = new AbortController();
+    loginAbortRef.current = ac;
     setBusy(true);
     const knownWsEndpoint = readCachedDolphinWsEndpoint(pid);
     const preplyLocale = locale === "vi" ? "vi" : "en";
+    const fetchOpts = { signal: ac.signal };
 
     try {
       const preplyRes = await authFetch("/api/dolphin/preply-login", {
@@ -137,7 +166,9 @@ export function PreplyLoginPanel({
           preplyLocale,
           ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
         }),
+        ...fetchOpts,
       });
+      if (ac.signal.aborted) return;
       const preplyJson = (await preplyRes.json().catch(() => null)) as
         | { ok: true; wsEndpoint?: string; reason?: string }
         | { ok: false; reason?: string; preplyUrl?: string }
@@ -157,6 +188,7 @@ export function PreplyLoginPanel({
         Boolean(credsMeta?.mailReaderLine?.trim());
 
       if (needsFullLogin && credsMeta) {
+        if (ac.signal.aborted) return;
         const loginRes = await authFetch("/api/dolphin/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -172,7 +204,9 @@ export function PreplyLoginPanel({
               : {}),
             ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
           }),
+          ...fetchOpts,
         });
+        if (ac.signal.aborted) return;
         const loginJson = (await loginRes.json().catch(() => null)) as
           | { ok: true; wsEndpoint?: string }
           | { ok: false; reason?: string }
@@ -197,10 +231,12 @@ export function PreplyLoginPanel({
           ? preplyJson.reason
           : t("preplyLoginFailed"),
       );
-    } catch {
+    } catch (err) {
+      if (ac.signal.aborted || isAbortError(err)) return;
       toast.error(t("preplyLoginFailed"));
     } finally {
-      setBusy(false);
+      if (loginAbortRef.current === ac) loginAbortRef.current = null;
+      if (!ac.signal.aborted) setBusy(false);
     }
   }
 
@@ -284,23 +320,39 @@ export function PreplyLoginPanel({
           </Field>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleLogin()}
-          disabled={
-            busy ||
-            credsLoading ||
-            !profileId.trim() ||
-            !email.trim() ||
-            !password
-          }
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-        >
-          {busy ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-          ) : null}
-          {t("preplyLoginSubmit")}
-        </button>
+        {busy ? (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white opacity-70 dark:bg-zinc-100 dark:text-zinc-900"
+            >
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              {t("preplyLoginSubmit")}
+            </button>
+            <button
+              type="button"
+              onClick={handleCancelLogin}
+              className="shrink-0 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+            >
+              {t("cancel")}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void handleLogin()}
+            disabled={
+              credsLoading ||
+              !profileId.trim() ||
+              !email.trim() ||
+              !password
+            }
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+          >
+            {t("preplyLoginSubmit")}
+          </button>
+        )}
       </div>
     </div>
   );

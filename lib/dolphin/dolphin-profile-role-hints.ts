@@ -34,8 +34,7 @@ export function filterDolphinProfilesByRoleHint(
     return tutors.length > 0 ? tutors : [...rows];
   }
 
-  // Student: Farm + Buff only — never Tutor or anything else.
-  return rows.filter((r) => isDolphinStudentSideProfileName(r.name));
+  return [...rows];
 }
 
 export function formatDolphinProfileOptionLabel(row: {

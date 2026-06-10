@@ -15,6 +15,7 @@ import {
   clearPreplyLoginFormFields,
   clickPreplyLoginSubmitButton,
 } from "@/lib/dolphin/preply-homepage-warm";
+import { acquirePreplyAutomationPage } from "@/lib/dolphin/preply-automation-page";
 import {
   typeEmailOrDisplayNameHuman,
   typePasswordHuman,
@@ -122,8 +123,7 @@ export async function POST(req: Request) {
     const browser = await chromium.connectOverCDP(wsEndpoint);
     try {
       const context = browser.contexts()[0] ?? (await browser.newContext());
-      const page =
-        context.pages().find((p) => !p.isClosed()) ?? (await context.newPage());
+      const page = await acquirePreplyAutomationPage(context);
       await loginPreplyEmailPassword(page, { email, password }, preplyLocale);
 
       if (!isPreplyLoggedInUrl(page.url())) {

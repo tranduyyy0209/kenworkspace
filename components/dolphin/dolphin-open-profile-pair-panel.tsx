@@ -1543,12 +1543,7 @@ export function DolphinOpenProfilePairPanel({
       const data = await parseStartProfileResponse(res, profileId, t);
       if (data.ok) {
         writeCachedDolphinWsEndpoint(profileId, data.wsEndpoint);
-        if (data.recoveredZombieProfile) {
-          toast.info(t("dolphinOpenProfileRecoveredZombie"));
-        } else if (data.reusedRunningProfile) {
-          toast.info(t("dolphinOpenProfileReusedRunning"));
-        }
-      } else {
+      } else if (data.code !== "preply_login_required") {
         clearCachedDolphinWsEndpoint(profileId);
       }
       return data;
@@ -1561,8 +1556,10 @@ export function DolphinOpenProfilePairPanel({
     }
   }
 
-  // Note: we intentionally do NOT auto-login. If Preply redirects to /login,
-  // user should login manually in Dolphin and rerun.
+  async function ensureStudentPreplyLogin(sid: string): Promise<boolean> {
+    if (lessonLength !== "trial_25") return true;
+    return ensurePreplyLoginFromProfileNotes(sid);
+  }
 
   type ScheduleMode = "fresh" | "resume";
 
@@ -1880,13 +1877,13 @@ export function DolphinOpenProfilePairPanel({
         }
 
         if (needClassroomEntry) {
-          if (
-            lessonLength === "trial_25" &&
-            sid &&
-            !isCancelled()
-          ) {
-            await ensurePreplyLoginFromProfileNotes(sid);
+          if (lessonLength === "trial_25" && sid && !isCancelled()) {
+            const loggedIn = await ensurePreplyLoginFromProfileNotes(sid);
             if (isCancelled()) return;
+            if (!loggedIn) {
+              toast.error(t("dolphinOpenProfileAutoLoginNoCreds"));
+              return;
+            }
           }
           toast.info(t("dolphinOpenProfileLessonHomeWarmup"));
           const [tutorWarm, studentWarm] = await Promise.all([
@@ -2460,15 +2457,6 @@ export function DolphinOpenProfilePairPanel({
     void resumeFromSnap(snap);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allowed, keys.armedKey]);
-
-  const ensureStudentPreplyLogin = useCallback(
-    async (sid: string): Promise<boolean> => {
-      // Intentionally disabled: user will login manually if needed.
-      void sid;
-      return true;
-    },
-    [],
-  );
 
   /**
    * Pretrial: catalog (student) → tutor Messages → student Messages (first inbox).

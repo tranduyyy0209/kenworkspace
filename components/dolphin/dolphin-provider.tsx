@@ -43,7 +43,10 @@ import {
   pickRandomCoherentPreplyTabSession,
   type CoherentPreplyTabSession,
 } from "@/lib/dolphin/preply-tutor-urls";
-import { parseProfileLoginCreds } from "@/lib/dolphin/parse-profile-login-creds";
+import {
+  normalizeProfileNotesContent,
+  parseProfileLoginCreds,
+} from "@/lib/dolphin/parse-profile-login-creds";
 import type {
   BulkCreateFormValues,
   CreateResult,
@@ -479,13 +482,15 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         };
         if (tags) payload.tags = tags;
         if (pair.notes) {
-          const content = pair.notes
-            .split("|")
-            .map((s) => s.trim())
-            .filter((s) => s.length > 0)
-            .join("<br>");
+          const pipeLine =
+            normalizeProfileNotesContent(pair.notes)?.pipeLine ??
+            pair.notes
+              .split("|")
+              .map((s) => s.trim())
+              .filter((s) => s.length > 0)
+              .join("|");
           payload.notes = {
-            content,
+            content: pipeLine,
             color: "blue",
             style: "text",
           };

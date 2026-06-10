@@ -6,6 +6,142 @@ function openPreplyPages(context: BrowserContext): Page[] {
   return context.pages().filter((p) => !p.isClosed());
 }
 
+/** Preply login / auth tab when session expired. */
+export function findPreplyLoginPage(context: BrowserContext): Page | null {
+  for (const page of openPreplyPages(context)) {
+    if (/\/(login|auth)\b/i.test(page.url())) return page;
+  }
+  return null;
+}
+
+/** Tab to drive Preply automation — prefer login, then any Preply page. */
+export async function acquirePreplyAutomationPage(
+  context: BrowserContext,
+): Promise<Page> {
+  const login = findPreplyLoginPage(context);
+  if (login) {
+    await login.bringToFront().catch(() => {});
+    return login;
+  }
+  const any = findAnyPreplyPage(context);
+  if (any) {
+    await any.bringToFront().catch(() => {});
+    return any;
+  }
+  const open = openPreplyPages(context);
+  if (open[0]) {
+    await open[0].bringToFront().catch(() => {});
+    return open[0];
+  }
+  return context.newPage();
+}
+
+function tutorProfilePathKey(url: string): string | null {
+  try {
+    const p = new URL(url).pathname.replace(/\/$/, "");
+    return /\/tutor\/\d+/i.test(p) ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Tutor public profile for booking — reuse an open tab or open a new one.
+ * Never closes existing tabs (buff may keep home + checkout + profile open).
+ */
+export async function acquireTutorPublicProfilePage(
+  context: BrowserContext,
+  tutorPublicProfileUrl: string,
+  log: (...args: unknown[]) => void,
+): Promise<Page> {
+  const targetPath = tutorProfilePathKey(tutorPublicProfileUrl);
+  if (targetPath) {
+    for (const page of openPreplyPages(context)) {
+      const pagePath = tutorProfilePathKey(page.url());
+      if (pagePath && pagePath === targetPath) {
+        log("Book trial: reusing tutor profile tab", page.url());
+        await page.bringToFront().catch(() => {});
+        return page;
+      }
+    }
+  }
+
+  log("Book trial: opening new tab for tutor profile", tutorPublicProfileUrl);
+  const page = await context.newPage();
+  page.setDefaultTimeout(60_000);
+  await page.goto(tutorPublicProfileUrl, {
+    waitUntil: "domcontentloaded",
+    timeout: 45_000,
+  });
+  await page.bringToFront().catch(() => {});
+  return page;
+}
+
+function listPreplyCheckoutPages(context: BrowserContext): Page[] {
+  return openPreplyPages(context).filter((p) => /\/checkout\//i.test(p.url()));
+}
+
+/** @deprecated Prefer {@link acquirePreplyCheckoutPage} — first match may be a stale tab. */
+export function findPreplyCheckoutPage(context: BrowserContext): Page | null {
+  const pages = listPreplyCheckoutPages(context);
+  return pages.length > 0 ? pages[pages.length - 1]! : null;
+}
+
+async function checkoutPageHasSkyflowForm(page: Page): Promise<boolean> {
+  for (const frame of page.frames()) {
+    const card = frame.locator('[name="card_number"]').first();
+    if (await card.isVisible({ timeout: 400 }).catch(() => false)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Pick the checkout tab to fill payment on.
+ * Prefer the page that just finished booking; otherwise the checkout tab with
+ * an active Skyflow form; otherwise the newest /checkout/ tab.
+ */
+export async function acquirePreplyCheckoutPage(
+  context: BrowserContext,
+  prefer: Page | null | undefined,
+  log: (...args: unknown[]) => void,
+): Promise<Page> {
+  if (prefer && !prefer.isClosed() && /\/checkout\//i.test(prefer.url())) {
+    log("Checkout: using booking tab", prefer.url());
+    await prefer.bringToFront().catch(() => {});
+    return prefer;
+  }
+
+  const checkouts = listPreplyCheckoutPages(context);
+  if (checkouts.length === 0) {
+    throw new Error(
+      "No Preply checkout tab found — complete Book trial first or open checkout manually.",
+    );
+  }
+
+  if (checkouts.length === 1) {
+    log("Checkout: single checkout tab", checkouts[0]!.url());
+    await checkouts[0]!.bringToFront().catch(() => {});
+    return checkouts[0]!;
+  }
+
+  log("Checkout: multiple checkout tabs — picking active form");
+  for (let i = checkouts.length - 1; i >= 0; i--) {
+    const page = checkouts[i]!;
+    if (await checkoutPageHasSkyflowForm(page)) {
+      log("Checkout: tab with Skyflow form", page.url());
+      await page.bringToFront().catch(() => {});
+      return page;
+    }
+  }
+
+  const newest = checkouts[checkouts.length - 1]!;
+  log("Checkout: newest checkout tab (fallback)", newest.url());
+  await newest.bringToFront().catch(() => {});
+  return newest;
+}
+
 /** Any open Preply tab (tutor profile, catalog, home, classroom, …). */
 export function findAnyPreplyPage(context: BrowserContext): Page | null {
   for (const page of openPreplyPages(context)) {

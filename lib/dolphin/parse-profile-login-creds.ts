@@ -17,7 +17,7 @@ export type ProfileLoginCreds = {
 
 export type GmailVerificationMode = "totp" | "recovery_email";
 
-/** Dolphin bulk-create stores pipe fields as HTML `<br>` — decode before parsing. */
+/** Dolphin may return notes as HTML (`<br>`, `<p>`) — decode before parsing. */
 export function decodeDolphinNotesRaw(notes: string): string {
   const withBreaks = notes
     .replace(/<br\s*\/?>/gi, "\n")

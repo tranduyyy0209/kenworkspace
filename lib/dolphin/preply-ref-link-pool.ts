@@ -44,16 +44,31 @@ export function addToRefLinkPool(
   farmProfileName: string,
   link: string,
 ): RefLinkPoolEntry[] {
+  return upsertRefLinkPoolEntry(farmProfileName, link);
+}
+
+/** Replace any prior entry for this Farm profile; dedupe identical links. */
+export function upsertRefLinkPoolEntry(
+  farmProfileName: string,
+  link: string,
+): RefLinkPoolEntry[] {
   const pool = loadRefLinkPool();
-  // Dedupe by link
-  if (pool.some((e) => e.link === link)) return pool;
+  const existing = pool.find(
+    (e) => e.farmProfileName === farmProfileName && e.link === link,
+  );
+  if (existing) return pool;
   const entry: RefLinkPoolEntry = {
     id: crypto.randomUUID(),
     farmProfileName,
     link,
     addedAt: Date.now(),
   };
-  const next = [entry, ...pool].slice(0, MAX_POOL);
+  const next = [
+    entry,
+    ...pool.filter(
+      (e) => e.farmProfileName !== farmProfileName && e.link !== link,
+    ),
+  ].slice(0, MAX_POOL);
   saveRefLinkPool(next);
   return next;
 }

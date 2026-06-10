@@ -40,11 +40,11 @@ export const bulkPreflightMessagesEn: BulkPreflightMessages = {
   stepProxy: "Proxy",
   stepMail: "Mail / Notes",
   stepPairing: "Row counts",
-  refPending: "Click Get link or paste ref below",
+  refPending: "Pick ref from pool or paste below (Preply sign up tab)",
   refOk: "Ref link ready",
   refErrorLine: (line, reason) => `Line ${line}: ${reason}`,
-  profilePending: "Select a Farm profile",
-  profilePendingFarm: "Auto-filled when Farm is selected",
+  profilePending: "Pick ref from pool or enter Buff profile name",
+  profilePendingFarm: "Auto-filled when ref is selected",
   profileOk: (count) => `${count} profile${count === 1 ? "" : "s"}`,
   profileErrorLine: (line, reason) => `Line ${line}: ${reason}`,
   proxyPending: "Fetch proxy or paste one",
@@ -100,7 +100,6 @@ export function bulkPreflightMessagesFromT(
 }
 
 export function buildBulkCreatePreflightSteps(input: {
-  selectedFarmProfileId: string;
   parsedNames: string[];
   parsedProxies: unknown[];
   parsedNotes: string[];
@@ -112,32 +111,29 @@ export function buildBulkCreatePreflightSteps(input: {
 }): { steps: BulkPreflightStep[]; blockingMessage: string | null } {
   const m = input.messages;
   const steps: BulkPreflightStep[] = [];
-  const farmSelected = Boolean(input.selectedFarmProfileId?.trim());
 
-  if (farmSelected) {
-    if (input.refLinkErrors.length > 0) {
-      const first = input.refLinkErrors[0]!;
-      steps.push({
-        id: "ref_link",
-        label: m.stepRefLink,
-        status: "error",
-        hint: m.refErrorLine(first.line, first.reason),
-      });
-    } else if (input.parsedRefLinks.length === 0) {
-      steps.push({
-        id: "ref_link",
-        label: m.stepRefLink,
-        status: "pending",
-        hint: m.refPending,
-      });
-    } else {
-      steps.push({
-        id: "ref_link",
-        label: m.stepRefLink,
-        status: "ok",
-        hint: m.refOk,
-      });
-    }
+  if (input.refLinkErrors.length > 0) {
+    const first = input.refLinkErrors[0]!;
+    steps.push({
+      id: "ref_link",
+      label: m.stepRefLink,
+      status: "error",
+      hint: m.refErrorLine(first.line, first.reason),
+    });
+  } else if (input.parsedRefLinks.length === 0) {
+    steps.push({
+      id: "ref_link",
+      label: m.stepRefLink,
+      status: "pending",
+      hint: m.refPending,
+    });
+  } else {
+    steps.push({
+      id: "ref_link",
+      label: m.stepRefLink,
+      status: "ok",
+      hint: m.refOk,
+    });
   }
 
   if (input.nameErrors.length > 0) {
@@ -153,7 +149,7 @@ export function buildBulkCreatePreflightSteps(input: {
       id: "profile_name",
       label: m.stepProfileName,
       status: "pending",
-      hint: farmSelected ? m.profilePendingFarm : m.profilePending,
+      hint: m.profilePending,
     });
   } else {
     steps.push({
@@ -236,7 +232,7 @@ export function buildBulkCreatePreflightSteps(input: {
   } else if (
     input.parsedNames.length > 0 &&
     input.parsedProxies.length > 0 &&
-    (!farmSelected || input.parsedRefLinks.length > 0)
+    input.parsedRefLinks.length > 0
   ) {
     steps.push({
       id: "pairing",

@@ -13,10 +13,11 @@ import {
   saveProxyLoaiproxy,
 } from "@/lib/dolphin/proxyvn-ui";
 import {
-  DOLPHIN_CONTROL_HEIGHT_CLASS,
   DOLPHIN_DAYS_INPUT_CLASS,
   DOLPHIN_INPUT_CLASS,
   DOLPHIN_SELECT_COMPACT_CLASS,
+  DOLPHIN_TOOL_POOL_BTN_CLASS,
+  DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS,
 } from "@/components/dolphin/shared/field";
 
 function parseProxyDaysInput(raw: string): number {
@@ -105,9 +106,9 @@ export function DolphinProxyFetchRow({
   }
 
   return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="flex h-9 shrink-0 items-center text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex h-11 shrink-0 items-center text-sm font-semibold text-zinc-600 dark:text-zinc-300">
           Proxy
         </span>
         <select
@@ -129,7 +130,7 @@ export function DolphinProxyFetchRow({
             </optgroup>
           ))}
         </select>
-        <label className="flex h-9 shrink-0 items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-300">
+        <label className="flex h-11 shrink-0 items-center gap-2 text-sm font-medium text-zinc-600 dark:text-zinc-300">
           <span>Days</span>
           <input
             type="text"
@@ -143,12 +144,12 @@ export function DolphinProxyFetchRow({
             className={DOLPHIN_DAYS_INPUT_CLASS}
           />
         </label>
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void fetchProxies()}
             disabled={disabled || proxyFetchLoading}
-            className={`inline-flex ${DOLPHIN_CONTROL_HEIGHT_CLASS} items-center rounded-lg bg-zinc-900 px-2.5 text-xs font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white`}
+            className={DOLPHIN_TOOL_POOL_BTN_CLASS}
           >
             {proxyFetchLoading ? "Fetching…" : "Fetch proxy"}
           </button>
@@ -159,7 +160,7 @@ export function DolphinProxyFetchRow({
             }
             disabled={disabled || proxyFetchLoading}
             title="Random FPT, VNPT, or Viettel"
-            className={`inline-flex ${DOLPHIN_CONTROL_HEIGHT_CLASS} items-center rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200`}
+            className={DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS}
           >
             Random ISP
           </button>

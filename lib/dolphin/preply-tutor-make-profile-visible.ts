@@ -113,6 +113,8 @@ async function gotoIfNeeded(
   page: Page,
   url: string,
   log: (...args: unknown[]) => void,
+  statusWaitMs: number,
+  fast: boolean,
 ): Promise<void> {
   if (page.url().replace(/\/$/, "") === url.replace(/\/$/, "")) return;
   log("Tutor profile: goto", url);
@@ -120,11 +122,13 @@ async function gotoIfNeeded(
     waitUntil: "domcontentloaded",
     timeout: NAV_TIMEOUT_MS,
   });
-  await page
-    .waitForLoadState("networkidle", { timeout: 12_000 })
-    .catch(() => {});
+  if (!fast) {
+    await page
+      .waitForLoadState("networkidle", { timeout: 12_000 })
+      .catch(() => {});
+  }
   await profileStatusToggle(page)
-    .waitFor({ state: "visible", timeout: STATUS_WAIT_MS })
+    .waitFor({ state: "visible", timeout: statusWaitMs })
     .catch(() => {});
 }
 
@@ -208,8 +212,12 @@ export async function makeTutorProfileVisibleOnDescriptions(
   page: Page,
   log: (...args: unknown[]) => void,
   locale = "en",
+  opts?: { pace?: "human" | "fast" },
 ): Promise<{ madeVisible: boolean }> {
-  page.setDefaultTimeout(UI_TIMEOUT_MS);
+  const fast = opts?.pace === "fast";
+  const statusWaitMs = fast ? 8_000 : STATUS_WAIT_MS;
+  const currentPageWaitMs = fast ? 2_500 : 8_000;
+  page.setDefaultTimeout(fast ? 8_000 : UI_TIMEOUT_MS);
 
   const homeUrl = preplyTutorHomeUrl(locale);
   const descriptionsUrl = preplyTutorDescriptionsUrl(locale);
@@ -217,21 +225,20 @@ export async function makeTutorProfileVisibleOnDescriptions(
 
   // Step 1: ensure we're on a page that shows the visibility toggle.
   if (onPreply) {
-    // Give the current page up to 3s to show the toggle before navigating away.
-    const currentStatus = await waitForVisibilityIndicator(page, 8_000);
+    const currentStatus = await waitForVisibilityIndicator(page, currentPageWaitMs);
     if (currentStatus === "timeout") {
       log("Tutor profile: toggle not found on current page, navigating to home");
-      await gotoIfNeeded(page, homeUrl, log);
+      await gotoIfNeeded(page, homeUrl, log, statusWaitMs, fast);
     } else {
       log("Tutor profile: toggle found on current page, status =", currentStatus);
     }
   } else {
-    await gotoIfNeeded(page, homeUrl, log);
+    await gotoIfNeeded(page, homeUrl, log, statusWaitMs, fast);
   }
 
-  // Step 2: wait for the status indicator to load (up to STATUS_WAIT_MS).
+  // Step 2: wait for the status indicator to load.
   log("Tutor profile: waiting for visibility indicator...");
-  const statusAfterNav = await waitForVisibilityIndicator(page, STATUS_WAIT_MS);
+  const statusAfterNav = await waitForVisibilityIndicator(page, statusWaitMs);
   log("Tutor profile: visibility status =", statusAfterNav);
 
   if (statusAfterNav === "visible") {
@@ -242,8 +249,8 @@ export async function makeTutorProfileVisibleOnDescriptions(
   if (statusAfterNav === "timeout") {
     // Try the descriptions page as last resort.
     log("Tutor profile: indicator not found on home, trying descriptions page");
-    await gotoIfNeeded(page, descriptionsUrl, log);
-    const statusOnDesc = await waitForVisibilityIndicator(page, STATUS_WAIT_MS);
+    await gotoIfNeeded(page, descriptionsUrl, log, statusWaitMs, fast);
+    const statusOnDesc = await waitForVisibilityIndicator(page, statusWaitMs);
     log("Tutor profile: visibility status on descriptions =", statusOnDesc);
     if (statusOnDesc === "visible") {
       return { madeVisible: true };

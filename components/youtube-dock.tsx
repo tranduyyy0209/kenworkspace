@@ -654,7 +654,7 @@ export function YouTubeDock() {
                     }
                     seekingRef.current = false;
                   }}
-                  className="h-1 flex-1 cursor-pointer accent-red-500"
+                  className="youtube-dock-range youtube-dock-range--seek"
                 />
                 <span className="w-8 shrink-0 text-[10px] tabular-nums text-zinc-400">
                   {formatDockTime(duration)}
