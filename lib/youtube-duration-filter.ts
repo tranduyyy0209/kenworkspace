@@ -1,5 +1,5 @@
-/** Skip videos.list duration filtering — saves quota; Shorts may appear in feed/search. */
-const FEED_MIN_DURATION_SECONDS = 0;
+/** Drop Shorts and clips under 3 minutes. Uses videos.list (~1 quota unit per 50 ids). */
+export const FEED_MIN_DURATION_SECONDS = 180;
 
 /** Parse ISO 8601 duration from YouTube `contentDetails.duration` to seconds. */
 export function parseYoutubeIsoDurationSeconds(iso: string): number | null {
@@ -23,17 +23,14 @@ export function parseYoutubeIsoDurationSeconds(iso: string): number | null {
 const VIDEOS_LIST_MAX_IDS = 50;
 
 /**
- * Optional Shorts/long-form filter via videos.list (quota-heavy).
- * `FEED_MIN_DURATION_SECONDS` is 0 in this repo — returns items unchanged.
+ * Filter out Shorts / very short clips via videos.list (quota-heavy when enabled).
+ * Unknown durations are kept; if every known duration is below min, returns [].
  */
 export async function filterYoutubeVideosByMinDuration<T extends { videoId: string }>(
   items: T[],
   apiKey: string,
 ): Promise<T[]> {
   if (!items.length) return items;
-
-  const minSec = FEED_MIN_DURATION_SECONDS;
-  if (minSec === 0) return items;
 
   const out: T[] = [];
 
@@ -73,12 +70,8 @@ export async function filterYoutubeVideosByMinDuration<T extends { videoId: stri
         out.push(v);
         continue;
       }
-      if (secs >= minSec) out.push(v);
+      if (secs >= FEED_MIN_DURATION_SECONDS) out.push(v);
     }
-  }
-
-  if (out.length === 0 && items.length > 0) {
-    return items;
   }
 
   return out;

@@ -28,6 +28,8 @@ type Props = {
     /** When true, removes max-height / min-height constraints so the panel
      *  fills its parent container (e.g. a full-screen mobile drawer). */
     fillHeight?: boolean;
+    /** Hide title row — used when embedded in WatchPartySidePanel tabs. */
+    hideHeader?: boolean;
 };
 
 type ChatMsgLike = {
@@ -378,6 +380,7 @@ export const CallChatPanel = memo(function CallChatPanel({
     variant = "meet",
     onToggle,
     fillHeight = false,
+    hideHeader = false,
 }: Props) {
     const { t } = useI18n();
     const { chatMessages, send, isSending } = useChat();
@@ -537,6 +540,7 @@ export const CallChatPanel = memo(function CallChatPanel({
 
     return (
         <div className={`${shell} ${className}`}>
+            {!hideHeader ? (
             <div className={headerClass}>
                 <div className="flex items-center justify-between">
                     <h2 className={titleClass}>{t("meetsChatTitle")}</h2>
@@ -555,6 +559,7 @@ export const CallChatPanel = memo(function CallChatPanel({
                     )}
                 </div>
             </div>
+            ) : null}
             <div
                 ref={listRef}
                 className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3 text-sm sm:px-4"

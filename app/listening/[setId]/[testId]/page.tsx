@@ -28,11 +28,22 @@ import {
   getPublicListening,
   parseStoredAnswers,
 } from "@/lib/listening-progress";
+import {
+  collectChooseTwoPairsFromPartContent,
+  computeListeningCorrectCount,
+  formatListeningResultCorrectAnswer,
+  isListeningQuestionCorrect,
+} from "@/lib/listening-choose-two-score";
+import {
+  clearIeltsExamLocalDraft,
+  pickBestInProgressDraft,
+  readIeltsExamLocalDraft,
+  writeIeltsExamLocalDraft,
+} from "@/lib/ielts-exam-local-draft";
 import { saveListeningExamProgress } from "@/lib/ielts-exam-save";
 import { useIeltsExamAuthor } from "@/lib/use-ielts-exam-author";
 import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 import { authFetch } from "@/lib/auth-context";
-import { normalizeListeningAnswer } from "@/lib/listening-utils";
 import { TOTAL_PARTS } from "./constants";
 import {
   getSelectionHighlightInfo,
@@ -87,6 +98,11 @@ import { useI18n } from "@/components/i18n-provider";
 import type { TranslationKey } from "@/lib/i18n";
 import { ExamTimer } from "@/components/exam-countdown";
 import { Tooltip } from "@/components/ui/Tooltip";
+import {
+  questionBoardUnansweredClass,
+  questionNavAnsweredClass,
+  questionNavUnansweredClass,
+} from "@/components/ielts/shared/questionStyles";
 const PART_LABEL_KEYS: Record<number, TranslationKey> = {
   1: "part1Label",
   2: "part2Label",
@@ -110,19 +126,34 @@ export default function ListeningTestPage() {
     setId: string;
     testId: string;
   }>();
+  const setId = params.setId ?? "";
+  const testId = params.testId ?? "";
   const data = useMemo(
     () => getListeningTest(params.setId, params.testId),
     [params.setId, params.testId],
   );
   const set = data?.set;
   const correctAnswers = data?.correctAnswers;
-  const [currentPart, setCurrentPart] = useState(1);
-  const [answers, setAnswers] = useState<Record<number, string>>({});
+  const partContent = useMemo(
+    () => (data ? getPartContent(data.set.id, data.id) : null),
+    [data?.set.id, data?.id],
+  );
+  const chooseTwoPairs = useMemo(
+    () => collectChooseTwoPairsFromPartContent(partContent),
+    [partContent],
+  );
+  const [currentPart, setCurrentPart] = useState(() => {
+    const draft = readIeltsExamLocalDraft("listening", setId, testId);
+    const part = draft?.currentPart ?? 1;
+    return part >= 1 && part <= 4 ? part : 1;
+  });
+  const [answers, setAnswers] = useState<Record<number, string>>(() => {
+    const draft = readIeltsExamLocalDraft("listening", setId, testId);
+    return draft && !draft.submittedAt ? draft.answers : {};
+  });
   const [submitted, setSubmitted] = useState(false);
   const [showResultModal, setShowResultModal] = useState(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
-  const setId = params.setId ?? "";
-  const testId = params.testId ?? "";
   const { highlights, setHighlights } = useIeltsSharedReviewSync(
     "listening",
     setId,
@@ -317,20 +348,9 @@ export default function ListeningTestPage() {
   const computeCorrectCount = useCallback(
     (ans: Record<number, string>) => {
       if (!correctAnswers) return 0;
-      return Object.keys(correctAnswers)
-        .map(Number)
-        .filter((qNum) => {
-          const userAnswer = normalizeListeningAnswer(ans[qNum] ?? "");
-          const expected = correctAnswers[qNum];
-          if (Array.isArray(expected)) {
-            return expected.some(
-              (item) => normalizeListeningAnswer(String(item)) === userAnswer,
-            );
-          }
-          return normalizeListeningAnswer(String(expected)) === userAnswer;
-        }).length;
+      return computeListeningCorrectCount(ans, correctAnswers, chooseTwoPairs);
     },
-    [correctAnswers],
+    [correctAnswers, chooseTwoPairs],
   );
   const handleSubmit = useCallback(() => {
     setToolbar(null);
@@ -341,6 +361,7 @@ export default function ListeningTestPage() {
       dailyTaskMarkedRef.current = true;
     }
     if (!setId || !testId || !canEditAnswers) return;
+    clearIeltsExamLocalDraft("listening", setId, testId);
     if (correctAnswers) {
       const { correctCount, totalCount, band } = computeListeningBandFromAnswers(
         answers,
@@ -374,29 +395,78 @@ export default function ListeningTestPage() {
     if (!setId || !testId) return;
     progressReadyRef.current = false;
     skipAutosaveRef.current = true;
+    setSubmitted(false);
+    const localDraft = readIeltsExamLocalDraft("listening", setId, testId);
+    if (localDraft && !localDraft.submittedAt) {
+      setAnswers(localDraft.answers);
+      const part = localDraft.currentPart;
+      setCurrentPart(part >= 1 && part <= 4 ? (part as 1 | 2 | 3 | 4) : 1);
+    } else {
+      setAnswers({});
+      setCurrentPart(1);
+    }
     let cancelled = false;
     void (async () => {
       try {
+        const localDraft = readIeltsExamLocalDraft("listening", setId, testId);
+        let remote:
+          | {
+              answers: Record<number, string>;
+              currentPart: number;
+              updatedAt?: string | null;
+              submittedAt?: string | null;
+            }
+          | null = null;
+
         if (user && !isViewingOther) {
           const res = await authFetch(
             `/api/listening/progress?setId=${encodeURIComponent(setId)}&testId=${encodeURIComponent(testId)}`,
           );
-          if (!res.ok || cancelled) return;
-          const row = await res.json();
-          if (!row || cancelled) return;
-          setAnswers(parseStoredAnswers(row.answers));
-          const part = Number(row.currentPart);
-          if (part >= 1 && part <= 4) {
-            setCurrentPart(part);
+          if (res.ok && !cancelled) {
+            const row = await res.json();
+            if (row) {
+              const part = Number(row.currentPart);
+              remote = {
+                answers: parseStoredAnswers(row.answers),
+                currentPart: part >= 1 && part <= 4 ? part : 1,
+                updatedAt:
+                  typeof row.updatedAt === "string" ? row.updatedAt : null,
+                submittedAt:
+                  typeof row.submittedAt === "string" ? row.submittedAt : null,
+              };
+            }
           }
-          setSubmitted(Boolean(row.submittedAt));
+        } else {
+          const row = await getPublicListening(
+            isViewingOther ? authorUsername : ownUsername,
+            setId,
+            testId,
+          );
+          if (row && !cancelled) {
+            remote = {
+              answers: row.answers,
+              currentPart: row.currentPart,
+              updatedAt: null,
+              submittedAt: row.submittedAt,
+            };
+          }
+        }
+
+        if (cancelled) return;
+
+        if (remote?.submittedAt) {
+          clearIeltsExamLocalDraft("listening", setId, testId);
+          setAnswers(remote.answers);
+          setCurrentPart(remote.currentPart as 1 | 2 | 3 | 4);
+          setSubmitted(true);
           return;
         }
-        const row = await getPublicListening(authorUsername, setId, testId);
-        if (!row || cancelled) return;
-        setAnswers(row.answers);
-        setCurrentPart(row.currentPart);
-        setSubmitted(Boolean(row.submittedAt));
+
+        const best = pickBestInProgressDraft(localDraft, remote);
+        if (best) {
+          setAnswers(best.answers);
+          setCurrentPart(best.currentPart as 1 | 2 | 3 | 4);
+        }
       } catch {
         /* guest or offline */
       } finally {
@@ -409,7 +479,17 @@ export default function ListeningTestPage() {
     return () => {
       cancelled = true;
     };
-  }, [setId, testId, user, authorUsername, isViewingOther]);
+  }, [setId, testId, user, authorUsername, ownUsername, isViewingOther]);
+  useEffect(() => {
+    if (!progressReadyRef.current || !setId || !testId || submitted || !canEditAnswers) {
+      return;
+    }
+    writeIeltsExamLocalDraft("listening", setId, testId, {
+      answers,
+      currentPart,
+      submittedAt: null,
+    });
+  }, [answers, currentPart, submitted, setId, testId, canEditAnswers]);
   useEffect(() => {
     if (!progressReadyRef.current || skipAutosaveRef.current) return;
     if (!setId || !testId || submitted || !canEditAnswers) return;
@@ -435,16 +515,14 @@ export default function ListeningTestPage() {
     (qNum: number): boolean | null => {
       if (!submitted || !correctAnswers || correctAnswers[qNum] === undefined)
         return null;
-      const userAnswer = normalizeListeningAnswer(answers[qNum] ?? "");
-      const expected = correctAnswers[qNum];
-      if (Array.isArray(expected)) {
-        return expected.some(
-          (item) => normalizeListeningAnswer(String(item)) === userAnswer,
-        );
-      }
-      return normalizeListeningAnswer(String(expected)) === userAnswer;
+      return isListeningQuestionCorrect(
+        qNum,
+        answers,
+        correctAnswers,
+        chooseTwoPairs,
+      );
     },
-    [submitted, correctAnswers, answers],
+    [submitted, correctAnswers, answers, chooseTwoPairs],
   );
   const updateAnswer = useCallback((qNum: number, value: string) => {
     if (!canEditAnswers) return;
@@ -497,10 +575,14 @@ export default function ListeningTestPage() {
       if (!correctAnswers) return null;
       const expected = correctAnswers[qNum];
       if (expected === undefined) return null;
-      if (Array.isArray(expected)) return expected.join(" / ");
-      return expected;
+      return formatListeningResultCorrectAnswer(
+        qNum,
+        expected,
+        correctAnswers,
+        chooseTwoPairs,
+      );
     },
-    [correctAnswers],
+    [correctAnswers, chooseTwoPairs],
   );
   const scrollToAnswer = useCallback((qNum: number) => {
     if (!transcriptRef.current) return;
@@ -544,10 +626,6 @@ export default function ListeningTestPage() {
       setPdfExporting(false);
     }
   }, [pdfExporting, setId, testId, t]);
-  const partContent = useMemo(
-    () => (data ? getPartContent(data.set.id, data.id) : null),
-    [data?.set.id, data?.id],
-  );
   const partQuestionButtons = useMemo(() => {
     if (!partContent) return [];
     const start = (currentPart - 1) * 10 + 1;
@@ -601,27 +679,16 @@ export default function ListeningTestPage() {
       currentPart as 2 | 3,
     );
     const pairLabelByQNum: Record<number, string> = {};
-    const primaryByQNum: Record<number, number> = {};
     chooseTwoBlocks?.forEach((b) => {
       if (b.qNums.length >= 2) {
         const [a, b2] = b.qNums;
         const label = `${a}–${b2}`;
         pairLabelByQNum[a] = pairLabelByQNum[b2] = label;
-        primaryByQNum[a] = primaryByQNum[b2] = a;
       }
     });
     return {
       getBadgeLabel: (qNum: number) => pairLabelByQNum[qNum] ?? String(qNum),
-      getBadgeCorrect: (qNum: number): boolean | null => {
-        const primary = primaryByQNum[qNum];
-        if (primary == null) return isCorrect(qNum);
-        const block = chooseTwoBlocks?.find((b) => b.qNums[0] === primary);
-        if (!block || block.qNums.length < 2) return isCorrect(qNum);
-        const c1 = isCorrect(block.qNums[0]);
-        const c2 = isCorrect(block.qNums[1]);
-        if (c1 === null || c2 === null) return null;
-        return c1 && c2;
-      },
+      getBadgeCorrect: (qNum: number): boolean | null => isCorrect(qNum),
     };
   }, [currentPart, partContent, isCorrect]);
   const currentPartJsx = useMemo(() => {
@@ -948,9 +1015,7 @@ export default function ListeningTestPage() {
                     type="button"
                     onClick={() => scrollToQuestion(qNum)}
                     className={`inline-flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md border px-1 text-xs font-medium transition-colors hover:opacity-90 ${
-                      answered
-                        ? "border-zinc-400 bg-zinc-100 text-zinc-800 dark:border-zinc-500 dark:bg-zinc-700 dark:text-zinc-100"
-                        : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
+                      answered ? questionNavAnsweredClass : questionNavUnansweredClass
                     }`}
                     aria-label={`Question ${label}`}
                   >
@@ -981,6 +1046,7 @@ export default function ListeningTestPage() {
                       setCurrentPart(1);
                       dailyTaskMarkedRef.current = false;
                       skipAutosaveRef.current = true;
+                      clearIeltsExamLocalDraft("listening", setId, testId);
                       if (setId && testId) {
                         void saveListeningExamProgress({
                           user,
@@ -1147,8 +1213,8 @@ export default function ListeningTestPage() {
                         }}
                         className={`flex h-10 w-full cursor-pointer items-center justify-center rounded-lg border text-sm font-medium transition ${
                           answered
-                            ? "border-zinc-400 bg-zinc-100 text-zinc-800 dark:border-zinc-500 dark:bg-zinc-700 dark:text-zinc-100"
-                            : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                            ? questionNavAnsweredClass
+                            : questionBoardUnansweredClass
                         }`}
                       >
                         {qNum}
@@ -1212,6 +1278,14 @@ export default function ListeningTestPage() {
           correctAnswers={correctAnswers}
           answers={answers}
           isCorrect={isCorrect}
+          formatCorrectAnswer={(qNum, ans) =>
+            formatListeningResultCorrectAnswer(
+              qNum,
+              ans,
+              correctAnswers!,
+              chooseTwoPairs,
+            )
+          }
         />
       )}
 

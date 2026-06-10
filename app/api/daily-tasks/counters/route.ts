@@ -8,6 +8,10 @@ import { reconcileChessPuzzleDailyCounterFromAttempts } from "@/lib/chess/chess-
 import { resolveAppCalendarDate } from "@/lib/daily-task-date";
 import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import { reconcileIeltsWritingDailyCompletion } from "@/lib/daily-ielts-writing-task";
+import {
+  syncYoutubeLearnTaskCompletion,
+  YOUTUBE_LEARN_TASK_ID,
+} from "@/lib/daily-youtube-learn";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 function getLocalDate(req: Request, body?: { date?: string }): string {
@@ -40,6 +44,7 @@ export async function GET(req: Request) {
     reconcileIeltsWritingDailyCompletion(db, user.id, today).catch(() => {}),
     reconcileDailyCounterCompletions(db, user.id, today).catch(() => {}),
     reconcileChessPuzzleDailyCounterFromAttempts(user.id, today).catch(() => {}),
+    syncYoutubeLearnTaskCompletion(db, user.id, today).catch(() => {}),
   ]);
 
   // Re-read counters after reconciliation may have changed completion rows.
@@ -151,14 +156,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: rpcErr.message }, { status: 500 });
   }
 
-  const completed = await syncCounterTaskCompletion(
-    db,
-    user.id,
-    today,
-    taskKey,
-    value,
-    threshold,
-  );
+  const completed =
+    taskKey === YOUTUBE_LEARN_TASK_ID
+      ? await syncYoutubeLearnTaskCompletion(db, user.id, today)
+      : await syncCounterTaskCompletion(
+          db,
+          user.id,
+          today,
+          taskKey,
+          value,
+          threshold,
+        );
 
   return NextResponse.json({ value, completed, threshold });
 }

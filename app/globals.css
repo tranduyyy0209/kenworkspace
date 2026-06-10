@@ -557,7 +557,7 @@ body {
 .watch-party-subtitle-overlay {
   position: absolute;
   inset-inline: 4%;
-  bottom: 3.25rem;
+  bottom: 1.5rem;
   z-index: 4;
   display: flex;
   flex-direction: column;
@@ -575,6 +575,16 @@ body {
 
 .watch-party-subtitle-overlay.watch-party-subtitle-hover-hide:hover {
   opacity: 0;
+}
+
+.watch-party-subtitle-overlay.watch-party-subtitle-selectable {
+  z-index: 20;
+  pointer-events: auto;
+  cursor: text;
+}
+
+.watch-party-subtitle-overlay.watch-party-subtitle-selectable p {
+  user-select: text;
 }
 
 .watch-party-subtitle-overlay p {
@@ -1130,6 +1140,8 @@ body {
   max-height: none !important;
   border: 0 !important;
   display: block !important;
+  /* Block YouTube's built-in center play/pause flash — we use custom controls. */
+  pointer-events: none !important;
 }
 
 /* Watch party: true viewport fill in Element.requestFullscreen — avoids empty band under controls */

@@ -74,3 +74,13 @@ export function findActiveCueText(cues: VttCue[], timeSec: number): string {
     const active = cues.filter((c) => timeSec >= c.start && timeSec < c.end);
     return active.map((c) => c.text).join("\n");
 }
+
+/** Index of the cue at or before `timeSec` (for transcript highlight). */
+export function activeCueIndex(cues: VttCue[], timeSec: number): number {
+    for (let i = cues.length - 1; i >= 0; i--) {
+        if (timeSec >= cues[i]!.start) {
+            return i;
+        }
+    }
+    return -1;
+}

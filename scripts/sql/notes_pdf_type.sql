@@ -1,5 +1,6 @@
 -- PDF notes: extends note_type to allow 'pdf'. Body holds the storage path,
--- title holds the original file name. Run after notes_diary_columns.sql.
+-- title holds the original file name. Idempotent — safe if notes_diary_columns.sql
+-- already includes 'pdf' in the check constraint.
 -- The PDF binary itself lives in Supabase Storage bucket 'notes-pdfs',
 -- which must be created manually in the Supabase dashboard (private; access
 -- is brokered by /api/notes/[noteId]/pdf using the service role).

@@ -18,10 +18,8 @@ import {
   getPartContent,
   type PartContentMap,
 } from "@/lib/listening-part-content";
-import {
-  normalizeListeningAnswer,
-  rawScoreToBand,
-} from "@/lib/listening-utils";
+import { rawScoreToBand } from "@/lib/listening-utils";
+import { computeListeningCorrectCount as computeListeningCorrectCountFromPairs } from "@/lib/listening-choose-two-score";
 
 export const LISTENING_PART_COUNT = 4;
 export const LISTENING_QUESTIONS_PER_PART = 10;
@@ -121,19 +119,7 @@ export function computeListeningCorrectCount(
   answers: Record<number, string>,
   correctAnswers: Record<number, string | string[]>,
 ): number {
-  return Object.keys(correctAnswers)
-    .map(Number)
-    .filter((qNum) => {
-      const userAnswer = normalizeListeningAnswer(answers[qNum] ?? "");
-      const expected = correctAnswers[qNum];
-      if (expected === undefined) return false;
-      if (Array.isArray(expected)) {
-        return expected.some(
-          (item) => normalizeListeningAnswer(String(item)) === userAnswer,
-        );
-      }
-      return normalizeListeningAnswer(String(expected)) === userAnswer;
-    }).length;
+  return computeListeningCorrectCountFromPairs(answers, correctAnswers);
 }
 
 export function computeListeningBandFromAnswers(

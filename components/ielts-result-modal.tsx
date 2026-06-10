@@ -1,6 +1,6 @@
 "use client";
 import { X } from "lucide-react";
-import { formatCorrectAnswer, rawScoreToBand } from "@/lib/listening-utils";
+import { formatCorrectAnswer as defaultFormatCorrectAnswer, rawScoreToBand } from "@/lib/listening-utils";
 import { useI18n } from "@/components/i18n-provider";
 export type IeltsAnswer = string | string[];
 type Props = {
@@ -8,10 +8,11 @@ type Props = {
     correctAnswers: Record<number, IeltsAnswer> | undefined;
     answers: Record<number, string>;
     isCorrect: (qNum: number) => boolean | null;
+    formatCorrectAnswer?: (qNum: number, ans: IeltsAnswer) => string;
     totalCount?: number;
     onAddFlashcard?: (word: string) => void;
 };
-export function IeltsResultModal({ onClose, correctAnswers, answers, isCorrect, totalCount = 40, onAddFlashcard, }: Props) {
+export function IeltsResultModal({ onClose, correctAnswers, answers, isCorrect, formatCorrectAnswer, totalCount = 40, onAddFlashcard, }: Props) {
     const { t } = useI18n();
     const correctCount = correctAnswers
         ? Object.keys(correctAnswers).filter((q) => isCorrect(Number(q)) === true).length
@@ -55,7 +56,9 @@ export function IeltsResultModal({ onClose, correctAnswers, answers, isCorrect, 
                 const correct = isCorrect(qNum);
                 const userAns = answers[qNum] ?? "";
                 const correctAns = correctAnswers[qNum];
-                const correctStr = correctAns !== undefined ? formatCorrectAnswer(correctAns) : "";
+                const correctStr = correctAns !== undefined
+                    ? (formatCorrectAnswer?.(qNum, correctAns) ?? defaultFormatCorrectAnswer(correctAns))
+                    : "";
                 const wordToAdd = correctStr.split(",")[0]?.trim() || correctStr || userAns;
                 return (<tr key={qNum} className={correct === true
                         ? "bg-emerald-50/80 dark:bg-emerald-950/30"

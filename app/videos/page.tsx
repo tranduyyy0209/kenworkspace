@@ -18,6 +18,7 @@ import {
   type YTLiveVideo, type YTPlaylist, type YTSavedVideo, type YTVideo,
 } from "@/lib/youtube-storage";
 import { YouTubePlayer } from "@/components/youtube-player";
+import { YoutubeLearnSidebar } from "@/components/youtube/youtube-learn-sidebar";
 import { useYTPlayer, type YTQueueItem } from "@/lib/yt-player-context";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -285,7 +286,7 @@ export default function VideosPage() {
 
   const [feedVersion, setFeedVersion] = useState(0);
   const [libCollapsed, setLibCollapsed] = useState(false);
-  const [queueCollapsed, setQueueCollapsed] = useState(false);
+  const [learnPanelCollapsed, setLearnPanelCollapsed] = useState(false);
   const [playerMinimized, setPlayerMinimized] = useState(false);
 
   // Pagination — only set for single-channel/playlist views; null otherwise.
@@ -433,6 +434,21 @@ export default function VideosPage() {
       publishedAt: "publishedAt" in v ? v.publishedAt : undefined,
     };
   }
+
+  // Keep inline player in sync when queue auto-advances (dock or ended handler).
+  useEffect(() => {
+    if (!playingVideo || !ytCtx.current) return;
+    if (ytCtx.current.videoId === playingVideo.videoId) return;
+    setPlayingVideo({
+      ...playingVideo,
+      videoId: ytCtx.current.videoId,
+      title: ytCtx.current.title,
+      thumbnail: ytCtx.current.thumbnail,
+      channelTitle: ytCtx.current.channelTitle,
+      publishedAt: ytCtx.current.publishedAt ?? playingVideo.publishedAt,
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ytCtx.current?.videoId, ytCtx.queueIdx]);
 
   function handlePlayVideo(v: YTVideo | YTSavedVideo | MyPlaylistItem) {
     setPlayerMinimized(false);
@@ -607,6 +623,34 @@ export default function VideosPage() {
     : view.type === "all" ? videos.slice(0, allChannelsLimit)
     : videos;
   const allHasMore = view.type === "all" && videos.length > allChannelsLimit;
+
+  function handlePlayQueueItem(item: YTQueueItem) {
+    const match =
+      displayedVideos.find((v) => v.videoId === item.videoId) ??
+      savedVideos.find((v) => v.videoId === item.videoId) ??
+      myPlaylistItems.find((v) => v.videoId === item.videoId);
+    if (match) {
+      handlePlayVideo(match);
+      return;
+    }
+    setPlayerMinimized(false);
+    setPlayingVideo({
+      videoId: item.videoId,
+      title: item.title,
+      thumbnail: item.thumbnail,
+      channelTitle: item.channelTitle,
+      publishedAt: item.publishedAt ?? "",
+    } as YTVideo);
+    const idx = ytCtx.queue.findIndex((q) => q.videoId === item.videoId);
+    if (idx >= 0) ytCtx.playAt(idx);
+    else {
+      ytCtx.play(
+        item,
+        ytCtx.queue.length > 0 ? [...ytCtx.queue, item] : [item],
+        ytCtx.queue.length,
+      );
+    }
+  }
 
   // ── sidebar content ──────────────────────────────────────────────────────────
   const navBtn = (active: boolean) =>
@@ -831,11 +875,13 @@ export default function VideosPage() {
           </div>
 
           {/* Content: player + queue OR grid */}
-          {/* Mini PiP player — stays mounted so iframe keeps playing */}
+          {/* Mini player: hidden iframe + one chip to reopen */}
           {playingVideo && playerMinimized && (
-            <div className="fixed z-30 w-[min(18rem,calc(100vw-1rem-env(safe-area-inset-left)-env(safe-area-inset-right)))] rounded-xl overflow-hidden shadow-2xl ring-1 ring-black/20 dark:ring-white/10 bg-zinc-900 flex flex-col bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))] right-[max(1.25rem,env(safe-area-inset-right,0px))]">
-              {/* Player area */}
-              <div className="relative aspect-video w-full">
+            <>
+              <div
+                className="pointer-events-none fixed -left-[9999px] top-0 h-[180px] w-[320px] overflow-hidden opacity-0"
+                aria-hidden
+              >
                 <YouTubePlayer
                   videoId={playingVideo.videoId}
                   title={playingVideo.title}
@@ -853,31 +899,22 @@ export default function VideosPage() {
                     followingChannelId === playingVideo.channelId
                   }
                   onFollowChannel={handleFollowChannel}
-                  onClose={() => { setPlayingVideo(null); setPlayerMinimized(false); }}
+                  onClose={() => {
+                    setPlayingVideo(null);
+                    setPlayerMinimized(false);
+                  }}
                   onAddToPlaylist={() => setAddToPlModal(playingVideo)}
                 />
               </div>
-              {/* Always-visible bottom bar */}
-              <div className="flex items-center gap-2 bg-zinc-900 px-2.5 py-1.5">
-                <p className="flex-1 min-w-0 text-[11px] font-medium text-zinc-200 truncate">
-                  {playingVideo.title}
-                </p>
-                <button
-                  onClick={() => setPlayerMinimized(false)}
-                  className="shrink-0 rounded-md bg-zinc-700 hover:bg-zinc-600 px-2 py-0.5 text-[10px] font-semibold text-white transition-colors"
-                  title="Expand player"
-                >
-                  ↗ Mở rộng
-                </button>
-                <button
-                  onClick={() => { setPlayingVideo(null); setPlayerMinimized(false); }}
-                  className="shrink-0 rounded-md bg-zinc-700 hover:bg-red-600 px-2 py-0.5 text-[10px] font-semibold text-zinc-300 hover:text-white transition-colors"
-                  title="Close"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
+              <button
+                type="button"
+                onClick={() => setPlayerMinimized(false)}
+                className="fixed z-30 bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[max(1.25rem,env(safe-area-inset-right))] flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 shadow-lg ring-1 ring-black/5 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:ring-white/10 dark:hover:bg-zinc-800"
+              >
+                <PanelRightOpen className="h-4 w-4 shrink-0 text-red-500" />
+                Reopen video
+              </button>
+            </>
           )}
           {playingVideo && !playerMinimized ? (
             <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
@@ -912,45 +949,26 @@ export default function VideosPage() {
                   <ExternalLink className="h-3 w-3" /> Open on YouTube
                 </a>
               </div>
-              {/* Queue — capped height on phone/tablet portrait so the player keeps space */}
-              <div className={`shrink-0 w-full border-t lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-800 flex flex-col min-h-0 max-h-[min(38vh,260px)] lg:max-h-none transition-[width] duration-200 overflow-hidden ${queueCollapsed ? "lg:w-10" : "lg:w-72 xl:w-80"}`}>
-                <div className="flex items-center justify-between px-2 py-2 sticky top-0 bg-white dark:bg-zinc-950 z-10 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
-                  {!queueCollapsed && (
-                    <span className="pl-2 text-xs font-semibold text-zinc-400 uppercase tracking-wider">Up next</span>
-                  )}
-                  <button
-                    onClick={() => setQueueCollapsed((v) => !v)}
-                    className={`rounded-lg p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors ${queueCollapsed ? "mx-auto" : "ml-auto"}`}
-                    title={queueCollapsed ? "Expand queue" : "Collapse queue"}
-                  >
-                    {queueCollapsed ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
-                  </button>
-                </div>
-                {!queueCollapsed && (loadingFeed ? (
-                  <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-zinc-400" /></div>
-                ) : (
-                  <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-0.5 px-2 pb-4 pt-1 overscroll-contain">
-                    {displayedVideos.filter((v) => v.videoId !== playingVideo.videoId).map((v) => (
-                      <button
-                        key={v.videoId}
-                        onClick={() => handlePlayVideo(v)}
-                        className="flex items-start gap-2.5 rounded-lg p-2 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                      >
-                        <div className="relative shrink-0 w-28 aspect-video rounded overflow-hidden bg-zinc-200 dark:bg-zinc-700">
-                          <Image src={v.thumbnail} alt={v.title} fill sizes="112px" className="object-cover" unoptimized />
-                          <div className="absolute inset-0 flex items-center justify-center opacity-0 hover:opacity-100 bg-black/30 transition-opacity">
-                            <Play className="h-5 w-5 text-white fill-white" />
-                          </div>
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p title={v.title} className="text-xs font-medium text-zinc-800 dark:text-zinc-200 line-clamp-2 leading-snug">{v.title}</p>
-                          <p className="mt-0.5 text-[10px] text-zinc-400 truncate">{v.channelTitle}</p>
-                          <p className="text-[10px] text-zinc-400">{relativeTime(v.publishedAt)}</p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                ))}
+              {/* Learning panel: transcript + up next */}
+              <div className={`relative shrink-0 flex min-h-0 max-h-[min(42vh,320px)] lg:max-h-none transition-[width] duration-200 ${learnPanelCollapsed ? "lg:w-10" : "w-full lg:w-80 xl:w-96"}`}>
+                <button
+                  type="button"
+                  onClick={() => setLearnPanelCollapsed((v) => !v)}
+                  className={`absolute top-2 z-20 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 ${learnPanelCollapsed ? "left-1/2 -translate-x-1/2 lg:static lg:translate-x-0" : "right-2 lg:hidden"}`}
+                  title={learnPanelCollapsed ? "Expand panel" : "Collapse panel"}
+                >
+                  {learnPanelCollapsed ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
+                </button>
+                <YoutubeLearnSidebar
+                  videoId={playingVideo.videoId}
+                  videoTitle={playingVideo.title}
+                  channelId={"channelId" in playingVideo ? playingVideo.channelId : undefined}
+                  queueItems={ytCtx.queue}
+                  currentVideoId={playingVideo.videoId}
+                  onPlayVideo={handlePlayQueueItem}
+                  collapsed={learnPanelCollapsed}
+                  onToggleCollapse={() => setLearnPanelCollapsed((v) => !v)}
+                />
               </div>
             </div>
           ) : (

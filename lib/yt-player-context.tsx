@@ -165,17 +165,25 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
 
   const next = useCallback(() => {
     setQueueIdx((i) => {
-      const next = i + 1 < queue.length ? i + 1 : i;
-      setCurrent(queue[next] ?? null);
-      return next;
+      const nextIdx = i + 1 < queue.length ? i + 1 : i;
+      if (nextIdx !== i) {
+        setCurrent(queue[nextIdx] ?? null);
+        setPlaybackState(defaultPlayback);
+        latestCurrentTimeRef.current = 0;
+      }
+      return nextIdx;
     });
   }, [queue]);
 
   const prev = useCallback(() => {
     setQueueIdx((i) => {
-      const prev = i - 1 >= 0 ? i - 1 : 0;
-      setCurrent(queue[prev] ?? null);
-      return prev;
+      const prevIdx = i - 1 >= 0 ? i - 1 : 0;
+      if (prevIdx !== i) {
+        setCurrent(queue[prevIdx] ?? null);
+        setPlaybackState(defaultPlayback);
+        latestCurrentTimeRef.current = 0;
+      }
+      return prevIdx;
     });
   }, [queue]);
 
@@ -184,6 +192,8 @@ export function YTPlayerProvider({ children }: { children: React.ReactNode }) {
     if (!item) return;
     setQueueIdx(idx);
     setCurrent(item);
+    setPlaybackState(defaultPlayback);
+    latestCurrentTimeRef.current = 0;
   }, [queue]);
 
   const close = useCallback(() => {

@@ -21,6 +21,10 @@ import { LEGACY_CHESS_TASK_IDS, RETIRED_DAILY_TASK_IDS } from "@/lib/daily-task-
 import { ensureIeltsSpeakingPracticeTemplate } from "@/lib/daily-task-ielts-migrations";
 import { reconcileIeltsWritingDailyCompletion } from "@/lib/daily-ielts-writing-task";
 import {
+  YOUTUBE_LEARN_TASK_ID,
+  YOUTUBE_VOCAB_TARGET,
+} from "@/lib/daily-youtube-learn";
+import {
   VOCAB_AI_DAILY_HREF,
   VOCAB_AI_DAILY_LABEL,
   VOCAB_AI_DAILY_TARGET,
@@ -682,6 +686,39 @@ export async function GET(req: Request) {
     ieltsWritingRow.label = "IELTS Writing";
     ieltsWritingRow.href = "/ielts-writing";
     ieltsWritingRow.target_count = 150;
+  }
+
+  const hasYoutubeLearn = rows.some((r) => r.id === YOUTUBE_LEARN_TASK_ID);
+  if (!hasYoutubeLearn) {
+    const ytSeed = DEFAULT_DAILY_TASK_TEMPLATES.find(
+      (t) => t.id === YOUTUBE_LEARN_TASK_ID,
+    );
+    const anchor =
+      rows.find((r) => r.id === "ielts_watch") ??
+      rows.find((r) => r.id === "meditation_10min");
+    const insertAt = ytSeed?.sort_order ?? (anchor?.sort_order ?? 13) + 1;
+    const { data: bumpRows } = await db
+      .from("daily_task_templates")
+      .select("id, sort_order")
+      .eq("user_id", user.id)
+      .gte("sort_order", insertAt);
+    for (const r of bumpRows ?? []) {
+      await db
+        .from("daily_task_templates")
+        .update({ sort_order: r.sort_order + 1 })
+        .eq("user_id", user.id)
+        .eq("id", r.id);
+    }
+    await db.from("daily_task_templates").insert({
+      user_id: user.id,
+      id: YOUTUBE_LEARN_TASK_ID,
+      label: ytSeed?.label ?? "YouTube learn",
+      href: ytSeed?.href ?? "/videos",
+      sort_order: insertAt,
+      target_count: ytSeed?.target_count ?? YOUTUBE_VOCAB_TARGET,
+      is_default: true,
+    });
+    rows = await fetchUserTemplates(db, user.id);
   }
 
   rows = await purgeRetiredTemplates(db, user.id, rows);

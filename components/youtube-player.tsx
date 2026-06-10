@@ -7,9 +7,16 @@ import {
 import {
   loadYoutubeIframeApi,
   YT_STATE_BUFFERING,
+  YT_STATE_ENDED,
   YT_STATE_PLAYING,
   type YtPlayerApi,
 } from "@/lib/youtube-watch";
+import {
+  isSoftPaused,
+  releaseSoftPause,
+  resumeYoutube,
+  softPauseYoutube,
+} from "@/lib/youtube-soft-pause";
 import { useYTPlayer } from "@/lib/yt-player-context";
 
 const SPEED_OPTIONS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -55,6 +62,7 @@ export function YouTubePlayer({
     latestCurrentTimeRef,
     activePlayerRef,
     setMainPlayerActive,
+    next,
   } = useYTPlayer();
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -82,6 +90,7 @@ export function YouTubePlayer({
       // Save final position to context before handing back to dock
       try {
         const finalTime = playerRef.current?.getCurrentTime() ?? latestCurrentTimeRef.current;
+        if (playerRef.current) releaseSoftPause(playerRef.current);
         updatePlaybackState({ currentTime: finalTime, playing: false, ready: false });
       } catch { /* ignore */ }
       activePlayerRef.current = null;
@@ -145,6 +154,18 @@ export function YouTubePlayer({
           },
           onStateChange: (e) => {
             if (cancelled) return;
+            if (e.data === YT_STATE_ENDED) {
+              releaseSoftPause(e.target);
+              setPlaying(false);
+              updatePlaybackState({ playing: false });
+              next();
+              return;
+            }
+            if (isSoftPaused(e.target)) {
+              setPlaying(false);
+              updatePlaybackState({ playing: false });
+              return;
+            }
             const isPlaying = e.data === YT_STATE_PLAYING || e.data === YT_STATE_BUFFERING;
             setPlaying(isPlaying);
             updatePlaybackState({ playing: isPlaying });
@@ -168,6 +189,7 @@ export function YouTubePlayer({
 
     return () => {
       cancelled = true;
+      if (playerRef.current) releaseSoftPause(playerRef.current);
       try { playerRef.current?.destroy(); } catch { /* ignore */ }
       playerRef.current = null;
     };
@@ -210,10 +232,22 @@ export function YouTubePlayer({
     const p = playerRef.current;
     if (!p) return;
     try {
-      if (p.getPlayerState() === YT_STATE_PLAYING) p.pauseVideo();
-      else p.playVideo();
+      if (isSoftPaused(p)) {
+        resumeYoutube(p);
+        setPlaying(true);
+        updatePlaybackState({ playing: true });
+      } else if (
+        p.getPlayerState() === YT_STATE_PLAYING ||
+        p.getPlayerState() === YT_STATE_BUFFERING
+      ) {
+        softPauseYoutube(p);
+        setPlaying(false);
+        updatePlaybackState({ playing: false });
+      } else {
+        resumeYoutube(p);
+      }
     } catch { /* ignore */ }
-  }, []);
+  }, [updatePlaybackState]);
 
   const skip = useCallback((delta: number) => {
     const p = playerRef.current;

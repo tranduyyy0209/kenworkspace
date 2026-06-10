@@ -22,6 +22,7 @@ import {
 import {
   loadYoutubeIframeApi,
   YT_STATE_BUFFERING,
+  YT_STATE_ENDED,
   YT_STATE_PLAYING,
   type YtPlayerApi,
 } from "@/lib/youtube-watch";
@@ -232,6 +233,7 @@ export function YouTubeDock() {
   const seekingRef = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname() ?? "";
+  const onVideosHub = pathname === "/videos";
   const isMeetLikeRoute =
     pathname === "/watch" ||
     pathname.startsWith("/watch/") ||
@@ -366,7 +368,7 @@ export function YouTubeDock() {
             if (!mainPlayerActiveRef.current) {
               updatePlaybackState({ playing: isPlaying });
             }
-            if (e.data === 0) next();
+            if (e.data === YT_STATE_ENDED) next();
           },
         },
       });
@@ -485,6 +487,11 @@ export function YouTubeDock() {
   }
 
   if (dockUiHidden) {
+    return null;
+  }
+
+  /** Inline player on /videos owns playback — avoid duplicate dock UI. */
+  if (onVideosHub && mainPlayerActive) {
     return null;
   }
 

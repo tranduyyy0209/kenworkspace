@@ -17,6 +17,12 @@ import {
   IELTS_WRITING_DAILY_TASK_ID,
   IELTS_WRITING_WORDS_COUNTER_KEY,
 } from "@/lib/daily-ielts-writing-task";
+import {
+  YOUTUBE_LEARN_TASK_ID,
+  YOUTUBE_VOCAB_COUNTER_KEY,
+  YOUTUBE_WATCH_COUNTER_KEY,
+  syncYoutubeLearnTaskCompletion,
+} from "@/lib/daily-youtube-learn";
 
 /** Counter-backed daily tasks — keep in sync with daily-tasks-auto-detect.ts */
 export const DAILY_COUNTER_TASKS: Record<string, { counterKey: string }> = {
@@ -27,6 +33,7 @@ export const DAILY_COUNTER_TASKS: Record<string, { counterKey: string }> = {
   chess_puzzles_15: { counterKey: "chess" },
   diary_write: { counterKey: "diary_words" },
   [IELTS_WRITING_DAILY_TASK_ID]: { counterKey: IELTS_WRITING_WORDS_COUNTER_KEY },
+  [YOUTUBE_LEARN_TASK_ID]: { counterKey: YOUTUBE_VOCAB_COUNTER_KEY },
 };
 
 export function isCounterBackedDailyTask(taskKey: string): boolean {
@@ -96,6 +103,10 @@ export async function reconcileDailyCounterCompletions(
   date: string,
 ): Promise<void> {
   for (const [taskKey, { counterKey }] of Object.entries(DAILY_COUNTER_TASKS)) {
+    if (taskKey === YOUTUBE_LEARN_TASK_ID) {
+      await syncYoutubeLearnTaskCompletion(db, userId, date);
+      continue;
+    }
     const threshold = await resolveCounterTaskThreshold(db, userId, taskKey);
     if (!threshold) continue;
 

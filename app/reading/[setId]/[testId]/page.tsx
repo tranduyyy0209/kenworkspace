@@ -20,6 +20,12 @@ import {
 import { splitReadingPassageParagraphs } from "@/lib/reading-passage-format";
 import { getNormalizedAnswer } from "@/lib/ielts-utils";
 import { saveReadingExamProgress } from "@/lib/ielts-exam-save";
+import {
+    clearIeltsExamLocalDraft,
+    pickBestInProgressDraft,
+    readIeltsExamLocalDraft,
+    writeIeltsExamLocalDraft,
+} from "@/lib/ielts-exam-local-draft";
 import { useIeltsExamAuthor } from "@/lib/use-ielts-exam-author";
 import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 import {
@@ -62,17 +68,26 @@ export default function ReadingTestPage() {
         setId: string;
         testId: string;
     }>();
-    const data = useMemo(() => getReadingTest(params.setId ?? "", params.testId ?? ""), [params.setId, params.testId]);
-    const content = useMemo(() => getReadingContent(params.setId ?? "", params.testId ?? ""), [params.setId, params.testId]);
-    const [currentPart, setCurrentPart] = useState<1 | 2 | 3>(1);
-    const [answers, setAnswers] = useState<Record<number, string>>({});
+    const setId = params.setId ?? "";
+    const testId = params.testId ?? "";
+    const data = useMemo(() => getReadingTest(setId, testId), [setId, testId]);
+    const content = useMemo(() => getReadingContent(setId, testId), [setId, testId]);
+    const [currentPart, setCurrentPart] = useState<1 | 2 | 3>(() => {
+        const draft = readIeltsExamLocalDraft("reading", setId, testId);
+        const part = draft?.currentPart ?? 1;
+        return part >= 1 && part <= 3 ? (part as 1 | 2 | 3) : 1;
+    });
+    const [answers, setAnswers] = useState<Record<number, string>>(() => {
+        const draft = readIeltsExamLocalDraft("reading", setId, testId);
+        return draft && !draft.submittedAt ? draft.answers : {};
+    });
     const [submitted, setSubmitted] = useState(false);
     const [showResultModal, setShowResultModal] = useState(false);
     const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
     const { highlights, setHighlights } = useIeltsSharedReviewSync(
         "reading",
-        params.setId ?? "",
-        params.testId ?? "",
+        setId,
+        testId,
     );
     const [toolbar, setToolbar] = useState<
         (IeltsExamToolbarState & {
@@ -89,8 +104,6 @@ export default function ReadingTestPage() {
     const dailyTaskMarkedRef = useRef(false);
     const progressReadyRef = useRef(false);
     const skipAutosaveRef = useRef(true);
-    const setId = params.setId ?? "";
-    const testId = params.testId ?? "";
     const { isFullscreen, toggleFullscreen } = useFullscreen();
     const passageScrollRef = useRef<HTMLDivElement>(null);
     const questionsRef = useRef<HTMLDivElement>(null);
@@ -245,6 +258,7 @@ export default function ReadingTestPage() {
             dailyTaskMarkedRef.current = true;
         }
         if (!setId || !testId || !canEditAnswers) return;
+        clearIeltsExamLocalDraft("reading", setId, testId);
         if (correctAnswers) {
             const { correctCount, totalCount, band } = computeBandFromAnswers(
                 answers,
@@ -278,38 +292,78 @@ export default function ReadingTestPage() {
         if (!setId || !testId) return;
         progressReadyRef.current = false;
         skipAutosaveRef.current = true;
+        setSubmitted(false);
+        const localDraft = readIeltsExamLocalDraft("reading", setId, testId);
+        if (localDraft && !localDraft.submittedAt) {
+            setAnswers(localDraft.answers);
+            const part = localDraft.currentPart;
+            setCurrentPart(part >= 1 && part <= 3 ? (part as 1 | 2 | 3) : 1);
+        } else {
+            setAnswers({});
+            setCurrentPart(1);
+        }
         let cancelled = false;
         void (async () => {
             try {
+                const localDraft = readIeltsExamLocalDraft("reading", setId, testId);
+                let remote:
+                    | {
+                          answers: Record<number, string>;
+                          currentPart: number;
+                          updatedAt?: string | null;
+                          submittedAt?: string | null;
+                      }
+                    | null = null;
+
                 if (user && !isViewingOther) {
                     const res = await authFetch(
                         `/api/reading/progress?setId=${encodeURIComponent(setId)}&testId=${encodeURIComponent(testId)}`,
                     );
-                    if (!res.ok || cancelled) return;
-                    const row = await res.json();
-                    if (!row || cancelled) return;
-                    const restored = parseStoredAnswers(row.answers);
-                    setAnswers(restored);
-                    const part = Number(row.currentPart);
-                    if (part >= 1 && part <= 3) {
-                        setCurrentPart(part as 1 | 2 | 3);
+                    if (res.ok && !cancelled) {
+                        const row = await res.json();
+                        if (row) {
+                            const part = Number(row.currentPart);
+                            remote = {
+                                answers: parseStoredAnswers(row.answers),
+                                currentPart: part >= 1 && part <= 3 ? part : 1,
+                                updatedAt:
+                                    typeof row.updatedAt === "string" ? row.updatedAt : null,
+                                submittedAt:
+                                    typeof row.submittedAt === "string" ? row.submittedAt : null,
+                            };
+                        }
                     }
-                    setSubmitted(Boolean(row.submittedAt));
+                } else {
+                    const row = await getPublicReading(
+                        isViewingOther ? authorUsername : ownUsername,
+                        setId,
+                        testId,
+                    );
+                    if (row && !cancelled) {
+                        remote = {
+                            answers: row.answers,
+                            currentPart: row.currentPart,
+                            updatedAt: null,
+                            submittedAt: row.submittedAt,
+                        };
+                    }
+                }
+
+                if (cancelled) return;
+
+                if (remote?.submittedAt) {
+                    clearIeltsExamLocalDraft("reading", setId, testId);
+                    setAnswers(remote.answers);
+                    setCurrentPart(remote.currentPart as 1 | 2 | 3);
+                    setSubmitted(true);
                     return;
                 }
-                if (isViewingOther) {
-                    const row = await getPublicReading(authorUsername, setId, testId);
-                    if (!row || cancelled) return;
-                    setAnswers(row.answers);
-                    setCurrentPart(row.currentPart);
-                    setSubmitted(Boolean(row.submittedAt));
-                    return;
+
+                const best = pickBestInProgressDraft(localDraft, remote);
+                if (best) {
+                    setAnswers(best.answers);
+                    setCurrentPart(best.currentPart as 1 | 2 | 3);
                 }
-                const row = await getPublicReading(ownUsername, setId, testId);
-                if (!row || cancelled) return;
-                setAnswers(row.answers);
-                setCurrentPart(row.currentPart);
-                setSubmitted(Boolean(row.submittedAt));
             } catch {
                 /* guest or offline */
             } finally {
@@ -322,7 +376,17 @@ export default function ReadingTestPage() {
         return () => {
             cancelled = true;
         };
-    }, [setId, testId, user, authorUsername, isViewingOther]);
+    }, [setId, testId, user, authorUsername, ownUsername, isViewingOther]);
+    useEffect(() => {
+        if (!progressReadyRef.current || !setId || !testId || submitted || !canEditAnswers) {
+            return;
+        }
+        writeIeltsExamLocalDraft("reading", setId, testId, {
+            answers,
+            currentPart,
+            submittedAt: null,
+        });
+    }, [answers, currentPart, submitted, setId, testId, canEditAnswers]);
     useEffect(() => {
         if (!progressReadyRef.current || skipAutosaveRef.current) return;
         if (!setId || !testId || submitted || !canEditAnswers) return;
@@ -639,6 +703,7 @@ export default function ReadingTestPage() {
                 setCurrentPart(1);
                 dailyTaskMarkedRef.current = false;
                 skipAutosaveRef.current = true;
+                clearIeltsExamLocalDraft("reading", setId, testId);
                 if (setId && testId) {
                     void saveReadingExamProgress({
                         user,

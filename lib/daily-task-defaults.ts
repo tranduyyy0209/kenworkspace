@@ -108,7 +108,15 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     target_count: 150,
     is_default: true,
   },
-  { id: "meditation_10min", label: "10 min meditation", href: "/", sort_order: 14, target_count: null, is_default: true },
+  {
+    id: "youtube_learn_daily",
+    label: "YouTube learn",
+    href: "/videos",
+    sort_order: 14,
+    target_count: 5,
+    is_default: true,
+  },
+  { id: "meditation_10min", label: "10 min meditation", href: "/", sort_order: 15, target_count: null, is_default: true },
 ];
 
 export const DEFAULT_DAILY_TASK_TEMPLATE_IDS = DEFAULT_DAILY_TASK_TEMPLATES.map((t) => t.id);

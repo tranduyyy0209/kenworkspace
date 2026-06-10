@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -53,7 +54,8 @@ import {
   type RemoteParticipant,
 } from "livekit-client";
 import { toast } from "react-toastify";
-import { CallChatPanel } from "@/components/livekit/CallChatPanel";
+import { WatchPartySidePanel } from "@/components/livekit/WatchPartySidePanel";
+import { WatchPartySubtitleOverlay } from "@/components/livekit/WatchPartyVocabOverlay";
 import { MicLevelBars } from "@/components/livekit/MicLevelBars";
 import { WatchSeekBar } from "@/components/livekit/WatchSeekBar";
 import { WatchPlaylistMenu, type WatchPlaylistClip } from "@/components/livekit/WatchPlaylistMenu";
@@ -79,6 +81,13 @@ import {
   YT_STATE_PLAYING,
   type YtPlayerApi,
 } from "@/lib/youtube-watch";
+import {
+  resumeYoutube,
+  softPauseYoutube,
+} from "@/lib/youtube-soft-pause";
+import {
+  watchPartyMediaStorageKey,
+} from "@/lib/watch-party-words-storage";
 import { useMeetsLocalMicLevel } from "@/lib/use-meets-local-mic-level";
 import { useWatchHlsVideo } from "@/hooks/use-watch-hls-video";
 import {
@@ -113,7 +122,7 @@ const MOBILE_CHAT_DRAWER =
   "relative z-10 flex h-[100dvh] w-full sm:w-80 md:w-96 flex-col overflow-hidden border-l border-zinc-200 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.12)] animate-in slide-in-from-right duration-200 ease-out";
 
 const WATCH_CHAT_DESKTOP =
-  "hidden h-full min-h-0 w-full max-w-[min(280px,32vw)] shrink-0 flex-col overflow-hidden !rounded-lg border border-zinc-200 bg-white lg:flex";
+  "hidden h-full min-h-0 w-full max-w-[min(360px,36vw)] shrink-0 flex-col overflow-hidden !rounded-lg border border-zinc-200 bg-white lg:flex";
 
 type CloudUploadDraft = {
   url: string;
@@ -241,46 +250,36 @@ function WatchConnectionBanner({
     setRetrying(false);
   }, [onManualRetry]);
 
-  if (phase === "hidden") {
+  if (phase === "hidden" || phase === "connecting") {
     return null;
   }
 
   const isFailed = phase === "failed";
   return (
     <div
-      className={`mx-3 mt-2 shrink-0 rounded-xl border px-3 py-2.5 text-sm ${
-        isFailed
-          ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-100"
-          : "border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200"
-      }`}
+      className="mx-3 mt-2 shrink-0 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-100"
       role="status"
     >
       <p className="font-medium">
-        {isFailed
-          ? rateLimited
-            ? t("watchLivekitRateLimitedTitle")
-            : t("watchLivekitFailedTitle")
-          : t("watchLivekitConnectingTitle")}
+        {rateLimited
+          ? t("watchLivekitRateLimitedTitle")
+          : t("watchLivekitFailedTitle")}
       </p>
       <p className="mt-1 text-xs leading-relaxed opacity-90">
-        {isFailed
-          ? rateLimited
-            ? t("watchLivekitRateLimitedHint")
-            : t("watchLivekitFailedHint")
-          : t("watchLivekitConnectingHint")}
+        {rateLimited
+          ? t("watchLivekitRateLimitedHint")
+          : t("watchLivekitFailedHint")}
       </p>
-      {isFailed ? (
-        <button
-          type="button"
-          disabled={retrying}
-          onClick={() => {
-            void retryConnect();
-          }}
-          className="mt-2 rounded-lg border border-amber-400/80 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100/80 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-900/60"
-        >
-          {retrying ? t("watchLivekitRetrying") : t("watchLivekitRetry")}
-        </button>
-      ) : null}
+      <button
+        type="button"
+        disabled={retrying}
+        onClick={() => {
+          void retryConnect();
+        }}
+        className="mt-2 rounded-lg border border-amber-400/80 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100/80 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-900/60"
+      >
+        {retrying ? t("watchLivekitRetrying") : t("watchLivekitRetry")}
+      </button>
     </div>
   );
 }
@@ -486,7 +485,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const rawMicStreamRef = useRef<MediaStream | null>(null);
   const customMicTrackRef = useRef<LocalAudioTrack | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
-  const [desktopChatOpen, setDesktopChatOpen] = useState(false);
+  const [desktopChatOpen, setDesktopChatOpen] = useState(true);
+  const [sidePanelTab, setSidePanelTab] = useState<"chat" | "subtitles">("subtitles");
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cloudInputRef = useRef<HTMLInputElement>(null);
@@ -499,6 +499,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const applyingRemote = useRef(false);
   const lastSeekBroadcast = useRef(0);
   const scrubbingRef = useRef(false);
+  const pendingScrubTimeRef = useRef<number | null>(null);
   const videoTapClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingVideoUiTimeRef = useRef(0);
   const videoUiTimeRafRef = useRef<number | null>(null);
@@ -524,6 +525,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const [showSubtitleMenu, setShowSubtitleMenu] = useState(false);
   const subtitleRawRef = useRef<string | null>(null);
   const subtitleCuesRef = useRef<VttCue[]>([]);
+  const [subtitleCues, setSubtitleCues] = useState<VttCue[]>([]);
   const [subtitleOverlay, setSubtitleOverlay] = useState("");
   const [subtitleStyle, setSubtitleStyle] = useState<SubtitleStylePrefs>(readSubtitleStylePrefs);
   const subtitleMenuRef = useRef<HTMLDivElement>(null);
@@ -612,6 +614,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   useEffect(() => {
     if (!subtitleUrl) {
       subtitleCuesRef.current = [];
+      setSubtitleCues([]);
       setSubtitleOverlay("");
       return;
     }
@@ -628,6 +631,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
         catch {
           if (!cancelled) {
             subtitleCuesRef.current = [];
+            setSubtitleCues([]);
             setSubtitleOverlay("");
           }
           return;
@@ -638,7 +642,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       }
       const vtt = shiftSubtitleContent(srtToVtt(raw), subtitleDelay);
       if (!cancelled) {
-        subtitleCuesRef.current = parseVttCues(vtt);
+        const cues = parseVttCues(vtt);
+        subtitleCuesRef.current = cues;
+        setSubtitleCues(cues);
       }
     })();
     return () => {
@@ -717,6 +723,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
     });
     subtitleRawRef.current = null;
     subtitleCuesRef.current = [];
+    setSubtitleCues([]);
     setSubtitleOverlay("");
     setSubtitleDelay(0);
     setShowSubtitleMenu(false);
@@ -2059,11 +2066,17 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const durationSafe = Number.isFinite(duration) && duration > 0 ? duration : 0;
   const hasMedia = Boolean(objectUrl || (youtubeId && ytReady));
   const showEmptyStage = !objectUrl && !youtubeId;
-  const showFilePlayPrompt =
-    Boolean(objectUrl)
-    && !youtubeId
-    && (fileVideoLoadState === "ready" || durationSafe > 0)
-    && !playing;
+
+  const watchMediaKey = useMemo(
+    () =>
+      watchPartyMediaStorageKey(
+        youtubeId,
+        objectUrl && !objectUrl.startsWith("blob:") ? objectUrl : null,
+        roomDisplayName,
+      ),
+    [youtubeId, objectUrl, roomDisplayName],
+  );
+
   const fileLoadFailed =
     Boolean(objectUrl) && !youtubeId && fileVideoLoadState === "error";
 
@@ -2134,10 +2147,43 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       const v = videoRef.current;
       if (!v?.src) return;
       setScrubTime(x);
-      v.currentTime = x;
+      pendingScrubTimeRef.current = x;
     },
     [youtubeId],
   );
+
+  const handleSeekScrubEnd = useCallback(() => {
+    const wasScrubbing = scrubbingRef.current;
+    scrubbingRef.current = false;
+    setScrubbing(false);
+
+    if (youtubeId && ytPlayerRef.current) {
+      try {
+        setUiTime(ytPlayerRef.current.getCurrentTime());
+      } catch {
+        /* ignore */
+      }
+      if (wasScrubbing) {
+        void publishState();
+      }
+      return;
+    }
+
+    const v = videoRef.current;
+    const target = pendingScrubTimeRef.current;
+    pendingScrubTimeRef.current = null;
+
+    if (v?.src && target != null && Number.isFinite(target)) {
+      v.currentTime = target;
+      setUiTime(target);
+    } else if (v?.src) {
+      setUiTime(v.currentTime);
+    }
+
+    if (wasScrubbing) {
+      void publishState();
+    }
+  }, [publishState, youtubeId]);
 
   const togglePlay = () => {
     if (youtubeId && ytPlayerRef.current) {
@@ -2355,36 +2401,6 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
     },
     [durationSafe, youtubeId, publishState],
   );
-
-  useEffect(() => {
-    if (!scrubbing) {
-      return;
-    }
-    const end = () => {
-      scrubbingRef.current = false;
-      setScrubbing(false);
-      const v = videoRef.current;
-      if (v?.src) {
-        setUiTime(v.currentTime);
-      } else {
-        const p = ytPlayerRef.current;
-        if (p) {
-          try {
-            setUiTime(p.getCurrentTime());
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-      void publishState();
-    };
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-    return () => {
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-    };
-  }, [scrubbing, publishState]);
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#f9fafb]">
@@ -2902,22 +2918,6 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                           </p>
                         </div>
                       ) : null}
-                      {showFilePlayPrompt ? (
-                        <div className="watch-party-media-status pointer-events-none">
-                          <button
-                            type="button"
-                            onClick={togglePlay}
-                            className="watch-party-play-prompt-btn pointer-events-auto"
-                            aria-label={t("watchPlayerPlay")}
-                          >
-                            <Play className="h-8 w-8" strokeWidth={2} fill="currentColor" aria-hidden />
-                          </button>
-                          <p className="max-w-sm text-sm font-medium text-zinc-100">
-                            {activeMediaTitleRef.current || t("watchTapToPlay")}
-                          </p>
-                          <p className="text-xs text-zinc-400">{t("watchTapToPlayHint")}</p>
-                        </div>
-                      ) : null}
                       {fileLoadFailed ? (
                         <div className="watch-party-media-error absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/90 px-4 text-center">
                           <p className="text-xs text-zinc-300 sm:text-sm">
@@ -3027,26 +3027,16 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         onLocalInteraction();
                       }}
                     />
-                      {subtitleUrl && subtitleOverlay ? (
-                        <div
-                          className={`watch-party-subtitle-overlay${
-                            subtitleStyle.hoverHide ? " watch-party-subtitle-hover-hide" : ""
-                          }`}
-                          style={
-                            {
-                              "--watch-sub-size": `${subtitleFontPx}px`,
-                              "--watch-sub-bg": `rgba(0,0,0,${subtitleStyle.bgOpacity / 100})`,
-                            } as React.CSSProperties
-                          }
-                          aria-live="polite"
-                          title={subtitleStyle.hoverHide ? t("watchSubtitleHoverHideHint") : undefined}
-                        >
-                          {subtitleOverlay.split("\n").map((line, i) => (
-                            <p key={`${i}-${line}`}>{line}</p>
-                          ))}
-                        </div>
-                      ) : null}
                       </>
+                      ) : null}
+                      {subtitleUrl ? (
+                        <WatchPartySubtitleOverlay
+                          subtitleOverlay={subtitleOverlay}
+                          subtitleUrl={subtitleUrl}
+                          subtitleStyle={subtitleStyle}
+                          subtitleFontPx={subtitleFontPx}
+                          hoverHideHint={t("watchSubtitleHoverHideHint")}
+                        />
                       ) : null}
                       {hasMedia && !fileLoadFailed ? (
                         <button
@@ -3084,10 +3074,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       videoSrc={objectUrl && !youtubeId ? objectUrl : null}
                       onPointerDownScrub={handleSeekScrubStart}
                       onScrubChange={handleSeekScrubChange}
-                      onScrubEnd={() => {
-                        scrubbingRef.current = false;
-                        setScrubbing(false);
-                      }}
+                      onScrubEnd={handleSeekScrubEnd}
                     />
                     <span className="tabular-nums text-[10px] leading-none text-zinc-400 shrink-0 w-10 text-left">
                       {formatWatchTime(durationSafe)}
@@ -3626,9 +3613,15 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
 
             {/* Desktop chat toggle + panel */}
             {desktopChatOpen ? (
-              <CallChatPanel
-                variant="watch"
+              <WatchPartySidePanel
                 roomDisplayName={roomDisplayName}
+                mediaTitle={activeMediaTitleRef.current || undefined}
+                subtitleCues={subtitleCues}
+                hasSubtitleSource={Boolean(subtitleUrl)}
+                currentTime={displayTime}
+                mediaKey={watchMediaKey}
+                activeTab={sidePanelTab}
+                onTabChange={setSidePanelTab}
                 className={WATCH_CHAT_DESKTOP}
                 onToggle={() => setDesktopChatOpen(false)}
               />
@@ -3639,7 +3632,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                 className="hidden lg:inline-flex self-start shrink-0 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50 transition-colors shadow-sm"
               >
                 <MessageSquare className="h-3.5 w-3.5" />
-                {t("meetsToggleChatShow")}
+                Panel
               </button>
             )}
           </div>
@@ -3661,10 +3654,16 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
               role="dialog"
               aria-label={t("meetsChatTitle")}
             >
-              <CallChatPanel
-                variant="watch"
-                fillHeight
+              <WatchPartySidePanel
                 roomDisplayName={roomDisplayName}
+                mediaTitle={activeMediaTitleRef.current || undefined}
+                subtitleCues={subtitleCues}
+                hasSubtitleSource={Boolean(subtitleUrl)}
+                currentTime={displayTime}
+                mediaKey={watchMediaKey}
+                activeTab={sidePanelTab}
+                onTabChange={setSidePanelTab}
+                fillHeight
                 className="rounded-none border-0"
                 onToggle={() => setChatOpen(false)}
               />

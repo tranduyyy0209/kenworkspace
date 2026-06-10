@@ -7,11 +7,13 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import Hls from "hls.js";
 import {
   parseYoutubeStoryboardSpec,
   youtubeStoryboardTileAt,
   type YoutubeStoryboardLevel,
 } from "@/lib/youtube-storyboard";
+import { isHlsPlaybackUrl } from "@/lib/watch-hls-url";
 
 export type WatchSeekBarProps = {
   duration: number;
@@ -54,28 +56,82 @@ function timeFromPointer(
 
 function FileSeekPreview({ src, time }: { src: string; time: number }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const hlsRef = useRef<Hls | null>(null);
   const seekGenRef = useRef(0);
-  const [ready, setReady] = useState(false);
+  const [mediaReady, setMediaReady] = useState(false);
+  const [frameReady, setFrameReady] = useState(false);
 
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+
+    setMediaReady(false);
+    setFrameReady(false);
+    hlsRef.current?.destroy();
+    hlsRef.current = null;
+
+    if (isHlsPlaybackUrl(src)) {
+      if (Hls.isSupported()) {
+        const hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: false,
+          maxBufferLength: 10,
+        });
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          setMediaReady(true);
+        });
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (data.fatal) {
+            setMediaReady(false);
+          }
+        });
+        hls.loadSource(src);
+        hls.attachMedia(v);
+        hlsRef.current = hls;
+        return () => {
+          hls.destroy();
+          hlsRef.current = null;
+        };
+      }
+      if (v.canPlayType("application/vnd.apple.mpegurl")) {
+        v.src = src;
+        const onMeta = () => setMediaReady(true);
+        v.addEventListener("loadedmetadata", onMeta);
+        return () => {
+          v.removeEventListener("loadedmetadata", onMeta);
+          v.removeAttribute("src");
+          v.load();
+        };
+      }
+      return;
+    }
+
     if (v.src !== src) {
       v.src = src;
       v.load();
     }
+    const onMeta = () => setMediaReady(true);
+    v.addEventListener("loadedmetadata", onMeta);
+    if (v.readyState >= 1) {
+      setMediaReady(true);
+    }
+    return () => {
+      v.removeEventListener("loadedmetadata", onMeta);
+      v.removeAttribute("src");
+      v.load();
+    };
   }, [src]);
 
   useEffect(() => {
     const v = videoRef.current;
-    if (!v) return;
+    if (!v || !mediaReady) return;
 
     const gen = ++seekGenRef.current;
-    setReady(false);
+    setFrameReady(false);
 
     const markReady = () => {
       if (gen !== seekGenRef.current) return;
-      setReady(v.readyState >= 2 && v.videoWidth > 0);
+      setFrameReady(v.readyState >= 2 && v.videoWidth > 0);
     };
 
     const onSeeked = () => {
@@ -94,18 +150,18 @@ function FileSeekPreview({ src, time }: { src: string; time: number }) {
         markReady();
       }
     } catch {
-      setReady(false);
+      setFrameReady(false);
     }
 
     return () => {
       v.removeEventListener("seeked", onSeeked);
       v.removeEventListener("loadeddata", onSeeked);
     };
-  }, [time, src]);
+  }, [time, src, mediaReady]);
 
   return (
     <>
-      {!ready ? (
+      {!frameReady ? (
         <div className="absolute inset-0 flex items-center justify-center bg-zinc-900">
           <div className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-600 border-t-zinc-200" />
         </div>
@@ -115,7 +171,7 @@ function FileSeekPreview({ src, time }: { src: string; time: number }) {
         className="h-full w-full object-cover"
         muted
         playsInline
-        preload="metadata"
+        preload="auto"
         tabIndex={-1}
         aria-hidden
       />
@@ -225,12 +281,7 @@ export function WatchSeekBar({
       }
 
       if (videoSrc) {
-        if (videoSrc.startsWith("blob:")) {
-          queueFilePreview(time, leftPx);
-        } else {
-          setPreview({ time, leftPx });
-          setFilePreviewTime(null);
-        }
+        queueFilePreview(time, leftPx);
         return;
       }
 
@@ -240,15 +291,21 @@ export function WatchSeekBar({
     [disabled, duration, queueFilePreview, videoSrc, youtubeId],
   );
 
+  const onPointerMoveOverSeek = useCallback(
+    (clientX: number) => {
+      if (disabled) return;
+      updatePreviewAt(clientX);
+      if (scrubbingRef.current) {
+        const track = trackRef.current;
+        if (!track) return;
+        onScrubChange(timeFromPointer(clientX, track, duration));
+      }
+    },
+    [disabled, duration, onScrubChange, updatePreviewAt],
+  );
+
   const onTrackPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (disabled) return;
-    updatePreviewAt(e.clientX);
-    if (scrubbingRef.current) {
-      const track = trackRef.current;
-      if (!track) return;
-      const t = timeFromPointer(e.clientX, track, duration);
-      onScrubChange(t);
-    }
+    onPointerMoveOverSeek(e.clientX);
   };
 
   const onTrackPointerLeave = () => {
@@ -347,6 +404,20 @@ export function WatchSeekBar({
           e.stopPropagation();
           if (disabled) return;
           beginScrub(e.clientX);
+        }}
+        onPointerMove={(e) => {
+          e.stopPropagation();
+          onPointerMoveOverSeek(e.clientX);
+        }}
+        onPointerEnter={(e) => {
+          if (disabled) return;
+          updatePreviewAt(e.clientX);
+        }}
+        onPointerLeave={() => {
+          if (!scrubbingRef.current) {
+            setPreview(null);
+            setFilePreviewTime(null);
+          }
         }}
         onChange={(e) => {
           const x = Number(e.target.value);

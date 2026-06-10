@@ -45,7 +45,7 @@ export function ChooseTwoSection({ block, segmentIdPrefix, isCorrect, submitted,
         : block.qNums.length > 0 && block.qNums.every((n) => isCorrect(n) === true);
     const correctLetters: string[] = submitted
         ? (getCorrectAnswerText?.(primary) ?? "")
-            .split(/\s*[/,]\s*/)
+            .split(/\s*(?:\/|,| or )\s*/i)
             .map((s) => s.trim().toUpperCase())
             .filter(Boolean)
         : [];

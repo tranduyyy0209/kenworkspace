@@ -28,3 +28,11 @@ export const listeningQuestionTextClass = ieltsQuestionTextClass;
 export const listeningOptionClass = ieltsOptionClass;
 export const listeningRadioClass = ieltsRadioClass;
 export const listeningSectionCardClass = ieltsSectionCardClass;
+
+/** Question nav / board — answered vs unanswered (Reading + Listening). */
+export const questionNavAnsweredClass =
+    "border-emerald-500 bg-emerald-50 text-emerald-800 dark:border-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-200";
+export const questionNavUnansweredClass =
+    "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-400";
+export const questionBoardUnansweredClass =
+    "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700";

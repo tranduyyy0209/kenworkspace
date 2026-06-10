@@ -1,4 +1,5 @@
 /** YouTube IFrame Player API — state codes */
+export const YT_STATE_ENDED = 0;
 export const YT_STATE_PLAYING = 1;
 export const YT_STATE_PAUSED = 2;
 export const YT_STATE_BUFFERING = 3;

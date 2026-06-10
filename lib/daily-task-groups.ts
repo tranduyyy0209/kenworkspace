@@ -4,6 +4,11 @@ import {
   DAILY_COUNTER_TASKS,
   effectiveCounterTargetCount,
 } from "@/lib/daily-task-counter-tasks";
+import {
+  YOUTUBE_LEARN_TASK_ID,
+  YOUTUBE_WATCH_COUNTER_KEY,
+  YOUTUBE_WATCH_TARGET_SECONDS,
+} from "@/lib/daily-youtube-learn";
 export const READING_TASK_IDS = ["read_engoo", "read_guardian"] as const;
 
 export const IELTS_TASK_IDS = [
@@ -97,7 +102,12 @@ export function countTopLevelRemaining(
     const counterCfg = DAILY_COUNTER_TASKS[tmpl.id];
     const target = effectiveCounterTargetCount(tmpl.id, tmpl.targetCount ?? null);
     if (counterCfg && target != null) {
-      return (counters[counterCfg.counterKey] ?? 0) >= target;
+      const raw = counters[counterCfg.counterKey] ?? 0;
+      if (tmpl.id === YOUTUBE_LEARN_TASK_ID) {
+        const watchSec = counters[YOUTUBE_WATCH_COUNTER_KEY] ?? 0;
+        return raw >= target && watchSec >= YOUTUBE_WATCH_TARGET_SECONDS;
+      }
+      return raw >= target;
     }
     return Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt);
   };
