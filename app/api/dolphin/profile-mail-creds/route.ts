@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
       ok: true,
       items: rows.map((r) => ({
         profileId: r.profileId,
-        profileName: r.profileName,
+        profileName: r.profileName ?? null,
         email: r.email,
         mailReaderLine: r.mailReaderLine,
         provider: r.provider,

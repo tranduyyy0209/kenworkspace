@@ -131,13 +131,14 @@ export function BulkCreateForm({
             }
           | { ok: false }
           | null;
-        const line = json?.ok ? json.creds?.mailReaderLine?.trim() : "";
-        if (!res.ok || !line) return;
+        if (!res.ok || !json?.ok) return;
+        const line = json.creds?.mailReaderLine?.trim() ?? "";
+        if (!line) return;
         setValues((prev) => ({
           ...prev,
           notesText: line,
           notesMailProvider:
-            json!.creds!.mailProvider === "hotmail" ? "hotmail" : "gmail",
+            json.creds?.mailProvider === "hotmail" ? "hotmail" : "gmail",
         }));
       })
       .catch(() => {});
