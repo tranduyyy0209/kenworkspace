@@ -7,6 +7,7 @@ import {
 } from "@/lib/dolphin/notes-mail-pool-db";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
+import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 
 export const runtime = "nodejs";
 
@@ -19,9 +20,18 @@ const queryProviderSchema = z.object({
   provider: providerSchema,
 });
 
-export async function GET(req: NextRequest) {
+async function requirePreplyUser(req: NextRequest) {
   const user = await getAuthUser(req);
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  if (!userHasPreplyFeatureAccess(user.username)) {
+    return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  }
+  return { user };
+}
+
+export async function GET(req: NextRequest) {
+  const auth = await requirePreplyUser(req);
+  if (auth.error) return auth.error;
 
   const { searchParams } = new URL(req.url);
   const parsed = queryProviderSchema.safeParse({
@@ -32,19 +42,17 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const count = await getNotesMailPoolCount(
-      user.id,
-      parsed.data.provider,
-    );
+    const count = await getNotesMailPoolCount(parsed.data.provider);
     return NextResponse.json({ count });
-  } catch {
-    return NextResponse.json({ error: "Failed to load pool" }, { status: 500 });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "Failed to load pool";
+    return NextResponse.json({ error: detail }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getAuthUser(req);
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requirePreplyUser(req);
+  if (auth.error) return auth.error;
 
   const body = await req.json().catch(() => null);
   const parsed = addSchema.safeParse(body);
@@ -67,24 +75,26 @@ export async function POST(req: NextRequest) {
   const db = supabaseForUserData();
   const { error } = await db.from("dolphin_notes_mail_pool").upsert(
     lines.map((line) => ({
-      user_id: user.id,
       provider,
       line,
     })),
-    { onConflict: "user_id,provider,line" },
+    { onConflict: "provider,line" },
   );
   if (error) {
-    return NextResponse.json({ error: "Failed to save pool" }, { status: 500 });
+    return NextResponse.json(
+      { error: error.message || "Failed to save pool" },
+      { status: 500 },
+    );
   }
 
-  const count = await getNotesMailPoolCount(user.id, provider, db);
+  const count = await getNotesMailPoolCount(provider, db);
 
   return NextResponse.json({ added: lines.length, count });
 }
 
 export async function DELETE(req: NextRequest) {
-  const user = await getAuthUser(req);
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requirePreplyUser(req);
+  if (auth.error) return auth.error;
 
   const { searchParams } = new URL(req.url);
   const providerParam = searchParams.get("provider");
@@ -96,18 +106,19 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "Invalid provider" }, { status: 400 });
     }
     try {
-      await clearNotesMailPool(user.id, parsed.data.provider);
+      await clearNotesMailPool(parsed.data.provider);
       return NextResponse.json({ ok: true, count: 0 });
-    } catch {
-      return NextResponse.json({ error: "Failed to clear pool" }, { status: 500 });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "Failed to clear pool";
+      return NextResponse.json({ error: detail }, { status: 500 });
     }
   }
 
   try {
-    await clearNotesMailPool(user.id);
+    await clearNotesMailPool();
     return NextResponse.json({ ok: true, count: 0 });
-  } catch {
-    return NextResponse.json({ error: "Failed to clear pool" }, { status: 500 });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "Failed to clear pool";
+    return NextResponse.json({ error: detail }, { status: 500 });
   }
 }
-

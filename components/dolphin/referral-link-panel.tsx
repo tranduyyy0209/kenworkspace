@@ -20,7 +20,10 @@ import {
   DOLPHIN_TOOL_STACK_CLASS,
   Field,
 } from "@/components/dolphin/shared/field";
-import { isDolphinBuffProfileName } from "@/lib/dolphin/dolphin-profile-role-hints";
+import {
+  formatDolphinProfileOptionLabel,
+  isDolphinBuffProfileName,
+} from "@/lib/dolphin/dolphin-profile-role-hints";
 import {
   clearCachedDolphinWsEndpoint,
   readCachedDolphinWsEndpoint,
@@ -53,6 +56,18 @@ function accountOptionKey(profileId: string, mailReaderLine: string): string {
   return `${profileId}::${mailReaderLine}`;
 }
 
+function formatBuffProfileSelectLabel(
+  profile: FarmProfile,
+  account?: AccountOption,
+): string {
+  const base = formatDolphinProfileOptionLabel({
+    id: profile.profileId,
+    name: profile.profileName,
+  });
+  if (!account) return base;
+  return `${base} — ${account.mailReaderLine}`;
+}
+
 export function ReferralLinkPanel() {
   const { t } = useI18n();
   const { user } = useAuth();
@@ -74,7 +89,6 @@ export function ReferralLinkPanel() {
   const [saved, setSaved] = useState(false);
 
   const [buffProfileId, setBuffProfileId] = useState("");
-  const [accountOptionKeySel, setAccountOptionKeySel] = useState("");
   const [accountOptions, setAccountOptions] = useState<AccountOption[]>([]);
   const [notesLine, setNotesLine] = useState("");
   const [mailProvider, setMailProvider] = useState<NotesMailProvider>("gmail");
@@ -85,7 +99,6 @@ export function ReferralLinkPanel() {
     setNotesLine(opt.mailReaderLine);
     setMailProvider(opt.provider);
     setGmailVerificationMode(opt.gmailVerificationMode);
-    setAccountOptionKeySel(opt.key);
   }, []);
 
   const mergeAccountOptions = useCallback(
@@ -145,7 +158,7 @@ export function ReferralLinkPanel() {
     setSelectedId(draft.selectedFarmProfileId);
     setFarmLinks(draft.linksByFarmName);
     setBuffProfileId(draft.buffProfileId);
-    setAccountOptionKeySel(draft.accountOptionKey);
+    if (draft.notesLine.trim()) setNotesLine(draft.notesLine);
     draftHydratedRef.current = true;
   }, []);
 
@@ -173,14 +186,25 @@ export function ReferralLinkPanel() {
 
         const draft = loadReferralLinkDraft();
         const handoff = loadMailLoginHandoff();
-        const preferredKey =
-          draft.accountOptionKey ||
-          (handoff
-            ? accountOptionKey(
-                handoff.profileId,
-                handoff.mailReaderLine || handoff.notesLine,
-              )
-            : "");
+        const savedLine = draft.notesLine.trim();
+        if (savedLine) {
+          if (draft.buffProfileId || handoff?.profileId) {
+            setBuffProfileId(draft.buffProfileId || handoff!.profileId);
+          }
+          const parsed = parseMailLoginLine(savedLine);
+          if (parsed) {
+            setMailProvider(parsed.mailProvider);
+            setGmailVerificationMode(parsed.gmailVerificationMode);
+          }
+          return;
+        }
+
+        const preferredKey = handoff
+          ? accountOptionKey(
+              handoff.profileId,
+              handoff.mailReaderLine || handoff.notesLine,
+            )
+          : "";
         const preferred =
           merged.find((o) => o.key === preferredKey) ?? merged[0];
         if (preferred) {
@@ -208,9 +232,9 @@ export function ReferralLinkPanel() {
       selectedFarmProfileId: selectedId,
       linksByFarmName: farmLinks,
       buffProfileId,
-      accountOptionKey: accountOptionKeySel,
+      notesLine,
     });
-  }, [selectedId, farmLinks, buffProfileId, accountOptionKeySel]);
+  }, [selectedId, farmLinks, buffProfileId, notesLine]);
 
   const loadProfiles = useCallback(async () => {
     if (!allowed) return;
@@ -247,6 +271,14 @@ export function ReferralLinkPanel() {
       .map((p) => ({ profileId: p.profileId, profileName: p.profileName }));
   }, [profiles]);
 
+  const accountByProfileId = useMemo(() => {
+    const map = new Map<string, AccountOption>();
+    for (const opt of accountOptions) {
+      if (!map.has(opt.profileId)) map.set(opt.profileId, opt);
+    }
+    return map;
+  }, [accountOptions]);
+
   const buffProfiles = useMemo<FarmProfile[]>(() => {
     const out: FarmProfile[] = [];
     const seen = new Set<string>();
@@ -272,14 +304,13 @@ export function ReferralLinkPanel() {
     if (match) applyAccountOption(match);
   }
 
-  function handleAccountOptionChange(key: string) {
-    const opt = accountOptions.find((o) => o.key === key);
-    if (!opt) {
-      setAccountOptionKeySel("");
-      return;
+  function handleNotesLineChange(raw: string) {
+    setNotesLine(raw);
+    const parsed = parseMailLoginLine(raw.trim());
+    if (parsed) {
+      setMailProvider(parsed.mailProvider);
+      setGmailVerificationMode(parsed.gmailVerificationMode);
     }
-    applyAccountOption(opt);
-    setBuffProfileId(opt.profileId);
   }
 
   const parsedCreds = useMemo(
@@ -634,30 +665,33 @@ export function ReferralLinkPanel() {
             <option value="">— Buff —</option>
             {buffProfiles.map((p) => (
               <option key={p.profileId} value={p.profileId}>
-                {p.profileName}
+                {formatBuffProfileSelectLabel(p, accountByProfileId.get(p.profileId))}
               </option>
             ))}
           </select>
         </Field>
         <Field
           label={t("dolphinReferralCredsLabel")}
-          className="min-w-0"
+          className="min-w-0 flex-1"
         >
-          <select
-            value={accountOptionKeySel}
-            onChange={(e) => handleAccountOptionChange(e.target.value)}
-            disabled={signupRunning || running || accountOptions.length === 0}
-            className={`${DOLPHIN_TOOL_SELECT_CLASS} font-mono text-sm tracking-tight`}
-          >
-            <option value="">— Account —</option>
-            {accountOptions.map((o) => (
-              <option key={o.key} value={o.key}>
-                {o.email}
-              </option>
-            ))}
-          </select>
+          <input
+            type="text"
+            value={notesLine}
+            onChange={(e) => handleNotesLineChange(e.target.value)}
+            disabled={signupRunning || running}
+            placeholder={t("mailLoginPastePlaceholder")}
+            spellCheck={false}
+            autoComplete="off"
+            className={DOLPHIN_TOOL_GROW_MONO_CLASS}
+          />
         </Field>
       </div>
+
+      {notesLine.trim() && !parsedCreds ? (
+        <p className="text-xs text-amber-700 dark:text-amber-300">
+          {t("mailLoginPasteParseFailed")}
+        </p>
+      ) : null}
 
       {signupRunning ? (
         <div className={DOLPHIN_TOOL_ROW_CLASS}>

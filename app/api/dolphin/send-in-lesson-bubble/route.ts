@@ -123,25 +123,32 @@ export async function POST(req: Request) {
   try {
     assertDolphinAutomationHostAllowed();
     let activeWs = wsEndpoint;
-    try {
-      await sendWithWs(activeWs);
-    } catch (firstErr) {
-      if (!looksLikeCdpDisconnect(firstErr)) throw firstErr;
-      await authenticateDolphinLocalApi();
-      await materializeDolphinBrowserProfile(profileId);
-      const attached = await attachDolphinBrowserProfile(profileId, {
-        knownWsEndpoint: wsEndpoint,
-        profileAlreadyOpen: true,
-      });
-      activeWs = attached.wsEndpoint;
-      await sendWithWs(activeWs);
-      return NextResponse.json({
-        ok: true,
-        profileId,
-        wsEndpoint: activeWs,
-      } satisfies Ok);
+    let lastErr: unknown;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await sendWithWs(activeWs);
+        return NextResponse.json({
+          ok: true,
+          profileId,
+          ...(activeWs !== wsEndpoint ? { wsEndpoint: activeWs } : {}),
+        } satisfies Ok);
+      } catch (err) {
+        lastErr = err;
+        if (attempt >= 2) break;
+        if (looksLikeCdpDisconnect(err)) {
+          await authenticateDolphinLocalApi();
+          await materializeDolphinBrowserProfile(profileId);
+          const attached = await attachDolphinBrowserProfile(profileId, {
+            knownWsEndpoint: activeWs,
+            profileAlreadyOpen: true,
+          });
+          activeWs = attached.wsEndpoint;
+          continue;
+        }
+        await new Promise<void>((r) => setTimeout(r, 1_200));
+      }
     }
-    return NextResponse.json({ ok: true, profileId } satisfies Ok);
+    throw lastErr;
   } catch (err) {
     const reason = err instanceof Error ? err.message : "Unknown error";
     return NextResponse.json({ ok: false, profileId, reason } satisfies Err, {

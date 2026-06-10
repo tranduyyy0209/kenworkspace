@@ -4,15 +4,25 @@ export type ReferralLinkDraft = {
   selectedFarmProfileId: string;
   linksByFarmName: Record<string, string>;
   buffProfileId: string;
-  accountOptionKey: string;
+  /** Editable account pipe line (email|pass|…). */
+  notesLine: string;
 };
 
 export const DEFAULT_REFERRAL_LINK_DRAFT: ReferralLinkDraft = {
   selectedFarmProfileId: "",
   linksByFarmName: {},
   buffProfileId: "",
-  accountOptionKey: "",
+  notesLine: "",
 };
+
+function legacyDraftNotesLine(rec: Record<string, unknown>): string {
+  if (typeof rec.notesLine === "string") return rec.notesLine;
+  const key = rec.accountOptionKey;
+  if (typeof key === "string" && key.includes("::")) {
+    return key.slice(key.indexOf("::") + 2);
+  }
+  return "";
+}
 
 export function loadReferralLinkDraft(): ReferralLinkDraft {
   if (typeof window === "undefined") return { ...DEFAULT_REFERRAL_LINK_DRAFT };
@@ -41,8 +51,7 @@ export function loadReferralLinkDraft(): ReferralLinkDraft {
       linksByFarmName,
       buffProfileId:
         typeof rec.buffProfileId === "string" ? rec.buffProfileId : "",
-      accountOptionKey:
-        typeof rec.accountOptionKey === "string" ? rec.accountOptionKey : "",
+      notesLine: legacyDraftNotesLine(rec),
     };
   } catch {
     return { ...DEFAULT_REFERRAL_LINK_DRAFT };

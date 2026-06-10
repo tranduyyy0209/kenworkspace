@@ -165,6 +165,7 @@ export function SignupPanel() {
           ...loginFields,
           mailProvider,
           mailReaderLine: notesLine.trim(),
+          poolConsumeLine: notesLine.trim(),
           preplyRefLink: selectedRef.link,
           ...(preplyDisplayName ? { preplyDisplayName } : {}),
           ...(knownWs ? { knownWsEndpoint: knownWs } : {}),

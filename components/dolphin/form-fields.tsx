@@ -140,6 +140,25 @@ export function FormFields({
       });
   }, [values, onChange]);
 
+  const clearCardPool = useCallback(() => {
+    setCardPoolMsg(null);
+    void authFetch("/api/dolphin/card-pool", { method: "DELETE", cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) {
+          setCardPoolMsg("Failed to clear pool.");
+          window.setTimeout(() => setCardPoolMsg(null), 2000);
+          return;
+        }
+        setCardPoolCount(0);
+        setCardPoolMsg("Pool cleared.");
+        window.setTimeout(() => setCardPoolMsg(null), 1600);
+      })
+      .catch(() => {
+        setCardPoolMsg("Failed to clear pool.");
+        window.setTimeout(() => setCardPoolMsg(null), 2000);
+      });
+  }, []);
+
   const getRandomCard = useCallback(() => {
     setCardPoolMsg(null);
     void authFetch("/api/dolphin/card-pool/draw", {
@@ -334,7 +353,7 @@ export function FormFields({
       <div className={DOLPHIN_TOOL_ROW_CLASS}>
         <span
           className="flex h-11 shrink-0 items-center text-sm font-semibold text-zinc-600 dark:text-zinc-300"
-          title={`Card pool: ${cardPoolCount ?? "…"}`}
+          title={`Shared card pool (all accounts): ${cardPoolCount ?? "…"}`}
         >
           Card
         </span>
@@ -356,6 +375,15 @@ export function FormFields({
           className={DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS}
         >
           Random
+        </button>
+        <button
+          type="button"
+          onClick={clearCardPool}
+          disabled={disabled || (cardPoolCount ?? 0) === 0}
+          className={DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS}
+          title="Clear shared card pool"
+        >
+          Clear
         </button>
         <input
           id="dolphin-card"

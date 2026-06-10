@@ -170,14 +170,14 @@ export async function POST(req: NextRequest) {
 
     let poolCount: number | undefined;
     try {
-      const poolLine = poolConsumeLine?.trim() || savedLine;
-      poolCount = await removeNotesMailPoolLine(
-        user.id,
-        mailProvider,
-        poolLine,
+      const poolLine =
+        poolConsumeLine?.trim() || mailReaderLine?.trim() || savedLine;
+      poolCount = await removeNotesMailPoolLine(mailProvider, poolLine);
+    } catch (poolErr) {
+      console.warn(
+        "[mail-login] mail pool consume failed:",
+        poolErr instanceof Error ? poolErr.message : poolErr,
       );
-    } catch {
-      // Pool consume is best-effort.
     }
 
     return NextResponse.json({

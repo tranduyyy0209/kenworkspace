@@ -67,6 +67,7 @@ import {
   waitForPreplyRecaptchaManualSolve,
   waitForPreplySignupComplete,
 } from "@/lib/dolphin/preply-recaptcha-wait";
+import { removeNotesMailPoolLine } from "@/lib/dolphin/notes-mail-pool-db";
 
 /** Signup + proxy settle (2–4m) + homepage warm (30–90s) + mail/checkout. */
 export const maxDuration = 600;
@@ -90,6 +91,8 @@ const bodySchema = z.object({
   mailProvider: z.enum(["gmail", "hotmail"]).optional().default("gmail"),
   /** Raw Notes line (OAuth: email|pass|refresh_token|client_id) for smail1s.com. */
   mailReaderLine: z.string().trim().min(1).optional(),
+  /** Exact pool line to remove after successful signup/login. */
+  poolConsumeLine: z.string().trim().min(1).optional(),
   knownWsEndpoint: z.string().min(1).optional(),
   /** Preply checkout URL — if provided, fill card and uncheck save-card. */
   checkoutUrl: z.string().url().optional(),
@@ -121,7 +124,9 @@ type LoginResponse =
       cloudSyncDisabled?: boolean | null;
       cloudSyncWarning?: string;
       profileStoppedForCloudPush?: boolean;
+      profileStoppedAfterPhase1?: boolean;
       cloudPushError?: string;
+      poolCount?: number;
     }
   | { ok: false; profileId: string; reason: string };
 
@@ -954,6 +959,7 @@ export async function POST(req: NextRequest) {
     preplyTutorPublicProfileUrl,
     mailProvider,
     mailReaderLine,
+    poolConsumeLine,
     knownWsEndpoint,
     checkoutUrl,
     cardNumber,
@@ -1020,6 +1026,19 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    let poolCount: number | undefined;
+    const consumeLine = poolConsumeLine?.trim() || mailReaderLine?.trim();
+    if (consumeLine) {
+      try {
+        poolCount = await removeNotesMailPoolLine(mailProvider, consumeLine);
+      } catch (poolErr) {
+        console.warn(
+          "[login] mail pool consume failed:",
+          poolErr instanceof Error ? poolErr.message : poolErr,
+        );
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       profileId,
@@ -1032,6 +1051,7 @@ export async function POST(req: NextRequest) {
       ...(profileStoppedForCloudPush ? { profileStoppedForCloudPush: true } : {}),
       ...(profileStoppedAfterPhase1 ? { profileStoppedAfterPhase1: true } : {}),
       ...(cloudPushError ? { cloudPushError } : {}),
+      ...(poolCount !== undefined ? { poolCount } : {}),
     } satisfies LoginResponse);
   } catch (err) {
     const reason = err instanceof Error ? err.message : "Unknown error";

@@ -22,7 +22,6 @@ import { resolvePreplyAutomationContext } from "@/lib/dolphin/preply-automation-
 import { compressedLessonTimelineMs } from "@/lib/dolphin/preply-in-lesson-timeline";
 import {
   ensurePreplyClassroomChatOpen,
-  enterPreplyClassroomWithChat,
   findPreplyClassroomPage,
   preparePreplyClassroomChatSurface,
 } from "@/lib/dolphin/preply-classroom-chat";
@@ -246,12 +245,18 @@ export async function runPreplySendOneInLessonBubble(params: {
     const { findPreplyLessonShellPage } = await import(
       "@/lib/dolphin/preply-automation-page"
     );
+    const {
+      ensurePreplyClassroomJoined,
+      isPreplyClassroomChatReady,
+      isPreplyJoinLessonCtaVisible,
+    } = await import("@/lib/dolphin/preply-classroom-chat");
+
     let page = await findPreplyClassroomPage(context);
-    if (page) {
+    if (page && (await isPreplyClassroomChatReady(page))) {
       try {
-        await ensurePreplyClassroomChatOpen(page, { composerTimeoutMs: 18_000 });
+        await ensurePreplyClassroomChatOpen(page, { composerTimeoutMs: 20_000 });
         await sendPreplyClassroomChatBubble(page, params.text, params.typing);
-        return;
+        if (!(await isPreplyJoinLessonCtaVisible(page))) return;
       } catch {
         /* classroom tab stale — re-enter below */
       }
@@ -260,9 +265,10 @@ export async function runPreplySendOneInLessonBubble(params: {
     page =
       findPreplyLessonShellPage(context) ??
       (await acquirePreplyLessonPage(context, startUrl));
-    page = await enterPreplyClassroomWithChat(page, {
+    page = await ensurePreplyClassroomJoined(page, {
       locale,
-      maxAttempts: 2,
+      maxAttempts: 5,
+      fast: true,
     });
 
     await sendPreplyClassroomChatBubble(page, params.text, params.typing);

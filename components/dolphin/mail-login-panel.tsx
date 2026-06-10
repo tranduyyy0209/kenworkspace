@@ -37,12 +37,13 @@ import {
 import { saveMailLoginHandoff } from "@/lib/dolphin/mail-login-handoff";
 import type { GmailVerificationMode } from "@/lib/dolphin/parse-profile-login-creds";
 import type { NotesMailProvider } from "@/lib/dolphin/types";
+import { normalizeNotesMailPoolLine } from "@/lib/dolphin/notes-mail-pool-db";
 
 function normalizeMailPoolLines(raw: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const line of raw.split(/\r?\n/)) {
-    const v = line.trim();
+    const v = normalizeNotesMailPoolLine(line);
     if (!v || seen.has(v)) continue;
     seen.add(v);
     out.push(v);
@@ -96,29 +97,44 @@ export function MailLoginPanel() {
     });
   }, [profileName, proxyLine, mailProvider, gmailVerificationMode, notesLine]);
 
-  useEffect(() => {
-    let cancelled = false;
-    setNotesMailPoolCount(null);
+  const refreshNotesMailPool = useCallback(() => {
     void authFetch(`/api/dolphin/notes-mail-pool?provider=${mailProvider}`, {
       cache: "no-store",
     })
       .then(async (res) => {
-        if (!res.ok) return null;
-        return (await res.json().catch(() => null)) as { count?: number } | null;
-      })
-      .then((data) => {
-        if (cancelled) return;
+        const data = (await res.json().catch(() => null)) as
+          | { count?: number; error?: string }
+          | null;
+        if (!res.ok) {
+          setNotesMailPoolCount(null);
+          setNotesMailPoolMsg(
+            data?.error ||
+              "Pool unavailable — run scripts/sql/dolphin_notes_mail_pool.sql in Supabase.",
+          );
+          return;
+        }
         setNotesMailPoolCount(
           typeof data?.count === "number" ? data.count : 0,
         );
       })
       .catch(() => {
-        if (!cancelled) setNotesMailPoolCount(0);
+        setNotesMailPoolCount(null);
+        setNotesMailPoolMsg("Could not load mail pool.");
       });
-    return () => {
-      cancelled = true;
-    };
   }, [mailProvider]);
+
+  useEffect(() => {
+    setNotesMailPoolCount(null);
+    refreshNotesMailPool();
+  }, [refreshNotesMailPool]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshNotesMailPool();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refreshNotesMailPool]);
 
   const poolCountLabel = useMemo(() => {
     if (notesMailPoolCount == null) return "…";
@@ -447,9 +463,15 @@ export function MailLoginPanel() {
         <span className="flex h-11 shrink-0 items-center text-sm font-semibold text-zinc-600 dark:text-zinc-300">
           {t("mailLoginPasteLabel")}
         </span>
-        <span className="flex h-11 shrink-0 items-center text-sm text-zinc-400 dark:text-zinc-500">
+        <button
+          type="button"
+          onClick={refreshNotesMailPool}
+          disabled={inputDisabled}
+          title="Refresh shared pool count (all accounts)"
+          className="flex h-11 shrink-0 items-center text-sm text-zinc-400 transition hover:text-zinc-600 disabled:opacity-40 dark:text-zinc-500 dark:hover:text-zinc-300"
+        >
           Pool: {poolCountLabel}
-        </span>
+        </button>
         <button
           type="button"
           onClick={addNotesMailPool}

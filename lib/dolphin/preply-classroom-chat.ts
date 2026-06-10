@@ -130,22 +130,8 @@ export async function findPreplyClassroomPage(context: {
   for (const page of pages) {
     if (isPreplyMessagesUrl(page.url())) continue;
     if (!/preply\.com/i.test(page.url())) continue;
-    const messageField = page.locator(
-      `textarea[data-qa-id="${PREPLY_CLASSROOM_MESSAGE_FIELD_QA_ID}"]`,
-    );
-    if (await messageField.isVisible({ timeout: 2_000 }).catch(() => false)) {
-      return page;
-    }
-  }
-  for (const page of pages) {
-    if (isPreplyMessagesUrl(page.url())) continue;
-    if (!/preply\.com/i.test(page.url())) continue;
-    const chatIcon = page.locator(
-      `[data-qa-id="${PREPLY_CLASSROOM_CHAT_TOGGLE_QA_ID}"]`,
-    );
-    if (await chatIcon.isVisible({ timeout: 1_500 }).catch(() => false)) {
-      return page;
-    }
+    if (await isPreplyJoinLessonCtaVisible(page)) continue;
+    if (await isPreplyClassroomChatReady(page)) return page;
   }
   return null;
 }
@@ -183,7 +169,29 @@ function preplyJoinLessonCta(page: Page): Locator {
   return page
     .getByRole("button", { name })
     .or(page.getByRole("link", { name }))
+    .or(page.locator("button, a").filter({ hasText: /^join lesson$/i }))
+    .or(page.locator("button, a").filter({ hasText: /^enter classroom$/i }))
     .first();
+}
+
+/** Home / lobby still showing Join lesson or Enter classroom — not in live lesson yet. */
+export async function isPreplyJoinLessonCtaVisible(page: Page): Promise<boolean> {
+  return preplyJoinLessonCta(page).isVisible({ timeout: 1_400 }).catch(() => false);
+}
+
+/**
+ * In-lesson chat is usable (composer visible, not stuck on Join screen).
+ * Does not open the chat drawer — use ensurePreplyClassroomChatOpen for that.
+ */
+export async function isPreplyClassroomChatReady(page: Page): Promise<boolean> {
+  if (await isPreplyJoinLessonCtaVisible(page)) return false;
+  if (isPreplyClassroomV2Lobby(page.url())) return false;
+  const composer = preplyClassroomChatComposer(page);
+  if (await composer.isVisible({ timeout: 2_200 }).catch(() => false)) {
+    return true;
+  }
+  const toggle = preplyClassroomChatToggle(page);
+  return toggle.isVisible({ timeout: 1_800 }).catch(() => false);
 }
 
 /** F5 / reload lesson tab before retrying Join or Enter classroom. */
@@ -223,7 +231,7 @@ async function tapPreplyEnterClassroomOnce(page: Page): Promise<void> {
 }
 
 /** F5 reloads after a failed Join / Enter classroom lookup (initial try + this many retries). */
-export const PREPLY_JOIN_LESSON_F5_RETRIES = 2;
+export const PREPLY_JOIN_LESSON_F5_RETRIES = 3;
 
 function preplyHomeUrlFromPage(page: Page, fallback = "https://preply.com/en/home"): string {
   try {
@@ -296,46 +304,84 @@ export async function tapPreplyLiveLessonCtaTwice(
 }
 
 /**
+ * Home / classroom-v2 lobby → live lesson. Retries Join/Enter until chat is ready
+ * (fixes student profiles stuck on Join lesson until manual click).
+ */
+export async function ensurePreplyClassroomJoined(
+  lessonPage: Page,
+  opts?: { locale?: string; maxAttempts?: number; fast?: boolean },
+): Promise<Page> {
+  const lo = (opts?.locale ?? "en").replace(/[^a-z]/gi, "").slice(0, 2).toLowerCase();
+  const locale = lo.length === 2 ? lo : "en";
+  const homeUrl = `https://preply.com/${locale}/home`;
+  const maxAttempts = opts?.maxAttempts ?? 5;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      if (await isPreplyClassroomChatReady(lessonPage)) {
+        await ensurePreplyClassroomChatOpen(lessonPage, {
+          composerTimeoutMs: 22_000,
+        });
+        if (!(await isPreplyJoinLessonCtaVisible(lessonPage))) {
+          return lessonPage;
+        }
+      }
+
+      const onLobby =
+        isPreplyClassroomV2Lobby(lessonPage.url()) ||
+        (await isPreplyJoinLessonCtaVisible(lessonPage));
+
+      if (onLobby) {
+        await tapPreplyLiveLessonCtaTwice(lessonPage, {
+          fast: opts?.fast ?? true,
+          homeUrl,
+          f5Retries: PREPLY_JOIN_LESSON_F5_RETRIES,
+        });
+        await humanWait(1_400, 3_400);
+      } else {
+        await reloadPreplyLessonTab(lessonPage, homeUrl);
+      }
+
+      await ensurePreplyClassroomChatOpen(lessonPage, {
+        composerTimeoutMs: 22_000,
+      });
+      if (!(await isPreplyJoinLessonCtaVisible(lessonPage))) {
+        return lessonPage;
+      }
+    } catch (e) {
+      lastError = e;
+      if (attempt >= maxAttempts) break;
+      console.log(
+        `[preply-classroom] join retry ${attempt}/${maxAttempts}`,
+        e instanceof Error ? e.message : e,
+      );
+      await reloadPreplyLessonTab(lessonPage, homeUrl);
+      await humanWait(900, 2_200);
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error(
+        lastError != null
+          ? String(lastError)
+          : "Preply classroom join did not complete (Join lesson still visible).",
+      );
+}
+
+/**
  * Home / classroom-v2 lobby → live lesson + chat. Reloads and retries on failure.
  */
 export async function enterPreplyClassroomWithChat(
   lessonPage: Page,
   opts?: { locale?: string; maxAttempts?: number },
 ): Promise<Page> {
-  const lo = (opts?.locale ?? "en").replace(/[^a-z]/gi, "").slice(0, 2).toLowerCase();
-  const locale = lo.length === 2 ? lo : "en";
-  const homeUrl = `https://preply.com/${locale}/home`;
-  const maxAttempts = opts?.maxAttempts ?? 3;
-  let lastError: unknown;
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const hasComposer = await preplyClassroomChatComposer(lessonPage)
-        .isVisible({ timeout: 2_500 })
-        .catch(() => false);
-
-      if (!hasComposer) {
-        await tapPreplyLiveLessonCtaTwice(lessonPage, {
-          fast: true,
-          homeUrl,
-          f5Retries: PREPLY_JOIN_LESSON_F5_RETRIES,
-        });
-        await humanWait(1_200, 2_800);
-      }
-      await ensurePreplyClassroomChatOpen(lessonPage, {
-        composerTimeoutMs: 18_000,
-      });
-      return lessonPage;
-    } catch (e) {
-      lastError = e;
-      if (attempt >= maxAttempts) break;
-      await reloadPreplyLessonTab(lessonPage, homeUrl);
-    }
-  }
-
-  throw lastError instanceof Error
-    ? lastError
-    : new Error(String(lastError));
+  return ensurePreplyClassroomJoined(lessonPage, {
+    locale: opts?.locale,
+    maxAttempts: opts?.maxAttempts ?? 5,
+    fast: true,
+  });
 }
 
 export async function preparePreplyClassroomChatSurface(

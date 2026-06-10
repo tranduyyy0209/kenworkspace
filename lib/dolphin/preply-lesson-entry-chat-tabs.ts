@@ -6,8 +6,9 @@ import {
 import { randomPauseMs } from "@/lib/dolphin/human-random";
 import { resolvePreplyAutomationContext } from "@/lib/dolphin/preply-automation-context";
 import {
-  enterPreplyClassroomWithChat,
+  ensurePreplyClassroomJoined,
   findPreplyClassroomPage,
+  isPreplyClassroomChatReady,
   reloadPreplyLessonTab,
 } from "@/lib/dolphin/preply-classroom-chat";
 import {
@@ -16,7 +17,7 @@ import {
   sendPreplyClassroomChatBubble,
 } from "@/lib/dolphin/preply-recent-hello-automation";
 
-const MAX_ATTEMPTS = 3;
+const MAX_ATTEMPTS = 4;
 
 export type PreplyLessonEntryRole = "tutor" | "student";
 
@@ -138,7 +139,10 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
         const existingClassroom = await findPreplyClassroomPage(context);
-        if (existingClassroom) {
+        if (
+          existingClassroom &&
+          (await isPreplyClassroomChatReady(existingClassroom))
+        ) {
           const { ensurePreplyClassroomChatOpen } = await import(
             "@/lib/dolphin/preply-classroom-chat"
           );
@@ -176,9 +180,10 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
         lessonPage.setDefaultTimeout(60_000);
         await humanWait(600, 1_400);
 
-        const classroomPage = await enterPreplyClassroomWithChat(lessonPage, {
+        const classroomPage = await ensurePreplyClassroomJoined(lessonPage, {
           locale: lo,
-          maxAttempts: 2,
+          maxAttempts: 5,
+          fast: true,
         });
 
         if (params.openHello) {
