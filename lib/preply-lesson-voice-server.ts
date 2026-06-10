@@ -9,12 +9,12 @@ import { writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
-  enableBlackholeMicRouteOnly,
+  enableVirtualMicRouteOnly,
   getMonitorOutputDevice,
-  isBlackholeLessonAudioEnabled,
-  killAllVoicePumpProcesses,
-  pumpMp3ToBlackhole,
-} from "@/lib/blackhole-feed-server";
+  isVirtualLessonAudioEnabled,
+  killAllVirtualVoicePumpProcesses,
+  pumpMp3ToVirtualMic,
+} from "@/lib/virtual-lesson-audio";
 import {
   parseTutorVoiceGender,
   pickRandomStudentVoice,
@@ -72,31 +72,31 @@ function bumpVoiceArmEpoch(): void {
 }
 
 export function isPreplyLessonVoiceEnabled(): boolean {
-  if (process.platform !== "darwin") return false;
+  if (!isVirtualLessonAudioEnabled()) return false;
   const flag = process.env.PREPLY_LESSON_VOICE?.trim().toLowerCase();
   if (flag === "0" || flag === "false" || flag === "off") return false;
   return Boolean(process.env.OPENAI_API_KEY?.trim());
 }
 
-async function routeBlackholeForVoice(): Promise<
+async function routeVirtualMicForVoice(): Promise<
   { ok: true; monitor: string | null } | { ok: false; error: string }
 > {
-  const route = await enableBlackholeMicRouteOnly();
+  const route = await enableVirtualMicRouteOnly();
   if (!route.ok) return route;
   const monitor =
     route.monitorOutput ?? (await getMonitorOutputDevice());
-  console.log("[preply-voice] mic route → BlackHole (TTS only, no noise bed)");
+  console.log("[preply-voice] mic route → virtual cable (TTS only, no noise bed)");
   return { ok: true, monitor };
 }
 
-/** Mac ffmpeg: pump one dialogue mp3 into BlackHole input (+ optional speaker mirror). */
+/** Pump one dialogue mp3 into virtual mic (+ optional speaker mirror). */
 async function playLessonSegmentMp3(
   filePath: string,
   monitorDevice: string | null,
 ): Promise<void> {
   if (!activeVoiceSession) return;
   try {
-    await pumpMp3ToBlackhole(filePath, { monitorDevice });
+    await pumpMp3ToVirtualMic(filePath, { monitorDevice });
   } catch (e) {
     if (
       e instanceof Error &&
@@ -210,7 +210,7 @@ function cancelActiveVoiceSession(): void {
   activeVoiceSession = null;
   playGeneration += 1;
   playChain = Promise.resolve();
-  void killAllVoicePumpProcesses();
+  void killAllVirtualVoicePumpProcesses();
   try {
     if (existsSync(ACTIVE_SESSION_FILE)) rmSync(ACTIVE_SESSION_FILE);
   } catch {
@@ -274,8 +274,8 @@ export async function startPreplyLessonVoicePlayback(params: {
     }
   | { ok: false; error: string }
 > {
-  if (!isBlackholeLessonAudioEnabled()) {
-    return { ok: false, error: "BlackHole lesson audio disabled or not macOS" };
+  if (!isVirtualLessonAudioEnabled()) {
+    return { ok: false, error: "Virtual lesson audio disabled or unsupported OS" };
   }
 
   const { armEpoch } = params;
@@ -313,7 +313,7 @@ export async function startPreplyLessonVoicePlayback(params: {
     mkdirSync(dir, { recursive: true });
     const playbackAnchorMs = resolvePlaybackAnchorMs(params.lessonStartMs);
 
-    const armed = await routeBlackholeForVoice();
+    const armed = await routeVirtualMicForVoice();
     if (!armed.ok) return armed;
 
     const prepared: PreparedSegment[] = [];
@@ -423,7 +423,7 @@ export async function startPreplyLessonVoicePlayback(params: {
 
 export async function stopPreplyLessonVoicePlayback(): Promise<void> {
   bumpVoiceArmEpoch();
-  await killAllVoicePumpProcesses();
+  await killAllVirtualVoicePumpProcesses();
 }
 
 export function isPreplyLessonVoicePlaying(): boolean {
@@ -455,8 +455,8 @@ export async function startPreplyLessonVoiceRoomTest(params?: {
     }
   | { ok: false; error: string }
 > {
-  if (!isBlackholeLessonAudioEnabled()) {
-    return { ok: false, error: "BlackHole lesson audio disabled or not macOS" };
+  if (!isVirtualLessonAudioEnabled()) {
+    return { ok: false, error: "Virtual lesson audio disabled or unsupported OS" };
   }
   if (!isPreplyLessonVoiceEnabled()) {
     return { ok: false, error: "Lesson voice disabled or missing OPENAI_API_KEY" };
@@ -510,7 +510,7 @@ export async function startPreplyLessonVoiceRoomTest(params?: {
   const dir = path.join(SESSION_ROOT, sessionId);
   mkdirSync(dir, { recursive: true });
 
-  const armed = await routeBlackholeForVoice();
+  const armed = await routeVirtualMicForVoice();
   if (!armed.ok) return armed;
 
   const scheduler = createContinuousVoiceScheduler({ monitor: armed.monitor });

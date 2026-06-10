@@ -717,13 +717,17 @@ async function runProfileMailOnboarding(
             );
             return false;
           });
-        if (navOk) {
+        if (navOk && !opts.bookTrialLesson) {
           await warmPreplyTutorPublicProfilePage(preplyTab, log).catch((err) => {
             log(
               "Preply tutor public profile warmup failed (non-fatal)",
               err instanceof Error ? err.message : err,
             );
           });
+        } else if (navOk && opts.bookTrialLesson) {
+          log(
+            "Preply tutor public profile: skip warmup (bookTrialLesson will run in Phase 4)",
+          );
         }
       }
       primaryPreplyTab = preplyTab;
@@ -827,7 +831,9 @@ async function runProfileMailOnboarding(
           const bookTab = await reuseOrOpenPreplyPage(context, primaryPreplyTab);
           bookTab.setDefaultTimeout(60_000);
           resolvedCheckoutUrl =
-            (await bookPreplyTrialLesson(bookTab, tutorPublic, log).catch((err) => {
+            (await bookPreplyTrialLesson(bookTab, tutorPublic, log, {
+              pace: "fast",
+            }).catch((err) => {
               log(
                 "Phase 4 — Book trial error (non-fatal)",
                 err instanceof Error ? err.message : err,
@@ -843,10 +849,11 @@ async function runProfileMailOnboarding(
                 cardNumber: opts.cardNumber!,
                 expiryDate: opts.cardExpiryDate!,
                 cvv: opts.cardCvv!,
+                submitPayment: true,
               },
               log,
             );
-            log("Phase 4 — Checkout: filled (manual pay)");
+            log("Phase 4 — Checkout: filled and payment submitted");
             paidFirst = true;
             checkoutFilled = true;
           }
@@ -870,10 +877,11 @@ async function runProfileMailOnboarding(
               cardNumber: opts.cardNumber!,
               expiryDate: opts.cardExpiryDate!,
               cvv: opts.cardCvv!,
+              submitPayment: true,
             },
             log,
           );
-          log("Phase 4 — Checkout: filled (manual URL path, manual pay)");
+          log("Phase 4 — Checkout: filled and payment submitted (manual URL path)");
           paidFirst = true;
           checkoutFilled = true;
         }
@@ -914,6 +922,7 @@ async function runProfileMailOnboarding(
                 cardNumber: opts.cardNumber!,
                 expiryDate: opts.cardExpiryDate!,
                 cvv: opts.cardCvv!,
+                submitPayment: true,
               },
               log,
             );

@@ -28,11 +28,112 @@ async function waitForEnabledButton(page: Page, qaId: string): Promise<void> {
     .catch(() => {});
 }
 
+function bookTrialLessonButton(page: Page) {
+  return page
+    .locator('[data-qa-id="tp-side-panel-book-lesson-btn"]')
+    .or(page.getByRole("button", { name: /book trial lesson/i }))
+    .first();
+}
+
+async function pickFirstAvailableDay(
+  page: Page,
+  log: (...args: unknown[]) => void,
+  clickTarget: (target: ReturnType<Page["locator"]>, timeout?: number) => Promise<void>,
+  stepPause: () => Promise<void>,
+  fast: boolean,
+): Promise<boolean> {
+  const buttons = page
+    .locator('button[class*="DateButton"]')
+    .filter({ hasText: /\d/ });
+  const total = await buttons.count().catch(() => 0);
+  if (total <= 0) return false;
+
+  for (let i = 0; i < total; i++) {
+    const dayBtn = buttons.nth(i);
+    const visible = await dayBtn
+      .isVisible({ timeout: fast ? 1_500 : 3_000 })
+      .catch(() => false);
+    if (!visible) continue;
+    const label = await dayBtn.textContent().catch(() => "?");
+    log("Book trial: selecting day →", label?.trim());
+    await clickTarget(dayBtn, fast ? 8_000 : 10_000);
+    await stepPause();
+    return true;
+  }
+  return false;
+}
+
+async function countEnabledTimeslots(page: Page): Promise<number> {
+  return page
+    .locator('[data-qa-group="schedule-timeslots"][data-enabled="true"]')
+    .count()
+    .catch(() => 0);
+}
+
+async function selectTrialDuration25Min(
+  page: Page,
+  log: (...args: unknown[]) => void,
+  clickTarget: (target: ReturnType<Page["locator"]>, timeout?: number) => Promise<void>,
+  stepPause: () => Promise<void>,
+  fast: boolean,
+): Promise<void> {
+  const durationBtn = page
+    .locator('[data-qa-id="trial-lesson-duration-0.5"]')
+    .or(page.locator('[data-qa-id="trial-lesson-duration-25-minutes"]'))
+    .first();
+  const durationVisible = await durationBtn
+    .isVisible({ timeout: fast ? 8_000 : 12_000 })
+    .catch(() => false);
+  if (!durationVisible) {
+    log("Book trial: duration step not shown (may already be on scheduler)");
+    return;
+  }
+
+  log("Book trial: selecting 25 mins");
+  await clickTarget(durationBtn, fast ? 8_000 : 10_000);
+  await stepPause();
+
+  const durationContinueBtn = page.locator(
+    '[data-qa-id="trial-lesson-continue-button"]',
+  );
+  const continueVisible = await durationContinueBtn
+    .isVisible({ timeout: fast ? 6_000 : 10_000 })
+    .catch(() => false);
+  if (!continueVisible) return;
+
+  await waitForEnabledButton(page, "trial-lesson-continue-button");
+  await clickTarget(durationContinueBtn, fast ? 8_000 : 10_000);
+  await stepPause();
+  log("Book trial: duration step done");
+}
+
+async function pickFirstEnabledTimeslot(
+  page: Page,
+  log: (...args: unknown[]) => void,
+  clickTarget: (target: ReturnType<Page["locator"]>, timeout?: number) => Promise<void>,
+  stepPause: () => Promise<void>,
+  fast: boolean,
+): Promise<boolean> {
+  const enabledSlots = page.locator(
+    '[data-qa-group="schedule-timeslots"][data-enabled="true"]',
+  );
+  const slotCount = await enabledSlots.count().catch(() => 0);
+  if (slotCount === 0) return false;
+
+  const firstSlot = enabledSlots.first();
+  await firstSlot.scrollIntoViewIfNeeded({ timeout: 8_000 }).catch(() => {});
+  const slotLabel = await firstSlot.textContent().catch(() => "?");
+  log("Book trial: nearest timeslot →", slotLabel?.trim());
+  await clickTarget(firstSlot, fast ? 8_000 : 12_000);
+  await stepPause();
+  return true;
+}
+
 /**
  * On the tutor public profile page:
- * 1. Click "Book trial lesson" (`tp-side-panel-book-lesson-btn`)
- * 2. Pick 25 mins (`trial-lesson-duration-0.5`) → Continue (`trial-lesson-continue-button`)
- * 3. Pick nearest enabled timeslot → Continue (`confirm-timeslot-btn`)
+ * 1. Click "Book trial lesson"
+ * 2. Pick 25 mins → Continue (when shown)
+ * 3. Pick day (when shown) → nearest enabled timeslot → Continue
  * 4. Lands on /checkout/
  *
  * Caller must not close any browser tabs before or after.
@@ -56,21 +157,15 @@ export async function bookPreplyTrialLesson(
   };
 
   const stepPause = async () => {
-    await page.waitForTimeout(
-      fast ? 120 : randomPauseMs(400, 1_100),
-    );
+    await page.waitForTimeout(fast ? 120 : randomPauseMs(400, 1_100));
   };
 
   if (!sameTutorProfileUrl(page.url(), tutorPublicProfileUrl)) {
     log("Book trial: navigating to tutor profile", tutorPublicProfileUrl);
-    await page
-      .goto(tutorPublicProfileUrl, { waitUntil: "domcontentloaded", timeout: 45_000 })
-      .catch((err) => {
-        log(
-          "Book trial: navigate error (non-fatal)",
-          err instanceof Error ? err.message : err,
-        );
-      });
+    await page.goto(tutorPublicProfileUrl, {
+      waitUntil: "domcontentloaded",
+      timeout: 45_000,
+    });
     if (!fast) {
       await page.waitForTimeout(randomPauseMs(800, 2_000));
     }
@@ -78,6 +173,8 @@ export async function bookPreplyTrialLesson(
     log("Book trial: already on tutor profile tab", page.url());
     await page.bringToFront().catch(() => {});
   }
+
+  await page.waitForLoadState("domcontentloaded").catch(() => {});
 
   await Promise.race([
     page
@@ -93,53 +190,58 @@ export async function bookPreplyTrialLesson(
   }
 
   log("Book trial: clicking Book trial lesson");
-  const bookBtn = page.locator('[data-qa-id="tp-side-panel-book-lesson-btn"]');
-  await bookBtn.waitFor({ state: "visible", timeout: fast ? 15_000 : 25_000 });
+  const bookBtn = bookTrialLessonButton(page);
+  await bookBtn.waitFor({ state: "visible", timeout: fast ? 20_000 : 25_000 });
+  await bookBtn.scrollIntoViewIfNeeded({ timeout: 8_000 }).catch(() => {});
   await clickTarget(bookBtn);
   await stepPause();
 
-  const durationBtn = page.locator('[data-qa-id="trial-lesson-duration-0.5"]');
-  const durationVisible = await durationBtn
-    .isVisible({ timeout: fast ? 4_000 : 8_000 })
-    .catch(() => false);
-  if (durationVisible) {
-    log("Book trial: selecting 25 mins");
-    await clickTarget(durationBtn, fast ? 8_000 : 10_000);
-    await stepPause();
+  await selectTrialDuration25Min(page, log, clickTarget, stepPause, fast);
 
-    const durationContinueBtn = page.locator(
-      '[data-qa-id="trial-lesson-continue-button"]',
-    );
-    await durationContinueBtn.waitFor({ state: "visible", timeout: 10_000 });
-    await waitForEnabledButton(page, "trial-lesson-continue-button");
-    await clickTarget(durationContinueBtn, fast ? 8_000 : 10_000);
-    await stepPause();
-    log("Book trial: duration step done");
-  }
-
-  log("Book trial: waiting for timeslot grid…");
+  log("Book trial: waiting for scheduler…");
   await page
-    .locator('[data-qa-group="schedule-timeslots"]')
+    .locator('[data-qa-group="schedule-timeslots"], button[class*="DateButton"]')
     .first()
-    .waitFor({ state: "visible", timeout: fast ? 20_000 : 30_000 });
-  if (!fast) {
-    await page.waitForTimeout(randomPauseMs(400, 900));
+    .waitFor({ state: "visible", timeout: fast ? 25_000 : 35_000 });
+
+  let slotPicked = await pickFirstEnabledTimeslot(
+    page,
+    log,
+    clickTarget,
+    stepPause,
+    fast,
+  );
+
+  if (!slotPicked) {
+    log("Book trial: no timeslots yet — trying day picker");
+    const pickedDay = await pickFirstAvailableDay(
+      page,
+      log,
+      clickTarget,
+      stepPause,
+      fast,
+    );
+    if (pickedDay) {
+      await page
+        .locator('[data-qa-group="schedule-timeslots"]')
+        .first()
+        .waitFor({ state: "visible", timeout: fast ? 12_000 : 20_000 })
+        .catch(() => {});
+      slotPicked = await pickFirstEnabledTimeslot(
+        page,
+        log,
+        clickTarget,
+        stepPause,
+        fast,
+      );
+    }
   }
 
-  const enabledSlots = page.locator(
-    '[data-qa-group="schedule-timeslots"][data-enabled="true"]',
-  );
-  const slotCount = await enabledSlots.count().catch(() => 0);
-  if (slotCount === 0) {
-    log("Book trial: no enabled timeslots");
+  if (!slotPicked) {
+    const slotCount = await countEnabledTimeslots(page);
+    log("Book trial: no enabled timeslots", { slotCount });
     return null;
   }
-
-  const firstSlot = enabledSlots.first();
-  const slotLabel = await firstSlot.textContent().catch(() => "?");
-  log("Book trial: nearest timeslot →", slotLabel?.trim());
-  await clickTarget(firstSlot, fast ? 8_000 : 12_000);
-  await stepPause();
 
   log("Book trial: clicking confirm-timeslot Continue");
   const confirmBtn = page.locator('[data-qa-id="confirm-timeslot-btn"]');
@@ -150,7 +252,7 @@ export async function bookPreplyTrialLesson(
   log("Book trial: waiting for checkout…");
   try {
     await page.waitForURL((url) => url.pathname.includes("/checkout/"), {
-      timeout: 35_000,
+      timeout: 45_000,
     });
     const checkoutUrl = page.url();
     log("Book trial: checkout →", checkoutUrl);

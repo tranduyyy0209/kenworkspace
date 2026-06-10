@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  isBlackholeFeedRunning,
-  isBlackholeLessonAudioEnabled,
-  turnOffBlackholeLessonAudio,
-} from "@/lib/blackhole-feed-server";
+  getVirtualAudioStatus,
+  isVirtualFeedRunning,
+  isVirtualLessonAudioEnabled,
+  turnOffVirtualLessonAudio,
+} from "@/lib/virtual-lesson-audio";
 import {
   isPreplyLessonVoiceEnabled,
   claimVoiceArmEpoch,
@@ -46,9 +47,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (!isBlackholeLessonAudioEnabled()) {
+  if (!isVirtualLessonAudioEnabled()) {
+    const status = await getVirtualAudioStatus(isPreplyLessonVoiceEnabled());
     return NextResponse.json(
-      { skipped: true, reason: "not macOS or BLACKHOLE_LESSON_AUDIO=off" },
+      {
+        skipped: true,
+        reason: status.reason ?? "virtual lesson audio unavailable",
+        platform: status.platform,
+        setupCommand: status.setupCommand,
+        dolphinMicHint: status.dolphinMicHint,
+      },
       { status: 200 },
     );
   }
@@ -108,10 +116,10 @@ export async function DELETE(req: NextRequest) {
   }
 
   await stopPreplyLessonVoicePlayback();
-  await turnOffBlackholeLessonAudio();
+  await turnOffVirtualLessonAudio();
   return NextResponse.json({
     ok: true,
-    running: isBlackholeFeedRunning(),
+    running: isVirtualFeedRunning(),
     voicePlaying: isPreplyLessonVoicePlaying(),
   });
 }
@@ -120,11 +128,15 @@ export async function GET(req: NextRequest) {
   if (!allowLocalDevOnly(req)) {
     return NextResponse.json({ error: "Chỉ dùng trên dev localhost." }, { status: 403 });
   }
+  const voiceEnabled = isPreplyLessonVoiceEnabled();
+  const status = await getVirtualAudioStatus(voiceEnabled);
   return NextResponse.json({
-    enabled: isBlackholeLessonAudioEnabled(),
-    voiceEnabled: isPreplyLessonVoiceEnabled(),
-    running: isBlackholeFeedRunning(),
+    ...status,
+    enabled: status.enabled,
+    voiceEnabled,
+    running: isVirtualFeedRunning(),
     voicePlaying: isPreplyLessonVoicePlaying(),
     voicePreparing: isPreplyLessonVoicePreparing(),
+    oneClickReady: status.ready && voiceEnabled,
   });
 }

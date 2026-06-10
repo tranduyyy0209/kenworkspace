@@ -509,9 +509,9 @@ export const translations = {
     dolphinBookLesson1Run: "Book lesson 1",
     dolphinBookLesson1ProfileLabel: "Profile",
     dolphinBookLesson1Running:
-      "Opening tutor (Make visible) → buff → tutor, then booking trial and filling checkout…",
+      "Step 1/4 tutor Make visible → Step 2/4 open buff → Step 3/4 book trial → Step 4/4 pay…",
     dolphinBookLesson1Success:
-      "Done — tutor and buff profiles opened; checkout card filled in buff browser.",
+      "Done — trial booked and payment submitted on buff profile.",
     dolphinBookLesson1Failed: "Book lesson 1 failed.",
     dolphinBookLesson1StepPayment: "Payment",
     dolphinBookLesson1StepTutor: "Tutor",
@@ -3208,9 +3208,9 @@ export const translations = {
     dolphinBookLesson1Run: "Book lesson 1",
     dolphinBookLesson1ProfileLabel: "Profile",
     dolphinBookLesson1Running:
-      "Đang mở tutor (Make visible) → buff → tutor, rồi book trial và điền thẻ…",
+      "Bước 1/4 tutor Make visible → 2/4 mở buff → 3/4 book trial → 4/4 thanh toán…",
     dolphinBookLesson1Success:
-      "Xong — đã mở profile tutor và buff; đã điền thẻ checkout trên buff.",
+      "Xong — đã book trial và bấm thanh toán trên profile buff.",
     dolphinBookLesson1Failed: "Book lesson 1 thất bại.",
     dolphinBookLesson1StepPayment: "Thanh toán",
     dolphinBookLesson1StepTutor: "Tutor",

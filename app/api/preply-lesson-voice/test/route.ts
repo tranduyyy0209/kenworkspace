@@ -6,7 +6,7 @@ import {
   startPreplyLessonVoiceRoomTest,
   stopPreplyLessonVoicePlayback,
 } from "@/lib/preply-lesson-voice-server";
-import { turnOffBlackholeLessonAudio } from "@/lib/blackhole-feed-server";
+import { turnOffVirtualLessonAudio } from "@/lib/virtual-lesson-audio";
 
 export const runtime = "nodejs";
 
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "Cần macOS + OPENAI_API_KEY. Tắt voice: PREPLY_LESSON_VOICE=off",
+          "Cần OPENAI_API_KEY + virtual mic (Mac BlackHole hoặc Windows VB-Cable). Chạy npm run lesson-audio:setup",
       },
       { status: 503 },
     );
@@ -85,7 +85,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: "Chỉ dùng trên dev localhost." }, { status: 403 });
   }
   await stopPreplyLessonVoicePlayback();
-  await turnOffBlackholeLessonAudio();
+  await turnOffVirtualLessonAudio();
   return NextResponse.json({
     ok: true,
     voicePlaying: isPreplyLessonVoicePlaying(),

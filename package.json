@@ -21,6 +21,7 @@
     "data:setup": "npm run data:download && npm run data:import",
     "data:build-prod": "tsx scripts/build-puzzles-prod.ts",
     "blackhole:setup": "bash scripts/setup-blackhole-macos.sh",
+    "lesson-audio:setup": "node scripts/setup-lesson-audio.mjs",
     "blackhole:feed": "bash scripts/blackhole-feed.sh",
     "blackhole:voice-test": "bash scripts/blackhole-voice-test.sh",
     "blackhole:lesson-voice-trial": "bash scripts/blackhole-lesson-voice-trial.sh",

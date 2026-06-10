@@ -282,18 +282,23 @@ export function ReferralLinkPanel() {
   const buffProfiles = useMemo<FarmProfile[]>(() => {
     const out: FarmProfile[] = [];
     const seen = new Set<string>();
+
+    for (const opt of accountOptions) {
+      if (seen.has(opt.profileId)) continue;
+      seen.add(opt.profileId);
+      out.push({ profileId: opt.profileId, profileName: opt.profileName });
+    }
     for (const p of profiles ?? []) {
       if (!isDolphinBuffProfileName(p.profileName)) continue;
       if (seen.has(p.profileId)) continue;
       seen.add(p.profileId);
       out.push({ profileId: p.profileId, profileName: p.profileName });
     }
-    for (const opt of accountOptions) {
-      if (seen.has(opt.profileId)) continue;
-      seen.add(opt.profileId);
-      out.push({ profileId: opt.profileId, profileName: opt.profileName });
-    }
-    return out;
+    return out.sort((a, b) =>
+      a.profileName.localeCompare(b.profileName, undefined, {
+        sensitivity: "base",
+      }),
+    );
   }, [profiles, accountOptions]);
 
   const selectedProfile = farmProfiles.find((p) => p.profileId === selectedId);
@@ -301,7 +306,36 @@ export function ReferralLinkPanel() {
   function handleBuffProfileChange(id: string) {
     setBuffProfileId(id);
     const match = accountOptions.find((o) => o.profileId === id);
-    if (match) applyAccountOption(match);
+    if (match) {
+      applyAccountOption(match);
+      return;
+    }
+    if (!id) return;
+    void authFetch(
+      `/api/dolphin/profile-creds?profileId=${encodeURIComponent(id)}`,
+      { cache: "no-store" },
+    )
+      .then(async (res) => {
+        const json = (await res.json().catch(() => null)) as
+          | {
+              ok: true;
+              creds: {
+                mailReaderLine?: string;
+                mailProvider?: NotesMailProvider;
+                gmailVerificationMode?: GmailVerificationMode | null;
+              } | null;
+            }
+          | null;
+        const creds = json?.ok ? json.creds : null;
+        const line = creds?.mailReaderLine?.trim();
+        if (!line) return;
+        setNotesLine(line);
+        if (creds?.mailProvider) setMailProvider(creds.mailProvider);
+        if (creds?.gmailVerificationMode) {
+          setGmailVerificationMode(creds.gmailVerificationMode);
+        }
+      })
+      .catch(() => {});
   }
 
   function handleNotesLineChange(raw: string) {

@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listProfileMailCreds } from "@/lib/dolphin/profile-mail-creds-store";
+import { listMergedProfileMailCreds } from "@/lib/dolphin/list-merged-profile-mail-creds";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 type Ok = {
   ok: true;
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const rows = await listProfileMailCreds(user.id);
+    const rows = await listMergedProfileMailCreds(user.id);
     return NextResponse.json({
       ok: true,
       items: rows.map((r) => ({

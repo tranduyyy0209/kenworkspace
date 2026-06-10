@@ -42,13 +42,19 @@ async function attachDolphinProfile(
   profileId: string,
   log: (...args: unknown[]) => void,
   label: string,
+  opts?: { profileAlreadyOpen?: boolean },
 ) {
   await materializeDolphinBrowserProfile(profileId);
+  const profileAlreadyOpen = opts?.profileAlreadyOpen ?? false;
   try {
     const attached = await attachDolphinBrowserProfile(profileId, {
-      profileAlreadyOpen: true,
+      profileAlreadyOpen,
     });
-    log(`${label} attached`, profileId, attached.reusedRunningProfile ? "(reused)" : "");
+    log(
+      `${label} attached`,
+      profileId,
+      attached.reusedRunningProfile ? "(reused)" : "(started)",
+    );
     return attached;
   } catch (err) {
     if (!isDolphinCdpStuckError(err)) throw err;
@@ -61,7 +67,7 @@ async function attachDolphinProfile(
   }
 }
 
-/** Phase 1 — tutor starts hidden; must Make visible before buff can book. */
+/** Phase 1 — tutor must be visible before buff can book. */
 async function openTutorAndMakeVisible(
   profileId: string,
   log: (...args: unknown[]) => void,
@@ -81,7 +87,7 @@ async function openTutorAndMakeVisible(
         "Tutor profile still hidden — open Preply home, click Make visible (eye), then retry.",
       );
     }
-    log("tutor profile visible", profileId);
+    log("Phase 1 done — tutor profile visible", profileId);
   } finally {
     // connectOverCDP: never browser.close()
   }
@@ -133,17 +139,17 @@ export async function POST(req: NextRequest) {
     }
     const tutorPublicUrl = tutorRow.tutorPublicUrl.trim();
 
-    log("Phase 1 — tutor Make visible + attach buff (parallel)", {
-      tutorProfileId,
-      buffProfileId,
-    });
-    const [, buffAttached] = await Promise.all([
-      openTutorAndMakeVisible(tutorProfileId, log),
-      attachDolphinProfile(buffProfileId, log, "buff"),
-    ]);
+    log("Phase 1 — tutor Make visible", { tutorProfileId });
+    await openTutorAndMakeVisible(tutorProfileId, log);
+
+    log("Phase 2 — start buff profile", { buffProfileId });
+    const buffAttached = await attachDolphinProfile(buffProfileId, log, "buff");
     const { wsEndpoint } = buffAttached;
 
-    log("Phase 2 — buff books trial + checkout", buffProfileId);
+    log("Phase 3 — buff books trial on tutor public profile", {
+      buffProfileId,
+      tutorPublicUrl,
+    });
 
     const browser = await chromium.connectOverCDP(wsEndpoint);
     try {
@@ -154,6 +160,7 @@ export async function POST(req: NextRequest) {
         tutorPublicUrl,
         log,
       );
+      await bookPage.bringToFront().catch(() => {});
 
       const checkoutUrl = await bookPreplyTrialLesson(
         bookPage,
@@ -163,12 +170,15 @@ export async function POST(req: NextRequest) {
       );
 
       if (!checkoutUrl && !/\/checkout\//i.test(bookPage.url())) {
-        throw new Error("Did not reach Preply checkout after booking trial.");
+        throw new Error(
+          "Did not reach Preply checkout — check buff is logged in, tutor is visible, and has open timeslots.",
+        );
       }
 
       const payPage = await acquirePreplyCheckoutPage(context, bookPage, log);
+      await payPage.bringToFront().catch(() => {});
 
-      log("Phase 3 — fill checkout card on single tab");
+      log("Phase 4 — fill card + click Book lesson and pay");
       await fillPreplyCheckoutCard(
         payPage,
         {
@@ -176,10 +186,11 @@ export async function POST(req: NextRequest) {
           expiryDate: cardExpiryDate,
           cvv: cardCvv,
           pace: "fast",
+          submitPayment: true,
         },
         log,
       );
-      log("checkout card filled; all tabs left open");
+      log("Phase 4 done — card filled and payment submitted");
     } finally {
       // Never browser.close() or page.close() — Dolphin tabs must stay open.
     }
