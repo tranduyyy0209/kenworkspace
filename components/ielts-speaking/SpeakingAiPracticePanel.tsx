@@ -65,6 +65,7 @@ export function SpeakingAiPracticePanel({
           instructionPreambleOverride={preamble}
           vocabSessionKickoffText={kickoff}
           embeddedTitle={t("speakingAiLiveTutorTitle")}
+          hideVoiceSettings
         />
       </div>
     </div>

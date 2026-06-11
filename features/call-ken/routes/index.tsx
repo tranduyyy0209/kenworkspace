@@ -329,6 +329,7 @@ export function CallKenPage({
   initialModeId = "casual",
   layout = "page",
   realtimeSessionPreset = "vocab",
+  hideVoiceSettings = false,
 }: {
   getApiKey: () => Promise<{
     apiKey: string;
@@ -366,6 +367,8 @@ export function CallKenPage({
   layout?: "page" | "embedded";
   /** Realtime VAD preset — IELTS speaking uses faster turn-taking. */
   realtimeSessionPreset?: "vocab" | "ielts-speaking";
+  /** Hide OpenAI / system voice dropdowns in embedded UI. */
+  hideVoiceSettings?: boolean;
 }) {
   const { t } = useI18n();
   const SPEAKING_OFF_DELAY_MS = 1200;
@@ -639,8 +642,9 @@ When speaking aloud (vocab practice):
 ${
   isIeltsSpeaking
     ? `When speaking aloud (IELTS practice):
-- Respond within about one second after they finish — do not pause several seconds in silence.
-- If they ask to repeat, rephrase, or clarify the question, do it immediately before anything else.
+- Wait until the learner has clearly finished their turn before you speak — never interrupt or talk over them.
+- Keep a warm, patient examiner tone; do not rush or sound annoyed.
+- If they ask to repeat, rephrase, or clarify the question, do that right away, then wait for their answer again.
 - Match this speaking speed: ${speakingSpeed}.`
     : `When speaking aloud (vocab practice):
 - First explain definition and brief context, then ask for their example sentence.
@@ -1070,7 +1074,9 @@ When speaking aloud:
                   </p>
                 </div>
               </div>
-              <TtsVoiceSelect compact className="w-full justify-start" />
+              {!hideVoiceSettings ? (
+                <TtsVoiceSelect compact className="w-full justify-start" />
+              ) : null}
             </div>
           ) : isEmbedded ? null : (
             <>
@@ -1300,7 +1306,7 @@ When speaking aloud:
                     : undefined
               }
             />
-            {!isReadingCompactEmbed ? (
+            {!isReadingCompactEmbed && !hideVoiceSettings ? (
               <TtsVoiceSelect compact className="justify-center px-1" />
             ) : null}
           </div>

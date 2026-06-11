@@ -1,7 +1,6 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
-import { TtsVoiceSelect } from "@/components/tts/tts-voice-select";
 import {
   examinerConvoText,
   SpeakingExamConversation,
@@ -772,7 +771,6 @@ export function SpeakingExamRunner({
                         {t("speakingExamRunnerFinishEarly")}
                       </button>
                     ) : null}
-                    <TtsVoiceSelect compact />
                     {examinerVoice !== "off" &&
                     (phase === "examiner" || isRecording || isPrep) ? (
                       <button

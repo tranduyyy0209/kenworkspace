@@ -11,10 +11,10 @@ export function realtimeSessionAudioConfig(
   const patient = !ielts && options?.patientTurnTaking === true;
   const silenceDurationMs = ielts
     ? speakingSpeed === "slow"
-      ? 1600
+      ? 3400
       : speakingSpeed === "normal"
-        ? 1000
-        : 800
+        ? 2800
+        : 2200
     : patient
       ? speakingSpeed === "slow"
         ? 4500
@@ -35,8 +35,8 @@ export function realtimeSessionAudioConfig(
           type: "server_vad" as const,
           createResponse: true,
           silenceDurationMs,
-          threshold: ielts ? 0.65 : patient ? 0.76 : 0.68,
-          prefixPaddingMs: ielts ? 350 : patient ? 500 : 400,
+          threshold: ielts ? 0.76 : patient ? 0.76 : 0.68,
+          prefixPaddingMs: ielts ? 500 : patient ? 500 : 400,
           interruptResponse: ielts,
         },
         transcription: {
