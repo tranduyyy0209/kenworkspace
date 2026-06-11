@@ -3,6 +3,8 @@ import { assertDolphinAutomationHostAllowed } from "@/lib/dolphin/local-api-orig
 import {
   attachDolphinBrowserProfile,
   authenticateDolphinLocalApi,
+  isDolphinCdpStuckError,
+  stopDolphinBrowserProfileLoose,
 } from "@/lib/dolphin/local-api-start-profile";
 import { ensureDolphinProfileCloudEditable } from "@/lib/dolphin/dolphin-profile-cloud-companion";
 import { randomPauseMs } from "@/lib/dolphin/human-random";
@@ -26,11 +28,19 @@ export async function attachDolphinPreplyPage(
 ): Promise<{ wsEndpoint: string; page: Page }> {
   assertDolphinAutomationHostAllowed();
   await authenticateDolphinLocalApi();
-  const attached = await attachDolphinBrowserProfile(profileId, {
-    knownWsEndpoint,
-    profileAlreadyOpen: true,
-    fastAttach: true,
-  });
+  let attached;
+  try {
+    attached = await attachDolphinBrowserProfile(profileId, {
+      knownWsEndpoint,
+      profileAlreadyOpen: Boolean(knownWsEndpoint),
+      fastAttach: true,
+    });
+  } catch (err) {
+    if (!isDolphinCdpStuckError(err)) throw err;
+    await stopDolphinBrowserProfileLoose(profileId);
+    await new Promise<void>((r) => setTimeout(r, 1_200));
+    attached = await attachDolphinBrowserProfile(profileId, { fastAttach: true });
+  }
   const browser = await chromium.connectOverCDP(attached.wsEndpoint);
   const context = browser.contexts()[0] ?? (await browser.newContext());
   const page = await acquirePreplyAutomationPage(context);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import { authFetch } from "@/lib/auth-context";
 import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
@@ -59,6 +59,8 @@ export function FormFields({
   onSubjectChange,
   dolphinProfiles,
   profilesLoading = false,
+  profilesError = null,
+  onRetryProfiles,
   step = "all",
 }: {
   values: BulkCreateFormValues;
@@ -67,12 +69,19 @@ export function FormFields({
   onSubjectChange?: (subject: string | undefined) => void;
   dolphinProfiles?: DolphinProfileOption[] | null;
   profilesLoading?: boolean;
+  profilesError?: string | null;
+  onRetryProfiles?: () => void;
   /** Book lesson 1 wizard: payment (profile+card), tutor, or all (legacy bulk form). */
   step?: BookLesson1FormStep;
 }) {
   const { t } = useI18n();
   const [cardPoolCount, setCardPoolCount] = useState<number | null>(null);
   const [cardPoolMsg, setCardPoolMsg] = useState<string | null>(null);
+  const [savedCardMsg, setSavedCardMsg] = useState<string | null>(null);
+  const valuesRef = useRef(values);
+  valuesRef.current = values;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   const allProfiles = useMemo(() => {
     return [...(dolphinProfiles ?? [])].sort((a, b) =>
@@ -101,6 +110,105 @@ export function FormFields({
       cancelled = true;
     };
   }, []);
+
+  const paymentFieldsComplete = isCompleteCardLine(values);
+
+  useEffect(() => {
+    const profileId = values.studentProfileId.trim();
+    if (!profileId) {
+      setSavedCardMsg(null);
+      return;
+    }
+    let cancelled = false;
+    setSavedCardMsg(null);
+    void authFetch(
+      `/api/dolphin/profile-payment-card?profileId=${encodeURIComponent(profileId)}`,
+      { cache: "no-store" },
+    )
+      .then(async (res) => {
+        const data = (await res.json().catch(() => null)) as
+          | {
+              ok?: boolean;
+              reason?: string;
+              card?: {
+                cardNumber: string;
+                cardExpiryDate: string;
+                cardCvv: string;
+              } | null;
+            }
+          | null;
+        if (cancelled) return;
+        if (!res.ok || !data?.ok) {
+          const reason = data?.reason ?? "";
+          if (/dolphin_profile_payment_card/i.test(reason)) {
+            setSavedCardMsg(t("dolphinBookLesson1CardDbMissing"));
+          }
+          return;
+        }
+        const card = data.card;
+        if (!card) {
+          setSavedCardMsg(t("dolphinBookLesson1CardNoneSaved"));
+          return;
+        }
+        onChangeRef.current({
+          ...valuesRef.current,
+          cardNumber: card.cardNumber,
+          cardExpiryDate: card.cardExpiryDate,
+          cardCvv: card.cardCvv,
+        });
+        setSavedCardMsg(t("dolphinBookLesson1CardLoaded"));
+      })
+      .catch(() => {
+        if (!cancelled) setSavedCardMsg(t("dolphinBookLesson1CardLoadFailed"));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [t, values.studentProfileId]);
+
+  useEffect(() => {
+    const profileId = values.studentProfileId.trim();
+    if (!profileId || !paymentFieldsComplete || step === "tutor") return;
+    const profileName =
+      allProfiles.find((p) => p.profileId === profileId)?.profileName ?? "";
+    const timer = window.setTimeout(() => {
+      void authFetch("/api/dolphin/profile-payment-card", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          profileId,
+          profileName,
+          cardNumber: valuesRef.current.cardNumber.trim(),
+          cardExpiryDate: valuesRef.current.cardExpiryDate.trim(),
+          cardCvv: valuesRef.current.cardCvv.trim(),
+        }),
+      })
+        .then(async (res) => {
+          const data = (await res.json().catch(() => null)) as
+            | { ok?: boolean; reason?: string }
+            | null;
+          if (res.ok && data?.ok) {
+            setSavedCardMsg(t("dolphinBookLesson1CardSaved"));
+            return;
+          }
+          const reason = data?.reason ?? "";
+          if (/dolphin_profile_payment_card/i.test(reason)) {
+            setSavedCardMsg(t("dolphinBookLesson1CardDbMissing"));
+          }
+        })
+        .catch(() => {});
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [
+    allProfiles,
+    paymentFieldsComplete,
+    step,
+    t,
+    values.cardCvv,
+    values.cardExpiryDate,
+    values.cardNumber,
+    values.studentProfileId,
+  ]);
 
   const set = <K extends keyof BulkCreateFormValues>(
     key: K,
@@ -337,7 +445,39 @@ export function FormFields({
         </div>
       ) : null}
 
-      {step === "payment" ? profileField : null}
+      {step === "payment" ? (
+        <>
+          {profileField}
+          {profilesError ? (
+            <p className="text-xs text-red-600 dark:text-red-400">
+              {profilesError}
+              {onRetryProfiles ? (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    onClick={onRetryProfiles}
+                    className="underline hover:no-underline"
+                  >
+                    {t("dolphinBookLesson1RetryProfiles")}
+                  </button>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+          {!profilesLoading &&
+          !profilesError &&
+          allProfiles.length > 0 &&
+          values.studentProfileId ? (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {t("dolphinBookLesson1ProfilesCount").replace(
+                "{count}",
+                String(allProfiles.length),
+              )}
+            </p>
+          ) : null}
+        </>
+      ) : null}
 
       {step === "tutor" ? (
         <>
@@ -408,6 +548,9 @@ export function FormFields({
 
       {cardPoolMsg ? (
         <p className="text-xs text-zinc-500 dark:text-zinc-400">{cardPoolMsg}</p>
+      ) : null}
+      {savedCardMsg && showPayment ? (
+        <p className="text-xs text-sky-700 dark:text-sky-300">{savedCardMsg}</p>
       ) : null}
       </>
       ) : null}

@@ -32,7 +32,55 @@ function bookTrialLessonButton(page: Page) {
   return page
     .locator('[data-qa-id="tp-side-panel-book-lesson-btn"]')
     .or(page.getByRole("button", { name: /book trial lesson/i }))
+    .or(page.locator('[data-qa-group="search-book-lesson-btns"] button').first())
     .first();
+}
+
+/** Pause intro video / close overlays so booking controls are clickable. */
+async function prepareTutorProfileForBooking(
+  page: Page,
+  log: (...args: unknown[]) => void,
+  fast: boolean,
+): Promise<void> {
+  if (/\/(login|auth)\b/i.test(page.url())) {
+    throw new Error(
+      "Buff is not logged into Preply — run Mail login on this profile first.",
+    );
+  }
+
+  await Promise.race([
+    page
+      .getByRole("button", { name: /accept all|allow all|accept cookies|i agree/i })
+      .first()
+      .click({ timeout: fast ? 800 : 2_000 })
+      .catch(() => {}),
+    page.waitForTimeout(fast ? 300 : 1_200),
+  ]).catch(() => {});
+
+  await page
+    .evaluate(() => {
+      for (const v of document.querySelectorAll("video")) {
+        try {
+          v.pause();
+          v.muted = true;
+        } catch {
+          /* ignore */
+        }
+      }
+    })
+    .catch(() => {});
+
+  for (const re of [/^close$/i, /not now/i, /maybe later/i, /^skip$/i, /dismiss/i]) {
+    const btn = page.getByRole("button", { name: re }).first();
+    if (await btn.isVisible({ timeout: 350 }).catch(() => false)) {
+      log("Book trial: dismissed overlay", re.source);
+      await btn.click({ timeout: 2_000 }).catch(() => {});
+      await page.waitForTimeout(fast ? 120 : 280);
+    }
+  }
+
+  const bookBtn = bookTrialLessonButton(page);
+  await bookBtn.scrollIntoViewIfNeeded({ timeout: 8_000 }).catch(() => {});
 }
 
 async function pickFirstAvailableDay(
@@ -175,15 +223,7 @@ export async function bookPreplyTrialLesson(
   }
 
   await page.waitForLoadState("domcontentloaded").catch(() => {});
-
-  await Promise.race([
-    page
-      .getByRole("button", { name: /accept all|allow all|accept cookies|i agree/i })
-      .first()
-      .click({ timeout: fast ? 800 : 2_000 })
-      .catch(() => {}),
-    page.waitForTimeout(fast ? 400 : 1_500),
-  ]).catch(() => {});
+  await prepareTutorProfileForBooking(page, log, fast);
 
   if (!fast) {
     await dwellReadPage(page, { weight: "light" }).catch(() => {});
@@ -191,10 +231,22 @@ export async function bookPreplyTrialLesson(
 
   log("Book trial: clicking Book trial lesson");
   const bookBtn = bookTrialLessonButton(page);
-  await bookBtn.waitFor({ state: "visible", timeout: fast ? 20_000 : 25_000 });
-  await bookBtn.scrollIntoViewIfNeeded({ timeout: 8_000 }).catch(() => {});
+  await bookBtn.waitFor({ state: "visible", timeout: fast ? 18_000 : 25_000 });
   await clickTarget(bookBtn);
   await stepPause();
+
+  const schedulerHint = page
+    .locator('[data-qa-group="schedule-timeslots"], button[class*="DateButton"]')
+    .first();
+  const schedulerOpen = await schedulerHint
+    .isVisible({ timeout: fast ? 2_500 : 4_000 })
+    .catch(() => false);
+  if (!schedulerOpen) {
+    log("Book trial: scheduler not open — pause video and retry book click");
+    await prepareTutorProfileForBooking(page, log, fast);
+    await clickTarget(bookBtn);
+    await stepPause();
+  }
 
   await selectTrialDuration25Min(page, log, clickTarget, stepPause, fast);
 

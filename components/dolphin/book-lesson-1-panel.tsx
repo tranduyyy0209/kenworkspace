@@ -73,15 +73,20 @@ async function saveDraftToServer(values: BulkCreateFormValues): Promise<void> {
 export function BookLesson1Panel({
   dolphinProfiles,
   profilesLoading = false,
+  profilesError = null,
+  onRetryProfiles,
 }: {
   dolphinProfiles?: DolphinProfileOption[] | null;
   profilesLoading?: boolean;
+  profilesError?: string | null;
+  onRetryProfiles?: () => void;
 }) {
   const { t } = useI18n();
   const [values, setValues] = useState<BulkCreateFormValues>(INITIAL_FORM);
   const [step, setStep] = useState<Exclude<BookLesson1FormStep, "all">>("payment");
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [skipTutorVisible, setSkipTutorVisible] = useState(false);
   const hydratedRef = useRef(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -115,20 +120,86 @@ export function BookLesson1Panel({
     paymentComplete &&
     Boolean(values.selectedTutorProfileId.trim());
 
+  const postBookLessonStep = useCallback(
+    async (
+      step: "tutor-visible" | "book-trial" | "pay",
+      signal: AbortSignal,
+    ) => {
+      const res = await authFetch("/api/dolphin/book-lesson-1", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal,
+        body: JSON.stringify({
+          step,
+          skipTutorVisible: step === "tutor-visible" ? skipTutorVisible : undefined,
+          tutorProfileId: values.selectedTutorProfileId.trim(),
+          buffProfileId: values.studentProfileId.trim(),
+          cardNumber: values.cardNumber.trim(),
+          cardExpiryDate: values.cardExpiryDate.trim(),
+          cardCvv: values.cardCvv.trim(),
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as
+        | { ok: true }
+        | { ok: false; reason?: string }
+        | null;
+      if (!res.ok || !json?.ok) {
+        throw new Error(
+          json && "reason" in json && json.reason
+            ? json.reason
+            : t("dolphinBookLesson1Failed"),
+        );
+      }
+    },
+    [skipTutorVisible, t, values],
+  );
+
   const handleRun = useCallback(async () => {
     if (!canRun) return;
     const ac = new AbortController();
     abortRef.current = ac;
     setRunning(true);
-    setStatus(t("dolphinBookLesson1Running"));
+
+    const phases: Array<{
+      step: "tutor-visible" | "book-trial" | "pay";
+      statusKey: "dolphinBookLesson1Step1" | "dolphinBookLesson1Step2" | "dolphinBookLesson1Step3";
+      skip?: boolean;
+    }> = [
+      { step: "tutor-visible", statusKey: "dolphinBookLesson1Step1", skip: skipTutorVisible },
+      { step: "book-trial", statusKey: "dolphinBookLesson1Step2" },
+      { step: "pay", statusKey: "dolphinBookLesson1Step3" },
+    ];
+
     try {
-      const res = await authFetch("/api/dolphin/book-lesson-1", {
-        method: "POST",
+      for (const phase of phases) {
+        if (phase.skip) continue;
+        setStatus(t(phase.statusKey));
+        await postBookLessonStep(phase.step, ac.signal);
+      }
+      toast.success(t("dolphinBookLesson1Success"));
+      setStatus(null);
+    } catch (err) {
+      if (ac.signal.aborted) return;
+      toast.error(err instanceof Error ? err.message : t("dolphinBookLesson1Failed"));
+      setStatus(null);
+    } finally {
+      if (abortRef.current === ac) abortRef.current = null;
+      if (!ac.signal.aborted) setRunning(false);
+    }
+  }, [canRun, postBookLessonStep, skipTutorVisible, t]);
+
+  const handlePaymentContinue = useCallback(async () => {
+    if (!paymentComplete) return;
+    const profileId = values.studentProfileId.trim();
+    const profileName =
+      dolphinProfiles?.find((p) => p.profileId === profileId)?.profileName ?? "";
+    try {
+      const res = await authFetch("/api/dolphin/profile-payment-card", {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
-        signal: ac.signal,
         body: JSON.stringify({
-          tutorProfileId: values.selectedTutorProfileId.trim(),
-          buffProfileId: values.studentProfileId.trim(),
+          profileId,
+          profileName,
           cardNumber: values.cardNumber.trim(),
           cardExpiryDate: values.cardExpiryDate.trim(),
           cardCvv: values.cardCvv.trim(),
@@ -142,22 +213,16 @@ export function BookLesson1Panel({
         toast.error(
           json && "reason" in json && json.reason
             ? json.reason
-            : t("dolphinBookLesson1Failed"),
+            : "Failed to save payment card.",
         );
-        setStatus(null);
         return;
       }
-      toast.success(t("dolphinBookLesson1Success"));
-      setStatus(null);
-    } catch (err) {
-      if (ac.signal.aborted) return;
-      toast.error(t("dolphinBookLesson1Failed"));
-      setStatus(null);
-    } finally {
-      if (abortRef.current === ac) abortRef.current = null;
-      if (!ac.signal.aborted) setRunning(false);
+    } catch {
+      toast.error("Failed to save payment card.");
+      return;
     }
-  }, [canRun, t, values]);
+    setStep("tutor");
+  }, [dolphinProfiles, paymentComplete, values]);
 
   const handleCancel = useCallback(() => {
     abortRef.current?.abort();
@@ -207,6 +272,8 @@ export function BookLesson1Panel({
         disabled={running}
         dolphinProfiles={dolphinProfiles}
         profilesLoading={profilesLoading}
+        profilesError={profilesError}
+        onRetryProfiles={onRetryProfiles}
         step={step}
       />
 
@@ -217,13 +284,25 @@ export function BookLesson1Panel({
       {step === "payment" && !running ? (
         <button
           type="button"
-          onClick={() => setStep("tutor")}
+          onClick={() => void handlePaymentContinue()}
           disabled={!paymentComplete}
           className={DOLPHIN_TOOL_PRIMARY_BTN_CLASS}
         >
           {t("dolphinBookLesson1Continue")}
           <ChevronRight className="h-4 w-4" aria-hidden />
         </button>
+      ) : null}
+
+      {step === "tutor" && !running ? (
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+          <input
+            type="checkbox"
+            checked={skipTutorVisible}
+            onChange={(e) => setSkipTutorVisible(e.target.checked)}
+            className="rounded border-zinc-300"
+          />
+          {t("dolphinBookLesson1SkipTutorVisible")}
+        </label>
       ) : null}
 
       {step === "tutor" ? (

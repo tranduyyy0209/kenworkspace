@@ -13,6 +13,8 @@ export type WaitForCandidateTurnOptions = {
   silenceMs?: number;
   /** Minimum speech before silence can end the turn. */
   minSpeechMs?: number;
+  /** After turn starts, ignore silence-based end until this grace elapses. */
+  thinkGraceMs?: number;
   pollMs?: number;
   onTick?: (secondsLeft: number) => void;
   cancelled: () => boolean;
@@ -30,6 +32,7 @@ export function waitForCandidateTurn(
 ): Promise<TurnEndReason> {
   const silenceMs = opts.silenceMs ?? DEFAULT_SILENCE_MS;
   const minSpeechMs = opts.minSpeechMs ?? DEFAULT_MIN_SPEECH_MS;
+  const thinkGraceMs = opts.thinkGraceMs ?? 0;
   const pollMs = opts.pollMs ?? 100;
   const analyserKit = attachMicAnalyser(opts.stream);
 
@@ -74,6 +77,11 @@ export function waitForCandidateTurn(
 
       if (!isSilent) {
         if (speechStartedAt == null) speechStartedAt = now;
+        silentSince = null;
+        return;
+      }
+
+      if (elapsedMs < thinkGraceMs) {
         silentSince = null;
         return;
       }

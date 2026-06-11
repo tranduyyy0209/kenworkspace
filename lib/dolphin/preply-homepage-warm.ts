@@ -308,6 +308,13 @@ export async function openPreplyLoginTabFast(
     return;
   }
 
+  const isBrokenPreplyPage = async (): Promise<boolean> => {
+    const text = (await page.locator("body").innerText().catch(() => "")) ?? "";
+    return /something went wrong|doesn'?t exist|hasn'?t been built yet/i.test(
+      text,
+    );
+  };
+
   const gotoLogin = async () => {
     log("Preply login: direct /login");
     await page.goto(loginUrl, {
@@ -315,6 +322,11 @@ export async function openPreplyLoginTabFast(
       timeout: 45_000,
     });
     await dismissPreplyCookieBanner(page);
+    if (await isBrokenPreplyPage()) {
+      log("Preply login: broken page — reload once");
+      await page.reload({ waitUntil: "domcontentloaded", timeout: 45_000 });
+      await dismissPreplyCookieBanner(page);
+    }
   };
 
   if (/\/(login|auth)\b/i.test(page.url())) {
@@ -335,8 +347,15 @@ export async function openPreplyLoginTabFast(
     await emailField.waitFor({ state: "visible", timeout: 45_000 });
   } catch {
     const currentUrl = page.url();
+    const broken = await page
+      .locator("body")
+      .innerText()
+      .then((t) => /something went wrong|doesn'?t exist/i.test(t))
+      .catch(() => false);
     throw new Error(
-      `Preply login form did not appear (${currentUrl || "unknown tab"}). Check Dolphin proxy and that the profile can load preply.com.`,
+      broken
+        ? `Preply did not load (${currentUrl || "unknown tab"}) — proxy or network issue in Dolphin. Open preply.com manually in this profile, fix proxy, then retry.`
+        : `Preply login form did not appear (${currentUrl || "unknown tab"}). Check Dolphin proxy and that the profile can load preply.com.`,
     );
   }
   await page.bringToFront().catch(() => {});

@@ -71,6 +71,17 @@ export function camQuestionsFromContent(
   return out;
 }
 
+/** True when this Cam question is the first in its part (plays part intro in practice). */
+export function camIsFirstQuestionInPart(
+  content: SpeakingPartContent,
+  part: "1" | "2" | "3",
+  number: number,
+): boolean {
+  const list =
+    part === "1" ? content.part1 : part === "2" ? content.part2 : content.part3;
+  return list[0]?.number === number;
+}
+
 export function camExamFromContent(
   setId: string,
   testId: string,

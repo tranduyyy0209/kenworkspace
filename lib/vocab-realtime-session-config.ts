@@ -11,10 +11,10 @@ export function realtimeSessionAudioConfig(
   const patient = !ielts && options?.patientTurnTaking === true;
   const silenceDurationMs = ielts
     ? speakingSpeed === "slow"
-      ? 3400
+      ? 4800
       : speakingSpeed === "normal"
-        ? 2800
-        : 2200
+        ? 4000
+        : 3200
     : patient
       ? speakingSpeed === "slow"
         ? 4500

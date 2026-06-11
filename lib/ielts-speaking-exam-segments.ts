@@ -13,12 +13,17 @@ export const SPEAKING_EXAM_TIMING = {
   part1MaxTurnSec: 45,
   part3MaxTurnSec: 90,
   /** End turn after this much silence once speech started. */
-  silenceEndTurnMs: 1200,
-  minSpeechBeforeSilenceMs: 700,
+  silenceEndTurnMs: 4500,
+  /** Single-question practice — extra patient (thinking pauses are normal). */
+  practiceSilenceEndTurnMs: 6000,
+  minSpeechBeforeSilenceMs: 1500,
+  /** After recording starts, never end on silence until this grace elapses. */
+  thinkGraceMs: 3500,
+  practiceThinkGraceMs: 5000,
   /** Brief pause between turns (conversation handoff). */
   transitionSec: 0.35,
   /** Pause after examiner finishes before candidate speaks. */
-  handoffAfterExaminerSec: 0.25,
+  handoffAfterExaminerSec: 1,
   /** Spoken when Part 2 long turn ends early or at cap. */
   part2SpeakClosing: "That's fine. Thank you.",
   /** Examiner TTS — slightly faster than default browser 1.0 (0.88 felt too slow). */

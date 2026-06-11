@@ -12,19 +12,34 @@ export default function DolphinBulkCreatePage() {
   const { user } = useAuth();
   const [dolphinProfiles, setDolphinProfiles] = useState<DolphinProfileOption[] | null>(null);
   const [profilesLoading, setProfilesLoading] = useState(false);
+  const [profilesError, setProfilesError] = useState<string | null>(null);
 
   const loadProfiles = useCallback(async () => {
     if (!user) return;
     setProfilesLoading(true);
+    setProfilesError(null);
     try {
       const res = await authFetch("/api/dolphin/list-profiles");
       const json = (await res.json().catch(() => null)) as
         | { ok: true; profiles: DolphinProfileOption[] }
-        | { ok: false }
+        | { ok: false; reason?: string }
         | null;
-      if (json?.ok) setDolphinProfiles(json.profiles);
+      if (json?.ok) {
+        setDolphinProfiles(json.profiles);
+        if (json.profiles.length === 0) {
+          setProfilesError("No Dolphin profiles found.");
+        }
+      } else {
+        setDolphinProfiles([]);
+        setProfilesError(
+          json && "reason" in json && json.reason
+            ? json.reason
+            : "Could not load Dolphin profiles.",
+        );
+      }
     } catch {
-      /* ignore */
+      setDolphinProfiles([]);
+      setProfilesError("Could not load Dolphin profiles.");
     } finally {
       setProfilesLoading(false);
     }
@@ -41,6 +56,8 @@ export default function DolphinBulkCreatePage() {
       <BookLesson1Panel
         dolphinProfiles={dolphinProfiles}
         profilesLoading={profilesLoading}
+        profilesError={profilesError}
+        onRetryProfiles={() => void loadProfiles()}
       />
     </section>
   );

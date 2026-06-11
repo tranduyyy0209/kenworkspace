@@ -60,6 +60,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const EXAMINER_AVATAR_SRC =
   "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80";
 
+const PRACTICE_MIC_OK_KEY = "ielts-speaking-practice-mic-ok";
+
+function practiceMicAlreadyOk(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    sessionStorage.getItem(PRACTICE_MIC_OK_KEY) === "1"
+  );
+}
+
+function markPracticeMicOk(): void {
+  if (typeof window !== "undefined") {
+    sessionStorage.setItem(PRACTICE_MIC_OK_KEY, "1");
+  }
+}
+
 function formatCountdown(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
@@ -72,6 +87,7 @@ export function SpeakingExamRunner({
   onComplete,
   variant = "embedded",
   practiceOnly = false,
+  practicePlayPartIntro = false,
 }: {
   exam: GeneratedSpeakingExam;
   onExit: () => void;
@@ -80,6 +96,8 @@ export function SpeakingExamRunner({
   variant?: "embedded" | "fullscreen";
   /** Single Cam question — conversation UI + AI score for this question only. */
   practiceOnly?: boolean;
+  /** Single-question practice: part welcome on Q1 of each part only. */
+  practicePlayPartIntro?: boolean;
 }) {
   const { t, locale } = useI18n();
   const segments = buildSpeakingExamSegments(exam);
@@ -88,7 +106,9 @@ export function SpeakingExamRunner({
 
   const [examinerVoice, setExaminerVoice] = useState<ExaminerVoiceMode>("browser");
   const [phase, setPhase] = useState<SpeakingExamPhase>("ready");
-  const [micPrecheckDone, setMicPrecheckDone] = useState(false);
+  const [micPrecheckDone, setMicPrecheckDone] = useState(
+    () => practiceOnly && practiceMicAlreadyOk(),
+  );
   const [starting, setStarting] = useState(false);
   const [segmentIndex, setSegmentIndex] = useState(0);
   const [activeSegment, setActiveSegment] = useState<
@@ -148,7 +168,10 @@ export function SpeakingExamRunner({
 
   const segment = activeSegment ?? segments[segmentIndex] ?? null;
 
-  const skipExaminerIntros = shouldSkipExaminerIntros(segments, { practiceOnly });
+  const skipExaminerIntros = shouldSkipExaminerIntros(segments, {
+    singleQuestionPractice: practiceOnly,
+    playPartIntro: practicePlayPartIntro,
+  });
   const examinerOpts = { practiceOnly: skipExaminerIntros };
 
   const resetExamControls = useCallback(() => {
@@ -278,12 +301,16 @@ export function SpeakingExamRunner({
       locale: locale === "vi" ? "vi" : "en",
       cancelled: () => cancelledRef.current,
       practiceOnly,
+      practicePlayPartIntro,
       controls: {
         shouldSkipExaminer: () => examControlsRef.current.skipExaminer,
         shouldFinishSegment: () => examControlsRef.current.finishSegment,
         shouldFinishExamEarly: () => examControlsRef.current.finishExamEarly,
         clearSkipExaminer: () => {
           examControlsRef.current.skipExaminer = false;
+        },
+        clearFinishSegment: () => {
+          examControlsRef.current.finishSegment = false;
         },
       },
       t: (key) => t(key as TranslationKey),
@@ -313,6 +340,9 @@ export function SpeakingExamRunner({
 
           if (prevPhaseRef.current !== "examiner" && ctx.phase === "examiner") {
             examControlsRef.current.skipExaminer = false;
+          }
+          if (prevPhaseRef.current === "segment" && ctx.phase !== "segment") {
+            examControlsRef.current.finishSegment = false;
           }
           if (prevPhaseRef.current !== "segment" && ctx.phase === "segment") {
             examControlsRef.current.finishSegment = false;
@@ -441,10 +471,25 @@ export function SpeakingExamRunner({
     starting,
     syncLiveTranscript,
     practiceOnly,
+    practicePlayPartIntro,
     finishMockEarly,
     skipExaminerIntros,
     t,
   ]);
+
+  const practiceAutoStartedRef = useRef(false);
+
+  const handlePracticeMicReady = useCallback(() => {
+    markPracticeMicOk();
+    setMicPrecheckDone(true);
+  }, []);
+
+  useEffect(() => {
+    if (!practiceOnly || !micPrecheckDone || phase !== "ready" || starting) return;
+    if (practiceAutoStartedRef.current) return;
+    practiceAutoStartedRef.current = true;
+    void runExam();
+  }, [practiceOnly, micPrecheckDone, phase, starting, runExam]);
 
   const part2Cue =
     segment?.kind === "part2_prep" || segment?.kind === "part2_speak"
@@ -607,11 +652,25 @@ export function SpeakingExamRunner({
             {phase === "ready" && !micPrecheckDone ? (
               <MeetsMicPrecheck
                 compact
-                primaryActionLabel={t("speakingExamMicPrecheckContinue")}
-                onReady={() => setMicPrecheckDone(true)}
+                primaryActionLabel={
+                  practiceOnly
+                    ? t("speakingCamQuestionPracticeStart")
+                    : t("speakingExamMicPrecheckContinue")
+                }
+                onReady={
+                  practiceOnly ? handlePracticeMicReady : () => setMicPrecheckDone(true)
+                }
               />
             ) : null}
-            {phase === "ready" && micPrecheckDone ? (
+            {phase === "ready" && micPrecheckDone && practiceOnly ? (
+              <div className="flex flex-1 flex-col items-center justify-center text-center">
+                <Loader2 className="h-8 w-8 animate-spin text-zinc-500" />
+                <p className="mt-3 text-sm text-zinc-500">
+                  {t("loadingDots")}
+                </p>
+              </div>
+            ) : null}
+            {phase === "ready" && micPrecheckDone && !practiceOnly ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
                 <div className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-zinc-200/80 bg-gradient-to-br from-zinc-50 via-white to-sky-50/60 px-6 py-6 shadow-inner dark:border-zinc-700/80 dark:from-zinc-900 dark:via-zinc-900 dark:to-sky-950/30">
                   <div
@@ -642,12 +701,8 @@ export function SpeakingExamRunner({
                   </div>
                 </div>
                 <p className="mt-6 max-w-md text-sm text-zinc-600 dark:text-zinc-400">
-                  {practiceOnly
-                    ? t("speakingCamQuestionPracticeIntro")
-                    : t("speakingExamRunnerIntro")}
+                  {t("speakingExamRunnerIntro")}
                 </p>
-                {!practiceOnly ? (
-                  <>
                 <p className="mt-2 max-w-md text-xs text-zinc-500 dark:text-zinc-400">
                   {t("speakingExamRunnerCantHearHint")}
                 </p>
@@ -658,12 +713,6 @@ export function SpeakingExamRunner({
                   ) : null}
                   <li>· {t("speakingExamRunnerIntroPart3Budget")}</li>
                 </ul>
-                  </>
-                ) : (
-                  <p className="mt-2 max-w-md text-xs text-zinc-500 dark:text-zinc-400">
-                    {t("speakingExamRunnerCantHearHint")}
-                  </p>
-                )}
                 <button
                   type="button"
                   disabled={starting}
@@ -678,9 +727,7 @@ export function SpeakingExamRunner({
                   ) : (
                     <>
                       <Play className="h-4 w-4" />
-                      {practiceOnly
-                        ? t("speakingCamQuestionPracticeStart")
-                        : t("speakingExamRunnerStart")}
+                      {t("speakingExamRunnerStart")}
                     </>
                   )}
                 </button>

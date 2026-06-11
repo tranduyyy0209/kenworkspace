@@ -106,6 +106,8 @@ export type SpeakingExamControls = {
   shouldFinishExamEarly?: () => boolean;
   /** Clears skip after intro so the question still plays. */
   clearSkipExaminer?: () => void;
+  /** Reset after a turn ends so the next question is not skipped instantly. */
+  clearFinishSegment?: () => void;
 };
 
 function withTimeout<T>(
@@ -216,6 +218,8 @@ export type RunSpeakingExamOptions = {
   controls?: SpeakingExamControls;
   /** Single-question practice: save uploads only, skip mock scoring. */
   practiceOnly?: boolean;
+  /** Single-question practice: play part welcome on Q1 of each part only. */
+  practicePlayPartIntro?: boolean;
 };
 
 export async function runSpeakingExamMachine(
@@ -233,6 +237,7 @@ export async function runSpeakingExamMachine(
     getSegmentTranscript,
     controls,
     practiceOnly = false,
+    practicePlayPartIntro = false,
   } = opts;
 
   if (isConversationalExamMode(practiceOnly)) {
@@ -396,7 +401,10 @@ export async function runSpeakingExamMachine(
       setBoostedMicEnabled(micSession, false);
       try {
         const examinerOpts = {
-          practiceOnly: shouldSkipExaminerIntros(segments, { practiceOnly }),
+          practiceOnly: shouldSkipExaminerIntros(segments, {
+            singleQuestionPractice: practiceOnly,
+            playPartIntro: practicePlayPartIntro,
+          }),
         };
         const speechOpts = {
           rate: SPEAKING_EXAM_TIMING.examinerSpeechRate,
@@ -508,8 +516,13 @@ export async function runSpeakingExamMachine(
       turnEndReason = await waitForCandidateTurn({
         stream: micSession.stream,
         maxSec: seg.durationSec,
-        silenceMs: SPEAKING_EXAM_TIMING.silenceEndTurnMs,
+        silenceMs: practiceOnly
+          ? SPEAKING_EXAM_TIMING.practiceSilenceEndTurnMs
+          : SPEAKING_EXAM_TIMING.silenceEndTurnMs,
         minSpeechMs: SPEAKING_EXAM_TIMING.minSpeechBeforeSilenceMs,
+        thinkGraceMs: practiceOnly
+          ? SPEAKING_EXAM_TIMING.practiceThinkGraceMs
+          : SPEAKING_EXAM_TIMING.thinkGraceMs,
         cancelled,
         shouldFinishEarly: finishTurnEarly,
         onTick: (left) => {
@@ -536,6 +549,8 @@ export async function runSpeakingExamMachine(
         finishTurnEarly,
       );
     }
+
+    controls?.clearFinishSegment?.();
 
     if (cancelled()) {
       stopExaminerSpeech();
@@ -589,10 +604,11 @@ export async function runSpeakingExamMachine(
       }
     }
 
-    if (finishExamEarly()) break;
+    if (finishExamEarly()) {
+      controls?.clearFinishSegment?.();
+      break;
+    }
   }
-
-  const endedEarly = controls?.shouldFinishExamEarly?.() ?? false;
 
   if (cancelled()) {
     stopExaminerSpeech();
@@ -688,13 +704,10 @@ export async function runSpeakingExamMachine(
     return "error";
   }
 
-  const toScore = endedEarly
-    ? scoreInputs.filter(
-        (input) =>
-          Boolean(input.transcript?.trim()) ||
-          Boolean(input.audioPath?.trim()),
-      )
-    : scoreInputs;
+  const hasRecordedAnswer = (input: MockScoreQuestionInput) =>
+    Boolean(input.transcript?.trim()) || Boolean(input.audioPath?.trim());
+
+  const toScore = scoreInputs.filter(hasRecordedAnswer);
 
   if (toScore.length === 0) {
     pushContext({

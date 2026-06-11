@@ -53,6 +53,23 @@ import {
   readCachedDolphinWsEndpoint,
   writeCachedDolphinWsEndpoint,
 } from "@/lib/dolphin/dolphin-ws-session-cache";
+
+let lastPanelToast = { msg: "", at: 0 };
+
+function panelToastError(msg: string): void {
+  const text = msg.trim();
+  if (!text) return;
+  const now = Date.now();
+  if (text === lastPanelToast.msg && now - lastPanelToast.at < 6_000) return;
+  lastPanelToast = { msg: text, at: now };
+  toast.error(text);
+}
+
+function panelToastInfo(msg: string): void {
+  const text = msg.trim();
+  if (!text) return;
+  toast.info(text);
+}
 import type { Locale } from "@/lib/i18n";
 import { DOLPHIN_INPUT_CLASS, Field } from "@/components/dolphin/shared/field";
 import type { BulkRunState } from "@/components/dolphin/bulk-create-form";
@@ -1347,15 +1364,19 @@ export function DolphinOpenProfilePairPanel({
     }
   }
 
-  /** Trial 25p: student often lands on /login — run Preply login from Dolphin Notes. */
+  /** Student on /login — auto-login from Supabase or Dolphin Notes creds. */
   async function ensurePreplyLoginFromProfileNotes(
     profileId: string,
+    opts?: { quiet?: boolean },
   ): Promise<boolean> {
     const id = profileId.trim();
     if (!id) return false;
+    const fail = (msg: string) => {
+      if (!opts?.quiet) panelToastError(msg);
+      return false;
+    };
 
     try {
-      toast.info(t("dolphinOpenProfileAutoLoginTrying"));
       const credsRes = await authFetch(
         `/api/dolphin/profile-creds?profileId=${encodeURIComponent(id)}`,
       );
@@ -1376,32 +1397,45 @@ export function DolphinOpenProfilePairPanel({
         | null;
 
       if (!credsRes.ok || !credsJson?.ok) {
-        toast.error(
+        return fail(
           credsJson && "reason" in credsJson && credsJson.reason
             ? credsJson.reason
             : t("dolphinOpenProfileAutoLoginNoCreds"),
         );
-        return false;
       }
       if (!credsJson.creds) {
-        toast.error(
-          credsJson.reason ?? t("dolphinOpenProfileAutoLoginNoCreds"),
-        );
-        return false;
+        return fail(credsJson.reason ?? t("dolphinOpenProfileAutoLoginNoCreds"));
+      }
+
+      if (!opts?.quiet) {
+        panelToastInfo(t("dolphinOpenProfileAutoLoginTrying"));
       }
 
       const { email, password, totp, mailProvider, mailReaderLine } =
         credsJson.creds;
       const preplyLocale = locale === "vi" ? "vi" : "en";
 
-      const open = await openPreplyLoginTab(authFetch, {
-        profileId: id,
-        preplyLocale,
-        knownWsEndpoint: readCachedDolphinWsEndpoint(id) ?? undefined,
-      });
+      const openLoginTab = async (knownWs?: string) =>
+        openPreplyLoginTab(authFetch, {
+          profileId: id,
+          preplyLocale,
+          ...(knownWs ? { knownWsEndpoint: knownWs } : {}),
+        });
+
+      let knownWs = readCachedDolphinWsEndpoint(id) ?? undefined;
+      let open = await openLoginTab(knownWs);
+      if (
+        !open.ok &&
+        /automation \(cdp\) is not responding|already running/i.test(
+          open.reason ?? "",
+        )
+      ) {
+        clearCachedDolphinWsEndpoint(id);
+        knownWs = undefined;
+        open = await openLoginTab();
+      }
       if (!open.ok) {
-        toast.error(open.reason ?? t("dolphinOpenProfileFailed"));
-        return false;
+        return fail(open.reason ?? t("dolphinOpenProfileFailed"));
       }
       if (open.alreadyLoggedIn) {
         toast.success(t("dolphinOpenProfileAutoLoginOk"));
@@ -1456,24 +1490,21 @@ export function DolphinOpenProfilePairPanel({
           toast.success(t("dolphinOpenProfileAutoLoginOk"));
           return true;
         }
-        toast.error(
+        return fail(
           (loginJson && "reason" in loginJson && loginJson.reason) ||
             (preplyJson && "reason" in preplyJson && preplyJson.reason) ||
             t("dolphinOpenProfileFailed"),
         );
-        return false;
       }
 
-      toast.error(
+      return fail(
         (preplyJson && "reason" in preplyJson && preplyJson.reason) ||
           t("dolphinOpenProfileFailed"),
       );
-      return false;
     } catch (e) {
-      toast.error(
+      return fail(
         e instanceof Error ? e.message : t("dolphinOpenProfileNetworkError"),
       );
-      return false;
     }
   }
 
@@ -1552,8 +1583,13 @@ export function DolphinOpenProfilePairPanel({
       const data = await parseStartProfileResponse(res, profileId, t);
       if (data.ok) {
         writeCachedDolphinWsEndpoint(profileId, data.wsEndpoint);
-      } else if (data.code !== "preply_login_required") {
-        clearCachedDolphinWsEndpoint(profileId);
+      } else {
+        if (
+          data.code !== "preply_login_required" ||
+          /automation \(cdp\)|already running/i.test(data.reason)
+        ) {
+          clearCachedDolphinWsEndpoint(profileId);
+        }
       }
       return data;
     } catch (e) {
@@ -1566,7 +1602,6 @@ export function DolphinOpenProfilePairPanel({
   }
 
   async function ensureStudentPreplyLogin(sid: string): Promise<boolean> {
-    if (lessonLength !== "trial_25") return true;
     return ensurePreplyLoginFromProfileNotes(sid);
   }
 
@@ -1866,10 +1901,9 @@ export function DolphinOpenProfilePairPanel({
           if (
             !res.ok &&
             res.code === "preply_login_required" &&
-            lessonLength === "trial_25" &&
             role === "student" &&
             !isCancelled() &&
-            (await ensurePreplyLoginFromProfileNotes(profileId))
+            (await ensurePreplyLoginFromProfileNotes(profileId, { quiet: true }))
           ) {
             if (isCancelled()) return res;
             res = await postStart(
@@ -1886,16 +1920,16 @@ export function DolphinOpenProfilePairPanel({
         }
 
         if (needClassroomEntry) {
-          if (lessonLength === "trial_25" && sid && !isCancelled()) {
+          if (sid && !isCancelled()) {
             const loggedIn = await ensurePreplyLoginFromProfileNotes(sid);
             if (isCancelled()) return;
             if (!loggedIn) return;
           }
-          toast.info(t("dolphinOpenProfileLessonHomeWarmup"));
-          const [tutorWarm, studentWarm] = await Promise.all([
-            startLessonProfile(tid, "tutor", true),
-            startLessonProfile(sid, "student", true),
-          ]);
+          panelToastInfo(t("dolphinOpenProfileLessonHomeWarmup"));
+          const tutorWarm = await startLessonProfile(tid, "tutor", true);
+          const studentWarm = sid
+            ? await startLessonProfile(sid, "student", true)
+            : null;
           if (isCancelled()) return;
           if (tutorWarm?.ok) {
             setWsTutor(tutorWarm.wsEndpoint);

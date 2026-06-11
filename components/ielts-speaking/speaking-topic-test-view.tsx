@@ -20,6 +20,7 @@ import {
 import {
   buildTopicQuestionPages,
   topicExamFromQuestions,
+  topicIsFirstQuestionInPart,
   topicSharePath,
   topicSingleQuestionExam,
 } from "@/lib/custom-speaking-topic";
@@ -337,6 +338,10 @@ export function SpeakingTopicTestView({
             practiceQuestionId,
           )}
           practiceOnly
+          practicePlayPartIntro={topicIsFirstQuestionInPart(
+            questions,
+            practiceQuestionId,
+          )}
           variant="embedded"
           onExit={() => {
             void handlePracticeClose(false);

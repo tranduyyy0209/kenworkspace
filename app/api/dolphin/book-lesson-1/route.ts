@@ -1,22 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { chromium } from "playwright-core";
+import {
+  runBookLesson1BookTrial,
+  runBookLesson1Pay,
+  runBookLesson1TutorVisible,
+  type BookLesson1Step,
+} from "@/lib/dolphin/book-lesson-1-phases";
 import { assertDolphinAutomationHostAllowed } from "@/lib/dolphin/local-api-origin";
-import {
-  attachDolphinBrowserProfile,
-  authenticateDolphinLocalApi,
-  isDolphinCdpStuckError,
-  materializeDolphinBrowserProfile,
-  stopDolphinBrowserProfileLoose,
-} from "@/lib/dolphin/local-api-start-profile";
+import { authenticateDolphinLocalApi } from "@/lib/dolphin/local-api-start-profile";
 import { listDolphinProfilesWithPreplyTutorTag } from "@/lib/dolphin/resolve-dolphin-tutor-profile";
-import {
-  acquirePreplyCheckoutPage,
-  acquireTutorPublicProfilePage,
-} from "@/lib/dolphin/preply-automation-page";
-import { bookPreplyTrialLesson } from "@/lib/dolphin/preply-book-trial";
-import { fillPreplyCheckoutCard } from "@/lib/dolphin/preply-checkout-card";
-import { makeTutorProfileVisibleOnDescriptions } from "@/lib/dolphin/preply-tutor-make-profile-visible";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 
@@ -29,64 +21,25 @@ const bodySchema = z.object({
   cardNumber: z.string().trim().min(1),
   cardExpiryDate: z.string().trim().min(1),
   cardCvv: z.string().trim().min(1),
+  /** Run one phase only (client chains 3 calls for live progress). */
+  step: z.enum(["tutor-visible", "book-trial", "pay", "all"]).optional(),
+  skipTutorVisible: z.boolean().optional(),
 });
 
-type Ok = { ok: true; tutorProfileId: string; buffProfileId: string };
+type Ok = {
+  ok: true;
+  tutorProfileId: string;
+  buffProfileId: string;
+  step?: BookLesson1Step | "all";
+};
 type Err = { ok: false; reason: string };
 
-async function attachDolphinProfile(
-  profileId: string,
-  log: (...args: unknown[]) => void,
-  label: string,
-  opts?: { profileAlreadyOpen?: boolean },
-) {
-  await materializeDolphinBrowserProfile(profileId);
-  const profileAlreadyOpen = opts?.profileAlreadyOpen ?? false;
-  try {
-    const attached = await attachDolphinBrowserProfile(profileId, {
-      profileAlreadyOpen,
-    });
-    log(
-      `${label} attached`,
-      profileId,
-      attached.reusedRunningProfile ? "(reused)" : "(started)",
-    );
-    return attached;
-  } catch (err) {
-    if (!isDolphinCdpStuckError(err)) throw err;
-    log(`${label} CDP stuck — stop once then retry`, profileId);
-    await stopDolphinBrowserProfileLoose(profileId);
-    await new Promise<void>((r) => setTimeout(r, 1_200));
-    const attached = await attachDolphinBrowserProfile(profileId, {});
-    log(`${label} attached after stop`, profileId);
-    return attached;
-  }
-}
-
-/** Phase 1 — tutor must be visible before buff can book. */
-async function openTutorAndMakeVisible(
-  profileId: string,
-  log: (...args: unknown[]) => void,
-): Promise<void> {
-  const attached = await attachDolphinProfile(profileId, log, "tutor");
-  const browser = await chromium.connectOverCDP(attached.wsEndpoint);
-  try {
-    const context = browser.contexts()[0] ?? (await browser.newContext());
-    const page =
-      context.pages().find((p) => !p.isClosed()) ??
-      (await context.newPage());
-    const result = await makeTutorProfileVisibleOnDescriptions(page, log, "en", {
-      pace: "fast",
-    });
-    if (!result.madeVisible) {
-      throw new Error(
-        "Tutor profile still hidden — open Preply home, click Make visible (eye), then retry.",
-      );
-    }
-    log("Phase 1 done — tutor profile visible", profileId);
-  } finally {
-    // connectOverCDP: never browser.close()
-  }
+async function resolveTutorPublicUrl(
+  tutorProfileId: string,
+): Promise<string | null> {
+  const tutors = await listDolphinProfilesWithPreplyTutorTag();
+  const tutorRow = tutors.find((t) => t.row.id === tutorProfileId);
+  return tutorRow?.tutorPublicUrl?.trim() || null;
 }
 
 export async function POST(req: NextRequest) {
@@ -114,17 +67,23 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { tutorProfileId, buffProfileId, cardNumber, cardExpiryDate, cardCvv } =
-    body;
+  const {
+    tutorProfileId,
+    buffProfileId,
+    cardNumber,
+    cardExpiryDate,
+    cardCvv,
+    skipTutorVisible = false,
+  } = body;
+  const step = body.step ?? "all";
   const log = (...args: unknown[]) => console.log("[book-lesson-1]", ...args);
 
   try {
     assertDolphinAutomationHostAllowed();
     await authenticateDolphinLocalApi();
 
-    const tutors = await listDolphinProfilesWithPreplyTutorTag();
-    const tutorRow = tutors.find((t) => t.row.id === tutorProfileId);
-    if (!tutorRow?.tutorPublicUrl?.trim()) {
+    const tutorPublicUrl = await resolveTutorPublicUrl(tutorProfileId);
+    if (!tutorPublicUrl) {
       return NextResponse.json(
         {
           ok: false,
@@ -133,68 +92,38 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     }
-    const tutorPublicUrl = tutorRow.tutorPublicUrl.trim();
 
-    log("Phase 1 — tutor Make visible", { tutorProfileId });
-    await openTutorAndMakeVisible(tutorProfileId, log);
+    const runTutorVisible =
+      (step === "all" || step === "tutor-visible") && !skipTutorVisible;
+    const runBookTrial = step === "all" || step === "book-trial";
+    const runPay = step === "all" || step === "pay";
 
-    log("Phase 2 — start buff profile", { buffProfileId });
-    const buffAttached = await attachDolphinProfile(buffProfileId, log, "buff");
-    const { wsEndpoint } = buffAttached;
+    if (runTutorVisible) {
+      log("Phase tutor-visible", { tutorProfileId });
+      await runBookLesson1TutorVisible(tutorProfileId, log);
+    } else if (step === "tutor-visible") {
+      log("Phase tutor-visible skipped (skipTutorVisible)");
+    }
 
-    log("Phase 3 — buff books trial on tutor public profile", {
-      buffProfileId,
-      tutorPublicUrl,
-    });
+    if (runBookTrial) {
+      log("Phase book-trial", { buffProfileId, tutorPublicUrl });
+      await runBookLesson1BookTrial(buffProfileId, tutorPublicUrl, log);
+    }
 
-    const browser = await chromium.connectOverCDP(wsEndpoint);
-    try {
-      const context = browser.contexts()[0] ?? (await browser.newContext());
-
-      const bookPage = await acquireTutorPublicProfilePage(
-        context,
-        tutorPublicUrl,
+    if (runPay) {
+      log("Phase pay", { buffProfileId });
+      await runBookLesson1Pay(
+        buffProfileId,
+        { cardNumber, cardExpiryDate, cardCvv },
         log,
       );
-      await bookPage.bringToFront().catch(() => {});
-
-      const checkoutUrl = await bookPreplyTrialLesson(
-        bookPage,
-        tutorPublicUrl,
-        log,
-        { pace: "fast" },
-      );
-
-      if (!checkoutUrl && !/\/checkout\//i.test(bookPage.url())) {
-        throw new Error(
-          "Did not reach Preply checkout — check buff is logged in, tutor is visible, and has open timeslots.",
-        );
-      }
-
-      const payPage = await acquirePreplyCheckoutPage(context, bookPage, log);
-      await payPage.bringToFront().catch(() => {});
-
-      log("Phase 4 — fill card + click Book lesson and pay");
-      await fillPreplyCheckoutCard(
-        payPage,
-        {
-          cardNumber,
-          expiryDate: cardExpiryDate,
-          cvv: cardCvv,
-          pace: "fast",
-          submitPayment: true,
-        },
-        log,
-      );
-      log("Phase 4 done — card filled and payment submitted");
-    } finally {
-      // Never browser.close() or page.close() — Dolphin tabs must stay open.
     }
 
     return NextResponse.json({
       ok: true,
       tutorProfileId,
       buffProfileId,
+      step,
     } satisfies Ok);
   } catch (err) {
     const reason = err instanceof Error ? err.message : "Book lesson 1 failed.";

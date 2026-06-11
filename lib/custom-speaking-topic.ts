@@ -100,6 +100,21 @@ export function topicExamFromQuestions(
   };
 }
 
+export function topicIsFirstQuestionInPart(
+  questions: SpeakingQuestion[],
+  questionId: string,
+): boolean {
+  const q = questions.find((x) => x.id === questionId);
+  if (!q) return false;
+  const firstInPart = questions
+    .filter((x) => x.part === q.part)
+    .sort(
+      (a, b) =>
+        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    )[0];
+  return firstInPart?.id === questionId;
+}
+
 export function topicSingleQuestionExam(
   questions: SpeakingQuestion[],
   topicName: string,

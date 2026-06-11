@@ -511,6 +511,20 @@ export const translations = {
     dolphinBookLesson1ProfileLabel: "Profile",
     dolphinBookLesson1Running:
       "Step 1/4 tutor Make visible → Step 2/4 open buff → Step 3/4 book trial → Step 4/4 pay…",
+    dolphinBookLesson1Step1: "1/3 Tutor — Make visible on Preply home…",
+    dolphinBookLesson1Step2:
+      "2/3 Buff — booking trial (watch the buff browser, not tutor)…",
+    dolphinBookLesson1Step3: "3/3 Buff — filling card and paying…",
+    dolphinBookLesson1SkipTutorVisible: "Tutor already visible (skip step 1)",
+    dolphinBookLesson1RetryProfiles: "Try again",
+    dolphinBookLesson1ProfilesCount: "{count} Dolphin profiles",
+    dolphinBookLesson1CardLoaded: "Loaded saved card for this profile.",
+    dolphinBookLesson1CardSaved: "Card saved for this profile.",
+    dolphinBookLesson1CardNoneSaved:
+      "No saved card for this profile yet — paste card or use Random from pool.",
+    dolphinBookLesson1CardLoadFailed: "Could not load saved card.",
+    dolphinBookLesson1CardDbMissing:
+      "Payment card table missing — run scripts/sql/dolphin_profile_payment_card.sql in Supabase.",
     dolphinBookLesson1Success:
       "Done — trial booked and payment submitted on buff profile.",
     dolphinBookLesson1Failed: "Book lesson 1 failed.",
@@ -3224,6 +3238,20 @@ export const translations = {
     dolphinBookLesson1ProfileLabel: "Profile",
     dolphinBookLesson1Running:
       "Bước 1/4 tutor Make visible → 2/4 mở buff → 3/4 book trial → 4/4 thanh toán…",
+    dolphinBookLesson1Step1: "1/3 Tutor — Make visible trên Preply home…",
+    dolphinBookLesson1Step2:
+      "2/3 Buff — đang book trial (nhìn cửa sổ buff, không phải tutor)…",
+    dolphinBookLesson1Step3: "3/3 Buff — điền thẻ và thanh toán…",
+    dolphinBookLesson1SkipTutorVisible: "Tutor đã Make visible (bỏ qua bước 1)",
+    dolphinBookLesson1RetryProfiles: "Thử lại",
+    dolphinBookLesson1ProfilesCount: "{count} profile Dolphin",
+    dolphinBookLesson1CardLoaded: "Đã load thẻ đã lưu cho profile này.",
+    dolphinBookLesson1CardSaved: "Đã lưu thẻ cho profile này.",
+    dolphinBookLesson1CardNoneSaved:
+      "Chưa có thẻ lưu — dán thẻ hoặc bấm Random từ pool.",
+    dolphinBookLesson1CardLoadFailed: "Không load được thẻ đã lưu.",
+    dolphinBookLesson1CardDbMissing:
+      "Chưa có bảng Supabase — chạy scripts/sql/dolphin_profile_payment_card.sql.",
     dolphinBookLesson1Success:
       "Xong — đã book trial và bấm thanh toán trên profile buff.",
     dolphinBookLesson1Failed: "Book lesson 1 thất bại.",

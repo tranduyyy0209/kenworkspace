@@ -10,6 +10,7 @@ import { camSingleQuestionExam } from "@/lib/speaking-cam-single-question-exam";
 import type { SpeakingPartContent } from "@/lib/speaking-cam-content";
 import {
   camExamFromContent,
+  camIsFirstQuestionInPart,
   camQuestionId,
   camTutorSharePath,
 } from "@/lib/speaking-cam-questions";
@@ -394,6 +395,11 @@ export function SpeakingCamTestView({
             practiceQuestion.number,
           )}
           practiceOnly
+          practicePlayPartIntro={camIsFirstQuestionInPart(
+            content,
+            practiceQuestion.part,
+            practiceQuestion.number,
+          )}
           variant="embedded"
           onExit={() => void handlePracticeClose(false)}
           onComplete={() => void handlePracticeClose(true)}

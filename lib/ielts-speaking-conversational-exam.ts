@@ -266,6 +266,7 @@ export async function runConversationalSpeakingExam(
       maxSec,
       silenceMs: SPEAKING_EXAM_TIMING.silenceEndTurnMs,
       minSpeechMs: SPEAKING_EXAM_TIMING.minSpeechBeforeSilenceMs,
+      thinkGraceMs: SPEAKING_EXAM_TIMING.thinkGraceMs,
       cancelled,
       shouldFinishEarly: controls?.shouldFinishSegment,
       onTick: (left) => {

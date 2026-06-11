@@ -12,7 +12,9 @@ import { runPreplyRecentThreadHello } from "@/lib/dolphin/preply-recent-hello-au
 import {
   attachDolphinBrowserProfile,
   authenticateDolphinLocalApi,
+  isDolphinCdpStuckError,
   materializeDolphinBrowserProfile,
+  stopDolphinBrowserProfileLoose,
 } from "@/lib/dolphin/local-api-start-profile";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
@@ -192,11 +194,21 @@ export async function POST(req: Request) {
     assertDolphinAutomationHostAllowed();
     await authenticateDolphinLocalApi();
     await materializeDolphinBrowserProfile(profileId);
-    const attached =
-      await attachDolphinBrowserProfile(profileId, {
+    let attached;
+    try {
+      attached = await attachDolphinBrowserProfile(profileId, {
         knownWsEndpoint,
-        profileAlreadyOpen,
+        profileAlreadyOpen: profileAlreadyOpen && Boolean(knownWsEndpoint),
+        fastAttach: true,
       });
+    } catch (err) {
+      if (!isDolphinCdpStuckError(err)) throw err;
+      await stopDolphinBrowserProfileLoose(profileId);
+      await new Promise<void>((r) => setTimeout(r, 1_200));
+      attached = await attachDolphinBrowserProfile(profileId, {
+        fastAttach: true,
+      });
+    }
     wsEndpoint = attached.wsEndpoint;
     const { reusedRunningProfile, recoveredZombieProfile } = attached;
 

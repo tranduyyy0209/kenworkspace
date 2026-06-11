@@ -282,16 +282,22 @@ export async function resolveExaminerVoiceMode(): Promise<ExaminerVoiceMode> {
 }
 
 export type ExaminerSegmentOptions = {
-  /** Single-question practice — no welcome/part transitions; TTS is question-only. */
+  /** When true, skip welcome/part transition TTS. */
+  skipPartIntros?: boolean;
+  /** @deprecated Use skipPartIntros — kept for call sites passing the skip flag as practiceOnly. */
   practiceOnly?: boolean;
 };
+
+function introsSkipped(opts?: ExaminerSegmentOptions): boolean {
+  return opts?.skipPartIntros === true || opts?.practiceOnly === true;
+}
 
 /** Skip welcome / part transitions (per-question practice or mini exam with one recording). */
 export function shouldSkipExaminerIntros(
   segments: ExamSegment[],
-  opts?: ExaminerSegmentOptions,
+  opts?: { singleQuestionPractice?: boolean; playPartIntro?: boolean },
 ): boolean {
-  if (opts?.practiceOnly) return true;
+  if (opts?.singleQuestionPractice) return !opts.playPartIntro;
   return uniqueMockQuestionsFromSegments(segments).length <= 1;
 }
 
@@ -300,14 +306,17 @@ export function partTransitionAtIndex(
   index: number,
   opts?: ExaminerSegmentOptions,
 ): PartTransitionKind | null {
-  if (shouldSkipExaminerIntros(segments, opts)) return null;
+  if (introsSkipped(opts)) return null;
 
   const seg = segments[index];
   if (!seg) return null;
   const prev = index > 0 ? segments[index - 1] : null;
 
   if (index === 0) {
-    return seg.kind === "part1" ? "welcome_part1" : "welcome_mock";
+    if (seg.kind === "part1") return "welcome_part1";
+    if (seg.kind === "part2_prep") return "part2";
+    if (seg.kind === "part3") return "part3_after_part1";
+    return "welcome_mock";
   }
   if (seg.kind === "part2_prep" && prev?.kind !== "part2_prep") return "part2";
   if (seg.kind === "part2_speak" && prev?.kind === "part2_prep") {
@@ -342,7 +351,7 @@ export function examinerIntroScriptForSegment(
   segmentIndex: number,
   opts?: ExaminerSegmentOptions,
 ): string {
-  if (shouldSkipExaminerIntros(segments, opts)) return "";
+  if (introsSkipped(opts)) return "";
 
   const parts: string[] = [];
   const transition = partTransitionAtIndex(segments, segmentIndex, opts);
@@ -372,7 +381,7 @@ export function examinerQuestionScriptForSegment(
   segmentIndex: number,
   opts?: ExaminerSegmentOptions,
 ): string {
-  if (shouldSkipExaminerIntros(segments, opts)) {
+  if (introsSkipped(opts)) {
     if (seg.kind === "part2_speak") return "";
     return questionSpeechText(seg);
   }
@@ -413,7 +422,7 @@ export function examinerDisplayForSegment(
   segmentIndex: number,
   opts?: ExaminerSegmentOptions,
 ): { text: string | null; showCueCard: boolean } {
-  if (shouldSkipExaminerIntros(segments, opts)) {
+  if (introsSkipped(opts)) {
     if (seg.kind === "part2_prep" || seg.kind === "part2_speak") {
       return { text: null, showCueCard: true };
     }
