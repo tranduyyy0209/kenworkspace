@@ -68,10 +68,11 @@ export type DolphinWebglInfo = {
 };
 
 export type DolphinWebrtc =
-  | { mode: "altered"; ipAddress: null }
+  | { mode: "altered"; ipAddress?: null }
   | { mode: "real" }
-  | { mode: "public" }
-  | { mode: "disabled" };
+  | { mode: "manual" }
+  | { mode: "off" }
+  | { mode: "udpDisabled" };
 export type DolphinCanvas =
   | { mode: "real" }
   | { mode: "noise"; noise?: [number, number] };

@@ -22,6 +22,92 @@ async function humanPause(page: Page, minMs: number, maxMs: number) {
   await page.waitForTimeout(randomPauseMs(minMs, maxMs));
 }
 
+function googleEmailFieldLocator(page: Page) {
+  return page
+    .locator(
+      '#identifierId, input[name="identifier"], input[type="email"], input[name="email"], input[autocomplete="username"], input[autocomplete="email"]',
+    )
+    .first();
+}
+
+async function isGoogleEmailFieldVisible(
+  page: Page,
+  timeoutMs = 2_500,
+): Promise<boolean> {
+  return googleEmailFieldLocator(page)
+    .isVisible({ timeout: timeoutMs })
+    .catch(() => false);
+}
+
+async function isGoogleGmailInboxLoaded(page: Page): Promise<boolean> {
+  if (!/mail\.google\.com/i.test(page.url())) return false;
+  const compose = page
+    .locator(
+      '[gh="cm"], [data-tooltip="Compose"], div[role="button"][aria-label*="Compose" i]',
+    )
+    .first();
+  if (await compose.isVisible({ timeout: 1_500 }).catch(() => false)) return true;
+  return page
+    .locator('input[aria-label*="Search" i], input[name="q"]')
+    .first()
+    .isVisible({ timeout: 1_500 })
+    .catch(() => false);
+}
+
+async function prepareGoogleSignInEmailStep(
+  page: Page,
+  log: (...args: unknown[]) => void,
+  startAtGmail: boolean,
+  typingFast: boolean,
+): Promise<{ emailField: import("playwright-core").Locator; alreadySignedIn: boolean }> {
+  if (await isGoogleGmailInboxLoaded(page)) {
+    log("Gmail inbox already open — skipping sign-in form");
+    return { emailField: page.locator("body"), alreadySignedIn: true };
+  }
+
+  if (!(await isGoogleEmailFieldVisible(page, startAtGmail ? 4_000 : 8_000))) {
+    log("Email field not visible at", page.url());
+    if (startAtGmail) {
+      const signIn = page
+        .getByRole("link", { name: /sign in/i })
+        .first()
+        .or(page.getByRole("button", { name: /sign in/i }).first())
+        .or(page.locator('a[href*="accounts.google.com"]').first());
+      if (await signIn.isVisible({ timeout: 2_000 }).catch(() => false)) {
+        log("Clicking Sign in from Gmail landing");
+        await approachClickLocator(page, signIn, { timeout: 10_000 }).catch(() =>
+          signIn.click({ timeout: 8_000 }).catch(() => {}),
+        );
+        await humanPause(page, typingFast ? 350 : 700, typingFast ? 1_200 : 2_200);
+      }
+      if (!(await isGoogleEmailFieldVisible(page, 3_000))) {
+        log("Navigating to accounts.google.com/signin");
+        await page.goto("https://accounts.google.com/signin", {
+          waitUntil: "domcontentloaded",
+        });
+        await humanPause(page, typingFast ? 300 : 500, typingFast ? 1_000 : 1_800);
+      }
+    }
+  }
+
+  const useAnother = page
+    .getByRole("link", { name: /use another account|another account/i })
+    .first();
+  if (await useAnother.isVisible({ timeout: 1_500 }).catch(() => false)) {
+    if (!(await isGoogleEmailFieldVisible(page, 800))) {
+      log("Account chooser — selecting Use another account");
+      await approachClickLocator(page, useAnother, { timeout: 8_000 }).catch(() =>
+        useAnother.click({ timeout: 6_000 }).catch(() => {}),
+      );
+      await humanPause(page, typingFast ? 300 : 600, typingFast ? 1_000 : 1_800);
+    }
+  }
+
+  const emailField = googleEmailFieldLocator(page);
+  await emailField.waitFor({ state: "visible", timeout: 45_000 });
+  return { emailField, alreadySignedIn: false };
+}
+
 export type GmailLoginCreds = {
   email: string;
   password: string;
@@ -585,8 +671,16 @@ export async function loginGoogleInPage(
   }
 
   log("At URL", page.url(), "mode", mode);
-  const emailField = page.locator('input[type="email"]').first();
-  await emailField.waitFor({ state: "visible", timeout: 30_000 });
+  const { emailField, alreadySignedIn } = await prepareGoogleSignInEmailStep(
+    page,
+    log,
+    Boolean(creds.startAtGmail),
+    typingFast,
+  );
+  if (alreadySignedIn) {
+    await confirmGoogleSessionInGmail(page, log, typingFast);
+    return;
+  }
   await humanPause(page, typingFast ? 350 : 900, typingFast ? 1_100 : 2_400);
   if (!typingFast && Math.random() < 0.72) {
     await hoverLocatorBrief(page, emailField).catch(() => {});
@@ -594,7 +688,11 @@ export async function loginGoogleInPage(
   }
   await typeEmailOrDisplayNameHuman(emailField, creds.email, page);
   await humanPause(page, typingFast ? 280 : 720, typingFast ? 900 : 2_200);
-  await approachClickLocator(page, page.locator("#identifierNext"), {
+  const identifierNext = page
+    .locator("#identifierNext")
+    .first()
+    .or(page.getByRole("button", { name: /^next$/i }).first());
+  await approachClickLocator(page, identifierNext, {
     timeout: 15_000,
   });
 

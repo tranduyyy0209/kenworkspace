@@ -85,10 +85,11 @@ export function diversifiedCanvasWebgl(): {
 
 export function randomDolphinWebrtc(): DolphinWebrtc {
   const roll = Math.random();
-  if (roll < 0.62) return { mode: "altered", ipAddress: null };
-  if (roll < 0.78) return { mode: "real" };
-  if (roll < 0.9) return { mode: "public" };
-  return { mode: "disabled" };
+  if (roll < 0.55) return { mode: "altered", ipAddress: null };
+  if (roll < 0.72) return { mode: "real" };
+  if (roll < 0.84) return { mode: "udpDisabled" };
+  if (roll < 0.94) return { mode: "off" };
+  return { mode: "manual" };
 }
 
 export function randomDoNotTrack(): boolean {
