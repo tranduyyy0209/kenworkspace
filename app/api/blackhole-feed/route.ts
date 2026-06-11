@@ -4,25 +4,30 @@ import {
   turnOffBlackholeLessonAudio,
   turnOnBlackholeLessonAudio,
 } from "@/lib/blackhole-feed-server";
+import {
+  allowLocalMacAudioApi,
+  LOCAL_MAC_AUDIO_DEV_ONLY_REASON,
+} from "@/lib/local-mac-audio-access";
 
 export const runtime = "nodejs";
 
-function allowLocalDevOnly(req: NextRequest): boolean {
-  if (process.env.NODE_ENV === "production") return false;
-  const host = (req.headers.get("host") ?? "").toLowerCase();
-  return host.startsWith("127.0.0.1:") || host.startsWith("localhost:");
-}
-
 export async function GET(req: NextRequest) {
-  if (!allowLocalDevOnly(req)) {
-    return NextResponse.json({ error: "Chỉ dùng trên dev localhost." }, { status: 403 });
+  if (!allowLocalMacAudioApi(req)) {
+    return NextResponse.json({
+      running: false,
+      devOnly: true,
+      reason: LOCAL_MAC_AUDIO_DEV_ONLY_REASON,
+    });
   }
   return NextResponse.json({ running: isBlackholeFeedRunning() });
 }
 
 export async function POST(req: NextRequest) {
-  if (!allowLocalDevOnly(req)) {
-    return NextResponse.json({ error: "Chỉ dùng trên dev localhost." }, { status: 403 });
+  if (!allowLocalMacAudioApi(req)) {
+    return NextResponse.json(
+      { error: LOCAL_MAC_AUDIO_DEV_ONLY_REASON },
+      { status: 403 },
+    );
   }
   const result = await turnOnBlackholeLessonAudio();
   if (!result.ok) {
@@ -32,8 +37,12 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!allowLocalDevOnly(req)) {
-    return NextResponse.json({ error: "Chỉ dùng trên dev localhost." }, { status: 403 });
+  if (!allowLocalMacAudioApi(req)) {
+    return NextResponse.json({
+      running: false,
+      devOnly: true,
+      reason: LOCAL_MAC_AUDIO_DEV_ONLY_REASON,
+    });
   }
   await turnOffBlackholeLessonAudio();
   return NextResponse.json({ running: false });

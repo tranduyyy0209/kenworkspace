@@ -23,7 +23,14 @@ for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
     echo "→ netlify deploy --prod --build…"
   fi
 
-  if netlify deploy --prod --build "${extra_args[@]}"; then
+  if [[ ${#extra_args[@]} -gt 0 ]]; then
+    deploy_ok=0
+    netlify deploy --prod --build "${extra_args[@]}" && deploy_ok=1
+  else
+    deploy_ok=0
+    netlify deploy --prod --build && deploy_ok=1
+  fi
+  if [[ "$deploy_ok" -eq 1 ]]; then
     echo "✓ Deploy complete"
     exit 0
   fi

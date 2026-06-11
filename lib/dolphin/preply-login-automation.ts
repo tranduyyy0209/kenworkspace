@@ -69,6 +69,19 @@ export async function openPreplyLoginTabForProfile(
     opts?.knownWsEndpoint,
   );
 
+  if (await preplyLoginEmailFieldVisible(page, 800)) {
+    log("Preply login: reusing open tab (form visible)");
+    return {
+      wsEndpoint,
+      alreadyLoggedIn: false,
+      page,
+    };
+  }
+  if (await isPreplyProbablyLoggedIn(page, { markerTimeoutMs: 2_500 })) {
+    log("Preply login: reusing open tab (already signed in)");
+    return { wsEndpoint, alreadyLoggedIn: true, page };
+  }
+
   await openPreplyLoginTabFast(page, { locale: opts?.preplyLocale, log });
 
   const alreadyLoggedIn =

@@ -45,10 +45,10 @@ export const SUBJECT_GROUP: Record<Subject, SubjectGroup> = {
  * Calibrated for 3–4 typed exercise cycles plus lean open/close.
  */
 export const BUBBLE_RANGE: Record<SubjectGroup, [number, number]> = {
-  languages: [13, 25],
-  stem_formula: [18, 31],
-  code: [20, 34],
-  theory: [13, 26],
+  languages: [8, 14],
+  stem_formula: [10, 18],
+  code: [10, 18],
+  theory: [8, 14],
 };
 
 export function bubbleRangeFor(
@@ -64,10 +64,10 @@ export function bubbleRangeFor(
  * heavier drill thread (chat favors tasks over small talk).
  */
 export const EXERCISE_COUNT: Record<SubjectGroup, number> = {
-  languages: 3,
-  stem_formula: 4,
-  code: 4,
-  theory: 3,
+  languages: 2,
+  stem_formula: 2,
+  code: 2,
+  theory: 2,
 };
 
 const pick = <T,>(arr: readonly T[]): T =>

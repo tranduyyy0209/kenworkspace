@@ -202,7 +202,12 @@ export async function ensurePreplyLoginFormReady(
 
   page.setDefaultTimeout(45_000);
 
-  if (isPreplyLoggedInUrl(page.url())) return;
+  if (
+    isPreplyLoggedInUrl(page.url()) &&
+    (await isPreplyProbablyLoggedIn(page, { markerTimeoutMs: 1_500 }))
+  ) {
+    return;
+  }
 
   await dismissPreplyCookieBanner(page);
 
@@ -299,13 +304,35 @@ export async function openPreplyLoginTabFast(
   page.setDefaultTimeout(45_000);
   await page.bringToFront().catch(() => {});
 
-  if (await preplyLoginEmailFieldVisible(page, 500)) {
+  if (await preplyLoginEmailFieldVisible(page, 800)) {
     await dismissPreplyCookieBanner(page);
     return;
   }
 
-  if (await isPreplyProbablyLoggedIn(page, { markerTimeoutMs: 400 })) {
+  if (await isPreplyProbablyLoggedIn(page, { markerTimeoutMs: 2_500 })) {
     return;
+  }
+
+  const currentUrl = page.url();
+  const onPreplyShell =
+    /preply\.com/i.test(currentUrl) && !/\/(login|auth)\b/i.test(currentUrl);
+
+  // Home / classroom shell: same tab — header Log in (avoid /login redirect loop → /home).
+  if (onPreplyShell) {
+    const clicked = await clickPreplyHeaderLogInButton(page, log);
+    if (clicked) {
+      await page
+        .waitForURL(/\/login/i, {
+          timeout: 18_000,
+          waitUntil: "domcontentloaded",
+        })
+        .catch(() => {});
+      await dismissPreplyCookieBanner(page);
+      if (await preplyLoginEmailFieldVisible(page, 2_000)) return;
+      if (await isPreplyProbablyLoggedIn(page, { markerTimeoutMs: 1_500 })) {
+        return;
+      }
+    }
   }
 
   const isBrokenPreplyPage = async (): Promise<boolean> => {
@@ -334,8 +361,15 @@ export async function openPreplyLoginTabFast(
     if (!(await preplyLoginEmailFieldVisible(page, 500))) {
       await gotoLogin();
     }
-  } else {
+  } else if (!onPreplyShell) {
     await gotoLogin();
+  } else if (!(await preplyLoginEmailFieldVisible(page, 400))) {
+    log("Preply login: shell tab — retry direct /login");
+    await gotoLogin();
+  }
+
+  if (await isPreplyProbablyLoggedIn(page, { markerTimeoutMs: 2_500 })) {
+    return;
   }
 
   const emailField = page
@@ -344,19 +378,46 @@ export async function openPreplyLoginTabFast(
     )
     .first();
   try {
-    await emailField.waitFor({ state: "visible", timeout: 45_000 });
+    await emailField.waitFor({ state: "visible", timeout: 20_000 });
   } catch {
-    const currentUrl = page.url();
-    const broken = await page
-      .locator("body")
-      .innerText()
-      .then((t) => /something went wrong|doesn'?t exist/i.test(t))
-      .catch(() => false);
-    throw new Error(
-      broken
-        ? `Preply did not load (${currentUrl || "unknown tab"}) — proxy or network issue in Dolphin. Open preply.com manually in this profile, fix proxy, then retry.`
-        : `Preply login form did not appear (${currentUrl || "unknown tab"}). Check Dolphin proxy and that the profile can load preply.com.`,
-    );
+    // Preply often redirects /login → /home without the email form — recover via header Log in.
+    log("Preply login: form missing after /login — trying header Log in");
+    const clicked = await clickPreplyHeaderLogInButton(page, log);
+    if (clicked) {
+      await page
+        .waitForURL(/\/login/i, {
+          timeout: 18_000,
+          waitUntil: "domcontentloaded",
+        })
+        .catch(() => {});
+      await dismissPreplyCookieBanner(page);
+    }
+    if (!(await preplyLoginEmailFieldVisible(page, 2_000))) {
+      log("Preply login: retry direct /login");
+      await page.goto(loginUrl, {
+        waitUntil: "load",
+        timeout: 45_000,
+      });
+      await dismissPreplyCookieBanner(page);
+    }
+    if (await isPreplyProbablyLoggedIn(page, { markerTimeoutMs: 2_500 })) {
+      return;
+    }
+    try {
+      await ensurePreplyLoginFormReady(page, { locale, log });
+    } catch {
+      const currentUrl = page.url();
+      const broken = await page
+        .locator("body")
+        .innerText()
+        .then((t) => /something went wrong|doesn'?t exist/i.test(t))
+        .catch(() => false);
+      throw new Error(
+        broken
+          ? `Preply did not load (${currentUrl || "unknown tab"}) — proxy or network issue in Dolphin. Open preply.com manually in this profile, fix proxy, then retry.`
+          : `Preply login form did not appear (${currentUrl || "unknown tab"}). Check Dolphin proxy and that the profile can load preply.com.`,
+      );
+    }
   }
   await page.bringToFront().catch(() => {});
 }

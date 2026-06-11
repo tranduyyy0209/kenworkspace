@@ -73,6 +73,25 @@ async function listAudioDevices(input: boolean): Promise<string[]> {
   }
 }
 
+async function audioDeviceExists(
+  input: boolean,
+  name: string,
+): Promise<boolean> {
+  const devices = await listAudioDevices(input);
+  return devices.includes(name);
+}
+
+async function switchAudioToDevice(
+  input: boolean,
+  device: string,
+): Promise<boolean> {
+  if (!(await audioDeviceExists(input, device))) return false;
+  const args = input
+    ? ["-t", "input", "-s", device]
+    : ["-s", device];
+  return (await switchAudio(args)) != null;
+}
+
 export async function resolveBlackholeDevice(): Promise<string> {
   if (resolvedBlackholeDevice) return resolvedBlackholeDevice;
   const outputs = await listAudioDevices(false);
@@ -144,31 +163,33 @@ async function switchAudioToBlackhole(): Promise<void> {
 /** Mic → BlackHole; speakers stay on real output so you hear the lesson in the room. */
 async function switchMicToBlackhole(): Promise<void> {
   const device = await resolveBlackholeDevice();
-  await switchAudio(["-t", "input", "-s", device]);
+  if (!(await switchAudioToDevice(true, device))) {
+    console.warn(
+      "[blackhole-audio] BlackHole input not found — run npm run blackhole:setup",
+    );
+  }
 }
 
 async function switchMicToRestore(): Promise<void> {
   const snap = memSnapshot ?? (await readSnapshotFromDisk());
   if (snap?.input && !isBlackholeName(snap.input)) {
-    await switchAudio(["-t", "input", "-s", snap.input]);
-    return;
+    if (await switchAudioToDevice(true, snap.input)) return;
   }
   const inp = await pickRealAudioDevice(true);
-  if (inp) await switchAudio(["-t", "input", "-s", inp]);
+  if (inp) await switchAudioToDevice(true, inp);
 }
 
 async function switchAudioToRestore(): Promise<void> {
   const snap = memSnapshot ?? (await readSnapshotFromDisk());
-  const out =
-    snap?.output && !isBlackholeName(snap.output)
-      ? snap.output
-      : await pickRealAudioDevice(false);
-  const inp =
-    snap?.input && !isBlackholeName(snap.input)
-      ? snap.input
-      : await pickRealAudioDevice(true);
-  if (out) await switchAudio(["-s", out]);
-  if (inp) await switchAudio(["-t", "input", "-s", inp]);
+  let out =
+    snap?.output && !isBlackholeName(snap.output) ? snap.output : null;
+  let inp = snap?.input && !isBlackholeName(snap.input) ? snap.input : null;
+  if (out && !(await audioDeviceExists(false, out))) out = null;
+  if (inp && !(await audioDeviceExists(true, inp))) inp = null;
+  if (!out) out = await pickRealAudioDevice(false);
+  if (!inp) inp = await pickRealAudioDevice(true);
+  if (out) await switchAudioToDevice(false, out);
+  if (inp) await switchAudioToDevice(true, inp);
 }
 
 function pidFromFileIsAlive(): boolean {
@@ -261,9 +282,22 @@ async function pumpMp3ToAudioDevices(
   const monitor = opts?.monitorDevice;
   if (monitor && monitor !== blackhole) targets.push(monitor);
 
-  await Promise.all(
+  const results = await Promise.allSettled(
     targets.map((device) => pumpMp3ToDevice(filePath, device, vol)),
   );
+  const blackholeResult = results[0];
+  if (blackholeResult?.status === "rejected") {
+    throw blackholeResult.reason;
+  }
+  for (let i = 1; i < results.length; i++) {
+    const r = results[i];
+    if (r?.status === "rejected") {
+      console.warn(
+        "[blackhole-audio] speaker mirror pump failed:",
+        r.reason instanceof Error ? r.reason.message : r.reason,
+      );
+    }
+  }
 }
 
 function pumpMp3ToDevice(
@@ -342,11 +376,22 @@ export async function enableBlackholeRouteOnly(): Promise<
 /** Speaker device to mirror lesson TTS (hear tutor/student in the room). */
 export async function getMonitorOutputDevice(): Promise<string | null> {
   const current = await switchAudio(["-c"]);
-  if (current && !isBlackholeName(current)) return current;
+  if (
+    current &&
+    !isBlackholeName(current) &&
+    (await audioDeviceExists(false, current))
+  ) {
+    return current;
+  }
   const snap = memSnapshot ?? (await readSnapshotFromDisk());
-  if (snap?.output && !isBlackholeName(snap.output)) return snap.output;
-  const outputs = await listAudioDevices(false);
-  return outputs.find((d) => !isBlackholeName(d)) ?? null;
+  if (
+    snap?.output &&
+    !isBlackholeName(snap.output) &&
+    (await audioDeviceExists(false, snap.output))
+  ) {
+    return snap.output;
+  }
+  return pickRealAudioDevice(false);
 }
 
 /** turnon — snapshot devices, route mic → BlackHole (no pink noise; use npm run blackhole:feed to test). */

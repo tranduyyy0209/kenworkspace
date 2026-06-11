@@ -662,7 +662,7 @@ export const translations = {
     dolphinOpenProfileLessonPlannedOpensStudent: "Student profile: {time}",
     dolphinOpenProfileLessonPlannedOpensBoth: "Both profiles: {time}",
     dolphinOpenProfileLessonHomeWarmup:
-      "Opening both profiles → Preply home (Join lesson button on a new tab)…",
+      "Dolphin profiles opening now → Preply home warmup in parallel…",
     dolphinOpenProfileLessonPlannedOpensKeepTab:
       "Schedule is saved in this browser (localStorage). F5 reloads and continues waiting. Prevent Mac sleep.",
     dolphinOpenProfileLessonScheduleResuming:
@@ -716,7 +716,7 @@ export const translations = {
     dolphinOpenProfileLessonStudentOpenFailedContinue:
       "Continuing in-lesson chat — press Start profile again for student if needed.",
     dolphinOpenProfileLessonPlannedOpensPairedNote:
-      "Profiles open on Preply home first (Join lesson visible). At the scheduled time, both join classroom together; in-lesson chat follows the lesson clock.",
+      "Dolphin windows open immediately. Preply home loads in the background; at the scheduled time both join classroom; in-lesson chat follows the lesson clock.",
     dolphinOpenProfileInvalidLessonStart: "Pick a valid lesson date and time.",
     dolphinOpenProfileLessonStartNotFeasible:
       "Lesson time is in the past or too soon: the 5-hour pre-trial window has no future send slots left. Move lesson start later.",
@@ -3386,7 +3386,7 @@ export const translations = {
     dolphinOpenProfileLessonPlannedOpensStudent: "Profile học viên: {time}",
     dolphinOpenProfileLessonPlannedOpensBoth: "Cả hai profile: {time}",
     dolphinOpenProfileLessonHomeWarmup:
-      "Đang mở cả hai profile → Preply home (tab mới có nút Join lesson)…",
+      "Đang mở Dolphin ngay → warmup Preply home song song…",
     dolphinOpenProfileLessonPlannedOpensKeepTab:
       "Lịch lưu trên trình duyệt (localStorage). F5 sẽ tải lại và tiếp tục chờ. Tránh Mac sleep.",
     dolphinOpenProfileLessonScheduleResuming:
@@ -3440,7 +3440,7 @@ export const translations = {
     dolphinOpenProfileLessonStudentOpenFailedContinue:
       "Vẫn chạy chat in-lesson — bấm Start profile lại cho học viên nếu cần.",
     dolphinOpenProfileLessonPlannedOpensPairedNote:
-      "Trước tiên mở Preply home (có nút Join lesson). Đến giờ hẹn, cả hai vào classroom cùng lúc; chat in-lesson theo giờ học.",
+      "Cửa sổ Dolphin mở ngay. Preply home load nền; đến giờ hẹn cả hai vào classroom; chat in-lesson theo giờ học.",
     dolphinOpenProfileInvalidLessonStart: "Chọn ngày giờ học hợp lệ.",
     dolphinOpenProfileLessonStartNotFeasible:
       "Giờ học đã qua hoặc quá sát: trong cửa sổ 5 giờ trước buổi học không còn mốc gửi ngẫu nhiên nào ở tương lai. Đẩy giờ học ra sau hơn.",

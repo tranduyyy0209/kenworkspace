@@ -172,21 +172,12 @@ export async function authenticateDolphinLocalApi(
   }
 }
 
+/** No-op: Local API does not expose GET /browser_profiles/{id} (feature_disabled). */
 export async function materializeDolphinBrowserProfile(
-  profileId: string,
-): Promise<void> {
-  const url = `${dolphinLocalApiV1Base()}/browser_profiles/${profileId}`;
-  try {
-    await fetchDolphinLocalApiWithSession(url, { cache: "no-store" });
-  } catch {
-    // best-effort — start will fail with clearer error if not reachable
-  }
-}
+  _profileId: string,
+): Promise<void> {}
 
-function normalizeDolphinWsEndpoint(
-  wsEndpoint: string,
-  port?: number,
-): string {
+function normalizeDolphinWsEndpoint(wsEndpoint: string, port?: number): string {
   if (wsEndpoint.startsWith("ws://") || wsEndpoint.startsWith("wss://")) {
     return wsEndpoint;
   }
@@ -312,61 +303,33 @@ async function waitForVerifiedWsEndpoint(
   );
 }
 
-async function fetchRunningProfileAutomation(
+/** Whether Anty reports this profile as running (`GET /browser_profiles/running`). */
+async function isDolphinProfileRunningLocally(
   profileId: string,
-): Promise<string | null> {
-  const id = encodeURIComponent(profileId.trim());
-  const base = dolphinLocalApiV1Base();
-  const paths = [
-    `/browser_profiles/${id}`,
-    `/browser_profiles/${id}/automation`,
-    `/browser_profiles/${id}/active`,
-  ];
-  for (const path of paths) {
-    try {
-      const res = await fetchDolphinLocalApiWithSession(`${base}${path}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) continue;
-      const data: unknown = await res.json().catch(() => null);
-      const found = deepFindAutomationInJson(data);
-      if (!found) continue;
-      const ws = normalizeDolphinWsEndpoint(found.wsEndpoint, found.port);
-      if (await verifyDolphinWsEndpoint(ws)) return ws;
-    } catch {
-      /* try next path */
-    }
-  }
-
+): Promise<boolean> {
   try {
     const res = await fetchDolphinLocalApiWithSession(
-      `${base}/browser_profiles?limit=200`,
+      `${dolphinLocalApiV1Base()}/browser_profiles/running`,
       { cache: "no-store" },
     );
-    if (!res.ok) return null;
-    const data: unknown = await res.json().catch(() => null);
-    const rows = Array.isArray(data)
-      ? data
-      : data && typeof data === "object"
-        ? ((data as Record<string, unknown>).data ??
-          (data as Record<string, unknown>).browserProfiles ??
-          (data as Record<string, unknown>).browser_profiles)
-        : null;
-    if (!Array.isArray(rows)) return null;
-    const idStr = profileId.trim();
-    for (const row of rows) {
-      if (!row || typeof row !== "object") continue;
-      const r = row as Record<string, unknown>;
-      const rowId = String(r.id ?? r.browserProfileId ?? r.profileId ?? "");
-      if (rowId !== idStr) continue;
-      const found = deepFindAutomationInJson(row);
-      if (!found) continue;
-      const ws = normalizeDolphinWsEndpoint(found.wsEndpoint, found.port);
-      if (await verifyDolphinWsEndpoint(ws)) return ws;
-    }
+    if (!res.ok) return false;
+    const data = (await res.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
+    return Boolean(data && profileId.trim() in data);
   } catch {
-    /* ignore */
+    return false;
   }
+}
+
+/**
+ * CDP for an already-running profile cannot be fetched via Local API GET
+ * (feature_disabled). Callers must stop+restart or use a cached wsEndpoint.
+ */
+async function fetchRunningProfileAutomation(
+  _profileId: string,
+): Promise<string | null> {
   return null;
 }
 
@@ -415,7 +378,10 @@ function isDolphinInitConnectionError(body: string): boolean {
   );
 }
 
-function formatDolphinAttachDetail(lastError: { status: number; body: string }): string {
+function formatDolphinAttachDetail(lastError: {
+  status: number;
+  body: string;
+}): string {
   const parsed = parseDolphinStartFailureBody(lastError.body);
   const pieces: string[] = [`HTTP ${lastError.status}`];
   if (parsed?.message) pieces.push(parsed.message);
@@ -518,6 +484,36 @@ async function reuseRunningDolphinProfile(
   return null;
 }
 
+/** Stop a profile Anty reports as running, then start fresh for automation CDP. */
+async function restartRunningDolphinProfileForAutomation(
+  profileId: string,
+  opts?: AttachDolphinBrowserProfileOptions,
+): Promise<StartDolphinBrowserProfileResult | null> {
+  const cdpReadyMs = opts?.fastAttach
+    ? DOLPHIN_CDP_READY_FAST_TIMEOUT_MS
+    : DOLPHIN_CDP_READY_TIMEOUT_MS;
+
+  await stopDolphinBrowserProfileLoose(profileId);
+  await new Promise<void>((r) => setTimeout(r, 1_200));
+  const restart = await startProfileOnce(profileId);
+  if (!restart.ok) return null;
+
+  const ws = normalizeDolphinWsEndpoint(restart.wsEndpoint, restart.port);
+  try {
+    const verified = await waitForVerifiedWsEndpoint(profileId, ws, cdpReadyMs);
+    return { wsEndpoint: verified };
+  } catch {
+    const polled = await pollForRunningProfileAutomation(
+      profileId,
+      Math.min(cdpReadyMs, 20_000),
+    );
+    if (polled) {
+      return { wsEndpoint: polled, reusedRunningProfile: true };
+    }
+    return null;
+  }
+}
+
 /**
  * Attach Playwright/CDP to a profile: reuse client cache, running profile, or fresh start.
  * Used by login, warm-profile, start-profile, and paired Preply flows.
@@ -542,16 +538,12 @@ async function attachDolphinBrowserProfileInner(
   }
 
   if (opts?.profileAlreadyOpen) {
-    const runningWs = await fetchRunningProfileAutomation(profileId);
-    if (runningWs) {
-      return { wsEndpoint: runningWs, reusedRunningProfile: true };
-    }
-    const pollMs = opts.fastAttach
-      ? DOLPHIN_CDP_ALREADY_OPEN_POLL_MS
-      : 18_000;
-    const polled = await pollForRunningProfileAutomation(profileId, pollMs);
-    if (polled) {
-      return { wsEndpoint: polled, reusedRunningProfile: true };
+    if (await isDolphinProfileRunningLocally(profileId)) {
+      const restarted = await restartRunningDolphinProfileForAutomation(
+        profileId,
+        opts,
+      );
+      if (restarted) return restarted;
     }
     /**
      * "Assume open" is a hint — profile may be closed. Start via Local API
@@ -670,24 +662,18 @@ export async function startDolphinBrowserProfile(
       /basic browser profile not found/i.test(result.body) &&
       attempt < START_PROFILE_RETRY_ATTEMPTS
     ) {
-      await new Promise((r) =>
-        setTimeout(r, START_PROFILE_NOT_FOUND_DELAY_MS),
-      );
+      await new Promise((r) => setTimeout(r, START_PROFILE_NOT_FOUND_DELAY_MS));
       continue;
     }
-    if (!result.ok && result.status >= 500 && attempt < START_PROFILE_RETRY_ATTEMPTS) {
+    if (
+      !result.ok &&
+      result.status >= 500 &&
+      attempt < START_PROFILE_RETRY_ATTEMPTS
+    ) {
       await new Promise((r) => setTimeout(r, START_PROFILE_RETRY_DELAY_MS));
       continue;
     }
     break;
-  }
-
-  const finalPoll = await pollForRunningProfileAutomation(
-    profileId,
-    cdpReadyMs,
-  );
-  if (finalPoll) {
-    return { wsEndpoint: finalPoll, reusedRunningProfile: true };
   }
 
   const detail = lastError ? ` - ${formatDolphinAttachDetail(lastError)}` : "";
@@ -698,13 +684,6 @@ export async function startDolphinBrowserProfile(
   if (stuckRunning) {
     await stopDolphinBrowserProfileLoose(profileId);
     await new Promise<void>((r) => setTimeout(r, 1_200));
-    const afterStopPoll = await pollForRunningProfileAutomation(
-      profileId,
-      cdpReadyMs,
-    );
-    if (afterStopPoll) {
-      return { wsEndpoint: afterStopPoll, reusedRunningProfile: true };
-    }
     const restart = await startProfileOnce(profileId);
     if (restart.ok) {
       const ws = normalizeDolphinWsEndpoint(restart.wsEndpoint, restart.port);
@@ -718,13 +697,21 @@ export async function startDolphinBrowserProfile(
       } catch {
         const polled = await pollForRunningProfileAutomation(
           profileId,
-          cdpReadyMs,
+          Math.min(cdpReadyMs, 20_000),
         );
         if (polled) {
           return { wsEndpoint: polled, reusedRunningProfile: true };
         }
       }
     }
+  }
+
+  const finalPoll = await pollForRunningProfileAutomation(
+    profileId,
+    stuckRunning ? 0 : cdpReadyMs,
+  );
+  if (finalPoll) {
+    return { wsEndpoint: finalPoll, reusedRunningProfile: true };
   }
 
   throw new Error(
@@ -744,12 +731,17 @@ export function isDolphinCdpStuckError(err: unknown): boolean {
  * Stops a locally running Dolphin profile so another can start (Local API
  * `GET …/browser_profiles/{id}/stop`). Idempotent if already stopped.
  */
-export async function stopDolphinBrowserProfile(profileId: string): Promise<void> {
+export async function stopDolphinBrowserProfile(
+  profileId: string,
+): Promise<void> {
   const id = encodeURIComponent(profileId.trim());
   const url = `${dolphinLocalApiV1Base()}/browser_profiles/${id}/stop`;
   let res: Response;
   try {
-    res = await fetchDolphinLocalApiWithSession(url, { method: "GET", cache: "no-store" });
+    res = await fetchDolphinLocalApiWithSession(url, {
+      method: "GET",
+      cache: "no-store",
+    });
   } catch (err) {
     throw new Error(
       `Cannot reach Dolphin Local API at ${localApiOriginLabel()} to stop profile. (${
@@ -790,11 +782,11 @@ export async function startDolphinBrowserProfilePairSequential(params: {
   studentProfileId: string;
 }): Promise<{ tutorWsEndpoint: string; studentWsEndpoint: string }> {
   const { tutorProfileId, studentProfileId } = params;
-  const tutorWsEndpoint =
-    (await startDolphinBrowserProfile(tutorProfileId)).wsEndpoint;
+  const tutorWsEndpoint = (await startDolphinBrowserProfile(tutorProfileId))
+    .wsEndpoint;
   await new Promise<void>((r) => setTimeout(r, 900));
-  const studentWsEndpoint =
-    (await startDolphinBrowserProfile(studentProfileId)).wsEndpoint;
+  const studentWsEndpoint = (await startDolphinBrowserProfile(studentProfileId))
+    .wsEndpoint;
   return { tutorWsEndpoint, studentWsEndpoint };
 }
 
@@ -828,20 +820,23 @@ export async function startDolphinBrowserProfilePair(params: {
       parallelErr instanceof Error ? parallelErr.message : String(parallelErr);
 
     try {
-      const tutorWsEndpoint =
-        (await startDolphinBrowserProfile(tutorProfileId)).wsEndpoint;
+      const tutorWsEndpoint = (await startDolphinBrowserProfile(tutorProfileId))
+        .wsEndpoint;
       await new Promise<void>((r) => setTimeout(r, 900));
-      const studentWsEndpoint =
-        (await startDolphinBrowserProfile(studentProfileId)).wsEndpoint;
+      const studentWsEndpoint = (
+        await startDolphinBrowserProfile(studentProfileId)
+      ).wsEndpoint;
       return { tutorWsEndpoint, studentWsEndpoint };
     } catch (seqErr) {
       await stopBothLoose();
       await new Promise<void>((r) => setTimeout(r, 900));
       try {
-        const tutorWsEndpoint =
-          (await startDolphinBrowserProfile(tutorProfileId)).wsEndpoint;
-        const studentWsEndpoint =
-          (await startDolphinBrowserProfile(studentProfileId)).wsEndpoint;
+        const tutorWsEndpoint = (
+          await startDolphinBrowserProfile(tutorProfileId)
+        ).wsEndpoint;
+        const studentWsEndpoint = (
+          await startDolphinBrowserProfile(studentProfileId)
+        ).wsEndpoint;
         return { tutorWsEndpoint, studentWsEndpoint };
       } catch (seqRetryErr) {
         await stopBothLoose();

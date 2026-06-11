@@ -75,6 +75,7 @@ import { DOLPHIN_INPUT_CLASS, Field } from "@/components/dolphin/shared/field";
 import type { BulkRunState } from "@/components/dolphin/bulk-create-form";
 import type { DolphinState } from "@/lib/dolphin/context";
 import { useDolphin } from "@/lib/dolphin/context";
+import { isLocalMacAudioClientHost } from "@/lib/local-mac-audio-access";
 
 /** Short labels for the subject dropdown (aligned with chat pairs page). */
 const SUBJECT_DROPDOWN_LABELS: Partial<Record<Subject, string>> = {
@@ -777,6 +778,7 @@ export function DolphinOpenProfilePairPanel({
   const lessonVoiceFetchAbortRef = useRef<AbortController | null>(null);
   /** One voice arm per schedule generation — duplicate triggers cancel TTS on server. */
   const lessonVoiceArmedGenRef = useRef<number | null>(null);
+  const preplyLoginInFlightRef = useRef(new Map<string, Promise<boolean>>());
 
   useEffect(() => {
     wsTutorRef.current = wsTutor;
@@ -1008,6 +1010,14 @@ export function DolphinOpenProfilePairPanel({
       return;
     }
 
+    // Slot B / empty pair: skip OpenAI until both Dolphin profiles are chosen (saves ~50s server work on page load).
+    if (!tutorProfileId.trim() || !studentProfileId.trim()) {
+      setInLessonThread(null);
+      setInLessonError(null);
+      setInLessonLoading(false);
+      return;
+    }
+
     if (lastInLessonDepsRef.current !== depKey) {
       const armedLesson = loadArmedKeys(keys.armedKey);
       const lessonRunning =
@@ -1100,7 +1110,15 @@ export function DolphinOpenProfilePairPanel({
       cancelled = true;
       ac.abort();
     };
-  }, [subject, lessonLength, allowed, alwaysLessonChatTabs, keys.armedKey]);
+  }, [
+    subject,
+    lessonLength,
+    allowed,
+    alwaysLessonChatTabs,
+    keys.armedKey,
+    tutorProfileId,
+    studentProfileId,
+  ]);
 
   const automationMessagesReady = alwaysLessonChatTabs
     ? Boolean(tutorProfileId.trim()) &&
@@ -1220,6 +1238,12 @@ export function DolphinOpenProfilePairPanel({
     voicePreparing?: boolean;
     running?: boolean;
   } | null> {
+    if (
+      typeof window === "undefined" ||
+      !isLocalMacAudioClientHost(window.location.hostname)
+    ) {
+      return null;
+    }
     try {
       const res = await fetch("/api/local-mac-audio-on");
       return (await res.json().catch(() => null)) as {
@@ -1239,8 +1263,7 @@ export function DolphinOpenProfilePairPanel({
     opts?: { scheduleGen?: number; retry?: boolean },
   ): Promise<void> {
     if (!alwaysLessonChatTabs || typeof window === "undefined") return;
-    const h = window.location.hostname;
-    if (h !== "localhost" && h !== "127.0.0.1") return;
+    if (!isLocalMacAudioClientHost(window.location.hostname)) return;
     if (profilesStoppedRef.current) return;
 
     const gen = opts?.scheduleGen ?? scheduleGenRef.current;
@@ -1350,8 +1373,7 @@ export function DolphinOpenProfilePairPanel({
 
   async function triggerLocalMacAudioOff(): Promise<void> {
     if (!alwaysLessonChatTabs || typeof window === "undefined") return;
-    const h = window.location.hostname;
-    if (h !== "localhost" && h !== "127.0.0.1") return;
+    if (!isLocalMacAudioClientHost(window.location.hostname)) return;
     lessonVoiceFetchAbortRef.current?.abort();
     lessonVoiceFetchAbortRef.current = null;
     try {
@@ -1371,6 +1393,25 @@ export function DolphinOpenProfilePairPanel({
   ): Promise<boolean> {
     const id = profileId.trim();
     if (!id) return false;
+
+    const inflight = preplyLoginInFlightRef.current.get(id);
+    if (inflight) return inflight;
+
+    const task = ensurePreplyLoginFromProfileNotesInner(id, opts);
+    preplyLoginInFlightRef.current.set(id, task);
+    try {
+      return await task;
+    } finally {
+      if (preplyLoginInFlightRef.current.get(id) === task) {
+        preplyLoginInFlightRef.current.delete(id);
+      }
+    }
+  }
+
+  async function ensurePreplyLoginFromProfileNotesInner(
+    id: string,
+    opts?: { quiet?: boolean },
+  ): Promise<boolean> {
     const fail = (msg: string) => {
       if (!opts?.quiet) panelToastError(msg);
       return false;
@@ -1422,7 +1463,10 @@ export function DolphinOpenProfilePairPanel({
           ...(knownWs ? { knownWsEndpoint: knownWs } : {}),
         });
 
-      let knownWs = readCachedDolphinWsEndpoint(id) ?? undefined;
+      let knownWs =
+        readCachedDolphinWsEndpoint(id) ??
+        (id === studentProfileId.trim() ? wsStudentRef.current : null) ??
+        undefined;
       let open = await openLoginTab(knownWs);
       if (
         !open.ok &&
@@ -1516,7 +1560,14 @@ export function DolphinOpenProfilePairPanel({
     inLesson?: PostStartInLesson,
     /** false = home → Join / Enter classroom only (no hello in Messages). */
     openHello = true,
-    opts?: { forcePreplyAutomation?: boolean; homeWarmup?: boolean },
+    opts?: {
+      forcePreplyAutomation?: boolean;
+      homeWarmup?: boolean;
+      /** Lesson chats: launch Dolphin window only (no Preply CDP yet). */
+      browserOnly?: boolean;
+      /** Lobby Enter classroom / home Join — no chat. */
+      preplyEnterClassroomOnly?: boolean;
+    },
   ): Promise<StartOk | StartErr> {
     if (profilesStoppedRef.current) {
       return {
@@ -1527,7 +1578,9 @@ export function DolphinOpenProfilePairPanel({
       };
     }
     try {
-      await new Promise<void>((r) => setTimeout(r, randomPauseMs(80, 1_400)));
+      if (!opts?.browserOnly) {
+        await new Promise<void>((r) => setTimeout(r, randomPauseMs(80, 1_400)));
+      }
       if (profilesStoppedRef.current) {
         return {
           ok: false,
@@ -1548,7 +1601,7 @@ export function DolphinOpenProfilePairPanel({
       const attachOnly =
         profileAlreadyOpen && !openHello && !alwaysLessonChatTabs && !homeWarmup;
       const messagesOnly = pretrialLaunch && profileAlreadyOpen && openHello;
-      const browserOnly = attachOnly;
+      const browserOnly = Boolean(opts?.browserOnly) || attachOnly;
       const res = await authFetch("/api/dolphin/start-profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1557,6 +1610,9 @@ export function DolphinOpenProfilePairPanel({
           ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
           ...(profileAlreadyOpen ? { profileAlreadyOpen: true } : {}),
           ...(opts?.forcePreplyAutomation ? { forcePreplyAutomation: true } : {}),
+          ...(opts?.preplyEnterClassroomOnly
+            ? { preplyEnterClassroomOnly: true, forcePreplyAutomation: true }
+            : {}),
           ...(browserOnly ? { browserOnly: true } : {}),
           ...(messagesOnly ? { messagesOnly: true } : {}),
           ...(homeWarmup ? { preplyLessonHomeWarmup: true, preplyLocale } : {}),
@@ -1732,22 +1788,6 @@ export function DolphinOpenProfilePairPanel({
     }
 
     try {
-      if (
-        mode === "fresh" &&
-        alwaysLessonChatTabs &&
-        (tid || sid)
-      ) {
-        await stopDolphinProfilesViaApi([tid, sid].filter(Boolean));
-        if (tid) clearCachedDolphinWsEndpoint(tid);
-        if (sid) clearCachedDolphinWsEndpoint(sid);
-        wsTutorRef.current = null;
-        wsStudentRef.current = null;
-        setWsTutor(null);
-        setWsStudent(null);
-        await new Promise<void>((r) => setTimeout(r, 1_200));
-        if (isCancelled()) return;
-      }
-
       let ilThread =
         inLessonOverride ?? (alwaysLessonChatTabs ? inLessonThread : null);
 
@@ -1889,7 +1929,7 @@ export function DolphinOpenProfilePairPanel({
           homeWarmup: boolean,
         ): Promise<StartOk | StartErr | null> {
           if (!profileId) return null;
-          let res = await postStart(
+          return postStart(
             profileId,
             ".",
             typingOpen,
@@ -1898,48 +1938,102 @@ export function DolphinOpenProfilePairPanel({
             false,
             { homeWarmup, forcePreplyAutomation: !homeWarmup },
           );
-          if (
-            !res.ok &&
-            res.code === "preply_login_required" &&
-            role === "student" &&
-            !isCancelled() &&
-            (await ensurePreplyLoginFromProfileNotes(profileId, { quiet: true }))
-          ) {
-            if (isCancelled()) return res;
-            res = await postStart(
-              profileId,
-              ".",
-              typingOpen,
-              role,
-              undefined,
-              false,
-              { forcePreplyAutomation: true, homeWarmup },
-            );
-          }
-          return res;
         }
 
-        if (needClassroomEntry) {
-          if (sid && !isCancelled()) {
-            const loggedIn = await ensurePreplyLoginFromProfileNotes(sid);
-            if (isCancelled()) return;
-            if (!loggedIn) return;
-          }
-          panelToastInfo(t("dolphinOpenProfileLessonHomeWarmup"));
-          const tutorWarm = await startLessonProfile(tid, "tutor", true);
-          const studentWarm = sid
-            ? await startLessonProfile(sid, "student", true)
-            : null;
+        async function openProfileWindow(
+          profileId: string,
+          role: "tutor" | "student",
+        ): Promise<StartOk | StartErr | null> {
+          if (!profileId) return null;
+          return postStart(
+            profileId,
+            ".",
+            typingOpen,
+            role,
+            undefined,
+            false,
+            { browserOnly: true },
+          );
+        }
+
+        async function enterClassroomNow(
+          profileId: string,
+          role: "tutor" | "student",
+        ): Promise<StartOk | StartErr | null> {
+          if (!profileId) return null;
+          return postStart(
+            profileId,
+            ".",
+            typingOpen,
+            role,
+            undefined,
+            false,
+            { preplyEnterClassroomOnly: true },
+          );
+        }
+
+        // Open both profiles → /home in parallel; Join → Enter sequential per profile.
+        if ((tid || sid) && !classroomJoinedAlready) {
+          let tutorEnterOk = !tid || !needClassroomEntry;
+          let studentEnterOk = !sid || !needClassroomEntry;
+
+          const [tutorOpen, studentOpen] = await Promise.all([
+            tid ? openProfileWindow(tid, "tutor") : Promise.resolve(null),
+            sid ? openProfileWindow(sid, "student") : Promise.resolve(null),
+          ]);
           if (isCancelled()) return;
-          if (tutorWarm?.ok) {
-            setWsTutor(tutorWarm.wsEndpoint);
-            wsTutorRef.current = tutorWarm.wsEndpoint;
+          if (tutorOpen?.ok) {
+            setWsTutor(tutorOpen.wsEndpoint);
+            wsTutorRef.current = tutorOpen.wsEndpoint;
           }
-          if (studentWarm?.ok) {
-            setWsStudent(studentWarm.wsEndpoint);
-            wsStudentRef.current = studentWarm.wsEndpoint;
+          if (studentOpen?.ok) {
+            setWsStudent(studentOpen.wsEndpoint);
+            wsStudentRef.current = studentOpen.wsEndpoint;
           }
 
+          if (needClassroomEntry && tutorOpen?.ok && tid) {
+            const tutorEnter = await enterClassroomNow(tid, "tutor");
+            if (isCancelled()) return;
+            tutorEnterOk = Boolean(tutorEnter?.ok);
+            if (tutorEnter?.ok) {
+              setWsTutor(tutorEnter.wsEndpoint);
+              wsTutorRef.current = tutorEnter.wsEndpoint;
+              setTutorStartError(null);
+            } else if (tutorEnter && !tutorEnter.ok) {
+              setTutorStartError(
+                tutorEnter.reason || t("dolphinOpenProfileFailed"),
+              );
+            }
+          }
+
+          if (needClassroomEntry && studentOpen?.ok && sid) {
+            let studentEnter = await enterClassroomNow(sid, "student");
+            if (isCancelled()) return;
+            if (!studentEnter?.ok) {
+              await new Promise<void>((r) =>
+                setTimeout(r, randomPauseMs(800, 2_200)),
+              );
+              studentEnter = await enterClassroomNow(sid, "student");
+              if (isCancelled()) return;
+            }
+            studentEnterOk = Boolean(studentEnter?.ok);
+            if (studentEnter?.ok) {
+              setWsStudent(studentEnter.wsEndpoint);
+              wsStudentRef.current = studentEnter.wsEndpoint;
+              setStudentStartError(null);
+            } else if (studentEnter && !studentEnter.ok) {
+              setStudentStartError(
+                studentEnter.reason || t("dolphinOpenProfileFailed"),
+              );
+            }
+          }
+
+          if (needClassroomEntry) {
+            classroomJoined = tutorEnterOk && studentEnterOk;
+          }
+        }
+
+        if (needClassroomEntry && !classroomJoined) {
           if (!lessonOpenNow && Date.now() < joinAt.getTime()) {
             if (!(await waitUntil(joinAt, isCancelled))) {
               abortWait("tutor");
@@ -1956,10 +2050,6 @@ export function DolphinOpenProfilePairPanel({
             toast.info(t("dolphinOpenProfileLessonPairAutomationStarting"));
           }
           const tutorRes = await startLessonProfile(tid, "tutor", false);
-          if (isCancelled()) return;
-          await new Promise<void>((r) =>
-            setTimeout(r, randomPauseMs(1_200, 3_200)),
-          );
           const studentRes = sid
             ? await startLessonProfile(sid, "student", false)
             : null;
@@ -2720,12 +2810,16 @@ export function DolphinOpenProfilePairPanel({
       }
     }
 
-    if (alwaysLessonChatTabs) {
+    if (
+      alwaysLessonChatTabs &&
+      typeof window !== "undefined" &&
+      isLocalMacAudioClientHost(window.location.hostname)
+    ) {
       setBusy(true);
       void fetch("/api/local-mac-audio-on")
         .then((r) => r.json().catch(() => null))
-        .then((j: { enabled?: boolean; voiceEnabled?: boolean } | null) => {
-          if (!j?.enabled || !j?.voiceEnabled) {
+        .then((j: { enabled?: boolean; voiceEnabled?: boolean; devOnly?: boolean } | null) => {
+          if (j?.devOnly || !j?.enabled || !j?.voiceEnabled) {
             toast.info(t("dolphinOpenProfileLessonVoiceDevOnlyHint"));
           }
         })

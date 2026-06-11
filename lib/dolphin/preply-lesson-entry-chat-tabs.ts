@@ -6,10 +6,10 @@ import {
 import { randomPauseMs } from "@/lib/dolphin/human-random";
 import { resolvePreplyAutomationContext } from "@/lib/dolphin/preply-automation-context";
 import {
+  clickPreplyClassroomCancelIfVisible,
   ensurePreplyClassroomJoined,
   findPreplyClassroomPage,
   isPreplyClassroomChatReady,
-  reloadPreplyLessonTab,
 } from "@/lib/dolphin/preply-classroom-chat";
 import {
   type PreplyHelloTypingBehavior,
@@ -17,7 +17,7 @@ import {
   sendPreplyClassroomChatBubble,
 } from "@/lib/dolphin/preply-recent-hello-automation";
 
-const MAX_ATTEMPTS = 4;
+const MAX_ATTEMPTS = 1;
 
 export type PreplyLessonEntryRole = "tutor" | "student";
 
@@ -48,6 +48,65 @@ export function defaultPreplyMessagesUrl(locale: string): string {
 /**
  * Profile already open: navigate the active Preply tab to home (no Join lesson yet).
  */
+/** Home → Join lesson → Enter classroom → live shell (no chat). */
+export async function runPreplyEnterClassroomOnly(params: {
+  wsEndpoint: string;
+  locale?: string;
+  lessonEntryStartUrl?: string;
+  lessonEntryRole?: PreplyLessonEntryRole;
+  dolphinProfileId?: string;
+}): Promise<void> {
+  const lo = sanitizeLocale(params.locale);
+  const role = params.lessonEntryRole ?? "tutor";
+  const startUrl =
+    params.lessonEntryStartUrl?.trim() ||
+    defaultPreplyLessonStartUrl(role, lo);
+  const log = (...args: unknown[]) =>
+    console.log(
+      `[preply-lesson-enter:${role}]`,
+      params.dolphinProfileId ?? "",
+      ...args,
+    );
+  const { acquirePreplyLessonPage, findPreplyClassroomTab } = await import(
+    "@/lib/dolphin/preply-automation-page"
+  );
+  const {
+    isPreplyClassroomLiveLesson,
+    preplyEnterClassroomInDom,
+  } = await import("@/lib/dolphin/preply-classroom-chat");
+
+  const browser = await chromium.connectOverCDP(params.wsEndpoint);
+  try {
+    const context = await resolvePreplyAutomationContext(browser);
+    const live = await findPreplyClassroomPage(context);
+    if (live && (await isPreplyClassroomLiveLesson(live))) {
+      log("already live", live.url());
+      await live.bringToFront().catch(() => {});
+      await ensurePreplyClassroomJoined(live, { locale: lo, fast: true });
+      return;
+    }
+
+    const lobbyTab = findPreplyClassroomTab(context);
+    if (lobbyTab && (await preplyEnterClassroomInDom(lobbyTab))) {
+      log("lobby tab", lobbyTab.url());
+      await lobbyTab.bringToFront().catch(() => {});
+      await ensurePreplyClassroomJoined(lobbyTab, { locale: lo, fast: true });
+      return;
+    }
+
+    log("home → join → enter", startUrl);
+    const page = await acquirePreplyLessonPage(context, startUrl, null, {
+      preferNewTab: false,
+    });
+    page.setDefaultTimeout(60_000);
+    await page.bringToFront().catch(() => {});
+    await ensurePreplyClassroomJoined(page, { locale: lo, fast: true });
+    log("joined", page.url());
+  } finally {
+    // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.
+  }
+}
+
 export async function runPreplyLessonTabRefreshOnly(params: {
   wsEndpoint: string;
   locale?: string;
@@ -172,17 +231,15 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
             }
             return;
           } catch {
-            /* stale classroom tab — fall through to home → join */
+            /* stale classroom tab — fall through to join once */
           }
         }
 
         lessonPage = await acquirePreplyLessonPage(context, startUrl, lessonPage);
         lessonPage.setDefaultTimeout(60_000);
-        await humanWait(600, 1_400);
 
         const classroomPage = await ensurePreplyClassroomJoined(lessonPage, {
           locale: lo,
-          maxAttempts: 5,
           fast: true,
         });
 
@@ -212,15 +269,10 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
         return;
       } catch (e) {
         lastError = e;
-        if (attempt >= MAX_ATTEMPTS) break;
-        console.log(
-          `[preply-lesson] classroom entry failed (${attempt}/${MAX_ATTEMPTS}) — F5 reload`,
-          e instanceof Error ? e.message : e,
-        );
         if (lessonPage) {
-          await reloadPreplyLessonTab(lessonPage, startUrl).catch(() => {});
+          await clickPreplyClassroomCancelIfVisible(lessonPage).catch(() => {});
         }
-        await humanWait(1_200, 3_200);
+        break;
       }
     }
   } finally {

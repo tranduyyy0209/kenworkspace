@@ -98,17 +98,22 @@ async function playLessonSegmentMp3(
   try {
     await pumpMp3ToVirtualMic(filePath, { monitorDevice });
   } catch (e) {
-    if (
-      e instanceof Error &&
-      (e.message.includes("SIGTERM") || e.message.includes("exit null"))
-    ) {
-      return;
+    if (e instanceof Error) {
+      if (e.message.includes("SIGTERM") || e.message.includes("exit null")) {
+        return;
+      }
+      // ffmpeg audiotoolbox exit 123 — BlackHole missing / wrong device name.
+      if (/exit 123\b/.test(e.message)) {
+        console.warn(
+          "[preply-voice] ffmpeg BlackHole unavailable (exit 123) — run npm run blackhole:setup",
+        );
+        return;
+      }
     }
     console.warn(
-      "[preply-voice] ffmpeg pump BlackHole:",
+      "[preply-voice] ffmpeg pump:",
       e instanceof Error ? e.message : e,
     );
-    throw e;
   }
 }
 
@@ -248,10 +253,17 @@ function createContinuousVoiceScheduler(params: {
       console.log(`[preply-voice] ffmpeg TTS queue → BlackHole (${seg.role})`);
     }
     const gen = playGeneration;
-    playChain = playChain.then(async () => {
-      if (cancelled || gen !== playGeneration || !activeVoiceSession) return;
-      await playLessonSegmentMp3(seg.file, params.monitor);
-    });
+    playChain = playChain
+      .then(async () => {
+        if (cancelled || gen !== playGeneration || !activeVoiceSession) return;
+        await playLessonSegmentMp3(seg.file, params.monitor);
+      })
+      .catch((e) => {
+        console.warn(
+          "[preply-voice] play chain:",
+          e instanceof Error ? e.message : e,
+        );
+      });
   };
 
   return { schedule, cancel };

@@ -2,12 +2,6 @@ import {
   type DolphinBrowserProfileRow,
   listDolphinBrowserProfiles,
 } from "@/lib/dolphin/dolphin-cloud-list-profiles";
-import { listDolphinBrowserProfilesFromLocalApi } from "@/lib/dolphin/dolphin-local-list-profiles";
-import {
-  isDolphinLocalApiListDisabled,
-  logDolphinLocalApiListDisabledOnce,
-  markDolphinLocalApiListDisabled,
-} from "@/lib/dolphin/dolphin-local-session-token";
 
 export {
   filterDolphinProfilesByRoleHint,
@@ -50,30 +44,11 @@ async function listAllFromCloud(params?: {
 }
 
 /**
- * Paginated fetch of every Anty profile (id + name).
- * Prefers Dolphin **Local API** (fast, desktop) then falls back to Cloud API.
+ * Paginated fetch of every Anty profile (id + name) via Dolphin **Cloud API**.
+ * Local API only supports start/stop — not profile list/CRUD.
  */
 export async function listAllDolphinBrowserProfiles(params?: {
   maxPages?: number;
 }): Promise<DolphinBrowserProfileRow[]> {
-  if (!isDolphinLocalApiListDisabled()) {
-    try {
-      const local = await listDolphinBrowserProfilesFromLocalApi(params);
-      if (local.length > 0) return sortProfileRows(local);
-    } catch (localErr) {
-      const msg =
-        localErr instanceof Error ? localErr.message : String(localErr);
-      if (/feature_disabled/i.test(msg)) {
-        markDolphinLocalApiListDisabled();
-        logDolphinLocalApiListDisabledOnce();
-      } else {
-        console.warn(
-          "[dolphin] Local API profile list failed — trying cloud:",
-          msg,
-        );
-      }
-    }
-  }
-
   return listAllFromCloud(params);
 }

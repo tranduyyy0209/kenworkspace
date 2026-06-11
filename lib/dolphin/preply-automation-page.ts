@@ -1,6 +1,9 @@
 import type { BrowserContext, Page } from "playwright-core";
 import { isPreplyTutorPublicProfileUrl } from "@/lib/dolphin/preply-catalog-save-tutors";
-import { isPreplyMessagesUrl } from "@/lib/dolphin/preply-classroom-chat";
+import {
+  isPreplyClassroomV2Url,
+  isPreplyMessagesUrl,
+} from "@/lib/dolphin/preply-classroom-chat";
 
 function openPreplyPages(context: BrowserContext): Page[] {
   return context.pages().filter((p) => !p.isClosed());
@@ -174,6 +177,42 @@ export function findPreplyLessonShellPage(context: BrowserContext): Page | null 
   return null;
 }
 
+function preplyLocaleFromUrl(url: string): string | null {
+  const m = url.match(/preply\.com\/([a-z]{2})\//i);
+  return m?.[1]?.toLowerCase() ?? null;
+}
+
+/** Home / classroom / lesson URLs — skip redundant goto to /home. */
+function isPreplyLessonEntryUrl(url: string): boolean {
+  if (!/preply\.com/i.test(url)) return false;
+  if (isPreplyMessagesUrl(url)) return false;
+  if (/\/(login|auth)\b/i.test(url)) return false;
+  if (/\/home\b/i.test(url)) return true;
+  if (isPreplyClassroomV2Url(url)) return true;
+  if (/\/chat\/room\b/i.test(url)) return true;
+  if (/\/classroom/i.test(url)) return true;
+  if (/\/lesson/i.test(url)) return true;
+  if (/\/video/i.test(url)) return true;
+  if (/\/learn\//i.test(url)) return true;
+  return isPreplyLessonShellUrl(url);
+}
+
+/** classroom-v2 lobby or live lesson tab (not /messages). */
+export function findPreplyClassroomTab(context: BrowserContext): Page | null {
+  for (const page of openPreplyPages(context)) {
+    const u = page.url();
+    if (isPreplyClassroomV2Url(u) || /\/classroom/i.test(u)) return page;
+  }
+  return null;
+}
+
+function findPreplyHomeTab(context: BrowserContext): Page | null {
+  for (const page of openPreplyPages(context)) {
+    if (/\/home\b/i.test(page.url())) return page;
+  }
+  return null;
+}
+
 async function gotoPreplyHome(page: Page, homeUrl: string): Promise<void> {
   page.setDefaultTimeout(120_000);
   await page.goto(homeUrl, {
@@ -181,6 +220,29 @@ async function gotoPreplyHome(page: Page, homeUrl: string): Promise<void> {
     timeout: 92_000,
   });
   await page.bringToFront().catch(() => {});
+}
+
+/**
+ * Reuse the current tab when already on home/classroom; never spawn a new tab
+ * just to load /home again.
+ */
+async function ensurePreplyLessonStartPage(
+  page: Page,
+  startUrl: string,
+): Promise<void> {
+  const current = page.url();
+  const wantLocale = preplyLocaleFromUrl(startUrl);
+  const haveLocale = preplyLocaleFromUrl(current);
+
+  if (
+    isPreplyLessonEntryUrl(current) &&
+    (!wantLocale || !haveLocale || wantLocale === haveLocale)
+  ) {
+    await page.bringToFront().catch(() => {});
+    return;
+  }
+
+  await gotoPreplyHome(page, startUrl);
 }
 
 export type AcquirePreplyLessonPageOpts = {
@@ -217,16 +279,25 @@ export async function acquirePreplyLessonPage(
     existing && !existing.isClosed() ? existing : null;
 
   if (!page) {
-    page = findPreplyLessonShellPage(context) ?? findAnyPreplyPage(context);
+    page =
+      findPreplyClassroomTab(context) ??
+      findPreplyHomeTab(context) ??
+      findPreplyLessonShellPage(context) ??
+      findAnyPreplyPage(context);
+  }
+
+  if (!page) {
+    const open = openPreplyPages(context);
+    page = open[0] ?? null;
   }
 
   if (!page && opts?.preferNewTab) {
     page = await context.newPage();
   } else if (!page) {
-    page = openPreplyPages(context)[0] ?? (await context.newPage());
+    page = await context.newPage();
   }
 
-  await gotoPreplyHome(page, startUrl);
+  await ensurePreplyLessonStartPage(page, startUrl);
   await pruneDuplicatePreplyLessonTabs(context, page);
   return page;
 }

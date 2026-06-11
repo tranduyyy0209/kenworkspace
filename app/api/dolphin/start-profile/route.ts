@@ -5,6 +5,7 @@ import { assertDolphinAutomationHostAllowed } from "@/lib/dolphin/local-api-orig
 import { makeTutorProfileVisibleOnDescriptions } from "@/lib/dolphin/preply-tutor-make-profile-visible";
 import {
   defaultPreplyMessagesUrl,
+  runPreplyEnterClassroomOnly,
   runPreplyLessonTabRefreshOnly,
   runPreplyLessonTabsAndOptionalHello,
 } from "@/lib/dolphin/preply-lesson-entry-chat-tabs";
@@ -75,6 +76,8 @@ const bodySchema = z.object({
   messagesOnly: z.boolean().optional().default(false),
   /** Bulk create step 1: tutor `…/tutor/descriptions` → Make visible only (no Messages/lesson). */
   preplyTutorMakeVisibleOnly: z.boolean().optional().default(false),
+  /** Lesson chats: lobby Enter classroom / home Join only — no chat bubbles. */
+  preplyEnterClassroomOnly: z.boolean().optional().default(false),
 });
 
 type Ok = {
@@ -177,6 +180,7 @@ export async function POST(req: Request) {
     profileAlreadyOpen,
     messagesOnly,
     preplyTutorMakeVisibleOnly,
+    preplyEnterClassroomOnly,
   } = parsed.data;
   profileIdForErr = profileId;
 
@@ -246,11 +250,33 @@ export async function POST(req: Request) {
     }
 
     if (browserOnly) {
+      await runPreplyLessonTabRefreshOnly({
+        wsEndpoint,
+        locale: preplyLocale,
+        lessonEntryStartUrl: preplyLessonEntryStartUrl,
+      });
       return NextResponse.json({
         ok: true,
         profileId,
         wsEndpoint,
         browserOnly: true,
+        ...profileFlags,
+      } satisfies Ok);
+    }
+
+    if (preplyEnterClassroomOnly) {
+      await runPreplyEnterClassroomOnly({
+        wsEndpoint,
+        locale: preplyLocale,
+        lessonEntryStartUrl: preplyLessonEntryStartUrl,
+        lessonEntryRole: preplyLessonEntryRole,
+        dolphinProfileId: profileId,
+      });
+      return NextResponse.json({
+        ok: true,
+        profileId,
+        wsEndpoint,
+        preplyLessonTabsOpened: true,
         ...profileFlags,
       } satisfies Ok);
     }

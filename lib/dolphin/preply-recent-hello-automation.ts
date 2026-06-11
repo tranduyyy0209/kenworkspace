@@ -245,21 +245,14 @@ export async function runPreplySendOneInLessonBubble(params: {
     const { findPreplyLessonShellPage } = await import(
       "@/lib/dolphin/preply-automation-page"
     );
-    const {
-      ensurePreplyClassroomJoined,
-      isPreplyClassroomChatReady,
-      isPreplyJoinLessonCtaVisible,
-    } = await import("@/lib/dolphin/preply-classroom-chat");
+    const { ensurePreplyClassroomJoined, isPreplyClassroomChatReady } =
+      await import("@/lib/dolphin/preply-classroom-chat");
 
     let page = await findPreplyClassroomPage(context);
     if (page && (await isPreplyClassroomChatReady(page))) {
-      try {
-        await ensurePreplyClassroomChatOpen(page, { composerTimeoutMs: 20_000 });
-        await sendPreplyClassroomChatBubble(page, params.text, params.typing);
-        if (!(await isPreplyJoinLessonCtaVisible(page))) return;
-      } catch {
-        /* classroom tab stale — re-enter below */
-      }
+      await ensurePreplyClassroomChatOpen(page, { composerTimeoutMs: 20_000 });
+      await sendPreplyClassroomChatBubble(page, params.text, params.typing);
+      return;
     }
 
     page =
@@ -267,7 +260,6 @@ export async function runPreplySendOneInLessonBubble(params: {
       (await acquirePreplyLessonPage(context, startUrl));
     page = await ensurePreplyClassroomJoined(page, {
       locale,
-      maxAttempts: 5,
       fast: true,
     });
 

@@ -7,14 +7,12 @@ import {
   stopPreplyLessonVoicePlayback,
 } from "@/lib/preply-lesson-voice-server";
 import { turnOffVirtualLessonAudio } from "@/lib/virtual-lesson-audio";
+import {
+  allowLocalMacAudioApi,
+  LOCAL_MAC_AUDIO_DEV_ONLY_REASON,
+} from "@/lib/local-mac-audio-access";
 
 export const runtime = "nodejs";
-
-function allowLocalDevOnly(req: NextRequest): boolean {
-  if (process.env.NODE_ENV === "production") return false;
-  const host = (req.headers.get("host") ?? "").toLowerCase();
-  return host.startsWith("127.0.0.1:") || host.startsWith("localhost:");
-}
 
 const bodySchema = z
   .object({
@@ -38,9 +36,9 @@ const bodySchema = z
  * Open Preply classroom with mic = BlackHole 2ch before testing.
  */
 export async function POST(req: NextRequest) {
-  if (!allowLocalDevOnly(req)) {
+  if (!allowLocalMacAudioApi(req)) {
     return NextResponse.json(
-      { error: "Chỉ dùng khi chạy npm run dev trên localhost." },
+      { error: LOCAL_MAC_AUDIO_DEV_ONLY_REASON },
       { status: 403 },
     );
   }
@@ -81,8 +79,12 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!allowLocalDevOnly(req)) {
-    return NextResponse.json({ error: "Chỉ dùng trên dev localhost." }, { status: 403 });
+  if (!allowLocalMacAudioApi(req)) {
+    return NextResponse.json({
+      ok: true,
+      devOnly: true,
+      reason: LOCAL_MAC_AUDIO_DEV_ONLY_REASON,
+    });
   }
   await stopPreplyLessonVoicePlayback();
   await turnOffVirtualLessonAudio();
