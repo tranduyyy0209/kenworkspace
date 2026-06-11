@@ -522,7 +522,7 @@ async function reuseRunningDolphinProfile(
  * Attach Playwright/CDP to a profile: reuse client cache, running profile, or fresh start.
  * Used by login, warm-profile, start-profile, and paired Preply flows.
  */
-export async function attachDolphinBrowserProfile(
+async function attachDolphinBrowserProfileInner(
   profileId: string,
   opts?: AttachDolphinBrowserProfileOptions,
 ): Promise<StartDolphinBrowserProfileResult> {
@@ -561,6 +561,24 @@ export async function attachDolphinBrowserProfile(
   }
 
   return startDolphinBrowserProfile(profileId, opts);
+}
+
+export async function attachDolphinBrowserProfile(
+  profileId: string,
+  opts?: AttachDolphinBrowserProfileOptions,
+): Promise<StartDolphinBrowserProfileResult> {
+  try {
+    return await attachDolphinBrowserProfileInner(profileId, opts);
+  } catch (err) {
+    if (!isDolphinCdpStuckError(err)) throw err;
+    await stopDolphinBrowserProfileLoose(profileId);
+    await new Promise<void>((r) => setTimeout(r, 1_200));
+    return attachDolphinBrowserProfileInner(profileId, {
+      ...opts,
+      knownWsEndpoint: undefined,
+      profileAlreadyOpen: false,
+    });
+  }
 }
 
 /**
@@ -676,11 +694,50 @@ export async function startDolphinBrowserProfile(
   const stuckRunning =
     lastError &&
     isDolphinProfileAlreadyRunningError(lastError.status, lastError.body);
+
+  if (stuckRunning) {
+    await stopDolphinBrowserProfileLoose(profileId);
+    await new Promise<void>((r) => setTimeout(r, 1_200));
+    const afterStopPoll = await pollForRunningProfileAutomation(
+      profileId,
+      cdpReadyMs,
+    );
+    if (afterStopPoll) {
+      return { wsEndpoint: afterStopPoll, reusedRunningProfile: true };
+    }
+    const restart = await startProfileOnce(profileId);
+    if (restart.ok) {
+      const ws = normalizeDolphinWsEndpoint(restart.wsEndpoint, restart.port);
+      try {
+        const verified = await waitForVerifiedWsEndpoint(
+          profileId,
+          ws,
+          cdpReadyMs,
+        );
+        return { wsEndpoint: verified };
+      } catch {
+        const polled = await pollForRunningProfileAutomation(
+          profileId,
+          cdpReadyMs,
+        );
+        if (polled) {
+          return { wsEndpoint: polled, reusedRunningProfile: true };
+        }
+      }
+    }
+  }
+
   throw new Error(
     stuckRunning
-      ? `Dolphin profile ${profileId} is already running but automation (CDP) is not responding.${detail} Stop it manually in Dolphin Anty, wait a few seconds, then try again.`
+      ? `Dolphin profile ${profileId} is already running but automation (CDP) is not responding.${detail} Stopped and retried once — stop it manually in Dolphin Anty if it still fails, wait a few seconds, then try again.`
       : `Dolphin Local API could not attach to profile ${profileId} after ${START_PROFILE_RETRY_ATTEMPTS} attempt(s).${detail} If it still fails, stop other running Dolphin profiles to reduce load, then try again.`,
   );
+}
+
+/** Profile process is up but CDP/automation port is dead — safe to stop once and retry. */
+export function isDolphinCdpStuckError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /already running but automation/i.test(msg);
 }
 
 /**

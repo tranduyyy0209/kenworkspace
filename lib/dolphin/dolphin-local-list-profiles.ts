@@ -2,7 +2,11 @@ import {
   type DolphinBrowserProfileRow,
   extractDolphinBrowserProfileRows,
 } from "@/lib/dolphin/dolphin-cloud-list-profiles";
-import { describeDolphinLocalApiFailure } from "@/lib/dolphin/dolphin-local-session-token";
+import {
+  describeDolphinLocalApiFailure,
+  isDolphinLocalApiFeatureDisabledResponse,
+  markDolphinLocalApiListDisabled,
+} from "@/lib/dolphin/dolphin-local-session-token";
 import { fetchDolphinLocalApiWithSession } from "@/lib/dolphin/local-api-start-profile";
 import { dolphinLocalApiV1Base } from "@/lib/dolphin/local-api-origin";
 
@@ -47,6 +51,9 @@ export async function listDolphinBrowserProfilesFromLocalApi(params?: {
     });
     if (!res.ok) {
       const body = await res.text().catch(() => "");
+      if (isDolphinLocalApiFeatureDisabledResponse(res.status, body)) {
+        markDolphinLocalApiListDisabled();
+      }
       throw new Error(
         `Dolphin Local API list failed (HTTP ${res.status}). ${describeDolphinLocalApiFailure(res.status, body)}`,
       );

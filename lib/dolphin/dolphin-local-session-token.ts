@@ -133,17 +133,47 @@ export function resolveDolphinLocalSessionToken(): string | null {
   return cachedLocalSessionToken;
 }
 
+export function parseDolphinLocalApiErrorCode(body: string): string {
+  try {
+    const json = JSON.parse(body) as { error?: string };
+    return typeof json.error === "string" ? json.error : "";
+  } catch {
+    return "";
+  }
+}
+
+export function isDolphinLocalApiFeatureDisabledResponse(
+  status: number,
+  body: string,
+): boolean {
+  return status === 403 && parseDolphinLocalApiErrorCode(body) === "feature_disabled";
+}
+
+let localApiListFeatureDisabled = false;
+let localApiListFeatureDisabledLogged = false;
+
+/** Local API list endpoint returned feature_disabled — skip list retries this process. */
+export function isDolphinLocalApiListDisabled(): boolean {
+  return localApiListFeatureDisabled;
+}
+
+export function markDolphinLocalApiListDisabled(): void {
+  localApiListFeatureDisabled = true;
+}
+
+export function logDolphinLocalApiListDisabledOnce(): void {
+  if (localApiListFeatureDisabledLogged) return;
+  localApiListFeatureDisabledLogged = true;
+  console.warn(
+    "[dolphin] Local API list disabled in Anty — using cloud API for profile list. Enable Local API in Dolphin Anty → Settings (port 3001) for faster listing.",
+  );
+}
+
 export function describeDolphinLocalApiFailure(
   status: number,
   body: string,
 ): string {
-  let parsedError = "";
-  try {
-    const json = JSON.parse(body) as { error?: string };
-    if (typeof json.error === "string") parsedError = json.error;
-  } catch {
-    /* ignore */
-  }
+  const parsedError = parseDolphinLocalApiErrorCode(body);
 
   if (status === 403 && parsedError === "feature_disabled") {
     return (

@@ -5,6 +5,7 @@ import { assertDolphinAutomationHostAllowed } from "@/lib/dolphin/local-api-orig
 import {
   attachDolphinBrowserProfile,
   authenticateDolphinLocalApi,
+  isDolphinCdpStuckError,
   materializeDolphinBrowserProfile,
   stopDolphinBrowserProfileLoose,
 } from "@/lib/dolphin/local-api-start-profile";
@@ -32,11 +33,6 @@ const bodySchema = z.object({
 
 type Ok = { ok: true; tutorProfileId: string; buffProfileId: string };
 type Err = { ok: false; reason: string };
-
-function isDolphinCdpStuckError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
-  return /already running but automation/i.test(msg);
-}
 
 async function attachDolphinProfile(
   profileId: string,

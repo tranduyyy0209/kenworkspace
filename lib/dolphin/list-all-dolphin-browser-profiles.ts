@@ -3,6 +3,11 @@ import {
   listDolphinBrowserProfiles,
 } from "@/lib/dolphin/dolphin-cloud-list-profiles";
 import { listDolphinBrowserProfilesFromLocalApi } from "@/lib/dolphin/dolphin-local-list-profiles";
+import {
+  isDolphinLocalApiListDisabled,
+  logDolphinLocalApiListDisabledOnce,
+  markDolphinLocalApiListDisabled,
+} from "@/lib/dolphin/dolphin-local-session-token";
 
 export {
   filterDolphinProfilesByRoleHint,
@@ -51,14 +56,23 @@ async function listAllFromCloud(params?: {
 export async function listAllDolphinBrowserProfiles(params?: {
   maxPages?: number;
 }): Promise<DolphinBrowserProfileRow[]> {
-  try {
-    const local = await listDolphinBrowserProfilesFromLocalApi(params);
-    if (local.length > 0) return sortProfileRows(local);
-  } catch (localErr) {
-    console.warn(
-      "[dolphin] Local API profile list failed — trying cloud:",
-      localErr instanceof Error ? localErr.message : localErr,
-    );
+  if (!isDolphinLocalApiListDisabled()) {
+    try {
+      const local = await listDolphinBrowserProfilesFromLocalApi(params);
+      if (local.length > 0) return sortProfileRows(local);
+    } catch (localErr) {
+      const msg =
+        localErr instanceof Error ? localErr.message : String(localErr);
+      if (/feature_disabled/i.test(msg)) {
+        markDolphinLocalApiListDisabled();
+        logDolphinLocalApiListDisabledOnce();
+      } else {
+        console.warn(
+          "[dolphin] Local API profile list failed — trying cloud:",
+          msg,
+        );
+      }
+    }
   }
 
   return listAllFromCloud(params);

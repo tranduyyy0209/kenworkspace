@@ -1889,10 +1889,7 @@ export function DolphinOpenProfilePairPanel({
           if (lessonLength === "trial_25" && sid && !isCancelled()) {
             const loggedIn = await ensurePreplyLoginFromProfileNotes(sid);
             if (isCancelled()) return;
-            if (!loggedIn) {
-              toast.error(t("dolphinOpenProfileAutoLoginNoCreds"));
-              return;
-            }
+            if (!loggedIn) return;
           }
           toast.info(t("dolphinOpenProfileLessonHomeWarmup"));
           const [tutorWarm, studentWarm] = await Promise.all([
