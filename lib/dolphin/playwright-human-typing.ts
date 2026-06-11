@@ -528,6 +528,28 @@ export async function typePasswordHuman(
   await typeTextHuman(field, text, page, profilePassword());
 }
 
+async function clearFieldQuick(field: Locator, page: Page): Promise<void> {
+  await field.click({ timeout: 5_000 }).catch(() => {});
+  await selectAllShortcut(page);
+  await page.keyboard.press("Backspace").catch(() => {});
+  await field.fill("").catch(() => {});
+}
+
+/**
+ * Preply /login panel — form is already open; user is waiting on screen.
+ * ~50–80 ms/char via pressSequentially (no typos, wiggles, or multi-second pauses).
+ */
+export async function typePreplyLoginField(
+  field: Locator,
+  text: string,
+  page: Page,
+): Promise<void> {
+  if (!text) return;
+  await clearFieldQuick(field, page);
+  await field.pressSequentially(text, { delay: randInt(48, 78) });
+  await sleepHuman(50, 110);
+}
+
 /** TOTP / numeric code: uneven timing, no typos. */
 export async function typeOtpHuman(
   field: Locator,

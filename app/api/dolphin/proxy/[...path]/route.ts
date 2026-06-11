@@ -3,6 +3,7 @@ import {
   DOLPHIN_API_BASE,
   DOLPHIN_API_TOKEN_ENV,
 } from "@/lib/dolphin/constants";
+import { repairDolphinProfileAfterCreateResponse } from "@/lib/dolphin/dolphin-profile-cloud-companion";
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "PATCH", "DELETE"]);
 const ALLOWED_PATH_SEGMENT = /^[A-Za-z0-9_-]+$/;
@@ -122,6 +123,28 @@ async function handle(
   if (upstreamCt) respHeaders.set("Content-Type", upstreamCt);
   const retryAfter = upstream.headers.get("retry-after");
   if (retryAfter) respHeaders.set("Retry-After", retryAfter);
+
+  const isProfileCreate =
+    req.method === "POST" && subPath === "browser_profiles" && upstream.ok;
+
+  if (isProfileCreate) {
+    const text = await upstream.text();
+    if (process.env.NODE_ENV !== "production") {
+      const preview =
+        text.length > 2000 ? text.slice(0, 2000) + "…[truncated]" : text;
+      console.log(
+        `[dolphin proxy] ${req.method} ${subPath} → ${upstream.status}`,
+        preview,
+      );
+    }
+    try {
+      const json: unknown = text ? JSON.parse(text) : null;
+      await repairDolphinProfileAfterCreateResponse(json);
+    } catch {
+      /* keep create response even if repair fails */
+    }
+    return new Response(text, { status: upstream.status, headers: respHeaders });
+  }
 
   if (process.env.NODE_ENV !== "production") {
     const cloned = upstream.clone();

@@ -25,6 +25,8 @@ export type AttachDolphinBrowserProfileOptions = {
   knownWsEndpoint?: string;
   /** Profile is already open in Dolphin — resolve CDP without calling /start when possible. */
   profileAlreadyOpen?: boolean;
+  /** Shorter CDP discovery for login open-tab (avoid 60s+ idle poll before /start). */
+  fastAttach?: boolean;
 };
 
 export const START_PROFILE_RETRY_ATTEMPTS = 3;
@@ -34,7 +36,9 @@ export const START_PROFILE_INIT_CONNECTION_DELAY_MS = 4_000;
 /** Poll Local API / CDP while Dolphin browser is still booting after initConnectionError. */
 export const DOLPHIN_CDP_POLL_INTERVAL_MS = 1_500;
 export const DOLPHIN_CDP_READY_TIMEOUT_MS = 90_000;
+export const DOLPHIN_CDP_READY_FAST_TIMEOUT_MS = 45_000;
 export const DOLPHIN_CDP_CONNECT_TIMEOUT_MS = 10_000;
+export const DOLPHIN_CDP_ALREADY_OPEN_POLL_MS = 6_000;
 
 /** Set-Cookie from login-with-token — Node fetch does not keep a jar automatically. */
 let localApiSessionCookie: string | null = null;
@@ -527,7 +531,10 @@ export async function attachDolphinBrowserProfile(
     if (await verifyDolphinWsEndpoint(known)) {
       return { wsEndpoint: known, reusedRunningProfile: true };
     }
-    const polledKnown = await pollForRunningProfileAutomation(profileId, 18_000);
+    const polledKnown = await pollForRunningProfileAutomation(
+      profileId,
+      opts?.fastAttach ? DOLPHIN_CDP_ALREADY_OPEN_POLL_MS : 18_000,
+    );
     if (polledKnown) {
       return { wsEndpoint: polledKnown, reusedRunningProfile: true };
     }
@@ -535,14 +542,20 @@ export async function attachDolphinBrowserProfile(
   }
 
   if (opts?.profileAlreadyOpen) {
-    const runningWs = await pollForRunningProfileAutomation(profileId, 60_000);
+    const runningWs = await fetchRunningProfileAutomation(profileId);
     if (runningWs) {
       return { wsEndpoint: runningWs, reusedRunningProfile: true };
     }
+    const pollMs = opts.fastAttach
+      ? DOLPHIN_CDP_ALREADY_OPEN_POLL_MS
+      : 18_000;
+    const polled = await pollForRunningProfileAutomation(profileId, pollMs);
+    if (polled) {
+      return { wsEndpoint: polled, reusedRunningProfile: true };
+    }
     /**
-     * "Assume open" is a hint, not a guarantee. If Local API cannot find an
-     * active automation port, treat it as "not running yet" and start it
-     * normally (no stop/restart).
+     * "Assume open" is a hint — profile may be closed. Start via Local API
+     * instead of polling CDP for a full minute.
      */
     return startDolphinBrowserProfile(profileId, opts);
   }
@@ -559,6 +572,10 @@ export async function startDolphinBrowserProfile(
   profileId: string,
   opts?: AttachDolphinBrowserProfileOptions,
 ): Promise<StartDolphinBrowserProfileResult> {
+  const cdpReadyMs = opts?.fastAttach
+    ? DOLPHIN_CDP_READY_FAST_TIMEOUT_MS
+    : DOLPHIN_CDP_READY_TIMEOUT_MS;
+
   const existing = await fetchRunningProfileAutomation(profileId);
   if (existing) {
     return { wsEndpoint: existing, reusedRunningProfile: true };
@@ -570,7 +587,11 @@ export async function startDolphinBrowserProfile(
     if (result.ok) {
       const ws = normalizeDolphinWsEndpoint(result.wsEndpoint, result.port);
       try {
-        const verified = await waitForVerifiedWsEndpoint(profileId, ws);
+        const verified = await waitForVerifiedWsEndpoint(
+          profileId,
+          ws,
+          cdpReadyMs,
+        );
         return { wsEndpoint: verified };
       } catch (cdpErr) {
         lastError = {
@@ -580,7 +601,10 @@ export async function startDolphinBrowserProfile(
               ? cdpErr.message
               : "CDP not ready after successful start",
         };
-        const polled = await pollForRunningProfileAutomation(profileId, 30_000);
+        const polled = await pollForRunningProfileAutomation(
+          profileId,
+          opts?.fastAttach ? 20_000 : 30_000,
+        );
         if (polled) {
           return { wsEndpoint: polled, reusedRunningProfile: true };
         }
@@ -606,7 +630,7 @@ export async function startDolphinBrowserProfile(
     if (!result.ok && isDolphinInitConnectionError(result.body)) {
       const polled = await pollForRunningProfileAutomation(
         profileId,
-        DOLPHIN_CDP_READY_TIMEOUT_MS,
+        cdpReadyMs,
       );
       if (polled) {
         return { wsEndpoint: polled, reusedRunningProfile: true };
@@ -642,7 +666,7 @@ export async function startDolphinBrowserProfile(
 
   const finalPoll = await pollForRunningProfileAutomation(
     profileId,
-    DOLPHIN_CDP_READY_TIMEOUT_MS,
+    cdpReadyMs,
   );
   if (finalPoll) {
     return { wsEndpoint: finalPoll, reusedRunningProfile: true };

@@ -45,6 +45,10 @@ import {
 import { randomChance, randomPauseMs } from "@/lib/dolphin/human-random";
 import { schedulePreplyInLessonTimeline } from "@/lib/dolphin/preply-in-lesson-client-schedule";
 import {
+  openPreplyLoginTab,
+  submitPreplyLogin,
+} from "@/lib/dolphin/preply-login-client";
+import {
   clearCachedDolphinWsEndpoint,
   readCachedDolphinWsEndpoint,
   writeCachedDolphinWsEndpoint,
@@ -1388,29 +1392,34 @@ export function DolphinOpenProfilePairPanel({
 
       const { email, password, totp, mailProvider, mailReaderLine } =
         credsJson.creds;
-      const knownWsEndpoint = readCachedDolphinWsEndpoint(id);
       const preplyLocale = locale === "vi" ? "vi" : "en";
 
-      const preplyRes = await authFetch("/api/dolphin/preply-login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const open = await openPreplyLoginTab(authFetch, {
+        profileId: id,
+        preplyLocale,
+        knownWsEndpoint: readCachedDolphinWsEndpoint(id) ?? undefined,
+      });
+      if (!open.ok) {
+        toast.error(open.reason ?? t("dolphinOpenProfileFailed"));
+        return false;
+      }
+      if (open.alreadyLoggedIn) {
+        toast.success(t("dolphinOpenProfileAutoLoginOk"));
+        return true;
+      }
+
+      const { res: preplyRes, json: preplyJson } = await submitPreplyLogin(
+        authFetch,
+        {
           profileId: id,
           email,
           password,
           preplyLocale,
-          ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
-        }),
-      });
-      const preplyJson = (await preplyRes.json().catch(() => null)) as
-        | { ok: true; wsEndpoint?: string; reason?: string }
-        | { ok: false; reason?: string }
-        | null;
+          wsEndpoint: open.wsEndpoint,
+        },
+      );
 
       if (preplyRes.ok && preplyJson?.ok) {
-        if (preplyJson.wsEndpoint) {
-          writeCachedDolphinWsEndpoint(id, preplyJson.wsEndpoint);
-        }
         toast.success(t("dolphinOpenProfileAutoLoginOk"));
         return true;
       }

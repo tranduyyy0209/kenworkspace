@@ -1,9 +1,15 @@
 import { BROWSER_VERSIONS, PLATFORMS } from "@/lib/dolphin/constants";
+import { randInt, randomChance } from "@/lib/dolphin/human-random";
+import { randomUsProfileGeo } from "@/lib/dolphin/profile-us-geo";
 import type {
+  DolphinAutoField,
   DolphinBrowserVersion,
   DolphinCanvas,
+  DolphinGeolocation,
+  DolphinManualField,
   DolphinPlatform,
   DolphinWebgl,
+  DolphinWebrtc,
 } from "@/lib/dolphin/types";
 
 function pick<T>(arr: readonly T[]): T {
@@ -15,6 +21,8 @@ const CPU_OPTIONS = [4, 6, 8, 12, 16] as const;
 
 /** RAM (GB) — keep pairings vaguely laptop-like when CPU is small. */
 const MEMORY_OPTIONS = [4, 8, 16] as const;
+
+const ENGLISH_LOCALES = ["en", "en-US", "en-GB"] as const;
 
 export function randomDolphinBrowserVersion(): DolphinBrowserVersion {
   return pick(BROWSER_VERSIONS);
@@ -39,16 +47,75 @@ export function randomWindowsOsVersion(): "10" | "11" {
   return Math.random() < 0.5 ? "10" : "11";
 }
 
-export function diversifiedCanvasWebgl(): {
+function randomNoisePair(): [number, number] {
+  return [randInt(1, 8), randInt(1, 8)];
+}
+
+export function randomDolphinCanvas(): DolphinCanvas {
+  if (randomChance(0.55, 0.75)) {
+    return { mode: "noise", noise: randomNoisePair() };
+  }
+  return { mode: "real" };
+}
+
+export function randomDolphinWebgl(): DolphinWebgl {
+  if (randomChance(0.55, 0.75)) {
+    return { mode: "noise", noise: randomNoisePair() };
+  }
+  return { mode: "real" };
+}
+
+export function randomDolphinCanvasWebgl(): {
   canvas: DolphinCanvas;
   webgl: DolphinWebgl;
 } {
   return {
-    canvas: { mode: "noise" },
-    webgl: { mode: "noise" },
+    canvas: randomDolphinCanvas(),
+    webgl: randomDolphinWebgl(),
   };
 }
 
+/** @deprecated Use randomDolphinCanvasWebgl */
+export function diversifiedCanvasWebgl(): {
+  canvas: DolphinCanvas;
+  webgl: DolphinWebgl;
+} {
+  return randomDolphinCanvasWebgl();
+}
+
+export function randomDolphinWebrtc(): DolphinWebrtc {
+  const roll = Math.random();
+  if (roll < 0.62) return { mode: "altered", ipAddress: null };
+  if (roll < 0.78) return { mode: "real" };
+  if (roll < 0.9) return { mode: "public" };
+  return { mode: "disabled" };
+}
+
 export function randomDoNotTrack(): boolean {
-  return Math.random() < 0.35;
+  return randomChance(0.25, 0.45);
+}
+
+/**
+ * Random US mainland timezone + matching lat/lng (manual only).
+ * Proxy is US — Preply flags mismatched timezone/geo; never use auto or non-US.
+ */
+export function randomProfileTimezoneGeolocation(): {
+  timezone: DolphinManualField<string>;
+  geolocation: DolphinGeolocation;
+} {
+  return randomUsProfileGeo();
+}
+
+/** Random English locale variant (manual) or auto. */
+export function randomProfileLocale(
+  preferred?: string,
+): DolphinAutoField<string> | DolphinManualField<string> {
+  if (randomChance(0.18, 0.35)) {
+    return { mode: "auto", value: null };
+  }
+  const base = (preferred ?? "en").trim().toLowerCase();
+  if (base.startsWith("en")) {
+    return { mode: "manual", value: pick(ENGLISH_LOCALES) };
+  }
+  return { mode: "manual", value: preferred?.trim() || "en" };
 }

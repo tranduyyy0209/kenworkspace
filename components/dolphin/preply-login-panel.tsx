@@ -11,17 +11,26 @@ import { DOLPHIN_INPUT_CLASS, Field } from "@/components/dolphin/shared/field";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
+import { writeCachedDolphinWsEndpoint } from "@/lib/dolphin/dolphin-ws-session-cache";
 import {
-  readCachedDolphinWsEndpoint,
-  writeCachedDolphinWsEndpoint,
-} from "@/lib/dolphin/dolphin-ws-session-cache";
+  cachedWsForProfile,
+  openPreplyLoginTab,
+  submitPreplyLogin,
+} from "@/lib/dolphin/preply-login-client";
+import type { MailLoginSlot } from "@/lib/dolphin/mail-login-draft";
+import {
+  loadPreplyLoginDraft,
+  savePreplyLoginDraft,
+} from "@/lib/dolphin/preply-login-draft";
 
 export function PreplyLoginPanel({
+  slot = "A",
   dolphinProfiles,
   dolphinProfilesLoading,
   dolphinProfilesError,
   onRetryDolphinProfiles,
 }: {
+  slot?: MailLoginSlot;
   dolphinProfiles: DolphinProfileOption[] | null;
   dolphinProfilesLoading?: boolean;
   dolphinProfilesError?: string | null;
@@ -44,6 +53,25 @@ export function PreplyLoginPanel({
     mailReaderLine?: string;
   } | null>(null);
   const loginAbortRef = useRef<AbortController | null>(null);
+  const openTabGenRef = useRef(0);
+  const prefetchedWsRef = useRef<string | null>(null);
+  const openTabInFlightRef = useRef<{
+    profileId: string;
+    promise: ReturnType<typeof openPreplyLoginTab>;
+  } | null>(null);
+  const [prefetchingTab, setPrefetchingTab] = useState(false);
+  const draftHydratedRef = useRef(false);
+
+  useEffect(() => {
+    const draft = loadPreplyLoginDraft(slot);
+    if (draft?.profileId) setProfileId(draft.profileId);
+    draftHydratedRef.current = true;
+  }, [slot]);
+
+  useEffect(() => {
+    if (!draftHydratedRef.current) return;
+    savePreplyLoginDraft({ profileId }, slot);
+  }, [profileId, slot]);
 
   function isAbortError(err: unknown): boolean {
     return (
@@ -134,6 +162,61 @@ export function PreplyLoginPanel({
     void loadCredsFromNotes(profileId);
   }, [profileId, loadCredsFromNotes]);
 
+  const getOrOpenPreplyTab = useCallback(
+    async (
+      pid: string,
+      preplyLocale: string,
+      signal?: AbortSignal,
+    ): Promise<Awaited<ReturnType<typeof openPreplyLoginTab>>> => {
+      const inFlight = openTabInFlightRef.current;
+      if (inFlight?.profileId === pid && !signal?.aborted) {
+        return inFlight.promise;
+      }
+      const promise = openPreplyLoginTab(authFetch, {
+        profileId: pid,
+        preplyLocale,
+        knownWsEndpoint:
+          prefetchedWsRef.current ?? cachedWsForProfile(pid),
+        signal,
+      });
+      openTabInFlightRef.current = { profileId: pid, promise };
+      try {
+        const open = await promise;
+        if (open.ok) prefetchedWsRef.current = open.wsEndpoint;
+        return open;
+      } finally {
+        if (openTabInFlightRef.current?.promise === promise) {
+          openTabInFlightRef.current = null;
+        }
+      }
+    },
+    [],
+  );
+
+  // Open Dolphin + /login as soon as a profile is picked (before user clicks Log in).
+  useEffect(() => {
+    const pid = profileId.trim();
+    if (!pid || !allowed || busy) {
+      prefetchedWsRef.current = null;
+      openTabInFlightRef.current = null;
+      setPrefetchingTab(false);
+      return;
+    }
+    const gen = ++openTabGenRef.current;
+    const ac = new AbortController();
+    const preplyLocale = locale === "vi" ? "vi" : "en";
+    setPrefetchingTab(true);
+    void (async () => {
+      await getOrOpenPreplyTab(pid, preplyLocale, ac.signal).catch(() => null);
+      if (gen !== openTabGenRef.current || ac.signal.aborted) return;
+      setPrefetchingTab(false);
+    })();
+    return () => {
+      ac.abort();
+      if (gen === openTabGenRef.current) setPrefetchingTab(false);
+    };
+  }, [profileId, allowed, busy, locale, getOrOpenPreplyTab]);
+
   async function handleLogin() {
     if (!allowed) return;
     const pid = profileId.trim();
@@ -151,33 +234,35 @@ export function PreplyLoginPanel({
     const ac = new AbortController();
     loginAbortRef.current = ac;
     setBusy(true);
-    const knownWsEndpoint = readCachedDolphinWsEndpoint(pid);
     const preplyLocale = locale === "vi" ? "vi" : "en";
     const fetchOpts = { signal: ac.signal };
 
     try {
-      const preplyRes = await authFetch("/api/dolphin/preply-login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const open = await getOrOpenPreplyTab(pid, preplyLocale, ac.signal);
+      if (ac.signal.aborted) return;
+      if (!open.ok) {
+        toast.error(open.reason ?? t("preplyLoginFailed"));
+        return;
+      }
+      if (open.alreadyLoggedIn) {
+        toast.success(t("preplyLoginSuccess"));
+        return;
+      }
+
+      const { res: preplyRes, json: preplyJson } = await submitPreplyLogin(
+        authFetch,
+        {
           profileId: pid,
           email: em,
           password: pw,
           preplyLocale,
-          ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
-        }),
-        ...fetchOpts,
-      });
+          wsEndpoint: open.wsEndpoint,
+          signal: ac.signal,
+        },
+      );
       if (ac.signal.aborted) return;
-      const preplyJson = (await preplyRes.json().catch(() => null)) as
-        | { ok: true; wsEndpoint?: string; reason?: string }
-        | { ok: false; reason?: string; preplyUrl?: string }
-        | null;
 
       if (preplyRes.ok && preplyJson?.ok) {
-        if (preplyJson.wsEndpoint) {
-          writeCachedDolphinWsEndpoint(pid, preplyJson.wsEndpoint);
-        }
         toast.success(t("preplyLoginSuccess"));
         return;
       }
@@ -202,7 +287,7 @@ export function PreplyLoginPanel({
             credsMeta.mailReaderLine?.trim()
               ? { mailReaderLine: credsMeta.mailReaderLine.trim() }
               : {}),
-            ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
+            ...(open.wsEndpoint ? { knownWsEndpoint: open.wsEndpoint } : {}),
           }),
           ...fetchOpts,
         });
@@ -248,15 +333,17 @@ export function PreplyLoginPanel({
     );
   }
 
+  const idPrefix = `preply-login-${slot.toLowerCase()}`;
+
   return (
     <div className="w-full overflow-visible rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
       <div className="space-y-3 p-3">
         <Field
           label={t("preplyLoginProfileLabel")}
-          htmlFor="preply-login-profile"
+          htmlFor={`${idPrefix}-profile`}
         >
           <DolphinProfileIdSelect
-            id="preply-login-profile"
+            id={`${idPrefix}-profile`}
             value={profileId}
             onChange={setProfileId}
             disabled={busy}
@@ -275,9 +362,9 @@ export function PreplyLoginPanel({
         </Field>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label={t("preplyLoginEmail")} htmlFor="preply-login-email">
+          <Field label={t("preplyLoginEmail")} htmlFor={`${idPrefix}-email`}>
             <input
-              id="preply-login-email"
+              id={`${idPrefix}-email`}
               type="text"
               readOnly
               autoComplete="off"
@@ -289,10 +376,13 @@ export function PreplyLoginPanel({
               className={`${DOLPHIN_INPUT_CLASS} cursor-default`}
             />
           </Field>
-          <Field label={t("preplyLoginPassword")} htmlFor="preply-login-password">
+          <Field
+            label={t("preplyLoginPassword")}
+            htmlFor={`${idPrefix}-password`}
+          >
             <div className="relative">
               <input
-                id="preply-login-password"
+                id={`${idPrefix}-password`}
                 type={showPassword ? "text" : "password"}
                 readOnly
                 autoComplete="off"
@@ -350,7 +440,14 @@ export function PreplyLoginPanel({
             }
             className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
           >
-            {t("preplyLoginSubmit")}
+            {prefetchingTab ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                {t("preplyLoginOpeningTab")}
+              </>
+            ) : (
+              t("preplyLoginSubmit")
+            )}
           </button>
         )}
       </div>

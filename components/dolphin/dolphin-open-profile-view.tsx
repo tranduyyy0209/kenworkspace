@@ -12,6 +12,27 @@ import {
   dolphinProfilePanelKeys,
 } from "@/components/dolphin/dolphin-open-profile-pair-panel";
 
+const PREPLY_LESSON_CHAT_SLOTS = [
+  {
+    label: "A",
+    keySuffix: "lesson-a",
+    idPrefix: "preply-lesson-a",
+    scheduleOffsetMs: 0,
+  },
+  {
+    label: "B",
+    keySuffix: "lesson-b",
+    idPrefix: "preply-lesson-b",
+    scheduleOffsetMs: 2 * 60 * 60 * 1000,
+  },
+  {
+    label: "C",
+    keySuffix: "lesson-c",
+    idPrefix: "preply-lesson-c",
+    scheduleOffsetMs: 4 * 60 * 60 * 1000,
+  },
+] as const;
+
 export function DolphinOpenProfileView({
   variant = "page",
   preplyLessonChatsLayout = false,
@@ -163,7 +184,7 @@ export function DolphinOpenProfileView({
         <div
           className={`${
             preplyLessonChatsLayout
-              ? "w-full space-y-10"
+              ? "flex w-full flex-col gap-8"
               : flat
                 ? "space-y-4"
                 : variant === "embedded"
@@ -179,57 +200,88 @@ export function DolphinOpenProfileView({
               {t("preplyChats")}
             </h1>
           ) : null}
-          <DolphinOpenProfilePairPanel
-            keys={
-              preplyLessonChatsLayout
-                ? dolphinProfilePanelKeys("lesson-a")
-                : DOLPHIN_OPEN_PROFILE_LEGACY_KEYS
-            }
-            idPrefix={preplyLessonChatsLayout ? "preply-lesson-a" : "dolphin-open-a"}
-            allowed={allowed}
-            panelTitle={t("dolphinOpenProfilePairSlot1")}
-            alwaysLessonChatTabs={preplyLessonChatsLayout}
-            scheduleSlotOffsetMs={0}
-            dolphinProfiles={dolphinProfiles}
-            dolphinProfilesLoading={dolphinProfilesLoading}
-            dolphinProfilesError={dolphinProfilesError}
-            onRetryDolphinProfiles={loadDolphinProfiles}
-            forcedSubject={subject}
-            forcedLessonStart={lessonStartInput}
-            forcedTutorProfileId={tutorProfileId}
-            forcedStudentProfileId={studentProfileId}
-            forcedStudentCatalogSendInput={studentCatalogSendInput}
-            forcedStudentSendInput={studentSendInput}
-            hideTitle={!!tutorProfileId || flat}
-            flat={flat}
-            embeddedLessonLayout={
-              preplyLessonChatsLayout && variant === "embedded" && !showLessonChatsHeading
-            }
-            bulkRunState={bulkRunState}
-          />
-          <DolphinOpenProfilePairPanel
-            keys={
-              preplyLessonChatsLayout
-                ? dolphinProfilePanelKeys("lesson-b")
-                : dolphinProfilePanelKeys("p2")
-            }
-            idPrefix={preplyLessonChatsLayout ? "preply-lesson-b" : "dolphin-open-b"}
-            allowed={allowed}
-            panelTitle={t("dolphinOpenProfilePairSlot2")}
-            alwaysLessonChatTabs={preplyLessonChatsLayout}
-            scheduleSlotOffsetMs={
-              preplyLessonChatsLayout ? 2 * 60 * 60 * 1000 : 0
-            }
-            dolphinProfiles={dolphinProfiles}
-            dolphinProfilesLoading={dolphinProfilesLoading}
-            dolphinProfilesError={dolphinProfilesError}
-            onRetryDolphinProfiles={loadDolphinProfiles}
-            hideTitle={flat}
-            flat={flat}
-            embeddedLessonLayout={
-              preplyLessonChatsLayout && variant === "embedded" && !showLessonChatsHeading
-            }
-          />
+          {preplyLessonChatsLayout ? (
+            PREPLY_LESSON_CHAT_SLOTS.map((slot, index) => (
+              <div
+                key={slot.label}
+                className={
+                  index > 0
+                    ? "border-t border-zinc-200 pt-8 dark:border-zinc-700"
+                    : undefined
+                }
+              >
+                <h2 className="mb-4 text-sm font-bold tracking-wide text-zinc-500 dark:text-zinc-400">
+                  {slot.label}
+                </h2>
+                <DolphinOpenProfilePairPanel
+                  keys={dolphinProfilePanelKeys(slot.keySuffix)}
+                  idPrefix={slot.idPrefix}
+                  allowed={allowed}
+                  panelTitle={slot.label}
+                  alwaysLessonChatTabs
+                  scheduleSlotOffsetMs={slot.scheduleOffsetMs}
+                  dolphinProfiles={dolphinProfiles}
+                  dolphinProfilesLoading={dolphinProfilesLoading}
+                  dolphinProfilesError={dolphinProfilesError}
+                  onRetryDolphinProfiles={loadDolphinProfiles}
+                  forcedSubject={index === 0 ? subject : undefined}
+                  forcedLessonStart={index === 0 ? lessonStartInput : undefined}
+                  forcedTutorProfileId={index === 0 ? tutorProfileId : undefined}
+                  forcedStudentProfileId={
+                    index === 0 ? studentProfileId : undefined
+                  }
+                  forcedStudentCatalogSendInput={
+                    index === 0 ? studentCatalogSendInput : undefined
+                  }
+                  forcedStudentSendInput={index === 0 ? studentSendInput : undefined}
+                  hideTitle={!!tutorProfileId || flat}
+                  flat={flat}
+                  embeddedLessonLayout={
+                    variant === "embedded" && !showLessonChatsHeading
+                  }
+                  bulkRunState={index === 0 ? bulkRunState : undefined}
+                />
+              </div>
+            ))
+          ) : (
+            <>
+              <DolphinOpenProfilePairPanel
+                keys={DOLPHIN_OPEN_PROFILE_LEGACY_KEYS}
+                idPrefix="dolphin-open-a"
+                allowed={allowed}
+                panelTitle={t("dolphinOpenProfilePairSlot1")}
+                alwaysLessonChatTabs={false}
+                scheduleSlotOffsetMs={0}
+                dolphinProfiles={dolphinProfiles}
+                dolphinProfilesLoading={dolphinProfilesLoading}
+                dolphinProfilesError={dolphinProfilesError}
+                onRetryDolphinProfiles={loadDolphinProfiles}
+                forcedSubject={subject}
+                forcedLessonStart={lessonStartInput}
+                forcedTutorProfileId={tutorProfileId}
+                forcedStudentProfileId={studentProfileId}
+                forcedStudentCatalogSendInput={studentCatalogSendInput}
+                forcedStudentSendInput={studentSendInput}
+                hideTitle={!!tutorProfileId || flat}
+                flat={flat}
+                bulkRunState={bulkRunState}
+              />
+              <DolphinOpenProfilePairPanel
+                keys={dolphinProfilePanelKeys("p2")}
+                idPrefix="dolphin-open-b"
+                allowed={allowed}
+                panelTitle={t("dolphinOpenProfilePairSlot2")}
+                alwaysLessonChatTabs={false}
+                scheduleSlotOffsetMs={0}
+                dolphinProfiles={dolphinProfiles}
+                dolphinProfilesLoading={dolphinProfilesLoading}
+                dolphinProfilesError={dolphinProfilesError}
+                onRetryDolphinProfiles={loadDolphinProfiles}
+                hideTitle={flat}
+                flat={flat}
+              />
+            </>
+          )}
         </div>
       )}
     </>

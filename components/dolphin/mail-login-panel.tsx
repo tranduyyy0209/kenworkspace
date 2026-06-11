@@ -33,6 +33,7 @@ import {
   DEFAULT_MAIL_LOGIN_DRAFT,
   loadMailLoginDraft,
   saveMailLoginDraft,
+  type MailLoginSlot,
 } from "@/lib/dolphin/mail-login-draft";
 import { saveMailLoginHandoff } from "@/lib/dolphin/mail-login-handoff";
 import type { GmailVerificationMode } from "@/lib/dolphin/parse-profile-login-creds";
@@ -51,7 +52,13 @@ function normalizeMailPoolLines(raw: string): string[] {
   return out;
 }
 
-export function MailLoginPanel() {
+export function MailLoginPanel({
+  slot = "A",
+  showBanner = true,
+}: {
+  slot?: MailLoginSlot;
+  showBanner?: boolean;
+}) {
   const { t } = useI18n();
   const { user } = useAuth();
   const allowed =
@@ -75,7 +82,7 @@ export function MailLoginPanel() {
   const draftHydratedRef = useRef(false);
 
   useEffect(() => {
-    const draft = loadMailLoginDraft();
+    const draft = loadMailLoginDraft(slot);
     if (draft) {
       setProfileName(draft.profileName);
       setMailProvider(draft.mailProvider);
@@ -84,18 +91,21 @@ export function MailLoginPanel() {
       setProxyLine(draft.proxyLine);
     }
     draftHydratedRef.current = true;
-  }, []);
+  }, [slot]);
 
   useEffect(() => {
     if (!draftHydratedRef.current) return;
-    saveMailLoginDraft({
-      profileName,
-      proxyLine,
-      mailProvider,
-      gmailVerificationMode,
-      notesLine,
-    });
-  }, [profileName, proxyLine, mailProvider, gmailVerificationMode, notesLine]);
+    saveMailLoginDraft(
+      {
+        profileName,
+        proxyLine,
+        mailProvider,
+        gmailVerificationMode,
+        notesLine,
+      },
+      slot,
+    );
+  }, [profileName, proxyLine, mailProvider, gmailVerificationMode, notesLine, slot]);
 
   const refreshNotesMailPool = useCallback(() => {
     void authFetch(`/api/dolphin/notes-mail-pool?provider=${mailProvider}`, {
@@ -385,18 +395,20 @@ export function MailLoginPanel() {
       ? t("mailLoginOpenSmail1sSubmit")
       : t("mailLoginGmailSubmit");
 
+  const idPrefix = `mail-login-${slot.toLowerCase()}`;
+
   return (
     <div className={DOLPHIN_TOOL_STACK_CLASS}>
-      <DolphinHostingBanner />
+      {showBanner ? <DolphinHostingBanner /> : null}
 
       <div className={DOLPHIN_TOOL_ROW_CLASS}>
         <Field
           label={t("mailLoginProfileNameLabel")}
-          htmlFor="mail-login-profile-name"
+          htmlFor={`${idPrefix}-profile-name`}
           className="min-w-0 flex-[1.6]"
         >
           <input
-            id="mail-login-profile-name"
+            id={`${idPrefix}-profile-name`}
             type="text"
             value={profileName}
             onChange={(e) => setProfileName(e.target.value)}
@@ -409,11 +421,11 @@ export function MailLoginPanel() {
         </Field>
         <Field
           label={t("mailLoginProviderLabel")}
-          htmlFor="mail-login-provider"
+          htmlFor={`${idPrefix}-provider`}
           className="min-w-0 flex-1 sm:min-w-[11rem]"
         >
           <select
-            id="mail-login-provider"
+            id={`${idPrefix}-provider`}
             className={DOLPHIN_TOOL_SELECT_CLASS}
             value={mailProvider}
             disabled={inputDisabled}
@@ -428,11 +440,11 @@ export function MailLoginPanel() {
         {mailProvider === "gmail" ? (
           <Field
             label={t("mailLoginGmailVerifyLabel")}
-            htmlFor="mail-login-gmail-mode"
+            htmlFor={`${idPrefix}-gmail-mode`}
             className="min-w-0 flex-1 sm:min-w-[12rem]"
           >
             <select
-              id="mail-login-gmail-mode"
+              id={`${idPrefix}-gmail-mode`}
               className={DOLPHIN_TOOL_SELECT_CLASS}
               value={gmailVerificationMode}
               disabled={inputDisabled}
@@ -455,7 +467,7 @@ export function MailLoginPanel() {
         value={proxyLine}
         onChange={setProxyLine}
         disabled={inputDisabled}
-        inputId="mail-login-proxy"
+        inputId={`${idPrefix}-proxy`}
         inputClassName={DOLPHIN_TOOL_GROW_MONO_CLASS}
       />
 
@@ -500,7 +512,7 @@ export function MailLoginPanel() {
           Clear
         </button>
         <input
-          id="mail-login-paste"
+          id={`${idPrefix}-paste`}
           type="text"
           value={notesLine}
           onChange={(e) => setNotesLine(e.target.value)}

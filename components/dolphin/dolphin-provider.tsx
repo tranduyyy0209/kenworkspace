@@ -25,15 +25,21 @@ import {
   writeCachedDolphinWsEndpoint,
 } from "@/lib/dolphin/dolphin-ws-session-cache";
 import {
-  diversifiedCanvasWebgl,
+  randomDolphinProfileCloudCompanionFields,
+  randomDolphinProfileNotesColor,
+} from "@/lib/dolphin/dolphin-profile-cloud-companion-fields";
+import {
   randomCpuMemoryPair,
   randomDolphinBrowserVersion,
+  randomDolphinCanvasWebgl,
   randomDolphinPlatform,
+  randomDolphinWebrtc,
   randomDoNotTrack,
+  randomProfileLocale,
+  randomProfileTimezoneGeolocation,
   randomWindowsOsVersion,
 } from "@/lib/dolphin/profile-diversity";
 import { preplyLocaleFromReferralLink } from "@/lib/dolphin/parsers";
-import { randomUsProfileGeo } from "@/lib/dolphin/profile-us-geo";
 import {
   takeNextBulkTutor,
   type BulkTutorQueueEntry,
@@ -443,28 +449,27 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           webgl: DolphinWebgl;
           doNotTrack: boolean;
           osVersion?: string;
+          webrtc: DolphinCreateProfilePayload["webrtc"];
         },
       ): DolphinCreateProfilePayload => {
         if (!pair.proxy) {
           throw new Error("Missing proxy (create mode requires a proxy).");
         }
-        const usGeo = randomUsProfileGeo();
+        const geo = randomProfileTimezoneGeolocation();
+        const refLocale = preplyLocaleFromReferralLink(pair.preplyRefLink ?? "", "en");
         const payload: DolphinCreateProfilePayload = {
           name: pair.name,
           platform: profileShape.platform,
           browserType: "anty",
           useragent: { mode: "manual", value: useragent },
-          mainWebsite: "",
-          webrtc: { mode: "altered", ipAddress: null },
+          webrtc: profileShape.webrtc,
+          ...randomDolphinProfileCloudCompanionFields(profileShape.platform),
           canvas: profileShape.canvas,
           webgl: profileShape.webgl,
           webglInfo,
-          timezone: usGeo.timezone,
-          geolocation: usGeo.geolocation,
-          locale: {
-            mode: "manual",
-            value: preplyLocaleFromReferralLink(pair.preplyRefLink ?? "", "en"),
-          },
+          timezone: geo.timezone,
+          geolocation: geo.geolocation,
+          locale: randomProfileLocale(refLocale),
           cpu: { mode: "manual", value: profileShape.cpu },
           memory: { mode: "manual", value: profileShape.memory },
           doNotTrack: profileShape.doNotTrack,
@@ -491,7 +496,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
               .join("|");
           payload.notes = {
             content: pipeLine,
-            color: "blue",
+            color: randomDolphinProfileNotesColor(),
             style: "text",
           };
         }
@@ -548,7 +553,8 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           const platform = randomDolphinPlatform();
           const browserVersion = randomDolphinBrowserVersion();
           const { cpu, memory } = randomCpuMemoryPair();
-          const { canvas, webgl } = diversifiedCanvasWebgl();
+          const { canvas, webgl } = randomDolphinCanvasWebgl();
+          const webrtc = randomDolphinWebrtc();
           const doNotTrack = randomDoNotTrack();
           const osVersion =
             platform === "windows" ? randomWindowsOsVersion() : undefined;
@@ -641,6 +647,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             webgl,
             doNotTrack,
             osVersion,
+            webrtc,
           });
           const created = await client.createProfile(payload);
           if (!created.ok) {

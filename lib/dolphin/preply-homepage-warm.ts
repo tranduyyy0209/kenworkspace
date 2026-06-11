@@ -110,13 +110,44 @@ export function isPreplyLoggedInUrl(url: string): boolean {
   return /preply\.com/i.test(url) && !/\/(login|auth)\b/i.test(url);
 }
 
-export async function preplyLoginEmailFieldVisible(page: Page): Promise<boolean> {
+/**
+ * URL-only checks misread an open home tab with an expired session as "logged in".
+ * Prefer login form visibility + signed-in chrome before skipping automation.
+ */
+export async function isPreplyProbablyLoggedIn(
+  page: Page,
+  opts?: { markerTimeoutMs?: number },
+): Promise<boolean> {
+  const markerMs = opts?.markerTimeoutMs ?? 500;
+  if (await preplyLoginEmailFieldVisible(page, 400)) return false;
+  if (/\/(login|auth)\b/i.test(page.url())) return false;
+  if (!/preply\.com/i.test(page.url())) return false;
+
+  const signedInMarkers = [
+    page.locator('[data-qa-id="header-user-menu"]').first(),
+    page.locator('[data-qa-id="header-messages-btn"]').first(),
+    page.locator('a[href*="/messages"]').first(),
+    page.locator('a[href*="/settings"]').first(),
+    page.getByRole("link", { name: /^log out$/i }).first(),
+  ];
+  const hits = await Promise.all(
+    signedInMarkers.map((loc) =>
+      loc.isVisible({ timeout: markerMs }).catch(() => false),
+    ),
+  );
+  return hits.some(Boolean);
+}
+
+export async function preplyLoginEmailFieldVisible(
+  page: Page,
+  timeoutMs = 2_500,
+): Promise<boolean> {
   return page
     .locator(
       'input[type="email"], input[name="email"], input[autocomplete="email"]',
     )
     .first()
-    .isVisible({ timeout: 2_500 })
+    .isVisible({ timeout: timeoutMs })
     .catch(() => false);
 }
 
@@ -248,6 +279,67 @@ export async function clickPreplyLoginSubmitButton(
   }
 
   throw new Error("Preply login submit button not found (finish-login-btn).");
+}
+
+/**
+ * Open /login immediately — no homepage scroll warm (15–45s).
+ * Used by Preply login panel and trial auto-login so Dolphin shows the form right away.
+ */
+export async function openPreplyLoginTabFast(
+  page: Page,
+  opts?: {
+    locale?: string;
+    log?: (...args: unknown[]) => void;
+  },
+): Promise<void> {
+  const log = opts?.log ?? (() => {});
+  const locale = normalizePreplyLocale(opts?.locale);
+  const loginUrl = `https://preply.com/${locale}/login`;
+
+  page.setDefaultTimeout(45_000);
+  await page.bringToFront().catch(() => {});
+
+  if (await preplyLoginEmailFieldVisible(page, 500)) {
+    await dismissPreplyCookieBanner(page);
+    return;
+  }
+
+  if (await isPreplyProbablyLoggedIn(page, { markerTimeoutMs: 400 })) {
+    return;
+  }
+
+  const gotoLogin = async () => {
+    log("Preply login: direct /login");
+    await page.goto(loginUrl, {
+      waitUntil: "domcontentloaded",
+      timeout: 45_000,
+    });
+    await dismissPreplyCookieBanner(page);
+  };
+
+  if (/\/(login|auth)\b/i.test(page.url())) {
+    await dismissPreplyCookieBanner(page);
+    if (!(await preplyLoginEmailFieldVisible(page, 500))) {
+      await gotoLogin();
+    }
+  } else {
+    await gotoLogin();
+  }
+
+  const emailField = page
+    .locator(
+      'input[type="email"], input[name="email"], input[autocomplete="email"]',
+    )
+    .first();
+  try {
+    await emailField.waitFor({ state: "visible", timeout: 45_000 });
+  } catch {
+    const currentUrl = page.url();
+    throw new Error(
+      `Preply login form did not appear (${currentUrl || "unknown tab"}). Check Dolphin proxy and that the profile can load preply.com.`,
+    );
+  }
+  await page.bringToFront().catch(() => {});
 }
 
 /**

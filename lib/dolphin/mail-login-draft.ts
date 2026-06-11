@@ -3,6 +3,16 @@ import type { NotesMailProvider } from "@/lib/dolphin/types";
 
 export const MAIL_LOGIN_DRAFT_STORAGE_KEY = "kfc-dolphin-mail-login-draft-v1";
 
+export type MailLoginSlot = "A" | "B" | "C";
+
+export const MAIL_LOGIN_SLOTS: MailLoginSlot[] = ["A", "B", "C"];
+
+function draftStorageKey(slot: MailLoginSlot): string {
+  return slot === "A"
+    ? MAIL_LOGIN_DRAFT_STORAGE_KEY
+    : `${MAIL_LOGIN_DRAFT_STORAGE_KEY}-${slot}`;
+}
+
 export type MailLoginDraft = {
   profileName: string;
   proxyLine: string;
@@ -27,10 +37,12 @@ function isGmailVerificationMode(v: unknown): v is GmailVerificationMode {
   return v === "totp" || v === "recovery_email";
 }
 
-export function loadMailLoginDraft(): MailLoginDraft | null {
+export function loadMailLoginDraft(
+  slot: MailLoginSlot = "A",
+): MailLoginDraft | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem(MAIL_LOGIN_DRAFT_STORAGE_KEY);
+    const raw = localStorage.getItem(draftStorageKey(slot));
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
@@ -56,10 +68,13 @@ export function loadMailLoginDraft(): MailLoginDraft | null {
   }
 }
 
-export function saveMailLoginDraft(draft: MailLoginDraft): void {
+export function saveMailLoginDraft(
+  draft: MailLoginDraft,
+  slot: MailLoginSlot = "A",
+): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(MAIL_LOGIN_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    localStorage.setItem(draftStorageKey(slot), JSON.stringify(draft));
   } catch {
     /* quota / private mode */
   }

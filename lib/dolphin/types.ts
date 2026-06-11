@@ -67,9 +67,41 @@ export type DolphinWebglInfo = {
   webgl2Maximum?: string;
 };
 
-export type DolphinWebrtc = { mode: "altered"; ipAddress: null };
-export type DolphinCanvas = { mode: "real" } | { mode: "noise" };
-export type DolphinWebgl = { mode: "real" } | { mode: "noise" };
+export type DolphinWebrtc =
+  | { mode: "altered"; ipAddress: null }
+  | { mode: "real" }
+  | { mode: "public" }
+  | { mode: "disabled" };
+export type DolphinCanvas =
+  | { mode: "real" }
+  | { mode: "noise"; noise?: [number, number] };
+export type DolphinWebgl =
+  | { mode: "real" }
+  | { mode: "noise"; noise?: [number, number] };
+export type DolphinClientRect = { mode: "real" } | { mode: "noise" };
+export type DolphinScreen =
+  | { mode: "real"; resolution: null }
+  | { mode: "manual"; resolution: string };
+export type DolphinMediaDevices =
+  | {
+      mode: "real";
+      audioInputs: null;
+      videoInputs: null;
+      audioOutputs: null;
+    }
+  | {
+      mode: "noise";
+      audioInputs: null;
+      videoInputs: null;
+      audioOutputs: null;
+    };
+export type DolphinAudio = { mode: "real" } | { mode: "noise" };
+export type DolphinMacAddress =
+  | { mode: "off"; value: null }
+  | { mode: "manual"; value: string };
+export type DolphinDeviceName =
+  | { mode: "off"; value: null; valueNew: null }
+  | { mode: "manual"; value: string; valueNew: string };
 export type DolphinAutoField<T> = { mode: "auto"; value: T | null };
 export type DolphinManualField<T> = { mode: "manual"; value: T };
 
@@ -93,6 +125,26 @@ export type DolphinProxyPayload = {
   password: string;
 };
 
+export type DolphinProfileCloudCompanionFields = {
+  clientRect: DolphinClientRect;
+  screen: DolphinScreen;
+  ports: { mode: "protect"; blacklist: string };
+  mediaDevices: DolphinMediaDevices;
+  audio: DolphinAudio;
+  fontsMode: "auto" | "manual";
+  macAddress: DolphinMacAddress;
+  deviceName: DolphinDeviceName;
+  args: [];
+};
+
+export type DolphinProfileNotesColor =
+  | "blue"
+  | "green"
+  | "purple"
+  | "red"
+  | "orange"
+  | "gray";
+
 export type DolphinCreateProfilePayload = {
   name: string;
   platform: DolphinPlatform;
@@ -113,7 +165,7 @@ export type DolphinCreateProfilePayload = {
   tags?: string[];
   mainWebsite?: string;
   notes?: { content: string; color: string; style: string };
-};
+} & Partial<DolphinProfileCloudCompanionFields>;
 
 export type DolphinCreateProfileResponse = {
   data?: { id?: number | string };

@@ -2,14 +2,20 @@
 
 import { DolphinClient, describeFetchError } from "@/lib/dolphin/client";
 import {
-  diversifiedCanvasWebgl,
+  randomDolphinProfileCloudCompanionFields,
+  randomDolphinProfileNotesColor,
+} from "@/lib/dolphin/dolphin-profile-cloud-companion-fields";
+import {
   randomCpuMemoryPair,
   randomDolphinBrowserVersion,
+  randomDolphinCanvasWebgl,
   randomDolphinPlatform,
+  randomDolphinWebrtc,
   randomDoNotTrack,
+  randomProfileLocale,
+  randomProfileTimezoneGeolocation,
   randomWindowsOsVersion,
 } from "@/lib/dolphin/profile-diversity";
-import { randomUsProfileGeo } from "@/lib/dolphin/profile-us-geo";
 import { normalizeProfileNotesContent } from "@/lib/dolphin/parse-profile-login-creds";
 import type {
   DolphinCreateProfilePayload,
@@ -43,9 +49,11 @@ export async function createMailDolphinProfile(
   const platform = randomDolphinPlatform();
   const browserVersion = randomDolphinBrowserVersion();
   const { cpu, memory } = randomCpuMemoryPair();
-  const { canvas, webgl } = diversifiedCanvasWebgl();
+  const { canvas, webgl } = randomDolphinCanvasWebgl();
+  const webrtc = randomDolphinWebrtc();
   const doNotTrack = randomDoNotTrack();
   const osVersion = platform === "windows" ? randomWindowsOsVersion() : undefined;
+  const geo = randomProfileTimezoneGeolocation();
 
   const fp = await client.generateFingerprint(platform, browserVersion);
   if (!fp.ok) {
@@ -57,20 +65,19 @@ export async function createMailDolphinProfile(
     return { ok: false, reason: describeFetchError(wi.error) };
   }
 
-  const usGeo = randomUsProfileGeo();
   const payload: DolphinCreateProfilePayload = {
     name: input.name,
     platform,
     browserType: "anty",
     useragent: { mode: "manual", value: fp.data.useragent },
-    mainWebsite: "",
-    webrtc: { mode: "altered", ipAddress: null },
+    webrtc,
+    ...randomDolphinProfileCloudCompanionFields(platform),
     canvas,
     webgl,
     webglInfo: wi.data,
-    timezone: usGeo.timezone,
-    geolocation: usGeo.geolocation,
-    locale: { mode: "manual", value: "en" },
+    timezone: geo.timezone,
+    geolocation: geo.geolocation,
+    locale: randomProfileLocale("en"),
     cpu: { mode: "manual", value: cpu },
     memory: { mode: "manual", value: memory },
     doNotTrack,
@@ -96,7 +103,7 @@ export async function createMailDolphinProfile(
         .join("|");
     payload.notes = {
       content: pipeLine,
-      color: "blue",
+      color: randomDolphinProfileNotesColor(),
       style: "text",
     };
   }
