@@ -15,7 +15,7 @@ import {
 } from "@/lib/push/send-vocab-reminder";
 import { isVocabPushQuietNow } from "@/lib/push/vocab-push-schedule";
 import { plainTextFromMaybeHtml } from "@/lib/vocab-gate-challenge";
-import { hydrateVocabGateChallengeFromLive } from "@/lib/vocab-gate-challenge-server";
+import { gateRowToChallenge } from "@/lib/vocab-gate-challenge-server";
 import type { VocabGateChallenge } from "@/lib/vocab-gate-challenge";
 import {
   VOCAB_AI_COUNTER_KEY,
@@ -112,17 +112,8 @@ export async function ensureVocabGateForUser(
     const gates = await fetchVocabPushGates(db, [userId]);
     const existing = gates.get(userId);
     if (existing) {
-      const challenge = await hydrateVocabGateChallengeFromLive(db, userId, existing);
-      if (!challenge) {
-        return {
-          shouldShowPopup: false,
-          pending: false,
-          dailyComplete: false,
-          quietHours: false,
-          reminderCount,
-          reminderTarget,
-        };
-      }
+      // Poll path: use the gate row as-is. Full live hydrate runs when the modal opens (GET /api/push/vocab-gate).
+      const challenge = gateRowToChallenge(existing);
       return {
         shouldShowPopup: true,
         pending: true,

@@ -214,10 +214,20 @@ async function removeDeadSubscription(db: SupabaseClient, endpoint: string) {
 }
 
 const VOCAB_PAGE = 1000;
+const IELTS_VOCAB_CACHE_TTL_MS = 10 * 60 * 1000;
+let ieltsTopicVocabCache: VocabItem[] | null = null;
+let ieltsTopicVocabCachedAt = 0;
 
 export async function loadAllIeltsTopicVocab(
   db: SupabaseClient,
 ): Promise<VocabItem[]> {
+  const now = Date.now();
+  if (
+    ieltsTopicVocabCache &&
+    now - ieltsTopicVocabCachedAt < IELTS_VOCAB_CACHE_TTL_MS
+  ) {
+    return ieltsTopicVocabCache;
+  }
   const allWordsRaw: VocabItem[] = [];
   for (let offset = 0; ; offset += VOCAB_PAGE) {
     const { data: vocabRows, error: vocabErr } = await db
@@ -238,7 +248,10 @@ export async function loadAllIeltsTopicVocab(
     }
     if (batch.length < VOCAB_PAGE) break;
   }
-  return dedupeVocabItems(allWordsRaw);
+  const deduped = dedupeVocabItems(allWordsRaw);
+  ieltsTopicVocabCache = deduped;
+  ieltsTopicVocabCachedAt = now;
+  return deduped;
 }
 
 function dedupeVocabItems(items: VocabItem[]): VocabItem[] {

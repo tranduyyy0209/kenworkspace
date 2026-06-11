@@ -590,6 +590,9 @@ export function DolphinOpenProfilePairPanel({
   const inLessonThreadRef = useRef(inLessonThread);
   const inLessonLoadingRef = useRef(inLessonLoading);
   const inLessonErrorRef = useRef(inLessonError);
+  const inLessonFetchPromiseRef = useRef<Promise<InLessonThread | null> | null>(
+    null,
+  );
 
   useEffect(() => {
     inLessonThreadRef.current = inLessonThread;
@@ -1029,86 +1032,17 @@ export function DolphinOpenProfilePairPanel({
       }
       lastInLessonDepsRef.current = depKey;
     }
-    const ac = new AbortController();
     let cancelled = false;
+    inLessonFetchPromiseRef.current = null;
     setInLessonPreviewShown(false);
     setInLessonThread(null);
     setInLessonError(null);
     setInLessonLoading(true);
-    (async () => {
-      try {
-        const kind = lessonLength === "trial_25" ? "trial" : "session2";
-        const session2DurationSec =
-          lessonLength === "session_50"
-            ? (3000 as const)
-            : lessonLength === "session_110"
-              ? (6600 as const)
-              : undefined;
-        const res = await fetch("/api/preply-chat-pair", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: ac.signal,
-          body: JSON.stringify({
-            kind,
-            subject,
-            ...(session2DurationSec != null ? { session2DurationSec } : {}),
-          }),
-        });
-        const raw = (await res.json().catch(() => null)) as {
-          messages?: { role: string; text: string; atSec?: number }[];
-          durationSec?: number;
-          error?: string;
-        } | null;
-        if (!res.ok) {
-          const msg = raw?.error || "Request failed";
-          if (!cancelled) setInLessonError(msg);
-          return;
-        }
-        const msgs = raw?.messages;
-        if (!Array.isArray(msgs) || msgs.length < 2) {
-          if (!cancelled) setInLessonError("Invalid response");
-          return;
-        }
-        const normalized: InLessonMessage[] = [];
-        for (const m of msgs) {
-          if (m.role !== "teacher" && m.role !== "student") continue;
-          if (typeof m.text !== "string" || !m.text.trim()) continue;
-          normalized.push({
-            role: m.role,
-            text: m.text,
-            ...(typeof m.atSec === "number" ? { atSec: m.atSec } : {}),
-          });
-        }
-        if (normalized.length < 2) {
-          if (!cancelled) setInLessonError("Invalid response");
-          return;
-        }
-        const durationSec =
-          typeof raw?.durationSec === "number" && raw.durationSec > 0
-            ? raw.durationSec
-            : lessonLength === "trial_25"
-              ? 25 * 60
-              : lessonLength === "session_50"
-                ? 50 * 60
-                : 110 * 60;
-        if (!cancelled) {
-          setInLessonThread({ messages: normalized, durationSec });
-          setInLessonError(null);
-        }
-      } catch (e) {
-        if (cancelled || ac.signal.aborted) return;
-        const aborted =
-          (e instanceof DOMException || e instanceof Error) &&
-          e.name === "AbortError";
-        if (aborted) return;
-        if (!cancelled) setInLessonError("Network error");
-      } finally {
-        if (!cancelled) setInLessonLoading(false);
-      }
-    })();
+    void beginInLessonThreadPromise(null, 120_000).finally(() => {
+      if (!cancelled) setInLessonLoading(false);
+    });
     return () => {
       cancelled = true;
-      ac.abort();
     };
   }, [
     subject,
@@ -1124,11 +1058,11 @@ export function DolphinOpenProfilePairPanel({
     ? Boolean(tutorProfileId.trim()) &&
       Boolean(studentProfileId.trim()) &&
       scheduleFeasible &&
-      !(inLessonError && !inLessonThread)
+      lessonAutomationReady
     : !pairLoading && pair !== null && pairError === null;
 
   const messagesWithinAutomationCharLimit = alwaysLessonChatTabs
-    ? !inLessonThread || inLessonCharsOk
+    ? inLessonThread !== null && inLessonCharsOk
     : pretrialMessagesWithinAutomationLimit;
 
   async function fetchInLessonThreadFromApi(
@@ -1194,7 +1128,6 @@ export function DolphinOpenProfilePairPanel({
       const thread = { messages: normalized, durationSec };
       setInLessonThread(thread);
       setInLessonError(null);
-      setInLessonLoading(false);
       inLessonThreadRef.current = thread;
       return thread;
     } catch (e) {
@@ -1205,6 +1138,7 @@ export function DolphinOpenProfilePairPanel({
       return null;
     } finally {
       clearTimeout(timer);
+      setInLessonLoading(false);
     }
   }
 
@@ -1224,7 +1158,17 @@ export function DolphinOpenProfilePairPanel({
     if (inLessonThreadRef.current?.messages.length) {
       return Promise.resolve(inLessonThreadRef.current);
     }
-    return fetchInLessonThreadFromApi(timeoutMs);
+    if (inLessonFetchPromiseRef.current) {
+      return inLessonFetchPromiseRef.current;
+    }
+    const pending = fetchInLessonThreadFromApi(timeoutMs);
+    inLessonFetchPromiseRef.current = pending;
+    void pending.finally(() => {
+      if (inLessonFetchPromiseRef.current === pending) {
+        inLessonFetchPromiseRef.current = null;
+      }
+    });
+    return pending;
   }
 
   type PostStartInLesson = {
@@ -2625,6 +2569,14 @@ export function DolphinOpenProfilePairPanel({
         toast.error(t("dolphinOpenProfileStartNeedsPair"));
         return;
       }
+    } else if (inLessonLoading) {
+      toast.info(t("dolphinOpenProfileWaitingInLessonThread"));
+      return;
+    } else if (!lessonAutomationReady) {
+      toast.error(
+        inLessonError ?? t("dolphinOpenProfileStartNeedsInLessonChat"),
+      );
+      return;
     }
 
     if (!messagesWithinAutomationCharLimit) {
