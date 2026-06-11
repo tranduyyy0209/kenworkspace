@@ -61,6 +61,7 @@ export function SpeakingAiPracticePanel({
           layout="embedded"
           embeddedVariant="vocab"
           initialModeId="exam"
+          realtimeSessionPreset="ielts-speaking"
           instructionPreambleOverride={preamble}
           vocabSessionKickoffText={kickoff}
           embeddedTitle={t("speakingAiLiveTutorTitle")}

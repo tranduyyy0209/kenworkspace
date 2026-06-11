@@ -9,7 +9,7 @@ import {
   resolveBrowserSpeechVoice,
 } from "@/lib/tts-voice-preference";
 import type { ExamSegment } from "@/lib/ielts-speaking-exam-segments";
-import { parsePart2Cue } from "@/lib/ielts-speaking-exam-segments";
+import { parsePart2Cue, SPEAKING_EXAM_TIMING } from "@/lib/ielts-speaking-exam-segments";
 import { uniqueMockQuestionsFromSegments } from "@/lib/ielts-speaking-mock-score";
 
 export type PartTransitionKind =
@@ -17,6 +17,7 @@ export type PartTransitionKind =
   | "welcome_part1"
   | "part2"
   | "part3"
+  | "part3_after_part1"
   | "part2_speak_start";
 
 export const PART_INTRO: Record<PartTransitionKind, string> = {
@@ -30,6 +31,8 @@ export const PART_INTRO: Record<PartTransitionKind, string> = {
     "Your preparation time is over. Please speak for one to two minutes about this topic.",
   part3:
     "That is the end of Part two. We will now begin Part three. I will ask you some more detailed questions.",
+  part3_after_part1:
+    "We will now begin Part three. I will ask you some more detailed questions.",
 };
 
 export type ExaminerVoiceMode = "browser" | "openai" | "off";
@@ -208,7 +211,7 @@ export async function speakEnglishAndWait(
       synth.resume();
       const utterance = new SpeechSynthesisUtterance(spoken);
       utterance.lang = opts.lang ?? "en-US";
-      utterance.rate = opts.rate ?? 0.9;
+      utterance.rate = opts.rate ?? SPEAKING_EXAM_TIMING.examinerSpeechRate;
       if (voice) utterance.voice = voice;
       utterance.onend = finish;
       utterance.onerror = finish;
@@ -228,7 +231,7 @@ export async function speakExaminerScript(
   const spoken = plainTextForSpeech(script);
   if (!spoken || mode === "off") return;
 
-  const rate = opts?.rate ?? 0.88;
+  const rate = opts?.rate ?? SPEAKING_EXAM_TIMING.examinerSpeechRate;
   const timeoutMs = opts?.timeoutMs ?? 90_000;
 
   if (mode === "openai") {
@@ -310,7 +313,13 @@ export function partTransitionAtIndex(
   if (seg.kind === "part2_speak" && prev?.kind === "part2_prep") {
     return "part2_speak_start";
   }
-  if (seg.kind === "part3" && prev?.kind !== "part3") return "part3";
+  if (seg.kind === "part3" && prev?.kind !== "part3") {
+    const hasPart2 = segments.some(
+      (s) => s.kind === "part2_prep" || s.kind === "part2_speak",
+    );
+    if (!hasPart2 && prev?.kind === "part1") return "part3_after_part1";
+    return "part3";
+  }
   return null;
 }
 

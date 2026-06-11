@@ -44,7 +44,8 @@ ${partRules}
 RULES:
 - This is LIVE voice practice — the learner speaks aloud; you speak aloud. No essay-length written replies.
 - Start immediately: greet briefly, then ask the first question (read Part 2 cue clearly).
-- Wait 3–4 seconds after they stop before you talk.
+- After they finish an answer, respond within about one second — do not wait in long silence.
+- If they ask to repeat, rephrase, or clarify the question (e.g. "could you rephrase", "say that again", "pardon"), respond immediately: repeat or rephrase the question aloud right away before feedback or a new question.
 - Be encouraging; sound human, not like a textbook.
 - Vietnamese only for a quick clarification if they are stuck; return to English practice.
 - Do NOT ask them to press any button or "start recording".

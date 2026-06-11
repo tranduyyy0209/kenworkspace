@@ -5,20 +5,27 @@ import { preferredRealtimeVoice } from "@/lib/tts-voice-preference";
 export function realtimeSessionAudioConfig(
   speakingSpeed: "slow" | "normal" | "fast",
   transcriptionPrompt = "User speaks English.",
-  options?: { patientTurnTaking?: boolean },
+  options?: { patientTurnTaking?: boolean; ieltsSpeaking?: boolean },
 ) {
-  const patient = options?.patientTurnTaking === true;
-  const silenceDurationMs = patient
+  const ielts = options?.ieltsSpeaking === true;
+  const patient = !ielts && options?.patientTurnTaking === true;
+  const silenceDurationMs = ielts
     ? speakingSpeed === "slow"
-      ? 4500
+      ? 1600
       : speakingSpeed === "normal"
-        ? 3800
-        : 3000
-    : speakingSpeed === "slow"
-      ? 2600
-      : speakingSpeed === "normal"
-      ? 2100
-      : 1500;
+        ? 1000
+        : 800
+    : patient
+      ? speakingSpeed === "slow"
+        ? 4500
+        : speakingSpeed === "normal"
+          ? 3800
+          : 3000
+      : speakingSpeed === "slow"
+        ? 2600
+        : speakingSpeed === "normal"
+          ? 2100
+          : 1500;
 
   return {
     outputModalities: ["audio"] as ("text" | "audio")[],
@@ -28,9 +35,9 @@ export function realtimeSessionAudioConfig(
           type: "server_vad" as const,
           createResponse: true,
           silenceDurationMs,
-          threshold: patient ? 0.76 : 0.68,
-          prefixPaddingMs: patient ? 500 : 400,
-          interruptResponse: false,
+          threshold: ielts ? 0.65 : patient ? 0.76 : 0.68,
+          prefixPaddingMs: ielts ? 350 : patient ? 500 : 400,
+          interruptResponse: ielts,
         },
         transcription: {
           model: "whisper-1" as const,
@@ -53,6 +60,16 @@ export function vocabRealtimeSessionConfig(speakingSpeed: "slow" | "normal" | "f
     speakingSpeed,
     "User speaks English; vocabulary practice.",
     { patientTurnTaking: true },
+  );
+}
+
+export function ieltsSpeakingRealtimeSessionConfig(
+  speakingSpeed: "slow" | "normal" | "fast",
+) {
+  return realtimeSessionAudioConfig(
+    speakingSpeed,
+    "IELTS Speaking practice in English. User may ask to repeat or rephrase the question.",
+    { ieltsSpeaking: true },
   );
 }
 

@@ -8,6 +8,10 @@ import { MicLevelBars } from "@/components/livekit/MicLevelBars";
 
 type Props = {
   onReady: () => void;
+  /** Override primary button when mic is live (default: Join room). */
+  primaryActionLabel?: string;
+  /** Tighter layout for embedded panels (e.g. IELTS speaking runner). */
+  compact?: boolean;
 };
 
 type Phase = "intro" | "live" | "error";
@@ -25,7 +29,11 @@ function micErrorKey(err: unknown): "denied" | "notfound" | "generic" {
   return "generic";
 }
 
-export const MeetsMicPrecheck = memo(function MeetsMicPrecheck({ onReady }: Props) {
+export const MeetsMicPrecheck = memo(function MeetsMicPrecheck({
+  onReady,
+  primaryActionLabel,
+  compact = false,
+}: Props) {
   const { t } = useI18n();
   const [phase, setPhase] = useState<Phase>("intro");
   const [level, setLevel] = useState(0);
@@ -95,8 +103,14 @@ export const MeetsMicPrecheck = memo(function MeetsMicPrecheck({ onReady }: Prop
           ? t("meetsMicErrorGeneric")
           : null;
 
+  const enterLabel = primaryActionLabel ?? t("meetsMicPrecheckEnterRoom");
+
   return (
-    <div className="flex min-h-[min(60vh,420px)] flex-col items-center justify-center gap-6 px-4 py-10 text-center">
+    <div
+      className={`flex flex-col items-center justify-center gap-6 px-4 text-center ${
+        compact ? "py-4" : "min-h-[min(60vh,420px)] py-10"
+      }`}
+    >
       <div className="flex h-14 w-14 items-center justify-center rounded-full bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
         <Mic className="h-7 w-7" strokeWidth={2} aria-hidden />
       </div>
@@ -132,7 +146,7 @@ export const MeetsMicPrecheck = memo(function MeetsMicPrecheck({ onReady }: Prop
             className="rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
             onClick={enterRoom}
           >
-            {t("meetsMicPrecheckEnterRoom")}
+            {enterLabel}
           </button>
         </div>
       ) : (

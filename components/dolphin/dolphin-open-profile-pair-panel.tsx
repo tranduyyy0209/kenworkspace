@@ -1442,7 +1442,7 @@ export function DolphinOpenProfilePairPanel({
             ...(mailProvider === "hotmail" && mailReaderLine?.trim()
               ? { mailReaderLine: mailReaderLine.trim() }
               : {}),
-            ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
+            ...(open.wsEndpoint ? { knownWsEndpoint: open.wsEndpoint } : {}),
           }),
         });
         const loginJson = (await loginRes.json().catch(() => null)) as

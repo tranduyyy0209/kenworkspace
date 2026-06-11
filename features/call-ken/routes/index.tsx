@@ -32,6 +32,7 @@ import {
   realtimeSessionAudioConfig,
   VOCAB_REALTIME_KICKOFF_FALLBACK,
   vocabRealtimeSessionConfig,
+  ieltsSpeakingRealtimeSessionConfig,
 } from "@/lib/vocab-realtime-session-config";
 import {
   RealtimeAgent,
@@ -327,6 +328,7 @@ export function CallKenPage({
   onVocabWordMarkedDone = null,
   initialModeId = "casual",
   layout = "page",
+  realtimeSessionPreset = "vocab",
 }: {
   getApiKey: () => Promise<{
     apiKey: string;
@@ -362,6 +364,8 @@ export function CallKenPage({
   initialModeId?: LearningModeId;
   /** `embedded` = right panel / sheet on reading page; `page` = standalone route. */
   layout?: "page" | "embedded";
+  /** Realtime VAD preset — IELTS speaking uses faster turn-taking. */
+  realtimeSessionPreset?: "vocab" | "ielts-speaking";
 }) {
   const { t } = useI18n();
   const SPEAKING_OFF_DELAY_MS = 1200;
@@ -629,20 +633,32 @@ When speaking aloud (vocab practice):
         LEARNING_MODES.find((m) => m.id === modeId) ?? LEARNING_MODES[0];
       const baseInstructions = selectedMode.buildInstructions({ level, goal });
       const customPreamble = instructionPreambleOverride?.trim() ?? "";
+      const isIeltsSpeaking = realtimeSessionPreset === "ielts-speaking";
       const instructions = `${customPreamble}${baseInstructions}
 
-When speaking aloud (vocab practice):
+${
+  isIeltsSpeaking
+    ? `When speaking aloud (IELTS practice):
+- Respond within about one second after they finish — do not pause several seconds in silence.
+- If they ask to repeat, rephrase, or clarify the question, do it immediately before anything else.
+- Match this speaking speed: ${speakingSpeed}.`
+    : `When speaking aloud (vocab practice):
 - First explain definition and brief context, then ask for their example sentence.
 - Wait for the learner to finish before responding.
 - Do not read synonyms, antonyms, or saved examples aloud.
-- Match this speaking speed: ${speakingSpeed}.`;
+- Match this speaking speed: ${speakingSpeed}.`
+}`;
       const agent = new RealtimeAgent({
         name: "Agent",
         instructions,
         tools: vocabRealtimeTools,
       });
+      const sessionConfig =
+        isIeltsSpeaking
+          ? ieltsSpeakingRealtimeSessionConfig(speakingSpeed)
+          : vocabRealtimeSessionConfig(speakingSpeed);
       const nextSession = new RealtimeSession(agent, {
-        config: vocabRealtimeSessionConfig(speakingSpeed),
+        config: sessionConfig,
       });
       setSession(nextSession);
       nextSession.on("error", (event) => {
@@ -728,6 +744,7 @@ When speaking aloud (vocab practice):
     vocabSessionKickoffText,
     vocabWordHandoffText,
     vocabWordKey,
+    realtimeSessionPreset,
   ]);
 
   const startEmbeddedCall = useCallback(async () => {

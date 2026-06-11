@@ -21,6 +21,7 @@ import { runConversationalSpeakingExam } from "@/lib/ielts-speaking-conversation
 import {
   waitForCandidateTurn,
   waitSegmentTimer,
+  type TurnEndReason,
 } from "@/lib/ielts-speaking-turn-wait";
 import {
   examinerIntroScriptForSegment,
@@ -70,6 +71,8 @@ export type SpeakingExamMachineContext = {
   scoringDone: number;
   error: string | null;
   segment: ExamSegment | null;
+  /** Set with phase `results` so UI can render scores atomically. */
+  mockResult?: MockScoreAggregate | null;
   /** True while candidate is speaking (hide countdown in UI). */
   listening?: boolean;
 };
@@ -99,6 +102,8 @@ export type SpeakingExamMachineHandlers = {
 export type SpeakingExamControls = {
   shouldSkipExaminer: () => boolean;
   shouldFinishSegment: () => boolean;
+  /** End full mock now — finish current turn then score answers recorded so far. */
+  shouldFinishExamEarly?: () => boolean;
   /** Clears skip after intro so the question still plays. */
   clearSkipExaminer?: () => void;
 };
@@ -158,6 +163,7 @@ async function waitForExaminerSpeech(
   opts: Parameters<typeof speakExaminerScript>[1],
   cancelled: () => boolean,
   shouldSkip: () => boolean,
+  shouldFinishEarly?: () => boolean,
 ): Promise<void> {
   const trimmed = script.trim();
   if (!trimmed) return;
@@ -166,7 +172,7 @@ async function waitForExaminerSpeech(
 
   const skipWatch = new Promise<void>((resolve) => {
     const tick = () => {
-      if (cancelled() || shouldSkip()) {
+      if (cancelled() || shouldSkip() || shouldFinishEarly?.()) {
         stopExaminerSpeech();
         resolve();
         return;
@@ -373,6 +379,10 @@ export async function runSpeakingExamMachine(
       setBoostedMicEnabled(micSession, true);
       return "cancelled";
     }
+    const finishExamEarly = () => controls?.shouldFinishExamEarly?.() ?? false;
+    const finishTurnEarly = () =>
+      finishExamEarly() || (controls?.shouldFinishSegment?.() ?? false);
+    if (finishExamEarly()) break;
 
     const seg = segments[i]!;
 
@@ -389,11 +399,12 @@ export async function runSpeakingExamMachine(
           practiceOnly: shouldSkipExaminerIntros(segments, { practiceOnly }),
         };
         const speechOpts = {
-          rate: 0.88,
+          rate: SPEAKING_EXAM_TIMING.examinerSpeechRate,
           timeoutMs: 60_000,
           voiceMode: examinerVoice,
         };
         const shouldSkip = () => controls?.shouldSkipExaminer() ?? false;
+        const shouldStopExaminer = () => finishExamEarly();
 
         const intro = examinerIntroScriptForSegment(
           seg,
@@ -414,6 +425,7 @@ export async function runSpeakingExamMachine(
             speechOpts,
             cancelled,
             shouldSkip,
+            shouldStopExaminer,
           );
         }
 
@@ -422,9 +434,7 @@ export async function runSpeakingExamMachine(
           setBoostedMicEnabled(micSession, true);
           return "cancelled";
         }
-
-        // Skip only cancels intro; question always plays unless user skips again.
-        controls?.clearSkipExaminer?.();
+        if (finishExamEarly()) break;
 
         if (question && !shouldSkip()) {
           await waitForExaminerSpeech(
@@ -432,6 +442,7 @@ export async function runSpeakingExamMachine(
             speechOpts,
             cancelled,
             shouldSkip,
+            shouldStopExaminer,
           );
         } else if (!intro && !question) {
           stopExaminerSpeech();
@@ -445,7 +456,16 @@ export async function runSpeakingExamMachine(
       }
     }
 
-    if (SPEAKING_EXAM_TIMING.handoffAfterExaminerSec > 0) {
+    if (cancelled()) {
+      stopExaminerSpeech();
+      return "cancelled";
+    }
+    if (finishExamEarly()) break;
+
+    if (
+      SPEAKING_EXAM_TIMING.handoffAfterExaminerSec > 0 &&
+      !(controls?.shouldSkipExaminer?.() ?? false)
+    ) {
       await sleep(SPEAKING_EXAM_TIMING.handoffAfterExaminerSec * 1000);
     }
 
@@ -482,14 +502,16 @@ export async function runSpeakingExamMachine(
       void playBeep(440, 60, 0.02);
     }
 
+    let turnEndReason: TurnEndReason = "max_time";
+
     if (seg.recordsAudio) {
-      await waitForCandidateTurn({
+      turnEndReason = await waitForCandidateTurn({
         stream: micSession.stream,
         maxSec: seg.durationSec,
         silenceMs: SPEAKING_EXAM_TIMING.silenceEndTurnMs,
         minSpeechMs: SPEAKING_EXAM_TIMING.minSpeechBeforeSilenceMs,
         cancelled,
-        shouldFinishEarly: controls?.shouldFinishSegment,
+        shouldFinishEarly: finishTurnEarly,
         onTick: (left) => {
           pushContext({
             phase: "segment",
@@ -500,7 +522,7 @@ export async function runSpeakingExamMachine(
         },
       });
     } else {
-      await waitSegmentTimer(
+      turnEndReason = await waitSegmentTimer(
         seg.durationSec,
         (left) => {
           pushContext({
@@ -511,7 +533,7 @@ export async function runSpeakingExamMachine(
           });
         },
         cancelled,
-        controls?.shouldFinishSegment,
+        finishTurnEarly,
       );
     }
 
@@ -544,24 +566,33 @@ export async function runSpeakingExamMachine(
     }
 
     if (i < segments.length - 1 && !cancelled()) {
-      pushContext({
-        phase: "transition",
-        secondsLeft: SPEAKING_EXAM_TIMING.transitionSec,
-        ...baseCtx(seg, i),
-      });
-      await waitSeconds(
-        SPEAKING_EXAM_TIMING.transitionSec,
-        (left) => {
-          pushContext({
-            phase: "transition",
-            secondsLeft: left,
-            ...baseCtx(seg, i),
-          });
-        },
-        cancelled,
-      );
+      const transitionSec =
+        turnEndReason === "manual" ? 0 : SPEAKING_EXAM_TIMING.transitionSec;
+      if (transitionSec > 0) {
+        pushContext({
+          phase: "transition",
+          secondsLeft: transitionSec,
+          ...baseCtx(seg, i),
+        });
+        await waitSeconds(
+          transitionSec,
+          (left) => {
+            pushContext({
+              phase: "transition",
+              secondsLeft: left,
+              ...baseCtx(seg, i),
+            });
+          },
+          cancelled,
+          finishExamEarly,
+        );
+      }
     }
+
+    if (finishExamEarly()) break;
   }
+
+  const endedEarly = controls?.shouldFinishExamEarly?.() ?? false;
 
   if (cancelled()) {
     stopExaminerSpeech();
@@ -569,7 +600,40 @@ export async function runSpeakingExamMachine(
   }
 
   stopExaminerSpeech();
+
+  pushContext({
+    phase: "upload",
+    segmentIndex: segments.length - 1,
+    segmentTotal,
+    recordingQuestionIndex: null,
+    recordingQuestionTotal,
+    secondsLeft: 0,
+    uploadedCount,
+    uploadSkippedCount,
+    scoringTotal: 0,
+    scoringDone: 0,
+    error: null,
+    segment: null,
+  });
+
   await Promise.allSettled(pendingUploads);
+
+  const reportScoring = (done: number, total: number) => {
+    pushContext({
+      phase: "scoring",
+      segmentIndex: segments.length - 1,
+      segmentTotal,
+      recordingQuestionIndex: null,
+      recordingQuestionTotal,
+      secondsLeft: 0,
+      uploadedCount,
+      uploadSkippedCount,
+      scoringTotal: total,
+      scoringDone: done,
+      error: null,
+      segment: null,
+    });
+  };
 
   for (const rec of sessionRecordings) {
     if (sessionAnswers.has(rec.seg.question.id)) continue;
@@ -624,9 +688,17 @@ export async function runSpeakingExamMachine(
     return "error";
   }
 
-  const reportScoring = (done: number, total: number) => {
+  const toScore = endedEarly
+    ? scoreInputs.filter(
+        (input) =>
+          Boolean(input.transcript?.trim()) ||
+          Boolean(input.audioPath?.trim()),
+      )
+    : scoreInputs;
+
+  if (toScore.length === 0) {
     pushContext({
-      phase: "scoring",
+      phase: "error",
       segmentIndex: segments.length - 1,
       segmentTotal,
       recordingQuestionIndex: null,
@@ -634,17 +706,18 @@ export async function runSpeakingExamMachine(
       secondsLeft: 0,
       uploadedCount,
       uploadSkippedCount,
-      scoringTotal: total,
-      scoringDone: done,
-      error: null,
+      scoringTotal: 0,
+      scoringDone: 0,
+      error: t("speakingExamRunnerNoRecordedAnswers"),
       segment: null,
     });
-  };
+    return "error";
+  }
 
-  reportScoring(0, scoreInputs.length);
+  reportScoring(0, toScore.length);
 
   try {
-    const result = await scoreMock(scoreInputs, reportScoring);
+    const result = await scoreMock(toScore, reportScoring);
     handlers.onMockResult(result);
 
     if (!practiceOnly) {
@@ -672,10 +745,11 @@ export async function runSpeakingExamMachine(
       secondsLeft: 0,
       uploadedCount,
       uploadSkippedCount,
-      scoringTotal: scoreInputs.length,
-      scoringDone: scoreInputs.length,
+      scoringTotal: toScore.length,
+      scoringDone: toScore.length,
       error: null,
       segment: null,
+      mockResult: result,
     });
     return "completed";
   } catch (e) {

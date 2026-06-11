@@ -184,6 +184,7 @@ export function SpeakingQuestionPeek({
 export function SpeakingExamConversation({
   turns,
   showHistory = false,
+  contentMode = "conversation",
   liveExaminerText,
   liveExaminerActive,
   liveCandidateText,
@@ -198,6 +199,8 @@ export function SpeakingExamConversation({
   turns: ExamConvoTurn[];
   /** When false, only the current live exchange is shown (one question at a time). */
   showHistory?: boolean;
+  /** Full mock: panel shows Part 2 cue card only — no question/intro transcript dump. */
+  contentMode?: "conversation" | "cueCardOnly";
   liveExaminerText?: string | null;
   liveExaminerActive?: boolean;
   liveCandidateText?: string;
@@ -210,6 +213,66 @@ export function SpeakingExamConversation({
   examinerLabel: string;
   candidateLabel: string;
 }) {
+  const cueCardOnly = contentMode === "cueCardOnly";
+  const showPanel =
+    !cueCardOnly ||
+    Boolean(persistentCueCardText?.trim());
+
+  const panelBody = cueCardOnly ? (
+    persistentCueCardText ? (
+      <ConvoBubble role="examiner">
+        <p className="whitespace-pre-wrap font-medium">{persistentCueCardText}</p>
+      </ConvoBubble>
+    ) : null
+  ) : (
+    <>
+      {persistentCueCardText ? (
+        <ConvoBubble role="examiner">
+          <p className="whitespace-pre-wrap font-medium">{persistentCueCardText}</p>
+        </ConvoBubble>
+      ) : null}
+
+      {showHistory
+        ? turns.map((turn) => (
+            <ConvoBubble key={turn.id} role={turn.role}>
+              <PeekableTurnContent turn={turn} />
+            </ConvoBubble>
+          ))
+        : null}
+
+      {liveExaminerActive ? (
+        <ConvoBubble role="examiner" live>
+          {liveExaminerText ? (
+            <p className="whitespace-pre-wrap">{liveExaminerText}</p>
+          ) : (
+            <p className="flex items-center gap-2 text-emerald-800/90 dark:text-emerald-200/90">
+              <TypingDots />
+              <span className="text-xs italic opacity-80">…</span>
+            </p>
+          )}
+        </ConvoBubble>
+      ) : null}
+
+      {liveCandidateActive ? (
+        <ConvoBubble role="candidate" live>
+          {liveCandidateText?.trim() ? (
+            <p className="whitespace-pre-wrap">{liveCandidateText}</p>
+          ) : (
+            <p className="italic text-amber-800/70 dark:text-amber-200/70">
+              {liveCandidateEmptyHint}
+            </p>
+          )}
+        </ConvoBubble>
+      ) : null}
+
+      {pauseHint ? (
+        <p className="py-2 text-center text-xs text-zinc-400 dark:text-zinc-500">
+          {pauseHint}
+        </p>
+      ) : null}
+    </>
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex shrink-0 items-center justify-center gap-8 sm:gap-12">
@@ -228,56 +291,13 @@ export function SpeakingExamConversation({
         />
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/80 to-white px-3 py-4 shadow-inner dark:border-zinc-700/80 dark:from-zinc-900/80 dark:to-zinc-900 sm:px-4">
-        <div className="flex flex-col gap-3">
-          {persistentCueCardText ? (
-            <ConvoBubble role="examiner">
-              <p className="whitespace-pre-wrap font-medium">{persistentCueCardText}</p>
-            </ConvoBubble>
-          ) : null}
-
-          {showHistory
-            ? turns.map((turn) => (
-                <ConvoBubble key={turn.id} role={turn.role}>
-                  <PeekableTurnContent turn={turn} />
-                </ConvoBubble>
-              ))
-            : null}
-
-          {liveExaminerActive ? (
-            <ConvoBubble role="examiner" live>
-              {liveExaminerText ? (
-                <p className="whitespace-pre-wrap">{liveExaminerText}</p>
-              ) : (
-                <p className="flex items-center gap-2 text-emerald-800/90 dark:text-emerald-200/90">
-                  <TypingDots />
-                  <span className="text-xs italic opacity-80">
-                    …
-                  </span>
-                </p>
-              )}
-            </ConvoBubble>
-          ) : null}
-
-          {liveCandidateActive ? (
-            <ConvoBubble role="candidate" live>
-              {liveCandidateText?.trim() ? (
-                <p className="whitespace-pre-wrap">{liveCandidateText}</p>
-              ) : (
-                <p className="italic text-amber-800/70 dark:text-amber-200/70">
-                  {liveCandidateEmptyHint}
-                </p>
-              )}
-            </ConvoBubble>
-          ) : null}
-
-          {pauseHint ? (
-            <p className="py-2 text-center text-xs text-zinc-400 dark:text-zinc-500">
-              {pauseHint}
-            </p>
-          ) : null}
+      {showPanel ? (
+        <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/80 to-white px-3 py-4 shadow-inner dark:border-zinc-700/80 dark:from-zinc-900/80 dark:to-zinc-900 sm:px-4">
+          <div className="flex flex-col gap-3">{panelBody}</div>
         </div>
-      </div>
+      ) : (
+        <div className="min-h-0 flex-1" aria-hidden />
+      )}
     </div>
   );
 }

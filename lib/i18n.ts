@@ -2196,14 +2196,14 @@ export const translations = {
     speakingExamModeHint:
       "Hands-free: mic stays on, auto timer per question, saves audio + transcript. Manual: you stop/start each question yourself.",
     speakingExamRunnerIntro:
-      "Real-exam pacing: conversational Part 1 and 3 with follow-ups, silence-based turn endings, and no per-question countdown.",
+      "Full mock: examiner reads each question from your set in order, with Part 1 → Part 2 → Part 3 transitions like a real test.",
     speakingExamRunnerListening: "Listening…",
     speakingExamRunnerIntroPart1Budget:
-      "Part 1: ~{min} min conversation (examiner may follow up)",
+      "Part 1: six short questions (one answer each)",
     speakingExamRunnerIntroPart2:
-      "Part 2: 1 min prep + long turn (~2 min, ends when you finish)",
+      "Part 2: 1 min prep + long turn (~2 min)",
     speakingExamRunnerIntroPart3Budget:
-      "Part 3: ~{min} min discussion with follow-ups",
+      "Part 3: six discussion questions (one answer each)",
     speakingExamRunnerExaminer: "Examiner speaking",
     speakingExamRunnerExaminerWait: "Listen, then the timer starts.",
     speakingExamRunnerExaminerToggle: "Examiner reads questions aloud",
@@ -2219,6 +2219,7 @@ export const translations = {
     speakingExamRunnerHandsFree:
       "Mic stays open for the whole test. Each answer is saved with audio + transcript for your tutor link.",
     speakingExamRunnerStart: "Start full mock",
+    speakingExamMicPrecheckContinue: "Continue",
     speakingExamRunnerProgress: "Question {current} of {total}",
     speakingExamUnifiedTranscript: "Your answers (full mock log)",
     speakingExamTranscriptListening: "Listening… your words appear here as you speak.",
@@ -2256,6 +2257,9 @@ export const translations = {
     speakingExamRunnerRecordingProgress: "Recording {current} of {total}",
     speakingExamRunnerSkipExaminer: "Skip — I'm ready to answer",
     speakingExamRunnerFinishAnswer: "That's all — continue",
+    speakingExamRunnerFinishEarly: "End mock & score",
+    speakingExamRunnerFinishEarlyConfirm:
+      "End the mock now and score only the answers you've recorded so far?",
     speakingExamRunnerConvoQuestionHeard: "(Question asked aloud)",
     speakingExamRunnerConvoYourTurn: "Go ahead — the examiner is listening.",
     speakingExamRunnerConvoPause: "One moment…",
@@ -4886,14 +4890,14 @@ export const translations = {
     speakingExamModeHint:
       "Một lượt: mic mở suốt, hẹn giờ từng câu, tự lưu audio + transcript. Từng câu: bạn tự bấm ghi/dừng mỗi câu.",
     speakingExamRunnerIntro:
-      "Nhịp thi thật: Part 1 & 3 hội thoại có hỏi lại, kết thúc lượt khi im lặng — không đếm ngược từng câu.",
+      "Full mock: examiner đọc lần lượt từng câu trong đề, chuyển Part 1 → Part 2 → Part 3 như thi thật.",
     speakingExamRunnerListening: "Đang nghe…",
     speakingExamRunnerIntroPart1Budget:
-      "Part 1: ~{min} phút hội thoại (có thể hỏi thêm)",
+      "Part 1: sáu câu ngắn (mỗi câu trả lời một lượt)",
     speakingExamRunnerIntroPart2:
-      "Part 2: 1 phút chuẩn bị + nói dài (~2 phút, hết khi bạn xong)",
+      "Part 2: 1 phút chuẩn bị + nói dài (~2 phút)",
     speakingExamRunnerIntroPart3Budget:
-      "Part 3: ~{min} phút thảo luận có hỏi sâu",
+      "Part 3: sáu câu thảo luận (mỗi câu trả lời một lượt)",
     speakingExamRunnerExaminer: "Examiner đang đọc",
     speakingExamRunnerExaminerWait: "Nghe xong rồi mới bắt đầu đếm giờ.",
     speakingExamRunnerExaminerToggle: "Examiner đọc câu hỏi",
@@ -4909,6 +4913,7 @@ export const translations = {
     speakingExamRunnerHandsFree:
       "Mic mở suốt bài thi. Mỗi câu được lưu audio + transcript (link cho cô).",
     speakingExamRunnerStart: "Bắt đầu thi một lượt",
+    speakingExamMicPrecheckContinue: "Tiếp tục",
     speakingExamRunnerProgress: "Câu {current} / {total}",
     speakingExamUnifiedTranscript: "Đáp án của bạn (log cả bài mock)",
     speakingExamTranscriptListening: "Đang nghe… lời bạn nói hiện ở đây.",
@@ -4947,6 +4952,9 @@ export const translations = {
     speakingExamRunnerRecordingProgress: "Đang ghi câu {current}/{total}",
     speakingExamRunnerSkipExaminer: "Bỏ qua — tôi sẵn sàng trả lời",
     speakingExamRunnerFinishAnswer: "Xong rồi — tiếp tục",
+    speakingExamRunnerFinishEarly: "Kết thúc & chấm",
+    speakingExamRunnerFinishEarlyConfirm:
+      "Kết thúc mock ngay và chỉ chấm các câu bạn đã trả lời?",
     speakingExamRunnerConvoQuestionHeard: "(Câu hỏi được đọc thành tiếng)",
     speakingExamRunnerConvoYourTurn: "Đến lượt bạn — examiner đang nghe.",
     speakingExamRunnerConvoPause: "Chờ một chút…",

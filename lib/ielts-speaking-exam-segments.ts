@@ -13,19 +13,21 @@ export const SPEAKING_EXAM_TIMING = {
   part1MaxTurnSec: 45,
   part3MaxTurnSec: 90,
   /** End turn after this much silence once speech started. */
-  silenceEndTurnMs: 2500,
+  silenceEndTurnMs: 1200,
   minSpeechBeforeSilenceMs: 700,
   /** Brief pause between turns (conversation handoff). */
-  transitionSec: 1.2,
+  transitionSec: 0.35,
   /** Pause after examiner finishes before candidate speaks. */
-  handoffAfterExaminerSec: 0.7,
+  handoffAfterExaminerSec: 0.25,
   /** Spoken when Part 2 long turn ends early or at cap. */
   part2SpeakClosing: "That's fine. Thank you.",
+  /** Examiner TTS — slightly faster than default browser 1.0 (0.88 felt too slow). */
+  examinerSpeechRate: 1.05,
 } as const;
 
-/** Full mock uses conversational pacing; single-question practice keeps fixed timers. */
-export function isConversationalExamMode(practiceOnly: boolean): boolean {
-  return !practiceOnly;
+/** Full mock: fixed question list + part transitions (no AI follow-ups). */
+export function isConversationalExamMode(_practiceOnly: boolean): boolean {
+  return false;
 }
 
 export type ExamSegmentKind = "part1" | "part2_prep" | "part2_speak" | "part3";

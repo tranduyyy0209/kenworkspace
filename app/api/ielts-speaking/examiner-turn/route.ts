@@ -58,10 +58,17 @@ export async function POST(req: Request) {
 
   const openai = new OpenAI({ apiKey });
 
+  if (followUpCount >= (part === "1" ? 0 : 0)) {
+    return NextResponse.json({
+      action: "next_topic",
+      examinerText: "",
+    });
+  }
+
   const partRules =
     part === "1"
-      ? `Part 1 — short personal answers. Max 2 follow-ups on this topic. Use "next_topic" when the answer is sufficient or you've asked enough. Keep examiner lines under 20 words.`
-      : `Part 3 — discussion. Ask deeper why/how/compare follow-ups. Max 3 follow-ups per anchor. Use "close_part" only when remaining time is under 20 seconds.`;
+      ? `Part 1 — ask ONLY from the anchor question list. No invented follow-ups. After one answer, use "next_topic".`
+      : `Part 3 — ask ONLY from the anchor question list. No invented follow-ups. After one answer, use "next_topic".`;
 
   const system = `You are an IELTS speaking examiner (British neutral tone). ${partRules}
 Return JSON only: {"action":"follow_up"|"next_topic"|"close_part","examinerText":"..."}

@@ -211,7 +211,7 @@ export async function runConversationalSpeakingExam(
   };
 
   const speechOpts = {
-    rate: 0.88,
+    rate: SPEAKING_EXAM_TIMING.examinerSpeechRate,
     timeoutMs: 60_000,
     voiceMode: examinerVoice as ExaminerVoiceMode,
   };
