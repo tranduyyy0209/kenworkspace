@@ -67,9 +67,11 @@ export async function runPreplyEnterClassroomOnly(params: {
       params.dolphinProfileId ?? "",
       ...args,
     );
-  const { acquirePreplyLessonPage, findPreplyClassroomTab } = await import(
-    "@/lib/dolphin/preply-automation-page"
-  );
+  const {
+    acquirePreplyLessonPage,
+    findPreplyClassroomTab,
+    findPreplyHomeTab,
+  } = await import("@/lib/dolphin/preply-automation-page");
   const {
     isPreplyClassroomLiveLesson,
     preplyEnterClassroomInDom,
@@ -88,18 +90,41 @@ export async function runPreplyEnterClassroomOnly(params: {
 
     const lobbyTab = findPreplyClassroomTab(context);
     if (lobbyTab && (await preplyEnterClassroomInDom(lobbyTab))) {
-      log("lobby tab", lobbyTab.url());
+      log("lobby enter", lobbyTab.url());
       await lobbyTab.bringToFront().catch(() => {});
       await ensurePreplyClassroomJoined(lobbyTab, { locale: lo, fast: true });
+      log("joined", lobbyTab.url());
       return;
     }
 
-    log("home → join → enter", startUrl);
+    const homeTab = findPreplyHomeTab(context);
+    if (homeTab) {
+      log("home → join → enter", homeTab.url());
+      homeTab.setDefaultTimeout(60_000);
+      await homeTab.bringToFront().catch(() => {});
+      await ensurePreplyClassroomJoined(homeTab, { locale: lo, fast: true });
+      log("joined", homeTab.url());
+      return;
+    }
+
+    log("open home → join → enter", startUrl);
     const page = await acquirePreplyLessonPage(context, startUrl, null, {
       preferNewTab: false,
     });
     page.setDefaultTimeout(60_000);
     await page.bringToFront().catch(() => {});
+    if (
+      !(await isPreplyClassroomLiveLesson(page)) &&
+      !(await preplyEnterClassroomInDom(page)) &&
+      !/\/home\b/i.test(page.url())
+    ) {
+      log("navigate home", startUrl);
+      await page.goto(startUrl, {
+        waitUntil: "domcontentloaded",
+        timeout: 55_000,
+      });
+      await humanWait(800, 1_500);
+    }
     await ensurePreplyClassroomJoined(page, { locale: lo, fast: true });
     log("joined", page.url());
   } finally {
@@ -111,23 +136,20 @@ export async function runPreplyLessonTabRefreshOnly(params: {
   wsEndpoint: string;
   locale?: string;
   lessonEntryStartUrl?: string;
-  /** Open a fresh home tab (Join lesson button). Default true. */
-  preferNewTab?: boolean;
 }): Promise<void> {
   const lo = sanitizeLocale(params.locale);
   const startUrl =
     params.lessonEntryStartUrl?.trim() ||
     defaultPreplyLessonStartUrl("tutor", lo);
-  const { acquirePreplyLessonPage } = await import(
+  const { openOrRefreshPreplyHomeTab } = await import(
     "@/lib/dolphin/preply-automation-page"
   );
 
   const browser = await chromium.connectOverCDP(params.wsEndpoint);
   try {
     const context = await resolvePreplyAutomationContext(browser);
-    await acquirePreplyLessonPage(context, startUrl, null, {
-      preferNewTab: params.preferNewTab === true,
-    });
+    const page = await openOrRefreshPreplyHomeTab(context, startUrl);
+    console.log("[preply-home-warm]", startUrl, "→", page.url());
   } finally {
     // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.
   }

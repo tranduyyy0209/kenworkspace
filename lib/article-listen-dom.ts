@@ -70,6 +70,27 @@ export function buildArticleListenPlanFromHtml(
   return buildArticleListenPlan(container, title);
 }
 
+/**
+ * DOM plan wins when the body is mounted (highlights match the page). While the
+ * body ref is still empty on first paint, fall back to parsed HTML so TTS does
+ * not synthesize title-only audio (~10s) before ArticleReadBody hydrates.
+ */
+export function resolveArticleListenPlan(
+  root: ParentNode | null,
+  title: string,
+  html: string,
+): ArticleListenPlan | null {
+  const fromHtml = html.trim()
+    ? buildArticleListenPlanFromHtml(html, title)
+    : null;
+  const fromDom = buildArticleListenPlan(root, title);
+
+  if (fromDom?.bodySentences.length) return fromDom;
+  if (fromHtml?.speechText?.trim()) return fromHtml;
+  if (fromDom?.speechText?.trim()) return fromDom;
+  return fromHtml;
+}
+
 function replaceBlockWithSentenceSpans(
   block: HTMLElement,
   startIndex: number,

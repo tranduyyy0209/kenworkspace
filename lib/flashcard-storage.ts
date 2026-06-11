@@ -2,6 +2,7 @@
 import { ieltsGuestFetch } from "@/lib/ielts-guest-fetch";
 import type { FlashcardSenseSnapshot } from "@/lib/flashcard-sense-snapshot";
 import type { FlashcardRegister } from "@/lib/flashcard-set-topics";
+import type { LemmaTidySuggestion } from "@/lib/flashcard-lemma-tidy";
 import type {
   SuggestPlacementResult,
   TidyAllResult,
@@ -353,6 +354,21 @@ export async function tidyFlashcardSet(setId: string): Promise<TidySetResult> {
 export async function tidyAllFlashcardSets(): Promise<TidyAllResult> {
   const res = await ieltsGuestFetch(`${API}/tidy-all`, { method: "POST" });
   return getJson<TidyAllResult>(res);
+}
+
+export async function fetchLemmaTidySuggestions(
+  setId?: string,
+): Promise<LemmaTidySuggestion[]> {
+  const res = await ieltsGuestFetch(`${API}/lemma-suggestions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(setId ? { setId } : {}),
+  });
+  const data = await getJson<{ suggestions?: LemmaTidySuggestion[]; error?: string }>(
+    res,
+  );
+  if (data.error) throw new Error(data.error);
+  return data.suggestions ?? [];
 }
 
 export async function deleteFlashcardSet(setId: string): Promise<void> {

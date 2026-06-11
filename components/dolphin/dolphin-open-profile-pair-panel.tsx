@@ -1923,23 +1923,6 @@ export function DolphinOpenProfilePairPanel({
           !wsTutorRef.current ||
           !wsStudentRef.current;
 
-        async function startLessonProfile(
-          profileId: string,
-          role: "tutor" | "student",
-          homeWarmup: boolean,
-        ): Promise<StartOk | StartErr | null> {
-          if (!profileId) return null;
-          return postStart(
-            profileId,
-            ".",
-            typingOpen,
-            role,
-            undefined,
-            false,
-            { homeWarmup, forcePreplyAutomation: !homeWarmup },
-          );
-        }
-
         async function openProfileWindow(
           profileId: string,
           role: "tutor" | "student",
@@ -1972,11 +1955,8 @@ export function DolphinOpenProfilePairPanel({
           );
         }
 
-        // Open both profiles → /home in parallel; Join → Enter sequential per profile.
+        // Open profiles → /home; chat + classroom join run in parallel.
         if ((tid || sid) && !classroomJoinedAlready) {
-          let tutorEnterOk = !tid || !needClassroomEntry;
-          let studentEnterOk = !sid || !needClassroomEntry;
-
           const [tutorOpen, studentOpen] = await Promise.all([
             tid ? openProfileWindow(tid, "tutor") : Promise.resolve(null),
             sid ? openProfileWindow(sid, "student") : Promise.resolve(null),
@@ -1989,116 +1969,6 @@ export function DolphinOpenProfilePairPanel({
           if (studentOpen?.ok) {
             setWsStudent(studentOpen.wsEndpoint);
             wsStudentRef.current = studentOpen.wsEndpoint;
-          }
-
-          if (needClassroomEntry && tutorOpen?.ok && tid) {
-            const tutorEnter = await enterClassroomNow(tid, "tutor");
-            if (isCancelled()) return;
-            tutorEnterOk = Boolean(tutorEnter?.ok);
-            if (tutorEnter?.ok) {
-              setWsTutor(tutorEnter.wsEndpoint);
-              wsTutorRef.current = tutorEnter.wsEndpoint;
-              setTutorStartError(null);
-            } else if (tutorEnter && !tutorEnter.ok) {
-              setTutorStartError(
-                tutorEnter.reason || t("dolphinOpenProfileFailed"),
-              );
-            }
-          }
-
-          if (needClassroomEntry && studentOpen?.ok && sid) {
-            let studentEnter = await enterClassroomNow(sid, "student");
-            if (isCancelled()) return;
-            if (!studentEnter?.ok) {
-              await new Promise<void>((r) =>
-                setTimeout(r, randomPauseMs(800, 2_200)),
-              );
-              studentEnter = await enterClassroomNow(sid, "student");
-              if (isCancelled()) return;
-            }
-            studentEnterOk = Boolean(studentEnter?.ok);
-            if (studentEnter?.ok) {
-              setWsStudent(studentEnter.wsEndpoint);
-              wsStudentRef.current = studentEnter.wsEndpoint;
-              setStudentStartError(null);
-            } else if (studentEnter && !studentEnter.ok) {
-              setStudentStartError(
-                studentEnter.reason || t("dolphinOpenProfileFailed"),
-              );
-            }
-          }
-
-          if (needClassroomEntry) {
-            classroomJoined = tutorEnterOk && studentEnterOk;
-          }
-        }
-
-        if (needClassroomEntry && !classroomJoined) {
-          if (!lessonOpenNow && Date.now() < joinAt.getTime()) {
-            if (!(await waitUntil(joinAt, isCancelled))) {
-              abortWait("tutor");
-              return;
-            }
-          }
-          await new Promise<void>((r) =>
-            setTimeout(r, randomPauseMs(120, 800)),
-          );
-          if (isCancelled()) return;
-          if (lessonOpenNow) {
-            toast.info(t("dolphinOpenProfileLessonOpenNow"));
-          } else {
-            toast.info(t("dolphinOpenProfileLessonPairAutomationStarting"));
-          }
-          const tutorRes = await startLessonProfile(tid, "tutor", false);
-          const studentRes = sid
-            ? await startLessonProfile(sid, "student", false)
-            : null;
-          if (isCancelled()) return;
-
-          if (tutorRes && !tutorRes.ok) {
-            const reason = tutorRes.reason || t("dolphinOpenProfileFailed");
-            setTutorStartError(reason);
-            toast.warning(
-              `${t("dolphinOpenProfileColumnTutor")}: ${reason}. ${t("dolphinOpenProfileLessonTutorOpenFailedContinue")}`,
-            );
-          } else if (tutorRes?.ok) {
-            setWsTutor(tutorRes.wsEndpoint);
-            wsTutorRef.current = tutorRes.wsEndpoint;
-            setTutorStartError(null);
-          }
-
-          if (studentRes && !studentRes.ok) {
-            const reason = studentRes.reason || t("dolphinOpenProfileFailed");
-            setStudentStartError(reason);
-            toast.warning(
-              `${t("dolphinOpenProfileColumnStudent")}: ${reason}. ${t("dolphinOpenProfileLessonStudentOpenFailedContinue")}`,
-            );
-          } else if (studentRes?.ok) {
-            setWsStudent(studentRes.wsEndpoint);
-            wsStudentRef.current = studentRes.wsEndpoint;
-            setStudentStartError(null);
-          }
-
-          classroomJoined = Boolean(tutorRes?.ok && studentRes?.ok);
-          if (classroomJoined) {
-            saveArmedKeys(keys.armedKey, {
-              v: 1,
-              kind: "lesson",
-              tutorProfileId: tid,
-              studentProfileId: sid,
-              subject,
-              lessonStartInput,
-              lessonLength,
-              inLesson: ilThread ?? undefined,
-              plannedTutorAt: rolled.tutorAt.toISOString(),
-              plannedStudentAt: rolled.studentAt.toISOString(),
-              tutorSent: true,
-              classroomJoined: true,
-              lastSentAtSec:
-                resumeLastSentAtSec >= 0 ? resumeLastSentAtSec : undefined,
-              typoSim: typingOpen.typoSim,
-              pasteSim: typingOpen.pasteSim,
-            });
           }
         }
 
@@ -2113,6 +1983,79 @@ export function DolphinOpenProfilePairPanel({
           );
           return;
         }
+
+        async function joinClassroomsInBackground(): Promise<void> {
+          if (!needClassroomEntry || classroomJoined || isCancelled()) return;
+          if (lessonOpenNow) {
+            toast.info(t("dolphinOpenProfileLessonOpenNow"));
+          } else {
+            toast.info(t("dolphinOpenProfileLessonPairAutomationStarting"));
+          }
+          let tutorEnterOk = !tid;
+          let studentEnterOk = !sid;
+          if (tid) {
+            const tutorRes = await enterClassroomNow(tid, "tutor");
+            if (isCancelled()) return;
+            tutorEnterOk = Boolean(tutorRes?.ok);
+            if (tutorRes?.ok) {
+              setWsTutor(tutorRes.wsEndpoint);
+              wsTutorRef.current = tutorRes.wsEndpoint;
+              setTutorStartError(null);
+            } else if (tutorRes && !tutorRes.ok) {
+              const reason = tutorRes.reason || t("dolphinOpenProfileFailed");
+              setTutorStartError(reason);
+              toast.warning(
+                `${t("dolphinOpenProfileColumnTutor")}: ${reason}. ${t("dolphinOpenProfileLessonTutorOpenFailedContinue")}`,
+              );
+            }
+          }
+          if (sid) {
+            let studentRes = await enterClassroomNow(sid, "student");
+            if (isCancelled()) return;
+            if (!studentRes?.ok) {
+              await new Promise<void>((r) =>
+                setTimeout(r, randomPauseMs(800, 2_200)),
+              );
+              studentRes = await enterClassroomNow(sid, "student");
+              if (isCancelled()) return;
+            }
+            studentEnterOk = Boolean(studentRes?.ok);
+            if (studentRes?.ok) {
+              setWsStudent(studentRes.wsEndpoint);
+              wsStudentRef.current = studentRes.wsEndpoint;
+              setStudentStartError(null);
+            } else if (studentRes && !studentRes.ok) {
+              const reason =
+                studentRes.reason || t("dolphinOpenProfileFailed");
+              setStudentStartError(reason);
+              toast.warning(
+                `${t("dolphinOpenProfileColumnStudent")}: ${reason}. ${t("dolphinOpenProfileLessonStudentOpenFailedContinue")}`,
+              );
+            }
+          }
+          if (!tutorEnterOk || !studentEnterOk) return;
+          classroomJoined = true;
+          saveArmedKeys(keys.armedKey, {
+            v: 1,
+            kind: "lesson",
+            tutorProfileId: tid,
+            studentProfileId: sid,
+            subject,
+            lessonStartInput,
+            lessonLength,
+            inLesson: ilThread ?? undefined,
+            plannedTutorAt: rolled.tutorAt.toISOString(),
+            plannedStudentAt: rolled.studentAt.toISOString(),
+            tutorSent: true,
+            classroomJoined: true,
+            lastSentAtSec:
+              resumeLastSentAtSec >= 0 ? resumeLastSentAtSec : undefined,
+            typoSim: typingOpen.typoSim,
+            pasteSim: typingOpen.pasteSim,
+          });
+        }
+
+        void joinClassroomsInBackground();
 
         if (mode === "fresh" || lessonOpenNow) {
           const typingArm = samplePreplyHelloTyping();
@@ -2136,8 +2079,19 @@ export function DolphinOpenProfilePairPanel({
           });
         }
 
-        const lessonStartParsed = parseDatetimeLocalInput(lessonStartInput);
-        const lessonStartMs = lessonStartParsed?.getTime() ?? Date.now();
+        const skipBeforeAtSec =
+          resumeLastSentAtSec >= 0 ? resumeLastSentAtSec : -1;
+        const pendingTimeline = ilThread.messages
+          .map((m) => ({
+            role: m.role,
+            atSec: typeof m.atSec === "number" ? m.atSec : 0,
+            text: m.text,
+          }))
+          .filter((b) => b.atSec > skipBeforeAtSec)
+          .sort((a, b) => a.atSec - b.atSec);
+        const firstAtSec = pendingTimeline[0]?.atSec ?? 0;
+        /** Anchor now so the first pending bubble sends on the next scheduler tick. */
+        const lessonStartMs = Date.now() - firstAtSec * 1000;
         const tutorWs = wsTutorRef.current;
         const studentWs = wsStudentRef.current;
         if (!tutorWs && !studentWs) {
@@ -2155,23 +2109,18 @@ export function DolphinOpenProfilePairPanel({
           );
         }
 
-        const timeline = ilThread.messages.map((m) => ({
-          role: m.role,
-          atSec: typeof m.atSec === "number" ? m.atSec : 0,
-          text: m.text,
-        }));
+        const timeline = pendingTimeline;
         const preplyLocale = locale === "vi" ? "vi" : "en";
 
-        await ensureLocalMacLessonVoice(ilThread, lessonStartMs, myGen);
+        void ensureLocalMacLessonVoice(ilThread, lessonStartMs, myGen);
 
         inLessonScheduleCancelRef.current?.();
         lessonTimelineActiveRef.current = true;
         inLessonScheduleCancelRef.current = schedulePreplyInLessonTimeline({
           lessonStartMs,
           timeline,
-          catchUpGapMs: 10_000,
-          skipBeforeAtSec:
-            resumeLastSentAtSec >= 0 ? resumeLastSentAtSec : undefined,
+          catchUpGapMs: 2_500,
+          skipBeforeAtSec,
           onComplete: () => {
             lessonTimelineActiveRef.current = false;
             setBusy(false);
@@ -2241,19 +2190,22 @@ export function DolphinOpenProfilePairPanel({
               }
             };
 
-            const rejoinStudentClassroom = async (): Promise<string | null> => {
-              if (!sid || bubble.role !== "student" || isCancelled()) return null;
-              const knownWs = wsStudentRef.current ?? roleWs;
+            const rejoinClassroom = async (): Promise<string | null> => {
+              if (!profileId || isCancelled()) return null;
+              const lessonEntryRole =
+                bubble.role === "teacher" ? "tutor" : "student";
+              const knownWs = roleWs;
               const rejoinRes = await authFetch("/api/dolphin/start-profile", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                  profileId: sid,
+                  profileId,
                   knownWsEndpoint: knownWs,
                   profileAlreadyOpen: true,
                   forcePreplyAutomation: true,
                   openRecentPreplyHello: false,
-                  preplyLessonEntryRole: "student",
+                  preplyEnterClassroomOnly: true,
+                  preplyLessonEntryRole: lessonEntryRole,
                   preplyLocale,
                 }),
               });
@@ -2264,35 +2216,46 @@ export function DolphinOpenProfilePairPanel({
               if (!rejoinRes.ok || !rejoinJson?.ok || !rejoinJson.wsEndpoint) {
                 return null;
               }
-              writeCachedDolphinWsEndpoint(sid, rejoinJson.wsEndpoint);
-              wsStudentRef.current = rejoinJson.wsEndpoint;
-              setWsStudent(rejoinJson.wsEndpoint);
+              writeCachedDolphinWsEndpoint(profileId, rejoinJson.wsEndpoint);
+              if (bubble.role === "teacher") {
+                wsTutorRef.current = rejoinJson.wsEndpoint;
+                setWsTutor(rejoinJson.wsEndpoint);
+              } else {
+                wsStudentRef.current = rejoinJson.wsEndpoint;
+                setWsStudent(rejoinJson.wsEndpoint);
+              }
               return rejoinJson.wsEndpoint;
             };
 
-            try {
-              await postBubble(roleWs);
-            } catch (firstErr) {
-              if (bubble.role !== "student") {
-                const reason =
-                  firstErr instanceof Error
-                    ? firstErr.message
-                    : t("dolphinOpenProfileFailed");
-                toast.warning(`${t("dolphinOpenProfileColumnTutor")}: ${reason}`);
-                return;
-              }
+            let lastErr: unknown = null;
+            for (let attempt = 0; attempt < 5; attempt++) {
+              if (isCancelled()) return;
+              const activeWs =
+                bubble.role === "teacher"
+                  ? wsTutorRef.current
+                  : wsStudentRef.current;
+              if (!activeWs) break;
               try {
-                const reboundWs = await rejoinStudentClassroom();
-                if (!reboundWs) throw firstErr;
-                await postBubble(reboundWs);
-              } catch (e) {
-                const reason =
-                  e instanceof Error ? e.message : t("dolphinOpenProfileFailed");
-                toast.warning(
-                  `${t("dolphinOpenProfileColumnStudent")}: ${reason}`,
+                await postBubble(activeWs);
+                return;
+              } catch (err) {
+                lastErr = err;
+                if (attempt >= 4) break;
+                await rejoinClassroom();
+                await new Promise<void>((r) =>
+                  setTimeout(r, 1_200 + attempt * 900),
                 );
               }
             }
+            const col =
+              bubble.role === "teacher"
+                ? t("dolphinOpenProfileColumnTutor")
+                : t("dolphinOpenProfileColumnStudent");
+            const reason =
+              lastErr instanceof Error
+                ? lastErr.message
+                : t("dolphinOpenProfileFailed");
+            toast.warning(`${col}: ${reason}`);
           },
         });
 

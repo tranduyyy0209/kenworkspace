@@ -55,6 +55,7 @@ import {
 } from "livekit-client";
 import { toast } from "react-toastify";
 import { WatchPartySidePanel } from "@/components/livekit/WatchPartySidePanel";
+import { useWatchPartyChatAlerts } from "@/hooks/use-watch-party-chat-alerts";
 import { WatchPartySubtitleOverlay } from "@/components/livekit/WatchPartyVocabOverlay";
 import { MicLevelBars } from "@/components/livekit/MicLevelBars";
 import { WatchSeekBar } from "@/components/livekit/WatchSeekBar";
@@ -488,6 +489,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const [chatOpen, setChatOpen] = useState(false);
   const [desktopChatOpen, setDesktopChatOpen] = useState(true);
   const [sidePanelTab, setSidePanelTab] = useState<"chat" | "subtitles">("subtitles");
+  const chatVisible = (desktopChatOpen || chatOpen) && sidePanelTab === "chat";
+  const unreadChatCount = useWatchPartyChatAlerts(chatVisible);
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cloudInputRef = useRef<HTMLInputElement>(null);
@@ -2646,10 +2649,15 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
           <button
             type="button"
             onClick={() => setChatOpen(true)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 shadow-sm lg:hidden"
+            className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 shadow-sm lg:hidden"
             aria-label={t("meetsToggleChat")}
           >
             <MessageSquare className="h-3.5 w-3.5" aria-hidden />
+            {unreadChatCount > 0 ? (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-0.5 text-[9px] font-bold leading-none text-white ring-2 ring-white">
+                {unreadChatCount > 9 ? "9+" : unreadChatCount}
+              </span>
+            ) : null}
           </button>
           <div className="relative hidden sm:block">
             <WatchPlaylistMenu onPickClip={loadFromPlaylistUrl} />
@@ -3793,6 +3801,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                 mediaKey={watchMediaKey}
                 activeTab={sidePanelTab}
                 onTabChange={setSidePanelTab}
+                unreadChatCount={unreadChatCount}
                 className={WATCH_CHAT_DESKTOP}
                 onToggle={() => setDesktopChatOpen(false)}
               />
@@ -3800,10 +3809,15 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
               <button
                 type="button"
                 onClick={() => setDesktopChatOpen(true)}
-                className="hidden lg:inline-flex self-start shrink-0 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50 transition-colors shadow-sm"
+                className="relative hidden lg:inline-flex self-start shrink-0 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50 transition-colors shadow-sm"
               >
                 <MessageSquare className="h-3.5 w-3.5" />
                 Panel
+                {unreadChatCount > 0 ? (
+                  <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-0.5 text-[9px] font-bold leading-none text-white ring-2 ring-white">
+                    {unreadChatCount > 9 ? "9+" : unreadChatCount}
+                  </span>
+                ) : null}
               </button>
             )}
           </div>
@@ -3833,6 +3847,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                 mediaKey={watchMediaKey}
                 activeTab={sidePanelTab}
                 onTabChange={setSidePanelTab}
+                unreadChatCount={unreadChatCount}
                 fillHeight
                 className="rounded-none border-0"
                 onToggle={() => setChatOpen(false)}

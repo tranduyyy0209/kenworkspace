@@ -15,8 +15,8 @@ import { ArticleListenSeekBar } from "@/components/articles/article-listen-seek-
 import { useTtsVoicePreference } from "@/hooks/use-tts-voice-preference";
 import {
   buildArticleListenPlan,
-  buildArticleListenPlanFromHtml,
   countArticleListenMarkers,
+  resolveArticleListenPlan,
   injectArticleListenMarkers,
   setActiveArticleListenSentence,
 } from "@/lib/article-listen-dom";
@@ -99,13 +99,13 @@ export function ArticleListenPlayer({
   const [ttsProgress, setTtsProgress] = useState<ArticleTtsProgress | null>(
     null,
   );
+  const [bodyContentGen, setBodyContentGen] = useState(0);
 
   const listenPlan = useMemo(() => {
     void planReady;
-    const fromDom = buildArticleListenPlan(articleBodyRef.current, title);
-    if (fromDom?.speechText?.trim()) return fromDom;
-    return buildArticleListenPlanFromHtml(html, title);
-  }, [title, html, articleBodyRef, planReady]);
+    void bodyContentGen;
+    return resolveArticleListenPlan(articleBodyRef.current, title, html);
+  }, [title, html, articleBodyRef, planReady, bodyContentGen]);
 
   const speechText = listenPlan?.speechText ?? "";
   const allSentences = listenPlan?.allSentences ?? [];
@@ -145,14 +145,17 @@ export function ArticleListenPlayer({
   const useOpenAi =
     playbackEngine === "openai" && Boolean(speechText.trim());
 
+  const articleBodyReady =
+    !html.trim() || (listenPlan?.bodySentences.length ?? 0) > 0;
+
   const shouldPrefetchOpenAi =
+    articleBodyReady &&
     Boolean(speechText.trim()) &&
     openAiReady !== false &&
     (ttsPrefs.engine === "openai" ||
       (ttsPrefs.engine === "auto" && openAiReady === true));
 
   const injectedKeyRef = useRef("");
-  const [bodyContentGen, setBodyContentGen] = useState(0);
 
   const tryInjectListenMarkers = useCallback(() => {
     if (!html) return false;
@@ -721,6 +724,16 @@ export function ArticleListenPlayer({
     disposeStream();
     injectedKeyRef.current = "";
   }, [cacheKey, disposeStream, stopPlayback]);
+
+  const speechKey = `${speechText.length}:${speechText.slice(0, 80)}`;
+  const prevSpeechKeyRef = useRef("");
+  useEffect(() => {
+    if (prevSpeechKeyRef.current && prevSpeechKeyRef.current !== speechKey) {
+      stopPlayback();
+      disposeStream();
+    }
+    prevSpeechKeyRef.current = speechKey;
+  }, [disposeStream, speechKey, stopPlayback]);
 
   useEffect(() => {
     const onVoiceChange = () => {

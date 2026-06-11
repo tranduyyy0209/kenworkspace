@@ -546,22 +546,26 @@ async function waitForPostJoinNavigation(
 
 async function joinPreplyClassroomFromLobbyOrHome(
   page: Page,
-  opts?: { fast?: boolean },
+  opts?: { fast?: boolean; locale?: string },
 ): Promise<void> {
   if (await isPreplyClassroomLiveLesson(page)) return;
 
+  if (/\/(login|auth)\b/i.test(page.url())) {
+    throw new Error(
+      `Preply login required at ${page.url()} — log in inside this Dolphin profile first.`,
+    );
+  }
+
+  if (await preplyEnterClassroomInDom(page)) {
+    if (await tryEnterClassroomToLive(page)) return;
+    await clickPreplyClassroomCancelIfVisible(page);
+    throw new Error(
+      "Preply Enter classroom did not reach live lesson (chat icon missing).",
+    );
+  }
+
   if (await isPreplyClassroomV2Lobby(page)) {
-    await dismissPreplyHomeObstructions(page);
-    await tapPreplyEnterClassroomOnce(page);
-    if (await waitForPreplyClassroomLiveShell(page, { timeoutMs: 60_000 })) {
-      return;
-    }
-    if (await preplyEnterClassroomInDom(page)) {
-      await tapPreplyEnterClassroomOnce(page);
-    }
-    if (await waitForPreplyClassroomLiveShell(page, { timeoutMs: 30_000 })) {
-      return;
-    }
+    if (await tryEnterClassroomToLive(page)) return;
     await clickPreplyClassroomCancelIfVisible(page);
     throw new Error(
       "Preply classroom lobby: Enter classroom did not reach live lesson (chat icon missing).",
@@ -569,50 +573,41 @@ async function joinPreplyClassroomFromLobbyOrHome(
   }
 
   if (await isPreplyHomeJoinLessonVisible(page)) {
-    await dismissPreplyHomeObstructions(page);
-    await tapPreplyJoinLessonOnce(page);
-    await page.waitForLoadState("domcontentloaded", { timeout: 30_000 }).catch(() => {});
-    await waitForPostJoinNavigation(page, 50_000);
-
-    if (await isPreplyClassroomV2Lobby(page)) {
-      await tapPreplyEnterClassroomOnce(page);
-    }
-
-    if (await waitForPreplyClassroomLiveShell(page, { timeoutMs: 75_000 })) {
-      return;
-    }
+    if (await tryJoinLessonToLive(page)) return;
     await clickPreplyClassroomCancelIfVisible(page);
     throw new Error(
       "Preply home Join lesson did not reach live classroom (chat icon missing).",
     );
   }
 
-  const localeMatch = page.url().match(/preply\.com\/([a-z]{2})\//i);
-  const homeUrl = localeMatch
-    ? `https://preply.com/${localeMatch[1]!.toLowerCase()}/home`
-    : "https://preply.com/en/home";
-  if (!/\/home\b/i.test(page.url())) {
+  const homeUrl = resolvePreplyHomeUrl(page, opts?.locale);
+  const onHome = /\/home\b/i.test(page.url());
+  if (!onHome) {
     await page.goto(homeUrl, {
       waitUntil: "domcontentloaded",
       timeout: 55_000,
     });
-    await humanWait(600, 1_200);
-    await dismissPreplyHomeObstructions(page);
-    if (await isPreplyHomeJoinLessonVisible(page)) {
-      await tapPreplyJoinLessonOnce(page);
-      await waitForPostJoinNavigation(page, 45_000);
-      if (await isPreplyClassroomV2Lobby(page)) {
-        await tapPreplyEnterClassroomOnce(page);
-      }
-      if (await waitForPreplyClassroomLiveShell(page, { timeoutMs: 60_000 })) {
-        return;
-      }
-    }
+  } else {
+    await page
+      .reload({ waitUntil: "domcontentloaded", timeout: 55_000 })
+      .catch(() => {});
+  }
+  await humanWait(1_000, 2_000);
+  await dismissPreplyHomeObstructions(page);
+
+  const pollMs = opts?.fast ? 40_000 : 60_000;
+  const signal = await waitForPreplyLessonEntrySignals(page, pollMs);
+  if (signal === "live") return;
+  if (signal === "enter") {
+    if (await tryEnterClassroomToLive(page)) return;
+  }
+  if (signal === "join") {
+    if (await tryJoinLessonToLive(page)) return;
   }
 
   await clickPreplyClassroomCancelIfVisible(page);
   throw new Error(
-    "Preply lesson not ready: expected home Join lesson, classroom-v2 lobby, or live lesson with chat icon.",
+    `Preply lesson not ready at ${page.url()}: expected home Join lesson, Enter classroom, classroom-v2 lobby, or live lesson with chat icon.`,
   );
 }
 
@@ -624,7 +619,6 @@ export async function ensurePreplyClassroomJoined(
   lessonPage: Page,
   opts?: { locale?: string; maxAttempts?: number; fast?: boolean },
 ): Promise<Page> {
-  void opts?.locale;
   void opts?.maxAttempts;
 
   if (await isPreplyClassroomLiveLesson(lessonPage)) {
@@ -637,6 +631,7 @@ export async function ensurePreplyClassroomJoined(
   try {
     await joinPreplyClassroomFromLobbyOrHome(lessonPage, {
       fast: opts?.fast ?? true,
+      locale: opts?.locale,
     });
   } catch (e) {
     await clickPreplyClassroomCancelIfVisible(lessonPage);

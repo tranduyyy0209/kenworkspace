@@ -5,6 +5,12 @@ import { Loader2, Sparkles, X } from "lucide-react";
 import { toast } from "react-toastify";
 import { useI18n } from "@/components/i18n-provider";
 import { FlashcardTidyFillSection } from "@/components/flashcards/FlashcardTidyFillSection";
+import { FlashcardTidyLemmaSection } from "@/components/flashcards/FlashcardTidyLemmaSection";
+import {
+  applyLemmaTidyBulk,
+  type LemmaTidyBulkProgress,
+} from "@/lib/flashcard-lemma-tidy-bulk";
+import type { LemmaTidySuggestion } from "@/lib/flashcard-lemma-tidy";
 import {
   countFlashcardsNeedingCurate,
   curateFlashcardsBulk,
@@ -13,6 +19,8 @@ import {
 
 import {
   createFlashcardSet,
+  fetchLemmaTidySuggestions,
+  getAllFlashcards,
   getFlashcardSets,
   moveFlashcardToSet,
   tidyFlashcardSet,
@@ -41,6 +49,14 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
     null,
   );
   const [filledCount, setFilledCount] = useState(0);
+  const [lemmaSuggestions, setLemmaSuggestions] = useState<LemmaTidySuggestion[]>(
+    [],
+  );
+  const [lemmaLoading, setLemmaLoading] = useState(false);
+  const [lemmaAppliedIds, setLemmaAppliedIds] = useState<Set<string>>(new Set());
+  const [lemmaProgress, setLemmaProgress] = useState<LemmaTidyBulkProgress | null>(
+    null,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -60,13 +76,22 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
     setResult(null);
     setRenameApplied(false);
     setMovedIds(new Set());
+    setLemmaSuggestions([]);
+    setLemmaAppliedIds(new Set());
+    setLemmaProgress(null);
+    setLemmaLoading(true);
     try {
-      const data = await tidyFlashcardSet(set.id);
+      const [data, lemmas] = await Promise.all([
+        tidyFlashcardSet(set.id),
+        fetchLemmaTidySuggestions(set.id).catch(() => [] as LemmaTidySuggestion[]),
+      ]);
       setResult(data);
+      setLemmaSuggestions(lemmas);
     } catch {
       toast.error("Could not analyze this set");
     } finally {
       setLoading(false);
+      setLemmaLoading(false);
     }
   };
 
@@ -182,6 +207,38 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
     }
   };
 
+  const applyLemmaAll = async (silent = false) => {
+    const pending = lemmaSuggestions.filter((s) => !lemmaAppliedIds.has(s.cardId));
+    if (!pending.length) return;
+    const all = await getAllFlashcards();
+    const bulk = await applyLemmaTidyBulk(all, pending, {
+      onProgress: setLemmaProgress,
+    });
+    setLemmaAppliedIds((prev) => {
+      const next = new Set(prev);
+      for (const row of pending) next.add(row.cardId);
+      return next;
+    });
+    setLemmaProgress(null);
+    if (!silent && bulk.updated > 0) {
+      toast.success(
+        t("flashcardTidyLemmaResult").replace("{n}", String(bulk.updated)),
+      );
+    }
+  };
+
+  const applyLemmaAllClick = async () => {
+    setApplying(true);
+    try {
+      await applyLemmaAll();
+      onApplied();
+    } catch {
+      toast.error(t("flashcardTidyLemmaFailed"));
+    } finally {
+      setApplying(false);
+    }
+  };
+
   const applyFillAllClick = async () => {
     setApplying(true);
     try {
@@ -202,6 +259,7 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
         setRenameApplied(true);
       }
       await applyAllMoves(true);
+      await applyLemmaAll(true);
       await applyFillAll(true);
       toast.success(t("flashcardTidyApplyAllDone"));
       onApplied();
@@ -214,13 +272,18 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
 
   const pendingOutliers =
     result?.outliers.filter((o) => !movedIds.has(o.cardId)) ?? [];
+  const pendingLemma =
+    lemmaSuggestions.filter((s) => !lemmaAppliedIds.has(s.cardId)).length;
   const pendingFill = Math.max(0, curateNeeded - filledCount);
   const pendingRename =
     result?.suggestedSetName &&
     result.suggestedSetName.toLowerCase() !== set.name.toLowerCase() &&
     !renameApplied;
   const hasPendingWork =
-    !!pendingRename || pendingOutliers.length > 0 || pendingFill > 0;
+    !!pendingRename ||
+    pendingOutliers.length > 0 ||
+    pendingLemma > 0 ||
+    pendingFill > 0;
 
   return (
     <div
@@ -387,6 +450,15 @@ export function FlashcardTidyModal({ set, cards, onClose, onApplied }: Props) {
             )}
               </>
             ) : null}
+
+            <FlashcardTidyLemmaSection
+              suggestions={lemmaSuggestions}
+              appliedIds={lemmaAppliedIds}
+              applying={applying}
+              loading={lemmaLoading}
+              progress={lemmaProgress}
+              onApplyAll={() => void applyLemmaAllClick()}
+            />
 
             <FlashcardTidyFillSection
               neededCount={curateNeeded}

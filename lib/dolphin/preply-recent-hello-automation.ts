@@ -242,11 +242,15 @@ export async function runPreplySendOneInLessonBubble(params: {
   const browser = await chromium.connectOverCDP(params.wsEndpoint);
   try {
     const context = await resolvePreplyAutomationContext(browser);
-    const { findPreplyLessonShellPage } = await import(
+    const { findPreplyClassroomTab, findPreplyHomeTab } = await import(
       "@/lib/dolphin/preply-automation-page"
     );
-    const { ensurePreplyClassroomJoined, isPreplyClassroomChatReady } =
-      await import("@/lib/dolphin/preply-classroom-chat");
+    const {
+      ensurePreplyClassroomJoined,
+      isPreplyClassroomChatReady,
+      isPreplyClassroomLiveLesson,
+      preplyEnterClassroomInDom,
+    } = await import("@/lib/dolphin/preply-classroom-chat");
 
     let page = await findPreplyClassroomPage(context);
     if (page && (await isPreplyClassroomChatReady(page))) {
@@ -255,9 +259,22 @@ export async function runPreplySendOneInLessonBubble(params: {
       return;
     }
 
-    page =
-      findPreplyLessonShellPage(context) ??
-      (await acquirePreplyLessonPage(context, startUrl));
+    const lobbyTab = findPreplyClassroomTab(context);
+    if (
+      lobbyTab &&
+      ((await isPreplyClassroomLiveLesson(lobbyTab)) ||
+        (await preplyEnterClassroomInDom(lobbyTab)))
+    ) {
+      page = await ensurePreplyClassroomJoined(lobbyTab, {
+        locale,
+        fast: true,
+      });
+      await sendPreplyClassroomChatBubble(page, params.text, params.typing);
+      return;
+    }
+
+    const homeTab = findPreplyHomeTab(context);
+    page = homeTab ?? (await acquirePreplyLessonPage(context, startUrl));
     page = await ensurePreplyClassroomJoined(page, {
       locale,
       fast: true,

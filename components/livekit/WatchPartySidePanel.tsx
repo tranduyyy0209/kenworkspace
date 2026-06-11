@@ -19,6 +19,7 @@ type Props = {
   onToggle?: () => void;
   activeTab?: Tab;
   onTabChange?: (tab: Tab) => void;
+  unreadChatCount?: number;
 };
 
 export function WatchPartySidePanel({
@@ -32,6 +33,7 @@ export function WatchPartySidePanel({
   onToggle,
   activeTab,
   onTabChange,
+  unreadChatCount = 0,
 }: Props) {
   const { t } = useI18n();
   const [internalTab, setInternalTab] = useState<Tab>("subtitles");
@@ -54,7 +56,17 @@ export function WatchPartySidePanel({
               : "text-zinc-500 hover:text-zinc-700"
           }`}
         >
-          Chat
+          <span className="inline-flex items-center justify-center gap-1">
+            Chat
+            {unreadChatCount > 0 && tab !== "chat" ? (
+              <span
+                className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-none text-white"
+                aria-label={`${unreadChatCount} new messages`}
+              >
+                {unreadChatCount > 9 ? "9+" : unreadChatCount}
+              </span>
+            ) : null}
+          </span>
         </button>
         <button
           type="button"

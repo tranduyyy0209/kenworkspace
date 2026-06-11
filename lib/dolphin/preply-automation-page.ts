@@ -206,11 +206,41 @@ export function findPreplyClassroomTab(context: BrowserContext): Page | null {
   return null;
 }
 
-function findPreplyHomeTab(context: BrowserContext): Page | null {
+export function findPreplyHomeTab(context: BrowserContext): Page | null {
   for (const page of openPreplyPages(context)) {
     if (/\/home\b/i.test(page.url())) return page;
   }
   return null;
+}
+
+/**
+ * Lesson chat warmup: always land on `/home`.
+ * Reload an existing home tab (F5) or open a new tab — never reuse a stale classroom lobby as-is.
+ */
+export async function openOrRefreshPreplyHomeTab(
+  context: BrowserContext,
+  homeUrl: string,
+): Promise<Page> {
+  const existingHome = findPreplyHomeTab(context);
+  let page: Page;
+
+  if (existingHome) {
+    page = existingHome;
+    await page.bringToFront().catch(() => {});
+    page.setDefaultTimeout(120_000);
+    await page
+      .reload({ waitUntil: "domcontentloaded", timeout: 92_000 })
+      .catch(async () => {
+        await gotoPreplyHome(page, homeUrl);
+      });
+  } else {
+    page = await context.newPage();
+    page.setDefaultTimeout(120_000);
+    await gotoPreplyHome(page, homeUrl);
+  }
+
+  await page.bringToFront().catch(() => {});
+  return page;
 }
 
 async function gotoPreplyHome(page: Page, homeUrl: string): Promise<void> {
@@ -280,8 +310,8 @@ export async function acquirePreplyLessonPage(
 
   if (!page) {
     page =
-      findPreplyClassroomTab(context) ??
       findPreplyHomeTab(context) ??
+      findPreplyClassroomTab(context) ??
       findPreplyLessonShellPage(context) ??
       findAnyPreplyPage(context);
   }
