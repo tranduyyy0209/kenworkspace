@@ -154,6 +154,9 @@ const nextConfig: NextConfig = {
         ],
     },
     experimental: {
+        // Dev Watch Together: multipart uploads up to 20GB (see maxWatchDriveUploadBytes).
+        // Middleware buffers the full body; exclude /api/watch-drive/upload from middleware matcher too.
+        proxyClientMaxBodySize: "25gb",
         serverActions: { bodySizeLimit: "100mb" },
         optimizePackageImports: [
             "@radix-ui/react-slot",

@@ -8,8 +8,8 @@ import { preferredOpenAiTtsVoice } from "@/lib/tts-voice-preference";
 
 const audioUrlCache = new Map<string, string>();
 
-/** Parallel OpenAI TTS calls per article (order preserved when merging). */
-const ARTICLE_TTS_PARALLEL = 8;
+/** Max chunks synthesized ahead of playback (chunk 0 + this many). */
+const ARTICLE_TTS_LOOKAHEAD = 2;
 
 function ttsCacheKey(cacheKey: string): string {
   return `${OPENAI_TTS_CACHE_VERSION}:${cacheKey}`;
@@ -52,52 +52,43 @@ async function synthesizeChunk(
     if (res.status === 504 || res.status === 502) {
       throw new Error("Article audio timed out — try Retry");
     }
+    if (res.status === 429) {
+      throw new Error("Article audio rate limited — wait a moment and Retry");
+    }
     throw new Error(err?.error ?? "Could not synthesize article audio");
   }
   return readTtsResponseBlob(res);
+}
+
+async function synthesizeChunkWithRetry(
+  text: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const maxAttempts = 3;
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (signal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
+    try {
+      return await synthesizeChunk(text, signal);
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : "";
+      const isRateLimit = /rate limit|429/i.test(msg);
+      const delay = isRateLimit ? 2500 * (attempt + 1) : 700 * (attempt + 1);
+      if (attempt < maxAttempts - 1) {
+        await new Promise((r) => setTimeout(r, delay));
+      }
+    }
+  }
+  throw lastErr;
 }
 
 export type ArticleTtsProgress = {
   current: number;
   total: number;
 };
-
-async function synthesizeChunksParallel(
-  chunks: string[],
-  startIndex: number,
-  blobs: Blob[],
-  onChunk?: (index: number, blob: Blob) => void,
-  onProgress?: (p: ArticleTtsProgress) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  let nextIdx = 0;
-  let done = 0;
-  const total = blobs.length;
-
-  const worker = async () => {
-    while (true) {
-      if (signal?.aborted) {
-        throw new DOMException("Aborted", "AbortError");
-      }
-      const offset = nextIdx;
-      nextIdx += 1;
-      if (offset >= chunks.length) return;
-
-      const index = startIndex + offset;
-      const blob = await synthesizeChunk(chunks[offset]!, signal);
-      blobs[index] = blob;
-      onChunk?.(index, blob);
-      done += 1;
-      onProgress?.({
-        current: blobs.filter((b) => b != null).length,
-        total,
-      });
-    }
-  };
-
-  const workerCount = Math.min(ARTICLE_TTS_PARALLEL, chunks.length);
-  await Promise.all(Array.from({ length: workerCount }, () => worker()));
-}
 
 export type ArticleTtsStream = {
   totalChunks: number;
@@ -108,8 +99,8 @@ export type ArticleTtsStream = {
 };
 
 /**
- * Progressive TTS — chunk 0 is synthesized first, then the rest in parallel.
- * Callers can play chunk 0 while later chunks are still loading.
+ * On-demand TTS — synthesize each chunk only when waitForChunk() is called.
+ * Playback prefetches a couple of chunks ahead instead of loading the whole article.
  */
 export function startArticleTtsStream(
   cacheKey: string,
@@ -148,81 +139,82 @@ export function startArticleTtsStream(
   }
 
   const ac = new AbortController();
-  const blobs: Blob[] = new Array(totalChunks);
-  const waiters = new Map<number, Array<(blob: Blob) => void>>();
-  const waitersReject = new Map<number, Array<(err: unknown) => void>>();
-  let failed: unknown = null;
+  const blobs: Array<Blob | undefined> = new Array(totalChunks);
+  const inFlight = new Map<number, Promise<Blob>>();
+  let mergedUrl: string | null = null;
 
-  const resolveChunk = (index: number, blob: Blob) => {
-    blobs[index] = blob;
+  const notifyProgress = () => {
     onProgress?.({
-      current: blobs.filter((b) => b != null).length,
-      total: totalChunks,
+      current: blobs.filter(Boolean).length,
+      total: fullMergedMode ? 1 : totalChunks,
     });
-    for (const fn of waiters.get(index) ?? []) fn(blob);
-    waiters.delete(index);
-    waitersReject.delete(index);
   };
 
-  const rejectAll = (err: unknown) => {
-    failed = err;
-    for (const fns of waitersReject.values()) {
-      for (const fn of fns) fn(err);
+  const maybeMergeAndCache = () => {
+    if (ac.signal.aborted || !blobs.every(Boolean)) return;
+    const merged = new Blob(blobs as Blob[], { type: "audio/mpeg" });
+    mergedUrl = URL.createObjectURL(merged);
+    audioUrlCache.set(fullKey, mergedUrl);
+    void putArticleTtsIdbBlob(fullKey, merged);
+  };
+
+  const prefetchLookahead = (fromIndex: number) => {
+    if (fullMergedMode) return;
+    for (let i = 1; i <= ARTICLE_TTS_LOOKAHEAD; i += 1) {
+      const idx = fromIndex + i;
+      if (idx >= totalChunks || blobs[idx] || inFlight.has(idx)) continue;
+      void synthesizeOne(idx).catch(() => {});
     }
-    waiters.clear();
-    waitersReject.clear();
   };
 
-  const waitForChunk = (index: number): Promise<Blob> => {
-    if (failed) return Promise.reject(failed);
+  const synthesizeOne = (index: number): Promise<Blob> => {
+    if (fullMergedMode) {
+      return index === 0 && blobs[0]
+        ? Promise.resolve(blobs[0]!)
+        : Promise.reject(new Error("Chunk out of range"));
+    }
     if (blobs[index]) return Promise.resolve(blobs[index]!);
     if (index < 0 || index >= totalChunks) {
       return Promise.reject(new Error("Chunk out of range"));
     }
-    return new Promise((resolve, reject) => {
-      waiters.set(index, [...(waiters.get(index) ?? []), resolve]);
-      waitersReject.set(index, [...(waitersReject.get(index) ?? []), reject]);
-    });
+
+    const existing = inFlight.get(index);
+    if (existing) return existing;
+
+    const task = synthesizeChunkWithRetry(chunks[index]!, ac.signal)
+      .then((blob) => {
+        if (ac.signal.aborted) {
+          throw new DOMException("Aborted", "AbortError");
+        }
+        blobs[index] = blob;
+        notifyProgress();
+        maybeMergeAndCache();
+        prefetchLookahead(index);
+        return blob;
+      })
+      .finally(() => {
+        inFlight.delete(index);
+      });
+
+    inFlight.set(index, task);
+    return task;
   };
 
-  let mergedUrl: string | null = null;
+  const waitForChunk = (index: number): Promise<Blob> =>
+    synthesizeOne(index);
 
   void (async () => {
-    try {
-      const idbBlob = await getArticleTtsIdbBlob(fullKey);
-      if (idbBlob && !ac.signal.aborted) {
-        fullMergedMode = true;
-        totalChunks = 1;
-        mergedUrl = URL.createObjectURL(idbBlob);
-        audioUrlCache.set(fullKey, mergedUrl);
-        resolveChunk(0, idbBlob);
-        onProgress?.({ current: 1, total: 1 });
-        return;
-      }
-
-      onProgress?.({ current: 0, total: totalChunks });
-      resolveChunk(0, await synthesizeChunk(chunks[0]!, ac.signal));
-
-      if (totalChunks > 1) {
-        await synthesizeChunksParallel(
-          chunks.slice(1),
-          1,
-          blobs,
-          resolveChunk,
-          onProgress,
-          ac.signal,
-        );
-      }
-
-      if (!ac.signal.aborted && blobs.every(Boolean)) {
-        const merged = new Blob(blobs as Blob[], { type: "audio/mpeg" });
-        mergedUrl = URL.createObjectURL(merged);
-        audioUrlCache.set(fullKey, mergedUrl);
-        void putArticleTtsIdbBlob(fullKey, merged);
-      }
-    } catch (err) {
-      if (!ac.signal.aborted) rejectAll(err);
+    const idbBlob = await getArticleTtsIdbBlob(fullKey);
+    if (idbBlob && !ac.signal.aborted) {
+      fullMergedMode = true;
+      totalChunks = 1;
+      mergedUrl = URL.createObjectURL(idbBlob);
+      audioUrlCache.set(fullKey, mergedUrl);
+      blobs[0] = idbBlob;
+      notifyProgress();
+      return;
     }
+    notifyProgress();
   })();
 
   return {

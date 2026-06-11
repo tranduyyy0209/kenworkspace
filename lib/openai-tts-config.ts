@@ -15,9 +15,9 @@ export const OPENAI_TTS_ARTICLE_SPEED = 0.94;
 
 /**
  * Article chunk size — balance OpenAI latency vs Netlify function timeout.
- * Client synthesizes chunks in parallel (see article-tts-client.ts).
+ * Client synthesizes chunks on demand with a small lookahead (see article-tts-client.ts).
  */
 export const OPENAI_TTS_ARTICLE_CHUNK_MAX = 900;
 
 /** Bump when voice/model/speed/chunking changes so client audio cache refreshes. */
-export const OPENAI_TTS_CACHE_VERSION = "article-tts-v4-faststart-idb-v1";
+export const OPENAI_TTS_CACHE_VERSION = "article-tts-v5-ondemand-v1";

@@ -986,6 +986,15 @@ export const translations = {
     watchCloudUpload: "Upload to cloud",
     watchCloudUploading: "Uploading… {pct}%",
     watchCloudUploadFailed: "Upload failed.",
+    watchDriveUpload: "Upload to Drive",
+    watchDriveUploadHint:
+      "Save to your Google Drive sync folder (npm run dev). Syncs to playlist for Watch Together.",
+    watchDriveUploading: "Uploading to Drive… {pct}%",
+    watchDriveUploadFailed: "Drive upload failed.",
+    watchDriveNotConfigured:
+      "Drive folder not writable — set WATCH_DRIVE_MOVIES_DIR in .env (see .env.example).",
+    watchPlaylistDriveDeleteWarn:
+      "Drive file delete failed — removed from playlist anyway.",
     watchLocalFileNotSynced:
       "Local files stay on this device only. Upload to cloud or use YouTube so others can watch together.",
     watchCloudSaveModalTitle: "Save uploaded video to playlist",
@@ -3680,6 +3689,15 @@ export const translations = {
     watchCloudUpload: "Upload lên cloud",
     watchCloudUploading: "Đang upload… {pct}%",
     watchCloudUploadFailed: "Upload thất bại.",
+    watchDriveUpload: "Upload to Drive",
+    watchDriveUploadHint:
+      "Lưu vào folder Google Drive sync (npm run dev). Lưu playlist để xem chung.",
+    watchDriveUploading: "Đang upload lên Drive… {pct}%",
+    watchDriveUploadFailed: "Upload Drive thất bại.",
+    watchDriveNotConfigured:
+      "Folder Drive không ghi được — đặt WATCH_DRIVE_MOVIES_DIR trong .env (xem .env.example).",
+    watchPlaylistDriveDeleteWarn:
+      "Xoá file Drive thất bại — vẫn xoá khỏi playlist.",
     watchLocalFileNotSynced:
       "File trên máy bạn chỉ mình bạn xem được. Hãy upload lên cloud hoặc dùng YouTube để cả phòng xem chung.",
     watchCloudSaveModalTitle: "Lưu video vừa upload vào playlist",

@@ -14,6 +14,7 @@ import { toast } from "react-toastify";
 import { useI18n } from "@/components/i18n-provider";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import { isR2PublicMoviesUrl, isR2PublicSubtitlesUrl, r2KeyFromPublicUrl } from "@/lib/r2-url";
+import { driveFileIdFromStreamUrl, isWatchDriveStreamUrl } from "@/lib/watch-drive-url";
 
 export type WatchPlaylistClip = {
     id: string;
@@ -196,6 +197,24 @@ export function WatchPlaylistMenu({ onPickClip }: Props) {
                     }
                     catch {
                         toast.warn(t("watchPlaylistR2DeleteWarn"));
+                    }
+                }
+            }
+            if (isWatchDriveStreamUrl(clip.youtubeUrl)) {
+                const fileId = driveFileIdFromStreamUrl(clip.youtubeUrl);
+                if (fileId) {
+                    try {
+                        const del = await authFetch("/api/watch-drive/delete", {
+                            method: "DELETE",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ fileId }),
+                        });
+                        if (!del.ok) {
+                            toast.warn(t("watchPlaylistDriveDeleteWarn"));
+                        }
+                    }
+                    catch {
+                        toast.warn(t("watchPlaylistDriveDeleteWarn"));
                     }
                 }
             }

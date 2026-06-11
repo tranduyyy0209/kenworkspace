@@ -63,6 +63,8 @@ import { useI18n } from "@/components/i18n-provider";
 import { authFetch, getAuthToken, useAuth } from "@/lib/auth-context";
 import { isIeltsWatchFolder } from "@/lib/daily-ielts-watch";
 import { isLikelyUnsupportedBrowserVideoUrl, isR2PublicMoviesUrl, r2KeyFromPublicUrl } from "@/lib/r2-url";
+import { isWatchDriveStreamUrl, stripWatchDriveStreamAuth } from "@/lib/watch-drive-url";
+import { resolveWatchPlaybackUrlClient } from "@/lib/watch-drive-playback-client";
 import { findActiveCueText, parseVttCues, type VttCue } from "@/lib/vtt-parse";
 import {
   applyRemoteVideoState,
@@ -92,7 +94,6 @@ import { useMeetsLocalMicLevel } from "@/lib/use-meets-local-mic-level";
 import { useWatchHlsVideo } from "@/hooks/use-watch-hls-video";
 import {
   playbackKindFromUrl,
-  resolveWatchPlaybackUrl,
   shouldTranscodeToHls,
   type WatchPlaybackKind,
 } from "@/lib/watch-hls-url";
@@ -490,6 +491,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cloudInputRef = useRef<HTMLInputElement>(null);
+  const driveInputRef = useRef<HTMLInputElement>(null);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [playbackKind, setPlaybackKind] = useState<WatchPlaybackKind | null>(null);
   const [fileBuffering, setFileBuffering] = useState(false);
@@ -562,6 +564,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
 
   const [uploading, setUploading] = useState(false);
   const [uploadPct, setUploadPct] = useState<number>(0);
+  const [driveReady, setDriveReady] = useState(false);
+  const [uploadViaDrive, setUploadViaDrive] = useState(false);
   const [cloudDraft, setCloudDraft] = useState<CloudUploadDraft | null>(null);
   const [subtitleDraft, setSubtitleDraft] = useState<SubtitleUploadDraft | null>(null);
   const [subtitleUploading, setSubtitleUploading] = useState(false);
@@ -845,7 +849,9 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
         || cloudSrc.startsWith("http://localhost"))
       && isAllowedSyncedMediaUrl(cloudSrc)
     ) {
-      msg.fileUrl = cloudSrc;
+      msg.fileUrl = isWatchDriveStreamUrl(cloudSrc)
+        ? stripWatchDriveStreamAuth(cloudSrc)
+        : cloudSrc;
       const su = subtitleUrl.trim();
       if (su && isAllowedSyncedMediaUrl(su)) {
         msg.subtitleUrl = su;
@@ -988,16 +994,20 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
           playing: msg.playing,
         };
         setSubtitleUrl(sub);
-        setPlaybackKind(playbackKindFromUrl(url));
-        setObjectUrl((prev) => {
-          if (prev === url) {
-            return prev;
-          }
-          if (prev && prev.startsWith("blob:")) {
-            URL.revokeObjectURL(prev);
-          }
-          return url;
-        });
+        void resolveWatchPlaybackUrlClient(url).then(
+          ({ url: playbackUrl, kind }) => {
+            setPlaybackKind(kind);
+            setObjectUrl((prev) => {
+              if (prev === playbackUrl) {
+                return prev;
+              }
+              if (prev && prev.startsWith("blob:")) {
+                URL.revokeObjectURL(prev);
+              }
+              return playbackUrl;
+            });
+          },
+        );
         return;
       }
       const v = videoRef.current;
@@ -1499,7 +1509,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       }
       setFileVideoLoadState("loading");
       setFileBuffering(false);
-      void resolveWatchPlaybackUrl(url).then(({ url: playbackUrl, kind }) => {
+      void resolveWatchPlaybackUrlClient(url).then(({ url: playbackUrl, kind }) => {
         setPlaybackKind(kind);
         setObjectUrl((prev) => {
           if (prev && prev.startsWith("blob:")) {
@@ -1618,6 +1628,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
               if (key) {
                 requestHlsTranscode(key, url, { quiet: true });
               }
+            } else if (isWatchDriveStreamUrl(url)) {
+              /* Drive sync folder — progressive stream only (no HLS). */
             }
       }
             activePlaylistFolderRef.current = folder;
@@ -1629,6 +1641,23 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
     await room.disconnect();
     router.push("/watch");
   };
+
+  useEffect(() => {
+    if (!user) {
+      setDriveReady(false);
+      return;
+    }
+    void authFetch("/api/watch-drive/status")
+      .then(async (res) => {
+        if (!res.ok) {
+          setDriveReady(false);
+          return;
+        }
+        const data = (await res.json()) as { ok?: boolean };
+        setDriveReady(Boolean(data.ok));
+      })
+      .catch(() => setDriveReady(false));
+  }, [user]);
 
   const fetchCloudFolders = useCallback(async () => {
     try {
@@ -1655,12 +1684,120 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
    * Large videos cannot POST through Netlify (~6MB body limit at the edge → empty 400).
    * Presign on our API (small JSON), then PUT file bytes directly to R2. Subtitles stay on /api/r2/upload.
    */
+  const startDriveUpload = useCallback(
+    (file: File) => {
+      if (!user) {
+        toast.info(t("watchPlaylistLogin"));
+        return;
+      }
+      if (!driveReady) {
+        toast.error(t("watchDriveNotConfigured"));
+        return;
+      }
+      setUploadViaDrive(true);
+      setUploading(true);
+      setUploadPct(0);
+      uploadPctDedupeRef.current = -1;
+
+      void (async () => {
+        let uploadFile = file;
+        if (shouldApplyMp4Faststart(file)) {
+          try {
+            uploadFile = await applyMp4Faststart(file, (pct) => {
+              if (pct !== uploadPctDedupeRef.current) {
+                uploadPctDedupeRef.current = pct;
+                setUploadPct(pct);
+              }
+            });
+          } catch {
+            toast.warning(t("watchFaststartSkipped"), { autoClose: 8000 });
+            uploadFile = file;
+          }
+        }
+
+        const form = new FormData();
+        form.append("file", uploadFile, uploadFile.name);
+
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/watch-drive/upload");
+        const token = getAuthToken();
+        if (token) {
+          xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+        }
+
+        xhr.upload.onprogress = (e) => {
+          if (!e.lengthComputable) {
+            return;
+          }
+          const pct = Math.max(
+            0,
+            Math.min(100, Math.round((e.loaded / e.total) * 100)),
+          );
+          if (pct !== uploadPctDedupeRef.current) {
+            uploadPctDedupeRef.current = pct;
+            setUploadPct(pct);
+          }
+        };
+        xhr.onerror = () => {
+          setUploadViaDrive(false);
+          setUploading(false);
+          toast.error(t("watchDriveUploadFailed"));
+        };
+        xhr.onload = async () => {
+          try {
+            if (xhr.status < 200 || xhr.status >= 300) {
+              let msg = t("watchDriveUploadFailed");
+              try {
+                const err = JSON.parse(xhr.responseText) as { error?: string };
+                if (err.error) {
+                  msg = err.error;
+                }
+              } catch {
+                /* ignore */
+              }
+              toast.error(msg);
+              return;
+            }
+            const data = JSON.parse(xhr.responseText) as {
+              url?: string;
+              key?: string;
+              fileId?: string;
+            };
+            if (!data.url || !data.key) {
+              toast.error(t("watchDriveUploadFailed"));
+              return;
+            }
+            await fetchCloudFolders();
+            const title = stripExt(uploadFile.name || "Video");
+            activeMediaTitleRef.current = title;
+            ingestCloudUrl(data.url);
+            setCloudDraft({
+              url: data.url,
+              key: data.key,
+              suggestedTitle: title,
+            });
+            setCloudTitle(title);
+            setCloudFolder("General");
+          } catch {
+            toast.error(t("watchDriveUploadFailed"));
+          } finally {
+            setUploadViaDrive(false);
+            setUploading(false);
+          }
+        };
+        xhr.send(form);
+      })();
+    },
+    [driveReady, fetchCloudFolders, ingestCloudUrl, t, user],
+  );
+
   const startCloudUpload = useCallback(
     (file: File) => {
       if (!user) {
         toast.info(t("watchPlaylistLogin"));
         return;
       }
+      setUploadViaDrive(false);
       setUploading(true);
       setUploadPct(0);
       uploadPctDedupeRef.current = -1;
@@ -1788,6 +1925,21 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       return;
     }
     startCloudUpload(f);
+  };
+
+  const onDriveFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] ?? null;
+    e.target.value = "";
+    if (!f) {
+      return;
+    }
+    const ok =
+      f.type.startsWith("video/") || /\.(mkv|webm|mp4|mov|m4v)$/i.test(f.name);
+    if (!ok) {
+      toast.error(t("watchDropInvalidType"));
+      return;
+    }
+    startDriveUpload(f);
   };
 
   const subtitleInputRef = useRef<HTMLInputElement>(null);
@@ -2595,6 +2747,22 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             >
               {t("watchCloudUpload")}
             </button>
+            <input
+              ref={driveInputRef}
+              type="file"
+              accept="video/*,.mkv,.webm,.mp4,.mov,.m4v"
+              className="sr-only"
+              onChange={onDriveFileChange}
+            />
+            <button
+              type="button"
+              disabled={uploading || !driveReady}
+              title={driveReady ? t("watchDriveUploadHint") : t("watchDriveNotConfigured")}
+              onClick={() => driveInputRef.current?.click()}
+              className="shrink-0 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-100 dark:hover:bg-emerald-950/60"
+            >
+              {t("watchDriveUpload")}
+            </button>
             <span
               className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-zinc-400"
               aria-hidden
@@ -2643,7 +2811,10 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
               />
             </div>
             <span className="shrink-0 text-[10px] font-medium tabular-nums text-zinc-600">
-              {t("watchCloudUploading").replace("{pct}", String(uploadPct))}
+              {(uploadViaDrive
+                ? t("watchDriveUploading")
+                : t("watchCloudUploading")
+              ).replace("{pct}", String(uploadPct))}
             </span>
           </div>
         ) : null}
@@ -2964,6 +3135,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                         const v = e.currentTarget;
                         setDuration(v.duration);
                         setUiTime(v.currentTime);
+                        syncSubtitleOverlay(v.currentTime);
                         setVolume(v.volume);
                         setPlaying(!v.paused);
                         markVideoPlayable(v);
@@ -3615,7 +3787,6 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             {desktopChatOpen ? (
               <WatchPartySidePanel
                 roomDisplayName={roomDisplayName}
-                mediaTitle={activeMediaTitleRef.current || undefined}
                 subtitleCues={subtitleCues}
                 hasSubtitleSource={Boolean(subtitleUrl)}
                 currentTime={displayTime}
@@ -3656,7 +3827,6 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             >
               <WatchPartySidePanel
                 roomDisplayName={roomDisplayName}
-                mediaTitle={activeMediaTitleRef.current || undefined}
                 subtitleCues={subtitleCues}
                 hasSubtitleSource={Boolean(subtitleUrl)}
                 currentTime={displayTime}

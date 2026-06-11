@@ -3,9 +3,26 @@ export type AuthUser = {
     id: string;
     username: string;
 };
-export async function getAuthUser(req: Request): Promise<AuthUser | null> {
+function authTokenFromRequest(req: Request): string | null {
     const auth = req.headers.get("authorization");
-    const token = auth?.startsWith("Bearer ") ? auth.slice(7).trim() : null;
+    const bearer = auth?.startsWith("Bearer ") ? auth.slice(7).trim() : null;
+    if (bearer) {
+        return bearer;
+    }
+    try {
+        const q = new URL(req.url).searchParams.get("access_token")?.trim();
+        if (q) {
+            return q;
+        }
+    }
+    catch {
+        /* ignore */
+    }
+    return null;
+}
+
+export async function getAuthUser(req: Request): Promise<AuthUser | null> {
+    const token = authTokenFromRequest(req);
     if (!token)
         return null;
     const db = supabaseForUserData();

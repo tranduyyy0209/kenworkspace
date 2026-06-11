@@ -202,8 +202,11 @@ export function GuardianDailyNewsPanel({
   const GUARDIAN_PAGE_SIZE = 30;
 
   const loadList = useCallback(
-    async (section: GuardianListSection) => {
-      setLoadingBySection((prev) => ({ ...prev, [section]: true }));
+    async (section: GuardianListSection, opts?: { silent?: boolean }) => {
+      const silent = opts?.silent ?? false;
+      if (!silent) {
+        setLoadingBySection((prev) => ({ ...prev, [section]: true }));
+      }
       setErrorBySection((prev) => ({ ...prev, [section]: null }));
       setNoKey(false);
       try {
@@ -230,29 +233,35 @@ export function GuardianDailyNewsPanel({
               preview: text.replace(/\s+/g, " ").trim().slice(0, 200),
             });
           }
-          setErrorBySection((prev) => ({
-            ...prev,
-            [section]: t("guardianListUnexpectedResponse").replace(
-              "{status}",
-              String(res.status),
-            ),
-          }));
-          setItemsBySection((prev) => ({ ...prev, [section]: [] }));
+          if (!silent) {
+            setErrorBySection((prev) => ({
+              ...prev,
+              [section]: t("guardianListUnexpectedResponse").replace(
+                "{status}",
+                String(res.status),
+              ),
+            }));
+            setItemsBySection((prev) => ({ ...prev, [section]: [] }));
+          }
           return;
         }
         if (res.status === 503) {
-          setNoKey(true);
-          setItemsBySection((prev) => ({ ...prev, [section]: [] }));
+          if (!silent) {
+            setNoKey(true);
+            setItemsBySection((prev) => ({ ...prev, [section]: [] }));
+          }
           return;
         }
         if (!res.ok) {
           const msg = json.error ?? t("dailyNewsGuardianLoadError");
           const code = json.code?.trim();
-          setErrorBySection((prev) => ({
-            ...prev,
-            [section]: code ? `${msg} (code: ${code})` : msg,
-          }));
-          setItemsBySection((prev) => ({ ...prev, [section]: [] }));
+          if (!silent) {
+            setErrorBySection((prev) => ({
+              ...prev,
+              [section]: code ? `${msg} (code: ${code})` : msg,
+            }));
+            setItemsBySection((prev) => ({ ...prev, [section]: [] }));
+          }
           return;
         }
         if (json.section && json.section !== section) {
@@ -262,11 +271,13 @@ export function GuardianDailyNewsPanel({
               got: json.section,
             });
           }
-          setErrorBySection((prev) => ({
-            ...prev,
-            [section]: t("dailyNewsGuardianLoadError"),
-          }));
-          setItemsBySection((prev) => ({ ...prev, [section]: [] }));
+          if (!silent) {
+            setErrorBySection((prev) => ({
+              ...prev,
+              [section]: t("dailyNewsGuardianLoadError"),
+            }));
+            setItemsBySection((prev) => ({ ...prev, [section]: [] }));
+          }
           return;
         }
         setItemsBySection((prev) => ({
@@ -274,11 +285,13 @@ export function GuardianDailyNewsPanel({
           [section]: json.items ?? [],
         }));
       } catch {
-        setErrorBySection((prev) => ({
-          ...prev,
-          [section]: t("dailyNewsGuardianLoadError"),
-        }));
-        setItemsBySection((prev) => ({ ...prev, [section]: [] }));
+        if (!silent) {
+          setErrorBySection((prev) => ({
+            ...prev,
+            [section]: t("dailyNewsGuardianLoadError"),
+          }));
+          setItemsBySection((prev) => ({ ...prev, [section]: [] }));
+        }
       } finally {
         setLoadingBySection((prev) => ({ ...prev, [section]: false }));
       }
@@ -291,13 +304,12 @@ export function GuardianDailyNewsPanel({
   const prevActiveSectionRef = useRef(activeSection);
 
   useEffect(() => {
-    const sectionChanged = prevActiveSectionRef.current !== activeSection;
     prevActiveSectionRef.current = activeSection;
 
     const items = itemsBySectionRef.current[activeSection];
-    // Refetch whenever the tab changes — CDN used to return Sport for every section.
-    if (!sectionChanged && items.length > 0) {
+    if (items.length > 0) {
       setLoadingBySection((prev) => ({ ...prev, [activeSection]: false }));
+      void loadList(activeSection, { silent: true });
       return;
     }
     void loadList(activeSection);

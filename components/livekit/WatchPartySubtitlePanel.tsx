@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { Loader2 } from "lucide-react";
 import { AddFlashcardModal } from "@/components/ielts";
 import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
@@ -14,24 +22,68 @@ import {
   exampleWithWatchTimestamp,
   formatWatchMediaTimestamp,
 } from "@/lib/watch-party-words-storage";
-import { activeCueIndex, type VttCue } from "@/lib/vtt-parse";
+import { findActiveCueIndex, type VttCue } from "@/lib/vtt-parse";
 
 type Props = {
   cues: VttCue[];
   currentTime: number;
   mediaKey: string;
-  mediaTitle?: string;
   hasSubtitleSource: boolean;
+  visible?: boolean;
 };
+
+/** Keep the active cue near the vertical center of the scroll area (not pinned to the bottom). */
+function scrollActiveLineToCenter(container: HTMLElement, row: HTMLElement) {
+  const containerRect = container.getBoundingClientRect();
+  const rowRect = row.getBoundingClientRect();
+  const rowCenter = rowRect.top + rowRect.height / 2;
+  const containerCenter = containerRect.top + containerRect.height / 2;
+  const delta = rowCenter - containerCenter;
+  if (Math.abs(delta) < 24) {
+    return;
+  }
+  container.scrollTop += delta;
+}
+
+const SubtitleCueRow = memo(function SubtitleCueRow({
+  cue,
+  idx,
+  active,
+  rowRef,
+}: {
+  cue: VttCue;
+  idx: number;
+  active: boolean;
+  rowRef?: RefObject<HTMLDivElement | null>;
+}) {
+  return (
+    <div
+      ref={active ? rowRef : undefined}
+      data-cue-idx={idx}
+      className={`flex cursor-text items-start gap-2 rounded-lg px-2 py-2 text-sm leading-relaxed transition-colors ${
+        active
+          ? "bg-red-50 text-red-900 ring-1 ring-red-200"
+          : "text-zinc-700 hover:bg-zinc-50"
+      }`}
+    >
+      <span className="shrink-0 tabular-nums text-[10px] font-medium text-zinc-400">
+        {formatWatchMediaTimestamp(cue.start)}
+      </span>
+      <span className="min-w-0 flex-1 select-text">{cue.text}</span>
+    </div>
+  );
+});
 
 export function WatchPartySubtitlePanel({
   cues,
   currentTime,
   mediaKey,
-  mediaTitle,
   hasSubtitleSource,
+  visible = true,
 }: Props) {
+  const scrollRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const activeLineRef = useRef<HTMLDivElement>(null);
 
   const [selection, setSelection] = useState<{
     text: string;
@@ -43,9 +95,21 @@ export function WatchPartySubtitlePanel({
   const [flashcardExample, setFlashcardExample] = useState("");
 
   const activeIdx = useMemo(
-    () => (cues.length ? activeCueIndex(cues, currentTime) : -1),
+    () => (cues.length ? findActiveCueIndex(cues, currentTime) : -1),
     [cues, currentTime],
   );
+
+  useEffect(() => {
+    if (!visible || selection) {
+      return;
+    }
+    const row = activeLineRef.current;
+    const container = scrollRef.current;
+    if (!row || !container) {
+      return;
+    }
+    scrollActiveLineToCenter(container, row);
+  }, [activeIdx, mediaKey, selection, visible]);
 
   const closeSelection = useCallback(() => {
     window.getSelection()?.removeAllRanges();
@@ -157,41 +221,17 @@ export function WatchPartySubtitlePanel({
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {mediaTitle ? (
-          <p className="shrink-0 truncate border-b border-zinc-100 px-3 py-2 text-[10px] text-zinc-400">
-            {mediaTitle}
-          </p>
-        ) : null}
-        <div
-          ref={rootRef}
-          onMouseUp={handleMouseUp}
-          className="min-h-0 flex-1 overflow-y-auto p-2"
-        >
-          <p className="mb-2 px-1 text-[10px] text-zinc-400">
-            Drag to select a word · Search / Translate / Add flashcard · video keeps playing
-          </p>
-          <div className="space-y-1">
-            {cues.map((cue, i) => {
-              const active = i === activeIdx;
-              return (
-                <div
-                  key={`${cue.start}-${i}`}
-                  data-cue-idx={i}
-                  className={`flex cursor-text items-start gap-2 rounded-lg px-2 py-2 text-sm leading-relaxed transition-colors ${
-                    active
-                      ? "bg-red-50 text-red-900 ring-1 ring-red-200"
-                      : "text-zinc-700 hover:bg-zinc-50"
-                  }`}
-                >
-                  <span className="shrink-0 tabular-nums text-[10px] font-medium text-zinc-400">
-                    {formatWatchMediaTimestamp(cue.start)}
-                  </span>
-                  <span className="min-w-0 flex-1 select-text">{cue.text}</span>
-                </div>
-              );
-            })}
-          </div>
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+        <div ref={rootRef} onMouseUp={handleMouseUp} className="space-y-1">
+          {cues.map((cue, i) => (
+            <SubtitleCueRow
+              key={`${cue.start}-${i}`}
+              cue={cue}
+              idx={i}
+              active={i === activeIdx}
+              rowRef={activeLineRef}
+            />
+          ))}
         </div>
       </div>
 
@@ -202,6 +242,13 @@ export function WatchPartySubtitlePanel({
           articleRootRef={rootRef}
           onClose={closeLookup}
           zIndex={240}
+          remeasureDeps={[
+            lookupOpen,
+            defineResult,
+            translateResult,
+            defineLoading,
+            translateLoading,
+          ]}
           toolbar={
             <SelectionLookupToolbar
               onSearch={() => void runDefine(selection.text)}

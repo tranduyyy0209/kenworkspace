@@ -84,3 +84,14 @@ export function activeCueIndex(cues: VttCue[], timeSec: number): number {
     }
     return -1;
 }
+
+/** Prefer the in-range cue (matches overlay); fall back to the most recent started cue. */
+export function findActiveCueIndex(cues: VttCue[], timeSec: number): number {
+    for (let i = 0; i < cues.length; i++) {
+        const c = cues[i]!;
+        if (timeSec >= c.start && timeSec < c.end) {
+            return i;
+        }
+    }
+    return activeCueIndex(cues, timeSec);
+}

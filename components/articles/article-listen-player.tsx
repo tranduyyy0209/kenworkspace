@@ -514,6 +514,10 @@ export function ArticleListenPlayer({
           return;
         }
         setListenState("playing");
+        const next = index + 1;
+        if (next < stream.totalChunks) {
+          void stream.waitForChunk(next).catch(() => {});
+        }
       } catch (err) {
         if (stoppedRef.current || pausedRef.current) return;
         setError(
@@ -581,46 +585,51 @@ export function ArticleListenPlayer({
 
   useEffect(() => {
     const stream = streamRef.current;
-    if (!stream || !ttsProgress?.current) return;
+    const readyCount = ttsProgress?.current ?? 0;
+    if (!stream || readyCount <= 0) return;
+
+    const index = readyCount - 1;
+    if ((chunkDurationsRef.current[index] ?? 0) > 0) return;
 
     let cancelled = false;
     void (async () => {
-      for (let i = 0; i < ttsProgress.current; i += 1) {
+      try {
+        const blob = await stream.waitForChunk(index);
         if (cancelled) return;
-        if ((chunkDurationsRef.current[i] ?? 0) > 0) continue;
-        try {
-          const blob = await stream.waitForChunk(i);
-          const dur = await probeAudioBlobDuration(blob);
-          if (dur > 0 && !cancelled) {
-            chunkDurationsRef.current[i] = dur;
-            bumpAudioDurations();
-          }
-        } catch {
-          break;
+        const dur = await probeAudioBlobDuration(blob);
+        if (dur > 0 && !cancelled) {
+          chunkDurationsRef.current[index] = dur;
+          bumpAudioDurations();
         }
+      } catch {
+        /* chunk may still be loading or failed */
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [bumpAudioDurations, ttsProgress]);
+  }, [bumpAudioDurations, ttsProgress?.current]);
 
   useEffect(() => {
     if (!shouldPrefetchOpenAi || !speechText.trim()) return;
-    ensureStream();
+    const stream = ensureStream();
+    if (stream) {
+      void stream.waitForChunk(0).catch(() => {});
+    }
     return () => disposeStream();
   }, [disposeStream, ensureStream, shouldPrefetchOpenAi, speechText]);
 
   const startOpenAiPlayback = useCallback(() => {
     if (!speechText.trim()) return;
     stopPlayback();
+    disposeStream();
     stoppedRef.current = false;
     pausedRef.current = false;
     setError(null);
     ensureStream();
     void playOpenAiChunk(0);
-  }, [ensureStream, playOpenAiChunk, speechText, stopPlayback]);
+  }, [disposeStream, ensureStream, playOpenAiChunk, speechText, stopPlayback]);
 
   const launchBrowserSpeech = useCallback(
     (startIndex = 0) => {
@@ -721,20 +730,6 @@ export function ArticleListenPlayer({
     window.addEventListener(TTS_VOICE_CHANGE_EVENT, onVoiceChange);
     return () => window.removeEventListener(TTS_VOICE_CHANGE_EVENT, onVoiceChange);
   }, [disposeStream, stopPlayback]);
-
-  useEffect(() => {
-    if (!useOpenAi || (listenState !== "playing" && listenState !== "paused")) {
-      return;
-    }
-    let raf = 0;
-    const tick = () => {
-      setOpenAiClock((n) => n + 1);
-      syncOpenAiHighlight();
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [listenState, syncOpenAiHighlight, useOpenAi]);
 
   useEffect(() => {
     if (useOpenAi || listenProgressIdx < 0) return;

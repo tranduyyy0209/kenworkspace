@@ -10,7 +10,6 @@ type Tab = "chat" | "subtitles";
 
 type Props = {
   roomDisplayName: string;
-  mediaTitle?: string;
   subtitleCues: VttCue[];
   hasSubtitleSource: boolean;
   currentTime: number;
@@ -24,7 +23,6 @@ type Props = {
 
 export function WatchPartySidePanel({
   roomDisplayName,
-  mediaTitle,
   subtitleCues,
   hasSubtitleSource,
   currentTime,
@@ -88,15 +86,22 @@ export function WatchPartySidePanel({
           hideHeader
           className="min-h-0 flex-1 border-0 shadow-none rounded-none max-h-none"
         />
-      ) : (
+      ) : null}
+      <div
+        className={
+          tab === "subtitles"
+            ? "flex min-h-0 flex-1 flex-col overflow-hidden"
+            : "hidden"
+        }
+      >
         <WatchPartySubtitlePanel
           cues={subtitleCues}
           currentTime={currentTime}
           mediaKey={mediaKey}
-          mediaTitle={mediaTitle}
           hasSubtitleSource={hasSubtitleSource}
+          visible={tab === "subtitles"}
         />
-      )}
+      </div>
     </div>
   );
 }

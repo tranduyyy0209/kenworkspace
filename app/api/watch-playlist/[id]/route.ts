@@ -3,6 +3,7 @@ import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { parseYouTubeVideoId } from "@/lib/youtube-watch";
 import { isR2PublicMoviesUrl, isR2PublicSubtitlesUrl } from "@/lib/r2-url";
+import { isWatchDriveStreamUrl } from "@/lib/watch-drive-url";
 
 const MAX_TITLE = 200;
 const MAX_URL = 500;
@@ -40,7 +41,8 @@ export async function PATCH(req: Request, ctx: Ctx) {
             }
             const isYoutube = Boolean(parseYouTubeVideoId(u));
             const isR2 = isR2PublicMoviesUrl(u);
-            if (!isYoutube && !isR2) {
+            const isDrive = isWatchDriveStreamUrl(u);
+            if (!isYoutube && !isR2 && !isDrive) {
                 return NextResponse.json({ error: "invalid url" }, { status: 400 });
             }
             updates.youtube_url = u;

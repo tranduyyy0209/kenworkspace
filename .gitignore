@@ -28,6 +28,9 @@ out/
 # Cambridge listening mp3 (1.3GB — tải bằng script hoặc host riêng)
 /public/audios/
 
+# Watch Together — local Google Drive sync folder (default when WATCH_DRIVE_MOVIES_DIR unset)
+/data/watch-drive-movies/
+
 # production
 /build
 

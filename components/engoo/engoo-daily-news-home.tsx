@@ -538,7 +538,11 @@ export function EngooDailyNewsHomeInner({
   const [allItems, setAllItems] = useState<EngooListCard[]>(
     hasServerData ? initialData!.items : [],
   );
+  const [nextCursor, setNextCursor] = useState<string | null>(
+    hasServerData ? (initialData?.nextCursor ?? null) : null,
+  );
   const [listLoading, setListLoading] = useState(!hasServerData);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -547,6 +551,8 @@ export function EngooDailyNewsHomeInner({
   /** Max pages to show — caps how many articles we fetch. */
   const MAX_PAGES = 10;
   const MAX_ARTICLES = PAGE_SIZE * MAX_PAGES;
+  const nextCursorRef = useRef(nextCursor);
+  nextCursorRef.current = nextCursor;
 
   const setCategorySlug = useCallback(
     (slug: string) => {
@@ -562,98 +568,88 @@ export function EngooDailyNewsHomeInner({
     [pathname, router, hubQueryKey],
   );
 
-  // Fetch a bounded window of articles (up to MAX_ARTICLES) then stop.
-  const crawlAbortRef = useRef<AbortController | null>(null);
-  const fetchBoundedItems = useCallback(async (slug: string, limit: number) => {
-    crawlAbortRef.current?.abort();
+  const listFetchAbortRef = useRef<AbortController | null>(null);
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
+
+  const fetchFirstPage = useCallback(async (slug: string) => {
+    listFetchAbortRef.current?.abort();
+    loadMoreAbortRef.current?.abort();
     const ctrl = new AbortController();
-    crawlAbortRef.current = ctrl;
+    listFetchAbortRef.current = ctrl;
 
     setError(null);
     setListLoading(true);
+    setLoadingMore(false);
     setAllItems([]);
+    setNextCursor(null);
     setCurrentPage(1);
 
-    const accumulated: EngooListCard[] = [];
-    let cursor: string | null = null;
-    let firstPageDone = false;
-
     try {
-      while (!ctrl.signal.aborted && accumulated.length < limit) {
-        const batchSize = Math.min(50, limit - accumulated.length);
-        const res: Response = await fetch(
-          listQuery(slug, { cursor, pageSize: batchSize }),
-          { signal: ctrl.signal },
-        );
-        const parsed = await parseResponseJson<EngooListApiResponse>(res);
-        if (!parsed.ok) {
-          setError(parsed.message);
-          break;
-        }
-        if (ctrl.signal.aborted) break;
-        const batch = parsed.data.items ?? [];
-        accumulated.push(...batch);
-        if (ctrl.signal.aborted) break;
-        // Show first batch immediately while fetching rest
-        if (!firstPageDone) {
-          setAllItems([...accumulated]);
-          setListLoading(false);
-          firstPageDone = true;
-        } else {
-          setAllItems([...accumulated]);
-        }
-        cursor = parsed.data.nextCursor ?? null;
-        if (!cursor || accumulated.length >= limit) break;
+      const res = await fetch(
+        listQuery(slug, { pageSize: PAGE_SIZE }),
+        { signal: ctrl.signal },
+      );
+      const parsed = await parseResponseJson<EngooListApiResponse>(res);
+      if (!parsed.ok) {
+        if (!ctrl.signal.aborted) setError(parsed.message);
+        return;
       }
+      if (ctrl.signal.aborted) return;
+      setAllItems(parsed.data.items ?? []);
+      setNextCursor(parsed.data.nextCursor ?? null);
     } catch {
       if (!ctrl.signal.aborted) setError("Network error");
     } finally {
-      if (!ctrl.signal.aborted) {
-        setAllItems([...accumulated.slice(0, limit)]);
-        setListLoading(false);
-      }
+      if (!ctrl.signal.aborted) setListLoading(false);
     }
   }, []);
 
-  // Skip the initial "all" category fetch when the server already pre-fetched the data.
+  const loadMoreItems = useCallback(async (slug: string) => {
+    const cursor = nextCursorRef.current;
+    if (!cursor) return;
+
+    loadMoreAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    loadMoreAbortRef.current = ctrl;
+    setLoadingMore(true);
+
+    try {
+      const res = await fetch(
+        listQuery(slug, { cursor, pageSize: PAGE_SIZE }),
+        { signal: ctrl.signal },
+      );
+      const parsed = await parseResponseJson<EngooListApiResponse>(res);
+      if (!parsed.ok || ctrl.signal.aborted) return;
+      const batch = parsed.data.items ?? [];
+      if (ctrl.signal.aborted) return;
+      setAllItems((prev) => {
+        const merged = [...prev, ...batch];
+        return merged.length > MAX_ARTICLES
+          ? merged.slice(0, MAX_ARTICLES)
+          : merged;
+      });
+      setNextCursor(parsed.data.nextCursor ?? null);
+    } catch {
+      /* abort or network error — keep showing loaded items */
+    } finally {
+      if (!ctrl.signal.aborted) setLoadingMore(false);
+    }
+  }, []);
+
+  // Skip the initial "all" category fetch when the server already pre-fetched page 1.
   const skipInitialRef = useRef(hasServerData);
 
   useEffect(() => {
     if (skipInitialRef.current) {
       skipInitialRef.current = false;
-      // Load remaining pages in background if server data had a nextCursor.
-      // Uses fetchBoundedItems via the shared abort ref so category switches
-      // properly cancel this background work.
-      if (initialData?.nextCursor) {
-        const ctrl = new AbortController();
-        crawlAbortRef.current = ctrl;
-        void (async () => {
-          const accumulated: EngooListCard[] = [...(initialData?.items ?? [])];
-          let cursor: string | null = initialData?.nextCursor ?? null;
-          try {
-            while (cursor && !ctrl.signal.aborted && accumulated.length < MAX_ARTICLES) {
-              const batchSize = Math.min(50, MAX_ARTICLES - accumulated.length);
-              const res = await fetch(
-                listQuery(activeCategory.slug, { cursor, pageSize: batchSize }),
-                { signal: ctrl.signal },
-              );
-              if (ctrl.signal.aborted) break;
-              const parsed = await parseResponseJson<EngooListApiResponse>(res);
-              if (!parsed.ok || ctrl.signal.aborted) break;
-              accumulated.push(...(parsed.data.items ?? []));
-              if (ctrl.signal.aborted) break;
-              setAllItems([...accumulated.slice(0, MAX_ARTICLES)]);
-              cursor = parsed.data.nextCursor ?? null;
-            }
-          } catch { /* abort or network error */ }
-        })();
-      }
-    } else {
-      void fetchBoundedItems(activeCategory.slug, MAX_ARTICLES);
+      return;
     }
-    return () => { crawlAbortRef.current?.abort(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCategory.slug, fetchBoundedItems]);
+    void fetchFirstPage(activeCategory.slug);
+    return () => {
+      listFetchAbortRef.current?.abort();
+      loadMoreAbortRef.current?.abort();
+    };
+  }, [activeCategory.slug, fetchFirstPage]);
 
   // Deduplicate by masterId — the API can return the same article more than once
   const dedupedItems = useMemo(() => {
@@ -694,12 +690,33 @@ export function EngooDailyNewsHomeInner({
     setCurrentPage(1);
   }, [searchQuery, activeCategory.slug]);
 
+  // Fetch the next API page only when the user paginates past loaded items.
+  useEffect(() => {
+    if (listLoading || loadingMore || !nextCursor) return;
+    const needed = currentPage * PAGE_SIZE;
+    if (allItems.length >= needed || allItems.length >= MAX_ARTICLES) return;
+    void loadMoreItems(activeCategory.slug);
+  }, [
+    currentPage,
+    allItems.length,
+    nextCursor,
+    listLoading,
+    loadingMore,
+    activeCategory.slug,
+    loadMoreItems,
+  ]);
+
   useEffect(() => {
     clearExportError();
   }, [activeCategory.slug, clearExportError]);
 
   const visibleFilteredCount = filteredForSearch.length;
-  const totalPages = Math.max(1, Math.ceil(visibleFilteredCount / PAGE_SIZE));
+  const loadedPages = Math.max(1, Math.ceil(visibleFilteredCount / PAGE_SIZE));
+  const hasMoreToFetch =
+    Boolean(nextCursor) && dedupedItems.length < MAX_ARTICLES;
+  const totalPages = hasMoreToFetch
+    ? Math.min(MAX_PAGES, loadedPages + 1)
+    : Math.min(MAX_PAGES, loadedPages);
   const safePage = Math.min(currentPage, totalPages);
   const pageItems = filteredForSearch.slice(
     (safePage - 1) * PAGE_SIZE,
@@ -736,8 +753,10 @@ export function EngooDailyNewsHomeInner({
     isAllTab &&
     !searchQuery.trim() &&
     (featured !== null || spotlights.length > 0);
-  const storyStagger = (idx: number) =>
-    featured !== null || spotlights.length > 0 ? 3 + idx : idx;
+  const storyStagger = (idx: number) => {
+    if (safePage > 1 || searchQuery.trim()) return undefined;
+    return featured !== null || spotlights.length > 0 ? 3 + idx : idx;
+  };
 
   const engooKindleSelectProps = useCallback(
     (masterId: string) => {
