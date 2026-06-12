@@ -116,6 +116,16 @@ export type ReadingMultipleChoiceBlock = {
         }>;
     }>;
 };
+export type ReadingChooseTwoBlock = {
+    type: "chooseTwo";
+    instruction: string;
+    question: string;
+    options: Array<{
+        letter: string;
+        text: string;
+    }>;
+    qNums: readonly [number, number];
+};
 export type ReadingSummaryFromListBlock = {
     type: "summaryFromList";
     instruction: string;
@@ -139,6 +149,7 @@ export type ReadingQuestionBlock =
     | ReadingMatchPersonBlock
     | ReadingSummaryCompletionBlock
     | ReadingMultipleChoiceBlock
+    | ReadingChooseTwoBlock
     | ReadingSummaryFromListBlock;
 export type ReadingContentMap = {
     /** Cambridge 11–19: skip passage/notes heuristic parsers. */

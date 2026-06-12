@@ -5,7 +5,7 @@ import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 
 export const runtime = "nodejs";
 
-/** POST — draw one random card from the shared pool and remove it. */
+/** POST — draw one random card from the pool (card stays in pool). */
 export async function POST(req: NextRequest) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

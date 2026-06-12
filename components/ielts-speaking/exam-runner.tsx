@@ -1,24 +1,12 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
-import {
-  examinerConvoText,
-  SpeakingExamConversation,
-  SpeakingQuestionPeek,
-  type ExamConvoTurn,
-} from "@/components/ielts-speaking/speaking-exam-conversation";
 import { SpeakingMockResults } from "@/components/ielts-speaking/speaking-mock-results";
-import { SpeakingParticipantTile } from "@/components/ielts-speaking/speaking-participant-tile";
-import { MeetsMicPrecheck } from "@/components/livekit/MeetsMicPrecheck";
-import {
-  speakingPartAccent,
-  speakingPartFromSegmentKind,
-} from "@/components/ielts-speaking/speaking-part-accent";
 import {
   buildSpeakingExamSegments,
-  formatPart2CueCardText,
   parsePart2Cue,
   SPEAKING_EXAM_TIMING,
+  type ExamSegment,
   type GeneratedSpeakingExam,
 } from "@/lib/ielts-speaking-exam-segments";
 import {
@@ -28,17 +16,10 @@ import {
 } from "@/lib/ielts-speaking-exam-machine";
 import { uniqueMockQuestionsFromSegments } from "@/lib/ielts-speaking-mock-score";
 import {
-  examinerDisplayForSegment,
-  examinerQuestionScriptForSegment,
-  PART_INTRO,
-  partTransitionAtIndex,
   resolveExaminerVoiceMode,
-  shouldSkipExaminerIntros,
-  speakExaminerScript,
   stopExaminerSpeech,
   type ExaminerVoiceMode,
 } from "@/lib/ielts-speaking-examiner-tts";
-import { TTS_VOICE_CHANGE_EVENT } from "@/lib/tts-voice-preference";
 import type { MockScoreAggregate } from "@/lib/ielts-speaking-mock-score";
 import type { TranslationKey } from "@/lib/i18n";
 import {
@@ -54,26 +35,8 @@ import {
   type SpeakingExamTranscriptLog,
 } from "@/lib/ielts-speaking-exam-transcript";
 import { useBrowserSpeechInput } from "@/lib/use-browser-speech-input";
-import { ArrowRight, Loader2, Play, Timer, Volume2, X } from "lucide-react";
+import { Mic, Timer, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-
-const EXAMINER_AVATAR_SRC =
-  "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80";
-
-const PRACTICE_MIC_OK_KEY = "ielts-speaking-practice-mic-ok";
-
-function practiceMicAlreadyOk(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    sessionStorage.getItem(PRACTICE_MIC_OK_KEY) === "1"
-  );
-}
-
-function markPracticeMicOk(): void {
-  if (typeof window !== "undefined") {
-    sessionStorage.setItem(PRACTICE_MIC_OK_KEY, "1");
-  }
-}
 
 function formatCountdown(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -86,18 +49,12 @@ export function SpeakingExamRunner({
   onExit,
   onComplete,
   variant = "embedded",
-  practiceOnly = false,
-  practicePlayPartIntro = false,
 }: {
   exam: GeneratedSpeakingExam;
   onExit: () => void;
   onComplete?: () => void;
   /** embedded = inline card (sidebar stays); fullscreen = legacy overlay */
   variant?: "embedded" | "fullscreen";
-  /** Single Cam question — conversation UI + AI score for this question only. */
-  practiceOnly?: boolean;
-  /** Single-question practice: part welcome on Q1 of each part only. */
-  practicePlayPartIntro?: boolean;
 }) {
   const { t, locale } = useI18n();
   const segments = buildSpeakingExamSegments(exam);
@@ -105,53 +62,40 @@ export function SpeakingExamRunner({
   const recordingTotal = uniqueMockQuestionsFromSegments(segments).length;
 
   const [examinerVoice, setExaminerVoice] = useState<ExaminerVoiceMode>("browser");
+  const [examinerVoiceResolved, setExaminerVoiceResolved] = useState(false);
+
+  const examinerVoiceActive = examinerVoice !== "off";
+
   const [phase, setPhase] = useState<SpeakingExamPhase>("ready");
-  const [micPrecheckDone, setMicPrecheckDone] = useState(
-    () => practiceOnly && practiceMicAlreadyOk(),
-  );
-  const [starting, setStarting] = useState(false);
   const [segmentIndex, setSegmentIndex] = useState(0);
-  const [activeSegment, setActiveSegment] = useState<
-    (typeof segments)[number] | null
-  >(null);
   const [recordingQuestionIndex, setRecordingQuestionIndex] = useState<
     number | null
   >(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [uploadedCount, setUploadedCount] = useState(0);
   const [uploadSkippedCount, setUploadSkippedCount] = useState(0);
   const [mockResult, setMockResult] = useState<MockScoreAggregate | null>(null);
   const [scoringTotal, setScoringTotal] = useState(0);
   const [scoringDone, setScoringDone] = useState(0);
-  const [convoTurns, setConvoTurns] = useState<ExamConvoTurn[]>([]);
-  const [listening, setListening] = useState(false);
-  const [replayingQuestion, setReplayingQuestion] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState("");
 
   const cancelledRef = useRef(false);
-  const prevPhaseRef = useRef<SpeakingExamPhase>("ready");
   const micBoostRef = useRef<BoostedMicSession | null>(null);
   const transcriptLogRef = useRef<SpeakingExamTranscriptLog>(
     createSpeakingExamTranscriptLog(),
   );
   const speechCaptureActiveRef = useRef(false);
+  const speechStartedRef = useRef(false);
   const activeRecordingSegmentKeyRef = useRef<string | null>(null);
-  const examControlsRef = useRef({
-    skipExaminer: false,
-    finishSegment: false,
-    finishExamEarly: false,
-  });
-  const speechApiRef = useRef<ReturnType<typeof useBrowserSpeechInput> | null>(
-    null,
-  );
 
   const syncLiveTranscript = useCallback(() => {
-    /* transcript log updated for upload/scoring; no live UI display */
+    setLiveTranscript(transcriptLogRef.current.fullText);
   }, []);
 
   const speech = useBrowserSpeechInput({
     lang: "en-US",
     beeps: false,
-    assumeMicGranted: true,
     onAppendFinal: (chunk) => {
       if (!speechCaptureActiveRef.current) return;
       if (appendSpeakingExamSpeech(transcriptLogRef.current, chunk)) {
@@ -159,46 +103,13 @@ export function SpeakingExamRunner({
       }
     },
   });
-  speechApiRef.current = speech;
 
   const releaseMic = useCallback(() => {
     micBoostRef.current?.dispose();
     micBoostRef.current = null;
   }, []);
 
-  const segment = activeSegment ?? segments[segmentIndex] ?? null;
-
-  const skipExaminerIntros = shouldSkipExaminerIntros(segments, {
-    singleQuestionPractice: practiceOnly,
-    playPartIntro: practicePlayPartIntro,
-  });
-  const examinerOpts = { practiceOnly: skipExaminerIntros };
-
-  const resetExamControls = useCallback(() => {
-    examControlsRef.current = {
-      skipExaminer: false,
-      finishSegment: false,
-      finishExamEarly: false,
-    };
-  }, []);
-
-  const skipExaminer = useCallback(() => {
-    examControlsRef.current.skipExaminer = true;
-    stopExaminerSpeech();
-  }, []);
-
-  const finishAnswer = useCallback(() => {
-    examControlsRef.current.finishSegment = true;
-  }, []);
-
-  const finishMockEarly = useCallback(() => {
-    if (practiceOnly) return;
-    const ok = window.confirm(t("speakingExamRunnerFinishEarlyConfirm"));
-    if (!ok) return;
-    examControlsRef.current.finishExamEarly = true;
-    examControlsRef.current.finishSegment = true;
-    stopExaminerSpeech();
-  }, [practiceOnly, t]);
+  const segment = segments[segmentIndex] ?? null;
 
   const exitRunner = useCallback(() => {
     if (phase === "scoring") {
@@ -216,53 +127,38 @@ export function SpeakingExamRunner({
     onExit();
   }, [onComplete, onExit]);
 
-  const refreshExaminerVoice = useCallback(() => {
-    void resolveExaminerVoiceMode().then((mode) => setExaminerVoice(mode));
+  useEffect(() => {
+    let cancelled = false;
+    void resolveExaminerVoiceMode().then((mode) => {
+      if (!cancelled) {
+        setExaminerVoice(mode);
+        setExaminerVoiceResolved(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  useEffect(() => {
-    refreshExaminerVoice();
-  }, [refreshExaminerVoice]);
-
-  useEffect(() => {
-    const onVoiceChange = () => refreshExaminerVoice();
-    window.addEventListener(TTS_VOICE_CHANGE_EVENT, onVoiceChange);
-    return () => window.removeEventListener(TTS_VOICE_CHANGE_EVENT, onVoiceChange);
-  }, [refreshExaminerVoice]);
-
-  useEffect(() => {
-    return () => {
-      cancelledRef.current = true;
-      stopExaminerSpeech();
-      speechApiRef.current?.stop({ withEndBeep: false });
-      releaseMic();
-    };
-  }, [releaseMic]);
-
   const runExam = useCallback(async () => {
-    if (starting) return;
+    if (!examinerVoiceResolved) return;
 
     cancelledRef.current = false;
-    resetExamControls();
-    setStarting(true);
     setError(null);
+    setUploadedCount(0);
     setUploadSkippedCount(0);
     setMockResult(null);
     setScoringTotal(0);
     setScoringDone(0);
     transcriptLogRef.current = createSpeakingExamTranscriptLog();
     speechCaptureActiveRef.current = false;
+    speechStartedRef.current = false;
     activeRecordingSegmentKeyRef.current = null;
-    setConvoTurns([]);
-    setListening(false);
-    setSegmentIndex(0);
-    setActiveSegment(null);
-    prevPhaseRef.current = "ready";
+    setLiveTranscript("");
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setError(t("voiceNotSupported"));
       setPhase("error");
-      setStarting(false);
       return;
     }
 
@@ -283,36 +179,21 @@ export function SpeakingExamRunner({
         setError(t("couldNotStartMic"));
       }
       setPhase("error");
-      setStarting(false);
       return;
     }
 
-    setStarting(false);
-
     const mic = micBoostRef.current!;
-    const voiceMode: ExaminerVoiceMode =
-      examinerVoice !== "off" ? examinerVoice : "off";
+    const voiceMode: ExaminerVoiceMode = examinerVoiceActive
+      ? examinerVoice
+      : "off";
 
     await runSpeakingExamMachine({
       exam,
       micSession: mic,
-      examinerEnabled: examinerVoice !== "off",
+      examinerEnabled: examinerVoiceActive,
       examinerVoice: voiceMode,
       locale: locale === "vi" ? "vi" : "en",
       cancelled: () => cancelledRef.current,
-      practiceOnly,
-      practicePlayPartIntro,
-      controls: {
-        shouldSkipExaminer: () => examControlsRef.current.skipExaminer,
-        shouldFinishSegment: () => examControlsRef.current.finishSegment,
-        shouldFinishExamEarly: () => examControlsRef.current.finishExamEarly,
-        clearSkipExaminer: () => {
-          examControlsRef.current.skipExaminer = false;
-        },
-        clearFinishSegment: () => {
-          examControlsRef.current.finishSegment = false;
-        },
-      },
       t: (key) => t(key as TranslationKey),
       scoreMock: (questions, onProgress) =>
         scoreMockQuestionsWithProgress(
@@ -323,31 +204,10 @@ export function SpeakingExamRunner({
       getSegmentTranscript: (segmentKey) =>
         segmentTranscriptText(transcriptLogRef.current, segmentKey),
       handlers: {
-        onConvoTurn: (turn) => {
-          setConvoTurns((prev) => [
-            ...prev,
-            {
-              id: turn.id,
-              role: turn.role,
-              text: turn.text,
-            },
-          ]);
-        },
         onContext: (ctx) => {
           const seg = ctx.segment;
           const recordingNow =
             ctx.phase === "segment" && Boolean(seg?.recordsAudio);
-
-          if (prevPhaseRef.current !== "examiner" && ctx.phase === "examiner") {
-            examControlsRef.current.skipExaminer = false;
-          }
-          if (prevPhaseRef.current === "segment" && ctx.phase !== "segment") {
-            examControlsRef.current.finishSegment = false;
-          }
-          if (prevPhaseRef.current !== "segment" && ctx.phase === "segment") {
-            examControlsRef.current.finishSegment = false;
-          }
-
           if (recordingNow && seg) {
             if (activeRecordingSegmentKeyRef.current !== seg.segmentKey) {
               activeRecordingSegmentKeyRef.current = seg.segmentKey;
@@ -355,579 +215,318 @@ export function SpeakingExamRunner({
               syncLiveTranscript();
             }
             speechCaptureActiveRef.current = true;
-            const api = speechApiRef.current;
-            if (api?.supported && !api.listening) {
-              void api.start();
+            if (speech.supported && !speechStartedRef.current) {
+              speechStartedRef.current = true;
+              void speech.start();
             }
-          } else {
-            if (activeRecordingSegmentKeyRef.current) {
-              activeRecordingSegmentKeyRef.current = null;
-              speechApiRef.current?.flushInterim();
-              endSpeakingExamSegment(transcriptLogRef.current);
-              syncLiveTranscript();
-            }
+          } else if (activeRecordingSegmentKeyRef.current) {
+            activeRecordingSegmentKeyRef.current = null;
             speechCaptureActiveRef.current = false;
-            speechApiRef.current?.stop({ withEndBeep: false });
-          }
-
-          if (
-            practiceOnly &&
-            prevPhaseRef.current === "examiner" &&
-            ctx.phase === "segment" &&
-            seg
-          ) {
-            const isPart2Practice =
-              practiceOnly &&
-              skipExaminerIntros &&
-              (seg.kind === "part2_prep" || seg.kind === "part2_speak");
-            if (!isPart2Practice) {
-              const { text, audioOnly, peekText } = examinerConvoText(
-                seg,
-                segments,
-                ctx.segmentIndex,
-                t,
-                examinerOpts,
-              );
-              setConvoTurns((prev) => [
-                ...prev,
-                {
-                  id: `${seg.segmentKey}:examiner`,
-                  role: "examiner",
-                  text,
-                  audioOnly,
-                  peekText,
-                },
-              ]);
-            }
-          }
-
-          if (
-            practiceOnly &&
-            prevPhaseRef.current === "segment" &&
-            ctx.phase !== "segment" &&
-            seg?.recordsAudio
-          ) {
-            const answer =
-              segmentTranscriptText(transcriptLogRef.current, seg.segmentKey) ||
-              "…";
-            setConvoTurns((prev) => {
-              const id = `${seg.segmentKey}:candidate`;
-              if (prev.some((t) => t.id === id)) return prev;
-              return [
-                ...prev,
-                {
-                  id,
-                  role: "candidate" as const,
-                  text: answer,
-                },
-              ];
-            });
-          }
-
-          if (
-            ctx.phase === "upload" ||
-            ctx.phase === "scoring" ||
-            ctx.phase === "results" ||
-            ctx.phase === "error"
-          ) {
-            stopExaminerSpeech();
-            examControlsRef.current.skipExaminer = true;
+            endSpeakingExamSegment(transcriptLogRef.current);
           }
 
           if (ctx.mockResult) {
             setMockResult(ctx.mockResult);
           }
 
-          prevPhaseRef.current = ctx.phase;
           setPhase(ctx.phase);
           setSegmentIndex(ctx.segmentIndex);
-          setActiveSegment(ctx.segment);
           setRecordingQuestionIndex(ctx.recordingQuestionIndex);
           setSecondsLeft(ctx.secondsLeft);
-          setListening(Boolean(ctx.listening));
+          setUploadedCount(ctx.uploadedCount);
           setUploadSkippedCount(ctx.uploadSkippedCount);
           setScoringTotal(ctx.scoringTotal);
           setScoringDone(ctx.scoringDone);
           setError(ctx.error);
         },
         onMockResult: (result) => setMockResult(result),
-        onUploadStats: (_uploaded, skipped) => {
+        onUploadStats: (uploaded, skipped) => {
+          setUploadedCount(uploaded);
           setUploadSkippedCount(skipped);
         },
       },
     });
 
-    speechApiRef.current?.flushInterim();
-    speechApiRef.current?.stop({ withEndBeep: false });
+    speech.flushInterim();
+    speech.stop({ withEndBeep: false });
+    speechStartedRef.current = false;
     speechCaptureActiveRef.current = false;
-    stopExaminerSpeech();
     releaseMic();
   }, [
     exam,
     examinerVoice,
+    examinerVoiceActive,
+    examinerVoiceResolved,
     locale,
     releaseMic,
-    resetExamControls,
-    starting,
+    speech,
     syncLiveTranscript,
-    practiceOnly,
-    practicePlayPartIntro,
-    finishMockEarly,
-    skipExaminerIntros,
     t,
   ]);
 
-  const practiceAutoStartedRef = useRef(false);
-
-  const handlePracticeMicReady = useCallback(() => {
-    markPracticeMicOk();
-    setMicPrecheckDone(true);
-  }, []);
-
   useEffect(() => {
-    if (!practiceOnly || !micPrecheckDone || phase !== "ready" || starting) return;
-    if (practiceAutoStartedRef.current) return;
-    practiceAutoStartedRef.current = true;
-    void runExam();
-  }, [practiceOnly, micPrecheckDone, phase, starting, runExam]);
+    return () => {
+      cancelledRef.current = true;
+      stopExaminerSpeech();
+      speech.stop({ withEndBeep: false });
+      releaseMic();
+    };
+  }, [releaseMic, speech]);
+
+  function segmentStatusKey(seg: ExamSegment): TranslationKey {
+    if (seg.kind === "part2_prep") return "speakingExamRunnerPrep";
+    return "speakingExamRunnerRecording";
+  }
 
   const part2Cue =
     segment?.kind === "part2_prep" || segment?.kind === "part2_speak"
       ? parsePart2Cue(segment.question.text)
       : null;
 
-  const inExam =
+  const p1Count = segments.filter((s) => s.kind === "part1").length;
+  const p3Count = segments.filter((s) => s.kind === "part3").length;
+
+  const showSegmentUi =
     phase === "examiner" ||
     phase === "segment" ||
+    phase === "upload" ||
     phase === "transition";
 
-  const examinerDisplay = segment
-    ? examinerDisplayForSegment(segment, segments, segmentIndex, examinerOpts)
-    : null;
+  const canStart = examinerVoiceResolved;
 
-  const isRecording =
-    Boolean(segment?.recordsAudio) && phase === "segment";
-
-  const isPrep = segment?.kind === "part2_prep" && phase === "segment";
-
-  const part2CueCardText =
-    part2Cue && part2Cue.question.trim()
-      ? formatPart2CueCardText(part2Cue)
-      : null;
-
-  const showPersistentPart2Cue =
-    inExam &&
-    segment &&
-    (segment.kind === "part2_prep" || segment.kind === "part2_speak") &&
-    part2CueCardText;
-
-  const fullMockMinimalPanel = !practiceOnly;
-  const examHasPart2 = segments.some(
-    (s) => s.kind === "part2_prep" || s.kind === "part2_speak",
-  );
-
-  const currentQuestionText =
-    segment &&
-    (segment.kind === "part2_prep" || segment.kind === "part2_speak") &&
-    part2Cue
-      ? part2CueCardText
-      : segment?.question.text ?? null;
-
-  const replayQuestionAudio = async () => {
-    if (!segment || examinerVoice === "off" || replayingQuestion) return;
-    const text =
-      examinerQuestionScriptForSegment(
-        segment,
-        segments,
-        segmentIndex,
-        examinerOpts,
-      ) ||
-      currentQuestionText ||
-      segment.question.text;
-    if (!text.trim()) return;
-    setReplayingQuestion(true);
-    stopExaminerSpeech();
-    try {
-      await speakExaminerScript(text, {
-        rate: SPEAKING_EXAM_TIMING.examinerSpeechRate,
-        timeoutMs: 60_000,
-        voiceMode: examinerVoice,
-      });
-    } finally {
-      setReplayingQuestion(false);
-    }
-  };
-
-  const liveExaminerText =
-    !fullMockMinimalPanel &&
-    phase === "examiner" &&
-    segment &&
-    examinerDisplay &&
-    !showPersistentPart2Cue
-      ? examinerDisplay.showCueCard && part2Cue
-        ? part2CueCardText
-        : examinerDisplay.text ??
-          (segment.kind === "part1" || segment.kind === "part3"
-            ? t("speakingExamRunnerConvoQuestionHeard")
-            : null)
-      : null;
-
-  const partKey = segment ? speakingPartFromSegmentKind(segment.kind) : "1";
-  const partLabel =
-    partKey === "1"
-      ? t("speakingPart1")
-      : partKey === "2"
-        ? t("speakingPart2CueCard")
-        : t("speakingPart3");
-  const accent = speakingPartAccent(partKey);
-
-  const upcomingPartTransition =
-    phase === "transition"
-      ? partTransitionAtIndex(segments, segmentIndex + 1, examinerOpts)
-      : null;
-  const transitionPauseHint =
-    phase === "transition" && !fullMockMinimalPanel
-      ? upcomingPartTransition
-        ? upcomingPartTransition === "welcome_part1"
-          ? `${PART_INTRO.welcome_mock} ${PART_INTRO.welcome_part1}`
-          : PART_INTRO[upcomingPartTransition]
-        : t("speakingExamRunnerConvoPause")
-      : null;
+  const showLiveTranscript =
+    phase !== "ready" &&
+    (liveTranscript.trim().length > 0 ||
+      showSegmentUi ||
+      phase === "scoring" ||
+      phase === "results");
 
   const shellClass =
     variant === "fullscreen"
-      ? "fixed inset-0 z-[70] flex flex-col bg-zinc-100 dark:bg-zinc-950"
-      : "flex h-[min(72vh,640px)] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-md ring-1 ring-zinc-200/60 dark:border-zinc-800 dark:bg-zinc-900 dark:ring-zinc-700/50";
-
-  const showResults = phase === "results";
+      ? "fixed inset-0 z-[70] flex flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
+      : "flex h-[min(72vh,640px)] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-md ring-1 ring-zinc-200/60 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:ring-zinc-700/50";
 
   return (
     <div className={shellClass}>
-      {!showResults ? (
-        <>
-          <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-5 pb-4 pt-1 dark:border-zinc-700">
-            <div className="flex min-w-0 items-center gap-2">
-              <span
-                className={`inline-flex shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${
-                  phase === "ready"
-                    ? "bg-zinc-200 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100"
-                    : accent.badge
-                }`}
-              >
-                {phase === "ready"
-                  ? practiceOnly
-                    ? t("speakingCamQuestionPractice")
-                    : t("speakingExamContinuous")
-                  : partLabel}
-              </span>
-              {inExam && segment ? (
-                <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
-                  {recordingQuestionIndex != null
-                    ? t("speakingExamRunnerRecordingProgress")
-                        .replace("{current}", String(recordingQuestionIndex))
-                        .replace("{total}", String(recordingTotal))
-                    : t("speakingExamRunnerProgress")
-                        .replace("{current}", String(segmentIndex + 1))
-                        .replace("{total}", String(total))}
+      <header className="flex items-center justify-between gap-3 border-b border-zinc-200 bg-white/80 px-4 py-3 backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-900/80">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            {t("speakingExamContinuous")}
+          </p>
+          {showSegmentUi && segment ? (
+            <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              {recordingQuestionIndex != null
+                ? t("speakingExamRunnerRecordingProgress")
+                    .replace("{current}", String(recordingQuestionIndex))
+                    .replace("{total}", String(recordingTotal))
+                : t("speakingExamRunnerProgress")
+                    .replace("{current}", String(segmentIndex + 1))
+                    .replace("{total}", String(total))}
+              {" · "}
+              {segment.progressLabel}
+            </p>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={exitRunner}
+          className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+          aria-label={t("ariaClose")}
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </header>
+
+      <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto px-4 py-6">
+        {phase === "ready" && (
+          <div className="max-w-md text-center">
+            <Mic className="mx-auto h-12 w-12 text-zinc-400 dark:text-zinc-500" strokeWidth={1.5} />
+            <h2 className="mt-4 text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+              {t("mockExamTitle")}
+            </h2>
+            <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+              {t("speakingExamRunnerIntro")}
+            </p>
+            <ul className="mt-4 space-y-1 text-left text-sm text-zinc-600 dark:text-zinc-400">
+              <li>
+                · Part 1: {p1Count} × {SPEAKING_EXAM_TIMING.part1AnswerSec}s
+              </li>
+              <li>
+                · Part 2: prep {SPEAKING_EXAM_TIMING.part2PrepSec}s + speak{" "}
+                {SPEAKING_EXAM_TIMING.part2SpeakSec}s
+              </li>
+              <li>
+                · Part 3: {p3Count} × {SPEAKING_EXAM_TIMING.part3AnswerSec}s
+              </li>
+            </ul>
+            <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-500">
+              {t("speakingExamRunnerHandsFree")}
+            </p>
+            <button
+              type="button"
+              disabled={!canStart}
+              onClick={() => void runExam()}
+              className="mt-8 inline-flex items-center gap-2 rounded-xl bg-amber-600 px-6 py-3 text-sm font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-700 dark:hover:bg-amber-600"
+            >
+              <Mic className="h-4 w-4" />
+              {!canStart ? t("loadingDots") : t("speakingExamRunnerStart")}
+            </button>
+          </div>
+        )}
+
+        {showSegmentUi && segment && (
+          <div className="w-full max-w-lg space-y-6 text-center">
+            <p
+              className={`text-sm font-semibold uppercase tracking-wide ${
+                phase === "upload"
+                  ? "text-zinc-600 dark:text-zinc-400"
+                  : phase === "transition"
+                    ? "text-zinc-600 dark:text-zinc-400"
+                    : phase === "examiner"
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : segment.recordsAudio
+                        ? "text-red-600 dark:text-red-400"
+                        : "text-amber-700 dark:text-amber-400"
+              }`}
+            >
+              {phase === "examiner" ? (
+                <span className="inline-flex items-center justify-center gap-2">
+                  <Volume2 className="h-4 w-4" />
+                  {t("speakingExamRunnerExaminer")}
                 </span>
+              ) : phase === "upload" ? (
+                t("speakingExamRunnerUploading")
+              ) : phase === "transition" ? (
+                t("speakingExamRunnerNext").replace("{n}", String(secondsLeft))
               ) : (
-                <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
-                  {practiceOnly
-                    ? t("speakingCamQuestionPracticeSubtitle")
-                    : t("mockExamTitle")}
+                t(segmentStatusKey(segment))
+              )}
+            </p>
+
+            {phase !== "examiner" ? (
+              <p className="flex items-center justify-center gap-2 font-mono text-5xl font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+                <Timer className="h-10 w-10 shrink-0 opacity-80" />
+                {formatCountdown(secondsLeft)}
+              </p>
+            ) : (
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                {t("speakingExamRunnerExaminerWait")}
+              </p>
+            )}
+
+            {phase !== "transition" && phase !== "upload" ? (
+              <div className="rounded-xl border border-zinc-200 bg-white p-4 text-left text-sm leading-relaxed shadow-sm dark:border-zinc-600 dark:bg-zinc-800">
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  {segment.progressLabel}
+                </p>
+                {part2Cue && part2Cue.points.length > 0 ? (
+                  <>
+                    <p className="mt-2 font-medium text-zinc-900 dark:text-zinc-100">
+                      {part2Cue.question}
+                    </p>
+                    <ol className="mt-2 list-inside list-decimal space-y-1 text-zinc-700 dark:text-zinc-300">
+                      {part2Cue.points.map((p, i) => (
+                        <li key={i}>{p}</li>
+                      ))}
+                    </ol>
+                  </>
+                ) : (
+                  <p className="mt-2 text-zinc-800 dark:text-zinc-200">
+                    {segment.question.text}
+                  </p>
+                )}
+              </div>
+            ) : null}
+
+            {segment.recordsAudio && phase === "segment" ? (
+              <p className="flex items-center justify-center gap-2 text-xs text-red-600 dark:text-red-300">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
                 </span>
+                {t("speakNowRecording")}
+              </p>
+            ) : null}
+
+            {segment.kind === "part2_prep" && phase === "segment" ? (
+              <p className="text-xs text-amber-800 dark:text-amber-300/90">
+                {t("prepTime1MinDesc")}
+              </p>
+            ) : null}
+          </div>
+        )}
+
+        {phase === "scoring" && (
+          <div className="max-w-md text-center">
+            <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              {t("speakingExamRunnerScoring")}
+            </p>
+            <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+              {t("speakingExamRunnerScoringProgress")
+                .replace("{done}", String(scoringDone))
+                .replace("{total}", String(scoringTotal))}
+            </p>
+            <p className="mt-4 text-xs text-zinc-500">
+              {t("speakingExamRunnerSaved").replace("{n}", String(uploadedCount))}
+            </p>
+            {uploadSkippedCount > 0 ? (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                {t("speakingExamRunnerUploadSkipped").replace(
+                  "{n}",
+                  String(uploadSkippedCount),
+                )}
+              </p>
+            ) : null}
+            <div
+              className="mx-auto mt-6 h-8 w-8 animate-spin rounded-full border-2 border-zinc-300 border-t-amber-600 dark:border-zinc-600 dark:border-t-amber-500"
+              aria-hidden
+            />
+          </div>
+        )}
+
+        {phase === "results" && mockResult ? (
+          <SpeakingMockResults
+            result={mockResult}
+            uploadSkippedCount={uploadSkippedCount}
+            onClose={finishResults}
+          />
+        ) : null}
+
+        {phase === "error" && error && (
+          <div className="max-w-md text-center">
+            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+            <button
+              type="button"
+              onClick={exitRunner}
+              className="mt-4 text-sm text-zinc-600 underline dark:text-zinc-400"
+            >
+              {t("speakingExamRunnerExit")}
+            </button>
+          </div>
+        )}
+
+        {showLiveTranscript ? (
+          <div className="w-full max-w-lg shrink-0">
+            <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              {t("speakingExamUnifiedTranscript")}
+            </p>
+            <div
+              className="max-h-[min(28vh,220px)] overflow-y-auto rounded-xl border border-zinc-200 bg-white p-3 text-left text-xs leading-relaxed text-zinc-700 shadow-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
+              aria-live="polite"
+            >
+              {liveTranscript.trim() ? (
+                <pre className="whitespace-pre-wrap font-sans">{speech.withInterim(liveTranscript)}</pre>
+              ) : (
+                <p className="text-zinc-400 dark:text-zinc-500">
+                  {segment?.recordsAudio && phase === "segment"
+                    ? t("speakingExamTranscriptListening")
+                    : t("speakingExamTranscriptWaiting")}
+                </p>
               )}
             </div>
-            <button
-              type="button"
-              onClick={exitRunner}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-              aria-label={t("ariaClose")}
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
-
-          <div className="flex min-h-0 flex-1 flex-col px-5 py-4 sm:px-6">
-            {phase === "ready" && !micPrecheckDone ? (
-              <MeetsMicPrecheck
-                compact
-                primaryActionLabel={
-                  practiceOnly
-                    ? t("speakingCamQuestionPracticeStart")
-                    : t("speakingExamMicPrecheckContinue")
-                }
-                onReady={
-                  practiceOnly ? handlePracticeMicReady : () => setMicPrecheckDone(true)
-                }
-              />
-            ) : null}
-            {phase === "ready" && micPrecheckDone && practiceOnly ? (
-              <div className="flex flex-1 flex-col items-center justify-center text-center">
-                <Loader2 className="h-8 w-8 animate-spin text-zinc-500" />
-                <p className="mt-3 text-sm text-zinc-500">
-                  {t("loadingDots")}
-                </p>
-              </div>
-            ) : null}
-            {phase === "ready" && micPrecheckDone && !practiceOnly ? (
-              <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
-                <div className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-zinc-200/80 bg-gradient-to-br from-zinc-50 via-white to-sky-50/60 px-6 py-6 shadow-inner dark:border-zinc-700/80 dark:from-zinc-900 dark:via-zinc-900 dark:to-sky-950/30">
-                  <div
-                    className="pointer-events-none absolute -left-10 -top-10 h-36 w-36 rounded-full bg-sky-200/35 blur-3xl dark:bg-sky-800/20"
-                    aria-hidden
-                  />
-                  <div
-                    className="pointer-events-none absolute -bottom-8 -right-8 h-32 w-32 rounded-full bg-amber-200/30 blur-3xl dark:bg-amber-900/15"
-                    aria-hidden
-                  />
-                  <div className="relative flex items-start justify-center gap-8 sm:gap-12">
-                    <SpeakingParticipantTile
-                      role="examiner"
-                      label={t("speakingExamRunnerExaminerLabel")}
-                      isSpeaking={false}
-                      examinerImageSrc={EXAMINER_AVATAR_SRC}
-                    />
-                    <div className="flex shrink-0 flex-col items-center self-center pt-8">
-                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-zinc-400 ring-1 ring-zinc-200/80 dark:bg-zinc-800/80 dark:text-zinc-500 dark:ring-zinc-600/60">
-                        vs
-                      </span>
-                    </div>
-                    <SpeakingParticipantTile
-                      role="candidate"
-                      label={t("speakingExamRunnerCandidateLabel")}
-                      isSpeaking={false}
-                    />
-                  </div>
-                </div>
-                <p className="mt-6 max-w-md text-sm text-zinc-600 dark:text-zinc-400">
-                  {t("speakingExamRunnerIntro")}
-                </p>
-                <p className="mt-2 max-w-md text-xs text-zinc-500 dark:text-zinc-400">
-                  {t("speakingExamRunnerCantHearHint")}
-                </p>
-                <ul className="mt-3 space-y-1 text-xs text-zinc-500">
-                  <li>· {t("speakingExamRunnerIntroPart1Budget")}</li>
-                  {examHasPart2 ? (
-                    <li>· {t("speakingExamRunnerIntroPart2")}</li>
-                  ) : null}
-                  <li>· {t("speakingExamRunnerIntroPart3Budget")}</li>
-                </ul>
-                <button
-                  type="button"
-                  disabled={starting}
-                  onClick={() => void runExam()}
-                  className="mt-8 inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-6 py-3 text-sm font-semibold text-white hover:bg-zinc-800 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-                >
-                  {starting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      {t("loadingDots")}
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-4 w-4" />
-                      {t("speakingExamRunnerStart")}
-                    </>
-                  )}
-                </button>
-              </div>
-            ) : null}
-
-            {inExam && !segment ? (
-              <div className="flex flex-1 flex-col items-center justify-center text-center">
-                <Loader2 className="h-8 w-8 animate-spin text-zinc-500" />
-                <p className="mt-3 text-sm text-zinc-500">
-                  {phase === "examiner"
-                    ? t("speakingExamRunnerExaminer")
-                    : t("speakingExamRunnerConvoPause")}
-                </p>
-              </div>
-            ) : null}
-
-            {inExam && segment ? (
-              <div className="flex min-h-0 flex-1 flex-col gap-3">
-                <SpeakingExamConversation
-                  turns={convoTurns}
-                  showHistory={practiceOnly}
-                  contentMode={fullMockMinimalPanel ? "cueCardOnly" : "conversation"}
-                  liveExaminerActive={phase === "examiner"}
-                  liveExaminerText={liveExaminerText}
-                  persistentCueCardText={
-                    showPersistentPart2Cue ? part2CueCardText : null
-                  }
-                  liveCandidateActive={
-                    phase === "segment" && (isRecording || isPrep)
-                  }
-                  liveCandidateText=""
-                  liveCandidateEmptyHint={
-                    isPrep
-                      ? t("speakingExamRunnerPrep")
-                      : t("speakingExamRunnerConvoYourTurn")
-                  }
-                  pauseHint={transitionPauseHint}
-                  examinerImageSrc={EXAMINER_AVATAR_SRC}
-                  examinerLabel={t("speakingExamRunnerExaminerLabel")}
-                  candidateLabel={t("speakingExamRunnerCandidateLabel")}
-                />
-
-                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 pt-3 dark:border-zinc-700/80">
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    {phase === "segment" && listening ? (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
-                        <span className="relative flex h-2 w-2">
-                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-                          <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
-                        </span>
-                        {t("speakingExamRunnerListening")}
-                      </span>
-                    ) : phase === "segment" && isPrep ? (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                        <Timer className="h-3.5 w-3.5 opacity-70" />
-                        {formatCountdown(secondsLeft)}
-                      </span>
-                    ) : phase === "segment" ? (
-                      <span className="shrink-0 text-xs text-zinc-400">
-                        {t("speakingExamRunnerConvoYourTurn")}
-                      </span>
-                    ) : (
-                      <span className="shrink-0 text-xs text-zinc-400">
-                        {phase === "examiner"
-                          ? t("speakingExamRunnerExaminer")
-                          : t("speakingExamRunnerConvoPause")}
-                      </span>
-                    )}
-                    {(isRecording || isPrep) &&
-                    currentQuestionText &&
-                    practiceOnly ? (
-                      <SpeakingQuestionPeek
-                        questionText={currentQuestionText}
-                        label={t("speakingExamRunnerCurrentQuestion")}
-                        hint={t("speakingExamRunnerReadIfNoAudio")}
-                      />
-                    ) : null}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    {!practiceOnly ? (
-                      <button
-                        type="button"
-                        onClick={finishMockEarly}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-950/60"
-                      >
-                        {t("speakingExamRunnerFinishEarly")}
-                      </button>
-                    ) : null}
-                    {examinerVoice !== "off" &&
-                    (phase === "examiner" || isRecording || isPrep) ? (
-                      <button
-                        type="button"
-                        disabled={replayingQuestion}
-                        onClick={() => void replayQuestionAudio()}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
-                      >
-                        {replayingQuestion ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Volume2 className="h-3.5 w-3.5" />
-                        )}
-                        {t("speakingExamRunnerReplayQuestion")}
-                      </button>
-                    ) : null}
-                    {phase === "examiner" ? (
-                      <button
-                        type="button"
-                        onClick={skipExaminer}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-4 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
-                      >
-                        {t("speakingExamRunnerSkipExaminer")}
-                      </button>
-                    ) : isRecording || isPrep ? (
-                      <button
-                        type="button"
-                        onClick={finishAnswer}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-900 px-4 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
-                      >
-                        {t("speakingExamRunnerFinishAnswer")}
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
-            {phase === "upload" && (
-              <div className="flex flex-1 flex-col items-center justify-center text-center">
-                <Loader2 className="h-9 w-9 animate-spin text-zinc-600 dark:text-zinc-300" />
-                <p className="mt-4 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                  {t("speakingExamRunnerUploading")}
-                </p>
-              </div>
-            )}
-
-            {phase === "scoring" && (
-              <div className="flex flex-1 flex-col items-center justify-center text-center">
-                <Loader2 className="h-9 w-9 animate-spin text-zinc-600 dark:text-zinc-300" />
-                <p className="mt-4 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                  {t("speakingExamRunnerScoring")}
-                </p>
-                <p className="mt-1 text-xs text-zinc-500">
-                  {t("speakingExamRunnerScoringProgress")
-                    .replace("{done}", String(scoringDone))
-                    .replace("{total}", String(scoringTotal))}
-                </p>
-              </div>
-            )}
-
-            {phase === "error" && error && (
-              <div className="flex flex-1 flex-col items-center justify-center text-center">
-                <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-                <button
-                  type="button"
-                  onClick={exitRunner}
-                  className="mt-4 text-sm text-zinc-600 underline dark:text-zinc-400"
-                >
-                  {t("speakingExamRunnerExit")}
-                </button>
-              </div>
-            )}
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-5 pb-4 pt-1 dark:border-zinc-700">
-            <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-              {t("speakingMockResultsTitle")}
-            </span>
-            <button
-              type="button"
-              onClick={exitRunner}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-              aria-label={t("ariaClose")}
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-            {mockResult ? (
-              <SpeakingMockResults
-                result={mockResult}
-                uploadSkippedCount={uploadSkippedCount}
-                onClose={finishResults}
-                variant={practiceOnly ? "singleQuestion" : "mock"}
-              />
-            ) : (
-              <div className="flex min-h-[min(40vh,320px)] flex-col items-center justify-center text-center">
-                <Loader2 className="h-9 w-9 animate-spin text-zinc-600 dark:text-zinc-300" />
-                <p className="mt-4 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                  {t("speakingExamRunnerScoring")}
-                </p>
-              </div>
-            )}
-          </div>
-        </>
-      )}
+        ) : null}
+      </main>
     </div>
   );
 }

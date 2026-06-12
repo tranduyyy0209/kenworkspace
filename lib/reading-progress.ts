@@ -13,6 +13,10 @@ import {
   type IeltsExamProgressEntry,
 } from "@/lib/ielts-exam-progress-shared";
 import { getNormalizedAnswer } from "@/lib/ielts-utils";
+import {
+  computeListeningCorrectCount,
+  type ChooseTwoPair,
+} from "@/lib/listening-choose-two-score";
 import { rawScoreToBand } from "@/lib/listening-utils";
 
 export { parseStoredAnswers, parseHighlights };
@@ -66,7 +70,15 @@ export { countAnsweredQuestions };
 export function computeReadingCorrectCount(
   answers: Record<number, string>,
   correctAnswers: Record<number, string | string[]>,
+  chooseTwoPairs?: ChooseTwoPair[],
 ): number {
+  if (chooseTwoPairs?.length) {
+    return computeListeningCorrectCount(
+      answers,
+      correctAnswers,
+      chooseTwoPairs,
+    );
+  }
   return Object.keys(correctAnswers).filter((key) => {
     const qNum = Number(key);
     const user = getNormalizedAnswer(answers[qNum] ?? "");
@@ -82,9 +94,14 @@ export function computeReadingCorrectCount(
 export function computeBandFromAnswers(
   answers: Record<number, string>,
   correctAnswers: Record<number, string | string[]>,
+  chooseTwoPairs?: ChooseTwoPair[],
 ): { correctCount: number; totalCount: number; band: number | null } {
   const totalCount = Object.keys(correctAnswers).length;
-  const correctCount = computeReadingCorrectCount(answers, correctAnswers);
+  const correctCount = computeReadingCorrectCount(
+    answers,
+    correctAnswers,
+    chooseTwoPairs,
+  );
   return {
     correctCount,
     totalCount,

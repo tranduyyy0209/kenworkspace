@@ -4,7 +4,9 @@ import {
   addCardPoolLines,
   clearCardPool,
   getCardPoolCount,
+  listCardPoolLines,
   normalizeCardPoolLine,
+  removeCardPoolLine,
 } from "@/lib/dolphin/card-pool-db";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
@@ -30,8 +32,11 @@ export async function GET(req: NextRequest) {
   if (auth.error) return auth.error;
 
   try {
-    const count = await getCardPoolCount();
-    return NextResponse.json({ count });
+    const [count, lines] = await Promise.all([
+      getCardPoolCount(),
+      listCardPoolLines(),
+    ]);
+    return NextResponse.json({ count, lines });
   } catch (err) {
     const detail = err instanceof Error ? err.message : "Failed to load pool";
     return NextResponse.json({ error: detail }, { status: 500 });
@@ -54,23 +59,33 @@ export async function POST(req: NextRequest) {
 
   try {
     const count = await addCardPoolLines(lines);
-    return NextResponse.json({ added: lines.length, count });
+    const poolLines = await listCardPoolLines();
+    return NextResponse.json({ added: lines.length, count, lines: poolLines });
   } catch (err) {
     const detail = err instanceof Error ? err.message : "Failed to save pool";
     return NextResponse.json({ error: detail }, { status: 500 });
   }
 }
 
-/** DELETE — clear shared card pool. */
+/** DELETE — remove one line (`?line=`) or clear entire pool. */
 export async function DELETE(req: NextRequest) {
   const auth = await requirePreplyUser(req);
   if (auth.error) return auth.error;
 
+  const line = normalizeCardPoolLine(
+    req.nextUrl.searchParams.get("line") ?? "",
+  );
+
   try {
+    if (line) {
+      const count = await removeCardPoolLine(line);
+      const lines = await listCardPoolLines();
+      return NextResponse.json({ ok: true, count, lines });
+    }
     await clearCardPool();
-    return NextResponse.json({ ok: true, count: 0 });
+    return NextResponse.json({ ok: true, count: 0, lines: [] });
   } catch (err) {
-    const detail = err instanceof Error ? err.message : "Failed to clear pool";
+    const detail = err instanceof Error ? err.message : "Failed to update pool";
     return NextResponse.json({ error: detail }, { status: 500 });
   }
 }

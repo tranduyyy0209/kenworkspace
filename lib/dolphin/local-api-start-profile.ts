@@ -396,7 +396,9 @@ function formatDolphinAttachDetail(lastError: {
   return `${`HTTP ${lastError.status}`} - ${raw.slice(0, 280)}`;
 }
 
-async function startProfileOnce(profileId: string): Promise<
+async function startProfileOnce(
+  profileId: string,
+): Promise<
   | { ok: true; wsEndpoint: string; port?: number }
   | { ok: false; status: number; body: string }
 > {

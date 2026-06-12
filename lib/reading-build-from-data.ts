@@ -5,9 +5,12 @@ import {
     parseNotesFromPassageContent,
 } from "@/lib/reading-notes-parse";
 
-const DOTS_RE = /…+|\.\.{3,}/g;
+/** Ellipsis blanks often end with extra `.` after `…` (Cambridge source text). */
+const DOTS_RE = /…+\.*|\.{2,}/g;
+const INLINE_BLANK_RE = /(\d{1,2})\s*(?:…+\.*|\.{2,})/g;
+const HAS_INLINE_BLANK_RE = /(\d{1,2})\s*(?:…+\.*|\.{2,})/;
 const SECTION_RE =
-    /(?:^|\n)Questions\s+(\d+)\s*-\s*(\d+)\s*|(?:^|\n)Question\s+(\d+)\s*/gi;
+    /(?:^|\n)Questions\s+(\d+)\s*(?:(?:-\s*(\d+))|(?:and\s+(\d+)))?\s*|(?:^|\n)Question\s+(\d+)\s*/gi;
 
 function stripPassageQuestionsTail(content: string): string {
     const idx = content.search(/\nQuestions\s+\d+\s*-\s*\d+/i);
@@ -31,8 +34,9 @@ function splitSections(text: string): Array<{
     const matches = [...text.matchAll(SECTION_RE)];
     if (matches.length === 0) return [];
     return matches.map((m, i) => {
-        const start = m[1] != null ? Number(m[1]) : Number(m[3]);
-        const end = m[2] != null ? Number(m[2]) : start;
+        const start = m[1] != null ? Number(m[1]) : Number(m[4]);
+        const end =
+            m[2] != null ? Number(m[2]) : m[3] != null ? Number(m[3]) : start;
         const bodyStart = (m.index ?? 0) + m[0].length;
         const bodyEnd =
             i + 1 < matches.length
@@ -55,7 +59,7 @@ function instructionLines(body: string): string[] {
             continue;
         }
         out.push(line);
-        if (/^write your answers in boxes/i.test(line)) break;
+        if (/^write your answers? in boxes/i.test(line)) break;
     }
     return out;
 }
@@ -121,17 +125,24 @@ function parseSentenceCompletion(
 ): ReadingQuestionBlock {
     const lines = instructionLines(body);
     const inst = lines[0] ?? "Complete the sentences below.";
-    const sub = lines.slice(1).join(" ").trim() || "Choose words from the passage for each answer.";
+    const sub =
+        lines
+            .slice(1)
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .join("\n") || "Choose words from the passage for each answer.";
     const items = numberedItems(body)
         .filter((i) => i.qNum >= start && i.qNum <= end)
         .map(({ qNum, text }) => {
             const parts = text.split(DOTS_RE);
             const textBefore = (parts[0] ?? "").trim();
-            const textAfter = parts.slice(1).join("").trim();
+            const afterRaw = cleanSuffixAfterBlank(
+                parts.slice(1).join("").trim(),
+            ).trim();
             return {
                 qNum,
                 textBefore: textBefore ? `${textBefore} ` : "",
-                textAfter: textAfter ? ` ${textAfter}` : undefined,
+                textAfter: afterRaw ? ` ${afterRaw}` : undefined,
             };
         });
     return {
@@ -272,23 +283,29 @@ function parseFlowingSummary(body: string): ReadingQuestionBlock {
     let i = 0;
     while (i < allLines.length) {
         const line = allLines[i]!;
-        if (/\d{1,2}\s*(?:…+|\.{2,})/.test(line)) break;
+        if (HAS_INLINE_BLANK_RE.test(line)) break;
         instLines.push(line);
         i++;
     }
     const summaryText = allLines.slice(i).join(" ");
     const items = parseInlineSummaryBlanks(summaryText);
     const inst = instLines[0] ?? "Complete the summary below.";
-    const sub =
-        instLines
-            .slice(1)
-            .filter((l) => !/^write your answers in boxes/i.test(l))
-            .join(" ") || "Choose words from the passage for each answer.";
+    const subLines: string[] = [];
+    let title = "";
+    for (const line of instLines.slice(1)) {
+        if (/^write your answers/i.test(line) || /^choose/i.test(line)) {
+            subLines.push(line);
+        } else {
+            title = line;
+        }
+    }
     return {
         type: "summary",
         instruction: inst,
-        instructionSub: sub,
-        title: "",
+        instructionSub:
+            subLines.join("\n") ||
+            "Choose words from the passage for each answer.",
+        title,
         items,
     };
 }
@@ -370,7 +387,7 @@ function parseInlineSummaryBlanks(
     const items: Array<{ qNum: number; prefix: string; suffix?: string }> = [];
     const paragraphs = text.split(/\n+/).map((p) => p.trim()).filter(Boolean);
     for (const paragraph of paragraphs) {
-        const re = /(\d{1,2})\s*(?:…+|\.{2,})/g;
+        const re = INLINE_BLANK_RE;
         const matches = [...paragraph.matchAll(re)];
         for (let mi = 0; mi < matches.length; mi++) {
             const m = matches[mi]!;
@@ -481,6 +498,46 @@ function parseTableAsNotes(body: string): ReadingQuestionBlock {
             ...i,
             prefix: i.prefix ? `● ${i.prefix}` : "● ",
         })),
+    };
+}
+
+function parseChooseTwo(
+    body: string,
+    start: number,
+    end: number,
+): ReadingQuestionBlock {
+    const optStart = body.search(/(?:^|\n)[A-E]\s+\S/m);
+    const header = optStart >= 0 ? body.slice(0, optStart).trim() : body.trim();
+    const options: Array<{ letter: string; text: string }> = [];
+    if (optStart >= 0) {
+        for (const line of body.slice(optStart).split("\n")) {
+            const m = line.match(/^([A-E])\s+(.+)$/);
+            if (m) options.push({ letter: m[1]!, text: m[2]!.trim() });
+        }
+    }
+
+    const headerLines = header.split("\n").map((l) => l.trim()).filter(Boolean);
+    const instructionParts: string[] = [];
+    let question = "";
+    for (const line of headerLines) {
+        if (/^which two/i.test(line)) {
+            question = line;
+        } else {
+            instructionParts.push(line);
+        }
+    }
+    if (!question && headerLines.length > 0) {
+        question = headerLines[headerLines.length - 1]!;
+        instructionParts.pop();
+    }
+
+    return {
+        type: "chooseTwo",
+        instruction:
+            instructionParts.join("\n\n") || "Choose TWO letters, A-E.",
+        question,
+        options,
+        qNums: [start, end],
     };
 }
 
@@ -622,6 +679,12 @@ function detectAndParse(
     if (/complete each sentence with the correct ending/i.test(body)) {
         return parseMatchEndings(body);
     }
+    if (
+        /choose two letters/i.test(body) &&
+        /(?:^|\n)[A-E]\s+\S/m.test(body)
+    ) {
+        return parseChooseTwo(body, start, end);
+    }
     if (/choose the correct letter/i.test(body) && /\bA\s+.+\bB\s+/i.test(body)) {
         return parseMultipleChoice(body, start, end);
     }
@@ -629,7 +692,7 @@ function detectAndParse(
         return parseTableAsNotes(body);
     }
     if (/complete the summary/i.test(body)) {
-        if (/\d{1,2}\s*(?:…+|\.{2,})/.test(body)) {
+        if (HAS_INLINE_BLANK_RE.test(body)) {
             return parseFlowingSummary(body);
         }
         return parseNotesOrSummary(body, "summary");

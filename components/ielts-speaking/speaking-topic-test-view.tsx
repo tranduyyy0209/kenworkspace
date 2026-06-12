@@ -8,6 +8,7 @@ import {
   type CamMockHistorySession,
 } from "@/components/ielts-speaking/speaking-cam-mock-history-modal";
 import { SpeakingExamRunner } from "@/components/ielts-speaking/exam-runner";
+import { PracticeModal } from "@/components/ielts-speaking/practice-modal";
 import { SpeakingTopicReviewLayer } from "@/components/ielts-speaking/speaking-topic-review-layer";
 import type { CamPracticeHistoryQuestion } from "@/lib/speaking-cam-practice-history";
 import { speakingPartAccent } from "@/components/ielts-speaking/speaking-part-accent";
@@ -20,9 +21,7 @@ import {
 import {
   buildTopicQuestionPages,
   topicExamFromQuestions,
-  topicIsFirstQuestionInPart,
   topicSharePath,
-  topicSingleQuestionExam,
 } from "@/lib/custom-speaking-topic";
 import { speakingCamSegmentId } from "@/lib/speaking-cam-segment-id";
 import { useI18n } from "@/components/i18n-provider";
@@ -72,10 +71,8 @@ export function SpeakingTopicTestView({
     null,
   );
   const [questionPage, setQuestionPage] = useState(0);
-  const [practiceQuestionId, setPracticeQuestionId] = useState<string | null>(
-    null,
-  );
-  const [practiceRunKey, setPracticeRunKey] = useState(0);
+  const [practiceQuestion, setPracticeQuestion] =
+    useState<SpeakingQuestion | null>(null);
   const [continuousOpen, setContinuousOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [addingPart, setAddingPart] = useState<SpeakingPart | null>(null);
@@ -264,21 +261,14 @@ export function SpeakingTopicTestView({
   }
 
   function openPractice(questionId: string) {
-    setPracticeRunKey((k) => k + 1);
-    setPracticeQuestionId(questionId);
+    const q = questions.find((item) => item.id === questionId);
+    if (q) setPracticeQuestion(q);
   }
 
-  async function handlePracticeClose(recorded?: boolean) {
-    const practicedId = practiceQuestionId;
-    const practicedPage = questionPage;
-    setPracticeQuestionId(null);
+  async function handlePracticeClose() {
+    setPracticeQuestion(null);
     await refresh();
-    if (recorded && practicedId) {
-      const idx = questionPages.findIndex((q) => q.questionId === practicedId);
-      if (idx >= 0 && idx < totalQuestions - 1) {
-        setQuestionPage(practicedPage + 1);
-      }
-    }
+    void refreshTopicHistory();
   }
 
   function QuestionActions({ questionId }: { questionId: string }) {
@@ -329,28 +319,11 @@ export function SpeakingTopicTestView({
         />
       ) : null}
 
-      {practiceQuestionId ? (
-        <SpeakingExamRunner
-          key={`${practiceQuestionId}-${practiceRunKey}`}
-          exam={topicSingleQuestionExam(
-            questions,
-            topicName,
-            practiceQuestionId,
-          )}
-          practiceOnly
-          practicePlayPartIntro={topicIsFirstQuestionInPart(
-            questions,
-            practiceQuestionId,
-          )}
-          variant="embedded"
-          onExit={() => {
-            void handlePracticeClose(false);
-            void refreshTopicHistory();
-          }}
-          onComplete={() => {
-            void handlePracticeClose(true);
-            void refreshTopicHistory();
-          }}
+      {practiceQuestion ? (
+        <PracticeModal
+          question={practiceQuestion}
+          topicName={topicName}
+          onClose={() => void handlePracticeClose()}
         />
       ) : continuousOpen ? (
         <SpeakingExamRunner

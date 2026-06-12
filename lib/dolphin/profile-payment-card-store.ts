@@ -42,8 +42,8 @@ function rowToRecord(row: DbRow): StoredProfilePaymentCard {
   };
 }
 
+/** Shared workspace card per Dolphin profile (all Preply tool accounts). */
 export async function upsertProfilePaymentCard(
-  userId: string,
   card: ProfilePaymentCardRecord,
   db: SupabaseClient = supabaseForUserData(),
 ): Promise<void> {
@@ -59,7 +59,6 @@ export async function upsertProfilePaymentCard(
 
   const { error } = await db.from("dolphin_profile_payment_card").upsert(
     {
-      user_id: userId,
       profile_id: card.profileId.trim(),
       profile_name: card.profileName?.trim() || null,
       card_number: cardNumber,
@@ -68,15 +67,30 @@ export async function upsertProfilePaymentCard(
       card_line: cardLine,
       updated_at: now,
     },
-    { onConflict: "user_id,profile_id" },
+    { onConflict: "profile_id" },
   );
   if (error) {
     throw new Error(`Failed to save profile payment card: ${error.message}`);
   }
 }
 
+export async function listProfilePaymentCards(
+  db: SupabaseClient = supabaseForUserData(),
+): Promise<StoredProfilePaymentCard[]> {
+  const { data, error } = await db
+    .from("dolphin_profile_payment_card")
+    .select(
+      "profile_id, profile_name, card_number, card_expiry_date, card_cvv, card_line, updated_at",
+    )
+    .order("updated_at", { ascending: false });
+
+  if (error) {
+    throw new Error(`Failed to list profile payment cards: ${error.message}`);
+  }
+  return (data ?? []).map((row) => rowToRecord(row as DbRow));
+}
+
 export async function getProfilePaymentCard(
-  userId: string,
   profileId: string,
   db: SupabaseClient = supabaseForUserData(),
 ): Promise<StoredProfilePaymentCard | null> {
@@ -85,7 +99,6 @@ export async function getProfilePaymentCard(
     .select(
       "profile_id, profile_name, card_number, card_expiry_date, card_cvv, card_line, updated_at",
     )
-    .eq("user_id", userId)
     .eq("profile_id", profileId.trim())
     .maybeSingle();
 

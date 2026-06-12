@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
   getProfilePaymentCard,
+  listProfilePaymentCards,
   upsertProfilePaymentCard,
 } from "@/lib/dolphin/profile-payment-card-store";
 import { getAuthUser } from "@/lib/get-auth-user";
@@ -44,13 +45,44 @@ async function requirePreplyUser(req: NextRequest) {
   return { user };
 }
 
+function cardPayload(
+  stored: Awaited<ReturnType<typeof getProfilePaymentCard>>,
+) {
+  if (!stored) return null;
+  return {
+    profileId: stored.profileId,
+    profileName: stored.profileName,
+    cardNumber: stored.cardNumber,
+    cardExpiryDate: stored.cardExpiryDate,
+    cardCvv: stored.cardCvv,
+    cardLine: stored.cardLine,
+    updatedAt: stored.updatedAt,
+  };
+}
+
 export async function GET(req: NextRequest) {
   const auth = await requirePreplyUser(req);
   if (auth.error) return auth.error;
 
-  const parsed = querySchema.safeParse({
-    profileId: req.nextUrl.searchParams.get("profileId") ?? "",
-  });
+  const profileId = req.nextUrl.searchParams.get("profileId")?.trim() ?? "";
+
+  if (!profileId) {
+    try {
+      const cards = await listProfilePaymentCards();
+      return NextResponse.json({
+        ok: true,
+        cards: cards.map((c) => cardPayload(c)!),
+      });
+    } catch (err) {
+      const reason =
+        err instanceof Error ? err.message : "Failed to load saved cards.";
+      return NextResponse.json({ ok: false, reason } satisfies Err, {
+        status: 502,
+      });
+    }
+  }
+
+  const parsed = querySchema.safeParse({ profileId });
   if (!parsed.success) {
     return NextResponse.json(
       { ok: false, reason: "Invalid profile id." } satisfies Err,
@@ -59,25 +91,8 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const stored = await getProfilePaymentCard(
-      auth.user.id,
-      parsed.data.profileId,
-    );
-    if (!stored) {
-      return NextResponse.json({ ok: true, card: null });
-    }
-    return NextResponse.json({
-      ok: true,
-      card: {
-        profileId: stored.profileId,
-        profileName: stored.profileName,
-        cardNumber: stored.cardNumber,
-        cardExpiryDate: stored.cardExpiryDate,
-        cardCvv: stored.cardCvv,
-        cardLine: stored.cardLine,
-        updatedAt: stored.updatedAt,
-      },
-    });
+    const stored = await getProfilePaymentCard(parsed.data.profileId);
+    return NextResponse.json({ ok: true, card: cardPayload(stored) });
   } catch (err) {
     const reason = err instanceof Error ? err.message : "Failed to load card.";
     return NextResponse.json({ ok: false, reason } satisfies Err, { status: 502 });
@@ -98,7 +113,7 @@ export async function PUT(req: NextRequest) {
   }
 
   try {
-    await upsertProfilePaymentCard(auth.user.id, {
+    await upsertProfilePaymentCard({
       profileId: parsed.data.profileId,
       profileName: parsed.data.profileName,
       cardNumber: parsed.data.cardNumber,

@@ -9,6 +9,7 @@ import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
 import { ReadingNotesRenderer } from "@/components/reading/ReadingNotesRenderer";
 import { ReadingTableRenderer } from "@/components/reading/ReadingTableRenderer";
 import { ReadingAnswerFeedback } from "@/components/reading/reading-answer-feedback";
+import { ChooseTwoSection } from "@/app/listening/[setId]/[testId]/components/shared/ChooseTwoSection";
 import {
     PdfFillBlank,
     PdfLetterBlank,
@@ -54,6 +55,8 @@ export type ReadingBlockRendererProps = {
     isCorrect: (qNum: number) => boolean | null;
     submitted: boolean;
     getCorrectAnswerText?: (qNum: number) => string | string[] | undefined;
+    getChooseTwoSelection?: (primaryQ: number, secondaryQ?: number) => string[];
+    toggleChooseTwo?: (primaryQ: number, secondaryQ: number, letter: string) => void;
     /** Cambridge 11–19: one summary line per item, no paragraph grouping. */
     noParserRules?: boolean;
     /** Static layout for PDF export (no form controls). */
@@ -68,6 +71,8 @@ export function ReadingBlockRenderer({
     isCorrect,
     submitted,
     getCorrectAnswerText,
+    getChooseTwoSelection,
+    toggleChooseTwo,
     noParserRules = false,
     pdfMode = false,
 }: ReadingBlockRendererProps) {
@@ -294,11 +299,22 @@ export function ReadingBlockRenderer({
             <div className="space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
                 <ReadingSectionCard>
-                <ul className="list-disc space-y-2 pl-6 text-base">
+                <ul className="ielts-reading-tfng-questions space-y-3 text-base">
                     {block.items.map(({ qNum, textBefore, textAfter }) => {
                         const correct = isCorrect(qNum);
                         return (
-                            <li key={qNum} id={`reading-answer-${qNum}`}>
+                            <li
+                                key={qNum}
+                                id={`reading-answer-${qNum}`}
+                                className="flex flex-wrap items-baseline gap-2 leading-relaxed"
+                                data-question-number={qNum}
+                            >
+                                <QBadge
+                                    qNum={qNum}
+                                    correct={correct}
+                                    variant={badgeVariant}
+                                />
+                                <span className="min-w-0 flex-1">
                                 <HighlightableSegment id={seg("before", qNum)}>
                                     {textBefore}
                                 </HighlightableSegment>
@@ -328,6 +344,7 @@ export function ReadingBlockRenderer({
                                         )}
                                     />
                                 ) : null}
+                                </span>
                             </li>
                         );
                     })}
@@ -416,9 +433,11 @@ export function ReadingBlockRenderer({
     }
 
     if (block.type === "summary") {
-        const paragraphs = noParserRules
-            ? block.items.map((item) => [item])
-            : groupSummaryBlankParagraphs(block.items);
+        const flowingSummary = block.items.some((item) => !item.prefix.trim());
+        const paragraphs =
+            noParserRules && !flowingSummary
+                ? block.items.map((item) => [item])
+                : groupSummaryBlankParagraphs(block.items);
         return (
             <div className="space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
@@ -484,6 +503,60 @@ export function ReadingBlockRenderer({
                     ))}
                 </div>
                 </ReadingSectionCard>
+            </div>
+        );
+    }
+
+    if (block.type === "chooseTwo") {
+        const [primary, secondary] = block.qNums;
+        const pairCorrect =
+            !submitted
+                ? null
+                : block.qNums.every((n) => isCorrect(n) === true);
+        return (
+            <div
+                className="ielts-reading-choose-two-block space-y-3"
+                id={`reading-answer-${primary}`}
+            >
+                <ReadingBlockIntro block={block} blockIndex={blockIndex} />
+                {getChooseTwoSelection && toggleChooseTwo && !pdfMode ? (
+                    <ChooseTwoSection
+                        block={block}
+                        segmentIdPrefix={seg("ct2")}
+                        isCorrect={isCorrect}
+                        submitted={submitted}
+                        getChooseTwoSelection={getChooseTwoSelection}
+                        toggleChooseTwo={toggleChooseTwo}
+                        getCorrectAnswerText={(q) =>
+                            getCorrectAnswerText?.(q) != null
+                                ? String(getCorrectAnswerText(q))
+                                : null
+                        }
+                        instructionOutside
+                    />
+                ) : (
+                    <ReadingSectionCard>
+                        <div className="mb-2 flex flex-wrap items-baseline gap-2">
+                            <QBadge
+                                qNum={primary}
+                                correct={pairCorrect}
+                                variant={badgeVariant}
+                                label={`${primary}–${secondary}`}
+                            />
+                            <span className="text-base font-semibold text-zinc-800 dark:text-zinc-200">
+                                {block.question}
+                            </span>
+                        </div>
+                        <ul className="space-y-2 pl-1">
+                            {block.options.map(({ letter, text }) => (
+                                <li key={letter} className="flex gap-2 text-sm">
+                                    <span className="font-semibold">{letter}</span>
+                                    <span>{text}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </ReadingSectionCard>
+                )}
             </div>
         );
     }
@@ -595,9 +668,11 @@ export function ReadingBlockRenderer({
     }
 
     if (block.type === "summaryFromList") {
-        const paragraphs = noParserRules
-            ? block.items.map((item) => [item])
-            : groupSummaryBlankParagraphs(block.items);
+        const flowingSummary = block.items.some((item) => !item.prefix.trim());
+        const paragraphs =
+            noParserRules && !flowingSummary
+                ? block.items.map((item) => [item])
+                : groupSummaryBlankParagraphs(block.items);
         return (
             <div className="space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />

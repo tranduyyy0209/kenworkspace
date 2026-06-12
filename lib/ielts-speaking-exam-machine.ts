@@ -19,11 +19,6 @@ import {
 } from "@/lib/ielts-speaking-exam-segments";
 import { runConversationalSpeakingExam } from "@/lib/ielts-speaking-conversational-exam";
 import {
-  waitForCandidateTurn,
-  waitSegmentTimer,
-  type TurnEndReason,
-} from "@/lib/ielts-speaking-turn-wait";
-import {
   examinerIntroScriptForSegment,
   examinerQuestionScriptForSegment,
   shouldSkipExaminerIntros,
@@ -73,8 +68,6 @@ export type SpeakingExamMachineContext = {
   segment: ExamSegment | null;
   /** Set with phase `results` so UI can render scores atomically. */
   mockResult?: MockScoreAggregate | null;
-  /** True while candidate is speaking (hide countdown in UI). */
-  listening?: boolean;
 };
 
 export const SPEAKING_EXAM_PHASE_FLOW: Record<
@@ -510,45 +503,18 @@ export async function runSpeakingExamMachine(
       void playBeep(440, 60, 0.02);
     }
 
-    let turnEndReason: TurnEndReason = "max_time";
-
-    if (seg.recordsAudio) {
-      turnEndReason = await waitForCandidateTurn({
-        stream: micSession.stream,
-        maxSec: seg.durationSec,
-        silenceMs: practiceOnly
-          ? SPEAKING_EXAM_TIMING.practiceSilenceEndTurnMs
-          : SPEAKING_EXAM_TIMING.silenceEndTurnMs,
-        minSpeechMs: SPEAKING_EXAM_TIMING.minSpeechBeforeSilenceMs,
-        thinkGraceMs: practiceOnly
-          ? SPEAKING_EXAM_TIMING.practiceThinkGraceMs
-          : SPEAKING_EXAM_TIMING.thinkGraceMs,
-        cancelled,
-        shouldFinishEarly: finishTurnEarly,
-        onTick: (left) => {
-          pushContext({
-            phase: "segment",
-            secondsLeft: left,
-            listening: true,
-            ...baseCtx(seg, i),
-          });
-        },
-      });
-    } else {
-      turnEndReason = await waitSegmentTimer(
-        seg.durationSec,
-        (left) => {
-          pushContext({
-            phase: "segment",
-            secondsLeft: left,
-            listening: false,
-            ...baseCtx(seg, i),
-          });
-        },
-        cancelled,
-        finishTurnEarly,
-      );
-    }
+    await waitSeconds(
+      seg.durationSec,
+      (left) => {
+        pushContext({
+          phase: "segment",
+          secondsLeft: left,
+          ...baseCtx(seg, i),
+        });
+      },
+      cancelled,
+      finishTurnEarly,
+    );
 
     controls?.clearFinishSegment?.();
 
@@ -581,8 +547,7 @@ export async function runSpeakingExamMachine(
     }
 
     if (i < segments.length - 1 && !cancelled()) {
-      const transitionSec =
-        turnEndReason === "manual" ? 0 : SPEAKING_EXAM_TIMING.transitionSec;
+      const transitionSec = SPEAKING_EXAM_TIMING.transitionSec;
       if (transitionSec > 0) {
         pushContext({
           phase: "transition",

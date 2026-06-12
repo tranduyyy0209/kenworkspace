@@ -35,6 +35,11 @@ import {
     getPublicReading,
     parseStoredAnswers,
 } from "@/lib/reading-progress";
+import { collectReadingChooseTwoPairs } from "@/lib/reading-choose-two";
+import {
+    formatListeningResultCorrectAnswer,
+    isListeningQuestionCorrect,
+} from "@/lib/listening-choose-two-score";
 import { markReadingPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
 import { authFetch } from "@/lib/auth-context";
 import { IeltsResultModal } from "@/components/ielts-result-modal";
@@ -72,6 +77,10 @@ export default function ReadingTestPage() {
     const testId = params.testId ?? "";
     const data = useMemo(() => getReadingTest(setId, testId), [setId, testId]);
     const content = useMemo(() => getReadingContent(setId, testId), [setId, testId]);
+    const chooseTwoPairs = useMemo(
+        () => collectReadingChooseTwoPairs(content),
+        [content],
+    );
     const [currentPart, setCurrentPart] = useState<1 | 2 | 3>(() => {
         const draft = readIeltsExamLocalDraft("reading", setId, testId);
         const part = draft?.currentPart ?? 1;
@@ -236,13 +245,55 @@ export default function ReadingTestPage() {
     const isCorrect = useCallback((qNum: number): boolean | null => {
         if (!submitted || !correctAnswers || correctAnswers[qNum] === undefined)
             return null;
+        if (chooseTwoPairs.length > 0) {
+            return isListeningQuestionCorrect(
+                qNum,
+                answers,
+                correctAnswers,
+                chooseTwoPairs,
+            );
+        }
         const user = getNormalizedAnswer(answers[qNum] ?? "");
         const expected = correctAnswers[qNum];
         if (Array.isArray(expected)) {
             return expected.some((e) => getNormalizedAnswer(e) === user);
         }
         return getNormalizedAnswer(expected) === user;
-    }, [submitted, correctAnswers, answers]);
+    }, [submitted, correctAnswers, answers, chooseTwoPairs]);
+    const getChooseTwoSelection = useCallback(
+        (primaryQ: number, secondaryQ?: number) => {
+            if (secondaryQ !== undefined) {
+                return [answers[primaryQ] ?? "", answers[secondaryQ] ?? ""]
+                    .filter(Boolean)
+                    .map((s) => s.trim().toUpperCase());
+            }
+            return (answers[primaryQ] ?? "")
+                .split(",")
+                .map((s) => s.trim().toUpperCase())
+                .filter(Boolean)
+                .slice(0, 2);
+        },
+        [answers],
+    );
+    const toggleChooseTwo = useCallback(
+        (primaryQ: number, secondaryQ: number, letter: string) => {
+            if (!canEditAnswers) return;
+            const selected = getChooseTwoSelection(primaryQ, secondaryQ);
+            const L = letter.toUpperCase();
+            const next = selected.includes(L)
+                ? selected.filter((x) => x !== L)
+                : selected.length >= 2
+                  ? [...selected.slice(1), L]
+                  : [...selected, L];
+            const sorted = [...next].sort();
+            setAnswers((prev) => ({
+                ...prev,
+                [primaryQ]: sorted[0] ?? "",
+                [secondaryQ]: sorted[1] ?? "",
+            }));
+        },
+        [canEditAnswers, getChooseTwoSelection],
+    );
     const correctCount = correctAnswers
         ? Object.keys(correctAnswers).filter((q) => isCorrect(Number(q)) === true).length
         : 0;
@@ -263,6 +314,7 @@ export default function ReadingTestPage() {
             const { correctCount, totalCount, band } = computeBandFromAnswers(
                 answers,
                 correctAnswers,
+                chooseTwoPairs,
             );
             void saveReadingExamProgress({
                 user,
@@ -287,7 +339,7 @@ export default function ReadingTestPage() {
                 submitted: true,
             });
         }
-    }, [answers, correctAnswers, currentPart, setId, testId, user, ownUsername, canEditAnswers]);
+    }, [answers, chooseTwoPairs, correctAnswers, currentPart, setId, testId, user, ownUsername, canEditAnswers]);
     useEffect(() => {
         if (!setId || !testId) return;
         progressReadyRef.current = false;
@@ -553,8 +605,24 @@ export default function ReadingTestPage() {
                     submitted={submitted}
                     noParserRules={content?.noParserRules}
                     getCorrectAnswerText={
-                        correctAnswers ? (q) => correctAnswers[q] : undefined
+                        correctAnswers
+                            ? (q) => {
+                                  const expected = correctAnswers[q];
+                                  if (expected === undefined) return undefined;
+                                  if (chooseTwoPairs.length > 0) {
+                                      return formatListeningResultCorrectAnswer(
+                                          q,
+                                          expected,
+                                          correctAnswers,
+                                          chooseTwoPairs,
+                                      );
+                                  }
+                                  return expected;
+                              }
+                            : undefined
                     }
+                    getChooseTwoSelection={getChooseTwoSelection}
+                    toggleChooseTwo={toggleChooseTwo}
                 />
             ))}
         </div>

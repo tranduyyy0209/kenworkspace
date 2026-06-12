@@ -12,6 +12,15 @@ import { supabaseForUserData } from "@/lib/supabase-server";
 
 const SELECT_COLS =
   "set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,highlights,updated_at";
+const SELECT_COLS_LEGACY =
+  "set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,updated_at";
+
+function isMissingHighlightsColumn(error: { code?: string; message?: string } | null) {
+  return (
+    error?.code === "PGRST204" &&
+    /highlights/i.test(error.message ?? "")
+  );
+}
 
 function mapApiRow(r: {
   set_id: string;
@@ -51,16 +60,21 @@ export async function GET(req: Request) {
   const testId = url.searchParams.get("testId");
   const db = supabaseForUserData();
   try {
-    let q = db
-      .from("reading_progress")
-      .select(SELECT_COLS)
-      .eq("user_id", user.id);
-    if (setId && testId) {
-      q = q.eq("set_id", setId).eq("test_id", testId);
+    const buildQuery = (cols: string) => {
+      let q = db.from("reading_progress").select(cols).eq("user_id", user.id);
+      if (setId && testId) {
+        q = q.eq("set_id", setId).eq("test_id", testId);
+      }
+      return q.order("updated_at", { ascending: false });
+    };
+    let { data, error } = await buildQuery(SELECT_COLS);
+    if (isMissingHighlightsColumn(error)) {
+      ({ data, error } = await buildQuery(SELECT_COLS_LEGACY));
     }
-    const { data, error } = await q.order("updated_at", { ascending: false });
     if (error) throw error;
-    const list = (data ?? []).map(mapApiRow);
+    const list = (data ?? []).map((r) =>
+      mapApiRow({ ...r, highlights: (r as { highlights?: unknown }).highlights ?? [] }),
+    );
     if (setId && testId) {
       return NextResponse.json(list[0] ?? null);
     }
@@ -98,8 +112,6 @@ export async function PUT(req: Request) {
     const submitted = Boolean(body?.submitted);
     const now = new Date().toISOString();
 
-    const highlights = Array.isArray(body?.highlights) ? body.highlights : [];
-
     const row: Record<string, unknown> = {
       user_id: user.id,
       set_id: setId,
@@ -107,10 +119,12 @@ export async function PUT(req: Request) {
       answers: serialized,
       current_part: currentPart,
       parts_completed: partsCompleted,
-      highlights,
-      is_public: true,
       updated_at: now,
     };
+    if (Array.isArray(body?.highlights)) {
+      row.highlights = body.highlights;
+      row.is_public = true;
+    }
 
     if (submitted) {
       row.submitted_at = now;
@@ -130,9 +144,15 @@ export async function PUT(req: Request) {
     }
 
     const db = supabaseForUserData();
-    const { error } = await db.from("reading_progress").upsert(row, {
+    let { error } = await db.from("reading_progress").upsert(row, {
       onConflict: "user_id,set_id,test_id",
     });
+    if (isMissingHighlightsColumn(error) && "highlights" in row) {
+      const { highlights: _h, is_public: _p, ...legacyRow } = row;
+      ({ error } = await db.from("reading_progress").upsert(legacyRow, {
+        onConflict: "user_id,set_id,test_id",
+      }));
+    }
     if (error) throw error;
     return NextResponse.json({ ok: true });
   } catch (e) {

@@ -76,8 +76,16 @@ export function FormFields({
 }) {
   const { t } = useI18n();
   const [cardPoolCount, setCardPoolCount] = useState<number | null>(null);
+  const [cardPoolLines, setCardPoolLines] = useState<string[]>([]);
   const [cardPoolMsg, setCardPoolMsg] = useState<string | null>(null);
   const [savedCardMsg, setSavedCardMsg] = useState<string | null>(null);
+  const [savedProfileCards, setSavedProfileCards] = useState<
+    Array<{
+      profileId: string;
+      profileName: string | null;
+      cardLine: string;
+    }>
+  >([]);
   const valuesRef = useRef(values);
   valuesRef.current = values;
   const onChangeRef = useRef(onChange);
@@ -91,25 +99,55 @@ export function FormFields({
     );
   }, [dolphinProfiles]);
 
-  useEffect(() => {
-    let cancelled = false;
+  const refreshCardPool = useCallback(() => {
     setCardPoolCount(null);
     void authFetch("/api/dolphin/card-pool", { cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) return null;
-        return (await res.json().catch(() => null)) as { count?: number } | null;
+        return (await res.json().catch(() => null)) as
+          | { count?: number; lines?: string[] }
+          | null;
       })
       .then((data) => {
-        if (cancelled) return;
         setCardPoolCount(typeof data?.count === "number" ? data.count : 0);
+        setCardPoolLines(
+          Array.isArray(data?.lines)
+            ? data.lines.filter((l): l is string => typeof l === "string")
+            : [],
+        );
       })
       .catch(() => {
-        if (!cancelled) setCardPoolCount(0);
+        setCardPoolCount(0);
+        setCardPoolLines([]);
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  const refreshSavedProfileCards = useCallback(() => {
+    void authFetch("/api/dolphin/profile-payment-card", { cache: "no-store" })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => null)) as
+          | {
+              ok?: boolean;
+              cards?: Array<{
+                profileId: string;
+                profileName: string | null;
+                cardLine: string;
+              }>;
+            }
+          | null;
+        if (!res.ok || !data?.ok || !Array.isArray(data.cards)) {
+          setSavedProfileCards([]);
+          return;
+        }
+        setSavedProfileCards(data.cards);
+      })
+      .catch(() => setSavedProfileCards([]));
+  }, []);
+
+  useEffect(() => {
+    refreshCardPool();
+    refreshSavedProfileCards();
+  }, [refreshCardPool, refreshSavedProfileCards]);
 
   const paymentFieldsComplete = isCompleteCardLine(values);
 
@@ -189,6 +227,7 @@ export function FormFields({
             | null;
           if (res.ok && data?.ok) {
             setSavedCardMsg(t("dolphinBookLesson1CardSaved"));
+            refreshSavedProfileCards();
             return;
           }
           const reason = data?.reason ?? "";
@@ -208,6 +247,7 @@ export function FormFields({
     values.cardExpiryDate,
     values.cardNumber,
     values.studentProfileId,
+    refreshSavedProfileCards,
   ]);
 
   const set = <K extends keyof BulkCreateFormValues>(
@@ -229,7 +269,7 @@ export function FormFields({
     })
       .then(async (res) => {
         const data = (await res.json().catch(() => null)) as
-          | { added?: number; count?: number; error?: string }
+          | { added?: number; count?: number; lines?: string[]; error?: string }
           | null;
         if (!res.ok) {
           setCardPoolMsg(data?.error ?? "Failed to add to pool.");
@@ -240,13 +280,43 @@ export function FormFields({
         const added = typeof data?.added === "number" ? data.added : 1;
         setCardPoolMsg(`Added ${added}.`);
         if (typeof data?.count === "number") setCardPoolCount(data.count);
+        if (Array.isArray(data?.lines)) setCardPoolLines(data.lines);
+        else refreshCardPool();
         window.setTimeout(() => setCardPoolMsg(null), 1600);
       })
       .catch(() => {
         setCardPoolMsg("Failed to add to pool.");
         window.setTimeout(() => setCardPoolMsg(null), 2000);
       });
-  }, [values, onChange]);
+  }, [values, onChange, refreshCardPool]);
+
+  const removeCardPoolLine = useCallback(
+    (line: string) => {
+      setCardPoolMsg(null);
+      void authFetch(
+        `/api/dolphin/card-pool?line=${encodeURIComponent(line)}`,
+        { method: "DELETE", cache: "no-store" },
+      )
+        .then(async (res) => {
+          const data = (await res.json().catch(() => null)) as
+            | { count?: number; lines?: string[]; error?: string }
+            | null;
+          if (!res.ok) {
+            setCardPoolMsg(data?.error ?? "Failed to remove.");
+            window.setTimeout(() => setCardPoolMsg(null), 2000);
+            return;
+          }
+          if (typeof data?.count === "number") setCardPoolCount(data.count);
+          if (Array.isArray(data?.lines)) setCardPoolLines(data.lines);
+          else refreshCardPool();
+        })
+        .catch(() => {
+          setCardPoolMsg("Failed to remove.");
+          window.setTimeout(() => setCardPoolMsg(null), 2000);
+        });
+    },
+    [refreshCardPool],
+  );
 
   const clearCardPool = useCallback(() => {
     setCardPoolMsg(null);
@@ -258,6 +328,7 @@ export function FormFields({
           return;
         }
         setCardPoolCount(0);
+        setCardPoolLines([]);
         setCardPoolMsg("Pool cleared.");
         window.setTimeout(() => setCardPoolMsg(null), 1600);
       })
@@ -287,6 +358,7 @@ export function FormFields({
         const line = typeof data?.line === "string" ? data.line : null;
         if (!line) {
           setCardPoolCount(0);
+          setCardPoolLines([]);
           setCardPoolMsg("Pool is empty.");
           window.setTimeout(() => setCardPoolMsg(null), 1600);
           return;
@@ -299,14 +371,21 @@ export function FormFields({
           cardCvv: parts[2] ?? "",
         });
         if (typeof data?.count === "number") setCardPoolCount(data.count);
-        setCardPoolMsg("Filled (removed from pool).");
+        setCardPoolMsg("Filled from pool.");
         window.setTimeout(() => setCardPoolMsg(null), 1600);
       })
       .catch(() => {
         setCardPoolMsg("Failed to draw.");
         window.setTimeout(() => setCardPoolMsg(null), 2000);
       });
-  }, [values, onChange]);
+  }, [values, onChange, refreshCardPool]);
+
+  const applyCardLine = useCallback(
+    (line: string) => {
+      onChange({ ...valuesRef.current, ...parseCardLine(line) });
+    },
+    [],
+  );
 
   const [tutorOptions, setTutorOptions] = useState<BulkTutorQueueEntry[]>([]);
   const [tutorListLoading, setTutorListLoading] = useState(false);
@@ -493,13 +572,19 @@ export function FormFields({
       <div className={DOLPHIN_TOOL_ROW_CLASS}>
         <span
           className="flex h-11 shrink-0 items-center text-sm font-semibold text-zinc-600 dark:text-zinc-300"
-          title={`Shared card pool (all accounts): ${cardPoolCount ?? "…"}`}
+          title={`Card pool: ${cardPoolCount ?? "…"}`}
         >
           Card
         </span>
-        <span className="flex h-11 shrink-0 items-center text-sm text-zinc-400 dark:text-zinc-500">
+        <button
+          type="button"
+          onClick={refreshCardPool}
+          disabled={disabled}
+          title="Refresh card pool"
+          className="flex h-11 shrink-0 items-center text-sm text-zinc-400 transition hover:text-zinc-600 disabled:opacity-40 dark:text-zinc-500 dark:hover:text-zinc-300"
+        >
           Pool: {cardPoolCount == null ? "…" : cardPoolCount}
-        </span>
+        </button>
         <button
           type="button"
           onClick={addCardPool}
@@ -521,7 +606,7 @@ export function FormFields({
           onClick={clearCardPool}
           disabled={disabled || (cardPoolCount ?? 0) === 0}
           className={DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS}
-          title="Clear shared card pool"
+          title="Clear card pool"
         >
           Clear
         </button>
@@ -548,6 +633,79 @@ export function FormFields({
 
       {cardPoolMsg ? (
         <p className="text-xs text-zinc-500 dark:text-zinc-400">{cardPoolMsg}</p>
+      ) : null}
+      {cardPoolLines.length > 0 ? (
+        <ul
+          className="max-h-36 space-y-1 overflow-y-auto rounded-lg border border-zinc-200 bg-zinc-50/80 px-3 py-2 text-xs font-mono text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900/50 dark:text-zinc-300"
+          aria-label="Card pool"
+        >
+          {cardPoolLines.map((line) => (
+            <li key={line} className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => applyCardLine(line)}
+                className="min-w-0 flex-1 truncate text-left hover:text-sky-700 disabled:opacity-50 dark:hover:text-sky-300"
+                title="Click to fill card field"
+              >
+                {line}
+              </button>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => removeCardPoolLine(line)}
+                className="shrink-0 text-zinc-400 transition hover:text-red-600 disabled:opacity-50 dark:text-zinc-500 dark:hover:text-red-400"
+                title="Remove from pool"
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : cardPoolCount === 0 ? (
+        <p className="text-xs text-zinc-400 dark:text-zinc-500">
+          Pool is empty — paste a card line and Add.
+        </p>
+      ) : null}
+      {savedProfileCards.length > 0 ? (
+        <div className="space-y-1">
+          <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+            Saved per profile ({savedProfileCards.length})
+          </p>
+          <ul className="max-h-36 space-y-1 overflow-y-auto rounded-lg border border-zinc-200 bg-zinc-50/80 px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900/50">
+            {savedProfileCards.map((row) => {
+              const label =
+                row.profileName?.trim() ||
+                allProfiles.find((p) => p.profileId === row.profileId)
+                  ?.profileName ||
+                row.profileId;
+              return (
+                <li key={row.profileId}>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => {
+                      onChange({
+                        ...values,
+                        studentProfileId: row.profileId,
+                        ...parseCardLine(row.cardLine),
+                      });
+                    }}
+                    className="w-full text-left hover:text-sky-700 disabled:opacity-50 dark:hover:text-sky-300"
+                    title="Load profile and card"
+                  >
+                    <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                      {label}
+                    </span>
+                    <span className="ml-2 font-mono text-zinc-500 dark:text-zinc-400">
+                      {row.cardLine}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       ) : null}
       {savedCardMsg && showPayment ? (
         <p className="text-xs text-sky-700 dark:text-sky-300">{savedCardMsg}</p>

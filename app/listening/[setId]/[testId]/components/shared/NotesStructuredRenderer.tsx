@@ -61,9 +61,14 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
             <span
                 key={key}
                 id={`reading-answer-${qNum}`}
-                className="mx-0.5 inline align-baseline whitespace-normal"
+                className="mx-0.5 inline-flex items-baseline gap-0.5 whitespace-normal align-baseline"
                 data-question-number={qNum}
             >
+                <QBadge
+                    qNum={qNum}
+                    correct={correct}
+                    variant={props.badgeVariant}
+                />
                 {props.pdfMode ? (
                     <PdfFillBlank value={props.answers[qNum]} />
                 ) : (

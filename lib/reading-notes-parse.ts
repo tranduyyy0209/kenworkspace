@@ -11,10 +11,16 @@ export type ParsedReadingNotes = {
     sections: NotesSection[];
 };
 
-function parseBulletParts(line: string): InlinePart[] {
+const INLINE_BLANK_IN_TEXT_RE = /(\d{1,2})\s*(?:…+\.*|\.{2,}|_+)/g;
+
+function hasInlineBlank(line: string): boolean {
+    return /(\d{1,2})\s*(?:…+\.*|\.{2,}|_+)/.test(line);
+}
+
+function parseInlineParts(line: string): InlinePart[] {
     const text = line.replace(/^(?:●|•)\s*/, "").trim();
     const parts: InlinePart[] = [];
-    const blankRe = /(\d+)\s*(?:_+|…+|\.\.{2,})/g;
+    const blankRe = INLINE_BLANK_IN_TEXT_RE;
     let last = 0;
     let found = false;
     for (const match of text.matchAll(blankRe)) {
@@ -46,6 +52,14 @@ function parseBulletParts(line: string): InlinePart[] {
     return normalizeInlineParts(parts);
 }
 
+function parseBulletParts(line: string): InlinePart[] {
+    return parseInlineParts(line);
+}
+
+function isSubsectionTitle(line: string): boolean {
+    return /:\s*$/.test(line.trim()) && !hasInlineBlank(line);
+}
+
 export function cleanSuffixAfterBlank(text: string): string {
     let t = text;
     if (/^\s*\.+\s*\.\s*$/.test(t)) return ".";
@@ -67,7 +81,7 @@ export function parseNotesFromPassageContent(
         ),
     ];
     const notesChunk = chunks.find((c) =>
-        /complete the (?:notes|table) below/i.test(c[3] ?? ""),
+        /complete the (?:notes|table) belo[wu]/i.test(c[3] ?? ""),
     );
     if (!notesChunk) return null;
 
@@ -86,12 +100,16 @@ export function parseNotesFromPassageContent(
         instruction = lines[0]!;
         i = 1;
     }
+    const subLines: string[] = [];
     while (
         i < lines.length &&
-        /^(choose|write your answers|write the correct)/i.test(lines[i]!)
+        /^(choose|write your answers?|write the correct)/i.test(lines[i]!)
     ) {
-        if (/^choose/i.test(lines[i]!)) instructionSub = lines[i]!;
+        subLines.push(lines[i]!);
         i++;
+    }
+    if (subLines.length > 0) {
+        instructionSub = subLines.join("\n");
     }
 
     const title = lines[i] ?? "";
@@ -106,30 +124,62 @@ export function parseNotesFromPassageContent(
             line.replace(/^-\s+/, "● ").replace(/^•\s+/, "● "),
         ),
     });
+    const paragraphNode = (line: string): NotesNode => ({
+        type: "paragraph",
+        parts: parseInlineParts(line),
+    });
+
+    let current: NotesSection | null = null;
+    const flushSection = () => {
+        if (!current) return;
+        if (current.nodes.length > 0 || current.sectionTitle) {
+            sections.push({
+                ...current,
+                nodes: consolidateInlineBlankSuffixes(current.nodes),
+            });
+        }
+        current = null;
+    };
 
     while (i < lines.length) {
-        if (isBullet(lines[i]!)) {
-            const nodes: NotesNode[] = [];
+        const line = lines[i]!;
+        if (isBullet(line)) {
+            if (!current) {
+                current = { bulletStyle: "hyphen-plus", nodes: [] };
+            }
             while (i < lines.length && isBullet(lines[i]!)) {
-                nodes.push(bulletNode(lines[i]!));
+                current.nodes.push(bulletNode(lines[i]!));
                 i++;
             }
-            sections.push({ bulletStyle: "hyphen-plus", nodes: consolidateInlineBlankSuffixes(nodes) });
             continue;
         }
-        const sectionTitle = lines[i]!;
-        i++;
-        const nodes: NotesNode[] = [];
-        while (i < lines.length && isBullet(lines[i]!)) {
-            nodes.push(bulletNode(lines[i]!));
+        if (isSubsectionTitle(line)) {
+            flushSection();
+            current = {
+                sectionTitle: line,
+                bulletStyle: "hyphen-plus",
+                nodes: [],
+            };
             i++;
+            continue;
         }
-        sections.push({
-            sectionTitle,
+        if (hasInlineBlank(line)) {
+            if (!current) {
+                current = { bulletStyle: "hyphen-plus", nodes: [] };
+            }
+            current.nodes.push(paragraphNode(line));
+            i++;
+            continue;
+        }
+        flushSection();
+        current = {
+            sectionTitle: line,
             bulletStyle: "hyphen-plus",
-            nodes: consolidateInlineBlankSuffixes(nodes),
-        });
+            nodes: [],
+        };
+        i++;
     }
+    flushSection();
 
     if (sections.length === 0) return null;
     return {

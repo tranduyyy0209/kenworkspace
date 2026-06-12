@@ -20,8 +20,8 @@ export const SPEAKING_EXAM_TIMING = {
   /** After recording starts, never end on silence until this grace elapses. */
   thinkGraceMs: 3500,
   practiceThinkGraceMs: 5000,
-  /** Brief pause between turns (conversation handoff). */
-  transitionSec: 0.35,
+  /** Brief pause between segments. */
+  transitionSec: 3,
   /** Pause after examiner finishes before candidate speaks. */
   handoffAfterExaminerSec: 1,
   /** Spoken when Part 2 long turn ends early or at cap. */

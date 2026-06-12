@@ -85,6 +85,8 @@ export function collectQuestionNumbersFromBlock(
             return block.questions.map((q) => q.qNum);
         case "multipleChoice":
             return block.questions.map((q) => q.qNum);
+        case "chooseTwo":
+            return [...block.qNums];
         case "paragraphMatch":
         case "matchPerson":
             return block.items.map((i) => i.qNum);
@@ -135,10 +137,13 @@ function completionIntroLines(
     instructionSub: string,
 ): IeltsIntroLine[] {
     const lines = parseReadingInstructionLines(instruction);
-    const sub = instructionSub.replace(/\n\n+/g, " ").trim();
-    if (sub) {
-        lines.push({ id: "instsub", text: sub, emphasis: true });
-    }
+    const subParts = instructionSub
+        .split(/\n+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    subParts.forEach((text, i) => {
+        lines.push({ id: `instsub-${i}`, text, emphasis: true });
+    });
     return lines;
 }
 
@@ -193,6 +198,14 @@ export function buildReadingBlockIntro(
     }
 
     if (block.type === "multipleChoice") {
+        return {
+            qStart: range.start,
+            qEnd: range.end,
+            lines: parseReadingInstructionLines(block.instruction),
+        };
+    }
+
+    if (block.type === "chooseTwo") {
         return {
             qStart: range.start,
             qEnd: range.end,

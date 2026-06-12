@@ -14,6 +14,8 @@ function qNumsInBlock(block: ReadingQuestionBlock): number[] {
             return block.items.map((i) => i.qNum);
         case "multipleChoice":
             return block.questions.map((q) => q.qNum);
+        case "chooseTwo":
+            return [...block.qNums];
         case "notes":
         case "summary":
         case "summaryFromList":

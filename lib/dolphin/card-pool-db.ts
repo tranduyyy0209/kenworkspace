@@ -15,6 +15,21 @@ export async function getCardPoolCount(
   return count ?? 0;
 }
 
+export async function listCardPoolLines(
+  limit = 200,
+  db: SupabaseClient = supabaseForUserData(),
+): Promise<string[]> {
+  const { data, error } = await db
+    .from("dolphin_card_pool")
+    .select("line")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return (data ?? [])
+    .map((r) => String((r as { line: unknown }).line ?? ""))
+    .filter(Boolean);
+}
+
 export async function clearCardPool(
   db: SupabaseClient = supabaseForUserData(),
 ): Promise<void> {
@@ -42,6 +57,22 @@ export async function addCardPoolLines(
   return getCardPoolCount(db);
 }
 
+export async function removeCardPoolLine(
+  line: string,
+  db: SupabaseClient = supabaseForUserData(),
+): Promise<number> {
+  const normalized = normalizeCardPoolLine(line);
+  if (!normalized) return getCardPoolCount(db);
+
+  const { error } = await db
+    .from("dolphin_card_pool")
+    .delete()
+    .eq("line", normalized);
+  if (error) throw new Error(error.message);
+  return getCardPoolCount(db);
+}
+
+/** Pick one random line; card stays in pool until explicitly removed. */
 export async function drawCardPoolLine(
   db: SupabaseClient = supabaseForUserData(),
 ): Promise<{ line: string | null; count: number }> {
@@ -61,12 +92,5 @@ export async function drawCardPoolLine(
   }
 
   const picked = lines[Math.floor(Math.random() * lines.length)]!;
-  const { error: delErr } = await db
-    .from("dolphin_card_pool")
-    .delete()
-    .eq("line", picked);
-  if (delErr) throw new Error(delErr.message);
-
-  const count = await getCardPoolCount(db);
-  return { line: picked, count };
+  return { line: picked, count: lines.length };
 }
