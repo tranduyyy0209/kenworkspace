@@ -24,18 +24,21 @@ function storageKey(
   kind: IeltsExamKind,
   setId: string,
   testId: string,
+  scope?: string,
 ): string {
-  return `kfc_ielts_${kind}_draft:${setId}:${testId}`;
+  const base = `kfc_ielts_${kind}_draft:${setId}:${testId}`;
+  return scope ? `${base}:${scope}` : base;
 }
 
 export function readIeltsExamLocalDraft(
   kind: IeltsExamKind,
   setId: string,
   testId: string,
+  scope?: string,
 ): IeltsExamLocalDraft | null {
   if (typeof window === "undefined" || !setId || !testId) return null;
   try {
-    const raw = localStorage.getItem(storageKey(kind, setId, testId));
+    const raw = localStorage.getItem(storageKey(kind, setId, testId, scope));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<IeltsExamLocalDraft> & {
       answers?: Record<string, string>;
@@ -66,6 +69,7 @@ export function writeIeltsExamLocalDraft(
     currentPart: number;
     submittedAt?: string | null;
   },
+  scope?: string,
 ): void {
   if (typeof window === "undefined" || !setId || !testId) return;
   const draft: IeltsExamLocalDraft = {
@@ -75,7 +79,10 @@ export function writeIeltsExamLocalDraft(
     submittedAt: input.submittedAt ?? null,
   };
   try {
-    localStorage.setItem(storageKey(kind, setId, testId), JSON.stringify(draft));
+    localStorage.setItem(
+      storageKey(kind, setId, testId, scope),
+      JSON.stringify(draft),
+    );
   } catch {
     /* quota or private mode */
   }
@@ -85,10 +92,11 @@ export function clearIeltsExamLocalDraft(
   kind: IeltsExamKind,
   setId: string,
   testId: string,
+  scope?: string,
 ): void {
   if (typeof window === "undefined" || !setId || !testId) return;
   try {
-    localStorage.removeItem(storageKey(kind, setId, testId));
+    localStorage.removeItem(storageKey(kind, setId, testId, scope));
   } catch {
     /* ignore */
   }

@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { notFound, useParams } from "next/navigation";
+import { notFound, useParams, useSearchParams } from "next/navigation";
 import { ArrowLeft, BookText, ChevronLeft, ChevronRight, LayoutGrid, Loader2, Maximize2, Minimize2, Download, X } from "lucide-react";
 import { IeltsReadingPrintSheet } from "@/components/reading/IeltsReadingPrintSheet";
 import "@/components/ielts/ielts-exam-pdf.css";
@@ -68,6 +68,11 @@ import {
     hasBundledReadingEvidence,
 } from "@/lib/reading-bundled-evidence";
 import {
+    blockOverlapsQuestionRange,
+    parseReadingSectionPracticeParams,
+    readingSectionPracticeDraftScope,
+} from "@/lib/reading-practice-by-type";
+import {
     IELTS_EXAM_SPLIT_DEFAULT_PCT,
     IELTS_EXAM_SPLIT_MAX_PCT,
     IELTS_EXAM_SPLIT_MIN_PCT,
@@ -100,21 +105,26 @@ export default function ReadingTestPage() {
     }>();
     const setId = params.setId ?? "";
     const testId = params.testId ?? "";
+    const searchParams = useSearchParams();
+    const sectionPractice = useMemo(
+        () => parseReadingSectionPracticeParams(searchParams),
+        [searchParams],
+    );
+    const sectionDraftScope = useMemo(
+        () =>
+            sectionPractice
+                ? readingSectionPracticeDraftScope(sectionPractice)
+                : undefined,
+        [sectionPractice],
+    );
     const data = useMemo(() => getReadingTest(setId, testId), [setId, testId]);
     const content = useMemo(() => getReadingContent(setId, testId), [setId, testId]);
     const chooseTwoPairs = useMemo(
         () => collectReadingChooseTwoPairs(content),
         [content],
     );
-    const [currentPart, setCurrentPart] = useState<1 | 2 | 3>(() => {
-        const draft = readIeltsExamLocalDraft("reading", setId, testId);
-        const part = draft?.currentPart ?? 1;
-        return part >= 1 && part <= 3 ? (part as 1 | 2 | 3) : 1;
-    });
-    const [answers, setAnswers] = useState<Record<number, string>>(() => {
-        const draft = readIeltsExamLocalDraft("reading", setId, testId);
-        return draft && !draft.submittedAt ? draft.answers : {};
-    });
+    const [currentPart, setCurrentPart] = useState<1 | 2 | 3>(1);
+    const [answers, setAnswers] = useState<Record<number, string>>({});
     const [submitted, setSubmitted] = useState(false);
     const [showResultModal, setShowResultModal] = useState(false);
     const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
@@ -349,9 +359,20 @@ export default function ReadingTestPage() {
         [canEditAnswers, getChooseTwoSelection],
     );
     const correctCount = correctAnswers
-        ? Object.keys(correctAnswers).filter((q) => isCorrect(Number(q)) === true).length
+        ? (sectionPractice
+              ? Array.from(
+                    { length: sectionPractice.to - sectionPractice.from + 1 },
+                    (_, i) => sectionPractice.from + i,
+                ).filter((q) => isCorrect(q) === true).length
+              : Object.keys(correctAnswers).filter(
+                    (q) => isCorrect(Number(q)) === true,
+                ).length)
         : 0;
-    const totalCount = correctAnswers ? Object.keys(correctAnswers).length : 40;
+    const totalCount = sectionPractice
+        ? sectionPractice.to - sectionPractice.from + 1
+        : correctAnswers
+          ? Object.keys(correctAnswers).length
+          : 40;
     const resultText = correctAnswers
         ? t("resultCorrect").replace("{count}", String(correctCount)).replace("{total}", String(totalCount))
         : t("submittedNoKey");
@@ -364,7 +385,22 @@ export default function ReadingTestPage() {
             dailyTaskMarkedRef.current = true;
         }
         if (!setId || !testId || !canEditAnswers) return;
-        clearIeltsExamLocalDraft("reading", setId, testId);
+
+        if (sectionPractice) {
+            writeIeltsExamLocalDraft(
+                "reading",
+                setId,
+                testId,
+                {
+                    answers,
+                    currentPart: sectionPractice.part,
+                    submittedAt: new Date().toISOString(),
+                },
+                sectionDraftScope,
+            );
+        } else {
+            clearIeltsExamLocalDraft("reading", setId, testId);
+        }
 
         setSubmittingExplanations(true);
         void (async () => {
@@ -408,6 +444,10 @@ export default function ReadingTestPage() {
                 storedExplanations = applyBundledReview(answers) ?? undefined;
             }
 
+            if (sectionPractice) {
+                return;
+            }
+
             const progressBase = {
                 user,
                 username: ownUsername,
@@ -438,7 +478,7 @@ export default function ReadingTestPage() {
                 void saveReadingExamProgress(progressBase);
             }
         })();
-    }, [answers, chooseTwoPairs, correctAnswers, currentPart, setId, testId, user, ownUsername, canEditAnswers, applyBundledReview]);
+    }, [answers, chooseTwoPairs, correctAnswers, currentPart, setId, testId, user, ownUsername, canEditAnswers, applyBundledReview, sectionPractice, sectionDraftScope]);
     useEffect(() => {
         if (!submitted || !setId || !testId) return;
         if (Object.keys(explanationsByQuestion).length > 0) return;
@@ -452,6 +492,33 @@ export default function ReadingTestPage() {
         setExplanationsByQuestion({});
         setSubmitResultsByQuestion({});
         setAutoOpenExplanationFor(null);
+
+        if (sectionPractice) {
+            const localDraft = readIeltsExamLocalDraft(
+                "reading",
+                setId,
+                testId,
+                sectionDraftScope,
+            );
+            if (localDraft?.submittedAt) {
+                setAnswers(localDraft.answers);
+                setCurrentPart(sectionPractice.part);
+                if (hasBundledReadingEvidence(setId, testId)) {
+                    applyBundledReview(localDraft.answers);
+                }
+                setSubmitted(true);
+            } else if (localDraft && !localDraft.submittedAt) {
+                setAnswers(localDraft.answers);
+                setCurrentPart(sectionPractice.part);
+            } else {
+                setAnswers({});
+                setCurrentPart(sectionPractice.part);
+            }
+            progressReadyRef.current = true;
+            skipAutosaveRef.current = false;
+            return;
+        }
+
         const localDraft = readIeltsExamLocalDraft("reading", setId, testId);
         if (localDraft && !localDraft.submittedAt) {
             setAnswers(localDraft.answers);
@@ -562,20 +629,44 @@ export default function ReadingTestPage() {
         return () => {
             cancelled = true;
         };
-    }, [setId, testId, user, authorUsername, ownUsername, isViewingOther]);
+    }, [
+        setId,
+        testId,
+        user,
+        authorUsername,
+        ownUsername,
+        isViewingOther,
+        sectionPractice,
+        sectionDraftScope,
+        applyBundledReview,
+    ]);
     useEffect(() => {
         if (!progressReadyRef.current || !setId || !testId || submitted || !canEditAnswers) {
             return;
         }
-        writeIeltsExamLocalDraft("reading", setId, testId, {
-            answers,
-            currentPart,
-            submittedAt: null,
-        });
-    }, [answers, currentPart, submitted, setId, testId, canEditAnswers]);
+        writeIeltsExamLocalDraft(
+            "reading",
+            setId,
+            testId,
+            {
+                answers,
+                currentPart,
+                submittedAt: null,
+            },
+            sectionDraftScope,
+        );
+    }, [
+        answers,
+        currentPart,
+        submitted,
+        setId,
+        testId,
+        canEditAnswers,
+        sectionDraftScope,
+    ]);
     useEffect(() => {
         if (!progressReadyRef.current || skipAutosaveRef.current) return;
-        if (!setId || !testId || submitted || !canEditAnswers) return;
+        if (!setId || !testId || submitted || !canEditAnswers || sectionPractice) return;
         const timer = window.setTimeout(() => {
             if (!dailyTaskMarkedRef.current) {
                 if (markReadingPartDailyTaskIfComplete(answers)) {
@@ -593,7 +684,7 @@ export default function ReadingTestPage() {
             });
         }, AUTOSAVE_MS);
         return () => window.clearTimeout(timer);
-    }, [answers, currentPart, submitted, setId, testId, user, ownUsername, canEditAnswers]);
+    }, [answers, currentPart, submitted, setId, testId, user, ownUsername, canEditAnswers, sectionPractice]);
     useIeltsExamSplitResize(
         splitContainerRef,
         isDraggingSplitRef,
@@ -715,12 +806,35 @@ export default function ReadingTestPage() {
     const typedContent = content as ReadingContentMap;
     const passage = typedContent.passages.find((p) => p.part === currentPart);
     const partBlocks = typedContent.parts[currentPart].blocks;
+    const visibleBlocks = sectionPractice
+        ? partBlocks.filter((block) =>
+              blockOverlapsQuestionRange(
+                  block,
+                  sectionPractice.from,
+                  sectionPractice.to,
+              ),
+          )
+        : partBlocks;
     const partStart = READING_PART_STARTS[currentPart - 1];
     const partEnd = partStart + READING_PART_COUNTS[currentPart - 1] - 1;
-    const sectionQuestionsLabel = t("readingSectionQuestions")
-        .replace("{section}", String(currentPart))
-        .replace("{start}", String(partStart))
-        .replace("{end}", String(partEnd));
+    const sectionQuestionsLabel = sectionPractice
+        ? t("readingSectionQuestions")
+              .replace("{section}", String(sectionPractice.part))
+              .replace("{start}", String(sectionPractice.from))
+              .replace("{end}", String(sectionPractice.to))
+        : t("readingSectionQuestions")
+              .replace("{section}", String(currentPart))
+              .replace("{start}", String(partStart))
+              .replace("{end}", String(partEnd));
+    const activeQuestionNumbers = sectionPractice
+        ? Array.from(
+              { length: sectionPractice.to - sectionPractice.from + 1 },
+              (_, i) => sectionPractice.from + i,
+          )
+        : Array.from(
+              { length: READING_PART_COUNTS[currentPart - 1] },
+              (_, i) => partStart + i,
+          );
     const passageHeader = (
         <div className="shrink-0 border-b border-zinc-200 bg-zinc-50/80 px-3 py-1.5 dark:border-zinc-700 dark:bg-zinc-950/80">
             <h3 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -728,8 +842,7 @@ export default function ReadingTestPage() {
             </h3>
             {submitted && correctAnswers ? (
                 <div className="mt-1.5 flex gap-1 overflow-x-auto pb-0.5">
-                    {Array.from({ length: READING_PART_COUNTS[currentPart - 1] }, (_, i) => {
-                        const qNum = partStart + i;
+                    {activeQuestionNumbers.map((qNum) => {
                         const correct = isCorrect(qNum);
                         const base =
                             "flex h-6 min-w-6 shrink-0 items-center justify-center rounded border px-1 text-[10px] font-semibold transition hover:opacity-90";
@@ -794,7 +907,7 @@ export default function ReadingTestPage() {
     );
     const questionsBody = (
         <div className="space-y-5">
-            {partBlocks.map((block, i) => (
+            {visibleBlocks.map((block, i) => (
                 <ReadingBlockRenderer
                     key={i}
                     block={block}
@@ -883,9 +996,9 @@ export default function ReadingTestPage() {
               </button>
             </Tooltip>
             <Tooltip content={t("ariaBackToTestList")}>
-              <Link href="/reading" className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-zinc-200 px-2.5 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600" aria-label={t("ariaBackToTestList")}>
+              <Link href={sectionPractice ? "/reading/practice" : "/reading"} className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-zinc-200 px-2.5 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600" aria-label={t("ariaBackToTestList")}>
                 <ChevronLeft className="h-4 w-4"/>
-                <span>{t("testList")}</span>
+                <span>{sectionPractice ? "Practice types" : t("testList")}</span>
               </Link>
             </Tooltip>
           </div>
@@ -898,23 +1011,24 @@ export default function ReadingTestPage() {
               </button>
             </Tooltip>
             <Tooltip content={t("ariaPreviousPart")}>
-              <button type="button" aria-label={t("ariaPreviousPart")} disabled={currentPart === 1} onClick={() => setCurrentPart((p) => Math.max(1, p - 1) as 1 | 2 | 3)} className="flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-zinc-300 bg-white text-zinc-600 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800">
+              <button type="button" aria-label={t("ariaPreviousPart")} disabled={sectionPractice != null || currentPart === 1} onClick={() => setCurrentPart((p) => Math.max(1, p - 1) as 1 | 2 | 3)} className="flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-zinc-300 bg-white text-zinc-600 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800">
                 <ChevronLeft className="h-4 w-4"/>
               </button>
             </Tooltip>
             <span className="rounded bg-zinc-900 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-50 dark:bg-zinc-100 dark:text-zinc-900">
-              {t("partLabel").replace("{n}", String(currentPart))}
+              {t("partLabel").replace("{n}", String(sectionPractice?.part ?? currentPart))}
             </span>
             <span className="text-sm font-semibold">{sectionQuestionsLabel}</span>
             <Tooltip content={t("ariaNextPart")}>
-              <button type="button" aria-label={t("ariaNextPart")} disabled={currentPart === TOTAL_PARTS} onClick={() => setCurrentPart((p) => Math.min(TOTAL_PARTS, p + 1) as 1 | 2 | 3)} className="flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-zinc-300 bg-white text-zinc-600 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800">
+              <button type="button" aria-label={t("ariaNextPart")} disabled={sectionPractice != null || currentPart === TOTAL_PARTS} onClick={() => setCurrentPart((p) => Math.min(TOTAL_PARTS, p + 1) as 1 | 2 | 3)} className="flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-zinc-300 bg-white text-zinc-600 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800">
                 <ChevronRight className="h-4 w-4"/>
               </button>
             </Tooltip>
           </div>
           {!submitted ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              {[1, 2, 3].map((section) => {
+              {!sectionPractice
+                ? [1, 2, 3].map((section) => {
                 const start = READING_PART_STARTS[section - 1];
                 const count = READING_PART_COUNTS[section - 1];
                 const done = Array.from({ length: count }, (_, i) => start + i).filter((q) => (answers[q] ?? "").trim() !== "").length;
@@ -935,7 +1049,8 @@ export default function ReadingTestPage() {
                     </button>
                   </Tooltip>
                 );
-              })}
+              })
+                : null}
               <Tooltip content={t("submit")}>
                 <button type="button" onClick={() => setShowSubmitConfirm(true)} className="cursor-pointer rounded-lg bg-zinc-900 px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200">
                   {t("submit")}
@@ -946,8 +1061,7 @@ export default function ReadingTestPage() {
         </div>
         {!submitted ? (
           <div className="flex flex-wrap gap-1 border-t border-zinc-200/80 pt-2 dark:border-zinc-700/80">
-            {Array.from({ length: READING_PART_COUNTS[currentPart - 1] }, (_, i) => {
-              const qNum = READING_PART_STARTS[currentPart - 1] + i;
+            {activeQuestionNumbers.map((qNum) => {
               const answered = (answers[qNum] ?? "").trim() !== "";
               return (
                 <span key={qNum} className={`inline-flex h-7 w-7 items-center justify-center rounded-md border text-xs font-medium ${answered
@@ -973,12 +1087,17 @@ export default function ReadingTestPage() {
                 setAnswers({});
                 setSubmitted(false);
                 setShowResultModal(false);
-                setCurrentPart(1);
+                setCurrentPart(sectionPractice?.part ?? 1);
                 setExplanationsByQuestion({});
                 setSubmitResultsByQuestion({});
                 setAutoOpenExplanationFor(null);
                 dailyTaskMarkedRef.current = false;
                 skipAutosaveRef.current = true;
+                clearIeltsExamLocalDraft("reading", setId, testId, sectionDraftScope);
+                if (sectionPractice) {
+                    skipAutosaveRef.current = false;
+                    return;
+                }
                 clearIeltsExamLocalDraft("reading", setId, testId);
                 if (setId && testId) {
                     void saveReadingExamProgress({

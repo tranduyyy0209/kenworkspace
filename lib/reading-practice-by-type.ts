@@ -3,6 +3,8 @@ import {
   type ReadingPracticeSection,
   type ReadingPracticeType,
 } from "./reading-practice-by-type-generated";
+import { questionRangeFromBlock } from "./reading-intro-parse";
+import type { ReadingQuestionBlock } from "./reading-content";
 
 export type { ReadingPracticeSection, ReadingPracticeType };
 
@@ -80,4 +82,39 @@ export function comparePracticeSections(
   if (testA !== testB) return testA - testB;
   if (a.passage !== b.passage) return a.passage - b.passage;
   return a.qStart - b.qStart;
+}
+
+export type ReadingSectionPracticeParams = {
+  part: 1 | 2 | 3;
+  from: number;
+  to: number;
+};
+
+export function readingSectionPracticeDraftScope(
+  params: ReadingSectionPracticeParams,
+): string {
+  return `section-${params.part}-${params.from}-${params.to}`;
+}
+
+export function parseReadingSectionPracticeParams(
+  searchParams: Pick<URLSearchParams, "get">,
+): ReadingSectionPracticeParams | null {
+  const part = Number(searchParams.get("part"));
+  const from = Number(searchParams.get("from"));
+  const to = Number(searchParams.get("to"));
+  if (!Number.isFinite(part) || part < 1 || part > 3) return null;
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from < 1 || to < from) {
+    return null;
+  }
+  return { part: part as 1 | 2 | 3, from, to };
+}
+
+export function blockOverlapsQuestionRange(
+  block: ReadingQuestionBlock,
+  from: number,
+  to: number,
+): boolean {
+  const range = questionRangeFromBlock(block);
+  if (!range) return false;
+  return range.start <= to && range.end >= from;
 }
