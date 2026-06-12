@@ -1,5 +1,12 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { RotateCcw, RotateCw, Volume2, VolumeX } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -7,8 +14,30 @@ import { Tooltip } from "@/components/ui/Tooltip";
 interface Props {
   src: string;
   onError?: () => void;
+  /** Fired on timeupdate / seek — for transcript karaoke sync. */
+  onTimeUpdate?: (currentTimeSec: number) => void;
+  /** When audio.duration is missing (streaming MP3), use bundled part length. */
+  fallbackDurationSec?: number;
   /** Inline toolbar — smaller controls, tighter padding. */
   compact?: boolean;
+}
+
+export type AudioPlayerHandle = {
+  seekTo: (timeSec: number) => void;
+};
+
+function getPlaybackDuration(
+  audio: HTMLAudioElement,
+  fallbackSec?: number,
+): number {
+  const d = audio.duration;
+  if (Number.isFinite(d) && d > 0) return d;
+  if (audio.seekable.length > 0) {
+    const end = audio.seekable.end(audio.seekable.length - 1);
+    if (Number.isFinite(end) && end > 0) return end;
+  }
+  if (fallbackSec && fallbackSec > 0) return fallbackSec;
+  return 0;
 }
 
 function fmt(s: number) {
@@ -18,7 +47,16 @@ function fmt(s: number) {
   return `${m}:${sec.toString().padStart(2, "0")}`;
 }
 
-export function AudioPlayer({ src, onError, compact = false }: Props) {
+export const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(function AudioPlayer(
+  {
+    src,
+    onError,
+    onTimeUpdate,
+    fallbackDurationSec,
+    compact = false,
+  },
+  ref,
+) {
   const { t } = useI18n();
   const audioRef = useRef<HTMLAudioElement>(null);
   const ctxRef = useRef<AudioContext | null>(null);
@@ -34,6 +72,84 @@ export function AudioPlayer({ src, onError, compact = false }: Props) {
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [webAudioActive, setWebAudioActive] = useState(false);
+  const fallbackDurationRef = useRef(fallbackDurationSec);
+  fallbackDurationRef.current = fallbackDurationSec;
+
+  const effectiveDuration =
+    duration > 0
+      ? duration
+      : fallbackDurationSec && fallbackDurationSec > 0
+        ? fallbackDurationSec
+        : 0;
+
+  const readDuration = useCallback((audio: HTMLAudioElement | null) => {
+    if (!audio) return fallbackDurationRef.current ?? 0;
+    const d = getPlaybackDuration(audio, fallbackDurationRef.current);
+    if (d > 0) return d;
+    return fallbackDurationRef.current ?? 0;
+  }, []);
+
+  const onTimeUpdateRef = useRef(onTimeUpdate);
+  onTimeUpdateRef.current = onTimeUpdate;
+
+  const emitTime = useCallback(
+    (audio: HTMLAudioElement | null) => {
+      if (!audio) return;
+      const t = audio.currentTime;
+      setCurrentTime(t);
+      const d = readDuration(audio);
+      if (d > 0) setDuration(d);
+      onTimeUpdateRef.current?.(t);
+    },
+    [readDuration],
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      seekTo: (timeSec: number) => {
+        const audio = audioRef.current;
+        if (!audio) return;
+        const max = readDuration(audio);
+        if (max <= 0) return;
+        audio.currentTime = Math.max(0, Math.min(max, timeSec));
+        emitTime(audio);
+      },
+    }),
+    [emitTime, readDuration],
+  );
+
+  const previewAtRatio = useCallback(
+    (ratio: number) => {
+      const max = effectiveDuration;
+      if (max <= 0) return;
+      const t = Math.max(0, Math.min(max, ratio * max));
+      onTimeUpdateRef.current?.(t);
+    },
+    [effectiveDuration],
+  );
+
+  useEffect(() => {
+    setCurrentTime(0);
+    setDuration(
+      fallbackDurationSec && fallbackDurationSec > 0 ? fallbackDurationSec : 0,
+    );
+    setPlaying(false);
+    setDragPct(null);
+    draggingRef.current = false;
+    setupDone.current = false;
+    ctxRef.current = null;
+    gainRef.current = null;
+    setWebAudioActive(false);
+  }, [src, fallbackDurationSec]);
+
+  useEffect(() => {
+    if (fallbackDurationSec && fallbackDurationSec > 0) {
+      setDuration((prev) =>
+        prev > 0 && Number.isFinite(prev) ? prev : fallbackDurationSec,
+      );
+    }
+  }, [fallbackDurationSec]);
 
   const ensureWebAudio = useCallback(() => {
     if (setupDone.current) return;
@@ -79,7 +195,6 @@ export function AudioPlayer({ src, onError, compact = false }: Props) {
   const togglePlay = async () => {
     const audio = audioRef.current;
     if (!audio) return;
-    ensureWebAudio();
     await resumeCtx();
     if (audio.paused) await audio.play().catch(() => {});
     else audio.pause();
@@ -88,10 +203,10 @@ export function AudioPlayer({ src, onError, compact = false }: Props) {
   const skip = (delta: number) => {
     const audio = audioRef.current;
     if (!audio) return;
-    audio.currentTime = Math.max(
-      0,
-      Math.min(audio.duration || 0, audio.currentTime + delta),
-    );
+    const max = readDuration(audio);
+    if (max <= 0) return;
+    audio.currentTime = Math.max(0, Math.min(max, audio.currentTime + delta));
+    emitTime(audio);
   };
 
   function clientXToRatio(clientX: number): number {
@@ -103,20 +218,27 @@ export function AudioPlayer({ src, onError, compact = false }: Props) {
 
   function commitSeek(ratio: number) {
     const audio = audioRef.current;
-    if (!audio || !audio.duration) return;
-    audio.currentTime = ratio * audio.duration;
-    setCurrentTime(audio.currentTime);
+    if (!audio) return;
+    const max = effectiveDuration > 0 ? effectiveDuration : readDuration(audio);
+    if (max <= 0) return;
+    audio.currentTime = ratio * max;
+    emitTime(audio);
   }
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     draggingRef.current = true;
-    setDragPct(clientXToRatio(e.clientX) * 100);
+    const ratio = clientXToRatio(e.clientX);
+    setDragPct(ratio * 100);
+    previewAtRatio(ratio);
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     if (!draggingRef.current) return;
-    setDragPct(clientXToRatio(e.clientX) * 100);
+    const ratio = clientXToRatio(e.clientX);
+    setDragPct(ratio * 100);
+    previewAtRatio(ratio);
   }
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
@@ -127,12 +249,18 @@ export function AudioPlayer({ src, onError, compact = false }: Props) {
   }
 
   const displayPct =
-    dragPct !== null ? dragPct : duration ? (currentTime / duration) * 100 : 0;
+    dragPct !== null
+      ? dragPct
+      : effectiveDuration > 0
+        ? (currentTime / effectiveDuration) * 100
+        : 0;
 
   const displayVol = muted ? 0 : volume;
   const maxVol = webAudioActive ? 3 : 1;
   const displayTime =
-    dragPct !== null ? (dragPct / 100) * duration : currentTime;
+    dragPct !== null
+      ? (dragPct / 100) * effectiveDuration
+      : currentTime;
 
   return (
     <div
@@ -145,15 +273,31 @@ export function AudioPlayer({ src, onError, compact = false }: Props) {
       <audio
         ref={audioRef}
         src={src}
-        crossOrigin="anonymous"
         preload="metadata"
         onError={onError}
+        onSeeked={() => emitTime(audioRef.current)}
         onTimeUpdate={() => {
-          if (!draggingRef.current)
-            setCurrentTime(audioRef.current?.currentTime ?? 0);
+          if (draggingRef.current) return;
+          emitTime(audioRef.current);
         }}
-        onLoadedMetadata={() => setDuration(audioRef.current?.duration ?? 0)}
-        onDurationChange={() => setDuration(audioRef.current?.duration ?? 0)}
+        onLoadedMetadata={() => {
+          const audio = audioRef.current;
+          if (!audio) return;
+          const d = readDuration(audio);
+          if (d > 0) setDuration(d);
+        }}
+        onDurationChange={() => {
+          const audio = audioRef.current;
+          if (!audio) return;
+          const d = readDuration(audio);
+          if (d > 0) setDuration(d);
+        }}
+        onLoadedData={() => {
+          const audio = audioRef.current;
+          if (!audio) return;
+          const d = readDuration(audio);
+          if (d > 0) setDuration(d);
+        }}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
@@ -221,9 +365,14 @@ export function AudioPlayer({ src, onError, compact = false }: Props) {
 
         <div
           ref={barRef}
-          className={`group relative min-w-[4rem] flex-1 cursor-pointer ${
+          className={`group relative min-w-[4rem] flex-1 cursor-pointer touch-none ${
             compact ? "h-2.5 sm:min-w-[5rem]" : "h-4 sm:min-w-[8rem]"
           }`}
+          role="slider"
+          aria-valuemin={0}
+          aria-valuemax={effectiveDuration}
+          aria-valuenow={displayTime}
+          aria-label={t("audioPlay")}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -253,14 +402,14 @@ export function AudioPlayer({ src, onError, compact = false }: Props) {
             compact ? "w-8 text-[10px]" : "w-10 text-xs"
           }`}
         >
-          {fmt(duration)}
+          {fmt(effectiveDuration)}
         </span>
         <span
           className={`shrink-0 tabular-nums text-zinc-600 dark:text-zinc-300 sm:hidden ${
             compact ? "text-[10px]" : "text-xs"
           }`}
         >
-          {fmt(displayTime)}/{fmt(duration)}
+          {fmt(displayTime)}/{fmt(effectiveDuration)}
         </span>
       </div>
 
@@ -316,4 +465,4 @@ export function AudioPlayer({ src, onError, compact = false }: Props) {
       </div>
     </div>
   );
-}
+});

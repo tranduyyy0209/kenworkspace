@@ -19,6 +19,10 @@ export const matchingSelectClass = (correct: boolean | null) =>
 export const tickClass = (correct: boolean | null) => correct === true
     ? "text-emerald-600 dark:text-emerald-400"
     : "text-rose-600 dark:text-rose-400";
+export const ieltsCorrectAnswerArrowClass =
+    "shrink-0 text-base font-medium text-zinc-500 dark:text-zinc-400";
+export const ieltsCorrectAnswerHintClass =
+    "text-base font-medium text-zinc-600 dark:text-zinc-400";
 export const notesContentClass =
     "text-base leading-8 text-zinc-900 dark:text-zinc-50 [&_input]:h-8 [&_input]:min-w-[6.5rem] [&_input]:border-zinc-300 [&_input]:bg-white [&>span]:align-baseline dark:[&_input]:border-zinc-600 dark:[&_input]:bg-zinc-950 [&_.whitespace-pre-line]:leading-8 [&>*:first-child]:mt-0 [&>*:first-child]:pt-0 [&>*+*]:mt-2.5";
 /** NotesStructuredRenderer — gọn hơn notesContentClass (bullet lists, Part 4). */

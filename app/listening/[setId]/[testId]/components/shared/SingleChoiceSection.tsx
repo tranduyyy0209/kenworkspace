@@ -5,6 +5,8 @@ import { IeltsInstructionHighlight } from "@/components/ielts/IeltsInstructionHi
 import { tickClass, listeningQuestionTextClass, listeningOptionClass, ieltsQuestionStemClass, } from "./questionStyles";
 import { QBadge } from "./QBadge";
 import { LetterOptionRow } from "./LetterOptionRow";
+import { ListeningAnswerFeedback } from "@/components/listening/listening-answer-feedback";
+import type { ListeningReviewExplanationProps } from "@/lib/listening-review-explanation";
 type Props = {
     instruction: string;
     questions: SingleChoiceQuestion[];
@@ -18,8 +20,8 @@ type Props = {
     instructionOutside?: boolean;
     title?: string;
     titleSegmentId?: string;
-};
-export function SingleChoiceSection({ instruction, questions, segmentIdPrefix, answers, updateAnswer, isCorrect, submitted, radioNamePrefix = "sc", getCorrectAnswerText, instructionOutside, title, titleSegmentId, }: Props) {
+} & ListeningReviewExplanationProps;
+export function SingleChoiceSection({ instruction, questions, segmentIdPrefix, answers, updateAnswer, isCorrect, submitted, radioNamePrefix = "sc", getCorrectAnswerText, instructionOutside, title, titleSegmentId, showExplanation, getPreloadedExplanation, getDetailedExplanation, onJumpToEvidence, reviewedStoragePrefix, }: Props) {
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
     return (<>
       {!instructionOutside && (<p className={`mb-2 text-base font-semibold text-zinc-800 dark:text-zinc-200`}>
@@ -35,6 +37,17 @@ export function SingleChoiceSection({ instruction, questions, segmentIdPrefix, a
         {[...questions].sort((a, b) => a.qNum - b.qNum).map(({ qNum, text, options }) => {
             const correct = isCorrect(qNum);
             const selected = answers[qNum] ?? "";
+            const correctText =
+                submitted && correct === false && getCorrectAnswerText
+                    ? getCorrectAnswerText(qNum)
+                    : null;
+            const preloadedExplanation = getPreloadedExplanation?.(qNum) ?? null;
+            const detailedExplanation = getDetailedExplanation?.(qNum) ?? null;
+            const useExplanationCard =
+                Boolean(showExplanation) &&
+                submitted &&
+                correct === false &&
+                Boolean(preloadedExplanation?.evidenceText?.trim());
             return (<li key={qNum} className="space-y-1.5" data-question-number={qNum}>
               <div className={ieltsQuestionStemClass}>
                 <QBadge qNum={qNum} correct={correct} variant="outline"/>
@@ -44,7 +57,7 @@ export function SingleChoiceSection({ instruction, questions, segmentIdPrefix, a
                       {text}
                     </HighlightableSegment>
                   </span>
-                  {submitted && (correct !== null || (correct === false && getCorrectAnswerText)) ? (
+                  {submitted && !useExplanationCard && (correct !== null || (correct === false && getCorrectAnswerText)) ? (
                     <span className="flex flex-wrap items-center gap-x-2 text-xs font-medium">
                       {correct !== null ? (
                         <span className={tickClass(correct)}>
@@ -57,6 +70,19 @@ export function SingleChoiceSection({ instruction, questions, segmentIdPrefix, a
                         </span>
                       ) : null}
                     </span>
+                  ) : null}
+                  {useExplanationCard ? (
+                    <ListeningAnswerFeedback
+                      correct={correct}
+                      correctText={correctText}
+                      submitted={submitted}
+                      preloadedExplanation={preloadedExplanation}
+                      detailedExplanation={detailedExplanation}
+                      questionNumber={qNum}
+                      showExplanation
+                      onJumpToEvidence={onJumpToEvidence}
+                      reviewedStoragePrefix={reviewedStoragePrefix}
+                    />
                   ) : null}
                 </div>
               </div>

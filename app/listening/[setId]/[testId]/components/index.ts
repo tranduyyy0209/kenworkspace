@@ -1,5 +1,5 @@
 export { AddFlashcardModal } from "./AddFlashcardModal";
-export { AudioPlayer } from "./AudioPlayer";
+export { AudioPlayer, type AudioPlayerHandle } from "./AudioPlayer";
 export { HighlightableSegment, HighlightsContext, useHighlights, type Highlight } from "./HighlightContext";
 export { HighlightToolbar } from "./HighlightToolbar";
 export { ResultModal } from "./ResultModal";

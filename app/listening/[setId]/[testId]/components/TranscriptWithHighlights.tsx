@@ -9,6 +9,14 @@ import {
   useRef,
 } from "react";
 import type { Highlight } from "./HighlightContext";
+import type {
+  ListeningTranscriptAnswerTiming,
+  ListeningTranscriptParagraphTiming,
+} from "@/lib/listening-transcript-timeline-types";
+import {
+  findActiveAnswerQNumsAtTime,
+  findParagraphIndexAtTime,
+} from "@/lib/listening-transcript-align";
 const USER_HIGHLIGHT_CLASS = "user-highlight-mark";
 const TRANSCRIPT_SENTENCE_WRONG = "transcript-sentence-wrong";
 function findMarkForExplanationBadge(badge: HTMLElement): HTMLElement | null {
@@ -89,6 +97,93 @@ function applyAnswerFeedbackToTranscript(
     else mark.classList.add("explanation-highlight");
   });
 }
+function applyAnswerPlaybackHighlight(
+  container: HTMLElement,
+  playbackTimeSec: number | undefined,
+  answerTimeline: ListeningTranscriptAnswerTiming[],
+): void {
+  container
+    .querySelectorAll<HTMLElement>(
+      "mark.explanation-highlight, mark.transcript-answer-wrong",
+    )
+    .forEach((mark) => mark.classList.remove("transcript-answer-active"));
+
+  if (
+    !answerTimeline.length ||
+    playbackTimeSec == null ||
+    !Number.isFinite(playbackTimeSec)
+  ) {
+    return;
+  }
+
+  const activeQNums = new Set(
+    findActiveAnswerQNumsAtTime(answerTimeline, playbackTimeSec, 0.2),
+  );
+  if (!activeQNums.size) return;
+
+  for (const qNum of activeQNums) {
+    const badge = container.querySelector<HTMLElement>(
+      `[id^="ielts-listening-explanation-number-${qNum}-"]`,
+    );
+    const mark = badge ? findMarkForExplanationBadge(badge) : null;
+    mark?.classList.add("transcript-answer-active");
+  }
+}
+
+function tagParagraphIndices(container: HTMLElement): void {
+  container.querySelectorAll("p").forEach((p, i) => {
+    p.setAttribute("data-paragraph-index", String(i));
+  });
+}
+
+function applyPlaybackHighlight(
+  container: HTMLElement,
+  scrollEl: HTMLElement | null,
+  playbackTimeSec: number | undefined,
+  paragraphTimeline: ListeningTranscriptParagraphTiming[],
+  prevTimeSec?: number,
+): void {
+  if (!paragraphTimeline.length) return;
+  if (playbackTimeSec == null || !Number.isFinite(playbackTimeSec)) {
+    container.querySelectorAll("[data-paragraph-index]").forEach((node) => {
+      node.classList.remove("transcript-paragraph-active");
+    });
+    return;
+  }
+  const activeIdx = findParagraphIndexAtTime(
+    paragraphTimeline,
+    playbackTimeSec,
+  );
+  container.querySelectorAll("[data-paragraph-index]").forEach((node) => {
+    const idx = Number(node.getAttribute("data-paragraph-index"));
+    node.classList.toggle(
+      "transcript-paragraph-active",
+      activeIdx >= 0 && idx === activeIdx,
+    );
+  });
+  if (activeIdx >= 0 && scrollEl) {
+    const active = container.querySelector<HTMLElement>(
+      `[data-paragraph-index="${activeIdx}"]`,
+    );
+    if (active) {
+      const cRect = scrollEl.getBoundingClientRect();
+      const aRect = active.getBoundingClientRect();
+      const outOfView =
+        aRect.top < cRect.top + 48 || aRect.bottom > cRect.bottom - 48;
+      const jumped =
+        prevTimeSec != null &&
+        Number.isFinite(prevTimeSec) &&
+        Math.abs(playbackTimeSec - prevTimeSec) > 1.5;
+      if (outOfView || jumped) {
+        active.scrollIntoView({
+          behavior: jumped ? "auto" : "smooth",
+          block: "center",
+        });
+      }
+    }
+  }
+}
+
 function mergeRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
   return (node: T | null) => {
     refs.forEach((ref) => {
@@ -130,6 +225,31 @@ function createRangeForOffset(
 /** Giữ nguyên &lt;mark class="explanation-highlight"&gt; từ transcript (Engnovate) — không strip để luôn hiện highlight câu hỏi. */
 function stripExplanationHighlight(html: string): string {
   return html;
+}
+
+/** Badge ra sau mark; gộp hậu tố (th, ing…) để không bị "30 [9] th". */
+function normalizeTranscriptAnswerMarks(container: HTMLElement): void {
+  const marks = container.querySelectorAll(
+    "mark.explanation-highlight, mark.transcript-answer-wrong",
+  );
+  marks.forEach((mark) => {
+    if (!(mark instanceof HTMLElement)) return;
+    const badge = mark.querySelector(".ielts-listening-explanation-number");
+    if (!badge) return;
+    badge.remove();
+
+    const next = mark.nextSibling;
+    if (next?.nodeType === Node.TEXT_NODE) {
+      const rest = next.textContent ?? "";
+      const suffix = rest.match(/^([a-z]{1,3})(?=[,\s.;!?]|$)/i);
+      if (suffix?.[1]) {
+        mark.appendChild(document.createTextNode(suffix[1]));
+        next.textContent = rest.slice(suffix[1].length);
+      }
+    }
+
+    mark.after(badge);
+  });
 }
 function applyHighlightsToTranscript(
   container: HTMLElement,
@@ -185,6 +305,11 @@ export const TranscriptWithHighlights = forwardRef<
     getCorrectAnswerText?: (qNum: number) => string | null;
     getBadgeLabel?: (qNum: number) => string;
     getBadgeCorrect?: (qNum: number) => boolean | null;
+    /** Audio playback position — highlights matching transcript paragraph. */
+    playbackTimeSec?: number;
+    paragraphTimeline?: ListeningTranscriptParagraphTiming[];
+    /** Word-level answer marks synced to audio. */
+    answerTimeline?: ListeningTranscriptAnswerTiming[];
   }
 >(function TranscriptWithHighlights(
   {
@@ -198,6 +323,9 @@ export const TranscriptWithHighlights = forwardRef<
     getCorrectAnswerText = () => null,
     getBadgeLabel,
     getBadgeCorrect,
+    playbackTimeSec,
+    paragraphTimeline = [],
+    answerTimeline = [],
   },
   ref,
 ) {
@@ -209,6 +337,19 @@ export const TranscriptWithHighlights = forwardRef<
   const isCorrectRef = useRef(isCorrect);
   const getBadgeLabelRef = useRef(getBadgeLabel);
   const getBadgeCorrectRef = useRef(getBadgeCorrect);
+  const playbackTimeRef = useRef(playbackTimeSec);
+  const paragraphTimelineRef = useRef(paragraphTimeline);
+  const answerTimelineRef = useRef(answerTimeline);
+  const prevPlaybackTimeRef = useRef<number | undefined>(playbackTimeSec);
+  useEffect(() => {
+    playbackTimeRef.current = playbackTimeSec;
+  }, [playbackTimeSec]);
+  useEffect(() => {
+    paragraphTimelineRef.current = paragraphTimeline;
+  }, [paragraphTimeline]);
+  useEffect(() => {
+    answerTimelineRef.current = answerTimeline;
+  }, [answerTimeline]);
   useEffect(() => {
     removeHighlightRef.current = removeHighlight;
   }, [removeHighlight]);
@@ -235,7 +376,35 @@ export const TranscriptWithHighlights = forwardRef<
     const el = containerRef.current;
     if (!el || !transcriptHtml) return;
     el.innerHTML = stripExplanationHighlight(transcriptHtml);
+    normalizeTranscriptAnswerMarks(el);
+    tagParagraphIndices(el);
+    applyPlaybackHighlight(
+      el,
+      scrollContainerRef.current,
+      playbackTimeRef.current,
+      paragraphTimelineRef.current,
+    );
+    applyAnswerPlaybackHighlight(
+      el,
+      playbackTimeRef.current,
+      answerTimelineRef.current,
+    );
   }, [transcriptHtml]);
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    const scrollEl = scrollContainerRef.current;
+    if (!el) return;
+    const prev = prevPlaybackTimeRef.current;
+    applyPlaybackHighlight(
+      el,
+      scrollEl,
+      playbackTimeSec,
+      paragraphTimeline,
+      prev,
+    );
+    applyAnswerPlaybackHighlight(el, playbackTimeSec, answerTimeline);
+    prevPlaybackTimeRef.current = playbackTimeSec;
+  }, [playbackTimeSec, paragraphTimeline, answerTimeline]);
   useEffect(() => {
     const el = containerRef.current;
     if (!el || !transcriptHtml) return;
@@ -246,6 +415,18 @@ export const TranscriptWithHighlights = forwardRef<
       stableRemoveHighlight,
       () => t("clickToRemoveHighlight"),
       onClickRef,
+    );
+    tagParagraphIndices(el);
+    applyPlaybackHighlight(
+      el,
+      scrollContainerRef.current,
+      playbackTimeRef.current,
+      paragraphTimelineRef.current,
+    );
+    applyAnswerPlaybackHighlight(
+      el,
+      playbackTimeRef.current,
+      answerTimelineRef.current,
     );
     return () => {
       if (onClickRef.current) {
@@ -263,11 +444,30 @@ export const TranscriptWithHighlights = forwardRef<
       getBadgeLabelRef.current,
       getBadgeCorrectRef.current,
     );
+    normalizeTranscriptAnswerMarks(el);
+    tagParagraphIndices(el);
+    applyPlaybackHighlight(
+      el,
+      scrollContainerRef.current,
+      playbackTimeRef.current,
+      paragraphTimelineRef.current,
+    );
+    applyAnswerPlaybackHighlight(
+      el,
+      playbackTimeRef.current,
+      answerTimelineRef.current,
+    );
   }, [answers, correctAnswers, transcriptHtml]);
   return (
     <div
       ref={mergeRefs<HTMLDivElement>(ref, scrollContainerRef)}
-      className="ielts-transcript flex-1 select-text cursor-text overflow-y-auto pr-3"
+      className={`ielts-transcript flex-1 select-text cursor-text overflow-y-auto pr-3${
+        playbackTimeSec != null &&
+        Number.isFinite(playbackTimeSec) &&
+        paragraphTimeline.length > 0
+          ? " is-playback-syncing"
+          : ""
+      }`}
     >
       <div
         ref={containerRef}

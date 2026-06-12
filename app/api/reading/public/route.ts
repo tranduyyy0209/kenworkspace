@@ -6,9 +6,17 @@ import {
   parseStoredAnswers,
 } from "@/lib/reading-progress";
 import { parseHighlights, serializeAnswers } from "@/lib/ielts-exam-progress-shared";
+import {
+  parseCorrectAnswersFromDb,
+  parseStoredExplanationsFromDb,
+  serializeCorrectAnswersForDb,
+  serializeStoredExplanationsForDb,
+} from "@/lib/reading-progress-review";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 const SELECT_COLS =
+  "user_id,set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,highlights,explanations_by_question,correct_answers,time_taken_seconds,updated_at";
+const SELECT_COLS_LEGACY =
   "user_id,set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,highlights,updated_at";
 
 function mapDetailRow(
@@ -19,6 +27,9 @@ function mapDetailRow(
     current_part: number;
     submitted_at: string | null;
     highlights: unknown;
+    explanations_by_question?: unknown;
+    correct_answers?: unknown;
+    time_taken_seconds?: number | null;
   },
   username: string,
   isOwner: boolean,
@@ -32,6 +43,12 @@ function mapDetailRow(
     currentPart: (part >= 1 && part <= 3 ? part : 1) as 1 | 2 | 3,
     submittedAt: r.submitted_at,
     highlights: parseHighlights(r.highlights),
+    explanationsByQuestion: parseStoredExplanationsFromDb(
+      r.explanations_by_question,
+    ),
+    correctAnswers: parseCorrectAnswersFromDb(r.correct_answers) ?? undefined,
+    timeTakenSeconds:
+      typeof r.time_taken_seconds === "number" ? r.time_taken_seconds : null,
     isOwner,
   };
 }
@@ -62,13 +79,27 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: "User not found" }, { status: 404 });
       }
 
-      const { data: row, error } = await db
+      let { data: row, error } = await db
         .from("reading_progress")
         .select(SELECT_COLS)
         .eq("user_id", author.id)
         .eq("set_id", setId)
         .eq("test_id", testId)
         .maybeSingle();
+      if (
+        error?.code === "PGRST204" &&
+        /explanations_by_question|correct_answers|time_taken_seconds/i.test(
+          error.message ?? "",
+        )
+      ) {
+        ({ data: row, error } = await db
+          .from("reading_progress")
+          .select(SELECT_COLS_LEGACY)
+          .eq("user_id", author.id)
+          .eq("set_id", setId)
+          .eq("test_id", testId)
+          .maybeSingle());
+      }
       if (error) throw error;
       if (!row || !hasReviewContent(row)) {
         return NextResponse.json(
@@ -164,6 +195,19 @@ export async function PUT(req: Request) {
       currentPart = 1;
     }
 
+    const storedExplanations =
+      body?.explanationsByQuestion &&
+      typeof body.explanationsByQuestion === "object" &&
+      !Array.isArray(body.explanationsByQuestion)
+        ? parseStoredExplanationsFromDb(body.explanationsByQuestion)
+        : null;
+    const storedCorrectAnswers =
+      body?.correctAnswers &&
+      typeof body.correctAnswers === "object" &&
+      !Array.isArray(body.correctAnswers)
+        ? parseCorrectAnswersFromDb(body.correctAnswers)
+        : null;
+
     const db = supabaseForUserData();
     const author = await resolvePublicAuthor(db, username);
     if (!author) {
@@ -201,6 +245,17 @@ export async function PUT(req: Request) {
       updated_at: now,
     };
 
+    if (storedExplanations && Object.keys(storedExplanations).length > 0) {
+      row.explanations_by_question =
+        serializeStoredExplanationsForDb(storedExplanations);
+    }
+    if (storedCorrectAnswers) {
+      row.correct_answers = serializeCorrectAnswersForDb(storedCorrectAnswers);
+    }
+    if (typeof body?.timeTakenSeconds === "number" && body.timeTakenSeconds >= 0) {
+      row.time_taken_seconds = Math.floor(body.timeTakenSeconds);
+    }
+
     if (submitted) {
       row.submitted_at = now;
       const correctCount = body?.correctCount;
@@ -216,6 +271,9 @@ export async function PUT(req: Request) {
       row.correct_count = null;
       row.total_count = null;
       row.band = null;
+      row.explanations_by_question = {};
+      row.correct_answers = null;
+      row.time_taken_seconds = null;
     } else if (existing?.submitted_at) {
       row.submitted_at = existing.submitted_at;
       row.correct_count = existing.correct_count;

@@ -1,4 +1,5 @@
 import { engnovateListeningAudioCandidates } from "./listening-audio-engnovate";
+import { resolveListeningCorrectAnswers } from "./listening-answer-store";
 export type ListeningAnswer = string | string[];
 export type ListeningTest = {
     id: string;
@@ -2195,7 +2196,12 @@ export function getListeningTest(setId: string, testId: string): (ListeningTest 
     const test = set.tests.find((t) => t.id === testId);
     if (!test)
         return undefined;
-    return { ...test, set };
+    const correctAnswers = resolveListeningCorrectAnswers(
+        setId,
+        testId,
+        test.correctAnswers,
+    );
+    return { ...test, correctAnswers, set };
 }
 const AUDIO_BASE_URL = "https://pub-07cb27fc21e14030b9a45e98dc04b6ee.r2.dev";
 export function getAllAudios(): {

@@ -2,10 +2,12 @@
 import React from "react";
 import type { Part1CellPart } from "@/lib/listening-part-content";
 import { normalizeCellPartsInline } from "@/lib/listening-notes-schema";
-import { inputClass } from "./questionStyles";
+import { inputClass, ieltsCorrectAnswerArrowClass, ieltsCorrectAnswerHintClass } from "./questionStyles";
 import { QBadge } from "./QBadge";
 import { HighlightableSegment } from "../HighlightContext";
 import { PdfFillBlank } from "@/components/reading/reading-pdf-ui";
+import { ListeningAnswerFeedback } from "@/components/listening/listening-answer-feedback";
+import type { ListeningReviewExplanationProps } from "@/lib/listening-review-explanation";
 function plainTextForHighlightCell(text: string, bulletChar: "•" | "●", keepDashBullet: boolean): string {
     const normalized = normalizeTextForLayout(text, bulletChar, keepDashBullet);
     return normalized
@@ -28,7 +30,7 @@ type Props = {
     /** Cam 11–19: break lines only on explicit newlines in content. */
     simpleLineBreaks?: boolean;
     pdfMode?: boolean;
-};
+} & ListeningReviewExplanationProps;
 type NormalizedPart = Part1CellPart | {
     text: "\n";
 };
@@ -194,42 +196,70 @@ function isCenteredTitleLine(line: Part1CellPart[]): boolean {
 }
 function renderInputPart(part: Extract<Part1CellPart, {
     blank: number;
-}>, answers: Record<number, string>, updateAnswer: (qNum: number, value: string) => void, isCorrect: (qNum: number) => boolean | null, submitted: boolean, getCorrectAnswerText: ((qNum: number) => string | null) | undefined, defaultWidth: string, badgeVariant: "badge" | "outline" | "pdf", pdfMode = false) {
+}>, answers: Record<number, string>, updateAnswer: (qNum: number, value: string) => void, isCorrect: (qNum: number) => boolean | null, submitted: boolean, getCorrectAnswerText: ((qNum: number) => string | null) | undefined, defaultWidth: string, badgeVariant: "badge" | "outline" | "pdf", pdfMode = false, review?: ListeningReviewExplanationProps) {
     const qNum = part.blank;
     const correct = isCorrect(qNum);
     const correctText = submitted && correct === false && getCorrectAnswerText
         ? getCorrectAnswerText(qNum)
         : null;
+    const preloadedExplanation = review?.getPreloadedExplanation?.(qNum) ?? null;
+    const detailedExplanation = review?.getDetailedExplanation?.(qNum) ?? null;
+    const useExplanationCard =
+        Boolean(review?.showExplanation) &&
+        submitted &&
+        correct === false &&
+        Boolean(preloadedExplanation?.evidenceText?.trim());
     return (
         <span
             key={`blank-${qNum}`}
-            className="mx-0.5 inline-flex items-baseline gap-1.5 align-baseline whitespace-nowrap"
+            className="mx-0.5 inline-flex flex-col items-start gap-1 align-baseline"
             data-question-number={qNum}
         >
-            <QBadge qNum={qNum} correct={correct} variant={badgeVariant} />
-            {pdfMode ? (
-                <PdfFillBlank value={answers[qNum]} />
-            ) : (
-                <input
-                    type="text"
-                    value={answers[qNum] ?? ""}
-                    onChange={(e) => updateAnswer(qNum, e.target.value)}
-                    disabled={submitted}
-                    aria-label={`Answer ${qNum}`}
-                    className={inputClass(correct, defaultWidth)}
+            <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                <QBadge qNum={qNum} correct={correct} variant={badgeVariant} />
+                {pdfMode ? (
+                    <PdfFillBlank value={answers[qNum]} />
+                ) : (
+                    <input
+                        type="text"
+                        value={answers[qNum] ?? ""}
+                        onChange={(e) => updateAnswer(qNum, e.target.value)}
+                        disabled={submitted}
+                        aria-label={`Answer ${qNum}`}
+                        className={inputClass(correct, defaultWidth)}
+                    />
+                )}
+                {!pdfMode && !useExplanationCard && correctText ? (
+                    <span className="inline-flex items-baseline gap-0.5 whitespace-nowrap">
+                        <span className={ieltsCorrectAnswerArrowClass} aria-hidden>
+                            →
+                        </span>
+                        <span className={ieltsCorrectAnswerHintClass}>
+                            {correctText}
+                        </span>
+                    </span>
+                ) : null}
+            </span>
+            {!pdfMode && useExplanationCard ? (
+                <ListeningAnswerFeedback
+                    correct={correct}
+                    correctText={correctText}
+                    submitted={submitted}
+                    preloadedExplanation={preloadedExplanation}
+                    detailedExplanation={detailedExplanation}
+                    questionNumber={qNum}
+                    showExplanation
+                    onJumpToEvidence={review?.onJumpToEvidence}
+                    reviewedStoragePrefix={review?.reviewedStoragePrefix}
                 />
-            )}
-            {!pdfMode && correctText ? (
-                <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                    ({correctText})
-                </span>
             ) : null}
         </span>
     );
 }
-export function NotesCellParts({ parts, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "w-28", badgeVariant = "badge", bulletChar = "•", keepDashBullet = false, simpleLineBreaks = false, pdfMode = false, }: Props) {
+export function NotesCellParts({ parts, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "w-28", badgeVariant = "badge", bulletChar = "•", keepDashBullet = false, simpleLineBreaks = false, pdfMode = false, showExplanation, getPreloadedExplanation, getDetailedExplanation, onJumpToEvidence, reviewedStoragePrefix, }: Props) {
     const normalized = normalizeCellPartsInline(parts);
     const lines = splitPartsIntoLines(normalized, bulletChar, keepDashBullet, simpleLineBreaks);
+    const review = { showExplanation, getPreloadedExplanation, getDetailedExplanation, onJumpToEvidence, reviewedStoragePrefix };
     return (<div className="w-full space-y-2.5">
       {lines.map((line, lineIdx) => {
             const centeredTitle = isCenteredTitleLine(line);
@@ -249,7 +279,7 @@ export function NotesCellParts({ parts, answers, updateAnswer, isCorrect, submit
                     {plainTextForHighlightCell(text, bulletChar, keepDashBullet)}
                   </HighlightableSegment>);
                     }
-                    return renderInputPart(part, answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText, defaultWidth, badgeVariant, pdfMode);
+                    return renderInputPart(part, answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText, defaultWidth, badgeVariant, pdfMode, review);
                 })}
           </div>);
         })}

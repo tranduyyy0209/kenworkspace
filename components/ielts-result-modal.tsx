@@ -1,5 +1,5 @@
 "use client";
-import { X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { formatCorrectAnswer as defaultFormatCorrectAnswer, rawScoreToBand } from "@/lib/listening-utils";
 import { useI18n } from "@/components/i18n-provider";
 export type IeltsAnswer = string | string[];
@@ -11,8 +11,10 @@ type Props = {
     formatCorrectAnswer?: (qNum: number, ans: IeltsAnswer) => string;
     totalCount?: number;
     onAddFlashcard?: (word: string) => void;
+    onQuestionClick?: (qNum: number) => void;
+    explanationsLoading?: boolean;
 };
-export function IeltsResultModal({ onClose, correctAnswers, answers, isCorrect, formatCorrectAnswer, totalCount = 40, onAddFlashcard, }: Props) {
+export function IeltsResultModal({ onClose, correctAnswers, answers, isCorrect, formatCorrectAnswer, totalCount = 40, onAddFlashcard, onQuestionClick, explanationsLoading = false, }: Props) {
     const { t } = useI18n();
     const correctCount = correctAnswers
         ? Object.keys(correctAnswers).filter((q) => isCorrect(Number(q)) === true).length
@@ -26,6 +28,12 @@ export function IeltsResultModal({ onClose, correctAnswers, answers, isCorrect, 
           </h2>
           <div className="flex items-center gap-4 text-base text-zinc-600 dark:text-zinc-400">
             <span>{correctAnswers ? `${correctCount}/${totalCount}` : "—"}</span>
+            {explanationsLoading ? (
+              <span className="inline-flex items-center gap-1 text-sm">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                Loading explanations…
+              </span>
+            ) : null}
           </div>
           <button type="button" onClick={onClose} className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200" aria-label={t("ariaClose")}>
             <X className="h-5 w-5"/>
@@ -60,9 +68,14 @@ export function IeltsResultModal({ onClose, correctAnswers, answers, isCorrect, 
                     ? (formatCorrectAnswer?.(qNum, correctAns) ?? defaultFormatCorrectAnswer(correctAns))
                     : "";
                 const wordToAdd = correctStr.split(",")[0]?.trim() || correctStr || userAns;
-                return (<tr key={qNum} className={correct === true
+                return (<tr
+                        key={qNum}
+                        className={`${correct === true
                         ? "bg-emerald-50/80 dark:bg-emerald-950/30"
-                        : "bg-rose-50/80 dark:bg-rose-950/25"}>
+                        : "bg-rose-50/80 dark:bg-rose-950/25"} ${onQuestionClick && correct === false ? "cursor-pointer hover:bg-rose-100/90 dark:hover:bg-rose-950/40" : ""}`}
+                        onClick={onQuestionClick && correct === false ? () => onQuestionClick(qNum) : undefined}
+                        title={onQuestionClick && correct === false ? "View explanation" : undefined}
+                    >
                         <td className="border-t border-zinc-200 px-5 py-3 font-medium dark:border-zinc-700">
                           {qNum}
                         </td>

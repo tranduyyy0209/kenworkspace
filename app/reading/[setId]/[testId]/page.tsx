@@ -49,6 +49,24 @@ import { ExamTimer } from "@/components/exam-countdown";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { PassageWithAnswerHighlights } from "@/components/reading/PassageWithAnswerHighlights";
 import { ReadingBlockRenderer } from "@/components/reading/ReadingBlockRenderer";
+import { ReadingExplanationProvider } from "@/components/reading/ReadingExplanationContext";
+import { getReadingEngnovateMeta } from "@/lib/reading-engnovate-explanation-ids";
+import { scrollPassageToEvidenceQuote } from "@/lib/ielts-explanation/scroll-to-evidence";
+import { buildEvidenceByQuestionFromResults } from "@/lib/reading-evidence-match";
+import type { ParsedExplanation } from "@/lib/ielts-explanation/types";
+import type { ReadingQuestionResult } from "@/lib/ielts-explanation/map-submit-results";
+import { indexReadingQuestionResultsFull } from "@/lib/ielts-explanation/map-submit-results";
+import {
+    mapSubmitSourceToStoredSource,
+    restoreReadingReviewFromStored,
+    storedReviewFromSubmitResults,
+    type StoredReadingExplanationEntry,
+} from "@/lib/reading-progress-review";
+import {
+    buildReviewFromBundledEvidence,
+    bundledToStoredExplanations,
+    hasBundledReadingEvidence,
+} from "@/lib/reading-bundled-evidence";
 import {
     IELTS_EXAM_SPLIT_DEFAULT_PCT,
     IELTS_EXAM_SPLIT_MAX_PCT,
@@ -65,6 +83,13 @@ const READING_PART_KEYS: Record<number, TranslationKey> = {
     3: "readingPart3",
 };
 const AUTOSAVE_MS = 1400;
+
+function readingPartForQuestion(qNum: number): 1 | 2 | 3 {
+    if (qNum <= READING_PART_COUNTS[0]) return 1;
+    if (qNum <= READING_PART_COUNTS[0] + READING_PART_COUNTS[1]) return 2;
+    return 3;
+}
+
 export default function ReadingTestPage() {
     const { t } = useI18n();
     const { user, ownUsername, authorUsername, isViewingOther } = useIeltsExamAuthor();
@@ -122,6 +147,35 @@ export default function ReadingTestPage() {
     const isDraggingSplitRef = useRef(false);
     const [pdfExporting, setPdfExporting] = useState(false);
     const [passagePct, setPassagePct] = useState(IELTS_EXAM_SPLIT_DEFAULT_PCT);
+    const [explanationsByQuestion, setExplanationsByQuestion] = useState<
+        Record<number, ParsedExplanation>
+    >({});
+    const [submitResultsByQuestion, setSubmitResultsByQuestion] = useState<
+        Record<number, ReadingQuestionResult>
+    >({});
+    const [autoOpenExplanationFor, setAutoOpenExplanationFor] = useState<number | null>(null);
+    const [submittingExplanations, setSubmittingExplanations] = useState(false);
+    const engnovateMeta = useMemo(
+        () => getReadingEngnovateMeta(setId, testId),
+        [setId, testId],
+    );
+    const hasReviewEvidence = useMemo(
+        () =>
+            hasBundledReadingEvidence(setId, testId) ||
+            Boolean(engnovateMeta) ||
+            Object.keys(explanationsByQuestion).length > 0,
+        [setId, testId, engnovateMeta, explanationsByQuestion],
+    );
+    const applyBundledReview = useCallback(
+        (answerMap: Record<number, string>) => {
+            const restored = buildReviewFromBundledEvidence(setId, testId, answerMap);
+            if (!restored) return null;
+            setExplanationsByQuestion(restored.explanationsByQuestion);
+            setSubmitResultsByQuestion(restored.submitResultsByQuestion);
+            return bundledToStoredExplanations(setId, testId);
+        },
+        [setId, testId],
+    );
     const correctAnswers = data?.correctAnswers;
     const hasContent = content != null && "passages" in content && "parts" in content;
     const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => {
@@ -305,46 +359,99 @@ export default function ReadingTestPage() {
         setToolbar(null);
         setSubmitted(true);
         setShowResultModal(true);
+        setAutoOpenExplanationFor(null);
         if (markReadingPartDailyTaskIfComplete(answers)) {
             dailyTaskMarkedRef.current = true;
         }
         if (!setId || !testId || !canEditAnswers) return;
         clearIeltsExamLocalDraft("reading", setId, testId);
-        if (correctAnswers) {
-            const { correctCount, totalCount, band } = computeBandFromAnswers(
-                answers,
-                correctAnswers,
-                chooseTwoPairs,
-            );
-            void saveReadingExamProgress({
+
+        setSubmittingExplanations(true);
+        void (async () => {
+            let storedExplanations: Record<number, StoredReadingExplanationEntry> | undefined;
+
+            try {
+                const res = await fetch("/api/ielts/reading/submit", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        setId,
+                        testId,
+                        answers,
+                    }),
+                });
+                const payload = (await res.json()) as
+                    | {
+                          success: true;
+                          explanationsByQuestion: Record<number, ParsedExplanation>;
+                          results: ReadingQuestionResult[];
+                          source?: "bundled" | "database" | "engnovate";
+                      }
+                    | { success: false; error?: string };
+                if (payload.success && payload.results?.length) {
+                    setExplanationsByQuestion(payload.explanationsByQuestion ?? {});
+                    setSubmitResultsByQuestion(
+                        indexReadingQuestionResultsFull(payload.results),
+                    );
+                    storedExplanations = storedReviewFromSubmitResults(
+                        payload.results,
+                        mapSubmitSourceToStoredSource(payload.source),
+                    );
+                }
+            } catch (err) {
+                console.error("[reading] bulk submit failed", err);
+            } finally {
+                setSubmittingExplanations(false);
+            }
+
+            if (!storedExplanations) {
+                storedExplanations = applyBundledReview(answers) ?? undefined;
+            }
+
+            const progressBase = {
                 user,
                 username: ownUsername,
                 setId,
                 testId,
                 answers,
                 currentPart,
-                submitted: true,
-                correctCount,
-                totalCount,
-                band,
-            });
-        } else {
-            void saveReadingExamProgress({
-                user,
-                username: ownUsername,
-                setId,
-                testId,
-                answers,
-                currentPart,
-                submitted: true,
-            });
-        }
-    }, [answers, chooseTwoPairs, correctAnswers, currentPart, setId, testId, user, ownUsername, canEditAnswers]);
+                submitted: true as const,
+                ...(correctAnswers ? { correctAnswers } : {}),
+                ...(storedExplanations
+                    ? { explanationsByQuestion: storedExplanations }
+                    : {}),
+            };
+
+            if (correctAnswers) {
+                const { correctCount, totalCount, band } = computeBandFromAnswers(
+                    answers,
+                    correctAnswers,
+                    chooseTwoPairs,
+                );
+                void saveReadingExamProgress({
+                    ...progressBase,
+                    correctCount,
+                    totalCount,
+                    band,
+                });
+            } else {
+                void saveReadingExamProgress(progressBase);
+            }
+        })();
+    }, [answers, chooseTwoPairs, correctAnswers, currentPart, setId, testId, user, ownUsername, canEditAnswers, applyBundledReview]);
+    useEffect(() => {
+        if (!submitted || !setId || !testId) return;
+        if (Object.keys(explanationsByQuestion).length > 0) return;
+        applyBundledReview(answers);
+    }, [submitted, setId, testId, answers, explanationsByQuestion, applyBundledReview]);
     useEffect(() => {
         if (!setId || !testId) return;
         progressReadyRef.current = false;
         skipAutosaveRef.current = true;
         setSubmitted(false);
+        setExplanationsByQuestion({});
+        setSubmitResultsByQuestion({});
+        setAutoOpenExplanationFor(null);
         const localDraft = readIeltsExamLocalDraft("reading", setId, testId);
         if (localDraft && !localDraft.submittedAt) {
             setAnswers(localDraft.answers);
@@ -364,6 +471,10 @@ export default function ReadingTestPage() {
                           currentPart: number;
                           updatedAt?: string | null;
                           submittedAt?: string | null;
+                          explanationsByQuestion?: Record<
+                              number,
+                              StoredReadingExplanationEntry
+                          >;
                       }
                     | null = null;
 
@@ -382,6 +493,14 @@ export default function ReadingTestPage() {
                                     typeof row.updatedAt === "string" ? row.updatedAt : null,
                                 submittedAt:
                                     typeof row.submittedAt === "string" ? row.submittedAt : null,
+                                explanationsByQuestion:
+                                    row.explanationsByQuestion &&
+                                    typeof row.explanationsByQuestion === "object"
+                                        ? (row.explanationsByQuestion as Record<
+                                              number,
+                                              StoredReadingExplanationEntry
+                                          >)
+                                        : undefined,
                             };
                         }
                     }
@@ -397,6 +516,7 @@ export default function ReadingTestPage() {
                             currentPart: row.currentPart,
                             updatedAt: null,
                             submittedAt: row.submittedAt,
+                            explanationsByQuestion: row.explanationsByQuestion,
                         };
                     }
                 }
@@ -407,6 +527,20 @@ export default function ReadingTestPage() {
                     clearIeltsExamLocalDraft("reading", setId, testId);
                     setAnswers(remote.answers);
                     setCurrentPart(remote.currentPart as 1 | 2 | 3);
+                    if (
+                        remote.explanationsByQuestion &&
+                        Object.keys(remote.explanationsByQuestion).length > 0
+                    ) {
+                        const restored = restoreReadingReviewFromStored(
+                            remote.answers,
+                            remote.explanationsByQuestion,
+                        );
+                        setExplanationsByQuestion(restored.explanationsByQuestion);
+                        setSubmitResultsByQuestion(restored.submitResultsByQuestion);
+                    } else {
+                        setExplanationsByQuestion({});
+                        setSubmitResultsByQuestion({});
+                    }
                     setSubmitted(true);
                     return;
                 }
@@ -483,6 +617,78 @@ export default function ReadingTestPage() {
             setPdfExporting(false);
         }
     }, [pdfExporting, setId, testId, t]);
+    const handleJumpToEvidence = useCallback(
+        (quotes: string[], questionNumber?: number) => {
+            scrollPassageToEvidenceQuote(
+                passageScrollRef.current,
+                quotes,
+                questionNumber,
+            );
+        },
+        [],
+    );
+    const handleReviewQuestionFocus = useCallback(
+        (qNum: number) => {
+            const part = readingPartForQuestion(qNum);
+            const partChanged = part !== currentPart;
+            setCurrentPart(part);
+            setAutoOpenExplanationFor(qNum);
+            window.setTimeout(() => {
+                document
+                    .getElementById(`reading-answer-${qNum}`)
+                    ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                const explanation =
+                    explanationsByQuestion[qNum] ??
+                    submitResultsByQuestion[qNum]?.explanation;
+                const quote =
+                    explanation?.evidenceText?.trim() ??
+                    explanation?.passageExplanation?.trim();
+                handleJumpToEvidence(quote ? [quote] : [], qNum);
+            }, partChanged ? 320 : 160);
+        },
+        [
+            currentPart,
+            explanationsByQuestion,
+            submitResultsByQuestion,
+            handleJumpToEvidence,
+        ],
+    );
+    const evidenceByQuestion = useMemo(
+        () => buildEvidenceByQuestionFromResults(submitResultsByQuestion),
+        [submitResultsByQuestion],
+    );
+    const questionCorrectnessFromSubmit = useMemo(() => {
+        const out: Record<number, boolean> = {};
+        for (const [key, row] of Object.entries(submitResultsByQuestion)) {
+            out[Number(key)] = row.isCorrect;
+        }
+        return out;
+    }, [submitResultsByQuestion]);
+    const getExplanationParams = useCallback(
+        (qNum: number) => {
+            if (!engnovateMeta) return null;
+            const field = engnovateMeta.questions.find((q) => q.questionNumber === qNum);
+            if (!field) return null;
+            const part =
+                qNum <= READING_PART_COUNTS[0]
+                    ? 1
+                    : qNum <= READING_PART_COUNTS[0] + READING_PART_COUNTS[1]
+                      ? 2
+                      : 3;
+            return {
+                testId: engnovateMeta.postId,
+                sectionId: field.sectionId,
+                partNumber: part as 1 | 2 | 3,
+                questionNumberInSection: field.questionNumberInSection,
+                questionNumber: qNum,
+            };
+        },
+        [engnovateMeta],
+    );
+    const handleResultQuestionClick = useCallback((qNum: number) => {
+        setShowResultModal(false);
+        handleReviewQuestionFocus(qNum);
+    }, [handleReviewQuestionFocus]);
     const answerLocators = useMemo(() => {
         if (!content || !("passages" in content)) return {};
         return buildReadingAnswerLocators(content as ReadingContentMap, currentPart);
@@ -543,15 +749,7 @@ export default function ReadingTestPage() {
                             >
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        const el = document.getElementById(
-                                            `reading-answer-${qNum}`,
-                                        );
-                                        el?.scrollIntoView({
-                                            behavior: "smooth",
-                                            block: "center",
-                                        });
-                                    }}
+                                    onClick={() => handleReviewQuestionFocus(qNum)}
                                     className={`${base} ${color}`}
                                 >
                                     {qNum}
@@ -580,6 +778,8 @@ export default function ReadingTestPage() {
                         partCount={READING_PART_COUNTS[currentPart - 1]}
                         submitted={submitted}
                         answerLocators={answerLocators}
+                        evidenceByQuestion={evidenceByQuestion}
+                        questionCorrectness={questionCorrectnessFromSubmit}
                     />
                 </div>
             ) : (
@@ -623,6 +823,11 @@ export default function ReadingTestPage() {
                     }
                     getChooseTwoSelection={getChooseTwoSelection}
                     toggleChooseTwo={toggleChooseTwo}
+                    showExplanation={submitted && hasReviewEvidence}
+                    getExplanationParams={getExplanationParams}
+                    onJumpToEvidence={handleJumpToEvidence}
+                    reviewedStoragePrefix={`reading-explanation:${setId}:${testId}`}
+                    autoOpenExplanationFor={autoOpenExplanationFor}
                 />
             ))}
         </div>
@@ -769,6 +974,9 @@ export default function ReadingTestPage() {
                 setSubmitted(false);
                 setShowResultModal(false);
                 setCurrentPart(1);
+                setExplanationsByQuestion({});
+                setSubmitResultsByQuestion({});
+                setAutoOpenExplanationFor(null);
                 dailyTaskMarkedRef.current = false;
                 skipAutosaveRef.current = true;
                 clearIeltsExamLocalDraft("reading", setId, testId);
@@ -801,6 +1009,10 @@ export default function ReadingTestPage() {
         }
       >
         <HighlightsContext.Provider value={highlightsValue}>
+        <ReadingExplanationProvider
+          explanations={explanationsByQuestion}
+          results={submitResultsByQuestion}
+        >
         <IeltsExamSplitLayout
           contentRef={examContentRef}
           splitRef={splitContainerRef}
@@ -851,6 +1063,7 @@ export default function ReadingTestPage() {
                 onClose={() => setInlineReview(null)}
             />
         )}
+        </ReadingExplanationProvider>
         </HighlightsContext.Provider>
       </IeltsExamSectionFrame>
 
@@ -917,7 +1130,21 @@ export default function ReadingTestPage() {
           </div>
         </div>)}
 
-      {showResultModal && correctAnswers && (<IeltsResultModal onClose={() => setShowResultModal(false)} correctAnswers={correctAnswers} answers={answers} isCorrect={isCorrect} totalCount={Object.keys(correctAnswers).length}/>)}
+      {showResultModal && correctAnswers && (
+        <IeltsResultModal
+          onClose={() => setShowResultModal(false)}
+          correctAnswers={correctAnswers}
+          answers={answers}
+          isCorrect={isCorrect}
+          totalCount={Object.keys(correctAnswers).length}
+          onQuestionClick={
+            Object.keys(explanationsByQuestion).length > 0
+              ? handleResultQuestionClick
+              : undefined
+          }
+          explanationsLoading={submittingExplanations}
+        />
+      )}
 
       {showFlashcardModal && (<AddFlashcardModal initialWord={flashcardInitialWord} initialExample={flashcardInitialExample} onClose={() => {
                 setShowFlashcardModal(false);

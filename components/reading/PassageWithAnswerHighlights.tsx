@@ -1,6 +1,10 @@
 "use client";
 
 import { useMemo } from "react";
+import {
+  getEvidenceHighlightsForPart,
+  type EvidenceHighlightRange,
+} from "@/lib/reading-evidence-match";
 
 const SKIP_ANSWERS = new Set([
   "TRUE",
@@ -161,6 +165,45 @@ function getAnswerHighlights(
   return result;
 }
 
+type PassagePart =
+  | { text: string; highlight: false }
+  | {
+      text: string;
+      highlight: true;
+      qNum: number;
+      mode: "evidence" | "answer";
+      isCorrect?: boolean;
+    };
+
+function buildHighlightedParts(
+  content: string,
+  ranges: Array<{ start: number; end: number; qNum: number; isCorrect?: boolean; mode: "evidence" | "answer" }>,
+): PassagePart[] {
+  if (ranges.length === 0) {
+    return [{ text: content, highlight: false }];
+  }
+
+  const result: PassagePart[] = [];
+  let pos = 0;
+  for (const r of ranges) {
+    if (r.start > pos) {
+      result.push({ text: content.slice(pos, r.start), highlight: false });
+    }
+    result.push({
+      text: content.slice(r.start, r.end),
+      highlight: true,
+      qNum: r.qNum,
+      mode: r.mode,
+      isCorrect: r.isCorrect,
+    });
+    pos = r.end;
+  }
+  if (pos < content.length) {
+    result.push({ text: content.slice(pos), highlight: false });
+  }
+  return result;
+}
+
 export function PassageWithAnswerHighlights({
   content,
   correctAnswers,
@@ -168,6 +211,8 @@ export function PassageWithAnswerHighlights({
   partCount,
   submitted,
   answerLocators = {},
+  evidenceByQuestion = {},
+  questionCorrectness = {},
 }: {
   content: string;
   correctAnswers?: Record<number, string | string[]>;
@@ -175,17 +220,48 @@ export function PassageWithAnswerHighlights({
   partCount: number;
   submitted: boolean;
   answerLocators?: Record<number, string>;
+  /** Engnovate submit `result.explanation` excerpts keyed by question number. */
+  evidenceByQuestion?: Record<number, string>;
+  questionCorrectness?: Record<number, boolean | null>;
 }) {
   const parts = useMemo(() => {
-    if (
-      !submitted ||
-      !correctAnswers ||
-      !content ||
-      Object.keys(correctAnswers).length === 0
-    ) {
+    if (!submitted || !content) {
       return [{ text: content, highlight: false as const }];
     }
-    const ranges = getAnswerHighlights(
+
+    const hasEvidence = Object.keys(evidenceByQuestion).some((key) => {
+      const qNum = Number(key);
+      return (
+        qNum >= partStart &&
+        qNum < partStart + partCount &&
+        Boolean(evidenceByQuestion[qNum]?.trim())
+      );
+    });
+
+    if (hasEvidence) {
+      const evidenceRanges: EvidenceHighlightRange[] = getEvidenceHighlightsForPart(
+        content,
+        evidenceByQuestion,
+        partStart,
+        partCount,
+      );
+      return buildHighlightedParts(
+        content,
+        evidenceRanges.map((r) => ({
+          start: r.start,
+          end: r.end,
+          qNum: r.qNum,
+          mode: "evidence" as const,
+          isCorrect: questionCorrectness[r.qNum] ?? undefined,
+        })),
+      );
+    }
+
+    if (!correctAnswers || Object.keys(correctAnswers).length === 0) {
+      return [{ text: content, highlight: false as const }];
+    }
+
+    const answerRanges = getAnswerHighlights(
       content,
       correctAnswers,
       partStart,
@@ -193,30 +269,26 @@ export function PassageWithAnswerHighlights({
       answerLocators,
       true,
     );
-    if (ranges.length === 0) {
-      return [{ text: content, highlight: false as const }];
-    }
-    const result: Array<
-      | { text: string; highlight: false }
-      | { text: string; highlight: true; qNum: number }
-    > = [];
-    let pos = 0;
-    for (const r of ranges) {
-      if (r.start > pos) {
-        result.push({ text: content.slice(pos, r.start), highlight: false });
-      }
-      result.push({
-        text: content.slice(r.start, r.end),
-        highlight: true,
+
+    return buildHighlightedParts(
+      content,
+      answerRanges.map((r) => ({
+        start: r.start,
+        end: r.end,
         qNum: r.qNums[0]!,
-      });
-      pos = r.end;
-    }
-    if (pos < content.length) {
-      result.push({ text: content.slice(pos), highlight: false });
-    }
-    return result;
-  }, [content, correctAnswers, partStart, partCount, submitted, answerLocators]);
+        mode: "answer" as const,
+      })),
+    );
+  }, [
+    content,
+    correctAnswers,
+    partStart,
+    partCount,
+    submitted,
+    answerLocators,
+    evidenceByQuestion,
+    questionCorrectness,
+  ]);
 
   return (
     <>
@@ -224,13 +296,27 @@ export function PassageWithAnswerHighlights({
         p.highlight ? (
           <span key={i} className="inline">
             <mark
-              className="rounded-sm bg-emerald-200/95 px-1 py-0.5 font-medium text-emerald-950 ring-1 ring-emerald-400/60 dark:bg-emerald-500/35 dark:text-emerald-50 dark:ring-emerald-400/50"
-              id={`reading-answer-${p.qNum}`}
+              className={
+                p.mode === "evidence"
+                  ? "explanation-highlight ielts-reading-evidence-highlight"
+                  : "rounded-sm bg-emerald-200/95 px-1 py-0.5 font-medium text-emerald-950 ring-1 ring-emerald-400/60 dark:bg-emerald-500/35 dark:text-emerald-50 dark:ring-emerald-400/50"
+              }
+              id={
+                p.mode === "evidence"
+                  ? `reading-evidence-${p.qNum}`
+                  : `reading-answer-${p.qNum}`
+              }
             >
               {p.text}
             </mark>
             <span
-              className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1 text-[11px] font-bold text-white shadow-sm dark:bg-emerald-500"
+              className={`ielts-listening-explanation-number ielts-reading-explanation-number ${
+                p.isCorrect === true
+                  ? "transcript-badge-correct"
+                  : p.isCorrect === false
+                    ? "transcript-badge-wrong"
+                    : ""
+              }`}
               aria-hidden
             >
               {p.qNum}

@@ -1,0 +1,176 @@
+/**
+ * One-time import: engnovate submit → bundled TS + optional Supabase.
+ *
+ * Usage:
+ *   npx tsx scripts/import-reading-evidence-from-engnovate.ts cambridge-20 test-4
+ *   npx tsx scripts/import-reading-evidence-from-engnovate.ts cambridge-20 test-4 --db
+ *   npx tsx scripts/import-reading-evidence-from-engnovate.ts cambridge-20 test-4 --db --db-strict
+ *   npx tsx scripts/import-reading-evidence-from-engnovate.ts cambridge-20 test-4 --nonce=...
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { importReadingEvidenceViaBrowser } from "../lib/reading-engnovate-browser";
+import { getReadingEngnovateMeta } from "../lib/reading-engnovate-explanation-ids";
+import type { EngnovateReadingEvidenceRow } from "../lib/engnovate-reading-generated/evidence";
+import { loadProjectEnv } from "./load-env";
+
+loadProjectEnv();
+
+const args = process.argv.slice(2);
+const setId = args[0];
+const testId = args[1];
+const writeDb = args.includes("--db");
+const dbOnly = args.includes("--db-only");
+const dbStrict = args.includes("--db-strict");
+const nonceArg = args.find((a) => a.startsWith("--nonce="))?.slice("--nonce=".length);
+
+if (dbOnly && !writeDb) {
+  console.error("--db-only requires --db");
+  process.exit(1);
+}
+
+if (!setId || !testId) {
+  console.error(
+    "Usage: npx tsx scripts/import-reading-evidence-from-engnovate.ts <setId> <testId> [--db] [--nonce=...]",
+  );
+  process.exit(1);
+}
+
+const key = `${setId}|${testId}`;
+const evidencePath = path.join(
+  process.cwd(),
+  "lib/engnovate-reading-generated/evidence.ts",
+);
+
+async function upsertEvidenceToDb(
+  imported: Record<number, EngnovateReadingEvidenceRow>,
+  postId: string | undefined,
+) {
+  const { getSupabaseServiceClient } = await import("../lib/supabase-server");
+  const db = getSupabaseServiceClient();
+  if (!db) {
+    console.error("--db requested but Supabase service client is not configured.");
+    process.exit(1);
+  }
+
+  const rows = Object.entries(imported).map(([qNum, row]) => ({
+    set_id: setId,
+    test_id: testId,
+    question_number: Number(qNum),
+    correct_answer: row.correctAnswer,
+    evidence_text: row.evidenceText,
+    engnovate_post_id: postId ?? null,
+    updated_at: new Date().toISOString(),
+  }));
+
+  const { error } = await db.from("reading_test_evidence").upsert(rows, {
+    onConflict: "set_id,test_id,question_number",
+  });
+
+  if (error) {
+    const hint =
+      /reading_test_evidence|schema cache/i.test(error.message)
+        ? "\n  → Create the table first: run scripts/sql/reading_test_evidence.sql in Supabase SQL Editor."
+        : "";
+    console.warn(`WARN: Supabase upsert failed: ${error.message}${hint}`);
+    if (dbStrict) {
+      process.exit(1);
+    }
+    return false;
+  }
+
+  console.log(`Upserted ${rows.length} rows into reading_test_evidence.`);
+  return true;
+}
+
+async function main() {
+  if (dbOnly) {
+    const bundled = await import("../lib/engnovate-reading-generated/evidence");
+    const imported = bundled.engnovateReadingEvidence[key];
+    if (!imported || Object.keys(imported).length < 40) {
+      console.error(`No bundled evidence (40 questions) for ${key}.`);
+      process.exit(1);
+    }
+    console.log(`Syncing ${key} from evidence.ts to Supabase…`);
+    const meta = getReadingEngnovateMeta(setId, testId);
+    await upsertEvidenceToDb(imported, meta?.postId);
+    return;
+  }
+
+  let meta = getReadingEngnovateMeta(setId, testId);
+
+  console.log(`Opening engnovate in headless browser (hashcash bypass)…`);
+  const { meta: scrapedMeta, submit: data } = await importReadingEvidenceViaBrowser(
+    setId,
+    testId,
+    { meta, nonce: nonceArg },
+  );
+  meta = scrapedMeta;
+
+  console.log(
+    `Submitted via browser (post_id=${meta.postId}, ${meta.questions.length} fields, ${data.results.length} results).`,
+  );
+  const imported: Record<number, EngnovateReadingEvidenceRow> = {};
+
+  for (let i = 0; i < data.results.length; i += 1) {
+    const item = data.results[i];
+    const questionNumber = i + 1;
+    imported[questionNumber] = {
+      correctAnswer: item.correct_answer?.trim() ?? "",
+      evidenceText: item.explanation?.trim() ?? "",
+    };
+  }
+
+  console.log(`Imported ${Object.keys(imported).length} questions for ${key}.`);
+
+  const existingMod = await import("../lib/engnovate-reading-generated/evidence");
+  const existing = structuredClone(existingMod.engnovateReadingEvidence ?? {});
+  existing[key] = imported;
+  writeEvidenceFile(evidencePath, existing);
+  console.log(`Wrote ${evidencePath}`);
+
+  if (writeDb) {
+    await upsertEvidenceToDb(imported, meta.postId);
+  }
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});
+
+function writeEvidenceFile(
+  filePath: string,
+  data: Record<string, Record<number, EngnovateReadingEvidenceRow>>,
+) {
+  const sortedKeys = Object.keys(data).sort();
+  const lines: string[] = [
+    "/** Generated by scripts/import-reading-evidence-from-engnovate.ts — do not edit by hand. */",
+    "export type EngnovateReadingEvidenceRow = {",
+    "  correctAnswer: string;",
+    "  evidenceText: string;",
+    "};",
+    "",
+    "export const engnovateReadingEvidence: Record<",
+    "  string,",
+    "  Record<number, EngnovateReadingEvidenceRow>",
+    "> = {",
+  ];
+
+  for (const testKey of sortedKeys) {
+    lines.push(`  "${testKey}": {`);
+    const qNums = Object.keys(data[testKey])
+      .map(Number)
+      .sort((a, b) => a - b);
+    for (const qNum of qNums) {
+      const row = data[testKey][qNum];
+      lines.push(
+        `    ${qNum}: { correctAnswer: ${JSON.stringify(row.correctAnswer)}, evidenceText: ${JSON.stringify(row.evidenceText)} },`,
+      );
+    }
+    lines.push("  },");
+  }
+
+  lines.push("};", "");
+  fs.writeFileSync(filePath, lines.join("\n"), "utf8");
+}

@@ -14,8 +14,8 @@ export const PROXYVN_LOAIPROXY_TYPES = [
 
 export type ProxyVnLoaiproxy = (typeof PROXYVN_LOAIPROXY_TYPES)[number];
 
-/** Default when callers omit `loaiproxy` (ISP only — no 4G). */
-export const PROXYVN_DEFAULT_LOAIPROXY: ProxyVnLoaiproxy = "DatacenterC";
+/** Default when callers omit `loaiproxy`. */
+export const PROXYVN_DEFAULT_LOAIPROXY: ProxyVnLoaiproxy = "US";
 
 export function isProxyVnLoaiproxy(value: string): value is ProxyVnLoaiproxy {
   return (PROXYVN_LOAIPROXY_TYPES as readonly string[]).includes(value);

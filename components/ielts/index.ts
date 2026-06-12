@@ -11,4 +11,16 @@ export { IeltsInstructionHighlight } from "./IeltsInstructionHighlight";
 export { IeltsExamLookupStack, type IeltsExamToolbarState, } from "./IeltsExamLookupStack";
 export { getSelectionHighlightInfo, type SelectionHighlightInfo, } from "./getSelectionHighlightInfo";
 export { useFullscreen } from "./useFullscreen";
-export { inputClass, selectClass, matchingSelectClass, tickClass, notesContentClass, notesStructuredContentClass, notesSectionGapClass, notesTitleCenteredClass, notesSubsectionTitleClass, notesIntroLineClass, notesSubtitleClass, ieltsExamBodyClass, ieltsTitleClass, ieltsQuestionTextClass, ieltsOptionClass, ieltsRadioClass, ieltsSectionCardClass, ieltsOptionsPanelClass, ieltsPlainInstructionsClass, ieltsQuestionStemClass, listeningTitleClass, listeningQuestionTextClass, listeningOptionClass, listeningRadioClass, listeningSectionCardClass, } from "./shared/questionStyles";
+export {
+  ExplanationAnswerBadge,
+  ExplanationButton,
+  ExplanationCard,
+  ExplanationDrawer,
+  ExplanationSamplePreview,
+  ExplanationSection,
+  ExplanationTextWithQuotes,
+  QuestionExplanation,
+  ReadingQuestionExplanation,
+  EXPLANATION_SAMPLE_RAW,
+} from "./explanation";
+export { inputClass, selectClass, matchingSelectClass, tickClass, notesContentClass, notesStructuredContentClass, notesSectionGapClass, notesTitleCenteredClass, notesSubsectionTitleClass, notesIntroLineClass, notesSubtitleClass, ieltsExamBodyClass, ieltsCorrectAnswerArrowClass, ieltsCorrectAnswerHintClass, ieltsTitleClass, ieltsQuestionTextClass, ieltsOptionClass, ieltsRadioClass, ieltsSectionCardClass, ieltsOptionsPanelClass, ieltsPlainInstructionsClass, ieltsQuestionStemClass, listeningTitleClass, listeningQuestionTextClass, listeningOptionClass, listeningRadioClass, listeningSectionCardClass, } from "./shared/questionStyles";

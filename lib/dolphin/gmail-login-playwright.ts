@@ -22,6 +22,23 @@ async function humanPause(page: Page, minMs: number, maxMs: number) {
   await page.waitForTimeout(randomPauseMs(minMs, maxMs));
 }
 
+/** Google wraps Next in a div (#identifierNext) — click the inner button to avoid strict-mode duplicates. */
+async function clickGoogleSignInNext(
+  page: Page,
+  containerId: string,
+  opts?: { timeout?: number },
+): Promise<void> {
+  const timeout = opts?.timeout ?? 15_000;
+  const inner = page.locator(`#${containerId} button`).first();
+  if (await inner.isVisible({ timeout: 2_500 }).catch(() => false)) {
+    await approachClickLocator(page, inner, { timeout });
+    return;
+  }
+  await approachClickLocator(page, page.locator(`#${containerId}`).first(), {
+    timeout,
+  });
+}
+
 function googleEmailFieldLocator(page: Page) {
   return page
     .locator(
@@ -434,12 +451,17 @@ async function completeGoogleRecoveryEmailChallenge(
   await typeEmailOrDisplayNameHuman(emailField, email, page);
   await humanPause(page, typingFast ? 320 : 720, typingFast ? 1_100 : 2_000);
 
-  const nextBtn = page.locator("#knowledge-preregistered-email-response-next").or(
-    page.getByRole("button", { name: /next|tiếp theo|verify|xác minh/i }).first(),
+  const recoveryNextId = "knowledge-preregistered-email-response-next";
+  const recoveryNextInner = page.locator(`#${recoveryNextId} button`).first();
+  const recoveryNext =
+    (await recoveryNextInner.isVisible({ timeout: 800 }).catch(() => false))
+      ? recoveryNextInner
+      : page.locator(`#${recoveryNextId}`).first();
+  await approachClickLocator(page, recoveryNext, { timeout: 12_000 }).catch(
+    async () => {
+      await emailField.press("Enter", { timeout: 3_000 }).catch(() => {});
+    },
   );
-  await approachClickLocator(page, nextBtn, { timeout: 12_000 }).catch(async () => {
-    await emailField.press("Enter", { timeout: 3_000 }).catch(() => {});
-  });
 
   await humanPause(page, typingFast ? 500 : 900, typingFast ? 1_400 : 2_400);
   log("Recovery email: submitted", email.slice(0, 3) + "…");
@@ -543,9 +565,12 @@ async function completeGoogleTotpChallenge(
     } catch {
       await page.keyboard.press("Escape").catch(() => {});
       await page.waitForTimeout(randomPauseMs(120, 620));
-      const btn = (await page.locator("#totpNext").isVisible().catch(() => false))
-        ? page.locator("#totpNext")
-        : page.getByRole("button", { name: /next|verify/i }).first();
+      const totpNextInner = page.locator("#totpNext button").first();
+      const btn = (await totpNextInner.isVisible().catch(() => false))
+        ? totpNextInner
+        : (await page.locator("#totpNext").isVisible().catch(() => false))
+          ? page.locator("#totpNext")
+          : page.getByRole("button", { name: /next|verify/i }).first();
       await approachClickLocator(page, btn, { timeout: 8_000 }).catch(() =>
         btn.click({ force: true, timeout: 5_000 }).catch(() => {}),
       );
@@ -688,13 +713,7 @@ export async function loginGoogleInPage(
   }
   await typeEmailOrDisplayNameHuman(emailField, creds.email, page);
   await humanPause(page, typingFast ? 280 : 720, typingFast ? 900 : 2_200);
-  const identifierNext = page
-    .locator("#identifierNext")
-    .first()
-    .or(page.getByRole("button", { name: /^next$/i }).first());
-  await approachClickLocator(page, identifierNext, {
-    timeout: 15_000,
-  });
+  await clickGoogleSignInNext(page, "identifierNext", { timeout: 15_000 });
 
   const passwordSelectorCandidates = [
     'input[name="Passwd"]',
@@ -725,9 +744,7 @@ export async function loginGoogleInPage(
   }
   await typePasswordHuman(passwordLocator, creds.password, page);
   await humanPause(page, typingFast ? 320 : 880, typingFast ? 1_100 : 2_350);
-  await approachClickLocator(page, page.locator("#passwordNext"), {
-    timeout: 15_000,
-  });
+  await clickGoogleSignInNext(page, "passwordNext", { timeout: 15_000 });
 
   if (mode === "recovery_email") {
     await completeGoogleRecoveryEmailChallenge(

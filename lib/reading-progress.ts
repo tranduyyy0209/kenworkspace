@@ -18,6 +18,8 @@ import {
   type ChooseTwoPair,
 } from "@/lib/listening-choose-two-score";
 import { rawScoreToBand } from "@/lib/listening-utils";
+import type { StoredReadingExplanationEntry } from "@/lib/reading-progress-review";
+import type { ReadingAnswer } from "@/lib/reading-data";
 
 export { parseStoredAnswers, parseHighlights };
 
@@ -28,6 +30,9 @@ export const READING_TOTAL_QUESTIONS = 40;
 
 export type ReadingProgressEntry = IeltsExamProgressEntry & {
   currentPart: 1 | 2 | 3;
+  explanationsByQuestion?: Record<number, StoredReadingExplanationEntry>;
+  correctAnswers?: Record<number, ReadingAnswer>;
+  timeTakenSeconds?: number | null;
 };
 
 export type { IeltsExamHubStatus as ReadingHubStatus };
@@ -142,6 +147,9 @@ export type UpsertReadingProgressInput = {
   totalCount?: number;
   band?: number | null;
   highlights?: Highlight[];
+  explanationsByQuestion?: Record<number, StoredReadingExplanationEntry>;
+  correctAnswers?: Record<number, ReadingAnswer>;
+  timeTakenSeconds?: number | null;
 };
 
 export async function upsertReadingProgress(
@@ -161,6 +169,13 @@ export async function upsertReadingProgress(
         totalCount: input.totalCount,
         band: input.band,
         ...(input.highlights ? { highlights: input.highlights } : {}),
+        ...(input.explanationsByQuestion
+          ? { explanationsByQuestion: input.explanationsByQuestion }
+          : {}),
+        ...(input.correctAnswers ? { correctAnswers: input.correctAnswers } : {}),
+        ...(input.timeTakenSeconds !== undefined
+          ? { timeTakenSeconds: input.timeTakenSeconds }
+          : {}),
       }),
     });
     return res.ok;
@@ -190,6 +205,9 @@ export type PublicReadingDetail = {
   submittedAt: string | null;
   highlights: Highlight[];
   isOwner: boolean;
+  explanationsByQuestion?: Record<number, StoredReadingExplanationEntry>;
+  correctAnswers?: Record<number, ReadingAnswer>;
+  timeTakenSeconds?: number | null;
 };
 
 export async function getPublicReadingList(): Promise<PublicReadingListItem[]> {
@@ -235,6 +253,26 @@ export async function getPublicReading(
       submittedAt: typeof r.submittedAt === "string" ? r.submittedAt : null,
       highlights: parseHighlights(r.highlights),
       isOwner: Boolean(r.isOwner),
+      ...(r.explanationsByQuestion &&
+      typeof r.explanationsByQuestion === "object" &&
+      !Array.isArray(r.explanationsByQuestion)
+        ? {
+            explanationsByQuestion: r.explanationsByQuestion as Record<
+              number,
+              StoredReadingExplanationEntry
+            >,
+          }
+        : {}),
+      ...(r.correctAnswers &&
+      typeof r.correctAnswers === "object" &&
+      !Array.isArray(r.correctAnswers)
+        ? {
+            correctAnswers: r.correctAnswers as Record<number, ReadingAnswer>,
+          }
+        : {}),
+      ...(typeof r.timeTakenSeconds === "number"
+        ? { timeTakenSeconds: r.timeTakenSeconds }
+        : {}),
     };
   } catch {
     return null;
@@ -252,6 +290,9 @@ export type UpsertPublicReadingInput = {
   totalCount?: number;
   band?: number | null;
   highlights?: Highlight[];
+  explanationsByQuestion?: Record<number, StoredReadingExplanationEntry>;
+  correctAnswers?: Record<number, ReadingAnswer>;
+  timeTakenSeconds?: number | null;
 };
 
 export async function upsertPublicReading(
@@ -276,6 +317,13 @@ export async function upsertPublicReading(
           : {}),
         ...(input.band !== undefined ? { band: input.band } : {}),
         ...(input.highlights ? { highlights: input.highlights } : {}),
+        ...(input.explanationsByQuestion
+          ? { explanationsByQuestion: input.explanationsByQuestion }
+          : {}),
+        ...(input.correctAnswers ? { correctAnswers: input.correctAnswers } : {}),
+        ...(input.timeTakenSeconds !== undefined
+          ? { timeTakenSeconds: input.timeTakenSeconds }
+          : {}),
       }),
     });
     return res.ok;

@@ -8,17 +8,30 @@ import {
   parseHighlights,
   serializeAnswers,
 } from "@/lib/ielts-exam-progress-shared";
+import {
+  parseCorrectAnswersFromDb,
+  parseStoredExplanationsFromDb,
+  serializeCorrectAnswersForDb,
+  serializeStoredExplanationsForDb,
+  type StoredReadingExplanationEntry,
+} from "@/lib/reading-progress-review";
+import type { ReadingAnswer } from "@/lib/reading-data";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 const SELECT_COLS =
-  "set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,highlights,updated_at";
+  "set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,highlights,explanations_by_question,correct_answers,time_taken_seconds,updated_at";
 const SELECT_COLS_LEGACY =
+  "set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,highlights,updated_at";
+const SELECT_COLS_NO_HIGHLIGHTS =
   "set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,updated_at";
 
-function isMissingHighlightsColumn(error: { code?: string; message?: string } | null) {
+function isMissingColumn(
+  error: { code?: string; message?: string } | null,
+  column: string,
+) {
   return (
     error?.code === "PGRST204" &&
-    /highlights/i.test(error.message ?? "")
+    new RegExp(column, "i").test(error.message ?? "")
   );
 }
 
@@ -33,6 +46,9 @@ type ReadingProgressDbRow = {
   total_count: number | null;
   band: number | string | null;
   highlights?: unknown;
+  explanations_by_question?: unknown;
+  correct_answers?: unknown;
+  time_taken_seconds?: number | null;
   updated_at: string;
 };
 
@@ -48,8 +64,26 @@ function mapApiRow(r: ReadingProgressDbRow) {
     totalCount: r.total_count,
     band: r.band == null ? null : Number(r.band),
     highlights: parseHighlights(r.highlights),
+    explanationsByQuestion: parseStoredExplanationsFromDb(
+      r.explanations_by_question,
+    ),
+    correctAnswers: parseCorrectAnswersFromDb(r.correct_answers) ?? undefined,
+    timeTakenSeconds:
+      typeof r.time_taken_seconds === "number" ? r.time_taken_seconds : null,
     updatedAt: r.updated_at,
   };
+}
+
+function parseStoredExplanationsInput(
+  raw: unknown,
+): Record<number, StoredReadingExplanationEntry> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const parsed = parseStoredExplanationsFromDb(raw);
+  return Object.keys(parsed).length > 0 ? parsed : null;
+}
+
+function parseCorrectAnswersInput(raw: unknown): Record<number, ReadingAnswer> | null {
+  return parseCorrectAnswersFromDb(raw);
 }
 
 export async function GET(req: Request) {
@@ -70,8 +104,11 @@ export async function GET(req: Request) {
       return q.order("updated_at", { ascending: false });
     };
     let { data, error } = await buildQuery(SELECT_COLS);
-    if (isMissingHighlightsColumn(error)) {
+    if (isMissingColumn(error, "explanations_by_question|correct_answers|time_taken_seconds")) {
       ({ data, error } = await buildQuery(SELECT_COLS_LEGACY));
+    }
+    if (isMissingColumn(error, "highlights")) {
+      ({ data, error } = await buildQuery(SELECT_COLS_NO_HIGHLIGHTS));
     }
     if (error) throw error;
     const rows = (data ?? []) as unknown as ReadingProgressDbRow[];
@@ -129,6 +166,23 @@ export async function PUT(req: Request) {
       row.is_public = true;
     }
 
+    const storedExplanations = parseStoredExplanationsInput(
+      body?.explanationsByQuestion,
+    );
+    if (storedExplanations) {
+      row.explanations_by_question =
+        serializeStoredExplanationsForDb(storedExplanations);
+    }
+
+    const storedCorrectAnswers = parseCorrectAnswersInput(body?.correctAnswers);
+    if (storedCorrectAnswers) {
+      row.correct_answers = serializeCorrectAnswersForDb(storedCorrectAnswers);
+    }
+
+    if (typeof body?.timeTakenSeconds === "number" && body.timeTakenSeconds >= 0) {
+      row.time_taken_seconds = Math.floor(body.timeTakenSeconds);
+    }
+
     if (submitted) {
       row.submitted_at = now;
       const correctCount = body?.correctCount;
@@ -144,13 +198,31 @@ export async function PUT(req: Request) {
       row.correct_count = null;
       row.total_count = null;
       row.band = null;
+      if (Object.keys(answers).length === 0) {
+        row.explanations_by_question = {};
+        row.correct_answers = null;
+        row.time_taken_seconds = null;
+      }
     }
 
     const db = supabaseForUserData();
     let { error } = await db.from("reading_progress").upsert(row, {
       onConflict: "user_id,set_id,test_id",
     });
-    if (isMissingHighlightsColumn(error) && "highlights" in row) {
+    if (
+      isMissingColumn(error, "explanations_by_question|correct_answers|time_taken_seconds")
+    ) {
+      const {
+        explanations_by_question: _e,
+        correct_answers: _c,
+        time_taken_seconds: _t,
+        ...legacyRow
+      } = row;
+      ({ error } = await db.from("reading_progress").upsert(legacyRow, {
+        onConflict: "user_id,set_id,test_id",
+      }));
+    }
+    if (isMissingColumn(error, "highlights") && "highlights" in row) {
       const { highlights: _h, is_public: _p, ...legacyRow } = row;
       ({ error } = await db.from("reading_progress").upsert(legacyRow, {
         onConflict: "user_id,set_id,test_id",

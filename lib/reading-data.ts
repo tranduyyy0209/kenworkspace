@@ -1,4 +1,4 @@
-import { engnovateReadingAnswers } from "./engnovate-reading-generated/answers";
+import { resolveReadingCorrectAnswers } from "./reading-correct-answers";
 export type ReadingAnswer = string | string[];
 export type ReadingTest = {
   id: string;
@@ -1614,12 +1614,6 @@ export function getReadingTest(
   if (!set) return undefined;
   const test = set.tests.find((t) => t.id === testId);
   if (!test) return undefined;
-  const key = `${setId}|${testId}`;
-  const raw = engnovateReadingAnswers[key];
-  const correctAnswers = raw
-    ? (Object.fromEntries(
-        Object.entries(raw).map(([k, v]) => [Number(k), v]),
-      ) as Record<number, ReadingAnswer>)
-    : undefined;
+  const correctAnswers = resolveReadingCorrectAnswers(setId, testId);
   return { ...test, correctAnswers, set };
 }

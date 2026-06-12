@@ -230,6 +230,32 @@ body {
   margin-bottom: 0;
 }
 
+/* Listening — karaoke paragraph synced to audio */
+.ielts-transcript p.transcript-paragraph-active {
+  background: rgb(254 240 138 / 0.7);
+  border-radius: 0.2rem;
+  transition: background-color 0.15s ease;
+}
+
+.dark .ielts-transcript p.transcript-paragraph-active {
+  background: rgb(113 63 18 / 0.45);
+  color: #fef9c3;
+}
+
+/* Listening — answer word pulses when audio reaches it */
+.ielts-transcript mark.explanation-highlight.transcript-answer-active,
+.ielts-transcript mark.transcript-answer-wrong.transcript-answer-active {
+  background: rgb(251 191 36 / 0.95) !important;
+  box-shadow: 0 0 0 2px rgb(245 158 11 / 0.45);
+}
+
+.dark .ielts-transcript mark.explanation-highlight.transcript-answer-active,
+.dark .ielts-transcript mark.transcript-answer-wrong.transcript-answer-active {
+  background: rgb(180 83 9 / 0.85) !important;
+  color: #fffbeb !important;
+  box-shadow: 0 0 0 2px rgb(245 158 11 / 0.35);
+}
+
 /* Explanation highlight text */
 .explanation-highlight {
   background-color: #ffe4e6 !important;
@@ -1718,6 +1744,24 @@ body {
   max-width: 6rem;
   padding-left: 0.375rem;
   padding-right: 0.375rem;
+}
+
+.ielts-reading-evidence-highlight {
+  background-color: #a5f3fc !important;
+  color: #0f172a !important;
+}
+
+.dark .ielts-reading-evidence-highlight {
+  background-color: rgba(34, 211, 238, 0.28) !important;
+  color: #ecfeff !important;
+}
+
+.ielts-reading-passage-body mark.ielts-reading-evidence-highlight.transcript-answer-active {
+  box-shadow: 0 0 0 2px rgb(14 165 233 / 0.45);
+}
+
+.ielts-reading-explanation-number {
+  scroll-margin-top: 5rem;
 }
 
 /* IELTS Reading — question rows (flex in markup; PDF/print may still use grid helpers) */

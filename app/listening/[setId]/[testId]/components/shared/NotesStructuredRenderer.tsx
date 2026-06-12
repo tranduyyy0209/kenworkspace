@@ -2,7 +2,7 @@
 import React from "react";
 import type { NotesNode, NotesSection, InlinePart, } from "@/lib/listening-notes-schema";
 import { QBadge } from "./QBadge";
-import { inputClass } from "./questionStyles";
+import { inputClass, ieltsCorrectAnswerArrowClass, ieltsCorrectAnswerHintClass } from "./questionStyles";
 import { notesStructuredContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass, notesSubsectionTitleClass, notesIntroLineClass, } from "./questionStyles";
 import { HighlightableSegment } from "../HighlightContext";
 import { PdfFillBlank } from "@/components/reading/reading-pdf-ui";
@@ -86,12 +86,12 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
                 {!props.pdfMode && correctText ? (
                     <>
                         <span
-                            className="mx-0.5 text-base font-medium text-zinc-400 dark:text-zinc-500"
+                            className={ieltsCorrectAnswerArrowClass}
                             aria-hidden
                         >
                             →
                         </span>
-                        <span className="text-base font-semibold text-emerald-700 dark:text-emerald-300">
+                        <span className={ieltsCorrectAnswerHintClass}>
                             {correctText}
                         </span>
                     </>
@@ -123,8 +123,13 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
                 />
             )}
             {!props.pdfMode && correctText ? (
-                <span className="ml-1 text-xs font-medium text-rose-600 dark:text-rose-400">
-                    ({correctText})
+                <span className="ml-1 inline-flex items-baseline gap-0.5 whitespace-nowrap">
+                    <span className={ieltsCorrectAnswerArrowClass} aria-hidden>
+                        →
+                    </span>
+                    <span className={ieltsCorrectAnswerHintClass}>
+                        {correctText}
+                    </span>
                 </span>
             ) : null}
         </span>

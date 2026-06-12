@@ -11,6 +11,7 @@ import { NotesCellParts } from "./shared/NotesCellParts";
 import { QBadge } from "./shared/QBadge";
 import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";
 import { ieltsPlainInstructionsClass, listeningSectionCardClass, notesContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass, selectClass, tickClass } from "./shared/questionStyles";
+import type { ListeningReviewExplanationProps } from "@/lib/listening-review-explanation";
 type Props = {
     answers: Record<number, string>;
     updateAnswer: (qNum: number, value: string) => void;
@@ -22,9 +23,10 @@ type Props = {
     setId?: string;
     content?: Part2ContentData | null;
     getCorrectAnswerText?: (qNum: number) => string | null;
-};
+} & ListeningReviewExplanationProps;
 function Part2ContentInner(props: Props) {
-    const { setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText } = props;
+    const { setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, showExplanation, getPreloadedExplanation, getDetailedExplanation, onJumpToEvidence, reviewedStoragePrefix, } = props;
+    const reviewProps = { showExplanation, getPreloadedExplanation, getDetailedExplanation, onJumpToEvidence, reviewedStoragePrefix };
     const notesCellExtra = isCambridgeNoParserRange(setId)
         ? { simpleLineBreaks: true as const }
         : {};
@@ -33,7 +35,7 @@ function Part2ContentInner(props: Props) {
         return (<GenericPartContent partNumber={2} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText}/>);
     }
     const { chooseTwoBlocks, matching, matchingRole, singleChoice, mapLabeling, notesCompletion, tableCompletion } = content;
-    const cellProps = { answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText };
+    const cellProps = { answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText, ...reviewProps };
     const notesBlanks = (notes: typeof notesCompletion) => notes
         ? notes.sections.flatMap((s) => s.content.map((p) => ("blank" in p ? p.blank : null)).filter((n): n is number => n !== null && n < 99))
         : [];
@@ -200,7 +202,7 @@ function Part2ContentInner(props: Props) {
             maxQ,
             key: "single",
             el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={singleChoice.instruction} segmentIdPrefix={seg("single-inst")} instructionsClassName={ieltsPlainInstructionsClass}>
-        <SingleChoiceSection instruction={singleChoice.instruction} questions={singleChoice.questions} segmentIdPrefix={seg("single")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} radioNamePrefix="p2" getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
+        <SingleChoiceSection instruction={singleChoice.instruction} questions={singleChoice.questions} segmentIdPrefix={seg("single")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} radioNamePrefix="p2" getCorrectAnswerText={getCorrectAnswerText} instructionOutside {...reviewProps}/>
         </QuestionBlockHeading>),
         });
     }

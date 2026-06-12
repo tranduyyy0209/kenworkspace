@@ -1,4 +1,5 @@
 import { chromium } from "playwright-core";
+import { createLimiter } from "@/lib/dolphin/concurrency";
 import { DOLPHIN_API_TOKEN_ENV } from "@/lib/dolphin/constants";
 import {
   clearDolphinLocalSessionTokenCache,
@@ -42,6 +43,9 @@ export const DOLPHIN_CDP_ALREADY_OPEN_POLL_MS = 6_000;
 
 /** Set-Cookie from login-with-token — Node fetch does not keep a jar automatically. */
 let localApiSessionCookie: string | null = null;
+
+/** Dolphin Local API often rejects concurrent /start — queue profile attach starts. */
+const dolphinProfileAttachLimiter = createLimiter(1);
 
 function sessionCookiesFromResponse(res: Response): string {
   const parts: string[] = [];
@@ -561,18 +565,20 @@ export async function attachDolphinBrowserProfile(
   profileId: string,
   opts?: AttachDolphinBrowserProfileOptions,
 ): Promise<StartDolphinBrowserProfileResult> {
-  try {
-    return await attachDolphinBrowserProfileInner(profileId, opts);
-  } catch (err) {
-    if (!isDolphinCdpStuckError(err)) throw err;
-    await stopDolphinBrowserProfileLoose(profileId);
-    await new Promise<void>((r) => setTimeout(r, 1_200));
-    return attachDolphinBrowserProfileInner(profileId, {
-      ...opts,
-      knownWsEndpoint: undefined,
-      profileAlreadyOpen: false,
-    });
-  }
+  return dolphinProfileAttachLimiter(async () => {
+    try {
+      return await attachDolphinBrowserProfileInner(profileId, opts);
+    } catch (err) {
+      if (!isDolphinCdpStuckError(err)) throw err;
+      await stopDolphinBrowserProfileLoose(profileId);
+      await new Promise<void>((r) => setTimeout(r, 1_200));
+      return attachDolphinBrowserProfileInner(profileId, {
+        ...opts,
+        knownWsEndpoint: undefined,
+        profileAlreadyOpen: false,
+      });
+    }
+  });
 }
 
 /**

@@ -18,6 +18,7 @@ import { IeltsQuestionIntro } from "@/components/ielts/IeltsQuestionIntro";
 import { SingleChoiceSection } from "./shared/SingleChoiceSection";
 import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";
 import { ieltsPlainInstructionsClass, listeningSectionCardClass } from "./shared/questionStyles";
+import type { ListeningReviewExplanationProps } from "@/lib/listening-review-explanation";
 type Props = {
     setId?: string;
     answers: Record<number, string>;
@@ -27,7 +28,7 @@ type Props = {
     segmentIdPrefix: string;
     content?: Part1TableContentData | Part1Table4ColContentData | Part1NotesContentData | Part1TablePlusNotesContentData | null;
     getCorrectAnswerText?: (qNum: number) => string | null;
-};
+} & ListeningReviewExplanationProps;
 function isTableContent(c: Props["content"]): c is Part1TableContentData {
     return (c != null &&
         typeof c === "object" &&
@@ -134,12 +135,17 @@ function computePart1FirstColRowSpan(
     }
     return firstColRowSpan;
 }
-function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, }: Props) {
+function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, showExplanation, getPreloadedExplanation, getDetailedExplanation, onJumpToEvidence, reviewedStoragePrefix, }: Props) {
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
     const cellProps = { answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText };
     const linearNotes = isCambridgeNoParserRange(setId);
     const notesCellProps = {
         ...cellProps,
+        showExplanation,
+        getPreloadedExplanation,
+        getDetailedExplanation,
+        onJumpToEvidence,
+        reviewedStoragePrefix,
         ...(linearNotes ? { simpleLineBreaks: true as const } : {}),
     };
     if (!content) {
@@ -400,6 +406,11 @@ function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
                     radioNamePrefix="p1"
                     getCorrectAnswerText={getCorrectAnswerText}
                     instructionOutside
+                    showExplanation={showExplanation}
+                    getPreloadedExplanation={getPreloadedExplanation}
+                    getDetailedExplanation={getDetailedExplanation}
+                    onJumpToEvidence={onJumpToEvidence}
+                    reviewedStoragePrefix={reviewedStoragePrefix}
                 />
             </QuestionBlockHeading>
         ) : null}

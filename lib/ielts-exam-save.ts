@@ -10,10 +10,12 @@ import {
   upsertPublicWriting,
   upsertWritingProgress,
 } from "@/lib/writing-progress";
+import type { ReadingAnswer } from "@/lib/reading-data";
+import type { StoredReadingExplanationEntry } from "@/lib/reading-progress-review";
 
 type AuthUser = { username?: string } | null;
 
-export async function saveReadingExamProgress(input: {
+type ReadingExamProgressSaveInput = {
   user: AuthUser;
   username: string;
   setId: string;
@@ -24,7 +26,14 @@ export async function saveReadingExamProgress(input: {
   correctCount?: number;
   totalCount?: number;
   band?: number | null;
-}): Promise<boolean> {
+  explanationsByQuestion?: Record<number, StoredReadingExplanationEntry>;
+  correctAnswers?: Record<number, ReadingAnswer>;
+  timeTakenSeconds?: number | null;
+};
+
+export async function saveReadingExamProgress(
+  input: ReadingExamProgressSaveInput,
+): Promise<boolean> {
   const payload = {
     setId: input.setId,
     testId: input.testId,
@@ -34,6 +43,9 @@ export async function saveReadingExamProgress(input: {
     correctCount: input.correctCount,
     totalCount: input.totalCount,
     band: input.band,
+    explanationsByQuestion: input.explanationsByQuestion,
+    correctAnswers: input.correctAnswers,
+    timeTakenSeconds: input.timeTakenSeconds,
   };
   if (input.user) {
     return upsertReadingProgress(payload);

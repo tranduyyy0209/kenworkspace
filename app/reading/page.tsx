@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { BookText } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 
@@ -52,6 +53,12 @@ export default function ReadingHomePage() {
         <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
           {t("ieltsReadingIntro")}
         </p>
+        <Link
+          href="/reading/practice"
+          className="mt-4 inline-flex text-sm font-medium text-sky-700 underline decoration-dotted underline-offset-2 hover:text-sky-900 dark:text-sky-300 dark:hover:text-sky-200"
+        >
+          Practice by question type
+        </Link>
       </section>
 
       <ReadingListContent />

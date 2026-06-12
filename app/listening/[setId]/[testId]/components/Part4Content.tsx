@@ -15,6 +15,7 @@ import { QBadge } from "./shared/QBadge";
 import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";
 import { SingleChoiceSection } from "./shared/SingleChoiceSection";
 import { ieltsPlainInstructionsClass, listeningSectionCardClass, notesTitleCenteredClass, } from "./shared/questionStyles";
+import type { ListeningReviewExplanationProps } from "@/lib/listening-review-explanation";
 type Props = {
     setId?: string;
     answers: Record<number, string>;
@@ -24,7 +25,7 @@ type Props = {
     segmentIdPrefix: string;
     content?: Part4NotesContentData | Part4ContentData | null;
     getCorrectAnswerText?: (qNum: number) => string | null;
-};
+} & ListeningReviewExplanationProps;
 function isPart4ContentData(c: Props["content"]): c is Part4ContentData {
     return c != null && typeof c === "object" && "singleChoice" in c && "notes" in c;
 }
@@ -69,7 +70,8 @@ function parsePart4Section(
         : parseNotesSection(normalizedContent, opts);
 }
 
-function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, }: Props) {
+function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, showExplanation, getPreloadedExplanation, getDetailedExplanation, onJumpToEvidence, reviewedStoragePrefix, }: Props) {
+    const reviewProps = { showExplanation, getPreloadedExplanation, getDetailedExplanation, onJumpToEvidence, reviewedStoragePrefix };
     const linearNotes = isCambridgeNoParserRange(setId);
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
     const cellProps = {
@@ -105,7 +107,7 @@ function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
         const notesMax = notesBlanks.length > 0 ? Math.max(...notesBlanks) : 40;
         return (<>
         <QuestionBlockHeading startQ={scMin} endQ={scMax} className="mt-4" instruction={singleChoice.instruction} segmentIdPrefix={seg("single-inst")} instructionsClassName={ieltsPlainInstructionsClass}>
-          <SingleChoiceSection instruction={singleChoice.instruction} questions={singleChoice.questions} segmentIdPrefix={seg("single")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} radioNamePrefix="p4" getCorrectAnswerText={getCorrectAnswerText} instructionOutside title={singleChoice.title} titleSegmentId={seg("single-title")}/>
+          <SingleChoiceSection instruction={singleChoice.instruction} questions={singleChoice.questions} segmentIdPrefix={seg("single")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} radioNamePrefix="p4" getCorrectAnswerText={getCorrectAnswerText} instructionOutside title={singleChoice.title} titleSegmentId={seg("single-title")} {...reviewProps}/>
         </QuestionBlockHeading>
 
         <QuestionBlockHeading startQ={notesMin} endQ={notesMax} className="mt-8" instruction={notes.instruction} instructionSub={notes.instructionSub} segmentIdPrefix={seg("notes-inst")}>

@@ -35,6 +35,13 @@ import {
   isListeningQuestionCorrect,
 } from "@/lib/listening-choose-two-score";
 import {
+  bundledListeningDetailedExplanations,
+  bundledListeningExplanations,
+  hasBundledListeningEvidence,
+} from "@/lib/listening-bundled-evidence";
+import { scrollPassageToEvidenceQuote } from "@/lib/ielts-explanation/scroll-to-evidence";
+import type { ParsedExplanation } from "@/lib/ielts-explanation/types";
+import {
   clearIeltsExamLocalDraft,
   pickBestInProgressDraft,
   readIeltsExamLocalDraft,
@@ -42,7 +49,6 @@ import {
 } from "@/lib/ielts-exam-local-draft";
 import { saveListeningExamProgress } from "@/lib/ielts-exam-save";
 import { useIeltsExamAuthor } from "@/lib/use-ielts-exam-author";
-import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 import { authFetch } from "@/lib/auth-context";
 import { TOTAL_PARTS } from "./constants";
 import {
@@ -67,6 +73,7 @@ import {
   HighlightsContext,
   Part1Content,
   TranscriptWithHighlights,
+  type AudioPlayerHandle,
   type Highlight,
 } from "./components";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
@@ -94,6 +101,11 @@ const Part4Content = dynamic(
 );
 import { ScrollToAnswerContext } from "./components/ScrollToAnswerContext";
 import { getListeningTranscriptHtml } from "@/lib/listening-transcripts";
+import {
+  buildListeningPlaybackTimelines,
+  getListeningAudioDurationSec,
+} from "@/lib/listening-playback-sync";
+import { getAnswerSeekSec } from "@/lib/listening-transcript-align";
 import { useI18n } from "@/components/i18n-provider";
 import type { TranslationKey } from "@/lib/i18n";
 import { ExamTimer } from "@/components/exam-countdown";
@@ -142,6 +154,24 @@ export default function ListeningTestPage() {
     () => collectChooseTwoPairsFromPartContent(partContent),
     [partContent],
   );
+  const bundledExplanations = useMemo(
+    () => bundledListeningExplanations(setId, testId),
+    [setId, testId],
+  );
+  const bundledDetailedExplanations = useMemo(
+    () => bundledListeningDetailedExplanations(setId, testId),
+    [setId, testId],
+  );
+  const hasReviewEvidence = hasBundledListeningEvidence(setId, testId);
+  const getPreloadedExplanation = useCallback(
+    (qNum: number): ParsedExplanation | null => bundledExplanations[qNum] ?? null,
+    [bundledExplanations],
+  );
+  const getDetailedExplanation = useCallback(
+    (qNum: number): ParsedExplanation | null =>
+      bundledDetailedExplanations[qNum] ?? null,
+    [bundledDetailedExplanations],
+  );
   const [currentPart, setCurrentPart] = useState(() => {
     const draft = readIeltsExamLocalDraft("listening", setId, testId);
     const part = draft?.currentPart ?? 1;
@@ -154,11 +184,7 @@ export default function ListeningTestPage() {
   const [submitted, setSubmitted] = useState(false);
   const [showResultModal, setShowResultModal] = useState(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
-  const { highlights, setHighlights } = useIeltsSharedReviewSync(
-    "listening",
-    setId,
-    testId,
-  );
+  const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [toolbar, setToolbar] = useState<
     (IeltsExamToolbarState & {
       segmentId: string;
@@ -182,6 +208,7 @@ export default function ListeningTestPage() {
   const contentRef = useRef<HTMLDivElement>(null);
   /** Index into getListeningAudioUrls (R2 first, then Engnovate fallbacks). */
   const [audioTryIndex, setAudioTryIndex] = useState(0);
+  const [audioPlaybackTime, setAudioPlaybackTime] = useState(0);
   const { isFullscreen, toggleFullscreen } = useFullscreen();
   const [transcriptPct, setTranscriptPct] = useState(
     IELTS_EXAM_TRANSCRIPT_SPLIT_DEFAULT_PCT,
@@ -192,6 +219,7 @@ export default function ListeningTestPage() {
   const isDraggingRef = useRef(false);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const questionsPanelRef = useRef<HTMLDivElement | null>(null);
+  const audioPlayerRef = useRef<AudioPlayerHandle>(null);
   const transcriptHtml = useMemo(
     () =>
       set && data
@@ -199,6 +227,40 @@ export default function ListeningTestPage() {
         : undefined,
     [set, data, currentPart],
   );
+  const audioDurationHint = useMemo(
+    () =>
+      set && data
+        ? getListeningAudioDurationSec(set.id, data.id, currentPart)
+        : undefined,
+    [set, data, currentPart],
+  );
+  const playbackTimelines = useMemo(() => {
+    if (!set || !data || !transcriptHtml || !audioDurationHint) {
+      return {
+        paragraphTimeline: [] as ReturnType<
+          typeof buildListeningPlaybackTimelines
+        >["paragraphTimeline"],
+        answerTimeline: [] as ReturnType<
+          typeof buildListeningPlaybackTimelines
+        >["answerTimeline"],
+      };
+    }
+    return buildListeningPlaybackTimelines(
+      transcriptHtml,
+      audioDurationHint,
+      set.id,
+      data.id,
+      currentPart,
+    );
+  }, [set, data, transcriptHtml, audioDurationHint, currentPart]);
+  const { paragraphTimeline, answerTimeline } = playbackTimelines;
+  const answerTimeByQ = useMemo(() => {
+    const map: Record<number, number> = {};
+    for (const row of answerTimeline) {
+      map[row.qNum] = getAnswerSeekSec(row);
+    }
+    return map;
+  }, [answerTimeline]);
   const addHighlight = useCallback(
     (segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => {
       if (start >= end) return;
@@ -584,13 +646,30 @@ export default function ListeningTestPage() {
     },
     [correctAnswers, chooseTwoPairs],
   );
-  const scrollToAnswer = useCallback((qNum: number) => {
-    if (!transcriptRef.current) return;
-    const el = transcriptRef.current.querySelector<HTMLElement>(
-      `[id^="ielts-listening-explanation-number-${qNum}-"]`,
-    );
-    el?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, []);
+  const scrollToAnswer = useCallback(
+    (qNum: number) => {
+      const startSec = answerTimeByQ[qNum];
+      if (startSec != null && Number.isFinite(startSec)) {
+        audioPlayerRef.current?.seekTo(Math.max(0, startSec - 0.3));
+      }
+      if (!transcriptRef.current) return;
+      const el = transcriptRef.current.querySelector<HTMLElement>(
+        `[id^="ielts-listening-explanation-number-${qNum}-"]`,
+      );
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    },
+    [answerTimeByQ],
+  );
+  const handleJumpToEvidence = useCallback(
+    (quotes: string[], qNum?: number) => {
+      if (qNum != null) scrollToAnswer(qNum);
+      scrollPassageToEvidenceQuote(transcriptRef.current, quotes, qNum);
+    },
+    [scrollToAnswer],
+  );
+  useEffect(() => {
+    setAudioPlaybackTime(0);
+  }, [currentPart, audioTryIndex]);
   const scrollToQuestion = useCallback((qNum: number) => {
     const container = questionsPanelRef.current ?? contentRef.current;
     const el = container?.querySelector<HTMLElement>(
@@ -701,6 +780,11 @@ export default function ListeningTestPage() {
       submitted,
       segmentIdPrefix,
       getCorrectAnswerText,
+      showExplanation: submitted && hasReviewEvidence,
+      getPreloadedExplanation,
+      getDetailedExplanation,
+      onJumpToEvidence: handleJumpToEvidence,
+      reviewedStoragePrefix: `listening-explanation:${setId}:${testId}`,
     };
     switch (currentPart) {
       case 1:
@@ -749,6 +833,10 @@ export default function ListeningTestPage() {
     getCorrectAnswerText,
     getChooseTwoSelection,
     toggleChooseTwo,
+    hasReviewEvidence,
+    getPreloadedExplanation,
+    getDetailedExplanation,
+    handleJumpToEvidence,
   ]);
   if (!data || !partContent) return notFound();
   const questionsPanel = (
@@ -777,9 +865,9 @@ export default function ListeningTestPage() {
             "flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md border px-1 text-xs font-semibold transition-colors hover:opacity-90";
           const color =
             correct === true
-              ? "border-emerald-600 bg-emerald-600 text-white"
+              ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:border-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-200"
               : correct === false
-                ? "border-red-600 bg-red-600 text-white"
+                ? "border-rose-400 bg-rose-50 text-rose-800 dark:border-rose-600 dark:bg-rose-950/40 dark:text-rose-200"
                 : "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
           return (
             <Tooltip
@@ -791,17 +879,7 @@ export default function ListeningTestPage() {
             >
               <button
                 type="button"
-                onClick={() => {
-                  if (!transcriptRef.current) return;
-                  const el =
-                    transcriptRef.current.querySelector<HTMLElement>(
-                      `[id^="ielts-listening-explanation-number-${qNum}-"]`,
-                    );
-                  el?.scrollIntoView({
-                    behavior: "smooth",
-                    block: "center",
-                  });
-                }}
+                onClick={() => scrollToAnswer(qNum)}
                 className={`${base} ${color}`}
               >
                 {label}
@@ -923,9 +1001,17 @@ export default function ListeningTestPage() {
             {audioUrls.length > 0 ? (
               audioTryIndex < audioUrls.length ? (
                 <AudioPlayer
+                  ref={audioPlayerRef}
                   key={`${currentPart}-${audioTryIndex}-${audioUrls[audioTryIndex]}`}
                   src={audioUrls[audioTryIndex]}
                   onError={() => setAudioTryIndex((i) => i + 1)}
+                  fallbackDurationSec={audioDurationHint}
+                  onTimeUpdate={
+                    showTranscriptSplit &&
+                    (paragraphTimeline.length > 0 || answerTimeline.length > 0)
+                      ? setAudioPlaybackTime
+                      : undefined
+                  }
                   compact
                 />
               ) : (
@@ -1111,6 +1197,9 @@ export default function ListeningTestPage() {
                     getCorrectAnswerText={getCorrectAnswerText}
                     getBadgeLabel={transcriptBadgeHelpers.getBadgeLabel}
                     getBadgeCorrect={transcriptBadgeHelpers.getBadgeCorrect}
+                    playbackTimeSec={audioPlaybackTime}
+                    paragraphTimeline={paragraphTimeline}
+                    answerTimeline={answerTimeline}
                   />
                 ) : null
               }

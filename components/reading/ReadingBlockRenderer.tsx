@@ -9,6 +9,8 @@ import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
 import { ReadingNotesRenderer } from "@/components/reading/ReadingNotesRenderer";
 import { ReadingTableRenderer } from "@/components/reading/ReadingTableRenderer";
 import { ReadingAnswerFeedback } from "@/components/reading/reading-answer-feedback";
+import { useReadingExplanation } from "@/components/reading/ReadingExplanationContext";
+import type { ExplanationFetchParams } from "@/lib/ielts-explanation/types";
 import { ChooseTwoSection } from "@/app/listening/[setId]/[testId]/components/shared/ChooseTwoSection";
 import {
     PdfFillBlank,
@@ -61,6 +63,11 @@ export type ReadingBlockRendererProps = {
     noParserRules?: boolean;
     /** Static layout for PDF export (no form controls). */
     pdfMode?: boolean;
+    getExplanationParams?: (qNum: number) => ExplanationFetchParams | null;
+    showExplanation?: boolean;
+    onJumpToEvidence?: (quotes: string[], questionNumber?: number) => void;
+    reviewedStoragePrefix?: string;
+    autoOpenExplanationFor?: number | null;
 };
 
 export function ReadingBlockRenderer({
@@ -75,10 +82,32 @@ export function ReadingBlockRenderer({
     toggleChooseTwo,
     noParserRules = false,
     pdfMode = false,
+    getExplanationParams,
+    showExplanation = false,
+    onJumpToEvidence,
+    reviewedStoragePrefix,
+    autoOpenExplanationFor = null,
 }: ReadingBlockRendererProps) {
     const seg = (suffix: string, qNum?: number) =>
         `reading-b${blockIndex}${qNum != null ? `-q${qNum}` : ""}-${suffix}`;
     const badgeVariant = pdfMode ? ("pdf" as const) : ("badge" as const);
+    const { getExplanation, hasBulkResults } = useReadingExplanation();
+    const renderAnswerFeedback = (qNum: number, correct: boolean | null) => (
+        <ReadingAnswerFeedback
+            correct={correct}
+            correctText={formatCorrectAnswer(getCorrectAnswerText?.(qNum))}
+            submitted={submitted}
+            questionNumber={qNum}
+            preloadedExplanation={getExplanation(qNum) ?? null}
+            explanationParams={
+                hasBulkResults ? null : (getExplanationParams?.(qNum) ?? null)
+            }
+            showExplanation={showExplanation && !pdfMode}
+            onJumpToEvidence={onJumpToEvidence}
+            reviewedStoragePrefix={reviewedStoragePrefix}
+            initialOpen={autoOpenExplanationFor === qNum}
+        />
+    );
 
     if (block.type === "notes") {
         return (
@@ -171,14 +200,9 @@ export function ReadingBlockRenderer({
                                     >
                                         {text}
                                     </HighlightableSegment>
-                                    {!pdfMode && submitted ? (
-                                        <ReadingAnswerFeedback
-                                            correct={correct}
-                                            correctText={formatCorrectAnswer(
-                                                getCorrectAnswerText?.(qNum),
-                                            )}
-                                        />
-                                    ) : null}
+                                    {!pdfMode && submitted
+                                        ? renderAnswerFeedback(qNum, correct)
+                                        : null}
                                 </div>
                             </li>
                         );
@@ -268,23 +292,13 @@ export function ReadingBlockRenderer({
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
-                                    {!pdfMode && submitted ? (
-                                        <ReadingAnswerFeedback
-                                            correct={correct}
-                                            correctText={formatCorrectAnswer(
-                                                getCorrectAnswerText?.(qNum),
-                                            )}
-                                        />
-                                    ) : null}
+                                    {!pdfMode && submitted
+                                        ? renderAnswerFeedback(qNum, correct)
+                                        : null}
                                 </div>
-                                ) : !pdfMode && submitted ? (
-                                    <ReadingAnswerFeedback
-                                        correct={correct}
-                                        correctText={formatCorrectAnswer(
-                                            getCorrectAnswerText?.(qNum),
-                                        )}
-                                    />
-                                ) : null}
+                                ) : !pdfMode && submitted
+                                    ? renderAnswerFeedback(qNum, correct)
+                                    : null}
                             </li>
                         );
                     })}
@@ -336,14 +350,9 @@ export function ReadingBlockRenderer({
                                         {textAfter}
                                     </HighlightableSegment>
                                 ) : null}
-                                {!pdfMode && submitted ? (
-                                    <ReadingAnswerFeedback
-                                        correct={correct}
-                                        correctText={formatCorrectAnswer(
-                                            getCorrectAnswerText?.(qNum),
-                                        )}
-                                    />
-                                ) : null}
+                                {!pdfMode && submitted
+                                    ? renderAnswerFeedback(qNum, correct)
+                                    : null}
                                 </span>
                             </li>
                         );
@@ -414,14 +423,9 @@ export function ReadingBlockRenderer({
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
-                                    {!pdfMode && submitted ? (
-                                        <ReadingAnswerFeedback
-                                            correct={correct}
-                                            correctText={formatCorrectAnswer(
-                                                getCorrectAnswerText?.(qNum),
-                                            )}
-                                        />
-                                    ) : null}
+                                    {!pdfMode && submitted
+                                        ? renderAnswerFeedback(qNum, correct)
+                                        : null}
                                 </div>
                             </li>
                         );
@@ -486,16 +490,9 @@ export function ReadingBlockRenderer({
                                                 {suffix}
                                             </HighlightableSegment>
                                         ) : null}
-                                        {!pdfMode && submitted ? (
-                                            <ReadingAnswerFeedback
-                                                correct={correct}
-                                                correctText={formatCorrectAnswer(
-                                                    getCorrectAnswerText?.(
-                                                        qNum,
-                                                    ),
-                                                )}
-                                            />
-                                        ) : null}
+                                        {!pdfMode && submitted
+                                            ? renderAnswerFeedback(qNum, correct)
+                                            : null}
                                     </span>
                                 );
                             })}
@@ -587,14 +584,9 @@ export function ReadingBlockRenderer({
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
-                                    {!pdfMode && submitted ? (
-                                        <ReadingAnswerFeedback
-                                            correct={correct}
-                                            correctText={formatCorrectAnswer(
-                                                getCorrectAnswerText?.(qNum),
-                                            )}
-                                        />
-                                    ) : null}
+                                    {!pdfMode && submitted
+                                        ? renderAnswerFeedback(qNum, correct)
+                                        : null}
                                 </div>
                             </div>
                             {pdfMode ? (
@@ -742,16 +734,9 @@ export function ReadingBlockRenderer({
                                                 {suffix}
                                             </HighlightableSegment>
                                         ) : null}
-                                        {!pdfMode && submitted ? (
-                                            <ReadingAnswerFeedback
-                                                correct={correct}
-                                                correctText={formatCorrectAnswer(
-                                                    getCorrectAnswerText?.(
-                                                        qNum,
-                                                    ),
-                                                )}
-                                            />
-                                        ) : null}
+                                        {!pdfMode && submitted
+                                            ? renderAnswerFeedback(qNum, correct)
+                                            : null}
                                     </span>
                                 );
                             })}
