@@ -22,7 +22,7 @@ function isMissingHighlightsColumn(error: { code?: string; message?: string } | 
   );
 }
 
-function mapApiRow(r: {
+type ReadingProgressDbRow = {
   set_id: string;
   test_id: string;
   answers: Record<string, string> | null;
@@ -32,9 +32,11 @@ function mapApiRow(r: {
   correct_count: number | null;
   total_count: number | null;
   band: number | string | null;
-  highlights: unknown;
+  highlights?: unknown;
   updated_at: string;
-}) {
+};
+
+function mapApiRow(r: ReadingProgressDbRow) {
   return {
     setId: r.set_id,
     testId: r.test_id,
@@ -72,8 +74,9 @@ export async function GET(req: Request) {
       ({ data, error } = await buildQuery(SELECT_COLS_LEGACY));
     }
     if (error) throw error;
-    const list = (data ?? []).map((r) =>
-      mapApiRow({ ...r, highlights: (r as { highlights?: unknown }).highlights ?? [] }),
+    const rows = (data ?? []) as unknown as ReadingProgressDbRow[];
+    const list = rows.map((r) =>
+      mapApiRow({ ...r, highlights: r.highlights ?? [] }),
     );
     if (setId && testId) {
       return NextResponse.json(list[0] ?? null);
