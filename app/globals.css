@@ -1579,7 +1579,7 @@ body {
   border: 1px solid #e4e4e7;
   padding: 0.5rem 0.75rem;
   color: #27272a;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.5;
   border-radius: 0.5rem;
 }
@@ -1596,7 +1596,7 @@ body {
   margin: 0;
   padding: 0;
   font-weight: 700;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.5;
   letter-spacing: -0.01em;
 }
@@ -1605,7 +1605,7 @@ body {
 .ielts-reading-qblock-line {
   margin: 0;
   padding: 0;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.5;
   letter-spacing: -0.01em;
 }
@@ -1631,7 +1631,7 @@ body {
   padding: 0;
   text-align: center;
   font-weight: 700;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.45;
   letter-spacing: -0.01em;
   color: #111827;
@@ -1796,7 +1796,7 @@ body {
   border: 1px solid #d4d4d8;
   background: #f4f4f5;
   padding: 0.75rem 1rem;
-  font-size: 0.9375rem;
+  font-size: 1rem;
 }
 
 .dark .ielts-reading-list-box {
@@ -1827,7 +1827,7 @@ body {
 
 .ielts-reading-example {
   margin: 0 0 0.75rem;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.5;
   color: #3f3f46;
 }

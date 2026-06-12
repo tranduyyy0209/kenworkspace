@@ -14,7 +14,7 @@ import { NotesStructuredRenderer } from "./shared/NotesStructuredRenderer";
 import { QBadge } from "./shared/QBadge";
 import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";
 import { SingleChoiceSection } from "./shared/SingleChoiceSection";
-import { inputClass, listeningSectionCardClass, notesSectionGapClass, notesTitleCenteredClass, } from "./shared/questionStyles";
+import { ieltsPlainInstructionsClass, listeningSectionCardClass, notesTitleCenteredClass, } from "./shared/questionStyles";
 type Props = {
     setId?: string;
     answers: Record<number, string>;
@@ -104,12 +104,12 @@ function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
         const notesMin = notesBlanks.length > 0 ? Math.min(...notesBlanks) : 34;
         const notesMax = notesBlanks.length > 0 ? Math.max(...notesBlanks) : 40;
         return (<>
-        <QuestionBlockHeading startQ={scMin} endQ={scMax} className="mt-4" instruction={singleChoice.instruction} segmentIdPrefix={seg("single-inst")}>
+        <QuestionBlockHeading startQ={scMin} endQ={scMax} className="mt-4" instruction={singleChoice.instruction} segmentIdPrefix={seg("single-inst")} instructionsClassName={ieltsPlainInstructionsClass}>
           <SingleChoiceSection instruction={singleChoice.instruction} questions={singleChoice.questions} segmentIdPrefix={seg("single")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} radioNamePrefix="p4" getCorrectAnswerText={getCorrectAnswerText} instructionOutside title={singleChoice.title} titleSegmentId={seg("single-title")}/>
         </QuestionBlockHeading>
 
         <QuestionBlockHeading startQ={notesMin} endQ={notesMax} className="mt-8" instruction={notes.instruction} instructionSub={notes.instructionSub} segmentIdPrefix={seg("notes-inst")}>
-          <section className={`${listeningSectionCardClass} px-5 py-4`}>
+          <section className={`w-full ${listeningSectionCardClass} px-5 py-4`}>
             {notes.title && (<p className={notesTitleCenteredClass}>
                 <HighlightableSegment id={seg("notes-title")}>{notes.title}</HighlightableSegment>
               </p>)}
@@ -117,9 +117,19 @@ function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
                 const parsedSections = notes.sections.map((section) =>
                     parsePart4Section(section, linearNotes, notes.bulletStyle),
                 );
-                return parsedSections.map((section, i) => (<div key={i} className={i > 0 ? notesSectionGapClass : ""}>
-                  <NotesStructuredRenderer section={section} sectionIndex={i} segmentIdPrefix={seg(`notes-sec-${i}`)} isFirstSection={i === 0} {...cellProps} defaultWidth="w-24" badgeVariant="outline"/>
-                </div>));
+                return parsedSections.map((section, i) => (
+                    <NotesStructuredRenderer
+                        key={i}
+                        section={section}
+                        sectionIndex={i}
+                        segmentIdPrefix={seg(`notes-sec-${i}`)}
+                        isFirstSection={i === 0}
+                        {...cellProps}
+                        defaultWidth="w-[5.5rem]"
+                        badgeVariant="outline"
+                        compactInlineBlank
+                    />
+                ));
             })()}
           </section>
         </QuestionBlockHeading>
@@ -144,7 +154,7 @@ function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
         const minQ = blanks.length > 0 ? Math.min(...blanks) : 31;
         const maxQ = blanks.length > 0 ? Math.max(...blanks) : 40;
         return (<QuestionBlockHeading startQ={minQ} endQ={maxQ} className="mt-4" instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("inst")}>
-        <section className={`${listeningSectionCardClass} px-5 py-3`}>
+        <section className={`w-full ${listeningSectionCardClass} px-5 py-3`}>
           {content.title != null && content.title !== "" && (<p className={notesTitleCenteredClass}>
               <HighlightableSegment id={seg("title")}>{content.title}</HighlightableSegment>
             </p>)}
@@ -152,9 +162,19 @@ function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
                 const parsedSections = content.sections.map((section) =>
                     parsePart4Section(section, linearNotes, content.bulletStyle),
                 );
-                return parsedSections.map((section, i) => (<div key={i} className={i > 0 ? notesSectionGapClass : ""}>
-                <NotesStructuredRenderer section={section} sectionIndex={i} segmentIdPrefix={seg(`sec-${i}`)} isFirstSection={i === 0} {...cellProps} defaultWidth="w-24" badgeVariant="outline"/>
-              </div>));
+                return parsedSections.map((section, i) => (
+                    <NotesStructuredRenderer
+                        key={i}
+                        section={section}
+                        sectionIndex={i}
+                        segmentIdPrefix={seg(`sec-${i}`)}
+                        isFirstSection={i === 0}
+                        {...cellProps}
+                        defaultWidth="w-[5.5rem]"
+                        badgeVariant="outline"
+                        compactInlineBlank
+                    />
+                ));
             })()}
         </section>
       </QuestionBlockHeading>);

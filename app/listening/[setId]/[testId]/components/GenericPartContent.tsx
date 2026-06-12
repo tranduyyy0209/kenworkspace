@@ -21,7 +21,7 @@ function GenericPartContentInner({ partNumber, answers, updateAnswer, isCorrect,
           {`Questions ${startQ}–${startQ + 9}. Answer in the boxes below.`}
         </HighlightableSegment>
       </p>
-      <div className={`${listeningSectionCardClass} text-[13px] text-zinc-800 dark:text-zinc-100`}>
+      <div className={`${listeningSectionCardClass} text-base text-zinc-800 dark:text-zinc-100`}>
         <ul className="space-y-2">
           {Array.from({ length: 10 }, (_, i) => {
             const qNum = startQ + i;

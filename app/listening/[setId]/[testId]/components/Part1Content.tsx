@@ -17,7 +17,7 @@ import { QBadge } from "./shared/QBadge";
 import { IeltsQuestionIntro } from "@/components/ielts/IeltsQuestionIntro";
 import { SingleChoiceSection } from "./shared/SingleChoiceSection";
 import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";
-import { inputClass, listeningSectionCardClass, notesContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass, selectClass } from "./shared/questionStyles";
+import { ieltsPlainInstructionsClass, listeningSectionCardClass } from "./shared/questionStyles";
 type Props = {
     setId?: string;
     answers: Record<number, string>;
@@ -97,6 +97,43 @@ function part1NotesSection(
 function isPart1TablePlusNotesContent(c: Props["content"]): c is Part1TablePlusNotesContentData {
     return c != null && typeof c === "object" && "table" in c && (c as Part1TablePlusNotesContentData).table != null;
 }
+function part1NameHasBlank(name: Part1CellPart[]): boolean {
+    return name.some((p) => "blank" in p);
+}
+function getPart1NamePlaceText(row: { name: Part1CellPart[] }): string {
+    if (row.name.length === 1 && "text" in row.name[0])
+        return row.name[0].text.trim();
+    return "";
+}
+function computePart1FirstColRowSpan(
+    rows: Array<{ name: Part1CellPart[] }>,
+): number[] {
+    const firstColRowSpan: number[] = [];
+    for (let i = 0; i < rows.length; i++) {
+        if (part1NameHasBlank(rows[i].name)) {
+            firstColRowSpan.push(1);
+            continue;
+        }
+        const place = getPart1NamePlaceText(rows[i]);
+        if (place === "" && i > 0) {
+            firstColRowSpan.push(0);
+        } else {
+            let count = 1;
+            const currentPlace =
+                place || (i > 0 ? getPart1NamePlaceText(rows[i - 1]) : "");
+            while (
+                i + count < rows.length &&
+                !part1NameHasBlank(rows[i + count].name) &&
+                (getPart1NamePlaceText(rows[i + count]) === "" ||
+                    getPart1NamePlaceText(rows[i + count]) === currentPlace)
+            ) {
+                count++;
+            }
+            firstColRowSpan.push(count);
+        }
+    }
+    return firstColRowSpan;
+}
 function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, }: Props) {
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
     const cellProps = { answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText };
@@ -116,7 +153,7 @@ function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
         return (<>
         <IeltsQuestionIntro qStart={minQ} qEnd={maxQ} instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("inst")} />
         <section className={`mt-2 overflow-x-auto ${listeningSectionCardClass}`}>
-          {content.columns.join(" / ") !== (content.title || "").trim() && content.title ? (<p className="border-b border-zinc-200 px-4 py-3 text-center text-lg font-bold uppercase tracking-wide text-zinc-900 dark:border-zinc-700 dark:text-zinc-100">
+          {content.columns.join(" / ") !== (content.title || "").trim() && content.title ? (<p className="border-b border-zinc-200 px-4 py-3 text-center text-base font-bold uppercase tracking-wide text-zinc-900 dark:border-zinc-700 dark:text-zinc-100">
               <HighlightableSegment id={seg("title")}>{content.title}</HighlightableSegment>
             </p>) : null}
           <table className="w-full min-w-[520px] border-collapse text-base text-zinc-800 dark:text-zinc-100">
@@ -152,7 +189,7 @@ function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
         return (<>
         <IeltsQuestionIntro qStart={minQ} qEnd={maxQ} instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("inst")} />
         <section className={`mt-2 overflow-x-auto ${listeningSectionCardClass}`}>
-          {content.columns.join(" / ") !== (content.title || "").trim() && content.title ? (<p className="border-b border-zinc-200 px-4 py-3 text-center text-lg font-bold uppercase tracking-wide text-zinc-900 dark:border-zinc-700 dark:text-zinc-100">
+          {content.columns.join(" / ") !== (content.title || "").trim() && content.title ? (<p className="border-b border-zinc-200 px-4 py-3 text-center text-base font-bold uppercase tracking-wide text-zinc-900 dark:border-zinc-700 dark:text-zinc-100">
               <HighlightableSegment id={seg("title")}>{content.title}</HighlightableSegment>
             </p>) : null}
           <table className="w-full min-w-[640px] border-collapse text-base text-zinc-800 dark:text-zinc-100">
@@ -240,31 +277,22 @@ function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
                 el: (<div key="notes" className="mt-2">
             <IeltsQuestionIntro qStart={minS} qEnd={maxS} instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("notes-inst")} />
             <div className={`mt-2 ${listeningSectionCardClass} px-5 py-4`}>
-              {sections.map((section, i) => {
-                        const normalizedContent = section.content.map((part, j) => {
-                            if (!("text" in part) || typeof part.text !== "string")
-                                return part;
-                            const t = part.text.replace(/^\n+/, "").replace(/\n{2,}/g, "\n");
-                            return { ...part, text: t };
-                        });
-                        const titleLines = section.title ? section.title.split(/\n/) : [];
-                        const mainTitle = titleLines[0]?.trim() ?? "";
-                        const subtitle = titleLines.slice(1).map((l) => l.trim()).filter(Boolean).join(" ");
-                        const isFirstSection = i === 0;
-                        return (<div key={i} className={i > 0 ? notesSectionGapClass : ""}>
-                  {mainTitle ? (<>
-                      <p className={isFirstSection ? `${notesTitleCenteredClass} mb-0.5` : "mb-1 text-left text-base font-bold uppercase tracking-wide text-zinc-900 dark:text-zinc-100"}>
-                        <HighlightableSegment id={seg(`sec-${i}`)}>{mainTitle}</HighlightableSegment>
-                      </p>
-                      {subtitle ? (<p className={isFirstSection ? notesSubtitleClass : "mb-1 text-left text-sm italic text-zinc-700 dark:text-zinc-300"}>
-                          <HighlightableSegment id={seg(`sec-${i}-sub`)}>{subtitle}</HighlightableSegment>
-                        </p>) : null}
-                    </>) : null}
-                  <div className={section.title ? "mt-2 " + notesContentClass : notesContentClass}>
-                    <NotesCellParts parts={normalizedContent} segmentIdPrefix={seg(`sec-${i}-content`)} defaultWidth="min-w-[6.5rem]" badgeVariant="outline" bulletChar="•" {...notesCellProps}/>
-                  </div>
-                </div>);
-                    })}
+              {sections.map((section, i) => (
+                        <NotesStructuredRenderer
+                            key={i}
+                            section={part1NotesSection(
+                                section,
+                                undefined,
+                                linearNotes,
+                            )}
+                            sectionIndex={i}
+                            segmentIdPrefix={seg(`sec-${i}`)}
+                            isFirstSection={i === 0}
+                            defaultWidth="min-w-[6.5rem]"
+                            badgeVariant="outline"
+                            {...cellProps}
+                        />
+                    ))}
             </div>
           </div>),
             });
@@ -280,7 +308,7 @@ function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
             {(() => {
                         const titleRedundant = table.title && table.columns.join(" / ") === table.title.trim();
                         if (table.title && !titleRedundant) {
-                            return (<p className="border-b border-zinc-200 px-4 py-3 text-center text-lg font-bold uppercase tracking-wide text-zinc-900 dark:border-zinc-700 dark:text-zinc-100">
+                            return (<p className="border-b border-zinc-200 px-4 py-3 text-center text-base font-bold uppercase tracking-wide text-zinc-900 dark:border-zinc-700 dark:text-zinc-100">
                     <HighlightableSegment id={seg("title")}>{table.title}</HighlightableSegment>
                   </p>);
                         }
@@ -295,25 +323,7 @@ function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
               <tbody>
                 {(() => {
                         const rows = table.rows;
-                        const getPlaceText = (r: (typeof rows)[0]) => {
-                            if (r.name.length === 1 && "text" in r.name[0])
-                                return r.name[0].text.trim();
-                            return "";
-                        };
-                        const firstColRowSpan: number[] = [];
-                        for (let i = 0; i < rows.length; i++) {
-                            const place = getPlaceText(rows[i]);
-                            if (place === "" && i > 0) {
-                                firstColRowSpan.push(0);
-                            }
-                            else {
-                                let count = 1;
-                                const currentPlace = place || (i > 0 ? getPlaceText(rows[i - 1]) : "");
-                                while (i + count < rows.length && (getPlaceText(rows[i + count]) === "" || getPlaceText(rows[i + count]) === currentPlace))
-                                    count++;
-                                firstColRowSpan.push(count);
-                            }
-                        }
+                        const firstColRowSpan = computePart1FirstColRowSpan(rows);
                         return rows.map((row, ri) => (<tr key={ri} className="border-b border-zinc-200 dark:border-zinc-800 last:border-b-0">
                       {is4Col && "location" in row ? (<>
                           {firstColRowSpan[ri] > 0 && (<td rowSpan={firstColRowSpan[ri]} className="border-r border-zinc-200 px-4 py-2.5 align-top font-semibold text-zinc-800 dark:border-zinc-800 dark:text-zinc-100">
@@ -338,7 +348,7 @@ function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
                           <td className="px-4 py-2.5 align-top">
                             <NotesCellParts parts={((row as {
                                 notes?: Part1CellPart[];
-                            }).notes ?? []) as Part1CellPart[]} segmentIdPrefix={seg(`t-r${ri}-c3`)} badgeVariant="outline" {...cellProps}/>
+                            }).notes ?? []) as Part1CellPart[]} segmentIdPrefix={seg(`t-r${ri}-c3`)} badgeVariant="outline" {...notesCellProps}/>
                           </td>
                         </>)}
                     </tr>));
@@ -377,6 +387,7 @@ function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
                 endQ={Math.max(...mcqNums)}
                 instruction={mcq.instruction}
                 segmentIdPrefix={seg("mcq-inst")}
+                instructionsClassName={ieltsPlainInstructionsClass}
             >
                 <SingleChoiceSection
                     instruction={mcq.instruction}

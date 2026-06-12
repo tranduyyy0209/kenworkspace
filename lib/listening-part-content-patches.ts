@@ -219,7 +219,6 @@ export const listeningPartContentPatches: Record<string, Partial<PartContentMap>
                 optionsHeading: "Dolphins",
                 itemsHeading: "Comments",
                 itemsBullet: true,
-                sideBySide: true,
                 options: [
                     { letter: "A", text: "Moondancer" },
                     { letter: "B", text: "Echo" },
@@ -328,7 +327,6 @@ export const listeningPartContentPatches: Record<string, Partial<PartContentMap>
                 itemsHeading: "Stages in doing the ‘year abroad’ option",
                 optionsHeading: "Action",
                 itemsBullet: true,
-                sideBySide: true,
                 optionsPlainList: true,
                 options: [
                     { letter: "A", text: "be on time" },
@@ -611,6 +609,258 @@ export const listeningPartContentPatches: Record<string, Partial<PartContentMap>
                         { letter: "E", text: "missing some organisms when counting" },
                     ],
                     qNums: [29, 30],
+                },
+            ],
+        },
+    },
+    "cambridge-18|test-3": {
+        part1: {
+            instruction: "Complete the form below.",
+            instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer",
+            table: {
+                title: "Photography competitions",
+                columns: [
+                    "Title of competition",
+                    "Instructions",
+                    "Feedback to Dan",
+                ],
+                rows: [
+                    {
+                        name: [{ text: "‘" }, { blank: 5 }, { text: "’" }],
+                        costs: [{ text: "A scene in the home" }],
+                        notes: [
+                            {
+                                text: "The picture’s composition was not good.",
+                            },
+                        ],
+                    },
+                    {
+                        name: [{ text: "‘Beautiful Sunsets’" }],
+                        costs: [
+                            { text: "Scene must show some " },
+                            { blank: 6 },
+                        ],
+                        notes: [
+                            { text: "The " },
+                            { blank: 7 },
+                            { text: " was wrong." },
+                        ],
+                    },
+                    {
+                        name: [{ text: "‘" }, { blank: 8 }, { text: "’" }],
+                        costs: [{ text: "Scene must show " }, { blank: 9 }],
+                        notes: [
+                            { text: "The photograph was too " },
+                            { blank: 10 },
+                            { text: "." },
+                        ],
+                    },
+                ],
+            },
+            sections: [
+                {
+                    title: "Wayside Camera Club\nmembership form",
+                    content: [
+                        { text: "Name:  Dan Green\n" },
+                        { text: "Email address:  dan1068@market.com\n" },
+                        { text: "Home address:  52 " },
+                        { blank: 1 },
+                        { text: " Street, Peacetown\n" },
+                        { text: "Heard about us:  from a " },
+                        { blank: 2 },
+                        { text: "\n" },
+                        {
+                            text: "Reasons for joining:  to enter competitions to ",
+                        },
+                        { blank: 3 },
+                        { text: "\n" },
+                        { text: "Type of membership: " },
+                        { blank: 4 },
+                        { text: " membership (£30)\n" },
+                    ],
+                },
+            ],
+        },
+        part4: {
+            instruction: "Complete the notes below.",
+            instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer",
+            sections: [
+                {
+                    title: "A Space Traffic Management system",
+                    nodes: [
+                        {
+                            type: "bullet",
+                            level: 0,
+                            parts: [
+                                {
+                                    type: "text",
+                                    text: "is a concept similar to Air Traffic Control, but for satellites rather than planes.",
+                                },
+                            ],
+                        },
+                        {
+                            type: "bullet",
+                            level: 0,
+                            parts: [
+                                {
+                                    type: "text",
+                                    text: "would aim to set up legal and ",
+                                },
+                                { type: "blank", qNum: 31 },
+                                {
+                                    type: "text",
+                                    text: " ways of improving safety.",
+                                },
+                            ],
+                        },
+                        {
+                            type: "bullet",
+                            level: 0,
+                            parts: [
+                                {
+                                    type: "text",
+                                    text: "does not actually exist at present.",
+                                },
+                            ],
+                        },
+                    ],
+                },
+                {
+                    title: "Problems in developing effective Space Traffic Management",
+                    nodes: [
+                        {
+                            type: "bullet",
+                            level: 0,
+                            parts: [
+                                {
+                                    type: "text",
+                                    text: "Satellites are now quite ",
+                                },
+                                { type: "blank", qNum: 32 },
+                                {
+                                    type: "text",
+                                    text: " and therefore more widespread (e.g. there are constellations made up of ",
+                                },
+                                { type: "blank", qNum: 33 },
+                                { type: "text", text: " of satellites)." },
+                            ],
+                        },
+                        {
+                            type: "bullet",
+                            level: 0,
+                            parts: [
+                                {
+                                    type: "text",
+                                    text: "At present, satellites are not required to transmit information to help with their ",
+                                },
+                                { type: "blank", qNum: 34 },
+                                { type: "text", text: "." },
+                            ],
+                        },
+                        {
+                            type: "bullet",
+                            level: 0,
+                            parts: [
+                                {
+                                    type: "text",
+                                    text: "There are few systems for ",
+                                },
+                                { type: "blank", qNum: 35 },
+                                { type: "text", text: " satellites." },
+                            ],
+                        },
+                        {
+                            type: "bullet",
+                            level: 0,
+                            parts: [
+                                {
+                                    type: "text",
+                                    text: "Small pieces of debris may be difficult to identify.",
+                                },
+                            ],
+                        },
+                        {
+                            type: "bullet",
+                            level: 0,
+                            parts: [
+                                {
+                                    type: "text",
+                                    text: "Operators may be unwilling to share details of satellites used for ",
+                                },
+                                { type: "blank", qNum: 36 },
+                                {
+                                    type: "text",
+                                    text: " or commercial reasons.",
+                                },
+                            ],
+                        },
+                        {
+                            type: "bullet",
+                            level: 0,
+                            parts: [
+                                {
+                                    type: "text",
+                                    text: "It may be hard to collect details of the object’s ",
+                                },
+                                { type: "blank", qNum: 37 },
+                                { type: "text", text: " at a given time." },
+                            ],
+                        },
+                        {
+                            type: "bullet",
+                            level: 0,
+                            parts: [
+                                {
+                                    type: "text",
+                                    text: "Scientists can only make a ",
+                                },
+                                { type: "blank", qNum: 38 },
+                                {
+                                    type: "text",
+                                    text: " about where the satellite will go.",
+                                },
+                            ],
+                        },
+                    ],
+                },
+                {
+                    title: "Solutions",
+                    nodes: [
+                        {
+                            type: "bullet",
+                            level: 0,
+                            parts: [
+                                {
+                                    type: "text",
+                                    text: "Common standards should be agreed on for the presentation of information.",
+                                },
+                            ],
+                        },
+                        {
+                            type: "bullet",
+                            level: 0,
+                            parts: [
+                                {
+                                    type: "text",
+                                    text: "The information should be combined in one ",
+                                },
+                                { type: "blank", qNum: 39 },
+                                { type: "text", text: "." },
+                            ],
+                        },
+                        {
+                            type: "bullet",
+                            level: 0,
+                            parts: [
+                                {
+                                    type: "text",
+                                    text: "A coordinated system must be designed to create ",
+                                },
+                                { type: "blank", qNum: 40 },
+                                { type: "text", text: " in its users." },
+                            ],
+                        },
+                    ],
                 },
             ],
         },

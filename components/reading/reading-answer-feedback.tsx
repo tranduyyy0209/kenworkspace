@@ -12,11 +12,11 @@ export function ReadingAnswerFeedback({
     if (correct === null) return null;
     return (
         <span className="ielts-reading-answer-feedback">
-            <span className={`text-sm font-medium ${tickClass(correct)}`}>
+            <span className={`text-base font-medium ${tickClass(correct)}`}>
                 {correct ? "✓" : "✗"}
             </span>
             {correct === false && correctText ? (
-                <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                <span className="text-base font-medium text-rose-600 dark:text-rose-400">
                     {" "}
                     Correct: {correctText}
                 </span>

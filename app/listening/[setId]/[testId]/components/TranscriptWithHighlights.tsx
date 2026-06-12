@@ -273,7 +273,7 @@ export const TranscriptWithHighlights = forwardRef<
         ref={containerRef}
         data-segment-id={segmentId}
         spellCheck={false}
-        className="highlight-segment transcript-content select-text cursor-text text-sm leading-relaxed text-zinc-800 dark:text-zinc-100"
+        className="highlight-segment transcript-content select-text cursor-text text-base leading-relaxed text-zinc-800 dark:text-zinc-100"
         style={{
           WebkitUserSelect: "text",
           userSelect: "text",

@@ -10,6 +10,7 @@ export function QuestionBlockHeading({
     instructionSub,
     title,
     segmentIdPrefix = "q",
+    instructionsClassName,
     children,
     className = "",
 }: {
@@ -19,6 +20,7 @@ export function QuestionBlockHeading({
     instructionSub?: string;
     title?: string;
     segmentIdPrefix?: string;
+    instructionsClassName?: string;
     children?: ReactNode;
     className?: string;
 }) {
@@ -31,6 +33,7 @@ export function QuestionBlockHeading({
                 instructionSub={instructionSub}
                 title={title}
                 segmentIdPrefix={segmentIdPrefix}
+                instructionsClassName={instructionsClassName}
             />
             {children ? <div className="mt-2">{children}</div> : null}
         </div>

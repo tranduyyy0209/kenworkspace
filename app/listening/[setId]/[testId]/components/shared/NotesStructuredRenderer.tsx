@@ -3,7 +3,7 @@ import React from "react";
 import type { NotesNode, NotesSection, InlinePart, } from "@/lib/listening-notes-schema";
 import { QBadge } from "./QBadge";
 import { inputClass } from "./questionStyles";
-import { notesContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass, } from "./questionStyles";
+import { notesStructuredContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass, notesSubsectionTitleClass, notesIntroLineClass, } from "./questionStyles";
 import { HighlightableSegment } from "../HighlightContext";
 import { PdfFillBlank } from "@/components/reading/reading-pdf-ui";
 /** Tiêu đề dạng I. / II. … (mục lớn giữa trang như Cambridge). */
@@ -86,12 +86,12 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
                 {!props.pdfMode && correctText ? (
                     <>
                         <span
-                            className="mx-0.5 text-sm font-medium text-zinc-400 dark:text-zinc-500"
+                            className="mx-0.5 text-base font-medium text-zinc-400 dark:text-zinc-500"
                             aria-hidden
                         >
                             →
                         </span>
-                        <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+                        <span className="text-base font-semibold text-emerald-700 dark:text-emerald-300">
                             {correctText}
                         </span>
                     </>
@@ -144,7 +144,7 @@ function renderNode(
           <HighlightableSegment id={segId}>{node.text}</HighlightableSegment>
         </p>);
         case "paragraph":
-            return (<p key={nodeIndex} className="leading-8">
+            return (<p key={nodeIndex} className="leading-normal">
           {node.parts.map((p, i) => renderInlinePart(p, i, `${segId}-p${i}`, inlineProps))}
         </p>);
         case "bullet": {
@@ -185,7 +185,7 @@ function renderNode(
                 : isSub
                   ? "–"
                   : "•";
-            return (<div key={nodeIndex} className={`flex items-baseline gap-2 leading-8 ${isSub ? "pl-3 sm:pl-5" : ""}`}>
+            return (<div key={nodeIndex} className={`flex items-baseline gap-1.5 leading-normal ${isSub ? "pl-3 sm:pl-5" : ""}`}>
           {marker ? (<span className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200" aria-hidden>
               {marker}
             </span>) : null}
@@ -202,7 +202,7 @@ function renderNode(
                 return (
                     <div
                         key={nodeIndex}
-                        className="flex items-baseline gap-2 leading-8"
+                        className="flex items-baseline gap-1.5 leading-normal"
                     >
                         <span
                             className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200"
@@ -224,7 +224,7 @@ function renderNode(
                 );
             }
             return (
-                <div key={nodeIndex} className="leading-8">
+                <div key={nodeIndex} className="leading-normal">
                     {node.parts.map((p, i) =>
                         renderInlinePart(p, i, `${segId}-p${i}`, inlineProps),
                     )}
@@ -253,8 +253,6 @@ export function NotesStructuredRenderer({ section, sectionIndex, answers, update
         section.bulletStyle === "hyphen-plus" ||
         section.bulletStyle === "hyphen-circle";
     const titleCentered = isFirstSection || romanMajor;
-    const subsectionTitleClass =
-        "mb-2 text-left text-base font-bold text-zinc-900 dark:text-zinc-100";
     const titleLines = section.sectionTitle
         ? section.sectionTitle.split(/\n/)
         : [];
@@ -264,22 +262,26 @@ export function NotesStructuredRenderer({ section, sectionIndex, answers, update
         .map((l) => l.trim())
         .filter(Boolean)
         .join(" ");
+    const titleOnlySection = section.nodes.length === 0;
+    const titleClass = titleOnlySection
+        ? notesIntroLineClass
+        : titleCentered
+          ? `${notesTitleCenteredClass} mb-0.5${romanMajor && !isFirstSection ? " uppercase tracking-wide" : ""}`
+          : notesSubsectionTitleClass;
     return (<div className={sectionIndex > 0 ? notesSectionGapClass : ""}>
       {mainTitle ? (<>
-          <p className={titleCentered
-                ? `${notesTitleCenteredClass} mb-0.5${romanMajor && !isFirstSection ? " uppercase tracking-wide" : ""}`
-                : subsectionTitleClass}>
+          <p className={titleClass}>
             <HighlightableSegment id={`${prefix}-title`}>
               {mainTitle}
             </HighlightableSegment>
           </p>
-          {subtitle ? (<p className={titleCentered ? notesSubtitleClass : "mb-2 text-left text-sm italic text-zinc-700 dark:text-zinc-300"}>
+          {subtitle ? (<p className={titleCentered ? notesSubtitleClass : "mb-2 text-left text-base italic text-zinc-700 dark:text-zinc-300"}>
               <HighlightableSegment id={`${prefix}-subtitle`}>
                 {subtitle}
               </HighlightableSegment>
             </p>) : null}
         </>) : null}
-      <div className={section.sectionTitle ? "mt-2 " + notesContentClass : notesContentClass}>
+      <div className={section.sectionTitle ? "mt-1.5 " + notesStructuredContentClass : notesStructuredContentClass}>
         {section.nodes.map((node, i) =>
             renderNode(node, i, `${prefix}-node`, inlineProps, section.bulletStyle),
           )}

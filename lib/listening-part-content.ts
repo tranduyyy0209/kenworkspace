@@ -43,8 +43,9 @@ export type Part2MatchingRoleBlock = {
   itemsHeading?: string;
   /** Prefix each item with a bullet (Cambridge comments-style matching). */
   itemsBullet?: boolean;
-  /** Items left, options right (Cam 10 Test 3 Part 2 Q16–20). */
+  /** Hai cột (mặc định: box trên, câu dưới). */
   sideBySide?: boolean;
+  optionsOnLeft?: boolean;
   options: Array<{
     letter: string;
     text: string;
@@ -102,6 +103,7 @@ export type Part3MatchingBlock = {
   itemsHeading?: string;
   itemsBullet?: boolean;
   sideBySide?: boolean;
+  optionsOnLeft?: boolean;
   options: Array<{
     letter: string;
     text: string;

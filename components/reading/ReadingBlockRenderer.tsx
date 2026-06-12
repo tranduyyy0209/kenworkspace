@@ -36,10 +36,10 @@ const readingAnswerRowClass =
     "ielts-reading-answer-row flex flex-wrap items-start gap-x-2 gap-y-1.5";
 
 const readingNarrowSelectClass = (correct: boolean | null) =>
-    `${selectClass(correct)} h-10 w-[4.25rem] shrink-0 px-2 text-sm`;
+    `${selectClass(correct)} h-10 w-[4.25rem] shrink-0 px-2 text-base`;
 
 const readingTfngSelectClass = (correct: boolean | null) =>
-    `${selectClass(correct)} h-10 w-[7.75rem] shrink-0 px-2 text-sm`;
+    `${selectClass(correct)} h-10 w-[7.75rem] shrink-0 px-2 text-base`;
 
 function ReadingSectionCard({ children }: { children: ReactNode }) {
     return (
@@ -204,7 +204,7 @@ export function ReadingBlockRenderer({
                 {block.headings ? (
                     <>
                         {block.listTitle ? (
-                            <p className="mb-2 text-sm font-semibold text-zinc-600 dark:text-zinc-400">
+                            <p className="mb-2 text-base font-semibold text-zinc-600 dark:text-zinc-400">
                                 <HighlightableSegment id={seg("listtitle")}>
                                     {block.listTitle}
                                 </HighlightableSegment>
@@ -359,7 +359,7 @@ export function ReadingBlockRenderer({
             <div className="ielts-reading-tfng-block space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />
                 <ReadingSectionCard>
-                <p className="mb-2 text-sm font-semibold text-zinc-600 dark:text-zinc-400">
+                <p className="mb-2 text-base font-semibold text-zinc-600 dark:text-zinc-400">
                     <HighlightableSegment id={seg("listlabel")}>
                         {block.listLabel ?? "List of Endings"}
                     </HighlightableSegment>
@@ -549,7 +549,7 @@ export function ReadingBlockRenderer({
                         </div>
                         <ul className="space-y-2 pl-1">
                             {block.options.map(({ letter, text }) => (
-                                <li key={letter} className="flex gap-2 text-sm">
+                                <li key={letter} className="flex gap-2 text-base">
                                     <span className="font-semibold">{letter}</span>
                                     <span>{text}</span>
                                 </li>

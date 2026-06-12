@@ -9,7 +9,7 @@ import { SingleChoiceSection } from "./shared/SingleChoiceSection";
 import { MatchingSection } from "./shared/MatchingSection";
 import { NotesCellParts } from "./shared/NotesCellParts";
 import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";
-import { listeningSectionCardClass, notesContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass } from "./shared/questionStyles";
+import { ieltsPlainInstructionsClass, listeningSectionCardClass, notesContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass } from "./shared/questionStyles";
 type Props = {
     answers: Record<number, string>;
     updateAnswer: (qNum: number, value: string) => void;
@@ -88,7 +88,7 @@ function Part3ContentInner(props: Props) {
             minQ,
             maxQ,
             key: `ct2-${i}`,
-            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={block.instruction} segmentIdPrefix={seg(`ct2-${i}-inst`)}>
+            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={block.instruction} segmentIdPrefix={seg(`ct2-${i}-inst`)} instructionsClassName={ieltsPlainInstructionsClass}>
         <ChooseTwoSection key={i} block={block} segmentIdPrefix={seg("ct2")} isCorrect={isCorrect} submitted={submitted} getChooseTwoSelection={props.getChooseTwoSelection} toggleChooseTwo={props.toggleChooseTwo} getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
         </QuestionBlockHeading>),
         });
@@ -101,7 +101,7 @@ function Part3ContentInner(props: Props) {
             minQ,
             maxQ,
             key: "single",
-            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={singleChoice.instruction} segmentIdPrefix={seg("single-inst")}>
+            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={singleChoice.instruction} segmentIdPrefix={seg("single-inst")} instructionsClassName={ieltsPlainInstructionsClass}>
         <SingleChoiceSection instruction={singleChoice.instruction} title={singleChoice.title} questions={singleChoice.questions} segmentIdPrefix={seg("single")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} radioNamePrefix="p3" getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
         </QuestionBlockHeading>),
         });
@@ -114,8 +114,8 @@ function Part3ContentInner(props: Props) {
             minQ,
             maxQ,
             key: "match",
-            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={matching.instruction} instructionSub={matching.instructionSub} segmentIdPrefix={seg("match-inst")}>
-        <MatchingSection instruction={matching.instruction} title={matching.title} optionsHeading={matching.optionsHeading} itemsHeading={matching.itemsHeading} itemsBullet={matching.itemsBullet} sideBySide={matching.sideBySide} options={matching.options} items={matching.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("match")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} optionsPlainList={matching.optionsPlainList} instructionOutside/>
+            el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={matching.instruction} instructionSub={matching.instructionSub} segmentIdPrefix={seg("match-inst")} instructionsClassName={ieltsPlainInstructionsClass}>
+        <MatchingSection instruction={matching.instruction} title={matching.title} optionsHeading={matching.optionsHeading} itemsHeading={matching.itemsHeading} itemsBullet={matching.itemsBullet} sideBySide={matching.sideBySide} optionsOnLeft={matching.optionsOnLeft} options={matching.options} items={matching.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("match")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} optionsPlainList={matching.optionsPlainList} instructionOutside/>
         </QuestionBlockHeading>),
         });
     }

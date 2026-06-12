@@ -51,7 +51,7 @@ export function ReadingNotesRenderer({
         <div className="ielts-reading-notes-block">
             <ReadingBlockIntro block={block} blockIndex={blockIndex} />
 
-            <section className={`mt-2 ${ieltsSectionCardClass}`}>
+            <section className={`mt-2 w-full ${ieltsSectionCardClass}`}>
             {block.sections && block.sections.length > 0 ? (
                 <div className="reading-notes-structured text-base">
                     {block.sections.map((section, sectionIndex) => (
@@ -113,7 +113,7 @@ export function ReadingNotesRenderer({
                             {!pdfMode && submitted && isCorrect(qNum) !== null ? (
                                 <span className="inline-flex shrink-0 flex-wrap items-center gap-1.5">
                                     <span
-                                        className={`text-sm font-medium ${tickClass(isCorrect(qNum))}`}
+                                        className={`text-base font-medium ${tickClass(isCorrect(qNum))}`}
                                     >
                                         {isCorrect(qNum) ? "✓" : "✗"}
                                     </span>
@@ -121,12 +121,12 @@ export function ReadingNotesRenderer({
                                     getCorrectAnswerText?.(qNum) != null ? (
                                         <>
                                             <span
-                                                className="text-sm font-medium text-zinc-400 dark:text-zinc-500"
+                                                className="text-base font-medium text-zinc-400 dark:text-zinc-500"
                                                 aria-hidden
                                             >
                                                 →
                                             </span>
-                                            <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+                                            <span className="text-base font-semibold text-emerald-700 dark:text-emerald-300">
                                                 {formatCorrectAnswer(
                                                     getCorrectAnswerText(qNum),
                                                 )}
