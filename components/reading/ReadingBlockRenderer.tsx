@@ -463,25 +463,39 @@ export function ReadingBlockRenderer({
                                             {prefix}
                                         </HighlightableSegment>
                                         {pdfMode ? (
-                                            <PdfFillBlank
-                                                value={answers[qNum]}
-                                            />
+                                            <>
+                                                <QBadge
+                                                    qNum={qNum}
+                                                    correct={correct}
+                                                    variant="pdf"
+                                                />
+                                                <PdfFillBlank
+                                                    value={answers[qNum]}
+                                                />
+                                            </>
                                         ) : (
-                                            <input
-                                                type="text"
-                                                value={answers[qNum] ?? ""}
-                                                onChange={(e) =>
-                                                    updateAnswer(
-                                                        qNum,
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                disabled={submitted}
-                                                className={summaryInputClass(
-                                                    correct,
-                                                )}
-                                                aria-label={`Answer ${qNum}`}
-                                            />
+                                            <span className="inline-flex items-baseline gap-1 align-baseline mx-0.5">
+                                                <QBadge
+                                                    qNum={qNum}
+                                                    correct={correct}
+                                                    variant={badgeVariant}
+                                                />
+                                                <input
+                                                    type="text"
+                                                    value={answers[qNum] ?? ""}
+                                                    onChange={(e) =>
+                                                        updateAnswer(
+                                                            qNum,
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    disabled={submitted}
+                                                    className={summaryInputClass(
+                                                        correct,
+                                                    )}
+                                                    aria-label={`Answer ${qNum}`}
+                                                />
+                                            </span>
                                         )}
                                         {suffix != null ? (
                                             <HighlightableSegment
@@ -696,36 +710,50 @@ export function ReadingBlockRenderer({
                                             {prefix}
                                         </HighlightableSegment>
                                         {pdfMode ? (
-                                            <PdfLetterBlank
-                                                value={answers[qNum]}
-                                            />
+                                            <>
+                                                <QBadge
+                                                    qNum={qNum}
+                                                    correct={correct}
+                                                    variant="pdf"
+                                                />
+                                                <PdfLetterBlank
+                                                    value={answers[qNum]}
+                                                />
+                                            </>
                                         ) : (
-                                            <select
-                                                value={answers[qNum] ?? ""}
-                                                onChange={(e) =>
-                                                    updateAnswer(
-                                                        qNum,
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                disabled={submitted}
-                                                aria-label={`Answer ${qNum}`}
-                                                className={summarySelectClass(
-                                                    correct,
-                                                )}
-                                            >
-                                                <option value=""> </option>
-                                                {block.options.map(
-                                                    ({ letter }) => (
-                                                        <option
-                                                            key={letter}
-                                                            value={letter}
-                                                        >
-                                                            {letter}
-                                                        </option>
-                                                    ),
-                                                )}
-                                            </select>
+                                            <span className="inline-flex items-baseline gap-1 align-baseline mx-0.5">
+                                                <QBadge
+                                                    qNum={qNum}
+                                                    correct={correct}
+                                                    variant={badgeVariant}
+                                                />
+                                                <select
+                                                    value={answers[qNum] ?? ""}
+                                                    onChange={(e) =>
+                                                        updateAnswer(
+                                                            qNum,
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    disabled={submitted}
+                                                    aria-label={`Answer ${qNum}`}
+                                                    className={summarySelectClass(
+                                                        correct,
+                                                    )}
+                                                >
+                                                    <option value=""> </option>
+                                                    {block.options.map(
+                                                        ({ letter }) => (
+                                                            <option
+                                                                key={letter}
+                                                                value={letter}
+                                                            >
+                                                                {letter}
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </select>
+                                            </span>
                                         )}
                                         {suffix != null ? (
                                             <HighlightableSegment

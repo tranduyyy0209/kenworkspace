@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { computeListeningPartsBitmask, parseStoredAnswers } from "@/lib/listening-progress";
+import {
+  computeListeningPartsBitmask,
+  parseStoredAnswers,
+} from "@/lib/listening-progress";
 import {
   parseHighlights,
   serializeAnswers,
@@ -8,21 +11,38 @@ import {
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 const SELECT_COLS =
-  "set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,highlights,updated_at";
+  "set_id,test_id,answers,current_part,parts_completed,submitted_at,completed_section_keys,correct_count,total_count,band,highlights,updated_at";
+const SELECT_COLS_LEGACY =
+  "set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,updated_at";
 
-function mapApiRow(r: {
+function isMissingOptionalColumn(error: { code?: string; message?: string } | null) {
+  return (
+    error?.code === "PGRST204" &&
+    /highlights|completed_section_keys/i.test(error.message ?? "")
+  );
+}
+
+type ListeningProgressDbRow = {
   set_id: string;
   test_id: string;
   answers: Record<string, string> | null;
   current_part: number;
   parts_completed: number;
   submitted_at: string | null;
+  completed_section_keys?: string[] | null;
   correct_count: number | null;
   total_count: number | null;
   band: number | string | null;
-  highlights: unknown;
+  highlights?: unknown;
   updated_at: string;
-}) {
+};
+
+function parseCompletedSectionKeys(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((k): k is string => typeof k === "string" && k.length > 0);
+}
+
+function mapApiRow(r: ListeningProgressDbRow) {
   return {
     setId: r.set_id,
     testId: r.test_id,
@@ -30,6 +50,7 @@ function mapApiRow(r: {
     currentPart: Math.min(4, Math.max(1, r.current_part)) as 1 | 2 | 3 | 4,
     partsCompleted: r.parts_completed ?? 0,
     submittedAt: r.submitted_at,
+    completedSectionKeys: parseCompletedSectionKeys(r.completed_section_keys),
     correctCount: r.correct_count,
     totalCount: r.total_count,
     band: r.band == null ? null : Number(r.band),
@@ -48,16 +69,22 @@ export async function GET(req: Request) {
   const testId = url.searchParams.get("testId");
   const db = supabaseForUserData();
   try {
-    let q = db
-      .from("listening_progress")
-      .select(SELECT_COLS)
-      .eq("user_id", user.id);
-    if (setId && testId) {
-      q = q.eq("set_id", setId).eq("test_id", testId);
+    const buildQuery = (cols: string) => {
+      let q = db.from("listening_progress").select(cols).eq("user_id", user.id);
+      if (setId && testId) {
+        q = q.eq("set_id", setId).eq("test_id", testId);
+      }
+      return q.order("updated_at", { ascending: false });
+    };
+    let { data, error } = await buildQuery(SELECT_COLS);
+    if (isMissingOptionalColumn(error)) {
+      ({ data, error } = await buildQuery(SELECT_COLS_LEGACY));
     }
-    const { data, error } = await q.order("updated_at", { ascending: false });
     if (error) throw error;
-    const list = (data ?? []).map(mapApiRow);
+    const rows = (data ?? []) as unknown as ListeningProgressDbRow[];
+    const list = rows.map((r) =>
+      mapApiRow({ ...r, highlights: r.highlights ?? [] }),
+    );
     if (setId && testId) {
       return NextResponse.json(list[0] ?? null);
     }
@@ -91,11 +118,35 @@ export async function PUT(req: Request) {
     if (!Number.isFinite(currentPart) || currentPart < 1 || currentPart > 4) {
       currentPart = 1;
     }
+    const sectionKey =
+      typeof body?.sectionKey === "string" && body.sectionKey.trim()
+        ? body.sectionKey.trim()
+        : null;
     const partsCompleted = computeListeningPartsBitmask(answers, setId, testId);
     const submitted = Boolean(body?.submitted);
     const now = new Date().toISOString();
 
     const highlights = Array.isArray(body?.highlights) ? body.highlights : [];
+
+    const db = supabaseForUserData();
+    let existingQuery = db
+      .from("listening_progress")
+      .select("completed_section_keys")
+      .eq("user_id", user.id)
+      .eq("set_id", setId)
+      .eq("test_id", testId);
+    let { data: existingRow, error: existingErr } = await existingQuery.maybeSingle();
+    if (isMissingOptionalColumn(existingErr)) {
+      existingRow = null;
+    }
+
+    const existing = existingRow as ListeningProgressDbRow | null;
+    const completedKeys = new Set(
+      parseCompletedSectionKeys(existing?.completed_section_keys),
+    );
+    if (submitted && sectionKey) {
+      completedKeys.add(sectionKey);
+    }
 
     const row: Record<string, unknown> = {
       user_id: user.id,
@@ -108,6 +159,9 @@ export async function PUT(req: Request) {
       is_public: true,
       updated_at: now,
     };
+    if (completedKeys.size > 0) {
+      row.completed_section_keys = [...completedKeys];
+    }
 
     if (submitted) {
       row.submitted_at = now;
@@ -126,7 +180,6 @@ export async function PUT(req: Request) {
       row.band = null;
     }
 
-    const db = supabaseForUserData();
     const { error } = await db.from("listening_progress").upsert(row, {
       onConflict: "user_id,set_id,test_id",
     });

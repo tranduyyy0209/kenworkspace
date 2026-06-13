@@ -2,6 +2,7 @@
 import React, { memo } from "react";
 import type { Part2ContentData } from "@/lib/listening-part-content";
 import { isCambridgeNoParserRange } from "@/lib/cambridge-no-parser";
+import { sectionInFocus } from "@/lib/listening-practice-sections";
 import { HighlightableSegment } from "./HighlightContext";
 import { GenericPartContent } from "./GenericPartContent";
 import { ChooseTwoSection } from "./shared/ChooseTwoSection";
@@ -23,9 +24,10 @@ type Props = {
     setId?: string;
     content?: Part2ContentData | null;
     getCorrectAnswerText?: (qNum: number) => string | null;
+    focusRange?: { from: number; to: number } | null;
 } & ListeningReviewExplanationProps;
 function Part2ContentInner(props: Props) {
-    const { setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, showExplanation, getPreloadedExplanation, getDetailedExplanation, onJumpToEvidence, reviewedStoragePrefix, } = props;
+    const { setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, showExplanation, getPreloadedExplanation, getDetailedExplanation, onJumpToEvidence, reviewedStoragePrefix, focusRange = null } = props;
     const reviewProps = { showExplanation, getPreloadedExplanation, getDetailedExplanation, onJumpToEvidence, reviewedStoragePrefix };
     const notesCellExtra = isCambridgeNoParserRange(setId)
         ? { simpleLineBreaks: true as const }
@@ -232,8 +234,12 @@ function Part2ContentInner(props: Props) {
         });
     }
     sections.sort((a, b) => a.minQ - b.minQ);
+    const visibleSections = focusRange
+        ? sections.filter((s) => sectionInFocus(s.minQ, s.maxQ, focusRange))
+        : sections;
+    if (visibleSections.length === 0) return null;
     return (<div className="space-y-0 text-base text-zinc-800 dark:text-zinc-100">
-      {sections.map((s, idx) => (<div key={s.key} className={idx === 0 ? "mt-4" : "mt-8"}>
+      {visibleSections.map((s, idx) => (<div key={s.key} className={idx === 0 ? "mt-4" : "mt-8"}>
           {s.el}
         </div>))}
     </div>);

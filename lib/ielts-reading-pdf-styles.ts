@@ -483,3 +483,5 @@ const READING_PDF_CSS_RAW = `
 
 /** Self-contained PDF styles (hex/rgb only — safe for html-to-image). */
 export const IELTS_READING_PDF_CSS = scopeReadingPdfCss(READING_PDF_CSS_RAW);
+
+export { scopeReadingPdfCss };

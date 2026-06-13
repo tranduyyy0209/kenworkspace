@@ -41,6 +41,7 @@ import {
     isListeningQuestionCorrect,
 } from "@/lib/listening-choose-two-score";
 import { markReadingPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
+import { readingPracticeSectionKey } from "@/lib/reading-practice-catalog";
 import { authFetch } from "@/lib/auth-context";
 import { IeltsResultModal } from "@/components/ielts-result-modal";
 import { useI18n } from "@/components/i18n-provider";
@@ -146,6 +147,7 @@ export default function ReadingTestPage() {
     const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
     const [showQuestionBoard, setShowQuestionBoard] = useState(false);
     const dailyTaskMarkedRef = useRef(false);
+    const previousAnswersRef = useRef<Record<number, string>>({});
     const progressReadyRef = useRef(false);
     const skipAutosaveRef = useRef(true);
     const { isFullscreen, toggleFullscreen } = useFullscreen();
@@ -381,10 +383,20 @@ export default function ReadingTestPage() {
         setSubmitted(true);
         setShowResultModal(true);
         setAutoOpenExplanationFor(null);
-        if (markReadingPartDailyTaskIfComplete(answers)) {
-            dailyTaskMarkedRef.current = true;
-        }
+        const previous = previousAnswersRef.current;
+        void markReadingPartDailyTaskIfComplete(previous, answers);
+        previousAnswersRef.current = answers;
         if (!setId || !testId || !canEditAnswers) return;
+
+        const sectionKey = sectionPractice
+            ? readingPracticeSectionKey({
+                  setId,
+                  testId,
+                  part: sectionPractice.part,
+                  questionStart: sectionPractice.from,
+                  questionEnd: sectionPractice.to,
+              })
+            : null;
 
         if (sectionPractice) {
             writeIeltsExamLocalDraft(
@@ -398,6 +410,37 @@ export default function ReadingTestPage() {
                 },
                 sectionDraftScope,
             );
+            if (correctAnswers) {
+                const { correctCount, totalCount, band } = computeBandFromAnswers(
+                    answers,
+                    correctAnswers,
+                    chooseTwoPairs,
+                );
+                void saveReadingExamProgress({
+                    user,
+                    username: ownUsername,
+                    setId,
+                    testId,
+                    answers,
+                    currentPart: sectionPractice.part,
+                    submitted: true,
+                    sectionKey,
+                    correctCount,
+                    totalCount,
+                    band,
+                });
+            } else {
+                void saveReadingExamProgress({
+                    user,
+                    username: ownUsername,
+                    setId,
+                    testId,
+                    answers,
+                    currentPart: sectionPractice.part,
+                    submitted: true,
+                    sectionKey,
+                });
+            }
         } else {
             clearIeltsExamLocalDraft("reading", setId, testId);
         }
@@ -479,6 +522,11 @@ export default function ReadingTestPage() {
             }
         })();
     }, [answers, chooseTwoPairs, correctAnswers, currentPart, setId, testId, user, ownUsername, canEditAnswers, applyBundledReview, sectionPractice, sectionDraftScope]);
+    useEffect(() => {
+        if (sectionPractice) {
+            setCurrentPart(sectionPractice.part);
+        }
+    }, [sectionPractice?.part, sectionPractice?.from, sectionPractice?.to]);
     useEffect(() => {
         if (!submitted || !setId || !testId) return;
         if (Object.keys(explanationsByQuestion).length > 0) return;
@@ -668,11 +716,9 @@ export default function ReadingTestPage() {
         if (!progressReadyRef.current || skipAutosaveRef.current) return;
         if (!setId || !testId || submitted || !canEditAnswers || sectionPractice) return;
         const timer = window.setTimeout(() => {
-            if (!dailyTaskMarkedRef.current) {
-                if (markReadingPartDailyTaskIfComplete(answers)) {
-                    dailyTaskMarkedRef.current = true;
-                }
-            }
+            const prev = previousAnswersRef.current;
+            void markReadingPartDailyTaskIfComplete(prev, answers);
+            previousAnswersRef.current = answers;
             void saveReadingExamProgress({
                 user,
                 username: ownUsername,

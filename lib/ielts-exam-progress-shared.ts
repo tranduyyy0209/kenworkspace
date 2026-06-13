@@ -13,6 +13,8 @@ export type IeltsExamProgressEntry = {
   answers: Record<number, string>;
   partsCompleted: number;
   submittedAt: string | null;
+  everSubmittedAt?: string | null;
+  completedSectionKeys?: string[];
   correctCount: number | null;
   totalCount: number | null;
   band: number | null;
@@ -79,7 +81,12 @@ export function getIeltsExamHubStatus(
   entry: IeltsExamProgressEntry | undefined,
 ): IeltsExamHubStatus {
   if (!entry) return "not_started";
-  if (entry.submittedAt) {
+  const completedAt = entry.everSubmittedAt ?? entry.submittedAt;
+  const hasStoredResult =
+    entry.correctCount != null &&
+    entry.totalCount != null &&
+    entry.band != null;
+  if (completedAt || hasStoredResult) {
     const band = entry.band;
     if (band != null && band >= 7.5) return "done_strong";
     if (band != null && band >= 6) return "done_mid";

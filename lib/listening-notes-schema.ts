@@ -307,11 +307,8 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
             const startsBullet =
                 parts[0]?.type === "text" &&
                 /^(?:●|•|\u2022)\s*$/.test(parts[0].text.trim());
-            if (startsBullet || parts.some((p) => p.type === "blank")) {
-                const bulletParts = startsBullet
-                    ? parts
-                    : [{ type: "text" as const, text: "• " }, ...parts];
-                nodes.push({ type: "bullet", level: 0, parts: bulletParts });
+            if (startsBullet) {
+                nodes.push({ type: "bullet", level: 0, parts });
             } else {
                 nodes.push({ type: "row", parts });
             }
@@ -380,16 +377,7 @@ export function parseNotesSection(content: Part1CellPart[], options?: {
             keepDashBullet,
             bulletStyle,
         );
-        const startsBullet = parts.some((p) => p.type === "blank");
-        if (startsBullet) {
-            nodes.push({
-                type: "bullet",
-                level: 0,
-                parts: [{ type: "text", text: "• " }, ...parts],
-            });
-        } else {
-            nodes.push({ type: "row", parts });
-        }
+        nodes.push({ type: "row", parts });
     }
     return {
         sectionTitle: sectionTitle || undefined,

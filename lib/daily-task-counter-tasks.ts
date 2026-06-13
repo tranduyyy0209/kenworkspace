@@ -13,6 +13,14 @@ import {
   ENGOO_READ_TASK_ID,
 } from "@/lib/daily-engoo-read";
 import {
+  IELTS_READING_DAILY_TASK_ID,
+  IELTS_READING_QUESTIONS_COUNTER_KEY,
+} from "@/lib/daily-ielts-reading-task";
+import {
+  IELTS_LISTENING_DAILY_TASK_ID,
+  IELTS_LISTENING_QUESTIONS_COUNTER_KEY,
+} from "@/lib/daily-ielts-listening-task";
+import {
   IELTS_WRITING_DAILY_TARGET_WORDS,
   IELTS_WRITING_DAILY_TASK_ID,
   IELTS_WRITING_WORDS_COUNTER_KEY,
@@ -28,6 +36,8 @@ import {
 export const DAILY_COUNTER_TASKS: Record<string, { counterKey: string }> = {
   [ENGOO_READ_TASK_ID]: { counterKey: ENGOO_READ_COUNTER_KEY },
   [GUARDIAN_HBR_READ_TASK_ID]: { counterKey: GUARDIAN_HBR_READ_COUNTER_KEY },
+  [IELTS_READING_DAILY_TASK_ID]: { counterKey: IELTS_READING_QUESTIONS_COUNTER_KEY },
+  [IELTS_LISTENING_DAILY_TASK_ID]: { counterKey: IELTS_LISTENING_QUESTIONS_COUNTER_KEY },
   vocab_10: { counterKey: "vocab_ai" },
   vocab_practice_daily: { counterKey: "vocab_practice" },
   chess_puzzles_15: { counterKey: "chess" },

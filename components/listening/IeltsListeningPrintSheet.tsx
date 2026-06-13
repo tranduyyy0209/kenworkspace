@@ -40,6 +40,7 @@ export function IeltsListeningPrintSheet({
         submitted,
         segmentIdPrefix: "print",
         getCorrectAnswerText,
+        pdfMode: true,
     };
 
     return (

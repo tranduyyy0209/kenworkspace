@@ -21,6 +21,11 @@ const IELTS_PART_LABELS: Record<string, string> = {
   [IELTS_SPEAKING_DAILY_TASK_ID]: "IELTS Speaking",
 };
 
+const IELTS_PART_TARGETS: Record<string, number> = {
+  ielts_reading_passage: 13,
+  ielts_listening_part: 10,
+};
+
 const STALE_IELTS_LABELS = new Set([
   "IELTS Reading (full test)",
   "IELTS Listening (full test)",
@@ -43,10 +48,10 @@ export async function migrateIeltsDailyTaskLabels(
   for (const row of next) {
     const label = IELTS_PART_LABELS[row.id];
     if (!label) continue;
+    const expectedTarget = IELTS_PART_TARGETS[row.id];
     const needsLabel = row.label !== label;
     const needsTarget =
-      (row.id === "ielts_reading_passage" || row.id === "ielts_listening_part") &&
-      row.target_count !== 1;
+      expectedTarget != null && row.target_count !== expectedTarget;
     const needsHref =
       row.id === IELTS_SPEAKING_DAILY_TASK_ID && row.href !== "/ielts-speaking";
     const needsWritingHref = row.id === "ielts_watch" && row.href !== "/ielts-writing";
@@ -54,7 +59,7 @@ export async function migrateIeltsDailyTaskLabels(
 
     const patch: Partial<TemplateRow> = {};
     if (needsLabel) patch.label = label;
-    if (needsTarget) patch.target_count = 1;
+    if (needsTarget && expectedTarget != null) patch.target_count = expectedTarget;
     if (needsHref) patch.href = "/ielts-speaking";
     if (needsWritingHref) patch.href = "/ielts-writing";
 

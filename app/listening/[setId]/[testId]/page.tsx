@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { notFound, useParams } from "next/navigation";
+import { notFound, useParams, useSearchParams } from "next/navigation";
 import {
   ChevronLeft,
   ChevronRight,
@@ -48,6 +48,7 @@ import {
   writeIeltsExamLocalDraft,
 } from "@/lib/ielts-exam-local-draft";
 import { saveListeningExamProgress } from "@/lib/ielts-exam-save";
+import { listeningPracticeSectionKey } from "@/lib/listening-practice-catalog";
 import { useIeltsExamAuthor } from "@/lib/use-ielts-exam-author";
 import { authFetch } from "@/lib/auth-context";
 import { TOTAL_PARTS } from "./constants";
@@ -140,6 +141,23 @@ export default function ListeningTestPage() {
   }>();
   const setId = params.setId ?? "";
   const testId = params.testId ?? "";
+  const searchParams = useSearchParams();
+  const focusPart = Number(searchParams.get("part"));
+  const focusFrom = Number(searchParams.get("from"));
+  const focusTo = Number(searchParams.get("to"));
+  const focusBlockKey = searchParams.get("block")?.trim() || "practice";
+  const focusRange =
+    focusPart >= 1 &&
+    focusPart <= 4 &&
+    focusFrom >= 1 &&
+    focusTo >= focusFrom &&
+    focusTo <= 40
+      ? {
+          part: focusPart as 1 | 2 | 3 | 4,
+          from: focusFrom,
+          to: focusTo,
+        }
+      : null;
   const data = useMemo(
     () => getListeningTest(params.setId, params.testId),
     [params.setId, params.testId],
@@ -173,6 +191,7 @@ export default function ListeningTestPage() {
     [bundledDetailedExplanations],
   );
   const [currentPart, setCurrentPart] = useState(() => {
+    if (focusRange) return focusRange.part;
     const draft = readIeltsExamLocalDraft("listening", setId, testId);
     const part = draft?.currentPart ?? 1;
     return part >= 1 && part <= 4 ? part : 1;
@@ -198,7 +217,7 @@ export default function ListeningTestPage() {
   const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
   const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
   const [showQuestionBoard, setShowQuestionBoard] = useState(false);
-  const dailyTaskMarkedRef = useRef(false);
+  const previousAnswersRef = useRef<Record<number, string>>({});
   const progressReadyRef = useRef(false);
   const skipAutosaveRef = useRef(true);
   const AUTOSAVE_MS = 1400;
@@ -417,13 +436,24 @@ export default function ListeningTestPage() {
   const handleSubmit = useCallback(() => {
     setToolbar(null);
     setSubmitted(true);
-    setCurrentPart(1);
+    setCurrentPart(focusRange?.part ?? 1);
     setShowResultModal(true);
-    if (markListeningPartDailyTaskIfComplete(answers, setId, testId)) {
-      dailyTaskMarkedRef.current = true;
-    }
+    const previous = previousAnswersRef.current;
+    void markListeningPartDailyTaskIfComplete(previous, answers);
+    previousAnswersRef.current = answers;
     if (!setId || !testId || !canEditAnswers) return;
     clearIeltsExamLocalDraft("listening", setId, testId);
+    const sectionKey = focusRange
+      ? listeningPracticeSectionKey({
+          setId,
+          testId,
+          part: focusRange.part,
+          questionStart: focusRange.from,
+          questionEnd: focusRange.to,
+          blockKey: focusBlockKey,
+        })
+      : null;
+    const submitPart = focusRange?.part ?? 1;
     if (correctAnswers) {
       const { correctCount, totalCount, band } = computeListeningBandFromAnswers(
         answers,
@@ -435,8 +465,9 @@ export default function ListeningTestPage() {
         setId,
         testId,
         answers,
-        currentPart: 1,
+        currentPart: submitPart,
         submitted: true,
+        sectionKey,
         correctCount,
         totalCount,
         band,
@@ -448,11 +479,17 @@ export default function ListeningTestPage() {
         setId,
         testId,
         answers,
-        currentPart: 1,
+        currentPart: submitPart,
         submitted: true,
+        sectionKey,
       });
     }
-  }, [answers, correctAnswers, setId, testId, user, ownUsername, canEditAnswers]);
+  }, [answers, correctAnswers, focusBlockKey, focusRange, setId, testId, user, ownUsername, canEditAnswers]);
+  useEffect(() => {
+    if (focusRange) {
+      setCurrentPart(focusRange.part);
+    }
+  }, [focusRange?.part, focusRange?.from, focusRange?.to]);
   useEffect(() => {
     if (!setId || !testId) return;
     progressReadyRef.current = false;
@@ -528,6 +565,7 @@ export default function ListeningTestPage() {
         if (best) {
           setAnswers(best.answers);
           setCurrentPart(best.currentPart as 1 | 2 | 3 | 4);
+          previousAnswersRef.current = best.answers;
         }
       } catch {
         /* guest or offline */
@@ -541,7 +579,7 @@ export default function ListeningTestPage() {
     return () => {
       cancelled = true;
     };
-  }, [setId, testId, user, authorUsername, ownUsername, isViewingOther]);
+  }, [setId, testId, user, authorUsername, ownUsername, isViewingOther, focusRange?.part]);
   useEffect(() => {
     if (!progressReadyRef.current || !setId || !testId || submitted || !canEditAnswers) {
       return;
@@ -556,11 +594,9 @@ export default function ListeningTestPage() {
     if (!progressReadyRef.current || skipAutosaveRef.current) return;
     if (!setId || !testId || submitted || !canEditAnswers) return;
     const timer = window.setTimeout(() => {
-      if (!dailyTaskMarkedRef.current) {
-        if (markListeningPartDailyTaskIfComplete(answers, setId, testId)) {
-          dailyTaskMarkedRef.current = true;
-        }
-      }
+      const previous = previousAnswersRef.current;
+      void markListeningPartDailyTaskIfComplete(previous, answers);
+      previousAnswersRef.current = answers;
       void saveListeningExamProgress({
         user,
         username: ownUsername,
@@ -707,8 +743,14 @@ export default function ListeningTestPage() {
   }, [pdfExporting, setId, testId, t]);
   const partQuestionButtons = useMemo(() => {
     if (!partContent) return [];
-    const start = (currentPart - 1) * 10 + 1;
-    const end = currentPart * 10;
+    const start =
+      focusRange && focusRange.part === currentPart
+        ? focusRange.from
+        : (currentPart - 1) * 10 + 1;
+    const end =
+      focusRange && focusRange.part === currentPart
+        ? focusRange.to
+        : currentPart * 10;
     const chooseTwoBlocks = getChooseTwoBlocksForPart(
       partContent,
       currentPart as 2 | 3,
@@ -745,7 +787,7 @@ export default function ListeningTestPage() {
       }
     }
     return items;
-  }, [currentPart, partContent]);
+  }, [currentPart, partContent, focusRange]);
   const transcriptBadgeHelpers = useMemo(() => {
     if (!partContent) {
       return {
@@ -785,6 +827,9 @@ export default function ListeningTestPage() {
       getDetailedExplanation,
       onJumpToEvidence: handleJumpToEvidence,
       reviewedStoragePrefix: `listening-explanation:${setId}:${testId}`,
+      focusRange: focusRange
+        ? { from: focusRange.from, to: focusRange.to }
+        : null,
     };
     switch (currentPart) {
       case 1:
@@ -973,7 +1018,7 @@ export default function ListeningTestPage() {
               <button
                 type="button"
                 aria-label={t("ariaPreviousPart")}
-                disabled={currentPart === 1}
+                disabled={focusRange != null || currentPart === 1}
                 onClick={() => setCurrentPart((p) => Math.max(1, p - 1))}
                 className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-300 bg-white text-zinc-600 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
@@ -987,7 +1032,7 @@ export default function ListeningTestPage() {
               <button
                 type="button"
                 aria-label={t("ariaNextPart")}
-                disabled={currentPart === TOTAL_PARTS}
+                disabled={focusRange != null || currentPart === TOTAL_PARTS}
                 onClick={() =>
                   setCurrentPart((p) => Math.min(TOTAL_PARTS, p + 1))
                 }
@@ -1129,8 +1174,8 @@ export default function ListeningTestPage() {
                       setAnswers({});
                       setSubmitted(false);
                       setShowResultModal(false);
-                      setCurrentPart(1);
-                      dailyTaskMarkedRef.current = false;
+                      setCurrentPart(focusRange?.part ?? 1);
+                      previousAnswersRef.current = {};
                       skipAutosaveRef.current = true;
                       clearIeltsExamLocalDraft("listening", setId, testId);
                       if (setId && testId) {
