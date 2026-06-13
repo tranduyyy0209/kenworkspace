@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { DolphinHostingBanner } from "@/components/dolphin/dolphin-hosting-banner";
@@ -53,13 +61,33 @@ function normalizeMailPoolLines(raw: string): string[] {
   return out;
 }
 
-export function MailLoginPanel({
-  slot = "A",
-  showBanner = true,
-}: {
+export type MailLoginRunResult =
+  | "success"
+  | "failed"
+  | "skipped"
+  | "invalid";
+
+export type MailLoginPanelHandle = {
+  isReady: () => boolean;
+  isBusy: () => boolean;
+  runIfReady: (opts?: {
+    quietToasts?: boolean;
+    stopProfileAfter?: boolean;
+  }) => Promise<MailLoginRunResult>;
+};
+
+type PanelProps = {
   slot?: MailLoginSlot;
   showBanner?: boolean;
-}) {
+  /** Hide per-slot submit — use page-level batch button instead. */
+  hideSubmit?: boolean;
+};
+
+export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
+  function MailLoginPanel(
+    { slot = "A", showBanner = true, hideSubmit = false },
+    ref,
+  ) {
   const { t } = useI18n();
   const { user } = useAuth();
   const allowed =
@@ -258,26 +286,31 @@ export function MailLoginPanel({
     [proxyLine],
   );
 
-  async function handleOpenMail() {
-    if (!allowed || runInFlightRef.current) return;
+  async function handleOpenMailInner(opts?: {
+    quietToasts?: boolean;
+    stopProfileAfter?: boolean;
+  }): Promise<MailLoginRunResult> {
+    if (!allowed || runInFlightRef.current) return "skipped";
     const line = notesLine.trim();
     if (!line) {
-      toast.error(t("mailLoginNeedPasteLine"));
-      return;
+      if (!opts?.quietToasts) toast.error(t("mailLoginNeedPasteLine"));
+      return "invalid";
     }
     if (!parsed || !ready) {
-      toast.error(
-        mailProvider === "hotmail"
-          ? t("mailLoginNeedSmail1sLine")
-          : gmailVerificationMode === "recovery_email"
-            ? t("mailLoginNeedRecoveryEmail")
-            : t("mailLoginNeedTotp"),
-      );
-      return;
+      if (!opts?.quietToasts) {
+        toast.error(
+          mailProvider === "hotmail"
+            ? t("mailLoginNeedSmail1sLine")
+            : gmailVerificationMode === "recovery_email"
+              ? t("mailLoginNeedRecoveryEmail")
+              : t("mailLoginNeedTotp"),
+        );
+      }
+      return "invalid";
     }
     if (!parsedProxy) {
-      toast.error(t("mailLoginNeedProfileOrProxy"));
-      return;
+      if (!opts?.quietToasts) toast.error(t("mailLoginNeedProfileOrProxy"));
+      return "invalid";
     }
 
     const action = mailProvider === "hotmail" ? "smail1s" : "gmail";
@@ -293,8 +326,10 @@ export function MailLoginPanel({
         notesPipeLine: line,
       });
       if (!created.ok) {
-        toast.error(created.reason || t("mailLoginCreateProfileFailed"));
-        return;
+        if (!opts?.quietToasts) {
+          toast.error(created.reason || t("mailLoginCreateProfileFailed"));
+        }
+        return "failed";
       }
       const pid = created.profileId;
 
@@ -347,25 +382,68 @@ export function MailLoginPanel({
           recoveryEmail: parsed.recoveryEmail,
           completedAt: new Date().toISOString(),
         });
-        toast.success(
-          action === "smail1s"
-            ? t("mailLoginSmail1sSuccess")
-            : t("mailLoginGmailSuccess"),
-        );
-        return;
+        if (opts?.stopProfileAfter) {
+          await authFetch("/api/dolphin/stop-profile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ profileId: pid }),
+          }).catch(() => {});
+        }
+        if (!opts?.quietToasts) {
+          toast.success(
+            action === "smail1s"
+              ? t("mailLoginSmail1sSuccess")
+              : t("mailLoginGmailSuccess"),
+          );
+        }
+        setNotesLine("");
+        return "success";
       }
-      toast.error(
-        json && "reason" in json && json.reason
-          ? json.reason
-          : t("mailLoginFailed"),
-      );
+      if (!opts?.quietToasts) {
+        toast.error(
+          json && "reason" in json && json.reason
+            ? json.reason
+            : t("mailLoginFailed"),
+        );
+      }
+      return "failed";
     } catch {
-      toast.error(t("mailLoginFailed"));
+      if (!opts?.quietToasts) toast.error(t("mailLoginFailed"));
+      return "failed";
     } finally {
       runInFlightRef.current = false;
       setBusy(false);
     }
   }
+
+  const handleOpenMail = useCallback(
+    (opts?: { quietToasts?: boolean; stopProfileAfter?: boolean }) =>
+      handleOpenMailInner(opts),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads latest form state each run
+    [
+      allowed,
+      notesLine,
+      parsed,
+      ready,
+      parsedProxy,
+      mailProvider,
+      gmailVerificationMode,
+      profileName,
+      t,
+    ],
+  );
+
+  const submitDisabled = !notesLine.trim() || !ready || !parsedProxy;
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      isReady: () => !submitDisabled && !busy && !runInFlightRef.current,
+      isBusy: () => busy || runInFlightRef.current,
+      runIfReady: (opts) => handleOpenMail(opts),
+    }),
+    [submitDisabled, busy, handleOpenMail],
+  );
 
   if (!allowed) {
     return (
@@ -375,7 +453,6 @@ export function MailLoginPanel({
     );
   }
 
-  const submitDisabled = !notesLine.trim() || !ready || !parsedProxy;
   const submitLabel =
     mailProvider === "hotmail"
       ? t("mailLoginOpenSmail1sSubmit")
@@ -512,15 +589,24 @@ export function MailLoginPanel({
         </p>
       ) : null}
 
-      <button
-        type="button"
-        onClick={() => void handleOpenMail()}
-        disabled={submitDisabled}
-        className={DOLPHIN_TOOL_PRIMARY_BTN_CLASS}
-      >
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-        {submitLabel}
-      </button>
+      {hideSubmit && busy ? (
+        <p className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+          {t("mailLoginSlotRunning").replace("{slot}", slot)}
+        </p>
+      ) : null}
+
+      {!hideSubmit ? (
+        <button
+          type="button"
+          onClick={() => void handleOpenMail()}
+          disabled={submitDisabled || busy}
+          className={DOLPHIN_TOOL_PRIMARY_BTN_CLASS}
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+          {submitLabel}
+        </button>
+      ) : null}
     </div>
   );
-}
+});

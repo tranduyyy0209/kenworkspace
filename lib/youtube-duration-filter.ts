@@ -1,5 +1,7 @@
 /** Drop Shorts and clips under 3 minutes. Uses videos.list (~1 quota unit per 50 ids). */
 export const FEED_MIN_DURATION_SECONDS = 180;
+/** Vocab clip search: allow shorter explainers (still skip 10s Shorts). */
+export const VOCAB_MIN_DURATION_SECONDS = 45;
 
 /** Parse ISO 8601 duration from YouTube `contentDetails.duration` to seconds. */
 export function parseYoutubeIsoDurationSeconds(iso: string): number | null {
@@ -157,7 +159,7 @@ export async function filterYoutubeVideosForVocabExamples<
       if (!id) continue;
       if (row.status?.embeddable === false) continue;
       const secs = parseYoutubeIsoDurationSeconds(row.contentDetails?.duration ?? "");
-      if (secs !== null && secs < FEED_MIN_DURATION_SECONDS) continue;
+      if (secs !== null && secs < VOCAB_MIN_DURATION_SECONDS) continue;
       allowed.add(id);
     }
   }

@@ -6,6 +6,7 @@ import {
   resolveVocabYoutubeSearchPlan,
   youtubeWatchUrl,
 } from "@/lib/youtube-transcript-search";
+import { decodeHtmlEntities } from "@/lib/decode-html-entities";
 import {
   fetchYoutubeTranscript,
   mergeTranscriptSegments,
@@ -41,7 +42,7 @@ type SearchVideo = {
   channelTitle: string;
 };
 
-const MAX_VIDEOS_TO_SCAN = 10;
+const MAX_VIDEOS_TO_SCAN = 14;
 const MAX_EXAMPLES = 3;
 const MATCHES_PER_VIDEO = 1;
 const CONTEXT_WINDOW = 2;
@@ -87,7 +88,7 @@ async function searchVideosForQueries(queries: string[]): Promise<SearchVideo[]>
       part: "snippet",
       q,
       type: "video",
-      maxResults: "12",
+      maxResults: "20",
       relevanceLanguage: "en",
       key: YT_KEY,
     });
@@ -112,12 +113,12 @@ async function searchVideosForQueries(queries: string[]): Promise<SearchVideo[]>
         seen.add(videoId);
         return {
           videoId,
-          title: (snippet.title as string) ?? "",
+          title: decodeHtmlEntities((snippet.title as string) ?? ""),
           thumbnail:
             thumbnails?.medium?.url ??
             thumbnails?.default?.url ??
             `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
-          channelTitle: (snippet.channelTitle as string) ?? "",
+          channelTitle: decodeHtmlEntities((snippet.channelTitle as string) ?? ""),
         };
       })
       .filter(Boolean) as SearchVideo[];

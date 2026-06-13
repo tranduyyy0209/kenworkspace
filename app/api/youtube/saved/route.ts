@@ -1,40 +1,68 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseServer } from "@/lib/supabase-server";
+import { parseYouTubeVideoId } from "@/lib/youtube-watch";
 
 const YT_KEY = process.env.YOUTUBE_API_KEY;
 
-function extractVideoId(input: string): string | null {
-  const trimmed = input.trim();
-  // Plain video ID (11 chars)
-  if (/^[\w-]{11}$/.test(trimmed)) return trimmed;
-  try {
-    const url = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
-    if (url.hostname === "youtu.be") return url.pathname.slice(1).split("?")[0];
-    if (url.hostname.includes("youtube.com")) return url.searchParams.get("v");
-  } catch {
-    return null;
-  }
-  return null;
-}
+type FetchVideoInfoResult =
+  | { ok: true; info: {
+      videoId: string;
+      title: string;
+      thumbnail: string;
+      channelId: string;
+      channelTitle: string;
+      publishedAt: string;
+    } }
+  | { ok: false; error: string; status: number };
 
-async function fetchVideoInfo(videoId: string) {
-  if (!YT_KEY) return null;
+async function fetchVideoInfo(videoId: string): Promise<FetchVideoInfoResult> {
+  if (!YT_KEY) {
+    return {
+      ok: false,
+      error: "YOUTUBE_API_KEY not configured",
+      status: 503,
+    };
+  }
   const params = new URLSearchParams({ part: "snippet", id: videoId, key: YT_KEY });
   const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`);
-  if (!res.ok) return null;
-  const json = await res.json();
+  const text = await res.text();
+  if (!res.ok) {
+    let detail = `YouTube API error (${res.status})`;
+    try {
+      const j = JSON.parse(text) as { error?: { message?: string } };
+      if (j.error?.message) detail = j.error.message;
+    } catch {
+      if (text) detail = `${detail}: ${text.slice(0, 200)}`;
+    }
+    return { ok: false, error: detail, status: 502 };
+  }
+  let json: { items?: Array<{ id: string; snippet: Record<string, unknown> }> };
+  try {
+    json = JSON.parse(text) as typeof json;
+  } catch {
+    return { ok: false, error: "Invalid JSON from YouTube API", status: 502 };
+  }
   const item = json?.items?.[0];
-  if (!item) return null;
-  const thumbnails = item.snippet.thumbnails;
+  if (!item) {
+    return { ok: false, error: "Video not found", status: 404 };
+  }
+  const thumbnails = item.snippet.thumbnails as
+    | Record<string, { url?: string }>
+    | undefined;
   return {
-    videoId: item.id as string,
-    title: item.snippet.title as string,
-    thumbnail:
-      (thumbnails?.medium?.url ?? thumbnails?.default?.url ?? `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`) as string,
-    channelId: (item.snippet.channelId ?? "") as string,
-    channelTitle: (item.snippet.channelTitle ?? "") as string,
-    publishedAt: (item.snippet.publishedAt ?? "") as string,
+    ok: true,
+    info: {
+      videoId: item.id,
+      title: item.snippet.title as string,
+      thumbnail:
+        (thumbnails?.medium?.url ??
+          thumbnails?.default?.url ??
+          `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`) as string,
+      channelId: (item.snippet.channelId ?? "") as string,
+      channelTitle: (item.snippet.channelTitle ?? "") as string,
+      publishedAt: (item.snippet.publishedAt ?? "") as string,
+    },
   };
 }
 
@@ -93,12 +121,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const videoId = extractVideoId(body.url ?? "");
+  const videoId = parseYouTubeVideoId(body.url ?? "");
   if (!videoId)
     return NextResponse.json({ error: "Cannot extract video ID from URL" }, { status: 400 });
 
-  const info = await fetchVideoInfo(videoId);
-  if (!info) return NextResponse.json({ error: "Video not found" }, { status: 404 });
+  const fetched = await fetchVideoInfo(videoId);
+  if (!fetched.ok) {
+    return NextResponse.json({ error: fetched.error }, { status: fetched.status });
+  }
+  const info = fetched.info;
 
   let { error } = await supabaseServer.from("youtube_saved_videos").upsert(
     {

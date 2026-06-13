@@ -62,6 +62,7 @@ import { WatchSeekBar } from "@/components/livekit/WatchSeekBar";
 import { WatchPlaylistMenu, type WatchPlaylistClip } from "@/components/livekit/WatchPlaylistMenu";
 import { useI18n } from "@/components/i18n-provider";
 import { authFetch, getAuthToken, useAuth } from "@/lib/auth-context";
+import { useWatchPartyOptional } from "@/lib/watch-party-context";
 import { isIeltsWatchFolder } from "@/lib/daily-ielts-watch";
 import { isLikelyUnsupportedBrowserVideoUrl, isR2PublicMoviesUrl, r2KeyFromPublicUrl } from "@/lib/r2-url";
 import { isWatchDriveStreamUrl, stripWatchDriveStreamAuth } from "@/lib/watch-drive-url";
@@ -477,6 +478,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const { t } = useI18n();
   const { user } = useAuth();
   const router = useRouter();
+  const watchParty = useWatchPartyOptional();
   const room = useRoomContext();
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
   const [, bumpParticipantList] = useReducer((n: number) => n + 1, 0);
@@ -1642,6 +1644,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
 
   const leave = async () => {
     await room.disconnect();
+    watchParty?.clearSession();
     router.push("/watch");
   };
 

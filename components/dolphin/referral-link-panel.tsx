@@ -8,14 +8,14 @@ import { authFetch, useAuth } from "@/lib/auth-context";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 import type { DolphinProfileOption } from "@/components/dolphin/dolphin-profile-id-select";
 import {
-  DOLPHIN_TOOL_ACTION_BTN_CLASS,
+  DOLPHIN_TOOL_CTA_BTN_CLASS,
   DOLPHIN_INPUT_CLASS,
+  DOLPHIN_MONO_INPUT_CLASS,
   DOLPHIN_TOOL_GROW_MONO_CLASS,
   DOLPHIN_TOOL_SELECT_CLASS,
-  DOLPHIN_TOOL_SELECT_ROW_CLASS,
   DOLPHIN_TOOL_ICON_BTN_CLASS,
   DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS,
-  DOLPHIN_TOOL_PRIMARY_BTN_CLASS,
+  DOLPHIN_TOOL_SECONDARY_BTN_CLASS,
   DOLPHIN_TOOL_ROW_CLASS,
   DOLPHIN_TOOL_STACK_CLASS,
   Field,
@@ -39,6 +39,7 @@ import {
   saveReferralLinkDraft,
 } from "@/lib/dolphin/referral-link-draft";
 import { pushRefToBulkCreateDraft } from "@/lib/dolphin/preply-ref-draft-sync";
+import { BankCardPoolTrigger } from "@/components/dolphin/bank-card-pool-trigger";
 
 type FarmProfile = { profileId: string; profileName: string };
 
@@ -647,7 +648,7 @@ export function ReferralLinkPanel() {
               type="button"
               onClick={() => void handleGetLink()}
               disabled={!selectedId || running || profilesLoading}
-              className={DOLPHIN_TOOL_ACTION_BTN_CLASS}
+              className={DOLPHIN_TOOL_SECONDARY_BTN_CLASS}
             >
               {running ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -685,11 +686,8 @@ export function ReferralLinkPanel() {
         ) : null}
       </div>
 
-      <div className={DOLPHIN_TOOL_SELECT_ROW_CLASS}>
-        <Field
-          label={t("dolphinReferralBuffLabel")}
-          className="min-w-0"
-        >
+      <div className="flex w-full flex-col gap-4">
+        <Field label={t("dolphinReferralBuffLabel")}>
           <select
             value={buffProfileId}
             onChange={(e) => handleBuffProfileChange(e.target.value)}
@@ -704,10 +702,7 @@ export function ReferralLinkPanel() {
             ))}
           </select>
         </Field>
-        <Field
-          label={t("dolphinReferralCredsLabel")}
-          className="min-w-0 flex-1"
-        >
+        <Field label={t("dolphinReferralCredsLabel")}>
           <input
             type="text"
             value={notesLine}
@@ -716,7 +711,7 @@ export function ReferralLinkPanel() {
             placeholder={t("mailLoginPastePlaceholder")}
             spellCheck={false}
             autoComplete="off"
-            className={DOLPHIN_TOOL_GROW_MONO_CLASS}
+            className={DOLPHIN_MONO_INPUT_CLASS}
           />
         </Field>
       </div>
@@ -732,7 +727,7 @@ export function ReferralLinkPanel() {
           <button
             type="button"
             disabled
-            className={`${DOLPHIN_TOOL_PRIMARY_BTN_CLASS} opacity-70`}
+            className={`${DOLPHIN_TOOL_CTA_BTN_CLASS} opacity-90`}
           >
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             {t("dolphinReferralSignupRunning")}
@@ -750,12 +745,14 @@ export function ReferralLinkPanel() {
           type="button"
           onClick={() => void handleSignupConfirm()}
           disabled={!signupReady}
-          className={DOLPHIN_TOOL_PRIMARY_BTN_CLASS}
+          className={DOLPHIN_TOOL_CTA_BTN_CLASS}
         >
           <UserPlus className="h-4 w-4" aria-hidden />
           {t("dolphinReferralSignupRun")}
         </button>
       )}
+
+      <BankCardPoolTrigger />
     </div>
   );
 }

@@ -4,8 +4,7 @@ import { useState } from "react";
 import { Loader2, Sparkles, X } from "lucide-react";
 import { toast } from "react-toastify";
 import { useI18n } from "@/components/i18n-provider";
-import { FlashcardTidyFillSection } from "@/components/flashcards/FlashcardTidyFillSection";
-import { FlashcardTidyLemmaSection } from "@/components/flashcards/FlashcardTidyLemmaSection";
+import { FlashcardTidyApplyPanel } from "@/components/flashcards/FlashcardTidyApplyPanel";
 import {
   applyLemmaTidyBulk,
   type LemmaTidyBulkProgress,
@@ -172,32 +171,6 @@ export function FlashcardOrganizeAllModal({
     }
   };
 
-  const applyAllRenames = async () => {
-    if (!result?.setRenames.length) return;
-    setApplying(true);
-    try {
-      await applyRenames();
-      onApplied();
-    } catch {
-      toast.error(t("flashcardTidyRenamesFailed"));
-    } finally {
-      setApplying(false);
-    }
-  };
-
-  const applyAllMoves = async () => {
-    if (!result?.moves.length) return;
-    setApplying(true);
-    try {
-      await applyMoves();
-      onApplied();
-    } catch {
-      toast.error(t("flashcardTidyMovesFailed"));
-    } finally {
-      setApplying(false);
-    }
-  };
-
   const applyLemmaAll = async (silent = false) => {
     const pending = lemmaSuggestions.filter((s) => !lemmaAppliedIds.has(s.cardId));
     if (!pending.length) return;
@@ -218,30 +191,6 @@ export function FlashcardOrganizeAllModal({
           t("flashcardTidyLemmaResult").replace("{n}", String(bulk.updated)),
         );
       }
-    }
-  };
-
-  const applyLemmaAllClick = async () => {
-    setApplying(true);
-    try {
-      await applyLemmaAll();
-      onApplied();
-    } catch {
-      toast.error(t("flashcardTidyLemmaFailed"));
-    } finally {
-      setApplying(false);
-    }
-  };
-
-  const applyFillAllClick = async () => {
-    setApplying(true);
-    try {
-      await applyFillAll();
-      onApplied();
-    } catch {
-      toast.error(t("flashcardTidyFillFailed"));
-    } finally {
-      setApplying(false);
     }
   };
 
@@ -268,11 +217,6 @@ export function FlashcardOrganizeAllModal({
   const pendingLemma =
     lemmaSuggestions.filter((s) => !lemmaAppliedIds.has(s.cardId)).length;
   const pendingFill = Math.max(0, curateNeeded - filledCount);
-  const hasPendingWork =
-    pendingRenames.length > 0 ||
-    pendingMoves.length > 0 ||
-    pendingLemma > 0 ||
-    pendingFill > 0;
 
   return (
     <div
@@ -325,130 +269,31 @@ export function FlashcardOrganizeAllModal({
         )}
 
         {result && (
-          <div className="mt-4 space-y-4">
-            {hasPendingWork ? (
-              <button
-                type="button"
-                disabled={applying}
-                onClick={() => void applyEverything()}
-                className="w-full rounded-lg border border-sky-200 bg-sky-50 py-2.5 text-sm font-medium text-sky-900 hover:bg-sky-100 disabled:opacity-50 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100 dark:hover:bg-sky-950/60"
-              >
-                {applying ? t("flashcardTidyApplying") : t("flashcardTidyApplyAll")}
-              </button>
-            ) : null}
-
+          <div className="mt-4 space-y-3">
             {result.summary ? (
               <p className="text-sm text-zinc-600 dark:text-zinc-400">
                 {result.summary}
               </p>
             ) : null}
 
-            {result.setRenames.length > 0 ? (
-              <section>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-                    {t("flashcardTidyRenames")} ({pendingRenames.length}{" "}
-                    {t("flashcardTidyFillLeft")})
-                  </h3>
-                  {pendingRenames.length > 0 ? (
-                    <button
-                      type="button"
-                      disabled={applying}
-                      onClick={() => void applyAllRenames()}
-                      className="text-xs font-medium text-zinc-800 underline-offset-2 hover:underline dark:text-zinc-200"
-                    >
-                      {t("flashcardTidyApplyAllSection")}
-                    </button>
-                  ) : null}
-                </div>
-                <ul className="max-h-36 space-y-2 overflow-y-auto">
-                  {result.setRenames.map((r) => (
-                    <li
-                      key={r.setId}
-                      className="rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-700"
-                    >
-                      <p className="text-zinc-500 line-through">{r.currentName}</p>
-                      <p className="font-medium text-zinc-900 dark:text-zinc-100">
-                        → {r.suggestedSetName}
-                      </p>
-                      <p className="mt-0.5 text-xs text-zinc-500">{r.reason}</p>
-                      {renamedSetIds.has(r.setId) ? (
-                        <span className="text-xs text-emerald-600">
-                          {t("flashcardTidyDone")}
-                        </span>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : (
-              <p className="text-sm text-zinc-500">{t("flashcardTidyNamesOk")}</p>
-            )}
-
-            {result.moves.length > 0 ? (
-              <section>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-                    {t("flashcardTidyMoves")} ({pendingMoves.length}{" "}
-                    {t("flashcardTidyFillLeft")})
-                  </h3>
-                  {pendingMoves.length > 0 ? (
-                    <button
-                      type="button"
-                      disabled={applying}
-                      onClick={() => void applyAllMoves()}
-                      className="text-xs font-medium text-zinc-800 underline-offset-2 hover:underline dark:text-zinc-200"
-                    >
-                      {t("flashcardTidyApplyAllSection")}
-                    </button>
-                  ) : null}
-                </div>
-                <ul className="max-h-48 space-y-2 overflow-y-auto">
-                  {result.moves.map((m) => (
-                    <li
-                      key={m.cardId}
-                      className="rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-700"
-                    >
-                      <p className="font-medium">{m.word}</p>
-                      <p className="text-xs text-zinc-500">
-                        {m.fromSetName} → {m.suggestedSetName}
-                        {m.targetAction === "create" ? (
-                          <span className="ml-1 text-amber-700 dark:text-amber-300">
-                            ({t("flashcardTidyNewCollection")})
-                          </span>
-                        ) : null}
-                      </p>
-                      <p className="mt-0.5 text-xs text-zinc-500">{m.reason}</p>
-                      {movedCardIds.has(m.cardId) ? (
-                        <span className="text-xs text-emerald-600">
-                          {t("flashcardTidyDone")}
-                        </span>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : (
-              <p className="text-sm text-emerald-700 dark:text-emerald-400">
-                {t("flashcardTidyNoMoves")}
-              </p>
-            )}
-
-            <FlashcardTidyLemmaSection
-              suggestions={lemmaSuggestions}
-              appliedIds={lemmaAppliedIds}
+            <FlashcardTidyApplyPanel
+              pendingRenames={pendingRenames.length}
+              pendingMoves={pendingMoves.length}
+              pendingLemma={pendingLemma}
+              pendingFill={pendingFill}
+              movePreviews={pendingMoves.map((m) => ({
+                id: m.cardId,
+                word: m.word,
+                detail: m.suggestedSetName,
+                done: movedCardIds.has(m.cardId),
+              }))}
+              lemmaPreviews={lemmaSuggestions}
+              appliedLemmaIds={lemmaAppliedIds}
               applying={applying}
-              loading={lemmaLoading}
-              progress={lemmaProgress}
-              onApplyAll={() => void applyLemmaAllClick()}
-            />
-
-            <FlashcardTidyFillSection
-              neededCount={curateNeeded}
-              applying={applying}
+              lemmaLoading={lemmaLoading}
+              lemmaProgress={lemmaProgress}
               fillProgress={fillProgress}
-              filledDone={filledCount}
-              onFillAll={() => void applyFillAllClick()}
+              onApplyAll={applyEverything}
             />
           </div>
         )}

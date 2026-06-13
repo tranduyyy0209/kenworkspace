@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  addCardPoolLines,
+  addBankCards,
   clearCardPool,
   getCardPoolCount,
+  listBankCards,
   listCardPoolLines,
   normalizeCardPoolLine,
   removeCardPoolLine,
+  updateBankCard,
 } from "@/lib/dolphin/card-pool-db";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
@@ -14,7 +16,23 @@ import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 export const runtime = "nodejs";
 
 const addSchema = z.object({
-  lines: z.array(z.string().trim().min(1)).min(1).max(500),
+  lines: z.array(z.string().trim().min(1)).min(1).max(500).optional(),
+  entries: z
+    .array(
+      z.object({
+        line: z.string().trim().min(1),
+        displayName: z.string().trim().optional(),
+      }),
+    )
+    .min(1)
+    .max(500)
+    .optional(),
+});
+
+const patchSchema = z.object({
+  line: z.string().trim().min(1),
+  displayName: z.string().trim().optional(),
+  isUsed: z.boolean().optional(),
 });
 
 async function requirePreplyUser(req: NextRequest) {
@@ -36,7 +54,18 @@ export async function GET(req: NextRequest) {
       getCardPoolCount(),
       listCardPoolLines(),
     ]);
-    return NextResponse.json({ count, lines });
+    let cards: Awaited<ReturnType<typeof listBankCards>> = [];
+    try {
+      cards = await listBankCards();
+    } catch {
+      cards = lines.map((line) => ({
+        line,
+        displayName: "",
+        isUsed: false,
+        createdAt: "",
+      }));
+    }
+    return NextResponse.json({ count, lines, cards });
   } catch (err) {
     const detail = err instanceof Error ? err.message : "Failed to load pool";
     return NextResponse.json({ error: detail }, { status: 500 });
@@ -52,15 +81,30 @@ export async function POST(req: NextRequest) {
   const parsed = addSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
 
-  const lines = parsed.data.lines
-    .map(normalizeCardPoolLine)
-    .filter(Boolean);
-  if (lines.length === 0) return NextResponse.json({ added: 0 });
+  const entries =
+    parsed.data.entries?.map((e) => ({
+      line: normalizeCardPoolLine(e.line),
+      displayName: e.displayName,
+    })).filter((e) => e.line) ??
+    parsed.data.lines
+      ?.map((raw) => ({ line: normalizeCardPoolLine(raw) }))
+      .filter((e) => e.line) ??
+    [];
+
+  if (entries.length === 0) return NextResponse.json({ added: 0 });
 
   try {
-    const count = await addCardPoolLines(lines);
-    const poolLines = await listCardPoolLines();
-    return NextResponse.json({ added: lines.length, count, lines: poolLines });
+    const count = await addBankCards(entries);
+    const [poolLines, cards] = await Promise.all([
+      listCardPoolLines(),
+      listBankCards(),
+    ]);
+    return NextResponse.json({
+      added: entries.length,
+      count,
+      lines: poolLines,
+      cards,
+    });
   } catch (err) {
     const detail = err instanceof Error ? err.message : "Failed to save pool";
     return NextResponse.json({ error: detail }, { status: 500 });
@@ -79,13 +123,44 @@ export async function DELETE(req: NextRequest) {
   try {
     if (line) {
       const count = await removeCardPoolLine(line);
+      const cards = await listBankCards();
       const lines = await listCardPoolLines();
-      return NextResponse.json({ ok: true, count, lines });
+      return NextResponse.json({ ok: true, count, lines, cards });
     }
     await clearCardPool();
-    return NextResponse.json({ ok: true, count: 0, lines: [] });
+    return NextResponse.json({ ok: true, count: 0, lines: [], cards: [] });
   } catch (err) {
     const detail = err instanceof Error ? err.message : "Failed to update pool";
+    return NextResponse.json({ error: detail }, { status: 500 });
+  }
+}
+
+/** PATCH — update display name or used flag. */
+export async function PATCH(req: NextRequest) {
+  const auth = await requirePreplyUser(req);
+  if (auth.error) return auth.error;
+
+  const body = await req.json().catch(() => null);
+  const parsed = patchSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  }
+
+  const line = normalizeCardPoolLine(parsed.data.line);
+  if (!line) return NextResponse.json({ error: "Invalid line" }, { status: 400 });
+
+  try {
+    const card = await updateBankCard(line, {
+      displayName: parsed.data.displayName,
+      isUsed: parsed.data.isUsed,
+    });
+    if (!card) {
+      return NextResponse.json({ error: "Card not found" }, { status: 404 });
+    }
+    const cards = await listBankCards();
+    return NextResponse.json({ ok: true, card, cards });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "Failed to update card";
     return NextResponse.json({ error: detail }, { status: 500 });
   }
 }

@@ -19,15 +19,6 @@ const TABS: { href: string; labelKey: TranslationKey; match: (path: string) => b
         p === "/dolphin/referral-links" || p.startsWith("/dolphin/referral-links/"),
     },
     {
-      href: "/dolphin/bulk-create",
-      labelKey: "dolphin",
-      match: (p) =>
-        p === "/dolphin" ||
-        (p.startsWith("/dolphin/") &&
-          !p.startsWith("/dolphin/mail-login") &&
-          !p.startsWith("/dolphin/referral-links")),
-    },
-    {
       href: "/preply-chats",
       labelKey: "preplyChats",
       match: (p) => p === "/preply-chats" || p.startsWith("/preply-chats/"),

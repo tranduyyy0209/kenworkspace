@@ -5,6 +5,85 @@ export function normalizeCardPoolLine(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
+export type BankCardRow = {
+  line: string;
+  displayName: string;
+  isUsed: boolean;
+  createdAt: string;
+};
+
+function mapBankCardRow(raw: Record<string, unknown>): BankCardRow | null {
+  const line = String(raw.line ?? "").trim();
+  if (!line) return null;
+  return {
+    line,
+    displayName: String(raw.display_name ?? ""),
+    isUsed: Boolean(raw.is_used),
+    createdAt: String(raw.created_at ?? ""),
+  };
+}
+
+export async function listBankCards(
+  limit = 200,
+  db: SupabaseClient = supabaseForUserData(),
+): Promise<BankCardRow[]> {
+  const { data, error } = await db
+    .from("dolphin_card_pool")
+    .select("line, display_name, is_used, created_at")
+    .order("created_at", { ascending: true })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return (data ?? [])
+    .map((r) => mapBankCardRow(r as Record<string, unknown>))
+    .filter((r): r is BankCardRow => r !== null);
+}
+
+export async function updateBankCard(
+  line: string,
+  patch: { displayName?: string; isUsed?: boolean },
+  db: SupabaseClient = supabaseForUserData(),
+): Promise<BankCardRow | null> {
+  const normalized = normalizeCardPoolLine(line);
+  if (!normalized) return null;
+  const body: Record<string, unknown> = {};
+  if (patch.displayName !== undefined) body.display_name = patch.displayName.trim();
+  if (patch.isUsed !== undefined) body.is_used = patch.isUsed;
+  if (Object.keys(body).length === 0) return null;
+
+  const { data, error } = await db
+    .from("dolphin_card_pool")
+    .update(body)
+    .eq("line", normalized)
+    .select("line, display_name, is_used, created_at")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  return mapBankCardRow(data as Record<string, unknown>);
+}
+
+export async function addBankCards(
+  entries: { line: string; displayName?: string }[],
+  db: SupabaseClient = supabaseForUserData(),
+): Promise<number> {
+  const byLine = new Map<string, { line: string; display_name: string }>();
+  for (const raw of entries) {
+    const line = normalizeCardPoolLine(raw.line);
+    if (!line) continue;
+    byLine.set(line, {
+      line,
+      display_name: (raw.displayName ?? "").trim(),
+    });
+  }
+  const rows = [...byLine.values()];
+  if (rows.length === 0) return getCardPoolCount(db);
+
+  const { error } = await db.from("dolphin_card_pool").upsert(rows, {
+    onConflict: "line",
+  });
+  if (error) throw new Error(error.message);
+  return getCardPoolCount(db);
+}
+
 export async function getCardPoolCount(
   db: SupabaseClient = supabaseForUserData(),
 ): Promise<number> {
@@ -41,20 +120,10 @@ export async function addCardPoolLines(
   lines: string[],
   db: SupabaseClient = supabaseForUserData(),
 ): Promise<number> {
-  const uniq = new Set<string>();
-  for (const raw of lines) {
-    const line = normalizeCardPoolLine(raw);
-    if (line) uniq.add(line);
-  }
-  const normalized = [...uniq];
-  if (normalized.length === 0) return getCardPoolCount(db);
-
-  const { error } = await db.from("dolphin_card_pool").upsert(
-    normalized.map((line) => ({ line })),
-    { onConflict: "line" },
+  return addBankCards(
+    lines.map((line) => ({ line })),
+    db,
   );
-  if (error) throw new Error(error.message);
-  return getCardPoolCount(db);
 }
 
 export async function removeCardPoolLine(

@@ -1057,12 +1057,11 @@ export function DolphinOpenProfilePairPanel({
   const automationMessagesReady = alwaysLessonChatTabs
     ? Boolean(tutorProfileId.trim()) &&
       Boolean(studentProfileId.trim()) &&
-      scheduleFeasible &&
-      lessonAutomationReady
+      scheduleFeasible
     : !pairLoading && pair !== null && pairError === null;
 
   const messagesWithinAutomationCharLimit = alwaysLessonChatTabs
-    ? inLessonThread !== null && inLessonCharsOk
+    ? true
     : pretrialMessagesWithinAutomationLimit;
 
   async function fetchInLessonThreadFromApi(
@@ -1708,7 +1707,6 @@ export function DolphinOpenProfilePairPanel({
     setStudentStartError(null);
     setPairPreviewShown(!alwaysLessonChatTabs);
     if (alwaysLessonChatTabs) {
-      setInLessonPreviewShown(true);
       setPlannedLessonOpens(rolled);
     } else {
       setPlannedLessonOpens(null);
@@ -1741,7 +1739,7 @@ export function DolphinOpenProfilePairPanel({
 
       if (mode === "fresh") {
         const typingArm = samplePreplyHelloTyping();
-        if (alwaysLessonChatTabs && ilThread) {
+        if (alwaysLessonChatTabs) {
           saveArmedKeys(keys.armedKey, {
             v: 1,
             kind: "lesson",
@@ -1750,10 +1748,11 @@ export function DolphinOpenProfilePairPanel({
             subject,
             lessonStartInput,
             lessonLength,
-            inLesson: ilThread,
+            ...(ilThread ? { inLesson: ilThread } : {}),
             plannedTutorAt: rolled.tutorAt.toISOString(),
             plannedStudentAt: rolled.studentAt.toISOString(),
-            tutorSent: tutorAlreadySent,
+            tutorSent: tutorAlreadySent || classroomJoinedAlready,
+            classroomJoined: classroomJoinedAlready,
             typoSim: typingArm.typoSim,
             pasteSim: typingArm.pasteSim,
           });
@@ -1861,11 +1860,6 @@ export function DolphinOpenProfilePairPanel({
         const typingOpen = samplePreplyHelloTyping();
         const joinAt = rolled.tutorAt;
         let classroomJoined = classroomJoinedAlready;
-        const needClassroomEntry =
-          lessonOpenNow ||
-          !classroomJoined ||
-          !wsTutorRef.current ||
-          !wsStudentRef.current;
 
         async function openProfileWindow(
           profileId: string,
@@ -1899,7 +1893,7 @@ export function DolphinOpenProfilePairPanel({
           );
         }
 
-        // Open profiles → /home; chat + classroom join run in parallel.
+        // 1. Open Dolphin browsers early (warm-up while waiting for join window).
         if ((tid || sid) && !classroomJoinedAlready) {
           const [tutorOpen, studentOpen] = await Promise.all([
             tid ? openProfileWindow(tid, "tutor") : Promise.resolve(null),
@@ -1916,27 +1910,28 @@ export function DolphinOpenProfilePairPanel({
           }
         }
 
-        if (inLessonThreadPromise) {
-          const resolved = await inLessonThreadPromise;
-          if (resolved) ilThread = resolved;
+        // 2. Wait until scheduled classroom entry time.
+        if (
+          !lessonOpenNow &&
+          !classroomJoined &&
+          Date.now() < joinAt.getTime()
+        ) {
+          if (!(await waitUntil(joinAt, isCancelled))) {
+            abortWait("tutor");
+            return;
+          }
         }
-        if (!ilThread || ilThread.messages.length < 2) {
-          toast.error(
-            inLessonErrorRef.current ||
-              t("dolphinOpenProfileStartNeedsInLessonChat"),
-          );
-          return;
-        }
+        if (isCancelled()) return;
 
-        async function joinClassroomsInBackground(): Promise<void> {
-          if (!needClassroomEntry || classroomJoined || isCancelled()) return;
+        // 3. Enter classroom before chat/voice (priority path).
+        let tutorEnterOk = classroomJoined || !tid;
+        let studentEnterOk = classroomJoined || !sid;
+        if (!classroomJoined && (tid || sid)) {
           if (lessonOpenNow) {
             toast.info(t("dolphinOpenProfileLessonOpenNow"));
           } else {
             toast.info(t("dolphinOpenProfileLessonPairAutomationStarting"));
           }
-          let tutorEnterOk = !tid;
-          let studentEnterOk = !sid;
           if (tid) {
             const tutorRes = await enterClassroomNow(tid, "tutor");
             if (isCancelled()) return;
@@ -1948,8 +1943,8 @@ export function DolphinOpenProfilePairPanel({
             } else if (tutorRes && !tutorRes.ok) {
               const reason = tutorRes.reason || t("dolphinOpenProfileFailed");
               setTutorStartError(reason);
-              toast.warning(
-                `${t("dolphinOpenProfileColumnTutor")}: ${reason}. ${t("dolphinOpenProfileLessonTutorOpenFailedContinue")}`,
+              toast.error(
+                `${t("dolphinOpenProfileColumnTutor")}: ${reason}`,
               );
             }
           }
@@ -1972,56 +1967,66 @@ export function DolphinOpenProfilePairPanel({
               const reason =
                 studentRes.reason || t("dolphinOpenProfileFailed");
               setStudentStartError(reason);
-              toast.warning(
-                `${t("dolphinOpenProfileColumnStudent")}: ${reason}. ${t("dolphinOpenProfileLessonStudentOpenFailedContinue")}`,
+              toast.error(
+                `${t("dolphinOpenProfileColumnStudent")}: ${reason}`,
               );
             }
           }
-          if (!tutorEnterOk || !studentEnterOk) return;
+          if (!tutorEnterOk || !studentEnterOk) {
+            return;
+          }
           classroomJoined = true;
-          saveArmedKeys(keys.armedKey, {
-            v: 1,
-            kind: "lesson",
-            tutorProfileId: tid,
-            studentProfileId: sid,
-            subject,
-            lessonStartInput,
-            lessonLength,
-            inLesson: ilThread ?? undefined,
-            plannedTutorAt: rolled.tutorAt.toISOString(),
-            plannedStudentAt: rolled.studentAt.toISOString(),
-            tutorSent: true,
-            classroomJoined: true,
-            lastSentAtSec:
-              resumeLastSentAtSec >= 0 ? resumeLastSentAtSec : undefined,
-            typoSim: typingOpen.typoSim,
-            pasteSim: typingOpen.pasteSim,
-          });
         }
 
-        void joinClassroomsInBackground();
+        if (isCancelled()) return;
 
-        if (mode === "fresh" || lessonOpenNow) {
-          const typingArm = samplePreplyHelloTyping();
-          saveArmedKeys(keys.armedKey, {
-            v: 1,
-            kind: "lesson",
-            tutorProfileId: tid,
-            studentProfileId: sid,
-            subject,
-            lessonStartInput,
-            lessonLength,
-            inLesson: ilThread,
-            plannedTutorAt: rolled.tutorAt.toISOString(),
-            plannedStudentAt: rolled.studentAt.toISOString(),
-            tutorSent: classroomJoined,
-            classroomJoined,
-            lastSentAtSec:
-              resumeLastSentAtSec >= 0 ? resumeLastSentAtSec : undefined,
-            typoSim: typingArm.typoSim,
-            pasteSim: typingArm.pasteSim,
-          });
+        // 4. Load in-lesson chat after classroom join (not before).
+        if (inLessonThreadPromise) {
+          const resolved = await inLessonThreadPromise;
+          if (resolved) ilThread = resolved;
         }
+        if (!ilThread || ilThread.messages.length < 2) {
+          toast.error(
+            inLessonErrorRef.current ||
+              t("dolphinOpenProfileStartNeedsInLessonChat"),
+          );
+          return;
+        }
+        const threadCharsOk = ilThread.messages.every(
+          (m) =>
+            normalizeMessageForPreplyComposer(m.text).length <=
+            PREPLY_HELLO_AUTOMATION_MAX_CHARS,
+        );
+        if (!threadCharsOk) {
+          toast.error(
+            t("dolphinOpenProfilePretrialMessageTooLong").replace(
+              "{max}",
+              String(PREPLY_HELLO_AUTOMATION_MAX_CHARS),
+            ),
+          );
+          return;
+        }
+
+        setInLessonPreviewShown(true);
+
+        saveArmedKeys(keys.armedKey, {
+          v: 1,
+          kind: "lesson",
+          tutorProfileId: tid,
+          studentProfileId: sid,
+          subject,
+          lessonStartInput,
+          lessonLength,
+          inLesson: ilThread,
+          plannedTutorAt: rolled.tutorAt.toISOString(),
+          plannedStudentAt: rolled.studentAt.toISOString(),
+          tutorSent: true,
+          classroomJoined: true,
+          lastSentAtSec:
+            resumeLastSentAtSec >= 0 ? resumeLastSentAtSec : undefined,
+          typoSim: typingOpen.typoSim,
+          pasteSim: typingOpen.pasteSim,
+        });
 
         const skipBeforeAtSec =
           resumeLastSentAtSec >= 0 ? resumeLastSentAtSec : -1;
@@ -2034,7 +2039,7 @@ export function DolphinOpenProfilePairPanel({
           .filter((b) => b.atSec > skipBeforeAtSec)
           .sort((a, b) => a.atSec - b.atSec);
         const firstAtSec = pendingTimeline[0]?.atSec ?? 0;
-        /** Anchor now so the first pending bubble sends on the next scheduler tick. */
+        /** Anchor from classroom join so the first bubble sends on the next tick. */
         const lessonStartMs = Date.now() - firstAtSec * 1000;
         const tutorWs = wsTutorRef.current;
         const studentWs = wsStudentRef.current;
@@ -2456,7 +2461,9 @@ export function DolphinOpenProfilePairPanel({
       if (snap.lessonLength) setLessonLength(snap.lessonLength);
       if (snap.inLesson) {
         setInLessonThread(snap.inLesson);
-        setInLessonPreviewShown(true);
+        if (snap.classroomJoined ?? snap.tutorSent) {
+          setInLessonPreviewShown(true);
+        }
       }
     } else if (snap.pair) {
       setPair(snap.pair);
@@ -2569,14 +2576,6 @@ export function DolphinOpenProfilePairPanel({
         toast.error(t("dolphinOpenProfileStartNeedsPair"));
         return;
       }
-    } else if (inLessonLoading) {
-      toast.info(t("dolphinOpenProfileWaitingInLessonThread"));
-      return;
-    } else if (!lessonAutomationReady) {
-      toast.error(
-        inLessonError ?? t("dolphinOpenProfileStartNeedsInLessonChat"),
-      );
-      return;
     }
 
     if (!messagesWithinAutomationCharLimit) {

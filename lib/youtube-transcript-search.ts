@@ -7,6 +7,19 @@ export type TranscriptMatch = {
   index: number;
 };
 
+/** Collapse hyphens and whitespace so "after-sale" matches "after sales". */
+function normalizePhraseForMatch(text: string): string {
+  return text.toLowerCase().replace(/-/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** sale ↔ sales and similar caption variants inside phrase tokens. */
+function phraseTokenPattern(token: string): string {
+  const t = escapeRegex(token.toLowerCase());
+  if (t === "sale") return "(?:sale|sales)";
+  if (t === "sales") return "(?:sales|sale)";
+  return t;
+}
+
 /** Whole-word match — avoids `art` matching `part`, `article`, etc. */
 export function containsWord(text: string, word: string): boolean {
   const trimmed = word.trim();
@@ -21,11 +34,15 @@ function escapeRegex(text: string): string {
 
 /** Multi-word phrase with flexible whitespace between words. */
 export function containsPhrase(text: string, phrase: string): boolean {
-  const parts = phrase.trim().split(/\s+/).filter(Boolean);
+  const parts = normalizePhraseForMatch(phrase).split(" ").filter(Boolean);
   if (parts.length === 0) return false;
-  if (parts.length === 1) return containsWord(text, parts[0]!);
-  const pattern = parts.map((p) => escapeRegex(p)).join("\\s+");
-  return new RegExp(`\\b${pattern}\\b`, "i").test(text);
+  const normText = normalizePhraseForMatch(text);
+  if (parts.length === 1) {
+    const re = new RegExp(`\\b${phraseTokenPattern(parts[0]!)}\\b`, "i");
+    return re.test(normText);
+  }
+  const pattern = parts.map((p) => phraseTokenPattern(p)).join("\\s+");
+  return new RegExp(`\\b${pattern}\\b`, "i").test(normText);
 }
 
 const TRAILING_PARTICLES = new Set([
@@ -53,6 +70,66 @@ export type VocabYoutubeSearchPlan = {
   transcriptQueries: string[];
 };
 
+/** Light inflection fallbacks — captions rarely match exact flashcard surface form (absorbs vs absorb). */
+export function expandVocabTranscriptVariants(word: string): string[] {
+  const w = word.trim().toLowerCase();
+  if (w.length < 3) return [];
+
+  const out: string[] = [];
+  const push = (v: string) => {
+    const t = v.trim();
+    if (t.length < 3 || t === w || out.includes(t)) return;
+    out.push(t);
+  };
+
+  if (w.endsWith("ies") && w.length > 4) push(`${w.slice(0, -3)}y`);
+  if (w.endsWith("es") && w.length > 4) {
+    push(w.slice(0, -2));
+    push(w.slice(0, -1));
+  } else if (w.endsWith("s") && !w.endsWith("ss") && w.length > 3) {
+    push(w.slice(0, -1));
+  }
+  if (w.endsWith("ed") && w.length > 4) {
+    push(w.slice(0, -2));
+    push(w.slice(0, -1));
+  }
+  if (w.endsWith("ing") && w.length > 5) push(w.slice(0, -3));
+
+  return out;
+}
+
+/** Hyphen / sale↔sales variants — captions say "after sales service" not "after-sale service". */
+export function expandPhraseTranscriptVariants(phrase: string): string[] {
+  const base = phrase.trim();
+  if (!base) return [];
+
+  const out: string[] = [];
+  const push = (v: string) => {
+    const t = v.trim();
+    if (t.length < 2 || out.some((x) => x.toLowerCase() === t.toLowerCase())) return;
+    out.push(t);
+  };
+
+  if (base.includes("-")) {
+    const spaced = base.replace(/-/g, " ");
+    push(spaced);
+    push(spaced.replace(/\bsale\b/gi, "sales"));
+    push(spaced.replace(/\bsales\b/gi, "sale"));
+    const merged = base.replace(/-/g, "");
+    if (merged.length >= 4 && merged !== base.replace(/\s+/g, "")) push(merged);
+  }
+
+  if (/\bsale\b/i.test(base)) push(base.replace(/\bsale\b/gi, "sales"));
+  if (/\bsales\b/i.test(base)) push(base.replace(/\bsales\b/gi, "sale"));
+
+  if (/\bafter[\s-]?sales?\b/i.test(base)) {
+    push("after sales service");
+    push("after-sales service");
+  }
+
+  return out;
+}
+
 /** Build fallback search terms — phrasal verbs like "advise to" → also try "advise". */
 export function resolveVocabYoutubeSearchPlan(raw: string): VocabYoutubeSearchPlan {
   const display = raw.trim();
@@ -60,17 +137,36 @@ export function resolveVocabYoutubeSearchPlan(raw: string): VocabYoutubeSearchPl
   const youtubeQueries: string[] = [];
   const transcriptQueries: string[] = [];
 
+  const pushYoutube = (q: string) => {
+    const t = q.trim();
+    if (!t || t.length < 2) return;
+    const yt = `${t} english`;
+    if (!youtubeQueries.includes(yt)) youtubeQueries.push(yt);
+  };
+
   const push = (q: string) => {
     const t = q.trim();
     if (!t || t.length < 2) return;
     if (!transcriptQueries.some((x) => x.toLowerCase() === t.toLowerCase())) {
       transcriptQueries.push(t);
     }
-    const yt = `${t} english`;
-    if (!youtubeQueries.includes(yt)) youtubeQueries.push(yt);
+    pushYoutube(t);
   };
 
   push(display);
+
+  for (const variant of expandPhraseTranscriptVariants(display)) {
+    push(variant);
+  }
+
+  for (const variant of expandVocabTranscriptVariants(display)) {
+    push(variant);
+  }
+
+  if (/\bafter[\s-]?sales?\b/i.test(display)) {
+    pushYoutube("after sales");
+    pushYoutube("aftersales");
+  }
 
   if (parts.length > 1) {
     const last = parts[parts.length - 1]!.toLowerCase();
@@ -96,18 +192,31 @@ function segmentWindowText(
     .join(" ");
 }
 
-function segmentMatchesQuery(
+function phraseSlideSize(query: string): number {
+  const n = normalizePhraseForMatch(query).split(" ").filter(Boolean).length;
+  if (n <= 1) return 1;
+  return Math.min(n + 2, 8);
+}
+
+function findPhraseAnchorIndex(
   segments: YoutubeTranscriptSegment[],
-  index: number,
+  start: number,
+  end: number,
   query: string,
-): boolean {
-  const seg = segments[index]!;
-  const q = query.trim();
-  if (!q) return false;
-  const parts = q.split(/\s+/).filter(Boolean);
-  if (parts.length <= 1) return containsWord(seg.text, q);
-  if (containsPhrase(seg.text, q)) return true;
-  return containsPhrase(segmentWindowText(segments, index, 1), q);
+): number {
+  const parts = normalizePhraseForMatch(query).split(" ").filter(Boolean);
+  if (parts.length === 0) return start;
+  const first = parts[0]!;
+  for (let i = start; i < end; i++) {
+    const local = segments
+      .slice(i, Math.min(end, i + 3))
+      .map((s) => s.text)
+      .join(" ");
+    if (containsPhrase(local, query) || containsWord(segments[i]!.text, first)) {
+      return i;
+    }
+  }
+  return start;
 }
 
 export function findTranscriptMatches(
@@ -119,23 +228,52 @@ export function findTranscriptMatches(
   const word = query.trim();
   if (!word || segments.length === 0) return [];
 
+  const parts = normalizePhraseForMatch(word).split(" ").filter(Boolean);
   const matches: TranscriptMatch[] = [];
 
-  for (let index = 0; index < segments.length; index++) {
-    const segment = segments[index]!;
-    if (!segmentMatchesQuery(segments, index, word)) continue;
+  if (parts.length <= 1) {
+    for (let index = 0; index < segments.length; index++) {
+      const segment = segments[index]!;
+      if (!containsWord(segment.text, word)) continue;
 
-    const from = Math.max(0, index - contextWindow);
-    const to = Math.min(segments.length, index + contextWindow + 1);
+      const from = Math.max(0, index - contextWindow);
+      const to = Math.min(segments.length, index + contextWindow + 1);
+
+      matches.push({
+        start: segment.start,
+        target: segment,
+        context: segments.slice(from, to),
+        index,
+      });
+
+      if (matches.length >= maxMatches) break;
+    }
+    return matches;
+  }
+
+  const slide = phraseSlideSize(word);
+  for (let index = 0; index < segments.length; index++) {
+    const end = Math.min(segments.length, index + slide);
+    const windowText = segments
+      .slice(index, end)
+      .map((s) => s.text)
+      .join(" ");
+    if (!containsPhrase(windowText, word)) continue;
+
+    const targetIdx = findPhraseAnchorIndex(segments, index, end, word);
+    const target = segments[targetIdx]!;
+    const from = Math.max(0, targetIdx - contextWindow);
+    const to = Math.min(segments.length, targetIdx + contextWindow + 1);
 
     matches.push({
-      start: segment.start,
-      target: segment,
+      start: target.start,
+      target,
       context: segments.slice(from, to),
-      index,
+      index: targetIdx,
     });
 
     if (matches.length >= maxMatches) break;
+    index = end - 1;
   }
 
   return matches;
@@ -174,18 +312,33 @@ export function highlightWordInText(
   if (!trimmed) return null;
 
   const tryPhrase = (phrase: string) => {
-    const parts = phrase.trim().split(/\s+/).filter(Boolean);
+    const parts = normalizePhraseForMatch(phrase).split(" ").filter(Boolean);
     const pattern =
       parts.length > 1
-        ? parts.map((p) => escapeRegex(p)).join("\\s+")
-        : escapeRegex(phrase);
+        ? parts.map((p) => phraseTokenPattern(p)).join("\\s+")
+        : phraseTokenPattern(parts[0] ?? phrase);
     const re = new RegExp(`(\\b${pattern}\\b)`, "i");
-    const m = text.match(re);
+    const normText = normalizePhraseForMatch(text);
+    const m = normText.match(re);
     if (!m || m.index === undefined) return null;
+    // Map match index back to original text for display (approximate slice).
+    const matchText = m[1]!;
+    const origRe = new RegExp(
+      matchText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+      "i",
+    );
+    const origM = text.match(origRe);
+    if (origM && origM.index !== undefined) {
+      return {
+        before: text.slice(0, origM.index),
+        match: origM[0]!,
+        after: text.slice(origM.index + origM[0]!.length),
+      };
+    }
     return {
       before: text.slice(0, m.index),
-      match: m[1]!,
-      after: text.slice(m.index + m[1]!.length),
+      match: matchText,
+      after: text.slice(m.index + matchText.length),
     };
   };
 

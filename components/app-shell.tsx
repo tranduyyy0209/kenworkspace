@@ -6,6 +6,8 @@ import { MainScrollShell } from "@/components/main-scroll-shell";
 import { AuthGate } from "@/components/auth-gate";
 import { useMeetCall } from "@/lib/meet-call-context";
 import { meetPathMatchesRoom } from "@/lib/meet-call-path";
+import { useWatchParty } from "@/lib/watch-party-context";
+import { watchPathMatchesRoom } from "@/lib/watch-party-path";
 import {
   isIeltsExamPath,
   useAppSidebarOpen,
@@ -15,6 +17,13 @@ const MeetPersistentLayer = dynamic(
   () =>
     import("@/components/meet/MeetPersistentLayer").then(
       (m) => m.MeetPersistentLayer,
+    ),
+  { ssr: false },
+);
+const WatchPersistentLayer = dynamic(
+  () =>
+    import("@/components/watch/WatchPersistentLayer").then(
+      (m) => m.WatchPersistentLayer,
     ),
   { ssr: false },
 );
@@ -36,10 +45,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const path = pathname ?? "";
   const sidebarOpen = useAppSidebarOpen();
   const { session, micPrecheckDone } = useMeetCall();
+  const { session: watchSession } = useWatchParty();
   const fullMeet = Boolean(
     session &&
     micPrecheckDone &&
     meetPathMatchesRoom(pathname, session.displayName),
+  );
+  const fullWatch = Boolean(
+    watchSession &&
+    watchPathMatchesRoom(pathname, watchSession.displayName),
   );
   const isStandaloneAuth = Boolean(
     pathname && STANDALONE_AUTH_PATHS.has(pathname),
@@ -52,7 +66,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isChessPath = path === "/chess" || path.startsWith("/chess/");
   const isIeltsExam = isIeltsExamPath(path);
   const noOuterMainPadding =
-    !isStandaloneAuth && (fullMeet || isWatchPartyRoom);
+    !isStandaloneAuth && (fullMeet || fullWatch || isWatchPartyRoom);
   const ieltsExamMainPadding = isIeltsExam
     ? sidebarOpen
       ? "px-3 py-3 md:px-4 md:py-4"
@@ -92,12 +106,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const mainInner = (
     <>
       {!isStandaloneAuth ? <MeetPersistentLayer /> : null}
+      {!isStandaloneAuth ? <WatchPersistentLayer /> : null}
       {!isStandaloneAuth ? <YouTubeDock /> : null}
       <AuthGate>
         {/* Real flex box — not `display:contents` (Safari/mobile hit-testing bugs). */}
         <div
           className={
-            fullMeet ? "hidden" : "flex min-h-0 w-full min-w-0 flex-1 flex-col"
+            fullMeet || fullWatch
+              ? "hidden"
+              : "flex min-h-0 w-full min-w-0 flex-1 flex-col"
           }
         >
           {isStandaloneAuth ? (

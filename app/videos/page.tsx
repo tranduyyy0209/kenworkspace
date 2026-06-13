@@ -17,6 +17,7 @@ import {
   type MyPlaylist, type MyPlaylistItem, type YTChannel, type YTChannelPlaylist,
   type YTLiveVideo, type YTPlaylist, type YTSavedVideo, type YTVideo,
 } from "@/lib/youtube-storage";
+import { parseYouTubeVideoId } from "@/lib/youtube-watch";
 import { YouTubePlayer } from "@/components/youtube-player";
 import { YoutubeLearnSidebar } from "@/components/youtube/youtube-learn-sidebar";
 import { useYTPlayer, type YTQueueItem } from "@/lib/yt-player-context";
@@ -40,7 +41,7 @@ function relativeTime(iso: string) {
 }
 
 function isVideoUrl(s: string) {
-  return /youtu\.?be/.test(s) && (/watch\?v=/.test(s) || /youtu\.be\//.test(s));
+  return Boolean(parseYouTubeVideoId(s.trim()));
 }
 function isPlaylistUrl(s: string) {
   // Don't treat "watch?v=...&list=..." as a playlist — that's a video with playlist context

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { ExternalLink, Loader2, Play, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
+import { decodeHtmlEntities } from "@/lib/decode-html-entities";
 import { authFetch } from "@/lib/auth-context";
 import {
   formatYoutubeTimestamp,
@@ -334,10 +335,10 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
               />
               <div>
                 <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                  {selected.title}
+                  {decodeHtmlEntities(selected.title)}
                 </p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  <span>{selected.channelTitle}</span>
+                  <span>{decodeHtmlEntities(selected.channelTitle)}</span>
                   <button
                     type="button"
                     onClick={() => seekRef.current(selected.start)}
@@ -392,10 +393,11 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-xs font-medium text-zinc-800 dark:text-zinc-200">
-                          {ex.title}
+                          {decodeHtmlEntities(ex.title)}
                         </span>
                         <span className="block truncate text-[10px] text-zinc-500">
-                          {formatYoutubeTimestamp(ex.start)} · {ex.channelTitle}
+                          {formatYoutubeTimestamp(ex.start)} ·{" "}
+                          {decodeHtmlEntities(ex.channelTitle)}
                         </span>
                       </span>
                     </button>

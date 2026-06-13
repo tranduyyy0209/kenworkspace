@@ -7,6 +7,30 @@ export type MailLoginSlot = "A" | "B" | "C";
 
 export const MAIL_LOGIN_SLOTS: MailLoginSlot[] = ["A", "B", "C"];
 
+const MAIL_LOGIN_VISIBLE_SLOTS_KEY = "kfc-dolphin-mail-login-visible-slots";
+
+export function loadMailLoginVisibleSlotCount(): number {
+  if (typeof window === "undefined") return 1;
+  try {
+    const raw = window.localStorage.getItem(MAIL_LOGIN_VISIBLE_SLOTS_KEY);
+    const n = raw ? Number.parseInt(raw, 10) : 1;
+    if (n >= 1 && n <= MAIL_LOGIN_SLOTS.length) return n;
+  } catch {
+    /* ignore */
+  }
+  return 1;
+}
+
+export function saveMailLoginVisibleSlotCount(count: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    const n = Math.min(MAIL_LOGIN_SLOTS.length, Math.max(1, count));
+    window.localStorage.setItem(MAIL_LOGIN_VISIBLE_SLOTS_KEY, String(n));
+  } catch {
+    /* ignore */
+  }
+}
+
 function draftStorageKey(slot: MailLoginSlot): string {
   return slot === "A"
     ? MAIL_LOGIN_DRAFT_STORAGE_KEY

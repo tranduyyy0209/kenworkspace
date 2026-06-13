@@ -31,7 +31,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "word required (min 2 chars)" }, { status: 400 });
   }
 
-  const cacheKey = `${word.toLowerCase()}:v3`;
+  const cacheKey = `${word.toLowerCase()}:v7`;
   const cached = vocabExamplesCache.get(cacheKey);
   if (cached && cached.exp > Date.now()) {
     return NextResponse.json(cached.body);

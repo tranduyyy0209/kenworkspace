@@ -8,6 +8,7 @@ import { AuthModalLazy } from "@/components/auth-modal-lazy";
 import { AppShell } from "@/components/app-shell";
 import { VocabPushGateLauncher } from "@/components/flashcards/VocabPushGateLauncher";
 import { MeetCallProvider } from "@/lib/meet-call-context";
+import { WatchPartyProvider } from "@/lib/watch-party-context";
 import { DailyTasksProvider } from "@/components/daily-tasks/daily-tasks-context";
 import { YTPlayerProvider } from "@/lib/yt-player-context";
 import { SeoJsonLd } from "@/components/seo-json-ld";
@@ -126,6 +127,7 @@ export default function RootLayout({ children, }: Readonly<{
           <I18nProvider>
             <AuthProvider>
               <MeetCallProvider>
+                <WatchPartyProvider>
                 <YTPlayerProvider>
                   <DailyTasksProvider>
                     <ToastProvider />
@@ -134,6 +136,7 @@ export default function RootLayout({ children, }: Readonly<{
                     <VocabPushGateLauncher />
                   </DailyTasksProvider>
                 </YTPlayerProvider>
+                </WatchPartyProvider>
               </MeetCallProvider>
             </AuthProvider>
           </I18nProvider>

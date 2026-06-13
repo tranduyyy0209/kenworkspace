@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { toast } from "react-toastify";
 import {
@@ -23,19 +30,39 @@ import {
   savePreplyLoginDraft,
 } from "@/lib/dolphin/preply-login-draft";
 
-export function PreplyLoginPanel({
-  slot = "A",
-  dolphinProfiles,
-  dolphinProfilesLoading,
-  dolphinProfilesError,
-  onRetryDolphinProfiles,
-}: {
+export type PreplyLoginRunResult =
+  | "success"
+  | "failed"
+  | "skipped"
+  | "invalid";
+
+export type PreplyLoginPanelHandle = {
+  isReady: () => boolean;
+  isBusy: () => boolean;
+  runIfReady: (opts?: { quietToasts?: boolean }) => Promise<PreplyLoginRunResult>;
+};
+
+type PanelProps = {
   slot?: MailLoginSlot;
   dolphinProfiles: DolphinProfileOption[] | null;
   dolphinProfilesLoading?: boolean;
   dolphinProfilesError?: string | null;
   onRetryDolphinProfiles?: () => void;
-}) {
+  hideSubmit?: boolean;
+};
+
+export const PreplyLoginPanel = forwardRef<PreplyLoginPanelHandle, PanelProps>(
+  function PreplyLoginPanel(
+    {
+      slot = "A",
+      dolphinProfiles,
+      dolphinProfilesLoading,
+      dolphinProfilesError,
+      onRetryDolphinProfiles,
+      hideSubmit = false,
+    },
+    ref,
+  ) {
   const { t, locale } = useI18n();
   const { user } = useAuth();
   const allowed =
@@ -217,18 +244,20 @@ export function PreplyLoginPanel({
     };
   }, [profileId, allowed, busy, locale, getOrOpenPreplyTab]);
 
-  async function handleLogin() {
-    if (!allowed) return;
+  async function handleLoginInner(opts?: {
+    quietToasts?: boolean;
+  }): Promise<PreplyLoginRunResult> {
+    if (!allowed || busy) return "skipped";
     const pid = profileId.trim();
     const em = email.trim();
     const pw = password;
     if (!pid) {
-      toast.error(t("preplyLoginNeedProfile"));
-      return;
+      if (!opts?.quietToasts) toast.error(t("preplyLoginNeedProfile"));
+      return "invalid";
     }
     if (!em || !pw) {
-      toast.error(t("preplyLoginNeedEmailPassword"));
-      return;
+      if (!opts?.quietToasts) toast.error(t("preplyLoginNeedEmailPassword"));
+      return "invalid";
     }
 
     const ac = new AbortController();
@@ -239,14 +268,14 @@ export function PreplyLoginPanel({
 
     try {
       const open = await getOrOpenPreplyTab(pid, preplyLocale, ac.signal);
-      if (ac.signal.aborted) return;
+      if (ac.signal.aborted) return "skipped";
       if (!open.ok) {
-        toast.error(open.reason ?? t("preplyLoginFailed"));
-        return;
+        if (!opts?.quietToasts) toast.error(open.reason ?? t("preplyLoginFailed"));
+        return "failed";
       }
       if (open.alreadyLoggedIn) {
-        toast.success(t("preplyLoginSuccess"));
-        return;
+        if (!opts?.quietToasts) toast.success(t("preplyLoginSuccess"));
+        return "success";
       }
 
       const { res: preplyRes, json: preplyJson } = await submitPreplyLogin(
@@ -260,11 +289,11 @@ export function PreplyLoginPanel({
           signal: ac.signal,
         },
       );
-      if (ac.signal.aborted) return;
+      if (ac.signal.aborted) return "skipped";
 
       if (preplyRes.ok && preplyJson?.ok) {
-        toast.success(t("preplyLoginSuccess"));
-        return;
+        if (!opts?.quietToasts) toast.success(t("preplyLoginSuccess"));
+        return "success";
       }
 
       const needsFullLogin =
@@ -273,7 +302,7 @@ export function PreplyLoginPanel({
         Boolean(credsMeta?.mailReaderLine?.trim());
 
       if (needsFullLogin && credsMeta) {
-        if (ac.signal.aborted) return;
+        if (ac.signal.aborted) return "skipped";
         const loginRes = await authFetch("/api/dolphin/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -291,7 +320,7 @@ export function PreplyLoginPanel({
           }),
           ...fetchOpts,
         });
-        if (ac.signal.aborted) return;
+        if (ac.signal.aborted) return "skipped";
         const loginJson = (await loginRes.json().catch(() => null)) as
           | { ok: true; wsEndpoint?: string }
           | { ok: false; reason?: string }
@@ -300,30 +329,55 @@ export function PreplyLoginPanel({
           if (loginJson.wsEndpoint) {
             writeCachedDolphinWsEndpoint(pid, loginJson.wsEndpoint);
           }
-          toast.success(t("preplyLoginSuccess"));
-          return;
+          if (!opts?.quietToasts) toast.success(t("preplyLoginSuccess"));
+          return "success";
         }
-        toast.error(
-          loginJson && "reason" in loginJson && loginJson.reason
-            ? loginJson.reason
-            : t("preplyLoginFailed"),
-        );
-        return;
+        if (!opts?.quietToasts) {
+          toast.error(
+            loginJson && "reason" in loginJson && loginJson.reason
+              ? loginJson.reason
+              : t("preplyLoginFailed"),
+          );
+        }
+        return "failed";
       }
 
-      toast.error(
-        preplyJson && "reason" in preplyJson && preplyJson.reason
-          ? preplyJson.reason
-          : t("preplyLoginFailed"),
-      );
+      if (!opts?.quietToasts) {
+        toast.error(
+          preplyJson && "reason" in preplyJson && preplyJson.reason
+            ? preplyJson.reason
+            : t("preplyLoginFailed"),
+        );
+      }
+      return "failed";
     } catch (err) {
-      if (ac.signal.aborted || isAbortError(err)) return;
-      toast.error(t("preplyLoginFailed"));
+      if (ac.signal.aborted || isAbortError(err)) return "skipped";
+      if (!opts?.quietToasts) toast.error(t("preplyLoginFailed"));
+      return "failed";
     } finally {
       if (loginAbortRef.current === ac) loginAbortRef.current = null;
       if (!ac.signal.aborted) setBusy(false);
     }
   }
+
+  const handleLogin = useCallback(
+    (opts?: { quietToasts?: boolean }) => handleLoginInner(opts),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allowed, busy, profileId, email, password, credsMeta, locale, t],
+  );
+
+  const submitDisabled =
+    credsLoading || !profileId.trim() || !email.trim() || !password;
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      isReady: () => !submitDisabled && !busy,
+      isBusy: () => busy,
+      runIfReady: (opts) => handleLogin(opts),
+    }),
+    [submitDisabled, busy, handleLogin],
+  );
 
   if (!allowed) {
     return (
@@ -410,47 +464,51 @@ export function PreplyLoginPanel({
           </Field>
         </div>
 
-        {busy ? (
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white opacity-70 dark:bg-zinc-100 dark:text-zinc-900"
-            >
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              {t("preplyLoginSubmit")}
-            </button>
-            <button
-              type="button"
-              onClick={handleCancelLogin}
-              className="shrink-0 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
-            >
-              {t("cancel")}
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void handleLogin()}
-            disabled={
-              credsLoading ||
-              !profileId.trim() ||
-              !email.trim() ||
-              !password
-            }
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-          >
-            {prefetchingTab ? (
-              <>
+        {hideSubmit && busy ? (
+          <p className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+            {t("preplyLoginSlotRunning").replace("{slot}", slot)}
+          </p>
+        ) : null}
+
+        {!hideSubmit ? (
+          busy ? (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white opacity-70 dark:bg-zinc-100 dark:text-zinc-900"
+              >
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                {t("preplyLoginOpeningTab")}
-              </>
-            ) : (
-              t("preplyLoginSubmit")
-            )}
-          </button>
-        )}
+                {t("preplyLoginSubmit")}
+              </button>
+              <button
+                type="button"
+                onClick={handleCancelLogin}
+                className="shrink-0 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+              >
+                {t("cancel")}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleLogin()}
+              disabled={submitDisabled}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+            >
+              {prefetchingTab ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  {t("preplyLoginOpeningTab")}
+                </>
+              ) : (
+                t("preplyLoginSubmit")
+              )}
+            </button>
+          )
+        ) : null}
       </div>
     </div>
   );
-}
+});

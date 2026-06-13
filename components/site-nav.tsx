@@ -4,7 +4,6 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { toast } from "react-toastify";
 import {
   NavLabelsProvider,
-  NavSectionEditableTitle,
   NavSectionHeader,
   NavSidebarRow,
   useNavLabels,
@@ -49,7 +48,6 @@ import {
   School,
   Search,
   Sparkles,
-  Sprout,
   Sun,
   UserCircle,
   X,
@@ -154,7 +152,7 @@ const scheduleSectionLinks: {
   { href: "/calendar", labelKey: "calendar", icon: CalendarDays },
   { href: "/call", labelKey: "meets", icon: PhoneCall },
 ];
-const beginningLevelLinks: {
+const preplySectionLinks: {
   href: string;
   labelKey: TranslationKey;
   icon: LucideIcon;
@@ -162,20 +160,8 @@ const beginningLevelLinks: {
   { href: "/dolphin/mail-login", labelKey: "mailLoginNav", icon: Mail },
   { href: "/dolphin/referral-links", labelKey: "dolphinReferralLinks", icon: Link },
   { href: "/preply-login", labelKey: "preplyLogin", icon: LogIn },
-];
-const preplyStandaloneLinks: {
-  href: string;
-  labelKey: TranslationKey;
-  icon: LucideIcon;
-}[] = [
-  { href: "/dolphin/bulk-create", labelKey: "dolphin", icon: Sparkles },
   { href: "/preply-chats", labelKey: "preplyChats", icon: MessagesSquare },
 ];
-const preplySectionLinks: {
-  href: string;
-  labelKey: TranslationKey;
-  icon: LucideIcon;
-}[] = [...beginningLevelLinks, ...preplyStandaloneLinks];
 const portfolioSectionLinks: {
   href: string;
   labelKey: TranslationKey;
@@ -343,11 +329,6 @@ function isSchedulePath(pathname: string) {
     return pathname === link.href || pathname.startsWith(`${link.href}/`);
   });
 }
-function isBeginningLevelPath(pathname: string) {
-  return beginningLevelLinks.some((link) => {
-    return pathname === link.href || pathname.startsWith(`${link.href}/`);
-  });
-}
 function isPreplyPath(pathname: string) {
   if (pathname === "/dolphin" || pathname.startsWith("/dolphin/")) return true;
   return preplySectionLinks.some((link) => {
@@ -365,93 +346,23 @@ function PreplyExpandedNavLinks({
   pathname,
   filterQuery = "",
   onLinkClick,
-  beginningLevelOpen,
-  onToggleBeginningLevel,
 }: {
   pathname: string;
   filterQuery?: string;
   onLinkClick?: () => void;
-  beginningLevelOpen: boolean;
-  onToggleBeginningLevel: () => void;
 }) {
   const { navT } = useNavLabels();
-  const { t } = useI18n();
   const rowBase =
     "group flex items-center gap-3 rounded-r-xl py-2.5 pr-4 text-base transition-all duration-200";
-  const subBase =
-    "group flex items-center gap-3 rounded-r-xl py-2 pr-4 text-sm transition-all duration-200";
   const fq = filterQuery.trim();
-  const preplyHit =
-    !fq ||
-    navMatches(navT("navPreplySection"), fq) ||
-    navMatches(navT("navBeginningLevelSection"), fq);
+  const preplyHit = !fq || navMatches(navT("navPreplySection"), fq);
   const matchKey = (key: TranslationKey) =>
     !fq || preplyHit || navMatches(navT(key), fq);
-  const filteredBeginning = beginningLevelLinks.filter((l) =>
-    matchKey(l.labelKey),
-  );
-  const filteredStandalone = preplyStandaloneLinks.filter((l) =>
-    matchKey(l.labelKey),
-  );
-  const beginningChildActive = isBeginningLevelPath(pathname);
-  const toggleAria = t("ariaToggleNavSection");
+  const filteredLinks = preplySectionLinks.filter((l) => matchKey(l.labelKey));
 
   return (
     <>
-      {filteredBeginning.length > 0 ? (
-        <>
-          <button
-            type="button"
-            onClick={onToggleBeginningLevel}
-            aria-label={toggleAria}
-            aria-expanded={beginningLevelOpen}
-            className={[
-              rowBase,
-              beginningChildActive
-                ? NAV_LINK_GROUP_HAS_ACTIVE
-                : NAV_LINK_ROW_IDLE,
-            ].join(" ")}
-          >
-            <Sprout
-              className={`h-4 w-4 shrink-0 ${beginningChildActive ? "text-emerald-700 opacity-90 dark:text-emerald-400" : "opacity-70"}`}
-              aria-hidden
-            />
-            <NavSectionEditableTitle
-              labelKey="navBeginningLevelSection"
-              className="min-w-0 flex-1 text-left text-base font-medium"
-            />
-            <ChevronDown
-              className={[
-                "h-5 w-5 shrink-0 text-zinc-400 transition-transform",
-                beginningLevelOpen && "rotate-180",
-              ].join(" ")}
-              aria-hidden
-            />
-          </button>
-          {beginningLevelOpen
-            ? filteredBeginning.map((link) => {
-                const active = isActive(pathname, link.href);
-                const Icon = link.icon;
-                return (
-                  <NavSidebarRow
-                    key={link.href}
-                    href={link.href}
-                    labelKey={link.labelKey}
-                    onLinkClick={onLinkClick}
-                    className={[
-                      subBase,
-                      active ? NAV_LINK_SUB_ACTIVE : NAV_LINK_SUB_IDLE,
-                    ].join(" ")}
-                    active={active}
-                    sub
-                    icon={Icon}
-                  />
-                );
-              })
-            : null}
-        </>
-      ) : null}
-      {filteredStandalone.map((link) => {
+      {filteredLinks.map((link) => {
         const active = isActive(pathname, link.href);
         const Icon = link.icon;
         return (
@@ -701,7 +612,6 @@ function SiteNavInner() {
   const [studyOpen, setStudyOpen] = useState(true);
   const [scheduleOpen, setScheduleOpen] = useState(true);
   const [preplyOpen, setPreplyOpen] = useState(true);
-  const [beginningLevelOpen, setBeginningLevelOpen] = useState(true);
   const [entertainmentOpen, setEntertainmentOpen] = useState(true);
   const [dictionaryOpen, setDictionaryOpen] = useState(true);
   const [portfolioOpen, setPortfolioOpen] = useState(true);
@@ -811,7 +721,6 @@ function SiteNavInner() {
       allowPreplyNav &&
       (!fq ||
         match(navT("navPreplySection")) ||
-        match(navT("navBeginningLevelSection")) ||
         match(navT("dolphin")) ||
         preplyLinks.length > 0);
     const ieltsLinksMatch = [
@@ -857,7 +766,6 @@ function SiteNavInner() {
     setEntertainmentOpen(true);
     setScheduleOpen(true);
     setPreplyOpen(true);
-    setBeginningLevelOpen(true);
   }, [navSearch]);
   useEffect(() => {
     const onClear = () => setNavSearch("");
@@ -926,11 +834,6 @@ function SiteNavInner() {
       setEntertainmentOpen(savedEntertainment === "true");
     const savedPreply = window.localStorage.getItem("preplySectionOpen");
     if (savedPreply !== null) setPreplyOpen(savedPreply === "true");
-    const savedBeginning = window.localStorage.getItem(
-      "beginningLevelSectionOpen",
-    );
-    if (savedBeginning !== null)
-      setBeginningLevelOpen(savedBeginning === "true");
   }, []);
   useEffect(() => {
     if (isIeltsPath(pathname)) setIeltsOpen(true);
@@ -946,12 +849,6 @@ function SiteNavInner() {
   }, [pathname]);
   useEffect(() => {
     if (isPreplyPath(pathname)) setPreplyOpen(true);
-  }, [pathname]);
-  useEffect(() => {
-    if (isBeginningLevelPath(pathname)) {
-      setPreplyOpen(true);
-      setBeginningLevelOpen(true);
-    }
   }, [pathname]);
   useEffect(() => {
     if (isDictionaryPath(pathname)) setDictionaryOpen(true);
@@ -978,11 +875,6 @@ function SiteNavInner() {
     const next = !preplyOpen;
     setPreplyOpen(next);
     window.localStorage.setItem("preplySectionOpen", String(next));
-  }
-  function toggleBeginningLevelSection() {
-    const next = !beginningLevelOpen;
-    setBeginningLevelOpen(next);
-    window.localStorage.setItem("beginningLevelSectionOpen", String(next));
   }
   function toggleEntertainmentSection() {
     const next = !entertainmentOpen;
@@ -1507,8 +1399,6 @@ function SiteNavInner() {
                       pathname={pathname}
                       filterQuery={navSearch}
                       onLinkClick={clearQuickSearch}
-                      beginningLevelOpen={beginningLevelOpen}
-                      onToggleBeginningLevel={toggleBeginningLevelSection}
                     />
                   ) : null}
                 </div>
@@ -1983,8 +1873,6 @@ function SiteNavInner() {
                     pathname={pathname}
                     filterQuery={navSearch}
                     onLinkClick={clearQuickSearch}
-                    beginningLevelOpen={beginningLevelOpen}
-                    onToggleBeginningLevel={toggleBeginningLevelSection}
                   />
                 ) : null}
               </div>

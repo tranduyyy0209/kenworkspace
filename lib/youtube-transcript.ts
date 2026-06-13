@@ -25,18 +25,9 @@ type CaptionTrack = {
   kind?: string;
 };
 
-function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+import { decodeHtmlEntities } from "@/lib/decode-html-entities";
+
+export { decodeHtmlEntities } from "@/lib/decode-html-entities";
 
 function extractCaptionTracksFromWatchHtml(html: string): CaptionTrack[] {
   const marker = '"captionTracks":';

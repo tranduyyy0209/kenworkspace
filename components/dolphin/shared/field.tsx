@@ -48,7 +48,7 @@ export const DOLPHIN_SELECT_COMPACT_CLASS = `w-auto min-w-[7.5rem] max-w-[12rem]
 /** Narrow days field — same height as other controls, small width. */
 export const DOLPHIN_DAYS_INPUT_CLASS = `w-11 shrink-0 ${DOLPHIN_CONTROL_HEIGHT_CLASS} ${DOLPHIN_FIELD_SURFACE} px-1 text-center text-sm`;
 
-/** Full-width Preply tool panels (Mail login, Preply sign up, Book lesson 1). */
+/** Full-width Preply tool panels (Mail login, Preply sign up). */
 export const DOLPHIN_TOOL_STACK_CLASS = "flex w-full flex-col gap-4";
 
 export const DOLPHIN_TOOL_ROW_CLASS =
@@ -71,8 +71,34 @@ export const DOLPHIN_TOOL_POOL_BTN_CLASS =
 export const DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS =
   "inline-flex h-11 shrink-0 items-center rounded-xl border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700";
 
+/** Secondary tool action — Get link, cancel beside CTA. */
+export const DOLPHIN_TOOL_SECONDARY_BTN_CLASS =
+  DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS;
+
+/** Tertiary — Add, minor row actions. */
+export const DOLPHIN_TOOL_TERTIARY_BTN_CLASS =
+  "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-4 text-sm font-medium text-zinc-600 transition hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800/50 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-200";
+
+/** Main CTA — Sign up, primary batch actions (emerald). */
+export const DOLPHIN_TOOL_CTA_BTN_CLASS =
+  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-base font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400 disabled:shadow-none dark:bg-emerald-600 dark:hover:bg-emerald-500 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500";
+
 export const DOLPHIN_TOOL_PRIMARY_BTN_CLASS =
   "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 px-5 text-base font-semibold text-white shadow-sm transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white";
+
+/** Primary action in toolbar — centered cell, capped width (not full-row stretch). */
+export const DOLPHIN_TOOL_PRIMARY_BTN_INLINE_CLASS =
+  "inline-flex h-12 w-full max-w-md items-center justify-center gap-2 rounded-xl bg-zinc-900 px-5 text-base font-semibold text-white shadow-sm transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white";
+
+export const DOLPHIN_TOOL_ADD_SLOT_BTN_CLASS =
+  "inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-300 bg-white text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700";
+
+/** + left, primary centered, empty right column for balance. */
+export const DOLPHIN_TOOL_TOOLBAR_CLASS =
+  "mb-6 grid grid-cols-[3rem_minmax(0,1fr)_3rem] items-stretch gap-x-2";
+
+export const DOLPHIN_TOOL_TOOLBAR_PRIMARY_CELL_CLASS =
+  "flex min-w-0 justify-center";
 
 export const DOLPHIN_TOOL_ICON_BTN_CLASS =
   "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 transition hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-600 dark:text-zinc-400 dark:hover:bg-zinc-800";

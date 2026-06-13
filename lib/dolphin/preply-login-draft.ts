@@ -49,3 +49,28 @@ export function savePreplyLoginDraft(
     /* quota / private mode */
   }
 }
+
+const PREPLY_LOGIN_VISIBLE_SLOTS_KEY =
+  "kfc-dolphin-preply-login-visible-slots";
+
+export function loadPreplyLoginVisibleSlotCount(): number {
+  if (typeof window === "undefined") return 1;
+  try {
+    const raw = window.localStorage.getItem(PREPLY_LOGIN_VISIBLE_SLOTS_KEY);
+    const n = raw ? Number.parseInt(raw, 10) : 1;
+    if (n >= 1 && n <= 3) return n;
+  } catch {
+    /* ignore */
+  }
+  return 1;
+}
+
+export function savePreplyLoginVisibleSlotCount(count: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    const n = Math.min(3, Math.max(1, count));
+    window.localStorage.setItem(PREPLY_LOGIN_VISIBLE_SLOTS_KEY, String(n));
+  } catch {
+    /* ignore */
+  }
+}
