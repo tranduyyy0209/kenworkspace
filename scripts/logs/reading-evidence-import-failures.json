@@ -1,0 +1,9 @@
+[
+  {
+    "setId": "cambridge-16",
+    "testId": "test-1",
+    "error": "page.content: Unable to retrieve content because the page is navigating and changing the content.",
+    "exitCode": 1,
+    "at": "2026-06-12T22:55:36.052Z"
+  }
+]

@@ -10,8 +10,9 @@ import { SingleChoiceSection } from "./shared/SingleChoiceSection";
 import { MatchingSection } from "./shared/MatchingSection";
 import { NotesCellParts } from "./shared/NotesCellParts";
 import { QBadge } from "./shared/QBadge";
+import { ListeningAnswerFeedback } from "@/components/listening/listening-answer-feedback";
 import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";
-import { ieltsPlainInstructionsClass, listeningSectionCardClass, notesContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass, selectClass, tickClass } from "./shared/questionStyles";
+import { ieltsPlainInstructionsClass, listeningSectionCardClass, notesContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass, selectClass } from "./shared/questionStyles";
 import type { ListeningReviewExplanationProps } from "@/lib/listening-review-explanation";
 type Props = {
     answers: Record<number, string>;
@@ -34,7 +35,7 @@ function Part2ContentInner(props: Props) {
         : {};
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
     if (!content) {
-        return (<GenericPartContent partNumber={2} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText}/>);
+        return (<GenericPartContent partNumber={2} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText} {...reviewProps}/>);
     }
     const { chooseTwoBlocks, matching, matchingRole, singleChoice, mapLabeling, notesCompletion, tableCompletion } = content;
     const cellProps = { answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText, ...reviewProps };
@@ -153,7 +154,7 @@ function Part2ContentInner(props: Props) {
             maxQ,
             key: "matchrole",
             el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={matchingRole.instruction} instructionSub={matchingRole.instructionSub} segmentIdPrefix={seg("matchrole-inst")}>
-        <MatchingSection instruction={matchingRole.instruction} title={matchingRole.title} optionsHeading={matchingRole.optionsHeading} itemsHeading={matchingRole.itemsHeading} itemsBullet={matchingRole.itemsBullet} sideBySide={matchingRole.sideBySide} optionsOnLeft={matchingRole.optionsOnLeft} options={matchingRole.options} items={matchingRole.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("matchrole")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
+        <MatchingSection instruction={matchingRole.instruction} title={matchingRole.title} optionsHeading={matchingRole.optionsHeading} itemsHeading={matchingRole.itemsHeading} itemsBullet={matchingRole.itemsBullet} sideBySide={matchingRole.sideBySide} optionsOnLeft={matchingRole.optionsOnLeft} options={matchingRole.options} items={matchingRole.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("matchrole")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} instructionOutside {...reviewProps}/>
         </QuestionBlockHeading>),
         });
     }
@@ -173,7 +174,12 @@ function Part2ContentInner(props: Props) {
           <ul className="space-y-2">
             {[...mapLabeling.labels].sort((a, b) => a.qNum - b.qNum).map(({ qNum, text }) => {
                     const correct = isCorrect(qNum);
-                    return (<li key={qNum} className="flex flex-wrap items-center gap-2" data-question-number={qNum}>
+                    const correctText =
+                        submitted && correct === false && getCorrectAnswerText
+                            ? getCorrectAnswerText(qNum)
+                            : null;
+                    return (<li key={qNum} className="flex flex-col gap-1" data-question-number={qNum}>
+                  <div className="flex flex-wrap items-center gap-2">
                   <QBadge qNum={qNum} correct={correct} variant="border"/>
                   <span className="text-zinc-700 dark:text-zinc-300">
                     <HighlightableSegment id={seg(`map-q${qNum}`)}>{text}</HighlightableSegment>
@@ -182,12 +188,20 @@ function Part2ContentInner(props: Props) {
                     <option value="">—</option>
                     {mapLabeling.letters.map((L) => (<option key={L} value={L}>{L}</option>))}
                   </select>
-                  {submitted && correct !== null && (<span className={`text-xs font-medium ${tickClass(correct)}`}>
-                      {correct ? "✓" : "✗"}
-                    </span>)}
-                  {submitted && correct === false && getCorrectAnswerText && (<span className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                      Correct: {getCorrectAnswerText(qNum)}
-                    </span>)}
+                  </div>
+                  {submitted && correct !== null ? (
+                    <ListeningAnswerFeedback
+                      correct={correct}
+                      correctText={correctText}
+                      submitted={submitted}
+                      preloadedExplanation={getPreloadedExplanation?.(qNum) ?? null}
+                      detailedExplanation={getDetailedExplanation?.(qNum) ?? null}
+                      questionNumber={qNum}
+                      showExplanation={showExplanation}
+                      onJumpToEvidence={onJumpToEvidence}
+                      reviewedStoragePrefix={reviewedStoragePrefix}
+                    />
+                  ) : null}
                 </li>);
                 })}
           </ul>
@@ -216,7 +230,7 @@ function Part2ContentInner(props: Props) {
             maxQ,
             key: `ct2-${i}`,
             el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={block.instruction} segmentIdPrefix={seg(`ct2-${i}-inst`)} instructionsClassName={ieltsPlainInstructionsClass}>
-        <ChooseTwoSection key={i} block={block} segmentIdPrefix={seg(`ct2`)} isCorrect={isCorrect} submitted={submitted} getChooseTwoSelection={props.getChooseTwoSelection} toggleChooseTwo={props.toggleChooseTwo} getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
+        <ChooseTwoSection key={i} block={block} segmentIdPrefix={seg(`ct2`)} isCorrect={isCorrect} submitted={submitted} getChooseTwoSelection={props.getChooseTwoSelection} toggleChooseTwo={props.toggleChooseTwo} getCorrectAnswerText={getCorrectAnswerText} instructionOutside {...reviewProps}/>
         </QuestionBlockHeading>),
         });
     });
@@ -229,7 +243,7 @@ function Part2ContentInner(props: Props) {
             maxQ,
             key: "match",
             el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={matching.instruction} segmentIdPrefix={seg("match-inst")} instructionsClassName={ieltsPlainInstructionsClass}>
-        <MatchingSection instruction={matching.instruction} title={matching.title} options={matching.events} items={matching.years.map((y) => ({ qNum: y.qNum, label: y.year }))} segmentIdPrefix={seg("match")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
+        <MatchingSection instruction={matching.instruction} title={matching.title} options={matching.events} items={matching.years.map((y) => ({ qNum: y.qNum, label: y.year }))} segmentIdPrefix={seg("match")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} instructionOutside {...reviewProps}/>
         </QuestionBlockHeading>),
         });
     }

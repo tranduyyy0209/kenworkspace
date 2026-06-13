@@ -7,10 +7,14 @@ import {
   ieltsExamHubBadgeClass,
   ieltsExamHubRowClass,
 } from "@/lib/ielts-exam-progress-shared";
+import type { WritingTask1GuideProgress } from "@/lib/writing-task1-guide";
+import type { WritingTask2GuideProgress } from "@/lib/writing-task2-guide";
 
 export type WritingProgressFeedback = {
   task1?: unknown;
   task2?: unknown;
+  task1Guide?: WritingTask1GuideProgress;
+  task2Guide?: WritingTask2GuideProgress;
 };
 
 export type WritingProgressEntry = {

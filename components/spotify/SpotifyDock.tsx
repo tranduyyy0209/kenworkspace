@@ -1462,7 +1462,6 @@ function SpotifyDockInner({
               playlistsLoading={playlistsLoading}
               playlistsLoadFailed={playlistsLoadFailed}
               selectedPlaylistId={selectedPlaylistId}
-              selectedPlaylistName={selectedPlaylistName}
               onSelectPlaylist={onSelectPlaylist}
               playlistTracks={playlistTracks}
               playlistTracksLoading={playlistTracksLoading}

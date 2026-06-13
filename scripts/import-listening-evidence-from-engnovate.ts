@@ -34,8 +34,13 @@ const detailOnly = args.includes("--detail-only");
 const detailDelayMs = Math.max(
   0,
   Number(args.find((a) => a.startsWith("--detailDelayMs="))?.slice("--detailDelayMs=".length)) ||
-    1200,
+    2500,
 );
+const onlyQuestionsArg = args.find((a) => a.startsWith("--only-questions="))?.slice("--only-questions=".length);
+const onlyMissing = args.includes("--only-missing");
+const onlyQuestions = onlyQuestionsArg
+  ? onlyQuestionsArg.split(",").map((s) => Number(s.trim())).filter(Number.isFinite)
+  : undefined;
 
 if (!setId || !testId) {
   console.error(
@@ -98,12 +103,24 @@ async function main() {
       console.error(`No existing evidence for ${key}. Run bulk import first.`);
       process.exit(1);
     }
-    console.log(`Enriching ${Object.keys(existingRows).length} questions with detailed explanations…`);
+    const missingQs = Object.entries(existingRows)
+      .filter(([, row]) => !row.detailedExplanation?.trim())
+      .map(([q]) => Number(q))
+      .filter(Number.isFinite)
+      .sort((a, b) => a - b);
+    const targetQs = onlyQuestions?.length
+      ? onlyQuestions
+      : onlyMissing
+        ? missingQs
+        : Object.keys(existingRows).map(Number);
+    console.log(
+      `Enriching ${targetQs.length} questions with detailed explanations (delay ${detailDelayMs}ms)…`,
+    );
     imported = await enrichListeningEvidenceWithDetailsViaBrowser(
       setId,
       testId,
       structuredClone(existingRows),
-      { nonce: nonceArg, delayMs: detailDelayMs },
+      { nonce: nonceArg, delayMs: detailDelayMs, onlyQuestions: targetQs },
     );
   } else if (fromJsonArg) {
     imported = await loadFromJson(fromJsonArg);
@@ -134,7 +151,8 @@ async function main() {
 
   const existingMod = await import("../lib/engnovate-listening-generated/evidence");
   const existing = structuredClone(existingMod.engnovateListeningEvidence ?? {});
-  existing[key] = imported;
+  const prev = existing[key] ?? {};
+  existing[key] = { ...prev, ...imported };
   writeEvidenceFile(evidencePath, existing);
   console.log(`Wrote ${evidencePath}`);
 }

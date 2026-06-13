@@ -230,16 +230,275 @@ body {
   margin-bottom: 0;
 }
 
+/* Listening transcript — dialogue (P1/P3) + monologue (P2/P4) */
+.ielts-transcript-chat {
+  padding-right: 0.15rem;
+}
+
+.ielts-transcript .transcript-chat-thread,
+.ielts-transcript .transcript-monologue-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* —— Dialogue: two speakers —— */
+.ielts-transcript .transcript-chat-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  max-width: 82%;
+}
+
+.ielts-transcript .transcript-chat-turn--male {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.ielts-transcript .transcript-chat-turn--female {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.ielts-transcript .transcript-chat-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.2rem;
+}
+
+.ielts-transcript .transcript-chat-turn--female .transcript-chat-meta {
+  flex-direction: row-reverse;
+}
+
+.ielts-transcript .transcript-chat-speaker {
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: rgb(113 113 122);
+}
+
+.dark .ielts-transcript .transcript-chat-speaker {
+  color: rgb(161 161 170);
+}
+
+.ielts-transcript .transcript-chat-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 9999px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ielts-transcript .transcript-chat-avatar--male {
+  background: rgb(228 228 231);
+  color: rgb(63 63 70);
+}
+
+.ielts-transcript .transcript-chat-avatar--female {
+  background: rgb(212 212 216);
+  color: rgb(82 82 91);
+}
+
+.dark .ielts-transcript .transcript-chat-avatar--male {
+  background: rgb(63 63 70);
+  color: rgb(212 212 216);
+}
+
+.dark .ielts-transcript .transcript-chat-avatar--female {
+  background: rgb(82 82 91);
+  color: rgb(228 228 231);
+}
+
+.ielts-transcript .transcript-chat-bubble {
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.ielts-transcript .transcript-chat-turn--male .transcript-chat-bubble {
+  background: rgb(241 245 249);
+  border: 1px solid rgb(226 232 240);
+  border-bottom-left-radius: 0.15rem;
+}
+
+.ielts-transcript .transcript-chat-turn--female .transcript-chat-bubble {
+  background: rgb(255 255 255);
+  border: 1px solid rgb(228 228 231);
+  border-bottom-right-radius: 0.15rem;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+/* P1/P3 dialogue — plain transcript, no chat bubbles */
+.ielts-transcript--dialogue .transcript-chat-turn--male .transcript-chat-bubble,
+.ielts-transcript--dialogue .transcript-chat-turn--female .transcript-chat-bubble {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.dark .ielts-transcript--dialogue .transcript-chat-turn--male .transcript-chat-bubble,
+.dark .ielts-transcript--dialogue .transcript-chat-turn--female .transcript-chat-bubble {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.dark .ielts-transcript .transcript-chat-turn--male .transcript-chat-bubble {
+  background: rgb(39 39 42);
+  border-color: rgb(63 63 70);
+}
+
+.dark .ielts-transcript .transcript-chat-turn--female .transcript-chat-bubble {
+  background: rgb(24 24 27);
+  border-color: rgb(63 63 70);
+  box-shadow: none;
+}
+
+.ielts-transcript .transcript-chat-line {
+  margin: 0;
+}
+
+.ielts-transcript .transcript-chat-line + .transcript-chat-line {
+  margin-top: 0.45rem;
+}
+
+/* —— Monologue: one speaker (P2/P4) —— */
+.ielts-transcript .transcript-monologue-block {
+  border: 1px solid rgb(228 228 231);
+  border-radius: 0.75rem;
+  background: rgb(255 255 255);
+  overflow: hidden;
+}
+
+.dark .ielts-transcript .transcript-monologue-block {
+  border-color: rgb(63 63 70);
+  background: rgb(24 24 27);
+}
+
+.ielts-transcript .transcript-monologue-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.85rem;
+  border-bottom: 1px solid rgb(244 244 245);
+  background: rgb(250 250 250);
+}
+
+.dark .ielts-transcript .transcript-monologue-header {
+  border-bottom-color: rgb(39 39 42);
+  background: rgb(39 39 42 / 0.5);
+}
+
+.ielts-transcript .transcript-monologue-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 9999px;
+  background: rgb(254 243 199);
+  color: rgb(180 83 9);
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.dark .ielts-transcript .transcript-monologue-avatar {
+  background: rgb(120 53 15 / 0.45);
+  color: rgb(253 230 138);
+}
+
+.ielts-transcript .transcript-monologue-speaker {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgb(82 82 91);
+}
+
+.dark .ielts-transcript .transcript-monologue-speaker {
+  color: rgb(161 161 170);
+}
+
+.ielts-transcript .transcript-monologue-body {
+  padding: 0.75rem 0.9rem 0.85rem;
+}
+
+.ielts-transcript .transcript-monologue-p {
+  margin: 0 0 0.7rem;
+  line-height: 1.7;
+  font-size: 0.9375rem;
+  color: rgb(39 39 42);
+}
+
+.ielts-transcript .transcript-monologue-p:last-child {
+  margin-bottom: 0;
+}
+
+.dark .ielts-transcript .transcript-monologue-p {
+  color: rgb(228 228 231);
+}
+
+.ielts-transcript .transcript-chat-separator {
+  align-self: stretch;
+  padding: 0.1rem 0;
+}
+
+.ielts-transcript .transcript-chat-separator-line {
+  border: 0;
+  border-top: 1px dashed rgb(212 212 216);
+  margin: 0;
+}
+
+.dark .ielts-transcript .transcript-chat-separator-line {
+  border-top-color: rgb(63 63 70);
+}
+
 /* Listening — karaoke paragraph synced to audio */
+.ielts-transcript .transcript-chat-line.transcript-paragraph-active,
+.ielts-transcript .transcript-monologue-p.transcript-paragraph-active,
+.ielts-transcript .transcript-chat-turn.transcript-paragraph-active .transcript-chat-bubble,
 .ielts-transcript p.transcript-paragraph-active {
   background: rgb(254 240 138 / 0.7);
   border-radius: 0.2rem;
   transition: background-color 0.15s ease;
 }
 
+.dark .ielts-transcript .transcript-chat-line.transcript-paragraph-active,
+.dark .ielts-transcript .transcript-monologue-p.transcript-paragraph-active,
+.dark .ielts-transcript .transcript-chat-turn.transcript-paragraph-active .transcript-chat-bubble,
 .dark .ielts-transcript p.transcript-paragraph-active {
   background: rgb(113 63 18 / 0.45);
   color: #fef9c3;
+}
+
+/* Listening — answer sentence pulses when audio reaches it */
+.ielts-transcript .transcript-chat-line.transcript-answer-sentence-active,
+.ielts-transcript .transcript-monologue-p.transcript-answer-sentence-active,
+.ielts-transcript .transcript-chat-turn.transcript-answer-sentence-active .transcript-chat-bubble,
+.ielts-transcript p.transcript-answer-sentence-active {
+  background: rgb(251 191 36 / 0.55) !important;
+  border-radius: 0.2rem;
+  box-shadow: inset 0 0 0 2px rgb(245 158 11 / 0.35);
+  transition: background-color 0.15s ease;
+}
+
+.dark .ielts-transcript .transcript-chat-line.transcript-answer-sentence-active,
+.dark .ielts-transcript .transcript-monologue-p.transcript-answer-sentence-active,
+.dark .ielts-transcript .transcript-chat-turn.transcript-answer-sentence-active .transcript-chat-bubble,
+.dark .ielts-transcript p.transcript-answer-sentence-active {
+  background: rgb(180 83 9 / 0.55) !important;
+  color: #fffbeb !important;
+  box-shadow: inset 0 0 0 2px rgb(245 158 11 / 0.3);
 }
 
 /* Listening — answer word pulses when audio reaches it */
@@ -256,9 +515,9 @@ body {
   box-shadow: 0 0 0 2px rgb(245 158 11 / 0.35);
 }
 
-/* Explanation highlight text */
+/* Explanation highlight text — amber/zinc như karaoke transcript */
 .explanation-highlight {
-  background-color: #ffe4e6 !important;
+  background-color: rgb(254 240 138 / 0.55) !important;
   padding: 0.12em 0.2em !important;
   border-radius: 2px !important;
   color: #27272a !important;
@@ -270,8 +529,8 @@ body {
 }
 
 .dark .explanation-highlight {
-  background-color: rgba(244, 63, 94, 0.2) !important;
-  color: #fafafa !important;
+  background-color: rgb(113 63 18 / 0.35) !important;
+  color: #fef9c3 !important;
 }
 
 /* Default explanation number badge */
@@ -331,18 +590,18 @@ body {
 
 /* Wrong sentence block */
 .ielts-transcript p.transcript-sentence-wrong {
-  background-color: rgba(244, 63, 94, 0.15);
+  background-color: rgb(254 226 226 / 0.35);
   border-radius: 0.5rem;
   padding: 0.25rem 0.4rem;
 }
 
 .dark .ielts-transcript p.transcript-sentence-wrong {
-  background-color: rgba(244, 63, 94, 0.2);
+  background-color: rgb(127 29 29 / 0.25);
 }
 
 /* Wrong answer inline text */
 .transcript-answer-wrong {
-  background-color: #fecaca !important;
+  background-color: rgb(254 226 226 / 0.45) !important;
   padding: 0.12em 0.2em !important;
   border-radius: 2px !important;
   font-weight: inherit;
@@ -354,8 +613,8 @@ body {
 }
 
 .dark .transcript-answer-wrong {
-  background-color: rgba(248, 113, 113, 0.28) !important;
-  color: #fafafa !important;
+  background-color: rgb(127 29 29 / 0.35) !important;
+  color: #fef2f2 !important;
 }
 
 /* =========================================================
@@ -374,9 +633,9 @@ body {
   .transcript-badge-wrong.ielts-listening-explanation-number,
 .explanation-highlight
   .transcript-badge-correct.ielts-listening-explanation-number {
-  background-color: #ffe4e6 !important;
+  background-color: rgb(254 240 138 / 0.55) !important;
   color: #27272a !important;
-  border-color: #27272a !important;
+  border-color: #52525b !important;
   box-shadow: none !important;
   margin-left: 0.2em !important;
   vertical-align: middle !important;
@@ -392,9 +651,9 @@ body {
   + .transcript-badge-wrong.ielts-listening-explanation-number,
 .explanation-highlight
   + .transcript-badge-correct.ielts-listening-explanation-number {
-  background-color: #ffe4e6 !important;
+  background-color: rgb(254 240 138 / 0.55) !important;
   color: #27272a !important;
-  border-color: #27272a !important;
+  border-color: #52525b !important;
   box-shadow: none !important;
   margin-left: 0.2em !important;
   vertical-align: middle !important;
@@ -427,9 +686,9 @@ body {
 .dark
   .explanation-highlight
   + .transcript-badge-correct.ielts-listening-explanation-number {
-  background-color: rgba(244, 63, 94, 0.2) !important;
-  color: #fafafa !important;
-  border-color: #fafafa !important;
+  background-color: rgb(113 63 18 / 0.35) !important;
+  color: #fef9c3 !important;
+  border-color: #fef9c3 !important;
 }
 
 /* Selectable transcript text */
@@ -1746,18 +2005,24 @@ body {
   padding-right: 0.375rem;
 }
 
-.ielts-reading-evidence-highlight {
-  background-color: #a5f3fc !important;
-  color: #0f172a !important;
+.ielts-reading-evidence-highlight,
+.ielts-reading-answer-highlight {
+  /* Inherits .explanation-highlight amber/zinc tokens */
 }
 
-.dark .ielts-reading-evidence-highlight {
-  background-color: rgba(34, 211, 238, 0.28) !important;
-  color: #ecfeff !important;
+.dark .ielts-reading-evidence-highlight,
+.dark .ielts-reading-answer-highlight {
+  /* Inherits .dark .explanation-highlight */
 }
 
-.ielts-reading-passage-body mark.ielts-reading-evidence-highlight.transcript-answer-active {
-  box-shadow: 0 0 0 2px rgb(14 165 233 / 0.45);
+.ielts-reading-passage-body mark.ielts-reading-evidence-highlight.transcript-answer-active,
+.ielts-reading-passage-body mark.ielts-reading-answer-highlight.transcript-answer-active {
+  box-shadow: 0 0 0 2px rgb(245 158 11 / 0.45);
+}
+
+.dark .ielts-reading-passage-body mark.ielts-reading-evidence-highlight.transcript-answer-active,
+.dark .ielts-reading-passage-body mark.ielts-reading-answer-highlight.transcript-answer-active {
+  box-shadow: 0 0 0 2px rgb(245 158 11 / 0.35);
 }
 
 .ielts-reading-explanation-number {

@@ -100,6 +100,7 @@ export async function saveWritingExamProgress(input: {
   testId: string;
   task1Html: string;
   task2Html: string;
+  feedback?: Record<string, unknown>;
 }) {
   if (input.user) {
     return upsertWritingProgress({
@@ -107,6 +108,7 @@ export async function saveWritingExamProgress(input: {
       testId: input.testId,
       task1Html: input.task1Html,
       task2Html: input.task2Html,
+      ...(input.feedback ? { feedback: input.feedback } : {}),
     });
   }
   const result = await upsertPublicWriting({

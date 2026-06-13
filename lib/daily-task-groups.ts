@@ -18,10 +18,8 @@ export const IELTS_TASK_IDS = [
   "ielts_watch",
 ] as const;
 
-/** Tick-once tasks — sidebar shows 0/1 until completed. */
+/** Tick-once tasks — sidebar shows 0/1 until completed (no counter progress). */
 export const ONE_SHOT_DAILY_TASK_IDS = new Set<string>([
-  "ielts_reading_passage",
-  "ielts_listening_part",
   "ielts_speaking_practice",
 ]);
 

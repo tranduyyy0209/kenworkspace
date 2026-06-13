@@ -23,7 +23,7 @@ interface Props {
 }
 
 export type AudioPlayerHandle = {
-  seekTo: (timeSec: number) => void;
+  seekTo: (timeSec: number, opts?: { play?: boolean }) => void;
 };
 
 function getPlaybackDuration(
@@ -104,19 +104,30 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(function AudioPl
     [readDuration],
   );
 
+  const resumeCtx = useCallback(async () => {
+    if (ctxRef.current?.state === "suspended") {
+      await ctxRef.current.resume().catch(() => {});
+    }
+  }, []);
+
   useImperativeHandle(
     ref,
     () => ({
-      seekTo: (timeSec: number) => {
+      seekTo: (timeSec: number, opts?: { play?: boolean }) => {
         const audio = audioRef.current;
         if (!audio) return;
         const max = readDuration(audio);
         if (max <= 0) return;
         audio.currentTime = Math.max(0, Math.min(max, timeSec));
         emitTime(audio);
+        if (opts?.play) {
+          void resumeCtx().then(() => {
+            void audio.play().catch(() => {});
+          });
+        }
       },
     }),
-    [emitTime, readDuration],
+    [emitTime, readDuration, resumeCtx],
   );
 
   const previewAtRatio = useCallback(
@@ -185,12 +196,6 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(function AudioPl
       audio.volume = Math.min(1, effective);
     }
   }, [volume, muted]);
-
-  const resumeCtx = async () => {
-    if (ctxRef.current?.state === "suspended") {
-      await ctxRef.current.resume().catch(() => {});
-    }
-  };
 
   const togglePlay = async () => {
     const audio = audioRef.current;

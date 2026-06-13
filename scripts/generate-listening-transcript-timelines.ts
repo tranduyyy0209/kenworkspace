@@ -13,11 +13,14 @@ import { getListeningTranscriptHtml } from "../lib/listening-transcripts";
 import {
     alignAnswerMarksToWhisperWords,
     alignParagraphsToWhisperSegments,
+    alignParagraphsToWhisperWords,
     buildMergedAnswerTimeline,
     buildProportionalAnswerTimeline,
     buildProportionalParagraphTimeline,
     extractAnswerMarksFromTranscriptHtml,
     extractParagraphsFromTranscriptHtml,
+    isHealthyParagraphTimeline,
+    repairParagraphTimeline,
 } from "../lib/listening-transcript-align";
 import { getAudioDurationSecFromFile } from "./listening-audio-duration";
 import type { ListeningTranscriptTimelineMap } from "../lib/listening-transcript-timeline-types";
@@ -334,7 +337,21 @@ async function main(): Promise<void> {
                     ) {
                         durationSec = verbose.duration;
                     }
-                    if (verbose?.segments?.length) {
+                    if (verbose?.words?.length) {
+                        const whisperParagraphs = alignParagraphsToWhisperWords(
+                            paragraphs,
+                            verbose.words,
+                            {
+                                fallbackSegments: verbose.segments,
+                                minConfidence: 0.35,
+                                debugKey: key,
+                            },
+                        );
+                        if (whisperParagraphs.length) {
+                            timings = whisperParagraphs;
+                            method = "whisper";
+                        }
+                    } else if (verbose?.segments?.length) {
                         const whisperParagraphs = alignParagraphsToWhisperSegments(
                             paragraphs,
                             verbose.segments,
@@ -371,6 +388,17 @@ async function main(): Promise<void> {
                 if (!timings.length || durationSec <= 0) {
                     failed++;
                     continue;
+                }
+
+                if (
+                    method === "whisper" &&
+                    !isHealthyParagraphTimeline(timings, durationSec)
+                ) {
+                    timings = repairParagraphTimeline(
+                        paragraphs,
+                        timings,
+                        durationSec,
+                    );
                 }
 
                 map[key] = {

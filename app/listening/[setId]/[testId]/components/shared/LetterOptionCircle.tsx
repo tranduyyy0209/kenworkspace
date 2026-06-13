@@ -1,5 +1,10 @@
 "use client";
 
+import {
+    letterOptionCorrectClass,
+    letterOptionWrongClass,
+} from "@/components/ielts";
+
 type Props = {
     letter: string;
     selected: boolean;
@@ -22,10 +27,8 @@ export function LetterOptionCircle({
         "bg-zinc-900 text-white ring-1 ring-zinc-300 dark:bg-zinc-100 dark:text-zinc-900 dark:ring-zinc-500/40";
     const unselectedStyle =
         "border border-zinc-300 bg-white text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
-    const wrongStyle =
-        "!bg-rose-500 !text-white !border !border-rose-500 !ring-1 !ring-rose-300 dark:!bg-rose-600 dark:!border-rose-600 dark:!ring-rose-600";
-    const correctStyle =
-        "!bg-emerald-600 !text-white !ring-1 !ring-emerald-300 dark:!ring-emerald-600";
+    const wrongStyle = letterOptionWrongClass;
+    const correctStyle = letterOptionCorrectClass;
 
     let stateClass: string;
     if (selected && disabled) {

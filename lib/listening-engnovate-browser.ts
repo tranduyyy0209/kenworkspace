@@ -189,11 +189,41 @@ export async function enrichListeningEvidenceWithDetailsViaBrowser(
   setId: string,
   testId: string,
   imported: Record<number, EngnovateListeningEvidenceRow>,
-  options?: { nonce?: string; delayMs?: number },
+  options?: {
+    nonce?: string;
+    delayMs?: number;
+    onlyQuestions?: number[];
+    maxRetries?: number;
+  },
 ): Promise<Record<number, EngnovateListeningEvidenceRow>> {
   const url = listeningEngnovatePageUrl(setId, testId);
   const browser = await chromium.launch({ headless: true });
-  const delayMs = Math.max(0, options?.delayMs ?? 1200);
+  const delayMs = Math.max(0, options?.delayMs ?? 2500);
+  const maxRetries = Math.max(1, options?.maxRetries ?? 4);
+
+  async function fetchDetailWithRetry(
+    page: Page,
+    body: URLSearchParams,
+    qNum: number,
+  ): Promise<string> {
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < maxRetries; attempt += 1) {
+      try {
+        return await postListeningExplainInPage(page, body);
+      } catch (err) {
+        lastErr = err;
+        const message = err instanceof Error ? err.message : String(err);
+        const is429 = /\b429\b/.test(message);
+        if (!is429 || attempt >= maxRetries - 1) throw err;
+        const backoffMs = delayMs * (attempt + 2) + 4000;
+        console.warn(
+          `  Q${qNum} rate-limited (429), retry ${attempt + 2}/${maxRetries} in ${(backoffMs / 1000).toFixed(0)}s…`,
+        );
+        await page.waitForTimeout(backoffMs);
+      }
+    }
+    throw lastErr;
+  }
 
   try {
     const page = await browser.newPage({
@@ -219,18 +249,26 @@ export async function enrichListeningEvidenceWithDetailsViaBrowser(
     }
 
     let rows = attachListeningQuestionMeta(imported, meta);
-    const questionNumbers = Object.keys(rows)
+    let questionNumbers = Object.keys(rows)
       .map(Number)
       .filter(Number.isFinite)
       .sort((a, b) => a - b);
+    if (options?.onlyQuestions?.length) {
+      const allow = new Set(options.onlyQuestions);
+      questionNumbers = questionNumbers.filter((q) => allow.has(q));
+    }
     const requests = buildListeningExplainRequests(meta, questionNumbers);
 
     for (let i = 0; i < requests.length; i += 1) {
       const request = requests[i];
       const qNum = request.globalQuestionNumber;
+      if (rows[qNum]?.detailedExplanation?.trim()) {
+        console.log(`  [${i + 1}/${requests.length}] Q${qNum} detail skip (already have)`);
+        continue;
+      }
       try {
         const body = buildListeningExplainBody(meta, request, options?.nonce);
-        const detailedExplanation = await postListeningExplainInPage(page, body);
+        const detailedExplanation = await fetchDetailWithRetry(page, body, qNum);
         rows[qNum] = {
           ...rows[qNum],
           sectionId: request.sectionId,

@@ -89,7 +89,7 @@ function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
         badgeVariant: notesBadgeVariant,
     };
     if (!content) {
-        return (<GenericPartContent partNumber={4} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText}/>);
+        return (<GenericPartContent partNumber={4} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText} {...reviewProps}/>);
     }
     if (isPart4ContentData(content)) {
         const { singleChoice, notes } = content;
@@ -198,6 +198,6 @@ function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
         </section>
       </QuestionBlockHeading>);
     }
-    return (<GenericPartContent partNumber={4} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText}/>);
+    return (<GenericPartContent partNumber={4} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText} {...reviewProps}/>);
 }
 export const Part4Content = memo(Part4ContentInner);

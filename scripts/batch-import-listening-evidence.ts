@@ -83,7 +83,7 @@ function parseArgs(argv: string[]): CliOptions {
     continueOnError: argv.includes("--continueOnError"),
     skipExisting: !argv.includes("--force"),
     withDetail: argv.includes("--with-detail"),
-    detailDelayMs: Math.max(0, getNum("--detailDelayMs=") ?? 1200),
+    detailDelayMs: Math.max(0, getNum("--detailDelayMs=") ?? 4000),
   };
 }
 
@@ -120,11 +120,13 @@ function runImport(
   detailOnly: boolean,
 ): Promise<{ code: number | null; output: string }> {
   const args = ["tsx", IMPORT_SCRIPT, job.setId, job.testId];
-  if (options.withDetail) {
-    args.push("--with-detail");
-    if (detailOnly) args.push("--detail-only");
-    args.push(`--detailDelayMs=${options.detailDelayMs}`);
-  }
+    if (options.withDetail) {
+      args.push("--with-detail");
+      if (detailOnly) {
+        args.push("--detail-only", "--only-missing");
+      }
+      args.push(`--detailDelayMs=${options.detailDelayMs}`);
+    }
 
   return new Promise((resolve) => {
     const child = spawn("npx", args, {

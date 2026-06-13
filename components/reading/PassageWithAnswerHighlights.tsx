@@ -299,7 +299,7 @@ export function PassageWithAnswerHighlights({
               className={
                 p.mode === "evidence"
                   ? "explanation-highlight ielts-reading-evidence-highlight"
-                  : "rounded-sm bg-emerald-200/95 px-1 py-0.5 font-medium text-emerald-950 ring-1 ring-emerald-400/60 dark:bg-emerald-500/35 dark:text-emerald-50 dark:ring-emerald-400/50"
+                  : "explanation-highlight ielts-reading-answer-highlight"
               }
               id={
                 p.mode === "evidence"

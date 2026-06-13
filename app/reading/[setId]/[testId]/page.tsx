@@ -6,7 +6,7 @@ import { ArrowLeft, BookText, ChevronLeft, ChevronRight, LayoutGrid, Loader2, Ma
 import { IeltsReadingPrintSheet } from "@/components/reading/IeltsReadingPrintSheet";
 import "@/components/ielts/ielts-exam-pdf.css";
 import { exportIeltsExamToPdf } from "@/lib/export-ielts-exam-pdf";
-import { AddFlashcardModal, HighlightableSegment, HighlightsContext, IeltsExamLookupStack, useFullscreen, getSelectionHighlightInfo, type Highlight, type IeltsExamToolbarState, } from "@/components/ielts";
+import { AddFlashcardModal, HighlightableSegment, HighlightsContext, IeltsExamLookupStack, useFullscreen, getSelectionHighlightInfo, questionNavAnsweredClass, questionNavUnansweredClass, qBadgeBorderCorrectClass, qBadgeBorderNeutralClass, qBadgeBorderWrongClass, questionBoardUnansweredClass, type Highlight, type IeltsExamToolbarState, } from "@/components/ielts";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
@@ -66,8 +66,11 @@ import {
 import {
     buildReviewFromBundledEvidence,
     bundledToStoredExplanations,
+    getBundledReadingEvidenceRows,
     hasBundledReadingEvidence,
 } from "@/lib/reading-bundled-evidence";
+import { IeltsQuestionTutorProvider } from "@/components/ielts/IeltsQuestionTutorProvider";
+import { buildReadingQuestionTutorContext } from "@/lib/ielts-question-tutor-build";
 import {
     blockOverlapsQuestionRange,
     parseReadingSectionPracticeParams,
@@ -189,6 +192,37 @@ export default function ReadingTestPage() {
         [setId, testId],
     );
     const correctAnswers = data?.correctAnswers;
+    const buildTutorContext = useCallback(
+        (qNum: number) => {
+            if (!setId || !testId) return null;
+            const bundled = getBundledReadingEvidenceRows(setId, testId)?.[qNum];
+            const online = explanationsByQuestion[qNum];
+            const expected = correctAnswers?.[qNum];
+            const correctLabel =
+                expected == null
+                    ? undefined
+                    : Array.isArray(expected)
+                      ? expected.join(" / ")
+                      : String(expected);
+            return buildReadingQuestionTutorContext({
+                setId,
+                testId,
+                questionNumber: qNum,
+                userAnswer:
+                    typeof answers[qNum] === "string"
+                        ? answers[qNum]
+                        : answers[qNum] != null
+                          ? String(answers[qNum])
+                          : undefined,
+                correctAnswer: correctLabel,
+                bundledEvidence:
+                    online?.evidenceText?.trim() || bundled?.evidenceText?.trim(),
+                content,
+                testLabel: data ? `${data.set.title} — ${data.label}` : undefined,
+            });
+        },
+        [setId, testId, answers, correctAnswers, explanationsByQuestion, content, data],
+    );
     const hasContent = content != null && "passages" in content && "parts" in content;
     const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => {
         if (start >= end)
@@ -894,10 +928,10 @@ export default function ReadingTestPage() {
                             "flex h-6 min-w-6 shrink-0 items-center justify-center rounded border px-1 text-[10px] font-semibold transition hover:opacity-90";
                         const color =
                             correct === true
-                                ? "border-emerald-600 bg-emerald-600 text-white"
+                                ? qBadgeBorderCorrectClass
                                 : correct === false
-                                  ? "border-rose-600 bg-rose-600 text-white"
-                                  : "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
+                                  ? qBadgeBorderWrongClass
+                                  : qBadgeBorderNeutralClass;
                         return (
                             <Tooltip
                                 key={qNum}
@@ -1085,7 +1119,7 @@ export default function ReadingTestPage() {
                       type="button"
                       onClick={() => setCurrentPart(section as 1 | 2 | 3)}
                       className={`flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors hover:opacity-90 ${isCurrent
-                        ? "border-red-500 bg-red-50 text-red-800 dark:border-red-600 dark:bg-red-950/50 dark:text-red-200"
+                        ? "border-zinc-800 bg-zinc-800 text-white dark:border-zinc-200 dark:bg-zinc-100 dark:text-zinc-900"
                         : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"}`}
                       aria-current={isCurrent ? "true" : undefined}
                     >
@@ -1111,8 +1145,8 @@ export default function ReadingTestPage() {
               const answered = (answers[qNum] ?? "").trim() !== "";
               return (
                 <span key={qNum} className={`inline-flex h-7 w-7 items-center justify-center rounded-md border text-xs font-medium ${answered
-                  ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:border-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-200"
-                  : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"}`}>
+                  ? questionNavAnsweredClass
+                  : questionNavUnansweredClass}`}>
                   {qNum}
                 </span>
               );
@@ -1174,6 +1208,7 @@ export default function ReadingTestPage() {
         }
       >
         <HighlightsContext.Provider value={highlightsValue}>
+        <IeltsQuestionTutorProvider buildContext={buildTutorContext}>
         <ReadingExplanationProvider
           explanations={explanationsByQuestion}
           results={submitResultsByQuestion}
@@ -1199,7 +1234,7 @@ export default function ReadingTestPage() {
             <IeltsExamLookupStack
                 toolbar={toolbar}
                 dismissRootRef={examContentRef}
-                showHighlightButtons={!submitted}
+                showHighlightButtons
                 onHighlight={handleHighlightClick}
                 onUnhighlight={handleUnhighlightClick}
                 onFlashcard={handleFlashcardClick}
@@ -1229,6 +1264,7 @@ export default function ReadingTestPage() {
             />
         )}
         </ReadingExplanationProvider>
+        </IeltsQuestionTutorProvider>
         </HighlightsContext.Provider>
       </IeltsExamSectionFrame>
 
@@ -1258,8 +1294,8 @@ export default function ReadingTestPage() {
                         setCurrentPart(section as 1 | 2 | 3);
                         setShowQuestionBoard(false);
                     }} className={`flex h-10 w-full cursor-pointer items-center justify-center rounded-lg border text-sm font-medium transition ${answered
-                        ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:border-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-200"
-                        : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"}`}>
+                        ? questionNavAnsweredClass
+                        : questionBoardUnansweredClass}`}>
                         {qNum}
                       </button>
                     </Tooltip>);

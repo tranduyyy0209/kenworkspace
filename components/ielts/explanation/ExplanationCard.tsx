@@ -7,8 +7,10 @@ import {
   Loader2,
   MapPin,
   RotateCcw,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import type { ParsedExplanation } from "@/lib/ielts-explanation/types";
 import { explanationToPlainText } from "@/lib/ielts-explanation/parse-explanation";
 import {
@@ -25,6 +27,7 @@ type ExplanationCardProps = {
   retryable?: boolean;
   onRetry?: () => void;
   onJumpToEvidence?: (quotes: string[], questionNumber?: number) => void;
+  onClose?: () => void;
   reviewedKey?: string;
   className?: string;
 };
@@ -37,9 +40,11 @@ export function ExplanationCard({
   retryable = false,
   onRetry,
   onJumpToEvidence,
+  onClose,
   reviewedKey,
   className = "",
 }: ExplanationCardProps) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const [reviewed, setReviewed] = useState(false);
 
@@ -91,10 +96,10 @@ export function ExplanationCard({
   if (error) {
     return (
       <div
-        className={`ielts-explanation-card mt-2 rounded-xl border border-rose-200 bg-rose-50/70 p-3 dark:border-rose-900/60 dark:bg-rose-950/20 ${className}`}
+        className={`ielts-explanation-card mt-2 rounded-xl border border-zinc-200/90 bg-zinc-50/80 p-3 dark:border-zinc-700 dark:bg-zinc-900/50 ${className}`}
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex items-start gap-2 text-sm text-rose-800 dark:text-rose-200">
+          <div className="flex items-start gap-2 text-sm text-red-700 dark:text-red-400">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             <span>{error}</span>
           </div>
@@ -102,7 +107,7 @@ export function ExplanationCard({
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-rose-300 bg-white px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:bg-zinc-900 dark:text-rose-200 dark:hover:bg-rose-950/30"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden />
               Retry
@@ -143,7 +148,7 @@ export function ExplanationCard({
               onClick={() =>
                 onJumpToEvidence(quotes, data.questionNumber ?? undefined)
               }
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/30"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
               <MapPin className="h-3.5 w-3.5" aria-hidden />
               Jump to evidence
@@ -164,6 +169,16 @@ export function ExplanationCard({
               className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
               {reviewed ? "Unmark" : "Mark reviewed"}
+            </button>
+          ) : null}
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex cursor-pointer items-center justify-center rounded-md p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+              aria-label={t("close")}
+            >
+              <X className="h-3.5 w-3.5" aria-hidden />
             </button>
           ) : null}
         </div>

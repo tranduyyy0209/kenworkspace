@@ -10,16 +10,16 @@ import {
 } from "lucide-react";
 
 const ANSWER_STYLES: Record<string, string> = {
-  TRUE: "bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-800/60",
-  YES: "bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-800/60",
-  FALSE: "bg-rose-50 text-rose-800 ring-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:ring-rose-800/60",
-  NO: "bg-rose-50 text-rose-800 ring-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:ring-rose-800/60",
-  "NOT GIVEN": "bg-amber-50 text-amber-900 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-800/50",
+  TRUE: "bg-zinc-100 text-emerald-800 ring-zinc-200 dark:bg-zinc-800 dark:text-emerald-300 dark:ring-zinc-700",
+  YES: "bg-zinc-100 text-emerald-800 ring-zinc-200 dark:bg-zinc-800 dark:text-emerald-300 dark:ring-zinc-700",
+  FALSE: "bg-zinc-100 text-red-700 ring-zinc-200 dark:bg-zinc-800 dark:text-red-400 dark:ring-zinc-700",
+  NO: "bg-zinc-100 text-red-700 ring-zinc-200 dark:bg-zinc-800 dark:text-red-400 dark:ring-zinc-700",
+  "NOT GIVEN": "bg-zinc-100 text-amber-900 ring-zinc-200 dark:bg-zinc-800 dark:text-amber-200 dark:ring-zinc-700",
 };
 
 function defaultAnswerStyle(answer: string) {
   if (/^[A-H]$/.test(answer)) {
-    return "bg-sky-50 text-sky-900 ring-sky-200 dark:bg-sky-950/40 dark:text-sky-200 dark:ring-sky-800/50";
+    return "bg-zinc-100 text-zinc-800 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-zinc-700";
   }
   return "bg-zinc-100 text-zinc-800 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-zinc-700";
 }
@@ -46,27 +46,27 @@ const SECTION_META: Record<
   evidence: {
     title: "Passage Evidence",
     icon: <BookOpen className="h-4 w-4" aria-hidden />,
-    accent: "text-emerald-700 dark:text-emerald-300",
+    accent: "text-zinc-700 dark:text-zinc-300",
   },
   answer: {
     title: "Correct Answer",
     icon: <CheckCircle2 className="h-4 w-4" aria-hidden />,
-    accent: "text-sky-700 dark:text-sky-300",
+    accent: "text-zinc-800 dark:text-zinc-200",
   },
   reason: {
     title: "Why this is correct",
     icon: <HelpCircle className="h-4 w-4" aria-hidden />,
-    accent: "text-violet-700 dark:text-violet-300",
+    accent: "text-zinc-700 dark:text-zinc-300",
   },
   wrong: {
     title: "Why other choices are wrong",
     icon: <XCircle className="h-4 w-4" aria-hidden />,
-    accent: "text-rose-700 dark:text-rose-300",
+    accent: "text-zinc-600 dark:text-zinc-400",
   },
   quote: {
     title: "Evidence quote",
     icon: <Quote className="h-4 w-4" aria-hidden />,
-    accent: "text-emerald-700 dark:text-emerald-300",
+    accent: "text-zinc-700 dark:text-zinc-300",
   },
 };
 
@@ -107,7 +107,7 @@ export function ExplanationTextWithQuotes({ text }: { text: string }) {
         part.type === "quote" ? (
           <blockquote
             key={`q-${index}`}
-            className="rounded-lg border-l-4 border-emerald-400/80 bg-emerald-50/70 px-3 py-2 text-sm italic text-emerald-950 dark:border-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-100"
+            className="rounded-lg border-l-4 border-zinc-300 bg-zinc-50 px-3 py-2 text-sm italic text-zinc-800 dark:border-zinc-600 dark:bg-zinc-800/60 dark:text-zinc-200"
           >
             <span className="whitespace-pre-line">{part.value}</span>
           </blockquote>

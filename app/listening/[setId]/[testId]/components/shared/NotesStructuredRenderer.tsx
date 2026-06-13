@@ -6,6 +6,10 @@ import { inputClass, ieltsCorrectAnswerArrowClass, ieltsCorrectAnswerHintClass }
 import { notesStructuredContentClass, notesSectionGapClass, notesSubtitleClass, notesTitleCenteredClass, notesSubsectionTitleClass, notesIntroLineClass, } from "./questionStyles";
 import { HighlightableSegment } from "../HighlightContext";
 import { PdfFillBlank } from "@/components/reading/reading-pdf-ui";
+import { ListeningAnswerFeedback } from "@/components/listening/listening-answer-feedback";
+import type { ListeningReviewExplanationProps } from "@/lib/listening-review-explanation";
+import { useIeltsQuestionTutorAvailable } from "@/components/ielts/IeltsQuestionTutorProvider";
+import { useScrollToAnswer } from "../ScrollToAnswerContext";
 /** Tiêu đề dạng I. / II. … (mục lớn giữa trang như Cambridge). */
 function isRomanMajorSectionTitle(title: string | undefined): boolean {
     if (!title)
@@ -27,7 +31,8 @@ type RendererProps = {
     /** Reading notes: keep blank + badge on same line as surrounding text. */
     compactInlineBlank?: boolean;
     pdfMode?: boolean;
-};
+    tutorAvailable?: boolean;
+} & ListeningReviewExplanationProps;
 function renderInlinePart(part: InlinePart, key: string | number, textSegmentId: string, props: {
     answers: Record<number, string>;
     updateAnswer: (qNum: number, value: string) => void;
@@ -38,7 +43,9 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
     badgeVariant: "badge" | "outline" | "pdf";
     compactInlineBlank?: boolean;
     pdfMode?: boolean;
-}): React.ReactNode {
+    tutorAvailable?: boolean;
+    scrollToAnswer?: ((qNum: number) => void) | null;
+} & ListeningReviewExplanationProps): React.ReactNode {
     if (part.type === "text") {
         if (part.boldLabel) {
             return (<HighlightableSegment key={key} id={textSegmentId} as="strong" className="font-semibold text-zinc-900 dark:text-zinc-100">
@@ -56,14 +63,83 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
         props.getCorrectAnswerText
         ? props.getCorrectAnswerText(qNum)
         : null;
+    const preloadedExplanation = props.getPreloadedExplanation?.(qNum) ?? null;
+    const detailedExplanation = props.getDetailedExplanation?.(qNum) ?? null;
+    const showInlineHint = Boolean(
+        props.compactInlineBlank && props.submitted && correct === false && correctText,
+    );
+    const showReviewBlock = props.submitted && !props.pdfMode && correct !== null;
     if (props.compactInlineBlank) {
         return (
             <span
                 key={key}
                 id={`reading-answer-${qNum}`}
-                className="mx-0.5 inline-flex items-baseline gap-0.5 whitespace-normal align-baseline"
+                className="mx-0.5 inline-flex flex-col items-start gap-1 align-baseline whitespace-normal"
                 data-question-number={qNum}
             >
+                <span className="inline-flex flex-wrap items-baseline gap-0.5 align-baseline">
+                    <QBadge
+                        qNum={qNum}
+                        correct={correct}
+                        variant={props.badgeVariant}
+                    />
+                    {props.pdfMode ? (
+                        <PdfFillBlank value={props.answers[qNum]} />
+                    ) : (
+                        <input
+                            type="text"
+                            value={props.answers[qNum] ?? ""}
+                            onChange={(e) =>
+                                props.updateAnswer(qNum, e.target.value)
+                            }
+                            disabled={props.submitted}
+                            aria-label={`Answer ${qNum}`}
+                            className={inputClass(correct, props.defaultWidth)}
+                        />
+                    )}
+                    {showInlineHint ? (
+                        <button
+                            type="button"
+                            onClick={() => props.scrollToAnswer?.(qNum)}
+                            className="inline-flex cursor-pointer items-baseline gap-0.5 rounded-sm hover:bg-zinc-100 dark:hover:bg-zinc-800/80"
+                        >
+                            <span
+                                className={ieltsCorrectAnswerArrowClass}
+                                aria-hidden
+                            >
+                                →
+                            </span>
+                            <span className={ieltsCorrectAnswerHintClass}>
+                                {correctText}
+                            </span>
+                        </button>
+                    ) : null}
+                </span>
+                {showReviewBlock ? (
+                    <ListeningAnswerFeedback
+                        correct={correct}
+                        correctText={correctText}
+                        submitted={props.submitted}
+                        preloadedExplanation={preloadedExplanation}
+                        detailedExplanation={detailedExplanation}
+                        questionNumber={qNum}
+                        showExplanation={props.showExplanation}
+                        onJumpToEvidence={props.onJumpToEvidence}
+                        reviewedStoragePrefix={props.reviewedStoragePrefix}
+                        hideCorrectLine={showInlineHint}
+                        compact={props.compactInlineBlank}
+                    />
+                ) : null}
+            </span>
+        );
+    }
+    return (
+        <span
+            key={key}
+            className="mx-0.5 inline-flex flex-col items-start gap-1 align-baseline whitespace-normal"
+            data-question-number={qNum}
+        >
+            <span className="inline align-baseline whitespace-normal">
                 <QBadge
                     qNum={qNum}
                     correct={correct}
@@ -75,62 +151,41 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
                     <input
                         type="text"
                         value={props.answers[qNum] ?? ""}
-                        onChange={(e) =>
-                            props.updateAnswer(qNum, e.target.value)
-                        }
+                        onChange={(e) => props.updateAnswer(qNum, e.target.value)}
                         disabled={props.submitted}
                         aria-label={`Answer ${qNum}`}
-                        className={inputClass(correct, props.defaultWidth)}
+                        className={`${inputClass(correct, props.defaultWidth)} ml-1 inline-block align-baseline`}
                     />
                 )}
-                {!props.pdfMode && correctText ? (
-                    <>
-                        <span
-                            className={ieltsCorrectAnswerArrowClass}
-                            aria-hidden
-                        >
+                {!props.pdfMode && showInlineHint ? (
+                    <button
+                        type="button"
+                        onClick={() => props.scrollToAnswer?.(qNum)}
+                        className="ml-1 inline-flex cursor-pointer items-baseline gap-0.5 whitespace-nowrap rounded-sm hover:bg-zinc-100 dark:hover:bg-zinc-800/80"
+                    >
+                        <span className={ieltsCorrectAnswerArrowClass} aria-hidden>
                             →
                         </span>
                         <span className={ieltsCorrectAnswerHintClass}>
                             {correctText}
                         </span>
-                    </>
+                    </button>
                 ) : null}
             </span>
-        );
-    }
-    return (
-        <span
-            key={key}
-            className="mx-0.5 inline align-baseline whitespace-normal"
-            data-question-number={qNum}
-        >
-            <QBadge
-                qNum={qNum}
-                correct={correct}
-                variant={props.badgeVariant}
-            />
-            {props.pdfMode ? (
-                <PdfFillBlank value={props.answers[qNum]} />
-            ) : (
-                <input
-                    type="text"
-                    value={props.answers[qNum] ?? ""}
-                    onChange={(e) => props.updateAnswer(qNum, e.target.value)}
-                    disabled={props.submitted}
-                    aria-label={`Answer ${qNum}`}
-                    className={`${inputClass(correct, props.defaultWidth)} ml-1 inline-block align-baseline`}
+            {showReviewBlock ? (
+                <ListeningAnswerFeedback
+                    correct={correct}
+                    correctText={correctText}
+                    submitted={props.submitted}
+                    preloadedExplanation={preloadedExplanation}
+                    detailedExplanation={detailedExplanation}
+                    questionNumber={qNum}
+                    showExplanation={props.showExplanation}
+                    onJumpToEvidence={props.onJumpToEvidence}
+                    reviewedStoragePrefix={props.reviewedStoragePrefix}
+                    hideCorrectLine={showInlineHint}
+                    compact
                 />
-            )}
-            {!props.pdfMode && correctText ? (
-                <span className="ml-1 inline-flex items-baseline gap-0.5 whitespace-nowrap">
-                    <span className={ieltsCorrectAnswerArrowClass} aria-hidden>
-                        →
-                    </span>
-                    <span className={ieltsCorrectAnswerHintClass}>
-                        {correctText}
-                    </span>
-                </span>
             ) : null}
         </span>
     );
@@ -211,7 +266,9 @@ function renderNode(
             return null;
     }
 }
-export function NotesStructuredRenderer({ section, sectionIndex, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "min-w-[6.5rem]", badgeVariant = "outline", isFirstSection = false, compactInlineBlank = false, pdfMode = false, }: RendererProps) {
+export function NotesStructuredRenderer({ section, sectionIndex, answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, getCorrectAnswerText, defaultWidth = "min-w-[6.5rem]", badgeVariant = "outline", isFirstSection = false, compactInlineBlank = false, pdfMode = false, showExplanation, getPreloadedExplanation, getDetailedExplanation, onJumpToEvidence, reviewedStoragePrefix, }: RendererProps) {
+    const tutorAvailable = useIeltsQuestionTutorAvailable();
+    const scrollToAnswer = useScrollToAnswer();
     const prefix = `${segmentIdPrefix}-sec-${sectionIndex}`;
     const inlineProps = {
         answers,
@@ -223,6 +280,13 @@ export function NotesStructuredRenderer({ section, sectionIndex, answers, update
         badgeVariant,
         compactInlineBlank,
         pdfMode,
+        showExplanation,
+        getPreloadedExplanation,
+        getDetailedExplanation,
+        onJumpToEvidence,
+        reviewedStoragePrefix,
+        tutorAvailable,
+        scrollToAnswer,
     };
     const romanMajor = isRomanMajorSectionTitle(section.sectionTitle);
     const hyphenPlus =

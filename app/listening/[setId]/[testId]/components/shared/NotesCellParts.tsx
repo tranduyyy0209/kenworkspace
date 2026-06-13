@@ -204,11 +204,7 @@ function renderInputPart(part: Extract<Part1CellPart, {
         : null;
     const preloadedExplanation = review?.getPreloadedExplanation?.(qNum) ?? null;
     const detailedExplanation = review?.getDetailedExplanation?.(qNum) ?? null;
-    const useExplanationCard =
-        Boolean(review?.showExplanation) &&
-        submitted &&
-        correct === false &&
-        Boolean(preloadedExplanation?.evidenceText?.trim());
+    const showFeedback = submitted && !pdfMode && correct !== null;
     return (
         <span
             key={`blank-${qNum}`}
@@ -229,7 +225,7 @@ function renderInputPart(part: Extract<Part1CellPart, {
                         className={inputClass(correct, defaultWidth)}
                     />
                 )}
-                {!pdfMode && !useExplanationCard && correctText ? (
+                {!pdfMode && !showFeedback && correctText ? (
                     <span className="inline-flex items-baseline gap-0.5 whitespace-nowrap">
                         <span className={ieltsCorrectAnswerArrowClass} aria-hidden>
                             →
@@ -240,7 +236,7 @@ function renderInputPart(part: Extract<Part1CellPart, {
                     </span>
                 ) : null}
             </span>
-            {!pdfMode && useExplanationCard ? (
+            {showFeedback ? (
                 <ListeningAnswerFeedback
                     correct={correct}
                     correctText={correctText}
@@ -248,9 +244,11 @@ function renderInputPart(part: Extract<Part1CellPart, {
                     preloadedExplanation={preloadedExplanation}
                     detailedExplanation={detailedExplanation}
                     questionNumber={qNum}
-                    showExplanation
+                    showExplanation={review?.showExplanation}
                     onJumpToEvidence={review?.onJumpToEvidence}
                     reviewedStoragePrefix={review?.reviewedStoragePrefix}
+                    hideCorrectLine={Boolean(correctText)}
+                    compact
                 />
             ) : null}
         </span>

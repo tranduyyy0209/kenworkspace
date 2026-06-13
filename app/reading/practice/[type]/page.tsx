@@ -86,7 +86,7 @@ export default function ReadingPracticeTypePage() {
                   href={readingPracticeSectionHref(section)}
                   className={`block rounded-xl border px-4 py-3 text-sm font-medium shadow-sm transition ${
                     done
-                      ? "border-sky-600 bg-sky-600 text-white hover:border-sky-700 hover:bg-sky-700 dark:border-sky-500 dark:bg-sky-600 dark:hover:border-sky-400 dark:hover:bg-sky-500"
+                      ? "border-zinc-800 bg-zinc-800 text-white hover:border-zinc-700 hover:bg-zinc-700 dark:border-zinc-200 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:border-zinc-300 dark:hover:bg-zinc-200"
                       : "border-zinc-200 bg-white text-zinc-800 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/80"
                   }`}
                 >

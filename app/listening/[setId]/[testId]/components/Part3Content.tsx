@@ -33,7 +33,7 @@ function Part3ContentInner(props: Props) {
         : {};
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
     if (!content) {
-        return (<GenericPartContent partNumber={3} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText}/>);
+        return (<GenericPartContent partNumber={3} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText} {...reviewProps}/>);
     }
     const { chooseTwoBlocks, singleChoice, matching, notesCompletion } = content;
     const cellProps = { ...reviewProps, answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText };
@@ -93,7 +93,7 @@ function Part3ContentInner(props: Props) {
             maxQ,
             key: `ct2-${i}`,
             el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={block.instruction} segmentIdPrefix={seg(`ct2-${i}-inst`)} instructionsClassName={ieltsPlainInstructionsClass}>
-        <ChooseTwoSection key={i} block={block} segmentIdPrefix={seg("ct2")} isCorrect={isCorrect} submitted={submitted} getChooseTwoSelection={props.getChooseTwoSelection} toggleChooseTwo={props.toggleChooseTwo} getCorrectAnswerText={getCorrectAnswerText} instructionOutside/>
+        <ChooseTwoSection key={i} block={block} segmentIdPrefix={seg("ct2")} isCorrect={isCorrect} submitted={submitted} getChooseTwoSelection={props.getChooseTwoSelection} toggleChooseTwo={props.toggleChooseTwo} getCorrectAnswerText={getCorrectAnswerText} instructionOutside {...reviewProps}/>
         </QuestionBlockHeading>),
         });
     });
@@ -119,7 +119,7 @@ function Part3ContentInner(props: Props) {
             maxQ,
             key: "match",
             el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={matching.instruction} instructionSub={matching.instructionSub} segmentIdPrefix={seg("match-inst")} instructionsClassName={ieltsPlainInstructionsClass}>
-        <MatchingSection instruction={matching.instruction} title={matching.title} optionsHeading={matching.optionsHeading} itemsHeading={matching.itemsHeading} itemsBullet={matching.itemsBullet} sideBySide={matching.sideBySide} optionsOnLeft={matching.optionsOnLeft} options={matching.options} items={matching.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("match")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} optionsPlainList={matching.optionsPlainList} instructionOutside/>
+        <MatchingSection instruction={matching.instruction} title={matching.title} optionsHeading={matching.optionsHeading} itemsHeading={matching.itemsHeading} itemsBullet={matching.itemsBullet} sideBySide={matching.sideBySide} optionsOnLeft={matching.optionsOnLeft} options={matching.options} items={matching.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("match")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} optionsPlainList={matching.optionsPlainList} instructionOutside {...reviewProps}/>
         </QuestionBlockHeading>),
         });
     }

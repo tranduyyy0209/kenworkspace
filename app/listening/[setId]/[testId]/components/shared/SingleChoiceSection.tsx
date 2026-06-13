@@ -2,7 +2,7 @@
 import type { SingleChoiceQuestion } from "@/lib/listening-part-content";
 import { HighlightableSegment } from "../HighlightContext";
 import { IeltsInstructionHighlight } from "@/components/ielts/IeltsInstructionHighlight";
-import { tickClass, listeningQuestionTextClass, listeningOptionClass, ieltsQuestionStemClass, } from "./questionStyles";
+import { listeningQuestionTextClass, listeningOptionClass, ieltsQuestionStemClass, ieltsWrongOptionTextClass, ieltsCorrectOptionTextClass, } from "./questionStyles";
 import { QBadge } from "./QBadge";
 import { LetterOptionRow } from "./LetterOptionRow";
 import { ListeningAnswerFeedback } from "@/components/listening/listening-answer-feedback";
@@ -37,41 +37,22 @@ export function SingleChoiceSection({ instruction, questions, segmentIdPrefix, a
         {[...questions].sort((a, b) => a.qNum - b.qNum).map(({ qNum, text, options }) => {
             const correct = isCorrect(qNum);
             const selected = answers[qNum] ?? "";
+            const preloadedExplanation = getPreloadedExplanation?.(qNum) ?? null;
+            const detailedExplanation = getDetailedExplanation?.(qNum) ?? null;
             const correctText =
                 submitted && correct === false && getCorrectAnswerText
                     ? getCorrectAnswerText(qNum)
                     : null;
-            const preloadedExplanation = getPreloadedExplanation?.(qNum) ?? null;
-            const detailedExplanation = getDetailedExplanation?.(qNum) ?? null;
-            const useExplanationCard =
-                Boolean(showExplanation) &&
-                submitted &&
-                correct === false &&
-                Boolean(preloadedExplanation?.evidenceText?.trim());
             return (<li key={qNum} className="space-y-1.5" data-question-number={qNum}>
               <div className={ieltsQuestionStemClass}>
                 <QBadge qNum={qNum} correct={correct} variant="outline"/>
-                <div className="min-w-0 space-y-0.5">
+                <div className="min-w-0 space-y-1.5">
                   <span className={`block ${listeningQuestionTextClass}`}>
                     <HighlightableSegment id={seg(`q${qNum}-text`)}>
                       {text}
                     </HighlightableSegment>
                   </span>
-                  {submitted && !useExplanationCard && (correct !== null || (correct === false && getCorrectAnswerText)) ? (
-                    <span className="flex flex-wrap items-center gap-x-2 text-xs font-medium">
-                      {correct !== null ? (
-                        <span className={tickClass(correct)}>
-                          {correct ? "✓" : "✗"}
-                        </span>
-                      ) : null}
-                      {correct === false && getCorrectAnswerText ? (
-                        <span className="text-rose-600 dark:text-rose-400">
-                          Correct: {getCorrectAnswerText(qNum)}
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : null}
-                  {useExplanationCard ? (
+                  {submitted && correct !== null ? (
                     <ListeningAnswerFeedback
                       correct={correct}
                       correctText={correctText}
@@ -79,7 +60,7 @@ export function SingleChoiceSection({ instruction, questions, segmentIdPrefix, a
                       preloadedExplanation={preloadedExplanation}
                       detailedExplanation={detailedExplanation}
                       questionNumber={qNum}
-                      showExplanation
+                      showExplanation={showExplanation}
                       onJumpToEvidence={onJumpToEvidence}
                       reviewedStoragePrefix={reviewedStoragePrefix}
                     />
@@ -105,7 +86,7 @@ export function SingleChoiceSection({ instruction, questions, segmentIdPrefix, a
                         checked={selected === letter}
                         onChange={() => updateAnswer(qNum, letter)}
                       >
-                        <span className={`${listeningOptionClass} ${isWrongChoice ? "text-rose-600 dark:text-rose-400" : isCorrectChoice ? "text-emerald-600 dark:text-emerald-400" : ""}`}>
+                        <span className={`${listeningOptionClass} ${isWrongChoice ? ieltsWrongOptionTextClass : isCorrectChoice ? ieltsCorrectOptionTextClass : ""}`}>
                           <HighlightableSegment id={seg(`q${qNum}-opt-${letter}`)}>
                             {optText}
                           </HighlightableSegment>

@@ -37,8 +37,10 @@ import {
 import {
   bundledListeningDetailedExplanations,
   bundledListeningExplanations,
+  getBundledListeningEvidenceRows,
   hasBundledListeningEvidence,
 } from "@/lib/listening-bundled-evidence";
+import { getDolAnswerSeekTimes } from "@/lib/dol-listening-review";
 import { scrollPassageToEvidenceQuote } from "@/lib/ielts-explanation/scroll-to-evidence";
 import type { ParsedExplanation } from "@/lib/ielts-explanation/types";
 import {
@@ -50,6 +52,7 @@ import {
 import { saveListeningExamProgress } from "@/lib/ielts-exam-save";
 import { listeningPracticeSectionKey } from "@/lib/listening-practice-catalog";
 import { useIeltsExamAuthor } from "@/lib/use-ielts-exam-author";
+import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 import { authFetch } from "@/lib/auth-context";
 import { TOTAL_PARTS } from "./constants";
 import {
@@ -75,7 +78,6 @@ import {
   Part1Content,
   TranscriptWithHighlights,
   type AudioPlayerHandle,
-  type Highlight,
 } from "./components";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
@@ -106,7 +108,10 @@ import {
   buildListeningPlaybackTimelines,
   getListeningAudioDurationSec,
 } from "@/lib/listening-playback-sync";
+import { injectListeningEvidenceMarks } from "@/lib/listening-transcript-evidence-inject";
 import { getAnswerSeekSec } from "@/lib/listening-transcript-align";
+import { IeltsQuestionTutorProvider } from "@/components/ielts/IeltsQuestionTutorProvider";
+import { buildListeningQuestionTutorContext } from "@/lib/ielts-question-tutor-build";
 import { useI18n } from "@/components/i18n-provider";
 import type { TranslationKey } from "@/lib/i18n";
 import { ExamTimer } from "@/components/exam-countdown";
@@ -114,6 +119,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import {
   questionBoardUnansweredClass,
   questionNavAnsweredClass,
+  questionNavWrongClass,
   questionNavUnansweredClass,
 } from "@/components/ielts/shared/questionStyles";
 const PART_LABEL_KEYS: Record<number, TranslationKey> = {
@@ -203,7 +209,11 @@ export default function ListeningTestPage() {
   const [submitted, setSubmitted] = useState(false);
   const [showResultModal, setShowResultModal] = useState(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
-  const [highlights, setHighlights] = useState<Highlight[]>([]);
+  const { highlights, setHighlights } = useIeltsSharedReviewSync(
+    "listening",
+    setId,
+    testId,
+  );
   const [toolbar, setToolbar] = useState<
     (IeltsExamToolbarState & {
       segmentId: string;
@@ -239,13 +249,23 @@ export default function ListeningTestPage() {
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const questionsPanelRef = useRef<HTMLDivElement | null>(null);
   const audioPlayerRef = useRef<AudioPlayerHandle>(null);
-  const transcriptHtml = useMemo(
-    () =>
-      set && data
-        ? getListeningTranscriptHtml(set.id, data.id, currentPart)
-        : undefined,
-    [set, data, currentPart],
+  const engnovateEvidenceRows = useMemo(
+    () => getBundledListeningEvidenceRows(setId, testId),
+    [setId, testId],
   );
+  const transcriptHtml = useMemo(() => {
+    if (!set || !data) return undefined;
+    const raw = getListeningTranscriptHtml(set.id, data.id, currentPart);
+    if (!raw) return undefined;
+    return injectListeningEvidenceMarks(raw, currentPart, (qNum) => {
+      const eng = engnovateEvidenceRows?.[qNum]?.evidence?.trim();
+      if (eng) return eng;
+      const merged = bundledExplanations[qNum];
+      return (
+        merged?.evidenceText?.trim() || merged?.passageExplanation?.trim()
+      );
+    });
+  }, [set, data, currentPart, bundledExplanations, engnovateEvidenceRows]);
   const audioDurationHint = useMemo(
     () =>
       set && data
@@ -273,13 +293,20 @@ export default function ListeningTestPage() {
     );
   }, [set, data, transcriptHtml, audioDurationHint, currentPart]);
   const { paragraphTimeline, answerTimeline } = playbackTimelines;
+  const dolAnswerSeekByQ = useMemo(
+    () => getDolAnswerSeekTimes(setId, testId),
+    [setId, testId],
+  );
   const answerTimeByQ = useMemo(() => {
     const map: Record<number, number> = {};
     for (const row of answerTimeline) {
       map[row.qNum] = getAnswerSeekSec(row);
     }
+    for (const [qNum, startSec] of Object.entries(dolAnswerSeekByQ)) {
+      map[Number(qNum)] = startSec;
+    }
     return map;
-  }, [answerTimeline]);
+  }, [answerTimeline, dolAnswerSeekByQ]);
   const addHighlight = useCallback(
     (segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => {
       if (start >= end) return;
@@ -288,14 +315,14 @@ export default function ListeningTestPage() {
         { id: crypto.randomUUID(), segmentId, start, end, ...(type ? { type } : {}), ...(comment !== undefined ? { comment } : {}) },
       ]);
     },
-    [],
+    [setHighlights],
   );
   const removeHighlight = useCallback((id: string) => {
     setHighlights((prev) => prev.filter((h) => h.id !== id));
-  }, []);
+  }, [setHighlights]);
   const updateHighlightComment = useCallback((id: string, comment: string) => {
     setHighlights((prev) => prev.map((h) => h.id === id ? { ...h, comment } : h));
-  }, []);
+  }, [setHighlights]);
   const getSelectionSegmentInfo = useCallback(() => {
     return getSelectionHighlightInfo(window.getSelection(), highlights, {
       transcriptRoot: transcriptRef.current ?? undefined,
@@ -304,10 +331,6 @@ export default function ListeningTestPage() {
   useEffect(() => {
     const onMouseUp = () => {
       if (isDraggingRef.current) return;
-      if (submitted) {
-        setToolbar(null);
-        return;
-      }
       if (!contentRef.current) return;
       setTimeout(() => {
         const sel = window.getSelection();
@@ -358,7 +381,7 @@ export default function ListeningTestPage() {
     };
     document.addEventListener("mouseup", onMouseUp);
     return () => document.removeEventListener("mouseup", onMouseUp);
-  }, [getSelectionSegmentInfo, submitted]);
+  }, [getSelectionSegmentInfo]);
   useIeltsExamSplitResize(
     splitContainerRef,
     isDraggingRef,
@@ -486,23 +509,24 @@ export default function ListeningTestPage() {
     }
   }, [answers, correctAnswers, focusBlockKey, focusRange, setId, testId, user, ownUsername, canEditAnswers]);
   useEffect(() => {
-    if (focusRange) {
-      setCurrentPart(focusRange.part);
-    }
-  }, [focusRange?.part, focusRange?.from, focusRange?.to]);
-  useEffect(() => {
     if (!setId || !testId) return;
     progressReadyRef.current = false;
     skipAutosaveRef.current = true;
     setSubmitted(false);
+    const resolvePart = (part: number | undefined | null): 1 | 2 | 3 | 4 => {
+      if (focusRange) return focusRange.part;
+      const resolved = part ?? 1;
+      return resolved >= 1 && resolved <= 4
+        ? (resolved as 1 | 2 | 3 | 4)
+        : 1;
+    };
     const localDraft = readIeltsExamLocalDraft("listening", setId, testId);
     if (localDraft && !localDraft.submittedAt) {
       setAnswers(localDraft.answers);
-      const part = localDraft.currentPart;
-      setCurrentPart(part >= 1 && part <= 4 ? (part as 1 | 2 | 3 | 4) : 1);
+      setCurrentPart(resolvePart(localDraft.currentPart));
     } else {
       setAnswers({});
-      setCurrentPart(1);
+      setCurrentPart(resolvePart(null));
     }
     let cancelled = false;
     void (async () => {
@@ -556,7 +580,7 @@ export default function ListeningTestPage() {
         if (remote?.submittedAt) {
           clearIeltsExamLocalDraft("listening", setId, testId);
           setAnswers(remote.answers);
-          setCurrentPart(remote.currentPart as 1 | 2 | 3 | 4);
+          setCurrentPart(resolvePart(remote.currentPart));
           setSubmitted(true);
           return;
         }
@@ -564,7 +588,7 @@ export default function ListeningTestPage() {
         const best = pickBestInProgressDraft(localDraft, remote);
         if (best) {
           setAnswers(best.answers);
-          setCurrentPart(best.currentPart as 1 | 2 | 3 | 4);
+          setCurrentPart(resolvePart(best.currentPart));
           previousAnswersRef.current = best.answers;
         }
       } catch {
@@ -682,19 +706,70 @@ export default function ListeningTestPage() {
     },
     [correctAnswers, chooseTwoPairs],
   );
+  const buildTutorContext = useCallback(
+    (qNum: number) => {
+      if (!setId || !testId) return null;
+      const exp = bundledExplanations[qNum];
+      return buildListeningQuestionTutorContext({
+        setId,
+        testId,
+        questionNumber: qNum,
+        userAnswer:
+          typeof answers[qNum] === "string"
+            ? answers[qNum]
+            : answers[qNum] != null
+              ? String(answers[qNum])
+              : undefined,
+        correctAnswer: getCorrectAnswerText(qNum) ?? undefined,
+        bundledEvidence:
+          exp?.evidenceText?.trim() || exp?.passageExplanation?.trim(),
+        partContent,
+        testLabel: data ? `${data.set.title} — ${data.label}` : undefined,
+      });
+    },
+    [
+      setId,
+      testId,
+      answers,
+      bundledExplanations,
+      getCorrectAnswerText,
+      partContent,
+      data,
+    ],
+  );
   const scrollToAnswer = useCallback(
     (qNum: number) => {
       const startSec = answerTimeByQ[qNum];
       if (startSec != null && Number.isFinite(startSec)) {
-        audioPlayerRef.current?.seekTo(Math.max(0, startSec - 0.3));
+        audioPlayerRef.current?.seekTo(Math.max(0, startSec - 0.3), { play: true });
       }
       if (!transcriptRef.current) return;
-      const el = transcriptRef.current.querySelector<HTMLElement>(
+      const badge = transcriptRef.current.querySelector<HTMLElement>(
         `[id^="ielts-listening-explanation-number-${qNum}-"]`,
       );
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const sentenceEl =
+        badge?.closest("[data-paragraph-index]") ?? badge ?? null;
+      if (sentenceEl) {
+        sentenceEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (sentenceEl.hasAttribute("data-paragraph-index")) {
+          sentenceEl.classList.add("transcript-answer-sentence-active");
+          window.setTimeout(() => {
+            sentenceEl.classList.remove("transcript-answer-sentence-active");
+          }, 2400);
+        }
+        return;
+      }
+      const exp = bundledExplanations[qNum];
+      const quote =
+        engnovateEvidenceRows?.[qNum]?.evidence?.trim() ||
+        exp?.evidenceText?.trim() ||
+        exp?.passageExplanation?.trim() ||
+        "";
+      if (quote) {
+        scrollPassageToEvidenceQuote(transcriptRef.current, [quote], qNum);
+      }
     },
-    [answerTimeByQ],
+    [answerTimeByQ, bundledExplanations, engnovateEvidenceRows],
   );
   const handleJumpToEvidence = useCallback(
     (quotes: string[], qNum?: number) => {
@@ -882,6 +957,7 @@ export default function ListeningTestPage() {
     getPreloadedExplanation,
     getDetailedExplanation,
     handleJumpToEvidence,
+    focusRange,
   ]);
   if (!data || !partContent) return notFound();
   const questionsPanel = (
@@ -910,10 +986,10 @@ export default function ListeningTestPage() {
             "flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md border px-1 text-xs font-semibold transition-colors hover:opacity-90";
           const color =
             correct === true
-              ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:border-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-200"
+              ? questionNavAnsweredClass
               : correct === false
-                ? "border-rose-400 bg-rose-50 text-rose-800 dark:border-rose-600 dark:bg-rose-950/40 dark:text-rose-200"
-                : "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
+                ? questionNavWrongClass
+                : questionNavUnansweredClass;
           return (
             <Tooltip
               key={label}
@@ -1214,6 +1290,7 @@ export default function ListeningTestPage() {
         }
       >
         <HighlightsContext.Provider value={highlightsValue}>
+          <IeltsQuestionTutorProvider buildContext={buildTutorContext}>
           <ScrollToAnswerContext.Provider
             value={showTranscriptSplit ? scrollToAnswer : null}
           >
@@ -1245,20 +1322,26 @@ export default function ListeningTestPage() {
                     playbackTimeSec={audioPlaybackTime}
                     paragraphTimeline={paragraphTimeline}
                     answerTimeline={answerTimeline}
+                    part={currentPart as 1 | 2 | 3 | 4}
                   />
                 ) : null
               }
               rightScroll={questionsPanel}
               rightScrollRef={questionsPanelRef}
               rightScrollClassName="space-y-5 px-4 py-4 pb-5 text-base text-zinc-800 dark:text-zinc-100"
-              leftScrollClassName="px-4 py-3 text-base text-zinc-800 dark:text-zinc-100"
+              leftPaneClassName={
+                currentPart === 1 || currentPart === 3
+                  ? "bg-white dark:bg-zinc-900"
+                  : "bg-zinc-100/90 dark:bg-zinc-950/60"
+              }
+              leftScrollClassName="px-4 py-4 text-base text-zinc-800 dark:text-zinc-100"
             />
           </ScrollToAnswerContext.Provider>
           {toolbar ? (
             <IeltsExamLookupStack
               toolbar={toolbar}
               dismissRootRef={contentRef}
-              showHighlightButtons={!submitted}
+              showHighlightButtons
               onHighlight={handleHighlightClick}
               onUnhighlight={handleUnhighlightClick}
               onFlashcard={handleFlashcardClick}
@@ -1287,6 +1370,7 @@ export default function ListeningTestPage() {
               onClose={() => setInlineReview(null)}
             />
           )}
+          </IeltsQuestionTutorProvider>
         </HighlightsContext.Provider>
 
       </IeltsExamSectionFrame>

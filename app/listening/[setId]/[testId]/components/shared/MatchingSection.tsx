@@ -1,9 +1,12 @@
 "use client";
 import { HighlightableSegment } from "../HighlightContext";
 import { IeltsInstructionHighlight } from "@/components/ielts/IeltsInstructionHighlight";
+import { ListeningAnswerFeedback } from "@/components/listening/listening-answer-feedback";
+import type { ListeningReviewExplanationProps } from "@/lib/listening-review-explanation";
 import { QBadge } from "./QBadge";
-import { ieltsOptionsPanelClass, listeningSectionCardClass, matchingSelectClass, tickClass } from "./questionStyles";
+import { ieltsOptionsPanelClass, listeningSectionCardClass, matchingSelectClass } from "./questionStyles";
 import { MatchingOptionLine } from "./MatchingOptionLine";
+
 type Option = {
     letter: string;
     text: string;
@@ -18,7 +21,6 @@ type Props = {
     optionsHeading?: string;
     itemsHeading?: string;
     itemsBullet?: boolean;
-    /** Hai cột (chỉ bật cho từng bài cần). Mặc định: box trên, câu dưới. */
     sideBySide?: boolean;
     options: Option[];
     items: Item[];
@@ -31,7 +33,8 @@ type Props = {
     optionsPlainList?: boolean;
     optionsOnLeft?: boolean;
     instructionOutside?: boolean;
-};
+} & ListeningReviewExplanationProps;
+
 function renderItemRow({
     qNum,
     label,
@@ -43,6 +46,11 @@ function renderItemRow({
     submitted,
     getCorrectAnswerText,
     itemsBullet,
+    showExplanation,
+    getPreloadedExplanation,
+    getDetailedExplanation,
+    onJumpToEvidence,
+    reviewedStoragePrefix,
 }: {
     qNum: number;
     label: string | number;
@@ -54,54 +62,68 @@ function renderItemRow({
     submitted: boolean;
     getCorrectAnswerText?: (qNum: number) => string | null;
     itemsBullet?: boolean;
-}) {
+} & ListeningReviewExplanationProps) {
     const correct = isCorrect(qNum);
+    const correctText =
+        submitted && correct === false && getCorrectAnswerText
+            ? getCorrectAnswerText(qNum)
+            : null;
+    const preloadedExplanation = getPreloadedExplanation?.(qNum) ?? null;
+    const detailedExplanation = getDetailedExplanation?.(qNum) ?? null;
     return (
         <li
             key={qNum}
-            className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-base leading-normal"
+            className="flex flex-col gap-1 text-base leading-normal"
             data-question-number={qNum}
         >
-            {itemsBullet ? (
-                <span
-                    className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200"
-                    aria-hidden
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                {itemsBullet ? (
+                    <span
+                        className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200"
+                        aria-hidden
+                    >
+                        •
+                    </span>
+                ) : null}
+                <QBadge qNum={qNum} correct={correct} variant="outline" />
+                <span className="text-zinc-700 dark:text-zinc-300">
+                    <HighlightableSegment id={`${segmentIdPrefix}-item-${qNum}`}>
+                        {String(label)}
+                    </HighlightableSegment>
+                </span>
+                <select
+                    value={answers[qNum] ?? ""}
+                    onChange={(e) => updateAnswer(qNum, e.target.value)}
+                    disabled={submitted}
+                    className={`${matchingSelectClass(correct)} shrink-0`}
                 >
-                    •
-                </span>
+                    <option value="">—</option>
+                    {options.map(({ letter: L }) => (
+                        <option key={L} value={L}>
+                            {L}
+                        </option>
+                    ))}
+                </select>
+            </div>
+            {submitted && correct !== null ? (
+                <div className="pl-9 sm:pl-10">
+                    <ListeningAnswerFeedback
+                        correct={correct}
+                        correctText={correctText}
+                        submitted={submitted}
+                        preloadedExplanation={preloadedExplanation}
+                        detailedExplanation={detailedExplanation}
+                        questionNumber={qNum}
+                        showExplanation={showExplanation}
+                        onJumpToEvidence={onJumpToEvidence}
+                        reviewedStoragePrefix={reviewedStoragePrefix}
+                    />
+                </div>
             ) : null}
-            <QBadge qNum={qNum} correct={correct} variant="outline" />
-            <span className="text-zinc-700 dark:text-zinc-300">
-                <HighlightableSegment id={`${segmentIdPrefix}-item-${qNum}`}>
-                    {String(label)}
-                </HighlightableSegment>
-            </span>
-            <select
-                value={answers[qNum] ?? ""}
-                onChange={(e) => updateAnswer(qNum, e.target.value)}
-                disabled={submitted}
-                className={`${matchingSelectClass(correct)} shrink-0`}
-            >
-                <option value="">—</option>
-                {options.map(({ letter: L }) => (
-                    <option key={L} value={L}>
-                        {L}
-                    </option>
-                ))}
-            </select>
-            {submitted && correct !== null && (
-                <span className={`text-xs font-medium ${tickClass(correct)}`}>
-                    {correct ? "✓" : "✗"}
-                </span>
-            )}
-            {submitted && correct === false && getCorrectAnswerText && (
-                <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                    {getCorrectAnswerText(qNum)}
-                </span>
-            )}
         </li>
     );
 }
+
 function sectionHeading(id: string, text: string) {
     return (
         <p className="mb-1.5 text-base font-semibold text-zinc-800 dark:text-zinc-200">
@@ -109,6 +131,7 @@ function sectionHeading(id: string, text: string) {
         </p>
     );
 }
+
 export function MatchingSection({
     instruction,
     title,
@@ -127,18 +150,24 @@ export function MatchingSection({
     getCorrectAnswerText,
     optionsPlainList = false,
     instructionOutside,
+    showExplanation,
+    getPreloadedExplanation,
+    getDetailedExplanation,
+    onJumpToEvidence,
+    reviewedStoragePrefix,
 }: Props) {
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
     const sortedItems = [...items].sort((a, b) => a.qNum - b.qNum);
+    const reviewProps = {
+        showExplanation,
+        getPreloadedExplanation,
+        getDetailedExplanation,
+        onJumpToEvidence,
+        reviewedStoragePrefix,
+    };
     const optionsList = (
         <div className={ieltsOptionsPanelClass}>
-            <ul
-                className={
-                    optionsPlainList
-                        ? "list-none space-y-1"
-                        : "list-none space-y-1"
-                }
-            >
+            <ul className={optionsPlainList ? "list-none space-y-1" : "list-none space-y-1"}>
                 {options.map(({ letter, text }) => (
                     <MatchingOptionLine
                         key={letter}
@@ -151,7 +180,7 @@ export function MatchingSection({
         </div>
     );
     const itemsList = (
-        <ul className="space-y-1">
+        <ul className="space-y-2">
             {sortedItems.map(({ qNum, label }) =>
                 renderItemRow({
                     qNum,
@@ -164,6 +193,7 @@ export function MatchingSection({
                     submitted,
                     getCorrectAnswerText,
                     itemsBullet,
+                    ...reviewProps,
                 }),
             )}
         </ul>

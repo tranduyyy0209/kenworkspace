@@ -2,7 +2,7 @@
 
 import { NotesStructuredRenderer } from "@/app/listening/[setId]/[testId]/components/shared/NotesStructuredRenderer";
 import { consolidateInlineBlankSuffixes } from "@/lib/listening-notes-schema";
-import { HighlightableSegment, tickClass, inputClass, ieltsSectionCardClass } from "@/components/ielts";
+import { HighlightableSegment, inputClass, ieltsSectionCardClass } from "@/components/ielts";
 import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
 import { PdfFillBlank } from "@/components/reading/reading-pdf-ui";
 import type { ReadingNotesCompletionBlock } from "@/lib/reading-content";
@@ -15,6 +15,10 @@ function formatCorrectAnswer(ans: string | string[] | undefined): string {
 const readingInputClass = (correct: boolean | null) =>
     inputClass(correct, "w-[5.25rem] min-w-[4.5rem] max-w-[6rem]");
 
+import { ReadingAnswerFeedback } from "@/components/reading/reading-answer-feedback";
+import type { ExplanationFetchParams, ParsedExplanation } from "@/lib/ielts-explanation/types";
+import type { ListeningReviewExplanationProps } from "@/lib/listening-review-explanation";
+
 type Props = {
     block: ReadingNotesCompletionBlock;
     blockIndex: number;
@@ -24,7 +28,13 @@ type Props = {
     submitted: boolean;
     getCorrectAnswerText?: (qNum: number) => string | string[] | undefined;
     pdfMode?: boolean;
-};
+} & Pick<
+    ListeningReviewExplanationProps,
+    | "showExplanation"
+    | "getPreloadedExplanation"
+    | "onJumpToEvidence"
+    | "reviewedStoragePrefix"
+>;
 
 export function ReadingNotesRenderer({
     block,
@@ -35,6 +45,10 @@ export function ReadingNotesRenderer({
     submitted,
     getCorrectAnswerText,
     pdfMode = false,
+    showExplanation,
+    getPreloadedExplanation,
+    onJumpToEvidence,
+    reviewedStoragePrefix,
 }: Props) {
     const seg = (suffix: string, qNum?: number) =>
         `reading-b${blockIndex}${qNum != null ? `-q${qNum}` : ""}-${suffix}`;
@@ -75,16 +89,23 @@ export function ReadingNotesRenderer({
                             isFirstSection={sectionIndex === 0 && !block.title}
                             compactInlineBlank={block.compactInlineBlank ?? true}
                             pdfMode={pdfMode}
+                            showExplanation={showExplanation}
+                            getPreloadedExplanation={getPreloadedExplanation}
+                            onJumpToEvidence={onJumpToEvidence}
+                            reviewedStoragePrefix={reviewedStoragePrefix}
                         />
                     ))}
                 </div>
             ) : (
                 <div className="space-y-3 text-base leading-relaxed">
-                    {(block.items ?? []).map(({ qNum, prefix, suffix }) => (
+                    {(block.items ?? []).map(({ qNum, prefix, suffix }) => {
+                        const correct = isCorrect(qNum);
+                        return (
                         <div
                             key={qNum}
                             id={`reading-answer-${qNum}`}
-                            className="ielts-reading-notes-line flex items-baseline gap-2 pl-1 leading-7"
+                            className="ielts-reading-notes-line flex flex-col gap-1 pl-1 leading-7"
+                            data-question-number={qNum}
                         >
                             <span className="min-w-0 flex-1">
                                 <HighlightableSegment id={seg("pre", qNum)}>
@@ -101,7 +122,7 @@ export function ReadingNotesRenderer({
                                         }
                                         disabled={submitted}
                                         aria-label={`Answer ${qNum}`}
-                                        className={`mx-1 inline align-baseline ${readingInputClass(isCorrect(qNum))}`}
+                                        className={`mx-1 inline align-baseline ${readingInputClass(correct)}`}
                                     />
                                 )}
                                 {suffix ? (
@@ -110,33 +131,29 @@ export function ReadingNotesRenderer({
                                     </HighlightableSegment>
                                 ) : null}
                             </span>
-                            {!pdfMode && submitted && isCorrect(qNum) !== null ? (
-                                <span className="inline-flex shrink-0 flex-wrap items-center gap-1.5">
-                                    <span
-                                        className={`text-base font-medium ${tickClass(isCorrect(qNum))}`}
-                                    >
-                                        {isCorrect(qNum) ? "✓" : "✗"}
-                                    </span>
-                                    {isCorrect(qNum) === false &&
-                                    getCorrectAnswerText?.(qNum) != null ? (
-                                        <>
-                                            <span
-                                                className="text-base font-medium text-zinc-400 dark:text-zinc-500"
-                                                aria-hidden
-                                            >
-                                                →
-                                            </span>
-                                            <span className="text-base font-semibold text-emerald-700 dark:text-emerald-300">
-                                                {formatCorrectAnswer(
-                                                    getCorrectAnswerText(qNum),
-                                                )}
-                                            </span>
-                                        </>
-                                    ) : null}
-                                </span>
+                            {!pdfMode && submitted && correct !== null ? (
+                                <ReadingAnswerFeedback
+                                    correct={correct}
+                                    correctText={
+                                        correct === false
+                                            ? formatCorrectAnswer(
+                                                  getCorrectAnswerText?.(qNum),
+                                              )
+                                            : null
+                                    }
+                                    submitted={submitted}
+                                    questionNumber={qNum}
+                                    preloadedExplanation={
+                                        getPreloadedExplanation?.(qNum) ?? null
+                                    }
+                                    showExplanation={showExplanation}
+                                    onJumpToEvidence={onJumpToEvidence}
+                                    reviewedStoragePrefix={reviewedStoragePrefix}
+                                />
                             ) : null}
                         </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
             </section>

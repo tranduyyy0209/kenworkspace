@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { HighlightableSegment, inputClass, selectClass, ieltsSectionCardClass } from "@/components/ielts";
+import { HighlightableSegment, inputClass, selectClass, ieltsSectionCardClass, ieltsWrongOptionTextClass, ieltsCorrectOptionTextClass } from "@/components/ielts";
 import { groupSummaryBlankParagraphs } from "@/lib/reading-passage-format";
 import { QBadge } from "@/app/listening/[setId]/[testId]/components/shared/QBadge";
 import type { ReadingQuestionBlock } from "@/lib/reading-content";
@@ -95,7 +95,11 @@ export function ReadingBlockRenderer({
     const renderAnswerFeedback = (qNum: number, correct: boolean | null) => (
         <ReadingAnswerFeedback
             correct={correct}
-            correctText={formatCorrectAnswer(getCorrectAnswerText?.(qNum))}
+            correctText={
+                correct === false
+                    ? formatCorrectAnswer(getCorrectAnswerText?.(qNum))
+                    : null
+            }
             submitted={submitted}
             questionNumber={qNum}
             preloadedExplanation={getExplanation(qNum) ?? null}
@@ -120,6 +124,10 @@ export function ReadingBlockRenderer({
                 submitted={submitted}
                 getCorrectAnswerText={getCorrectAnswerText}
                 pdfMode={pdfMode}
+                showExplanation={showExplanation}
+                getPreloadedExplanation={(qNum) => getExplanation(qNum) ?? null}
+                onJumpToEvidence={onJumpToEvidence}
+                reviewedStoragePrefix={reviewedStoragePrefix}
             />
         );
     }
@@ -200,9 +208,9 @@ export function ReadingBlockRenderer({
                                     >
                                         {text}
                                     </HighlightableSegment>
-                                    {!pdfMode && submitted
-                                        ? renderAnswerFeedback(qNum, correct)
-                                        : null}
+                            {!pdfMode && submitted && correct !== null
+                                ? renderAnswerFeedback(qNum, correct)
+                                : null}
                                 </div>
                             </li>
                         );
@@ -292,9 +300,9 @@ export function ReadingBlockRenderer({
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
-                                    {!pdfMode && submitted
-                                        ? renderAnswerFeedback(qNum, correct)
-                                        : null}
+                            {!pdfMode && submitted && correct !== null
+                                ? renderAnswerFeedback(qNum, correct)
+                                : null}
                                 </div>
                                 ) : !pdfMode && submitted
                                     ? renderAnswerFeedback(qNum, correct)
@@ -350,9 +358,9 @@ export function ReadingBlockRenderer({
                                         {textAfter}
                                     </HighlightableSegment>
                                 ) : null}
-                                {!pdfMode && submitted
-                                    ? renderAnswerFeedback(qNum, correct)
-                                    : null}
+                            {!pdfMode && submitted && correct !== null
+                                ? renderAnswerFeedback(qNum, correct)
+                                : null}
                                 </span>
                             </li>
                         );
@@ -423,9 +431,9 @@ export function ReadingBlockRenderer({
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
-                                    {!pdfMode && submitted
-                                        ? renderAnswerFeedback(qNum, correct)
-                                        : null}
+                            {!pdfMode && submitted && correct !== null
+                                ? renderAnswerFeedback(qNum, correct)
+                                : null}
                                 </div>
                             </li>
                         );
@@ -504,9 +512,9 @@ export function ReadingBlockRenderer({
                                                 {suffix}
                                             </HighlightableSegment>
                                         ) : null}
-                                        {!pdfMode && submitted
-                                            ? renderAnswerFeedback(qNum, correct)
-                                            : null}
+                            {!pdfMode && submitted && correct !== null
+                                ? renderAnswerFeedback(qNum, correct)
+                                : null}
                                     </span>
                                 );
                             })}
@@ -544,6 +552,9 @@ export function ReadingBlockRenderer({
                                 : null
                         }
                         instructionOutside
+                        renderAnswerFeedback={(qNum, correct) =>
+                            renderAnswerFeedback(qNum, correct)
+                        }
                     />
                 ) : (
                     <ReadingSectionCard>
@@ -598,9 +609,9 @@ export function ReadingBlockRenderer({
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
-                                    {!pdfMode && submitted
-                                        ? renderAnswerFeedback(qNum, correct)
-                                        : null}
+                            {!pdfMode && submitted && correct !== null
+                                ? renderAnswerFeedback(qNum, correct)
+                                : null}
                                 </div>
                             </div>
                             {pdfMode ? (
@@ -624,11 +635,11 @@ export function ReadingBlockRenderer({
                                                 <label
                                                     className={`flex cursor-pointer items-start gap-2 text-base ${
                                                         isWrongChoice
-                                                            ? "text-rose-600 dark:text-rose-400"
+                                                            ? ieltsWrongOptionTextClass
                                                             : ""
                                                     } ${
                                                         isCorrectChoice
-                                                            ? "font-medium text-emerald-700 dark:text-emerald-400"
+                                                            ? `font-medium ${ieltsCorrectOptionTextClass}`
                                                             : ""
                                                     }`}
                                                 >
@@ -762,9 +773,9 @@ export function ReadingBlockRenderer({
                                                 {suffix}
                                             </HighlightableSegment>
                                         ) : null}
-                                        {!pdfMode && submitted
-                                            ? renderAnswerFeedback(qNum, correct)
-                                            : null}
+                            {!pdfMode && submitted && correct !== null
+                                ? renderAnswerFeedback(qNum, correct)
+                                : null}
                                     </span>
                                 );
                             })}

@@ -140,6 +140,13 @@ function computePart1FirstColRowSpan(
 }
 function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, showExplanation, getPreloadedExplanation, getDetailedExplanation, onJumpToEvidence, reviewedStoragePrefix, focusRange = null, pdfMode = false, }: Props) {
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
+    const reviewProps = {
+        showExplanation,
+        getPreloadedExplanation,
+        getDetailedExplanation,
+        onJumpToEvidence,
+        reviewedStoragePrefix,
+    };
     const cellProps = { answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText };
     const linearNotes = isCambridgeNoParserRange(setId);
     const notesBadgeVariant = pdfMode ? ("pdf" as const) : ("outline" as const);
@@ -155,7 +162,7 @@ function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
         ...(linearNotes ? { simpleLineBreaks: true as const } : {}),
     };
     if (!content) {
-        return (<GenericPartContent partNumber={1} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText}/>);
+        return (<GenericPartContent partNumber={1} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText} {...reviewProps}/>);
     }
     if (isTableContent(content)) {
         const [col1, col2, col3] = content.columns;
@@ -383,7 +390,7 @@ function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
                 minQ: minFromMatching(),
                 maxQ: maxFromMatching(),
                 el: (<div key="match" className="mt-5">
-            <MatchingSection instruction={matching.instruction} title={matching.title} options={matching.options} items={matching.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("match")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} optionsPlainList={matching.optionsPlainList}/>
+            <MatchingSection instruction={matching.instruction} title={matching.title} options={matching.options} items={matching.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("match")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} optionsPlainList={matching.optionsPlainList} {...reviewProps}/>
           </div>),
             });
         const visibleParts = focusRange

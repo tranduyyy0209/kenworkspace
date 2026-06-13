@@ -17,6 +17,7 @@ import {
   findActiveAnswerQNumsAtTime,
   findParagraphIndexAtTime,
 } from "@/lib/listening-transcript-align";
+import { applyTranscriptChatLayout } from "@/lib/listening-transcript-chat-layout";
 const USER_HIGHLIGHT_CLASS = "user-highlight-mark";
 const TRANSCRIPT_SENTENCE_WRONG = "transcript-sentence-wrong";
 function findMarkForExplanationBadge(badge: HTMLElement): HTMLElement | null {
@@ -104,6 +105,11 @@ function applyAnswerPlaybackHighlight(
 ): void {
   container
     .querySelectorAll<HTMLElement>(
+      ".transcript-chat-line, .transcript-monologue-p, p[data-paragraph-index]",
+    )
+    .forEach((p) => p.classList.remove("transcript-answer-sentence-active"));
+  container
+    .querySelectorAll<HTMLElement>(
       "mark.explanation-highlight, mark.transcript-answer-wrong",
     )
     .forEach((mark) => mark.classList.remove("transcript-answer-active"));
@@ -117,7 +123,7 @@ function applyAnswerPlaybackHighlight(
   }
 
   const activeQNums = new Set(
-    findActiveAnswerQNumsAtTime(answerTimeline, playbackTimeSec, 0.2),
+    findActiveAnswerQNumsAtTime(answerTimeline, playbackTimeSec, 0.15),
   );
   if (!activeQNums.size) return;
 
@@ -126,14 +132,15 @@ function applyAnswerPlaybackHighlight(
       `[id^="ielts-listening-explanation-number-${qNum}-"]`,
     );
     const mark = badge ? findMarkForExplanationBadge(badge) : null;
-    mark?.classList.add("transcript-answer-active");
+    const sentenceEl =
+      mark?.closest("[data-paragraph-index]") ??
+      badge?.closest("[data-paragraph-index]");
+    sentenceEl?.classList.add("transcript-answer-sentence-active");
   }
 }
 
-function tagParagraphIndices(container: HTMLElement): void {
-  container.querySelectorAll("p").forEach((p, i) => {
-    p.setAttribute("data-paragraph-index", String(i));
-  });
+function applyTranscriptLayout(container: HTMLElement, part: number): void {
+  applyTranscriptChatLayout(container, part);
 }
 
 function applyPlaybackHighlight(
@@ -310,6 +317,8 @@ export const TranscriptWithHighlights = forwardRef<
     paragraphTimeline?: ListeningTranscriptParagraphTiming[];
     /** Word-level answer marks synced to audio. */
     answerTimeline?: ListeningTranscriptAnswerTiming[];
+    /** IELTS part — 1/3 dialogue, 2/4 monologue transcript layout. */
+    part?: 1 | 2 | 3 | 4;
   }
 >(function TranscriptWithHighlights(
   {
@@ -326,6 +335,7 @@ export const TranscriptWithHighlights = forwardRef<
     playbackTimeSec,
     paragraphTimeline = [],
     answerTimeline = [],
+    part = 1,
   },
   ref,
 ) {
@@ -377,7 +387,7 @@ export const TranscriptWithHighlights = forwardRef<
     if (!el || !transcriptHtml) return;
     el.innerHTML = stripExplanationHighlight(transcriptHtml);
     normalizeTranscriptAnswerMarks(el);
-    tagParagraphIndices(el);
+    applyTranscriptLayout(el, part);
     applyPlaybackHighlight(
       el,
       scrollContainerRef.current,
@@ -389,7 +399,7 @@ export const TranscriptWithHighlights = forwardRef<
       playbackTimeRef.current,
       answerTimelineRef.current,
     );
-  }, [transcriptHtml]);
+  }, [transcriptHtml, part]);
   useLayoutEffect(() => {
     const el = containerRef.current;
     const scrollEl = scrollContainerRef.current;
@@ -416,7 +426,7 @@ export const TranscriptWithHighlights = forwardRef<
       () => t("clickToRemoveHighlight"),
       onClickRef,
     );
-    tagParagraphIndices(el);
+    applyTranscriptLayout(el, part);
     applyPlaybackHighlight(
       el,
       scrollContainerRef.current,
@@ -434,7 +444,7 @@ export const TranscriptWithHighlights = forwardRef<
         onClickRef.current = null;
       }
     };
-  }, [transcriptHtml, segmentId, segmentHighlights, stableRemoveHighlight, t]);
+  }, [transcriptHtml, segmentId, segmentHighlights, stableRemoveHighlight, t, part]);
   useEffect(() => {
     const el = containerRef.current;
     if (!el || !transcriptHtml || !correctAnswers) return;
@@ -445,7 +455,6 @@ export const TranscriptWithHighlights = forwardRef<
       getBadgeCorrectRef.current,
     );
     normalizeTranscriptAnswerMarks(el);
-    tagParagraphIndices(el);
     applyPlaybackHighlight(
       el,
       scrollContainerRef.current,
@@ -457,11 +466,14 @@ export const TranscriptWithHighlights = forwardRef<
       playbackTimeRef.current,
       answerTimelineRef.current,
     );
-  }, [answers, correctAnswers, transcriptHtml]);
+  }, [answers, correctAnswers, transcriptHtml, part]);
+  const isDialoguePart = part === 1 || part === 3;
   return (
     <div
       ref={mergeRefs<HTMLDivElement>(ref, scrollContainerRef)}
-      className={`ielts-transcript flex-1 select-text cursor-text overflow-y-auto pr-3${
+      className={`ielts-transcript ielts-transcript-chat flex-1 select-text cursor-text overflow-y-auto${
+        isDialoguePart ? " ielts-transcript--dialogue" : " ielts-transcript--monologue"
+      }${
         playbackTimeSec != null &&
         Number.isFinite(playbackTimeSec) &&
         paragraphTimeline.length > 0
@@ -473,7 +485,7 @@ export const TranscriptWithHighlights = forwardRef<
         ref={containerRef}
         data-segment-id={segmentId}
         spellCheck={false}
-        className="highlight-segment transcript-content select-text cursor-text text-base leading-relaxed text-zinc-800 dark:text-zinc-100"
+        className="highlight-segment transcript-content transcript-chat-root select-text cursor-text text-base text-zinc-800 dark:text-zinc-100"
         style={{
           WebkitUserSelect: "text",
           userSelect: "text",

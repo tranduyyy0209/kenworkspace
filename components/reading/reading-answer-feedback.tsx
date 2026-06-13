@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { tickClass } from "@/components/ielts";
+import { useI18n } from "@/components/i18n-provider";
+import { tickClass, ieltsCorrectAnswerHintClass, ieltsLinkClass } from "@/components/ielts";
 import { ExplanationCard } from "@/components/ielts/explanation/ExplanationCard";
 import { QuestionExplanation } from "@/components/ielts/explanation";
+import { IeltsQuestionTutorChat } from "@/components/ielts/IeltsQuestionTutorChat";
+import { useIeltsQuestionTutorAvailable } from "@/components/ielts/IeltsQuestionTutorProvider";
 import type { ExplanationFetchParams, ParsedExplanation } from "@/lib/ielts-explanation/types";
 
 export function ReadingAnswerFeedback({
@@ -17,6 +20,8 @@ export function ReadingAnswerFeedback({
     onJumpToEvidence,
     reviewedStoragePrefix,
     initialOpen = false,
+    hideCorrectLine = false,
+    compact = false,
 }: {
     correct: boolean | null;
     correctText?: string | null;
@@ -28,9 +33,13 @@ export function ReadingAnswerFeedback({
     onJumpToEvidence?: (quotes: string[], questionNumber?: number) => void;
     reviewedStoragePrefix?: string;
     initialOpen?: boolean;
+    hideCorrectLine?: boolean;
+    compact?: boolean;
 }) {
     const [open, setOpen] = useState(initialOpen);
     const containerRef = useRef<HTMLDivElement>(null);
+    const { t } = useI18n();
+    const tutorAvailable = useIeltsQuestionTutorAvailable();
 
     useEffect(() => {
         if (initialOpen) setOpen(true);
@@ -48,14 +57,17 @@ export function ReadingAnswerFeedback({
         return () => document.removeEventListener("mousedown", onPointerDown);
     }, [open]);
 
-    if (correct === null) return null;
+    if (correct === null || !submitted) return null;
 
+    const isWrong = correct === false;
     const hasPreloaded = Boolean(preloadedExplanation?.evidenceText?.trim());
-    const canExplain =
-        showExplanation &&
-        submitted &&
-        correct === false &&
-        (hasPreloaded || Boolean(explanationParams));
+    const canExplainWithCard = isWrong && showExplanation && hasPreloaded;
+    const canExplainWithFetch =
+        isWrong && showExplanation && !hasPreloaded && Boolean(explanationParams);
+    const showTutor = tutorAvailable && questionNumber != null;
+    const tutorCompact = compact || correct === true;
+
+    if (!isWrong && !showTutor) return null;
 
     const evidenceQuotes = preloadedExplanation?.evidenceText?.trim()
         ? [preloadedExplanation.evidenceText.trim()]
@@ -63,11 +75,14 @@ export function ReadingAnswerFeedback({
           ? [preloadedExplanation.passageExplanation.trim()]
           : [];
 
-    const handleWrongAnswerClick = () => {
-        if (!canExplain || !hasPreloaded) return;
-        const next = !open;
-        setOpen(next);
-        if (next && onJumpToEvidence && evidenceQuotes.length > 0) {
+    const canSeek = questionNumber != null && Boolean(onJumpToEvidence);
+
+    const handleAnswerClick = () => {
+        if (canExplainWithCard) {
+            const next = !open;
+            setOpen(next);
+        }
+        if (canSeek && onJumpToEvidence) {
             onJumpToEvidence(evidenceQuotes, questionNumber);
         }
     };
@@ -77,46 +92,75 @@ export function ReadingAnswerFeedback({
             ? `${reviewedStoragePrefix}:q${questionNumber}`
             : undefined;
 
-    return (
-        <div ref={containerRef} className="ielts-reading-answer-feedback space-y-0">
-            <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                <span className={`text-base font-medium ${tickClass(correct)}`}>
-                    {correct ? "✓" : "✗"}
-                </span>
-                {correct === false && correctText ? (
-                    canExplain && hasPreloaded ? (
-                        <button
-                            type="button"
-                            onClick={handleWrongAnswerClick}
-                            className="cursor-pointer rounded-md text-left text-base font-medium text-zinc-600 underline decoration-dotted underline-offset-2 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                            aria-expanded={open}
-                        >
-                            Correct:{" "}
-                            <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                                {correctText}
-                            </span>
-                        </button>
-                    ) : (
-                        <span className="text-base font-medium text-zinc-600 dark:text-zinc-400">
-                            Correct:{" "}
-                            <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                                {correctText}
-                            </span>
-                        </span>
-                    )
-                ) : null}
-            </span>
+    const showWrongAnswerLine = isWrong && Boolean(correctText);
+    const answerLineClickable = (canExplainWithCard && hasPreloaded) || canSeek;
 
-            {canExplain && hasPreloaded && open ? (
+    return (
+        <div
+            ref={containerRef}
+            className={`ielts-reading-answer-feedback w-full ${compact || correct === true ? "space-y-0.5" : "space-y-1"}`}
+        >
+            {isWrong && !hideCorrectLine && !compact ? (
+                <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                    <span className={`text-base font-medium ${tickClass(correct)}`}>
+                        ✗
+                    </span>
+                    {showWrongAnswerLine ? (
+                        answerLineClickable ? (
+                            <button
+                                type="button"
+                                onClick={handleAnswerClick}
+                                className="cursor-pointer rounded-md text-left text-base font-medium text-zinc-600 underline decoration-dotted underline-offset-2 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                                aria-expanded={canExplainWithCard ? open : undefined}
+                            >
+                                {t("ieltsAnswerCorrectPrefix")}{" "}
+                                <span className={ieltsCorrectAnswerHintClass}>
+                                    {correctText}
+                                </span>
+                            </button>
+                        ) : (
+                            <span className="text-base font-medium text-zinc-600 dark:text-zinc-400">
+                                {t("ieltsAnswerCorrectPrefix")}{" "}
+                                <span className={ieltsCorrectAnswerHintClass}>
+                                    {correctText}
+                                </span>
+                            </span>
+                        )
+                    ) : null}
+                </span>
+            ) : null}
+
+            {isWrong && compact && canExplainWithCard && !open ? (
+                <button
+                    type="button"
+                    onClick={handleAnswerClick}
+                    className={ieltsLinkClass}
+                >
+                    {t("ieltsExplanationBtn")}
+                </button>
+            ) : null}
+
+            {isWrong && compact && canExplainWithCard && open ? (
+                <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className={ieltsLinkClass}
+                >
+                    {t("close")}
+                </button>
+            ) : null}
+
+            {isWrong && canExplainWithCard && open ? (
                 <ExplanationCard
                     data={preloadedExplanation!}
                     fallbackAnswer={correctText ?? undefined}
                     onJumpToEvidence={onJumpToEvidence}
+                    onClose={() => setOpen(false)}
                     reviewedKey={reviewedKey}
                 />
             ) : null}
 
-            {canExplain && !hasPreloaded && explanationParams ? (
+            {canExplainWithFetch ? (
                 <QuestionExplanation
                     params={explanationParams}
                     questionNumber={questionNumber}
@@ -127,6 +171,14 @@ export function ReadingAnswerFeedback({
                     onJumpToEvidence={onJumpToEvidence}
                     reviewedStoragePrefix={reviewedStoragePrefix}
                     initialOpen={initialOpen}
+                />
+            ) : null}
+
+            {showTutor ? (
+                <IeltsQuestionTutorChat
+                    questionNumber={questionNumber}
+                    isCorrect={correct}
+                    compact={tutorCompact}
                 />
             ) : null}
         </div>

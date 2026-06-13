@@ -15,10 +15,20 @@ const SELECT_COLS =
 const SELECT_COLS_LEGACY =
   "set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,updated_at";
 
+function isMissingColumn(
+  error: { code?: string; message?: string } | null,
+  column: string,
+) {
+  if (!error) return false;
+  const msg = error.message ?? "";
+  if (!new RegExp(column, "i").test(msg)) return false;
+  return error.code === "PGRST204" || error.code === "42703";
+}
+
 function isMissingOptionalColumn(error: { code?: string; message?: string } | null) {
   return (
-    error?.code === "PGRST204" &&
-    /highlights|completed_section_keys/i.test(error.message ?? "")
+    isMissingColumn(error, "highlights") ||
+    isMissingColumn(error, "completed_section_keys")
   );
 }
 
@@ -183,7 +193,16 @@ export async function PUT(req: Request) {
     const { error } = await db.from("listening_progress").upsert(row, {
       onConflict: "user_id,set_id,test_id",
     });
-    if (error) throw error;
+    if (isMissingOptionalColumn(error)) {
+      delete row.completed_section_keys;
+      delete row.highlights;
+      const { error: retryErr } = await db.from("listening_progress").upsert(row, {
+        onConflict: "user_id,set_id,test_id",
+      });
+      if (retryErr) throw retryErr;
+    } else if (error) {
+      throw error;
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error("listening progress PUT", e);

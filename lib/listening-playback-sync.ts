@@ -9,7 +9,9 @@ import {
     buildProportionalParagraphTimeline,
     extractAnswerMarksFromTranscriptHtml,
     extractParagraphsFromTranscriptHtml,
+    isHealthyParagraphTimeline,
     isMonotonicParagraphTimeline,
+    repairParagraphTimeline,
 } from "./listening-transcript-align";
 
 function timelineKey(setId: string, testId: string, part: number): string {
@@ -49,7 +51,16 @@ export function buildListeningPlaybackTimelines(
 
     let paragraphTimeline: ListeningTranscriptParagraphTiming[];
     if (useWhisperParagraphs && storedParagraphs) {
-        paragraphTimeline = storedParagraphs;
+        paragraphTimeline = isHealthyParagraphTimeline(
+            storedParagraphs,
+            durationSec,
+        )
+            ? storedParagraphs
+            : repairParagraphTimeline(
+                  paragraphs,
+                  storedParagraphs,
+                  durationSec,
+              );
     } else if (storedAnswers?.length) {
         paragraphTimeline = buildAnswerAnchoredParagraphTimeline(
             paragraphs,

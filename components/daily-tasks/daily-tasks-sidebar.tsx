@@ -435,7 +435,9 @@ export function DailyTasksSidebar({
           </span>
         )}
 
-        {ONE_SHOT_DAILY_TASK_IDS.has(tmpl.id) && !done && (
+        {ONE_SHOT_DAILY_TASK_IDS.has(tmpl.id) &&
+          !done &&
+          !(counterCfg && target != null) && (
           <span className="shrink-0 tabular-nums text-xs font-medium text-zinc-400 dark:text-zinc-500">
             0/1
           </span>
