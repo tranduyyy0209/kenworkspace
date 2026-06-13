@@ -670,6 +670,7 @@ export function YoutubeLearnSidebar({
                 void runTranslate(selection.text, selection.sentenceContext)
               }
               onAdd={openFlashcard}
+              word={selection.text}
             />
           }
           header={

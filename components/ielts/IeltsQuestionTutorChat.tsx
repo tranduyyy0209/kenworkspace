@@ -23,6 +23,8 @@ type Props = {
   className?: string;
   isCorrect?: boolean | null;
   compact?: boolean;
+  /** Closed trigger sits inline with “Correct: …”; panel still full width when open. */
+  inline?: boolean;
 };
 
 export function IeltsQuestionTutorChat({
@@ -30,6 +32,7 @@ export function IeltsQuestionTutorChat({
   className = "",
   isCorrect = null,
   compact = false,
+  inline = false,
 }: Props) {
   const { t, locale } = useI18n();
   const buildContext = useIeltsQuestionTutorBuilder();
@@ -142,10 +145,14 @@ export function IeltsQuestionTutorChat({
     void send(quickPrompt + extra);
   };
 
+  const wrapperClass = inline
+    ? open
+      ? `ielts-question-tutor mt-1 min-w-0 w-full basis-full ${className}`
+      : `ielts-question-tutor contents ${className}`
+    : `ielts-question-tutor min-w-0 w-full max-w-full ${compact ? "mt-0.5" : "mt-1.5"} ${compact ? "max-w-md" : ""} ${className}`;
+
   return (
-    <div
-      className={`ielts-question-tutor min-w-0 w-full max-w-full ${compact ? "mt-0.5" : "mt-1.5"} ${compact ? "max-w-md" : ""} ${className}`}
-    >
+    <div className={wrapperClass}>
       {!open ? (
         <button
           type="button"

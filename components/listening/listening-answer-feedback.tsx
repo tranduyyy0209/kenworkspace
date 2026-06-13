@@ -109,6 +109,7 @@ export function ListeningAnswerFeedback({
 
   const showWrongAnswerLine = isWrong && Boolean(correctText);
   const answerLineClickable = canExplain || canSeek;
+  const tutorInlineWithCorrect = showTutor && isWrong && !hideCorrectLine && !compact;
 
   return (
     <div
@@ -116,7 +117,7 @@ export function ListeningAnswerFeedback({
       className={`ielts-listening-answer-feedback w-full ${compact || correct === true ? "space-y-0.5" : "space-y-1"}`}
     >
       {isWrong && !hideCorrectLine && !compact ? (
-        <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
           <span className={`text-base font-medium ${tickClass(correct)}`}>
             ✗
           </span>
@@ -138,7 +139,15 @@ export function ListeningAnswerFeedback({
               </span>
             )
           ) : null}
-        </span>
+          {tutorInlineWithCorrect ? (
+            <IeltsQuestionTutorChat
+              questionNumber={questionNumber!}
+              isCorrect={correct}
+              compact={tutorCompact}
+              inline
+            />
+          ) : null}
+        </div>
       ) : null}
 
       {isWrong && compact && canExplain && !open ? (
@@ -217,7 +226,7 @@ export function ListeningAnswerFeedback({
         </div>
       ) : null}
 
-      {showTutor ? (
+      {showTutor && !tutorInlineWithCorrect ? (
         <IeltsQuestionTutorChat
           questionNumber={questionNumber}
           isCorrect={correct}

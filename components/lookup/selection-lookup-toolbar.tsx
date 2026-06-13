@@ -2,6 +2,7 @@
 
 import { Languages, Layers, Move, Search } from "lucide-react";
 import { useLookupStackDrag } from "@/components/lookup/lookup-stack-drag-context";
+import { VocabYoutubeButton } from "@/components/vocab/VocabYoutubeButton";
 
 const TOOL_BTN =
     "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800";
@@ -10,9 +11,11 @@ type Props = {
     onSearch: () => void;
     onTranslate: () => void;
     onAdd: () => void;
+    /** Selected word/phrase — shows YouTube examples button when long enough. */
+    word?: string;
 };
 
-export function SelectionLookupToolbar({ onSearch, onTranslate, onAdd }: Props) {
+export function SelectionLookupToolbar({ onSearch, onTranslate, onAdd, word }: Props) {
     const drag = useLookupStackDrag();
 
     return (
@@ -50,6 +53,11 @@ export function SelectionLookupToolbar({ onSearch, onTranslate, onAdd }: Props) 
                 <Layers className="h-3.5 w-3.5" />
                 Add
             </button>
+            <VocabYoutubeButton
+                word={word ?? ""}
+                size="sm"
+                className="p-1.5 hover:bg-red-50 dark:hover:bg-red-950/30"
+            />
             <button
                 type="button"
                 className={`${TOOL_BTN} cursor-grab touch-none active:cursor-grabbing`}

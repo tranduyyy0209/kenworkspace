@@ -63,6 +63,7 @@ type YtPlayerOptions = {
     events?: {
         onReady?: (event: { target: YtPlayerApi }) => void;
         onStateChange?: (event: { data: number; target: YtPlayerApi }) => void;
+        onError?: (event: { data: number; target: YtPlayerApi }) => void;
     };
 };
 

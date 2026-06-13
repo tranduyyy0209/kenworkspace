@@ -524,6 +524,7 @@ function GuardianReadInner() {
               setSelectionTooltip(null);
               setFlashcardWord(t);
             }}
+            word={selectionTooltip.text}
           />
           <div className="flex w-[min(92vw,420px)] max-h-[min(70vh,480px)] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <LookupPanelHeader

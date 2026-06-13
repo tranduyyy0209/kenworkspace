@@ -6,11 +6,11 @@ import { SpeakingCamMockHistoryModal } from "@/components/ielts-speaking/speakin
 import { SpeakingCamReviewLayer } from "@/components/ielts-speaking/speaking-cam-review-layer";
 import { Part2CueCardDisplay } from "@/components/ielts-speaking/part2-cue-card";
 import { SpeakingExamRunner } from "@/components/ielts-speaking/exam-runner";
-import { PracticeModal } from "@/components/ielts-speaking/practice-modal";
-import type { SpeakingQuestion } from "@/lib/ielts-speaking-storage";
+import { camSingleQuestionExam } from "@/lib/speaking-cam-single-question-exam";
 import type { SpeakingPartContent } from "@/lib/speaking-cam-content";
 import {
   camExamFromContent,
+  camIsFirstQuestionInPart,
   camQuestionId,
   camTutorSharePath,
 } from "@/lib/speaking-cam-questions";
@@ -88,8 +88,12 @@ export function SpeakingCamTestView({
   const [progress, setProgress] = useState<ProgressMap>({});
   const [practiceScores, setPracticeScores] =
     useState<CamPracticeScoreSummary | null>(null);
-  const [practiceQuestion, setPracticeQuestion] =
-    useState<SpeakingQuestion | null>(null);
+  const [practiceQuestion, setPracticeQuestion] = useState<{
+    part: "1" | "2" | "3";
+    number: number;
+  } | null>(null);
+  /** Bumps on each Mic click so the runner remounts with a clean session. */
+  const [practiceRunKey, setPracticeRunKey] = useState(0);
   const [continuousOpen, setContinuousOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [questionPage, setQuestionPage] = useState(0);
@@ -288,14 +292,9 @@ export function SpeakingCamTestView({
     }
   }
 
-  function openPractice(part: "1" | "2" | "3", number: number, text: string) {
-    setPracticeQuestion({
-      id: camQuestionId(setId, testId, part, number),
-      topicId: `cam:${setId}:${testId}`,
-      text,
-      part,
-      createdAt: "",
-    });
+  function openPractice(part: "1" | "2" | "3", number: number) {
+    setPracticeRunKey((k) => k + 1);
+    setPracticeQuestion({ part, number });
   }
 
   async function handlePracticeClose(recorded?: boolean) {
@@ -316,7 +315,7 @@ export function SpeakingCamTestView({
             : null,
         );
         if (practiced && recorded) {
-          const qid = practiced.id;
+          const qid = camQuestionId(setId, testId, practiced.part, practiced.number);
           if (
             nextProgress[qid]?.hasPracticeRecording &&
             practicedPage < totalQuestions - 1
@@ -337,11 +336,9 @@ export function SpeakingCamTestView({
   function QuestionActions({
     part,
     number,
-    text,
   }: {
     part: "1" | "2" | "3";
     number: number;
-    text: string;
   }) {
     const qid = camQuestionId(setId, testId, part, number);
     const p = progress[qid];
@@ -349,7 +346,7 @@ export function SpeakingCamTestView({
       <div className="flex min-h-[3rem] flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => openPractice(part, number, text)}
+          onClick={() => openPractice(part, number)}
           className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
         >
           <Mic className="h-3.5 w-3.5" />
@@ -387,10 +384,25 @@ export function SpeakingCamTestView({
       ) : null}
 
       {practiceQuestion ? (
-        <PracticeModal
-          question={practiceQuestion}
-          topicName={topicName}
-          onClose={() => void handlePracticeClose()}
+        <SpeakingExamRunner
+          key={`${practiceQuestion.part}-${practiceQuestion.number}-${practiceRunKey}`}
+          exam={camSingleQuestionExam(
+            setId,
+            testId,
+            content,
+            topicName,
+            practiceQuestion.part,
+            practiceQuestion.number,
+          )}
+          practiceOnly
+          practicePlayPartIntro={camIsFirstQuestionInPart(
+            content,
+            practiceQuestion.part,
+            practiceQuestion.number,
+          )}
+          variant="embedded"
+          onExit={() => void handlePracticeClose(false)}
+          onComplete={() => void handlePracticeClose(true)}
         />
       ) : continuousOpen ? (
         <SpeakingExamRunner
@@ -512,7 +524,6 @@ export function SpeakingCamTestView({
                       <QuestionActions
                         part={currentQuestion.part}
                         number={currentQuestion.number}
-                        text={currentQuestion.text}
                       />
                     </div>
                   </article>

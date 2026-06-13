@@ -234,6 +234,7 @@ export function YouTubeDock() {
   const rootRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname() ?? "";
   const onVideosHub = pathname === "/videos";
+  const isSpeakingRoute = pathname.startsWith("/ielts-speaking");
   const isMeetLikeRoute =
     pathname === "/watch" ||
     pathname.startsWith("/watch/") ||
@@ -492,6 +493,11 @@ export function YouTubeDock() {
 
   /** Inline player on /videos owns playback — avoid duplicate dock UI. */
   if (onVideosHub && mainPlayerActive) {
+    return null;
+  }
+
+  /** IELTS Speaking: no floating dock over exam / practice UI. */
+  if (isSpeakingRoute) {
     return null;
   }
 

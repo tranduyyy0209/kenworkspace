@@ -76,3 +76,91 @@ export async function filterYoutubeVideosByMinDuration<T extends { videoId: stri
 
   return out;
 }
+
+/** Drop videos where the owner disabled embedding (iframe playback). */
+export async function filterYoutubeVideosEmbeddable<T extends { videoId: string }>(
+  items: T[],
+  apiKey: string,
+): Promise<T[]> {
+  if (!items.length) return items;
+
+  const embeddableIds = new Set<string>();
+
+  for (let i = 0; i < items.length; i += VIDEOS_LIST_MAX_IDS) {
+    const chunk = items.slice(i, i + VIDEOS_LIST_MAX_IDS);
+    const ids = chunk.map((v) => v.videoId).filter(Boolean).join(",");
+    if (!ids) {
+      for (const v of chunk) embeddableIds.add(v.videoId);
+      continue;
+    }
+
+    const params = new URLSearchParams({
+      part: "status",
+      id: ids,
+      key: apiKey,
+    });
+    const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`);
+    if (!res.ok) {
+      for (const v of chunk) embeddableIds.add(v.videoId);
+      continue;
+    }
+
+    const json = (await res.json()) as {
+      items?: Array<{ id?: string; status?: { embeddable?: boolean } }>;
+    };
+    for (const row of json.items ?? []) {
+      const id = row.id;
+      if (!id) continue;
+      if (row.status?.embeddable !== false) embeddableIds.add(id);
+    }
+  }
+
+  return items.filter((v) => embeddableIds.has(v.videoId));
+}
+
+/** Min duration + embeddable in one videos.list round-trip. */
+export async function filterYoutubeVideosForVocabExamples<
+  T extends { videoId: string },
+>(items: T[], apiKey: string): Promise<T[]> {
+  if (!items.length) return items;
+
+  const allowed = new Set<string>();
+
+  for (let i = 0; i < items.length; i += VIDEOS_LIST_MAX_IDS) {
+    const chunk = items.slice(i, i + VIDEOS_LIST_MAX_IDS);
+    const ids = chunk.map((v) => v.videoId).filter(Boolean).join(",");
+    if (!ids) {
+      for (const v of chunk) allowed.add(v.videoId);
+      continue;
+    }
+
+    const params = new URLSearchParams({
+      part: "contentDetails,status",
+      id: ids,
+      key: apiKey,
+    });
+    const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`);
+    if (!res.ok) {
+      for (const v of chunk) allowed.add(v.videoId);
+      continue;
+    }
+
+    const json = (await res.json()) as {
+      items?: Array<{
+        id?: string;
+        contentDetails?: { duration?: string };
+        status?: { embeddable?: boolean };
+      }>;
+    };
+    for (const row of json.items ?? []) {
+      const id = row.id;
+      if (!id) continue;
+      if (row.status?.embeddable === false) continue;
+      const secs = parseYoutubeIsoDurationSeconds(row.contentDetails?.duration ?? "");
+      if (secs !== null && secs < FEED_MIN_DURATION_SECONDS) continue;
+      allowed.add(id);
+    }
+  }
+
+  return items.filter((v) => allowed.has(v.videoId));
+}

@@ -12,7 +12,7 @@ function VoiceBars({ className = "" }: { className?: string }) {
       {[0, 1, 2, 3, 4].map((index) => (
         <span
           key={index}
-          className="inline-block w-1 rounded-full bg-emerald-600 animate-[voiceBar_1s_ease-in-out_infinite] dark:bg-emerald-400"
+          className="inline-block w-1 rounded-full bg-zinc-500 animate-[voiceBar_1s_ease-in-out_infinite] dark:bg-zinc-400"
           style={{ animationDelay: `${index * 0.1}s` }}
         />
       ))}
@@ -26,23 +26,28 @@ export function SpeakingParticipantTile({
   isSpeaking,
   isActive = false,
   examinerImageSrc,
+  size = "compact",
 }: {
   role: "examiner" | "candidate";
   label: string;
   isSpeaking: boolean;
   isActive?: boolean;
   examinerImageSrc?: string;
+  size?: "compact" | "large";
 }) {
   const isExaminer = role === "examiner";
+  const large = size === "large";
 
   return (
-    <div className="flex w-[9.5rem] shrink-0 flex-col items-center pt-0.5">
+    <div
+      className={`flex shrink-0 flex-col items-center pt-0.5 ${large ? "w-[11.5rem]" : "w-[9.5rem]"}`}
+    >
       <div
         className={`mb-2.5 flex min-h-[1.75rem] w-full items-center justify-center rounded-full px-3 py-1.5 text-center text-[11px] font-semibold uppercase tracking-wide shadow-sm ring-1 ${
           isSpeaking
             ? isExaminer
-              ? "bg-emerald-50 text-emerald-800 ring-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-200 dark:ring-emerald-800/60"
-              : "bg-amber-50 text-amber-900 ring-amber-200/80 dark:bg-amber-950/50 dark:text-amber-200 dark:ring-amber-800/60"
+              ? "bg-zinc-100 text-zinc-800 ring-zinc-300/80 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-zinc-600"
+              : "bg-zinc-100 text-zinc-800 ring-zinc-300/80 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-zinc-600"
             : "bg-white/90 text-zinc-600 ring-zinc-200/80 dark:bg-zinc-800/90 dark:text-zinc-300 dark:ring-zinc-600/50"
         }`}
       >
@@ -50,11 +55,11 @@ export function SpeakingParticipantTile({
       </div>
 
       <div
-        className={`relative flex h-[4.75rem] w-full items-center justify-center rounded-2xl ${
+        className={`relative flex w-full items-center justify-center rounded-2xl ${
+          large ? "h-[7.25rem]" : "h-[4.75rem]"
+        } ${
           isSpeaking
-            ? isExaminer
-              ? "bg-emerald-100/40 ring-1 ring-emerald-200/60 dark:bg-emerald-950/30 dark:ring-emerald-800/40"
-              : "bg-amber-100/50 ring-1 ring-amber-200/70 dark:bg-amber-950/35 dark:ring-amber-800/45"
+            ? "bg-zinc-100/80 ring-1 ring-zinc-300/70 dark:bg-zinc-800/60 dark:ring-zinc-600"
             : "bg-white/60 ring-1 ring-zinc-200/70 dark:bg-zinc-800/50 dark:ring-zinc-600/40"
         }`}
       >
@@ -62,7 +67,7 @@ export function SpeakingParticipantTile({
           <AgentSpeakingAvatar
             isSpeaking={isSpeaking}
             isCallActive={isActive && !isSpeaking}
-            size="compact"
+            size={large ? "default" : "compact"}
             imageSrc={examinerImageSrc}
             showSpeakingIndicator={false}
           />
@@ -70,7 +75,7 @@ export function SpeakingParticipantTile({
           <CandidateSpeakingAvatar
             isSpeaking={isSpeaking}
             isActive={isActive && !isSpeaking}
-            size="compact"
+            size={large ? "default" : "compact"}
           />
         )}
       </div>

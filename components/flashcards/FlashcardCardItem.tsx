@@ -15,6 +15,7 @@ import { cardLemma } from "@/lib/flashcard-quiz";
 import { useI18n } from "@/components/i18n-provider";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import { WordPronounceButton } from "@/components/word-pronounce-button";
+import { VocabYoutubeButton } from "@/components/vocab/VocabYoutubeButton";
 import { FlashcardHeadwordField } from "@/components/flashcard-headword-field";
 import {
   flashcardHeading,
@@ -293,6 +294,11 @@ const FlashcardCardItemInner = memo(function FlashcardCardItemInner({
             label={t("pronounceWord")}
             headwordOnly
             className="!h-7 !w-7 !rounded !border-0 !bg-transparent shadow-none hover:!bg-white dark:hover:!bg-zinc-700/90"
+          />
+          <VocabYoutubeButton
+            word={cardLemma(card) || card.word}
+            size="sm"
+            className="!h-7 !w-7 rounded hover:!bg-white dark:hover:!bg-zinc-700/90"
           />
           <button
             type="button"

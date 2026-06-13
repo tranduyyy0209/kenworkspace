@@ -256,6 +256,7 @@ export function WatchPartySubtitlePanel({
                 void runTranslate(selection.text, selection.sentenceContext)
               }
               onAdd={openFlashcard}
+              word={selection.text}
             />
           }
           header={

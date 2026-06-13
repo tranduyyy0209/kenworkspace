@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Eye } from "lucide-react";
+import { Eye, Timer } from "lucide-react";
 import type { ExamSegment } from "@/lib/ielts-speaking-exam-segments";
 import {
   examinerDisplayForSegment,
@@ -30,7 +30,7 @@ function TypingDots() {
       {[0, 1, 2].map((i) => (
         <span
           key={i}
-          className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-500/80"
+          className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400/90"
           style={{ animationDelay: `${i * 0.15}s` }}
         />
       ))}
@@ -56,10 +56,10 @@ function ConvoBubble({
         className={`rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm transition-all duration-300 ${
           isExaminer
             ? live
-              ? "rounded-tl-md border border-emerald-200/80 bg-emerald-50/90 text-emerald-950 dark:border-emerald-800/50 dark:bg-emerald-950/40 dark:text-emerald-100"
+              ? "rounded-tl-md border border-zinc-300/90 bg-zinc-50 text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
               : "rounded-tl-md border border-zinc-200/90 bg-white text-zinc-800 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
             : live
-              ? "rounded-tr-md border border-amber-200/90 bg-amber-50/95 text-amber-950 dark:border-amber-800/50 dark:bg-amber-950/35 dark:text-amber-100"
+              ? "rounded-tr-md border border-zinc-300/90 bg-zinc-50 text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
               : "rounded-tr-md border border-zinc-200/90 bg-zinc-50 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-200"
         }`}
       >
@@ -138,6 +138,61 @@ function PeekableTurnContent({
   );
 }
 
+function formatCountdown(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+export function SegmentTimerControl({
+  sec,
+  mode,
+  awaitingManualStart,
+  onStartTimer,
+  startTimerAriaLabel,
+  size = "default",
+}: {
+  sec: number;
+  mode: "prep" | "speak";
+  awaitingManualStart?: boolean;
+  onStartTimer?: () => void;
+  startTimerAriaLabel?: string;
+  size?: "default" | "compact";
+}) {
+  const prepStyle =
+    "bg-amber-100 text-amber-950 ring-amber-200/80 hover:bg-amber-200/90 dark:bg-amber-950/50 dark:text-amber-100 dark:ring-amber-800/50 dark:hover:bg-amber-950/70";
+  const speakStyle =
+    "bg-red-50 text-red-800 ring-red-200/80 hover:bg-red-100 dark:bg-red-950/40 dark:text-red-200 dark:ring-red-900/50 dark:hover:bg-red-950/60";
+  const style = mode === "prep" ? prepStyle : speakStyle;
+  const sizeClass =
+    size === "compact"
+      ? "gap-1.5 px-3 py-1 text-xs"
+      : "gap-2 px-4 py-2 text-xl";
+
+  if (awaitingManualStart && onStartTimer) {
+    return (
+      <button
+        type="button"
+        onClick={onStartTimer}
+        aria-label={startTimerAriaLabel}
+        className={`inline-flex items-center rounded-full font-mono font-bold tabular-nums shadow-sm ring-1 transition ${style} ${sizeClass}`}
+      >
+        <Timer className={size === "compact" ? "h-3.5 w-3.5 shrink-0 opacity-80" : "h-4 w-4 shrink-0 opacity-80"} aria-hidden />
+        {formatCountdown(sec)}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      className={`inline-flex items-center rounded-full font-mono font-bold tabular-nums shadow-sm ring-1 ${style} ${sizeClass}`}
+    >
+      <Timer className={size === "compact" ? "h-3.5 w-3.5 shrink-0 opacity-80" : "h-4 w-4 shrink-0 opacity-80"} aria-hidden />
+      {formatCountdown(sec)}
+    </div>
+  );
+}
+
 /** Hover / tap to reveal the active question while answering (no text on screen by default). */
 export function SpeakingQuestionPeek({
   questionText,
@@ -154,7 +209,7 @@ export function SpeakingQuestionPeek({
 
   return (
     <div
-      className="group/peek relative min-w-0 flex-1 sm:flex-none"
+      className="group/peek relative shrink-0"
       onMouseLeave={() => setOpen(false)}
     >
       <button
@@ -195,6 +250,12 @@ export function SpeakingExamConversation({
   examinerImageSrc,
   examinerLabel,
   candidateLabel,
+  variant = "default",
+  countdownSec,
+  countdownMode,
+  awaitingManualStart,
+  onStartTimer,
+  startTimerAriaLabel,
 }: {
   turns: ExamConvoTurn[];
   /** When false, only the current live exchange is shown (one question at a time). */
@@ -212,6 +273,15 @@ export function SpeakingExamConversation({
   examinerImageSrc: string;
   examinerLabel: string;
   candidateLabel: string;
+  /** Learning practice — larger examiner, transcript below. */
+  variant?: "default" | "practiceFocus";
+  /** Visible countdown during prep or answer. */
+  countdownSec?: number;
+  countdownMode?: "prep" | "speak";
+  /** Practice: show timer as a button until the user taps to start. */
+  awaitingManualStart?: boolean;
+  onStartTimer?: () => void;
+  startTimerAriaLabel?: string;
 }) {
   const cueCardOnly = contentMode === "cueCardOnly";
   const showPanel =
@@ -245,7 +315,7 @@ export function SpeakingExamConversation({
           {liveExaminerText ? (
             <p className="whitespace-pre-wrap">{liveExaminerText}</p>
           ) : (
-            <p className="flex items-center gap-2 text-emerald-800/90 dark:text-emerald-200/90">
+            <p className="flex items-center gap-2 text-zinc-600 dark:text-zinc-300">
               <TypingDots />
               <span className="text-xs italic opacity-80">…</span>
             </p>
@@ -258,7 +328,7 @@ export function SpeakingExamConversation({
           {liveCandidateText?.trim() ? (
             <p className="whitespace-pre-wrap">{liveCandidateText}</p>
           ) : (
-            <p className="italic text-amber-800/70 dark:text-amber-200/70">
+            <p className="italic text-zinc-500 dark:text-zinc-400">
               {liveCandidateEmptyHint}
             </p>
           )}
@@ -274,26 +344,61 @@ export function SpeakingExamConversation({
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex shrink-0 items-center justify-center gap-8 sm:gap-12">
-        <SpeakingParticipantTile
-          role="examiner"
-          label={examinerLabel}
-          isSpeaking={Boolean(liveExaminerActive)}
-          isActive={!liveExaminerActive && !liveCandidateActive}
-          examinerImageSrc={examinerImageSrc}
-        />
-        <SpeakingParticipantTile
-          role="candidate"
-          label={candidateLabel}
-          isSpeaking={Boolean(liveCandidateActive)}
-          isActive={!liveExaminerActive && !liveCandidateActive}
-        />
-      </div>
+    <div className="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+      {variant === "practiceFocus" ? (
+        <div className="flex shrink-0 items-end justify-center gap-4 rounded-2xl border border-zinc-200 bg-zinc-50/50 px-4 py-4 sm:gap-8 dark:border-zinc-700 dark:bg-zinc-900/40">
+          <SpeakingParticipantTile
+            role="examiner"
+            label={examinerLabel}
+            isSpeaking={Boolean(liveExaminerActive)}
+            isActive={
+              !liveExaminerActive && !liveCandidateActive && !awaitingManualStart
+            }
+            examinerImageSrc={examinerImageSrc}
+            size="large"
+          />
+          {countdownSec != null && countdownSec > 0 && countdownMode ? (
+            <div className="flex shrink-0 flex-col items-center pb-3">
+              <SegmentTimerControl
+                sec={countdownSec}
+                mode={countdownMode}
+                awaitingManualStart={awaitingManualStart}
+                onStartTimer={onStartTimer}
+                startTimerAriaLabel={startTimerAriaLabel}
+              />
+            </div>
+          ) : null}
+          <SpeakingParticipantTile
+            role="candidate"
+            label={candidateLabel}
+            isSpeaking={Boolean(liveCandidateActive)}
+            isActive={
+              !liveExaminerActive && !liveCandidateActive && !awaitingManualStart
+            }
+            size="large"
+          />
+        </div>
+      ) : (
+        <div className="flex shrink-0 items-center justify-center gap-8 sm:gap-12">
+          <SpeakingParticipantTile
+            role="examiner"
+            label={examinerLabel}
+            isSpeaking={Boolean(liveExaminerActive)}
+            isActive={!liveExaminerActive && !liveCandidateActive}
+            examinerImageSrc={examinerImageSrc}
+          />
+          <SpeakingParticipantTile
+            role="candidate"
+            label={candidateLabel}
+            isSpeaking={Boolean(liveCandidateActive)}
+            isActive={!liveExaminerActive && !liveCandidateActive}
+          />
+        </div>
+      )}
 
       {showPanel ? (
-        <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/80 to-white px-3 py-4 shadow-inner dark:border-zinc-700/80 dark:from-zinc-900/80 dark:to-zinc-900 sm:px-4">
-          <div className="flex flex-col gap-3">{panelBody}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/80 to-white px-3 py-3 shadow-inner dark:border-zinc-700/80 dark:from-zinc-900/80 dark:to-zinc-900 sm:px-4">
+          <div className="flex flex-col gap-2.5 pb-1">{panelBody}</div>
         </div>
       ) : (
         <div className="min-h-0 flex-1" aria-hidden />

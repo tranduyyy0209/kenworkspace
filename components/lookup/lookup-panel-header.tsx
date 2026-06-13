@@ -1,6 +1,7 @@
 "use client";
 
 import { WordPronounceButton } from "@/components/word-pronounce-button";
+import { VocabYoutubeButton } from "@/components/vocab/VocabYoutubeButton";
 import { useI18n } from "@/components/i18n-provider";
 import { flashcardHeadingParenthetical } from "@/lib/flashcard-display";
 
@@ -52,6 +53,7 @@ export function LookupPanelHeader({
                 label={t("pronounceWord")}
                 headwordOnly
             />
+            <VocabYoutubeButton word={word} size="sm" className="p-1" />
             <button
                 type="button"
                 className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
