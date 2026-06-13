@@ -2,6 +2,10 @@ import type { PartContentMap } from "./listening-part-content";
 import { cam10Test2Part1Nodes } from "./listening-cam10-test2-part1-nodes";
 import { cam10Test3Part1Nodes } from "./listening-cam10-test3-part1-nodes";
 import { cam10Test3Part4Nodes } from "./listening-cam10-test3-part4-nodes";
+import {
+    cam19Test1Part1Sections,
+    cam19Test1Part4Sections,
+} from "./listening-cam19-test1-notes-nodes";
 export const listeningPartContentPatches: Record<string, Partial<PartContentMap>> = {
     "cambridge-11|test-3": {
         part3: {
@@ -86,6 +90,11 @@ export const listeningPartContentPatches: Record<string, Partial<PartContentMap>
         },
     },
     "cambridge-19|test-1": {
+        part1: {
+            instruction: "Complete the notes below.",
+            instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer",
+            sections: cam19Test1Part1Sections,
+        },
         part3: {
             matching: {
                 instruction: "What is the students' opinion about each of the following food trends? Choose SIX answers from the box and write the correct letter, A-H, next to Questions 25-30.",
@@ -117,6 +126,11 @@ export const listeningPartContentPatches: Record<string, Partial<PartContentMap>
                     },
                 ],
             },
+        },
+        part4: {
+            instruction: "Complete the notes below.",
+            instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer",
+            sections: cam19Test1Part4Sections,
         },
     },
     "cambridge-10|test-3": {

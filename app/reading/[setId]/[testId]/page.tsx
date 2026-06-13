@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { notFound, useParams } from "next/navigation";
+import { notFound, useParams, useSearchParams } from "next/navigation";
 import { ArrowLeft, BookText, ChevronLeft, ChevronRight, LayoutGrid, Loader2, Maximize2, Minimize2, Download, X } from "lucide-react";
 import { IeltsReadingPrintSheet } from "@/components/reading/IeltsReadingPrintSheet";
 import "@/components/ielts/ielts-exam-pdf.css";
@@ -41,6 +41,8 @@ import {
     isListeningQuestionCorrect,
 } from "@/lib/listening-choose-two-score";
 import { markReadingPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
+import { readingPracticeSectionKey } from "@/lib/reading-practice-catalog";
+import { questionRangeFromBlock } from "@/lib/reading-intro-parse";
 import { authFetch } from "@/lib/auth-context";
 import { IeltsResultModal } from "@/components/ielts-result-modal";
 import { useI18n } from "@/components/i18n-provider";
@@ -73,8 +75,24 @@ export default function ReadingTestPage() {
         setId: string;
         testId: string;
     }>();
+    const searchParams = useSearchParams();
     const setId = params.setId ?? "";
     const testId = params.testId ?? "";
+    const focusPart = Number(searchParams.get("part"));
+    const focusFrom = Number(searchParams.get("from"));
+    const focusTo = Number(searchParams.get("to"));
+    const focusRange =
+        focusPart >= 1 &&
+        focusPart <= 3 &&
+        focusFrom >= 1 &&
+        focusTo >= focusFrom &&
+        focusTo <= 40
+            ? {
+                  part: focusPart as 1 | 2 | 3,
+                  from: focusFrom,
+                  to: focusTo,
+              }
+            : null;
     const data = useMemo(() => getReadingTest(setId, testId), [setId, testId]);
     const content = useMemo(() => getReadingContent(setId, testId), [setId, testId]);
     const chooseTwoPairs = useMemo(
@@ -82,6 +100,7 @@ export default function ReadingTestPage() {
         [content],
     );
     const [currentPart, setCurrentPart] = useState<1 | 2 | 3>(() => {
+        if (focusRange) return focusRange.part;
         const draft = readIeltsExamLocalDraft("reading", setId, testId);
         const part = draft?.currentPart ?? 1;
         return part >= 1 && part <= 3 ? (part as 1 | 2 | 3) : 1;
@@ -111,6 +130,7 @@ export default function ReadingTestPage() {
     const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
     const [showQuestionBoard, setShowQuestionBoard] = useState(false);
     const dailyTaskMarkedRef = useRef(false);
+    const previousAnswersRef = useRef<Record<number, string>>({});
     const progressReadyRef = useRef(false);
     const skipAutosaveRef = useRef(true);
     const { isFullscreen, toggleFullscreen } = useFullscreen();
@@ -305,11 +325,20 @@ export default function ReadingTestPage() {
         setToolbar(null);
         setSubmitted(true);
         setShowResultModal(true);
-        if (markReadingPartDailyTaskIfComplete(answers)) {
-            dailyTaskMarkedRef.current = true;
-        }
+        const previous = previousAnswersRef.current;
+        void markReadingPartDailyTaskIfComplete(previous, answers);
+        previousAnswersRef.current = answers;
         if (!setId || !testId || !canEditAnswers) return;
         clearIeltsExamLocalDraft("reading", setId, testId);
+        const sectionKey = focusRange
+            ? readingPracticeSectionKey({
+                  setId,
+                  testId,
+                  part: focusRange.part,
+                  questionStart: focusRange.from,
+                  questionEnd: focusRange.to,
+              })
+            : null;
         if (correctAnswers) {
             const { correctCount, totalCount, band } = computeBandFromAnswers(
                 answers,
@@ -324,6 +353,7 @@ export default function ReadingTestPage() {
                 answers,
                 currentPart,
                 submitted: true,
+                sectionKey,
                 correctCount,
                 totalCount,
                 band,
@@ -337,9 +367,15 @@ export default function ReadingTestPage() {
                 answers,
                 currentPart,
                 submitted: true,
+                sectionKey,
             });
         }
-    }, [answers, chooseTwoPairs, correctAnswers, currentPart, setId, testId, user, ownUsername, canEditAnswers]);
+    }, [answers, chooseTwoPairs, correctAnswers, currentPart, focusRange, setId, testId, user, ownUsername, canEditAnswers]);
+    useEffect(() => {
+        if (focusRange) {
+            setCurrentPart(focusRange.part);
+        }
+    }, [focusRange?.part, focusRange?.from, focusRange?.to]);
     useEffect(() => {
         if (!setId || !testId) return;
         progressReadyRef.current = false;
@@ -415,6 +451,7 @@ export default function ReadingTestPage() {
                 if (best) {
                     setAnswers(best.answers);
                     setCurrentPart(best.currentPart as 1 | 2 | 3);
+                    previousAnswersRef.current = best.answers;
                 }
             } catch {
                 /* guest or offline */
@@ -428,7 +465,7 @@ export default function ReadingTestPage() {
         return () => {
             cancelled = true;
         };
-    }, [setId, testId, user, authorUsername, ownUsername, isViewingOther]);
+    }, [setId, testId, user, authorUsername, ownUsername, isViewingOther, focusRange?.part]);
     useEffect(() => {
         if (!progressReadyRef.current || !setId || !testId || submitted || !canEditAnswers) {
             return;
@@ -443,11 +480,9 @@ export default function ReadingTestPage() {
         if (!progressReadyRef.current || skipAutosaveRef.current) return;
         if (!setId || !testId || submitted || !canEditAnswers) return;
         const timer = window.setTimeout(() => {
-            if (!dailyTaskMarkedRef.current) {
-                if (markReadingPartDailyTaskIfComplete(answers)) {
-                    dailyTaskMarkedRef.current = true;
-                }
-            }
+            const previous = previousAnswersRef.current;
+            void markReadingPartDailyTaskIfComplete(previous, answers);
+            previousAnswersRef.current = answers;
             void saveReadingExamProgress({
                 user,
                 username: ownUsername,
@@ -508,9 +543,23 @@ export default function ReadingTestPage() {
     }
     const typedContent = content as ReadingContentMap;
     const passage = typedContent.passages.find((p) => p.part === currentPart);
-    const partBlocks = typedContent.parts[currentPart].blocks;
-    const partStart = READING_PART_STARTS[currentPart - 1];
-    const partEnd = partStart + READING_PART_COUNTS[currentPart - 1] - 1;
+    const allPartBlocks = typedContent.parts[currentPart].blocks;
+    const partBlocks =
+        focusRange && focusRange.part === currentPart
+            ? allPartBlocks.filter((block) => {
+                  const range = questionRangeFromBlock(block);
+                  if (!range) return false;
+                  return range.start <= focusRange.to && range.end >= focusRange.from;
+              })
+            : allPartBlocks;
+    const partStart =
+        focusRange && focusRange.part === currentPart
+            ? focusRange.from
+            : READING_PART_STARTS[currentPart - 1];
+    const partEnd =
+        focusRange && focusRange.part === currentPart
+            ? focusRange.to
+            : partStart + READING_PART_COUNTS[currentPart - 1] - 1;
     const sectionQuestionsLabel = t("readingSectionQuestions")
         .replace("{section}", String(currentPart))
         .replace("{start}", String(partStart))
@@ -768,8 +817,9 @@ export default function ReadingTestPage() {
                 setAnswers({});
                 setSubmitted(false);
                 setShowResultModal(false);
-                setCurrentPart(1);
+                setCurrentPart(focusRange?.part ?? 1);
                 dailyTaskMarkedRef.current = false;
+                previousAnswersRef.current = {};
                 skipAutosaveRef.current = true;
                 clearIeltsExamLocalDraft("reading", setId, testId);
                 if (setId && testId) {
@@ -779,8 +829,8 @@ export default function ReadingTestPage() {
                         setId,
                         testId,
                         answers: {},
-                        currentPart: 1,
-                        submitted: false,
+                        currentPart: focusRange?.part ?? 1,
+                        retake: true,
                     }).finally(() => {
                         skipAutosaveRef.current = false;
                     });

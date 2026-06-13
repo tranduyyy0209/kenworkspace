@@ -1362,6 +1362,30 @@ export default function CalendarPage() {
     ev: CalendarEvent;
     ids: string[];
   } | null>(null);
+  const [resetPrompt, setResetPrompt] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+
+  const performResetAll = async () => {
+    setResetBusy(true);
+    try {
+      const res = await authFetch("/api/calendar/reset", { method: "POST" });
+      if (!res.ok) throw new Error("reset_failed");
+      const data = (await res.json()) as { deleted?: number };
+      const n = data.deleted ?? events.length;
+      setEvents([]);
+      setSelectedDate(todayKey());
+      setShowAllEvents(false);
+      notify(t("calendarToastResetAll").replace("{n}", String(n)));
+    } catch {
+      toast.error(t("calendarErrorResetAll"), {
+        containerId: "cal",
+        position: "top-center",
+      });
+    } finally {
+      setResetBusy(false);
+      setResetPrompt(false);
+    }
+  };
 
   const performDelete = async (
     ev: CalendarEvent,
@@ -1545,6 +1569,17 @@ export default function CalendarPage() {
             <List className="h-4 w-4" />
             {t("calendarAllEvents")}
           </button>
+
+          {user && events.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setResetPrompt(true)}
+              className="flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-sm font-medium text-red-700 hover:bg-red-100 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/60"
+            >
+              <Trash2 className="h-4 w-4" />
+              {t("calendarResetAll")}
+            </button>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-2">
@@ -1934,6 +1969,46 @@ export default function CalendarPage() {
             >
               {t("calendarCancel")}
             </button>
+          </div>
+        </div>
+      )}
+
+      {resetPrompt && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4"
+          role="presentation"
+          onClick={() => !resetBusy && setResetPrompt(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              {t("calendarResetAllTitle")}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+              {t("calendarResetAllBody")}
+            </p>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row-reverse">
+              <button
+                type="button"
+                disabled={resetBusy}
+                onClick={() => void performResetAll()}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {t("calendarResetAllConfirm")}
+              </button>
+              <button
+                type="button"
+                disabled={resetBusy}
+                onClick={() => setResetPrompt(false)}
+                className="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
+              >
+                {t("calendarCancel")}
+              </button>
+            </div>
           </div>
         </div>
       )}

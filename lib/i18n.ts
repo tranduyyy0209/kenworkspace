@@ -1166,6 +1166,13 @@ export const translations = {
     calendarErrorSave: "Failed to save event.",
     calendarErrorUpdate: "Failed to update event.",
     calendarErrorDelete: "Failed to delete event.",
+    calendarResetAll: "Clear all events",
+    calendarResetAllTitle: "Clear entire calendar?",
+    calendarResetAllBody:
+      "This removes every event and reminder log for your account. Vocabulary push rotation also restarts from the first word. This cannot be undone.",
+    calendarResetAllConfirm: "Clear all",
+    calendarToastResetAll: "Cleared {n} events. Calendar reset.",
+    calendarErrorResetAll: "Could not reset calendar.",
     calendarToday: "Today",
     calendarAddEvent: "Add event",
     calendarAllEvents: "All events",
@@ -1347,7 +1354,7 @@ export const translations = {
       "That device subscription was tied to old VAPID keys and was cleared. Click Turn on notifications again (after restarting dev server if you changed .env).",
     calendarPushTestNoSub: "Turn on notifications first.",
     calendarPushVocabHint:
-      "One word at a time: write or speak a sentence in the app and pass the AI check. Next reminder ~15 min after you pass. If you skip it, one retry after ~1 h (no new words until you pass). Quiet hours 23:00–06:00. Use “Test vocabulary” to preview the notification.",
+      "Two words every 30 minutes from your flashcards (then IELTS topics), in order. Quiet hours 23:00–06:00. Use “Test vocabulary” to preview the next batch.",
     vocabPushGateTitle: "Check words",
     vocabPushGateSubtitle:
       "Use this word in your own English sentence (type or mic), then Check. {remaining} left today.",
@@ -3899,6 +3906,13 @@ export const translations = {
     calendarErrorSave: "Không lưu được sự kiện.",
     calendarErrorUpdate: "Không cập nhật được sự kiện.",
     calendarErrorDelete: "Không xóa được sự kiện.",
+    calendarResetAll: "Xóa hết sự kiện",
+    calendarResetAllTitle: "Xóa toàn bộ lịch?",
+    calendarResetAllBody:
+      "Xóa mọi sự kiện và log nhắc của tài khoản bạn. Chuỗi thông báo từ vựng cũng quay lại từ đầu. Không thể hoàn tác.",
+    calendarResetAllConfirm: "Xóa hết",
+    calendarToastResetAll: "Đã xóa {n} sự kiện. Lịch đã reset.",
+    calendarErrorResetAll: "Không reset được lịch.",
     calendarToday: "Hôm nay",
     calendarAddEvent: "Thêm sự kiện",
     calendarAllEvents: "Tất cả sự kiện",
@@ -4076,7 +4090,7 @@ export const translations = {
       "Subscription thiết bị gắn với VAPID cũ đã bị xóa. Bấm Bật thông báo lại (sau khi restart dev server nếu vừa đổi .env).",
     calendarPushTestNoSub: "Bật thông báo trước.",
     calendarPushVocabHint:
-      "Mỗi lần một từ: gõ hoặc nói câu trong app, AI chấm đạt mới nhắc từ kế (~15 phút sau khi pass). Không làm thì ~1 giờ nhắc lại đúng từ đó một lần (không gửi từ mới). Im lặng 23:00–06:00. «Thử từ vựng» để xem noti mẫu.",
+      "Mỗi 30 phút gửi 2 từ theo thứ tự flashcard (rồi tới chủ đề IELTS). Im lặng 23:00–06:00. «Thử từ vựng» để xem mẫu.",
     vocabPushGateTitle: "Check words",
     vocabPushGateSubtitle:
       "Dùng từ này trong câu tiếng Anh của bạn (gõ hoặc mic), rồi bấm Chấm. Còn {remaining} lần hôm nay.",

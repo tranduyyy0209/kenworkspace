@@ -194,35 +194,7 @@ function renderNode(
           </span>
         </div>);
         }
-        case "row": {
-            const hasLeadingBlank =
-                node.parts[0]?.type === "blank" ||
-                (node.parts.length > 1 && node.parts.some((p) => p.type === "blank"));
-            if (hasLeadingBlank) {
-                return (
-                    <div
-                        key={nodeIndex}
-                        className="flex items-baseline gap-1.5 leading-normal"
-                    >
-                        <span
-                            className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200"
-                            aria-hidden
-                        >
-                            •
-                        </span>
-                        <span className="min-w-0 flex-1">
-                            {node.parts.map((p, i) =>
-                                renderInlinePart(
-                                    p,
-                                    i,
-                                    `${segId}-p${i}`,
-                                    inlineProps,
-                                ),
-                            )}
-                        </span>
-                    </div>
-                );
-            }
+        case "row":
             return (
                 <div key={nodeIndex} className="leading-normal">
                     {node.parts.map((p, i) =>
@@ -230,7 +202,6 @@ function renderNode(
                     )}
                 </div>
             );
-        }
         default:
             return null;
     }

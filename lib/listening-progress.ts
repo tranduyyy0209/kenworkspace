@@ -164,6 +164,7 @@ export type UpsertListeningProgressInput = {
   answers: Record<number, string>;
   currentPart: 1 | 2 | 3 | 4;
   submitted?: boolean;
+  sectionKey?: string | null;
   correctCount?: number;
   totalCount?: number;
   band?: number | null;
@@ -183,6 +184,7 @@ export async function upsertListeningProgress(
         answers: serializeAnswers(input.answers),
         currentPart: input.currentPart,
         submitted: Boolean(input.submitted),
+        sectionKey: input.sectionKey ?? undefined,
         correctCount: input.correctCount,
         totalCount: input.totalCount,
         band: input.band,

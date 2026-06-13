@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  * Scheduled push sweep (calendar + shared study grid + IELTS vocab + daily tasks).
  *
  * Schedule: every fifteen minutes — see `vercel.json` `crons` and Netlify `calendar-reminders-cron.ts`.
- * Vocab: gated push (one pending word, sentence check in-app, ~15 min after pass, one retry/h). Quiet hours 23:00–06:00 local calendar TZ. Daily tasks fire once per evening hour only.
+ * Vocab: 2 words per user every 30 minutes (sequential queue). Quiet hours 23:00–06:00 local calendar TZ. Daily tasks fire once per evening hour only.
  *
  * Auth: `Authorization: Bearer <CRON_SECRET>` (set `CRON_SECRET` on Vercel/Netlify; Vercel sends this header when using secure cron jobs).
  *

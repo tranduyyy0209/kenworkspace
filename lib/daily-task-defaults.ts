@@ -41,7 +41,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     label: "IELTS Reading",
     href: "/reading",
     sort_order: 2,
-    target_count: 1,
+    target_count: 13,
     is_default: true,
   },
   {
@@ -49,7 +49,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     label: "IELTS Listening",
     href: "/listening",
     sort_order: 3,
-    target_count: 1,
+    target_count: 10,
     is_default: true,
   },
   {

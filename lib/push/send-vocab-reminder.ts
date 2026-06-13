@@ -14,9 +14,7 @@ import {
 } from "@/lib/push/web-push-config";
 import { shouldDropPushSubscription } from "@/lib/push/should-drop-push-subscription";
 import { getCalendarEventStorageTimeZone } from "@/lib/calendar/event-start-utc";
-import { insertVocabPushGate } from "@/lib/push/vocab-push-gate-db";
 import { plainTextFromMaybeHtml } from "@/lib/vocab-gate-challenge";
-import { runVocabGateReminderSweep } from "@/lib/push/send-vocab-gate-sweep";
 import { isVocabPushQuietNow } from "@/lib/push/vocab-push-schedule";
 
 /**
@@ -179,19 +177,31 @@ function pickBodyForPush(item: VocabItem, exampleSlot: number): string {
   return "Open to review.";
 }
 
-/**
- * Dedup bucket: floor current time to the nearest 15-minute mark (:00, :15, :30, :45).
- * Prevents duplicate sends if the cron is called multiple times within the same window.
- */
-export function fifteenMinuteBucket(): string {
+/** Vocab push cadence — one batch (up to 2 words) per bucket. */
+export const VOCAB_PUSH_BUCKET_MINUTES = 30;
+
+function vocabPushBucket(minuteStep: number): string {
   const tz = getCalendarEventStorageTimeZone();
   const now = new Date();
   const dateKey = formatInTimeZone(now, tz, "yyyy-MM-dd");
   const hh = formatInTimeZone(now, tz, "HH");
   const mm = Number(formatInTimeZone(now, tz, "mm"));
-  const bucketMm = Math.floor(mm / 15) * 15;
+  const bucketMm = Math.floor(mm / minuteStep) * minuteStep;
   const mmStr = String(bucketMm).padStart(2, "0");
   return `${dateKey}_${hh}:${mmStr}`;
+}
+
+/**
+ * Dedup bucket: floor current time to the nearest 30-minute mark (:00, :30).
+ * Prevents duplicate sends if the cron is called multiple times within the same window.
+ */
+export function thirtyMinuteBucket(): string {
+  return vocabPushBucket(VOCAB_PUSH_BUCKET_MINUTES);
+}
+
+/** @deprecated Gate sweep only — classic vocab push uses {@link thirtyMinuteBucket}. */
+export function fifteenMinuteBucket(): string {
+  return vocabPushBucket(15);
 }
 
 export async function tryLogVocabSent(
@@ -579,7 +589,58 @@ async function runVocabReminderSweepImpl(
     });
   }
 
-  return runVocabGateReminderSweep(db, siteUrl, subsByUser);
+  const ieltsWords = await loadAllIeltsTopicVocab(db);
+  const subscribedUserIds = [...subsByUser.keys()];
+  const flashByUser = await loadUserFlashcardVocabByUserId(db, subscribedUserIds);
+  const vocabOffsets = await fetchVocabPushOffsets(db, subscribedUserIds);
+  const anyUserCards = [...flashByUser.values()].some((a) => a.length > 0);
+  if (ieltsWords.length === 0 && !anyUserCards) {
+    return { sent: 0, errors: 0, skipped: "no vocab items" };
+  }
+
+  const bucket = thirtyMinuteBucket();
+
+  let sent = 0;
+  let errors = 0;
+
+  for (const [userId, userSubs] of subsByUser) {
+    const userWords = flashByUser.get(userId) ?? [];
+    const queue = buildSequentialVocabQueue(userWords, ieltsWords);
+    const payloads = pickVocabPayloadStrings(
+      queue,
+      bucket,
+      siteUrl,
+      vocabOffsets.get(userId) ?? 0,
+    );
+    if (payloads.length === 0) continue;
+
+    const shouldSend = await tryLogVocabSent(db, userId, bucket);
+    if (!shouldSend) continue;
+
+    await bumpVocabPushOffset(db, userId, payloads.length);
+
+    for (const sub of userSubs) {
+      for (const payload of payloads) {
+        try {
+          await webpush.sendNotification(
+            { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+            payload,
+            { TTL: 600, urgency: "normal" },
+          );
+          sent += 1;
+        } catch (e: unknown) {
+          errors += 1;
+          const wpe = e as { statusCode?: number; body?: string };
+          const errBody = typeof wpe.body === "string" ? wpe.body : undefined;
+          if (shouldDropPushSubscription(wpe.statusCode, errBody)) {
+            await removeDeadSubscription(db, sub.endpoint);
+          }
+        }
+      }
+    }
+  }
+
+  return { sent, errors, skipped: "" };
 }
 
 export type VocabTestPushResult = {
@@ -631,65 +692,26 @@ export async function sendVocabTestPushToUser(
   const userWords = flashByUser.get(userId) ?? [];
   const vocabOffsets = await fetchVocabPushOffsets(db, [userId]);
   const cursor = vocabOffsets.get(userId) ?? 0;
-  const bucket = fifteenMinuteBucket();
+  const bucket = thirtyMinuteBucket();
   const queue = buildSequentialVocabQueue(userWords, ieltsWords);
-  const item = queue.length > 0 ? queue[cursor % queue.length]! : null;
+  const payloads = pickVocabPayloadStrings(queue, bucket, siteUrl, cursor);
 
   let usedSample = false;
-  const toSend: string[] = item
-    ? [
-        (() => {
+  const toSend: string[] =
+    payloads.length > 0
+      ? payloads
+      : (() => {
+          usedSample = true;
           const base = siteUrl.replace(/\/$/, "");
-          const params = new URLSearchParams({ vocabGate: "1" });
-          if (item.flashcardId) params.set("cardId", item.flashcardId);
-          else params.set("wordKey", normalizeWordKey(item.word));
-          return JSON.stringify({
-            title: formatVocabPushTitle(item.word, item.partOfSpeech, item.ipa),
-            body: clampPushBody(
-              `Test: write a sentence with “${flashcardWordWithoutGloss(item.word)}”.`,
-            ),
-            url: `${base}/flashcards?${params.toString()}`,
-            tag: `vocab-test-${Date.now()}`,
-          });
-        })(),
-      ]
-    : (() => {
-        usedSample = true;
-        const base = siteUrl.replace(/\/$/, "");
-        return [
-          JSON.stringify({
-            title: "Vocabulary reminder (test)",
-            body: "Add flashcards — gated reminders need at least one saved word.",
-            url: `${base}/flashcards?vocabGate=1`,
-            tag: `vocab-test-${Date.now()}`,
-          }),
-        ];
-      })();
-
-  if (item && !usedSample) {
-    try {
-      const def = plainTextFromMaybeHtml(
-        (typeof item.explanation === "string" ? item.explanation : "") ||
-          (typeof item.definition === "string" ? item.definition : "") ||
-          "",
-      );
-      await insertVocabPushGate(db, {
-        user_id: userId,
-        word_key: normalizeWordKey(item.word),
-        flashcard_id: item.flashcardId ?? null,
-        word: item.word,
-        definition: def,
-        example: plainTextFromMaybeHtml(
-          typeof item.example === "string" ? item.example : "",
-        ),
-        part_of_speech: item.partOfSpeech ?? null,
-        ipa: item.ipa ?? null,
-        source: item.flashcardId ? "flashcard" : "ielts",
-      });
-    } catch (e) {
-      console.warn("sendVocabTestPushToUser: gate row", e);
-    }
-  }
+          return [
+            JSON.stringify({
+              title: "Vocabulary reminder (test)",
+              body: "Add IELTS topic words or save cards in Vocabulary notes — reminders send 2 words every 30 minutes.",
+              url: `${base}/flashcards`,
+              tag: `vocab-test-${Date.now()}`,
+            }),
+          ];
+        })();
 
   let sent = 0;
   let failed = 0;

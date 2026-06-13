@@ -21,6 +21,8 @@ export async function saveReadingExamProgress(input: {
   answers: Record<number, string>;
   currentPart: 1 | 2 | 3;
   submitted?: boolean;
+  retake?: boolean;
+  sectionKey?: string | null;
   correctCount?: number;
   totalCount?: number;
   band?: number | null;
@@ -31,6 +33,8 @@ export async function saveReadingExamProgress(input: {
     answers: input.answers,
     currentPart: input.currentPart,
     submitted: input.submitted,
+    retake: input.retake,
+    sectionKey: input.sectionKey,
     correctCount: input.correctCount,
     totalCount: input.totalCount,
     band: input.band,
@@ -52,6 +56,7 @@ export async function saveListeningExamProgress(input: {
   answers: Record<number, string>;
   currentPart: 1 | 2 | 3 | 4;
   submitted?: boolean;
+  sectionKey?: string | null;
   correctCount?: number;
   totalCount?: number;
   band?: number | null;
@@ -62,6 +67,7 @@ export async function saveListeningExamProgress(input: {
     answers: input.answers,
     currentPart: input.currentPart,
     submitted: input.submitted,
+    sectionKey: input.sectionKey,
     correctCount: input.correctCount,
     totalCount: input.totalCount,
     band: input.band,

@@ -3,7 +3,7 @@ import {
   safePdfFileBase,
   type ExportDomToPdfOptions,
 } from "@/lib/export-dom-to-pdf";
-import { IELTS_READING_PDF_CSS } from "@/lib/ielts-reading-pdf-styles";
+import { IELTS_READING_PDF_CSS, scopeReadingPdfCss } from "@/lib/ielts-reading-pdf-styles";
 
 /**
  * Fine segments: cover → part header → passage → questions block per part.
@@ -101,4 +101,43 @@ export async function exportIeltsExamToPdf(
   await exportDomToPdf(exportOpts);
 }
 
-const IELTS_LISTENING_PDF_CSS = IELTS_READING_PDF_CSS;
+const IELTS_LISTENING_PDF_CSS =
+  IELTS_READING_PDF_CSS +
+  scopeReadingPdfCss(`
+  .ielts-listening-print-body {
+    font-size: 11.5pt;
+    line-height: 1.45;
+  }
+
+  .ielts-listening-print-body .space-y-1 > * + * {
+    margin-top: 0.18rem;
+  }
+
+  .ielts-listening-print-body .mt-4 {
+    margin-top: 0.75rem;
+  }
+
+  .ielts-listening-print-body .flex.items-baseline {
+    display: flex;
+    align-items: baseline;
+    gap: 0.3rem;
+    margin: 0.12rem 0;
+    line-height: 1.45;
+  }
+
+  .ielts-listening-print-body .pl-3 {
+    padding-left: 0.85rem;
+  }
+
+  .ielts-listening-print-body .sm\\:pl-5 {
+    padding-left: 1.1rem;
+  }
+
+  .ielts-listening-print-body strong {
+    font-weight: 600;
+  }
+
+  .ielts-listening-print-body .ielts-pdf-fill-blank {
+    min-width: 4.5rem;
+  }
+`);

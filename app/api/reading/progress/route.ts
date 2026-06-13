@@ -11,14 +11,14 @@ import {
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 const SELECT_COLS =
-  "set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,highlights,updated_at";
+  "set_id,test_id,answers,current_part,parts_completed,submitted_at,ever_submitted_at,completed_section_keys,correct_count,total_count,band,highlights,updated_at";
 const SELECT_COLS_LEGACY =
   "set_id,test_id,answers,current_part,parts_completed,submitted_at,correct_count,total_count,band,updated_at";
 
-function isMissingHighlightsColumn(error: { code?: string; message?: string } | null) {
+function isMissingOptionalColumn(error: { code?: string; message?: string } | null) {
   return (
     error?.code === "PGRST204" &&
-    /highlights/i.test(error.message ?? "")
+    /highlights|ever_submitted_at|completed_section_keys/i.test(error.message ?? "")
   );
 }
 
@@ -29,12 +29,19 @@ type ReadingProgressDbRow = {
   current_part: number;
   parts_completed: number;
   submitted_at: string | null;
+  ever_submitted_at?: string | null;
+  completed_section_keys?: string[] | null;
   correct_count: number | null;
   total_count: number | null;
   band: number | string | null;
   highlights?: unknown;
   updated_at: string;
 };
+
+function parseCompletedSectionKeys(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((k): k is string => typeof k === "string" && k.length > 0);
+}
 
 function mapApiRow(r: ReadingProgressDbRow) {
   return {
@@ -44,6 +51,8 @@ function mapApiRow(r: ReadingProgressDbRow) {
     currentPart: Math.min(3, Math.max(1, r.current_part)) as 1 | 2 | 3,
     partsCompleted: r.parts_completed ?? 0,
     submittedAt: r.submitted_at,
+    everSubmittedAt: r.ever_submitted_at ?? r.submitted_at,
+    completedSectionKeys: parseCompletedSectionKeys(r.completed_section_keys),
     correctCount: r.correct_count,
     totalCount: r.total_count,
     band: r.band == null ? null : Number(r.band),
@@ -70,7 +79,7 @@ export async function GET(req: Request) {
       return q.order("updated_at", { ascending: false });
     };
     let { data, error } = await buildQuery(SELECT_COLS);
-    if (isMissingHighlightsColumn(error)) {
+    if (isMissingOptionalColumn(error)) {
       ({ data, error } = await buildQuery(SELECT_COLS_LEGACY));
     }
     if (error) throw error;
@@ -111,9 +120,40 @@ export async function PUT(req: Request) {
     if (!Number.isFinite(currentPart) || currentPart < 1 || currentPart > 3) {
       currentPart = 1;
     }
+    const retake = Boolean(body?.retake);
+    const sectionKey =
+      typeof body?.sectionKey === "string" && body.sectionKey.trim()
+        ? body.sectionKey.trim()
+        : null;
     const partsCompleted = computePartsCompletedBitmask(answers);
     const submitted = Boolean(body?.submitted);
     const now = new Date().toISOString();
+
+    const db = supabaseForUserData();
+    let existingQuery = db
+      .from("reading_progress")
+      .select(
+        "submitted_at, ever_submitted_at, completed_section_keys, correct_count, total_count, band",
+      )
+      .eq("user_id", user.id)
+      .eq("set_id", setId)
+      .eq("test_id", testId);
+    let { data: existingRow, error: existingErr } = await existingQuery.maybeSingle();
+    if (isMissingOptionalColumn(existingErr)) {
+      ({ data: existingRow } = await db
+        .from("reading_progress")
+        .select("submitted_at, correct_count, total_count, band")
+        .eq("user_id", user.id)
+        .eq("set_id", setId)
+        .eq("test_id", testId)
+        .maybeSingle());
+    }
+
+    const existing = existingRow as ReadingProgressDbRow | null;
+    const completedKeys = new Set(parseCompletedSectionKeys(existing?.completed_section_keys));
+    if (submitted && sectionKey) {
+      completedKeys.add(sectionKey);
+    }
 
     const row: Record<string, unknown> = {
       user_id: user.id,
@@ -128,9 +168,13 @@ export async function PUT(req: Request) {
       row.highlights = body.highlights;
       row.is_public = true;
     }
+    if (completedKeys.size > 0) {
+      row.completed_section_keys = [...completedKeys];
+    }
 
     if (submitted) {
       row.submitted_at = now;
+      row.ever_submitted_at = existing?.ever_submitted_at ?? existing?.submitted_at ?? now;
       const correctCount = body?.correctCount;
       const totalCount = body?.totalCount;
       const band = body?.band;
@@ -139,19 +183,40 @@ export async function PUT(req: Request) {
         row.total_count = totalCount;
         row.band = band == null ? null : Number(band);
       }
-    } else {
+    } else if (retake) {
+      row.submitted_at = null;
+      row.ever_submitted_at =
+        existing?.ever_submitted_at ?? existing?.submitted_at ?? null;
+      row.correct_count = existing?.correct_count ?? null;
+      row.total_count = existing?.total_count ?? null;
+      row.band = existing?.band == null ? null : Number(existing.band);
+    } else if (body?.submitted === false) {
       row.submitted_at = null;
       row.correct_count = null;
       row.total_count = null;
       row.band = null;
+      row.ever_submitted_at =
+        existing?.ever_submitted_at ?? existing?.submitted_at ?? null;
+    } else if (existing?.submitted_at) {
+      row.submitted_at = existing.submitted_at;
+      row.correct_count = existing.correct_count;
+      row.total_count = existing.total_count;
+      row.band = existing.band == null ? null : Number(existing.band);
+      row.ever_submitted_at =
+        existing.ever_submitted_at ?? existing.submitted_at;
     }
 
-    const db = supabaseForUserData();
     let { error } = await db.from("reading_progress").upsert(row, {
       onConflict: "user_id,set_id,test_id",
     });
-    if (isMissingHighlightsColumn(error) && "highlights" in row) {
-      const { highlights: _h, is_public: _p, ...legacyRow } = row;
+    if (isMissingOptionalColumn(error)) {
+      const {
+        highlights: _h,
+        is_public: _p,
+        ever_submitted_at: _e,
+        completed_section_keys: _c,
+        ...legacyRow
+      } = row;
       ({ error } = await db.from("reading_progress").upsert(legacyRow, {
         onConflict: "user_id,set_id,test_id",
       }));

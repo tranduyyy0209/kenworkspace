@@ -4,6 +4,7 @@ import type { Part4NotesContentData, Part4ContentData } from "@/lib/listening-pa
 import { HighlightableSegment } from "./HighlightContext";
 import { GenericPartContent } from "./GenericPartContent";
 import { isCambridgeNoParserRange } from "@/lib/cambridge-no-parser";
+import { sectionInFocus } from "@/lib/listening-practice-sections";
 import {
     parseNotesSection,
     parseNotesSectionLinear,
@@ -24,6 +25,8 @@ type Props = {
     segmentIdPrefix: string;
     content?: Part4NotesContentData | Part4ContentData | null;
     getCorrectAnswerText?: (qNum: number) => string | null;
+    focusRange?: { from: number; to: number } | null;
+    pdfMode?: boolean;
 };
 function isPart4ContentData(c: Props["content"]): c is Part4ContentData {
     return c != null && typeof c === "object" && "singleChoice" in c && "notes" in c;
@@ -69,15 +72,18 @@ function parsePart4Section(
         : parseNotesSection(normalizedContent, opts);
 }
 
-function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, }: Props) {
+function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submitted, segmentIdPrefix, content, getCorrectAnswerText, focusRange = null, pdfMode = false, }: Props) {
     const linearNotes = isCambridgeNoParserRange(setId);
     const seg = (path: string) => `${segmentIdPrefix}-${path}`;
+    const notesBadgeVariant = pdfMode ? ("pdf" as const) : ("outline" as const);
     const cellProps = {
         answers,
         updateAnswer,
         isCorrect,
         submitted,
         getCorrectAnswerText,
+        pdfMode,
+        badgeVariant: notesBadgeVariant,
     };
     if (!content) {
         return (<GenericPartContent partNumber={4} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText}/>);
@@ -103,12 +109,18 @@ function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
         });
         const notesMin = notesBlanks.length > 0 ? Math.min(...notesBlanks) : 34;
         const notesMax = notesBlanks.length > 0 ? Math.max(...notesBlanks) : 40;
+        const showMcq = sectionInFocus(scMin, scMax, focusRange);
+        const showNotes = sectionInFocus(notesMin, notesMax, focusRange);
+        if (!showMcq && !showNotes) return null;
         return (<>
+        {showMcq ? (
         <QuestionBlockHeading startQ={scMin} endQ={scMax} className="mt-4" instruction={singleChoice.instruction} segmentIdPrefix={seg("single-inst")} instructionsClassName={ieltsPlainInstructionsClass}>
           <SingleChoiceSection instruction={singleChoice.instruction} questions={singleChoice.questions} segmentIdPrefix={seg("single")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} radioNamePrefix="p4" getCorrectAnswerText={getCorrectAnswerText} instructionOutside title={singleChoice.title} titleSegmentId={seg("single-title")}/>
         </QuestionBlockHeading>
+        ) : null}
 
-        <QuestionBlockHeading startQ={notesMin} endQ={notesMax} className="mt-8" instruction={notes.instruction} instructionSub={notes.instructionSub} segmentIdPrefix={seg("notes-inst")}>
+        {showNotes ? (
+        <QuestionBlockHeading startQ={notesMin} endQ={notesMax} className={showMcq ? "mt-8" : "mt-4"} instruction={notes.instruction} instructionSub={notes.instructionSub} segmentIdPrefix={seg("notes-inst")}>
           <section className={`w-full ${listeningSectionCardClass} px-5 py-4`}>
             {notes.title && (<p className={notesTitleCenteredClass}>
                 <HighlightableSegment id={seg("notes-title")}>{notes.title}</HighlightableSegment>
@@ -126,13 +138,15 @@ function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
                         isFirstSection={i === 0}
                         {...cellProps}
                         defaultWidth="w-[5.5rem]"
-                        badgeVariant="outline"
+                        badgeVariant={notesBadgeVariant}
+                        pdfMode={pdfMode}
                         compactInlineBlank
                     />
                 ));
             })()}
           </section>
         </QuestionBlockHeading>
+        ) : null}
       </>);
     }
     if (isNotesContent(content)) {
@@ -153,6 +167,7 @@ function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
         });
         const minQ = blanks.length > 0 ? Math.min(...blanks) : 31;
         const maxQ = blanks.length > 0 ? Math.max(...blanks) : 40;
+        if (!sectionInFocus(minQ, maxQ, focusRange)) return null;
         return (<QuestionBlockHeading startQ={minQ} endQ={maxQ} className="mt-4" instruction={content.instruction} instructionSub={content.instructionSub} segmentIdPrefix={seg("inst")}>
         <section className={`w-full ${listeningSectionCardClass} px-5 py-3`}>
           {content.title != null && content.title !== "" && (<p className={notesTitleCenteredClass}>
@@ -171,7 +186,8 @@ function Part4ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
                         isFirstSection={i === 0}
                         {...cellProps}
                         defaultWidth="w-[5.5rem]"
-                        badgeVariant="outline"
+                        badgeVariant={notesBadgeVariant}
+                        pdfMode={pdfMode}
                         compactInlineBlank
                     />
                 ));
