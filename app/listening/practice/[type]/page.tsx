@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ChevronLeft } from "lucide-react";
 import {
   formatListeningPracticeSectionLabel,
@@ -13,8 +13,8 @@ import {
   listeningPracticeSectionKey,
   type ListeningPracticeSection,
 } from "@/lib/listening-practice-catalog";
-import { getListeningProgressList } from "@/lib/listening-progress";
 import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
+import { useIeltsPracticeSectionProgress } from "@/hooks/use-ielts-practice-section-progress";
 
 function sectionIsDone(
   section: ListeningPracticeSection,
@@ -34,28 +34,7 @@ export default function ListeningPracticeTypePage() {
     () => getListeningPracticeSections(typeSlug),
     [typeSlug],
   );
-  const [completedByTest, setCompletedByTest] = useState<
-    Map<string, Set<string>>
-  >(new Map());
-
-  useEffect(() => {
-    let cancelled = false;
-    void getListeningProgressList().then((rows) => {
-      if (cancelled) return;
-      const map = new Map<string, Set<string>>();
-      for (const row of rows) {
-        const key = `${row.setId}:${row.testId}`;
-        const set = new Set<string>(
-          Array.isArray(row.completedSectionKeys) ? row.completedSectionKeys : [],
-        );
-        map.set(key, set);
-      }
-      setCompletedByTest(map);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const completedByTest = useIeltsPracticeSectionProgress("listening");
 
   return (
     <IeltsPracticePageShell className="space-y-8">

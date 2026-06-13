@@ -37,6 +37,31 @@ const summaryInputClass = (correct: boolean | null) =>
 const readingAnswerRowClass =
     "ielts-reading-answer-row flex flex-wrap items-start gap-x-2 gap-y-1.5";
 
+function ReadingQuestionFeedbackBelow({
+    qNum,
+    correct,
+    pdfMode,
+    submitted,
+    renderAnswerFeedback,
+    indent = true,
+}: {
+    qNum: number;
+    correct: boolean | null;
+    pdfMode: boolean;
+    submitted: boolean;
+    renderAnswerFeedback: (qNum: number, correct: boolean | null) => ReactNode;
+    indent?: boolean;
+}) {
+    if (pdfMode || !submitted || correct === null) return null;
+    return (
+        <div
+            className={`ielts-reading-answer-feedback-slot w-full min-w-0 ${indent ? "sm:pl-10" : ""}`}
+        >
+            {renderAnswerFeedback(qNum, correct)}
+        </div>
+    );
+}
+
 const readingNarrowSelectClass = (correct: boolean | null) =>
     `${selectClass(correct)} h-10 w-[4.25rem] shrink-0 px-2 text-base`;
 
@@ -172,9 +197,10 @@ export function ReadingBlockRenderer({
                             <li
                                 key={qNum}
                                 id={`reading-answer-${qNum}`}
-                                className={readingAnswerRowClass}
+                                className="space-y-1.5"
                                 data-question-number={qNum}
                             >
+                                <div className={readingAnswerRowClass}>
                                 <QBadge
                                     qNum={qNum}
                                     correct={correct}
@@ -202,16 +228,21 @@ export function ReadingBlockRenderer({
                                         ))}
                                     </select>
                                 )}
-                                <div className="ielts-reading-question-text min-w-[8rem] flex-1">
+                                <div className="ielts-reading-question-text min-w-0 flex-1">
                                     <HighlightableSegment
                                         id={seg("q", qNum)}
                                     >
                                         {text}
                                     </HighlightableSegment>
-                            {!pdfMode && submitted && correct !== null
-                                ? renderAnswerFeedback(qNum, correct)
-                                : null}
                                 </div>
+                                </div>
+                                <ReadingQuestionFeedbackBelow
+                                    qNum={qNum}
+                                    correct={correct}
+                                    pdfMode={pdfMode}
+                                    submitted={submitted}
+                                    renderAnswerFeedback={renderAnswerFeedback}
+                                />
                             </li>
                         );
                     })}
@@ -267,9 +298,10 @@ export function ReadingBlockRenderer({
                             <li
                                 key={qNum}
                                 id={`reading-answer-${qNum}`}
-                                className={readingAnswerRowClass}
+                                className="space-y-1.5"
                                 data-question-number={qNum}
                             >
+                                <div className={readingAnswerRowClass}>
                                 <QBadge
                                     qNum={qNum}
                                     correct={correct}
@@ -296,17 +328,31 @@ export function ReadingBlockRenderer({
                                     </select>
                                 )}
                                 {showText ? (
-                                <div className="ielts-reading-question-text min-w-[8rem] flex-1">
+                                <div className="ielts-reading-question-text min-w-0 flex-1">
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
-                            {!pdfMode && submitted && correct !== null
-                                ? renderAnswerFeedback(qNum, correct)
-                                : null}
                                 </div>
-                                ) : !pdfMode && submitted
-                                    ? renderAnswerFeedback(qNum, correct)
-                                    : null}
+                                ) : null}
+                                </div>
+                                {showText ? (
+                                <ReadingQuestionFeedbackBelow
+                                    qNum={qNum}
+                                    correct={correct}
+                                    pdfMode={pdfMode}
+                                    submitted={submitted}
+                                    renderAnswerFeedback={renderAnswerFeedback}
+                                />
+                                ) : !pdfMode && submitted ? (
+                                <ReadingQuestionFeedbackBelow
+                                    qNum={qNum}
+                                    correct={correct}
+                                    pdfMode={pdfMode}
+                                    submitted={submitted}
+                                    renderAnswerFeedback={renderAnswerFeedback}
+                                    indent={false}
+                                />
+                                ) : null}
                             </li>
                         );
                     })}
@@ -328,9 +374,10 @@ export function ReadingBlockRenderer({
                             <li
                                 key={qNum}
                                 id={`reading-answer-${qNum}`}
-                                className="flex flex-wrap items-baseline gap-2 leading-relaxed"
+                                className="space-y-1.5"
                                 data-question-number={qNum}
                             >
+                                <div className="flex flex-wrap items-baseline gap-2 leading-relaxed">
                                 <QBadge
                                     qNum={qNum}
                                     correct={correct}
@@ -358,10 +405,15 @@ export function ReadingBlockRenderer({
                                         {textAfter}
                                     </HighlightableSegment>
                                 ) : null}
-                            {!pdfMode && submitted && correct !== null
-                                ? renderAnswerFeedback(qNum, correct)
-                                : null}
                                 </span>
+                                </div>
+                                <ReadingQuestionFeedbackBelow
+                                    qNum={qNum}
+                                    correct={correct}
+                                    pdfMode={pdfMode}
+                                    submitted={submitted}
+                                    renderAnswerFeedback={renderAnswerFeedback}
+                                />
                             </li>
                         );
                     })}
@@ -399,9 +451,10 @@ export function ReadingBlockRenderer({
                             <li
                                 key={qNum}
                                 id={`reading-answer-${qNum}`}
-                                className={readingAnswerRowClass}
+                                className="space-y-1.5"
                                 data-question-number={qNum}
                             >
+                                <div className={readingAnswerRowClass}>
                                 <QBadge
                                     qNum={qNum}
                                     correct={correct}
@@ -427,14 +480,19 @@ export function ReadingBlockRenderer({
                                         ))}
                                     </select>
                                 )}
-                                <div className="ielts-reading-question-text min-w-[8rem] flex-1">
+                                <div className="ielts-reading-question-text min-w-0 flex-1">
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
-                            {!pdfMode && submitted && correct !== null
-                                ? renderAnswerFeedback(qNum, correct)
-                                : null}
                                 </div>
+                                </div>
+                                <ReadingQuestionFeedbackBelow
+                                    qNum={qNum}
+                                    correct={correct}
+                                    pdfMode={pdfMode}
+                                    submitted={submitted}
+                                    renderAnswerFeedback={renderAnswerFeedback}
+                                />
                             </li>
                         );
                     })}
@@ -596,10 +654,10 @@ export function ReadingBlockRenderer({
                         <div
                             key={qNum}
                             id={`reading-answer-${qNum}`}
-                            className="ielts-reading-mc-item"
+                            className="ielts-reading-mc-item space-y-1.5"
                             data-question-number={qNum}
                         >
-                            <div className="ielts-reading-mc-stem flex flex-nowrap items-start gap-2">
+                            <div className="ielts-reading-mc-stem flex items-start gap-2">
                                 <QBadge
                                     qNum={qNum}
                                     correct={correct}
@@ -609,11 +667,15 @@ export function ReadingBlockRenderer({
                                     <HighlightableSegment id={seg("q", qNum)}>
                                         {text}
                                     </HighlightableSegment>
-                            {!pdfMode && submitted && correct !== null
-                                ? renderAnswerFeedback(qNum, correct)
-                                : null}
                                 </div>
                             </div>
+                            <ReadingQuestionFeedbackBelow
+                                qNum={qNum}
+                                correct={correct}
+                                pdfMode={pdfMode}
+                                submitted={submitted}
+                                renderAnswerFeedback={renderAnswerFeedback}
+                            />
                             {pdfMode ? (
                                 <PdfMcqOptions
                                     options={options}

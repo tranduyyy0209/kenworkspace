@@ -29,20 +29,22 @@ function isMissingColumn(
   error: { code?: string; message?: string } | null,
   column: string,
 ) {
-  return (
-    error?.code === "PGRST204" &&
-    new RegExp(column, "i").test(error.message ?? "")
-  );
+  if (!error) return false;
+  const msg = error.message ?? "";
+  if (!new RegExp(column, "i").test(msg)) return false;
+  return error.code === "PGRST204" || error.code === "42703";
 }
 
 function isMissingOptionalColumn(
   error: { code?: string; message?: string } | null,
 ) {
   return (
-    error?.code === "PGRST204" &&
-    /highlights|ever_submitted_at|completed_section_keys|explanations_by_question|correct_answers|time_taken_seconds/i.test(
-      error.message ?? "",
-    )
+    isMissingColumn(error, "highlights") ||
+    isMissingColumn(error, "ever_submitted_at") ||
+    isMissingColumn(error, "completed_section_keys") ||
+    isMissingColumn(error, "explanations_by_question") ||
+    isMissingColumn(error, "correct_answers") ||
+    isMissingColumn(error, "time_taken_seconds")
   );
 }
 

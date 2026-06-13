@@ -98,7 +98,7 @@ export function ReadingAnswerFeedback({
     return (
         <div
             ref={containerRef}
-            className={`ielts-reading-answer-feedback w-full ${compact || correct === true ? "space-y-0.5" : "space-y-1"}`}
+            className={`ielts-reading-answer-feedback w-full min-w-0 ${compact || correct === true ? "space-y-0.5" : "space-y-1"}`}
         >
             {isWrong && !hideCorrectLine && !compact ? (
                 <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">

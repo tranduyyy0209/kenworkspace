@@ -26,6 +26,7 @@ import {
     readIeltsExamLocalDraft,
     writeIeltsExamLocalDraft,
 } from "@/lib/ielts-exam-local-draft";
+import { markLocalPracticeSectionComplete } from "@/lib/ielts-practice-section-progress";
 import { useIeltsExamAuthor } from "@/lib/use-ielts-exam-author";
 import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 import {
@@ -431,6 +432,10 @@ export default function ReadingTestPage() {
                   questionEnd: sectionPractice.to,
               })
             : null;
+
+        if (sectionKey) {
+            markLocalPracticeSectionComplete("reading", sectionKey);
+        }
 
         if (sectionPractice) {
             writeIeltsExamLocalDraft(

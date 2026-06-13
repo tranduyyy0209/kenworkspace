@@ -49,6 +49,7 @@ import {
   readIeltsExamLocalDraft,
   writeIeltsExamLocalDraft,
 } from "@/lib/ielts-exam-local-draft";
+import { markLocalPracticeSectionComplete } from "@/lib/ielts-practice-section-progress";
 import { saveListeningExamProgress } from "@/lib/ielts-exam-save";
 import { listeningPracticeSectionKey } from "@/lib/listening-practice-catalog";
 import { useIeltsExamAuthor } from "@/lib/use-ielts-exam-author";
@@ -476,6 +477,9 @@ export default function ListeningTestPage() {
           blockKey: focusBlockKey,
         })
       : null;
+    if (sectionKey) {
+      markLocalPracticeSectionComplete("listening", sectionKey);
+    }
     const submitPart = focusRange?.part ?? 1;
     if (correctAnswers) {
       const { correctCount, totalCount, band } = computeListeningBandFromAnswers(

@@ -134,15 +134,17 @@ export function IeltsQuestionTutorChat({
     const extra =
       userAnswer && userAnswer !== "(blank)"
         ? locale === "vi"
-          ? ` Câu trả lời của tôi là "${userAnswer}".`
-          : ` My answer was "${userAnswer}".`
-        : "";
+          ? ` Câu trả lời của tôi là "${userAnswer}". Trả lời ngắn gọn, tối đa 4 ý.`
+          : ` My answer was "${userAnswer}". Keep it brief — max 4 bullet points.`
+        : locale === "vi"
+          ? " Trả lời ngắn gọn, tối đa 4 ý."
+          : " Keep it brief — max 4 bullet points.";
     void send(quickPrompt + extra);
   };
 
   return (
     <div
-      className={`ielts-question-tutor ${compact ? "mt-0.5" : "mt-1.5"} w-full ${compact ? "max-w-md" : "max-w-xl"} ${className}`}
+      className={`ielts-question-tutor min-w-0 w-full max-w-full ${compact ? "mt-0.5" : "mt-1.5"} ${compact ? "max-w-md" : ""} ${className}`}
     >
       {!open ? (
         <button
@@ -154,7 +156,7 @@ export function IeltsQuestionTutorChat({
           {askLabel}
         </button>
       ) : (
-        <div className="rounded-lg border border-zinc-200/90 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900/70">
+        <div className="overflow-hidden rounded-lg border border-zinc-200/90 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900/70">
           <div className="flex items-center justify-between gap-2 border-b border-zinc-100 px-2.5 py-1.5 dark:border-zinc-800">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200">
               <MessageSquareText className="h-3.5 w-3.5" aria-hidden />
