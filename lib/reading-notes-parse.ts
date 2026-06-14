@@ -71,21 +71,15 @@ export function cleanSuffixAfterBlank(text: string): string {
     return t.startsWith(" ") || t.startsWith(".") ? t : ` ${t}`;
 }
 
-/** Parse "Complete the notes" section embedded in Cambridge passage HTML/text. */
-export function parseNotesFromPassageContent(
-    passageContent: string,
-): ParsedReadingNotes | null {
-    const chunks = [
-        ...passageContent.matchAll(
-            /Questions\s+(\d+)-(\d+)\s+([\s\S]*?)(?=Questions\s+\d+-\d+|$)/gi,
-        ),
-    ];
-    const notesChunk = chunks.find((c) =>
-        /complete the (?:notes|table) belo[wu]/i.test(c[3] ?? ""),
-    );
-    if (!notesChunk) return null;
+/** Cambridge summary/notes with ● bullets and optional subsection titles. */
+export function hasStructuredCompletionBullets(body: string): boolean {
+    return /(?:^|\n)\s*(?:●|•|-)\s+/m.test(body);
+}
 
-    const body = (notesChunk[3] ?? "").trim();
+/** Parse a single question-section body (notes or summary with bullets). */
+export function parseStructuredCompletionFromBody(
+    body: string,
+): ParsedReadingNotes | null {
     const lines = body
         .split("\n")
         .map((l) => l.trim())
@@ -96,7 +90,7 @@ export function parseNotesFromPassageContent(
     let instructionSub =
         "Choose ONE WORD AND/OR A NUMBER from the passage for each answer.";
 
-    if (/complete the notes/i.test(lines[0] ?? "")) {
+    if (/complete the (?:notes|table|summary)/i.test(lines[0] ?? "")) {
         instruction = lines[0]!;
         i = 1;
     }
@@ -191,6 +185,23 @@ export function parseNotesFromPassageContent(
             nodes: consolidateInlineBlankSuffixes(s.nodes),
         })),
     };
+}
+
+/** Parse "Complete the notes" section embedded in Cambridge passage HTML/text. */
+export function parseNotesFromPassageContent(
+    passageContent: string,
+): ParsedReadingNotes | null {
+    const chunks = [
+        ...passageContent.matchAll(
+            /Questions\s+(\d+)-(\d+)\s+([\s\S]*?)(?=Questions\s+\d+-\d+|$)/gi,
+        ),
+    ];
+    const notesChunk = chunks.find((c) =>
+        /complete the (?:notes|table) belo[wu]/i.test(c[3] ?? ""),
+    );
+    if (!notesChunk) return null;
+
+    return parseStructuredCompletionFromBody((notesChunk[3] ?? "").trim());
 }
 
 export function parseTrueFalseFromPassageContent(

@@ -108,7 +108,8 @@ for (const key of tests) {
                 tfngPlaceholder += b.questions.length;
             }
             if (b.type === "summary" || b.type === "summaryFromList") {
-                emptySummary += b.items.filter((i) => !i.prefix.trim()).length;
+                const items = b.items ?? [];
+                emptySummary += items.filter((i) => !i.prefix.trim()).length;
             }
         }
     }

@@ -12,12 +12,15 @@ import {
 type Props = {
   compact?: boolean;
   openAiAvailable?: boolean;
+  /** Article listen: OpenAI voice only (no browser / auto engine). */
+  openAiOnly?: boolean;
   className?: string;
 };
 
 export function TtsVoiceSelect({
   compact = false,
   openAiAvailable = true,
+  openAiOnly = false,
   className = "",
 }: Props) {
   const { t, locale } = useI18n();
@@ -46,16 +49,17 @@ export function TtsVoiceSelect({
     : "browser";
 
   const showOpenAiVoice =
-    openAiAvailable && (effectiveEngine === "openai" || effectiveEngine === "auto");
+    openAiOnly ||
+    (openAiAvailable && (effectiveEngine === "openai" || effectiveEngine === "auto"));
 
   return (
     <div className={`flex flex-wrap items-center justify-end gap-1.5 ${className}`}>
-      {openAiAvailable ? (
+      {openAiAvailable && !openAiOnly ? (
         <label className="sr-only" htmlFor="tts-engine-select">
           {t("ttsVoiceEngineLabel")}
         </label>
       ) : null}
-      {openAiAvailable ? (
+      {openAiAvailable && !openAiOnly ? (
         <select
           id="tts-engine-select"
           className={selectClass}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import {
   formatReadingPracticeSectionLabel,
@@ -13,6 +13,10 @@ import {
   readingPracticeSectionKey,
   type ReadingPracticeSection,
 } from "@/lib/reading-practice-catalog";
+import {
+  IeltsPracticePassageFilter,
+  type ReadingPassageFilter,
+} from "@/components/ielts/IeltsPracticePassageFilter";
 import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
 import { useIeltsPracticeSectionProgress } from "@/hooks/use-ielts-practice-section-progress";
 
@@ -35,6 +39,18 @@ export default function ReadingPracticeTypePage() {
     [typeSlug],
   );
   const completedByTest = useIeltsPracticeSectionProgress("reading");
+  const [passageFilter, setPassageFilter] = useState<ReadingPassageFilter>(0);
+
+  const countsByPassage = useMemo(() => {
+    const counts: Record<1 | 2 | 3, number> = { 1: 0, 2: 0, 3: 0 };
+    for (const section of sections) counts[section.part]++;
+    return counts;
+  }, [sections]);
+
+  const filteredSections = useMemo(() => {
+    if (passageFilter === 0) return sections;
+    return sections.filter((section) => section.part === passageFilter);
+  }, [sections, passageFilter]);
 
   return (
     <IeltsPracticePageShell className="space-y-8">
@@ -50,14 +66,28 @@ export default function ReadingPracticeTypePage() {
           {meta?.label ?? typeSlug}
         </h1>
         <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-          {sections.length} section{sections.length === 1 ? "" : "s"} from
-          Cambridge Academic Reading (Cam 10–20).
+          {filteredSections.length} section
+          {filteredSections.length === 1 ? "" : "s"}
+          {passageFilter === 0
+            ? ""
+            : ` in Passage ${passageFilter}`}{" "}
+          from Cambridge Academic Reading (Cam 10–20).
         </p>
       </section>
 
       <section className="space-y-3">
+        <IeltsPracticePassageFilter
+          value={passageFilter}
+          onChange={setPassageFilter}
+          counts={countsByPassage}
+        />
+        {filteredSections.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-zinc-200 px-4 py-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
+            No sections for this passage.
+          </p>
+        ) : (
         <ul className="flex flex-col gap-2">
-          {sections.map((section) => {
+          {filteredSections.map((section) => {
             const done = sectionIsDone(section, completedByTest);
             return (
               <li key={readingPracticeSectionKey(section)}>
@@ -75,6 +105,7 @@ export default function ReadingPracticeTypePage() {
             );
           })}
         </ul>
+        )}
       </section>
     </IeltsPracticePageShell>
   );

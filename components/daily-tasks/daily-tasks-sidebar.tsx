@@ -40,6 +40,8 @@ import {
 } from "@/lib/daily-task-groups";
 import { GUARDIAN_HBR_READ_TASK_ID } from "@/lib/daily-guardian-hbr-read";
 
+type DailyTaskGroupId = "reading" | "ielts" | "vocab" | "chess";
+
 function templateDisplayLabel(tmpl: { id: string; label: string }, isVi: boolean): string {
   if (tmpl.id === GUARDIAN_HBR_READ_TASK_ID) {
     return isVi ? "Tin Guardian & HBR" : "Guardian & HBR";
@@ -165,6 +167,18 @@ export function DailyTasksSidebar({
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropOverId, setDropOverId] = useState<string | null>(null);
+  const [expandedGroups, setExpandedGroups] = useState<Set<DailyTaskGroupId>>(
+    () => new Set(),
+  );
+
+  const toggleTaskGroup = (id: DailyTaskGroupId) => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const sortedTemplates = useMemo(
     () =>
@@ -354,9 +368,13 @@ export function DailyTasksSidebar({
 
     const hasNavLink = taskHasNavLink(tmpl.href);
     const taskNavHref =
-      tmpl.id === VOCAB_AI_TASK_ID ? VOCAB_AI_DAILY_HREF : tmpl.href;
-    const openVocabGateOnClick =
       tmpl.id === VOCAB_AI_TASK_ID
+        ? counterMet
+          ? "/flashcards"
+          : VOCAB_AI_DAILY_HREF
+        : tmpl.href;
+    const openVocabGateOnClick =
+      tmpl.id === VOCAB_AI_TASK_ID && !counterMet
         ? () => requestOpenVocabGatePopup()
         : undefined;
     const labelClasses = `min-w-0 flex-1 break-words line-clamp-2 transition ${
@@ -461,6 +479,70 @@ export function DailyTasksSidebar({
             <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>
+      </div>
+    );
+  }
+
+  function renderGroupHeader(
+    id: DailyTaskGroupId,
+    label: string,
+    groupDone: boolean,
+    childCount: number,
+  ): ReactNode {
+    if (childCount === 0) return null;
+    const expanded = expandedGroups.has(id);
+    return (
+      <button
+        key={`group-${id}`}
+        type="button"
+        onClick={() => toggleTaskGroup(id)}
+        className={`${rowBase} w-full text-left ${
+          groupDone ? rowDone("pl-8") : rowPending("pl-8")
+        }`}
+        aria-expanded={expanded}
+        aria-label={
+          isVi
+            ? `${expanded ? "Thu gọn" : "Mở rộng"} nhóm ${label}`
+            : `${expanded ? "Collapse" : "Expand"} ${label} group`
+        }
+      >
+        <span className="shrink-0" aria-hidden>
+          {groupDone ? (
+            <CheckCircle2 className="h-4 w-4 text-zinc-400 dark:text-zinc-500" />
+          ) : (
+            <Circle className="h-4 w-4 stroke-[2] text-rose-300 dark:text-rose-400/90" />
+          )}
+        </span>
+        <span
+          className={`min-w-0 flex-1 break-words text-left transition ${
+            groupDone
+              ? "font-normal text-zinc-400 line-through decoration-zinc-300/80 dark:text-zinc-500"
+              : "font-medium text-zinc-600 dark:text-zinc-300"
+          }`}
+        >
+          {label}
+        </span>
+        <ChevronDown
+          className={`ml-1 h-4 w-4 shrink-0 text-zinc-400 transition-transform dark:text-zinc-500 ${
+            expanded ? "rotate-180" : ""
+          }`}
+          aria-hidden
+        />
+      </button>
+    );
+  }
+
+  function renderGroupChildren(
+    id: DailyTaskGroupId,
+    children: ReactNode,
+  ): ReactNode {
+    if (!expandedGroups.has(id)) return null;
+    return (
+      <div
+        key={`group-children-${id}`}
+        className="flex flex-col gap-0.5 border-l border-zinc-200/70 pl-1.5 ml-[1.35rem] dark:border-zinc-700/70"
+      >
+        {children}
       </div>
     );
   }
@@ -606,114 +688,54 @@ export function DailyTasksSidebar({
             </p>
           ) : (
             <>
-              {readingTemplates.length > 0 ? (
-                <div
-                  className={`${rowBase} ${
-                    readingGroupDone ? rowDone("pl-8") : rowPending("pl-8")
-                  } select-none`}
-                  role="group"
-                  aria-label={isVi ? "Nhóm Reading" : "Reading group"}
-                >
-                  <span className="shrink-0" aria-hidden>
-                    {readingGroupDone ? (
-                      <CheckCircle2 className="h-4 w-4 text-zinc-400" />
-                    ) : (
-                      <Circle className="h-4 w-4 stroke-[2] text-rose-300 dark:text-rose-400/90" />
-                    )}
-                  </span>
-                  <span
-                    className={`min-w-0 flex-1 break-words transition ${
-                      readingGroupDone
-                        ? "font-normal text-zinc-400 line-through decoration-zinc-300/80 dark:text-zinc-500"
-                        : "font-medium text-zinc-600 dark:text-zinc-300"
-                    }`}
-                  >
-                    Reading
-                  </span>
-                </div>
-              ) : null}
-              {readingTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-11", false))}
-              {ieltsTemplates.length > 0 ? (
-                <div
-                  className={`${rowBase} ${
-                    ieltsGroupDone ? rowDone("pl-8") : rowPending("pl-8")
-                  } select-none`}
-                  role="group"
-                  aria-label={isVi ? "Nhóm IELTS" : "IELTS group"}
-                >
-                  <span className="shrink-0" aria-hidden>
-                    {ieltsGroupDone ? (
-                      <CheckCircle2 className="h-4 w-4 text-zinc-400" />
-                    ) : (
-                      <Circle className="h-4 w-4 stroke-[2] text-rose-300 dark:text-rose-400/90" />
-                    )}
-                  </span>
-                  <span
-                    className={`min-w-0 flex-1 break-words transition ${
-                      ieltsGroupDone
-                        ? "font-normal text-zinc-400 line-through decoration-zinc-300/80 dark:text-zinc-500"
-                        : "font-medium text-zinc-600 dark:text-zinc-300"
-                    }`}
-                  >
-                    IELTS
-                  </span>
-                </div>
-              ) : null}
-              {ieltsTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-11", false))}
-              {vocabTemplates.length > 0 ? (
-                <div
-                  className={`${rowBase} ${
-                    vocabGroupDone ? rowDone("pl-8") : rowPending("pl-8")
-                  } select-none`}
-                  role="group"
-                  aria-label={isVi ? "Nhóm từ vựng" : "Vocabulary group"}
-                >
-                  <span className="shrink-0" aria-hidden>
-                    {vocabGroupDone ? (
-                      <CheckCircle2 className="h-4 w-4 text-zinc-400" />
-                    ) : (
-                      <Circle className="h-4 w-4 stroke-[2] text-rose-300 dark:text-rose-400/90" />
-                    )}
-                  </span>
-                  <span
-                    className={`min-w-0 flex-1 break-words transition ${
-                      vocabGroupDone
-                        ? "font-normal text-zinc-400 line-through decoration-zinc-300/80 dark:text-zinc-500"
-                        : "font-medium text-zinc-600 dark:text-zinc-300"
-                    }`}
-                  >
-                    {isVi ? "Từ vựng" : "Vocabulary"}
-                  </span>
-                </div>
-              ) : null}
-              {vocabTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-11", false))}
-              {chessTemplates.length > 0 ? (
-                <div
-                  className={`${rowBase} ${
-                    chessGroupDone ? rowDone("pl-8") : rowPending("pl-8")
-                  } select-none`}
-                  role="group"
-                  aria-label={isVi ? "Nhóm cờ vua" : "Chess group"}
-                >
-                  <span className="shrink-0" aria-hidden>
-                    {chessGroupDone ? (
-                      <CheckCircle2 className="h-4 w-4 text-zinc-400" />
-                    ) : (
-                      <Circle className="h-4 w-4 stroke-[2] text-rose-300 dark:text-rose-400/90" />
-                    )}
-                  </span>
-                  <span
-                    className={`min-w-0 flex-1 break-words transition ${
-                      chessGroupDone
-                        ? "font-normal text-zinc-400 line-through decoration-zinc-300/80 dark:text-zinc-500"
-                        : "font-medium text-zinc-600 dark:text-zinc-300"
-                    }`}
-                  >
-                    Chess
-                  </span>
-                </div>
-              ) : null}
-              {chessTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-11", false))}
+              {renderGroupHeader(
+                "reading",
+                "Reading",
+                readingGroupDone,
+                readingTemplates.length,
+              )}
+              {renderGroupChildren(
+                "reading",
+                readingTemplates.map((tmpl) =>
+                  renderTaskRow(tmpl, "pl-7", false),
+                ),
+              )}
+              {renderGroupHeader(
+                "ielts",
+                "IELTS",
+                ieltsGroupDone,
+                ieltsTemplates.length,
+              )}
+              {renderGroupChildren(
+                "ielts",
+                ieltsTemplates.map((tmpl) =>
+                  renderTaskRow(tmpl, "pl-7", false),
+                ),
+              )}
+              {renderGroupHeader(
+                "vocab",
+                isVi ? "Từ vựng" : "Vocabulary",
+                vocabGroupDone,
+                vocabTemplates.length,
+              )}
+              {renderGroupChildren(
+                "vocab",
+                vocabTemplates.map((tmpl) =>
+                  renderTaskRow(tmpl, "pl-7", false),
+                ),
+              )}
+              {renderGroupHeader(
+                "chess",
+                "Chess",
+                chessGroupDone,
+                chessTemplates.length,
+              )}
+              {renderGroupChildren(
+                "chess",
+                chessTemplates.map((tmpl) =>
+                  renderTaskRow(tmpl, "pl-7", false),
+                ),
+              )}
               {otherTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-8", true))}
             </>
           )}

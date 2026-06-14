@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { HighlightableSegment, inputClass, selectClass, ieltsSectionCardClass, ieltsWrongOptionTextClass, ieltsCorrectOptionTextClass } from "@/components/ielts";
 import { groupSummaryBlankParagraphs } from "@/lib/reading-passage-format";
 import { QBadge } from "@/app/listening/[setId]/[testId]/components/shared/QBadge";
-import type { ReadingQuestionBlock } from "@/lib/reading-content";
+import type { ReadingNotesCompletionBlock, ReadingQuestionBlock } from "@/lib/reading-content";
 import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
 import { ReadingNotesRenderer } from "@/components/reading/ReadingNotesRenderer";
 import { ReadingTableRenderer } from "@/components/reading/ReadingTableRenderer";
@@ -503,11 +503,32 @@ export function ReadingBlockRenderer({
     }
 
     if (block.type === "summary") {
-        const flowingSummary = block.items.some((item) => !item.prefix.trim());
+        if (block.sections?.length) {
+            return (
+                <ReadingNotesRenderer
+                    block={block as ReadingNotesCompletionBlock}
+                    blockIndex={blockIndex}
+                    answers={answers}
+                    updateAnswer={updateAnswer}
+                    isCorrect={isCorrect}
+                    submitted={submitted}
+                    getCorrectAnswerText={getCorrectAnswerText}
+                    pdfMode={pdfMode}
+                    showExplanation={showExplanation}
+                    getPreloadedExplanation={(qNum) =>
+                        getExplanation(qNum) ?? null
+                    }
+                    onJumpToEvidence={onJumpToEvidence}
+                    reviewedStoragePrefix={reviewedStoragePrefix}
+                />
+            );
+        }
+        const items = block.items ?? [];
+        const flowingSummary = items.some((item) => !item.prefix.trim());
         const paragraphs =
             noParserRules && !flowingSummary
-                ? block.items.map((item) => [item])
-                : groupSummaryBlankParagraphs(block.items);
+                ? items.map((item) => [item])
+                : groupSummaryBlankParagraphs(items);
         return (
             <div className="space-y-3">
                 <ReadingBlockIntro block={block} blockIndex={blockIndex} />

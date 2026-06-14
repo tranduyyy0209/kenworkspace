@@ -13,12 +13,14 @@ import {
   saveProxyLoaiproxy,
 } from "@/lib/dolphin/proxyvn-ui";
 import {
-  DOLPHIN_DAYS_INPUT_CLASS,
-  DOLPHIN_INPUT_CLASS,
-  DOLPHIN_SELECT_COMPACT_CLASS,
-  DOLPHIN_TOOL_POOL_BTN_CLASS,
-  DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS,
+  DOLPHIN_TOOL_COMPACT_BTN_PRIMARY_CLASS,
+  DOLPHIN_TOOL_COMPACT_BTN_SECONDARY_CLASS,
+  DOLPHIN_TOOL_COMPACT_DAYS_CLASS,
+  DOLPHIN_TOOL_COMPACT_MONO_CLASS,
+  DOLPHIN_TOOL_COMPACT_SELECT_CLASS,
+  Field,
 } from "@/components/dolphin/shared/field";
+import { useI18n } from "@/components/i18n-provider";
 
 function parseProxyDaysInput(raw: string): number {
   const n = Number.parseInt(raw.trim(), 10);
@@ -31,7 +33,7 @@ export function DolphinProxyFetchRow({
   onChange,
   disabled = false,
   inputId = "dolphin-proxy-line",
-  inputClassName = DOLPHIN_INPUT_CLASS,
+  inputClassName = DOLPHIN_TOOL_COMPACT_MONO_CLASS,
 }: {
   value: string;
   onChange: (line: string) => void;
@@ -39,6 +41,7 @@ export function DolphinProxyFetchRow({
   inputId?: string;
   inputClassName?: string;
 }) {
+  const { t } = useI18n();
   const [proxyDaysText, setProxyDaysText] = useState("1");
   const [proxyFetchLoading, setProxyFetchLoading] = useState(false);
   const [proxyFetchError, setProxyFetchError] = useState<string | null>(null);
@@ -106,33 +109,43 @@ export function DolphinProxyFetchRow({
   }
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="flex h-11 shrink-0 items-center text-sm font-semibold text-zinc-600 dark:text-zinc-300">
-          Proxy
-        </span>
-        <select
-          value={loaiproxy}
-          onChange={(e) =>
-            selectLoaiproxy(e.target.value as ProxyVnLoaiproxy)
-          }
-          disabled={disabled || proxyFetchLoading}
-          title="Proxy.vn line type"
-          className={DOLPHIN_SELECT_COMPACT_CLASS}
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-end gap-2">
+        <Field
+          label={t("mailLoginProxyCountryLabel")}
+          htmlFor={`${inputId}-country`}
+          compact
+          className="shrink-0"
         >
-          {PROXYVN_LOAIPROXY_GROUPS.map((group) => (
-            <optgroup key={group.label} label={group.label}>
-              {group.types.map((type) => (
-                <option key={type} value={type}>
-                  {proxyLoaiproxyLabel(type)}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-        <label className="flex h-11 shrink-0 items-center gap-2 text-sm font-medium text-zinc-600 dark:text-zinc-300">
-          <span>Days</span>
+          <select
+            id={`${inputId}-country`}
+            value={loaiproxy}
+            onChange={(e) =>
+              selectLoaiproxy(e.target.value as ProxyVnLoaiproxy)
+            }
+            disabled={disabled || proxyFetchLoading}
+            title="Proxy.vn line type"
+            className={DOLPHIN_TOOL_COMPACT_SELECT_CLASS}
+          >
+            {PROXYVN_LOAIPROXY_GROUPS.map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.types.map((type) => (
+                  <option key={type} value={type}>
+                    {proxyLoaiproxyLabel(type)}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </Field>
+        <Field
+          label={t("mailLoginProxyDaysLabel")}
+          htmlFor={`${inputId}-days`}
+          compact
+          className="w-10 shrink-0"
+        >
           <input
+            id={`${inputId}-days`}
             type="text"
             inputMode="numeric"
             autoComplete="off"
@@ -141,53 +154,58 @@ export function DolphinProxyFetchRow({
               setProxyDaysText(e.target.value.replace(/\D/g, "").slice(0, 3))
             }
             disabled={disabled || proxyFetchLoading}
-            className={DOLPHIN_DAYS_INPUT_CLASS}
+            className={DOLPHIN_TOOL_COMPACT_DAYS_CLASS}
           />
-        </label>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void fetchProxies()}
-            disabled={disabled || proxyFetchLoading}
-            className={DOLPHIN_TOOL_POOL_BTN_CLASS}
-          >
-            {proxyFetchLoading ? "Fetching…" : "Fetch proxy"}
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              void fetchProxies(pickRandomPreplyFallbackLoaiproxy())
-            }
-            disabled={disabled || proxyFetchLoading}
-            title="Random FPT, VNPT, or Viettel"
-            className={DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS}
-          >
-            Random ISP
-          </button>
-        </div>
+        </Field>
+        <button
+          type="button"
+          onClick={() => void fetchProxies()}
+          disabled={disabled || proxyFetchLoading}
+          className={DOLPHIN_TOOL_COMPACT_BTN_PRIMARY_CLASS}
+        >
+          {proxyFetchLoading ? "…" : "Fetch"}
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void fetchProxies(pickRandomPreplyFallbackLoaiproxy())
+          }
+          disabled={disabled || proxyFetchLoading}
+          title="Random FPT, VNPT, or Viettel"
+          className={DOLPHIN_TOOL_COMPACT_BTN_SECONDARY_CLASS}
+        >
+          Random ISP
+        </button>
       </div>
+
       {proxyFetchError ? (
         <p className="text-xs text-rose-600 dark:text-rose-400">
           {proxyFetchError}
         </p>
       ) : null}
 
-      <input
-        id={inputId}
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value.trim())}
-        disabled={disabled}
-        spellCheck={false}
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="off"
-        data-1p-ignore="true"
-        data-lpignore="true"
-        data-form-type="other"
-        placeholder="label|host:port:user:pass"
-        className={`${inputClassName} w-full font-mono`}
-      />
+      <Field
+        label={t("mailLoginProxyLineLabel")}
+        htmlFor={inputId}
+        compact
+      >
+        <input
+          id={inputId}
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value.trim())}
+          disabled={disabled}
+          spellCheck={false}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          data-form-type="other"
+          placeholder={t("mailLoginProxyLinePlaceholder")}
+          className={inputClassName}
+        />
+      </Field>
     </div>
   );
 }

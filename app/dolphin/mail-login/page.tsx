@@ -10,15 +10,16 @@ import {
 import { MailLoginPoolProvider } from "@/components/dolphin/mail-login-pool-provider";
 import { PreplySectionTabs } from "@/components/dolphin/preply-section-tabs";
 import {
-  DOLPHIN_TOOL_ADD_SLOT_BTN_CLASS,
-  DOLPHIN_TOOL_PRIMARY_BTN_INLINE_CLASS,
-  DOLPHIN_TOOL_TOOLBAR_CLASS,
-  DOLPHIN_TOOL_TOOLBAR_PRIMARY_CELL_CLASS,
+  DOLPHIN_TOOL_PRIMARY_BTN_CLASS,
+  DOLPHIN_TOOL_SECTION_CLASS,
+  DOLPHIN_TOOL_SECTION_TITLE_CLASS,
+  DOLPHIN_TOOL_TERTIARY_BTN_CLASS,
 } from "@/components/dolphin/shared/field";
 import { useI18n } from "@/components/i18n-provider";
 import {
   MAIL_LOGIN_SLOTS,
   loadMailLoginVisibleSlotCount,
+  mailLoginSlotNumber,
   saveMailLoginVisibleSlotCount,
   type MailLoginSlot,
 } from "@/lib/dolphin/mail-login-draft";
@@ -102,52 +103,35 @@ export default function DolphinMailLoginPage() {
         <PreplySectionTabs />
         <h1 className="sr-only">{t("mailLoginNav")}</h1>
 
-        <div className={DOLPHIN_TOOL_TOOLBAR_CLASS}>
-          <div>
-            {canAddSlot ? (
-              <button
-                type="button"
-                onClick={addSlot}
-                disabled={batchBusy}
-                title={t("mailLoginAddSlot")}
-                aria-label={t("mailLoginAddSlot")}
-                className={DOLPHIN_TOOL_ADD_SLOT_BTN_CLASS}
-              >
-                <Plus className="h-4 w-4" aria-hidden />
-              </button>
-            ) : null}
-          </div>
-          <div className={DOLPHIN_TOOL_TOOLBAR_PRIMARY_CELL_CLASS}>
-            <button
-              type="button"
-              onClick={() => void runAllSlots()}
-              disabled={batchBusy}
-              className={DOLPHIN_TOOL_PRIMARY_BTN_INLINE_CLASS}
-            >
-              {batchBusy ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              ) : null}
-              {batchBusy && batchStep
-                ? t("mailLoginBatchRunning").replace("{slot}", batchStep)
-                : t("mailLoginBatchSubmit")}
-            </button>
-          </div>
-          <div aria-hidden="true" />
-        </div>
-
-        <div className="flex flex-col gap-8">
+        <div className="flex flex-col gap-6">
           {visibleSlots.map((slot, index) => (
             <div
               key={slot}
               className={
                 index > 0
-                  ? "border-t border-zinc-200 pt-8 dark:border-zinc-700"
+                  ? "border-t border-zinc-200 pt-6 dark:border-zinc-700"
                   : undefined
               }
             >
-              <h2 className="mb-4 text-sm font-bold tracking-wide text-zinc-500 dark:text-zinc-400">
-                {slot}
-              </h2>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-zinc-800 dark:text-zinc-100">
+                  {t("mailLoginSlotLabel").replace(
+                    "{n}",
+                    String(mailLoginSlotNumber(slot)),
+                  )}
+                </h2>
+                {index === visibleSlots.length - 1 && canAddSlot ? (
+                  <button
+                    type="button"
+                    onClick={addSlot}
+                    disabled={batchBusy}
+                    className={DOLPHIN_TOOL_TERTIARY_BTN_CLASS}
+                  >
+                    <Plus className="h-4 w-4" aria-hidden />
+                    {t("mailLoginAddSlot")}
+                  </button>
+                ) : null}
+              </div>
               <MailLoginPanel
                 ref={(handle) => {
                   panelRefs.current[slot] = handle;
@@ -158,6 +142,28 @@ export default function DolphinMailLoginPage() {
               />
             </div>
           ))}
+
+          <section className={DOLPHIN_TOOL_SECTION_CLASS}>
+            <h3 className={DOLPHIN_TOOL_SECTION_TITLE_CLASS}>
+              {t("mailLoginSectionRun")}
+            </h3>
+            <button
+              type="button"
+              onClick={() => void runAllSlots()}
+              disabled={batchBusy}
+              className={DOLPHIN_TOOL_PRIMARY_BTN_CLASS}
+            >
+              {batchBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : null}
+              {batchBusy && batchStep
+                ? t("mailLoginBatchRunning").replace(
+                    "{n}",
+                    String(mailLoginSlotNumber(batchStep)),
+                  )
+                : t("mailLoginBatchSubmit")}
+            </button>
+          </section>
         </div>
       </section>
     </MailLoginPoolProvider>

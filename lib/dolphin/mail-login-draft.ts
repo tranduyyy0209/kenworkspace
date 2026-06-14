@@ -7,6 +7,11 @@ export type MailLoginSlot = "A" | "B" | "C";
 
 export const MAIL_LOGIN_SLOTS: MailLoginSlot[] = ["A", "B", "C"];
 
+export function mailLoginSlotNumber(slot: MailLoginSlot): number {
+  const idx = MAIL_LOGIN_SLOTS.indexOf(slot);
+  return idx >= 0 ? idx + 1 : 1;
+}
+
 const MAIL_LOGIN_VISIBLE_SLOTS_KEY = "kfc-dolphin-mail-login-visible-slots";
 
 export function loadMailLoginVisibleSlotCount(): number {

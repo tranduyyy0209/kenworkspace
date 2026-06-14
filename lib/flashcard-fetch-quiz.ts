@@ -29,6 +29,7 @@ import { buildPassageCloze } from "@/lib/flashcard-quiz-passage";
 import { isValidAiPassageBlock } from "@/lib/flashcard-passage-validate";
 import { quizHasAnyStep } from "@/lib/flashcard-quiz-practice";
 import {
+  prepareInstantPracticeRound,
   prepareQuizForPracticeRound,
   shuffleQuizMcOptions,
 } from "@/lib/flashcard-quiz-present";
@@ -63,7 +64,7 @@ export function buildInstantPracticeQuiz(
     allowStaticOrderFallback: true,
   });
   if (opts?.oneQuestionPerWord) {
-    quiz = prepareQuizForPracticeRound(
+    quiz = prepareInstantPracticeRound(
       quiz,
       { avoidCorrectLabels: opts.avoidCorrectLabels ?? null },
       card,

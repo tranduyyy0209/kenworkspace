@@ -2,7 +2,9 @@ import type { ReadingQuestionBlock, ReadingContentMap } from "./reading-content"
 import type { ReadingTestWithPassages } from "./reading-data";
 import {
     cleanSuffixAfterBlank,
+    hasStructuredCompletionBullets,
     parseNotesFromPassageContent,
+    parseStructuredCompletionFromBody,
 } from "@/lib/reading-notes-parse";
 
 /** Ellipsis blanks often end with extra `.` after `…` (Cambridge source text). */
@@ -287,7 +289,7 @@ function parseFlowingSummary(body: string): ReadingQuestionBlock {
         instLines.push(line);
         i++;
     }
-    const summaryText = allLines.slice(i).join(" ");
+    const summaryText = allLines.slice(i).join("\n");
     const items = parseInlineSummaryBlanks(summaryText);
     const inst = instLines[0] ?? "Complete the summary below.";
     const subLines: string[] = [];
@@ -692,13 +694,25 @@ function detectAndParse(
         return parseTableAsNotes(body);
     }
     if (/complete the summary/i.test(body)) {
+        if (hasStructuredCompletionBullets(body)) {
+            const parsed = parseStructuredCompletionFromBody(body);
+            if (parsed?.sections.some((s) => s.nodes.length > 0)) {
+                return {
+                    type: "summary",
+                    instruction: parsed.instruction,
+                    instructionSub: parsed.instructionSub,
+                    title: parsed.title,
+                    sections: parsed.sections,
+                };
+            }
+        }
         if (HAS_INLINE_BLANK_RE.test(body)) {
             return parseFlowingSummary(body);
         }
         return parseNotesOrSummary(body, "summary");
     }
     if (/complete the notes/i.test(body)) {
-        const parsed = parseNotesFromPassageContent(`Questions 1-40\n${body}`);
+        const parsed = parseStructuredCompletionFromBody(body);
         if (parsed?.sections.some((s) => s.nodes.length > 0)) {
             return {
                 type: "notes",

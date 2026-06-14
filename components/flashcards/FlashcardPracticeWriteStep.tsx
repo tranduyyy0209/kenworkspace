@@ -11,7 +11,7 @@ import { useWhisperSpeechInput } from "@/lib/use-whisper-speech-input";
 import { cardLemma } from "@/lib/flashcard-quiz";
 import { FLASHCARD_DRILL_BODY_CLASS } from "@/lib/flashcard-display";
 import type { Flashcard } from "@/lib/flashcard-storage";
-import { FlashcardDrillHeadword } from "@/components/flashcards/FlashcardDrillHeadword";
+import { FlashcardSentenceWordCue } from "@/components/flashcards/FlashcardSentenceWordCue";
 import {
   honorAppliedModelCorrection,
   normalizeSentenceFeedback,
@@ -218,7 +218,7 @@ export function FlashcardPracticeWriteStep({
 
   return (
     <div className={embeddedInGate ? "space-y-3" : "space-y-4"}>
-      {!vocabGateSubmit ? <FlashcardDrillHeadword card={card} /> : null}
+      {!vocabGateSubmit ? <FlashcardSentenceWordCue card={card} /> : null}
 
       <div className="relative">
         <textarea

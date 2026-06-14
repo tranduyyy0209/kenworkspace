@@ -14,13 +14,16 @@ import { toast } from "react-toastify";
 import { DolphinHostingBanner } from "@/components/dolphin/dolphin-hosting-banner";
 import { DolphinProxyFetchRow } from "@/components/dolphin/dolphin-proxy-fetch-row";
 import {
+  DOLPHIN_TOOL_COMPACT_BTN_PRIMARY_CLASS,
+  DOLPHIN_TOOL_COMPACT_BTN_SECONDARY_CLASS,
+  DOLPHIN_TOOL_COMPACT_MONO_CLASS,
   DOLPHIN_TOOL_GROW_CLASS,
-  DOLPHIN_TOOL_GROW_MONO_CLASS,
-  DOLPHIN_TOOL_SELECT_CLASS,
-  DOLPHIN_TOOL_POOL_BTN_CLASS,
-  DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS,
   DOLPHIN_TOOL_PRIMARY_BTN_CLASS,
   DOLPHIN_TOOL_ROW_CLASS,
+  DOLPHIN_TOOL_SECTION_CLASS,
+  DOLPHIN_TOOL_SECTION_INNER_CLASS,
+  DOLPHIN_TOOL_SECTION_TITLE_CLASS,
+  DOLPHIN_TOOL_SELECT_CLASS,
   DOLPHIN_TOOL_STACK_CLASS,
   Field,
 } from "@/components/dolphin/shared/field";
@@ -40,6 +43,7 @@ import { parseMailLoginLine } from "@/lib/dolphin/mail-login-line";
 import {
   DEFAULT_MAIL_LOGIN_DRAFT,
   loadMailLoginDraft,
+  mailLoginSlotNumber,
   saveMailLoginDraft,
   type MailLoginSlot,
 } from "@/lib/dolphin/mail-login-draft";
@@ -435,6 +439,15 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
 
   const submitDisabled = !notesLine.trim() || !ready || !parsedProxy;
 
+  const accountPlaceholder = useMemo(() => {
+    if (mailProvider === "hotmail") {
+      return t("mailLoginPastePlaceholderOutlook");
+    }
+    return gmailVerificationMode === "recovery_email"
+      ? t("mailLoginPastePlaceholderGmailRecovery")
+      : t("mailLoginPastePlaceholderGmailTotp");
+  }, [mailProvider, gmailVerificationMode, t]);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -464,148 +477,187 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
     <div className={DOLPHIN_TOOL_STACK_CLASS}>
       {showBanner ? <DolphinHostingBanner /> : null}
 
-      <div className={DOLPHIN_TOOL_ROW_CLASS}>
-        <Field
-          label={t("mailLoginProfileNameLabel")}
-          htmlFor={`${idPrefix}-profile-name`}
-          className="min-w-0 flex-[1.6]"
-        >
-          <input
-            id={`${idPrefix}-profile-name`}
-            type="text"
-            value={profileName}
-            onChange={(e) => setProfileName(e.target.value)}
-            placeholder={t("mailLoginProfileNamePlaceholder")}
-            disabled={false}
-            className={DOLPHIN_TOOL_GROW_CLASS}
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </Field>
-        <Field
-          label={t("mailLoginProviderLabel")}
-          htmlFor={`${idPrefix}-provider`}
-          className="min-w-0 flex-1 sm:min-w-[11rem]"
-        >
-          <select
-            id={`${idPrefix}-provider`}
-            className={DOLPHIN_TOOL_SELECT_CLASS}
-            value={mailProvider}
-            onChange={(e) =>
-              setMailProvider(e.target.value === "hotmail" ? "hotmail" : "gmail")
-            }
-          >
-            <option value="gmail">{t("mailLoginProviderGmail")}</option>
-            <option value="hotmail">{t("mailLoginProviderOutlook")}</option>
-          </select>
-        </Field>
-        {mailProvider === "gmail" ? (
-          <Field
-            label={t("mailLoginGmailVerifyLabel")}
-            htmlFor={`${idPrefix}-gmail-mode`}
-            className="min-w-0 flex-1 sm:min-w-[12rem]"
-          >
-            <select
-              id={`${idPrefix}-gmail-mode`}
-              className={DOLPHIN_TOOL_SELECT_CLASS}
-              value={gmailVerificationMode}
-              onChange={(e) =>
-                setGmailVerificationMode(
-                  e.target.value === "recovery_email" ? "recovery_email" : "totp",
-                )
-              }
+      <section className={DOLPHIN_TOOL_SECTION_CLASS}>
+        <h3 className={DOLPHIN_TOOL_SECTION_TITLE_CLASS}>
+          {t("mailLoginSectionProfile")}
+        </h3>
+        <div className={DOLPHIN_TOOL_SECTION_INNER_CLASS}>
+          <div className={DOLPHIN_TOOL_ROW_CLASS}>
+            <Field
+              label={t("mailLoginProfileNameLabel")}
+              htmlFor={`${idPrefix}-profile-name`}
+              className="min-w-0 flex-[1.6]"
             >
-              <option value="totp">{t("mailLoginGmailModeTotp")}</option>
-              <option value="recovery_email">
-                {t("mailLoginGmailModeRecovery")}
-              </option>
-            </select>
-          </Field>
-        ) : null}
-      </div>
+              <input
+                id={`${idPrefix}-profile-name`}
+                type="text"
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                placeholder={t("mailLoginProfileNamePlaceholder")}
+                disabled={false}
+                className={DOLPHIN_TOOL_GROW_CLASS}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </Field>
+            <Field
+              label={t("mailLoginProviderLabel")}
+              htmlFor={`${idPrefix}-provider`}
+              className="min-w-0 flex-1 sm:min-w-[11rem]"
+            >
+              <select
+                id={`${idPrefix}-provider`}
+                className={DOLPHIN_TOOL_SELECT_CLASS}
+                value={mailProvider}
+                onChange={(e) =>
+                  setMailProvider(
+                    e.target.value === "hotmail" ? "hotmail" : "gmail",
+                  )
+                }
+              >
+                <option value="gmail">{t("mailLoginProviderGmail")}</option>
+                <option value="hotmail">{t("mailLoginProviderOutlook")}</option>
+              </select>
+            </Field>
+            {mailProvider === "gmail" ? (
+              <Field
+                label={t("mailLoginGmailVerifyLabel")}
+                htmlFor={`${idPrefix}-gmail-mode`}
+                className="min-w-0 flex-1 sm:min-w-[12rem]"
+              >
+                <select
+                  id={`${idPrefix}-gmail-mode`}
+                  className={DOLPHIN_TOOL_SELECT_CLASS}
+                  value={gmailVerificationMode}
+                  onChange={(e) =>
+                    setGmailVerificationMode(
+                      e.target.value === "recovery_email"
+                        ? "recovery_email"
+                        : "totp",
+                    )
+                  }
+                >
+                  <option value="totp">{t("mailLoginGmailModeTotp")}</option>
+                  <option value="recovery_email">
+                    {t("mailLoginGmailModeRecovery")}
+                  </option>
+                </select>
+              </Field>
+            ) : null}
+          </div>
+        </div>
+      </section>
 
-      <DolphinProxyFetchRow
-        value={proxyLine}
-        onChange={setProxyLine}
-        inputId={`${idPrefix}-proxy`}
-        inputClassName={DOLPHIN_TOOL_GROW_MONO_CLASS}
-      />
-
-      <div className={DOLPHIN_TOOL_ROW_CLASS}>
-        <span className="flex h-11 shrink-0 items-center text-sm font-semibold text-zinc-600 dark:text-zinc-300">
-          {t("mailLoginPasteLabel")}
-        </span>
-        <button
-          type="button"
-          onClick={refreshNotesMailPool}
-          title="Refresh shared pool count (all accounts)"
-          className="flex h-11 shrink-0 items-center text-sm text-zinc-400 transition hover:text-zinc-600 disabled:opacity-40 dark:text-zinc-500 dark:hover:text-zinc-300"
-        >
-          Pool: {poolCountLabel}
-        </button>
-        <button
-          type="button"
-          onClick={addNotesMailPool}
-          className={DOLPHIN_TOOL_POOL_BTN_CLASS}
-          title="Paste lines above, then add to pool"
-        >
-          Add
-        </button>
-        <button
-          type="button"
-          onClick={drawNotesMailPool}
-          disabled={(notesMailPoolCount ?? 0) === 0}
-          className={DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS}
-          title="Pick one random line — removed from pool immediately"
-        >
-          Random
-        </button>
-        <button
-          type="button"
-          onClick={clearNotesMailPool}
-          disabled={(notesMailPoolCount ?? 0) === 0}
-          className={DOLPHIN_TOOL_POOL_BTN_SECONDARY_CLASS}
-          title="Clear all lines in pool for this mail type"
-        >
-          Clear
-        </button>
-        <input
-          id={`${idPrefix}-paste`}
-          type="text"
-          value={notesLine}
-          onChange={(e) => setNotesLine(e.target.value)}
-          placeholder={t("mailLoginPastePlaceholder")}
-          className={DOLPHIN_TOOL_GROW_MONO_CLASS}
-          spellCheck={false}
-          autoComplete="off"
+      <section className={DOLPHIN_TOOL_SECTION_CLASS}>
+        <h3 className={DOLPHIN_TOOL_SECTION_TITLE_CLASS}>
+          {t("mailLoginSectionProxy")}
+        </h3>
+        <DolphinProxyFetchRow
+          value={proxyLine}
+          onChange={setProxyLine}
+          inputId={`${idPrefix}-proxy`}
+          inputClassName={DOLPHIN_TOOL_COMPACT_MONO_CLASS}
         />
-      </div>
-      {notesMailPoolMsg ? (
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">{notesMailPoolMsg}</p>
-      ) : null}
-      {notesLine.trim() && !parsed ? (
-        <p className="text-xs text-amber-700 dark:text-amber-300">
-          {t("mailLoginPasteParseFailed")}
-        </p>
-      ) : null}
+      </section>
+
+      <section className={DOLPHIN_TOOL_SECTION_CLASS}>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className={`${DOLPHIN_TOOL_SECTION_TITLE_CLASS} mb-0`}>
+            {t("mailLoginSectionAccounts")}
+          </h3>
+          <button
+            type="button"
+            onClick={refreshNotesMailPool}
+            title="Refresh shared pool count (all accounts)"
+            className="text-xs font-medium text-zinc-500 transition hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
+          >
+            {t("mailLoginPoolCount").replace("{n}", poolCountLabel)}
+          </button>
+        </div>
+        <div className={DOLPHIN_TOOL_SECTION_INNER_CLASS}>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <Field
+              label={t("mailLoginPasteLabel")}
+              htmlFor={`${idPrefix}-paste`}
+              compact
+              className="min-w-0 flex-1"
+            >
+              <input
+                id={`${idPrefix}-paste`}
+                type="text"
+                value={notesLine}
+                onChange={(e) => setNotesLine(e.target.value)}
+                placeholder={accountPlaceholder}
+                className={DOLPHIN_TOOL_COMPACT_MONO_CLASS}
+                spellCheck={false}
+                autoComplete="off"
+              />
+            </Field>
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={addNotesMailPool}
+                className={DOLPHIN_TOOL_COMPACT_BTN_PRIMARY_CLASS}
+                title="Paste a line above, then add to pool"
+              >
+                {t("mailLoginPoolAdd")}
+              </button>
+              <button
+                type="button"
+                onClick={drawNotesMailPool}
+                disabled={(notesMailPoolCount ?? 0) === 0}
+                className={DOLPHIN_TOOL_COMPACT_BTN_SECONDARY_CLASS}
+                title="Pick one random line — removed from pool immediately"
+              >
+                {t("mailLoginPoolRandom")}
+              </button>
+              <button
+                type="button"
+                onClick={clearNotesMailPool}
+                disabled={(notesMailPoolCount ?? 0) === 0}
+                className={DOLPHIN_TOOL_COMPACT_BTN_SECONDARY_CLASS}
+                title="Clear all lines in pool for this mail type"
+              >
+                {t("mailLoginPoolClear")}
+              </button>
+            </div>
+          </div>
+
+          {notesMailPoolMsg ? (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {notesMailPoolMsg}
+            </p>
+          ) : null}
+          {notesLine.trim() && !parsed ? (
+            <p className="text-xs text-amber-700 dark:text-amber-300">
+              {t("mailLoginPasteParseFailed")}
+            </p>
+          ) : null}
+        </div>
+      </section>
 
       {hideSubmit && busy ? (
         <p className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-          {t("mailLoginSlotRunning").replace("{slot}", slot)}
+          {t("mailLoginSlotRunning").replace("{n}", String(mailLoginSlotNumber(slot)))}
         </p>
       ) : null}
 
       {!hideSubmit ? (
-        <button
-          type="button"
-          onClick={() => void handleOpenMail()}
-          disabled={submitDisabled || busy}
-          className={DOLPHIN_TOOL_PRIMARY_BTN_CLASS}
-        >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-          {submitLabel}
-        </button>
+        <section className={DOLPHIN_TOOL_SECTION_CLASS}>
+          <h3 className={DOLPHIN_TOOL_SECTION_TITLE_CLASS}>
+            {t("mailLoginSectionRun")}
+          </h3>
+          <button
+            type="button"
+            onClick={() => void handleOpenMail()}
+            disabled={submitDisabled || busy}
+            className={DOLPHIN_TOOL_PRIMARY_BTN_CLASS}
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+            {submitLabel}
+          </button>
+        </section>
       ) : null}
     </div>
   );

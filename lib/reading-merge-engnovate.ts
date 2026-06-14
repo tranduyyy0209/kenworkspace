@@ -1,7 +1,9 @@
 import type {
     ReadingContentMap,
+    ReadingNotesCompletionBlock,
     ReadingQuestionBlock,
 } from "./reading-content";
+import { collectQuestionNumbersFromNotes } from "./reading-question-utils";
 
 function qNumsInBlock(block: ReadingQuestionBlock): number[] {
     switch (block.type) {
@@ -17,7 +19,14 @@ function qNumsInBlock(block: ReadingQuestionBlock): number[] {
         case "chooseTwo":
             return [...block.qNums];
         case "notes":
+            return collectQuestionNumbersFromNotes(block);
         case "summary":
+            if (block.sections?.length) {
+                return collectQuestionNumbersFromNotes(
+                    block as ReadingNotesCompletionBlock,
+                );
+            }
+            return (block.items ?? []).map((i) => i.qNum);
         case "summaryFromList":
             return (block.items ?? []).map((i) => i.qNum);
         case "tableCompletion":

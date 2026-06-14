@@ -1,5 +1,8 @@
 import type { IeltsIntroLine } from "@/components/ielts/IeltsQuestionIntro";
-import type { ReadingQuestionBlock } from "@/lib/reading-content";
+import type {
+    ReadingNotesCompletionBlock,
+    ReadingQuestionBlock,
+} from "@/lib/reading-content";
 import {
     collectQuestionNumbersFromNotes,
     questionRangeFromNumbers,
@@ -91,9 +94,15 @@ export function collectQuestionNumbersFromBlock(
         case "matchPerson":
             return block.items.map((i) => i.qNum);
         case "sentenceCompletion":
-        case "summary":
         case "summaryFromList":
-            return block.items.map((i) => i.qNum);
+            return (block.items ?? []).map((i) => i.qNum);
+        case "summary":
+            if (block.sections?.length) {
+                return collectQuestionNumbersFromNotes(
+                    block as ReadingNotesCompletionBlock,
+                );
+            }
+            return (block.items ?? []).map((i) => i.qNum);
         case "notes":
             return collectQuestionNumbersFromNotes(block);
         case "tableCompletion": {

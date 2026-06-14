@@ -105,6 +105,57 @@ export function quizStepKinds(quiz: AiCardQuiz): DrillStepKind[] {
   return steps;
 }
 
+/** MC steps shown immediately while AI quiz loads in the background. */
+const INSTANT_MC_STEPS: DrillStepKind[] = ["context", "sentence", "gap"];
+
+export function pickInstantMcPracticeStep(
+  steps: DrillStepKind[],
+): DrillStepKind | null {
+  for (const kind of INSTANT_MC_STEPS) {
+    if (steps.includes(kind)) return kind;
+  }
+  return null;
+}
+
+/** One instant MC exercise per word — no order/passage until AI is ready. */
+export function prepareInstantPracticeRound(
+  quiz: AiCardQuiz,
+  opts?: { avoidCorrectLabels?: Set<string> | null },
+  card?: Flashcard,
+  pool: Flashcard[] = [],
+): AiCardQuiz {
+  const steps = quizStepKinds(quiz);
+  const pick =
+    pickInstantMcPracticeStep(steps) ?? pickWeightedPracticeStep(steps);
+  let narrowed = narrowQuizToPracticeStep(quiz, pick);
+  if (quizStepKinds(narrowed).length === 0) {
+    for (const kind of steps) {
+      narrowed = narrowQuizToPracticeStep(quiz, kind);
+      if (quizStepKinds(narrowed).length > 0) break;
+    }
+  }
+  let prepared = shuffleQuizMcOptions(narrowed, opts);
+  if (card && prepared.gap) {
+    const gap = prepareGapForPractice(prepared.gap, card);
+    prepared = { ...prepared, gap };
+    if (gap && !gapUsesTypingInput(gap)) {
+      const enriched = enrichQuizOptionExplanations(
+        {
+          context: null,
+          sentence: null,
+          gap,
+          order: null,
+          passage: null,
+        },
+        card,
+        pool,
+      );
+      prepared = { ...prepared, gap: enriched.gap };
+    }
+  }
+  return prepared;
+}
+
 /** One random exercise per word → 10 words ≈ 10 questions in a session. */
 export function narrowQuizToOneRandomStep(quiz: AiCardQuiz): AiCardQuiz {
   const steps = quizStepKinds(quiz);

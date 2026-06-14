@@ -30,7 +30,7 @@ const STORAGE_KEY = "ken_tts_voice_prefs_v1";
 export const TTS_VOICE_CHANGE_EVENT = "ken-tts-voice-change";
 
 const DEFAULT_PREFS: TtsVoicePrefs = {
-  engine: "auto",
+  engine: "openai",
   openaiVoice: OPENAI_TTS_VOICE as OpenAiTtsVoiceId,
   browserVoiceUri: "",
 };

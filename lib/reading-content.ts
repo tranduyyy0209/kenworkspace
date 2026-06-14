@@ -98,11 +98,14 @@ export type ReadingSummaryCompletionBlock = {
     instruction: string;
     instructionSub: string;
     title: string;
-    items: Array<{
+    /** Flat flowing paragraphs (legacy). */
+    items?: Array<{
         qNum: number;
         prefix: string;
         suffix?: string;
     }>;
+    /** Structured bullets with subsection titles (Cambridge ● style). */
+    sections?: NotesSection[];
 };
 export type ReadingMultipleChoiceBlock = {
     type: "multipleChoice";
@@ -1453,6 +1456,39 @@ export function buildReadingAnswerLocators(
         } else if (block.type === "sentenceCompletion") {
             for (const item of block.items) {
                 const hint = `${item.textBefore ?? ""} ${item.textAfter ?? ""}`
+                    .replace(/\s+/g, " ")
+                    .trim();
+                if (hint.length > 10) locators[item.qNum] = hint;
+            }
+        } else if (block.type === "summary") {
+            if (block.sections?.length) {
+                for (const sec of block.sections) {
+                    for (const node of sec.nodes) {
+                        if (
+                            node.type !== "bullet" &&
+                            node.type !== "row" &&
+                            node.type !== "paragraph"
+                        ) {
+                            continue;
+                        }
+                        let context = "";
+                        for (const part of node.parts) {
+                            if (part.type === "text") {
+                                context += part.text + " ";
+                            } else {
+                                const hint = context
+                                    .replace(/\s+/g, " ")
+                                    .trim();
+                                if (hint.length > 10) locators[part.qNum] = hint;
+                                context = "";
+                            }
+                        }
+                    }
+                }
+            }
+            for (const item of block.items ?? []) {
+                const hint = `${item.prefix ?? ""} ${item.suffix ?? ""}`
+                    .replace(/●/g, " ")
                     .replace(/\s+/g, " ")
                     .trim();
                 if (hint.length > 10) locators[item.qNum] = hint;

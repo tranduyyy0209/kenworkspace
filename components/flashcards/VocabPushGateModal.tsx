@@ -7,10 +7,7 @@ import { toast } from "react-toastify";
 import { authFetch, getAuthToken, useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
 import { FlashcardPracticeWriteStep } from "@/components/flashcards/FlashcardPracticeWriteStep";
-import {
-  flashcardHeading,
-  flashcardWordWithoutGloss,
-} from "@/lib/flashcard-display";
+import { FlashcardSentenceWordCue } from "@/components/flashcards/FlashcardSentenceWordCue";
 import { useDailyTasks } from "@/components/daily-tasks/daily-tasks-context";
 import {
   plainTextFromMaybeHtml,
@@ -42,64 +39,6 @@ function challengeToCard(
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function GateWordPreview({
-  challenge,
-  definition,
-  example,
-  embedded = false,
-}: {
-  challenge: VocabGateChallenge;
-  definition: string;
-  example: string;
-  embedded?: boolean;
-}) {
-  const { t } = useI18n();
-  const raw = flashcardWordWithoutGloss(challenge.word);
-  const { lemma, posLabel } = flashcardHeading(raw, challenge.partOfSpeech ?? undefined);
-  const displayLemma = lemma.trim() || raw.trim() || challenge.word.trim();
-  const ipa = challenge.ipa?.trim();
-  const labelClass =
-    "text-[11px] font-medium uppercase tracking-wide text-zinc-400 dark:text-zinc-500";
-  const bodyClass =
-    "mt-1 text-sm leading-relaxed text-zinc-700 dark:text-zinc-200";
-
-  return (
-    <div className={embedded ? "px-4 pt-4 pb-3" : "mb-4 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-800/40"}>
-      <p className="text-[15px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50">
-        {displayLemma}
-        {posLabel ? (
-          <span className="ml-1.5 text-sm font-normal text-zinc-500 dark:text-zinc-400">
-            ({posLabel})
-          </span>
-        ) : null}
-        {ipa ? (
-          <span className="ml-1.5 text-sm font-normal tabular-nums text-zinc-500 dark:text-zinc-400">
-            /{ipa.replace(/^\/+|\/+$/g, "")}/
-          </span>
-        ) : null}
-      </p>
-      {(definition.trim() || example.trim()) ? (
-        <div className="mt-3 space-y-3 border-t border-zinc-200/80 pt-3 dark:border-zinc-700/80">
-          {definition.trim() ? (
-            <div>
-              <p className={labelClass}>{t("meaning")}</p>
-              <p className={bodyClass}>{definition}</p>
-            </div>
-          ) : null}
-          {example.trim() ? (
-            <div>
-              <p className={labelClass}>{t("example")}</p>
-              <p className={`${bodyClass} italic text-zinc-600 dark:text-zinc-300`}>
-                {example}
-              </p>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 export function VocabPushGateModal({
@@ -157,9 +96,18 @@ export function VocabPushGateModal({
 
         const data = (await res.json()) as {
           pending?: boolean;
+          dailyComplete?: boolean;
           challenge?: VocabGateChallenge;
           error?: string;
         };
+
+        if (data.dailyComplete) {
+          setChallenge(null);
+          setMissing(true);
+          void refreshDailyTasks();
+          onClose();
+          return;
+        }
 
         if (!res.ok) {
           setChallenge(null);
@@ -186,7 +134,14 @@ export function VocabPushGateModal({
     } finally {
       setLoading(false);
     }
-  }, [openAuthModal, urlCardId, urlWordKey]);
+  }, [openAuthModal, urlCardId, urlWordKey, onClose, refreshDailyTasks]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (reminderCount >= reminderTarget) {
+      onClose();
+    }
+  }, [open, reminderCount, reminderTarget, onClose]);
 
   useEffect(() => {
     if (!open) {
@@ -297,9 +252,11 @@ export function VocabPushGateModal({
           </p>
         ) : (
           <div className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/30">
-            <GateWordPreview
+            <FlashcardSentenceWordCue
               embedded
-              challenge={challenge!}
+              word={challenge!.word}
+              partOfSpeech={challenge!.partOfSpeech}
+              ipa={challenge!.ipa}
               definition={editDefinition}
               example={editExample}
             />

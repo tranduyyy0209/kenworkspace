@@ -153,7 +153,6 @@ export function FlashcardDailyReview({
   const correctCountRef = useRef(0);
   const completedSlotIndicesRef = useRef(new Set<number>());
   const currentCardIdRef = useRef<string | null>(null);
-  const slotAnswersIdleRef = useRef(true);
 
   const dailyMinSteps =
     dailyMinStepsProp ??
@@ -266,17 +265,25 @@ export function FlashcardDailyReview({
     }
   }, [counters.vocab_practice, dailyMinSteps]);
 
-  function slotAnswersStillIdle(): boolean {
-    return (
-      contextResult === "idle" &&
-      sentenceResult === "idle" &&
-      gapResult === "idle" &&
-      orderResult === "idle" &&
-      Object.keys(passageResults).length === 0
-    );
+  function seedInstantQuizzesForSlots(
+    orderedSlots: PracticeSlot[],
+  ): Record<string, AiCardQuiz> {
+    const map: Record<string, AiCardQuiz> = {};
+    orderedSlots.forEach((slot, index) => {
+      if (slot.kind !== "quiz") return;
+      const slotKey = quizSlotKey(slot.card.id, index);
+      const instant = buildInstantPracticeQuiz(slot.card, pool, {
+        avoidCorrectLabels: oneQuestionPerWord
+          ? usedCorrectLabelsRef.current
+          : undefined,
+        oneQuestionPerWord,
+      });
+      if (quizStepKinds(instant).length > 0) {
+        map[slotKey] = instant;
+      }
+    });
+    return map;
   }
-
-  slotAnswersIdleRef.current = slotAnswersStillIdle();
 
   function loadQuizForCard(
     card: Flashcard,
@@ -341,18 +348,14 @@ export function FlashcardDailyReview({
       .then(({ quiz, source }) => {
         if (gen !== sessionGenRef.current) return;
         if (source === "fallback") return;
-        const canApply =
-          opts?.prefetch ||
-          slotIndex !== wordIndex ||
-          slotAnswersIdleRef.current;
+        const canApply = opts?.prefetch || slotIndex !== wordIndex;
         if (!canApply) return;
         const prepared = storeQuizForSlot(slotKey, quiz, gen, card);
         if (
           prepared &&
           !opts?.prefetch &&
           card.id === currentCardIdRef.current &&
-          slotIndex === wordIndex &&
-          slotAnswersIdleRef.current
+          slotIndex === wordIndex
         ) {
           syncStepToQuiz(prepared);
         }
@@ -366,13 +369,14 @@ export function FlashcardDailyReview({
   useEffect(() => {
     if (!open || !current || isWriteSlot) return;
     loadQuizForCard(current, wordIndex);
-    for (let offset = 1; offset <= 2; offset += 1) {
-      const nextSlot = sessionSlots[wordIndex + offset];
-      if (nextSlot?.kind === "quiz") {
-        loadQuizForCard(nextSlot.card, wordIndex + offset, { prefetch: true });
+    for (let i = 0; i < sessionSlots.length; i += 1) {
+      if (i === wordIndex) continue;
+      const slot = sessionSlots[i];
+      if (slot?.kind === "quiz") {
+        loadQuizForCard(slot.card, i, { prefetch: true });
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- prefetch next slots only
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- prefetch all quiz slots
   }, [
     open,
     current?.id,
@@ -615,16 +619,25 @@ export function FlashcardDailyReview({
     const todayCount = counters.vocab_practice ?? 0;
     setDailyTaskQualified(todayCount >= dailyMinSteps);
     practiceDailyCountedRef.current = todayCount >= dailyMinSteps;
-    setQuizByCardId({});
     quizLoadInFlightRef.current.clear();
     usedCorrectLabelsRef.current = new Set();
     correctCountRef.current = 0;
     completedSlotIndicesRef.current = new Set();
     setLoadingCardId(null);
+    const shuffled = shuffleSlots(slots);
+    const instantQuizzes = seedInstantQuizzesForSlots(shuffled);
+    setQuizByCardId(instantQuizzes);
+    setDrillSlots(shuffled);
+    const firstSlot = shuffled[0];
+    if (firstSlot?.kind === "quiz") {
+      const firstQuiz =
+        instantQuizzes[quizSlotKey(firstSlot.card.id, 0)];
+      setStep(firstQuiz ? firstStepForQuiz(firstQuiz) : "gap");
+    } else {
+      setStep("gap");
+    }
     setOpen(true);
     setWordIndex(0);
-    setDrillSlots(shuffleSlots(slots));
-    setStep("gap");
     setCorrectCount(0);
     resetStepState();
   }
@@ -678,7 +691,7 @@ export function FlashcardDailyReview({
           </p>
           <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
             {open
-              ? !isWriteSlot && (quizLoading || quizPending)
+              ? !isWriteSlot && !quizReady && (quizLoading || quizPending)
                 ? t("flashcardQuizLoading")
                 : stepLabel
               : sessionDone
@@ -782,7 +795,7 @@ export function FlashcardDailyReview({
             />
           ) : null}
 
-          {!isWriteSlot && (quizLoading || quizPending) && (
+          {!isWriteSlot && !quizReady && (quizLoading || quizPending) && (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-zinc-500">
               <Loader2 className="h-5 w-5 animate-spin" />
               {t("flashcardQuizLoading")}

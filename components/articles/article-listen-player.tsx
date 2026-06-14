@@ -12,7 +12,6 @@ import {
 import { useI18n } from "@/components/i18n-provider";
 import { TtsVoiceSelect } from "@/components/tts/tts-voice-select";
 import { ArticleListenSeekBar } from "@/components/articles/article-listen-seek-bar";
-import { useTtsVoicePreference } from "@/hooks/use-tts-voice-preference";
 import {
   buildArticleListenPlan,
   countArticleListenMarkers,
@@ -20,7 +19,7 @@ import {
   injectArticleListenMarkers,
   setActiveArticleListenSentence,
 } from "@/lib/article-listen-dom";
-import { buildArticleListenTimeline, chunkTextForTts } from "@/lib/article-tts-text";
+import { buildArticleListenTimeline, chunkTextForTts, mapTtsChunksToSentenceRanges } from "@/lib/article-tts-text";
 import {
   buildOpenAiGlobalSentenceTimeline,
   findSentenceAtGlobalTime,
@@ -29,21 +28,12 @@ import {
   probeAudioBlobDuration,
 } from "@/lib/article-openai-audio-timeline";
 import {
-  articleBrowserSpeechSupported,
-  startArticleBrowserSpeech,
-  type ArticleBrowserSpeechHandle,
-} from "@/lib/article-browser-speech";
-import {
   articleTtsAvailable,
   startArticleTtsStream,
   type ArticleTtsProgress,
   type ArticleTtsStream,
 } from "@/lib/article-tts-client";
-import { mapAudioTimeToArticleTimeline } from "@/lib/engoo-article-audio-sync";
-import {
-  resolveTtsEngineForPlayback,
-  TTS_VOICE_CHANGE_EVENT,
-} from "@/lib/tts-voice-preference";
+import { TTS_VOICE_CHANGE_EVENT } from "@/lib/tts-voice-preference";
 import { formatMediaTime } from "@/lib/format-media-time";
 
 const SPEECH_WPM = 150;
@@ -74,14 +64,12 @@ export function ArticleListenPlayer({
   compact = false,
 }: Props) {
   const { t } = useI18n();
-  const { prefs: ttsPrefs } = useTtsVoicePreference();
   const [planReady, setPlanReady] = useState(0);
   const [openAiReady, setOpenAiReady] = useState<boolean | null>(null);
   const [listenState, setListenState] = useState<ListenState>("idle");
   const [listenProgressIdx, setListenProgressIdx] = useState(-1);
   const [error, setError] = useState<string | null>(null);
 
-  const speechRef = useRef<ArticleBrowserSpeechHandle | null>(null);
   const streamRef = useRef<ArticleTtsStream | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const chunkUrlsRef = useRef<string[]>([]);
@@ -91,7 +79,7 @@ export function ArticleListenPlayer({
   const pausedRef = useRef(false);
   const prevActiveRef = useRef(-1);
   const streamKeyRef = useRef("");
-  const speechGenRef = useRef(0);
+  const lastHighlightGlobalRef = useRef(-1);
   const [scrubProgress, setScrubProgress] = useState<number | null>(null);
   const [openAiClock, setOpenAiClock] = useState(0);
   const [durationRevision, setDurationRevision] = useState(0);
@@ -115,45 +103,13 @@ export function ArticleListenPlayer({
     () => allSentences.map((s) => estimateSpeechDurationSec(s)),
     [allSentences],
   );
-  const browserTotalDuration = Math.max(
-    1,
-    sentenceDurations.reduce((a, b) => a + b, 0),
-  );
-  const [browserElapsedSec, setBrowserElapsedSec] = useState(0);
-  const browserSentenceAnchorRef = useRef({
-    idx: -1,
-    atMs: 0,
-    baseSec: 0,
-  });
   const suppressFollowScrollUntilRef = useRef(0);
-
-  const sumSentenceDurationsBefore = useCallback(
-    (idx: number) => {
-      let t = 0;
-      for (let i = 0; i < idx && i < sentenceDurations.length; i += 1) {
-        t += sentenceDurations[i] ?? 1;
-      }
-      return t;
-    },
-    [sentenceDurations],
-  );
-
-  const playbackEngine = resolveTtsEngineForPlayback(
-    openAiReady === true,
-    ttsPrefs.engine,
-  );
-  const useOpenAi =
-    playbackEngine === "openai" && Boolean(speechText.trim());
 
   const articleBodyReady =
     !html.trim() || (listenPlan?.bodySentences.length ?? 0) > 0;
 
   const shouldPrefetchOpenAi =
-    articleBodyReady &&
-    Boolean(speechText.trim()) &&
-    openAiReady !== false &&
-    (ttsPrefs.engine === "openai" ||
-      (ttsPrefs.engine === "auto" && openAiReady === true));
+    articleBodyReady && Boolean(speechText.trim()) && openAiReady !== false;
 
   const injectedKeyRef = useRef("");
 
@@ -276,13 +232,6 @@ export function ArticleListenPlayer({
   const stopPlayback = useCallback(() => {
     stoppedRef.current = true;
     pausedRef.current = false;
-    speechGenRef.current += 1;
-    const handle = speechRef.current;
-    speechRef.current = null;
-    handle?.stop();
-    if (articleBrowserSpeechSupported()) {
-      window.speechSynthesis.cancel();
-    }
     const audio = audioRef.current;
     if (audio) {
       audio.pause();
@@ -293,9 +242,9 @@ export function ArticleListenPlayer({
     chunkDurationsRef.current = [];
     playingChunkRef.current = 0;
     prevActiveRef.current = -1;
+    lastHighlightGlobalRef.current = -1;
     setScrubProgress(null);
     setListenProgressIdx(-1);
-    setBrowserElapsedSec(0);
     setActiveArticleListenSentence(-1, articleBodyRef.current);
     setListenState("idle");
   }, [articleBodyRef, revokeChunkUrls]);
@@ -401,25 +350,47 @@ export function ArticleListenPlayer({
     const audio = audioRef.current;
     if (!audio || !allSentences.length) return;
 
-    const totalDuration = getOpenAiTotalDuration();
-    if (totalDuration <= 0) return;
+    const stream = streamRef.current;
+    let activeGlobal = -1;
 
-    const globalTime = getOpenAiGlobalTime();
-    const timeline = getOpenAiSentenceTimeline();
-    const timelineEnd = timeline[timeline.length - 1]?.endTime ?? totalDuration;
-    const mappedTime = mapAudioTimeToArticleTimeline(
-      globalTime,
-      totalDuration,
-      timelineEnd,
-    );
-    const activeGlobal = findSentenceAtGlobalTime(mappedTime, timeline);
-    if (activeGlobal >= 0) {
+    if (!stream || stream.totalChunks <= 1) {
+      const dur =
+        Number.isFinite(audio.duration) && audio.duration > 0
+          ? audio.duration
+          : getOpenAiTotalDuration();
+      if (dur <= 0) return;
+      const timeline = buildArticleListenTimeline(allSentences, dur);
+      activeGlobal = findSentenceAtGlobalTime(audio.currentTime, timeline);
+    } else {
+      const chunkIdx = playingChunkRef.current;
+      const ranges = mapTtsChunksToSentenceRanges(allSentences, chunkTexts);
+      const range = ranges[chunkIdx];
+      if (!range || range.end <= range.start) return;
+
+      const chunkDur =
+        (chunkDurationsRef.current[chunkIdx] ?? 0) > 0
+          ? chunkDurationsRef.current[chunkIdx]!
+          : Number.isFinite(audio.duration) && audio.duration > 0
+            ? audio.duration
+            : estimateChunkDuration(chunkIdx);
+      if (chunkDur <= 0) return;
+
+      const chunkSentences = allSentences.slice(range.start, range.end);
+      const localTimeline = buildArticleListenTimeline(chunkSentences, chunkDur);
+      const localIdx = findSentenceAtGlobalTime(audio.currentTime, localTimeline);
+      if (localIdx >= 0) {
+        activeGlobal = range.start + localIdx;
+      }
+    }
+
+    if (activeGlobal >= 0 && activeGlobal !== lastHighlightGlobalRef.current) {
+      lastHighlightGlobalRef.current = activeGlobal;
       highlightSentence(activeGlobal);
     }
   }, [
-    allSentences.length,
-    getOpenAiGlobalTime,
-    getOpenAiSentenceTimeline,
+    allSentences,
+    chunkTexts,
+    estimateChunkDuration,
     getOpenAiTotalDuration,
     highlightSentence,
   ]);
@@ -533,7 +504,7 @@ export function ArticleListenPlayer({
   );
 
   const ensureStream = useCallback(() => {
-    if (!useOpenAi || !speechText.trim()) return null;
+    if (!speechText.trim() || openAiReady === false) return null;
     const key = `${cacheKey}:${speechText.length}:${speechText.slice(0, 80)}`;
     if (streamRef.current && streamKeyRef.current === key) {
       return streamRef.current;
@@ -549,7 +520,7 @@ export function ArticleListenPlayer({
     });
     streamRef.current = stream;
     return stream;
-  }, [cacheKey, revokeChunkUrls, speechText, useOpenAi]);
+  }, [cacheKey, openAiReady, revokeChunkUrls, speechText]);
 
   const seekOpenAiToProgress = useCallback(
     (progress: number) => {
@@ -624,7 +595,7 @@ export function ArticleListenPlayer({
   }, [disposeStream, ensureStream, shouldPrefetchOpenAi, speechText]);
 
   const startOpenAiPlayback = useCallback(() => {
-    if (!speechText.trim()) return;
+    if (!speechText.trim() || openAiReady === false) return;
     stopPlayback();
     disposeStream();
     stoppedRef.current = false;
@@ -632,50 +603,11 @@ export function ArticleListenPlayer({
     setError(null);
     ensureStream();
     void playOpenAiChunk(0);
-  }, [disposeStream, ensureStream, playOpenAiChunk, speechText, stopPlayback]);
-
-  const launchBrowserSpeech = useCallback(
-    (startIndex = 0) => {
-      if (!allSentences.length) return;
-      tryInjectListenMarkers();
-      speechGenRef.current += 1;
-      const gen = speechGenRef.current;
-      const handle = speechRef.current;
-      speechRef.current = null;
-      handle?.stop();
-      if (articleBrowserSpeechSupported()) {
-        window.speechSynthesis.cancel();
-      }
-      stoppedRef.current = false;
-      pausedRef.current = false;
-      setError(null);
-      setScrubProgress(null);
-      setListenState("playing");
-      const next = startArticleBrowserSpeech(allSentences, {
-        startIndex,
-        onSentenceIndex: highlightSentence,
-        onState: (state) => {
-          if (gen !== speechGenRef.current) return;
-          setListenState(state === "playing" ? "playing" : state);
-          if (state === "idle") {
-            speechRef.current = null;
-            setScrubProgress(null);
-          }
-        },
-      });
-      speechRef.current = next;
-    },
-    [allSentences, highlightSentence, tryInjectListenMarkers],
-  );
-
-  const startBrowserSpeech = useCallback(() => {
-    launchBrowserSpeech(0);
-  }, [launchBrowserSpeech]);
+  }, [disposeStream, ensureStream, openAiReady, playOpenAiChunk, speechText, stopPlayback]);
 
   const startPlayback = useCallback(() => {
-    if (useOpenAi) startOpenAiPlayback();
-    else startBrowserSpeech();
-  }, [startBrowserSpeech, startOpenAiPlayback, useOpenAi]);
+    startOpenAiPlayback();
+  }, [startOpenAiPlayback]);
 
   const onAudioEnded = useCallback(() => {
     if (pausedRef.current || stoppedRef.current) return;
@@ -744,47 +676,7 @@ export function ArticleListenPlayer({
     return () => window.removeEventListener(TTS_VOICE_CHANGE_EVENT, onVoiceChange);
   }, [disposeStream, stopPlayback]);
 
-  useEffect(() => {
-    if (useOpenAi || listenProgressIdx < 0) return;
-    const baseSec = sumSentenceDurationsBefore(listenProgressIdx);
-    browserSentenceAnchorRef.current = {
-      idx: listenProgressIdx,
-      atMs: performance.now(),
-      baseSec,
-    };
-    setBrowserElapsedSec(baseSec);
-  }, [listenProgressIdx, sumSentenceDurationsBefore, useOpenAi]);
-
-  useEffect(() => {
-    if (useOpenAi || listenState !== "playing" || listenProgressIdx < 0) {
-      return;
-    }
-    let raf = 0;
-    const tick = () => {
-      const anchor = browserSentenceAnchorRef.current;
-      const sentDur = sentenceDurations[listenProgressIdx] ?? 1;
-      const base =
-        anchor.idx === listenProgressIdx
-          ? anchor.baseSec
-          : sumSentenceDurationsBefore(listenProgressIdx);
-      const intra =
-        anchor.idx === listenProgressIdx
-          ? (performance.now() - anchor.atMs) / 1000
-          : 0;
-      setBrowserElapsedSec(Math.min(base + intra, base + sentDur));
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [
-    listenProgressIdx,
-    listenState,
-    sentenceDurations,
-    sumSentenceDurationsBefore,
-    useOpenAi,
-  ]);
-
-  if (openAiReady === false && !articleBrowserSpeechSupported()) return null;
+  if (openAiReady === false) return null;
   if (!html) return null;
   if (!listenPlan && !error) return null;
 
@@ -807,67 +699,43 @@ export function ArticleListenPlayer({
     return t;
   };
 
-  const sentenceIndexFromTime = (time: number) => {
-    let acc = 0;
-    for (let i = 0; i < allSentences.length; i += 1) {
-      acc += sentenceDurations[i] ?? 1;
-      if (acc >= time) return i;
-    }
-    return Math.max(0, allSentences.length - 1);
-  };
-
   const previewTextAtProgress = (progress: number) => {
     if (!allSentences.length) return null;
-    const duration = useOpenAi ? getOpenAiTotalDuration() : browserTotalDuration;
+    const duration = getOpenAiTotalDuration();
     const time = progress * duration;
-    if (useOpenAi) {
-      const timeline = getOpenAiSentenceTimeline();
-      const idx = findSentenceAtGlobalTime(time, timeline);
-      return idx >= 0 ? (allSentences[idx] ?? null) : null;
-    }
-    return allSentences[sentenceIndexFromTime(time)] ?? null;
+    const timeline = getOpenAiSentenceTimeline();
+    const idx = findSentenceAtGlobalTime(time, timeline);
+    return idx >= 0 ? (allSentences[idx] ?? null) : null;
   };
 
   void durationRevision;
-  const transportDuration = useOpenAi
-    ? getOpenAiTotalDuration()
-    : browserTotalDuration;
+  const transportDuration = getOpenAiTotalDuration();
 
-  const openAiElapsedSec = useOpenAi ? getOpenAiGlobalTime() : 0;
-  const openAiBufferedProgress = useOpenAi
-    ? Math.min(
-        1,
-        getOpenAiBufferedSec() / Math.max(transportDuration, 1),
-      )
-    : null;
+  const openAiElapsedSec = getOpenAiGlobalTime();
+  const openAiBufferedProgress = Math.min(
+    1,
+    getOpenAiBufferedSec() / Math.max(transportDuration, 1),
+  );
 
-  const liveProgress = useOpenAi
-    ? Math.min(1, openAiElapsedSec / Math.max(transportDuration, 1))
-    : listenProgressIdx >= 0
-      ? browserElapsedSec / transportDuration
-      : 0;
+  const liveProgress = Math.min(
+    1,
+    openAiElapsedSec / Math.max(transportDuration, 1),
+  );
 
   const displayProgress = scrubProgress ?? liveProgress;
-  const elapsedSec = useOpenAi
-    ? scrubProgress != null
-      ? scrubProgress * transportDuration
-      : openAiElapsedSec
-    : scrubProgress != null
-      ? scrubProgress * transportDuration
-      : browserElapsedSec;
+  const elapsedSec =
+    scrubProgress != null ? scrubProgress * transportDuration : openAiElapsedSec;
 
   const seekBarProgress = displayProgress;
   const seekBarBuffered =
-    useOpenAi &&
     listenState !== "idle" &&
-    openAiBufferedProgress != null &&
     openAiBufferedProgress > liveProgress + 0.002
       ? openAiBufferedProgress
       : null;
   const chunk0Ready = Boolean(ttsProgress && ttsProgress.current > 0);
 
   const transportHint = (() => {
-    if (!useOpenAi || listenState !== "idle") return null;
+    if (listenState !== "idle") return null;
     if (ttsProgress && ttsProgress.current < ttsProgress.total) {
       return t("articleListenProgress")
         .replace("{current}", String(ttsProgress.current))
@@ -886,15 +754,17 @@ export function ArticleListenPlayer({
 
   const currentSentenceIndex = (): number => {
     if (scrubProgress != null) {
-      return sentenceIndexFromTime(scrubProgress * transportDuration);
-    }
-    if (listenProgressIdx >= 0) return listenProgressIdx;
-    if (useOpenAi) {
       const timeline = getOpenAiSentenceTimeline();
-      const idx = findSentenceAtGlobalTime(openAiElapsedSec, timeline);
+      const idx = findSentenceAtGlobalTime(
+        scrubProgress * transportDuration,
+        timeline,
+      );
       return idx >= 0 ? idx : 0;
     }
-    return sentenceIndexFromTime(browserElapsedSec);
+    if (listenProgressIdx >= 0) return listenProgressIdx;
+    const timeline = getOpenAiSentenceTimeline();
+    const idx = findSentenceAtGlobalTime(openAiElapsedSec, timeline);
+    return idx >= 0 ? idx : 0;
   };
 
   const jumpToSentence = (index: number) => {
@@ -903,14 +773,9 @@ export function ArticleListenPlayer({
     const idx = Math.max(0, Math.min(allSentences.length - 1, index));
     tryInjectListenMarkers();
     setScrubProgress(null);
-    if (useOpenAi) {
-      const timeline = getOpenAiSentenceTimeline();
-      const startTime =
-        timeline[idx]?.startTime ?? timeFromSentenceIndex(idx);
-      seekOpenAiToProgress(startTime / Math.max(transportDuration, 1));
-      return;
-    }
-    launchBrowserSpeech(idx);
+    const timeline = getOpenAiSentenceTimeline();
+    const startTime = timeline[idx]?.startTime ?? timeFromSentenceIndex(idx);
+    seekOpenAiToProgress(startTime / Math.max(transportDuration, 1));
   };
 
   const handleScrubEnd = (progress: number) => {
@@ -919,43 +784,32 @@ export function ArticleListenPlayer({
     tryInjectListenMarkers();
     if (!allSentences.length) return;
     const time = progress * transportDuration;
-    const idx = useOpenAi
-      ? findSentenceAtGlobalTime(
-          time,
-          getOpenAiSentenceTimeline(),
-        )
-      : sentenceIndexFromTime(time);
-    if (idx >= 0) highlightSentence(idx);
-    if (useOpenAi) {
-      seekOpenAiToProgress(progress);
-      return;
+    const idx = findSentenceAtGlobalTime(time, getOpenAiSentenceTimeline());
+    if (idx >= 0) {
+      lastHighlightGlobalRef.current = idx;
+      highlightSentence(idx);
     }
-    launchBrowserSpeech(Math.max(0, idx));
+    seekOpenAiToProgress(progress);
   };
 
   const pausePlayback = useCallback(() => {
     pausedRef.current = true;
     audioRef.current?.pause();
-    speechRef.current?.pause();
     setListenState("paused");
   }, []);
 
   const resumePlayback = useCallback(() => {
     pausedRef.current = false;
-    if (useOpenAi) {
-      const audio = audioRef.current;
-      if (audio?.src && audio.paused && !audio.ended) {
-        void audio.play().catch(() => {});
-        setListenState("playing");
-      } else if (streamRef.current) {
-        void playOpenAiChunk(playingChunkRef.current, audio?.currentTime ?? 0);
-      } else {
-        setListenState("playing");
-      }
+    const audio = audioRef.current;
+    if (audio?.src && audio.paused && !audio.ended) {
+      void audio.play().catch(() => {});
+      setListenState("playing");
+    } else if (streamRef.current) {
+      void playOpenAiChunk(playingChunkRef.current, audio?.currentTime ?? 0);
     } else {
-      speechRef.current?.resume();
+      setListenState("playing");
     }
-  }, [playOpenAiChunk, useOpenAi]);
+  }, [playOpenAiChunk]);
 
   const activeSentenceIdx = currentSentenceIndex();
   const canStepSentences = allSentences.length > 1 && listenState !== "buffering";
@@ -1093,8 +947,7 @@ export function ArticleListenPlayer({
                 !canSeek ||
                 listenState === "buffering" ||
                 Boolean(
-                  useOpenAi &&
-                    listenState === "idle" &&
+                  listenState === "idle" &&
                     ttsProgress &&
                     ttsProgress.current < 1,
                 )
@@ -1111,6 +964,7 @@ export function ArticleListenPlayer({
 
             <TtsVoiceSelect
               compact
+              openAiOnly
               openAiAvailable={openAiReady === true}
               className="article-listen-voice shrink-0 [&_select]:border-zinc-200 [&_select]:bg-white [&_select]:text-zinc-700"
             />
