@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { HighlightableSegment, inputClass, selectClass, ieltsSectionCardClass, ieltsWrongOptionTextClass, ieltsCorrectOptionTextClass } from "@/components/ielts";
 import { groupSummaryBlankParagraphs } from "@/lib/reading-passage-format";
 import { QBadge } from "@/app/listening/[setId]/[testId]/components/shared/QBadge";
-import type { ReadingNotesCompletionBlock, ReadingQuestionBlock } from "@/lib/reading-content";
+import type { ReadingQuestionBlock } from "@/lib/reading-content";
 import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
 import { ReadingNotesRenderer } from "@/components/reading/ReadingNotesRenderer";
 import { ReadingTableRenderer } from "@/components/reading/ReadingTableRenderer";
@@ -506,7 +506,7 @@ export function ReadingBlockRenderer({
         if (block.sections?.length) {
             return (
                 <ReadingNotesRenderer
-                    block={block as ReadingNotesCompletionBlock}
+                    block={block}
                     blockIndex={blockIndex}
                     answers={answers}
                     updateAnswer={updateAnswer}

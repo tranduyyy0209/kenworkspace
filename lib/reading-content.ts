@@ -107,6 +107,11 @@ export type ReadingSummaryCompletionBlock = {
     /** Structured bullets with subsection titles (Cambridge ● style). */
     sections?: NotesSection[];
 };
+
+/** Notes/summary blocks rendered with structured sections or flat items. */
+export type ReadingStructuredNotesBlock =
+    | ReadingNotesCompletionBlock
+    | ReadingSummaryCompletionBlock;
 export type ReadingMultipleChoiceBlock = {
     type: "multipleChoice";
     instruction: string;

@@ -1,4 +1,4 @@
-import type { ReadingNotesCompletionBlock } from "@/lib/reading-content";
+import type { ReadingStructuredNotesBlock } from "@/lib/reading-content";
 
 import { formatIeltsQuestionRange } from "@/lib/ielts-question-utils";
 
@@ -6,7 +6,7 @@ import { formatIeltsQuestionRange } from "@/lib/ielts-question-utils";
 export const formatReadingQuestionRange = formatIeltsQuestionRange;
 
 export function collectQuestionNumbersFromNotes(
-    block: ReadingNotesCompletionBlock,
+    block: Pick<ReadingStructuredNotesBlock, "items" | "sections">,
 ): number[] {
     const nums: number[] = [];
     if (block.sections?.length) {

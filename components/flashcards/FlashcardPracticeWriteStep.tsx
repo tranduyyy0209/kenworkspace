@@ -218,7 +218,9 @@ export function FlashcardPracticeWriteStep({
 
   return (
     <div className={embeddedInGate ? "space-y-3" : "space-y-4"}>
-      {!vocabGateSubmit ? <FlashcardSentenceWordCue card={card} /> : null}
+      {!vocabGateSubmit ? (
+        <FlashcardSentenceWordCue card={card} word={cardLemma(card)} />
+      ) : null}
 
       <div className="relative">
         <textarea

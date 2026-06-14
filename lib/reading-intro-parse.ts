@@ -1,6 +1,5 @@
 import type { IeltsIntroLine } from "@/components/ielts/IeltsQuestionIntro";
 import type {
-    ReadingNotesCompletionBlock,
     ReadingQuestionBlock,
 } from "@/lib/reading-content";
 import {
@@ -98,9 +97,7 @@ export function collectQuestionNumbersFromBlock(
             return (block.items ?? []).map((i) => i.qNum);
         case "summary":
             if (block.sections?.length) {
-                return collectQuestionNumbersFromNotes(
-                    block as ReadingNotesCompletionBlock,
-                );
+                return collectQuestionNumbersFromNotes(block);
             }
             return (block.items ?? []).map((i) => i.qNum);
         case "notes":

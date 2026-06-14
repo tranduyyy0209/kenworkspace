@@ -5,7 +5,10 @@ import { consolidateInlineBlankSuffixes } from "@/lib/listening-notes-schema";
 import { HighlightableSegment, inputClass, ieltsSectionCardClass } from "@/components/ielts";
 import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
 import { PdfFillBlank } from "@/components/reading/reading-pdf-ui";
-import type { ReadingNotesCompletionBlock } from "@/lib/reading-content";
+import type {
+    ReadingQuestionBlock,
+    ReadingStructuredNotesBlock,
+} from "@/lib/reading-content";
 
 function formatCorrectAnswer(ans: string | string[] | undefined): string {
     if (ans == null) return "";
@@ -20,7 +23,7 @@ import type { ExplanationFetchParams, ParsedExplanation } from "@/lib/ielts-expl
 import type { ListeningReviewExplanationProps } from "@/lib/listening-review-explanation";
 
 type Props = {
-    block: ReadingNotesCompletionBlock;
+    block: ReadingStructuredNotesBlock;
     blockIndex: number;
     answers: Record<number, string>;
     updateAnswer: (qNum: number, value: string) => void;
@@ -63,7 +66,10 @@ export function ReadingNotesRenderer({
 
     return (
         <div className="ielts-reading-notes-block">
-            <ReadingBlockIntro block={block} blockIndex={blockIndex} />
+            <ReadingBlockIntro
+                block={block as ReadingQuestionBlock}
+                blockIndex={blockIndex}
+            />
 
             <section className={`mt-2 w-full ${ieltsSectionCardClass}`}>
             {block.sections && block.sections.length > 0 ? (
@@ -87,7 +93,11 @@ export function ReadingNotesRenderer({
                             defaultWidth="w-[5.25rem] min-w-[4.5rem] max-w-[6rem]"
                             badgeVariant={pdfMode ? "pdf" : "badge"}
                             isFirstSection={sectionIndex === 0 && !block.title}
-                            compactInlineBlank={block.compactInlineBlank ?? true}
+                            compactInlineBlank={
+                                ("compactInlineBlank" in block
+                                    ? block.compactInlineBlank
+                                    : undefined) ?? true
+                            }
                             pdfMode={pdfMode}
                             showExplanation={showExplanation}
                             getPreloadedExplanation={getPreloadedExplanation}

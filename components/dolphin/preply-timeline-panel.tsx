@@ -17,6 +17,7 @@ import {
   formatHourRange,
   mergePreplyTimelineDocument,
   PREPLY_TIMELINE_PHASE_IDS,
+  PREPLY_TIMELINE_FIXED_PROFILE_LABELS,
   PREPLY_TIMELINE_PROFILE_IDS,
   randomizePhaseProfileTimes,
   type PreplyTimelineDocument,
@@ -91,12 +92,8 @@ export function PreplyTimelinePanel() {
     Boolean(user) && userHasPreplyFeatureAccess(user?.username);
   const phaseDefaults = useMemo(() => buildPhaseDefaults(t), [t]);
   const profileLabels = useMemo(
-    () => ({
-      a: t("preplyTimelineProfileA"),
-      b: t("preplyTimelineProfileB"),
-      c: t("preplyTimelineProfileC"),
-    }),
-    [t],
+    () => ({ ...PREPLY_TIMELINE_FIXED_PROFILE_LABELS }),
+    [],
   );
   const [doc, setDoc] = useState<PreplyTimelineDocument>(() =>
     defaultPreplyTimelineDocument(phaseDefaults, profileLabels),
@@ -191,7 +188,7 @@ export function PreplyTimelinePanel() {
   }, [allowed]);
 
   function profileLabel(id: PreplyTimelineProfileId): string {
-    return doc.profiles.find((p) => p.id === id)?.label.trim() || id.toUpperCase();
+    return PREPLY_TIMELINE_FIXED_PROFILE_LABELS[id];
   }
 
   if (!allowed) {
@@ -208,15 +205,6 @@ export function PreplyTimelinePanel() {
       scheduleSave(next);
       return next;
     });
-  }
-
-  function updateProfileLabel(id: PreplyTimelineProfileId, label: string) {
-    updateDoc((prev) => ({
-      ...prev,
-      profiles: prev.profiles.map((p) =>
-        p.id === id ? { ...p, label } : p,
-      ),
-    }));
   }
 
   function updatePhase(
@@ -269,24 +257,20 @@ export function PreplyTimelinePanel() {
         </h2>
         <div className="grid gap-2 sm:grid-cols-3">
           {PREPLY_TIMELINE_PROFILE_IDS.map((id) => (
-            <Field
+            <div
               key={id}
-              label={t("preplyTimelineProfileSlot").replace(
-                "{slot}",
-                id.toUpperCase(),
-              )}
-              htmlFor={`timeline-profile-${id}`}
-              compact
+              className="rounded-lg border border-zinc-200/80 bg-zinc-50/80 px-3 py-2 dark:border-zinc-600/80 dark:bg-zinc-800/50"
             >
-              <input
-                id={`timeline-profile-${id}`}
-                type="text"
-                value={doc.profiles.find((p) => p.id === id)?.label ?? ""}
-                onChange={(e) => updateProfileLabel(id, e.target.value)}
-                className={DOLPHIN_TOOL_COMPACT_MONO_CLASS}
-                disabled={loading}
-              />
-            </Field>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
+                {t("preplyTimelineProfileSlot").replace(
+                  "{slot}",
+                  id.toUpperCase(),
+                )}
+              </p>
+              <p className="mt-0.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                {PREPLY_TIMELINE_FIXED_PROFILE_LABELS[id]}
+              </p>
+            </div>
           ))}
         </div>
       </section>

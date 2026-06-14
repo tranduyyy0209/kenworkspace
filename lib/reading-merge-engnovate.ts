@@ -1,6 +1,5 @@
 import type {
     ReadingContentMap,
-    ReadingNotesCompletionBlock,
     ReadingQuestionBlock,
 } from "./reading-content";
 import { collectQuestionNumbersFromNotes } from "./reading-question-utils";
@@ -22,9 +21,7 @@ function qNumsInBlock(block: ReadingQuestionBlock): number[] {
             return collectQuestionNumbersFromNotes(block);
         case "summary":
             if (block.sections?.length) {
-                return collectQuestionNumbersFromNotes(
-                    block as ReadingNotesCompletionBlock,
-                );
+                return collectQuestionNumbersFromNotes(block);
             }
             return (block.items ?? []).map((i) => i.qNum);
         case "summaryFromList":
