@@ -1,5 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode, } from "react";
+import { dedupeClientFetch } from "@/lib/client-api-dedupe";
+import { bustShellInit, fetchShellInit } from "@/lib/shell-init";
 export type AuthUser = {
     id: string;
     username: string;
@@ -104,7 +106,7 @@ export function AuthProvider({ children }: {
 
     const fetchMe = useCallback(async (token: string): Promise<MeResult> => {
         try {
-            const res = await fetch("/api/auth/me", {
+            const res = await dedupeClientFetch("/api/auth/me", {
                 headers: { Authorization: `Bearer ${token}` },
                 signal: AbortSignal.timeout(25_000),
             });
@@ -148,22 +150,38 @@ export function AuthProvider({ children }: {
         }
         if (storedUser)
             setUser(storedUser);
-        void fetchMe(token)
-            .then((r) => {
-                if (r.ok) {
-                    setUser(r.user);
-                    if (typeof window !== "undefined")
-                        window.localStorage.setItem(AUTH_USER_KEY, JSON.stringify(r.user));
-                }
-                else if (r.clearAuth && typeof window !== "undefined") {
-                    setUser(null);
-                    window.localStorage.removeItem(AUTH_TOKEN_KEY);
-                    window.localStorage.removeItem(AUTH_USER_KEY);
-                }
-            })
-            .finally(() => {
-                setIsLoading(false);
-            });
+        setIsLoading(false);
+
+        const run = () => {
+            void fetchShellInit()
+                .then((data) => {
+                    if (data.user) {
+                        setUser(data.user);
+                        if (typeof window !== "undefined")
+                            window.localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.user));
+                        return;
+                    }
+                    return fetchMe(token).then((r) => {
+                        if (r.ok) {
+                            setUser(r.user);
+                            if (typeof window !== "undefined")
+                                window.localStorage.setItem(AUTH_USER_KEY, JSON.stringify(r.user));
+                        } else if (r.clearAuth && typeof window !== "undefined") {
+                            setUser(null);
+                            window.localStorage.removeItem(AUTH_TOKEN_KEY);
+                            window.localStorage.removeItem(AUTH_USER_KEY);
+                        }
+                    });
+                })
+                .catch(() => {});
+        };
+
+        if (typeof window.requestIdleCallback === "function") {
+            const id = window.requestIdleCallback(run, { timeout: 4_000 });
+            return () => window.cancelIdleCallback(id);
+        }
+        const t = window.setTimeout(run, 50);
+        return () => window.clearTimeout(t);
     }, [fetchMe]);
     const signIn = useCallback(async (login: string, password: string) => {
         const res = await fetch("/api/auth/signin", {
@@ -213,6 +231,7 @@ export function AuthProvider({ children }: {
     }, []);
     const signOut = useCallback(() => {
         setUser(null);
+        bustShellInit();
         setAuthModalOpen(false);
         setAuthModalBlocking(false);
         setAuthModalStartMode("login");

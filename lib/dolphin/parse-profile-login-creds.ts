@@ -2,7 +2,8 @@
  * Parse Notes creds (MAIL pool / bulk create / Dolphin profile Notes).
  *
  * Minimum: **email + password** — separated by `|` on one line or on two lines.
- * Optional 3rd field (recovery email / TOTP) — extra columns after that are ignored.
+ * Optional 3rd field (recovery email / TOTP).
+ * Hotmail/Outlook OAuth for smail1s: `email|pass|refresh_token|client_id` (4 fields kept intact).
  *
  * Also accepts Dolphin HTML notes (`<p>`, `<br>`).
  * Preply display name is never taken from notes; login picks a random first name.
@@ -45,14 +46,41 @@ export function formatProfileLoginNotesPipe(creds: ProfileLoginCreds): string {
   return parts.join("|");
 }
 
+function splitPipeFields(raw: string): string[] {
+  return raw
+    .split("|")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+/** smail1s OAuth: email|password|refresh_token|client_id */
+export function isHotmailOAuthPipeLine(raw: string | undefined): boolean {
+  const parts = splitPipeFields((raw ?? "").trim());
+  if (parts.length < 4) return false;
+  return /@(outlook|hotmail|live)\./i.test(parts[0] ?? "");
+}
+
+/** Preserve full 4-part OAuth line for smail1s (do not drop client_id). */
+export function formatHotmailOAuthReaderPipe(raw: string): string | null {
+  const parts = splitPipeFields(raw.trim());
+  if (parts.length < 4) return null;
+  if (!/@(outlook|hotmail|live)\./i.test(parts[0] ?? "")) return null;
+  return parts.join("|");
+}
+
 /** Canonical pipe line, or null when notes cannot be parsed. */
 export function normalizeProfileNotesContent(rawNotes: string | undefined): {
   pipeLine: string;
   creds: ProfileLoginCreds;
 } | null {
+  const decoded = decodeDolphinNotesRaw((rawNotes ?? "").trim());
+  const oauthPipe = formatHotmailOAuthReaderPipe(decoded);
   const creds = parseProfileLoginCreds(rawNotes);
   if (!creds) return null;
-  return { pipeLine: formatProfileLoginNotesPipe(creds), creds };
+  return {
+    pipeLine: oauthPipe ?? formatProfileLoginNotesPipe(creds),
+    creds,
+  };
 }
 
 export function parseProfileLoginCreds(notes: string | undefined): ProfileLoginCreds | null {
@@ -172,7 +200,11 @@ export function inferNotesMailProvider(notes: string | undefined): {
     !/^\d{6}$/.test(third) &&
     looksLikeTotpSecret(third);
   if (oauthLike || /@(outlook|hotmail|live)\./i.test(creds.email)) {
-    return { mailProvider: "hotmail", mailReaderLine: pipeLine };
+    const oauthPipe = formatHotmailOAuthReaderPipe(raw);
+    return {
+      mailProvider: "hotmail",
+      mailReaderLine: oauthPipe ?? pipeLine,
+    };
   }
   return { mailProvider: "gmail" };
 }

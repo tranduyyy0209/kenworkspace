@@ -69,11 +69,13 @@ export type MailLoginRunResult =
   | "success"
   | "failed"
   | "skipped"
-  | "invalid";
+  | "invalid"
+  | "cancelled";
 
 export type MailLoginPanelHandle = {
   isReady: () => boolean;
   isBusy: () => boolean;
+  cancel: () => void;
   runIfReady: (opts?: {
     quietToasts?: boolean;
     stopProfileAfter?: boolean;
@@ -85,11 +87,12 @@ type PanelProps = {
   showBanner?: boolean;
   /** Hide per-slot submit — use page-level batch button instead. */
   hideSubmit?: boolean;
+  onProviderChange?: (provider: NotesMailProvider) => void;
 };
 
 export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
   function MailLoginPanel(
-    { slot = "A", showBanner = true, hideSubmit = false },
+    { slot = "A", showBanner = true, hideSubmit = false, onProviderChange },
     ref,
   ) {
   const { t } = useI18n();
@@ -109,6 +112,8 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
   const [proxyLine, setProxyLine] = useState(DEFAULT_MAIL_LOGIN_DRAFT.proxyLine);
   const [busy, setBusy] = useState(false);
   const runInFlightRef = useRef(false);
+  const runAbortRef = useRef<AbortController | null>(null);
+  const activeProfileIdRef = useRef<string | null>(null);
   const [notesMailPoolMsg, setNotesMailPoolMsg] = useState<string | null>(null);
   const draftHydratedRef = useRef(false);
   const { getPoolCount, setPoolCount, refreshPoolCount } = useMailLoginPool();
@@ -139,6 +144,10 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
       slot,
     );
   }, [profileName, proxyLine, mailProvider, gmailVerificationMode, notesLine, slot]);
+
+  useEffect(() => {
+    onProviderChange?.(mailProvider);
+  }, [mailProvider, onProviderChange]);
 
   const refreshNotesMailPool = useCallback(() => {
     void refreshPoolCount(mailProvider).catch(() => {
@@ -290,6 +299,27 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
     [proxyLine],
   );
 
+  const clearRunState = useCallback(() => {
+    runInFlightRef.current = false;
+    setBusy(false);
+    runAbortRef.current = null;
+    activeProfileIdRef.current = null;
+  }, []);
+
+  const cancelRun = useCallback(() => {
+    const ac = runAbortRef.current;
+    const profileId = activeProfileIdRef.current;
+    ac?.abort();
+    clearRunState();
+    if (profileId) {
+      void authFetch("/api/dolphin/stop-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profileId }),
+      }).catch(() => {});
+    }
+  }, [clearRunState]);
+
   async function handleOpenMailInner(opts?: {
     quietToasts?: boolean;
     stopProfileAfter?: boolean;
@@ -318,6 +348,8 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
     }
 
     const action = mailProvider === "hotmail" ? "smail1s" : "gmail";
+    const ac = new AbortController();
+    runAbortRef.current = ac;
     runInFlightRef.current = true;
     setBusy(true);
 
@@ -328,7 +360,9 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
           mailProfileNameFromEmail(parsed.email),
         proxy: parsedProxy,
         notesPipeLine: line,
+        signal: ac.signal,
       });
+      if (ac.signal.aborted) return "cancelled";
       if (!created.ok) {
         if (!opts?.quietToasts) {
           toast.error(created.reason || t("mailLoginCreateProfileFailed"));
@@ -336,6 +370,7 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
         return "failed";
       }
       const pid = created.profileId;
+      activeProfileIdRef.current = pid;
 
       const knownWsEndpoint = readCachedDolphinWsEndpoint(pid);
 
@@ -358,7 +393,9 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
           poolConsumeLine: line,
           ...(knownWsEndpoint ? { knownWsEndpoint } : {}),
         }),
+        signal: ac.signal,
       });
+      if (ac.signal.aborted) return "cancelled";
       const json = (await res.json().catch(() => null)) as
         | { ok: true; wsEndpoint?: string; poolCount?: number }
         | { ok: false; reason?: string }
@@ -401,6 +438,7 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
           );
         }
         setNotesLine("");
+        activeProfileIdRef.current = null;
         return "success";
       }
       if (!opts?.quietToasts) {
@@ -411,12 +449,19 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
         );
       }
       return "failed";
-    } catch {
+    } catch (err) {
+      if (
+        ac.signal.aborted ||
+        (err instanceof DOMException && err.name === "AbortError")
+      ) {
+        return "cancelled";
+      }
       if (!opts?.quietToasts) toast.error(t("mailLoginFailed"));
       return "failed";
     } finally {
-      runInFlightRef.current = false;
-      setBusy(false);
+      if (runAbortRef.current === ac) {
+        clearRunState();
+      }
     }
   }
 
@@ -453,9 +498,10 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
     () => ({
       isReady: () => !submitDisabled && !busy && !runInFlightRef.current,
       isBusy: () => busy || runInFlightRef.current,
+      cancel: cancelRun,
       runIfReady: (opts) => handleOpenMail(opts),
     }),
-    [submitDisabled, busy, handleOpenMail],
+    [submitDisabled, busy, handleOpenMail, cancelRun],
   );
 
   if (!allowed) {
@@ -470,6 +516,16 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
     mailProvider === "hotmail"
       ? t("mailLoginOpenSmail1sSubmit")
       : t("mailLoginGmailSubmit");
+
+  const accountFieldLabel =
+    mailProvider === "hotmail"
+      ? t("mailLoginReaderLineLabel")
+      : t("mailLoginPasteLabel");
+
+  const parseFailedHint =
+    mailProvider === "hotmail"
+      ? t("mailLoginNeedSmail1sLine")
+      : t("mailLoginPasteParseFailed");
 
   const idPrefix = `mail-login-${slot.toLowerCase()}`;
 
@@ -577,7 +633,7 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
         <div className={DOLPHIN_TOOL_SECTION_INNER_CLASS}>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <Field
-              label={t("mailLoginPasteLabel")}
+              label={accountFieldLabel}
               htmlFor={`${idPrefix}-paste`}
               compact
               className="min-w-0 flex-1"
@@ -628,9 +684,14 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
               {notesMailPoolMsg}
             </p>
           ) : null}
+          {mailProvider === "hotmail" ? (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {t("mailLoginReaderLineHint")}
+            </p>
+          ) : null}
           {notesLine.trim() && !parsed ? (
             <p className="text-xs text-amber-700 dark:text-amber-300">
-              {t("mailLoginPasteParseFailed")}
+              {parseFailedHint}
             </p>
           ) : null}
         </div>
@@ -639,7 +700,15 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
       {hideSubmit && busy ? (
         <p className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-          {t("mailLoginSlotRunning").replace("{n}", String(mailLoginSlotNumber(slot)))}
+          {mailProvider === "hotmail"
+            ? t("mailLoginSlotRunningOutlook").replace(
+                "{n}",
+                String(mailLoginSlotNumber(slot)),
+              )
+            : t("mailLoginSlotRunning").replace(
+                "{n}",
+                String(mailLoginSlotNumber(slot)),
+              )}
         </p>
       ) : null}
 
@@ -648,15 +717,26 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
           <h3 className={DOLPHIN_TOOL_SECTION_TITLE_CLASS}>
             {t("mailLoginSectionRun")}
           </h3>
-          <button
-            type="button"
-            onClick={() => void handleOpenMail()}
-            disabled={submitDisabled || busy}
-            className={DOLPHIN_TOOL_PRIMARY_BTN_CLASS}
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-            {submitLabel}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleOpenMail()}
+              disabled={submitDisabled || busy}
+              className={DOLPHIN_TOOL_PRIMARY_BTN_CLASS}
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+              {submitLabel}
+            </button>
+            {busy ? (
+              <button
+                type="button"
+                onClick={cancelRun}
+                className={DOLPHIN_TOOL_COMPACT_BTN_SECONDARY_CLASS}
+              >
+                {t("mailLoginBatchCancel")}
+              </button>
+            ) : null}
+          </div>
         </section>
       ) : null}
     </div>

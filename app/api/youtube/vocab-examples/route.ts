@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { resolveVocabYoutubeExamples } from "@/lib/youtube-vocab-examples";
+import {
+  getYoutubeApiKey,
+  YOUTUBE_KEY_MISSING_MESSAGE,
+} from "@/lib/youtube-api-key";
 
 /** Cache identical word lookups — search + transcript fetches are expensive. */
 const VOCAB_EXAMPLES_CACHE_TTL_MS = 30 * 60 * 1000;
@@ -29,6 +33,10 @@ export async function GET(req: Request) {
   const word = new URL(req.url).searchParams.get("word")?.trim();
   if (!word || word.length < 2) {
     return NextResponse.json({ error: "word required (min 2 chars)" }, { status: 400 });
+  }
+
+  if (!getYoutubeApiKey()) {
+    return NextResponse.json({ error: YOUTUBE_KEY_MISSING_MESSAGE }, { status: 503 });
   }
 
   const cacheKey = `${word.toLowerCase()}:v7`;

@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { filterYoutubeVideosByMinDuration } from "@/lib/youtube-duration-filter";
-
-const YT_KEY = process.env.YOUTUBE_API_KEY;
+import {
+  getYoutubeApiKey,
+  YOUTUBE_KEY_MISSING_MESSAGE,
+} from "@/lib/youtube-api-key";
 
 /** In-memory cache: resolves duplicate channels.list calls across requests (warm Node process). */
 const UPLOADS_PLAYLIST_TTL_MS = 12 * 60 * 60 * 1000;
@@ -46,6 +48,8 @@ function dedupeFailureDetails(parts: string[]): string {
 const CHANNELS_LIST_BULK_MAX = 50;
 
 async function bulkResolveUploadsPlaylistIds(channelIds: string[]): Promise<Map<string, string>> {
+  const YT_KEY = getYoutubeApiKey();
+  if (!YT_KEY) return new Map();
   const result = new Map<string, string>();
   const needFetch: string[] = [];
 
@@ -113,7 +117,11 @@ export type YTVideo = {
 async function readUploadsPlaylistFromChannelsApi(
   q: Record<string, string>,
 ): Promise<{ ok: true; uploads: string } | { ok: false; detail: string }> {
-  const params = new URLSearchParams({ part: "contentDetails", key: YT_KEY!, ...q });
+  const YT_KEY = getYoutubeApiKey();
+  if (!YT_KEY) {
+    return { ok: false, detail: YOUTUBE_KEY_MISSING_MESSAGE };
+  }
+  const params = new URLSearchParams({ part: "contentDetails", key: YT_KEY, ...q });
   const res = await fetch(`https://www.googleapis.com/youtube/v3/channels?${params}`);
   const text = await res.text();
 
@@ -219,11 +227,13 @@ async function getVideosFromPlaylist(
   maxResults: number,
   pageToken?: string,
 ): Promise<{ items: YTVideo[]; nextPageToken?: string }> {
+  const YT_KEY = getYoutubeApiKey();
+  if (!YT_KEY) return { items: [] };
   const params = new URLSearchParams({
     part: "snippet",
     playlistId,
     maxResults: String(maxResults),
-    key: YT_KEY!,
+    key: YT_KEY,
   });
   if (pageToken) params.set("pageToken", pageToken);
   const res = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${params}`);
@@ -263,8 +273,8 @@ export async function GET(req: Request) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  if (!YT_KEY)
-    return NextResponse.json({ error: "YOUTUBE_API_KEY not configured" }, { status: 503 });
+  if (!getYoutubeApiKey())
+    return NextResponse.json({ error: YOUTUBE_KEY_MISSING_MESSAGE }, { status: 503 });
 
   const { searchParams } = new URL(req.url);
   const channelId = searchParams.get("channelId");

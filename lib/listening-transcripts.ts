@@ -1,6 +1,20 @@
-import { engnovateTranscripts } from "./engnovate-listening-generated/transcripts";
 import { cambridge20Test3TranscriptHtml } from "./listening-transcript-cambridge-20-test-3";
 import { listeningTranscripts } from "./listening_transcripts";
+
+type EngnovateTranscriptMap = Record<string, string>;
+let engnovateTranscriptsCache: EngnovateTranscriptMap | null = null;
+let engnovateTranscriptsPromise: Promise<EngnovateTranscriptMap> | null = null;
+
+async function loadEngnovateTranscripts(): Promise<EngnovateTranscriptMap> {
+  if (engnovateTranscriptsCache) return engnovateTranscriptsCache;
+  if (!engnovateTranscriptsPromise) {
+    engnovateTranscriptsPromise = import("./engnovate-listening-generated/transcripts").then((m) => {
+      engnovateTranscriptsCache = m.engnovateTranscripts;
+      return engnovateTranscriptsCache;
+    });
+  }
+  return engnovateTranscriptsPromise;
+}
 function splitLongParagraphs(html: string): string {
     const SENTENCE_BOUNDARY = /(?<=[.!?])\s+(?=[A-Z])/;
     const MIN_CHARS_TO_SPLIT = 200;
@@ -67,12 +81,17 @@ function getTranscriptFromListeningTranscriptsFile(setId: string, testId: string
     const html = plainSectionToHtml(part, section);
     return html ? splitLongParagraphs(html) : undefined;
 }
-function engnovatePartHtml(setId: string, testId: string, part: number): string | undefined {
-    const key = `${setId}:${testId}`;
-    const full =
-        setId === "cambridge-20" && testId === "test-3"
-            ? cambridge20Test3TranscriptHtml
-            : engnovateTranscripts[key];
+function engnovatePartHtml(
+  setId: string,
+  testId: string,
+  part: number,
+  engnovate: EngnovateTranscriptMap,
+): string | undefined {
+  const key = `${setId}:${testId}`;
+  const full =
+    setId === "cambridge-20" && testId === "test-3"
+      ? cambridge20Test3TranscriptHtml
+      : engnovate[key];
     if (!full)
         return undefined;
     const id = `ielts-listening-transcript-${part}`;
@@ -90,5 +109,16 @@ export function getListeningTranscriptHtml(setId: string, testId: string, part: 
     const fromFile = getTranscriptFromListeningTranscriptsFile(setId, testId, part);
     if (fromFile)
         return fromFile;
-    return engnovatePartHtml(setId, testId, part);
+    return undefined;
+}
+
+export async function getListeningTranscriptHtmlAsync(
+  setId: string,
+  testId: string,
+  part: number,
+): Promise<string | undefined> {
+  const fromFile = getTranscriptFromListeningTranscriptsFile(setId, testId, part);
+  if (fromFile) return fromFile;
+  const engnovate = await loadEngnovateTranscripts();
+  return engnovatePartHtml(setId, testId, part, engnovate);
 }

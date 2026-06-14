@@ -14,7 +14,8 @@ import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { ChevronDown, X, type LucideIcon } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
-import { authFetch, useAuth } from "@/lib/auth-context";
+import { authFetch, getAuthHeaders, useAuth } from "@/lib/auth-context";
+import { fetchShellInit } from "@/lib/shell-init";
 import type { TranslationKey } from "@/lib/i18n";
 import { isNavLabelKey, NAV_LABEL_MAX_LEN, type NavLabelKey } from "@/lib/nav-label-keys";
 
@@ -38,23 +39,62 @@ export function useNavLabels(): NavLabelsContextValue {
     return v;
 }
 
+const NAV_LABELS_CACHE_KEY = "ken_nav_labels_overrides_v1";
+
+function readNavLabelsCache(userId: string): Partial<Record<NavLabelKey, string>> | null {
+    if (typeof window === "undefined") return null;
+    try {
+        const raw = sessionStorage.getItem(NAV_LABELS_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as { userId?: string; overrides?: unknown };
+        if (parsed.userId !== userId || typeof parsed.overrides !== "object" || !parsed.overrides) {
+            return null;
+        }
+        return parsed.overrides as Partial<Record<NavLabelKey, string>>;
+    } catch {
+        return null;
+    }
+}
+
+function writeNavLabelsCache(userId: string, overrides: Partial<Record<NavLabelKey, string>>): void {
+    if (typeof window === "undefined") return;
+    try {
+        sessionStorage.setItem(
+            NAV_LABELS_CACHE_KEY,
+            JSON.stringify({ userId, overrides }),
+        );
+    } catch {
+        /* ignore */
+    }
+}
+
 export function NavLabelsProvider({ children }: { children: ReactNode }) {
     const { user } = useAuth();
     const { t } = useI18n();
-    const [overrides, setOverrides] = useState<Partial<Record<NavLabelKey, string>>>({});
+    const [overrides, setOverrides] = useState<Partial<Record<NavLabelKey, string>>>(() => {
+        if (!user?.id) return {};
+        return readNavLabelsCache(user.id) ?? {};
+    });
+    const fetchedUserRef = useRef<string | null>(null);
 
     useEffect(() => {
-        if (!user) {
+        if (!user?.id) {
             setOverrides({});
+            fetchedUserRef.current = null;
             return;
         }
+        const cached = readNavLabelsCache(user.id);
+        if (cached) setOverrides(cached);
+        if (fetchedUserRef.current === user.id) return;
+        fetchedUserRef.current = user.id;
+
         let cancelled = false;
-        authFetch("/api/user/nav-labels")
-            .then((r) => (r.ok ? r.json() : null))
-            .then((d: { overrides?: unknown } | null) => {
-                if (cancelled || !d?.overrides || typeof d.overrides !== "object")
+        fetchShellInit()
+            .then((d) => {
+                if (cancelled || !d.navOverrides || typeof d.navOverrides !== "object")
                     return;
-                setOverrides(d.overrides as Partial<Record<NavLabelKey, string>>);
+                setOverrides(d.navOverrides);
+                writeNavLabelsCache(user.id, d.navOverrides);
             })
             .catch(() => {});
         return () => {
@@ -102,8 +142,10 @@ export function NavLabelsProvider({ children }: { children: ReactNode }) {
             const data = (await res.json().catch(() => ({}))) as {
                 overrides?: Partial<Record<NavLabelKey, string>>;
             };
-            if (data.overrides && typeof data.overrides === "object")
+            if (data.overrides && typeof data.overrides === "object") {
                 setOverrides(data.overrides);
+                if (user?.id) writeNavLabelsCache(user.id, data.overrides);
+            }
             return true;
         },
         [overrides, t],

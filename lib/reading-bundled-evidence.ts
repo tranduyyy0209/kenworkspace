@@ -1,19 +1,43 @@
-import { engnovateReadingEvidence } from "@/lib/engnovate-reading-generated/evidence";
 import {
   restoreReadingReviewFromStored,
   type StoredReadingExplanationEntry,
   type StoredReadingExplanationSource,
 } from "@/lib/reading-progress-review";
+import { engnovateReadingContentKeys } from "@/lib/engnovate-reading-generated/keys";
 
 export function readingEvidenceKey(setId: string, testId: string): string {
   return `${setId}|${testId}`;
 }
 
+type EvidenceRows = Record<number, { correctAnswer: string; evidenceText: string }>;
+
+let evidenceCache: Record<string, EvidenceRows> | null = null;
+let evidencePromise: Promise<Record<string, EvidenceRows>> | null = null;
+
+async function loadEngnovateReadingEvidence(): Promise<Record<string, EvidenceRows>> {
+  if (evidenceCache) return evidenceCache;
+  if (!evidencePromise) {
+    evidencePromise = import("@/lib/engnovate-reading-generated/evidence").then((m) => {
+      evidenceCache = m.engnovateReadingEvidence;
+      return evidenceCache;
+    });
+  }
+  return evidencePromise;
+}
+
 export function getBundledReadingEvidenceRows(
   setId: string,
   testId: string,
-): Record<number, { correctAnswer: string; evidenceText: string }> | null {
-  const rows = engnovateReadingEvidence[readingEvidenceKey(setId, testId)];
+): EvidenceRows | null {
+  return null;
+}
+
+export async function getBundledReadingEvidenceRowsAsync(
+  setId: string,
+  testId: string,
+): Promise<EvidenceRows | null> {
+  const engnovate = await loadEngnovateReadingEvidence();
+  const rows = engnovate[readingEvidenceKey(setId, testId)];
   if (!rows || Object.keys(rows).length === 0) return null;
   return rows;
 }
@@ -23,8 +47,7 @@ export function hasBundledReadingEvidence(
   testId: string,
   minQuestions = 1,
 ): boolean {
-  const rows = getBundledReadingEvidenceRows(setId, testId);
-  return rows != null && Object.keys(rows).length >= minQuestions;
+  return engnovateReadingContentKeys.has(readingEvidenceKey(setId, testId));
 }
 
 export function bundledToStoredExplanations(
@@ -32,7 +55,15 @@ export function bundledToStoredExplanations(
   testId: string,
   source: StoredReadingExplanationSource = "bundled",
 ): Record<number, StoredReadingExplanationEntry> | null {
-  const rows = getBundledReadingEvidenceRows(setId, testId);
+  return null;
+}
+
+export async function bundledToStoredExplanationsAsync(
+  setId: string,
+  testId: string,
+  source: StoredReadingExplanationSource = "bundled",
+): Promise<Record<number, StoredReadingExplanationEntry> | null> {
+  const rows = await getBundledReadingEvidenceRowsAsync(setId, testId);
   if (!rows) return null;
   const out: Record<number, StoredReadingExplanationEntry> = {};
   for (const [qNum, row] of Object.entries(rows)) {
@@ -50,7 +81,15 @@ export function buildReviewFromBundledEvidence(
   testId: string,
   answers: Record<number, string>,
 ) {
-  const stored = bundledToStoredExplanations(setId, testId);
+  return null;
+}
+
+export async function buildReviewFromBundledEvidenceAsync(
+  setId: string,
+  testId: string,
+  answers: Record<number, string>,
+) {
+  const stored = await bundledToStoredExplanationsAsync(setId, testId);
   if (!stored) return null;
   return restoreReadingReviewFromStored(answers, stored);
 }

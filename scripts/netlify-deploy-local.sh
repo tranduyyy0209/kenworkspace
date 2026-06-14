@@ -10,6 +10,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Dev server writes .next/dev — must not upload with production output (causes 422 CDN diff errors).
+rm -rf .next/dev
+
 # Netlify occasionally returns 422 "no records matched" while uploading static
 # chunks (race in CDN diff / digest deploy). Retry with a clean functions cache.
 MAX_ATTEMPTS=3
@@ -23,24 +26,25 @@ for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
     echo "→ netlify deploy --prod --build…"
   fi
 
+  set +e
   if [[ ${#extra_args[@]} -gt 0 ]]; then
-    deploy_ok=0
-    netlify deploy --prod --build "${extra_args[@]}" && deploy_ok=1
+    netlify deploy --prod --build "${extra_args[@]}"
   else
-    deploy_ok=0
-    netlify deploy --prod --build && deploy_ok=1
+    netlify deploy --prod --build
   fi
-  if [[ "$deploy_ok" -eq 1 ]]; then
+  code=$?
+  set -e
+
+  if [[ "$code" -eq 0 ]]; then
     echo "✓ Deploy complete"
     exit 0
   fi
 
-  code=$?
   if [[ "$attempt" -eq "$MAX_ATTEMPTS" ]]; then
     echo "✗ Deploy failed after $MAX_ATTEMPTS attempts (exit $code)." >&2
-    echo "  Build succeeded — this is usually a transient Netlify upload error." >&2
-    echo "  Wait a minute and run: npm run deploy:netlify" >&2
+    echo "  Build may have succeeded — this is usually a transient Netlify upload error." >&2
+    echo "  Stop npm run dev, then: rm -rf .next/dev && npm run deploy:netlify" >&2
     exit "$code"
   fi
-  echo "⚠ Deploy upload failed (attempt $attempt) — retrying…" >&2
+  echo "⚠ Deploy upload failed (attempt $attempt, exit $code) — retrying…" >&2
 done

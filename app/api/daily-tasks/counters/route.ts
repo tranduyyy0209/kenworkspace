@@ -1,13 +1,9 @@
 import { NextResponse } from "next/server";
 import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
-import {
-  reconcileDailyCounterCompletions,
-  resolveCounterTaskThreshold,
-} from "@/lib/daily-task-counter-tasks";
-import { reconcileChessPuzzleDailyCounterFromAttempts } from "@/lib/chess/chess-puzzle-daily-counter";
+import { readDailyTaskCounters } from "@/lib/daily-task-counter-reconcile";
+import { resolveCounterTaskThreshold } from "@/lib/daily-task-counter-tasks";
 import { resolveAppCalendarDate } from "@/lib/daily-task-date";
 import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
-import { reconcileIeltsWritingDailyCompletion } from "@/lib/daily-ielts-writing-task";
 import {
   syncYoutubeLearnTaskCompletion,
   YOUTUBE_LEARN_TASK_ID,
@@ -28,38 +24,9 @@ export async function GET(req: Request) {
 
   const today = getLocalDate(req);
   const db = supabaseForUserData();
+  const counters = await readDailyTaskCounters(db, user.id, today);
 
-  const { data: rows } = await db
-    .from("daily_task_counters")
-    .select("counter_key, value")
-    .eq("user_id", user.id)
-    .eq("counter_date", today);
-
-  const counters: Record<string, number> = {};
-  for (const r of rows ?? []) {
-    counters[r.counter_key as string] = r.value as number;
-  }
-
-  await Promise.all([
-    reconcileIeltsWritingDailyCompletion(db, user.id, today).catch(() => {}),
-    reconcileDailyCounterCompletions(db, user.id, today).catch(() => {}),
-    reconcileChessPuzzleDailyCounterFromAttempts(user.id, today).catch(() => {}),
-    syncYoutubeLearnTaskCompletion(db, user.id, today).catch(() => {}),
-  ]);
-
-  // Re-read counters after reconciliation may have changed completion rows.
-  const { data: rowsAfter } = await db
-    .from("daily_task_counters")
-    .select("counter_key, value")
-    .eq("user_id", user.id)
-    .eq("counter_date", today);
-
-  const countersAfter: Record<string, number> = {};
-  for (const r of rowsAfter ?? []) {
-    countersAfter[r.counter_key as string] = r.value as number;
-  }
-
-  return NextResponse.json({ counters: countersAfter, date: today });
+  return NextResponse.json({ counters, date: today });
 }
 
 type CounterBody = {

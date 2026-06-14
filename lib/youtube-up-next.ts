@@ -1,8 +1,7 @@
 import { isIeltsWatchFolder } from "@/lib/daily-ielts-watch";
 import { filterYoutubeVideosByMinDuration } from "@/lib/youtube-duration-filter";
 import { supabaseForUserData } from "@/lib/supabase-server";
-
-const YT_KEY = process.env.YOUTUBE_API_KEY;
+import { getYoutubeApiKey } from "@/lib/youtube-api-key";
 
 export type YoutubeUpNextItem = {
   videoId: string;
@@ -27,6 +26,7 @@ async function getPlaylistItems(
   playlistId: string,
   maxResults: number,
 ): Promise<FeedVideo[]> {
+  const YT_KEY = getYoutubeApiKey();
   if (!YT_KEY) return [];
   const params = new URLSearchParams({
     part: "snippet",
@@ -68,6 +68,7 @@ async function getChannelRecentVideos(
   channelId: string,
   per: number,
 ): Promise<FeedVideo[]> {
+  const YT_KEY = getYoutubeApiKey();
   if (!YT_KEY) return [];
   const chParams = new URLSearchParams({
     part: "contentDetails",

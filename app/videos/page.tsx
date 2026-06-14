@@ -11,7 +11,7 @@ import {
 import { toast } from "react-toastify";
 import {
   addToMyPlaylist, addYTChannel, addYTPlaylist, createMyPlaylist, deleteMyPlaylist,
-  getChannelPlaylists, getMyPlaylistItems, getMyPlaylists, getYTChannels, getYTFeed, getYTFeedPage,
+  getChannelPlaylists, getMyPlaylistItems, getMyPlaylists, getYTSidebarInit, getYTFeed, getYTFeedPage,
   getYTLiveVideos, getYTPlaylists, getYTSavedVideos, removeFromMyPlaylist, removeYTChannel, removeYTPlaylist,
   removeYTSavedVideo, saveYTVideo,
   type MyPlaylist, type MyPlaylistItem, type YTChannel, type YTChannelPlaylist,
@@ -314,21 +314,24 @@ export default function VideosPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Initial load
+  // Initial load (once — Strict Mode remount deduped in youtube-storage)
+  const initLoadedRef = useRef(false);
   useEffect(() => {
+    if (initLoadedRef.current) return;
+    initLoadedRef.current = true;
     // allSettled — if one source errors (e.g. saved-videos schema mismatch
     // before a migration is run) we still surface the others, instead of
     // making the whole sidebar look empty.
-    Promise.allSettled([getYTChannels(), getYTPlaylists(), getYTSavedVideos(), getMyPlaylists()])
-      .then(([chR, plR, svR, mpR]) => {
-        if (chR.status === "fulfilled") setChannels(chR.value);
-        else { console.error("getYTChannels failed", chR.reason); toast.error("Failed to load channels"); }
-        if (plR.status === "fulfilled") setPlaylists(plR.value);
-        else console.error("getYTPlaylists failed", plR.reason);
-        if (svR.status === "fulfilled") setSavedVideos(svR.value);
-        else console.error("getYTSavedVideos failed", svR.reason);
-        if (mpR.status === "fulfilled") setMyPlaylists(mpR.value);
-        else console.error("getMyPlaylists failed", mpR.reason);
+    getYTSidebarInit()
+      .then(({ channels: ch, playlists: pl, saved: sv, myPlaylists: mp }) => {
+        setChannels(ch);
+        setPlaylists(pl);
+        setSavedVideos(sv);
+        setMyPlaylists(mp);
+      })
+      .catch((e) => {
+        console.error("getYTSidebarInit failed", e);
+        toast.error("Failed to load YouTube sidebar");
       })
       .finally(() => setLoadingInit(false));
   }, []);

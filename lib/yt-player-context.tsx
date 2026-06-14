@@ -35,7 +35,7 @@ const defaultPlayback: PlaybackState = {
 };
 
 /** Survives full reloads so the floating player comes back without opening /videos. */
-const YT_PLAYER_STORAGE_KEY = "ken_workspace_yt_player_v1";
+export const YT_PLAYER_STORAGE_KEY = "ken_workspace_yt_player_v1";
 /** User dismissed the floating dock (X) — hide until they play again from Videos. */
 export const YT_DOCK_UI_HIDDEN_KEY = "ken_workspace_yt_dock_hidden_v1";
 
@@ -231,4 +231,8 @@ export function useYTPlayer() {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error("useYTPlayer must be used within YTPlayerProvider");
   return ctx;
+}
+
+export function useYTPlayerOptional() {
+  return useContext(Ctx);
 }

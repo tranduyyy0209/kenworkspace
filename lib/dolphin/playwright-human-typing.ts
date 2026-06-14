@@ -568,13 +568,61 @@ export async function typeCheckoutFieldHuman(
   await typeTextHuman(field, text, page, profileCheckout());
 }
 
-/** Long paste lines (OAuth notes, smail1s `#data`). */
+/** Poll until a text field's value matches (React/textarea can lag behind keystrokes). */
+export async function waitForLocatorInputValue(
+  field: Locator,
+  expected: string,
+  timeoutMs = 45_000,
+): Promise<void> {
+  const target = expected.trim();
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const current = (await field.inputValue().catch(() => "")).trim();
+    if (current === target) return;
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  const final = (await field.inputValue().catch(() => "")).trim();
+  throw new Error(
+    `Field value incomplete after ${timeoutMs}ms (got ${final.length} chars, expected ${target.length}).`,
+  );
+}
+
+/** Long paste lines (OAuth notes, smail1s `#data`) — paste-like insert; wait for full value. */
 export async function typeCredentialLineHuman(
   field: Locator,
   text: string,
   page?: Page,
 ): Promise<void> {
-  await typeTextHuman(field, text, page, profileEmail());
+  if (!text) return;
+
+  const pg = page ?? field.page();
+  if (pg && randomChance(0.15, 0.45)) {
+    await wiggleMouseHuman(pg);
+  }
+  await focusFieldHuman(field, pg);
+  await clearFieldHuman(field, pg);
+  await sleepHuman(180, 820);
+
+  const pace = resolveHumanTypingPace();
+  const timeoutMs = pace === "fast" ? 30_000 : 60_000;
+
+  // insertText pastes the exact string (no Shift+!/*/$ typos from keyboard layout).
+  if (pg) {
+    await pg.keyboard.insertText(text);
+  } else {
+    await field.fill(text);
+  }
+  await sleepHuman(220, 900);
+
+  let current = (await field.inputValue().catch(() => "")).trim();
+  if (current !== text.trim()) {
+    await clearFieldHuman(field, pg);
+    await sleepHuman(80, 240);
+    await field.fill(text);
+    await sleepHuman(180, 520);
+  }
+
+  await waitForLocatorInputValue(field, text, timeoutMs);
 }
 
 /** Preply chat / catalog message composers (typos + corrections). */

@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { filterYoutubeVideosByMinDuration } from "@/lib/youtube-duration-filter";
-
-const YT_KEY = process.env.YOUTUBE_API_KEY;
+import {
+  getYoutubeApiKey,
+  parseYoutubeGoogleApiError,
+  YOUTUBE_KEY_MISSING_MESSAGE,
+} from "@/lib/youtube-api-key";
 
 /** search.list costs ~100 quota units per request — cache identical queries. */
 const SEARCH_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -26,8 +29,9 @@ export async function GET(req: Request) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  const YT_KEY = getYoutubeApiKey();
   if (!YT_KEY)
-    return NextResponse.json({ error: "YOUTUBE_API_KEY not configured" }, { status: 503 });
+    return NextResponse.json({ error: YOUTUBE_KEY_MISSING_MESSAGE }, { status: 503 });
 
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q")?.trim();
@@ -48,9 +52,15 @@ export async function GET(req: Request) {
   });
 
   const res = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`);
-  if (!res.ok) return NextResponse.json({ error: "YouTube API error" }, { status: 502 });
+  const text = await res.text();
+  if (!res.ok) {
+    return NextResponse.json(
+      { error: parseYoutubeGoogleApiError(text, res.status) },
+      { status: 502 },
+    );
+  }
 
-  const json = await res.json();
+  const json = JSON.parse(text) as { items?: Array<Record<string, unknown>> };
   const items = (json?.items ?? []).map((item: Record<string, unknown>) => {
     const id = item.id as Record<string, string>;
     const snippet = item.snippet as Record<string, unknown>;

@@ -1,7 +1,10 @@
 import type { Page } from "playwright-core";
+import { randomPauseMs } from "@/lib/dolphin/human-random";
 import { approachClickLocator } from "@/lib/dolphin/playwright-human-macro";
 import { DOLPHIN_HOTMAIL_READER_URL } from "@/lib/dolphin/constants";
-import { typeCredentialLineHuman } from "@/lib/dolphin/playwright-human-typing";
+import {
+  typeCredentialLineHuman,
+} from "@/lib/dolphin/playwright-human-typing";
 
 export function isSmail1sReaderUrl(url: string): boolean {
   try {
@@ -28,6 +31,10 @@ export async function submitSmail1sMailboxCheck(
   const textarea = page.locator("#data").first();
   await textarea.waitFor({ state: "visible", timeout: 18_000 });
   await typeCredentialLineHuman(textarea, line, page);
+  log("smail1s: account line complete in #data");
+  await new Promise((r) =>
+    setTimeout(r, randomPauseMs(450, 1_400)),
+  );
 
   const checkBtn = page
     .getByRole("button", { name: /kiểm tra hộp thư/i })

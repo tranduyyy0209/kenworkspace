@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MeetsMicPrecheck } from "@/components/livekit/MeetsMicPrecheck";
 import { CallRoomSession } from "@/components/livekit/CallRoomSession";
-import { useMeetCall } from "@/lib/meet-call-context";
+import { useMeetCallOptional } from "@/lib/meet-call-context";
 import { meetPathMatchesRoom } from "@/lib/meet-call-path";
 
 const SHELL_FULL_OUTER =
@@ -22,7 +22,9 @@ const SHELL_FULL_INNER = "flex min-h-0 flex-1 flex-col";
  */
 export function MeetPersistentLayer() {
     const pathname = usePathname() ?? "";
-    const { session, micPrecheckDone, setMicPrecheckDone } = useMeetCall();
+    const meet = useMeetCallOptional();
+    if (!meet) return null;
+    const { session, micPrecheckDone, setMicPrecheckDone } = meet;
     const [isScreenSharing, setIsScreenSharing] = useState(false);
     const handleScreenShareChange = useCallback((enabled: boolean) => {
         setIsScreenSharing(enabled);

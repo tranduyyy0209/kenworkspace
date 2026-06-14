@@ -1,5 +1,6 @@
 "use client";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { toast } from "react-toastify";
 import {
@@ -61,8 +62,15 @@ import {
 } from "@/lib/daily-news-hub-src";
 import { DIARY_PATH } from "@/lib/diary-route";
 import { useAuth } from "@/lib/auth-context";
-import { DailyTasksSidebar } from "@/components/daily-tasks/daily-tasks-sidebar";
+const DailyTasksSidebar = dynamic(
+  () =>
+    import("@/components/daily-tasks/daily-tasks-sidebar").then(
+      (m) => m.DailyTasksSidebar,
+    ),
+  { ssr: false },
+);
 import { notifyAppSidebarOpenChange } from "@/hooks/use-app-sidebar-open";
+import { notifyDailyTasksActivate } from "@/lib/daily-tasks-activate";
 import { useMeetCallOptional } from "@/lib/meet-call-context";
 import { CLEAR_NAV_QUICK_SEARCH_EVENT } from "@/lib/nav-quick-search-events";
 import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
@@ -617,7 +625,7 @@ function SiteNavInner() {
   const [entertainmentOpen, setEntertainmentOpen] = useState(true);
   const [dictionaryOpen, setDictionaryOpen] = useState(true);
   const [portfolioOpen, setPortfolioOpen] = useState(true);
-  const [dailyTasksOpen, setDailyTasksOpen] = useState(true);
+  const [dailyTasksOpen, setDailyTasksOpen] = useState(false);
   const [navSearch, setNavSearch] = useState("");
   const clearQuickSearch = useCallback(() => setNavSearch(""), []);
   const navFilter = useMemo(() => {
@@ -805,7 +813,9 @@ function SiteNavInner() {
     const savedDailyTasks = window.localStorage.getItem(
       "dailyTasksSectionOpen",
     );
-    if (savedDailyTasks !== null) setDailyTasksOpen(savedDailyTasks === "true");
+    if (savedDailyTasks !== null) {
+      setDailyTasksOpen(savedDailyTasks === "true");
+    }
   }, []);
   useEffect(() => {
     const saved = window.localStorage.getItem("dictionarySectionOpen");
@@ -892,6 +902,7 @@ function SiteNavInner() {
     const next = !dailyTasksOpen;
     setDailyTasksOpen(next);
     window.localStorage.setItem("dailyTasksSectionOpen", String(next));
+    if (next) notifyDailyTasksActivate();
   }
   function togglePortfolioSection() {
     const next = !portfolioOpen;

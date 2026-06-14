@@ -1,5 +1,6 @@
 "use client";
-import { authFetch } from "@/lib/auth-context";
+import { authFetch, getAuthHeaders } from "@/lib/auth-context";
+import { dedupeClientFetch } from "@/lib/client-api-dedupe";
 
 export type YTChannel = {
   channelId: string;
@@ -39,6 +40,13 @@ export type YTVideo = {
 
 const BASE = "/api/youtube";
 
+async function ytGet(path: string): Promise<Response> {
+  const url = path.startsWith("/api/") ? path : `${BASE}${path}`;
+  return dedupeClientFetch(url, {
+    headers: { ...getAuthHeaders() },
+  });
+}
+
 async function getJson<T>(res: Response): Promise<T> {
   const data = await res.json();
   if (!res.ok) throw new Error((data as { error?: string })?.error ?? "Request failed");
@@ -47,8 +55,52 @@ async function getJson<T>(res: Response): Promise<T> {
 
 // ─── Channels ─────────────────────────────────────────────────────────────────
 
+export async function getYTSidebarInit(): Promise<{
+  channels: YTChannel[];
+  playlists: YTPlaylist[];
+  saved: YTSavedVideo[];
+  myPlaylists: MyPlaylist[];
+}> {
+  const res = await dedupeClientFetch("/api/youtube/sidebar-init", {
+    headers: { ...getAuthHeaders() },
+  });
+  const data = await getJson<{
+    channels: Array<{
+      channel_id: string; title: string; thumbnail: string;
+      handle: string; added_at: string;
+    }>;
+    playlists: Array<{
+      playlist_id: string; title: string; thumbnail: string;
+      channel_title: string; video_count: number; added_at: string;
+    }>;
+    saved: Array<{
+      video_id: string; title: string; thumbnail: string;
+      channel_id: string | null; channel_title: string; published_at: string; added_at: string;
+    }>;
+    myPlaylists: Array<{ id: string; name: string; created_at: string }>;
+  }>(res);
+  return {
+    channels: data.channels.map((r) => ({
+      channelId: r.channel_id, title: r.title, thumbnail: r.thumbnail,
+      handle: r.handle, addedAt: r.added_at,
+    })),
+    playlists: data.playlists.map((r) => ({
+      playlistId: r.playlist_id, title: r.title, thumbnail: r.thumbnail,
+      channelTitle: r.channel_title, videoCount: r.video_count, addedAt: r.added_at,
+    })),
+    saved: data.saved.map((r) => ({
+      videoId: r.video_id, title: r.title, thumbnail: r.thumbnail,
+      channelId: r.channel_id ?? undefined,
+      channelTitle: r.channel_title, publishedAt: r.published_at, addedAt: r.added_at,
+    })),
+    myPlaylists: data.myPlaylists.map((r) => ({
+      id: r.id, name: r.name, createdAt: r.created_at,
+    })),
+  };
+}
+
 export async function getYTChannels(): Promise<YTChannel[]> {
-  const res = await authFetch(`${BASE}/channels`);
+  const res = await ytGet("/channels");
   const data = await getJson<Array<{
     channel_id: string; title: string; thumbnail: string; handle: string; added_at: string;
   }>>(res);
@@ -75,7 +127,7 @@ export async function removeYTChannel(channelId: string): Promise<void> {
 // ─── Playlists ─────────────────────────────────────────────────────────────────
 
 export async function getYTPlaylists(): Promise<YTPlaylist[]> {
-  const res = await authFetch(`${BASE}/playlists`);
+  const res = await ytGet("/playlists");
   const data = await getJson<Array<{
     playlist_id: string; title: string; thumbnail: string;
     channel_title: string; video_count: number; added_at: string;
@@ -103,7 +155,7 @@ export async function removeYTPlaylist(playlistId: string): Promise<void> {
 // ─── Saved / Watch Later ──────────────────────────────────────────────────────
 
 export async function getYTSavedVideos(): Promise<YTSavedVideo[]> {
-  const res = await authFetch(`${BASE}/saved`);
+  const res = await ytGet("/saved");
   const data = await getJson<Array<{
     video_id: string; title: string; thumbnail: string;
     channel_id: string | null; channel_title: string; published_at: string; added_at: string;
@@ -150,7 +202,9 @@ export type MyPlaylistItem = {
 const MY_PL_BASE = "/api/youtube/my-playlists";
 
 export async function getMyPlaylists(): Promise<MyPlaylist[]> {
-  const res = await authFetch(MY_PL_BASE);
+  const res = await dedupeClientFetch(MY_PL_BASE, {
+    headers: { ...getAuthHeaders() },
+  });
   const data = await getJson<Array<{ id: string; name: string; created_at: string }>>(res);
   return data.map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at }));
 }
@@ -170,7 +224,10 @@ export async function deleteMyPlaylist(id: string): Promise<void> {
 }
 
 export async function getMyPlaylistItems(playlistId: string): Promise<MyPlaylistItem[]> {
-  const res = await authFetch(`${MY_PL_BASE}/${encodeURIComponent(playlistId)}/items`);
+  const res = await dedupeClientFetch(
+    `${MY_PL_BASE}/${encodeURIComponent(playlistId)}/items`,
+    { headers: { ...getAuthHeaders() } },
+  );
   const data = await getJson<Array<{
     video_id: string; title: string; thumbnail: string;
     channel_title: string; published_at: string; added_at: string; position: number;
@@ -211,7 +268,10 @@ export type YTChannelPlaylist = {
 };
 
 export async function getChannelPlaylists(channelId: string): Promise<YTChannelPlaylist[]> {
-  const res = await authFetch(`/api/youtube/channel-playlists?channelId=${encodeURIComponent(channelId)}`);
+  const res = await dedupeClientFetch(
+    `/api/youtube/channel-playlists?channelId=${encodeURIComponent(channelId)}`,
+    { headers: { ...getAuthHeaders() } },
+  );
   return getJson<YTChannelPlaylist[]>(res);
 }
 
@@ -222,7 +282,9 @@ export type YTLiveVideo = YTVideo & { isLive: true };
 export async function getYTLiveVideos(channelId?: string): Promise<YTLiveVideo[]> {
   const params = new URLSearchParams();
   if (channelId) params.set("channelId", channelId);
-  const res = await authFetch(`/api/youtube/live?${params}`);
+  const res = await dedupeClientFetch(`/api/youtube/live?${params}`, {
+    headers: { ...getAuthHeaders() },
+  });
   return getJson<YTLiveVideo[]>(res);
 }
 
@@ -232,7 +294,7 @@ export async function getYTFeed(opts?: { channelId?: string; playlistId?: string
   const params = new URLSearchParams({ per: String(opts?.per ?? 12) });
   if (opts?.channelId) params.set("channelId", opts.channelId);
   if (opts?.playlistId) params.set("playlistId", opts.playlistId);
-  const res = await authFetch(`${BASE}/feed?${params}`);
+  const res = await ytGet(`/feed?${params}`);
   const data = await getJson<YTVideo[] | { items: YTVideo[]; nextPageToken?: string }>(res);
   // Single-channel/playlist responses are paged; merged view is a flat array.
   return Array.isArray(data) ? data : (data?.items ?? []);
@@ -249,7 +311,7 @@ export async function getYTFeedPage(opts: {
   if (opts.channelId) params.set("channelId", opts.channelId);
   if (opts.playlistId) params.set("playlistId", opts.playlistId);
   if (opts.pageToken) params.set("pageToken", opts.pageToken);
-  const res = await authFetch(`${BASE}/feed?${params}`);
+  const res = await ytGet(`/feed?${params}`);
   const data = await getJson<{ items: YTVideo[]; nextPageToken?: string }>(res);
   return data;
 }

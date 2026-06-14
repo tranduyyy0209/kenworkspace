@@ -4,14 +4,16 @@ import { usePathname } from "next/navigation";
 import { SiteNav } from "@/components/site-nav";
 import { MainScrollShell } from "@/components/main-scroll-shell";
 import { AuthGate } from "@/components/auth-gate";
-import { useMeetCall } from "@/lib/meet-call-context";
+import { useMeetCallOptional } from "@/lib/meet-call-context";
 import { meetPathMatchesRoom } from "@/lib/meet-call-path";
-import { useWatchParty } from "@/lib/watch-party-context";
+import { useWatchPartyOptional } from "@/lib/watch-party-context";
 import { watchPathMatchesRoom } from "@/lib/watch-party-path";
+import { DailyTasksShell } from "@/components/daily-tasks/daily-tasks-shell";
 import {
   isIeltsExamPath,
   useAppSidebarOpen,
 } from "@/hooks/use-app-sidebar-open";
+import { useShellPersistentLayers } from "@/lib/shell-layer-gates";
 
 const MeetPersistentLayer = dynamic(
   () =>
@@ -44,8 +46,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const path = pathname ?? "";
   const sidebarOpen = useAppSidebarOpen();
-  const { session, micPrecheckDone } = useMeetCall();
-  const { session: watchSession } = useWatchParty();
+  const meet = useMeetCallOptional();
+  const watch = useWatchPartyOptional();
+  const session = meet?.session ?? null;
+  const micPrecheckDone = meet?.micPrecheckDone ?? false;
+  const watchSession = watch?.session ?? null;
   const fullMeet = Boolean(
     session &&
     micPrecheckDone &&
@@ -65,6 +70,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isPortfolioLanding = path === "/" || path === "/portfolio";
   const isChessPath = path === "/chess" || path.startsWith("/chess/");
   const isIeltsExam = isIeltsExamPath(path);
+  const shellLayers = useShellPersistentLayers();
   const noOuterMainPadding =
     !isStandaloneAuth && (fullMeet || fullWatch || isWatchPartyRoom);
   const ieltsExamMainPadding = isIeltsExam
@@ -105,9 +111,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     .join(" ");
   const mainInner = (
     <>
-      {!isStandaloneAuth ? <MeetPersistentLayer /> : null}
-      {!isStandaloneAuth ? <WatchPersistentLayer /> : null}
-      {!isStandaloneAuth ? <YouTubeDock /> : null}
+      {!isStandaloneAuth && shellLayers.meet ? <MeetPersistentLayer /> : null}
+      {!isStandaloneAuth && shellLayers.watch ? <WatchPersistentLayer /> : null}
+      {!isStandaloneAuth && shellLayers.yt ? <YouTubeDock /> : null}
       <AuthGate>
         {/* Real flex box — not `display:contents` (Safari/mobile hit-testing bugs). */}
         <div
@@ -128,7 +134,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </AuthGate>
     </>
   );
-  return (
+  const shell = (
     <>
       {!isStandaloneAuth ? (
         <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col md:flex-row md:overflow-hidden">
@@ -140,4 +146,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
     </>
   );
+
+  if (isStandaloneAuth) {
+    return shell;
+  }
+
+  return <DailyTasksShell>{shell}</DailyTasksShell>;
 }

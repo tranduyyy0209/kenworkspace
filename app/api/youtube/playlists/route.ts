@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseServer } from "@/lib/supabase-server";
-
-const YT_KEY = process.env.YOUTUBE_API_KEY;
+import {
+  getYoutubeApiKey,
+  parseYoutubeGoogleApiError,
+  YOUTUBE_KEY_MISSING_MESSAGE,
+} from "@/lib/youtube-api-key";
 
 function extractPlaylistId(input: string): string | null {
   const trimmed = input.trim();
@@ -16,26 +19,40 @@ function extractPlaylistId(input: string): string | null {
   }
 }
 
-async function fetchPlaylistInfo(playlistId: string) {
-  if (!YT_KEY) return null;
+async function fetchPlaylistInfo(playlistId: string, apiKey: string) {
   const params = new URLSearchParams({
     part: "snippet,contentDetails",
     id: playlistId,
-    key: YT_KEY,
+    key: apiKey,
   });
   const res = await fetch(`https://www.googleapis.com/youtube/v3/playlists?${params}`);
-  if (!res.ok) return null;
-  const json = await res.json();
+  const text = await res.text();
+  if (!res.ok) {
+    return { ok: false as const, error: parseYoutubeGoogleApiError(text, res.status) };
+  }
+  const json = JSON.parse(text) as {
+    items?: Array<{
+      id: string;
+      snippet: {
+        title: string;
+        thumbnails?: Record<string, { url?: string }>;
+        channelTitle?: string;
+      };
+      contentDetails?: { itemCount?: number };
+    }>;
+  };
   const item = json?.items?.[0];
-  if (!item) return null;
+  if (!item) return { ok: false as const, error: "Playlist not found" };
   const thumbnails = item.snippet.thumbnails;
   return {
-    playlistId: item.id as string,
-    title: item.snippet.title as string,
-    thumbnail:
-      (thumbnails?.medium?.url ?? thumbnails?.default?.url ?? "") as string,
-    channelTitle: (item.snippet.channelTitle ?? "") as string,
-    videoCount: (item.contentDetails?.itemCount ?? 0) as number,
+    ok: true as const,
+    info: {
+      playlistId: item.id,
+      title: item.snippet.title,
+      thumbnail: thumbnails?.medium?.url ?? thumbnails?.default?.url ?? "",
+      channelTitle: item.snippet.channelTitle ?? "",
+      videoCount: item.contentDetails?.itemCount ?? 0,
+    },
   };
 }
 
@@ -57,8 +74,9 @@ export async function POST(req: Request) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  const YT_KEY = getYoutubeApiKey();
   if (!YT_KEY)
-    return NextResponse.json({ error: "YOUTUBE_API_KEY not configured" }, { status: 503 });
+    return NextResponse.json({ error: YOUTUBE_KEY_MISSING_MESSAGE }, { status: 503 });
 
   let body: { url?: string };
   try {
@@ -71,23 +89,26 @@ export async function POST(req: Request) {
   if (!playlistId)
     return NextResponse.json({ error: "Cannot extract playlist ID from URL" }, { status: 400 });
 
-  const info = await fetchPlaylistInfo(playlistId);
-  if (!info) return NextResponse.json({ error: "Playlist not found" }, { status: 404 });
+  const fetched = await fetchPlaylistInfo(playlistId, YT_KEY);
+  if (!fetched.ok) {
+    const status = fetched.error === "Playlist not found" ? 404 : 502;
+    return NextResponse.json({ error: fetched.error }, { status });
+  }
 
   const { error } = await supabaseServer.from("youtube_playlists").upsert(
     {
       user_id: user.id,
-      playlist_id: info.playlistId,
-      title: info.title,
-      thumbnail: info.thumbnail,
-      channel_title: info.channelTitle,
-      video_count: info.videoCount,
+      playlist_id: fetched.info.playlistId,
+      title: fetched.info.title,
+      thumbnail: fetched.info.thumbnail,
+      channel_title: fetched.info.channelTitle,
+      video_count: fetched.info.videoCount,
     },
     { onConflict: "user_id,playlist_id" },
   );
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(info);
+  return NextResponse.json(fetched.info);
 }
 
 export async function DELETE(req: Request) {

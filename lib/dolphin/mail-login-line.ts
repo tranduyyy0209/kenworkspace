@@ -1,4 +1,5 @@
 import {
+  formatHotmailOAuthReaderPipe,
   inferGmailVerification,
   inferNotesMailProvider,
   parseProfileLoginCreds,
@@ -49,6 +50,7 @@ export function parseMailLoginLine(
     gmailVerificationMode,
     totpSecret,
     recoveryEmail,
-    mailReaderLine: mail.mailReaderLine ?? line,
+    mailReaderLine:
+      formatHotmailOAuthReaderPipe(line) ?? mail.mailReaderLine ?? line,
   };
 }

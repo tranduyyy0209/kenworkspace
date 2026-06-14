@@ -12,8 +12,7 @@ import {
   mergeTranscriptSegments,
 } from "@/lib/youtube-transcript";
 import { explainVocabInVideoContext } from "@/lib/youtube-vocab-usage-note";
-
-const YT_KEY = process.env.YOUTUBE_API_KEY;
+import { getYoutubeApiKey } from "@/lib/youtube-api-key";
 
 export type VocabYoutubeExample = {
   videoId: string;
@@ -76,6 +75,7 @@ async function getMergedTranscript(videoId: string) {
 }
 
 async function searchVideosForQueries(queries: string[]): Promise<SearchVideo[]> {
+  const YT_KEY = getYoutubeApiKey();
   if (!YT_KEY) return [];
 
   const seen = new Set<string>();

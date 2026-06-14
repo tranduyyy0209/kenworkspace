@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { WatchPartySession } from "@/components/livekit/WatchPartySession";
-import { useWatchParty } from "@/lib/watch-party-context";
+import { useWatchPartyOptional } from "@/lib/watch-party-context";
 import { watchPathMatchesRoom } from "@/lib/watch-party-path";
 
 const SHELL_FULL_OUTER =
@@ -16,7 +16,9 @@ const SHELL_BACKGROUND =
  */
 export function WatchPersistentLayer() {
     const pathname = usePathname() ?? "";
-    const { session } = useWatchParty();
+    const watch = useWatchPartyOptional();
+    if (!watch) return null;
+    const { session } = watch;
 
     if (!session) {
         return null;

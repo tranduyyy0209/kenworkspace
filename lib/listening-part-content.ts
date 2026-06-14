@@ -1,4 +1,4 @@
-import { engnovatePartContent } from "./engnovate-listening-generated/part-content";
+import { engnovateListeningContentKeys } from "./engnovate-listening-generated/keys";
 import { listeningPartContentCam1019 } from "./listening-part-content-cam10-19";
 import { listeningPartContentPatches } from "./listening-part-content-patches";
 import { repairPart1NotesContent } from "./listening-part1-repair";
@@ -1707,13 +1707,27 @@ const cam10Test4Part4: Part4ContentData = {
     ],
   },
 };
-const contentByTest: Record<string, PartContentMap> = {
-  ...(engnovatePartContent as unknown as Record<string, PartContentMap>),
+const localContentByTest: Record<string, PartContentMap> = {
   ...cambridge20Content,
 };
-export function getPartContent(setId: string, testId: string): PartContentMap {
-  const key = `${setId}|${testId}`;
-  const base = contentByTest[key] ?? {};
+
+let engnovatePartContentCache: Record<string, PartContentMap> | null = null;
+let engnovatePartContentPromise: Promise<Record<string, PartContentMap>> | null = null;
+
+function loadEngnovatePartContent(): Promise<Record<string, PartContentMap>> {
+  if (engnovatePartContentCache) return Promise.resolve(engnovatePartContentCache);
+  if (!engnovatePartContentPromise) {
+    engnovatePartContentPromise = import("./engnovate-listening-generated/part-content").then(
+      (m) => {
+        engnovatePartContentCache = m.engnovatePartContent as unknown as Record<string, PartContentMap>;
+        return engnovatePartContentCache;
+      },
+    );
+  }
+  return engnovatePartContentPromise;
+}
+
+function mergePartContentForKey(key: string, base: PartContentMap): PartContentMap {
   const override = cam10Test1Override[key];
   let result: PartContentMap = base;
   if (override && Object.keys(override).length > 0) {
@@ -1796,8 +1810,29 @@ export function getPartContent(setId: string, testId: string): PartContentMap {
   }
   return result;
 }
+
+/** Sync path — local/hand-built tests only; engnovate tests return {} until async load. */
+export function getPartContent(setId: string, testId: string): PartContentMap {
+  const key = `${setId}|${testId}`;
+  const base = localContentByTest[key] ?? {};
+  return mergePartContentForKey(key, base);
+}
+
+export async function getPartContentAsync(setId: string, testId: string): Promise<PartContentMap> {
+  const key = `${setId}|${testId}`;
+  const engnovate = await loadEngnovatePartContent();
+  const base = engnovate[key] ?? localContentByTest[key] ?? {};
+  return mergePartContentForKey(key, base);
+}
+
 export function hasTestContent(setId: string, testId: string): boolean {
-  return `${setId}|${testId}` in contentByTest;
+  const key = `${setId}|${testId}`;
+  return (
+    key in localContentByTest ||
+    engnovateListeningContentKeys.has(key) ||
+    key in listeningPartContentCam1019 ||
+    key in listeningPartContentPatches
+  );
 }
 export function getChooseTwoBlocksForPart(
   partContent: PartContentMap,

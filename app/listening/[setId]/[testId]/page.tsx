@@ -19,8 +19,9 @@ import "@/components/ielts/ielts-exam-pdf.css";
 import { exportIeltsExamToPdf } from "@/lib/export-ielts-exam-pdf";
 import { getListeningAudioUrls, getListeningTest } from "@/lib/listening-data";
 import {
-  getPartContent,
+  getPartContentAsync,
   getChooseTwoBlocksForPart,
+  type PartContentMap,
 } from "@/lib/listening-part-content";
 import { markListeningPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
 import {
@@ -35,8 +36,8 @@ import {
   isListeningQuestionCorrect,
 } from "@/lib/listening-choose-two-score";
 import {
-  bundledListeningDetailedExplanations,
-  bundledListeningExplanations,
+  bundledListeningDetailedExplanationsAsync,
+  bundledListeningExplanationsAsync,
   getBundledListeningEvidenceRows,
   hasBundledListeningEvidence,
 } from "@/lib/listening-bundled-evidence";
@@ -171,22 +172,62 @@ export default function ListeningTestPage() {
   );
   const set = data?.set;
   const correctAnswers = data?.correctAnswers;
-  const partContent = useMemo(
-    () => (data ? getPartContent(data.set.id, data.id) : null),
-    [data?.set.id, data?.id],
-  );
+  const [loadedPartContent, setLoadedPartContent] = useState<PartContentMap | null>(null);
+  const [contentLoading, setContentLoading] = useState(true);
+
+  useEffect(() => {
+    if (!data) {
+      setLoadedPartContent(null);
+      setContentLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setContentLoading(true);
+    void getPartContentAsync(data.set.id, data.id).then((content) => {
+      if (!cancelled) {
+        setLoadedPartContent(content);
+        setContentLoading(false);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [data?.set.id, data?.id]);
+
+  const resolvedPartContent = loadedPartContent;
   const chooseTwoPairs = useMemo(
-    () => collectChooseTwoPairsFromPartContent(partContent),
-    [partContent],
+    () => collectChooseTwoPairsFromPartContent(resolvedPartContent),
+    [resolvedPartContent],
   );
-  const bundledExplanations = useMemo(
-    () => bundledListeningExplanations(setId, testId),
-    [setId, testId],
-  );
-  const bundledDetailedExplanations = useMemo(
-    () => bundledListeningDetailedExplanations(setId, testId),
-    [setId, testId],
-  );
+  const [bundledExplanations, setBundledExplanations] = useState<Record<number, ParsedExplanation>>({});
+  const [bundledDetailedExplanations, setBundledDetailedExplanations] = useState<
+    Record<number, ParsedExplanation>
+  >({});
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      void Promise.all([
+        bundledListeningExplanationsAsync(setId, testId),
+        bundledListeningDetailedExplanationsAsync(setId, testId),
+      ]).then(([basic, detailed]) => {
+        if (!cancelled) {
+          setBundledExplanations(basic);
+          setBundledDetailedExplanations(detailed);
+        }
+      });
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(load, { timeout: 12_000 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(id);
+      };
+    }
+    const t = window.setTimeout(load, 500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [setId, testId]);
   const hasReviewEvidence = hasBundledListeningEvidence(setId, testId);
   const getPreloadedExplanation = useCallback(
     (qNum: number): ParsedExplanation | null => bundledExplanations[qNum] ?? null,
@@ -727,7 +768,7 @@ export default function ListeningTestPage() {
         correctAnswer: getCorrectAnswerText(qNum) ?? undefined,
         bundledEvidence:
           exp?.evidenceText?.trim() || exp?.passageExplanation?.trim(),
-        partContent,
+        partContent: resolvedPartContent,
         testLabel: data ? `${data.set.title} — ${data.label}` : undefined,
       });
     },
@@ -737,7 +778,7 @@ export default function ListeningTestPage() {
       answers,
       bundledExplanations,
       getCorrectAnswerText,
-      partContent,
+      resolvedPartContent,
       data,
     ],
   );
@@ -821,7 +862,7 @@ export default function ListeningTestPage() {
     }
   }, [pdfExporting, setId, testId, t]);
   const partQuestionButtons = useMemo(() => {
-    if (!partContent) return [];
+    if (!resolvedPartContent) return [];
     const start =
       focusRange && focusRange.part === currentPart
         ? focusRange.from
@@ -831,7 +872,7 @@ export default function ListeningTestPage() {
         ? focusRange.to
         : currentPart * 10;
     const chooseTwoBlocks = getChooseTwoBlocksForPart(
-      partContent,
+      resolvedPartContent,
       currentPart as 2 | 3,
     );
     const pairFirstSet = new Set(chooseTwoBlocks?.map((b) => b.qNums[0]) ?? []);
@@ -866,16 +907,16 @@ export default function ListeningTestPage() {
       }
     }
     return items;
-  }, [currentPart, partContent, focusRange]);
+  }, [currentPart, resolvedPartContent, focusRange]);
   const transcriptBadgeHelpers = useMemo(() => {
-    if (!partContent) {
+    if (!resolvedPartContent) {
       return {
         getBadgeLabel: (qNum: number) => String(qNum),
         getBadgeCorrect: (_qNum: number): boolean | null => null,
       };
     }
     const chooseTwoBlocks = getChooseTwoBlocksForPart(
-      partContent,
+      resolvedPartContent,
       currentPart as 2 | 3,
     );
     const pairLabelByQNum: Record<number, string> = {};
@@ -890,9 +931,9 @@ export default function ListeningTestPage() {
       getBadgeLabel: (qNum: number) => pairLabelByQNum[qNum] ?? String(qNum),
       getBadgeCorrect: (qNum: number): boolean | null => isCorrect(qNum),
     };
-  }, [currentPart, partContent, isCorrect]);
+  }, [currentPart, resolvedPartContent, isCorrect]);
   const currentPartJsx = useMemo(() => {
-    if (!partContent) return null;
+    if (!resolvedPartContent) return null;
     const segmentIdPrefix = `part-${currentPart}`;
     const partProps = {
       answers,
@@ -913,7 +954,7 @@ export default function ListeningTestPage() {
     switch (currentPart) {
       case 1:
         return (
-          <Part1Content {...partProps} setId={setId} content={partContent.part1} />
+          <Part1Content {...partProps} setId={setId} content={resolvedPartContent.part1} />
         );
       case 2:
         return (
@@ -922,7 +963,7 @@ export default function ListeningTestPage() {
             setId={setId}
             getChooseTwoSelection={getChooseTwoSelection}
             toggleChooseTwo={toggleChooseTwo}
-            content={partContent.part2}
+            content={resolvedPartContent.part2}
           />
         );
       case 3:
@@ -932,7 +973,7 @@ export default function ListeningTestPage() {
             setId={setId}
             getChooseTwoSelection={getChooseTwoSelection}
             toggleChooseTwo={toggleChooseTwo}
-            content={partContent.part3}
+            content={resolvedPartContent.part3}
           />
         );
       case 4:
@@ -940,7 +981,7 @@ export default function ListeningTestPage() {
           <Part4Content
             {...partProps}
             setId={setId}
-            content={partContent.part4}
+            content={resolvedPartContent.part4}
           />
         );
       default:
@@ -948,7 +989,7 @@ export default function ListeningTestPage() {
     }
   }, [
     currentPart,
-    partContent,
+    resolvedPartContent,
     setId,
     answers,
     updateAnswer,
@@ -963,7 +1004,16 @@ export default function ListeningTestPage() {
     handleJumpToEvidence,
     focusRange,
   ]);
-  if (!data || !partContent) return notFound();
+  if (!data) return notFound();
+  if (contentLoading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center text-zinc-500">
+        <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden />
+        Loading test…
+      </div>
+    );
+  }
+  if (!resolvedPartContent) return notFound();
   const questionsPanel = (
     <div className="space-y-5">{currentPartJsx}</div>
   );
@@ -1531,7 +1581,7 @@ export default function ListeningTestPage() {
           examLabel={data.set.examLabel}
           testLabel={data.label}
           setId={setId}
-          partContent={partContent}
+          partContent={resolvedPartContent}
           answers={answers}
           submitted={submitted}
           isCorrect={isCorrect}

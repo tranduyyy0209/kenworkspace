@@ -1,5 +1,5 @@
 [build]
-  command = "npm run build"
+  command = "rm -rf .next/dev && npm run build"
   # Skip auto-deploy on git push — deploy manually: npm run deploy:netlify
   ignore = "bash scripts/netlify-ignore-auto-build.sh"
   # Must be ".next" (not repo root). Empty publish in Netlify UI defaults to "/" and

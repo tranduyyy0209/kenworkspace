@@ -1,6 +1,6 @@
-import { engnovateListeningEvidence } from "./engnovate-listening-generated/evidence";
 import { parseExplanation } from "./ielts-explanation/parse-explanation";
 import type { ParsedExplanation } from "./ielts-explanation/types";
+import { engnovateListeningContentKeys } from "./engnovate-listening-generated/keys";
 import {
   getDolListeningReviewForTest,
   hasDolListeningReviewMeta,
@@ -13,21 +13,53 @@ import {
 import type { EngnovateListeningEvidenceRow } from "./engnovate-listening-generated/evidence";
 import type { ListeningAnswer } from "./listening-data";
 
+type EngnovateEvidenceMap = Record<string, Record<number, EngnovateListeningEvidenceRow>>;
+
+let engnovateEvidenceCache: EngnovateEvidenceMap | null = null;
+let engnovateEvidencePromise: Promise<EngnovateEvidenceMap> | null = null;
+
+async function loadEngnovateListeningEvidence(): Promise<EngnovateEvidenceMap> {
+  if (engnovateEvidenceCache) return engnovateEvidenceCache;
+  if (!engnovateEvidencePromise) {
+    engnovateEvidencePromise = import("./engnovate-listening-generated/evidence").then((m) => {
+      engnovateEvidenceCache = m.engnovateListeningEvidence;
+      return engnovateEvidenceCache;
+    });
+  }
+  return engnovateEvidencePromise;
+}
+
 function getEngnovateEvidenceRows(
   setId: string,
   testId: string,
+  engnovate: EngnovateEvidenceMap,
 ): Record<number, EngnovateListeningEvidenceRow> | null {
-  const rows = engnovateListeningEvidence[listeningTestKey(setId, testId)];
+  const rows = engnovate[listeningTestKey(setId, testId)];
   if (!rows || Object.keys(rows).length === 0) return null;
   return rows;
 }
 
-/** @deprecated Prefer merged helpers below; Engnovate-only rows. */
+async function getEngnovateEvidenceRowsAsync(
+  setId: string,
+  testId: string,
+): Promise<Record<number, EngnovateListeningEvidenceRow> | null> {
+  const engnovate = await loadEngnovateListeningEvidence();
+  return getEngnovateEvidenceRows(setId, testId, engnovate);
+}
+
+/** @deprecated Prefer async helpers; Engnovate-only rows (null until evidence loaded). */
 export function getBundledListeningEvidenceRows(
   setId: string,
   testId: string,
 ): Record<number, EngnovateListeningEvidenceRow> | null {
-  return getEngnovateEvidenceRows(setId, testId);
+  return null;
+}
+
+export async function getBundledListeningEvidenceRowsAsync(
+  setId: string,
+  testId: string,
+): Promise<Record<number, EngnovateListeningEvidenceRow> | null> {
+  return getEngnovateEvidenceRowsAsync(setId, testId);
 }
 
 export function hasBundledListeningEvidence(
@@ -36,8 +68,7 @@ export function hasBundledListeningEvidence(
   minQuestions = 1,
 ): boolean {
   if (hasDolListeningReviewMeta(setId, testId, minQuestions)) return true;
-  const rows = getEngnovateEvidenceRows(setId, testId);
-  return rows != null && Object.keys(rows).length >= minQuestions;
+  return engnovateListeningContentKeys.has(listeningTestKey(setId, testId));
 }
 
 export function evidenceRowToListeningAnswer(
@@ -167,11 +198,11 @@ function mergedQuestionNumbers(
   return [...nums].sort((a, b) => a - b);
 }
 
-export function bundledListeningExplanations(
+function buildBundledListeningExplanations(
   setId: string,
   testId: string,
+  eng: Record<number, EngnovateListeningEvidenceRow> | null,
 ): Record<number, ParsedExplanation> {
-  const eng = getEngnovateEvidenceRows(setId, testId);
   const dol = getDolListeningReviewForTest(setId, testId);
   const out: Record<number, ParsedExplanation> = {};
 
@@ -188,11 +219,11 @@ export function bundledListeningExplanations(
   return out;
 }
 
-export function bundledListeningDetailedExplanations(
+function buildBundledListeningDetailedExplanations(
   setId: string,
   testId: string,
+  eng: Record<number, EngnovateListeningEvidenceRow> | null,
 ): Record<number, ParsedExplanation> {
-  const eng = getEngnovateEvidenceRows(setId, testId);
   const dol = getDolListeningReviewForTest(setId, testId);
   const out: Record<number, ParsedExplanation> = {};
 
@@ -211,6 +242,52 @@ export function bundledListeningDetailedExplanations(
     if (merged) out[qNum] = merged;
   }
   return out;
+}
+
+export function bundledListeningExplanations(
+  setId: string,
+  testId: string,
+): Record<number, ParsedExplanation> {
+  return buildBundledListeningExplanations(setId, testId, null);
+}
+
+export async function bundledListeningExplanationsAsync(
+  setId: string,
+  testId: string,
+): Promise<Record<number, ParsedExplanation>> {
+  const eng = await getEngnovateEvidenceRowsAsync(setId, testId);
+  return buildBundledListeningExplanations(setId, testId, eng);
+}
+
+export function bundledListeningDetailedExplanations(
+  setId: string,
+  testId: string,
+): Record<number, ParsedExplanation> {
+  return buildBundledListeningDetailedExplanations(setId, testId, null);
+}
+
+export async function bundledListeningDetailedExplanationsAsync(
+  setId: string,
+  testId: string,
+): Promise<Record<number, ParsedExplanation>> {
+  const eng = await getEngnovateEvidenceRowsAsync(setId, testId);
+  return buildBundledListeningDetailedExplanations(setId, testId, eng);
+}
+
+export async function hasBundledListeningDetailedExplanationAsync(
+  setId: string,
+  testId: string,
+  qNum: number,
+): Promise<boolean> {
+  const detailed = (await bundledListeningDetailedExplanationsAsync(setId, testId))[qNum];
+  return Boolean(
+    detailed &&
+      (detailed.answerExplanation ||
+        detailed.passageExplanation ||
+        detailed.reasonForCorrectness ||
+        detailed.whyOthersWrong ||
+        detailed.raw),
+  );
 }
 
 export function hasBundledListeningDetailedExplanation(

@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
-
-const YT_KEY = process.env.YOUTUBE_API_KEY;
+import {
+  getYoutubeApiKey,
+  YOUTUBE_KEY_MISSING_MESSAGE,
+} from "@/lib/youtube-api-key";
 
 /** search.list ~100 units each — only check live for a few newest follows on “All channels”. */
 const LIVE_CHANNEL_CAP = 3;
@@ -19,15 +21,17 @@ export type YTLiveVideo = {
   concurrentViewers?: number;
 };
 
-async function fetchLiveVideos(channelId: string): Promise<YTLiveVideo[]> {
-  if (!YT_KEY) return [];
+async function fetchLiveVideos(
+  channelId: string,
+  apiKey: string,
+): Promise<YTLiveVideo[]> {
   const params = new URLSearchParams({
     part: "snippet",
     channelId,
     eventType: "live",
     type: "video",
     maxResults: "10",
-    key: YT_KEY,
+    key: apiKey,
   });
   const res = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`);
   if (!res.ok) return [];
@@ -52,8 +56,9 @@ export async function GET(req: Request) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  const YT_KEY = getYoutubeApiKey();
   if (!YT_KEY)
-    return NextResponse.json({ error: "YOUTUBE_API_KEY not configured" }, { status: 503 });
+    return NextResponse.json({ error: YOUTUBE_KEY_MISSING_MESSAGE }, { status: 503 });
 
   const { searchParams } = new URL(req.url);
   const channelId = searchParams.get("channelId");
@@ -75,7 +80,6 @@ export async function GET(req: Request) {
 
   if (channelIds.length === 0) return NextResponse.json([]);
 
-  // Fetch live from all channels in parallel (each costs 100 quota units!)
-  const results = await Promise.all(channelIds.map(fetchLiveVideos));
+  const results = await Promise.all(channelIds.map((id) => fetchLiveVideos(id, YT_KEY)));
   return NextResponse.json(results.flat());
 }

@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseServer } from "@/lib/supabase-server";
 import { parseYouTubeVideoId } from "@/lib/youtube-watch";
-
-const YT_KEY = process.env.YOUTUBE_API_KEY;
+import {
+  getYoutubeApiKey,
+  parseYoutubeGoogleApiError,
+  YOUTUBE_KEY_MISSING_MESSAGE,
+} from "@/lib/youtube-api-key";
 
 type FetchVideoInfoResult =
   | { ok: true; info: {
@@ -17,10 +20,11 @@ type FetchVideoInfoResult =
   | { ok: false; error: string; status: number };
 
 async function fetchVideoInfo(videoId: string): Promise<FetchVideoInfoResult> {
+  const YT_KEY = getYoutubeApiKey();
   if (!YT_KEY) {
     return {
       ok: false,
-      error: "YOUTUBE_API_KEY not configured",
+      error: YOUTUBE_KEY_MISSING_MESSAGE,
       status: 503,
     };
   }
@@ -28,13 +32,7 @@ async function fetchVideoInfo(videoId: string): Promise<FetchVideoInfoResult> {
   const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`);
   const text = await res.text();
   if (!res.ok) {
-    let detail = `YouTube API error (${res.status})`;
-    try {
-      const j = JSON.parse(text) as { error?: { message?: string } };
-      if (j.error?.message) detail = j.error.message;
-    } catch {
-      if (text) detail = `${detail}: ${text.slice(0, 200)}`;
-    }
+    let detail = parseYoutubeGoogleApiError(text, res.status);
     return { ok: false, error: detail, status: 502 };
   }
   let json: { items?: Array<{ id: string; snippet: Record<string, unknown> }> };
@@ -111,8 +109,8 @@ export async function POST(req: Request) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  if (!YT_KEY)
-    return NextResponse.json({ error: "YOUTUBE_API_KEY not configured" }, { status: 503 });
+  if (!getYoutubeApiKey())
+    return NextResponse.json({ error: YOUTUBE_KEY_MISSING_MESSAGE }, { status: 503 });
 
   let body: { url?: string };
   try {

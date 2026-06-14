@@ -14,7 +14,7 @@ import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { getReadingTest } from "@/lib/reading-data";
 import {
     buildReadingAnswerLocators,
-    getReadingContent,
+    getReadingContentAsync,
     type ReadingContentMap,
 } from "@/lib/reading-content";
 import { splitReadingPassageParagraphs } from "@/lib/reading-passage-format";
@@ -65,9 +65,9 @@ import {
     type StoredReadingExplanationEntry,
 } from "@/lib/reading-progress-review";
 import {
-    buildReviewFromBundledEvidence,
-    bundledToStoredExplanations,
-    getBundledReadingEvidenceRows,
+    buildReviewFromBundledEvidenceAsync,
+    bundledToStoredExplanationsAsync,
+    getBundledReadingEvidenceRowsAsync,
     hasBundledReadingEvidence,
 } from "@/lib/reading-bundled-evidence";
 import { IeltsQuestionTutorProvider } from "@/components/ielts/IeltsQuestionTutorProvider";
@@ -77,6 +77,10 @@ import {
     parseReadingSectionPracticeParams,
     readingSectionPracticeDraftScope,
 } from "@/lib/reading-practice-by-type";
+import {
+    buildReadingQuestionTypeMap,
+    readingBlockTypeI18nKey,
+} from "@/lib/reading-block-label";
 import {
     IELTS_EXAM_SPLIT_DEFAULT_PCT,
     IELTS_EXAM_SPLIT_MAX_PCT,
@@ -123,7 +127,21 @@ export default function ReadingTestPage() {
         [sectionPractice],
     );
     const data = useMemo(() => getReadingTest(setId, testId), [setId, testId]);
-    const content = useMemo(() => getReadingContent(setId, testId), [setId, testId]);
+    const [content, setContent] = useState<ReadingContentMap | null>(null);
+    const [contentLoading, setContentLoading] = useState(true);
+    useEffect(() => {
+        let cancelled = false;
+        setContentLoading(true);
+        void getReadingContentAsync(setId, testId).then((loaded) => {
+            if (!cancelled) {
+                setContent(loaded);
+                setContentLoading(false);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [setId, testId]);
     const chooseTwoPairs = useMemo(
         () => collectReadingChooseTwoPairs(content),
         [content],
@@ -182,13 +200,38 @@ export default function ReadingTestPage() {
             Object.keys(explanationsByQuestion).length > 0,
         [setId, testId, engnovateMeta, explanationsByQuestion],
     );
+    const [bundledEvidenceRows, setBundledEvidenceRows] = useState<
+        Record<number, { correctAnswer: string; evidenceText: string }> | null
+    >(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        const load = () => {
+            void getBundledReadingEvidenceRowsAsync(setId, testId).then((rows) => {
+                if (!cancelled) setBundledEvidenceRows(rows);
+            });
+        };
+        if (typeof window.requestIdleCallback === "function") {
+            const id = window.requestIdleCallback(load, { timeout: 12_000 });
+            return () => {
+                cancelled = true;
+                window.cancelIdleCallback(id);
+            };
+        }
+        const t = window.setTimeout(load, 500);
+        return () => {
+            cancelled = true;
+            window.clearTimeout(t);
+        };
+    }, [setId, testId]);
+
     const applyBundledReview = useCallback(
-        (answerMap: Record<number, string>) => {
-            const restored = buildReviewFromBundledEvidence(setId, testId, answerMap);
+        async (answerMap: Record<number, string>) => {
+            const restored = await buildReviewFromBundledEvidenceAsync(setId, testId, answerMap);
             if (!restored) return null;
             setExplanationsByQuestion(restored.explanationsByQuestion);
             setSubmitResultsByQuestion(restored.submitResultsByQuestion);
-            return bundledToStoredExplanations(setId, testId);
+            return bundledToStoredExplanationsAsync(setId, testId);
         },
         [setId, testId],
     );
@@ -196,7 +239,7 @@ export default function ReadingTestPage() {
     const buildTutorContext = useCallback(
         (qNum: number) => {
             if (!setId || !testId) return null;
-            const bundled = getBundledReadingEvidenceRows(setId, testId)?.[qNum];
+            const bundled = bundledEvidenceRows?.[qNum];
             const online = explanationsByQuestion[qNum];
             const expected = correctAnswers?.[qNum];
             const correctLabel =
@@ -222,7 +265,7 @@ export default function ReadingTestPage() {
                 testLabel: data ? `${data.set.title} — ${data.label}` : undefined,
             });
         },
-        [setId, testId, answers, correctAnswers, explanationsByQuestion, content, data],
+        [setId, testId, answers, correctAnswers, explanationsByQuestion, bundledEvidenceRows, content, data],
     );
     const hasContent = content != null && "passages" in content && "parts" in content;
     const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => {
@@ -523,7 +566,7 @@ export default function ReadingTestPage() {
             }
 
             if (!storedExplanations) {
-                storedExplanations = applyBundledReview(answers) ?? undefined;
+                storedExplanations = (await applyBundledReview(answers)) ?? undefined;
             }
 
             if (sectionPractice) {
@@ -569,7 +612,7 @@ export default function ReadingTestPage() {
     useEffect(() => {
         if (!submitted || !setId || !testId) return;
         if (Object.keys(explanationsByQuestion).length > 0) return;
-        applyBundledReview(answers);
+        void applyBundledReview(answers);
     }, [submitted, setId, testId, answers, explanationsByQuestion, applyBundledReview]);
     useEffect(() => {
         if (!setId || !testId) return;
@@ -591,7 +634,7 @@ export default function ReadingTestPage() {
                 setAnswers(localDraft.answers);
                 setCurrentPart(sectionPractice.part);
                 if (hasBundledReadingEvidence(setId, testId)) {
-                    applyBundledReview(localDraft.answers);
+                    void applyBundledReview(localDraft.answers);
                 }
                 setSubmitted(true);
             } else if (localDraft && !localDraft.submittedAt) {
@@ -871,6 +914,13 @@ export default function ReadingTestPage() {
     }, [content, currentPart]);
     if (!data)
         notFound();
+    if (contentLoading) {
+        return (
+            <div className="flex min-h-[40vh] items-center justify-center text-zinc-500">
+                <Loader2 className="h-8 w-8 animate-spin" aria-hidden />
+            </div>
+        );
+    }
     if (!hasContent || !content) {
         return (<div className="mx-auto max-w-2xl space-y-6 rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
@@ -900,6 +950,14 @@ export default function ReadingTestPage() {
               ),
           )
         : partBlocks;
+    const questionTypeByNum = useMemo(
+        () =>
+            buildReadingQuestionTypeMap(visibleBlocks, (block) => {
+                const key = readingBlockTypeI18nKey(block);
+                return key ? t(key as TranslationKey) : null;
+            }),
+        [visibleBlocks, t],
+    );
     const partStart = READING_PART_STARTS[currentPart - 1];
     const partEnd = partStart + READING_PART_COUNTS[currentPart - 1] - 1;
     const sectionQuestionsLabel = sectionPractice
@@ -991,42 +1049,43 @@ export default function ReadingTestPage() {
         </div>
     );
     const questionsBody = (
-        <div className="space-y-5">
+        <div className="space-y-0">
             {visibleBlocks.map((block, i) => (
-                <ReadingBlockRenderer
-                    key={i}
-                    block={block}
-                    blockIndex={i}
-                    answers={answers}
-                    updateAnswer={updateAnswer}
-                    isCorrect={isCorrect}
-                    submitted={submitted}
-                    noParserRules={content?.noParserRules}
-                    getCorrectAnswerText={
-                        correctAnswers
-                            ? (q) => {
-                                  const expected = correctAnswers[q];
-                                  if (expected === undefined) return undefined;
-                                  if (chooseTwoPairs.length > 0) {
-                                      return formatListeningResultCorrectAnswer(
-                                          q,
-                                          expected,
-                                          correctAnswers,
-                                          chooseTwoPairs,
-                                      );
+                <div key={i} className="ielts-reading-question-block scroll-mt-20">
+                    <ReadingBlockRenderer
+                        block={block}
+                        blockIndex={i}
+                        answers={answers}
+                        updateAnswer={updateAnswer}
+                        isCorrect={isCorrect}
+                        submitted={submitted}
+                        noParserRules={content?.noParserRules}
+                        getCorrectAnswerText={
+                            correctAnswers
+                                ? (q) => {
+                                      const expected = correctAnswers[q];
+                                      if (expected === undefined) return undefined;
+                                      if (chooseTwoPairs.length > 0) {
+                                          return formatListeningResultCorrectAnswer(
+                                              q,
+                                              expected,
+                                              correctAnswers,
+                                              chooseTwoPairs,
+                                          );
+                                      }
+                                      return expected;
                                   }
-                                  return expected;
-                              }
-                            : undefined
-                    }
-                    getChooseTwoSelection={getChooseTwoSelection}
-                    toggleChooseTwo={toggleChooseTwo}
-                    showExplanation={submitted && hasReviewEvidence}
-                    getExplanationParams={getExplanationParams}
-                    onJumpToEvidence={handleJumpToEvidence}
-                    reviewedStoragePrefix={`reading-explanation:${setId}:${testId}`}
-                    autoOpenExplanationFor={autoOpenExplanationFor}
-                />
+                                : undefined
+                        }
+                        getChooseTwoSelection={getChooseTwoSelection}
+                        toggleChooseTwo={toggleChooseTwo}
+                        showExplanation={submitted && hasReviewEvidence}
+                        getExplanationParams={getExplanationParams}
+                        onJumpToEvidence={handleJumpToEvidence}
+                        reviewedStoragePrefix={`reading-explanation:${setId}:${testId}`}
+                        autoOpenExplanationFor={autoOpenExplanationFor}
+                    />
+                </div>
             ))}
         </div>
     );
@@ -1148,12 +1207,28 @@ export default function ReadingTestPage() {
           <div className="flex flex-wrap gap-1 border-t border-zinc-200/80 pt-2 dark:border-zinc-700/80">
             {activeQuestionNumbers.map((qNum) => {
               const answered = (answers[qNum] ?? "").trim() !== "";
+              const typeLabel = questionTypeByNum.get(qNum);
+              const tooltip = typeLabel
+                ? t("readingQuestionNavType")
+                      .replace("{n}", String(qNum))
+                      .replace("{type}", typeLabel)
+                : t("scrollToQuestionTooltip").replace("{n}", String(qNum));
               return (
-                <span key={qNum} className={`inline-flex h-7 w-7 items-center justify-center rounded-md border text-xs font-medium ${answered
-                  ? questionNavAnsweredClass
-                  : questionNavUnansweredClass}`}>
-                  {qNum}
-                </span>
+                <Tooltip key={qNum} content={tooltip}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      document
+                        .getElementById(`reading-answer-${qNum}`)
+                        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }}
+                    className={`inline-flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md border px-1 text-xs font-medium transition hover:opacity-90 ${answered
+                      ? questionNavAnsweredClass
+                      : questionNavUnansweredClass}`}
+                  >
+                    {qNum}
+                  </button>
+                </Tooltip>
               );
             })}
           </div>

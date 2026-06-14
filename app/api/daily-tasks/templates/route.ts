@@ -19,7 +19,6 @@ import {
 import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
 import { LEGACY_CHESS_TASK_IDS, RETIRED_DAILY_TASK_IDS } from "@/lib/daily-task-groups";
 import { ensureIeltsSpeakingPracticeTemplate } from "@/lib/daily-task-ielts-migrations";
-import { reconcileIeltsWritingDailyCompletion } from "@/lib/daily-ielts-writing-task";
 import {
   YOUTUBE_LEARN_TASK_ID,
   YOUTUBE_VOCAB_TARGET,
@@ -272,12 +271,21 @@ async function purgeRetiredTemplates(
   );
 }
 
-/** GET — fetch user's task templates (seed defaults on first use) */
+/** GET — fast SELECT (pass ?migrate=1 for full migration path). */
 export async function GET(req: Request) {
   const user = await resolveIeltsGuestOrAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const db = supabaseForUserData();
+  const migrate = new URL(req.url).searchParams.get("migrate") === "1";
+
+  if (!migrate) {
+    const { listDailyTaskTemplatesFast } = await import(
+      "@/lib/daily-task-templates-server"
+    );
+    const templates = await listDailyTaskTemplatesFast(db, user.id);
+    return NextResponse.json(templates);
+  }
 
   let rows = await fetchUserTemplates(db, user.id);
 
@@ -722,7 +730,6 @@ export async function GET(req: Request) {
   }
 
   rows = await purgeRetiredTemplates(db, user.id, rows);
-  await reconcileIeltsWritingDailyCompletion(db, user.id).catch(() => {});
   return respondWithTemplates(db, user.id, rows);
 }
 

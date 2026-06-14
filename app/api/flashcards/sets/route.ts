@@ -7,6 +7,7 @@ import {
     resolveSetTopic,
 } from "@/lib/flashcard-set-topics";
 import { supabaseServer } from "@/lib/supabase-server";
+import { loadFlashcardSetCounts } from "@/lib/flashcard-set-counts";
 export async function GET(req: Request) {
     const user = await resolveIeltsGuestOrAuthUser(req);
     if (!user)
@@ -22,31 +23,7 @@ export async function GET(req: Request) {
             throw error;
         const setRows = data ?? [];
         const setIds = setRows.map((r) => r.id as string);
-        const countsBySet = new Map<
-            string,
-            { cardCount: number; activeCount: number }
-        >();
-        for (const id of setIds) {
-            countsBySet.set(id, { cardCount: 0, activeCount: 0 });
-        }
-        if (setIds.length > 0) {
-            const { data: cardRows, error: cardErr } = await supabaseServer
-                .from("flashcard_cards")
-                .select("set_id,is_active")
-                .eq("user_id", user.id)
-                .in("set_id", setIds);
-            if (cardErr)
-                throw cardErr;
-            for (const row of cardRows ?? []) {
-                const sid = row.set_id as string;
-                const cur = countsBySet.get(sid);
-                if (!cur)
-                    continue;
-                cur.cardCount += 1;
-                if (row.is_active === true)
-                    cur.activeCount += 1;
-            }
-        }
+        const countsBySet = await loadFlashcardSetCounts(user.id, setIds);
         const sets = setRows.map((r) => {
             const c = countsBySet.get(r.id as string) ?? {
                 cardCount: 0,

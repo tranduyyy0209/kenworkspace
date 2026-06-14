@@ -10,6 +10,13 @@ import {
 } from "@/lib/daily-task-counter-broadcast";
 import { DailyShutdownModal } from "./daily-shutdown-modal";
 import { filterVisibleDailyTaskTemplates } from "@/lib/daily-task-groups";
+import {
+  clearDailyTemplatesCache,
+  markTemplatesMigrated,
+  readDailyTemplatesCache,
+  wasTemplatesMigrated,
+  writeDailyTemplatesCache,
+} from "@/lib/daily-task-templates-cache";
 
 export type TaskTemplate = {
   id: string;
@@ -62,6 +69,7 @@ type DailyTasksState = {
   markTask: (key: string, autoDetected?: boolean) => Promise<void>;
   unmarkTask: (key: string) => Promise<void>;
   refresh: () => Promise<void>;
+  patchCounters: (counters: Record<string, number>) => void;
   dismissRecoveryPrompt: (action: "skip" | "make_up" | "dont_ask_again") => Promise<void>;
   // CRUD
   updateTemplate: (id: string, patch: { label?: string; targetCount?: number | null; sortOrder?: number; href?: string }) => Promise<void>;
@@ -81,6 +89,7 @@ const Ctx = createContext<DailyTasksState>({
   markTask: async () => {},
   unmarkTask: async () => {},
   refresh: async () => {},
+  patchCounters: () => {},
   dismissRecoveryPrompt: async () => {},
   updateTemplate: async () => {},
   deleteTemplate: async () => {},
@@ -97,8 +106,14 @@ function localDate(): string {
   return dailyTaskLocalDate();
 }
 
+const COUNTERS_MIN_INTERVAL_MS = 30_000;
+const COUNTERS_DEBOUNCE_MS = 2_000;
+const IDLE_RESYNC_MS = 10 * 60_000;
+const DATE_CHECK_MS = 60_000;
+
 export function DailyTasksProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const userId = user?.username ?? "__guest__";
   const [templates, setTemplates] = useState<TaskTemplate[]>([]);
   const [tasks, setTasks] = useState<DailyTask[]>([]);
   const [streakStatus, setStreakStatus] = useState<StreakStatus>(EMPTY_STREAK);
@@ -106,97 +121,171 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
   const [counters, setCounters] = useState<Record<string, number>>({});
   const dateRef = useRef(localDate());
   const templatesRef = useRef<TaskTemplate[]>([]);
+  const countersInFlightRef = useRef<Promise<void> | null>(null);
+  const countersDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCountersFetchRef = useRef(0);
+  const bootstrapUserRef = useRef<string | null>(null);
 
-  // Fetch templates from API
-  const fetchTemplates = useCallback(async () => {
-    if (typeof window === "undefined") { setTemplates([]); templatesRef.current = []; return []; }
-    try {
-      const res = await ieltsGuestFetch("/api/daily-tasks/templates");
-      if (res.ok) {
-        const data = filterVisibleDailyTaskTemplates(
-          (await res.json()) as TaskTemplate[],
-        );
-        setTemplates(data);
-        templatesRef.current = data;
-        return data;
-      }
-    } catch { /* ignore */ }
-    return [];
-  }, []);
+  const applyBootstrap = useCallback((data: {
+    templates?: TaskTemplate[];
+    tasks?: DailyTask[];
+    streak?: unknown;
+    counters?: Record<string, number>;
+    date?: string;
+  }) => {
+    if (data.templates) {
+      const filtered = filterVisibleDailyTaskTemplates(data.templates);
+      setTemplates(filtered);
+      templatesRef.current = filtered;
+      writeDailyTemplatesCache(userId, filtered);
+    }
+    if (data.tasks) setTasks(data.tasks);
+    if (data.streak && typeof data.streak === "object") {
+      setStreakStatus(data.streak as StreakStatus);
+    } else if (typeof data.streak === "number") {
+      setStreakStatus({ ...EMPTY_STREAK, currentStreak: data.streak });
+    }
+    if (data.counters) setCounters(data.counters);
+    if (data.date) dateRef.current = data.date;
+    setLoading(false);
+  }, [userId]);
 
-  // Fetch today's completions + full streak status
-  const fetchTasks = useCallback(async (tmpls?: TaskTemplate[]) => {
-    const t = tmpls ?? templatesRef.current;
-    if (typeof window === "undefined" || t.length === 0) { setTasks([]); setStreakStatus(EMPTY_STREAK); setLoading(false); return; }
+  const fetchBootstrap = useCallback(async () => {
+    if (typeof window === "undefined") return;
     try {
       const date = localDate();
-      dateRef.current = date;
-      const keys = t.map((x) => x.id).join(",");
-      const res = await ieltsGuestFetch(`/api/daily-tasks?date=${date}&keys=${encodeURIComponent(keys)}`);
-      if (res.ok) {
-        const data = await res.json();
-        setTasks(data.tasks);
-        if (data.streak && typeof data.streak === "object") {
-          setStreakStatus(data.streak as StreakStatus);
-        } else if (typeof data.streak === "number") {
-          setStreakStatus({ ...EMPTY_STREAK, currentStreak: data.streak });
-        }
-      }
+      const res = await ieltsGuestFetch(`/api/daily-tasks/bootstrap?date=${date}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      applyBootstrap(data);
     } catch { /* ignore */ }
     finally { setLoading(false); }
-  }, []);
+  }, [applyBootstrap]);
 
-  // Fetch today's counters (server-backed, cross-device)
-  const fetchCounters = useCallback(async () => {
-    if (typeof window === "undefined") { setCounters({}); return; }
+  const maybeMigrateTemplates = useCallback(async () => {
+    if (wasTemplatesMigrated(userId)) return;
     try {
-      const date = localDate();
-      const res = await ieltsGuestFetch(`/api/daily-tasks/counters?date=${date}`);
-      if (res.ok) {
-        const data = await res.json() as { counters: Record<string, number> };
-        setCounters(data.counters ?? {});
-        // Server may uncomplete counter tasks (e.g. IELTS writing below 150 words).
-        await fetchTasks();
+      const res = await ieltsGuestFetch("/api/daily-tasks/templates/migrate", {
+        method: "POST",
+      });
+      if (!res.ok) return;
+      markTemplatesMigrated(userId);
+      const data = await res.json();
+      const migrated = Array.isArray(data) ? data : data?.templates;
+      if (Array.isArray(migrated)) {
+        applyBootstrap({ templates: migrated as TaskTemplate[] });
       }
     } catch { /* ignore */ }
-  }, [fetchTasks]);
+  }, [applyBootstrap, userId]);
 
-  // Load on mount
+  // Fast read — no server-side reconciliation.
+  const fetchCountersCore = useCallback(async () => {
+    if (typeof window === "undefined") { setCounters({}); return; }
+    const now = Date.now();
+    if (
+      countersInFlightRef.current &&
+      now - lastCountersFetchRef.current < COUNTERS_MIN_INTERVAL_MS
+    ) {
+      return countersInFlightRef.current;
+    }
+    lastCountersFetchRef.current = now;
+
+    const run = (async () => {
+      try {
+        const date = localDate();
+        const res = await ieltsGuestFetch(`/api/daily-tasks/counters?date=${date}`);
+        if (res.ok) {
+          const data = await res.json() as { counters: Record<string, number> };
+          setCounters(data.counters ?? {});
+        }
+      } catch { /* ignore */ }
+    })();
+
+    countersInFlightRef.current = run;
+    try {
+      await run;
+    } finally {
+      if (countersInFlightRef.current === run) {
+        countersInFlightRef.current = null;
+      }
+    }
+  }, []);
+
+  const fetchCounters = useCallback((opts?: { immediate?: boolean }) => {
+    if (countersDebounceRef.current) {
+      clearTimeout(countersDebounceRef.current);
+      countersDebounceRef.current = null;
+    }
+    const delay = opts?.immediate ? 0 : COUNTERS_DEBOUNCE_MS;
+    countersDebounceRef.current = setTimeout(() => {
+      countersDebounceRef.current = null;
+      void fetchCountersCore();
+    }, delay);
+  }, [fetchCountersCore]);
+
+  const hiddenSinceRef = useRef<number | null>(null);
+
+  // Load via single bootstrap request (+ background template migrate once).
   useEffect(() => {
     if (typeof window === "undefined") { setLoading(false); return; }
-    (async () => {
-      const tmpls = await fetchTemplates();
-      await Promise.all([fetchTasks(tmpls), fetchCounters()]);
+    if (bootstrapUserRef.current === userId) return;
+    bootstrapUserRef.current = userId;
+
+    const cached = readDailyTemplatesCache(userId);
+    if (cached?.length) {
+      setTemplates(cached);
+      templatesRef.current = cached;
+      setLoading(false);
+    }
+
+    void (async () => {
+      await fetchBootstrap();
+      void maybeMigrateTemplates();
     })();
-  }, [user, fetchTemplates, fetchTasks, fetchCounters]);
+  }, [userId, fetchBootstrap, maybeMigrateTemplates]);
 
-  // Midnight reset + refetch counters when returning to tab (cross-device sync).
+  const softResync = useCallback(async () => {
+    await fetchBootstrap();
+  }, [fetchBootstrap]);
+
+  // Midnight rollover + idle resync only — no counter polling.
   useEffect(() => {
-    const refreshIfVisible = () => {
-      if (document.visibilityState !== "visible") return;
-      if (localDate() !== dateRef.current) {
-        dateRef.current = localDate();
-        void fetchTasks();
-      }
-      void fetchCounters();
+    const onDateChange = () => {
+      const date = localDate();
+      if (date === dateRef.current) return;
+      dateRef.current = date;
+      void fetchBootstrap();
     };
 
-    const check = () => {
-      if (localDate() !== dateRef.current) {
-        dateRef.current = localDate();
-        fetchTasks();
-        fetchCounters();
+    const checkDate = () => {
+      if (document.visibilityState === "hidden") return;
+      onDateChange();
+    };
+
+    const id = setInterval(checkDate, DATE_CHECK_MS);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenSinceRef.current = Date.now();
+        return;
+      }
+      const hiddenSince = hiddenSinceRef.current;
+      hiddenSinceRef.current = null;
+      onDateChange();
+      if (
+        hiddenSince != null &&
+        Date.now() - hiddenSince >= IDLE_RESYNC_MS
+      ) {
+        void softResync();
       }
     };
-    const id = setInterval(check, 30_000);
-    document.addEventListener("visibilitychange", refreshIfVisible);
-    window.addEventListener("focus", refreshIfVisible);
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       clearInterval(id);
-      document.removeEventListener("visibilitychange", refreshIfVisible);
-      window.removeEventListener("focus", refreshIfVisible);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [fetchTasks, fetchCounters]);
+  }, [fetchBootstrap, softResync]);
 
   // Auto-detection events
   useEffect(() => {
@@ -228,7 +317,9 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
     };
 
     const onStorage = (e: StorageEvent) => {
-      if (e.key === DAILY_COUNTER_STORAGE_PING) void fetchCounters();
+      if (e.key === DAILY_COUNTER_STORAGE_PING) {
+        fetchCounters();
+      }
     };
 
     window.addEventListener("daily-counter-updated", handler);
@@ -377,11 +468,12 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
         // If targetCount changed, server may have re-ticked or un-ticked today's
         // task — re-fetch so the sidebar reflects the new completion state.
         if ("targetCount" in patch) {
-          await fetchTasks(templatesRef.current);
+          clearDailyTemplatesCache();
+          await fetchBootstrap();
         }
       } catch { /* ignore */ }
     },
-    [fetchTasks],
+    [fetchBootstrap],
   );
 
   const deleteTemplate = useCallback(async (id: string) => {
@@ -391,14 +483,15 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
       return next;
     });
     setTasks((prev) => prev.filter((t) => t.taskKey !== id));
+    clearDailyTemplatesCache();
     try {
       await ieltsGuestFetch(`/api/daily-tasks/templates/${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
       // Refresh streak — total tasks just dropped, may flip status.
-      await fetchTasks(templatesRef.current);
+      await fetchBootstrap();
     } catch { /* ignore */ }
-  }, [fetchTasks]);
+  }, [fetchBootstrap]);
 
   const addManualTemplate = useCallback(
     async (label: string, targetCount: number | null = null, href: string | null = null) => {
@@ -419,12 +512,14 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
           templatesRef.current = next;
           return next;
         });
+        clearDailyTemplatesCache();
+        writeDailyTemplatesCache(userId, templatesRef.current);
         // Add the empty completion row so optimistic ticks find it.
         setTasks((prev) => [...prev, { taskKey: created.id, completedAt: null }]);
-        await fetchTasks(templatesRef.current);
+        await fetchBootstrap();
       } catch { /* ignore */ }
     },
-    [fetchTasks],
+    [fetchBootstrap, userId],
   );
 
   const reorderTemplates = useCallback(async (orderedIds: string[]) => {
@@ -465,10 +560,14 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
         method: "POST",
       });
       if (!res.ok) return;
-      const tmpls = await fetchTemplates();
-      await fetchTasks(tmpls);
+      clearDailyTemplatesCache();
+      await fetchBootstrap();
     } catch { /* ignore */ }
-  }, [fetchTemplates, fetchTasks]);
+  }, [fetchBootstrap]);
+
+  const patchCounters = useCallback((next: Record<string, number>) => {
+    setCounters(next);
+  }, []);
 
   const value = useMemo(() => ({
     templates,
@@ -479,7 +578,8 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
     counters,
     markTask,
     unmarkTask,
-    refresh: fetchTasks,
+    refresh: fetchBootstrap,
+    patchCounters,
     dismissRecoveryPrompt,
     updateTemplate,
     deleteTemplate,
@@ -488,7 +588,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
     resetTemplates,
   }), [
     templates, tasks, streakStatus, loading, counters,
-    markTask, unmarkTask, fetchTasks,
+    markTask, unmarkTask, fetchBootstrap, patchCounters,
     dismissRecoveryPrompt,
     updateTemplate, deleteTemplate, addManualTemplate, reorderTemplates, resetTemplates,
   ]);

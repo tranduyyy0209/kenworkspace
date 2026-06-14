@@ -1,5 +1,5 @@
 import { listeningSets } from "@/lib/listening-data";
-import { getPartContent } from "@/lib/listening-part-content";
+import { getPartContentAsync, hasTestContent } from "@/lib/listening-part-content";
 import {
   collectListeningPartSections,
   type ListeningPracticeTypeSlug,
@@ -58,16 +58,10 @@ export function listeningPracticeSectionHref(
 }
 
 function testHasListeningContent(setId: string, testId: string): boolean {
-  const content = getPartContent(setId, testId);
-  return !!(
-    content.part1 ||
-    content.part2 ||
-    content.part3 ||
-    content.part4
-  );
+  return hasTestContent(setId, testId);
 }
 
-function buildCatalog(): Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]> {
+async function buildCatalog(): Promise<Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]>> {
   const out = Object.fromEntries(
     LISTENING_PRACTICE_TYPES.map((t) => [t.slug, [] as ListeningPracticeSection[]]),
   ) as Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]>;
@@ -81,7 +75,7 @@ function buildCatalog(): Record<ListeningPracticeTypeSlug, ListeningPracticeSect
     }
     for (const test of set.tests) {
       if (!testHasListeningContent(set.id, test.id)) continue;
-      const content = getPartContent(set.id, test.id);
+      const content = await getPartContentAsync(set.id, test.id);
       for (const part of [1, 2, 3, 4] as const) {
         for (const block of collectListeningPartSections(content, part)) {
           out[block.type].push({
@@ -118,12 +112,24 @@ function buildCatalog(): Record<ListeningPracticeTypeSlug, ListeningPracticeSect
   return out;
 }
 
-const catalog = buildCatalog();
+let catalogPromise: Promise<Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]>> | null = null;
+
+function ensureCatalog(): Promise<Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]>> {
+  if (!catalogPromise) catalogPromise = buildCatalog();
+  return catalogPromise;
+}
+
+export async function getListeningPracticeSectionsAsync(
+  type: ListeningPracticeTypeSlug,
+): Promise<ListeningPracticeSection[]> {
+  const catalog = await ensureCatalog();
+  return catalog[type] ?? [];
+}
 
 export function getListeningPracticeSections(
   type: ListeningPracticeTypeSlug,
 ): ListeningPracticeSection[] {
-  return catalog[type] ?? [];
+  return [];
 }
 
 export function getListeningPracticeTypeMeta(

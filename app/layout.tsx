@@ -6,11 +6,7 @@ import { I18nProvider } from "@/components/i18n-provider";
 import { ToastProvider } from "@/components/toast-provider";
 import { AuthModalLazy } from "@/components/auth-modal-lazy";
 import { AppShell } from "@/components/app-shell";
-import { VocabPushGateLauncher } from "@/components/flashcards/VocabPushGateLauncher";
-import { MeetCallProvider } from "@/lib/meet-call-context";
-import { WatchPartyProvider } from "@/lib/watch-party-context";
-import { DailyTasksProvider } from "@/components/daily-tasks/daily-tasks-context";
-import { YTPlayerProvider } from "@/lib/yt-player-context";
+import { RouteScopedProviders } from "@/components/route-scoped-providers";
 import { SeoJsonLd } from "@/components/seo-json-ld";
 import { DevChunkRecovery } from "@/components/dev-chunk-recovery";
 import { getSiteUrl } from "@/lib/site-url";
@@ -18,14 +14,14 @@ import { blockSearchIndexing } from "@/lib/search-indexing";
 
 const inter = Inter({
     variable: "--font-inter",
-    subsets: ["latin", "vietnamese"],
+    subsets: ["latin"],
     display: "swap",
     weight: ["400", "500", "600", "700"],
 });
 
 const nunito = Nunito({
     variable: "--font-nunito",
-    subsets: ["latin", "vietnamese"],
+    subsets: ["latin"],
     display: "swap",
     weight: ["400", "500", "600", "700"],
 });
@@ -126,18 +122,11 @@ export default function RootLayout({ children, }: Readonly<{
         <div className="flex min-h-screen flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 md:h-screen md:min-h-0 md:overflow-hidden">
           <I18nProvider>
             <AuthProvider>
-              <MeetCallProvider>
-                <WatchPartyProvider>
-                <YTPlayerProvider>
-                  <DailyTasksProvider>
-                    <ToastProvider />
-                    <AuthModalLazy />
-                    <AppShell>{children}</AppShell>
-                    <VocabPushGateLauncher />
-                  </DailyTasksProvider>
-                </YTPlayerProvider>
-                </WatchPartyProvider>
-              </MeetCallProvider>
+              <RouteScopedProviders>
+                <ToastProvider />
+                <AuthModalLazy />
+                <AppShell>{children}</AppShell>
+              </RouteScopedProviders>
             </AuthProvider>
           </I18nProvider>
         </div>

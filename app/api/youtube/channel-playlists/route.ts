@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-
-const YT_KEY = process.env.YOUTUBE_API_KEY;
+import {
+  getYoutubeApiKey,
+  parseYoutubeGoogleApiError,
+  YOUTUBE_KEY_MISSING_MESSAGE,
+} from "@/lib/youtube-api-key";
 
 export type ChannelPlaylistItem = {
   playlistId: string;
@@ -15,8 +18,9 @@ export async function GET(req: Request) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  const YT_KEY = getYoutubeApiKey();
   if (!YT_KEY)
-    return NextResponse.json({ error: "YOUTUBE_API_KEY not configured" }, { status: 503 });
+    return NextResponse.json({ error: YOUTUBE_KEY_MISSING_MESSAGE }, { status: 503 });
 
   const { searchParams } = new URL(req.url);
   const channelId = searchParams.get("channelId");
@@ -30,9 +34,15 @@ export async function GET(req: Request) {
   });
 
   const res = await fetch(`https://www.googleapis.com/youtube/v3/playlists?${params}`);
-  if (!res.ok) return NextResponse.json({ error: "YouTube API error" }, { status: 502 });
+  const text = await res.text();
+  if (!res.ok) {
+    return NextResponse.json(
+      { error: parseYoutubeGoogleApiError(text, res.status) },
+      { status: 502 },
+    );
+  }
 
-  const json = await res.json();
+  const json = JSON.parse(text) as { items?: Array<Record<string, unknown>> };
   const items: ChannelPlaylistItem[] = (json?.items ?? []).map(
     (item: Record<string, unknown>) => {
       const snippet = item.snippet as Record<string, unknown>;
