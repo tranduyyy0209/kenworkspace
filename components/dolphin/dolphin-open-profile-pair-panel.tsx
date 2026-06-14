@@ -43,6 +43,7 @@ import {
   normalizeMessageForPreplyComposer,
 } from "@/lib/dolphin/preply-hello-composer-shared";
 import { randomChance, randomPauseMs } from "@/lib/dolphin/human-random";
+import { PREPLY_MANUAL_CHAT_PREP_MS } from "@/lib/dolphin/preply-classroom-chat";
 import { schedulePreplyInLessonTimeline } from "@/lib/dolphin/preply-in-lesson-client-schedule";
 import {
   openPreplyLoginTab,
@@ -497,8 +498,8 @@ export type DolphinOpenProfilePairPanelProps = {
   allowed: boolean;
   panelTitle: string;
   /**
-   * Preply lesson chats page only: home → Join/Enter classroom → in-lesson chat panel.
-   * Launch Dolphin profile (`false`): Messages → open top thread → pre-trial hello only.
+   * Preply lesson chats: user joins lesson and opens in-classroom chat manually;
+   * automation only types when the message field is visible.
    */
   alwaysLessonChatTabs?: boolean;
   /** Stagger default schedule (e.g. pair B +2h on lesson chats page). */
@@ -669,6 +670,9 @@ export function DolphinOpenProfilePairPanel({
   const [lessonJoinCountdown, setLessonJoinCountdown] = useState<string | null>(
     null,
   );
+  const [manualChatPrepUntil, setManualChatPrepUntil] = useState<Date | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!busy || !plannedLessonOpens) {
@@ -695,6 +699,29 @@ export function DolphinOpenProfilePairPanel({
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
   }, [busy, plannedLessonOpens, locale, t]);
+
+  useEffect(() => {
+    if (!busy || !manualChatPrepUntil) return;
+    const targetMs = manualChatPrepUntil.getTime();
+    function tick() {
+      const left = targetMs - Date.now();
+      if (left <= 0) {
+        setLessonJoinCountdown(
+          t("dolphinOpenProfileLessonManualPrepChecking"),
+        );
+        return;
+      }
+      setLessonJoinCountdown(
+        t("dolphinOpenProfileLessonManualPrepCountdown").replace(
+          "{countdown}",
+          formatJoinCountdown(left, locale),
+        ),
+      );
+    }
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [busy, manualChatPrepUntil, locale, t]);
 
   /** Shown in flat/pretrial mode after Start — the 3 rolled phase times. */
   const [plannedPretrialPhases, setPlannedPretrialPhases] = useState<{
@@ -861,10 +888,10 @@ export function DolphinOpenProfilePairPanel({
   }, [studentCatalogSendInput, tutorSendInput, studentSendInput]);
 
   const showPretrialScheduleUi = !alwaysLessonChatTabs;
-  const showLessonStartUi = alwaysLessonChatTabs;
+  const showLessonStartUi = false;
 
   const scheduleFeasible = alwaysLessonChatTabs
-    ? parsedLessonStart !== null && !Number.isNaN(parsedLessonStart.getTime())
+    ? true
     : parsedSendPlan !== null &&
       isPretrialThreePhasePlanFeasible(
         parsedSendPlan.studentCatalogAt,
@@ -880,21 +907,6 @@ export function DolphinOpenProfilePairPanel({
     setTutorSendInput(formatDatetimeLocalValueExact(rolled.tutorAt));
     setStudentSendInput(formatDatetimeLocalValueExact(rolled.studentAt));
   }
-
-  const inLessonCharsOk =
-    inLessonThread?.messages.every(
-      (m) =>
-        normalizeMessageForPreplyComposer(m.text).length <=
-        PREPLY_HELLO_AUTOMATION_MAX_CHARS,
-    ) ?? false;
-
-  const lessonAutomationReady =
-    alwaysLessonChatTabs &&
-    inLessonThread !== null &&
-    !inLessonLoading &&
-    inLessonError === null &&
-    inLessonThread.messages.length >= 2 &&
-    inLessonCharsOk;
 
   useEffect(() => {
     if (!busy) return;
@@ -1038,7 +1050,14 @@ export function DolphinOpenProfilePairPanel({
       }
       lastInLessonDepsRef.current = depKey;
     }
-    setInLessonLoading(false);
+
+    // Load chat script in background — do not block "Open profiles".
+    if (
+      !inLessonThreadRef.current?.messages.length &&
+      !inLessonFetchPromiseRef.current
+    ) {
+      void beginInLessonThreadPromise(null, CHAT_PAIR_FETCH_TIMEOUT_MS);
+    }
   }, [
     subject,
     lessonLength,
@@ -1050,9 +1069,7 @@ export function DolphinOpenProfilePairPanel({
   ]);
 
   const canStartProfiles = alwaysLessonChatTabs
-    ? Boolean(tutorProfileId.trim()) &&
-      Boolean(studentProfileId.trim()) &&
-      scheduleFeasible
+    ? Boolean(tutorProfileId.trim()) && Boolean(studentProfileId.trim())
     : flat
       ? true
       : Boolean(tutorProfileId.trim()) &&
@@ -1537,6 +1554,8 @@ export function DolphinOpenProfilePairPanel({
       browserOnly?: boolean;
       /** Lobby Enter classroom / home Join — no chat. */
       preplyEnterClassroomOnly?: boolean;
+      /** CDP attach without relaunching Anty (after browserOnly warm-up). */
+      profileAlreadyOpen?: boolean;
     },
   ): Promise<StartOk | StartErr> {
     if (profilesStoppedRef.current) {
@@ -1565,9 +1584,10 @@ export function DolphinOpenProfilePairPanel({
       const homeWarmup = Boolean(opts?.homeWarmup);
       const pretrialLaunch = !alwaysLessonChatTabs;
       const profileAlreadyOpen =
-        Boolean(knownWsEndpoint) &&
-        !profilesStoppedRef.current &&
-        assumeProfileOpen;
+        opts?.profileAlreadyOpen ??
+        (Boolean(knownWsEndpoint) &&
+          !profilesStoppedRef.current &&
+          assumeProfileOpen);
       const attachOnly =
         profileAlreadyOpen && !openHello && !alwaysLessonChatTabs && !homeWarmup;
       const messagesOnly = pretrialLaunch && profileAlreadyOpen && openHello;
@@ -1733,7 +1753,7 @@ export function DolphinOpenProfilePairPanel({
     setTutorStartError(null);
     setStudentStartError(null);
     setPairPreviewShown(!alwaysLessonChatTabs);
-    if (alwaysLessonChatTabs) {
+    if (!alwaysLessonChatTabs) {
       setPlannedLessonOpens(rolled);
     } else {
       setPlannedLessonOpens(null);
@@ -1885,7 +1905,6 @@ export function DolphinOpenProfilePairPanel({
 
       if (usePairedInLesson) {
         const typingOpen = samplePreplyHelloTyping();
-        const joinAt = rolled.tutorAt;
         let classroomJoined = classroomJoinedAlready;
 
         async function openProfileWindow(
@@ -1904,24 +1923,36 @@ export function DolphinOpenProfilePairPanel({
           );
         }
 
-        async function enterClassroomNow(
+        async function verifyChatComposerOpen(
           profileId: string,
           role: "tutor" | "student",
-        ): Promise<StartOk | StartErr | null> {
-          if (!profileId) return null;
-          return postStart(
+        ): Promise<boolean> {
+          const res = await postStart(
             profileId,
             ".",
             typingOpen,
             role,
             undefined,
             false,
-            { preplyEnterClassroomOnly: true },
+            {
+              preplyEnterClassroomOnly: true,
+              forcePreplyAutomation: true,
+              profileAlreadyOpen: true,
+            },
           );
+          if (res?.ok) return true;
+          const reason =
+            res && !res.ok ? res.reason : t("dolphinOpenProfileFailed");
+          if (role === "tutor") setTutorStartError(reason);
+          else setStudentStartError(reason);
+          toast.error(
+            `${role === "tutor" ? t("dolphinOpenProfileColumnTutor") : t("dolphinOpenProfileColumnStudent")}: ${reason}`,
+          );
+          return false;
         }
 
-        // 1. Open Dolphin browsers early (warm-up while waiting for join window).
-        if ((tid || sid) && !classroomJoinedAlready) {
+        if (!classroomJoinedAlready) {
+          // 1. Open Dolphin immediately on both profiles.
           const [tutorOpen, studentOpen] = await Promise.all([
             tid ? openProfileWindow(tid, "tutor") : Promise.resolve(null),
             sid ? openProfileWindow(sid, "student") : Promise.resolve(null),
@@ -1930,84 +1961,48 @@ export function DolphinOpenProfilePairPanel({
           if (tutorOpen?.ok) {
             setWsTutor(tutorOpen.wsEndpoint);
             wsTutorRef.current = tutorOpen.wsEndpoint;
+          } else if (tutorOpen && !tutorOpen.ok && tid) {
+            setTutorStartError(tutorOpen.reason || t("dolphinOpenProfileFailed"));
+            return;
           }
           if (studentOpen?.ok) {
             setWsStudent(studentOpen.wsEndpoint);
             wsStudentRef.current = studentOpen.wsEndpoint;
-          }
-        }
-
-        // 2. Wait until scheduled classroom entry time.
-        if (
-          !lessonOpenNow &&
-          !classroomJoined &&
-          Date.now() < joinAt.getTime()
-        ) {
-          if (!(await waitUntil(joinAt, isCancelled))) {
-            abortWait("tutor");
+          } else if (studentOpen && !studentOpen.ok && sid) {
+            setStudentStartError(
+              studentOpen.reason || t("dolphinOpenProfileFailed"),
+            );
             return;
           }
-        }
-        if (isCancelled()) return;
 
-        // 3. Enter classroom before chat/voice (priority path).
-        let tutorEnterOk = classroomJoined || !tid;
-        let studentEnterOk = classroomJoined || !sid;
-        if (!classroomJoined && (tid || sid)) {
-          if (lessonOpenNow) {
-            toast.info(t("dolphinOpenProfileLessonOpenNow"));
-          } else {
-            toast.info(t("dolphinOpenProfileLessonPairAutomationStarting"));
-          }
-          if (tid) {
-            const tutorRes = await enterClassroomNow(tid, "tutor");
-            if (isCancelled()) return;
-            tutorEnterOk = Boolean(tutorRes?.ok);
-            if (tutorRes?.ok) {
-              setWsTutor(tutorRes.wsEndpoint);
-              wsTutorRef.current = tutorRes.wsEndpoint;
-              setTutorStartError(null);
-            } else if (tutorRes && !tutorRes.ok) {
-              const reason = tutorRes.reason || t("dolphinOpenProfileFailed");
-              setTutorStartError(reason);
-              toast.error(
-                `${t("dolphinOpenProfileColumnTutor")}: ${reason}`,
-              );
+          // 2. Manual prep — join lesson and open in-classroom chat.
+          toast.info(t("dolphinOpenProfileLessonManualPrep"));
+          const prepDeadline = Date.now() + PREPLY_MANUAL_CHAT_PREP_MS;
+          setManualChatPrepUntil(new Date(prepDeadline));
+          while (Date.now() < prepDeadline) {
+            if (isCancelled()) {
+              setManualChatPrepUntil(null);
+              return;
             }
+            await new Promise<void>((r) => setTimeout(r, 400));
           }
-          if (sid) {
-            let studentRes = await enterClassroomNow(sid, "student");
-            if (isCancelled()) return;
-            if (!studentRes?.ok) {
-              await new Promise<void>((r) =>
-                setTimeout(r, randomPauseMs(800, 2_200)),
-              );
-              studentRes = await enterClassroomNow(sid, "student");
-              if (isCancelled()) return;
-            }
-            studentEnterOk = Boolean(studentRes?.ok);
-            if (studentRes?.ok) {
-              setWsStudent(studentRes.wsEndpoint);
-              wsStudentRef.current = studentRes.wsEndpoint;
-              setStudentStartError(null);
-            } else if (studentRes && !studentRes.ok) {
-              const reason =
-                studentRes.reason || t("dolphinOpenProfileFailed");
-              setStudentStartError(reason);
-              toast.error(
-                `${t("dolphinOpenProfileColumnStudent")}: ${reason}`,
-              );
-            }
-          }
-          if (!tutorEnterOk || !studentEnterOk) {
-            return;
-          }
+          setManualChatPrepUntil(null);
+          if (isCancelled()) return;
+
+          // 3. Verify chat composer is visible on each profile.
+          let tutorChatOk = !tid;
+          let studentChatOk = !sid;
+          if (tid) tutorChatOk = await verifyChatComposerOpen(tid, "tutor");
+          if (isCancelled()) return;
+          if (sid) studentChatOk = await verifyChatComposerOpen(sid, "student");
+          if (isCancelled()) return;
+          if (!tutorChatOk || !studentChatOk) return;
           classroomJoined = true;
         }
 
         if (isCancelled()) return;
 
-        // 4. Load in-lesson chat after classroom join (not before).
+        // 4. Load in-lesson chat script (typing follows lesson clock).
         if (inLessonThreadPromise) {
           const resolved = await inLessonThreadPromise;
           if (resolved) ilThread = resolved;
@@ -2166,7 +2161,7 @@ export function DolphinOpenProfilePairPanel({
               }
             };
 
-            const rejoinClassroom = async (): Promise<string | null> => {
+            const verifyChatComposerOpen = async (): Promise<string | null> => {
               if (!profileId || isCancelled()) return null;
               const lessonEntryRole =
                 bubble.role === "teacher" ? "tutor" : "student";
@@ -2217,7 +2212,7 @@ export function DolphinOpenProfilePairPanel({
               } catch (err) {
                 lastErr = err;
                 if (attempt >= 4) break;
-                await rejoinClassroom();
+                await verifyChatComposerOpen();
                 await new Promise<void>((r) =>
                   setTimeout(r, 1_200 + attempt * 900),
                 );
@@ -2606,23 +2601,18 @@ export function DolphinOpenProfilePairPanel({
     if (!canStartProfiles) {
       toast.error(
         alwaysLessonChatTabs
-          ? t("dolphinOpenProfileInvalidLessonStart")
+          ? t("dolphinOpenProfileNeedBothIds")
           : t("dolphinOpenProfileInvalidOpenTimes"),
       );
       return;
     }
 
-    let lessonOpenNow = false;
+    let lessonOpenNow = alwaysLessonChatTabs;
     const rolled = alwaysLessonChatTabs
-      ? (() => {
-          if (!parsedLessonStart) {
-            toast.error(t("dolphinOpenProfileInvalidLessonStart"));
-            return null;
-          }
-          const plan = rollLessonProfileOpenPlan(parsedLessonStart);
-          lessonOpenNow = plan.openNow;
-          return plan;
-        })()
+      ? {
+          tutorAt: new Date(),
+          studentAt: new Date(),
+        }
       : (() => {
           // In flat/create mode: auto-roll imminent times when inputs are empty
           if (!parsedSendPlan) {
@@ -2875,21 +2865,11 @@ export function DolphinOpenProfilePairPanel({
             {bulkRunState?.canRun && bulkRunState.pairs.length > 0
               ? `Start profile`
               : alwaysLessonChatTabs
-                ? t("dolphinOpenProfileSubmitLessonWithVoice")
+                ? t("dolphinOpenProfileSubmitLessonChatNow")
                 : t("dolphinOpenProfileSubmit")}
           </button>
         )}
       </div>
-      {process.env.NODE_ENV === "development" ? (
-        <p
-          className="text-center font-mono text-[10px] text-zinc-400 dark:text-zinc-500"
-          data-dev-build-stamp={
-            process.env.NEXT_PUBLIC_DEV_BUILD_STAMP ?? "no-stamp"
-          }
-        >
-          dev build {process.env.NEXT_PUBLIC_DEV_BUILD_STAMP ?? "?"}
-        </p>
-      ) : null}
     </div>
   );
 
@@ -2987,9 +2967,9 @@ export function DolphinOpenProfilePairPanel({
               ) : null}
             </div>
             <div
-              className={`grid grid-cols-1 gap-3 ${forcedLessonStart === undefined ? "sm:grid-cols-2" : ""}`}
+              className={`grid grid-cols-1 gap-3 ${!alwaysLessonChatTabs && forcedLessonStart === undefined ? "sm:grid-cols-2" : ""}`}
             >
-              {forcedLessonStart === undefined ? (
+              {!alwaysLessonChatTabs && forcedLessonStart === undefined ? (
                 <Field
                   label={t("dolphinOpenProfileLessonStartLabel")}
                   htmlFor={`${idPrefix}-lesson-datetime`}
@@ -3398,25 +3378,10 @@ export function DolphinOpenProfilePairPanel({
             </div>
           ) : null}
 
-          {busy && plannedLessonOpens && alwaysLessonChatTabs ? (
+          {busy && manualChatPrepUntil && alwaysLessonChatTabs ? (
             <div className="rounded-lg border border-amber-200 bg-amber-50/90 p-3 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100">
               <p className="font-semibold">
-                {t("dolphinOpenProfileLessonPlannedOpensTitle").replace(
-                  "{tz}",
-                  dolphinScheduleTimeZoneLabel(),
-                )}
-              </p>
-              <p className="mt-1">
-                {t("dolphinOpenProfileLessonPlannedOpensBoth").replace(
-                  "{time}",
-                  formatPlannedSend(plannedLessonOpens.tutorAt, locale),
-                )}
-              </p>
-              <p className="mt-1 text-amber-800/90 dark:text-amber-200/90">
-                {t("dolphinOpenProfileLessonPlannedOpensMacClock").replace(
-                  "{time}",
-                  formatBrowserLocalTime(plannedLessonOpens.tutorAt, locale),
-                )}
+                {t("dolphinOpenProfileLessonManualPrepTitle")}
               </p>
               {lessonJoinCountdown ? (
                 <p className="mt-1 font-medium text-amber-900 dark:text-amber-100">
@@ -3424,10 +3389,7 @@ export function DolphinOpenProfilePairPanel({
                 </p>
               ) : null}
               <p className="mt-1 text-amber-800/90 dark:text-amber-200/90">
-                {t("dolphinOpenProfileLessonPlannedOpensPairedNote")}
-              </p>
-              <p className="mt-1 text-amber-800/90 dark:text-amber-200/90">
-                {t("dolphinOpenProfileLessonPlannedOpensKeepTab")}
+                {t("dolphinOpenProfileLessonManualPrepHint")}
               </p>
             </div>
           ) : null}

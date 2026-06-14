@@ -167,7 +167,6 @@ const preplySectionLinks: {
   icon: LucideIcon;
 }[] = [
   { href: "/dolphin/timeline", labelKey: "preplyTimelineNav", icon: Clock },
-  { href: "/dolphin/mail-login", labelKey: "mailLoginNav", icon: Mail },
   { href: "/dolphin/referral-links", labelKey: "dolphinReferralLinks", icon: Link },
   { href: "/preply-login", labelKey: "preplyLogin", icon: LogIn },
   { href: "/preply-chats", labelKey: "preplyChats", icon: MessagesSquare },

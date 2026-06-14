@@ -3,29 +3,17 @@ import {
   PREPLY_HELLO_AUTOMATION_MAX_CHARS,
   normalizeMessageForPreplyComposer,
 } from "@/lib/dolphin/preply-hello-composer-shared";
-import { randomPauseMs } from "@/lib/dolphin/human-random";
 import { resolvePreplyAutomationContext } from "@/lib/dolphin/preply-automation-context";
-import {
-  clickPreplyClassroomCancelIfVisible,
-  ensurePreplyClassroomJoined,
-  findPreplyClassroomPage,
-  isPreplyClassroomChatReady,
-} from "@/lib/dolphin/preply-classroom-chat";
+import { acquirePreplyClassroomChatPage } from "@/lib/dolphin/preply-classroom-chat";
 import {
   type PreplyHelloTypingBehavior,
   runPreplyInLessonBubbleSequence,
   sendPreplyClassroomChatBubble,
 } from "@/lib/dolphin/preply-recent-hello-automation";
 
-const MAX_ATTEMPTS = 1;
-
 export type PreplyLessonEntryRole = "tutor" | "student";
 
 export type PreplyInLessonBubble = { atSec: number; text: string };
-
-async function humanWait(minMs: number, maxMs: number): Promise<void> {
-  await new Promise<void>((r) => setTimeout(r, randomPauseMs(minMs, maxMs)));
-}
 
 function sanitizeLocale(locale: string | undefined): string {
   const raw = (locale ?? "en").replace(/[^a-z]/gi, "").slice(0, 2).toLowerCase();
@@ -37,7 +25,6 @@ export function defaultPreplyLessonStartUrl(
   locale: string,
 ): string {
   const lo = sanitizeLocale(locale);
-  /** Tutor + student: same hub where upcoming lesson + Join / Enter live. */
   return `https://preply.com/${lo}/home`;
 }
 
@@ -46,9 +33,9 @@ export function defaultPreplyMessagesUrl(locale: string): string {
 }
 
 /**
- * Profile already open: navigate the active Preply tab to home (no Join lesson yet).
+ * Verify in-classroom chat is open (composer visible). User must join lesson and
+ * open chat manually — no Join lesson / Enter classroom automation.
  */
-/** Home → Join lesson → Enter classroom → live shell (no chat). */
 export async function runPreplyEnterClassroomOnly(params: {
   wsEndpoint: string;
   locale?: string;
@@ -56,77 +43,18 @@ export async function runPreplyEnterClassroomOnly(params: {
   lessonEntryRole?: PreplyLessonEntryRole;
   dolphinProfileId?: string;
 }): Promise<void> {
-  const lo = sanitizeLocale(params.locale);
   const role = params.lessonEntryRole ?? "tutor";
-  const startUrl =
-    params.lessonEntryStartUrl?.trim() ||
-    defaultPreplyLessonStartUrl(role, lo);
   const log = (...args: unknown[]) =>
     console.log(
-      `[preply-lesson-enter:${role}]`,
+      `[preply-lesson-chat-ready:${role}]`,
       params.dolphinProfileId ?? "",
       ...args,
     );
-  const {
-    acquirePreplyLessonPage,
-    findPreplyClassroomTab,
-    findPreplyHomeTab,
-  } = await import("@/lib/dolphin/preply-automation-page");
-  const {
-    isPreplyClassroomLiveLesson,
-    preplyEnterClassroomInDom,
-  } = await import("@/lib/dolphin/preply-classroom-chat");
 
   const browser = await chromium.connectOverCDP(params.wsEndpoint);
   try {
-    const context = await resolvePreplyAutomationContext(browser);
-    const live = await findPreplyClassroomPage(context);
-    if (live && (await isPreplyClassroomLiveLesson(live))) {
-      log("already live", live.url());
-      await live.bringToFront().catch(() => {});
-      await ensurePreplyClassroomJoined(live, { locale: lo, fast: true });
-      return;
-    }
-
-    const lobbyTab = findPreplyClassroomTab(context);
-    if (lobbyTab && (await preplyEnterClassroomInDom(lobbyTab))) {
-      log("lobby enter", lobbyTab.url());
-      await lobbyTab.bringToFront().catch(() => {});
-      await ensurePreplyClassroomJoined(lobbyTab, { locale: lo, fast: true });
-      log("joined", lobbyTab.url());
-      return;
-    }
-
-    const homeTab = findPreplyHomeTab(context);
-    if (homeTab) {
-      log("home → join → enter", homeTab.url());
-      homeTab.setDefaultTimeout(60_000);
-      await homeTab.bringToFront().catch(() => {});
-      await ensurePreplyClassroomJoined(homeTab, { locale: lo, fast: true });
-      log("joined", homeTab.url());
-      return;
-    }
-
-    log("open home → join → enter", startUrl);
-    const page = await acquirePreplyLessonPage(context, startUrl, null, {
-      preferNewTab: false,
-    });
-    page.setDefaultTimeout(60_000);
-    await page.bringToFront().catch(() => {});
-    if (
-      !(await isPreplyClassroomLiveLesson(page)) &&
-      !(await preplyEnterClassroomInDom(page)) &&
-      !/\/home\b/i.test(page.url())
-    ) {
-      log("navigate home", startUrl);
-      await page.goto(startUrl, {
-        waitUntil: "domcontentloaded",
-        timeout: 55_000,
-      });
-      await humanWait(800, 1_500);
-    }
-    await ensurePreplyClassroomJoined(page, { locale: lo, fast: true });
-    log("joined", page.url());
+    const page = await acquirePreplyClassroomChatPage(browser);
+    log("chat composer ready", page.url());
   } finally {
     // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.
   }
@@ -156,8 +84,7 @@ export async function runPreplyLessonTabRefreshOnly(params: {
 }
 
 /**
- * Preply home → Join lesson / Enter classroom (×2) on one tab; chat stays in the
- * live lesson UI (classroom chat panel, not the separate /messages product).
+ * In-classroom chat only — user opens chat on the live lesson tab first.
  */
 export async function runPreplyLessonTabsAndOptionalHello(params: {
   wsEndpoint: string;
@@ -172,14 +99,8 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
   preplyInLessonBubbles?: readonly PreplyInLessonBubble[];
   preplyLessonDurationSec?: number;
   preplyLessonTimelineAnchorMs?: number;
-  /** Dolphin profile id — passed through for logging / future profile-scoped hooks. */
   dolphinProfileId?: string;
 }): Promise<void> {
-  const lo = sanitizeLocale(params.locale);
-  const startUrl =
-    params.lessonEntryStartUrl?.trim() ||
-    defaultPreplyLessonStartUrl(params.lessonEntryRole, lo);
-
   const raw = normalizeMessageForPreplyComposer(params.message);
   const useInLesson =
     Boolean(params.preplyInLessonBubbles?.length) &&
@@ -208,99 +129,31 @@ export async function runPreplyLessonTabsAndOptionalHello(params: {
     }
   }
 
-  const { acquirePreplyLessonPage } = await import(
-    "@/lib/dolphin/preply-automation-page"
-  );
-
-  let lastError: unknown;
-  let lessonPage: import("playwright-core").Page | null = null;
   const browser = await chromium.connectOverCDP(params.wsEndpoint);
   try {
-    const context = await resolvePreplyAutomationContext(browser);
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      try {
-        const existingClassroom = await findPreplyClassroomPage(context);
-        if (
-          existingClassroom &&
-          (await isPreplyClassroomChatReady(existingClassroom))
-        ) {
-          const { ensurePreplyClassroomChatOpen } = await import(
-            "@/lib/dolphin/preply-classroom-chat"
-          );
-          try {
-            await ensurePreplyClassroomChatOpen(existingClassroom);
-            if (!params.openHello) return;
-            if (
-              useInLesson &&
-              params.preplyInLessonBubbles &&
-              params.preplyLessonDurationSec &&
-              params.preplyLessonTimelineAnchorMs != null
-            ) {
-              await runPreplyInLessonBubbleSequence(
-                existingClassroom,
-                undefined,
-                params.preplyLessonTimelineAnchorMs,
-                params.preplyLessonDurationSec,
-                params.preplyInLessonBubbles,
-                params.typing,
-              );
-            } else {
-              await sendPreplyClassroomChatBubble(
-                existingClassroom,
-                raw,
-                params.typing,
-              );
-            }
-            return;
-          } catch {
-            /* stale classroom tab — fall through to join once */
-          }
-        }
+    const classroomPage = await acquirePreplyClassroomChatPage(browser);
 
-        lessonPage = await acquirePreplyLessonPage(context, startUrl, lessonPage);
-        lessonPage.setDefaultTimeout(60_000);
+    if (!params.openHello) return;
 
-        const classroomPage = await ensurePreplyClassroomJoined(lessonPage, {
-          locale: lo,
-          fast: true,
-        });
-
-        if (params.openHello) {
-          if (
-            useInLesson &&
-            params.preplyInLessonBubbles &&
-            params.preplyLessonDurationSec &&
-            params.preplyLessonTimelineAnchorMs != null
-          ) {
-            await runPreplyInLessonBubbleSequence(
-              classroomPage,
-              undefined,
-              params.preplyLessonTimelineAnchorMs,
-              params.preplyLessonDurationSec,
-              params.preplyInLessonBubbles,
-              params.typing,
-            );
-          } else {
-            await sendPreplyClassroomChatBubble(
-              classroomPage,
-              raw,
-              params.typing,
-            );
-          }
-        }
-        return;
-      } catch (e) {
-        lastError = e;
-        if (lessonPage) {
-          await clickPreplyClassroomCancelIfVisible(lessonPage).catch(() => {});
-        }
-        break;
-      }
+    if (
+      useInLesson &&
+      params.preplyInLessonBubbles &&
+      params.preplyLessonDurationSec &&
+      params.preplyLessonTimelineAnchorMs != null
+    ) {
+      await runPreplyInLessonBubbleSequence(
+        classroomPage,
+        undefined,
+        params.preplyLessonTimelineAnchorMs,
+        params.preplyLessonDurationSec,
+        params.preplyInLessonBubbles,
+        params.typing,
+      );
+      return;
     }
+
+    await sendPreplyClassroomChatBubble(classroomPage, raw, params.typing);
   } finally {
     // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.
   }
-  throw lastError instanceof Error
-    ? lastError
-    : new Error(String(lastError));
 }

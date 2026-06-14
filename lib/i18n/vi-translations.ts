@@ -402,9 +402,13 @@ export const viTranslations = {
     preplyTimelineProfileC: "Tuấn 2",
     preplyTimelineRandom: "Random giờ",
     preplyTimelineRandomHint: "Random giờ cho A, B, C trong khung giờ trên",
+    preplyTimelineReset: "Reset",
+    preplyTimelineResetHint:
+      "Khôi phục khung giờ mặc định và xóa giờ trên các profile",
     preplyTimelineFieldNotes: "Ghi chú",
     preplyTimelineFieldNotesPlaceholder: "Chi tiết thêm (tùy chọn)…",
     preplyTimelineLoading: "Đang tải…",
+    preplyTimelineLoadFailed: "Không tải được lịch",
     preplyTimelineSaving: "Đang lưu…",
     preplyTimelineSaved: "Đã lưu",
     preplyTimelineSaveFailed: "Không lưu được",
@@ -461,6 +465,9 @@ export const viTranslations = {
       "Một phần — {ok} OK, {failed} lỗi. Xem Dolphin phần còn lại.",
     preplyLoginBatchFailed: "Batch thất bại — không slot nào xong.",
     mailLoginNav: "Login mail",
+    mailLoginPopupTitle: "Login mail",
+    mailLoginPopupClose: "Đóng",
+    mailLoginFloatingOpen: "Mở login mail",
     mailLoginTitle: "Chỉ login mail",
     mailLoginSubtitle:
       "Gmail (email + mật khẩu + 2FA) hoặc Outlook qua smail1s — không Preply.",
@@ -545,6 +552,7 @@ export const viTranslations = {
     mailLoginSlotRunning: "Tài khoản #{n} — đang tạo profile & login…",
     mailLoginSlotRunningOutlook: "Tài khoản #{n} — đang tạo profile & mở smail1s…",
     mailLoginAddSlot: "Thêm tài khoản",
+    mailLoginAddSlotLetter: "+ {slot}",
     mailLoginSlotLabel: "Tài khoản #{n}",
     mailLoginSectionProfile: "Profile",
     mailLoginSectionProxy: "Proxy",
@@ -594,6 +602,37 @@ export const viTranslations = {
     dolphinBookLesson1Continue: "Tiếp tục",
     dolphinBookLesson1Back: "Quay lại",
     preplySignupNav: "Đăng ký Preply",
+    preplySignupPopupTitle: "Đăng ký Preply",
+    preplySignupPopupOpen: "Mở đăng ký Preply",
+    preplySignupFarmLabel: "Farm profile",
+    preplySignupFarmPlaceholder: "— Chọn farm —",
+    preplySignupRefLabel: "Ref link",
+    preplySignupRefPlaceholder: "— Chọn ref —",
+    preplySignupRefEmpty: "Pool ref trống — thêm link ở Referral links trước.",
+    preplySignupMailProviderLabel: "Mail",
+    preplySignupCredsLabel: "Dòng tài khoản",
+    preplySignupDraw: "Random",
+    preplySignupDrawing: "Đang lấy…",
+    preplySignupDrawn: "Đã lấy — xóa khỏi pool.",
+    preplySignupDrawnLeft: "Đã lấy — còn {n} trong pool.",
+    preplySignupDrawFailed: "Không lấy được từ pool",
+    preplySignupPoolEmpty: "Pool mail trống.",
+    preplySignupInvalidFormat: "Sai định dạng",
+    preplySignupRefresh: "Tải lại",
+    preplySignupSubmit: "Tạo tài khoản",
+    preplySignupStepStarting: "Đang mở profile…",
+    preplySignupNoResponse: "Server không phản hồi",
+    preplySignupUnknownError: "Lỗi không xác định",
+    preplySignupNetworkError: "Lỗi mạng",
+    preplySignupLoadProfilesFailed: "Không tải được profile",
+    preplySignupDoneToast: "Đã tạo: {email}",
+    preplySignupDoneInline: "Đã tạo {email}",
+    preplySignupBatchSubmit: "Chạy slot sẵn sàng (A→B→C)",
+    preplySignupBatchRunning: "Slot {slot} — đang signup…",
+    preplySignupBatchNothingReady: "Chưa có slot sẵn sàng — chọn farm, ref và dòng tài khoản.",
+    preplySignupBatchDone: "Xong {n} signup.",
+    preplySignupBatchPartial: "{ok} ok, {failed} lỗi.",
+    preplySignupBatchFailed: "Tất cả signup thất bại.",
     dolphinReferralLinks: "Preply sign up",
     dolphinReferralLinksHint:
       "Chọn Farm profile rồi bấm Get link (mở Dolphin Anty). Profile tự stop sau mỗi lần chạy để bạn sửa trong Anty. Hoặc dán ref tay.",
@@ -671,7 +710,15 @@ export const viTranslations = {
       "Tải danh sách profile quá lâu — mở Dolphin Anty rồi thử lại.",
     dolphinOpenProfileListRetry: "Thử lại",
     dolphinOpenProfileSubmit: "Chạy profile",
-    dolphinOpenProfileSubmitLessonWithVoice: "Start buổi học + voice (mic)",
+    dolphinOpenProfileSubmitLessonChatNow: "Mở profile",
+    dolphinOpenProfileLessonManualPrepTitle: "Mở chat in-classroom trên cả hai profile",
+    dolphinOpenProfileLessonManualPrep:
+      "Đã mở Dolphin — bạn có 30 giây để vào lesson và mở chat trên Gia sư và Học viên.",
+    dolphinOpenProfileLessonManualPrepHint:
+      "Giữ ô nhập tin hiện trên mỗi profile. Bot sẽ kiểm tra input rồi gửi tin theo đồng hồ buổi học.",
+    dolphinOpenProfileLessonManualPrepCountdown:
+      "Còn {countdown} — mở chat trên cả hai profile",
+    dolphinOpenProfileLessonManualPrepChecking: "Đang kiểm tra ô chat…",
     dolphinOpenProfileStop: "Hủy lịch",
     dolphinOpenProfileStopSuccess:
       "Đã hủy lịch và đóng profile Dolphin.",
@@ -680,9 +727,9 @@ export const viTranslations = {
     dolphinOpenProfileStopIdle:
       "Đã hủy lịch. Không gọi được stop API — tắt profile thủ công trong Anty.",
     dolphinOpenProfileLessonChatTabs:
-      "Vào classroom, chat trong giờ học (không tab Messages)",
+      "Mở chat in-classroom trên mỗi profile trước",
     dolphinOpenProfileLessonChatTabsHint:
-      "Preply home → Join lesson / Enter classroom (×2) trên một tab. Chat gửi trong UI buổi học (panel chat), không mở /messages riêng.",
+      "Tự Join lesson và mở panel chat trong classroom trên Gia sư + Học viên (thấy ô nhập tin). Bot chỉ gõ và gửi — không bấm Join lesson / Enter classroom.",
     dolphinOpenProfileSuccess: "Đã gửi lệnh start — kiểm tra Dolphin Anty.",
     dolphinOpenProfileNeedId: "Nhập profile id.",
     dolphinOpenProfileFailed: "Không start được profile.",
@@ -789,7 +836,7 @@ export const viTranslations = {
     dolphinOpenProfileLessonChatStartNotFeasible:
       "Giờ học đã qua hoặc quá sát (cần ít nhất ~10 phút từ bây giờ để mở profile trước giờ học). Chọn giờ học muộn hơn.",
     dolphinOpenProfileLessonOpenNow:
-      "Giờ học đã qua — cả hai profile vào classroom ngay (mở lại).",
+      "Đến giờ học — mở chat in-classroom trên cả hai profile (thấy ô nhập tin), tin sẽ gửi theo đồng hồ buổi học.",
     dolphinOpenProfileLessonTutorJoining:
       "Gia sư: mở Dolphin → Join lesson → chat trong classroom…",
     dolphinOpenProfileLessonStudentJoining:
@@ -803,15 +850,15 @@ export const viTranslations = {
     dolphinOpenProfileLessonEnteringStudent:
       "Học viên: reload (nếu cần) rồi Join lesson…",
     dolphinOpenProfileLessonPairAutomationStarting:
-      "Cả hai: Join lesson → chat in-classroom (có thể 1–3 phút)…",
+      "Mở chat in-classroom trên Gia sư và Học viên trước khi từng tin được gửi (ô nhập phải hiện).",
     dolphinOpenProfileLessonChatOnLessonClock:
-      "Chat in-lesson theo giờ học (đúng mm:ss như preview). Có thể đổi tab trình duyệt — tin vẫn gửi. Bấm Stop để hủy.",
+      "Chat in-lesson theo giờ học (đúng mm:ss như preview). Giữ chat mở trên mỗi profile Dolphin. Bấm Stop để hủy.",
     dolphinOpenProfileLessonStudentDolphinOpened:
       "Đã mở Dolphin học viên. Đang vào classroom + chat in-lesson…",
     dolphinOpenProfileLessonStudentOpenFailedContinue:
       "Vẫn chạy chat in-lesson — bấm Start profile lại cho học viên nếu cần.",
     dolphinOpenProfileLessonPlannedOpensPairedNote:
-      "Cửa sổ Dolphin mở ngay. Preply home load nền; đến giờ hẹn cả hai vào classroom; chat in-lesson theo giờ học.",
+      "Dolphin mở sớm. Trước mỗi lần gửi, chat in-classroom phải mở trên cả hai profile (thấy ô nhập tin). Tin theo đồng hồ buổi học.",
     dolphinOpenProfileInvalidLessonStart: "Chọn ngày giờ học hợp lệ.",
     dolphinOpenProfileLessonStartNotFeasible:
       "Giờ học đã qua hoặc quá sát: trong cửa sổ 5 giờ trước buổi học không còn mốc gửi ngẫu nhiên nào ở tương lai. Đẩy giờ học ra sau hơn.",

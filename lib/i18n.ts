@@ -420,9 +420,13 @@ export const enTranslations = {
     preplyTimelineProfileC: "Tuấn 2",
     preplyTimelineRandom: "Random time",
     preplyTimelineRandomHint: "Random time for A, B, C within the range above",
+    preplyTimelineReset: "Reset",
+    preplyTimelineResetHint:
+      "Restore default hour ranges and clear all profile times",
     preplyTimelineFieldNotes: "Notes",
     preplyTimelineFieldNotesPlaceholder: "Optional details…",
     preplyTimelineLoading: "Loading…",
+    preplyTimelineLoadFailed: "Could not load schedule",
     preplyTimelineSaving: "Saving…",
     preplyTimelineSaved: "Saved",
     preplyTimelineSaveFailed: "Could not save",
@@ -478,6 +482,9 @@ export const enTranslations = {
       "Partial — {ok} OK, {failed} failed. Check Dolphin for the rest.",
     preplyLoginBatchFailed: "Batch failed — no slot completed.",
     mailLoginNav: "Mail login",
+    mailLoginPopupTitle: "Login mail",
+    mailLoginPopupClose: "Close",
+    mailLoginFloatingOpen: "Open mail login",
     mailLoginTitle: "Mail login only",
     mailLoginSubtitle: "Gmail (email + password + 2FA) or Outlook via smail1s — no Preply.",
     mailLoginSubtitlePaste:
@@ -561,6 +568,7 @@ export const enTranslations = {
     mailLoginSlotRunning: "Account #{n} — creating profile & logging in…",
     mailLoginSlotRunningOutlook: "Account #{n} — creating profile & opening smail1s…",
     mailLoginAddSlot: "Add account",
+    mailLoginAddSlotLetter: "+ {slot}",
     mailLoginSlotLabel: "Account #{n}",
     mailLoginSectionProfile: "Profile",
     mailLoginSectionProxy: "Proxy",
@@ -610,6 +618,37 @@ export const enTranslations = {
     dolphinBookLesson1Continue: "Continue",
     dolphinBookLesson1Back: "Back",
     preplySignupNav: "Preply sign up",
+    preplySignupPopupTitle: "Sign up Preply",
+    preplySignupPopupOpen: "Open Preply signup",
+    preplySignupFarmLabel: "Farm profile",
+    preplySignupFarmPlaceholder: "— Pick farm —",
+    preplySignupRefLabel: "Ref link",
+    preplySignupRefPlaceholder: "— Pick ref —",
+    preplySignupRefEmpty: "Ref pool empty — add links in Referral links first.",
+    preplySignupMailProviderLabel: "Mail",
+    preplySignupCredsLabel: "Credentials",
+    preplySignupDraw: "Draw",
+    preplySignupDrawing: "Drawing…",
+    preplySignupDrawn: "Drawn — removed from pool.",
+    preplySignupDrawnLeft: "Drawn — {n} left in pool.",
+    preplySignupDrawFailed: "Could not draw from pool",
+    preplySignupPoolEmpty: "Mail pool is empty.",
+    preplySignupInvalidFormat: "Invalid format",
+    preplySignupRefresh: "Refresh",
+    preplySignupSubmit: "Create account",
+    preplySignupStepStarting: "Starting profile…",
+    preplySignupNoResponse: "No response from server",
+    preplySignupUnknownError: "Unknown error",
+    preplySignupNetworkError: "Network error",
+    preplySignupLoadProfilesFailed: "Could not load profiles",
+    preplySignupDoneToast: "Account created: {email}",
+    preplySignupDoneInline: "Created {email}",
+    preplySignupBatchSubmit: "Run ready slots (A→B→C)",
+    preplySignupBatchRunning: "Slot {slot} — signing up…",
+    preplySignupBatchNothingReady: "No slot ready — pick farm, ref, and credentials.",
+    preplySignupBatchDone: "Finished {n} signup(s).",
+    preplySignupBatchPartial: "{ok} ok, {failed} failed.",
+    preplySignupBatchFailed: "All signups failed.",
     dolphinReferralLinks: "Preply sign up",
     dolphinReferralLinksHint:
       "Pick a Farm profile and click Get link (opens Dolphin Anty). Profile stops after each run so you can edit it in Anty. Or paste the ref URL manually.",
@@ -687,7 +726,15 @@ export const enTranslations = {
       "Dolphin profile list timed out — open Dolphin Anty, then retry.",
     dolphinOpenProfileListRetry: "Retry",
     dolphinOpenProfileSubmit: "Start profile",
-    dolphinOpenProfileSubmitLessonWithVoice: "Start lesson + voice (mic)",
+    dolphinOpenProfileSubmitLessonChatNow: "Open profiles",
+    dolphinOpenProfileLessonManualPrepTitle: "Open in-classroom chat on both profiles",
+    dolphinOpenProfileLessonManualPrep:
+      "Dolphin opened — you have 30 seconds to join lesson and open chat on Tutor and Student.",
+    dolphinOpenProfileLessonManualPrepHint:
+      "Keep the message field visible on each profile. Automation checks the input, then sends messages on the lesson clock.",
+    dolphinOpenProfileLessonManualPrepCountdown:
+      "{countdown} left — open chat on both profiles",
+    dolphinOpenProfileLessonManualPrepChecking: "Checking chat input…",
     dolphinOpenProfileStop: "Cancel schedule",
     dolphinOpenProfileStopSuccess:
       "Schedule cancelled and Dolphin profiles closed.",
@@ -696,9 +743,9 @@ export const enTranslations = {
     dolphinOpenProfileStopIdle:
       "Schedule cancelled. Could not close Dolphin via API — stop profiles manually in Anty.",
     dolphinOpenProfileLessonChatTabs:
-      "Enter classroom, then in-lesson chat (no Messages tab)",
+      "Open in-classroom chat on each profile first",
     dolphinOpenProfileLessonChatTabsHint:
-      "Opens Preply home → Join lesson / Enter classroom (×2) on one tab. Chat is sent inside the live lesson UI (classroom chat panel), not the separate /messages area.",
+      "Join lesson and open the classroom chat panel manually on Tutor and Student (message field visible). Automation only types and sends — no Join lesson or Enter classroom clicks.",
     dolphinOpenProfileSuccess: "Start command sent — check Dolphin Anty.",
     dolphinOpenProfileNeedId: "Enter a profile id.",
     dolphinOpenProfileFailed: "Could not start profile.",
@@ -808,7 +855,7 @@ export const enTranslations = {
     dolphinOpenProfileLessonChatStartNotFeasible:
       "Lesson time is in the past or too soon (need at least ~10 minutes from now to open profiles before class). Pick a later lesson start.",
     dolphinOpenProfileLessonOpenNow:
-      "Lesson time has passed — both profiles joining classroom now (reconnect).",
+      "Lesson time — open in-classroom chat on both profiles (message field visible), then messages send on the lesson clock.",
     dolphinOpenProfileLessonTutorJoining:
       "Tutor: opening Dolphin → Join lesson → classroom chat…",
     dolphinOpenProfileLessonStudentJoining:
@@ -822,15 +869,15 @@ export const enTranslations = {
     dolphinOpenProfileLessonEnteringStudent:
       "Student: reload if needed, then Join lesson…",
     dolphinOpenProfileLessonPairAutomationStarting:
-      "Both profiles: Join lesson → in-classroom chat (may take 1–3 minutes)…",
+      "Open in-classroom chat on Tutor and Student before each message sends (composer must stay visible).",
     dolphinOpenProfileLessonChatOnLessonClock:
-      "In-lesson chat follows the lesson clock (same mm:ss as the preview). You can switch browser tabs — messages still send. Use Stop to cancel.",
+      "In-lesson chat follows the lesson clock (same mm:ss as the preview). Keep chat open on each Dolphin profile. Use Stop to cancel.",
     dolphinOpenProfileLessonStudentDolphinOpened:
       "Student Dolphin window opened. Starting classroom in-lesson chat…",
     dolphinOpenProfileLessonStudentOpenFailedContinue:
       "Continuing in-lesson chat — press Start profile again for student if needed.",
     dolphinOpenProfileLessonPlannedOpensPairedNote:
-      "Dolphin windows open immediately. Preply home loads in the background; at the scheduled time both join classroom; in-lesson chat follows the lesson clock.",
+      "Dolphin opens early. Before each send, in-classroom chat must be open on both profiles (message field visible). Messages follow the lesson clock.",
     dolphinOpenProfileInvalidLessonStart: "Pick a valid lesson date and time.",
     dolphinOpenProfileLessonStartNotFeasible:
       "Lesson time is in the past or too soon: the 5-hour pre-trial window has no future send slots left. Move lesson start later.",

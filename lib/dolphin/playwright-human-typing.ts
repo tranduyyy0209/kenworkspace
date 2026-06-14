@@ -292,6 +292,17 @@ async function selectAllShortcut(page: Page): Promise<void> {
   await page.keyboard.press(`${mod}+a`).catch(() => {});
 }
 
+async function focusFieldBackground(field: Locator): Promise<void> {
+  await field
+    .evaluate((el) => {
+      if (el instanceof HTMLElement) {
+        el.focus({ preventScroll: true });
+      }
+    })
+    .catch(() => {});
+  await sleepHuman(50, 220);
+}
+
 async function focusFieldHuman(field: Locator, page?: Page): Promise<void> {
   if (page) {
     const box = await field.boundingBox().catch(() => null);
@@ -389,13 +400,18 @@ async function typeTextHuman(
   text: string,
   page: Page | undefined,
   profile: TypingProfile,
+  opts?: { background?: boolean },
 ): Promise<void> {
   if (!text) return;
 
-  if (page && randomChance(0.38, 0.82)) {
+  if (!opts?.background && page && randomChance(0.38, 0.82)) {
     await wiggleMouseHuman(page);
   }
-  await focusFieldHuman(field, page);
+  if (opts?.background) {
+    await focusFieldBackground(field);
+  } else {
+    await focusFieldHuman(field, page);
+  }
   await clearFieldHuman(field, page);
   await sleepHuman(120, 920);
 
@@ -494,6 +510,7 @@ async function typeTextHuman(
     keysSinceWiggle += 1;
     if (
       page &&
+      !opts?.background &&
       keysSinceWiggle >= wiggleEvery &&
       randomChance(...profile.wiggleChance)
     ) {
@@ -587,6 +604,19 @@ export async function waitForLocatorInputValue(
   );
 }
 
+/** Instant paste — no human typing delays (smail1s OAuth line, etc.). */
+export async function pasteFieldText(
+  field: Locator,
+  text: string,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const trimmed = text.trim();
+  if (!trimmed) return;
+  await field.click({ timeout: 8_000 });
+  await field.fill(trimmed);
+  await waitForLocatorInputValue(field, trimmed, timeoutMs);
+}
+
 /** Long paste lines (OAuth notes, smail1s `#data`) — paste-like insert; wait for full value. */
 export async function typeCredentialLineHuman(
   field: Locator,
@@ -644,4 +674,14 @@ export async function typeChatExactHuman(
   page?: Page,
 ): Promise<void> {
   await typeTextHuman(field, text, page, profileChatExact());
+}
+
+/** In-lesson bubble: human keystroke pacing without mouse clicks or window focus. */
+export async function typeChatExactBackground(
+  field: Locator,
+  text: string,
+): Promise<void> {
+  await typeTextHuman(field, text, undefined, profileChatExact(), {
+    background: true,
+  });
 }

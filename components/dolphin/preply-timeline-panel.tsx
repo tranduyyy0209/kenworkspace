@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Shuffle } from "lucide-react";
+import { Loader2, Mail, RotateCcw, Shuffle, UserPlus } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import {
   DOLPHIN_TOOL_COMPACT_MONO_CLASS,
@@ -25,6 +25,8 @@ import {
   type PreplyTimelinePhaseId,
   type PreplyTimelineProfileId,
 } from "@/lib/dolphin/preply-timeline";
+import { requestOpenMailLoginPopup } from "@/lib/mail-login-open";
+import { requestOpenPreplySignupPopup } from "@/lib/preply-signup-open";
 
 const TITLE_KEYS: Record<PreplyTimelinePhaseId, TranslationKey> = {
   mail_login: "preplyTimelinePhaseMailLogin",
@@ -100,10 +102,10 @@ export function PreplyTimelinePanel() {
   );
   const [now, setNow] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hydratedRef = useRef(false);
-  const loadStartedRef = useRef(false);
   const phaseDefaultsRef = useRef(phaseDefaults);
   const profileLabelsRef = useRef(profileLabels);
   phaseDefaultsRef.current = phaseDefaults;
@@ -155,18 +157,29 @@ export function PreplyTimelinePanel() {
   useEffect(() => {
     if (!allowed) {
       setLoading(false);
+      setLoadError(null);
       return;
     }
-    if (loadStartedRef.current) return;
-    loadStartedRef.current = true;
 
     let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
+
     void authFetch("/api/dolphin/preply-timeline", { cache: "no-store" })
       .then(async (res) => {
         const json = (await res.json().catch(() => null)) as
           | { ok: true; data: unknown | null }
+          | { ok: false; reason?: string }
           | null;
-        if (cancelled || !res.ok || !json?.ok) return;
+        if (cancelled) return;
+        if (!res.ok || !json?.ok) {
+          const reason =
+            json && "reason" in json && typeof json.reason === "string"
+              ? json.reason
+              : `HTTP ${res.status}`;
+          setLoadError(reason);
+          return;
+        }
         setDoc(
           mergePreplyTimelineDocument(
             json.data,
@@ -174,6 +187,9 @@ export function PreplyTimelinePanel() {
             profileLabelsRef.current,
           ),
         );
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(t("preplyTimelineLoadFailed"));
       })
       .finally(() => {
         if (!cancelled) {
@@ -185,7 +201,7 @@ export function PreplyTimelinePanel() {
       cancelled = true;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
-  }, [allowed]);
+  }, [allowed, t]);
 
   function profileLabel(id: PreplyTimelineProfileId): string {
     return PREPLY_TIMELINE_FIXED_PROFILE_LABELS[id];
@@ -229,6 +245,12 @@ export function PreplyTimelinePanel() {
         p.id === id ? randomizePhaseProfileTimes(p) : p,
       ),
     }));
+  }
+
+  function resetTimeline() {
+    updateDoc(() =>
+      defaultPreplyTimelineDocument(phaseDefaultsRef.current, profileLabelsRef.current),
+    );
   }
 
   const saveLabel =
@@ -277,9 +299,22 @@ export function PreplyTimelinePanel() {
 
       <section className={DOLPHIN_TOOL_SECTION_CLASS}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 className={`${DOLPHIN_TOOL_SECTION_TITLE_CLASS} mb-0`}>
-            {t("preplyTimelineTitle")}
-          </h2>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h2 className={`${DOLPHIN_TOOL_SECTION_TITLE_CLASS} mb-0`}>
+              {t("preplyTimelineTitle")}
+            </h2>
+            <button
+              type="button"
+              onClick={resetTimeline}
+              disabled={loading}
+              title={t("preplyTimelineResetHint")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200/90 bg-white px-2.5 text-xs font-medium text-zinc-600 shadow-sm transition hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-800 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+              aria-label={t("preplyTimelineReset")}
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+              {t("preplyTimelineReset")}
+            </button>
+          </div>
           {loading ? (
             <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -294,6 +329,10 @@ export function PreplyTimelinePanel() {
               }`}
             >
               {saveLabel}
+            </span>
+          ) : loadError ? (
+            <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
+              {loadError}
             </span>
           ) : null}
         </div>
@@ -382,7 +421,31 @@ export function PreplyTimelinePanel() {
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center">
+                <div className="flex shrink-0 flex-col items-center gap-1.5">
+                  {phase.id === "mail_login" ? (
+                    <button
+                      type="button"
+                      onClick={() => requestOpenMailLoginPopup()}
+                      disabled={loading}
+                      title={t("mailLoginFloatingOpen")}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200/90 bg-white text-sky-700 shadow-sm transition hover:border-sky-300 hover:bg-sky-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-sky-300 dark:hover:border-sky-500/50 dark:hover:bg-sky-950/40"
+                      aria-label={t("mailLoginFloatingOpen")}
+                    >
+                      <Mail className="h-4 w-4" aria-hidden />
+                    </button>
+                  ) : null}
+                  {phase.id === "signup" ? (
+                    <button
+                      type="button"
+                      onClick={() => requestOpenPreplySignupPopup()}
+                      disabled={loading}
+                      title={t("preplySignupPopupOpen")}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200/90 bg-white text-violet-700 shadow-sm transition hover:border-violet-300 hover:bg-violet-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-violet-300 dark:hover:border-violet-500/50 dark:hover:bg-violet-950/40"
+                      aria-label={t("preplySignupPopupOpen")}
+                    >
+                      <UserPlus className="h-4 w-4" aria-hidden />
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => randomizePhase(phase.id)}

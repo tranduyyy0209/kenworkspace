@@ -10,6 +10,7 @@ import {
   normalizeMessageForPreplyComposer,
 } from "@/lib/dolphin/preply-hello-composer-shared";
 import {
+  typeChatExactBackground,
   typeChatExactHuman,
   typeComposerMessageHuman,
   wiggleMouseHuman,
@@ -21,8 +22,8 @@ import {
 import { resolvePreplyAutomationContext } from "@/lib/dolphin/preply-automation-context";
 import { compressedLessonTimelineMs } from "@/lib/dolphin/preply-in-lesson-timeline";
 import {
+  acquirePreplyClassroomChatPage,
   ensurePreplyClassroomChatOpen,
-  findPreplyClassroomPage,
   preparePreplyClassroomChatSurface,
 } from "@/lib/dolphin/preply-classroom-chat";
 
@@ -199,14 +200,17 @@ export async function sendPreplyClassroomChatBubble(
   typing?: PreplyHelloTypingBehavior,
 ): Promise<void> {
   const raw = normalizeMessageForPreplyComposer(text);
-  await page.bringToFront().catch(() => {});
   const composer = await ensurePreplyClassroomChatOpen(page);
-  await composer.scrollIntoViewIfNeeded({ timeout: 12_000 }).catch(() => {});
-  await warmPreplyComposerBeforeTyping(page, composer);
-  await typeLikeHuman(page, composer, raw, typing);
+  const exactCopy = typing?.simulateTypoCorrections === false;
+  if (exactCopy) {
+    await typeChatExactBackground(composer, raw);
+  } else {
+    await warmPreplyComposerBeforeTyping(page, composer);
+    await typeLikeHuman(page, composer, raw, typing);
+  }
   await humanWait(1_100, 4_400);
 
-  if (Math.random() < randFloat(0.028, 0.068)) {
+  if (!exactCopy && Math.random() < randFloat(0.028, 0.068)) {
     await composer.blur().catch(() => {});
     await humanWait(280, 1_800);
     await approachClickLocator(page, composer, { timeout: 12_000 }).catch(
@@ -229,57 +233,9 @@ export async function runPreplySendOneInLessonBubble(params: {
   typing?: PreplyHelloTypingBehavior;
   preplyLocale?: string;
 }): Promise<void> {
-  const { acquirePreplyLessonPage } = await import(
-    "@/lib/dolphin/preply-automation-page"
-  );
-  const lo = (params.preplyLocale ?? "en")
-    .replace(/[^a-z]/gi, "")
-    .slice(0, 2)
-    .toLowerCase();
-  const locale = lo.length === 2 ? lo : "en";
-  const startUrl = `https://preply.com/${locale}/home`;
-
   const browser = await chromium.connectOverCDP(params.wsEndpoint);
   try {
-    const context = await resolvePreplyAutomationContext(browser);
-    const { findPreplyClassroomTab, findPreplyHomeTab } = await import(
-      "@/lib/dolphin/preply-automation-page"
-    );
-    const {
-      ensurePreplyClassroomJoined,
-      isPreplyClassroomChatReady,
-      isPreplyClassroomLiveLesson,
-      preplyEnterClassroomInDom,
-    } = await import("@/lib/dolphin/preply-classroom-chat");
-
-    let page = await findPreplyClassroomPage(context);
-    if (page && (await isPreplyClassroomChatReady(page))) {
-      await ensurePreplyClassroomChatOpen(page, { composerTimeoutMs: 20_000 });
-      await sendPreplyClassroomChatBubble(page, params.text, params.typing);
-      return;
-    }
-
-    const lobbyTab = findPreplyClassroomTab(context);
-    if (
-      lobbyTab &&
-      ((await isPreplyClassroomLiveLesson(lobbyTab)) ||
-        (await preplyEnterClassroomInDom(lobbyTab)))
-    ) {
-      page = await ensurePreplyClassroomJoined(lobbyTab, {
-        locale,
-        fast: true,
-      });
-      await sendPreplyClassroomChatBubble(page, params.text, params.typing);
-      return;
-    }
-
-    const homeTab = findPreplyHomeTab(context);
-    page = homeTab ?? (await acquirePreplyLessonPage(context, startUrl));
-    page = await ensurePreplyClassroomJoined(page, {
-      locale,
-      fast: true,
-    });
-
+    const page = await acquirePreplyClassroomChatPage(browser);
     await sendPreplyClassroomChatBubble(page, params.text, params.typing);
   } finally {
     // connectOverCDP: never browser.close() — shuts down the Dolphin profile window.

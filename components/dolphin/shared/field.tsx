@@ -48,6 +48,22 @@ export const DOLPHIN_MONO_INPUT_CLASS = `${DOLPHIN_INPUT_CLASS} font-mono text-s
 /** Compact mono line — proxy / account paste rows. */
 export const DOLPHIN_TOOL_COMPACT_MONO_CLASS = `w-full ${DOLPHIN_COMPACT_HEIGHT_CLASS} ${DOLPHIN_FIELD_SURFACE} px-3 font-mono text-xs tracking-tight`;
 
+/** Popup / dense mail-login panels — shorter controls. */
+export const DOLPHIN_TOOL_DENSE_INPUT_CLASS = `min-w-0 flex-1 ${DOLPHIN_TOOL_COMPACT_MONO_CLASS}`;
+
+export const DOLPHIN_TOOL_DENSE_SELECT_CLASS = `w-full ${DOLPHIN_COMPACT_HEIGHT_CLASS} ${DOLPHIN_FIELD_SURFACE} px-2.5 text-xs`;
+
+export const DOLPHIN_TOOL_DENSE_STACK_CLASS = "flex w-full flex-col gap-2.5";
+
+export const DOLPHIN_TOOL_DENSE_SECTION_CLASS =
+  "rounded-lg border border-zinc-200/90 bg-zinc-50/50 p-2 dark:border-zinc-700/80 dark:bg-zinc-800/30";
+
+export const DOLPHIN_TOOL_DENSE_PRIMARY_BTN_CLASS =
+  "inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white";
+
+export const DOLPHIN_TOOL_DENSE_ADD_SLOT_BTN_CLASS =
+  "inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-zinc-300 bg-white px-2 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700";
+
 export const DOLPHIN_TOOL_COMPACT_BTN_CLASS =
   "inline-flex h-9 shrink-0 items-center rounded-lg px-3 text-xs font-semibold";
 

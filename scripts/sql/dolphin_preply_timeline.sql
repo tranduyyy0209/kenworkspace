@@ -1,6 +1,9 @@
 -- Shared Preply daily timeline (duykfc, quang1810kfc, … see the same schedule).
 -- JSON shape in `phases`: { "profiles": [{ "id": "a"|"b"|"c", "label": "..." }], "phases": [...] }
--- Run once in Supabase SQL editor.
+--
+-- Fresh install: run this file once in Supabase SQL editor.
+-- If API says "column dolphin_preply_timeline.id does not exist", the table is an
+-- older per-user schema — run dolphin_preply_timeline_shared.sql instead (then reload).
 
 create table if not exists public.dolphin_preply_timeline (
   id text primary key default 'shared' check (id = 'shared'),

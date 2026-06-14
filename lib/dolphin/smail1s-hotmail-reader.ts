@@ -1,10 +1,7 @@
 import type { Page } from "playwright-core";
-import { randomPauseMs } from "@/lib/dolphin/human-random";
 import { approachClickLocator } from "@/lib/dolphin/playwright-human-macro";
 import { DOLPHIN_HOTMAIL_READER_URL } from "@/lib/dolphin/constants";
-import {
-  typeCredentialLineHuman,
-} from "@/lib/dolphin/playwright-human-typing";
+import { pasteFieldText } from "@/lib/dolphin/playwright-human-typing";
 
 export function isSmail1sReaderUrl(url: string): boolean {
   try {
@@ -26,15 +23,12 @@ export async function submitSmail1sMailboxCheck(
   }
 
   page.setDefaultTimeout(30_000);
-  log("smail1s: typing account line", line.slice(0, 48) + (line.length > 48 ? "…" : ""));
+  log("smail1s: paste account line", line.slice(0, 48) + (line.length > 48 ? "…" : ""));
 
   const textarea = page.locator("#data").first();
   await textarea.waitFor({ state: "visible", timeout: 18_000 });
-  await typeCredentialLineHuman(textarea, line, page);
-  log("smail1s: account line complete in #data");
-  await new Promise((r) =>
-    setTimeout(r, randomPauseMs(450, 1_400)),
-  );
+  await pasteFieldText(textarea, line);
+  log("smail1s: account line pasted into #data");
 
   const checkBtn = page
     .getByRole("button", { name: /kiểm tra hộp thư/i })

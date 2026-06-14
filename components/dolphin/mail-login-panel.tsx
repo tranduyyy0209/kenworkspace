@@ -17,6 +17,10 @@ import {
   DOLPHIN_TOOL_COMPACT_BTN_PRIMARY_CLASS,
   DOLPHIN_TOOL_COMPACT_BTN_SECONDARY_CLASS,
   DOLPHIN_TOOL_COMPACT_MONO_CLASS,
+  DOLPHIN_TOOL_DENSE_INPUT_CLASS,
+  DOLPHIN_TOOL_DENSE_SELECT_CLASS,
+  DOLPHIN_TOOL_DENSE_SECTION_CLASS,
+  DOLPHIN_TOOL_DENSE_STACK_CLASS,
   DOLPHIN_TOOL_GROW_CLASS,
   DOLPHIN_TOOL_PRIMARY_BTN_CLASS,
   DOLPHIN_TOOL_ROW_CLASS,
@@ -87,12 +91,20 @@ type PanelProps = {
   showBanner?: boolean;
   /** Hide per-slot submit — use page-level batch button instead. */
   hideSubmit?: boolean;
+  /** Tighter popup layout — smaller fields and sections. */
+  dense?: boolean;
   onProviderChange?: (provider: NotesMailProvider) => void;
 };
 
 export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
   function MailLoginPanel(
-    { slot = "A", showBanner = true, hideSubmit = false, onProviderChange },
+    {
+      slot = "A",
+      showBanner = true,
+      hideSubmit = false,
+      dense = false,
+      onProviderChange,
+    },
     ref,
   ) {
   const { t } = useI18n();
@@ -528,21 +540,34 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
       : t("mailLoginPasteParseFailed");
 
   const idPrefix = `mail-login-${slot.toLowerCase()}`;
+  const stackClass = dense ? DOLPHIN_TOOL_DENSE_STACK_CLASS : DOLPHIN_TOOL_STACK_CLASS;
+  const sectionClass = dense
+    ? DOLPHIN_TOOL_DENSE_SECTION_CLASS
+    : DOLPHIN_TOOL_SECTION_CLASS;
+  const profileInputClass = dense ? DOLPHIN_TOOL_DENSE_INPUT_CLASS : DOLPHIN_TOOL_GROW_CLASS;
+  const selectClass = dense
+    ? DOLPHIN_TOOL_DENSE_SELECT_CLASS
+    : DOLPHIN_TOOL_SELECT_CLASS;
+  const fieldCompact = dense;
+  const rowClass = dense
+    ? "flex w-full min-w-0 flex-wrap items-stretch gap-2"
+    : DOLPHIN_TOOL_ROW_CLASS;
 
   return (
-    <div className={DOLPHIN_TOOL_STACK_CLASS}>
+    <div className={stackClass}>
       {showBanner ? <DolphinHostingBanner /> : null}
 
-      <section className={DOLPHIN_TOOL_SECTION_CLASS}>
+      <section className={sectionClass}>
         <h3 className={DOLPHIN_TOOL_SECTION_TITLE_CLASS}>
           {t("mailLoginSectionProfile")}
         </h3>
         <div className={DOLPHIN_TOOL_SECTION_INNER_CLASS}>
-          <div className={DOLPHIN_TOOL_ROW_CLASS}>
+          <div className={rowClass}>
             <Field
               label={t("mailLoginProfileNameLabel")}
               htmlFor={`${idPrefix}-profile-name`}
               className="min-w-0 flex-[1.6]"
+              compact={fieldCompact}
             >
               <input
                 id={`${idPrefix}-profile-name`}
@@ -551,7 +576,7 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
                 onChange={(e) => setProfileName(e.target.value)}
                 placeholder={t("mailLoginProfileNamePlaceholder")}
                 disabled={false}
-                className={DOLPHIN_TOOL_GROW_CLASS}
+                className={profileInputClass}
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -559,11 +584,12 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
             <Field
               label={t("mailLoginProviderLabel")}
               htmlFor={`${idPrefix}-provider`}
-              className="min-w-0 flex-1 sm:min-w-[11rem]"
+              className="min-w-0 flex-1 sm:min-w-[9rem]"
+              compact={fieldCompact}
             >
               <select
                 id={`${idPrefix}-provider`}
-                className={DOLPHIN_TOOL_SELECT_CLASS}
+                className={selectClass}
                 value={mailProvider}
                 onChange={(e) =>
                   setMailProvider(
@@ -579,11 +605,12 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
               <Field
                 label={t("mailLoginGmailVerifyLabel")}
                 htmlFor={`${idPrefix}-gmail-mode`}
-                className="min-w-0 flex-1 sm:min-w-[12rem]"
+                className="min-w-0 flex-1 sm:min-w-[10rem]"
+                compact={fieldCompact}
               >
                 <select
                   id={`${idPrefix}-gmail-mode`}
-                  className={DOLPHIN_TOOL_SELECT_CLASS}
+                  className={selectClass}
                   value={gmailVerificationMode}
                   onChange={(e) =>
                     setGmailVerificationMode(
@@ -604,7 +631,7 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
         </div>
       </section>
 
-      <section className={DOLPHIN_TOOL_SECTION_CLASS}>
+      <section className={sectionClass}>
         <h3 className={DOLPHIN_TOOL_SECTION_TITLE_CLASS}>
           {t("mailLoginSectionProxy")}
         </h3>
@@ -616,7 +643,7 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
         />
       </section>
 
-      <section className={DOLPHIN_TOOL_SECTION_CLASS}>
+      <section className={sectionClass}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h3 className={`${DOLPHIN_TOOL_SECTION_TITLE_CLASS} mb-0`}>
             {t("mailLoginSectionAccounts")}
@@ -684,7 +711,7 @@ export const MailLoginPanel = forwardRef<MailLoginPanelHandle, PanelProps>(
               {notesMailPoolMsg}
             </p>
           ) : null}
-          {mailProvider === "hotmail" ? (
+          {!dense && mailProvider === "hotmail" ? (
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {t("mailLoginReaderLineHint")}
             </p>

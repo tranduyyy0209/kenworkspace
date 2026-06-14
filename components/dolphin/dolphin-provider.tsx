@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import {
   useCallback,
   useEffect,
@@ -63,6 +64,22 @@ import type {
   LoginResult,
   ProfilePair,
 } from "@/lib/dolphin/types";
+
+const MailLoginFloatingLauncher = dynamic(
+  () =>
+    import("@/components/dolphin/mail-login-floating-launcher").then(
+      (m) => m.MailLoginFloatingLauncher,
+    ),
+  { ssr: false },
+);
+
+const PreplySignupPopupLauncher = dynamic(
+  () =>
+    import("@/components/dolphin/preply-signup-popup-launcher").then(
+      (m) => m.PreplySignupPopupLauncher,
+    ),
+  { ssr: false },
+);
 
 const INITIAL_STATE: DolphinState = {
   status: "idle",
@@ -1141,6 +1158,10 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DolphinContext.Provider value={value}>{children}</DolphinContext.Provider>
+    <DolphinContext.Provider value={value}>
+      {children}
+      <MailLoginFloatingLauncher />
+      <PreplySignupPopupLauncher />
+    </DolphinContext.Provider>
   );
 }

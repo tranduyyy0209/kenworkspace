@@ -8,11 +8,6 @@ import type { TranslationKey } from "@/lib/i18n";
 const TABS: { href: string; labelKey: TranslationKey; match: (path: string) => boolean }[] =
   [
     {
-      href: "/dolphin/mail-login",
-      labelKey: "mailLoginNav",
-      match: (p) => p === "/dolphin/mail-login" || p.startsWith("/dolphin/mail-login/"),
-    },
-    {
       href: "/dolphin/timeline",
       labelKey: "preplyTimelineNav",
       match: (p) => p === "/dolphin/timeline" || p.startsWith("/dolphin/timeline/"),
