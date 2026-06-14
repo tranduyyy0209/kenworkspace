@@ -116,6 +116,9 @@ function splitInLessonBubbles(
 /** Client-side backup dedupe (server registry is authoritative across accounts). */
 const MAX_HASH_RING = 500;
 
+/** Max wait when resolving chat pair before first automated send. */
+const CHAT_PAIR_FETCH_TIMEOUT_MS = 120_000;
+
 /** Per-run typing sim flags (high entropy; avoids identical API payloads). */
 function samplePreplyHelloTyping(): { typoSim: boolean; pasteSim: boolean } {
   return {
@@ -593,6 +596,9 @@ export function DolphinOpenProfilePairPanel({
   const inLessonFetchPromiseRef = useRef<Promise<InLessonThread | null> | null>(
     null,
   );
+  const pretrialPairFetchPromiseRef = useRef<Promise<PretrialPair | null> | null>(
+    null,
+  );
 
   useEffect(() => {
     inLessonThreadRef.current = inLessonThread;
@@ -875,15 +881,6 @@ export function DolphinOpenProfilePairPanel({
     setStudentSendInput(formatDatetimeLocalValueExact(rolled.studentAt));
   }
 
-  const pretrialMessagesWithinAutomationLimit =
-    pair !== null &&
-    normalizeMessageForPreplyComposer(pair.teacher).length <=
-      PREPLY_HELLO_AUTOMATION_MAX_CHARS &&
-    normalizeMessageForPreplyComposer(pair.student).length <=
-      PREPLY_HELLO_AUTOMATION_MAX_CHARS &&
-    normalizeMessageForPreplyComposer(pair.catalog).length <=
-      PREPLY_HELLO_AUTOMATION_MAX_CHARS;
-
   const inLessonCharsOk =
     inLessonThread?.messages.every(
       (m) =>
@@ -911,86 +908,99 @@ export function DolphinOpenProfilePairPanel({
 
   const lastPretrialSubjectRef = useRef<Subject | null>(null);
 
+  async function fetchPretrialPairFromApi(): Promise<PretrialPair | null> {
+    try {
+      const res = await fetch("/api/preply-chat-pair", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "pretrial_pair",
+          subject,
+          pretrialExcludeHashes: loadHashRingKeys(keys.ringKey),
+          catalogExcludeHashes: loadHashRingKeys(keys.catalogRingKey),
+        }),
+      });
+      const raw = (await res.json().catch(() => null)) as {
+        messages?: { role: string; text: string }[];
+        error?: string;
+        pretrialContentHash?: string;
+        catalogContentHash?: string;
+        catalog?: string;
+      } | null;
+      if (!res.ok) {
+        const msg = raw?.error || "Request failed";
+        setPairError(msg);
+        return null;
+      }
+      const msgs = raw?.messages;
+      if (!Array.isArray(msgs) || msgs.length < 2) {
+        setPairError("Invalid response");
+        return null;
+      }
+      const teacher = msgs.find((m) => m.role === "teacher")?.text;
+      const student = msgs.find((m) => m.role === "student")?.text;
+      const catalog =
+        typeof raw?.catalog === "string" && raw.catalog.trim()
+          ? raw.catalog
+          : "";
+      if (!teacher || !student || !catalog) {
+        setPairError("Invalid response");
+        return null;
+      }
+      const resolved = { teacher, student, catalog };
+      setPair(resolved);
+      setPairError(null);
+      pairContentHashRef.current =
+        typeof raw?.pretrialContentHash === "string"
+          ? raw.pretrialContentHash
+          : null;
+      catalogContentHashRef.current =
+        typeof raw?.catalogContentHash === "string"
+          ? raw.catalogContentHash
+          : null;
+      return resolved;
+    } catch {
+      setPairError("Network error");
+      return null;
+    }
+  }
+
+  function beginPretrialPairPromise(): Promise<PretrialPair | null> {
+    if (pair?.teacher && pair.student && pair.catalog) {
+      return Promise.resolve(pair);
+    }
+    if (pretrialPairFetchPromiseRef.current) {
+      return pretrialPairFetchPromiseRef.current;
+    }
+    setPairLoading(true);
+    setPairError(null);
+    const pending = fetchPretrialPairFromApi().finally(() => {
+      if (pretrialPairFetchPromiseRef.current === pending) {
+        pretrialPairFetchPromiseRef.current = null;
+      }
+      setPairLoading(false);
+    });
+    pretrialPairFetchPromiseRef.current = pending;
+    return pending;
+  }
+
+  /** Reset pretrial pair on subject change — fetch lazily on Start only. */
   useEffect(() => {
     if (!allowed || alwaysLessonChatTabs) return;
     if (lastPretrialSubjectRef.current !== subject) {
       scheduleGenRef.current += 1;
       lastPretrialSubjectRef.current = subject;
+      pretrialPairFetchPromiseRef.current = null;
+      setPair(null);
+      setPairError(null);
+      setPairPreviewShown(false);
     }
     const prior = loadArmedKeys(keys.armedKey);
     if (prior && prior.subject !== subject) {
       clearArmedKeys(keys.armedKey);
       setArmedResume(null);
     }
-    let cancelled = false;
-    setPair(null);
-    setPairError(null);
-    setWsTutor(null);
-    setWsStudent(null);
-    setTutorStartError(null);
-    setStudentStartError(null);
-    setPairPreviewShown(false);
-    setPairLoading(true);
-    (async () => {
-      try {
-        const res = await fetch("/api/preply-chat-pair", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            kind: "pretrial_pair",
-            subject,
-            pretrialExcludeHashes: loadHashRingKeys(keys.ringKey),
-            catalogExcludeHashes: loadHashRingKeys(keys.catalogRingKey),
-          }),
-        });
-        const raw = (await res.json().catch(() => null)) as {
-          messages?: { role: string; text: string }[];
-          error?: string;
-          pretrialContentHash?: string;
-          catalogContentHash?: string;
-          catalog?: string;
-        } | null;
-        if (!res.ok) {
-          const msg = raw?.error || "Request failed";
-          if (!cancelled) setPairError(msg);
-          return;
-        }
-        const msgs = raw?.messages;
-        if (!Array.isArray(msgs) || msgs.length < 2) {
-          if (!cancelled) setPairError("Invalid response");
-          return;
-        }
-        const teacher = msgs.find((m) => m.role === "teacher")?.text;
-        const student = msgs.find((m) => m.role === "student")?.text;
-        const catalog =
-          typeof raw?.catalog === "string" && raw.catalog.trim()
-            ? raw.catalog
-            : "";
-        if (!teacher || !student || !catalog) {
-          if (!cancelled) setPairError("Invalid response");
-          return;
-        }
-        if (!cancelled) {
-          setPair({ teacher, student, catalog });
-          pairContentHashRef.current =
-            typeof raw?.pretrialContentHash === "string"
-              ? raw.pretrialContentHash
-              : null;
-          catalogContentHashRef.current =
-            typeof raw?.catalogContentHash === "string"
-              ? raw.catalogContentHash
-              : null;
-        }
-      } catch {
-        if (!cancelled) setPairError("Network error");
-      } finally {
-        if (!cancelled) setPairLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [subject, allowed, keys.ringKey, keys.armedKey, alwaysLessonChatTabs]);
+  }, [subject, allowed, keys.armedKey, alwaysLessonChatTabs]);
 
   useEffect(() => {
     if (!allowed || !alwaysLessonChatTabs) return;
@@ -1013,14 +1023,6 @@ export function DolphinOpenProfilePairPanel({
       return;
     }
 
-    // Slot B / empty pair: skip OpenAI until both Dolphin profiles are chosen (saves ~50s server work on page load).
-    if (!tutorProfileId.trim() || !studentProfileId.trim()) {
-      setInLessonThread(null);
-      setInLessonError(null);
-      setInLessonLoading(false);
-      return;
-    }
-
     if (lastInLessonDepsRef.current !== depKey) {
       const armedLesson = loadArmedKeys(keys.armedKey);
       const lessonRunning =
@@ -1029,21 +1031,14 @@ export function DolphinOpenProfilePairPanel({
         (armedLesson?.kind === "lesson" && armedLesson.tutorSent);
       if (!lessonRunning) {
         scheduleGenRef.current += 1;
+        inLessonFetchPromiseRef.current = null;
+        setInLessonThread(null);
+        setInLessonError(null);
+        setInLessonPreviewShown(false);
       }
       lastInLessonDepsRef.current = depKey;
     }
-    let cancelled = false;
-    inLessonFetchPromiseRef.current = null;
-    setInLessonPreviewShown(false);
-    setInLessonThread(null);
-    setInLessonError(null);
-    setInLessonLoading(true);
-    void beginInLessonThreadPromise(null, 120_000).finally(() => {
-      if (!cancelled) setInLessonLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
+    setInLessonLoading(false);
   }, [
     subject,
     lessonLength,
@@ -1054,15 +1049,15 @@ export function DolphinOpenProfilePairPanel({
     studentProfileId,
   ]);
 
-  const automationMessagesReady = alwaysLessonChatTabs
+  const canStartProfiles = alwaysLessonChatTabs
     ? Boolean(tutorProfileId.trim()) &&
       Boolean(studentProfileId.trim()) &&
       scheduleFeasible
-    : !pairLoading && pair !== null && pairError === null;
-
-  const messagesWithinAutomationCharLimit = alwaysLessonChatTabs
-    ? true
-    : pretrialMessagesWithinAutomationLimit;
+    : flat
+      ? true
+      : Boolean(tutorProfileId.trim()) &&
+        Boolean(studentProfileId.trim()) &&
+        scheduleFeasible;
 
   async function fetchInLessonThreadFromApi(
     timeoutMs: number,
@@ -1160,6 +1155,8 @@ export function DolphinOpenProfilePairPanel({
     if (inLessonFetchPromiseRef.current) {
       return inLessonFetchPromiseRef.current;
     }
+    setInLessonLoading(true);
+    setInLessonError(null);
     const pending = fetchInLessonThreadFromApi(timeoutMs);
     inLessonFetchPromiseRef.current = pending;
     void pending.finally(() => {
@@ -1168,6 +1165,36 @@ export function DolphinOpenProfilePairPanel({
       }
     });
     return pending;
+  }
+
+  async function ensurePretrialPairSnap(
+    snap: PretrialPair,
+  ): Promise<PretrialPair | null> {
+    if (snap.teacher && snap.student && snap.catalog) {
+      return snap;
+    }
+    const resolved = await beginPretrialPairPromise();
+    if (!resolved) {
+      toast.error(pairError || t("dolphinOpenProfileStartNeedsPair"));
+      return null;
+    }
+    const charsOk =
+      normalizeMessageForPreplyComposer(resolved.teacher).length <=
+        PREPLY_HELLO_AUTOMATION_MAX_CHARS &&
+      normalizeMessageForPreplyComposer(resolved.student).length <=
+        PREPLY_HELLO_AUTOMATION_MAX_CHARS &&
+      normalizeMessageForPreplyComposer(resolved.catalog).length <=
+        PREPLY_HELLO_AUTOMATION_MAX_CHARS;
+    if (!charsOk) {
+      toast.error(
+        t("dolphinOpenProfilePretrialMessageTooLong").replace(
+          "{max}",
+          String(PREPLY_HELLO_AUTOMATION_MAX_CHARS),
+        ),
+      );
+      return null;
+    }
+    return resolved;
   }
 
   type PostStartInLesson = {
@@ -1734,7 +1761,7 @@ export function DolphinOpenProfilePairPanel({
         inLessonOverride ?? (alwaysLessonChatTabs ? inLessonThread : null);
 
       const inLessonThreadPromise = alwaysLessonChatTabs
-        ? beginInLessonThreadPromise(ilThread, 120_000)
+        ? beginInLessonThreadPromise(ilThread, CHAT_PAIR_FETCH_TIMEOUT_MS)
         : null;
 
       if (mode === "fresh") {
@@ -2214,6 +2241,12 @@ export function DolphinOpenProfilePairPanel({
       }
 
       const pretrialCatalogAt = rolled.studentCatalogAt;
+      let activePretrialPair = pairSnap;
+      if (!usePairedInLesson) {
+        const resolvedPair = await ensurePretrialPairSnap(pairSnap);
+        if (!resolvedPair) return;
+        activePretrialPair = resolvedPair;
+      }
       if (
         !usePairedInLesson &&
         pretrialCatalogAt &&
@@ -2234,7 +2267,7 @@ export function DolphinOpenProfilePairPanel({
         );
         await runStudentCatalogOutreach(
           sid,
-          pairSnap.catalog,
+          activePretrialPair.catalog,
           wsStudentRef.current ?? undefined,
         );
         if (isCancelled()) return;
@@ -2276,7 +2309,7 @@ export function DolphinOpenProfilePairPanel({
         if (isCancelled()) return;
         const tutorRes = await postStart(
           tid,
-          pairSnap.teacher,
+          activePretrialPair.teacher,
           typingTutor,
           "tutor",
           tutorInLesson,
@@ -2299,7 +2332,7 @@ export function DolphinOpenProfilePairPanel({
             studentProfileId: sid,
             subject,
             lessonStartInput,
-            pair: pairSnap,
+            pair: activePretrialPair,
             plannedStudentCatalogAt:
               pretrialCatalogAt?.toISOString() ?? prev?.plannedStudentCatalogAt,
             plannedTutorAt: rolled.tutorAt.toISOString(),
@@ -2331,7 +2364,7 @@ export function DolphinOpenProfilePairPanel({
         if (isCancelled()) return;
         const studentRes = await postStart(
           sid,
-          pairSnap.student,
+          activePretrialPair.student,
           typingStudent,
           "student",
           studentInLesson,
@@ -2570,20 +2603,11 @@ export function DolphinOpenProfilePairPanel({
       toast.error(t("dolphinOpenProfileNeedBothIds"));
       return;
     }
-    // flat mode: tutor is optional (auto-rotate), no blocking check needed
-    if (!alwaysLessonChatTabs) {
-      if (!automationMessagesReady || !pair) {
-        toast.error(t("dolphinOpenProfileStartNeedsPair"));
-        return;
-      }
-    }
-
-    if (!messagesWithinAutomationCharLimit) {
+    if (!canStartProfiles) {
       toast.error(
-        t("dolphinOpenProfilePretrialMessageTooLong").replace(
-          "{max}",
-          String(PREPLY_HELLO_AUTOMATION_MAX_CHARS),
-        ),
+        alwaysLessonChatTabs
+          ? t("dolphinOpenProfileInvalidLessonStart")
+          : t("dolphinOpenProfileInvalidOpenTimes"),
       );
       return;
     }
@@ -2742,6 +2766,15 @@ export function DolphinOpenProfilePairPanel({
 
     persistFormDraft();
 
+    if (alwaysLessonChatTabs) {
+      void beginInLessonThreadPromise(
+        inLessonThreadRef.current,
+        CHAT_PAIR_FETCH_TIMEOUT_MS,
+      );
+    } else {
+      void beginPretrialPairPromise();
+    }
+
     scheduleGenRef.current += 1;
     lessonVoiceArmedGenRef.current = null;
     profilesStoppedRef.current = false;
@@ -2754,7 +2787,7 @@ export function DolphinOpenProfilePairPanel({
     const myGen = scheduleGenRef.current;
     const pairSnap = alwaysLessonChatTabs
       ? { teacher: "", student: "", catalog: "" }
-      : pair!;
+      : (pair ?? { teacher: "", student: "", catalog: "" });
 
     const ilOverride =
       alwaysLessonChatTabs && inLessonThreadRef.current
@@ -2836,12 +2869,7 @@ export function DolphinOpenProfilePairPanel({
           <button
             type="button"
             onClick={() => void handleStartBoth()}
-            disabled={
-              !allowed ||
-              !automationMessagesReady ||
-              (!alwaysLessonChatTabs && pairLoading) ||
-              !messagesWithinAutomationCharLimit
-            }
+            disabled={!allowed || !canStartProfiles}
             className={`inline-flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white ${alwaysLessonChatTabs ? "bg-zinc-900 py-3" : "rounded-xl bg-zinc-900 py-3"}`}
           >
             {bulkRunState?.canRun && bulkRunState.pairs.length > 0

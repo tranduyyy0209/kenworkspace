@@ -19,6 +19,7 @@ import {
   CalendarClock,
   CalendarDays,
   ChessKing,
+  Clock,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -157,6 +158,7 @@ const preplySectionLinks: {
   labelKey: TranslationKey;
   icon: LucideIcon;
 }[] = [
+  { href: "/dolphin/timeline", labelKey: "preplyTimelineNav", icon: Clock },
   { href: "/dolphin/mail-login", labelKey: "mailLoginNav", icon: Mail },
   { href: "/dolphin/referral-links", labelKey: "dolphinReferralLinks", icon: Link },
   { href: "/preply-login", labelKey: "preplyLogin", icon: LogIn },

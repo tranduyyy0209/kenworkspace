@@ -1,8 +1,9 @@
 /** Sidebar nhóm Preply: chỉ hiện khi đăng nhập bằng một trong các username (không phân biệt hoa thường). */
 const PREPLY_SIDEBAR_USERNAMES = new Set([
   "duykfc",
-  "ngoclam2000",
+  "quang",
   "quang1810kfc",
+  "ngoclam2000",
 ]);
 
 export function userHasPreplyFeatureAccess(

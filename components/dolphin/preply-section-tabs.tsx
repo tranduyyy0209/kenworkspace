@@ -13,6 +13,11 @@ const TABS: { href: string; labelKey: TranslationKey; match: (path: string) => b
       match: (p) => p === "/dolphin/mail-login" || p.startsWith("/dolphin/mail-login/"),
     },
     {
+      href: "/dolphin/timeline",
+      labelKey: "preplyTimelineNav",
+      match: (p) => p === "/dolphin/timeline" || p.startsWith("/dolphin/timeline/"),
+    },
+    {
       href: "/dolphin/referral-links",
       labelKey: "dolphinReferralLinks",
       match: (p) =>
