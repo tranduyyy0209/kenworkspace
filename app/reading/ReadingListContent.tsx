@@ -56,6 +56,7 @@ export function ReadingListContent() {
   const [progressMap, setProgressMap] = useState<
     Map<string, ReadingProgressEntry>
   >(new Map());
+
   useEffect(() => {
     let cancelled = false;
     void getReadingProgressMap().then((map) => {

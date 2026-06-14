@@ -19,8 +19,9 @@ import "@/components/ielts/ielts-exam-pdf.css";
 import { exportIeltsExamToPdf } from "@/lib/export-ielts-exam-pdf";
 import { getListeningAudioUrls, getListeningTest } from "@/lib/listening-data";
 import {
-  getPartContentAsync,
+  getPartContent,
   getChooseTwoBlocksForPart,
+  hasListeningPartContent,
   type PartContentMap,
 } from "@/lib/listening-part-content";
 import { markListeningPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
@@ -38,9 +39,9 @@ import {
 import {
   bundledListeningDetailedExplanationsAsync,
   bundledListeningExplanationsAsync,
-  getBundledListeningEvidenceRows,
   hasBundledListeningEvidence,
 } from "@/lib/listening-bundled-evidence";
+import { getBundledListeningEvidenceRows } from "@/lib/listening-answer-store";
 import { getDolAnswerSeekTimes } from "@/lib/dol-listening-review";
 import { scrollPassageToEvidenceQuote } from "@/lib/ielts-explanation/scroll-to-evidence";
 import type { ParsedExplanation } from "@/lib/ielts-explanation/types";
@@ -172,27 +173,10 @@ export default function ListeningTestPage() {
   );
   const set = data?.set;
   const correctAnswers = data?.correctAnswers;
-  const [loadedPartContent, setLoadedPartContent] = useState<PartContentMap | null>(null);
-  const [contentLoading, setContentLoading] = useState(true);
-
-  useEffect(() => {
-    if (!data) {
-      setLoadedPartContent(null);
-      setContentLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setContentLoading(true);
-    void getPartContentAsync(data.set.id, data.id).then((content) => {
-      if (!cancelled) {
-        setLoadedPartContent(content);
-        setContentLoading(false);
-      }
-    });
-    return () => { cancelled = true; };
-  }, [data?.set.id, data?.id]);
-
-  const resolvedPartContent = loadedPartContent;
+  const resolvedPartContent = useMemo(
+    () => (data ? getPartContent(data.set.id, data.id) : null),
+    [data?.set.id, data?.id],
+  );
   const chooseTwoPairs = useMemo(
     () => collectChooseTwoPairsFromPartContent(resolvedPartContent),
     [resolvedPartContent],
@@ -1005,15 +989,21 @@ export default function ListeningTestPage() {
     focusRange,
   ]);
   if (!data) return notFound();
-  if (contentLoading) {
+  if (!hasListeningPartContent(resolvedPartContent)) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center text-zinc-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden />
-        Loading test…
+      <div className="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          Could not load this listening test.
+        </p>
+        <Link
+          href="/listening"
+          className="rounded-lg border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200"
+        >
+          Back to tests
+        </Link>
       </div>
     );
   }
-  if (!resolvedPartContent) return notFound();
   const questionsPanel = (
     <div className="space-y-5">{currentPartJsx}</div>
   );
@@ -1581,7 +1571,7 @@ export default function ListeningTestPage() {
           examLabel={data.set.examLabel}
           testLabel={data.label}
           setId={setId}
-          partContent={resolvedPartContent}
+          partContent={resolvedPartContent!}
           answers={answers}
           submitted={submitted}
           isCorrect={isCorrect}

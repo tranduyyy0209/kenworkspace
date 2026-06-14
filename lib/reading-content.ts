@@ -1,6 +1,6 @@
 import type { NotesSection } from "@/lib/listening-notes-schema";
 import type { Part1CellPart } from "@/lib/listening-part-content";
-import { engnovateReadingContentKeys } from "./engnovate-reading-generated/keys";
+import { engnovateReadingContent } from "./engnovate-reading-generated/content";
 import { isCambridgeNoParserRange } from "@/lib/cambridge-no-parser";
 import { normalizeReadingContent } from "@/lib/reading-normalize";
 import { formatReadingPassageContent } from "@/lib/reading-passage-format";
@@ -1296,35 +1296,21 @@ G. The evidence so far, however, indicates that these consequences aren't always
         },
     },
 };
-let engnovateReadingContentCache: Record<string, ReadingContentMap> | null = null;
-let engnovateReadingContentLoad: Promise<Record<string, ReadingContentMap>> | null = null;
-
-async function loadEngnovateReadingContent(): Promise<Record<string, ReadingContentMap>> {
-    if (engnovateReadingContentCache) return engnovateReadingContentCache;
-    if (!engnovateReadingContentLoad) {
-        engnovateReadingContentLoad = import("./engnovate-reading-generated/content").then(
-            (mod) => {
-                engnovateReadingContentCache = mod.engnovateReadingContent as Record<
-                    string,
-                    ReadingContentMap
-                >;
-                return engnovateReadingContentCache;
-            },
-        );
-    }
-    return engnovateReadingContentLoad;
-}
-
-function getEngnovateEntry(
-    map: Record<string, ReadingContentMap>,
-    key: string,
-): ReadingContentMap | undefined {
-    return map[key];
+export function isReadingContentReady(
+    content: ReadingContentMap | null | undefined,
+): boolean {
+    return (
+        content != null &&
+        "passages" in content &&
+        "parts" in content &&
+        Array.isArray(content.passages) &&
+        content.passages.length > 0
+    );
 }
 
 export function hasTestContent(setId: string, testId: string): boolean {
     const key = `${setId}|${testId}`;
-    return key in contentByTest || engnovateReadingContentKeys.has(key);
+    return key in contentByTest || key in engnovateReadingContent;
 }
 
 function formatReadingPassages(content: ReadingContentMap): ReadingContentMap {
@@ -1341,12 +1327,11 @@ function buildReadingFromPassageData(
     setId: string,
     testId: string,
     test: (typeof readingTestsWithPassages)[string],
-    engnovateMap: Record<string, ReadingContentMap>,
 ): ReadingContentMap {
     const key = `${setId}|${testId}`;
     let built = buildReadingContentFromPassageData(test);
     built = enhanceReadingNotesSections(built, test);
-    const eng = engnovateMap[key];
+    const eng = engnovateReadingContent[key] as ReadingContentMap | undefined;
     if (eng) {
         built = mergeReadingWithEngnovateGaps(built, eng);
     }
@@ -1358,11 +1343,7 @@ function buildReadingFromPassageData(
     return result;
 }
 
-function resolveReadingContent(
-    setId: string,
-    testId: string,
-    engnovateMap: Record<string, ReadingContentMap>,
-): ReadingContentMap | null {
+export function getReadingContent(setId: string, testId: string): ReadingContentMap | null {
     const key = `${setId}|${testId}`;
 
     const handBuilt = contentByTest[key];
@@ -1382,42 +1363,38 @@ function resolveReadingContent(
             test.passages.some((p) => p.questionsText?.trim()));
 
     if (canBuildFromPassageData && test) {
-        return buildReadingFromPassageData(setId, testId, test, engnovateMap);
+        return buildReadingFromPassageData(setId, testId, test);
     }
 
     if (isCambridgeNoParserRange(setId) && !test) {
-        const raw = engnovateMap[key];
+        const raw = engnovateReadingContent[key];
         if (!raw) return null;
         return formatReadingPassages({
-            ...raw,
+            ...(raw as ReadingContentMap),
             noParserRules: true,
-            passages: raw.passages.map((p) => ({
+            passages: (raw as ReadingContentMap).passages.map((p) => ({
                 ...p,
                 content: p.content.trim(),
             })),
         });
     }
 
-    const raw = engnovateMap[key];
+    const raw = engnovateReadingContent[key];
     if (!raw) return null;
-    const normalized = normalizeReadingContent(raw, setId, testId);
+    const normalized = normalizeReadingContent(
+        raw as ReadingContentMap,
+        setId,
+        testId,
+    );
     return formatReadingPassages(normalized);
 }
 
-export function getReadingContent(setId: string, testId: string): ReadingContentMap | null {
-    return resolveReadingContent(
-        setId,
-        testId,
-        engnovateReadingContentCache ?? {},
-    );
-}
-
+/** @deprecated Use getReadingContent — kept for callers that already await. */
 export async function getReadingContentAsync(
     setId: string,
     testId: string,
 ): Promise<ReadingContentMap | null> {
-    const engnovateMap = await loadEngnovateReadingContent();
-    return resolveReadingContent(setId, testId, engnovateMap);
+    return getReadingContent(setId, testId);
 }
 
 /** Question wording around each blank — disambiguates passage highlights (e.g. feathers vs yellow-green feathers). */

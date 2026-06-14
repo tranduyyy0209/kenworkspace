@@ -1,5 +1,5 @@
 import { listeningSets } from "@/lib/listening-data";
-import { getPartContentAsync, hasTestContent } from "@/lib/listening-part-content";
+import { getPartContent, hasTestContent } from "@/lib/listening-part-content";
 import {
   collectListeningPartSections,
   type ListeningPracticeTypeSlug,
@@ -75,7 +75,7 @@ async function buildCatalog(): Promise<Record<ListeningPracticeTypeSlug, Listeni
     }
     for (const test of set.tests) {
       if (!testHasListeningContent(set.id, test.id)) continue;
-      const content = await getPartContentAsync(set.id, test.id);
+      const content = getPartContent(set.id, test.id);
       for (const part of [1, 2, 3, 4] as const) {
         for (const block of collectListeningPartSections(content, part)) {
           out[block.type].push({

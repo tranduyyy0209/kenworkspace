@@ -14,7 +14,8 @@ import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { getReadingTest } from "@/lib/reading-data";
 import {
     buildReadingAnswerLocators,
-    getReadingContentAsync,
+    getReadingContent,
+    isReadingContentReady,
     type ReadingContentMap,
 } from "@/lib/reading-content";
 import { splitReadingPassageParagraphs } from "@/lib/reading-passage-format";
@@ -127,21 +128,10 @@ export default function ReadingTestPage() {
         [sectionPractice],
     );
     const data = useMemo(() => getReadingTest(setId, testId), [setId, testId]);
-    const [content, setContent] = useState<ReadingContentMap | null>(null);
-    const [contentLoading, setContentLoading] = useState(true);
-    useEffect(() => {
-        let cancelled = false;
-        setContentLoading(true);
-        void getReadingContentAsync(setId, testId).then((loaded) => {
-            if (!cancelled) {
-                setContent(loaded);
-                setContentLoading(false);
-            }
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [setId, testId]);
+    const content = useMemo(
+        () => getReadingContent(setId, testId),
+        [setId, testId],
+    );
     const chooseTwoPairs = useMemo(
         () => collectReadingChooseTwoPairs(content),
         [content],
@@ -267,7 +257,7 @@ export default function ReadingTestPage() {
         },
         [setId, testId, answers, correctAnswers, explanationsByQuestion, bundledEvidenceRows, content, data],
     );
-    const hasContent = content != null && "passages" in content && "parts" in content;
+    const hasContent = isReadingContentReady(content);
     const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => {
         if (start >= end)
             return;
@@ -912,15 +902,26 @@ export default function ReadingTestPage() {
         if (!content || !("passages" in content)) return {};
         return buildReadingAnswerLocators(content as ReadingContentMap, currentPart);
     }, [content, currentPart]);
+    const questionTypeByNum = useMemo((): Map<number, string> => {
+        if (!content || !isReadingContentReady(content)) return new Map();
+        const typed = content as ReadingContentMap;
+        const partBlocks = typed.parts[currentPart].blocks;
+        const visible = sectionPractice
+            ? partBlocks.filter((block) =>
+                  blockOverlapsQuestionRange(
+                      block,
+                      sectionPractice.from,
+                      sectionPractice.to,
+                  ),
+              )
+            : partBlocks;
+        return buildReadingQuestionTypeMap(visible, (block) => {
+            const key = readingBlockTypeI18nKey(block);
+            return key ? t(key as TranslationKey) : null;
+        });
+    }, [content, currentPart, sectionPractice, t]);
     if (!data)
         notFound();
-    if (contentLoading) {
-        return (
-            <div className="flex min-h-[40vh] items-center justify-center text-zinc-500">
-                <Loader2 className="h-8 w-8 animate-spin" aria-hidden />
-            </div>
-        );
-    }
     if (!hasContent || !content) {
         return (<div className="mx-auto max-w-2xl space-y-6 rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
@@ -950,14 +951,6 @@ export default function ReadingTestPage() {
               ),
           )
         : partBlocks;
-    const questionTypeByNum = useMemo(
-        () =>
-            buildReadingQuestionTypeMap(visibleBlocks, (block) => {
-                const key = readingBlockTypeI18nKey(block);
-                return key ? t(key as TranslationKey) : null;
-            }),
-        [visibleBlocks, t],
-    );
     const partStart = READING_PART_STARTS[currentPart - 1];
     const partEnd = partStart + READING_PART_COUNTS[currentPart - 1] - 1;
     const sectionQuestionsLabel = sectionPractice

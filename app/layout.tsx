@@ -8,7 +8,7 @@ import { AuthModalLazy } from "@/components/auth-modal-lazy";
 import { AppShell } from "@/components/app-shell";
 import { RouteScopedProviders } from "@/components/route-scoped-providers";
 import { SeoJsonLd } from "@/components/seo-json-ld";
-import { DevChunkRecovery } from "@/components/dev-chunk-recovery";
+import { ChunkRecovery } from "@/components/chunk-recovery";
 import { getSiteUrl } from "@/lib/site-url";
 import { blockSearchIndexing } from "@/lib/search-indexing";
 
@@ -118,7 +118,7 @@ export default function RootLayout({ children, }: Readonly<{
     return (<html lang="en" suppressHydrationWarning>
       <body className={`${inter.variable} ${nunito.variable} font-sans antialiased`} suppressHydrationWarning>
         <SeoJsonLd />
-        <DevChunkRecovery />
+        <ChunkRecovery />
         <div className="flex min-h-screen flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 md:h-screen md:min-h-0 md:overflow-hidden">
           <I18nProvider>
             <AuthProvider>
