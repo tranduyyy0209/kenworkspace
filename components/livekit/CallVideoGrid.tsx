@@ -31,6 +31,12 @@ function displayName(trackRef: TrackReferenceOrPlaceholder): string {
     return trackRef.participant.name || trackRef.participant.identity || "Guest";
 }
 
+function fitForTrack(
+    trackRef: TrackReferenceOrPlaceholder,
+): "cover" | "contain" {
+    return trackRef.source === Track.Source.ScreenShare ? "contain" : "cover";
+}
+
 function CameraOffBadge({
     name,
     size,
@@ -116,10 +122,10 @@ const VideoCell = memo(function VideoCell({
                 <VideoTrack
                     trackRef={trackRef}
                     manageSubscription={false}
-                    className="block min-h-0 min-w-0"
+                    className={`block min-h-0 min-w-0 ${isScreen ? "max-h-full max-w-full" : ""}`}
                     style={{
-                        width: "100%",
-                        height: "100%",
+                        width: isScreen ? "auto" : "100%",
+                        height: isScreen ? "auto" : "100%",
                         maxWidth: "100%",
                         maxHeight: "100%",
                         objectFit: fit,
@@ -485,7 +491,7 @@ export const CallVideoGrid = memo(function CallVideoGrid() {
                 >
                     <VideoTile
                         trackRef={focusTrack}
-                        fit="cover"
+                        fit={fitForTrack(focusTrack)}
                         fillStage
                         hideLabel
                         tileKey={focusKey}
@@ -547,7 +553,7 @@ export const CallVideoGrid = memo(function CallVideoGrid() {
                 <div className="flex h-full min-h-0 w-full flex-1">
                     <VideoTile
                         trackRef={stageTiles[0]}
-                        fit="cover"
+                        fit={fitForTrack(stageTiles[0])}
                         fillStage
                         tileKey={trackKey(stageTiles[0])}
                         pinnedKey={pinnedKey}
@@ -567,7 +573,7 @@ export const CallVideoGrid = memo(function CallVideoGrid() {
                         <VideoTile
                             key={k}
                             trackRef={trackRef}
-                            fit="cover"
+                            fit={fitForTrack(trackRef)}
                             minHeightClass={`min-h-0 ${minH}`}
                             tileKey={k}
                             pinnedKey={pinnedKey}
