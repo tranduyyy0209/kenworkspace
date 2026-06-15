@@ -10,9 +10,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { engnovateWritingContent } from "../lib/engnovate-writing-generated/content";
+import { getReadingContent } from "../lib/reading-content";
 import { normalizeDolUserTestRaw } from "../lib/dol-listening-import/parse-user-test";
 import { dolPublicReadingPageUrl } from "../lib/dol-listening-import/public-page-url";
-import { getIeltsHubCards } from "../lib/ielts-hub-catalog";
+import {
+  getIeltsHubCards,
+  getIeltsHubPracticeSectionCards,
+} from "../lib/ielts-hub-catalog";
 import type { IeltsHubSkill } from "../lib/ielts-hub-types";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -301,13 +305,38 @@ async function loadDolReadingCovers(): Promise<CoverMap> {
   return out;
 }
 
-async function main(): Promise<void> {
-  const covers: CoverMap = {
-    ...loadDolListeningCovers(),
-    ...(await loadDolReadingCovers()),
-    ...loadWritingCovers(),
-  };
+function sectionWikiQuery(card: {
+  id: string;
+  skill: IeltsHubSkill;
+  title: string;
+  questionTypes: string[];
+  questionStart?: number;
+  part?: number;
+}): string {
+  if (card.skill === "reading") {
+    const m = card.id.match(
+      /^reading-section\|(cambridge-\d+)\|(test-\d+)\|p(\d+)/,
+    );
+    if (m) {
+      const [, setId, testId, partStr] = m;
+      const part = Number(partStr);
+      const passageTitle = getReadingContent(setId!, testId!)?.passages?.[part - 1]
+        ?.title;
+      const typeLabel = card.questionTypes[0] ?? "";
+      if (passageTitle) {
+        return `${passageTitle} ${typeLabel} ${card.questionStart ?? ""}`.trim();
+      }
+    }
+  }
+  if (card.skill === "listening") {
+    const typeLabel = card.questionTypes[0] ?? "";
+    return `${typeLabel} ${card.title}`.trim();
+  }
+  return `${card.questionTypes[0] ?? ""} ${card.title}`.trim();
+}
 
+async function loadPracticeSectionCovers(existing: CoverMap): Promise<CoverMap> {
+  const out: CoverMap = {};
   const thumbCache = new Map<string, string | null>();
   const skills: IeltsHubSkill[] = [
     "reading",
@@ -316,60 +345,118 @@ async function main(): Promise<void> {
     "speaking",
   ];
 
-  const needWiki: Array<{ id: string; title: string }> = [];
-  for (const skill of skills) {
-    if (skill === "listening" || skill === "writing" || skill === "reading" || skill === "speaking") {
-      continue;
+  const cards = skills.flatMap((skill) =>
+    getIeltsHubPracticeSectionCards(skill),
+  );
+  console.log(`Section cover lookups: ${cards.length} cards…`);
+
+  for (let i = 0; i < cards.length; i++) {
+    const card = cards[i]!;
+    if (existing[card.id] || out[card.id]) continue;
+
+    const query = sectionWikiQuery(card);
+    let thumb = thumbCache.get(query);
+    if (thumb === undefined) {
+      thumb = await wikipediaThumbForTitle(query);
+      thumbCache.set(query, thumb);
+      await sleep(120);
     }
-    for (const card of getIeltsHubCards(skill)) {
-      if (covers[card.id]) continue;
-      needWiki.push({ id: card.id, title: card.title });
+    if (thumb) {
+      out[card.id] = thumb;
     }
-  }
 
-  const uniqueTitles = [...new Set(needWiki.map((n) => n.title))];
-  console.log(`Wikipedia lookups: ${uniqueTitles.length} unique titles…`);
-
-  for (let i = 0; i < uniqueTitles.length; i++) {
-    const title = uniqueTitles[i]!;
-    const thumb = await wikipediaThumbForTitle(title);
-    thumbCache.set(title, thumb);
-    if ((i + 1) % 10 === 0) {
-      console.log(`  ${i + 1}/${uniqueTitles.length}`);
-    }
-    await sleep(150);
-  }
-
-  for (const { id, title } of needWiki) {
-    const url = thumbCache.get(title);
-    if (url) covers[id] = url;
-  }
-
-  // Full reading tests: first passage cover
-  for (const card of getIeltsHubCards("reading")) {
-    if (card.kind !== "full" || covers[card.id]) continue;
-    const part1 = getIeltsHubCards("reading").find(
-      (c) =>
-        c.kind === "passage" &&
-        c.cambridgeNumber === card.cambridgeNumber &&
-        c.testLabel === card.testLabel &&
-        c.part === 1,
-    );
-    if (part1 && covers[part1.id]) {
-      covers[card.id] = covers[part1.id];
+    if ((i + 1) % 25 === 0) {
+      console.log(`  sections ${i + 1}/${cards.length}`);
     }
   }
+  return out;
+}
 
-  // Speaking: always reuse reading (or listening) test cover — never Wikipedia
-  for (const card of getIeltsHubCards("speaking")) {
-    const setId = card.id.split("|")[1];
-    const testId = card.id.split("|")[2];
-    if (!setId || !testId) continue;
-    const readingFull = covers[`reading-full|${setId}|${testId}`];
-    const listeningFull = covers[`listening-full|${setId}|${testId}`];
-    if (readingFull) covers[card.id] = readingFull;
-    else if (listeningFull) covers[card.id] = listeningFull;
+async function main(): Promise<void> {
+  const sectionsOnly = process.argv.includes("--sections-only");
+  const existing: CoverMap = sectionsOnly && fs.existsSync(OUT)
+    ? (JSON.parse(fs.readFileSync(OUT, "utf8")) as CoverMap)
+    : {};
+
+  const covers: CoverMap = sectionsOnly
+    ? { ...existing }
+    : {
+        ...loadDolListeningCovers(),
+        ...(await loadDolReadingCovers()),
+        ...loadWritingCovers(),
+      };
+
+  if (!sectionsOnly) {
+    const thumbCache = new Map<string, string | null>();
+    const skills: IeltsHubSkill[] = [
+      "reading",
+      "listening",
+      "writing",
+      "speaking",
+    ];
+
+    const needWiki: Array<{ id: string; title: string }> = [];
+    for (const skill of skills) {
+      if (
+        skill === "listening" ||
+        skill === "writing" ||
+        skill === "reading" ||
+        skill === "speaking"
+      ) {
+        continue;
+      }
+      for (const card of getIeltsHubCards(skill)) {
+        if (covers[card.id]) continue;
+        needWiki.push({ id: card.id, title: card.title });
+      }
+    }
+
+    const uniqueTitles = [...new Set(needWiki.map((n) => n.title))];
+    console.log(`Wikipedia lookups: ${uniqueTitles.length} unique titles…`);
+
+    for (let i = 0; i < uniqueTitles.length; i++) {
+      const title = uniqueTitles[i]!;
+      const thumb = await wikipediaThumbForTitle(title);
+      thumbCache.set(title, thumb);
+      if ((i + 1) % 10 === 0) {
+        console.log(`  ${i + 1}/${uniqueTitles.length}`);
+      }
+      await sleep(150);
+    }
+
+    for (const { id, title } of needWiki) {
+      const url = thumbCache.get(title);
+      if (url) covers[id] = url;
+    }
+
+    // Full reading tests: first passage cover
+    for (const card of getIeltsHubCards("reading")) {
+      if (card.kind !== "full" || covers[card.id]) continue;
+      const part1 = getIeltsHubCards("reading").find(
+        (c) =>
+          c.kind === "passage" &&
+          c.cambridgeNumber === card.cambridgeNumber &&
+          c.testLabel === card.testLabel &&
+          c.part === 1,
+      );
+      if (part1 && covers[part1.id]) {
+        covers[card.id] = covers[part1.id];
+      }
+    }
+
+    // Speaking: always reuse reading (or listening) test cover — never Wikipedia
+    for (const card of getIeltsHubCards("speaking")) {
+      const setId = card.id.split("|")[1];
+      const testId = card.id.split("|")[2];
+      if (!setId || !testId) continue;
+      const readingFull = covers[`reading-full|${setId}|${testId}`];
+      const listeningFull = covers[`listening-full|${setId}|${testId}`];
+      if (readingFull) covers[card.id] = readingFull;
+      else if (listeningFull) covers[card.id] = listeningFull;
+    }
   }
+
+  Object.assign(covers, await loadPracticeSectionCovers(covers));
 
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, `${JSON.stringify(covers, null, 2)}\n`);

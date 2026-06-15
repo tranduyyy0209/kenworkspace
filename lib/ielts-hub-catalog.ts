@@ -20,6 +20,7 @@ import {
   uniqueOrderedLabels,
 } from "@/lib/ielts-hub-question-labels";
 import { ieltsHubCoverUrl } from "@/lib/ielts-hub-cover-images";
+import { ieltsHubCoverFromPool } from "@/lib/ielts-hub-cover-pool";
 import {
   LISTENING_PRACTICE_TYPES,
   getListeningPracticeSections,
@@ -767,8 +768,9 @@ export function getIeltsHubCards(skill: IeltsHubSkill): IeltsHubCard[] {
   });
 }
 
-function resolveIeltsHubCoverUrl(card: IeltsHubCard): string | undefined {
-  if (card.kind === "section" && card.part) {
+function sectionCoverAvoidUrls(card: IeltsHubCard): string[] {
+  const avoid: string[] = [];
+  if (card.skill === "reading" || card.skill === "listening") {
     const m = card.id.match(
       /^(?:reading|listening)-section\|(cambridge-\d+)\|(test-\d+)\|p(\d+)/,
     );
@@ -777,24 +779,33 @@ function resolveIeltsHubCoverUrl(card: IeltsHubCard): string | undefined {
       const passageCover = ieltsHubCoverUrl(
         `${card.skill}-passage|${setId}|${testId}|p${part}`,
       );
-      if (passageCover) return passageCover;
+      if (passageCover) avoid.push(passageCover);
     }
   }
-  if (card.kind === "section" && card.skill === "writing") {
+  if (card.skill === "writing") {
     const m = card.id.match(/^writing-section\|(cambridge-\d+)\|(test-\d+)/);
     if (m) {
       const [, setId, testId] = m;
       const fullCover = ieltsHubCoverUrl(`writing-full|${setId}|${testId}`);
-      if (fullCover) return fullCover;
+      if (fullCover) avoid.push(fullCover);
     }
   }
-  if (card.kind === "section" && card.skill === "speaking") {
+  if (card.skill === "speaking") {
     const m = card.id.match(/^speaking-section\|(cambridge-\d+)\|(test-\d+)/);
     if (m) {
       const [, setId, testId] = m;
       const fullCover = ieltsHubCoverUrl(`speaking-full|${setId}|${testId}`);
-      if (fullCover) return fullCover;
+      if (fullCover) avoid.push(fullCover);
     }
+  }
+  return avoid;
+}
+
+function resolveIeltsHubCoverUrl(card: IeltsHubCard): string | undefined {
+  if (card.kind === "section") {
+    const direct = ieltsHubCoverUrl(card.id);
+    if (direct) return direct;
+    return ieltsHubCoverFromPool(card.id, sectionCoverAvoidUrls(card));
   }
   if (card.kind === "full" && (card.skill === "reading" || card.skill === "listening")) {
     const parts = card.id.split("|");

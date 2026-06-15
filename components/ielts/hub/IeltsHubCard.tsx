@@ -43,6 +43,10 @@ function coverCandidates(card: IeltsHubCard): string[] {
   add(card.coverUrl);
   add(ieltsHubCoverUrl(card.id));
 
+  if (card.kind === "section") {
+    return urls;
+  }
+
   if (card.kind === "full" && (card.skill === "reading" || card.skill === "listening")) {
     const parts = card.id.split("|");
     const setId = parts[1];
@@ -190,12 +194,12 @@ export function IeltsHubCardView({
 
         {card.part && card.partLabel ? (
           <span
-            className={`absolute bottom-2 left-2 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide shadow-sm ${ieltsHubPartBadgeClass(card.part)}`}
+            className={`absolute left-2 top-2 max-w-[calc(100%-4.5rem)] truncate rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide shadow-sm ring-1 ring-black/10 backdrop-blur-sm ${ieltsHubPartBadgeClass(card.part)}`}
           >
             {card.partLabel}
           </span>
         ) : card.kind === "full" ? (
-          <span className="absolute bottom-2 left-2 rounded bg-zinc-900/85 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm">
+          <span className="absolute left-2 top-2 max-w-[calc(100%-4.5rem)] truncate rounded bg-zinc-900/85 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm ring-1 ring-white/10 backdrop-blur-sm">
             {t("ieltsHubFullTest")}
           </span>
         ) : null}

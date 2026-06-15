@@ -4,13 +4,22 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { IeltsHubSkill, IeltsHubViewMode } from "@/lib/ielts-hub-types";
 import type { WritingTask1TypeId, WritingTask2TopicId } from "@/lib/writing-hub-metadata";
+import type {
+  SpeakingPart1TopicId,
+  SpeakingPart2TypeId,
+  SpeakingPart3TopicId,
+} from "@/lib/speaking-hub-metadata";
 import {
   filterIeltsHubCards,
+  filterSpeakingHubCards,
   filterWritingHubCards,
   getIeltsHubCards,
   getIeltsHubPracticeSectionCards,
   ieltsHubPassageCounts,
   ieltsHubPracticeTypeOptions,
+  speakingPart1TopicCounts,
+  speakingPart2TypeCounts,
+  speakingPart3TopicCounts,
   writingTask1TypeCounts,
   writingTask2TopicCounts,
 } from "@/lib/ielts-hub-catalog";
@@ -18,15 +27,20 @@ import { ieltsHubLibraryStats } from "@/lib/ielts-hub-stats";
 import { readingQuestionGroupCounts } from "@/lib/reading-hub-question-groups";
 import {
   parseHubReadingListeningState,
+  parseHubSpeakingState,
   parseHubWritingState,
   serializeHubReadingListeningState,
+  serializeHubSpeakingState,
   serializeHubWritingState,
 } from "@/lib/ielts-hub-url-state";
 import { IeltsHubToolbar } from "@/components/ielts/hub/IeltsHubToolbar";
 import { IeltsReadingHubToolbar } from "@/components/ielts/hub/IeltsReadingHubToolbar";
 import { IeltsWritingHubToolbar } from "@/components/ielts/hub/IeltsWritingHubToolbar";
+import { IeltsSpeakingHubToolbar } from "@/components/ielts/hub/IeltsSpeakingHubToolbar";
+import { SpeakingHubHeroSection } from "@/components/ielts/hub/SpeakingHubHeroSection";
 import { IeltsHubCardView } from "@/components/ielts/hub/IeltsHubCard";
 import { useIeltsHubProgress } from "@/hooks/use-ielts-hub-progress";
+import { useSpeakingHubProgress } from "@/hooks/use-speaking-hub-progress";
 import { useI18n } from "@/components/i18n-provider";
 import dynamic from "next/dynamic";
 
@@ -44,6 +58,7 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { getProgress, getWritingProgress } = useIeltsHubProgress(skill);
+  const { getProgress: getSpeakingProgress } = useSpeakingHubProgress();
 
   const passageFullCards = useMemo(() => getIeltsHubCards(skill), [skill]);
   const sectionCards = useMemo(
@@ -70,15 +85,17 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
       : null;
   const initialWriting =
     skill === "writing" ? parseHubWritingState(searchParams) : null;
+  const initialSpeaking =
+    skill === "speaking" ? parseHubSpeakingState(searchParams) : null;
 
   const [viewMode, setViewMode] = useState<IeltsHubViewMode>(
     () => initialRl?.viewMode ?? "passage",
   );
-  const [query, setQuery] = useState(() =>
-    skill === "writing"
-      ? (initialWriting?.query ?? "")
-      : (initialRl?.query ?? ""),
-  );
+  const [query, setQuery] = useState(() => {
+    if (skill === "writing") return initialWriting?.query ?? "";
+    if (skill === "speaking") return initialSpeaking?.query ?? "";
+    return initialRl?.query ?? "";
+  });
   const [partFilter, setPartFilter] = useState(
     () => initialRl?.partFilter ?? 0,
   );
@@ -94,6 +111,18 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
   const [writingTask2Topics, setWritingTask2Topics] = useState<
     WritingTask2TopicId[]
   >(() => initialWriting?.task2Topics ?? []);
+  const [speakingPartFilter, setSpeakingPartFilter] = useState<0 | 1 | 2 | 3>(
+    () => initialSpeaking?.partFilter ?? 0,
+  );
+  const [speakingPart1Topics, setSpeakingPart1Topics] = useState<
+    SpeakingPart1TopicId[]
+  >(() => initialSpeaking?.part1Topics ?? []);
+  const [speakingPart2Types, setSpeakingPart2Types] = useState<
+    SpeakingPart2TypeId[]
+  >(() => initialSpeaking?.part2Types ?? []);
+  const [speakingPart3Topics, setSpeakingPart3Topics] = useState<
+    SpeakingPart3TopicId[]
+  >(() => initialSpeaking?.part3Topics ?? []);
 
   const lastWrittenQsRef = useRef<string | null>(null);
   const applyingFromUrlRef = useRef(false);
@@ -117,6 +146,14 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
       setWritingTask2Topics(parsed.task2Topics);
       setQuery(parsed.query);
       lastWrittenQsRef.current = serializeHubWritingState(parsed);
+    } else if (skill === "speaking") {
+      const parsed = parseHubSpeakingState(searchParams);
+      setSpeakingPartFilter(parsed.partFilter);
+      setSpeakingPart1Topics(parsed.part1Topics);
+      setSpeakingPart2Types(parsed.part2Types);
+      setSpeakingPart3Topics(parsed.part3Topics);
+      setQuery(parsed.query);
+      lastWrittenQsRef.current = serializeHubSpeakingState(parsed);
     }
     applyingFromUrlRef.current = false;
   }, [skill, searchParams]);
@@ -138,6 +175,14 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
         task2Topics: writingTask2Topics,
         query,
       });
+    } else if (skill === "speaking") {
+      qs = serializeHubSpeakingState({
+        partFilter: speakingPartFilter,
+        part1Topics: speakingPart1Topics,
+        part2Types: speakingPart2Types,
+        part3Topics: speakingPart3Topics,
+        query,
+      });
     } else {
       return;
     }
@@ -153,6 +198,10 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
     writingTaskFilter,
     writingTask1Types,
     writingTask2Topics,
+    speakingPartFilter,
+    speakingPart1Topics,
+    speakingPart2Types,
+    speakingPart3Topics,
     pathname,
     router,
   ]);
@@ -183,11 +232,20 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
       writingTask1Types.length > 0 ||
       writingTask2Topics.length > 0);
 
+  const speakingUsesSections =
+    skill === "speaking" &&
+    (speakingPartFilter > 0 ||
+      speakingPart1Topics.length > 0 ||
+      speakingPart2Types.length > 0 ||
+      speakingPart3Topics.length > 0);
+
   const usesTypeCards =
     skill === "writing"
       ? writingUsesSections
-      : viewMode === "type" ||
-        (selectedQuestionTypes.length > 0 && sectionCards.length > 0);
+      : skill === "speaking"
+        ? speakingUsesSections
+        : viewMode === "type" ||
+          (selectedQuestionTypes.length > 0 && sectionCards.length > 0);
 
   const effectiveViewMode: IeltsHubViewMode = usesTypeCards ? "type" : viewMode;
 
@@ -196,9 +254,13 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
       ? writingUsesSections
         ? sectionCards
         : passageFullCards
-      : usesTypeCards
-        ? sectionCards
-        : passageFullCards;
+      : skill === "speaking"
+        ? speakingUsesSections
+          ? sectionCards
+          : passageFullCards
+        : usesTypeCards
+          ? sectionCards
+          : passageFullCards;
 
   const filtered = useMemo(() => {
     if (skill === "writing") {
@@ -208,6 +270,16 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
         task1Types: writingTask1Types,
         task2Topics: writingTask2Topics,
         useSections: writingUsesSections,
+      });
+    }
+    if (skill === "speaking") {
+      return filterSpeakingHubCards(activeCards, {
+        query,
+        partFilter: speakingPartFilter,
+        part1Topics: speakingPart1Topics,
+        part2Types: speakingPart2Types,
+        part3Topics: speakingPart3Topics,
+        useSections: speakingUsesSections,
       });
     }
     return filterIeltsHubCards(activeCards, {
@@ -227,6 +299,11 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
     writingTask1Types,
     writingTask2Topics,
     writingUsesSections,
+    speakingPartFilter,
+    speakingPart1Topics,
+    speakingPart2Types,
+    speakingPart3Topics,
+    speakingUsesSections,
   ]);
 
   const writingTask1Options = useMemo(
@@ -237,63 +314,131 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
     () => writingTask2TopicCounts(sectionCards),
     [sectionCards],
   );
+  const speakingPart1Options = useMemo(
+    () => speakingPart1TopicCounts(sectionCards),
+    [sectionCards],
+  );
+  const speakingPart2Options = useMemo(
+    () => speakingPart2TypeCounts(sectionCards),
+    [sectionCards],
+  );
+  const speakingPart3Options = useMemo(
+    () => speakingPart3TopicCounts(sectionCards),
+    [sectionCards],
+  );
   const readingGroupOptions = useMemo(
     () => readingQuestionGroupCounts(sectionCards),
     [sectionCards],
   );
 
   const gridIsSection =
-    skill === "writing" ? writingUsesSections : effectiveViewMode === "type";
+    skill === "writing"
+      ? writingUsesSections
+      : skill === "speaking"
+        ? speakingUsesSections
+        : effectiveViewMode === "type";
 
   const toolbarViewMode =
     skill === "reading" || skill === "listening"
       ? effectiveViewMode
       : viewMode;
 
+  if (skill === "speaking") {
+    return (
+      <div className="min-w-0 space-y-5">
+        <SpeakingHubHeroSection />
+
+        <div className="space-y-4">
+          <IeltsSpeakingHubToolbar
+            stats={libraryStats}
+            partFilter={speakingPartFilter}
+            part1Options={speakingPart1Options}
+            part2Options={speakingPart2Options}
+            part3Options={speakingPart3Options}
+            selectedPart1Topics={speakingPart1Topics}
+            selectedPart2Types={speakingPart2Types}
+            selectedPart3Topics={speakingPart3Topics}
+            query={query}
+            filteredCount={filtered.length}
+            fullCount={fullCount}
+            onPartFilterChange={setSpeakingPartFilter}
+            onPart1TopicsChange={setSpeakingPart1Topics}
+            onPart2TypesChange={setSpeakingPart2Types}
+            onPart3TopicsChange={setSpeakingPart3Topics}
+            onQueryChange={setQuery}
+          />
+
+          {filtered.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-12 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/30 dark:text-zinc-400">
+              {t("ieltsHubEmpty")}
+            </p>
+          ) : (
+            <ul
+              className={
+                gridIsSection
+                  ? "grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
+                  : "grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+              }
+            >
+              {filtered.map((card) => (
+                <li key={card.id} className="min-w-0">
+                  <IeltsHubCardView
+                    card={card}
+                    progress={getSpeakingProgress(card)}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (skill === "writing") {
     return (
-      <div className="min-w-0 space-y-4">
-        <IeltsWritingHubToolbar
-          stats={libraryStats}
-          taskFilter={writingTaskFilter}
-          task1TypeOptions={writingTask1Options}
-          task2TopicOptions={writingTask2Options}
-          selectedTask1Types={writingTask1Types}
-          selectedTask2Topics={writingTask2Topics}
-          query={query}
-          filteredCount={filtered.length}
-          fullCount={fullCount}
-          onTaskFilterChange={handleWritingTaskChange}
-          onTask1TypesChange={setWritingTask1Types}
-          onTask2TopicsChange={setWritingTask2Topics}
-          onQueryChange={setQuery}
-        />
+      <div className="min-w-0 space-y-5">
+        <WritingCustomListSection />
 
-        {filtered.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-12 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/30 dark:text-zinc-400">
-            {t("ieltsHubEmpty")}
-          </p>
-        ) : (
-          <ul
-            className={
-              gridIsSection
-                ? "grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
-                : "grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-            }
-          >
-            {filtered.map((card) => (
-              <li key={card.id} className="min-w-0">
-                <IeltsHubCardView
-                  card={card}
-                  writingProgress={getWritingProgress(card)}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
+        <div className="space-y-4">
+          <IeltsWritingHubToolbar
+            stats={libraryStats}
+            taskFilter={writingTaskFilter}
+            task1TypeOptions={writingTask1Options}
+            task2TopicOptions={writingTask2Options}
+            selectedTask1Types={writingTask1Types}
+            selectedTask2Topics={writingTask2Topics}
+            query={query}
+            filteredCount={filtered.length}
+            fullCount={fullCount}
+            onTaskFilterChange={handleWritingTaskChange}
+            onTask1TypesChange={setWritingTask1Types}
+            onTask2TopicsChange={setWritingTask2Topics}
+            onQueryChange={setQuery}
+          />
 
-        <div className="border-t border-zinc-200 pt-4 dark:border-zinc-700">
-          <WritingCustomListSection />
+          {filtered.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-12 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/30 dark:text-zinc-400">
+              {t("ieltsHubEmpty")}
+            </p>
+          ) : (
+            <ul
+              className={
+                gridIsSection
+                  ? "grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
+                  : "grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+              }
+            >
+              {filtered.map((card) => (
+                <li key={card.id} className="min-w-0">
+                  <IeltsHubCardView
+                    card={card}
+                    writingProgress={getWritingProgress(card)}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     );
