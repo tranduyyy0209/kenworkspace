@@ -133,10 +133,11 @@ export type ReadingGroupCount = {
 };
 
 export function readingQuestionGroupCounts(
-  sectionCards: IeltsHubCard[],
+  cards: IeltsHubCard[],
 ): ReadingGroupCount[] {
   const labelCounts = new Map<string, number>();
-  for (const card of sectionCards) {
+  for (const card of cards) {
+    if (card.kind !== "passage" && card.kind !== "section") continue;
     for (const label of card.questionTypes) {
       labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1);
     }
@@ -150,6 +151,8 @@ export function readingQuestionGroupCounts(
           )
         : group.subtypes;
 
+    const groupLabels = new Set(readingLabelsForSlugs(slugs));
+
     const subtypes: ReadingSubtypeCount[] = slugs.map((slug) => {
       const label = readingSlugToLabel(slug) ?? slug;
       return {
@@ -159,29 +162,75 @@ export function readingQuestionGroupCounts(
       };
     });
 
-    const count = subtypes.reduce((sum, s) => sum + s.count, 0);
+    const count = cards.filter(
+      (card) =>
+        (card.kind === "passage" || card.kind === "section") &&
+        card.questionTypes.some((label) => groupLabels.has(label)),
+    ).length;
+
     return { id: group.id, label: group.label, count, subtypes };
   });
 }
 
+export function readingLabelsForGroup(
+  groupId: ReadingQuestionGroupId,
+): string[] {
+  return readingLabelsForSlugs(readingGroupSubtypes(groupId));
+}
+
+export function isReadingQuestionGroupId(
+  token: string,
+): token is ReadingQuestionGroupId {
+  return READING_QUESTION_GROUPS.some((g) => g.id === token);
+}
+
+export function labelsWithContentInGroup(
+  group: ReadingGroupCount,
+): string[] {
+  return group.subtypes.filter((s) => s.count > 0).map((s) => s.label);
+}
+
 export function parseReadingQtParam(qtParam: string | null): string[] {
   if (!qtParam?.trim()) return [];
-  return qtParam
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((token) => {
-      if (isReadingPracticeTypeSlug(token)) {
-        return readingSlugToLabel(token) ?? token;
+  const labels = new Set<string>();
+  for (const token of qtParam.split(",").map((s) => s.trim()).filter(Boolean)) {
+    if (isReadingQuestionGroupId(token)) {
+      for (const label of readingLabelsForGroup(token)) {
+        labels.add(label);
       }
-      return token;
-    })
-    .filter(Boolean);
+      continue;
+    }
+    if (isReadingPracticeTypeSlug(token)) {
+      const label = readingSlugToLabel(token);
+      if (label) labels.add(label);
+      continue;
+    }
+    labels.add(token);
+  }
+  return [...labels];
 }
 
 export function formatReadingQtParam(labels: string[]): string {
-  const slugs = readingSlugsFromLabels(labels);
-  return slugs.join(",");
+  const selected = new Set(labels);
+  const tokens: string[] = [];
+  const consumed = new Set<string>();
+
+  for (const group of READING_QUESTION_GROUPS) {
+    if (group.id === "other") continue;
+    const groupLabels = readingLabelsForGroup(group.id);
+    if (groupLabels.length === 0) continue;
+    if (groupLabels.every((l) => selected.has(l))) {
+      tokens.push(group.id);
+      groupLabels.forEach((l) => consumed.add(l));
+    }
+  }
+
+  for (const label of selected) {
+    if (consumed.has(label)) continue;
+    const slug = readingLabelToSlug(label);
+    tokens.push(slug ?? label);
+  }
+  return tokens.join(",");
 }
 
 export function groupAllSubtypesSelected(

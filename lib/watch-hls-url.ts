@@ -1,5 +1,6 @@
 /** Minimum source size before server HLS segmenting is worth the effort. */
-export const WATCH_HLS_TRANSCODE_MIN_BYTES = 300_000_000;
+/** Feature-length cloud files — HLS avoids progressive MP4 buffering on seek. */
+export const WATCH_HLS_TRANSCODE_MIN_BYTES = 40_000_000;
 
 export type WatchPlaybackKind = "progressive" | "hls";
 
@@ -50,8 +51,15 @@ export function shouldTranscodeToHls(file: File): boolean {
 
 export async function hlsManifestExists(hlsUrl: string): Promise<boolean> {
     try {
-        const res = await fetch(hlsUrl, { method: "HEAD" });
-        return res.ok;
+        let res = await fetch(hlsUrl, { method: "HEAD" });
+        if (res.ok) {
+            return true;
+        }
+        res = await fetch(hlsUrl, {
+            method: "GET",
+            headers: { Range: "bytes=0-64" },
+        });
+        return res.ok || res.status === 206;
     }
     catch {
         return false;

@@ -43,6 +43,7 @@ export const engnovateListeningContentKeys = new Set<string>(
   "cambridge-19|test-4",
   "cambridge-20|test-1",
   "cambridge-20|test-2",
+  "cambridge-20|test-3",
   "cambridge-20|test-4"
 ]
 );

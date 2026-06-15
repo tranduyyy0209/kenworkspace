@@ -15,7 +15,10 @@ import {
     WATCH_HLS_TRANSCODE_MIN_BYTES,
 } from "@/lib/watch-hls-url";
 
-export const WATCH_HLS_SEGMENT_SECONDS = 6;
+/** Longer segments → fewer R2 uploads for feature-length movies. */
+export const WATCH_HLS_SEGMENT_SECONDS = 10;
+
+const HLS_UPLOAD_BATCH = 10;
 
 ffmpeg.setFfmpegPath(ffmpegInstaller.path);
 
@@ -49,9 +52,21 @@ async function downloadR2ObjectToFile(key: string, destPath: string): Promise<vo
     await pipeline(res.Body as Readable, createWriteStream(destPath));
 }
 
-function runFfmpegHlsCopy(inputPath: string, outputDir: string): Promise<void> {
+function runFfmpegHlsCopy(input: string, outputDir: string): Promise<void> {
+    const isRemote = /^https?:\/\//i.test(input);
     return new Promise((resolve, reject) => {
-        ffmpeg(inputPath)
+        const cmd = ffmpeg(input);
+        if (isRemote) {
+            cmd.inputOptions([
+                "-reconnect",
+                "1",
+                "-reconnect_streamed",
+                "1",
+                "-reconnect_delay_max",
+                "5",
+            ]);
+        }
+        cmd
             .outputOptions([
                 "-c",
                 "copy",
@@ -74,14 +89,19 @@ function runFfmpegHlsCopy(inputPath: string, outputDir: string): Promise<void> {
 async function uploadHlsDirectory(prefixKey: string, dir: string): Promise<void> {
     const client = getR2Client();
     const files = readdirSync(dir);
-    for (const name of files) {
-        const body = readFileSync(join(dir, name));
-        await client.send(new PutObjectCommand({
-            Bucket: R2_BUCKET,
-            Key: `${prefixKey}/${name}`,
-            Body: body,
-            ContentType: contentTypeForHlsFile(name),
-        }));
+    for (let i = 0; i < files.length; i += HLS_UPLOAD_BATCH) {
+        const batch = files.slice(i, i + HLS_UPLOAD_BATCH);
+        await Promise.all(
+            batch.map(async (name) => {
+                const body = readFileSync(join(dir, name));
+                await client.send(new PutObjectCommand({
+                    Bucket: R2_BUCKET,
+                    Key: `${prefixKey}/${name}`,
+                    Body: body,
+                    ContentType: contentTypeForHlsFile(name),
+                }));
+            }),
+        );
     }
 }
 
@@ -101,16 +121,24 @@ export async function transcodeR2VideoToHls(
     }
 
     const workDir = join(tmpdir(), `watch-hls-${randomUUID()}`);
-    const inputPath = join(workDir, "source.mp4");
     const hlsDir = join(workDir, "hls");
     mkdirSync(hlsDir, { recursive: true });
 
+    const publicUrl = buildR2PublicUrl(sourceKey);
+    const localInputPath = join(workDir, "source.mp4");
+
     try {
-        await downloadR2ObjectToFile(sourceKey, inputPath);
-        if (!existsSync(inputPath)) {
-            throw new Error("DOWNLOAD_FAILED");
+        try {
+            await runFfmpegHlsCopy(publicUrl, hlsDir);
         }
-        await runFfmpegHlsCopy(inputPath, hlsDir);
+        catch {
+            await downloadR2ObjectToFile(sourceKey, localInputPath);
+            if (!existsSync(localInputPath)) {
+                throw new Error("DOWNLOAD_FAILED");
+            }
+            await runFfmpegHlsCopy(localInputPath, hlsDir);
+        }
+
         const prefixKey = hlsPrefixFromVideoKey(sourceKey);
         await uploadHlsDirectory(prefixKey, hlsDir);
         return { hlsUrl: buildR2PublicUrl(manifestKey), manifestKey };

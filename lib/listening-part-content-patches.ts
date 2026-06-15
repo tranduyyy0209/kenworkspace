@@ -470,6 +470,37 @@ export const listeningPartContentPatches: Record<string, Partial<PartContentMap>
         },
     },
     "cambridge-12|test-3": {
+        part2: {
+            tableCompletion: {
+                instruction: "Complete the table below.",
+                instructionSub: "Write ONE WORD ONLY for each answer.",
+                title: "Fitness Holidays",
+                columns: ["Location", "Main focus", "Other comments"],
+                rows: [
+                    {
+                        name: [{ text: "Ireland and Italy" }],
+                        costs: [{ text: "general fitness" }],
+                        notes: [
+                            { text: "personally designed programme; also reduces " },
+                            { blank: 18 },
+                        ],
+                    },
+                    {
+                        name: [{ text: "Greece" }],
+                        costs: [{ blank: 19 }, { text: " control" }],
+                        notes: [{ text: "includes exercise on the beach" }],
+                    },
+                    {
+                        name: [{ text: "Morocco" }],
+                        costs: [{ text: "mountain biking" }],
+                        notes: [
+                            { text: "wide variety of levels; one holiday specially designed for " },
+                            { blank: 20 },
+                        ],
+                    },
+                ],
+            },
+        },
         part3: {
             matching: {
                 instruction: "Complete the flow-chart below. Choose SIX answers from the box and write the correct letter, A-H, next to Questions 21-26.",
@@ -909,6 +940,319 @@ export const listeningPartContentPatches: Record<string, Partial<PartContentMap>
                             { text: ".\n\n" },
                             { blank: 30 },
                             { text: " the research" },
+                        ],
+                    },
+                ],
+            },
+        },
+    },
+    "cambridge-14|test-3": {
+        part3: {
+            notesCompletion: {
+                instruction: "Complete the notes below.",
+                instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer.",
+                sections: [
+                    {
+                        title: "Background on school marching band",
+                        content: [
+                            { text: "It consists of around " },
+                            { blank: 21 },
+                            { text: " students.\nIt is due to play in a " },
+                            { blank: 22 },
+                            { text: " band competition.\nIt has been invited to play in the town's " },
+                            { blank: 23 },
+                            { text: ".\nThey have listened to a talk by a " },
+                            { blank: 24 },
+                            { text: ".\nJoe will discuss a " },
+                            { blank: 25 },
+                            { text: " with the band.\nJoe hopes the band will attend a " },
+                            { blank: 26 },
+                            { text: " next month." },
+                        ],
+                    },
+                ],
+            },
+        },
+    },
+    "cambridge-15|test-1": {
+        part2: {
+            tableCompletion: {
+                instruction: "Complete the table below.",
+                instructionSub: "Write ONE WORD AND/OR A NUMBER for each answer.",
+                title: "Timetable for Isle of Man holiday",
+                columns: ["Day", "Activity", "Notes"],
+                rows: [
+                    {
+                        name: [{ text: "Day 1" }],
+                        costs: [{ text: "Arrive" }],
+                        notes: [
+                            { text: "Introduction by manager; hotel dining room has view of the " },
+                            { blank: 15 },
+                        ],
+                    },
+                    {
+                        name: [{ text: "Day 2" }],
+                        costs: [{ text: "Tynwald Exhibition and Peel" }],
+                        notes: [
+                            { text: "Tynwald may have been founded in " },
+                            { blank: 16 },
+                            { text: ", not 979" },
+                        ],
+                    },
+                    {
+                        name: [{ text: "Day 3" }],
+                        costs: [{ text: "Trip to Snaefell" }],
+                        notes: [
+                            { text: "Train to the " },
+                            { blank: 17 },
+                            { text: " of Snaefell" },
+                        ],
+                    },
+                    {
+                        name: [{ text: "Day 4" }],
+                        costs: [{ text: "Free day" }],
+                        notes: [
+                            { text: "Company provides a " },
+                            { blank: 18 },
+                            { text: " for local transport and heritage sites" },
+                        ],
+                    },
+                    {
+                        name: [{ text: "Day 5" }],
+                        costs: [
+                            { text: "Take the " },
+                            { blank: 19 },
+                            { text: " railway train from Douglas to Port Erin" },
+                        ],
+                        notes: [
+                            { text: "Coach to Castletown – former " },
+                            { blank: 20 },
+                            { text: " has old castle" },
+                        ],
+                    },
+                ],
+            },
+        },
+    },
+    "cambridge-15|test-3": {
+        part3: {
+            notesCompletion: {
+                instruction: "Complete the notes below.",
+                instructionSub: "Write ONE WORD ONLY for each answer.",
+                sections: [
+                    {
+                        title: "What Hazel should analyse about items in newspapers",
+                        content: [
+                            { text: "what " },
+                            { blank: 21 },
+                            { text: " the item is on\nthe " },
+                            { blank: 22 },
+                            { text: " of the item, including the headline\nany " },
+                            { blank: 23 },
+                            { text: " accompanying the item\nthe " },
+                            { blank: 24 },
+                            { text: " of the item, e.g. what's made prominent\nthe writer's main " },
+                            { blank: 25 },
+                            { text: "\nthe " },
+                            { blank: 26 },
+                            { text: " the writer may make about the reader" },
+                        ],
+                    },
+                ],
+            },
+        },
+    },
+    "cambridge-19|test-3": {
+        part3: {
+            matching: {
+                instruction:
+                    "Complete the flowchart below.\nChoose FIVE answers from the box and write the correct letter, A–H, next to Questions 26–30.",
+                options: [
+                    { letter: "A", text: "size" },
+                    { letter: "B", text: "escape" },
+                    { letter: "C", text: "age" },
+                    { letter: "D", text: "water" },
+                    { letter: "E", text: "cereal" },
+                    { letter: "F", text: "calculations" },
+                    { letter: "G", text: "changes" },
+                    { letter: "H", text: "colour" },
+                ],
+                items: [
+                    { qNum: 26, text: "Choose mice which are all the same" },
+                    { qNum: 27, text: "Divide the mice into two groups, each with a different" },
+                    { qNum: 28, text: "Feed group B the same, but also sugar contained in" },
+                    { qNum: 29, text: "Place them in a weighing chamber to prevent" },
+                    { qNum: 30, text: "Do all necessary" },
+                ],
+            },
+        },
+    },
+    "cambridge-20|test-2": {
+        part2: {
+            matchingRole: {
+                instruction:
+                    "What is the role of the volunteers in each of the following activities?",
+                instructionSub:
+                    "Choose SIX answers from the box and write the correct letter, A–I, next to Questions 11–16.",
+                title: "Community Volunteering and Local Festival Events",
+                optionsHeading: "Role",
+                itemsHeading: "Activity",
+                sideBySide: true,
+                optionsOnLeft: true,
+                options: [
+                    { letter: "A", text: "providing entertainment" },
+                    { letter: "B", text: "providing publicity about a council service" },
+                    { letter: "C", text: "contacting local businesses" },
+                    { letter: "D", text: "giving advice to visitors" },
+                    { letter: "E", text: "collecting feedback on events" },
+                    { letter: "F", text: "selling tickets" },
+                    { letter: "G", text: "introducing guest speakers at an event" },
+                    {
+                        letter: "H",
+                        text: "encouraging cooperation between local organisations",
+                    },
+                    { letter: "I", text: "helping people find their seats" },
+                ],
+                items: [
+                    { qNum: 11, text: "walking around the town centre" },
+                    { qNum: 12, text: "helping at concerts" },
+                    { qNum: 13, text: "getting involved with community groups" },
+                    { qNum: 14, text: "helping with a magazine" },
+                    { qNum: 15, text: "participating at lunches for retired people" },
+                    { qNum: 16, text: "helping with the website" },
+                ],
+            },
+            singleChoice: {
+                instruction: "Choose the correct letter, A, B or C.",
+                questions: [
+                    {
+                        qNum: 17,
+                        text: "Which event requires the largest number of volunteers?",
+                        options: [
+                            { letter: "A", text: "the music festival" },
+                            { letter: "B", text: "the science festival" },
+                            { letter: "C", text: "the book festival" },
+                        ],
+                    },
+                    {
+                        qNum: 18,
+                        text: "What is the most important requirement for volunteers at the festivals?",
+                        options: [
+                            { letter: "A", text: "interpersonal skills" },
+                            { letter: "B", text: "personal interest in the event" },
+                            { letter: "C", text: "flexibility" },
+                        ],
+                    },
+                    {
+                        qNum: 19,
+                        text: "New volunteers will start working in the week beginning",
+                        options: [
+                            { letter: "A", text: "2 September." },
+                            { letter: "B", text: "9 September." },
+                            { letter: "C", text: "23 September." },
+                        ],
+                    },
+                    {
+                        qNum: 20,
+                        text: "What is the next annual event for volunteers?",
+                        options: [
+                            { letter: "A", text: "a boat trip" },
+                            { letter: "B", text: "a barbecue" },
+                            { letter: "C", text: "a party" },
+                        ],
+                    },
+                ],
+            },
+        },
+        part3: {
+            matching: {
+                instruction:
+                    "What is Rosie and Colin's opinion about each of the following aspects of human geography?",
+                instructionSub:
+                    "Choose FIVE answers from the box and write the correct letter, A–G, next to Questions 21–25.",
+                title: "Urban Development and Human Geography Discussion",
+                optionsHeading: "Opinion",
+                itemsHeading: "Aspect of human geography",
+                sideBySide: true,
+                optionsOnLeft: true,
+                options: [
+                    { letter: "A", text: "The information given about this was too vague." },
+                    { letter: "B", text: "This may not be relevant to their course." },
+                    {
+                        letter: "C",
+                        text: "This will involve only a small number of statistics.",
+                    },
+                    { letter: "D", text: "It will be easy to find facts about this." },
+                    { letter: "E", text: "The facts about this may not be reliable." },
+                    { letter: "F", text: "No useful research has been done on this." },
+                    {
+                        letter: "G",
+                        text: "The information provided about this was interesting.",
+                    },
+                ],
+                items: [
+                    { qNum: 21, text: "Population" },
+                    { qNum: 22, text: "Health" },
+                    { qNum: 23, text: "Economies" },
+                    { qNum: 24, text: "Culture" },
+                    { qNum: 25, text: "Poverty" },
+                ],
+            },
+            singleChoice: {
+                instruction: "Choose the correct letter, A, B or C.",
+                questions: [
+                    {
+                        qNum: 26,
+                        text: "Rosie says that in her own city the main problem is",
+                        options: [
+                            { letter: "A", text: "crime" },
+                            { letter: "B", text: "housing" },
+                            { letter: "C", text: "unemployment" },
+                        ],
+                    },
+                    {
+                        qNum: 27,
+                        text: "What recent additions to the outskirts of their cities are both students happy about?",
+                        options: [
+                            { letter: "A", text: "conference centres" },
+                            { letter: "B", text: "sports centres" },
+                            { letter: "C", text: "retail centres" },
+                        ],
+                    },
+                    {
+                        qNum: 28,
+                        text: "The students agree that developing disused industrial sites may",
+                        options: [
+                            { letter: "A", text: "have unexpected costs." },
+                            { letter: "B", text: "damage the urban environment." },
+                            {
+                                letter: "C",
+                                text: "destroy valuable historical buildings.",
+                            },
+                        ],
+                    },
+                    {
+                        qNum: 29,
+                        text: "The students will mention Masdar City as an example of an attempt to achieve",
+                        options: [
+                            {
+                                letter: "A",
+                                text: "daily collections for waste recycling.",
+                            },
+                            { letter: "B", text: "sustainable energy use." },
+                            { letter: "C", text: "free transport for everyone." },
+                        ],
+                    },
+                    {
+                        qNum: 30,
+                        text: "When discussing the ecotown of Greenhill Abbots, Colin is uncertain about",
+                        options: [
+                            { letter: "A", text: "what its objectives were." },
+                            { letter: "B", text: "why there was opposition to it." },
+                            {
+                                letter: "C",
+                                text: "how much of it has actually been built.",
+                            },
                         ],
                     },
                 ],

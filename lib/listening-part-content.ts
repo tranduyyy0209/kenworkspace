@@ -4,6 +4,9 @@ import { listeningPartContentCam1019 } from "./listening-part-content-cam10-19";
 import { listeningPartContentPatches } from "./listening-part-content-patches";
 import { repairPart1NotesContent } from "./listening-part1-repair";
 import { repairPart4MissingLowBlanks } from "./listening-part4-repair";
+import { mergeCam1019Overlay } from "./listening-cam1019-merge";
+import { mergeDolPatch } from "./listening-dol-merge";
+import { listeningDolPatches } from "./listening-dol-patches";
 export type ChooseTwoBlock = {
   instruction: string;
   question: string;
@@ -1739,19 +1742,10 @@ function mergePartContentForKey(key: string, base: PartContentMap): PartContentM
       }),
     };
   }
-  if (key === "cambridge-10|test-4") {
-    result = { ...result, part4: cam10Test4Part4 };
-  } else if (key.startsWith("cambridge-10|")) {
-    const cam1019 =
-      listeningPartContentCam1019[
-        key as keyof typeof listeningPartContentCam1019
-      ];
-    if (cam1019?.part4) {
-      result = {
-        ...result,
-        part4: cam1019.part4 as PartContentMap["part4"],
-      };
-    }
+  result = mergeCam1019Overlay(result, key);
+  const dolPatch = listeningDolPatches[key];
+  if (dolPatch) {
+    result = mergeDolPatch(result, dolPatch);
   }
   const patch = listeningPartContentPatches[key];
   if (patch) {
@@ -1772,6 +1766,9 @@ function mergePartContentForKey(key: string, base: PartContentMap): PartContentM
       }),
       ...(patch.part4 && { part4: patch.part4 }),
     };
+  }
+  if (key === "cambridge-10|test-4") {
+    result = { ...result, part4: cam10Test4Part4 };
   }
   if (
     result.part1 &&

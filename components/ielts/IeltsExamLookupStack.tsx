@@ -42,7 +42,7 @@ type Props = {
 
 export function IeltsExamLookupStack({
   toolbar,
-  dismissRootRef,
+  dismissRootRef: _dismissRootRef,
   showHighlightButtons,
   onHighlight,
   onUnhighlight,
@@ -163,7 +163,7 @@ export function IeltsExamLookupStack({
         !shouldDismissSelectionLookup(
           e.target,
           stackRef.current,
-          dismissRootRef.current,
+          null,
         )
       ) {
         return;
@@ -182,7 +182,7 @@ export function IeltsExamLookupStack({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [closeAll, commentMode, dismissRootRef, saveComment]);
+  }, [closeAll, commentMode, saveComment]);
 
   return (
     <SelectionLookupStackShell

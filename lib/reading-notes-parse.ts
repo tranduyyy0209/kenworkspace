@@ -12,13 +12,47 @@ export type ParsedReadingNotes = {
 };
 
 const INLINE_BLANK_IN_TEXT_RE = /(\d{1,2})\s*(?:…+\.*|\.{2,}|_+)/g;
+const BRACKET_BLANK_IN_TEXT_RE = /\[(\d{1,2})\]/g;
 
 function hasInlineBlank(line: string): boolean {
-    return /(\d{1,2})\s*(?:…+\.*|\.{2,}|_+)/.test(line);
+    return (
+        /(\d{1,2})\s*(?:…+\.*|\.{2,}|_+)/.test(line) || BRACKET_BLANK_IN_TEXT_RE.test(line)
+    );
+}
+
+export function parseBracketAndEllipsisParts(text: string): InlinePart[] {
+    const parts: InlinePart[] = [];
+    const combinedRe = /(\d{1,2})\s*(?:…+\.*|\.{2,}|_+)|\[(\d{1,2})\]/g;
+    let last = 0;
+    let found = false;
+    for (const match of text.matchAll(combinedRe)) {
+        found = true;
+        const idx = match.index ?? 0;
+        if (idx > last) {
+            parts.push({ type: "text", text: text.slice(last, idx) });
+        }
+        const qNum = Number(match[1] ?? match[2]);
+        parts.push({ type: "blank", qNum });
+        last = idx + match[0].length;
+    }
+    if (!found) {
+        parts.push({ type: "text", text });
+        return parts;
+    }
+    if (last < text.length) {
+        parts.push({
+            type: "text",
+            text: cleanSuffixAfterBlank(text.slice(last).replace(/^\n+/, " ")),
+        });
+    }
+    return normalizeInlineParts(parts);
 }
 
 function parseInlineParts(line: string): InlinePart[] {
     const text = line.replace(/^(?:●|•)\s*/, "").trim();
+    if (BRACKET_BLANK_IN_TEXT_RE.test(text)) {
+        return parseBracketAndEllipsisParts(text);
+    }
     const parts: InlinePart[] = [];
     const blankRe = INLINE_BLANK_IN_TEXT_RE;
     let last = 0;

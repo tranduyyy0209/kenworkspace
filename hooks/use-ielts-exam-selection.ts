@@ -240,7 +240,12 @@ export function useIeltsExamSelection({
         return;
       }
       window.setTimeout(() => {
-        tryOpenToolbar();
+        if (!tryOpenToolbar() && toolbarRef.current) {
+          const sel = window.getSelection();
+          if (!sel || sel.isCollapsed || !sel.toString().trim()) {
+            clearToolbar();
+          }
+        }
       }, 0);
     };
 

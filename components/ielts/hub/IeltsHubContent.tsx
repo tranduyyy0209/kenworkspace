@@ -239,13 +239,16 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
       speakingPart2Types.length > 0 ||
       speakingPart3Topics.length > 0);
 
+  const readingPracticeByType = skill === "reading" && viewMode === "type";
+
   const usesTypeCards =
     skill === "writing"
       ? writingUsesSections
       : skill === "speaking"
         ? speakingUsesSections
-        : viewMode === "type" ||
-          (selectedQuestionTypes.length > 0 && sectionCards.length > 0);
+        : readingPracticeByType
+          ? false
+          : viewMode === "type";
 
   const effectiveViewMode: IeltsHubViewMode = usesTypeCards ? "type" : viewMode;
 
@@ -258,9 +261,11 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
         ? speakingUsesSections
           ? sectionCards
           : passageFullCards
-        : usesTypeCards
-          ? sectionCards
-          : passageFullCards;
+        : readingPracticeByType
+          ? passageFullCards
+          : usesTypeCards
+            ? sectionCards
+            : passageFullCards;
 
   const filtered = useMemo(() => {
     if (skill === "writing") {
@@ -282,9 +287,10 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
         useSections: speakingUsesSections,
       });
     }
+    const filterViewMode = readingPracticeByType ? "passage" : effectiveViewMode;
     return filterIeltsHubCards(activeCards, {
-      viewMode: effectiveViewMode,
-      partFilter: effectiveViewMode === "passage" ? partFilter : 0,
+      viewMode: filterViewMode,
+      partFilter: filterViewMode === "passage" ? partFilter : 0,
       query,
       questionTypes: selectedQuestionTypes,
     });
@@ -292,6 +298,7 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
     skill,
     activeCards,
     effectiveViewMode,
+    readingPracticeByType,
     partFilter,
     query,
     selectedQuestionTypes,
@@ -326,9 +333,13 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
     () => speakingPart3TopicCounts(sectionCards),
     [sectionCards],
   );
+  const readingPassageCards = useMemo(
+    () => passageFullCards.filter((c) => c.kind === "passage"),
+    [passageFullCards],
+  );
   const readingGroupOptions = useMemo(
-    () => readingQuestionGroupCounts(sectionCards),
-    [sectionCards],
+    () => readingQuestionGroupCounts(readingPassageCards),
+    [readingPassageCards],
   );
 
   const gridIsSection =
@@ -336,12 +347,16 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
       ? writingUsesSections
       : skill === "speaking"
         ? speakingUsesSections
-        : effectiveViewMode === "type";
+        : readingPracticeByType
+          ? false
+          : effectiveViewMode === "type";
 
   const toolbarViewMode =
-    skill === "reading" || skill === "listening"
-      ? effectiveViewMode
-      : viewMode;
+    skill === "reading"
+      ? viewMode
+      : skill === "listening"
+        ? effectiveViewMode
+        : viewMode;
 
   if (skill === "speaking") {
     return (
@@ -453,7 +468,7 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
           partFilter={partFilter}
           passageCounts={passageCounts}
           fullCount={fullCount}
-          typeSectionCount={sectionCards.length}
+          typeSectionCount={readingPassageCards.length}
           groupOptions={readingGroupOptions}
           selectedQuestionTypes={selectedQuestionTypes}
           query={query}

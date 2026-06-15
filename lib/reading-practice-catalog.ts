@@ -83,7 +83,7 @@ function practiceTypeForBlock(block: ReadingQuestionBlock): ReadingPracticeTypeS
     case "matchPerson":
       return "matching_features";
     case "notes":
-      return "note_completion";
+      return /table/i.test(block.instruction) ? "table_completion" : "note_completion";
     case "tableCompletion":
       return "table_completion";
     case "sentenceCompletion":
@@ -101,6 +101,7 @@ function buildCatalog(): Record<ReadingPracticeTypeSlug, ReadingPracticeSection[
   const out = Object.fromEntries(
     READING_PRACTICE_TYPES.map((t) => [t.slug, [] as ReadingPracticeSection[]]),
   ) as Record<ReadingPracticeTypeSlug, ReadingPracticeSection[]>;
+  const seen = new Set<string>();
 
   for (const set of readingSets) {
     if (
@@ -120,6 +121,9 @@ function buildCatalog(): Record<ReadingPracticeTypeSlug, ReadingPracticeSection[
           if (!type || !range) continue;
           const nums = collectQuestionNumbersFromBlock(block);
           if (nums.length === 0) continue;
+          const dedupeKey = `${set.id}|${test.id}|${part}|q${range.start}-${range.end}|${type}`;
+          if (seen.has(dedupeKey)) continue;
+          seen.add(dedupeKey);
           out[type].push({
             setId: set.id,
             testId: test.id,

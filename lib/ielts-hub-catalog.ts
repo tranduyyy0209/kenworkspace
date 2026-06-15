@@ -671,13 +671,17 @@ function buildListeningSectionCards(): IeltsHubCard[] {
 
 function buildReadingSectionCards(): IeltsHubCard[] {
   const cards: IeltsHubCard[] = [];
+  const seenIds = new Set<string>();
   for (const meta of READING_PRACTICE_TYPES) {
     for (const section of getReadingPracticeSections(meta.slug)) {
       const cam = cambridgeNumberFromSetId(section.setId);
       const tag = formatCambridgeTestTag(cam, testNumberFromTestId(section.testId));
       const key = readingPracticeSectionKey(section);
+      const id = `reading-section|${key}`;
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
       cards.push({
-        id: `reading-section|${key}`,
+        id,
         kind: "section",
         skill: "reading",
         href: readingPracticeSectionHref(section),

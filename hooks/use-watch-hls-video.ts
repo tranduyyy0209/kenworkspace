@@ -21,9 +21,29 @@ export function useWatchHlsVideo(
                     enableWorker: true,
                     lowLatencyMode: false,
                     startFragPrefetch: true,
+                    maxBufferLength: 90,
+                    maxMaxBufferLength: 300,
+                    maxBufferSize: 120 * 1000 * 1000,
+                    backBufferLength: 90,
+                    maxBufferHole: 1.2,
+                    nudgeMaxRetry: 10,
+                    highBufferWatchdogPeriod: 4,
+                    startLevel: -1,
                 });
                 hls.loadSource(src);
                 hls.attachMedia(video);
+                hls.on(Hls.Events.ERROR, (_event, data) => {
+                    if (!data.fatal) {
+                        return;
+                    }
+                    if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                        hls.startLoad();
+                        return;
+                    }
+                    if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                        hls.recoverMediaError();
+                    }
+                });
                 return () => {
                     hls.destroy();
                 };

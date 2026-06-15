@@ -66,7 +66,7 @@ import { useWatchPartyOptional } from "@/lib/watch-party-context";
 import { isIeltsWatchFolder } from "@/lib/daily-ielts-watch";
 import { isLikelyUnsupportedBrowserVideoUrl, isR2PublicMoviesUrl, r2KeyFromPublicUrl } from "@/lib/r2-url";
 import { isWatchDriveStreamUrl, stripWatchDriveStreamAuth } from "@/lib/watch-drive-url";
-import { resolveWatchPlaybackUrlClient } from "@/lib/watch-drive-playback-client";
+import { resolveWatchPlaybackUrlClient, resolveWatchPlaybackUrlImmediate } from "@/lib/watch-drive-playback-client";
 import { findActiveCueText, parseVttCues, type VttCue } from "@/lib/vtt-parse";
 import {
   applyRemoteVideoState,
@@ -94,6 +94,11 @@ import {
 } from "@/lib/watch-party-words-storage";
 import { useMeetsLocalMicLevel } from "@/lib/use-meets-local-mic-level";
 import { useWatchHlsVideo } from "@/hooks/use-watch-hls-video";
+import {
+    useWatchCloudPlaybackUpgrade,
+    type HlsPlaybackRestore,
+} from "@/hooks/use-watch-cloud-playback-upgrade";
+import { useWatchPlaybackStall } from "@/hooks/use-watch-playback-stall";
 import {
   playbackKindFromUrl,
   shouldTranscodeToHls,
@@ -500,6 +505,10 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [playbackKind, setPlaybackKind] = useState<WatchPlaybackKind | null>(null);
   const [fileBuffering, setFileBuffering] = useState(false);
+  const [hlsPackaging, setHlsPackaging] = useState(false);
+  const [cloudSourceMp4Url, setCloudSourceMp4Url] = useState<string | null>(null);
+  const pendingHlsRestoreRef = useRef<HlsPlaybackRestore | null>(null);
+  const cloudSourceMp4UrlRef = useRef<string | null>(null);
   const [fileVideoLoadState, setFileVideoLoadState] = useState<
     "idle" | "loading" | "ready" | "error"
   >("idle");
@@ -597,7 +606,75 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
     objectUrlRef.current = objectUrl;
   }, [objectUrl]);
 
+  useEffect(() => {
+    cloudSourceMp4UrlRef.current = cloudSourceMp4Url;
+  }, [cloudSourceMp4Url]);
+
+  const applyCloudPlaybackTarget = useCallback(
+    (url: string) => {
+      const target = resolveWatchPlaybackUrlImmediate(url);
+      setCloudSourceMp4Url(target.mp4Url);
+      setPlaybackKind(target.kind);
+      setObjectUrl((prev) => {
+        if (prev && prev.startsWith("blob:")) {
+          URL.revokeObjectURL(prev);
+        }
+        return target.url;
+      });
+      return target;
+    },
+    [],
+  );
+
+  const applyPendingHlsRestore = useCallback((v: HTMLVideoElement) => {
+    const pending = pendingHlsRestoreRef.current;
+    if (!pending) {
+      return;
+    }
+    pendingHlsRestoreRef.current = null;
+    if (Number.isFinite(pending.time) && pending.time > 0.05) {
+      try {
+        v.currentTime = pending.time;
+        setUiTime(pending.time);
+      }
+      catch {
+        /* ignore */
+      }
+    }
+    if (pending.playing) {
+      void v.play().catch(() => {});
+    }
+  }, []);
+
+  const upgradeToHls = useCallback(
+    (hlsUrl: string, restore: HlsPlaybackRestore) => {
+      if (objectUrlRef.current === hlsUrl) {
+        return;
+      }
+      pendingHlsRestoreRef.current = restore;
+      setFileBuffering(false);
+      setHlsPackaging(false);
+      setPlaybackKind("hls");
+      setObjectUrl((prev) => {
+        if (prev && prev.startsWith("blob:")) {
+          URL.revokeObjectURL(prev);
+        }
+        return hlsUrl;
+      });
+      toast.success(t("watchHlsReady"), { autoClose: 5000 });
+      void publishStateRef.current();
+    },
+    [t],
+  );
+
   useWatchHlsVideo(videoRef, objectUrl, playbackKind);
+
+  useWatchPlaybackStall(
+    videoRef,
+    playing,
+    Boolean(objectUrl && !youtubeId),
+    setFileBuffering,
+  );
 
   const markVideoPlayable = useCallback((v: HTMLVideoElement) => {
     if (
@@ -999,13 +1076,14 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
           playing: msg.playing,
         };
         setSubtitleUrl(sub);
+        applyCloudPlaybackTarget(url);
         void resolveWatchPlaybackUrlClient(url).then(
           ({ url: playbackUrl, kind }) => {
+            if (objectUrlRef.current === playbackUrl) {
+              return;
+            }
             setPlaybackKind(kind);
             setObjectUrl((prev) => {
-              if (prev === playbackUrl) {
-                return prev;
-              }
               if (prev && prev.startsWith("blob:")) {
                 URL.revokeObjectURL(prev);
               }
@@ -1042,7 +1120,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
     return () => {
       room.off(RoomEvent.DataReceived, onData);
     };
-  }, [room, publishState, notifyRemotePlayBlocked]);
+  }, [applyCloudPlaybackTarget, room, publishState, notifyRemotePlayBlocked]);
 
   useEffect(() => {
     const onParticipantConnected = (p: RemoteParticipant) => {
@@ -1099,6 +1177,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       setPlaying(false);
       setPlaybackKind(null);
       setFileBuffering(false);
+      setCloudSourceMp4Url(null);
+      setHlsPackaging(false);
     }
   }, [objectUrl, youtubeId]);
 
@@ -1455,6 +1535,8 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       toast.info(t("watchLocalFileNotSynced"), { autoClose: 7000 });
     }
     setFileVideoLoadState(f ? "loading" : "idle");
+    setCloudSourceMp4Url(null);
+    setHlsPackaging(false);
     setPlaybackKind(f ? "progressive" : null);
     setObjectUrl((prev) => {
       if (prev && prev.startsWith("blob:")) {
@@ -1472,6 +1554,7 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       if (!opts?.quiet) {
         toast.info(t("watchHlsTranscoding"), { autoClose: 6000 });
       }
+      setHlsPackaging(true);
       void (async () => {
         try {
           const res = await authFetch("/api/r2/transcode-hls", {
@@ -1480,27 +1563,47 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
             body: JSON.stringify({ key: sourceKey }),
           });
           if (!res.ok) {
+            setHlsPackaging(false);
             toast.warning(t("watchHlsTranscodeFailed"), { autoClose: 8000 });
             return;
           }
           const data = (await res.json()) as { hlsUrl?: string; skipped?: boolean };
           if (data.skipped || !data.hlsUrl) {
+            setHlsPackaging(false);
             return;
           }
           const cur = objectUrlRef.current;
-          if (cur === mp4Url || cur === data.hlsUrl) {
-            setPlaybackKind("hls");
-            setObjectUrl(data.hlsUrl);
-            toast.success(t("watchHlsReady"), { autoClose: 5000 });
-            void publishStateRef.current();
+          const mp4 = cloudSourceMp4UrlRef.current ?? mp4Url;
+          if (
+            cur === mp4
+            || cur === data.hlsUrl
+            || cur === mp4Url
+            || (mp4 && isR2PublicMoviesUrl(cur ?? ""))
+          ) {
+            const v = videoRef.current;
+            upgradeToHls(data.hlsUrl, {
+              time: v?.currentTime ?? 0,
+              playing: Boolean(v && !v.paused),
+            });
           }
-        } catch {
+        }
+        catch {
+          setHlsPackaging(false);
           toast.warning(t("watchHlsTranscodeFailed"), { autoClose: 8000 });
         }
       })();
     },
-    [t],
+    [t, upgradeToHls],
   );
+
+  useWatchCloudPlaybackUpgrade({
+    mp4Url: cloudSourceMp4Url,
+    playbackKind,
+    videoRef,
+    fileBuffering,
+    onUpgrade: upgradeToHls,
+    requestHlsTranscode,
+  });
 
   const ingestCloudUrl = useCallback(
     (url: string) => {
@@ -1514,7 +1617,11 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
       }
       setFileVideoLoadState("loading");
       setFileBuffering(false);
+      const target = applyCloudPlaybackTarget(url);
       void resolveWatchPlaybackUrlClient(url).then(({ url: playbackUrl, kind }) => {
+        if (objectUrlRef.current === playbackUrl) {
+          return;
+        }
         setPlaybackKind(kind);
         setObjectUrl((prev) => {
           if (prev && prev.startsWith("blob:")) {
@@ -1523,8 +1630,14 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
           return playbackUrl;
         });
       });
+      if (target.mp4Url) {
+        const key = r2KeyFromPublicUrl(target.mp4Url);
+        if (key) {
+          requestHlsTranscode(key, target.mp4Url, { quiet: true });
+        }
+      }
     },
-    [t],
+    [applyCloudPlaybackTarget, requestHlsTranscode, t],
   );
 
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -3091,12 +3204,24 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       ) : null}
                       {objectUrl &&
                       !youtubeId &&
+                      hlsPackaging &&
+                      playbackKind === "progressive" ? (
+                        <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-4">
+                          <p className="rounded-full bg-black/70 px-3 py-1 text-xs text-zinc-200">
+                            {t("watchHlsTranscoding")}
+                          </p>
+                        </div>
+                      ) : null}
+                      {objectUrl &&
+                      !youtubeId &&
                       fileBuffering &&
                       playing &&
                       fileVideoLoadState !== "error" ? (
                         <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-4">
                           <p className="rounded-full bg-black/70 px-3 py-1 text-xs text-zinc-200">
-                            {t("watchFileStalled")}
+                            {playbackKind === "hls"
+                              ? t("watchFileStalled")
+                              : t("watchFileStalled")}
                           </p>
                         </div>
                       ) : null}
@@ -3127,7 +3252,11 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                       ref={videoRef}
                       className="watch-party-video-el absolute inset-0 z-[2] h-full w-full"
                       playsInline
-                      preload="metadata"
+                      preload={
+                        objectUrl && !objectUrl.startsWith("blob:")
+                          ? "auto"
+                          : "metadata"
+                      }
                       onPlay={() => {
                         setPlaying(true);
                         setFileBuffering(false);
@@ -3167,20 +3296,20 @@ function WatchPartyInner({ roomDisplayName }: { roomDisplayName: string }) {
                             });
                           }
                         }
+                        applyPendingHlsRestore(v);
                       }}
                       onLoadedData={(e) => {
                         markVideoPlayable(e.currentTarget);
+                        applyPendingHlsRestore(e.currentTarget);
                       }}
                       onCanPlay={(e) => {
                         markVideoPlayable(e.currentTarget);
                         setFileBuffering(false);
+                        applyPendingHlsRestore(e.currentTarget);
                       }}
                       onPlaying={(e) => {
                         markVideoPlayable(e.currentTarget);
                         setFileBuffering(false);
-                      }}
-                      onWaiting={() => {
-                        setFileBuffering(true);
                       }}
                       onError={(e) => {
                         const v = e.currentTarget;

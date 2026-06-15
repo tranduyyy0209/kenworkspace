@@ -10,6 +10,7 @@ import {
     enhanceReadingNotesSections,
 } from "@/lib/reading-build-from-data";
 import { mergeReadingWithEngnovateGaps } from "@/lib/reading-merge-engnovate";
+import { repairReadingContent } from "@/lib/reading-content-repair";
 
 export type ReadingPassage = {
     part: 1 | 2 | 3;
@@ -1336,7 +1337,9 @@ function buildReadingFromPassageData(
         built = mergeReadingWithEngnovateGaps(built, eng);
     }
     const normalized = normalizeReadingContent(built, setId, testId);
-    const result: ReadingContentMap = formatReadingPassages(normalized);
+    const result: ReadingContentMap = formatReadingPassages(
+        repairReadingContent(normalized, setId, testId),
+    );
     if (isCambridgeNoParserRange(setId)) {
         result.noParserRules = true;
     }
@@ -1353,7 +1356,9 @@ export function getReadingContent(setId: string, testId: string): ReadingContent
             setId,
             testId,
         );
-        return formatReadingPassages(normalized);
+        return formatReadingPassages(
+            repairReadingContent(normalized, setId, testId),
+        );
     }
 
     const test = readingTestsWithPassages[key];
@@ -1369,14 +1374,20 @@ export function getReadingContent(setId: string, testId: string): ReadingContent
     if (isCambridgeNoParserRange(setId) && !test) {
         const raw = engnovateReadingContent[key];
         if (!raw) return null;
-        return formatReadingPassages({
-            ...(raw as ReadingContentMap),
-            noParserRules: true,
-            passages: (raw as ReadingContentMap).passages.map((p) => ({
-                ...p,
-                content: p.content.trim(),
-            })),
-        });
+        return formatReadingPassages(
+            repairReadingContent(
+                {
+                    ...(raw as ReadingContentMap),
+                    noParserRules: true,
+                    passages: (raw as ReadingContentMap).passages.map((p) => ({
+                        ...p,
+                        content: p.content.trim(),
+                    })),
+                },
+                setId,
+                testId,
+            ),
+        );
     }
 
     const raw = engnovateReadingContent[key];
@@ -1386,7 +1397,9 @@ export function getReadingContent(setId: string, testId: string): ReadingContent
         setId,
         testId,
     );
-    return formatReadingPassages(normalized);
+    return formatReadingPassages(
+        repairReadingContent(normalized, setId, testId),
+    );
 }
 
 /** @deprecated Use getReadingContent — kept for callers that already await. */
