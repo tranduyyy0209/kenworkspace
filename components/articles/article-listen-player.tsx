@@ -4,6 +4,7 @@ import { Pause, Play, SkipBack, SkipForward, Volume2 } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -205,7 +206,7 @@ export function ArticleListenPlayer({
     };
   }, [listenState]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = articleBodyRef.current;
     const before = countArticleListenMarkers(root);
     tryInjectListenMarkers();
@@ -596,14 +597,53 @@ export function ArticleListenPlayer({
 
   const startOpenAiPlayback = useCallback(() => {
     if (!speechText.trim() || openAiReady === false) return;
-    stopPlayback();
-    disposeStream();
+
+    tryInjectListenMarkers();
+    suppressFollowScrollUntilRef.current = Date.now() + 4_000;
+
+    const streamKey = `${cacheKey}:${speechText.length}:${speechText.slice(0, 80)}`;
+    const reuseStream = Boolean(
+      streamRef.current && streamKeyRef.current === streamKey,
+    );
+
     stoppedRef.current = false;
     pausedRef.current = false;
     setError(null);
+
+    const audio = audioRef.current;
+    if (audio) audio.pause();
+
+    if (reuseStream) {
+      playingChunkRef.current = 0;
+    } else {
+      if (audio) {
+        audio.removeAttribute("src");
+        audio.load();
+      }
+      revokeChunkUrls();
+      chunkDurationsRef.current = [];
+      playingChunkRef.current = 0;
+      prevActiveRef.current = -1;
+      lastHighlightGlobalRef.current = -1;
+      setScrubProgress(null);
+      setListenProgressIdx(-1);
+      setActiveArticleListenSentence(-1, articleBodyRef.current);
+      disposeStream();
+    }
+
     ensureStream();
     void playOpenAiChunk(0);
-  }, [disposeStream, ensureStream, openAiReady, playOpenAiChunk, speechText, stopPlayback]);
+  }, [
+    articleBodyRef,
+    cacheKey,
+    disposeStream,
+    ensureStream,
+    openAiReady,
+    playOpenAiChunk,
+    revokeChunkUrls,
+    speechText,
+    tryInjectListenMarkers,
+  ]);
 
   const startPlayback = useCallback(() => {
     startOpenAiPlayback();

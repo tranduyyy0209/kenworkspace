@@ -95,6 +95,21 @@ export function expandVocabTranscriptVariants(word: string): string[] {
   }
   if (w.endsWith("ing") && w.length > 5) push(w.slice(0, -3));
 
+  if (w.endsWith("ature") && w.length > 6) {
+    push(`${w.slice(0, -5)}ative`);
+  }
+  if (w.endsWith("tion") && w.length > 5) {
+    push(`${w.slice(0, -4)}tional`);
+    push(`${w.slice(0, -3)}`);
+  }
+  if (w.endsWith("ment") && w.length > 5) {
+    push(`${w.slice(0, -4)}mental`);
+  }
+
+  if (w.length >= 4 && !w.endsWith("s")) push(`${w}s`);
+  if (w.length >= 5 && !w.endsWith("ed")) push(`${w}ed`);
+  if (w.length >= 5 && !w.endsWith("ing")) push(`${w}ing`);
+
   return out;
 }
 
@@ -140,8 +155,19 @@ export function resolveVocabYoutubeSearchPlan(raw: string): VocabYoutubeSearchPl
   const pushYoutube = (q: string) => {
     const t = q.trim();
     if (!t || t.length < 2) return;
-    const yt = `${t} english`;
-    if (!youtubeQueries.includes(yt)) youtubeQueries.push(yt);
+    if (!youtubeQueries.some((x) => x.toLowerCase() === t.toLowerCase())) {
+      youtubeQueries.push(t);
+    }
+  };
+
+  const pushYoutubeVariants = (base: string) => {
+    pushYoutube(base);
+    pushYoutube(`${base} english`);
+    if (base.split(/\s+/).length === 1) {
+      pushYoutube(`${base} news`);
+      pushYoutube(`define ${base}`);
+      pushYoutube(`${base} meaning`);
+    }
   };
 
   const push = (q: string) => {
@@ -150,7 +176,7 @@ export function resolveVocabYoutubeSearchPlan(raw: string): VocabYoutubeSearchPl
     if (!transcriptQueries.some((x) => x.toLowerCase() === t.toLowerCase())) {
       transcriptQueries.push(t);
     }
-    pushYoutube(t);
+    pushYoutubeVariants(t);
   };
 
   push(display);
@@ -176,7 +202,11 @@ export function resolveVocabYoutubeSearchPlan(raw: string): VocabYoutubeSearchPl
     push(parts[0]!);
   }
 
-  return { display, youtubeQueries, transcriptQueries };
+  return {
+    display,
+    youtubeQueries: youtubeQueries.slice(0, 10),
+    transcriptQueries,
+  };
 }
 
 function segmentWindowText(

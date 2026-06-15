@@ -39,7 +39,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: YOUTUBE_KEY_MISSING_MESSAGE }, { status: 503 });
   }
 
-  const cacheKey = `${word.toLowerCase()}:v7`;
+  const cacheKey = `${word.toLowerCase()}:v8`;
   const cached = vocabExamplesCache.get(cacheKey);
   if (cached && cached.exp > Date.now()) {
     return NextResponse.json(cached.body);

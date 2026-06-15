@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import { ExternalLink, Loader2, Play, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
@@ -273,19 +274,28 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
     return () => abortRef.current?.abort();
   }, [open, word, loadExamples]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   const handleSeekReady = useCallback((seek: (time: number) => void) => {
     seekRef.current = seek;
   }, []);
 
   const handleEmbedFailed = useCallback(() => {}, []);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   const selected = examples[selectedIdx] ?? null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -319,9 +329,9 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
               {t("vocabYoutubeLoading")}
             </div>
           ) : error && !examples.length ? (
-            <p className="py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-              {error}
-            </p>
+            <div className="flex flex-col items-center gap-2 py-10 px-2 text-center">
+              <p className="text-sm text-zinc-600 dark:text-zinc-300">{error}</p>
+            </div>
           ) : selected ? (
             <div className="space-y-3">
               <VocabYoutubeClipPlayer
@@ -408,6 +418,7 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
           ) : null}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

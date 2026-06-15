@@ -1,10 +1,14 @@
-import { filterYoutubeVideosForVocabExamples } from "@/lib/youtube-duration-filter";
+import {
+  filterYoutubeVideosEmbeddable,
+  filterYoutubeVideosForVocabExamples,
+} from "@/lib/youtube-duration-filter";
 import {
   findTranscriptMatchesWithFallbacks,
   findTargetParagraphIndex,
   formatTranscriptContextParagraphs,
   resolveVocabYoutubeSearchPlan,
   youtubeWatchUrl,
+  type VocabYoutubeSearchPlan,
 } from "@/lib/youtube-transcript-search";
 import { decodeHtmlEntities } from "@/lib/decode-html-entities";
 import {
@@ -41,14 +45,13 @@ type SearchVideo = {
   channelTitle: string;
 };
 
-const MAX_VIDEOS_TO_SCAN = 14;
 const MAX_EXAMPLES = 3;
 const MATCHES_PER_VIDEO = 1;
 const CONTEXT_WINDOW = 2;
 
 /** In-memory transcript cache — captions rarely change. */
 const TRANSCRIPT_CACHE_TTL_MS = 60 * 60 * 1000;
-const TRANSCRIPT_CACHE_MAX = 120;
+const TRANSCRIPT_CACHE_MAX = 160;
 type TranscriptCacheEntry = {
   exp: number;
   segments: ReturnType<typeof mergeTranscriptSegments>;
@@ -74,24 +77,38 @@ async function getMergedTranscript(videoId: string) {
   return segments;
 }
 
-async function searchVideosForQueries(queries: string[]): Promise<SearchVideo[]> {
+type SearchOptions = {
+  maxPool?: number;
+  maxResultsPerQuery?: number;
+  requireCaptions?: boolean;
+};
+
+async function searchVideosForQueries(
+  queries: string[],
+  options: SearchOptions = {},
+): Promise<SearchVideo[]> {
   const YT_KEY = getYoutubeApiKey();
   if (!YT_KEY) return [];
 
+  const maxPool = options.maxPool ?? 36;
+  const maxResultsPerQuery = options.maxResultsPerQuery ?? 25;
   const seen = new Set<string>();
   const out: SearchVideo[] = [];
 
   for (const q of queries) {
-    if (out.length >= 16) break;
+    if (out.length >= maxPool) break;
 
     const params = new URLSearchParams({
       part: "snippet",
       q,
       type: "video",
-      maxResults: "20",
+      maxResults: String(maxResultsPerQuery),
       relevanceLanguage: "en",
       key: YT_KEY,
     });
+    if (options.requireCaptions !== false) {
+      params.set("videoCaption", "closedCaption");
+    }
 
     const res = await fetch(
       `https://www.googleapis.com/youtube/v3/search?${params}`,
@@ -126,7 +143,7 @@ async function searchVideosForQueries(queries: string[]): Promise<SearchVideo[]>
     out.push(...items);
   }
 
-  return filterYoutubeVideosForVocabExamples(out, YT_KEY);
+  return out;
 }
 
 type RawMatch = {
@@ -167,16 +184,36 @@ async function buildExample(
   };
 }
 
-export async function resolveVocabYoutubeExamples(
-  word: string,
-): Promise<VocabYoutubeExamplesResult> {
-  const plan = resolveVocabYoutubeSearchPlan(word);
-  if (plan.display.length < 2) return { examples: [] };
+type CollectOptions = {
+  maxVideosToScan?: number;
+  strictDuration?: boolean;
+  requireCaptions?: boolean;
+};
 
-  const videos = await searchVideosForQueries(plan.youtubeQueries);
+async function collectExamplesFromPlan(
+  plan: VocabYoutubeSearchPlan,
+  options: CollectOptions = {},
+): Promise<VocabYoutubeExample[]> {
+  const YT_KEY = getYoutubeApiKey();
+  const maxVideosToScan = options.maxVideosToScan ?? 24;
+  const strictDuration = options.strictDuration !== false;
+
+  let videos = await searchVideosForQueries(plan.youtubeQueries, {
+    requireCaptions: options.requireCaptions,
+  });
+
+  if (YT_KEY) {
+    const filtered = strictDuration
+      ? await filterYoutubeVideosForVocabExamples(videos, YT_KEY)
+      : await filterYoutubeVideosEmbeddable(videos, YT_KEY);
+    if (filtered.length > 0) {
+      videos = filtered;
+    }
+  }
+
   const rawMatches: RawMatch[] = [];
+  const scanTargets = videos.slice(0, maxVideosToScan);
 
-  const scanTargets = videos.slice(0, MAX_VIDEOS_TO_SCAN);
   const transcriptResults = await Promise.all(
     scanTargets.map(async (video) => ({
       video,
@@ -205,9 +242,47 @@ export async function resolveVocabYoutubeExamples(
     }
   }
 
-  const examples = await Promise.all(
+  return Promise.all(
     rawMatches.map((raw) => buildExample(plan.display, raw)),
   );
+}
+
+function fallbackSearchPlan(plan: VocabYoutubeSearchPlan): VocabYoutubeSearchPlan {
+  const display = plan.display;
+  const extraQueries = [
+    display,
+    `${display} interview`,
+    `${display} speech`,
+    `"${display}"`,
+  ];
+  const youtubeQueries = [...plan.youtubeQueries];
+  for (const q of extraQueries) {
+    if (!youtubeQueries.some((x) => x.toLowerCase() === q.toLowerCase())) {
+      youtubeQueries.push(q);
+    }
+  }
+  return { ...plan, youtubeQueries };
+}
+
+export async function resolveVocabYoutubeExamples(
+  word: string,
+): Promise<VocabYoutubeExamplesResult> {
+  const plan = resolveVocabYoutubeSearchPlan(word);
+  if (plan.display.length < 2) return { examples: [] };
+
+  let examples = await collectExamplesFromPlan(plan, {
+    maxVideosToScan: 24,
+    strictDuration: true,
+    requireCaptions: true,
+  });
+
+  if (examples.length === 0) {
+    examples = await collectExamplesFromPlan(fallbackSearchPlan(plan), {
+      maxVideosToScan: 32,
+      strictDuration: false,
+      requireCaptions: false,
+    });
+  }
 
   return { examples };
 }

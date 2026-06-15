@@ -17,13 +17,12 @@ type FetchArticlePayload = {
 };
 
 const POPUP_BODY_CLASS = [
-  "article-read-content not-prose w-full max-w-none",
+  "article-read-content article-listen-popup-body not-prose w-full max-w-none",
   "text-[14px] font-normal leading-[1.65] text-zinc-700 dark:text-zinc-300",
   "[&_p]:mb-3.5 [&_p]:mt-0",
   "[&_h2]:mb-2 [&_h2]:mt-5 [&_h2]:text-base [&_h2]:font-bold [&_h2]:text-zinc-900 dark:[&_h2]:text-zinc-50",
   "[&_h3]:mb-1.5 [&_h3]:mt-4 [&_h3]:text-[15px] [&_h3]:font-semibold",
   "[&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-zinc-600",
-  "[&_.article-listen-sentence.is-active]:rounded-sm [&_.article-listen-sentence.is-active]:bg-amber-100 [&_.article-listen-sentence.is-active]:px-0.5 [&_.article-listen-sentence.is-active]:text-zinc-900",
 ].join(" ");
 
 export function ReadListenPopupPanel() {

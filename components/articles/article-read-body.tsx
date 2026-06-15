@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { ARTICLE_READ_BODY_CLASS } from "@/lib/article-read-body-class";
 
 type Props = {
@@ -28,11 +28,8 @@ export function ArticleReadBody({
     const el = ref.current;
     if (!el) return;
     el.innerHTML = html ?? "";
-  }, [html, ref]);
-
-  useEffect(() => {
     onContentReady?.();
-  }, [html, onContentReady]);
+  }, [html, onContentReady, ref]);
 
   return (
     <div

@@ -1084,6 +1084,25 @@ body {
   box-shadow: 0 0 0 2px rgb(255 255 255 / 0.95), 0 0 0 3px rgb(0 0 0 / 0.22);
 }
 
+/* Article listen — highlight without layout shift (no padding / font-weight change) */
+.article-listen-sentence {
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.article-read-content .article-listen-sentence.is-active,
+.article-listen-popup-body .article-listen-sentence.is-active {
+  border-radius: 3px;
+  background-color: #fff9c4;
+  color: rgb(24 24 27);
+}
+
+.dark .article-read-content .article-listen-sentence.is-active,
+.dark .article-listen-popup-body .article-listen-sentence.is-active {
+  background-color: rgb(253 230 138 / 0.5);
+  color: rgb(9 9 11);
+}
+
 /* Article listen — always light (matches article reader card) */
 .article-listen-player {
   position: relative;
