@@ -95,7 +95,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   {
     id: "ielts_speaking_practice",
     label: "IELTS Speaking",
-    href: "/ielts-speaking",
+    href: "/ielts/speaking",
     sort_order: 12,
     target_count: 1,
     is_default: true,
@@ -103,7 +103,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   {
     id: "ielts_watch",
     label: "IELTS Writing",
-    href: "/ielts-writing",
+    href: "/ielts/writing",
     sort_order: 13,
     target_count: 150,
     is_default: true,

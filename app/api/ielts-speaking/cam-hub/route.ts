@@ -125,6 +125,21 @@ export async function GET() {
       storedCompletedAt: storedPractice?.completedAt ?? null,
     });
 
+    const parts: SpeakingCamHubEntry["parts"] = {
+      "1": {
+        band: practiceSummary.parts["1"].band,
+        criteria: practiceSummary.parts["1"].criteria,
+      },
+      "2": {
+        band: practiceSummary.parts["2"].band,
+        criteria: practiceSummary.parts["2"].criteria,
+      },
+      "3": {
+        band: practiceSummary.parts["3"].band,
+        criteria: practiceSummary.parts["3"].criteria,
+      },
+    };
+
     const status = getSpeakingCamHubStatus({
       recordedCount,
       totalCount: t.totalCount,
@@ -144,6 +159,7 @@ export async function GET() {
       practiceOverallBand: practiceSummary.overallBand,
       practiceComplete: practiceSummary.allScored,
       status,
+      parts,
     };
   });
 

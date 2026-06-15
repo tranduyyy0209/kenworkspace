@@ -74,6 +74,7 @@ import { useIeltsExamSplitResize, beginIeltsExamSplitDrag } from "@/components/i
 import { IeltsExamPageShell } from "@/components/ielts/IeltsExamPageShell";
 import { IeltsExamSectionFrame } from "@/components/ielts/IeltsExamSectionFrame";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
+import { useIeltsExamSelection } from "@/hooks/use-ielts-exam-selection";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import {
   AudioPlayer,
@@ -240,18 +241,16 @@ export default function ListeningTestPage() {
     setId,
     testId,
   );
-  const [toolbar, setToolbar] = useState<
-    (IeltsExamToolbarState & {
-      segmentId: string;
-      start: number;
-      end: number;
-      highlightId?: string;
-      inTranscript?: boolean;
-    }) | null
-  >(null);
   const [showFlashcardModal, setShowFlashcardModal] = useState(false);
   const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
   const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
+  const [inlineReview, setInlineReview] = useState<{ id: string; comment: string; x: number; y: number } | null>(null);
+  const [aiReview, setAiReview] = useState<{
+    x: number;
+    y: number;
+    selectedText: string;
+    context?: string;
+  } | null>(null);
   const [showQuestionBoard, setShowQuestionBoard] = useState(false);
   const previousAnswersRef = useRef<Record<number, string>>({});
   const progressReadyRef = useRef(false);
@@ -354,60 +353,60 @@ export default function ListeningTestPage() {
       transcriptRoot: transcriptRef.current ?? undefined,
     });
   }, [highlights]);
-  useEffect(() => {
-    const onMouseUp = () => {
-      if (isDraggingRef.current) return;
-      if (!contentRef.current) return;
-      setTimeout(() => {
+
+  const {
+    toolbar,
+    clearToolbar,
+    pendingAction,
+    consumePendingAction,
+    preserveSelection,
+  } = useIeltsExamSelection({
+    scopeRefs: [contentRef, transcriptRef],
+    getSegmentInfo: getSelectionSegmentInfo,
+    isDraggingRef,
+    enrichToolbar: (base, range) => {
+      const inTranscript =
+        transcriptRef.current?.contains(range.startContainer) ||
+        transcriptRef.current?.contains(range.endContainer);
+      const segmentEl =
+        contentRef.current?.querySelector<HTMLElement>(
+          `[data-segment-id="${base.segmentId}"]`,
+        ) ??
+        transcriptRef.current?.querySelector<HTMLElement>(
+          `[data-segment-id="${base.segmentId}"]`,
+        );
+      const selectedTextWords = segmentEl
+        ? (segmentEl.textContent ?? "").slice(base.start, base.end).trim()
+        : base.selectedText;
+      return {
+        ...base,
+        selectedTextWords: selectedTextWords || base.selectedText,
+        inTranscript: !!inTranscript,
+      };
+    },
+    actions: {
+      highlight: ({ segmentId, start, end }) =>
+        addHighlight(segmentId, start, end),
+      unhighlight: removeHighlight,
+      flashcard: (word, sentenceContext) => {
+        setFlashcardInitialWord(word);
+        setFlashcardInitialExample(sentenceContext?.trim() ?? "");
+        setShowFlashcardModal(true);
+      },
+      explain: (text, sentenceContext) => {
         const sel = window.getSelection();
-        if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
-          setToolbar(null);
-          return;
-        }
-        const range = sel.getRangeAt(0);
-        const info = getSelectionSegmentInfo();
-        const inContent =
-          contentRef.current?.contains(range.startContainer) ||
-          contentRef.current?.contains(range.endContainer);
-        const inTranscript =
-          transcriptRef.current?.contains(range.startContainer) ||
-          transcriptRef.current?.contains(range.endContainer);
-        if (!info || (!inContent && !inTranscript)) {
-          setToolbar(null);
-          return;
-        }
-        const anchor = getSelectionAnchor(range);
-        if (!anchor) {
-          setToolbar(null);
-          return;
-        }
-        const segmentEl =
-          contentRef.current?.querySelector<HTMLElement>(
-            `[data-segment-id="${info.segmentId}"]`,
-          ) ??
-          transcriptRef.current?.querySelector<HTMLElement>(
-            `[data-segment-id="${info.segmentId}"]`,
-          );
-        const selectedTextWords = segmentEl
-          ? (segmentEl.textContent ?? "").slice(info.start, info.end).trim()
-          : sel.toString();
-        setToolbar({
-          anchor,
-          segmentId: info.segmentId,
-          start: info.start,
-          end: info.end,
-          highlightId: info.highlightId,
-          selectedText: sel.toString(),
-          selectedTextWords: selectedTextWords || sel.toString(),
-          sentenceContext: getSentenceContextFromRange(range),
-          hasHighlightId: Boolean(info.highlightId),
-          inTranscript: !!inTranscript,
+        const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+        const anchor = range ? getSelectionAnchor(range) : null;
+        setAiReview({
+          x: anchor?.x ?? window.innerWidth / 2,
+          y: anchor?.top ?? 120,
+          selectedText: text,
+          context: sentenceContext ?? undefined,
         });
-      }, 0);
-    };
-    document.addEventListener("mouseup", onMouseUp);
-    return () => document.removeEventListener("mouseup", onMouseUp);
-  }, [getSelectionSegmentInfo]);
+      },
+    },
+  });
+
   useIeltsExamSplitResize(
     splitContainerRef,
     isDraggingRef,
@@ -419,28 +418,21 @@ export default function ListeningTestPage() {
     if (!toolbar) return;
     addHighlight(toolbar.segmentId, toolbar.start, toolbar.end);
     window.getSelection()?.removeAllRanges();
-    setToolbar(null);
+    clearToolbar();
   }, [toolbar, addHighlight]);
   const handleUnhighlightClick = useCallback(() => {
     if (!toolbar?.highlightId) return;
     removeHighlight(toolbar.highlightId);
     window.getSelection()?.removeAllRanges();
-    setToolbar(null);
+    clearToolbar();
   }, [toolbar, removeHighlight]);
   const handleFlashcardClick = useCallback((word: string) => {
     setFlashcardInitialWord(word);
     setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
     setShowFlashcardModal(true);
     window.getSelection()?.removeAllRanges();
-    setToolbar(null);
+    clearToolbar();
   }, [toolbar?.sentenceContext]);
-  const [inlineReview, setInlineReview] = useState<{ id: string; comment: string; x: number; y: number } | null>(null);
-  const [aiReview, setAiReview] = useState<{
-    x: number;
-    y: number;
-    selectedText: string;
-    context?: string;
-  } | null>(null);
   const handleAiReview = useCallback((text: string) => {
     if (!toolbar) return;
     setAiReview({
@@ -450,13 +442,13 @@ export default function ListeningTestPage() {
       context: toolbar.sentenceContext ?? undefined,
     });
     window.getSelection()?.removeAllRanges();
-    setToolbar(null);
+    clearToolbar();
   }, [toolbar]);
   const handleCommentClick = useCallback((comment: string) => {
     if (!toolbar) return;
     addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, 'comment', comment);
     window.getSelection()?.removeAllRanges();
-    setToolbar(null);
+    clearToolbar();
   }, [toolbar, addHighlight]);
   const closeResultModal = useCallback(() => {
     setShowResultModal(false);
@@ -483,7 +475,7 @@ export default function ListeningTestPage() {
     [correctAnswers, chooseTwoPairs],
   );
   const handleSubmit = useCallback(() => {
-    setToolbar(null);
+    clearToolbar();
     setSubmitted(true);
     setCurrentPart(focusRange?.part ?? 1);
     setShowResultModal(true);
@@ -996,10 +988,10 @@ export default function ListeningTestPage() {
           Could not load this listening test.
         </p>
         <Link
-          href="/listening"
+          href="/ielts/listening"
           className="rounded-lg border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200"
         >
-          Back to tests
+          {t("backToTests")}
         </Link>
       </div>
     );
@@ -1112,7 +1104,7 @@ export default function ListeningTestPage() {
             </Tooltip>
             <Tooltip content={t("ariaBackToTestList")}>
               <Link
-                href="/listening"
+                href="/ielts/listening"
                 className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-zinc-200 px-2.5 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600"
                 aria-label={t("ariaBackToTestList")}
               >
@@ -1391,7 +1383,10 @@ export default function ListeningTestPage() {
               onFlashcard={handleFlashcardClick}
               onAiReview={handleAiReview}
               onComment={handleCommentClick}
-              onClose={() => setToolbar(null)}
+              onClose={clearToolbar}
+              pendingAction={pendingAction}
+              onPendingActionHandled={consumePendingAction}
+              onPreserveSelection={preserveSelection}
             />
           ) : null}
           {aiReview && (

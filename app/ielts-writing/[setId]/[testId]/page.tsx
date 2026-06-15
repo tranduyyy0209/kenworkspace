@@ -3,7 +3,7 @@ import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import { notFound, useParams } from "next/navigation";
+import { notFound, useParams, useSearchParams } from "next/navigation";
 import { ChevronLeft, BookText, Link2, Maximize2, Minimize2 } from "lucide-react";
 import { getWritingTest } from "@/lib/writing-data";
 import { getWritingContent } from "@/lib/writing-content";
@@ -65,6 +65,7 @@ export default function WritingTestPage() {
         setId: string;
         testId: string;
     }>();
+    const searchParams = useSearchParams();
     const setId = params.setId ?? "";
     const testId = params.testId ?? "";
     const data = useMemo(() => getWritingTest(setId, testId), [setId, testId]);
@@ -286,6 +287,14 @@ export default function WritingTestPage() {
             cancelled = true;
         };
     }, [setId, testId, user, authorUsername, isViewingOther, task1Guide]);
+
+    useEffect(() => {
+        const task = searchParams.get("task");
+        if (task !== "1" && task !== "2") return;
+        const el = document.getElementById(`writing-task-${task}`);
+        el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, [searchParams, content]);
+
     useEffect(() => {
         if (!progressReadyRef.current || skipAutosaveRef.current) return;
         if (!setId || !testId || !canEditAnswers) return;
@@ -484,7 +493,7 @@ export default function WritingTestPage() {
           <button type="button" onClick={toggleFullscreen} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200" aria-label={t("ariaToggleFullscreen")} title={t("ariaToggleFullscreen")}>
             {isFullscreen ? <Minimize2 className="h-4 w-4"/> : <Maximize2 className="h-4 w-4"/>}
           </button>
-          <Link href="/ielts-writing" className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-200 px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600" aria-label={t("ariaBackToTestList")}>
+          <Link href="/ielts/writing" className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-200 px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600" aria-label={t("ariaBackToTestList")}>
             <ChevronLeft className="h-4 w-4"/>
             <span>{t("testList")}</span>
           </Link>
@@ -494,7 +503,7 @@ export default function WritingTestPage() {
       {content ? (<div ref={contentRef} className="relative space-y-8 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
           <HighlightsContext.Provider value={highlightsValue}>
           
-          <section className="border-b border-zinc-200 pb-8 dark:border-zinc-700">
+          <section id="writing-task-1" className="border-b border-zinc-200 pb-8 dark:border-zinc-700">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
                 {t("writingTask1")}
@@ -612,7 +621,7 @@ export default function WritingTestPage() {
           </section>
 
           
-          <section className="pt-6">
+          <section id="writing-task-2" className="pt-6">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
                 {t("writingTask2")}

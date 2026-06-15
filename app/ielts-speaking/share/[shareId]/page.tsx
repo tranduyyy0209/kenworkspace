@@ -85,7 +85,7 @@ export default function SpeakingSharePage() {
           {t("speakingShareNotFound")}
         </p>
         <Link
-          href="/ielts-speaking"
+          href="/ielts/speaking"
           className="mt-4 inline-block text-sm font-medium text-zinc-700 hover:underline dark:text-zinc-300"
         >
           IELTS Speaking

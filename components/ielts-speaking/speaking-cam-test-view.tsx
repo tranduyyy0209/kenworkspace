@@ -76,6 +76,7 @@ export function SpeakingCamTestView({
   testId,
   content,
   topicName,
+  initialPart,
 }: {
   setId: string;
   testId: string;
@@ -83,6 +84,7 @@ export function SpeakingCamTestView({
   topicName: string;
   examLabel: string;
   testLabel: string;
+  initialPart?: "1" | "2" | "3";
 }) {
   const { t } = useI18n();
   const [progress, setProgress] = useState<ProgressMap>({});
@@ -130,6 +132,12 @@ export function SpeakingCamTestView({
     totalQuestions > 0
       ? questionPages[Math.min(questionPage, totalQuestions - 1)]!
       : null;
+
+  useEffect(() => {
+    if (!initialPart || totalQuestions === 0) return;
+    const idx = questionPages.findIndex((q) => q.part === initialPart);
+    if (idx >= 0) setQuestionPage(idx);
+  }, [initialPart, questionPages, totalQuestions]);
 
   useEffect(() => {
     if (questionPage >= totalQuestions && totalQuestions > 0) {

@@ -161,6 +161,10 @@ export function getReadingPracticeSections(
   return catalog[type] ?? [];
 }
 
+export function getAllReadingPracticeSections(): ReadingPracticeSection[] {
+  return READING_PRACTICE_TYPES.flatMap((t) => catalog[t.slug] ?? []);
+}
+
 export function getReadingPracticeTypeMeta(
   type: ReadingPracticeTypeSlug,
 ): ReadingPracticeTypeMeta | undefined {

@@ -4,6 +4,13 @@ import {
   type IeltsExamHubStatus,
 } from "@/lib/ielts-exam-progress-shared";
 
+import type { SpeakingCriteriaBandAverages } from "@/lib/ielts-speaking-feedback";
+
+export type SpeakingCamHubPartScore = {
+  band: number | null;
+  criteria: SpeakingCriteriaBandAverages | null;
+};
+
 export type SpeakingCamHubEntry = {
   setId: string;
   testId: string;
@@ -14,6 +21,7 @@ export type SpeakingCamHubEntry = {
   practiceOverallBand: number | null;
   practiceComplete: boolean;
   status: IeltsExamHubStatus;
+  parts?: Partial<Record<"1" | "2" | "3", SpeakingCamHubPartScore>>;
 };
 
 export {

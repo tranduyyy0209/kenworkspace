@@ -53,15 +53,15 @@ export async function migrateIeltsDailyTaskLabels(
     const needsTarget =
       expectedTarget != null && row.target_count !== expectedTarget;
     const needsHref =
-      row.id === IELTS_SPEAKING_DAILY_TASK_ID && row.href !== "/ielts-speaking";
-    const needsWritingHref = row.id === "ielts_watch" && row.href !== "/ielts-writing";
+      row.id === IELTS_SPEAKING_DAILY_TASK_ID && row.href !== "/ielts/speaking";
+    const needsWritingHref = row.id === "ielts_watch" && row.href !== "/ielts/writing";
     if (!needsLabel && !needsTarget && !needsHref && !needsWritingHref) continue;
 
     const patch: Partial<TemplateRow> = {};
     if (needsLabel) patch.label = label;
     if (needsTarget && expectedTarget != null) patch.target_count = expectedTarget;
-    if (needsHref) patch.href = "/ielts-speaking";
-    if (needsWritingHref) patch.href = "/ielts-writing";
+    if (needsHref) patch.href = "/ielts/speaking";
+    if (needsWritingHref) patch.href = "/ielts/writing";
 
     await db
       .from("daily_task_templates")
@@ -111,7 +111,7 @@ export async function ensureIeltsSpeakingPracticeTemplate(
     user_id: userId,
     id: IELTS_SPEAKING_DAILY_TASK_ID,
     label: seed?.label ?? IELTS_PART_LABELS[IELTS_SPEAKING_DAILY_TASK_ID],
-    href: "/ielts-speaking",
+    href: "/ielts/speaking",
     sort_order: insertAt,
     target_count: 1,
     is_default: true,

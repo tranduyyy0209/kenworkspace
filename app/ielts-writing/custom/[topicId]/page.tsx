@@ -183,7 +183,7 @@ export default function WritingCustomTopicPage() {
     <IeltsPracticePageShell>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <Link
-          href="/ielts-writing"
+          href="/ielts/writing"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-600 dark:text-zinc-400"
         >
           <ArrowLeft className="h-4 w-4" />

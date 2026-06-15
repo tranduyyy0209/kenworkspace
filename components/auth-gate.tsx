@@ -35,7 +35,8 @@ function isIeltsPublicPath(pathname: string) {
         pathname === "/ielts-writing" ||
         pathname.startsWith("/ielts-writing/") ||
         pathname === "/ielts-speaking" ||
-        pathname.startsWith("/ielts-speaking/")
+        pathname.startsWith("/ielts-speaking/") ||
+        pathname === "/ielts/speaking"
     ) {
         return true;
     }

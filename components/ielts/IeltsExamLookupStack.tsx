@@ -8,6 +8,8 @@ import { shouldDismissSelectionLookup } from "@/components/lookup/selection-look
 import { SelectionLookupStackShell } from "@/components/lookup/selection-lookup-stack-shell";
 import { TranslationDetailContent } from "@/components/lookup/translation-detail-content";
 import { useSelectionLookupPanel } from "@/components/lookup/use-selection-lookup-panel";
+import { useI18n } from "@/components/i18n-provider";
+import type { IeltsExamSelectionPendingAction } from "@/hooks/use-ielts-exam-selection";
 import type { SelectionAnchor } from "@/lib/selection-anchor";
 
 export type IeltsExamToolbarState = {
@@ -33,6 +35,9 @@ type Props = {
   /** If provided, shows a Replace button in the translate result to insert text into the editor. */
   onInsertText?: (text: string) => void;
   zIndex?: number;
+  pendingAction?: IeltsExamSelectionPendingAction;
+  onPendingActionHandled?: () => void;
+  onPreserveSelection?: () => void;
 };
 
 export function IeltsExamLookupStack({
@@ -47,11 +52,16 @@ export function IeltsExamLookupStack({
   onComment,
   onInsertText,
   zIndex = 49,
+  pendingAction = null,
+  onPendingActionHandled,
+  onPreserveSelection,
 }: Props) {
+  const { t } = useI18n();
   const stackRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [commentMode, setCommentMode] = useState(false);
   const [commentText, setCommentText] = useState("");
+  const [detailOpen, setDetailOpen] = useState(false);
 
   const selection = {
     text: toolbar.selectedText,
@@ -73,14 +83,63 @@ export function IeltsExamLookupStack({
   } = useSelectionLookupPanel(selection);
 
   const lookupPositionKey = `${toolbar.selectedText}:${toolbar.anchor.x}:${toolbar.anchor.top}:${toolbar.anchor.bottom}`;
+  const flashcardText = toolbar.selectedTextWords ?? toolbar.selectedText;
 
   const closeAll = useCallback(() => {
     resetLookup();
     setCommentMode(false);
     setCommentText("");
+    setDetailOpen(false);
     window.getSelection()?.removeAllRanges();
     onClose();
   }, [onClose, resetLookup]);
+
+  const openDefine = useCallback(
+    (text: string) => {
+      setDetailOpen(true);
+      void runDefine(text);
+    },
+    [runDefine],
+  );
+
+  const openTranslate = useCallback(
+    (text: string) => {
+      setDetailOpen(true);
+      void runTranslate(text, toolbar.sentenceContext);
+    },
+    [runTranslate, toolbar.sentenceContext],
+  );
+
+  useEffect(() => {
+    if (pendingAction === "note") {
+      setCommentMode(true);
+      onPendingActionHandled?.();
+    } else if (pendingAction === "explain") {
+      const word = (toolbar.selectedTextWords ?? toolbar.selectedText).trim();
+      if (word) {
+        if (onAiReview) {
+          onAiReview(word);
+          onPendingActionHandled?.();
+        } else {
+          openDefine(word);
+          onPendingActionHandled?.();
+        }
+      }
+    }
+  }, [
+    onAiReview,
+    onPendingActionHandled,
+    openDefine,
+    pendingAction,
+    toolbar.selectedText,
+    toolbar.selectedTextWords,
+  ]);
+
+  useEffect(() => {
+    setCommentMode(false);
+    setCommentText("");
+    setDetailOpen(false);
+  }, [lookupPositionKey]);
 
   const saveComment = useCallback(() => {
     if (!onComment) return;
@@ -123,9 +182,7 @@ export function IeltsExamLookupStack({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [closeAll, commentMode, saveComment, dismissRootRef]);
-
-  const flashcardText = toolbar.selectedTextWords ?? toolbar.selectedText;
+  }, [closeAll, commentMode, dismissRootRef, saveComment]);
 
   return (
     <SelectionLookupStackShell
@@ -140,29 +197,47 @@ export function IeltsExamLookupStack({
         translateLoading,
         defineLoading,
         commentMode,
+        detailOpen,
       ]}
     >
       {!commentMode ? (
         <HighlightToolbar
           embedded
+          compact
           x={0}
           y={0}
           hasHighlightId={toolbar.hasHighlightId}
           selectedText={toolbar.selectedText}
           flashcardText={flashcardText}
-          onHighlight={onHighlight}
+          onHighlight={() => {
+            onPreserveSelection?.();
+            onHighlight();
+          }}
           onUnhighlight={onUnhighlight}
-          onSearch={(t) => void runDefine(t)}
-          onTranslate={(t) => void runTranslate(t, toolbar.sentenceContext)}
+          onSearch={(t) => openDefine(t)}
+          onTranslate={(t) => openTranslate(t)}
           onFlashcard={(w) => {
             onFlashcard(w);
             closeAll();
           }}
-          onReview={onAiReview ? (text) => onAiReview(text) : undefined}
+          onReview={
+            onAiReview
+              ? (text) => {
+                  onAiReview(text);
+                  closeAll();
+                }
+              : undefined
+          }
           onNote={onComment ? () => setCommentMode(true) : undefined}
           showHighlightButtons={showHighlightButtons}
         />
-      ) : (
+      ) : null}
+      {!commentMode ? (
+        <p className="hidden text-[10px] text-zinc-400 sm:block dark:text-zinc-500">
+          {t("selectionShortcutsHint")}
+        </p>
+      ) : null}
+      {commentMode ? (
         <div
           data-lookup-ui="toolbar"
           className="flex flex-col gap-2 rounded-lg border border-violet-200 bg-white p-2 shadow-lg dark:border-violet-700/50 dark:bg-zinc-800"
@@ -208,8 +283,8 @@ export function IeltsExamLookupStack({
             </button>
           </div>
         </div>
-      )}
-      {!commentMode && (
+      ) : null}
+      {!commentMode && detailOpen ? (
         <div
           data-lookup-ui="panel"
           className="flex w-[min(92vw,460px)] max-h-[min(70vh,480px)] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
@@ -312,7 +387,7 @@ export function IeltsExamLookupStack({
             ) : null}
           </div>
         </div>
-      )}
+      ) : null}
     </SelectionLookupStackShell>
   );
 }

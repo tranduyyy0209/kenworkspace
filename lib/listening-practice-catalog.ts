@@ -62,6 +62,10 @@ function testHasListeningContent(setId: string, testId: string): boolean {
 }
 
 async function buildCatalog(): Promise<Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]>> {
+  return buildCatalogSync();
+}
+
+function buildCatalogSync(): Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]> {
   const out = Object.fromEntries(
     LISTENING_PRACTICE_TYPES.map((t) => [t.slug, [] as ListeningPracticeSection[]]),
   ) as Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]>;
@@ -112,10 +116,12 @@ async function buildCatalog(): Promise<Record<ListeningPracticeTypeSlug, Listeni
   return out;
 }
 
+const listeningPracticeCatalog = buildCatalogSync();
+
 let catalogPromise: Promise<Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]>> | null = null;
 
 function ensureCatalog(): Promise<Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]>> {
-  if (!catalogPromise) catalogPromise = buildCatalog();
+  if (!catalogPromise) catalogPromise = Promise.resolve(listeningPracticeCatalog);
   return catalogPromise;
 }
 
@@ -129,7 +135,11 @@ export async function getListeningPracticeSectionsAsync(
 export function getListeningPracticeSections(
   type: ListeningPracticeTypeSlug,
 ): ListeningPracticeSection[] {
-  return [];
+  return listeningPracticeCatalog[type] ?? [];
+}
+
+export function getAllListeningPracticeSections(): ListeningPracticeSection[] {
+  return LISTENING_PRACTICE_TYPES.flatMap((t) => listeningPracticeCatalog[t.slug] ?? []);
 }
 
 export function getListeningPracticeTypeMeta(

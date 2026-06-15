@@ -55,7 +55,7 @@ export default function IeltsSpeakingTopicPage() {
           {t("topicNotFound")}
         </p>
         <Link
-          href="/ielts-speaking"
+          href="/ielts/speaking"
           className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -69,7 +69,7 @@ export default function IeltsSpeakingTopicPage() {
     <IeltsPracticePageShell>
       <div className="mb-4 flex items-center gap-3">
         <Link
-          href="/ielts-speaking"
+          href="/ielts/speaking"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
         >
           <ArrowLeft className="h-4 w-4" />

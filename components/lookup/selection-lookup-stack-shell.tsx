@@ -36,11 +36,11 @@ export function SelectionLookupStackShell({
         <div
             ref={stackRef}
             data-lookup-ui="stack"
-            className="pointer-events-none fixed"
+            className="pointer-events-none fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:translate-x-0"
             style={{ ...pos.style, zIndex }}
         >
             <LookupStackDragProvider value={drag}>
-                <div className="pointer-events-auto flex flex-col items-center gap-1">
+                <div className="pointer-events-auto flex flex-col items-center gap-1 max-sm:w-full max-sm:px-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                     {children}
                 </div>
             </LookupStackDragProvider>

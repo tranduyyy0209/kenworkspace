@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { notFound, useParams } from "next/navigation";
+import { notFound, useParams, useSearchParams } from "next/navigation";
 import { ChevronLeft, Mic, Maximize2, Minimize2 } from "lucide-react";
 import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
 import { SpeakingCamTestView } from "@/components/ielts-speaking/speaking-cam-test-view";
@@ -13,8 +13,13 @@ import { useCallback, useMemo, useState } from "react";
 export default function SpeakingCamTestPage() {
   const { t } = useI18n();
   const params = useParams<{ setId: string; testId: string }>();
+  const searchParams = useSearchParams();
   const setId = params.setId ?? "";
   const testId = params.testId ?? "";
+  const initialPart = (() => {
+    const part = searchParams.get("part");
+    return part === "1" || part === "2" || part === "3" ? part : undefined;
+  })();
   const data = useMemo(() => getSpeakingCamTest(setId, testId), [setId, testId]);
   const content = useMemo(() => getSpeakingCamContent(setId, testId), [setId, testId]);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -73,7 +78,7 @@ export default function SpeakingCamTestPage() {
             )}
           </button>
           <Link
-            href="/ielts-speaking"
+            href="/ielts/speaking"
             className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-200 px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -91,6 +96,7 @@ export default function SpeakingCamTestPage() {
             topicName={topicName}
             examLabel={data.set.examLabel}
             testLabel={data.label}
+            initialPart={initialPart}
           />
         </div>
       ) : (

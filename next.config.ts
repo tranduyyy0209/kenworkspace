@@ -101,12 +101,32 @@ const nextConfig: NextConfig = {
             },
             {
                 source: "/ielts-reading",
-                destination: "/reading",
+                destination: "/ielts/reading",
                 permanent: true,
             },
             {
                 source: "/ielts-reading/:setId/:testId",
                 destination: "/reading/:setId/:testId",
+                permanent: true,
+            },
+            {
+                source: "/reading",
+                destination: "/ielts/reading",
+                permanent: true,
+            },
+            {
+                source: "/listening",
+                destination: "/ielts/listening",
+                permanent: true,
+            },
+            {
+                source: "/ielts-writing",
+                destination: "/ielts/writing",
+                permanent: true,
+            },
+            {
+                source: "/ielts-speaking",
+                destination: "/ielts/speaking",
                 permanent: true,
             },
         ];
@@ -143,6 +163,16 @@ const nextConfig: NextConfig = {
             },
             { protocol: "https", hostname: "img.freepik.com", pathname: "/**" },
             { protocol: "https", hostname: "images.unsplash.com", pathname: "/**" },
+            {
+                protocol: "https",
+                hostname: "upload.wikimedia.org",
+                pathname: "/**",
+            },
+            {
+                protocol: "https",
+                hostname: "suijm9clouobj.vcdn.cloud",
+                pathname: "/**",
+            },
             { protocol: "https", hostname: "assets.app.engoo.com", pathname: "/**" },
             {
                 protocol: "https",

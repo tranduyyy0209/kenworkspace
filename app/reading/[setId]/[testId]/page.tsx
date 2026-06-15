@@ -10,7 +10,7 @@ import { AddFlashcardModal, HighlightableSegment, HighlightsContext, IeltsExamLo
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
-import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
+import { useIeltsExamSelection } from "@/hooks/use-ielts-exam-selection";
 import { getReadingTest } from "@/lib/reading-data";
 import {
     buildReadingAnswerLocators,
@@ -146,17 +146,16 @@ export default function ReadingTestPage() {
         setId,
         testId,
     );
-    const [toolbar, setToolbar] = useState<
-        (IeltsExamToolbarState & {
-            segmentId: string;
-            start: number;
-            end: number;
-            highlightId?: string;
-        }) | null
-    >(null);
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
     const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
+    const [inlineReview, setInlineReview] = useState<{ id: string; comment: string; x: number; y: number } | null>(null);
+    const [aiReview, setAiReview] = useState<{
+        x: number;
+        y: number;
+        selectedText: string;
+        context?: string;
+    } | null>(null);
     const [showQuestionBoard, setShowQuestionBoard] = useState(false);
     const dailyTaskMarkedRef = useRef(false);
     const previousAnswersRef = useRef<Record<number, string>>({});
@@ -275,81 +274,61 @@ export default function ReadingTestPage() {
     const getSelectionSegmentInfo = useCallback(() => {
         return getSelectionHighlightInfo(window.getSelection(), highlights);
     }, [highlights]);
-    useEffect(() => {
-        const onMouseUp = () => {
-            if (isDraggingSplitRef.current) return;
-            setTimeout(() => {
+
+    const {
+        toolbar,
+        clearToolbar,
+        pendingAction,
+        consumePendingAction,
+        preserveSelection,
+    } = useIeltsExamSelection({
+        scopeRefs: [passageScrollRef, questionsRef],
+        getSegmentInfo: getSelectionSegmentInfo,
+        isDraggingRef: isDraggingSplitRef,
+        actions: {
+            highlight: ({ segmentId, start, end }) =>
+                addHighlight(segmentId, start, end),
+            unhighlight: removeHighlight,
+            flashcard: (word, sentenceContext) => {
+                setFlashcardInitialWord(word);
+                setFlashcardInitialExample(sentenceContext?.trim() ?? "");
+                setShowFlashcardModal(true);
+            },
+            explain: (text, sentenceContext) => {
                 const sel = window.getSelection();
-                if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
-                    setToolbar(null);
-                    return;
-                }
-                const range = sel.getRangeAt(0);
-                const inPassage =
-                    passageScrollRef.current &&
-                    (passageScrollRef.current.contains(range.startContainer) ||
-                        passageScrollRef.current.contains(range.endContainer));
-                const inQuestions =
-                    questionsRef.current &&
-                    (questionsRef.current.contains(range.startContainer) ||
-                        questionsRef.current.contains(range.endContainer));
-                if (!inPassage && !inQuestions) {
-                    setToolbar(null);
-                    return;
-                }
-                const info = getSelectionSegmentInfo();
-                if (!info) {
-                    setToolbar(null);
-                    return;
-                }
-                const anchor = getSelectionAnchor(range);
-                if (!anchor) {
-                    setToolbar(null);
-                    return;
-                }
-                setToolbar({
-                    anchor,
-                    segmentId: info.segmentId,
-                    start: info.start,
-                    end: info.end,
-                    highlightId: info.highlightId,
-                    selectedText: sel.toString(),
-                    sentenceContext: getSentenceContextFromRange(range),
-                    hasHighlightId: Boolean(info.highlightId),
+                const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+                const anchor = range ? getSelectionAnchor(range) : null;
+                setAiReview({
+                    x: anchor?.x ?? window.innerWidth / 2,
+                    y: anchor?.top ?? 120,
+                    selectedText: text,
+                    context: sentenceContext ?? undefined,
                 });
-            }, 0);
-        };
-        document.addEventListener("mouseup", onMouseUp);
-        return () => document.removeEventListener("mouseup", onMouseUp);
-    }, [getSelectionSegmentInfo]);
+            },
+        },
+    });
+
     const handleHighlightClick = useCallback(() => {
         if (!toolbar)
             return;
         addHighlight(toolbar.segmentId, toolbar.start, toolbar.end);
         window.getSelection()?.removeAllRanges();
-        setToolbar(null);
+        clearToolbar();
     }, [toolbar, addHighlight]);
     const handleUnhighlightClick = useCallback(() => {
         if (!toolbar?.highlightId)
             return;
         removeHighlight(toolbar.highlightId);
         window.getSelection()?.removeAllRanges();
-        setToolbar(null);
+        clearToolbar();
     }, [toolbar, removeHighlight]);
     const handleFlashcardClick = useCallback((word: string) => {
         setFlashcardInitialWord(word);
         setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
         setShowFlashcardModal(true);
         window.getSelection()?.removeAllRanges();
-        setToolbar(null);
+        clearToolbar();
     }, [toolbar?.sentenceContext]);
-    const [inlineReview, setInlineReview] = useState<{ id: string; comment: string; x: number; y: number } | null>(null);
-    const [aiReview, setAiReview] = useState<{
-        x: number;
-        y: number;
-        selectedText: string;
-        context?: string;
-    } | null>(null);
     const handleAiReview = useCallback((text: string) => {
         if (!toolbar)
             return;
@@ -360,13 +339,13 @@ export default function ReadingTestPage() {
             context: toolbar.sentenceContext ?? undefined,
         });
         window.getSelection()?.removeAllRanges();
-        setToolbar(null);
+        clearToolbar();
     }, [toolbar]);
     const handleCommentClick = useCallback((comment: string) => {
         if (!toolbar) return;
         addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, 'comment', comment);
         window.getSelection()?.removeAllRanges();
-        setToolbar(null);
+        clearToolbar();
     }, [toolbar, addHighlight]);
     const highlightsValue = useMemo(() => ({
         highlights, addHighlight, removeHighlight, updateHighlightComment,
@@ -447,7 +426,7 @@ export default function ReadingTestPage() {
         ? t("resultCorrect").replace("{count}", String(correctCount)).replace("{total}", String(totalCount))
         : t("submittedNoKey");
     const handleSubmit = useCallback(() => {
-        setToolbar(null);
+        clearToolbar();
         setSubmitted(true);
         setShowResultModal(true);
         setAutoOpenExplanationFor(null);
@@ -933,7 +912,7 @@ export default function ReadingTestPage() {
         <p className="text-zinc-600 dark:text-zinc-400">
           {t("readingNoContent")}
         </p>
-        <Link href="/reading" className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
+        <Link href="/ielts/reading" className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
           <ArrowLeft className="h-4 w-4"/>
           {t("backToTests")}
         </Link>
@@ -1133,9 +1112,9 @@ export default function ReadingTestPage() {
               </button>
             </Tooltip>
             <Tooltip content={t("ariaBackToTestList")}>
-              <Link href={sectionPractice ? "/reading/practice" : "/reading"} className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-zinc-200 px-2.5 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600" aria-label={t("ariaBackToTestList")}>
+              <Link href={sectionPractice ? "/ielts/reading?view=type" : "/ielts/reading"} className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-zinc-200 px-2.5 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600" aria-label={t("ariaBackToTestList")}>
                 <ChevronLeft className="h-4 w-4"/>
-                <span>{sectionPractice ? "Practice types" : t("testList")}</span>
+                <span>{sectionPractice ? t("ieltsHubByQuestionType") : t("testList")}</span>
               </Link>
             </Tooltip>
           </div>
@@ -1313,7 +1292,10 @@ export default function ReadingTestPage() {
                 onFlashcard={handleFlashcardClick}
                 onAiReview={handleAiReview}
                 onComment={handleCommentClick}
-                onClose={() => setToolbar(null)}
+                onClose={clearToolbar}
+                pendingAction={pendingAction}
+                onPendingActionHandled={consumePendingAction}
+                onPreserveSelection={preserveSelection}
             />
         ) : null}
         {aiReview && (

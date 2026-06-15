@@ -81,12 +81,12 @@ const ieltsSkillLinks: {
   labelKey: TranslationKey;
   icon: typeof Headphones;
 }[] = [
-  { href: "/listening", labelKey: "listen", icon: Headphones },
-  { href: "/reading", labelKey: "read", icon: BookText },
-  { href: "/ielts-writing", labelKey: "write", icon: PenLine },
+  { href: "/ielts/listening", labelKey: "listen", icon: Headphones },
+  { href: "/ielts/reading", labelKey: "read", icon: BookText },
+  { href: "/ielts/writing", labelKey: "write", icon: PenLine },
 ];
 const ieltsSpeakingHub = {
-  href: "/ielts-speaking",
+  href: "/ielts/speaking",
   labelKey: "speak" as TranslationKey,
   icon: Mic,
 };
@@ -226,9 +226,20 @@ function EntertainmentNewsGroupTitle({ label }: { label: string }) {
   );
 }
 
+function isIeltsListeningPath(pathname: string) {
+  if (pathname === "/listening" || pathname === "/ielts/listening") return true;
+  return (
+    /^\/listening\/[^/]+\/[^/]+/.test(pathname) ||
+    pathname.startsWith("/ielts/listening")
+  );
+}
+
 function isIeltsReadingPath(pathname: string) {
-  if (pathname === "/reading") return true;
-  return /^\/reading\/[^/]+\/[^/]+/.test(pathname);
+  if (pathname === "/reading" || pathname === "/ielts/reading") return true;
+  return (
+    /^\/reading\/[^/]+\/[^/]+/.test(pathname) ||
+    pathname.startsWith("/ielts/reading")
+  );
 }
 function isReadingImportPath(pathname: string) {
   return (
@@ -245,7 +256,9 @@ function isActive(pathname: string, href: string) {
   /** Diary is a separate route; `/notes` should not stay highlighted there. */
   if (href === "/notes") return pathname === "/notes";
   /** IELTS reading tests only — not `/reading/import` (Daily News). */
+  if (href === "/ielts/reading") return isIeltsReadingPath(pathname);
   if (href === "/reading") return isIeltsReadingPath(pathname);
+  if (href === "/ielts/listening") return isIeltsListeningPath(pathname);
   return pathname.startsWith(href);
 }
 function isPortfolioPath(pathname: string) {
@@ -254,6 +267,7 @@ function isPortfolioPath(pathname: string) {
 }
 function isIeltsPath(pathname: string) {
   return (
+    pathname.startsWith("/ielts") ||
     pathname.startsWith("/listening") ||
     pathname.startsWith("/ielts-writing") ||
     pathname.startsWith("/ielts-speaking") ||

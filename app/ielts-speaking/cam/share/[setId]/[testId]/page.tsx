@@ -84,7 +84,7 @@ export default function SpeakingCamSharePage() {
     return (
       <IeltsPracticePageShell className="px-4 py-12 text-center">
         <p className="text-sm text-zinc-600">{t("speakingShareNotFound")}</p>
-        <Link href="/ielts-speaking" className="mt-4 inline-block text-sm font-medium text-zinc-700 hover:underline dark:text-zinc-300">
+        <Link href="/ielts/speaking" className="mt-4 inline-block text-sm font-medium text-zinc-700 hover:underline dark:text-zinc-300">
           IELTS Speaking
         </Link>
       </IeltsPracticePageShell>
