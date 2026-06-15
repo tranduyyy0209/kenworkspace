@@ -1,35 +1,39 @@
-/** One pool entry: `card|MM/YY|cvv` or `name|card|MM/YY|cvv`. */
-export function parseBulkCardEntry(
-  raw: string,
-): { line: string; displayName?: string } | null {
-  const trimmed = raw.replace(/\s+/g, " ").trim();
+import { normalizeCardPoolLine } from "@/lib/dolphin/card-pool-db";
+
+export type ParsedBankCardEntry = {
+  line: string;
+  displayName?: string;
+};
+
+/** One line: `card|MM/YY|cvv` or optional `name|card|MM/YY|cvv`. */
+export function parseBankCardPasteLine(raw: string): ParsedBankCardEntry | null {
+  const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  const parts = trimmed.split("|").map((s) => s.trim()).filter(Boolean);
+  const parts = trimmed
+    .split(/\s*\|\s*/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  if (parts.length < 3) return null;
+
   if (parts.length === 3) {
-    return { line: parts.join("|") };
+    const line = normalizeCardPoolLine(parts.join("|"));
+    return line ? { line } : null;
   }
-  if (parts.length >= 4) {
-    const exp = parts[parts.length - 2]!;
-    const cvv = parts[parts.length - 1]!;
-    const card = parts[parts.length - 3]!;
-    const name = parts.slice(0, -3).join("|").trim();
-    if (card && exp && cvv) {
-      return {
-        line: `${card}|${exp}|${cvv}`,
-        displayName: name || undefined,
-      };
-    }
-  }
-  return null;
+
+  const cardParts = parts.slice(-3);
+  const nameParts = parts.slice(0, -3);
+  const line = normalizeCardPoolLine(cardParts.join("|"));
+  if (!line) return null;
+
+  const displayName = nameParts.join(" | ").trim();
+  return displayName ? { line, displayName } : { line };
 }
 
-export function parseBulkCardPaste(
-  text: string,
-): { line: string; displayName?: string }[] {
-  const byLine = new Map<string, { line: string; displayName?: string }>();
-  for (const raw of text.split(/\n/)) {
-    const entry = parseBulkCardEntry(raw);
+export function parseBankCardBulkText(text: string): ParsedBankCardEntry[] {
+  const byLine = new Map<string, ParsedBankCardEntry>();
+  for (const rawLine of text.split(/\r?\n/)) {
+    const entry = parseBankCardPasteLine(rawLine);
     if (!entry) continue;
     byLine.set(entry.line, entry);
   }

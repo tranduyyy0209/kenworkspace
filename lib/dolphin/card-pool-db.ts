@@ -1,16 +1,28 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { listProfilePaymentCards } from "@/lib/dolphin/profile-payment-card-store";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 export function normalizeCardPoolLine(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
+export type BankCardProfileLink = {
+  profileId: string;
+  profileName: string | null;
+};
+
 export type BankCardRow = {
   line: string;
   displayName: string;
   isUsed: boolean;
+  usedProfileId: string;
+  usedProfileName: string;
+  linkedProfiles: BankCardProfileLink[];
   createdAt: string;
 };
+
+const BANK_CARD_SELECT =
+  "line, display_name, is_used, used_profile_id, used_profile_name, created_at";
 
 function mapBankCardRow(raw: Record<string, unknown>): BankCardRow | null {
   const line = String(raw.line ?? "").trim();
@@ -19,46 +31,115 @@ function mapBankCardRow(raw: Record<string, unknown>): BankCardRow | null {
     line,
     displayName: String(raw.display_name ?? ""),
     isUsed: Boolean(raw.is_used),
+    usedProfileId: String(raw.used_profile_id ?? ""),
+    usedProfileName: String(raw.used_profile_name ?? ""),
+    linkedProfiles: Array.isArray(raw.linkedProfiles)
+      ? (raw.linkedProfiles as BankCardProfileLink[])
+      : [],
     createdAt: String(raw.created_at ?? ""),
   };
+}
+
+export async function enrichBankCardsWithProfileLinks(
+  cards: BankCardRow[],
+  db: SupabaseClient = supabaseForUserData(),
+): Promise<BankCardRow[]> {
+  let profileCards: Awaited<ReturnType<typeof listProfilePaymentCards>> = [];
+  try {
+    profileCards = await listProfilePaymentCards(db);
+  }
+  catch {
+    return cards;
+  }
+
+  const byLine = new Map<string, BankCardProfileLink[]>();
+  for (const pc of profileCards) {
+    const key = normalizeCardPoolLine(pc.cardLine);
+    if (!key) continue;
+    const bucket = byLine.get(key) ?? [];
+    bucket.push({
+      profileId: pc.profileId,
+      profileName: pc.profileName ?? null,
+    });
+    byLine.set(key, bucket);
+  }
+
+  return cards.map((card) => ({
+    ...card,
+    linkedProfiles: byLine.get(normalizeCardPoolLine(card.line)) ?? [],
+  }));
 }
 
 export async function listBankCards(
   limit = 200,
   db: SupabaseClient = supabaseForUserData(),
 ): Promise<BankCardRow[]> {
-  const { data, error } = await db
+  let data: Record<string, unknown>[] | null = null;
+  let error: { message: string } | null = null;
+
+  ({ data, error } = await db
     .from("dolphin_card_pool")
-    .select("line, display_name, is_used, created_at")
+    .select(BANK_CARD_SELECT)
     .order("created_at", { ascending: true })
-    .limit(limit);
+    .limit(limit));
+
+  if (error && /used_profile/i.test(error.message)) {
+    ({ data, error } = await db
+      .from("dolphin_card_pool")
+      .select("line, display_name, is_used, created_at")
+      .order("created_at", { ascending: true })
+      .limit(limit));
+  }
+
   if (error) throw new Error(error.message);
-  return (data ?? [])
+  const rows = (data ?? [])
     .map((r) => mapBankCardRow(r as Record<string, unknown>))
     .filter((r): r is BankCardRow => r !== null);
+  return enrichBankCardsWithProfileLinks(rows, db);
 }
 
 export async function updateBankCard(
   line: string,
-  patch: { displayName?: string; isUsed?: boolean },
+  patch: {
+    displayName?: string;
+    isUsed?: boolean;
+    usedProfileId?: string | null;
+    usedProfileName?: string | null;
+  },
   db: SupabaseClient = supabaseForUserData(),
 ): Promise<BankCardRow | null> {
   const normalized = normalizeCardPoolLine(line);
   if (!normalized) return null;
   const body: Record<string, unknown> = {};
   if (patch.displayName !== undefined) body.display_name = patch.displayName.trim();
-  if (patch.isUsed !== undefined) body.is_used = patch.isUsed;
+  if (patch.isUsed === false) {
+    body.is_used = false;
+    body.used_profile_id = null;
+    body.used_profile_name = null;
+  }
+  else if (patch.isUsed === true) {
+    body.is_used = true;
+  }
+  if (patch.usedProfileId !== undefined) {
+    body.used_profile_id = patch.usedProfileId?.trim() || null;
+  }
+  if (patch.usedProfileName !== undefined) {
+    body.used_profile_name = patch.usedProfileName?.trim() || null;
+  }
   if (Object.keys(body).length === 0) return null;
 
   const { data, error } = await db
     .from("dolphin_card_pool")
     .update(body)
     .eq("line", normalized)
-    .select("line, display_name, is_used, created_at")
+    .select(BANK_CARD_SELECT)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return null;
-  return mapBankCardRow(data as Record<string, unknown>);
+  const mapped = mapBankCardRow(data as Record<string, unknown>);
+  if (!mapped) return null;
+  const [enriched] = await enrichBankCardsWithProfileLinks([mapped], db);
+  return enriched ?? mapped;
 }
 
 export async function addBankCards(

@@ -23,6 +23,10 @@ import { NetworkQualityIcon } from "@/components/livekit/NetworkQualityIcon";
 import { useNetworkQuality } from "@/hooks/use-network-quality";
 import { avatarColor, getInitials } from "@/lib/meets-avatar";
 import {
+    type MeetsScreenShareFitMode,
+    useMeetsScreenShareFit,
+} from "@/lib/use-meets-screen-share-fit";
+import {
     type MeetsVideoSubscriptionProfile,
     useMeetsTrackSubscriptionProfile,
 } from "@/lib/use-meets-track-subscription-profile";
@@ -31,10 +35,55 @@ function displayName(trackRef: TrackReferenceOrPlaceholder): string {
     return trackRef.participant.name || trackRef.participant.identity || "Guest";
 }
 
-function fitForTrack(
+function resolveTrackFit(
     trackRef: TrackReferenceOrPlaceholder,
+    screenShareFit: "cover" | "contain",
 ): "cover" | "contain" {
-    return trackRef.source === Track.Source.ScreenShare ? "contain" : "cover";
+    return trackRef.source === Track.Source.ScreenShare ? screenShareFit : "cover";
+}
+
+function ScreenShareFitToggle({
+    mode,
+    onChange,
+}: {
+    mode: MeetsScreenShareFitMode;
+    onChange: (mode: MeetsScreenShareFitMode) => void;
+}) {
+    const { t } = useI18n();
+    return (
+        <div
+            className="pointer-events-auto flex rounded-lg border border-zinc-300/90 bg-white/95 p-0.5 shadow-md backdrop-blur-sm"
+            role="group"
+            aria-label={t("meetsScreenShareFitToggle")}
+        >
+            <button
+                type="button"
+                className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
+                    mode === "fit"
+                        ? "bg-zinc-900 text-white shadow-sm"
+                        : "text-zinc-600 hover:bg-zinc-100"
+                }`}
+                title={t("meetsScreenShareFitHint")}
+                aria-pressed={mode === "fit"}
+                onClick={() => onChange("fit")}
+            >
+                {t("meetsScreenShareFit")}
+            </button>
+            <button
+                type="button"
+                className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
+                    mode === "fill"
+                        ? "bg-zinc-900 text-white shadow-sm"
+                        : "text-zinc-600 hover:bg-zinc-100"
+                }`}
+                title={t("meetsScreenShareFillHint")}
+                aria-pressed={mode === "fill"}
+                onClick={() => onChange("fill")}
+            >
+                {t("meetsScreenShareFill")}
+            </button>
+        </div>
+    );
 }
 
 function CameraOffBadge({
@@ -112,6 +161,7 @@ const VideoCell = memo(function VideoCell({
     const isScreen = trackRef.source === Track.Source.ScreenShare;
     const cameraOff = isCameraOff(trackRef);
     const networkQuality = useNetworkQuality(trackRef.participant);
+    const screenContain = isScreen && fit === "contain";
     const frame = fillStage
         ? "relative flex h-full min-h-0 w-full flex-1 items-center justify-center overflow-hidden bg-black"
         : `relative flex items-center justify-center w-full overflow-hidden rounded-lg border border-zinc-200 bg-black ${minHeightClass ?? "min-h-0"}`;
@@ -122,10 +172,10 @@ const VideoCell = memo(function VideoCell({
                 <VideoTrack
                     trackRef={trackRef}
                     manageSubscription={false}
-                    className={`block min-h-0 min-w-0 ${isScreen ? "max-h-full max-w-full" : ""}`}
+                    className={`block min-h-0 min-w-0 ${screenContain ? "max-h-full max-w-full" : ""}`}
                     style={{
-                        width: isScreen ? "auto" : "100%",
-                        height: isScreen ? "auto" : "100%",
+                        width: screenContain ? "auto" : "100%",
+                        height: screenContain ? "auto" : "100%",
                         maxWidth: "100%",
                         maxHeight: "100%",
                         objectFit: fit,
@@ -388,6 +438,8 @@ export const CallVideoGrid = memo(function CallVideoGrid() {
     const { t } = useI18n();
     const focusStageRef = useRef<HTMLDivElement>(null);
     const [pinnedKey, setPinnedKey] = useState<string | null>(null);
+    const { mode: screenShareFitMode, setFitMode, objectFit: screenShareObjectFit } =
+        useMeetsScreenShareFit();
     const participants = useParticipants();
     const hasRemoteParticipant = useMemo(() => participants.some((p) => !p.isLocal), [participants]);
 
@@ -454,6 +506,8 @@ export const CallVideoGrid = memo(function CallVideoGrid() {
 
     const hasActiveScreenShare = liveScreens.length > 0;
     const useFocusLayout = hasActiveScreenShare || pinnedKey !== null;
+    const focusIsScreenShare =
+        focusTrack?.source === Track.Source.ScreenShare && isTrackReference(focusTrack);
 
     const onPinToggle = useCallback((key: string) => {
         setPinnedKey((prev) => (prev === key ? null : key));
@@ -491,13 +545,21 @@ export const CallVideoGrid = memo(function CallVideoGrid() {
                 >
                     <VideoTile
                         trackRef={focusTrack}
-                        fit={fitForTrack(focusTrack)}
+                        fit={resolveTrackFit(focusTrack, screenShareObjectFit)}
                         fillStage
                         hideLabel
                         tileKey={focusKey}
                         pinnedKey={pinnedKey}
                         onPinToggle={onPinToggle}
                     />
+                    {focusIsScreenShare ? (
+                        <div className="pointer-events-none absolute left-2 top-2 z-30 sm:left-3 sm:top-3">
+                            <ScreenShareFitToggle
+                                mode={screenShareFitMode}
+                                onChange={setFitMode}
+                            />
+                        </div>
+                    ) : null}
                     {/* Self-view overlay — hidden during screen share or when own camera is off */}
                     {!hasActiveScreenShare && localCameraTrack && !isCameraOff(localCameraTrack) ? (
                         <LocalSelfPip
@@ -553,7 +615,7 @@ export const CallVideoGrid = memo(function CallVideoGrid() {
                 <div className="flex h-full min-h-0 w-full flex-1">
                     <VideoTile
                         trackRef={stageTiles[0]}
-                        fit={fitForTrack(stageTiles[0])}
+                        fit={resolveTrackFit(stageTiles[0], screenShareObjectFit)}
                         fillStage
                         tileKey={trackKey(stageTiles[0])}
                         pinnedKey={pinnedKey}
@@ -573,7 +635,7 @@ export const CallVideoGrid = memo(function CallVideoGrid() {
                         <VideoTile
                             key={k}
                             trackRef={trackRef}
-                            fit={fitForTrack(trackRef)}
+                            fit={resolveTrackFit(trackRef, screenShareObjectFit)}
                             minHeightClass={`min-h-0 ${minH}`}
                             tileKey={k}
                             pinnedKey={pinnedKey}

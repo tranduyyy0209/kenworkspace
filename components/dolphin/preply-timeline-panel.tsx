@@ -27,6 +27,7 @@ import {
 } from "@/lib/dolphin/preply-timeline";
 import { requestOpenMailLoginPopup } from "@/lib/mail-login-open";
 import { requestOpenPreplySignupPopup } from "@/lib/preply-signup-open";
+import { BankCardPoolTrigger } from "@/components/dolphin/bank-card-pool-trigger";
 
 const TITLE_KEYS: Record<PreplyTimelinePhaseId, TranslationKey> = {
   mail_login: "preplyTimelinePhaseMailLogin",
@@ -445,6 +446,9 @@ export function PreplyTimelinePanel() {
                     >
                       <UserPlus className="h-4 w-4" aria-hidden />
                     </button>
+                  ) : null}
+                  {phase.id === "book_1" ? (
+                    <BankCardPoolTrigger variant="icon" disabled={loading} />
                   ) : null}
                   <button
                     type="button"

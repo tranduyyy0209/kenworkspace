@@ -33,6 +33,8 @@ const patchSchema = z.object({
   line: z.string().trim().min(1),
   displayName: z.string().trim().optional(),
   isUsed: z.boolean().optional(),
+  usedProfileId: z.string().trim().max(64).nullable().optional(),
+  usedProfileName: z.string().trim().max(256).nullable().optional(),
 });
 
 async function requirePreplyUser(req: NextRequest) {
@@ -62,6 +64,9 @@ export async function GET(req: NextRequest) {
         line,
         displayName: "",
         isUsed: false,
+        usedProfileId: "",
+        usedProfileName: "",
+        linkedProfiles: [],
         createdAt: "",
       }));
     }
@@ -153,6 +158,8 @@ export async function PATCH(req: NextRequest) {
     const card = await updateBankCard(line, {
       displayName: parsed.data.displayName,
       isUsed: parsed.data.isUsed,
+      usedProfileId: parsed.data.usedProfileId,
+      usedProfileName: parsed.data.usedProfileName,
     });
     if (!card) {
       return NextResponse.json({ error: "Card not found" }, { status: 404 });

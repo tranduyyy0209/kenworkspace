@@ -6,27 +6,59 @@ import { toast } from "react-toastify";
 import { useI18n } from "@/components/i18n-provider";
 import {
   DOLPHIN_INPUT_CLASS,
-  DOLPHIN_MONO_INPUT_CLASS,
+  DOLPHIN_TEXTAREA_MONO_CLASS,
+  DOLPHIN_TOOL_SELECT_CLASS,
   DOLPHIN_TOOL_TERTIARY_BTN_CLASS,
   Field,
 } from "@/components/dolphin/shared/field";
 import { authFetch } from "@/lib/auth-context";
 import type { BankCardRow } from "@/lib/dolphin/card-pool-db";
+import { parseBankCardBulkText } from "@/lib/dolphin/parse-bank-card-bulk";
 
 type ApiCard = {
   line: string;
   displayName?: string;
   isUsed?: boolean;
+  usedProfileId?: string;
+  usedProfileName?: string;
+  linkedProfiles?: Array<{ profileId: string; profileName: string | null }>;
   createdAt?: string;
 };
 
+type DolphinProfileOption = { profileId: string; profileName: string };
+
 function mapApiCard(raw: ApiCard & Record<string, unknown>): BankCardRow {
+  const linked = Array.isArray(raw.linkedProfiles)
+    ? raw.linkedProfiles
+    : Array.isArray(raw.linked_profiles)
+      ? (raw.linked_profiles as BankCardRow["linkedProfiles"])
+      : [];
   return {
     line: String(raw.line ?? ""),
     displayName: String(raw.displayName ?? raw.display_name ?? ""),
     isUsed: Boolean(raw.isUsed ?? raw.is_used),
+    usedProfileId: String(raw.usedProfileId ?? raw.used_profile_id ?? ""),
+    usedProfileName: String(raw.usedProfileName ?? raw.used_profile_name ?? ""),
+    linkedProfiles: linked.map((p) => ({
+      profileId: String(p.profileId ?? ""),
+      profileName:
+        p.profileName === null || p.profileName === undefined
+          ? null
+          : String(p.profileName),
+    })),
     createdAt: String(raw.createdAt ?? raw.created_at ?? ""),
   };
+}
+
+function cardProfileLabel(card: BankCardRow): string {
+  if (card.usedProfileName.trim()) return card.usedProfileName.trim();
+  if (card.usedProfileId.trim()) return card.usedProfileId.trim();
+  if (card.linkedProfiles.length > 0) {
+    return card.linkedProfiles
+      .map((p) => p.profileName?.trim() || p.profileId)
+      .join(", ");
+  }
+  return "";
 }
 
 const TABLE_INPUT_CLASS = `w-full min-w-0 ${DOLPHIN_INPUT_CLASS} !h-10 !text-sm !px-3`;
@@ -97,11 +129,26 @@ export function BankCardTable({
   const [cards, setCards] = useState<BankCardRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [addName, setAddName] = useState("");
-  const [addInfo, setAddInfo] = useState("");
+  const [bulkPaste, setBulkPaste] = useState("");
   const [editingLine, setEditingLine] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editInfo, setEditInfo] = useState("");
+  const [editProfileId, setEditProfileId] = useState("");
+  const [profiles, setProfiles] = useState<DolphinProfileOption[]>([]);
+
+  const loadProfiles = useCallback(async () => {
+    try {
+      const res = await authFetch("/api/dolphin/list-profiles", { cache: "no-store" });
+      const data = (await res.json().catch(() => null)) as
+        | { ok?: boolean; profiles?: DolphinProfileOption[] }
+        | null;
+      if (!res.ok || !data?.ok || !Array.isArray(data.profiles)) return;
+      setProfiles(data.profiles);
+    }
+    catch {
+      /* optional */
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -125,7 +172,8 @@ export function BankCardTable({
 
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadProfiles();
+  }, [load, loadProfiles]);
 
   const applyCards = (next: ApiCard[] | undefined) => {
     if (next) {
@@ -135,10 +183,10 @@ export function BankCardTable({
     }
   };
 
-  const addCard = async () => {
-    const info = addInfo.trim();
-    if (!info) {
-      toast.error(t("bankCardNeedInfo"));
+  const addBulkCards = async () => {
+    const entries = parseBankCardBulkText(bulkPaste);
+    if (entries.length === 0) {
+      toast.error(t("bankCardBulkNoneValid"));
       return;
     }
     setSaving(true);
@@ -146,21 +194,19 @@ export function BankCardTable({
       const res = await authFetch("/api/dolphin/card-pool", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          entries: [{ line: info, displayName: addName.trim() }],
-        }),
+        body: JSON.stringify({ entries }),
       });
       const data = (await res.json().catch(() => null)) as
-        | { cards?: ApiCard[]; error?: string }
+        | { cards?: ApiCard[]; added?: number; error?: string }
         | null;
       if (!res.ok) {
         toast.error(data?.error ?? t("bankCardAddFailed"));
         return;
       }
       applyCards(data?.cards);
-      setAddName("");
-      setAddInfo("");
-      toast.success(t("bankCardAdded"));
+      setBulkPaste("");
+      const added = data?.added ?? entries.length;
+      toast.success(t("bankCardBulkAdded").replace("{n}", String(added)));
     } catch {
       toast.error(t("bankCardAddFailed"));
     } finally {
@@ -170,7 +216,12 @@ export function BankCardTable({
 
   const patchCard = async (
     line: string,
-    patch: { displayName?: string; isUsed?: boolean },
+    patch: {
+      displayName?: string;
+      isUsed?: boolean;
+      usedProfileId?: string | null;
+      usedProfileName?: string | null;
+    },
   ) => {
     setSaving(true);
     try {
@@ -248,12 +299,26 @@ export function BankCardTable({
     setEditingLine(card.line);
     setEditName(card.displayName);
     setEditInfo(card.line);
+    setEditProfileId(card.usedProfileId);
   };
 
   const cancelEdit = () => {
     setEditingLine(null);
     setEditName("");
     setEditInfo("");
+    setEditProfileId("");
+  };
+
+  const profilePatchFromId = (profileId: string) => {
+    const id = profileId.trim();
+    if (!id) {
+      return { usedProfileId: null, usedProfileName: null };
+    }
+    const hit = profiles.find((p) => p.profileId === id);
+    return {
+      usedProfileId: id,
+      usedProfileName: hit?.profileName?.trim() || null,
+    };
   };
 
   const saveEdit = async (card: BankCardRow) => {
@@ -265,7 +330,12 @@ export function BankCardTable({
     }
 
     if (nextInfo === card.line) {
-      const ok = await patchCard(card.line, { displayName: nextName });
+      const profilePatch = profilePatchFromId(editProfileId);
+      const ok = await patchCard(card.line, {
+        displayName: nextName,
+        ...profilePatch,
+        ...(editProfileId.trim() ? { isUsed: true } : {}),
+      });
       if (ok) {
         cancelEdit();
         toast.success(t("bankCardEditSaved"));
@@ -301,10 +371,15 @@ export function BankCardTable({
       }
 
       if (card.isUsed) {
+        const profilePatch = profilePatchFromId(editProfileId);
         await authFetch("/api/dolphin/card-pool", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ line: nextInfo, isUsed: true }),
+          body: JSON.stringify({
+            line: nextInfo,
+            isUsed: true,
+            ...profilePatch,
+          }),
         });
       }
 
@@ -391,42 +466,42 @@ export function BankCardTable({
       )}
 
       <div className="mb-4 rounded-xl border border-zinc-200/90 bg-white p-4 shadow-sm dark:border-zinc-700/90 dark:bg-zinc-900/50">
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_auto] lg:items-end">
-          <Field label={t("bankCardColName")}>
-            <input
-              type="text"
-              value={addName}
-              onChange={(e) => setAddName(e.target.value)}
-              placeholder={t("bankCardNamePlaceholder")}
+        <div className="flex flex-col gap-3">
+          <Field label={t("bankCardBulkPasteLabel")}>
+            <textarea
+              value={bulkPaste}
+              onChange={(e) => setBulkPaste(e.target.value)}
+              placeholder={t("bankCardBulkPastePlaceholder")}
               disabled={saving}
-              className={DOLPHIN_INPUT_CLASS}
+              rows={5}
               spellCheck={false}
+              className={DOLPHIN_TEXTAREA_MONO_CLASS}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  void addBulkCards();
+                }
+              }}
             />
           </Field>
-          <Field label={t("bankCardColInfo")}>
-            <input
-              type="text"
-              value={addInfo}
-              onChange={(e) => setAddInfo(e.target.value)}
-              placeholder={t("bankCardInfoPlaceholder")}
-              disabled={saving}
-              className={DOLPHIN_MONO_INPUT_CLASS}
-              spellCheck={false}
-            />
-          </Field>
-          <button
-            type="button"
-            onClick={() => void addCard()}
-            disabled={saving || !addInfo.trim()}
-            className={`${DOLPHIN_TOOL_TERTIARY_BTN_CLASS} w-full lg:w-auto lg:min-w-[7.5rem]`}
-          >
-            {saving ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Plus className="h-4 w-4" />
-            )}
-            {t("bankCardAdd")}
-          </button>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {t("bankCardBulkPasteHint")}
+          </p>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => void addBulkCards()}
+              disabled={saving || !bulkPaste.trim()}
+              className={`${DOLPHIN_TOOL_TERTIARY_BTN_CLASS} min-w-[7.5rem]`}
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
+              {t("bankCardBulkAdd")}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -444,6 +519,9 @@ export function BankCardTable({
                 <th className="min-w-[12rem] px-4 py-3 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
                   {t("bankCardColInfo")}
                 </th>
+                <th className="min-w-[10rem] px-4 py-3 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+                  {t("bankCardColProfile")}
+                </th>
                 <th className="min-w-[9.5rem] px-4 py-3 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
                   {t("bankCardColCondition")}
                 </th>
@@ -455,13 +533,13 @@ export function BankCardTable({
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-zinc-500">
+                  <td colSpan={6} className="px-4 py-10 text-center text-zinc-500">
                     <Loader2 className="mx-auto h-5 w-5 animate-spin" />
                   </td>
                 </tr>
               ) : cards.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-zinc-500">
+                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-zinc-500">
                     {t("bankCardEmpty")}
                   </td>
                 </tr>
@@ -516,15 +594,60 @@ export function BankCardTable({
                           </code>
                         )}
                       </td>
+                      <td className="px-4 py-3">
+                        {isEditing ? (
+                          <select
+                            value={editProfileId}
+                            onChange={(e) => setEditProfileId(e.target.value)}
+                            disabled={saving}
+                            className={`${DOLPHIN_TOOL_SELECT_CLASS} !h-10 !text-sm`}
+                          >
+                            <option value="">{t("bankCardProfileNone")}</option>
+                            {profiles.map((p) => (
+                              <option key={p.profileId} value={p.profileId}>
+                                {p.profileName || p.profileId}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span
+                            className="block max-w-[14rem] truncate text-sm text-zinc-700 dark:text-zinc-300"
+                            title={
+                              !card.isUsed && card.linkedProfiles.length > 0
+                                ? t("bankCardProfileAutoLinked")
+                                : undefined
+                            }
+                          >
+                            {cardProfileLabel(card) || (
+                              <span className="text-zinc-400">—</span>
+                            )}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                         <BankCardStatusBadge
                           isUsed={card.isUsed}
                           disabled={saving || isEditing}
                           unusedLabel={t("bankCardUnused")}
                           usedLabel={t("bankCardUsed")}
-                          onChange={(used) =>
-                            void patchCard(card.line, { isUsed: used })
-                          }
+                          onChange={(used) => {
+                            if (!used) {
+                              void patchCard(card.line, { isUsed: false });
+                              return;
+                            }
+                            const profilePatch = card.usedProfileId
+                              ? profilePatchFromId(card.usedProfileId)
+                              : card.linkedProfiles[0]
+                                ? {
+                                    usedProfileId: card.linkedProfiles[0]!.profileId,
+                                    usedProfileName: card.linkedProfiles[0]!.profileName,
+                                  }
+                                : {};
+                            void patchCard(card.line, {
+                              isUsed: true,
+                              ...profilePatch,
+                            });
+                          }}
                         />
                       </td>
                       <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>

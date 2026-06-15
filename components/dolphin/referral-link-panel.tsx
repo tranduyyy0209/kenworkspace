@@ -39,7 +39,6 @@ import {
   saveReferralLinkDraft,
 } from "@/lib/dolphin/referral-link-draft";
 import { pushRefToBulkCreateDraft } from "@/lib/dolphin/preply-ref-draft-sync";
-import { BankCardPoolTrigger } from "@/components/dolphin/bank-card-pool-trigger";
 
 type FarmProfile = { profileId: string; profileName: string };
 
@@ -752,7 +751,6 @@ export function ReferralLinkPanel() {
         </button>
       )}
 
-      <BankCardPoolTrigger />
     </div>
   );
 }
