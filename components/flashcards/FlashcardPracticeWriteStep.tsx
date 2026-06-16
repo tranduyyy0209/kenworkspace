@@ -22,28 +22,52 @@ import { sentencesMatchForSuggestion } from "@/lib/sentence-suggestion-match";
 import { markCardProductionToday } from "@/lib/flashcard-study-local";
 import { sentenceCountsAsProduction } from "@/lib/flashcard-study-local";
 
+export type VocabPracticeTarget = {
+  word: string;
+  definition?: string;
+  example?: string;
+};
+
 type Props = {
-  card: Flashcard;
+  card?: Flashcard;
+  practiceTarget?: VocabPracticeTarget;
   onComplete?: (result: { countsAsCorrect: boolean }) => void;
   onSkip?: () => void;
-  /** POST /api/push/vocab-gate/submit — advances push queue when status is good. */
   vocabGateSubmit?: boolean;
-  /** Override gate definition for this attempt (local edits in reminder modal). */
   gateDefinition?: string;
-  /** Compact layout inside vocab gate card (no nested boxes). */
   embeddedInGate?: boolean;
   onGatePassed?: () => void;
+  hideWordCue?: boolean;
 };
+
+function resolvePracticeTarget(
+  card: Flashcard | undefined,
+  practiceTarget: VocabPracticeTarget | undefined,
+): VocabPracticeTarget {
+  if (practiceTarget?.word.trim()) return practiceTarget;
+  if (card) {
+    return {
+      word: cardLemma(card),
+      definition: card.definition,
+      example: card.example,
+    };
+  }
+  throw new Error("FlashcardPracticeWriteStep requires card or practiceTarget");
+}
 
 export function FlashcardPracticeWriteStep({
   card,
+  practiceTarget,
   onComplete,
   onSkip,
   vocabGateSubmit = false,
   gateDefinition,
   embeddedInGate = false,
   onGatePassed,
+  hideWordCue = false,
 }: Props) {
+  const target = resolvePracticeTarget(card, practiceTarget);
+  const isStandaloneVocab = Boolean(practiceTarget) && !card;
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [checking, setChecking] = useState(false);
@@ -64,7 +88,7 @@ export function FlashcardPracticeWriteStep({
   }, []);
 
   const speech = useWhisperSpeechInput({
-    targetWord: cardLemma(card),
+    targetWord: target.word,
     disabled: checking || (revealed && passed),
     onAppendFinal: appendSpeech,
   });
@@ -133,9 +157,9 @@ export function FlashcardPracticeWriteStep({
                   ...(gateDefinition ? { definition: gateDefinition } : {}),
                 }
               : {
-                  word: cardLemma(card),
+                  word: target.word,
                   sentence: trimmed,
-                  definition: card.definition,
+                  definition: gateDefinition ?? target.definition,
                   expectedCorrection,
                 },
           ),
@@ -184,7 +208,7 @@ export function FlashcardPracticeWriteStep({
       if (sentenceCheckPassesPractice(fb.status)) {
         if (vocabGateSubmit && data.gatePassed) {
           onGatePassed?.();
-        } else if (!vocabGateSubmit) {
+        } else if (!vocabGateSubmit && card) {
           markCardProductionToday(card.id, "sentence");
         }
       }
@@ -218,8 +242,13 @@ export function FlashcardPracticeWriteStep({
 
   return (
     <div className={embeddedInGate ? "space-y-3" : "space-y-4"}>
-      {!vocabGateSubmit ? (
-        <FlashcardSentenceWordCue card={card} word={cardLemma(card)} />
+      {!vocabGateSubmit && !hideWordCue ? (
+        <FlashcardSentenceWordCue
+          word={target.word}
+          definition={target.definition}
+          example={target.example}
+          card={card}
+        />
       ) : null}
 
       <div className="relative">
@@ -313,7 +342,7 @@ export function FlashcardPracticeWriteStep({
               onClick={handleNext}
               className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
             >
-              {t("flashcardDrillNext")}
+              {isStandaloneVocab ? t("close") : t("flashcardDrillNext")}
               <ChevronRight className="h-4 w-4" />
             </button>
           ) : (

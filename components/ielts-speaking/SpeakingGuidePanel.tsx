@@ -25,6 +25,15 @@ import {
 } from "@/lib/speaking-missions";
 import { SpeakingTopicVocabHint } from "@/components/ielts-speaking/SpeakingTopicVocabHint";
 import { formatGuideQuestionText } from "@/lib/speaking-guide-question";
+import dynamic from "next/dynamic";
+
+const SpeakingSampleAnswersPanel = dynamic(
+  () =>
+    import("@/components/ielts-speaking/SpeakingSampleAnswersPanel").then(
+      (m) => ({ default: m.SpeakingSampleAnswersPanel }),
+    ),
+  { ssr: false },
+);
 
 type Props = {
   part: SpeakingPart;
@@ -323,6 +332,16 @@ export function SpeakingGuidePanel({
             locale={locale}
             t={t}
           />
+
+          {mode === "prep" ? (
+            <SpeakingSampleAnswersPanel
+              part={part}
+              questionId={questionId}
+              questionText={questionText}
+              locale={locale}
+              t={t}
+            />
+          ) : null}
         </div>
       )}
 

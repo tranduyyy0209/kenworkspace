@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Mic } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { getTopic } from "@/lib/ielts-speaking-storage";
 import { SpeakingTopicTestView } from "@/components/ielts-speaking/speaking-topic-test-view";
 import { IeltsPracticePageShell } from "@/components/ielts/IeltsPracticePageShell";
@@ -67,24 +67,15 @@ export default function IeltsSpeakingTopicPage() {
 
   return (
     <IeltsPracticePageShell>
-      <div className="mb-4 flex items-center gap-3">
+      <div className="mb-2">
         <Link
           href="/ielts/speaking"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+          className="inline-flex items-center gap-1.5 text-sm text-zinc-500 transition hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
         >
           <ArrowLeft className="h-4 w-4" />
           {t("backToSpeaking")}
         </Link>
       </div>
-      <div className="mb-4 flex items-center gap-2">
-        <Mic className="h-5 w-5 text-zinc-500" />
-        <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
-          {topicName}
-        </h1>
-      </div>
-      <p className="mb-6 text-sm text-zinc-600 dark:text-zinc-400">
-        {t("ieltsSpeakingTopicPageHint")}
-      </p>
       <SpeakingTopicTestView
         topicId={topicId}
         topicName={topicName}

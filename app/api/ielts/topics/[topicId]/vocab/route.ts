@@ -41,8 +41,6 @@ export async function POST(req: Request, { params }: {
         const word = typeof body?.word === "string" ? body.word.trim() : "";
         const explanation = typeof body?.explanation === "string" ? body.explanation.trim() : "";
         const example = typeof body?.example === "string" ? body.example.trim() : "";
-        if (!word)
-            return NextResponse.json({ error: "word required" }, { status: 400 });
         const supabase = getSupabase();
         const { data: row } = await supabase
             .from("ielts_topic_vocab")
@@ -50,16 +48,41 @@ export async function POST(req: Request, { params }: {
             .eq("topic_id", topicId)
             .single();
         const items = Array.isArray(row?.items) ? [...row.items] : [];
-        const item: {
-            word: string;
-            explanation?: string;
-            example?: string;
-        } = { word };
-        if (explanation)
-            item.explanation = explanation;
-        if (example)
-            item.example = example;
-        items.push(item);
+        const beforeLen = items.length;
+
+        if (Array.isArray(body?.items)) {
+            for (const raw of body.items) {
+                if (!raw || typeof raw !== "object") continue;
+                const w = typeof raw.word === "string" ? raw.word.trim() : "";
+                if (!w) continue;
+                const item: {
+                    word: string;
+                    explanation?: string;
+                    example?: string;
+                } = { word: w };
+                const exp = typeof raw.explanation === "string" ? raw.explanation.trim() : "";
+                const ex = typeof raw.example === "string" ? raw.example.trim() : "";
+                if (exp) item.explanation = exp;
+                if (ex) item.example = ex;
+                items.push(item);
+            }
+            if (items.length === beforeLen) {
+                return NextResponse.json({ error: "items required" }, { status: 400 });
+            }
+        } else {
+            if (!word)
+                return NextResponse.json({ error: "word required" }, { status: 400 });
+            const item: {
+                word: string;
+                explanation?: string;
+                example?: string;
+            } = { word };
+            if (explanation)
+                item.explanation = explanation;
+            if (example)
+                item.example = example;
+            items.push(item);
+        }
         const { error } = await supabase
             .from("ielts_topic_vocab")
             .upsert({ topic_id: topicId, items }, { onConflict: "topic_id" });

@@ -291,6 +291,35 @@ export async function addQuestions(topicId: string, part: SpeakingPart, textBloc
     });
     return data.count ?? 0;
 }
+export async function addQuestionsBulk(
+    topicId: string,
+    items: { part: SpeakingPart; text: string }[],
+): Promise<number> {
+    if (!items.length) return 0;
+    const byPart: Record<SpeakingPart, string[]> = { "1": [], "2": [], "3": [] };
+    for (const item of items) {
+        const trimmed = item.text.trim();
+        if (trimmed) byPart[item.part].push(trimmed);
+    }
+    let count = 0;
+    for (const part of ["1", "2", "3"] as const) {
+        const texts = byPart[part];
+        if (!texts.length) continue;
+        if (part === "2") {
+            for (const text of texts) {
+                const n = await addQuestions(topicId, part, text);
+                count += n;
+            }
+        } else {
+            const data = await postJson<{ count: number }>(
+                `${API}/topics/${topicId}/questions`,
+                { part, texts },
+            );
+            count += data.count ?? texts.length;
+        }
+    }
+    return count;
+}
 export async function deleteQuestion(id: string): Promise<void> {
     await deleteReq(questionApiPath(id));
 }
@@ -318,6 +347,27 @@ export async function addTopicVocabItem(topicId: string, word: string, explanati
         import("@/lib/vocab-save-daily-counter")
             .then(({ fallbackIncrementVocabSaveCounterClient }) =>
                 fallbackIncrementVocabSaveCounterClient(1),
+            )
+            .catch(() => {});
+    }
+}
+export async function addTopicVocabItems(
+    topicId: string,
+    items: { word: string; explanation?: string; example?: string }[],
+): Promise<void> {
+    const cleaned = items
+        .map((item) => ({
+            word: item.word.trim(),
+            explanation: item.explanation?.trim() ?? "",
+            example: item.example?.trim() ?? "",
+        }))
+        .filter((item) => item.word.length > 0);
+    if (!cleaned.length) return;
+    await postJson(`${API}/topics/${topicId}/vocab`, { items: cleaned });
+    if (typeof window !== "undefined") {
+        import("@/lib/vocab-save-daily-counter")
+            .then(({ fallbackIncrementVocabSaveCounterClient }) =>
+                fallbackIncrementVocabSaveCounterClient(cleaned.length),
             )
             .catch(() => {});
     }

@@ -19,11 +19,20 @@ import { isSpeakingPartFullyRecorded } from "@/lib/daily-ielts-speaking-part-mar
 import type { CamMockConversationTurn } from "@/lib/speaking-cam-mock-session";
 import type { CamPracticeHistoryQuestion } from "@/lib/speaking-cam-practice-history";
 import { SpeakingCamPracticeScoresPanel } from "@/components/ielts-speaking/speaking-cam-practice-scores-panel";
+import dynamic from "next/dynamic";
 import type { CamPracticeScoreSummary } from "@/lib/speaking-cam-practice-scores";
 import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
 import { useI18n } from "@/components/i18n-provider";
 import { speakingPartAccent } from "@/components/ielts-speaking/speaking-part-accent";
 import { CheckCircle2, ChevronLeft, ChevronRight, Copy, History, Mic, Play } from "lucide-react";
+
+const SpeakingSampleAnswersPanel = dynamic(
+  () =>
+    import("@/components/ielts-speaking/SpeakingSampleAnswersPanel").then(
+      (m) => ({ default: m.SpeakingSampleAnswersPanel }),
+    ),
+  { ssr: false },
+);
 
 type ProgressMap = Record<
   string,
@@ -86,7 +95,7 @@ export function SpeakingCamTestView({
   testLabel: string;
   initialPart?: "1" | "2" | "3";
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [progress, setProgress] = useState<ProgressMap>({});
   const [practiceScores, setPracticeScores] =
     useState<CamPracticeScoreSummary | null>(null);
@@ -471,130 +480,137 @@ export function SpeakingCamTestView({
 
           <SpeakingCamReviewLayer setId={setId} testId={testId}>
           {currentQuestion ? (
-            <div className="flex h-[min(72vh,640px)] min-h-[480px] flex-col rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
+            <div className="flex flex-col gap-4">
               {(() => {
                 const accent = speakingPartAccent(currentQuestion.part);
-              return (
-                <>
-                  <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-700">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span
-                        className={`inline-flex shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${accent.badge}`}
-                      >
-                        {currentQuestion.partTitle}
-                      </span>
-                      <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
-                        {t("speakingExamRunnerProgress")
-                          .replace("{current}", String(currentQuestion.indexInPart))
-                          .replace("{total}", String(currentQuestion.partTotal))}
-                      </span>
-                    </div>
-                    <span className="shrink-0 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                      {t("speakingExamRunnerProgress")
-                        .replace("{current}", String(questionPage + 1))
-                        .replace("{total}", String(totalQuestions))}
-                    </span>
-                  </div>
-
-                  <article
-                    className={`mt-4 flex min-h-0 flex-1 flex-col rounded-xl border ${accent.card}`}
-                  >
-                    <div
-                      ref={questionBodyRef}
-                      className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6"
-                    >
-                      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                        {t("speakingQuestionN").replace(
-                          "{n}",
-                          String(currentQuestion.number),
-                        )}
-                      </p>
-                      <div className="mt-3 text-lg leading-relaxed text-zinc-900 dark:text-zinc-100">
-                        {currentQuestion.part === "2" ? (
-                          <Part2CueCardDisplay
-                            text={currentQuestion.text}
-                            t={t}
-                            questionClassName="font-medium text-lg"
-                          />
-                        ) : (
-                          <HighlightableSegment
-                            id={speakingCamSegmentId(
-                              currentQuestion.part,
-                              currentQuestion.number,
-                            )}
+                return (
+                  <>
+                    <div className="flex flex-col rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 px-5 py-4 dark:border-zinc-700 sm:px-6">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={`inline-flex shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${accent.badge}`}
                           >
-                            {currentQuestion.text}
-                          </HighlightableSegment>
-                        )}
+                            {currentQuestion.partTitle}
+                          </span>
+                          <span className="text-sm text-zinc-500 dark:text-zinc-400">
+                            {t("speakingQuestionN").replace(
+                              "{n}",
+                              String(currentQuestion.number),
+                            )}
+                          </span>
+                        </div>
+                        {totalQuestions > 1 ? (
+                          <span className="text-xs font-medium text-zinc-400">
+                            {t("speakingExamRunnerProgress")
+                              .replace("{current}", String(questionPage + 1))
+                              .replace("{total}", String(totalQuestions))}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <article className="px-5 py-5 sm:px-6 sm:py-6">
+                        <div
+                          ref={questionBodyRef}
+                          className="text-base leading-relaxed text-zinc-900 dark:text-zinc-100 sm:text-lg"
+                        >
+                          {currentQuestion.part === "2" ? (
+                            <Part2CueCardDisplay
+                              text={currentQuestion.text}
+                              t={t}
+                              questionClassName="font-semibold text-lg sm:text-xl"
+                            />
+                          ) : (
+                            <HighlightableSegment
+                              id={speakingCamSegmentId(
+                                currentQuestion.part,
+                                currentQuestion.number,
+                              )}
+                            >
+                              {currentQuestion.text}
+                            </HighlightableSegment>
+                          )}
+                        </div>
+                      </article>
+
+                      <div className="border-t border-zinc-200 px-5 py-3 dark:border-zinc-700 sm:px-6">
+                        <QuestionActions
+                          part={currentQuestion.part}
+                          number={currentQuestion.number}
+                        />
                       </div>
                     </div>
-                    <div className="shrink-0 border-t border-zinc-200/80 px-5 py-3 dark:border-zinc-700">
-                      <QuestionActions
-                        part={currentQuestion.part}
-                        number={currentQuestion.number}
-                      />
-                    </div>
-                  </article>
 
-                  <div className="mt-4 flex h-11 shrink-0 items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      disabled={questionPage <= 0}
-                      onClick={() =>
-                        setQuestionPage((p) => Math.max(0, p - 1))
-                      }
-                      className="inline-flex h-10 min-w-[7.5rem] items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                      {t("previousPage")}
-                    </button>
+                    <SpeakingSampleAnswersPanel
+                      part={currentQuestion.part}
+                      questionId={camQuestionId(
+                        setId,
+                        testId,
+                        currentQuestion.part,
+                        currentQuestion.number,
+                      )}
+                      questionText={currentQuestion.text}
+                      locale={locale === "vi" ? "vi" : "en"}
+                      t={t}
+                    />
 
                     {totalQuestions > 1 ? (
-                    <div className="hidden h-2.5 min-w-[8rem] flex-1 items-center justify-center gap-1.5 sm:flex">
-                      {questionPages.map((q, i) => (
+                      <div className="flex items-center justify-between gap-3">
                         <button
-                          key={`${q.part}-${q.number}`}
                           type="button"
-                          onClick={() => setQuestionPage(i)}
-                          title={q.partTitle}
-                          className={`h-2.5 w-2.5 shrink-0 rounded-full transition-colors ${
-                            i === questionPage
-                              ? q.part === "2"
-                                ? "bg-amber-500"
-                                : q.part === "3"
-                                  ? "bg-violet-500"
-                                  : "bg-sky-500"
-                              : "bg-zinc-300 hover:bg-zinc-400 dark:bg-zinc-600 dark:hover:bg-zinc-500"
-                          }`}
-                          aria-label={t("speakingQuestionN").replace(
-                            "{n}",
-                            String(q.number),
-                          )}
-                        />
-                      ))}
-                    </div>
-                    ) : (
-                      <span className="hidden flex-1 sm:block" aria-hidden />
-                    )}
+                          disabled={questionPage <= 0}
+                          onClick={() =>
+                            setQuestionPage((p) => Math.max(0, p - 1))
+                          }
+                          className="inline-flex h-10 min-w-[7.5rem] items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                          {t("previousPage")}
+                        </button>
 
-                    <button
-                      type="button"
-                      disabled={questionPage >= totalQuestions - 1}
-                      onClick={() =>
-                        setQuestionPage((p) =>
-                          Math.min(totalQuestions - 1, p + 1),
-                        )
-                      }
-                      className="inline-flex h-10 min-w-[7.5rem] items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-                    >
-                      {t("nextPage")}
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                </>
-              );
-            })()}
-          </div>
+                        <div className="flex min-w-[8rem] flex-1 items-center justify-center gap-1.5">
+                          {questionPages.map((q, i) => (
+                            <button
+                              key={`${q.part}-${q.number}`}
+                              type="button"
+                              onClick={() => setQuestionPage(i)}
+                              title={q.partTitle}
+                              className={`h-2.5 w-2.5 shrink-0 rounded-full transition-colors ${
+                                i === questionPage
+                                  ? q.part === "2"
+                                    ? "bg-amber-500"
+                                    : q.part === "3"
+                                      ? "bg-violet-500"
+                                      : "bg-sky-500"
+                                  : "bg-zinc-300 hover:bg-zinc-400 dark:bg-zinc-600 dark:hover:bg-zinc-500"
+                              }`}
+                              aria-label={t("speakingQuestionN").replace(
+                                "{n}",
+                                String(q.number),
+                              )}
+                            />
+                          ))}
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={questionPage >= totalQuestions - 1}
+                          onClick={() =>
+                            setQuestionPage((p) =>
+                              Math.min(totalQuestions - 1, p + 1),
+                            )
+                          }
+                          className="inline-flex h-10 min-w-[7.5rem] items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                        >
+                          {t("nextPage")}
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ) : null}
+                  </>
+                );
+              })()}
+            </div>
           ) : null}
           </SpeakingCamReviewLayer>
         </>

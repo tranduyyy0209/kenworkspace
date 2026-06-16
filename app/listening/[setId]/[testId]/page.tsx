@@ -107,7 +107,7 @@ const Part4Content = dynamic(
   { ssr: false },
 );
 import { ScrollToAnswerContext } from "./components/ScrollToAnswerContext";
-import { getListeningTranscriptHtml } from "@/lib/listening-transcripts";
+import { getListeningTranscriptHtmlAsync } from "@/lib/listening-transcripts";
 import {
   buildListeningPlaybackTimelines,
   getListeningAudioDurationSec,
@@ -278,18 +278,46 @@ export default function ListeningTestPage() {
     () => getBundledListeningEvidenceRows(setId, testId),
     [setId, testId],
   );
-  const transcriptHtml = useMemo(() => {
-    if (!set || !data) return undefined;
-    const raw = getListeningTranscriptHtml(set.id, data.id, currentPart);
-    if (!raw) return undefined;
-    return injectListeningEvidenceMarks(raw, currentPart, (qNum) => {
-      const eng = engnovateEvidenceRows?.[qNum]?.evidence?.trim();
-      if (eng) return eng;
-      const merged = bundledExplanations[qNum];
-      return (
-        merged?.evidenceText?.trim() || merged?.passageExplanation?.trim()
-      );
-    });
+  const [transcriptHtml, setTranscriptHtml] = useState<string | undefined>(
+    undefined,
+  );
+  const [transcriptLoading, setTranscriptLoading] = useState(false);
+
+  useEffect(() => {
+    if (!set || !data) {
+      setTranscriptHtml(undefined);
+      setTranscriptLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setTranscriptLoading(true);
+    void getListeningTranscriptHtmlAsync(set.id, data.id, currentPart)
+      .then((raw) => {
+        if (cancelled) return;
+        if (!raw) {
+          setTranscriptHtml(undefined);
+          return;
+        }
+        setTranscriptHtml(
+          injectListeningEvidenceMarks(raw, currentPart, (qNum) => {
+            const eng = engnovateEvidenceRows?.[qNum]?.evidence?.trim();
+            if (eng) return eng;
+            const merged = bundledExplanations[qNum];
+            return (
+              merged?.evidenceText?.trim() || merged?.passageExplanation?.trim()
+            );
+          }),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setTranscriptHtml(undefined);
+      })
+      .finally(() => {
+        if (!cancelled) setTranscriptLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [set, data, currentPart, bundledExplanations, engnovateEvidenceRows]);
   const audioDurationHint = useMemo(
     () =>
@@ -1000,7 +1028,9 @@ export default function ListeningTestPage() {
     <div className="space-y-5">{currentPartJsx}</div>
   );
 
-  const showTranscriptSplit = Boolean(submitted && transcriptHtml);
+  const showTranscriptSplit = Boolean(
+    submitted && (transcriptHtml || transcriptLoading),
+  );
 
   const transcriptLeftHeader = showTranscriptSplit ? (
     <>
@@ -1360,6 +1390,11 @@ export default function ListeningTestPage() {
                     answerTimeline={answerTimeline}
                     part={currentPart as 1 | 2 | 3 | 4}
                   />
+                ) : showTranscriptSplit && transcriptLoading ? (
+                  <div className="flex flex-1 items-center justify-center p-6 text-sm text-zinc-500">
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {t("loadingDots")}
+                  </div>
                 ) : null
               }
               rightScroll={questionsPanel}

@@ -22,13 +22,13 @@ export function Part2CueCardDisplay({
 
   return (
     <div className={className}>
-      <p className={questionClassName ?? "font-medium"}>{cue.question}</p>
+      <p className={questionClassName ?? "text-[17px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50"}>{cue.question}</p>
       {cue.points.length > 0 ? (
         <>
-          <p className="mt-3 text-sm italic text-zinc-600 dark:text-zinc-400">
+          <p className="mt-4 text-sm text-zinc-500 dark:text-zinc-400">
             {youShouldSay}
           </p>
-          <ul className="mt-1 list-disc space-y-1 pl-5 text-zinc-700 dark:text-zinc-300">
+          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[15px] leading-7 text-zinc-700 dark:text-zinc-300">
             {cue.points.map((point, i) => (
               <li key={i} className="break-words">
                 {point}

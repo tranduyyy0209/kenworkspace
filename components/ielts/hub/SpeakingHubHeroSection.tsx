@@ -5,10 +5,12 @@ import { useEffect, useState } from "react";
 import {
   ClipboardList,
   Mic,
+  Pencil,
   Play,
   Plus,
   Shuffle,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import {
   fetchSpeakingHubHome,
@@ -16,7 +18,7 @@ import {
   formatSpeakingHubWhen,
   type SpeakingHubHomeData,
 } from "@/lib/speaking-hub-home";
-import { addTopic, getTopics } from "@/lib/ielts-speaking-storage";
+import { addTopic, deleteTopic, getTopics, updateTopic } from "@/lib/ielts-speaking-storage";
 import { useI18n } from "@/components/i18n-provider";
 import { ieltsHubCoverFromPool } from "@/lib/ielts-hub-cover-pool";
 import {
@@ -152,6 +154,32 @@ export function SpeakingHubHeroSection() {
       await addTopic(name);
       setNewTopicName("");
       setAddingTopic(false);
+      setTopicsVersion((v) => v + 1);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function handleDeleteTopic(id: string) {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(t("confirmDeleteTopic"))
+    ) {
+      return;
+    }
+    try {
+      await deleteTopic(id);
+      setTopicsVersion((v) => v + 1);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function handleRenameTopic(id: string, name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    try {
+      await updateTopic(id, { name: trimmed });
       setTopicsVersion((v) => v + 1);
     } catch {
       /* ignore */
@@ -301,7 +329,12 @@ export function SpeakingHubHeroSection() {
           </div>
         ) : null}
 
-        <SpeakingHubTopicsCarousel t={t} refreshKey={topicsVersion} />
+        <SpeakingHubTopicsCarousel
+          t={t}
+          refreshKey={topicsVersion}
+          onDeleteTopic={(id) => void handleDeleteTopic(id)}
+          onRenameTopic={(id, name) => void handleRenameTopic(id, name)}
+        />
       </section>
 
       {hubData.recentRecordings.length > 0 ? (
@@ -360,9 +393,13 @@ export function SpeakingHubHeroSection() {
 function SpeakingHubTopicsCarousel({
   t,
   refreshKey,
+  onDeleteTopic,
+  onRenameTopic,
 }: {
   t: (key: TranslationKey) => string;
   refreshKey: number;
+  onDeleteTopic: (id: string) => void;
+  onRenameTopic: (id: string, name: string) => void;
 }) {
   const [topics, setTopics] = useState<
     Array<{ id: string; name: string; count: number }>
@@ -413,20 +450,105 @@ function SpeakingHubTopicsCarousel({
   return (
     <ul className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {topics.map((topic) => (
-        <li key={topic.id}>
-          <SpeakingCustomTopicCard
-            href={`/ielts-speaking/${topic.id}`}
-            title={topic.name}
-            subtitle={
-              topic.count === 1
-                ? t("questionSingular")
-                : t("questionPlural").replace("{n}", String(topic.count))
-            }
-            seed={`speaking-custom|${topic.id}`}
-            badge={t("speakingHubMyTopics")}
+        <li key={topic.id} className="shrink-0">
+          <SpeakingHubTopicCard
+            topic={topic}
+            t={t}
+            onDelete={() => onDeleteTopic(topic.id)}
+            onRename={(name) => onRenameTopic(topic.id, name)}
           />
         </li>
       ))}
     </ul>
+  );
+}
+
+function SpeakingHubTopicCard({
+  topic,
+  t,
+  onDelete,
+  onRename,
+}: {
+  topic: { id: string; name: string; count: number };
+  t: (key: TranslationKey) => string;
+  onDelete: () => void;
+  onRename: (name: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState(topic.name);
+
+  function saveRename() {
+    const trimmed = editName.trim();
+    if (trimmed && trimmed !== topic.name) onRename(trimmed);
+    setEditing(false);
+    setEditName(topic.name);
+  }
+
+  const subtitle =
+    topic.count === 1
+      ? t("questionSingular")
+      : t("questionPlural").replace("{n}", String(topic.count));
+
+  if (editing) {
+    return (
+      <div className="flex w-[min(100%,200px)] flex-col gap-2 rounded-xl border border-sky-200 bg-white p-2.5 dark:border-sky-500/30 dark:bg-zinc-900 sm:w-[200px]">
+        <input
+          value={editName}
+          onChange={(e) => setEditName(e.target.value)}
+          onBlur={saveRename}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") saveRename();
+            if (e.key === "Escape") {
+              setEditing(false);
+              setEditName(topic.name);
+            }
+          }}
+          autoFocus
+          className="w-full rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-xs dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-100"
+        />
+        <p className="text-[10px] text-zinc-500">{subtitle}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="group relative w-[min(100%,200px)] sm:w-[200px]">
+      <SpeakingCustomTopicCard
+        href={`/ielts-speaking/${topic.id}`}
+        title={topic.name}
+        subtitle={subtitle}
+        seed={`speaking-custom|${topic.id}`}
+        badge={t("speakingHubMyTopics")}
+      />
+      <div className="absolute right-1.5 top-1.5 z-10 flex gap-0.5">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setEditing(true);
+            setEditName(topic.name);
+          }}
+          className="rounded-md bg-black/50 p-1 text-white/90 backdrop-blur-sm hover:bg-black/70"
+          title={t("renameTopicTitle")}
+          aria-label={t("ariaRenameTopic")}
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onDelete();
+          }}
+          className="rounded-md bg-black/50 p-1 text-white/90 backdrop-blur-sm hover:bg-red-600/90"
+          title={t("deleteTopicTitle")}
+          aria-label={t("ariaDeleteTopic")}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
   );
 }

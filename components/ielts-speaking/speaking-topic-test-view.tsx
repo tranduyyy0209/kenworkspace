@@ -9,6 +9,9 @@ import {
 } from "@/components/ielts-speaking/speaking-cam-mock-history-modal";
 import { SpeakingExamRunner } from "@/components/ielts-speaking/exam-runner";
 import { SpeakingTopicReviewLayer } from "@/components/ielts-speaking/speaking-topic-review-layer";
+import { SpeakingTopicVocabSection } from "@/components/ielts-speaking/SpeakingTopicVocabSection";
+import { SpeakingTopicGenerateQuestions } from "@/components/ielts-speaking/SpeakingTopicGenerateQuestions";
+import dynamic from "next/dynamic";
 import type { CamPracticeHistoryQuestion } from "@/lib/speaking-cam-practice-history";
 import { speakingPartAccent } from "@/components/ielts-speaking/speaking-part-accent";
 import {
@@ -21,7 +24,6 @@ import {
   buildTopicQuestionPages,
   topicExamFromQuestions,
   topicIsFirstQuestionInPart,
-  topicSharePath,
   topicSingleQuestionExam,
 } from "@/lib/custom-speaking-topic";
 import { speakingCamSegmentId } from "@/lib/speaking-cam-segment-id";
@@ -30,13 +32,20 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Copy,
   History,
   Mic,
   Play,
   Plus,
   Trash2,
 } from "lucide-react";
+
+const SpeakingSampleAnswersPanel = dynamic(
+  () =>
+    import("@/components/ielts-speaking/SpeakingSampleAnswersPanel").then(
+      (m) => ({ default: m.SpeakingSampleAnswersPanel }),
+    ),
+  { ssr: false },
+);
 
 type ProgressMap = Record<
   string,
@@ -57,7 +66,7 @@ export function SpeakingTopicTestView({
   topicName: string;
   isPublic?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [topicName, setTopicName] = useState(initialName);
   const [questions, setQuestions] = useState<SpeakingQuestion[]>([]);
   const [progress, setProgress] = useState<ProgressMap>({});
@@ -77,7 +86,6 @@ export function SpeakingTopicTestView({
   );
   const [practiceRunKey, setPracticeRunKey] = useState(0);
   const [continuousOpen, setContinuousOpen] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
   const [addingPart, setAddingPart] = useState<SpeakingPart | null>(null);
   const [newQuestionText, setNewQuestionText] = useState("");
   const questionBodyRef = useRef<HTMLDivElement>(null);
@@ -105,7 +113,7 @@ export function SpeakingTopicTestView({
       );
       const data = await res.json();
       if (!res.ok) return;
-      setTopicName(data.topicName ?? topicName);
+      setTopicName((prev) => data.topicName ?? prev);
       setQuestions(
         (data.questions ?? []).map(
           (q: {
@@ -127,7 +135,7 @@ export function SpeakingTopicTestView({
     } catch {
       /* ignore */
     }
-  }, [topicId, topicName]);
+  }, [topicId]);
 
   const refreshTopicHistory = useCallback(async () => {
     try {
@@ -173,20 +181,6 @@ export function SpeakingTopicTestView({
   }, [questionPage]);
 
   const exam = topicExamFromQuestions(questions, topicName);
-
-  async function copyShareLink() {
-    const url =
-      typeof window !== "undefined"
-        ? `${window.location.origin}${topicSharePath(topicId)}`
-        : topicSharePath(topicId);
-    try {
-      await navigator.clipboard.writeText(url);
-      setLinkCopied(true);
-      setTimeout(() => setLinkCopied(false), 2000);
-    } catch {
-      /* ignore */
-    }
-  }
 
   function openHistory() {
     setHistoryOpen(true);
@@ -368,21 +362,16 @@ export function SpeakingTopicTestView({
         />
       ) : (
         <>
-          <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-800 dark:bg-zinc-900/60 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {topicName}
-              </p>
-              <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-                {t("speakingTopicCamStyleHint")}
-              </p>
-            </div>
+          <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-2xl">
+              {topicName}
+            </h1>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => setContinuousOpen(true)}
                 disabled={totalQuestions === 0}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-800 disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
               >
                 <Play className="h-4 w-4" />
                 {t("speakingExamContinuous")}
@@ -390,23 +379,25 @@ export function SpeakingTopicTestView({
               <button
                 type="button"
                 onClick={openHistory}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300/80 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-100 dark:hover:bg-emerald-950/60"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 <History className="h-4 w-4" />
                 {t("speakingCamMockHistory")}
               </button>
-              <button
-                type="button"
-                onClick={() => void copyShareLink()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-              >
-                <Copy className="h-4 w-4" />
-                {linkCopied ? t("speakingTutorLinkCopied") : t("speakingTopicShareLink")}
-              </button>
             </div>
           </div>
 
-          <div className="mb-4 flex flex-wrap gap-2">
+          <SpeakingTopicVocabSection topicId={topicId} topicName={topicName} />
+
+          <SpeakingTopicGenerateQuestions
+            topicId={topicId}
+            topicName={topicName}
+            locale={locale}
+            t={t}
+            onAdded={refresh}
+          />
+
+          <div className="mb-5 flex flex-wrap gap-2">
             {(["1", "2", "3"] as const).map((part) => (
               <button
                 key={part}
@@ -415,7 +406,7 @@ export function SpeakingTopicTestView({
                   setAddingPart(part);
                   setNewQuestionText("");
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
               >
                 <Plus className="h-3.5 w-3.5" />
                 {t("speakingAddQuestionPart").replace("{part}", part)}
@@ -461,50 +452,45 @@ export function SpeakingTopicTestView({
 
           <SpeakingTopicReviewLayer topicId={topicId}>
             {currentQuestion ? (
-              <div className="flex h-[min(72vh,640px)] min-h-[480px] flex-col rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
-                {(() => {
-                  const accent = speakingPartAccent(currentQuestion.part);
-                  return (
-                    <>
-                      <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-700">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span
-                            className={`inline-flex shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${accent.badge}`}
-                          >
-                            {currentQuestion.partTitle}
-                          </span>
-                          <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
-                            {t("speakingExamRunnerProgress")
-                              .replace("{current}", String(currentQuestion.indexInPart))
-                              .replace("{total}", String(currentQuestion.partTotal))}
-                          </span>
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-col rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+                  {(() => {
+                    const accent = speakingPartAccent(currentQuestion.part);
+                    return (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 px-5 py-3.5 dark:border-zinc-700 sm:px-6">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className={`inline-flex shrink-0 rounded-md px-2.5 py-0.5 text-xs font-medium ${accent.badge}`}
+                            >
+                              {currentQuestion.partTitle}
+                            </span>
+                            <span className="text-sm text-zinc-500 dark:text-zinc-400">
+                              {t("speakingQuestionN").replace(
+                                "{n}",
+                                String(currentQuestion.number),
+                              )}
+                            </span>
+                          </div>
+                          {totalQuestions > 1 ? (
+                            <span className="text-xs font-medium text-zinc-400">
+                              {t("speakingExamRunnerProgress")
+                                .replace("{current}", String(questionPage + 1))
+                                .replace("{total}", String(totalQuestions))}
+                            </span>
+                          ) : null}
                         </div>
-                        <span className="shrink-0 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                          {t("speakingExamRunnerProgress")
-                            .replace("{current}", String(questionPage + 1))
-                            .replace("{total}", String(totalQuestions))}
-                        </span>
-                      </div>
 
-                      <article
-                        className={`mt-4 flex min-h-0 flex-1 flex-col rounded-xl border ${accent.card}`}
-                      >
-                        <div
-                          ref={questionBodyRef}
-                          className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6"
-                        >
-                          <p className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                            {t("speakingQuestionN").replace(
-                              "{n}",
-                              String(currentQuestion.number),
-                            )}
-                          </p>
-                          <div className="mt-3 text-lg leading-relaxed text-zinc-900 dark:text-zinc-100">
+                        <article className="px-5 py-5 sm:px-6 sm:py-6">
+                          <div
+                            ref={questionBodyRef}
+                            className="text-[15px] leading-7 text-zinc-800 dark:text-zinc-100"
+                          >
                             {currentQuestion.part === "2" ? (
                               <Part2CueCardDisplay
                                 text={currentQuestion.text}
                                 t={t}
-                                questionClassName="font-medium text-lg"
+                                questionClassName="text-[17px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50"
                               />
                             ) : (
                               <HighlightableSegment
@@ -517,39 +503,52 @@ export function SpeakingTopicTestView({
                               </HighlightableSegment>
                             )}
                           </div>
-                        </div>
-                        <div className="shrink-0 border-t border-zinc-200/80 px-5 py-3 dark:border-zinc-700">
-                          <QuestionActions questionId={currentQuestion.questionId} />
-                        </div>
-                      </article>
+                        </article>
 
-                      <div className="mt-4 flex h-11 shrink-0 items-center justify-between gap-3">
-                        <button
-                          type="button"
-                          disabled={questionPage <= 0}
-                          onClick={() => setQuestionPage((p) => Math.max(0, p - 1))}
-                          className="inline-flex h-10 min-w-[7.5rem] items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800"
-                        >
-                          <ChevronLeft className="h-4 w-4" />
-                          {t("previousPage")}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={questionPage >= totalQuestions - 1}
-                          onClick={() =>
-                            setQuestionPage((p) =>
-                              Math.min(totalQuestions - 1, p + 1),
-                            )
-                          }
-                          className="inline-flex h-10 min-w-[7.5rem] items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800"
-                        >
-                          {t("nextPage")}
-                          <ChevronRight className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </>
-                  );
-                })()}
+                        <div className="border-t border-zinc-200 px-5 py-3 dark:border-zinc-700 sm:px-6">
+                          <QuestionActions
+                            questionId={currentQuestion.questionId}
+                          />
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+
+                <SpeakingSampleAnswersPanel
+                  part={currentQuestion.part}
+                  questionId={currentQuestion.questionId}
+                  questionText={currentQuestion.text}
+                  locale={locale === "vi" ? "vi" : "en"}
+                  t={t}
+                />
+
+                {totalQuestions > 1 ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      disabled={questionPage <= 0}
+                      onClick={() => setQuestionPage((p) => Math.max(0, p - 1))}
+                      className="inline-flex h-10 min-w-[7.5rem] items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      {t("previousPage")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={questionPage >= totalQuestions - 1}
+                      onClick={() =>
+                        setQuestionPage((p) =>
+                          Math.min(totalQuestions - 1, p + 1),
+                        )
+                      }
+                      className="inline-flex h-10 min-w-[7.5rem] items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800"
+                    >
+                      {t("nextPage")}
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <p className="rounded-xl border border-dashed border-zinc-300 py-12 text-center text-sm text-zinc-500 dark:border-zinc-700">
