@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Mail, RotateCcw, Shuffle, UserPlus } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import {
@@ -47,18 +47,34 @@ const TIME_KEYS: Record<PreplyTimelinePhaseId, TranslationKey> = {
   tool_lesson_2_2: "preplyTimelinePhaseToolLesson2Round2Time",
 };
 
-function formatNowClock(locale: Locale, date: Date): string {
-  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).format(date);
-}
+const NowClock = memo(function NowClock({ locale }: { locale: Locale }) {
+  const fmt = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      }),
+    [locale],
+  );
+  const [nowText, setNowText] = useState(() => fmt.format(new Date()));
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowText(fmt.format(new Date())), 1000);
+    return () => window.clearInterval(id);
+  }, [fmt]);
+
+  return (
+    <p className="font-mono text-sm font-semibold tabular-nums text-zinc-800 dark:text-zinc-100">
+      {nowText}
+    </p>
+  );
+});
 
 function buildPhaseDefaults(
   t: (key: TranslationKey) => string,
@@ -101,7 +117,6 @@ export function PreplyTimelinePanel() {
   const [doc, setDoc] = useState<PreplyTimelineDocument>(() =>
     defaultPreplyTimelineDocument(phaseDefaults, profileLabels),
   );
-  const [now, setNow] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -111,11 +126,6 @@ export function PreplyTimelinePanel() {
   const profileLabelsRef = useRef(profileLabels);
   phaseDefaultsRef.current = phaseDefaults;
   profileLabelsRef.current = profileLabels;
-
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
 
   const persist = useCallback(async (next: PreplyTimelineDocument) => {
     const payload: PreplyTimelineDocument = {
@@ -269,9 +279,7 @@ export function PreplyTimelinePanel() {
         <p className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
           {t("preplyTimelineNow")}
         </p>
-        <p className="font-mono text-sm font-semibold tabular-nums text-zinc-800 dark:text-zinc-100">
-          {formatNowClock(locale, now)}
-        </p>
+        <NowClock locale={locale} />
       </div>
 
       <section className={DOLPHIN_TOOL_SECTION_CLASS}>
@@ -408,7 +416,7 @@ export function PreplyTimelinePanel() {
                   <div className="grid gap-1.5 sm:grid-cols-3">
                     {PREPLY_TIMELINE_PROFILE_IDS.map((profileId) => (
                       <div
-                        key={`${phase.id}-${profileId}-${profileLabel(profileId)}`}
+                        key={`${phase.id}-${profileId}`}
                         className="flex items-center justify-between gap-2 rounded-md bg-zinc-100/90 px-2 py-1.5 dark:bg-zinc-800/70"
                       >
                         <span className="truncate text-xs font-semibold text-zinc-700 dark:text-zinc-200">
