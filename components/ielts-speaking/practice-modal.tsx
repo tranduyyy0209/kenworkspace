@@ -10,6 +10,7 @@ import type { SpeakingFeedbackResult } from "@/lib/ielts-speaking-feedback";
 import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
 import { tryMarkSpeakingDailyTaskIfPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
 import { isWeakBrowserTranscript } from "@/lib/ielts-speaking-browser-transcript";
+import { openAiCloudAllowed } from "@/lib/openai-budget-client";
 import { useBrowserSpeechInput } from "@/lib/use-browser-speech-input";
 import {
     acquireBoostedMicrophoneStream,
@@ -436,7 +437,11 @@ export function PracticeModal({
                         base && full.startsWith(base)
                             ? full.slice(base.length).trim()
                             : clipSessionRef.current.trim() || full;
-                    if (isWeakBrowserTranscript(clipText) && blob.size > 800) {
+                    if (
+                      isWeakBrowserTranscript(clipText) &&
+                      blob.size > 800 &&
+                      (await openAiCloudAllowed())
+                    ) {
                         try {
                             const formData = new FormData();
                             const audioFile = new File([blob], `answer.${fileExt}`, {

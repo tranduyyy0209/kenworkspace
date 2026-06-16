@@ -6,6 +6,13 @@ import {
   OPENAI_TTS_ARTICLE_SPEED,
   OPENAI_TTS_VOICE,
 } from "@/lib/openai-tts-config";
+import {
+  assertOpenAiBudget,
+  estimateTtsCostUsd,
+  isOpenAiBudgetExceededError,
+  openAiBudgetErrorResponse,
+  recordTtsUsage,
+} from "@/lib/openai-usage-budget";
 import { synthesizeOpenAiSpeechMp3 } from "@/lib/openai-tts-server";
 import { isValidOpenAiTtsVoice } from "@/lib/tts-voice-preference";
 
@@ -27,6 +34,14 @@ function ttsErrorMessage(err: unknown): string {
     const msg = err.message.trim();
     if (/timeout|timed out|ETIMEDOUT/i.test(msg)) {
       return "Article audio timed out — try Retry";
+    }
+    if (
+      /insufficient_quota|exceeded your current quota|check your plan and billing details/i.test(
+        msg,
+      )
+    ) {
+      // Include an explicit token so the client can fail fast.
+      return `insufficient_quota: ${msg.slice(0, 180)}`;
     }
     if (/rate limit|429/i.test(msg)) {
       return "Article audio rate limited — wait a moment and Retry";
@@ -66,12 +81,15 @@ export async function POST(req: Request) {
       parsed.data.voice && isValidOpenAiTtsVoice(parsed.data.voice)
         ? parsed.data.voice
         : OPENAI_TTS_VOICE;
-    const buffer = await synthesizeOpenAiSpeechMp3(parsed.data.text, {
+    const text = parsed.data.text.slice(0, OPENAI_TTS_ARTICLE_CHUNK_MAX);
+    await assertOpenAiBudget(estimateTtsCostUsd(text.length, OPENAI_TTS_ARTICLE_MODEL));
+    const buffer = await synthesizeOpenAiSpeechMp3(text, {
       model: OPENAI_TTS_ARTICLE_MODEL,
       voice,
       speed: OPENAI_TTS_ARTICLE_SPEED,
       maxInputChars: OPENAI_TTS_ARTICLE_CHUNK_MAX,
     });
+    void recordTtsUsage(text.length, OPENAI_TTS_ARTICLE_MODEL);
     return new Response(new Uint8Array(buffer), {
       status: 200,
       headers: {
@@ -80,10 +98,16 @@ export async function POST(req: Request) {
       },
     });
   } catch (err) {
+    if (isOpenAiBudgetExceededError(err)) {
+      return NextResponse.json(openAiBudgetErrorResponse(err), { status: 429 });
+    }
     console.error("article-tts", err);
-    return NextResponse.json(
-      { error: ttsErrorMessage(err) },
-      { status: 500 },
-    );
+    const anyErr = err as { status?: number; code?: string; error?: { code?: string } };
+    const status = typeof anyErr?.status === "number" ? anyErr.status : null;
+    const code = (anyErr?.code ?? anyErr?.error?.code ?? null) as string | null;
+    if (status === 429 || code === "insufficient_quota") {
+      return NextResponse.json({ error: ttsErrorMessage(err) }, { status: 429 });
+    }
+    return NextResponse.json({ error: ttsErrorMessage(err) }, { status: 500 });
   }
 }

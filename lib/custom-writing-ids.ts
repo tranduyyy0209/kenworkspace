@@ -1,5 +1,9 @@
 export const WRITING_CUSTOM_TEST_ID = "main";
 
+export function writingCustomTestIdForPrompt(promptId: string): string {
+  return promptId;
+}
+
 export function writingCustomSetId(topicId: string): string {
   return `custom:${topicId}`;
 }

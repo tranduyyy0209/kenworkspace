@@ -10,7 +10,24 @@ async function humanWait(minMs: number, maxMs: number): Promise<void> {
 export const PREPLY_CLASSROOM_MESSAGE_FIELD_QA_ID = "message_field";
 
 /** After Dolphin opens, user joins lesson and opens chat manually before automation types. */
-export const PREPLY_MANUAL_CHAT_PREP_MS = 30_000;
+const DEFAULT_MANUAL_CHAT_PREP_SEC = 90;
+
+function parseManualChatPrepSec(): number {
+  const raw =
+    (typeof process !== "undefined" &&
+      process.env.NEXT_PUBLIC_PREPLY_MANUAL_CHAT_PREP_SEC?.trim()) ||
+    "";
+  const sec = raw ? Number.parseInt(raw, 10) : DEFAULT_MANUAL_CHAT_PREP_SEC;
+  if (!Number.isFinite(sec)) return DEFAULT_MANUAL_CHAT_PREP_SEC;
+  return Math.min(300, Math.max(30, sec));
+}
+
+/** Wall-clock time for tutor/student to Join lesson + open in-classroom chat (default 90s). */
+export const PREPLY_MANUAL_CHAT_PREP_MS = parseManualChatPrepSec() * 1000;
+
+export function preplyManualChatPrepSec(): number {
+  return Math.round(PREPLY_MANUAL_CHAT_PREP_MS / 1000);
+}
 
 export const PREPLY_CLASSROOM_CHAT_NOT_OPEN_ERROR =
   "Open in-classroom chat first (message field visible) on this Dolphin profile, then start again.";

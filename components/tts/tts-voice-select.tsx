@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import { useTtsVoicePreference } from "@/hooks/use-tts-voice-preference";
 import {
@@ -27,10 +27,7 @@ export function TtsVoiceSelect({
   const isVi = locale === "vi";
   const { prefs, updatePrefs } = useTtsVoicePreference();
   const [browserVoices, setBrowserVoices] = useState<SpeechSynthesisVoice[]>([]);
-
-  useEffect(() => {
-    void listBrowserEnglishVoices().then(setBrowserVoices);
-  }, []);
+  const browserVoicesLoadedRef = useRef(false);
 
   const selectClass = compact
     ? "max-w-[7.5rem] truncate rounded-lg border border-zinc-200/90 bg-white px-2 py-1.5 text-[11px] font-medium text-zinc-700 shadow-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
@@ -47,6 +44,12 @@ export function TtsVoiceSelect({
   const effectiveEngine: TtsVoiceEngine = openAiAvailable
     ? prefs.engine
     : "browser";
+
+  const ensureBrowserVoices = useCallback(() => {
+    if (browserVoicesLoadedRef.current) return;
+    browserVoicesLoadedRef.current = true;
+    void listBrowserEnglishVoices().then(setBrowserVoices);
+  }, []);
 
   const showOpenAiVoice =
     openAiOnly ||
@@ -105,6 +108,7 @@ export function TtsVoiceSelect({
             id="tts-browser-voice-select"
             className={selectClass}
             value={prefs.browserVoiceUri}
+            onFocus={ensureBrowserVoices}
             onChange={(e) => updatePrefs({ browserVoiceUri: e.target.value })}
             aria-label={t("ttsVoiceBrowserLabel")}
           >

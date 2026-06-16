@@ -1,18 +1,30 @@
 "use client";
 
 import type { RefObject } from "react";
+import dynamic from "next/dynamic";
 import { ArticleListenPlayer } from "@/components/articles/article-listen-player";
 import { ArticleReadBody } from "@/components/articles/article-read-body";
 import { ARTICLE_READ_BODY_CLASS } from "@/lib/article-read-body-class";
+
+const ArticleReadingPractice = dynamic(
+  () =>
+    import("@/components/articles/article-reading-practice").then(
+      (m) => m.ArticleReadingPractice,
+    ),
+  { ssr: false },
+);
 
 type Props = {
   cacheKey: string;
   title: string;
   html: string;
   kicker: string;
+  sourceUrl?: string | null;
   articleBodyRef: RefObject<HTMLDivElement | null>;
   bodyContentReadyRef: RefObject<(() => void) | null>;
   bodyClassName?: string;
+  /** Show IELTS Reading practice below the article body. */
+  readingPractice?: boolean;
 };
 
 /** Article card body shared by HBR, Guardian, and BBC reader pages. */
@@ -21,9 +33,11 @@ export function NewsArticleReadArticle({
   title,
   html,
   kicker,
+  sourceUrl,
   articleBodyRef,
   bodyContentReadyRef,
   bodyClassName = ARTICLE_READ_BODY_CLASS,
+  readingPractice = true,
 }: Props) {
   return (
     <div className="rounded-3xl border border-zinc-200/70 bg-white px-5 py-8 shadow-[0_4px_32px_-8px_rgba(15,23,42,0.08)] dark:border-zinc-800 dark:bg-zinc-900/85 sm:px-8 sm:py-10">
@@ -49,6 +63,16 @@ export function NewsArticleReadArticle({
           className={bodyClassName}
           onContentReady={() => bodyContentReadyRef.current?.()}
         />
+        {readingPractice && html.trim() ? (
+          <ArticleReadingPractice
+            key={cacheKey}
+            cacheKey={cacheKey}
+            title={title}
+            html={html}
+            sourceUrl={sourceUrl}
+            articleBodyRef={articleBodyRef}
+          />
+        ) : null}
       </article>
     </div>
   );

@@ -6,7 +6,6 @@ import {
     NOTE_ROW_SELECT_EXT,
     NOTE_ROW_SELECT_EXT_NO_DIARY,
     NOTE_ROW_SHARED_BASE,
-    NOTE_ROW_SHARED_EXT,
     NOTE_ROW_SHARED_EXT_NO_DIARY,
 } from "@/lib/notes-db-compat";
 import { enrichNotesWithFoldersAndLabels } from "@/lib/notes-enrich";
@@ -281,8 +280,9 @@ export async function PATCH(req: Request, ctx: Ctx) {
             updates.folder_id !== undefined &&
             isMissingNotesFolderIdColumnError(uErr)
         ) {
-            const { folder_id: _drop, ...rest } = updates;
-            ({ error: uErr } = await runUpdate(rest));
+            const next = { ...updates };
+            delete next.folder_id;
+            ({ error: uErr } = await runUpdate(next));
         }
         if (uErr) {
             throw uErr;

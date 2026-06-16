@@ -1,7 +1,7 @@
 "use client";
 
 import { Volume2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   headwordForSpeech,
   plainTextForSpeech,
@@ -9,10 +9,8 @@ import {
   speakEnglishHeadword,
   speechSynthesisSupported,
 } from "@/lib/english-speech";
-import {
-  articleTtsAvailable,
-  playOpenAiSpeech,
-} from "@/lib/article-tts-client";
+import { playOpenAiSpeech } from "@/lib/article-tts-client";
+import { readTtsVoicePrefs } from "@/lib/tts-voice-preference";
 
 type Props = {
   text: string;
@@ -36,15 +34,10 @@ export function WordPronounceButton({
   className = "",
   size = "sm",
 }: Props) {
-  const [openAiReady, setOpenAiReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    void articleTtsAvailable().then(setOpenAiReady);
-  }, []);
-
-  if (!speechSynthesisSupported() && !openAiReady) return null;
+  if (!speechSynthesisSupported()) return null;
   const spoken = headwordOnly ? headwordForSpeech(text) : plainTextForSpeech(text);
   if (!spoken) return null;
 
@@ -65,10 +58,22 @@ export function WordPronounceButton({
           const ac = new AbortController();
           abortRef.current = ac;
           try {
-            if (openAiReady) {
+            const engine = readTtsVoicePrefs().engine;
+            const useBrowser =
+              engine === "browser" ||
+              (engine === "auto" && speechSynthesisSupported());
+
+            if (useBrowser) {
+              if (headwordOnly) speakEnglishHeadword(text);
+              else speakEnglish(text);
+              return;
+            }
+
+            if (engine === "openai") {
               const ok = await playOpenAiSpeech(spoken, ac.signal);
               if (ok) return;
             }
+
             if (headwordOnly) speakEnglishHeadword(text);
             else speakEnglish(text);
           } finally {

@@ -18,6 +18,14 @@ import {
   upsertSpeakingPublicShare,
 } from "@/lib/ielts-speaking-public-share";
 import {
+  assertOpenAiBudget,
+  estimateWhisperCostUsd,
+  isOpenAiBudgetExceededError,
+  OPENAI_WHISPER_MAX_DURATION_SEC,
+  openAiBudgetErrorResponse,
+  recordWhisperUsage,
+} from "@/lib/openai-usage-budget";
+import {
   SpeakingNoSpeechError,
   SpeakingNonEnglishError,
   transcribeSpeakingAudio,
@@ -84,6 +92,9 @@ function audioErrorResponse(err: unknown): NextResponse {
       },
       { status: 422 },
     );
+  }
+  if (isOpenAiBudgetExceededError(err)) {
+    return NextResponse.json(openAiBudgetErrorResponse(err), { status: 429 });
   }
   return NextResponse.json(
     { error: "Could not process audio. Try again.", code: "processing_failed", detail: msg.slice(0, 200) },
@@ -238,15 +249,27 @@ export async function POST(req: Request) {
       clipText = clipTextFromForm;
       durationSec = fallbackDuration;
     } else {
+      durationSec = fallbackDuration;
+      if (durationSec > OPENAI_WHISPER_MAX_DURATION_SEC) {
+        return NextResponse.json(
+          {
+            error: `Recording too long for cloud transcription (max ${OPENAI_WHISPER_MAX_DURATION_SEC}s). Record a shorter answer or edit the transcript.`,
+            code: "audio_too_long",
+          },
+          { status: 400 },
+        );
+      }
+      await assertOpenAiBudget(estimateWhisperCostUsd(durationSec));
       const openai = new OpenAI({ apiKey });
       const whisperFile = whisperFileFromBuffer(buffer, ext, contentType);
       const transcribed = await transcribeSpeakingAudio(
         openai,
         whisperFile,
-        fallbackDuration,
+        durationSec,
       );
       clipText = transcribed.text;
       durationSec = transcribed.durationSec;
+      void recordWhisperUsage(durationSec);
     }
 
     const recordedAt = new Date().toISOString();

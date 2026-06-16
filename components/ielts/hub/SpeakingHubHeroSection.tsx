@@ -4,12 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   ClipboardList,
-  Mic,
   Pencil,
   Play,
   Plus,
   Shuffle,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import {
@@ -26,6 +24,9 @@ import {
   ieltsHubCoverInitial,
 } from "@/lib/ielts-hub-cover";
 import type { TranslationKey } from "@/lib/i18n";
+import { IeltsHubSkillIntro } from "@/components/ielts/hub/IeltsHubSkillIntro";
+import { IeltsHubCustomTopicsSection } from "@/components/ielts/hub/IeltsHubCustomTopicsSection";
+import { ieltsHubSkillTheme } from "@/lib/ielts-hub-skill-theme";
 
 function coverHostAllowed(url: string): boolean {
   try {
@@ -54,6 +55,7 @@ function SpeakingCustomTopicCard({
   seed: string;
   badge: string;
 }) {
+  const theme = ieltsHubSkillTheme("speaking");
   const coverUrl = ieltsHubCoverFromPool(seed, []);
   const showCover = coverUrl && coverHostAllowed(coverUrl);
   const gradient = ieltsHubCoverGradient(seed);
@@ -89,7 +91,9 @@ function SpeakingCustomTopicCard({
             </div>
           </>
         )}
-        <span className="absolute left-2 top-2 max-w-[calc(100%-1rem)] truncate rounded bg-sky-600/95 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm ring-1 ring-white/10 backdrop-blur-sm">
+        <span
+          className={`absolute left-2 top-2 max-w-[calc(100%-1rem)] truncate rounded bg-gradient-to-br px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm ring-1 ring-white/10 backdrop-blur-sm ${theme.iconBadge}`}
+        >
           {badge}
         </span>
       </div>
@@ -105,6 +109,7 @@ function SpeakingCustomTopicCard({
 
 export function SpeakingHubHeroSection() {
   const { t } = useI18n();
+  const theme = ieltsHubSkillTheme("speaking");
   const [hubData, setHubData] = useState<SpeakingHubHomeData>({
     continueSession: null,
     recentRecordings: [],
@@ -188,104 +193,77 @@ export function SpeakingHubHeroSection() {
 
   return (
     <div className="space-y-4">
-      <section className="relative overflow-hidden rounded-xl border border-sky-200/70 bg-gradient-to-br from-sky-50 via-white to-indigo-50/80 p-4 shadow-sm dark:border-sky-500/20 dark:from-sky-950/40 dark:via-zinc-900 dark:to-indigo-950/20 sm:p-5">
-        <div
-          className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-sky-400/10 blur-2xl dark:bg-sky-500/15"
-          aria-hidden
-        />
-
-        <div className="relative flex flex-col gap-4">
-          <div className="flex items-start gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-sky-600 text-white shadow-md shadow-sky-500/25">
-              <Mic className="h-4 w-4" aria-hidden />
+      <IeltsHubSkillIntro
+        skill="speaking"
+        title={t("ieltsSpeaking")}
+        description={t("speakingHubIntro")}
+      >
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <Link
+            href="/ielts-speaking/exam"
+            className={`flex flex-col gap-1 rounded-xl border border-sky-700 bg-gradient-to-br px-3 py-3 text-white shadow-md transition hover:opacity-95 ${theme.iconBadge}`}
+          >
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+              <ClipboardList className="h-4 w-4" />
+              {t("speakingHubMockExam")}
             </span>
-            <div className="min-w-0">
-              <h1 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-lg">
-                {t("ieltsSpeaking")}
-              </h1>
-              <p className="mt-1 max-w-2xl text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
-                {t("speakingHubIntro")}
-              </p>
-            </div>
-          </div>
+            <span className="text-[10px] leading-snug text-white/80">
+              {t("speakingHubMockExamHint")}
+            </span>
+          </Link>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <button
+            type="button"
+            onClick={() => void handleRandomTopic()}
+            className="flex flex-col gap-1 rounded-xl border border-zinc-200/80 bg-white px-3 py-3 text-left shadow-sm transition hover:border-sky-200 hover:shadow-md dark:border-zinc-700 dark:bg-zinc-900/90 dark:hover:border-sky-500/40"
+          >
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <Shuffle className={`h-4 w-4 ${theme.tabIcon}`} />
+              {t("speakingHubRandomTopic")}
+            </span>
+            <span className="text-[10px] leading-snug text-zinc-500 dark:text-zinc-400">
+              {t("speakingHubRandomTopicHint")}
+            </span>
+          </button>
+
+          {hubData.continueSession ? (
             <Link
-              href="/ielts-speaking/exam"
-              className="flex flex-col gap-1 rounded-xl border border-sky-700 bg-gradient-to-br from-sky-600 to-sky-700 px-3 py-3 text-white shadow-md shadow-sky-600/20 transition hover:from-sky-500 hover:to-sky-600"
+              href={hubData.continueSession.href}
+              className="flex flex-col gap-1 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-3 text-left shadow-sm transition hover:border-amber-300 dark:border-amber-900/50 dark:bg-amber-950/40"
             >
-              <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
-                <ClipboardList className="h-4 w-4" />
-                {t("speakingHubMockExam")}
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-900 dark:text-amber-200">
+                <Play className="h-4 w-4" />
+                {t("speakingHubContinueSession")}
               </span>
-              <span className="text-[10px] leading-snug text-sky-100">
-                {t("speakingHubMockExamHint")}
+              <span className="truncate text-xs font-medium text-amber-800 dark:text-amber-300">
+                {hubData.continueSession.label}
               </span>
             </Link>
-
-            <button
-              type="button"
-              onClick={() => void handleRandomTopic()}
-              className="flex flex-col gap-1 rounded-xl border border-white/80 bg-white/90 px-3 py-3 text-left shadow-sm backdrop-blur-sm transition hover:border-sky-200 hover:bg-white dark:border-zinc-700 dark:bg-zinc-900/90 dark:hover:border-sky-500/40"
-            >
-              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                <Shuffle className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                {t("speakingHubRandomTopic")}
+          ) : (
+            <div className="flex flex-col gap-1 rounded-xl border border-dashed border-zinc-200 bg-zinc-50/50 px-3 py-3 dark:border-zinc-700 dark:bg-zinc-950/20">
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-400">
+                <Play className="h-4 w-4" />
+                {t("speakingHubContinueSession")}
               </span>
-              <span className="text-[10px] leading-snug text-zinc-500 dark:text-zinc-400">
-                {t("speakingHubRandomTopicHint")}
+              <span className="text-[10px] text-zinc-400">
+                {t("speakingHubContinueEmpty")}
               </span>
-            </button>
-
-            {hubData.continueSession ? (
-              <Link
-                href={hubData.continueSession.href}
-                className="flex flex-col gap-1 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-3 text-left shadow-sm transition hover:border-amber-300 dark:border-amber-900/50 dark:bg-amber-950/40"
-              >
-                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-900 dark:text-amber-200">
-                  <Play className="h-4 w-4" />
-                  {t("speakingHubContinueSession")}
-                </span>
-                <span className="truncate text-xs font-medium text-amber-800 dark:text-amber-300">
-                  {hubData.continueSession.label}
-                </span>
-              </Link>
-            ) : (
-              <div className="flex flex-col gap-1 rounded-xl border border-dashed border-sky-200/80 bg-white/40 px-3 py-3 dark:border-sky-500/20 dark:bg-zinc-950/20">
-                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-400">
-                  <Play className="h-4 w-4" />
-                  {t("speakingHubContinueSession")}
-                </span>
-                <span className="text-[10px] text-zinc-400">
-                  {t("speakingHubContinueEmpty")}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {randomTopicHint ? (
-            <p className="text-[11px] text-amber-700 dark:text-amber-300">
-              {randomTopicHint}
-            </p>
-          ) : null}
-        </div>
-      </section>
-
-      <section className="relative overflow-hidden rounded-xl border border-zinc-200/80 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/60 sm:p-5">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-100 dark:bg-sky-950/50">
-              <Sparkles className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-            </span>
-            <div>
-              <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                {t("speakingHubMyTopics")}
-              </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {t("speakingHubMyTopicsHint")}
-              </p>
             </div>
-          </div>
+          )}
+        </div>
+
+        {randomTopicHint ? (
+          <p className="text-[11px] text-amber-700 dark:text-amber-300">
+            {randomTopicHint}
+          </p>
+        ) : null}
+      </IeltsHubSkillIntro>
+
+      <IeltsHubCustomTopicsSection
+        skill="speaking"
+        title={t("speakingHubMyTopics")}
+        hint={t("speakingHubMyTopicsHint")}
+        action={
           <button
             type="button"
             onClick={() => setAddingTopic(true)}
@@ -294,8 +272,8 @@ export function SpeakingHubHeroSection() {
             <Plus className="h-3.5 w-3.5" />
             {t("newTopic")}
           </button>
-        </div>
-
+        }
+      >
         {addingTopic ? (
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <input
@@ -307,12 +285,12 @@ export function SpeakingHubHeroSection() {
                 if (e.key === "Enter") void handleAddTopic();
                 if (e.key === "Escape") setAddingTopic(false);
               }}
-              className="h-10 min-w-[200px] flex-1 rounded-xl border border-sky-200/80 bg-white px-3 text-sm outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-200/60 dark:border-sky-500/30 dark:bg-zinc-950"
+              className="h-10 min-w-[200px] flex-1 rounded-xl border border-zinc-200 bg-white px-3 text-sm outline-none focus:border-sky-300 focus:ring-2 focus:ring-sky-200/60 dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-sky-500/50"
             />
             <button
               type="button"
               onClick={() => void handleAddTopic()}
-              className="h-10 rounded-xl bg-sky-600 px-4 text-sm font-semibold text-white hover:bg-sky-700"
+              className={`h-10 rounded-xl px-4 text-sm font-semibold text-white hover:opacity-90 bg-gradient-to-br ${theme.iconBadge}`}
             >
               {t("add")}
             </button>
@@ -335,7 +313,7 @@ export function SpeakingHubHeroSection() {
           onDeleteTopic={(id) => void handleDeleteTopic(id)}
           onRenameTopic={(id, name) => void handleRenameTopic(id, name)}
         />
-      </section>
+      </IeltsHubCustomTopicsSection>
 
       {hubData.recentRecordings.length > 0 ? (
         <section className="space-y-2">

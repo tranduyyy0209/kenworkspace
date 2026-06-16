@@ -335,7 +335,8 @@ async function finalizeExtractedArticle(
                 removed,
             });
         }
-        const { junkBlocksRemoved: _removed, ...rest } = cleaned;
+        const { junkBlocksRemoved, ...rest } = cleaned;
+        void junkBlocksRemoved;
         if (!rest.textContent || rest.textContent.length < 80) {
             return article;
         }

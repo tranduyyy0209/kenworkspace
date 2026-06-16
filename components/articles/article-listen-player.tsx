@@ -12,7 +12,14 @@ import {
 } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import { TtsVoiceSelect } from "@/components/tts/tts-voice-select";
+import { useTtsVoicePreference } from "@/hooks/use-tts-voice-preference";
 import { ArticleListenSeekBar } from "@/components/articles/article-listen-seek-bar";
+import { ArticleListenSpeedSelect } from "@/components/articles/article-listen-speed-select";
+import {
+  articleBrowserSpeechSupported,
+  startArticleBrowserSpeech,
+  type ArticleBrowserSpeechHandle,
+} from "@/lib/article-browser-speech";
 import {
   buildArticleListenPlan,
   countArticleListenMarkers,
@@ -34,7 +41,8 @@ import {
   type ArticleTtsProgress,
   type ArticleTtsStream,
 } from "@/lib/article-tts-client";
-import { TTS_VOICE_CHANGE_EVENT } from "@/lib/tts-voice-preference";
+import { TTS_VOICE_CHANGE_EVENT, clampPlaybackRate, resolveTtsEngineForPlayback } from "@/lib/tts-voice-preference";
+import type { TtsVoicePrefs } from "@/lib/tts-voice-preference";
 import { formatMediaTime } from "@/lib/format-media-time";
 
 const SPEECH_WPM = 150;
@@ -65,6 +73,7 @@ export function ArticleListenPlayer({
   compact = false,
 }: Props) {
   const { t } = useI18n();
+  const { prefs: ttsPrefs } = useTtsVoicePreference();
   const [planReady, setPlanReady] = useState(0);
   const [openAiReady, setOpenAiReady] = useState<boolean | null>(null);
   const [listenState, setListenState] = useState<ListenState>("idle");
@@ -72,6 +81,8 @@ export function ArticleListenPlayer({
   const [error, setError] = useState<string | null>(null);
 
   const streamRef = useRef<ArticleTtsStream | null>(null);
+  const browserSpeechRef = useRef<ArticleBrowserSpeechHandle | null>(null);
+  const browserSentenceIdxRef = useRef(0);
   const audioRef = useRef<HTMLAudioElement>(null);
   const chunkUrlsRef = useRef<string[]>([]);
   const chunkDurationsRef = useRef<number[]>([]);
@@ -89,6 +100,7 @@ export function ArticleListenPlayer({
     null,
   );
   const [bodyContentGen, setBodyContentGen] = useState(0);
+  const [browserProgressIdx, setBrowserProgressIdx] = useState(0);
 
   const listenPlan = useMemo(() => {
     void planReady;
@@ -109,8 +121,18 @@ export function ArticleListenPlayer({
   const articleBodyReady =
     !html.trim() || (listenPlan?.bodySentences.length ?? 0) > 0;
 
-  const shouldPrefetchOpenAi =
-    articleBodyReady && Boolean(speechText.trim()) && openAiReady !== false;
+  const playbackEngine = useMemo(
+    () =>
+      resolveTtsEngineForPlayback(
+        openAiReady === true,
+        ttsPrefs.engine,
+      ),
+    [openAiReady, ttsPrefs.engine],
+  );
+  const useBrowserPlayback = playbackEngine === "browser";
+  const playbackRate = clampPlaybackRate(ttsPrefs.playbackRate);
+
+  // We intentionally avoid auto-prefetching audio chunks to minimize token spend.
 
   const injectedKeyRef = useRef("");
 
@@ -141,8 +163,15 @@ export function ArticleListenPlayer({
   }, [tryInjectListenMarkers]);
 
   useEffect(() => {
+    const needsOpenAi =
+      ttsPrefs.engine === "openai" ||
+      (ttsPrefs.engine === "auto" && !articleBrowserSpeechSupported());
+    if (!needsOpenAi) {
+      setOpenAiReady(false);
+      return;
+    }
     void articleTtsAvailable().then(setOpenAiReady);
-  }, []);
+  }, [ttsPrefs.engine]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -230,7 +259,14 @@ export function ArticleListenPlayer({
     chunkUrlsRef.current = [];
   }, []);
 
+  const stopBrowserPlayback = useCallback(() => {
+    browserSpeechRef.current?.stop();
+    browserSpeechRef.current = null;
+    browserSentenceIdxRef.current = 0;
+  }, []);
+
   const stopPlayback = useCallback(() => {
+    stopBrowserPlayback();
     stoppedRef.current = true;
     pausedRef.current = false;
     const audio = audioRef.current;
@@ -248,7 +284,7 @@ export function ArticleListenPlayer({
     setListenProgressIdx(-1);
     setActiveArticleListenSentence(-1, articleBodyRef.current);
     setListenState("idle");
-  }, [articleBodyRef, revokeChunkUrls]);
+  }, [articleBodyRef, revokeChunkUrls, stopBrowserPlayback]);
 
   const disposeStream = useCallback(() => {
     streamRef.current?.abort();
@@ -401,6 +437,7 @@ export function ArticleListenPlayer({
       const stream = streamRef.current;
       const audio = audioRef.current;
       if (!stream || !audio || stoppedRef.current || pausedRef.current) return;
+      audio.playbackRate = playbackRate;
 
       if (stream.totalChunks <= 1) {
         const full = stream.getCachedFullUrl();
@@ -501,7 +538,7 @@ export function ArticleListenPlayer({
         setListenState("idle");
       }
     },
-    [stopPlayback, syncOpenAiHighlight, t, ttsProgress],
+    [stopPlayback, syncOpenAiHighlight, t, ttsProgress, playbackRate],
   );
 
   const ensureStream = useCallback(() => {
@@ -586,14 +623,51 @@ export function ArticleListenPlayer({
     };
   }, [bumpAudioDurations, ttsProgress?.current]);
 
-  useEffect(() => {
-    if (!shouldPrefetchOpenAi || !speechText.trim()) return;
-    const stream = ensureStream();
-    if (stream) {
-      void stream.waitForChunk(0).catch(() => {});
-    }
-    return () => disposeStream();
-  }, [disposeStream, ensureStream, shouldPrefetchOpenAi, speechText]);
+  // NOTE: avoid auto-prefetching TTS chunks (expensive). We only create the
+  // stream and synthesize audio after the user presses Play.
+
+  const startBrowserPlayback = useCallback(
+    (startIndex = 0) => {
+      if (!allSentences.length || !articleBrowserSpeechSupported()) return;
+
+      tryInjectListenMarkers();
+      suppressFollowScrollUntilRef.current = Date.now() + 4_000;
+      stopPlayback();
+      stoppedRef.current = false;
+      pausedRef.current = false;
+      setError(null);
+      setScrubProgress(null);
+
+      const idx = Math.max(
+        0,
+        Math.min(startIndex, Math.max(0, allSentences.length - 1)),
+      );
+      browserSentenceIdxRef.current = idx;
+      highlightSentence(idx);
+
+      browserSpeechRef.current = startArticleBrowserSpeech(allSentences, {
+        startIndex: idx,
+        rate: playbackRate,
+        onSentenceIndex: (index) => {
+          if (index >= 0) {
+            browserSentenceIdxRef.current = index;
+            setBrowserProgressIdx(index);
+            highlightSentence(index);
+          }
+        },
+        onState: (state) => {
+          if (state === "playing") setListenState("playing");
+          else if (state === "paused") setListenState("paused");
+          else {
+            setListenProgressIdx(-1);
+            setActiveArticleListenSentence(-1, articleBodyRef.current);
+            setListenState("idle");
+          }
+        },
+      });
+    },
+    [allSentences, articleBodyRef, highlightSentence, playbackRate, stopPlayback, tryInjectListenMarkers],
+  );
 
   const startOpenAiPlayback = useCallback(() => {
     if (!speechText.trim() || openAiReady === false) return;
@@ -646,8 +720,30 @@ export function ArticleListenPlayer({
   ]);
 
   const startPlayback = useCallback(() => {
+    if (useBrowserPlayback) {
+      startBrowserPlayback(browserSentenceIdxRef.current);
+      return;
+    }
     startOpenAiPlayback();
-  }, [startOpenAiPlayback]);
+  }, [startBrowserPlayback, startOpenAiPlayback, useBrowserPlayback]);
+
+  const playbackRateRef = useRef(playbackRate);
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (audio) audio.playbackRate = playbackRate;
+
+    const prev = playbackRateRef.current;
+    playbackRateRef.current = playbackRate;
+    if (prev === playbackRate) return;
+
+    if (
+      useBrowserPlayback &&
+      listenState === "playing" &&
+      browserSentenceIdxRef.current >= 0
+    ) {
+      startBrowserPlayback(browserSentenceIdxRef.current);
+    }
+  }, [listenState, playbackRate, startBrowserPlayback, useBrowserPlayback]);
 
   const onAudioEnded = useCallback(() => {
     if (pausedRef.current || stoppedRef.current) return;
@@ -708,7 +804,15 @@ export function ArticleListenPlayer({
   }, [disposeStream, speechKey, stopPlayback]);
 
   useEffect(() => {
-    const onVoiceChange = () => {
+    const onVoiceChange = (e: Event) => {
+      const detail = (e as CustomEvent<Partial<TtsVoicePrefs>>).detail;
+      if (
+        detail &&
+        Object.keys(detail).length === 1 &&
+        detail.playbackRate != null
+      ) {
+        return;
+      }
       stopPlayback();
       disposeStream();
     };
@@ -716,7 +820,45 @@ export function ArticleListenPlayer({
     return () => window.removeEventListener(TTS_VOICE_CHANGE_EVENT, onVoiceChange);
   }, [disposeStream, stopPlayback]);
 
-  if (openAiReady === false) return null;
+  const handleScrubChange = useCallback((progress: number) => {
+    setScrubProgress(progress);
+  }, []);
+
+  const pausePlayback = useCallback(() => {
+    pausedRef.current = true;
+    if (useBrowserPlayback) {
+      browserSpeechRef.current?.pause();
+      setListenState("paused");
+      return;
+    }
+    audioRef.current?.pause();
+    setListenState("paused");
+  }, [useBrowserPlayback]);
+
+  const resumePlayback = useCallback(() => {
+    pausedRef.current = false;
+    if (useBrowserPlayback) {
+      browserSpeechRef.current?.resume();
+      setListenState("playing");
+      return;
+    }
+    const audio = audioRef.current;
+    if (audio?.src && audio.paused && !audio.ended) {
+      void audio.play().catch(() => {});
+      setListenState("playing");
+    } else if (streamRef.current) {
+      void playOpenAiChunk(playingChunkRef.current, audio?.currentTime ?? 0);
+    } else {
+      setListenState("playing");
+    }
+  }, [playOpenAiChunk, useBrowserPlayback]);
+
+  if (
+    playbackEngine === "off" ||
+    (!articleBrowserSpeechSupported() && openAiReady === false)
+  ) {
+    return null;
+  }
   if (!html) return null;
   if (!listenPlan && !error) return null;
 
@@ -748,8 +890,19 @@ export function ArticleListenPlayer({
     return idx >= 0 ? (allSentences[idx] ?? null) : null;
   };
 
-  void durationRevision;
-  const transportDuration = getOpenAiTotalDuration();
+  const transportDuration = useBrowserPlayback
+    ? sentenceDurations.reduce((sum, d) => sum + d, 0)
+    : getOpenAiTotalDuration();
+
+  const browserElapsedSec = (() => {
+    void browserProgressIdx;
+    const idx = browserSentenceIdxRef.current;
+    let t = 0;
+    for (let i = 0; i < idx && i < sentenceDurations.length; i += 1) {
+      t += sentenceDurations[i] ?? 1;
+    }
+    return t;
+  })();
 
   const openAiElapsedSec = getOpenAiGlobalTime();
   const openAiBufferedProgress = Math.min(
@@ -757,17 +910,27 @@ export function ArticleListenPlayer({
     getOpenAiBufferedSec() / Math.max(transportDuration, 1),
   );
 
-  const liveProgress = Math.min(
-    1,
-    openAiElapsedSec / Math.max(transportDuration, 1),
-  );
+  const liveProgress = useBrowserPlayback
+    ? Math.min(
+        1,
+        browserElapsedSec / Math.max(transportDuration, 1),
+      )
+    : Math.min(
+        1,
+        openAiElapsedSec / Math.max(transportDuration, 1),
+      );
 
   const displayProgress = scrubProgress ?? liveProgress;
   const elapsedSec =
-    scrubProgress != null ? scrubProgress * transportDuration : openAiElapsedSec;
+    scrubProgress != null
+      ? scrubProgress * transportDuration
+      : useBrowserPlayback
+        ? browserElapsedSec
+        : openAiElapsedSec;
 
   const seekBarProgress = displayProgress;
   const seekBarBuffered =
+    !useBrowserPlayback &&
     listenState !== "idle" &&
     openAiBufferedProgress > liveProgress + 0.002
       ? openAiBufferedProgress
@@ -776,6 +939,7 @@ export function ArticleListenPlayer({
 
   const transportHint = (() => {
     if (listenState !== "idle") return null;
+    if (useBrowserPlayback) return t("articleListenSubtitleStream");
     if (ttsProgress && ttsProgress.current < ttsProgress.total) {
       return t("articleListenProgress")
         .replace("{current}", String(ttsProgress.current))
@@ -784,13 +948,6 @@ export function ArticleListenPlayer({
     if (chunk0Ready) return t("articleListenSubtitleStream");
     return t("articleListenGenerating");
   })();
-
-  const handleScrubChange = useCallback(
-    (progress: number) => {
-      setScrubProgress(progress);
-    },
-    [],
-  );
 
   const currentSentenceIndex = (): number => {
     if (scrubProgress != null) {
@@ -813,6 +970,10 @@ export function ArticleListenPlayer({
     const idx = Math.max(0, Math.min(allSentences.length - 1, index));
     tryInjectListenMarkers();
     setScrubProgress(null);
+    if (useBrowserPlayback) {
+      startBrowserPlayback(idx);
+      return;
+    }
     const timeline = getOpenAiSentenceTimeline();
     const startTime = timeline[idx]?.startTime ?? timeFromSentenceIndex(idx);
     seekOpenAiToProgress(startTime / Math.max(transportDuration, 1));
@@ -823,6 +984,17 @@ export function ArticleListenPlayer({
     setScrubProgress(null);
     tryInjectListenMarkers();
     if (!allSentences.length) return;
+    if (useBrowserPlayback) {
+      const time = progress * transportDuration;
+      const timeline = buildArticleListenTimeline(allSentences, transportDuration);
+      const idx = findSentenceAtGlobalTime(time, timeline);
+      if (idx >= 0) {
+        lastHighlightGlobalRef.current = idx;
+        highlightSentence(idx);
+        startBrowserPlayback(idx);
+      }
+      return;
+    }
     const time = progress * transportDuration;
     const idx = findSentenceAtGlobalTime(time, getOpenAiSentenceTimeline());
     if (idx >= 0) {
@@ -831,25 +1003,6 @@ export function ArticleListenPlayer({
     }
     seekOpenAiToProgress(progress);
   };
-
-  const pausePlayback = useCallback(() => {
-    pausedRef.current = true;
-    audioRef.current?.pause();
-    setListenState("paused");
-  }, []);
-
-  const resumePlayback = useCallback(() => {
-    pausedRef.current = false;
-    const audio = audioRef.current;
-    if (audio?.src && audio.paused && !audio.ended) {
-      void audio.play().catch(() => {});
-      setListenState("playing");
-    } else if (streamRef.current) {
-      void playOpenAiChunk(playingChunkRef.current, audio?.currentTime ?? 0);
-    } else {
-      setListenState("playing");
-    }
-  }, [playOpenAiChunk]);
 
   const activeSentenceIdx = currentSentenceIndex();
   const canStepSentences = allSentences.length > 1 && listenState !== "buffering";
@@ -988,6 +1141,7 @@ export function ArticleListenPlayer({
                 listenState === "buffering" ||
                 Boolean(
                   listenState === "idle" &&
+                    !useBrowserPlayback &&
                     ttsProgress &&
                     ttsProgress.current < 1,
                 )
@@ -1002,9 +1156,14 @@ export function ArticleListenPlayer({
               {formatMediaTime(transportDuration)}
             </span>
 
+            <ArticleListenSpeedSelect
+              compact
+              className="article-listen-speed shrink-0 [&_select]:border-zinc-200 [&_select]:bg-white [&_select]:text-zinc-700"
+            />
+
             <TtsVoiceSelect
               compact
-              openAiOnly
+              openAiOnly={false}
               openAiAvailable={openAiReady === true}
               className="article-listen-voice shrink-0 [&_select]:border-zinc-200 [&_select]:bg-white [&_select]:text-zinc-700"
             />

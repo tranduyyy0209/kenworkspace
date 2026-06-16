@@ -92,8 +92,9 @@ export async function POST(req: Request, { params }: {
                 meta = { ...meta, recordingSource: body.recordingSource };
             }
             if (body.clearLastAudioPath === true) {
-                const { lastAudioPath: _, ...rest } = meta as Record<string, unknown>;
-                meta = rest;
+                const next = { ...(meta as Record<string, unknown>) };
+                delete next.lastAudioPath;
+                meta = next;
             }
             if (body.attempt && typeof body.attempt === "object" && typeof body.attempt.answer === "string") {
                 const attempt = {

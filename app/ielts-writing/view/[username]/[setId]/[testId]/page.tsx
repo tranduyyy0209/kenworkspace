@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import dynamic from "next/dynamic";
 import { notFound, useParams } from "next/navigation";
 import { BookText, ChevronLeft, Link2 } from "lucide-react";
 import { WritingFeedbackPanel } from "@/components/ielts";
+import { WritingTask1ChartVisual } from "@/components/ielts-writing/WritingTask1ChartVisual";
 import { getWritingTest } from "@/lib/writing-data";
 import { getWritingContent } from "@/lib/writing-content";
 import { useI18n } from "@/components/i18n-provider";
@@ -205,15 +205,13 @@ export default function WritingPublicViewPage() {
               </p>
             </div>
             {(isCustom ? task1Prompt?.image_url : content!.task1.imageUrl) ? (
-              <div className="relative mb-4 aspect-video max-h-80 w-full overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700">
-                <Image
-                  src={(isCustom ? task1Prompt!.image_url : content!.task1.imageUrl)!}
-                  alt={t("writingTask1ImageAlt")}
-                  fill
-                  className="object-contain"
-                  unoptimized
-                />
-              </div>
+              <WritingTask1ChartVisual
+                imageUrl={
+                  (isCustom ? task1Prompt!.image_url : content!.task1.imageUrl)!
+                }
+                alt={t("writingTask1ImageAlt")}
+                className="relative mb-4 aspect-video max-h-80 w-full overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700"
+              />
             ) : null}
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
               {t("writingTask1Label")}

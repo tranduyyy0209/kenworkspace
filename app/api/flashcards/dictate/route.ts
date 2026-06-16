@@ -2,6 +2,14 @@ import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import { getAuthUser } from "@/lib/get-auth-user";
 import {
+  assertOpenAiBudget,
+  estimateWhisperCostUsd,
+  isOpenAiBudgetExceededError,
+  openAiBudgetErrorResponse,
+  recordWhisperUsage,
+} from "@/lib/openai-usage-budget";
+import { estimateDurationFromAudioBytes } from "@/lib/ielts-speaking-fluency";
+import {
   flashcardDictateWhisperPrompt,
   refineFlashcardDictateTranscript,
 } from "@/lib/flashcard-speech-dictate-server";
@@ -32,6 +40,10 @@ export async function POST(req: Request) {
         ? (form.get("targetWord") as string).trim()
         : "";
 
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const durationSec = estimateDurationFromAudioBytes(buffer.length);
+    await assertOpenAiBudget(estimateWhisperCostUsd(durationSec));
+
     const openai = new OpenAI({ apiKey });
     const transcription = await openai.audio.transcriptions.create({
       file,
@@ -40,6 +52,7 @@ export async function POST(req: Request) {
       response_format: "json",
       prompt: flashcardDictateWhisperPrompt(targetWord || undefined),
     });
+    void recordWhisperUsage(durationSec);
 
     const raw = (transcription.text ?? "").trim();
     if (raw.length < 2) {
@@ -73,6 +86,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ text });
   } catch (err) {
+    if (isOpenAiBudgetExceededError(err)) {
+      return NextResponse.json(openAiBudgetErrorResponse(err), { status: 429 });
+    }
     console.error("flashcard dictate error:", err);
     return NextResponse.json(
       { error: "Could not transcribe audio. Try again." },

@@ -274,10 +274,10 @@ export async function resolveExaminerVoiceMode(): Promise<ExaminerVoiceMode> {
         : "off";
   }
 
-  return openAiAvailable
-    ? "openai"
-    : speechSynthesisSupported()
-      ? "browser"
+  return speechSynthesisSupported()
+    ? "browser"
+    : openAiAvailable
+      ? "openai"
       : "off";
 }
 

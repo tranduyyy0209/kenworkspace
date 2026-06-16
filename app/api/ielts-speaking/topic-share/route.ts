@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { questionsToPartContent } from "@/lib/custom-speaking-topic";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -52,19 +51,9 @@ export async function GET(req: Request) {
     if (qErr) throw qErr;
 
     const ids = (questions ?? []).map((q) => q.id);
-    const content = questionsToPartContent(
-      (questions ?? []).map((q) => ({
-        id: q.id,
-        topicId,
-        text: q.text,
-        part: q.part as "1" | "2" | "3",
-        createdAt: q.created_at,
-      })),
-    );
+    void ids;
 
     const numberFor = (part: "1" | "2" | "3", id: string): number => {
-      const list =
-        part === "1" ? content.part1 : part === "2" ? content.part2 : content.part3;
       const qs = (questions ?? [])
         .filter((x) => x.part === part)
         .sort(

@@ -32,7 +32,7 @@ async function fetchVideoInfo(videoId: string): Promise<FetchVideoInfoResult> {
   const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`);
   const text = await res.text();
   if (!res.ok) {
-    let detail = parseYoutubeGoogleApiError(text, res.status);
+    const detail = parseYoutubeGoogleApiError(text, res.status);
     return { ok: false, error: detail, status: 502 };
   }
   let json: { items?: Array<{ id: string; snippet: Record<string, unknown> }> };

@@ -154,6 +154,7 @@ function FootballReadInner() {
               title={title ?? ""}
               html={html ?? ""}
               kicker="Reader view · BBC Sport"
+              sourceUrl={sourceUrl}
               articleBodyRef={articleBodyRef}
               bodyContentReadyRef={bodyContentReadyRef}
               bodyClassName={FOOTBALL_READ_BODY_CLASS}

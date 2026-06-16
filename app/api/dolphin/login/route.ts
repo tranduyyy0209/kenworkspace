@@ -17,7 +17,6 @@ import {
 import {
   resolveHumanTypingPace,
   typeEmailOrDisplayNameHuman,
-  typeOtpHuman,
   typePasswordHuman,
   wiggleMouseHuman,
 } from "@/lib/dolphin/playwright-human-typing";
@@ -173,7 +172,6 @@ function normalizeSecondTrialCatalogUrl(url: string): string {
 
 function resolvePreplyStudentDisplayName(
   explicit: string | undefined,
-  _email: string,
 ): string {
   const t = explicit?.trim();
   if (t && t.length > 0) return t;

@@ -9,7 +9,7 @@ import { preferredOpenAiTtsVoice } from "@/lib/tts-voice-preference";
 const audioUrlCache = new Map<string, string>();
 
 /** Max chunks synthesized ahead of playback (chunk 0 + this many). */
-const ARTICLE_TTS_LOOKAHEAD = 2;
+const ARTICLE_TTS_LOOKAHEAD = 1;
 
 function ttsCacheKey(cacheKey: string): string {
   return `${OPENAI_TTS_CACHE_VERSION}:${cacheKey}`;
@@ -53,6 +53,10 @@ async function synthesizeChunk(
       throw new Error("Article audio timed out — try Retry");
     }
     if (res.status === 429) {
+      const msg = err?.error ?? "";
+      if (/insufficient_quota|daily_budget_exceeded/i.test(msg)) {
+        throw new Error(msg);
+      }
       throw new Error("Article audio rate limited — wait a moment and Retry");
     }
     throw new Error(err?.error ?? "Could not synthesize article audio");
@@ -75,6 +79,12 @@ async function synthesizeChunkWithRetry(
     } catch (err) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : "";
+      const isInsufficientQuota = /insufficient_quota|daily_budget_exceeded/i.test(msg);
+      if (isInsufficientQuota) {
+        openAiTtsAvailableCache = false;
+        throw err;
+      }
+
       const isRateLimit = /rate limit|429/i.test(msg);
       const delay = isRateLimit ? 2500 * (attempt + 1) : 700 * (attempt + 1);
       if (attempt < maxAttempts - 1) {
@@ -253,6 +263,30 @@ export async function fetchArticleTtsAudioUrl(
 }
 
 let openAiTtsAvailableCache: boolean | null = null;
+let openAiTtsAvailableInflight: Promise<boolean> | null = null;
+
+export function articleTtsAvailable(): Promise<boolean> {
+  if (openAiTtsAvailableCache != null) {
+    return Promise.resolve(openAiTtsAvailableCache);
+  }
+  if (openAiTtsAvailableInflight) {
+    return openAiTtsAvailableInflight;
+  }
+  openAiTtsAvailableInflight = fetch("/api/article-tts")
+    .then((r) => r.json())
+    .then((d: { available?: boolean }) => {
+      openAiTtsAvailableCache = Boolean(d.available);
+      return openAiTtsAvailableCache;
+    })
+    .catch(() => {
+      openAiTtsAvailableCache = false;
+      return false;
+    })
+    .finally(() => {
+      openAiTtsAvailableInflight = null;
+    });
+  return openAiTtsAvailableInflight;
+}
 
 export async function playOpenAiSpeech(
   text: string,
@@ -268,20 +302,4 @@ export async function playOpenAiSpeech(
   } catch {
     return false;
   }
-}
-
-export function articleTtsAvailable(): Promise<boolean> {
-  if (openAiTtsAvailableCache != null) {
-    return Promise.resolve(openAiTtsAvailableCache);
-  }
-  return fetch("/api/article-tts")
-    .then((r) => r.json())
-    .then((d: { available?: boolean }) => {
-      openAiTtsAvailableCache = Boolean(d.available);
-      return openAiTtsAvailableCache;
-    })
-    .catch(() => {
-      openAiTtsAvailableCache = false;
-      return false;
-    });
 }

@@ -180,7 +180,7 @@ export async function PUT(req: Request) {
     const now = new Date().toISOString();
 
     const db = supabaseForUserData();
-    let existingQuery = db
+    const existingQuery = db
       .from("reading_progress")
       .select(
         "submitted_at, ever_submitted_at, completed_section_keys, correct_count, total_count, band",
@@ -188,7 +188,9 @@ export async function PUT(req: Request) {
       .eq("user_id", user.id)
       .eq("set_id", setId)
       .eq("test_id", testId);
-    let { data: existingRow, error: existingErr } = await existingQuery.maybeSingle();
+    const existingRes = await existingQuery.maybeSingle();
+    let existingRow = existingRes.data;
+    const existingErr = existingRes.error;
     if (isMissingOptionalColumn(existingErr)) {
       ({ data: existingRow } = await db
         .from("reading_progress")

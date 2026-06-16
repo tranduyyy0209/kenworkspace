@@ -1,16 +1,9 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-function getSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("Missing Supabase env");
-  return createClient(url, key);
-}
+import { supabaseForUserData } from "@/lib/supabase-server";
 
 export async function GET() {
   try {
-    const supabase = getSupabase();
+    const supabase = supabaseForUserData();
     const { data, error } = await supabase
       .from("writing_topics")
       .select("id,name,is_public,created_at")
@@ -28,7 +21,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const name =
       typeof body?.name === "string" ? body.name.trim() || "New writing set" : "New writing set";
-    const supabase = getSupabase();
+    const supabase = supabaseForUserData();
     const { data, error } = await supabase
       .from("writing_topics")
       .insert({ name })
@@ -38,6 +31,13 @@ export async function POST(req: Request) {
     return NextResponse.json(data);
   } catch (e) {
     console.error("writing topics POST", e);
-    return NextResponse.json({ error: "Failed to create topic" }, { status: 500 });
+    const hint =
+      !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+        ? " (hint: set SUPABASE_SERVICE_ROLE_KEY or allow insert via RLS)"
+        : "";
+    return NextResponse.json(
+      { error: `Failed to create topic${hint}` },
+      { status: 500 },
+    );
   }
 }

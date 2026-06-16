@@ -14,7 +14,7 @@ import {
 } from "@/lib/ielts-writing-feedback";
 
 /** Stronger model reduces “everything is 6.0” clustering (mini is prone to that). */
-function feedbackModel(_task: 1 | 2): string {
+function feedbackModel(): string {
   return (
     process.env.OPENAI_WRITING_FEEDBACK_MODEL ||
     process.env.OPENAI_VISION_MODEL ||
@@ -35,7 +35,7 @@ async function requestWritingFeedback(
     : buildWritingFeedbackSystemPrompt(task, locale);
 
   const response = await openai.chat.completions.create({
-    model: feedbackModel(task),
+    model: feedbackModel(),
     temperature: 0.35,
     messages: [
       { role: "system", content: system },

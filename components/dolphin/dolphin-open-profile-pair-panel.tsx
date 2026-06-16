@@ -43,7 +43,10 @@ import {
   normalizeMessageForPreplyComposer,
 } from "@/lib/dolphin/preply-hello-composer-shared";
 import { randomChance, randomPauseMs } from "@/lib/dolphin/human-random";
-import { PREPLY_MANUAL_CHAT_PREP_MS } from "@/lib/dolphin/preply-classroom-chat";
+import {
+  PREPLY_MANUAL_CHAT_PREP_MS,
+  preplyManualChatPrepSec,
+} from "@/lib/dolphin/preply-classroom-chat";
 import { schedulePreplyInLessonTimeline } from "@/lib/dolphin/preply-in-lesson-client-schedule";
 import {
   openPreplyLoginTab,
@@ -1976,7 +1979,12 @@ export function DolphinOpenProfilePairPanel({
           }
 
           // 2. Manual prep — join lesson and open in-classroom chat.
-          toast.info(t("dolphinOpenProfileLessonManualPrep"));
+          toast.info(
+            t("dolphinOpenProfileLessonManualPrep").replace(
+              "{seconds}",
+              String(preplyManualChatPrepSec()),
+            ),
+          );
           const prepDeadline = Date.now() + PREPLY_MANUAL_CHAT_PREP_MS;
           setManualChatPrepUntil(new Date(prepDeadline));
           while (Date.now() < prepDeadline) {

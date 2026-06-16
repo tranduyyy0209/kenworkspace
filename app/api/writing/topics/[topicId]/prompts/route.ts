@@ -1,12 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-function getSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("Missing Supabase env");
-  return createClient(url, key);
-}
+import { supabaseForUserData } from "@/lib/supabase-server";
 
 export async function GET(
   _req: Request,
@@ -14,7 +7,7 @@ export async function GET(
 ) {
   const { topicId } = await params;
   try {
-    const supabase = getSupabase();
+    const supabase = supabaseForUserData();
     const { data, error } = await supabase
       .from("writing_prompts")
       .select("id,topic_id,task,prompt_text,image_url,sort_order,created_at")
@@ -50,7 +43,7 @@ export async function POST(
     const sortOrder =
       typeof body?.sortOrder === "number" ? body.sortOrder : 0;
 
-    const supabase = getSupabase();
+    const supabase = supabaseForUserData();
     const { data, error } = await supabase
       .from("writing_prompts")
       .insert({
@@ -66,6 +59,13 @@ export async function POST(
     return NextResponse.json(data);
   } catch (e) {
     console.error("writing prompts POST", e);
-    return NextResponse.json({ error: "Failed to add prompt" }, { status: 500 });
+    const hint =
+      !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+        ? " (hint: set SUPABASE_SERVICE_ROLE_KEY or allow insert via RLS)"
+        : "";
+    return NextResponse.json(
+      { error: `Failed to add prompt${hint}` },
+      { status: 500 },
+    );
   }
 }

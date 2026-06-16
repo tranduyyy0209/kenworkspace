@@ -189,3 +189,22 @@ export async function deleteWritingPrompt(
     `${API}/${encodeURIComponent(topicId)}/prompts/${encodeURIComponent(promptId)}`,
   );
 }
+
+export async function addWritingPromptsBulk(
+  topicId: string,
+  items: { task: 1 | 2; promptText: string; imageUrl?: string | null }[],
+): Promise<number> {
+  let count = 0;
+  for (const item of items) {
+    const trimmed = item.promptText.trim();
+    if (!trimmed) continue;
+    await addWritingPrompt(
+      topicId,
+      item.task,
+      trimmed,
+      item.task === 1 ? (item.imageUrl ?? null) : null,
+    );
+    count += 1;
+  }
+  return count;
+}

@@ -19,21 +19,50 @@ export const OPENAI_TTS_VOICE_IDS = OPENAI_TTS_VOICE_OPTIONS.map(
 
 export type TtsVoiceEngine = "auto" | "openai" | "browser";
 
+/** Article listen / browser TTS playback rate (0.5–2). */
+export const TTS_PLAYBACK_RATE_MIN = 0.5;
+export const TTS_PLAYBACK_RATE_MAX = 2;
+export const TTS_PLAYBACK_RATE_STEP = 0.05;
+
+export const TTS_PLAYBACK_RATE_PRESETS = [
+  0.75, 0.85, 1, 1.1, 1.25, 1.5, 1.75, 2,
+] as const;
+
 export type TtsVoicePrefs = {
   engine: TtsVoiceEngine;
   openaiVoice: OpenAiTtsVoiceId;
   /** speechSynthesis voiceURI */
   browserVoiceUri: string;
+  playbackRate: number;
 };
 
-const STORAGE_KEY = "ken_tts_voice_prefs_v1";
+const STORAGE_KEY = "ken_tts_voice_prefs_v2";
 export const TTS_VOICE_CHANGE_EVENT = "ken-tts-voice-change";
 
 const DEFAULT_PREFS: TtsVoicePrefs = {
-  engine: "openai",
+  engine: "browser",
   openaiVoice: OPENAI_TTS_VOICE as OpenAiTtsVoiceId,
   browserVoiceUri: "",
+  playbackRate: 1,
 };
+
+export function clampPlaybackRate(rate: number): number {
+  if (!Number.isFinite(rate)) return 1;
+  const step = TTS_PLAYBACK_RATE_STEP;
+  const clamped = Math.min(TTS_PLAYBACK_RATE_MAX, Math.max(TTS_PLAYBACK_RATE_MIN, rate));
+  return Math.round(clamped / step) * step;
+}
+
+export function formatPlaybackRateLabel(rate: number): string {
+  const r = clampPlaybackRate(rate);
+  const text = Number.isInteger(r) ? String(r) : r.toFixed(2).replace(/\.?0+$/, "");
+  return `${text}×`;
+}
+
+export function isPresetPlaybackRate(rate: number): boolean {
+  const r = clampPlaybackRate(rate);
+  return TTS_PLAYBACK_RATE_PRESETS.some((p) => Math.abs(p - r) < 0.001);
+}
 
 export function isValidOpenAiTtsVoice(v: string): v is OpenAiTtsVoiceId {
   return (OPENAI_TTS_VOICE_IDS as readonly string[]).includes(v);
@@ -56,6 +85,9 @@ export function readTtsVoicePrefs(): TtsVoicePrefs {
           : DEFAULT_PREFS.openaiVoice,
       browserVoiceUri:
         typeof o.browserVoiceUri === "string" ? o.browserVoiceUri : "",
+      playbackRate: clampPlaybackRate(
+        typeof o.playbackRate === "number" ? o.playbackRate : DEFAULT_PREFS.playbackRate,
+      ),
     };
   } catch {
     return { ...DEFAULT_PREFS };
@@ -147,5 +179,6 @@ export function resolveTtsEngineForPlayback(
   if (engine === "openai") {
     return openAiAvailable ? "openai" : browser ? "browser" : "off";
   }
-  return openAiAvailable ? "openai" : browser ? "browser" : "off";
+  // auto: free browser voice first
+  return browser ? "browser" : openAiAvailable ? "openai" : "off";
 }

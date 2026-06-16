@@ -139,13 +139,15 @@ export async function PUT(req: Request) {
     const highlights = Array.isArray(body?.highlights) ? body.highlights : [];
 
     const db = supabaseForUserData();
-    let existingQuery = db
+    const existingQuery = db
       .from("listening_progress")
       .select("completed_section_keys")
       .eq("user_id", user.id)
       .eq("set_id", setId)
       .eq("test_id", testId);
-    let { data: existingRow, error: existingErr } = await existingQuery.maybeSingle();
+    const existingRes = await existingQuery.maybeSingle();
+    let existingRow = existingRes.data;
+    const existingErr = existingRes.error;
     if (isMissingOptionalColumn(existingErr)) {
       existingRow = null;
     }

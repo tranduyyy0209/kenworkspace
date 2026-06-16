@@ -87,7 +87,6 @@ function GuardianReadInner() {
   const [defineError, setDefineError] = useState<string | null>(null);
   const [defineResult, setDefineResult] = useState<DictionaryEntry | null>(null);
   const [defineExpanded, setDefineExpanded] = useState(false);
-  const [translateOpen, setTranslateOpen] = useState(false);
   const [translateLoading, setTranslateLoading] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
   const [translateResult, setTranslateResult] = useState<TranslationLookupResult | null>(null);
@@ -136,7 +135,6 @@ function GuardianReadInner() {
     window.getSelection()?.removeAllRanges();
     setSelectionTooltip(null);
     setDefineOpen(false);
-    setTranslateOpen(false);
   }, []);
 
   const lookupPositionKey = selectionTooltip
@@ -172,7 +170,6 @@ function GuardianReadInner() {
     const w = word.trim();
     if (!w) return;
     translateAbortRef.current?.abort();
-    setTranslateOpen(false);
     const cacheKey = w.toLowerCase();
     const cached = getClientCache(defineClientCache, cacheKey);
     if (cached) {
@@ -227,7 +224,6 @@ function GuardianReadInner() {
       if (!translateGenGuard.current.isStale(gen)) fn();
     };
 
-    setTranslateOpen(true);
     setDefineOpen(false);
     setTranslateError(null);
     setTranslateResult(null);
@@ -282,22 +278,8 @@ function GuardianReadInner() {
     }
   }, []);
 
-  useEffect(() => {
-    if (!selectionTooltip) {
-      translateAbortRef.current?.abort();
-      translateGenGuard.current.start();
-      setTranslateOpen(false);
-      setTranslateResult(null);
-      setTranslateLoading(false);
-      setTranslateError(null);
-      return;
-    }
-    const text = selectionTooltip.text.trim();
-    if (!text) return;
-    setDefineOpen(false);
-    setDefineResult(null);
-    void runTranslate(text, selectionTooltip.sentenceContext);
-  }, [selectionTooltip?.text, selectionTooltip?.sentenceContext, runTranslate]);
+  // NOTE: do not auto-translate on selection (expensive). Translation runs only
+  // when the user explicitly clicks Translate in the selection toolbar.
 
   useEffect(() => {
     tutorAutoOpenedRef.current = false;
@@ -489,6 +471,7 @@ function GuardianReadInner() {
               title={title ?? ""}
               html={html ?? ""}
               kicker={t("guardianReadKicker")}
+              sourceUrl={sourceUrl}
               articleBodyRef={articleBodyRef}
               bodyContentReadyRef={bodyContentReadyRef}
             />

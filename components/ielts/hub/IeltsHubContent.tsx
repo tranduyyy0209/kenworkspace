@@ -39,6 +39,8 @@ import { IeltsWritingHubToolbar } from "@/components/ielts/hub/IeltsWritingHubTo
 import { IeltsSpeakingHubToolbar } from "@/components/ielts/hub/IeltsSpeakingHubToolbar";
 import { SpeakingHubHeroSection } from "@/components/ielts/hub/SpeakingHubHeroSection";
 import { IeltsHubCardView } from "@/components/ielts/hub/IeltsHubCard";
+import { IeltsHubSkillIntro } from "@/components/ielts/hub/IeltsHubSkillIntro";
+import { IeltsHubEmptyState } from "@/components/ielts/hub/IeltsHubEmptyState";
 import { useIeltsHubProgress } from "@/hooks/use-ielts-hub-progress";
 import { useSpeakingHubProgress } from "@/hooks/use-speaking-hub-progress";
 import { useI18n } from "@/components/i18n-provider";
@@ -358,6 +360,36 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
         ? effectiveViewMode
         : viewMode;
 
+  const gridClassName = gridIsSection
+    ? "grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
+    : "grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
+
+  function renderCardGrid(
+    getCardProgress?: (card: (typeof filtered)[number]) => Parameters<
+      typeof IeltsHubCardView
+    >[0]["progress"],
+    getWritingCardProgress?: (
+      card: (typeof filtered)[number],
+    ) => Parameters<typeof IeltsHubCardView>[0]["writingProgress"],
+  ) {
+    if (filtered.length === 0) {
+      return <IeltsHubEmptyState message={t("ieltsHubEmpty")} />;
+    }
+    return (
+      <ul className={gridClassName}>
+        {filtered.map((card) => (
+          <li key={card.id} className="min-w-0">
+            <IeltsHubCardView
+              card={card}
+              progress={getCardProgress?.(card)}
+              writingProgress={getWritingCardProgress?.(card)}
+            />
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
   if (skill === "speaking") {
     return (
       <div className="min-w-0 space-y-5">
@@ -383,28 +415,7 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
             onQueryChange={setQuery}
           />
 
-          {filtered.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-12 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/30 dark:text-zinc-400">
-              {t("ieltsHubEmpty")}
-            </p>
-          ) : (
-            <ul
-              className={
-                gridIsSection
-                  ? "grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
-                  : "grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-              }
-            >
-              {filtered.map((card) => (
-                <li key={card.id} className="min-w-0">
-                  <IeltsHubCardView
-                    card={card}
-                    progress={getSpeakingProgress(card)}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
+          {renderCardGrid((card) => getSpeakingProgress(card))}
         </div>
       </div>
     );
@@ -413,6 +424,12 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
   if (skill === "writing") {
     return (
       <div className="min-w-0 space-y-5">
+        <IeltsHubSkillIntro
+          skill="writing"
+          title={t("ieltsWriting")}
+          description={t("ieltsWritingIntro")}
+        />
+
         <WritingCustomListSection />
 
         <div className="space-y-4">
@@ -432,35 +449,29 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
             onQueryChange={setQuery}
           />
 
-          {filtered.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-12 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/30 dark:text-zinc-400">
-              {t("ieltsHubEmpty")}
-            </p>
-          ) : (
-            <ul
-              className={
-                gridIsSection
-                  ? "grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
-                  : "grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-              }
-            >
-              {filtered.map((card) => (
-                <li key={card.id} className="min-w-0">
-                  <IeltsHubCardView
-                    card={card}
-                    writingProgress={getWritingProgress(card)}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
+          {renderCardGrid(undefined, (card) => getWritingProgress(card))}
         </div>
       </div>
     );
   }
 
+  const introKey =
+    skill === "reading"
+      ? { title: "ieltsReading" as const, description: "ieltsReadingIntro" as const }
+      : {
+          title: "ieltsListening" as const,
+          description: "ieltsListeningIntro" as const,
+        };
+
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="min-w-0 space-y-5">
+      <IeltsHubSkillIntro
+        skill={skill}
+        title={t(introKey.title)}
+        description={t(introKey.description)}
+      />
+
+      <div className="space-y-4">
       {skill === "reading" ? (
         <IeltsReadingHubToolbar
           stats={libraryStats}
@@ -498,25 +509,8 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
         />
       )}
 
-      {filtered.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-12 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/30 dark:text-zinc-400">
-          {t("ieltsHubEmpty")}
-        </p>
-      ) : (
-        <ul
-          className={
-            gridIsSection
-              ? "grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
-              : "grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-          }
-        >
-          {filtered.map((card) => (
-            <li key={card.id} className="min-w-0">
-              <IeltsHubCardView card={card} progress={getProgress(card)} />
-            </li>
-          ))}
-        </ul>
-      )}
+      {renderCardGrid((card) => getProgress(card))}
+      </div>
     </div>
   );
 }

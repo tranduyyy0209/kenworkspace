@@ -217,7 +217,6 @@ FORBIDDEN: "decisive", "crushing", "optimal", praise, filler.`;
         fen,
         playedSan,
         bestSan,
-        bestUci,
         classification,
         swingSummary,
         lessonContext,

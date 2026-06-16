@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { getAuthUser } from "@/lib/get-auth-user";
 import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import {
     inferTopicFromSetName,

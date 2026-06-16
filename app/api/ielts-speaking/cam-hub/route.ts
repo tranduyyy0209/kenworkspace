@@ -3,7 +3,6 @@ import { getSpeakingCamContent } from "@/lib/speaking-cam-content";
 import { speakingCamSets } from "@/lib/speaking-cam-data";
 import { hasSpeakingCamContent } from "@/lib/speaking-cam-content";
 import {
-  camQuestionId,
   camQuestionsFromContent,
 } from "@/lib/speaking-cam-questions";
 import {

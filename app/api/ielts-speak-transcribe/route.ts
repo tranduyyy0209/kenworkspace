@@ -1,5 +1,13 @@
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
+import { estimateDurationFromAudioBytes } from "@/lib/ielts-speaking-fluency";
+import {
+  assertOpenAiBudget,
+  estimateWhisperCostUsd,
+  isOpenAiBudgetExceededError,
+  openAiBudgetErrorResponse,
+  recordWhisperUsage,
+} from "@/lib/openai-usage-budget";
 const REFINE_MODEL = process.env.IELTS_SPEAK_REFINE_MODEL?.trim() ||
     process.env.OPENAI_MODEL?.trim() ||
     "gpt-4.1-mini";
@@ -50,6 +58,9 @@ export async function POST(req: Request) {
         if (!(file instanceof File)) {
             return NextResponse.json({ error: "Missing audio file" }, { status: 400 });
         }
+        const buffer = Buffer.from(await file.arrayBuffer());
+        const durationSec = estimateDurationFromAudioBytes(buffer.length);
+        await assertOpenAiBudget(estimateWhisperCostUsd(durationSec));
         const openai = new OpenAI({ apiKey });
         const transcription = await openai.audio.transcriptions.create({
             file,
@@ -58,6 +69,7 @@ export async function POST(req: Request) {
             response_format: "json",
             prompt: "IELTS Speaking. Candidate answers in English.",
         });
+        void recordWhisperUsage(durationSec);
         const raw = transcription.text ?? "";
         let text = raw;
         try {
@@ -70,6 +82,9 @@ export async function POST(req: Request) {
         return NextResponse.json({ text });
     }
     catch (err) {
+        if (isOpenAiBudgetExceededError(err)) {
+            return NextResponse.json(openAiBudgetErrorResponse(err), { status: 429 });
+        }
         console.error("ielts-speak-transcribe error:", err);
         return NextResponse.json({ error: "Could not transcribe audio. Try again." }, { status: 500 });
     }

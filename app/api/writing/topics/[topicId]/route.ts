@@ -1,12 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-function getSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("Missing Supabase env");
-  return createClient(url, key);
-}
+import { supabaseForUserData } from "@/lib/supabase-server";
 
 export async function GET(
   _req: Request,
@@ -14,7 +7,7 @@ export async function GET(
 ) {
   const { topicId } = await params;
   try {
-    const supabase = getSupabase();
+    const supabase = supabaseForUserData();
     const { data, error } = await supabase
       .from("writing_topics")
       .select("id,name,is_public,created_at")
@@ -46,7 +39,7 @@ export async function PATCH(
     if (Object.keys(updates).length === 0) {
       return NextResponse.json({ error: "No updates" }, { status: 400 });
     }
-    const supabase = getSupabase();
+    const supabase = supabaseForUserData();
     const { error } = await supabase
       .from("writing_topics")
       .update(updates)
@@ -65,7 +58,7 @@ export async function DELETE(
 ) {
   const { topicId } = await params;
   try {
-    const supabase = getSupabase();
+    const supabase = supabaseForUserData();
     const { error } = await supabase.from("writing_topics").delete().eq("id", topicId);
     if (error) throw error;
     return NextResponse.json({ ok: true });

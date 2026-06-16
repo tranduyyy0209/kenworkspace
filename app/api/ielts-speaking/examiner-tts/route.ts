@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { OPENAI_TTS_MODEL, OPENAI_TTS_VOICE } from "@/lib/openai-tts-config";
+import {
+  assertOpenAiBudget,
+  estimateTtsCostUsd,
+  isOpenAiBudgetExceededError,
+  openAiBudgetErrorResponse,
+  recordTtsUsage,
+} from "@/lib/openai-usage-budget";
 import { synthesizeOpenAiSpeechMp3 } from "@/lib/openai-tts-server";
 import { isValidOpenAiTtsVoice } from "@/lib/tts-voice-preference";
-import { OPENAI_TTS_VOICE } from "@/lib/openai-tts-config";
 
 export async function GET() {
   return NextResponse.json({
@@ -40,12 +47,18 @@ export async function POST(req: Request) {
       parsed.data.voice && isValidOpenAiTtsVoice(parsed.data.voice)
         ? parsed.data.voice
         : OPENAI_TTS_VOICE;
-    const buffer = await synthesizeOpenAiSpeechMp3(parsed.data.text, { voice });
+    const text = parsed.data.text.slice(0, 4000);
+    await assertOpenAiBudget(estimateTtsCostUsd(text.length, OPENAI_TTS_MODEL));
+    const buffer = await synthesizeOpenAiSpeechMp3(text, { voice });
+    void recordTtsUsage(text.length, OPENAI_TTS_MODEL);
     return NextResponse.json({
       audioBase64: buffer.toString("base64"),
       contentType: "audio/mpeg",
     });
   } catch (err) {
+    if (isOpenAiBudgetExceededError(err)) {
+      return NextResponse.json(openAiBudgetErrorResponse(err), { status: 429 });
+    }
     console.error("examiner-tts", err);
     return NextResponse.json(
       { error: "Could not synthesize examiner speech" },

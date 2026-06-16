@@ -2,6 +2,14 @@ import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import { isBadDiaryDictationResult } from "@/lib/diary-dictation-guard";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { estimateDurationFromAudioBytes } from "@/lib/ielts-speaking-fluency";
+import {
+  assertOpenAiBudget,
+  estimateWhisperCostUsd,
+  isOpenAiBudgetExceededError,
+  openAiBudgetErrorResponse,
+  recordWhisperUsage,
+} from "@/lib/openai-usage-budget";
 
 const REFINE_MODEL =
   process.env.DIARY_DICTATE_REFINE_MODEL?.trim() ||
@@ -73,6 +81,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Missing audio" }, { status: 400 });
     }
 
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const durationSec = estimateDurationFromAudioBytes(buffer.length);
+    await assertOpenAiBudget(estimateWhisperCostUsd(durationSec));
+
     const openai = new OpenAI({ apiKey });
     const transcription = await openai.audio.transcriptions.create({
       file,
@@ -82,6 +94,7 @@ export async function POST(req: Request) {
       prompt:
         "Personal diary entry. The writer speaks informal English aloud for their journal.",
     });
+    void recordWhisperUsage(durationSec);
 
     const raw = (transcription.text ?? "").trim();
     if (raw.length < 2) {
@@ -115,6 +128,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ text });
   } catch (err) {
+    if (isOpenAiBudgetExceededError(err)) {
+      return NextResponse.json(openAiBudgetErrorResponse(err), { status: 429 });
+    }
     console.error("diary dictate error:", err);
     return NextResponse.json(
       { error: "Could not transcribe audio. Try again." },
