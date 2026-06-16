@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BookOpen, Loader2, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, ChevronDown, Loader2, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { SpeakingTopicVocabPracticeModal } from "@/components/ielts-speaking/SpeakingTopicVocabPracticeModal";
 import {
@@ -40,6 +40,7 @@ export function SpeakingTopicVocabSection({
   const [editExample, setEditExample] = useState("");
   const [editSaving, setEditSaving] = useState(false);
   const [practiceItem, setPracticeItem] = useState<VocabItem | null>(null);
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -196,6 +197,11 @@ export function SpeakingTopicVocabSection({
           <div>
             <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               {t("speakingTopicVocabTitle")}
+              {items.length > 0 ? (
+                <span className="ml-1.5 font-normal text-zinc-400">
+                  ({items.length})
+                </span>
+              ) : null}
             </h2>
             <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
               {t("speakingTopicVocabHint")}
@@ -262,27 +268,24 @@ export function SpeakingTopicVocabSection({
                 const checked = selected.has(key);
                 return (
                   <li key={key}>
-                    <label className="flex cursor-pointer gap-2 rounded-lg border border-zinc-200 bg-zinc-50/60 px-2.5 py-2 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900/50">
+                    <label className="flex cursor-pointer items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50/60 px-2 py-1.5 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900/50">
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleVocab(key)}
-                        className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded"
+                        className="h-3.5 w-3.5 shrink-0 rounded"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                          {item.word}
-                        </p>
-                        {item.explanation ? (
-                          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                            {item.explanation}
-                          </p>
-                        ) : null}
-                        {item.example ? (
-                          <p className="mt-0.5 text-[11px] italic text-zinc-500 dark:text-zinc-400">
-                            {item.example}
-                          </p>
-                        ) : null}
+                        <div className="flex min-w-0 items-baseline gap-1.5">
+                          <span className="shrink-0 text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
+                            {item.word}
+                          </span>
+                          {item.explanation ? (
+                            <span className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                              {item.explanation}
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
                     </label>
                   </li>
@@ -384,32 +387,31 @@ export function SpeakingTopicVocabSection({
             {t("speakingTopicVocabEmpty")}
           </p>
         ) : (
-          <ul className="space-y-2">
+            <ul className="max-h-[min(14rem,36vh)] divide-y divide-zinc-100 overflow-y-auto rounded-lg border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-700 dark:bg-zinc-900">
             {items.map((item, index) => {
               const isEditing = editingIndex === index;
+              const isExpanded = expandedIndex === index;
+              const hasDetail = Boolean(item.explanation || item.example);
               return (
-                <li
-                  key={`${item.word}-${index}`}
-                  className="rounded-lg border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900"
-                >
+                <li key={`${item.word}-${index}`}>
                   {isEditing ? (
-                    <div className="space-y-2 p-3">
+                    <div className="space-y-2 p-2.5">
                       <input
                         value={editWord}
                         onChange={(e) => setEditWord(e.target.value)}
-                        className="h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-100"
+                        className="h-8 w-full rounded-md border border-zinc-300 bg-white px-2.5 text-sm dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-100"
                         placeholder={t("speakingTopicVocabWordPlaceholder")}
                       />
                       <input
                         value={editExplanation}
                         onChange={(e) => setEditExplanation(e.target.value)}
-                        className="h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-100"
+                        className="h-8 w-full rounded-md border border-zinc-300 bg-white px-2.5 text-sm dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-100"
                         placeholder={t("speakingTopicVocabExplanationPlaceholder")}
                       />
                       <input
                         value={editExample}
                         onChange={(e) => setEditExample(e.target.value)}
-                        className="h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-100"
+                        className="h-8 w-full rounded-md border border-zinc-300 bg-white px-2.5 text-sm dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-100"
                         placeholder={t("speakingTopicVocabExamplePlaceholder")}
                       />
                       <div className="flex gap-2">
@@ -417,70 +419,99 @@ export function SpeakingTopicVocabSection({
                           type="button"
                           onClick={() => void handleSaveEdit()}
                           disabled={!editWord.trim() || editSaving}
-                          className="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+                          className="rounded-md bg-zinc-900 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
                         >
                           {t("speakingTopicVocabSave")}
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingIndex(null)}
-                          className="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs dark:border-zinc-600"
+                          className="rounded-md border border-zinc-200 px-2.5 py-1 text-xs dark:border-zinc-600"
                         >
                           {t("cancel")}
                         </button>
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-start gap-2 p-3">
-                      <button
-                        type="button"
-                        onClick={() => setPracticeItem(item)}
-                        className="min-w-0 flex-1 text-left"
-                      >
-                        <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                          {item.word}
-                        </p>
-                        {item.explanation ? (
-                          <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-                            {item.explanation}
-                          </p>
-                        ) : null}
-                        {item.example ? (
-                          <p className="mt-1 text-xs italic leading-relaxed text-zinc-500 dark:text-zinc-400">
-                            {item.example}
-                          </p>
-                        ) : null}
-                      </button>
-                      <div className="flex shrink-0 items-center gap-0.5">
+                    <>
+                      <div className="group flex items-center gap-1 px-2 py-1.5">
+                        {hasDetail ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedIndex(isExpanded ? null : index)
+                            }
+                            className="shrink-0 rounded p-0.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                            aria-expanded={isExpanded}
+                            aria-label={t("speakingTopicVocabToggleDetail")}
+                          >
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 transition ${isExpanded ? "rotate-180" : ""}`}
+                            />
+                          </button>
+                        ) : (
+                          <span className="w-4 shrink-0" />
+                        )}
                         <button
                           type="button"
                           onClick={() => setPracticeItem(item)}
-                          className="rounded-md p-1.5 text-violet-600 hover:bg-violet-50 dark:text-violet-400 dark:hover:bg-violet-950/40"
-                          title={t("speakingTopicVocabPractice")}
-                          aria-label={t("speakingTopicVocabPractice")}
+                          className="min-w-0 flex-1 text-left"
+                          title={item.explanation ?? item.word}
                         >
-                          <Sparkles className="h-3.5 w-3.5" />
+                          <div className="flex min-w-0 items-baseline gap-1.5">
+                            <span className="shrink-0 text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
+                              {item.word}
+                            </span>
+                            {item.explanation && !isExpanded ? (
+                              <span className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                                {item.explanation}
+                              </span>
+                            ) : null}
+                          </div>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => startEdit(index)}
-                          className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
-                          title={t("speakingTopicVocabEdit")}
-                          aria-label={t("speakingTopicVocabEdit")}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleRemove(index)}
-                          className="rounded-md p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950"
-                          title={t("deleteTopicTitle")}
-                          aria-label={t("ariaDeleteTopic")}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        <div className="flex shrink-0 items-center opacity-80 group-hover:opacity-100">
+                          <button
+                            type="button"
+                            onClick={() => setPracticeItem(item)}
+                            className="rounded p-1 text-violet-600 hover:bg-violet-50 dark:text-violet-400 dark:hover:bg-violet-950/40"
+                            title={t("speakingTopicVocabPractice")}
+                            aria-label={t("speakingTopicVocabPractice")}
+                          >
+                            <Sparkles className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => startEdit(index)}
+                            className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
+                            title={t("speakingTopicVocabEdit")}
+                            aria-label={t("speakingTopicVocabEdit")}
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleRemove(index)}
+                            className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950"
+                            title={t("deleteTopicTitle")}
+                            aria-label={t("ariaDeleteTopic")}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
                       </div>
-                    </div>
+                      {isExpanded && hasDetail ? (
+                        <div className="border-t border-zinc-100 bg-zinc-50/80 px-3 py-2 text-[11px] leading-relaxed text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950/50 dark:text-zinc-400">
+                          {item.explanation ? (
+                            <p>{item.explanation}</p>
+                          ) : null}
+                          {item.example ? (
+                            <p className={item.explanation ? "mt-1 italic" : ""}>
+                              {item.example}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </>
                   )}
                 </li>
               );

@@ -1036,6 +1036,8 @@ export const viTranslations = {
     meetsMicPrecheckHint:
       "Trình duyệt sẽ hỏi quyền micro một lần. Nói thử và xem các thanh có nhảy không — rồi vào phòng. Nếu thanh đứng im, đổi micro trong hệ thống hoặc cài đặt trình duyệt.",
     meetsMicPrecheckAllow: "Cho phép micro",
+    meetsMicPrecheckStepAllow: "Cho phép micro",
+    meetsMicPrecheckStepTest: "Thử thanh mức",
     meetsMicPrecheckSpeak: "Nói thử — thanh sẽ nhảy khi micro hoạt động.",
     meetsMicPrecheckEnterRoom: "Vào phòng",
     meetsMicPrecheckSkip: "Bỏ qua (đã cho phép trước đó)",
@@ -2402,6 +2404,7 @@ export const viTranslations = {
     speakingTopicVocabSave: "Lưu",
     speakingTopicVocabPractice: "Đặt câu (chấm AI)",
     speakingTopicVocabPracticeTitle: "Luyện đặt câu",
+    speakingTopicVocabToggleDetail: "Xem nghĩa và ví dụ",
     speakingTopicVocabExamplePlaceholder: "Câu ví dụ (tuỳ chọn)",
     speakingTopicGenerateQuestions: "Generate câu hỏi",
     speakingTopicGenerateQuestionsTitle: "Chọn câu hỏi để thêm",
@@ -2541,6 +2544,7 @@ export const viTranslations = {
       "Mic mở suốt bài thi. Mỗi câu được lưu audio + transcript (link cho cô).",
     speakingExamRunnerStart: "Bắt đầu thi một lượt",
     speakingExamMicPrecheckContinue: "Tiếp tục",
+    speakingExamMicPrecheckUpNext: "Câu sắp luyện",
     speakingExamRunnerProgress: "Câu {current} / {total}",
     speakingExamUnifiedTranscript: "Đáp án của bạn (log cả bài mock)",
     speakingExamTranscriptListening: "Đang nghe… lời bạn nói hiện ở đây.",
@@ -2981,13 +2985,13 @@ export const viTranslations = {
     speakingSampleAnswersHint:
       "Mẫu Band 6–6.5 theo nhiều góc — mở từng version để so sánh pattern.",
     speakingSampleAnswersHintPart1:
-      "Part 1 (~25–45 từ): Opinion → Reason → Example — có filler, mệnh đề quan hệ, cấu trúc nối.",
+      "Part 1 (~34–45 từ, Band 6.5): Opinion → Reason → Example — mệnh đề quan hệ, collocation, câu nối mạch lạc.",
     speakingSampleAnswersHintPart2:
       "Part 2 monologue (~110–150 từ, 8–12 câu): Context → Content → Reason/Feeling → Conclusion — mỗi block 2–3 câu.",
     speakingSampleAnswersHintPart3:
-      "Part 3 (~50–80 từ): Opinion → Reason → Example — phát triển ý với linker và mệnh đề quan hệ.",
+      "Part 3 (~55–80 từ, Band 6.5): Opinion → Reason → Example — phát triển ý với mệnh đề phụ và quan hệ.",
     speakingSampleAnswersTooShort:
-      "Mẫu này ngắn hơn mục tiêu (tối thiểu {min} từ). Bấm Tạo thêm 1 answer để có bản dài hơn.",
+      "Mẫu này chưa đạt Band 6.5 (tối thiểu {min} từ + ngữ pháp phức). Bấm Tạo thêm 1 answer.",
     speakingSampleAnswersLoading: "Đang tạo sample answers…",
     speakingSampleAnswersLoadingFirst: "Đang tạo answer đầu tiên…",
     speakingSampleAnswersLoadingMore: "Đang tạo…",

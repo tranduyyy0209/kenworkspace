@@ -79,6 +79,14 @@ export async function filterYoutubeVideosByMinDuration<T extends { videoId: stri
   return out;
 }
 
+/** Like `filterYoutubeVideosByMinDuration` but keeps originals when the filter would hide everything. */
+export async function filterYoutubeVideosByMinDurationWithFallback<
+  T extends { videoId: string },
+>(items: T[], apiKey: string): Promise<T[]> {
+  const filtered = await filterYoutubeVideosByMinDuration(items, apiKey);
+  return filtered.length > 0 ? filtered : items;
+}
+
 /** Drop videos where the owner disabled embedding (iframe playback). */
 export async function filterYoutubeVideosEmbeddable<T extends { videoId: string }>(
   items: T[],

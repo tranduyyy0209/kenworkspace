@@ -8,7 +8,7 @@ import {
   appendCachedSampleAnswer,
   DEFAULT_SAMPLE_ANSWER_BATCH_SIZE,
   defaultSampleAnswerTags,
-  isSampleAnswerLongEnough,
+  isSampleAnswerBand65Quality,
   minSampleAnswerWords,
   readCachedSampleAnswers,
   SAMPLE_SEGMENT_STYLES,
@@ -344,7 +344,7 @@ export function SpeakingSampleAnswersPanel({
                 {samples.map((sample, index) => {
                   const open = expandedId === sample.id;
                   const words = sampleAnswerWordCount(sample);
-                  const longEnough = isSampleAnswerLongEnough(sample, part);
+                  const qualityOk = isSampleAnswerBand65Quality(sample, part);
                   return (
                     <li
                       key={sample.id}
@@ -377,7 +377,7 @@ export function SpeakingSampleAnswersPanel({
                             part={part}
                             t={t}
                           />
-                          {!longEnough ? (
+                          {!qualityOk ? (
                             <p className="mt-2 text-[10px] text-amber-700 dark:text-amber-300">
                               {t("speakingSampleAnswersTooShort").replace(
                                 "{min}",

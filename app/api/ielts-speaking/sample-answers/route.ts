@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import type { SpeakingPart } from "@/lib/ielts-speaking-feedback";
+import { isSampleAnswerBand65Quality } from "@/lib/speaking-sample-answers";
 import {
+  band65RetryNote,
   buildSampleAnswersBatchPrompt,
   buildSampleAnswersOnePrompt,
   buildSampleAnswersSystemPrompt,
@@ -83,11 +85,7 @@ export async function POST(req: Request) {
       let samples = parseSampleAnswersBatch(raw, part) ?? [];
       samples = filterSamplesByMinWords(samples, part);
       if (samples.length < 3) {
-        raw = await runOnce(
-          part === "2"
-            ? "Previous answers were too short. Each Part 2 sample MUST be 110–150 words, 8–12 sentences, with 2–3 sentences per segment. Rewrite all 5."
-            : "Previous answers were too short. Rewrite with more detail.",
-        );
+        raw = await runOnce(band65RetryNote(part));
         if (raw) {
           const retry = parseSampleAnswersBatch(raw, part) ?? [];
           samples = filterSamplesByMinWords(retry, part);
@@ -103,18 +101,14 @@ export async function POST(req: Request) {
     }
 
     let sample = parseSampleAnswerOne(raw, part);
-    if (sample && !filterSamplesByMinWords([sample], part).length) {
-      raw = await runOnce(
-        part === "2"
-          ? "Answer was too short. Write 110–150 words, 8–12 sentences, with 2–3 sentences in EACH of the 4 segments. Do NOT use only one sentence per segment."
-          : "Answer was too short. Add more detail.",
-      );
+    if (sample && !isSampleAnswerBand65Quality(sample, part)) {
+      raw = await runOnce(band65RetryNote(part));
       if (raw) sample = parseSampleAnswerOne(raw, part);
     }
     if (sample && parsed.data.tag) {
       sample.tag = parsed.data.tag;
     }
-    if (!sample || filterSamplesByMinWords([sample], part).length === 0) {
+    if (!sample || !isSampleAnswerBand65Quality(sample, part)) {
       return NextResponse.json(
         { error: "Could not parse sample" },
         { status: 502 },

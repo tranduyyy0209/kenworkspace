@@ -34,7 +34,7 @@ export type SampleAnswersBundle = {
   part?: SpeakingPart;
 };
 
-const CACHE_PREFIX = "speaking-sample-answers:v6:";
+const CACHE_PREFIX = "speaking-sample-answers:v7:";
 
 export const DEFAULT_SAMPLE_ANSWER_BATCH_SIZE = 5;
 
@@ -67,8 +67,8 @@ export function sampleAnswerFullText(sample: SampleAnswer): string {
 
 export function minSampleAnswerWords(part: SpeakingPart): number {
   if (part === "2") return 110;
-  if (part === "3") return 45;
-  return 22;
+  if (part === "3") return 55;
+  return 34;
 }
 
 export function minPart2SegmentWords(
@@ -93,8 +93,49 @@ export function sampleAnswerSentenceCount(sample: SampleAnswer): number {
 
 export function minSampleAnswerSentences(part: SpeakingPart): number {
   if (part === "2") return 8;
-  if (part === "3") return 4;
-  return 2;
+  if (part === "3") return 5;
+  return 3;
+}
+
+/** Reject Band-5-style templates (simple SVO chains, bare "For example"). */
+export function isSampleAnswerBand65Quality(
+  sample: SampleAnswer,
+  part: SpeakingPart,
+): boolean {
+  if (!isSampleAnswerLongEnough(sample, part)) return false;
+
+  const text = sampleAnswerFullText(sample);
+  const hasComplexGrammar =
+    /\b(who|which|that|where|when|although|even though|while|unless|so that|which means|what I)\b/i.test(
+      text,
+    );
+  if (!hasComplexGrammar) return false;
+
+  const band5Openers = sample.segments.filter((s) =>
+    /^(Well, I |I usually |I think |For example,|That's because|Yes, I )/i.test(
+      s.text.trim(),
+    ),
+  ).length;
+  if (band5Openers >= 2) return false;
+
+  if (part === "1" || part === "3") {
+    const [opinion, reason, example] = sample.segments;
+    if (!opinion || !reason || !example) return false;
+    const segWords = (t: string) => t.split(/\s+/).filter(Boolean).length;
+    if (segWords(opinion.text) < 7) return false;
+    if (segWords(reason.text) < 11) return false;
+    if (segWords(example.text) < 11) return false;
+    if (
+      !/\b(because|since|as|so that|which means|the reason|mainly)\b/i.test(
+        reason.text,
+      )
+    ) {
+      return false;
+    }
+    if (!/\b(who|which|that|where|when)\b/i.test(example.text)) return false;
+  }
+
+  return true;
 }
 
 export function isSampleAnswerLongEnough(
@@ -149,7 +190,7 @@ export function readCachedSampleAnswers(
       if (!validStructure) return null;
     }
     const tooShort = parsed.samples.some(
-      (s) => !isSampleAnswerLongEnough(s, part),
+      (s) => !isSampleAnswerBand65Quality(s, part),
     );
     if (tooShort) return null;
     return parsed;
@@ -264,14 +305,14 @@ export function defaultSampleAnswerTags(part: SpeakingPart): string[] {
       "Opinion + Reason",
       "Personal example",
       "Compare two sides",
-      "Simple Band 6",
+      "Society angle",
       "Future prediction",
     ];
   }
   return [
     "Personal experience",
     "Health-focused",
-    "Simple Band 6",
+    "Routine & habit",
     "Story-based",
     "Opinion + Reason + Example",
   ];

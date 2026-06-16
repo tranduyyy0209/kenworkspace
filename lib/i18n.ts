@@ -1057,6 +1057,8 @@ export const enTranslations = {
     meetsMicPrecheckHint:
       "The browser will ask for permission once. Speak and watch the bars — they should move when the mic works, then join the room. If they stay flat, choose another mic in system or browser settings.",
     meetsMicPrecheckAllow: "Allow microphone",
+    meetsMicPrecheckStepAllow: "Allow mic",
+    meetsMicPrecheckStepTest: "Test levels",
     meetsMicPrecheckSpeak: "Say something — the bars should move.",
     meetsMicPrecheckEnterRoom: "Join room",
     meetsMicPrecheckSkip: "Skip (already allowed before)",
@@ -2436,6 +2438,7 @@ export const enTranslations = {
     speakingTopicVocabSave: "Save",
     speakingTopicVocabPractice: "Make a sentence (AI check)",
     speakingTopicVocabPracticeTitle: "Sentence practice",
+    speakingTopicVocabToggleDetail: "Show meaning and example",
     speakingTopicVocabExamplePlaceholder: "Example sentence (optional)",
     speakingTopicGenerateQuestions: "Generate questions",
     speakingTopicGenerateQuestionsTitle: "Pick questions to add",
@@ -2576,6 +2579,7 @@ export const enTranslations = {
       "Mic stays open for the whole test. Each answer is saved with audio + transcript for your tutor link.",
     speakingExamRunnerStart: "Start full mock",
     speakingExamMicPrecheckContinue: "Continue",
+    speakingExamMicPrecheckUpNext: "Up next",
     speakingExamRunnerProgress: "Question {current} of {total}",
     speakingExamUnifiedTranscript: "Your answers (full mock log)",
     speakingExamTranscriptListening: "Listening… your words appear here as you speak.",
@@ -3013,13 +3017,13 @@ export const enTranslations = {
     speakingSampleAnswersHint:
       "Band 6–6.5 examples with different angles — open each version to compare patterns.",
     speakingSampleAnswersHintPart1:
-      "Part 1 (~25–45 words): Opinion → Reason → Example — with fillers, relative clauses, and linking.",
+      "Part 1 (~34–45 words, Band 6.5): Opinion → Reason → Example — relative clauses, collocations, linked sentences.",
     speakingSampleAnswersHintPart2:
       "Part 2 monologue (~110–150 words, 8–12 sentences): Context → Content → Reason/Feeling → Conclusion — 2–3 sentences per block.",
     speakingSampleAnswersHintPart3:
-      "Part 3 (~50–80 words): Opinion → Reason → Example — developed ideas with linkers and relative clauses.",
+      "Part 3 (~55–80 words, Band 6.5): Opinion → Reason → Example — developed ideas with subordination and relative clauses.",
     speakingSampleAnswersTooShort:
-      "This sample is shorter than target (min {min} words). Tap Generate another answer for a longer version.",
+      "This sample is below Band 6.5 target (min {min} words + complex grammar). Tap Generate another answer.",
     speakingSampleAnswersLoading: "Generating sample answers…",
     speakingSampleAnswersLoadingFirst: "Generating first answer…",
     speakingSampleAnswersLoadingMore: "Generating…",

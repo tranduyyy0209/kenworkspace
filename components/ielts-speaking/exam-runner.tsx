@@ -15,6 +15,7 @@ import {
 import { SpeakingMockResults } from "@/components/ielts-speaking/speaking-mock-results";
 import { SpeakingParticipantTile } from "@/components/ielts-speaking/speaking-participant-tile";
 import { MeetsMicPrecheck } from "@/components/livekit/MeetsMicPrecheck";
+import { Part2CueCardDisplay } from "@/components/ielts-speaking/part2-cue-card";
 import {
   speakingPartAccent,
   speakingPartFromSegmentKind,
@@ -743,14 +744,61 @@ export function SpeakingExamRunner({
   const embeddedShell =
     "flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-md ring-1 ring-zinc-200/60 dark:border-zinc-800 dark:bg-zinc-900 dark:ring-zinc-700/50";
 
+  const showResults = phase === "results";
+  const micPrecheckActive =
+    phase === "ready" && micPrecheckHydrated && !micPrecheckDone;
+
   const shellClass =
     variant === "fullscreen"
       ? "fixed inset-0 z-[70] flex flex-col bg-zinc-100 dark:bg-zinc-950"
       : practiceOnly
-        ? `${embeddedShell} h-[min(calc(100dvh-9rem),860px)] min-h-[620px]`
-        : `${embeddedShell} h-[min(72vh,640px)] min-h-[480px]`;
+        ? micPrecheckActive
+          ? `${embeddedShell} h-auto min-h-0`
+          : `${embeddedShell} h-[min(calc(100dvh-9rem),860px)] min-h-[620px]`
+        : micPrecheckActive
+          ? `${embeddedShell} h-auto min-h-[360px]`
+          : `${embeddedShell} h-[min(72vh,640px)] min-h-[480px]`;
 
-  const showResults = phase === "results";
+  const micPrecheckAside =
+    practiceOnly && segment ? (
+      <div className="flex h-full flex-col text-left">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+          {t("speakingExamMicPrecheckUpNext")}
+        </p>
+        <div className="mt-2 min-h-0 flex-1 overflow-y-auto">
+          <span
+            className={`mb-2 inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium ${accent.badge}`}
+          >
+            {partLabel}
+          </span>
+          {segment.kind === "part2_prep" || segment.kind === "part2_speak" ? (
+            <Part2CueCardDisplay
+              text={segment.question.text}
+              t={t}
+              questionClassName="text-sm font-semibold leading-snug text-zinc-900 dark:text-zinc-50"
+              className="text-sm"
+            />
+          ) : (
+            <p className="text-sm font-medium leading-relaxed text-zinc-800 dark:text-zinc-100">
+              {segment.question.text}
+            </p>
+          )}
+        </div>
+        <div className="mt-4 flex items-center justify-center gap-6 border-t border-zinc-200/80 pt-4 dark:border-zinc-700/80">
+          <SpeakingParticipantTile
+            role="examiner"
+            label={t("speakingExamRunnerExaminerLabel")}
+            isSpeaking={false}
+            examinerImageSrc={EXAMINER_AVATAR_SRC}
+          />
+          <SpeakingParticipantTile
+            role="candidate"
+            label={t("speakingExamRunnerCandidateLabel")}
+            isSpeaking={false}
+          />
+        </div>
+      </div>
+    ) : null;
 
   return (
     <div className={shellClass}>
@@ -805,9 +853,10 @@ export function SpeakingExamRunner({
                 <Loader2 className="h-8 w-8 animate-spin text-zinc-500" />
               </div>
             ) : null}
-            {phase === "ready" && micPrecheckHydrated && !micPrecheckDone ? (
+            {micPrecheckActive ? (
               <MeetsMicPrecheck
                 compact
+                aside={micPrecheckAside}
                 primaryActionLabel={
                   practiceOnly
                     ? t("speakingCamQuestionPracticeStart")

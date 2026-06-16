@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { filterYoutubeVideosByMinDuration } from "@/lib/youtube-duration-filter";
+import { filterYoutubeVideosByMinDurationWithFallback } from "@/lib/youtube-duration-filter";
 import {
   getYoutubeApiKey,
   parseYoutubeGoogleApiError,
@@ -76,7 +76,7 @@ export async function GET(req: Request) {
     };
   }).filter((v: { videoId: string }) => v.videoId);
 
-  const filtered = await filterYoutubeVideosByMinDuration(items, YT_KEY);
+  const filtered = await filterYoutubeVideosByMinDurationWithFallback(items, YT_KEY);
   cacheSearchSet(cacheKey, filtered);
   return NextResponse.json(filtered);
 }

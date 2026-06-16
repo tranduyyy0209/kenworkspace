@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { SpeakingPart } from "@/lib/ielts-speaking-feedback";
 import {
   defaultSampleAnswerTags,
-  isSampleAnswerLongEnough,
+  isSampleAnswerBand65Quality,
   minSampleAnswerWords,
   PART2_SEGMENT_ORDER,
   PART13_SEGMENT_ORDER,
@@ -64,6 +64,23 @@ function buildSampleSchema(part: SpeakingPart) {
   });
 }
 
+function band65QualityRules(part: SpeakingPart): string {
+  const banned =
+    part === "2"
+      ? `- BAN Band-5 monologues: one short sentence per segment, "He is nice. We talk. I like him."`
+      : `- BAN Band-5 templates:
+  • "Well, I usually try to…" / "Yes, I do." as the whole opinion
+  • "That's because it helps me…" with no extra clause
+  • Bare "For example, I like…" with no relative clause
+  • Three choppy sentences that do not link`;
+
+  return `BAND 6.5 TARGET (not Band 5):
+- Lexis: use topic collocations and spoken chunks (stay active, unwind, clear my head, fit around my schedule, the kind of place where…).
+- Grammar: at least one relative clause (who/which/that/where/when) AND one subordinator (because/since/although/so that/which means).
+- ${part === "1" ? "Part 1: 34–45 words total — each segment 1–2 linked sentences, not a list." : part === "3" ? "Part 3: 55–80 words — developed opinion with justification + concrete example." : "Part 2: 110–150 words, 8–12 sentences."}
+${banned}`;
+}
+
 function naturalSpeechRules(part: SpeakingPart): string {
   const fillerNote =
     part === "1"
@@ -93,24 +110,26 @@ export function buildSampleAnswersSystemPrompt(part: SpeakingPart): string {
     part === "2"
       ? "Part 2 answers MUST be full 1–2 minute monologues (about 110–150 words each), using exactly 4 segments: context → content → reason_feeling → conclusion."
       : part === "3"
-        ? "Part 3 answers MUST be 50–80 words each, using exactly 3 segments: opinion → reason → example."
-        : "Part 1 answers MUST be 25–45 words each, using exactly 3 segments: opinion → reason → example.";
-  return `You write IELTS Speaking sample answers for Band 6–6.5 learners.
+        ? "Part 3 answers MUST be 55–80 words each, using exactly 3 segments: opinion → reason → example."
+        : "Part 1 answers MUST be 34–45 words each, using exactly 3 segments: opinion → reason → example.";
+  return `You write IELTS Speaking sample answers for Band 6.5 learners (lexis + grammar above Band 5).
 Respond in JSON only. Answers must be in natural spoken English (not translated, not essay tone).
 ${lengthNote}
 Each sample uses a different angle (tag). Split each answer into labeled segments for structure coaching.
 Do NOT write short placeholder answers — meet the word-count targets.
+
+${band65QualityRules(part)}
 
 ${naturalSpeechRules(part)}`;
 }
 
 function partGuidance(part: SpeakingPart): string {
   if (part === "1") {
-    return `Part 1: ~25–45 words total. Casual but clear — one flowing mini-answer, not 3 isolated facts.
+    return `Part 1: ~34–45 words total. Band 6.5 spoken English — one flowing mini-answer, NOT three isolated Band-5 sentences.
 Use EXACTLY 3 segments in this order (type must match):
-1. opinion — Direct answer, can open with a filler (Well, / Actually,)
-2. reason — Linked with because/so/which is why — explain in one connected sentence
-3. example — Personal detail with a relative clause or linker (e.g. "my sister, who…", "when I was…")`;
+1. opinion — Direct answer (7+ words). Vary openers: I'd actually say… / To be honest… / I tend to… — NOT just "Well, I usually…"
+2. reason — 11+ words. Link with because/since/mainly because/so that/which means — add a second clause
+3. example — 11+ words. MUST include a relative clause (who/which/that/where/when): e.g. "a café near my office, which is…", "my friend who…"`;
   }
   if (part === "2") {
     return `Part 2 cue card: ONE continuous monologue per sample — about 2 minutes spoken.
@@ -126,11 +145,11 @@ CRITICAL: Do NOT write only one sentence per segment. That is too short for a 2-
 Within each segment, sentences must connect — fillers, relative clauses, linking phrases.
 Band 6–6.5 — clear and natural, not academic.`;
   }
-  return `Part 3: ~50–80 words total. More developed than Part 1 — still spoken, not written.
+  return `Part 3: ~55–80 words total. Band 6.5 — developed ideas, spoken not written.
 Use EXACTLY 3 segments in this order (type must match):
-1. opinion — Clear stance, can use I tend to think / In my view / I suppose
-2. reason — Justify with because/mainly because/the reason is — one or two linked sentences
-3. example — Concrete illustration with a relative clause or comparison (e.g. "a friend of mine who…", "compared with…")`;
+1. opinion — Clear stance (I tend to think / In my view / I suppose) — 8+ words
+2. reason — 12+ words. Justify with because/mainly because/the reason is — two linked clauses
+3. example — 12+ words. Concrete illustration with a relative clause or comparison`;
 }
 
 function part2JsonExample(): string {
@@ -145,13 +164,23 @@ function part2JsonExample(): string {
     }`;
 }
 
-function part13JsonExample(): string {
+function part13JsonExample(part: SpeakingPart): string {
+  if (part === "3") {
+    return `{
+      "tag": "Society angle",
+      "segments": [
+        { "type": "opinion", "text": "I tend to think it's become more important over the last decade, especially in big cities where people live busier lives." },
+        { "type": "reason", "text": "The main reason is that many of us spend so much time online, which means we don't get enough face-to-face interaction unless we make an effort." },
+        { "type": "example", "text": "For instance, a colleague of mine, who's quite introverted, only really opens up during team lunches, which shows how much setting matters." }
+      ]
+    }`;
+  }
   return `{
       "tag": "Personal experience",
       "segments": [
-        { "type": "opinion", "text": "Well, I'd say I quite enjoy it, actually." },
-        { "type": "reason", "text": "The main reason is that it helps me unwind after a busy day, which is something I really need." },
-        { "type": "example", "text": "For instance, I often do it with my sister, who lives nearby and always makes it more fun." }
+        { "type": "opinion", "text": "Well, I'd actually say I enjoy it quite a lot, mainly because it fits around my schedule." },
+        { "type": "reason", "text": "The main reason is that it helps me stay active without feeling burnt out, which is something I really need after long days at work." },
+        { "type": "example", "text": "For instance, I often go jogging in a park near my flat, which is a quiet spot where I can clear my head before starting the day." }
       ]
     }`;
 }
@@ -162,7 +191,7 @@ export function buildSampleAnswersBatchPrompt(
   const part = req.part as SpeakingPart;
   const tags = defaultSampleAnswerTags(part);
   const minWords = minSampleAnswerWords(part);
-  const example = part === "2" ? part2JsonExample() : part13JsonExample();
+  const example = part === "2" ? part2JsonExample() : part13JsonExample(part);
   const structureRule =
     part === "2"
       ? "- Part 2: exactly 4 segments with types context, content, reason_feeling, conclusion in that order."
@@ -187,7 +216,7 @@ Rules:
 - Each sample must be at least ${minWords} words when segments are joined.
 ${structureRule}
 - Segment text should flow as one continuous speech when read aloud (spaces between segments).
-- Every sample must include relative clauses + linking words/fillers — NOT a list of short simple sentences.
+- Every sample must pass Band 6.5 quality: relative clauses, subordination, collocations — NOT Band-5 simple chains.
 - Tags must match the list above (English).
 - Vary stories and sentence patterns across the 5 samples.`;
 }
@@ -203,7 +232,7 @@ export function buildSampleAnswersOnePrompt(
     ? `\nUse this exact tag: "${req.tag}"`
     : "\nCreate a fresh tag (2–4 words, English).";
   const minWords = minSampleAnswerWords(part);
-  const inner = part === "2" ? part2JsonExample() : part13JsonExample();
+  const inner = part === "2" ? part2JsonExample() : part13JsonExample(part);
 
   return `${partGuidance(part)}
 
@@ -213,7 +242,7 @@ ${avoid}
 ${tagLine}
 
 Create ONE sample (min ${minWords} words${part === "2" ? ", min 8 sentences, 2–3 sentences per segment" : ""}).
-Use relative clauses, fillers, and linking structures — avoid choppy simple sentences.
+Use relative clauses, fillers, collocations, and subordination — avoid Band-5 templates ("Well, I usually…", bare "For example, I like…").
 
 Return JSON:
 {
@@ -315,7 +344,17 @@ export function filterSamplesByMinWords(
   samples: SampleAnswer[],
   part: SpeakingPart,
 ): SampleAnswer[] {
-  return samples.filter((s) => isSampleAnswerLongEnough(s, part));
+  return samples.filter((s) => isSampleAnswerBand65Quality(s, part));
+}
+
+export function band65RetryNote(part: SpeakingPart): string {
+  if (part === "2") {
+    return "Previous answers were too short or too simple. Each Part 2 sample MUST be 110–150 words, 8–12 sentences, with 2–3 sentences per segment and relative clauses. Rewrite all 5.";
+  }
+  if (part === "3") {
+    return "Previous answers sounded Band 5. Each sample needs 55+ words, subordinating clauses, a relative clause in the example, and richer vocabulary. Avoid choppy I think / For example templates.";
+  }
+  return "Previous answers sounded Band 5 (too simple). Each Part 1 sample needs 34+ words. Include relative clauses in the example, varied openers, and collocations. BAN: 'Well, I usually try to…', 'That's because it helps me stay active' without extra clause, bare 'For example, I like jogging…'. Match the JSON example quality.";
 }
 
 export function maxTokensForBatch(part: SpeakingPart): number {
@@ -327,5 +366,5 @@ export function maxTokensForBatch(part: SpeakingPart): number {
 export function maxTokensForOne(part: SpeakingPart): number {
   if (part === "2") return 2400;
   if (part === "3") return 900;
-  return 550;
+  return 650;
 }

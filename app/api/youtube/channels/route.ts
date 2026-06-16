@@ -1,74 +1,8 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseServer } from "@/lib/supabase-server";
-import {
-  getYoutubeApiKey,
-  parseYoutubeGoogleApiError,
-  YOUTUBE_KEY_MISSING_MESSAGE,
-} from "@/lib/youtube-api-key";
-
-async function resolveChannelInfo(
-  query: string,
-  apiKey: string,
-): Promise<
-  | { ok: true; info: { channelId: string; title: string; thumbnail: string; handle: string } }
-  | { ok: false; error: string; status: number }
-> {
-  let lookup = query.trim();
-  const urlMatch = lookup.match(/youtube\.com\/(?:@|channel\/)([^/?&#]+)/);
-  if (urlMatch) lookup = urlMatch[1];
-
-  const isChannelId = /^UC[\w-]{22}$/.test(lookup);
-  const handle = lookup.startsWith("@") ? lookup.slice(1) : lookup;
-
-  const params = new URLSearchParams({ part: "snippet,contentDetails", key: apiKey });
-  if (isChannelId) {
-    params.set("id", lookup);
-  } else {
-    params.set("forHandle", handle);
-  }
-
-  const res = await fetch(`https://www.googleapis.com/youtube/v3/channels?${params}`);
-  const text = await res.text();
-  if (!res.ok) {
-    return {
-      ok: false,
-      error: parseYoutubeGoogleApiError(text, res.status),
-      status: 502,
-    };
-  }
-
-  let json: {
-    items?: Array<{
-      id: string;
-      snippet: {
-        title: string;
-        thumbnails?: { default?: { url?: string } };
-        customUrl?: string;
-      };
-    }>;
-  };
-  try {
-    json = JSON.parse(text) as typeof json;
-  } catch {
-    return { ok: false, error: "Invalid JSON from YouTube API", status: 502 };
-  }
-
-  const item = json?.items?.[0];
-  if (!item) {
-    return { ok: false, error: "Channel not found", status: 404 };
-  }
-
-  return {
-    ok: true,
-    info: {
-      channelId: item.id,
-      title: item.snippet.title,
-      thumbnail: item.snippet.thumbnails?.default?.url ?? "",
-      handle: item.snippet.customUrl ?? "",
-    },
-  };
-}
+import { getYoutubeApiKey, YOUTUBE_KEY_MISSING_MESSAGE } from "@/lib/youtube-api-key";
+import { resolveYoutubeChannel } from "@/lib/youtube-channel-resolve";
 
 export async function GET(req: Request) {
   const user = await getAuthUser(req);
@@ -88,8 +22,7 @@ export async function POST(req: Request) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const YT_KEY = getYoutubeApiKey();
-  if (!YT_KEY)
+  if (!getYoutubeApiKey())
     return NextResponse.json({ error: YOUTUBE_KEY_MISSING_MESSAGE }, { status: 503 });
 
   let body: { query?: string };
@@ -102,7 +35,7 @@ export async function POST(req: Request) {
   if (!body.query?.trim())
     return NextResponse.json({ error: "query is required" }, { status: 400 });
 
-  const resolved = await resolveChannelInfo(body.query, YT_KEY);
+  const resolved = await resolveYoutubeChannel(body.query);
   if (!resolved.ok) {
     return NextResponse.json({ error: resolved.error }, { status: resolved.status });
   }

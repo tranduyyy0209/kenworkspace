@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
-import { filterYoutubeVideosByMinDuration } from "@/lib/youtube-duration-filter";
+import { filterYoutubeVideosByMinDurationWithFallback } from "@/lib/youtube-duration-filter";
 import {
   getYoutubeApiKey,
+  parseYoutubeGoogleApiError,
   YOUTUBE_KEY_MISSING_MESSAGE,
 } from "@/lib/youtube-api-key";
 
@@ -226,9 +227,9 @@ async function getVideosFromPlaylist(
   playlistId: string,
   maxResults: number,
   pageToken?: string,
-): Promise<{ items: YTVideo[]; nextPageToken?: string }> {
+): Promise<{ items: YTVideo[]; nextPageToken?: string; error?: string }> {
   const YT_KEY = getYoutubeApiKey();
-  if (!YT_KEY) return { items: [] };
+  if (!YT_KEY) return { items: [], error: YOUTUBE_KEY_MISSING_MESSAGE };
   const params = new URLSearchParams({
     part: "snippet",
     playlistId,
@@ -238,11 +239,12 @@ async function getVideosFromPlaylist(
   if (pageToken) params.set("pageToken", pageToken);
   const res = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${params}`);
   if (!res.ok) {
+    const errBody = await res.text().catch(() => "");
+    const detail = parseYoutubeGoogleApiError(errBody, res.status);
     if (process.env.NODE_ENV === "development") {
-      const errBody = await res.text().catch(() => "");
       console.error("[youtube/feed] playlistItems failed", res.status, errBody.slice(0, 500));
     }
-    return { items: [] };
+    return { items: [], error: detail };
   }
   const json = await res.json();
   const raw: YTVideo[] = (json?.items ?? [])
@@ -265,7 +267,7 @@ async function getVideosFromPlaylist(
       };
     })
     .filter(Boolean) as YTVideo[];
-  const items = await filterYoutubeVideosByMinDuration(raw, YT_KEY!);
+  const items = await filterYoutubeVideosByMinDurationWithFallback(raw, YT_KEY!);
   return { items, nextPageToken: json?.nextPageToken };
 }
 
@@ -287,6 +289,9 @@ export async function GET(req: Request) {
   // Direct playlist fetch — paged response so the client can "Load more".
   if (playlistId) {
     const page = await getVideosFromPlaylist(playlistId, perChannel, pageToken);
+    if (page.error) {
+      return NextResponse.json({ error: page.error }, { status: 502 });
+    }
     return NextResponse.json(page);
   }
 
@@ -310,6 +315,9 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: `${base}${quotaHint}` }, { status: 422 });
     }
     const page = await getVideosFromPlaylist(uploadPid, perChannel, pageToken);
+    if (page.error) {
+      return NextResponse.json({ error: page.error }, { status: 502 });
+    }
     return NextResponse.json(page);
   }
 
