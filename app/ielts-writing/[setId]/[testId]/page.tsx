@@ -508,11 +508,18 @@ export default function WritingTestPage() {
       {content ? (<div ref={contentRef} className="relative space-y-8 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
           <HighlightsContext.Provider value={highlightsValue}>
           
-          <section id="writing-task-1" className="border-b border-zinc-200 pb-8 dark:border-zinc-700">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                {t("writingTask1")}
-              </h2>
+          <section id="writing-task-1" className="border-b border-zinc-200 pb-6 dark:border-zinc-700">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                  {t("writingTask1")}
+                </h2>
+                {task1Mode !== "guide" ? (
+                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                    {t("writingTask1Desc")}
+                  </p>
+                ) : null}
+              </div>
               {showTask1GuideTab ? (
                 <div
                   className="inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 dark:border-zinc-700 dark:bg-zinc-800"
@@ -548,9 +555,6 @@ export default function WritingTestPage() {
                 </div>
               ) : null}
             </div>
-            <p className="mb-1 text-xs text-zinc-500 dark:text-zinc-400">
-              {t("writingTask1Desc")}
-            </p>
             {task1Mode === "guide" && task1Guide ? (
               <>
                 {guideMergedHint ? (

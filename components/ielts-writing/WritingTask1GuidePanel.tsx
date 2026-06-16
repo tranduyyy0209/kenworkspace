@@ -78,7 +78,7 @@ function TaskVisual({
     return (
       <div
         className={`relative w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700 ${
-          compact ? "aspect-video max-h-40" : "aspect-video max-h-56"
+          compact ? "h-48 min-h-[12rem]" : "h-64 min-h-[16rem] lg:h-72 lg:min-h-[18rem]"
         }`}
       >
         <Image
@@ -233,8 +233,8 @@ export function WritingTask1GuidePanel({
   const renderChecklistBody = (id: GuideChecklistId) => {
     if (id === "understand") {
       return (
-        <div className="space-y-3 text-sm text-zinc-800 dark:text-zinc-100">
-          <p className="rounded-lg border border-amber-200/80 bg-amber-50/60 px-3 py-2 text-xs text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-100">
+        <div className="space-y-2.5 text-sm leading-relaxed text-zinc-800 dark:text-zinc-100">
+          <p className="rounded-lg border border-amber-200/80 bg-amber-50/60 px-3 py-2 text-sm text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-100">
             {g(guide.introNote)}
           </p>
           <TaskVisual guide={guide} imageUrl={imageUrl} />
@@ -265,7 +265,7 @@ export function WritingTask1GuidePanel({
     if (id === "grouping") {
       const groupingSteps = guide.preWriteSteps.slice(1);
       return (
-        <div className="space-y-3 text-sm text-zinc-800 dark:text-zinc-100">
+        <div className="space-y-2.5 text-sm leading-relaxed text-zinc-800 dark:text-zinc-100">
           {groupingSteps.map((step, i) => (
             <div key={i}>
               {step.title ? (
@@ -303,7 +303,7 @@ export function WritingTask1GuidePanel({
     if (!section) return null;
     const { steps } = guideSectionSentenceRange(section, guide);
     return (
-      <ol className="space-y-2 text-xs text-zinc-700 dark:text-zinc-300">
+      <ol className="space-y-2 text-sm leading-snug text-zinc-700 dark:text-zinc-300">
         {steps.map((stepNum) => {
           const s = guide.sentences[stepNum - 1]!;
           const done = Boolean(progress.sentenceDrafts[stepNum - 1]?.trim());
@@ -369,46 +369,38 @@ export function WritingTask1GuidePanel({
     if (!progress.preWriteDone) {
       const ready = preDone >= 2;
       return (
-        <div className="flex h-full min-h-[280px] flex-col">
-          <div className="shrink-0 rounded-xl border border-zinc-200 bg-zinc-50/50 p-3 dark:border-zinc-700 dark:bg-zinc-800/50">
-            <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              {t("writingGuidePromptLabel")}
-            </p>
-            <p className="line-clamp-4 text-sm text-zinc-900 dark:text-zinc-100">
-              {prompt}
-            </p>
-          </div>
+        <div className="flex h-full min-h-[240px] flex-col gap-2">
           {imageUrl ? (
-            <div className="relative mb-3 aspect-video max-h-48 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700">
+            <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700">
               <Image
                 src={imageUrl}
                 alt=""
                 fill
-                className="object-contain"
+                className="object-contain p-1"
                 unoptimized
               />
             </div>
           ) : null}
-          <div className="flex flex-1 flex-col items-center justify-center gap-4 px-2 py-6 text-center">
+          <div className="flex shrink-0 flex-col items-center justify-center gap-2 py-2 text-center">
             {ready ? (
               <>
-                <p className="max-w-xs text-sm text-zinc-600 dark:text-zinc-400">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">
                   {t("writingGuideWriteIntroduction")}
                 </p>
                 {!readOnly ? (
                   <button
                     type="button"
                     onClick={startGuidedWriting}
-                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-orange-500 px-8 py-4 text-base font-semibold text-white shadow-md hover:bg-orange-600"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-500 px-6 py-3 text-sm font-semibold text-white shadow-md hover:bg-orange-600"
                   >
                     {t("writingGuideStartGuidedWriting")}
-                    <ChevronRight className="h-5 w-5" aria-hidden />
+                    <ChevronRight className="h-4 w-4" aria-hidden />
                   </button>
                 ) : null}
               </>
             ) : (
               <>
-                <Lock className="h-10 w-10 text-zinc-300 dark:text-zinc-600" aria-hidden />
+                <Lock className="h-8 w-8 text-zinc-300 dark:text-zinc-600" aria-hidden />
                 <p className="max-w-xs text-sm text-zinc-500 dark:text-zinc-400">
                   {t("writingGuideUnlockLeftFirst")}
                 </p>
@@ -427,8 +419,8 @@ export function WritingTask1GuidePanel({
 
     return (
       <div className="space-y-4">
-        <div className="rounded-xl border border-zinc-200 bg-zinc-50/50 p-3 dark:border-zinc-700 dark:bg-zinc-800/50">
-          <p className="text-xs font-bold tracking-wide text-orange-600 dark:text-orange-400">
+        <div className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-2.5 dark:border-zinc-700 dark:bg-zinc-800/50">
+          <p className="text-sm font-bold tracking-wide text-orange-600 dark:text-orange-400">
             {t("writingGuideSentenceProgress")
               .replace("{current}", String(progress.currentStep))
               .replace("{total}", String(total))}{" "}
@@ -440,7 +432,7 @@ export function WritingTask1GuidePanel({
         </div>
 
         {currentSentence.hint ? (
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
             <span className="font-medium">{t("writingGuideHint")}: </span>
             {g(currentSentence.hint)}
           </p>
@@ -453,7 +445,7 @@ export function WritingTask1GuidePanel({
           rows={4}
           autoFocus
           placeholder={t("writingGuideSentencePlaceholder")}
-          className="w-full resize-y rounded-xl border border-zinc-200 bg-white px-3 py-3 text-sm text-zinc-900 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-200 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-orange-600 dark:focus:ring-orange-900/40"
+          className="w-full resize-y rounded-xl border border-zinc-200 bg-white px-3 py-3 text-base text-zinc-900 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-200 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-orange-600 dark:focus:ring-orange-900/40"
         />
         <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] text-zinc-500">
@@ -490,10 +482,10 @@ export function WritingTask1GuidePanel({
 
   return (
     <div
-      className={`grid min-h-0 gap-0 overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700 lg:h-[min(720px,72vh)] lg:min-h-[420px] ${gridCols}`}
+      className={`grid min-h-0 gap-0 overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700 lg:h-[min(820px,calc(100vh-10rem))] lg:min-h-[480px] ${gridCols}`}
     >
-      <div className="flex max-h-[50vh] min-h-[280px] flex-col border-b border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-700 dark:bg-zinc-950/50 lg:max-h-none lg:min-h-0 lg:border-b-0 lg:border-r">
-        <h3 className="mb-3 shrink-0 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+      <div className="flex max-h-[48vh] min-h-[240px] flex-col border-b border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-700 dark:bg-zinc-950/50 lg:max-h-none lg:min-h-0 lg:border-b-0 lg:border-r">
+        <h3 className="mb-2 shrink-0 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
           {t("writingGuidePanelTitle")}
         </h3>
         <div className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-1">
@@ -517,7 +509,7 @@ export function WritingTask1GuidePanel({
                   type="button"
                   disabled={!canExpand}
                   onClick={() => canExpand && setExpandedId(id)}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left disabled:cursor-not-allowed"
+                  className="flex w-full items-center gap-2 px-2.5 py-2 text-left disabled:cursor-not-allowed"
                   aria-expanded={expanded && canExpand}
                 >
                   {complete ? (
@@ -564,8 +556,8 @@ export function WritingTask1GuidePanel({
         </div>
       </div>
 
-      <div className="flex max-h-[50vh] min-h-[280px] flex-col p-4 lg:max-h-none lg:min-h-0">
-        <h3 className="mb-3 shrink-0 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+      <div className="flex max-h-[48vh] min-h-[240px] flex-col p-3 lg:max-h-none lg:min-h-0">
+        <h3 className="mb-2 shrink-0 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
           {t("writingGuideWritingPanelTitle")}
         </h3>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">

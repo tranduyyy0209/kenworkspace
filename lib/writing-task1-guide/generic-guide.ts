@@ -4,33 +4,255 @@ import {
 } from "@/lib/writing-hub-metadata";
 import type { WritingTask1Guide } from "./types";
 
-function isDynamicTask(prompt: string): boolean {
+/** Two maps / now vs future — not only year pairs (e.g. Islip now vs planned). */
+export function isMapComparisonTask(prompt: string): boolean {
+  const p = prompt.toLowerCase();
+  if (!/\bmaps?\b/.test(p)) return false;
+  return (
+    /\bmaps\b/.test(p) ||
+    /\d{4}\s+and\s+(?:in\s+)?\d{4}/.test(p) ||
+    /\bin \d{4} and in \d{4}/.test(p) ||
+    /\bas it is now\b/.test(p) ||
+    /\bplans?\s+for\b/.test(p) ||
+    /\bplanned\s+(?:development|changes?)\b/.test(p) ||
+    (/\bbefore\b/.test(p) && /\bafter\b/.test(p)) ||
+    /\btwo maps\b/.test(p) ||
+    /\bshow(s)?\s+.+\s+and\s+/.test(p)
+  );
+}
+
+function isDynamicChartTask(prompt: string, type: WritingTask1TypeId): boolean {
+  if (type === "map") return isMapComparisonTask(prompt);
   const p = prompt.toLowerCase();
   return (
     /\b(from|between)\s+\d{4}/.test(p) ||
     /\d{4}\s+and\s+\d{4}/.test(p) ||
     /over (?:a |the )?\d+/.test(p) ||
-    /in \d{4} and in \d{4}/.test(p) ||
-    (/two maps|the maps below/i.test(prompt) && /\d{4}/.test(p))
+    /in \d{4} and in \d{4}/.test(p)
   );
 }
 
-function introNoteFor(type: WritingTask1TypeId, dynamic: boolean): WritingTask1Guide["introNote"] {
-  if (type === "map") {
-    return dynamic
-      ? {
-          en: "Map comparison — describe what changed between the two years. Group body paragraphs by area or type of change (not sentence-by-sentence for every label).",
-          vi: "So sánh bản đồ — mô tả thay đổi giữa hai mốc thời gian. Body chia theo khu vực hoặc loại thay đổi (không liệt kê từng nhãn một câu).",
-        }
-      : {
-          en: "Map task — describe location, access routes, and main features. Overview = biggest / most noticeable areas.",
-          vi: "Bản đồ — mô tả vị trí, đường vào và đặc điểm chính. Overview = khu vực nổi bật nhất.",
-        };
-  }
+function mapIntroNote(comparison: boolean): WritingTask1Guide["introNote"] {
+  return comparison
+    ? {
+        en: "Map comparison — describe what changed (roads, buildings, access). Group body by area or type of change. No numbers unless the map shows them.",
+        vi: "So sánh bản đồ — mô tả thay đổi (đường, tòa nhà, lối vào). Body chia theo khu vực hoặc loại thay đổi. Không ghi số trừ khi bản đồ có.",
+      }
+    : {
+        en: "Single map — describe location, main routes, and key facilities. Overview = the most important areas / access points.",
+        vi: "Một bản đồ — mô tả vị trí, đường chính và cơ sở quan trọng. Overview = khu vực / lối vào nổi bật nhất.",
+      };
+}
+
+function mapPreWriteSteps(comparison: boolean): WritingTask1Guide["preWriteSteps"] {
+  const step1Body = comparison
+    ? {
+        en: "You have two maps (e.g. now vs planned / 2007 vs 2010). List what was added, removed, or moved — not every label in one sentence.",
+        vi: "Có hai bản đồ (vd. hiện tại vs kế hoạch / 2007 vs 2010). Liệt kê phần được thêm, bỏ, hoặc di dời — không mô tả từng nhãn một câu.",
+      }
+    : {
+        en: "One map — identify zones (north/south/centre), main roads, and facilities shown.",
+        vi: "Một bản đồ — xác định các khu (bắc/nam/trung tâm), đường chính và cơ sở trên hình.",
+      };
+
+  const groupingBullets = comparison
+    ? [
+        {
+          en: "Body 1 (3 sentences): Major changes — new roads, roundabout, housing, relocated hospital/park.",
+          vi: "Body 1 (3 câu): Thay đổi lớn — đường mới, vòng xoay, nhà ở, bệnh viện/công viên di dời.",
+        },
+        {
+          en: "Body 2 (3 sentences): Other details — parking, pedestrian paths, smaller additions or removals.",
+          vi: "Body 2 (3 câu): Chi tiết khác — bãi xe, lối đi bộ, thay đổi nhỏ hoặc bị bỏ.",
+        },
+      ]
+    : [
+        {
+          en: "Body 1 (3 sentences): One area or route cluster (e.g. north / main road east of river).",
+          vi: "Body 1 (3 câu): Một khu hoặc cụm đường (vd. phía bắc / đường chính phía đông).",
+        },
+        {
+          en: "Body 2 (3 sentences): Another area — contrast location or access.",
+          vi: "Body 2 (3 câu): Khu khác — tương phản vị trí hoặc lối vào.",
+        },
+      ];
+
+  return [
+    {
+      title: { en: "Step 1: Read the maps", vi: "Bước 1: Đọc bản đồ" },
+      body: step1Body,
+    },
+    {
+      title: { en: "Step 2: Body grouping", vi: "Bước 2: Chia body" },
+      body: {
+        en: "Group by place or type of change — not by chart-style “highest figures”:",
+        vi: "Chia theo địa điểm hoặc loại thay đổi — không theo kiểu “số cao nhất” của biểu đồ:",
+      },
+      bullets: groupingBullets,
+    },
+    {
+      title: { en: "Step 3: Sentence plan", vi: "Bước 3: Kế hoạch câu" },
+      body: {
+        en: "9 sentences: 1 intro + 2 overview + 3 body 1 + 3 body 2. Use was built / was replaced by / to the north of / located east of.",
+        vi: "9 câu: 1 intro + 2 overview + 3 body 1 + 3 body 2. Dùng was built / was replaced by / to the north of / located east of.",
+      },
+    },
+  ];
+}
+
+function mapSentences(comparison: boolean): WritingTask1Guide["sentences"] {
+  const introHint = comparison
+    ? {
+        en: "The maps illustrate how [place] has changed / will change between [now and the plan / the two years].",
+        vi: "Hai bản đồ thể hiện [địa điểm] thay đổi / sẽ thay đổi giữa [hiện tại và kế hoạch / hai mốc thời gian].",
+      }
+    : {
+        en: "The map shows the layout of [place], including [main features from the question].",
+        vi: "Bản đồ thể hiện bố cục [địa điểm], gồm [đặc điểm chính trong đề].",
+      };
+
+  return [
+    {
+      id: 1,
+      section: "introduction",
+      sectionLabel: "INTRODUCTION",
+      goal: {
+        en: "Opening: paraphrase what the map(s) show",
+        vi: "Mở bài: paraphrase bản đồ thể hiện gì",
+      },
+      hint: introHint,
+      theory: {
+        en: "Use illustrates / shows / compares. For two maps, mention both time points (now vs planned, or both years).",
+        vi: "Dùng illustrates / shows / compares. Hai bản đồ thì nêu cả hai mốc (hiện tại vs kế hoạch, hoặc hai năm).",
+      },
+    },
+    {
+      id: 2,
+      section: "overview",
+      sectionLabel: "OVERVIEW",
+      goal: {
+        en: "Overview 1: the biggest overall change or main layout",
+        vi: "Overview 1: thay đổi tổng thể lớn nhất hoặc bố cục chính",
+      },
+      hint: comparison
+        ? {
+            en: "Overall, the main change is … (e.g. a new roundabout / pedestrianisation / expansion to the east).",
+            vi: "Nhìn chung, thay đổi chính là … (vd. vòng xoay mới / khu đi bộ / mở rộng về phía đông).",
+          }
+        : {
+            en: "Overall, [place] is centred around … with … to the north/south.",
+            vi: "Nhìn chung, [địa điểm] tập trung quanh … với … ở phía bắc/nam.",
+          },
+    },
+    {
+      id: 3,
+      section: "overview",
+      sectionLabel: "OVERVIEW",
+      goal: {
+        en: "Overview 2: second general feature (access / green space / transport)",
+        vi: "Overview 2: đặc điểm tổng quát thứ hai (giao thông / cây xanh / đường vào)",
+      },
+      hint: comparison
+        ? {
+            en: "Another noticeable difference is … (car park removed, bus station added, etc.).",
+            vi: "Khác biệt đáng chú ý khác là … (bãi xe bị bỏ, thêm trạm xe buýt, v.v.).",
+          }
+        : {
+            en: "There is also … (a river / park / main road) running … through the area.",
+            vi: "Còn có … (sông / công viên / đường chính) chạy … qua khu vực.",
+          },
+    },
+    {
+      id: 4,
+      section: "body1",
+      sectionLabel: "BODY 1",
+      goal: {
+        en: "Body 1 — sentence 1: first major change or area",
+        vi: "Body 1 — câu 1: thay đổi lớn đầu tiên hoặc khu vực đầu",
+      },
+      hint: {
+        en: "Describe one clear change with location: A new road was built … / The school to the west was replaced by …",
+        vi: "Mô tả một thay đổi rõ với vị trí: Đường mới được xây … / Trường phía tây được thay bằng …",
+      },
+    },
+    {
+      id: 5,
+      section: "body1",
+      sectionLabel: "BODY 1",
+      goal: {
+        en: "Body 1 — sentence 2: linked detail in the same zone",
+        vi: "Body 1 — câu 2: chi tiết liên quan cùng khu",
+      },
+      hint: {
+        en: "Add a linker: whereas / while / in contrast, the … area …",
+        vi: "Thêm linker: whereas / while / in contrast, khu …",
+      },
+    },
+    {
+      id: 6,
+      section: "body1",
+      sectionLabel: "BODY 1",
+      goal: {
+        en: "Body 1 — sentence 3: finish the first group of changes",
+        vi: "Body 1 — câu 3: kết nhóm thay đổi đầu",
+      },
+      hint: {
+        en: "Complete Body 1 — stay in the same part of the map.",
+        vi: "Hoàn thiện Body 1 — vẫn trong cùng phần bản đồ.",
+      },
+    },
+    {
+      id: 7,
+      section: "body2",
+      sectionLabel: "BODY 2",
+      goal: {
+        en: "Body 2 — sentence 1: other area or smaller changes",
+        vi: "Body 2 — câu 1: khu khác hoặc thay đổi nhỏ hơn",
+      },
+      hint: {
+        en: "Turn to the other part: To the south-east, … / The northern section …",
+        vi: "Chuyển sang phần khác: Phía đông nam, … / Khu phía bắc …",
+      },
+    },
+    {
+      id: 8,
+      section: "body2",
+      sectionLabel: "BODY 2",
+      goal: {
+        en: "Body 2 — sentence 2: another specific feature or removal",
+        vi: "Body 2 — câu 2: đặc điểm cụ thể hoặc phần bị bỏ",
+      },
+      hint: {
+        en: "Use map verbs: was demolished / was converted into / remained unchanged.",
+        vi: "Động từ bản đồ: was demolished / was converted into / remained unchanged.",
+      },
+    },
+    {
+      id: 9,
+      section: "body2",
+      sectionLabel: "BODY 2",
+      goal: {
+        en: "Body 2 — sentence 3: final detail to close the description",
+        vi: "Body 2 — câu 3: chi tiết cuối để kết bài mô tả",
+      },
+      hint: {
+        en: "End with one last contrast or minor change — no conclusion opinion.",
+        vi: "Kết bằng một tương phản hoặc thay đổi nhỏ cuối — không đưa ý kiến.",
+      },
+    },
+  ];
+}
+
+function introNoteFor(
+  type: WritingTask1TypeId,
+  dynamic: boolean,
+  mapComparison: boolean,
+): WritingTask1Guide["introNote"] {
+  if (type === "map") return mapIntroNote(mapComparison);
   if (type === "process") {
     return {
-      en: "Process diagram — write in logical order (usually 9 sentences: intro → overview → 2 body paragraphs with 3 steps each). No opinion.",
-      vi: "Sơ đồ quy trình — viết theo thứ tự logic (thường 9 câu: intro → overview → 2 body, mỗi body ~3 bước). Không đưa ý kiến.",
+      en: "Process diagram — write in logical order (9 sentences: intro → overview → 2 body paragraphs with 3 steps each). No opinion.",
+      vi: "Sơ đồ quy trình — viết theo thứ tự logic (9 câu: intro → overview → 2 body, mỗi body ~3 bước). Không đưa ý kiến.",
     };
   }
   if (type === "pie") {
@@ -42,7 +264,7 @@ function introNoteFor(type: WritingTask1TypeId, dynamic: boolean): WritingTask1G
   if (type === "table") {
     return dynamic
       ? {
-          en: "Table with time periods — compare figures across years. Check if it is static (one year only) or dynamic (multiple years).",
+          en: "Table with time periods — compare figures across years. Check static (one year) vs dynamic (several years).",
           vi: "Bảng có mốc thời gian — so sánh số liệu qua các năm. Xác định static (một năm) hay dynamic (nhiều năm).",
         }
       : {
@@ -52,116 +274,93 @@ function introNoteFor(type: WritingTask1TypeId, dynamic: boolean): WritingTask1G
   }
   if (dynamic && (type === "line" || type === "bar" || type === "mixed")) {
     return {
-      en: "Dynamic chart — describe trends and key changes over the period. Overview = overall trend + notable high/low points.",
-      vi: "Biểu đồ dynamic — mô tả xu hướng và thay đổi chính trong giai đoạn. Overview = xu hướng chung + điểm cao/thấp đáng chú ý.",
+      en: "Dynamic chart — describe trends and key changes. Overview = overall trend + notable high/low points.",
+      vi: "Biểu đồ dynamic — mô tả xu hướng và thay đổi chính. Overview = xu hướng chung + điểm cao/thấp.",
     };
   }
   return {
-    en: "Task 1 — 9-sentence framework: Introduction (1) → Overview (2) → Body 1 (3) → Body 2 (3). Paraphrase the question; select and compare key features.",
-    vi: "Task 1 — khung 9 câu: Introduction (1) → Overview (2) → Body 1 (3) → Body 2 (3). Paraphrase đề; chọn và so sánh đặc điểm chính.",
+    en: "Task 1 — 9 sentences: Introduction (1) → Overview (2) → Body 1 (3) → Body 2 (3). Paraphrase; select key features.",
+    vi: "Task 1 — 9 câu: Introduction (1) → Overview (2) → Body 1 (3) → Body 2 (3). Paraphrase; chọn đặc điểm chính.",
   };
 }
 
 function preWriteStepsFor(
   type: WritingTask1TypeId,
   dynamic: boolean,
+  mapComparison: boolean,
 ): WritingTask1Guide["preWriteSteps"] {
+  if (type === "map") return mapPreWriteSteps(mapComparison);
+
   const chartLabel =
-    type === "map"
-      ? "map(s)"
-      : type === "process"
-        ? "process diagram"
-        : type === "table"
-          ? "table"
-          : type === "pie"
-            ? "pie chart(s)"
-            : type === "bar"
-              ? "bar chart(s)"
-              : type === "line"
-                ? "line graph"
-                : "chart(s)";
+    type === "process"
+      ? "process diagram"
+      : type === "table"
+        ? "table"
+        : type === "pie"
+          ? "pie chart(s)"
+          : type === "bar"
+            ? "bar chart(s)"
+            : type === "line"
+              ? "line graph"
+              : "chart(s)";
 
   const step1: WritingTask1Guide["preWriteSteps"][number] = {
     title: { en: "Step 1: Read the question", vi: "Bước 1: Đọc đề" },
     body: {
-      en: `Identify the ${chartLabel}, what is measured, and the time frame. ${dynamic ? "This is a dynamic task — you must describe change over time." : "Check whether numbers are for one year only (static) or several years."}`,
-      vi: `Xác định ${chartLabel}, đối tượng được đo và mốc thời gian. ${dynamic ? "Đây là bài dynamic — phải mô tả thay đổi theo thời gian." : "Kiểm tra số liệu là một năm (static) hay nhiều năm."}`,
+      en: `Identify the ${chartLabel} and the time frame. ${dynamic ? "Dynamic — describe change over time." : "Static — one time point; compare categories."}`,
+      vi: `Xác định ${chartLabel} và mốc thời gian. ${dynamic ? "Dynamic — mô tả thay đổi theo thời gian." : "Static — một mốc; so sánh các nhóm."}`,
     },
   };
 
-  const groupingBody =
-    type === "map" && dynamic
-      ? {
-          en: "Group changes — do not describe every label in one sentence each:",
-          vi: "Gom thay đổi — không mô tả từng nhãn một câu:",
-        }
-      : type === "process"
-        ? {
-            en: "Split the process into two stages for the body paragraphs:",
-            vi: "Chia quy trình thành 2 giai đoạn cho 2 body:",
-          }
-        : {
-            en: "Logical Framework — plan two body groups before you write:",
-            vi: "Logical Framework — lên kế hoạch 2 nhóm body trước khi viết:",
-          };
-
   const groupingBullets =
-    type === "map" && dynamic
+    type === "process"
       ? [
           {
-            en: "Body 1 (3 sentences): Major changes — e.g. new roads, new buildings, relocated facilities.",
-            vi: "Body 1 (3 câu): Thay đổi lớn — đường mới, tòa nhà mới, cơ sở được di dời.",
+            en: "Body 1 (3 sentences): First half of the process (early steps).",
+            vi: "Body 1 (3 câu): Nửa đầu quy trình.",
           },
           {
-            en: "Body 2 (3 sentences): Other details — parking, access routes, minor additions.",
-            vi: "Body 2 (3 câu): Chi tiết khác — bãi xe, lối vào, thay đổi nhỏ.",
+            en: "Body 2 (3 sentences): Second half (later steps → end product).",
+            vi: "Body 2 (3 câu): Nửa sau (bước cuối → sản phẩm).",
           },
         ]
-      : type === "process"
+      : dynamic
         ? [
             {
-              en: "Body 1 (3 sentences): First half of the process (early steps).",
-              vi: "Body 1 (3 câu): Nửa đầu quy trình (các bước đầu).",
+              en: "Body 1 (3 sentences): Main trend or highest figures in the first part of the period.",
+              vi: "Body 1 (3 câu): Xu hướng chính hoặc số cao nhất ở phần đầu.",
             },
             {
-              en: "Body 2 (3 sentences): Second half (later steps → end product).",
-              vi: "Body 2 (3 câu): Nửa sau (các bước cuối → sản phẩm).",
+              en: "Body 2 (3 sentences): Changes later / comparison with other categories.",
+              vi: "Body 2 (3 câu): Thay đổi về sau / so sánh nhóm khác.",
             },
           ]
-        : dynamic
-          ? [
-              {
-                en: "Body 1 (3 sentences): Main trend or highest figures in the first part of the period.",
-                vi: "Body 1 (3 câu): Xu hướng chính hoặc số cao nhất ở phần đầu giai đoạn.",
-              },
-              {
-                en: "Body 2 (3 sentences): Changes later / comparison with other categories.",
-                vi: "Body 2 (3 câu): Thay đổi về sau / so sánh với nhóm khác.",
-              },
-            ]
-          : [
-              {
-                en: "Body 1 (3 sentences): Highest / largest group — give exact figures.",
-                vi: "Body 1 (3 câu): Nhóm cao/lớn nhất — ghi số cụ thể.",
-              },
-              {
-                en: "Body 2 (3 sentences): Remaining groups — compare and contrast.",
-                vi: "Body 2 (3 câu): Nhóm còn lại — so sánh tương phản.",
-              },
-            ];
+        : [
+            {
+              en: "Body 1 (3 sentences): Highest / largest group — give exact figures.",
+              vi: "Body 1 (3 câu): Nhóm cao/lớn nhất — ghi số cụ thể.",
+            },
+            {
+              en: "Body 2 (3 sentences): Remaining groups — compare and contrast.",
+              vi: "Body 2 (3 câu): Nhóm còn lại — so sánh tương phản.",
+            },
+          ];
 
   return [
     step1,
     {
       title: { en: "Step 2: Body grouping", vi: "Bước 2: Chia body" },
-      body: groupingBody,
+      body: {
+        en: "Logical Framework — plan two body groups before you write:",
+        vi: "Logical Framework — lên kế hoạch 2 nhóm body trước khi viết:",
+      },
       bullets: groupingBullets,
     },
     {
       title: { en: "Step 3: Sentence plan", vi: "Bước 3: Kế hoạch câu" },
       body: {
-        en: "Write 9 sentences total: 1 introduction + 2 overview + 3 body 1 + 3 body 2. One main idea per sentence; include numbers where the visual gives them.",
-        vi: "Tổng 9 câu: 1 introduction + 2 overview + 3 body 1 + 3 body 2. Mỗi câu một ý chính; ghi số khi biểu đồ có số liệu.",
+        en: "9 sentences total: 1 introduction + 2 overview + 3 body 1 + 3 body 2. Include numbers where the visual gives them.",
+        vi: "Tổng 9 câu: 1 introduction + 2 overview + 3 body 1 + 3 body 2. Ghi số khi biểu đồ có số liệu.",
       },
     },
   ];
@@ -170,21 +369,22 @@ function preWriteStepsFor(
 function sentencesFor(
   type: WritingTask1TypeId,
   dynamic: boolean,
+  mapComparison: boolean,
 ): WritingTask1Guide["sentences"] {
+  if (type === "map") return mapSentences(mapComparison);
+
   const visual =
-    type === "map"
-      ? "map"
-      : type === "process"
-        ? "diagram"
-        : type === "table"
-          ? "table"
-          : type === "pie"
-            ? "pie chart"
-            : type === "bar"
-              ? "bar chart"
-              : type === "line"
-                ? "line graph"
-                : "chart";
+    type === "process"
+      ? "diagram"
+      : type === "table"
+        ? "table"
+        : type === "pie"
+          ? "pie chart"
+          : type === "bar"
+            ? "bar chart"
+            : type === "line"
+              ? "line graph"
+              : "chart";
 
   const introHint = dynamic
     ? {
@@ -196,32 +396,20 @@ function sentencesFor(
         vi: `${visual} thể hiện / so sánh … [paraphrase đề].`,
       };
 
-  const overview1 =
-    type === "map" && dynamic
-      ? {
-          en: "Overall, the most noticeable change is … (e.g. new roundabout / relocated car park).",
-          vi: "Nhìn chung, thay đổi rõ nhất là … (vd. vòng xoay mới / bãi xe di dời).",
-        }
-      : {
-          en: "Overall, the highest / largest figure is …, while the lowest is …",
-          vi: "Nhìn chung, số cao/lớn nhất là …, còn thấp nhất là …",
-        };
+  const overview1 = {
+    en: "Overall, the highest / largest figure is …, while the lowest is …",
+    vi: "Nhìn chung, số cao/lớn nhất là …, còn thấp nhất là …",
+  };
 
-  const overview2 =
-    type === "map" && dynamic
-      ? {
-          en: "Another key difference is … (access / transport / new facilities).",
-          vi: "Khác biệt quan trọng khác là … (lối vào / giao thông / cơ sở mới).",
-        }
-      : dynamic
-        ? {
-            en: "There was also a clear trend of … over the period.",
-            vi: "Còn có xu hướng rõ là … trong giai đoạn.",
-          }
-        : {
-            en: "… also stands out when comparing categories / regions.",
-            vi: "… cũng nổi bật khi so sánh các nhóm / khu vực.",
-          };
+  const overview2 = dynamic
+    ? {
+        en: "There was also a clear trend of … over the period.",
+        vi: "Còn có xu hướng rõ là … trong giai đoạn.",
+      }
+    : {
+        en: "… also stands out when comparing categories / regions.",
+        vi: "… cũng nổi bật khi so sánh các nhóm / khu vực.",
+      };
 
   return [
     {
@@ -234,8 +422,8 @@ function sentencesFor(
       },
       hint: introHint,
       theory: {
-        en: "Do not copy the question. Use illustrates / shows / compares. Mention years if the task is dynamic.",
-        vi: "Không copy đề. Dùng illustrates / shows / compares. Ghi năm nếu bài dynamic.",
+        en: "Do not copy the question. Use illustrates / shows / compares.",
+        vi: "Không copy đề. Dùng illustrates / shows / compares.",
       },
     },
     {
@@ -247,10 +435,6 @@ function sentencesFor(
         vi: "Overview 1: đặc điểm tổng thể chính",
       },
       hint: overview1,
-      theory: {
-        en: "Overview must be general — no specific street names unless they are the main message.",
-        vi: "Overview mang tính tổng quát — không liệt kê chi tiết nhỏ.",
-      },
     },
     {
       id: 3,
@@ -271,8 +455,8 @@ function sentencesFor(
         vi: "Body 1 — câu 1: chi tiết chính đầu tiên (có số nếu có)",
       },
       hint: {
-        en: "Start Body 1 with your strongest group / biggest change. Include a figure if shown.",
-        vi: "Mở Body 1 bằng nhóm/thay đổi mạnh nhất. Ghi số nếu có trên hình.",
+        en: "Start Body 1 with your strongest group. Include a figure if shown.",
+        vi: "Mở Body 1 bằng nhóm mạnh nhất. Ghi số nếu có.",
       },
     },
     {
@@ -284,8 +468,8 @@ function sentencesFor(
         vi: "Body 1 — câu 2: phát triển hoặc so sánh trong cùng nhóm",
       },
       hint: {
-        en: "Add a linker: whereas / while / compared to / in contrast.",
-        vi: "Thêm linker: whereas / while / compared to / in contrast.",
+        en: "Linker: whereas / while / compared to / in contrast.",
+        vi: "Linker: whereas / while / compared to / in contrast.",
       },
     },
     {
@@ -297,8 +481,8 @@ function sentencesFor(
         vi: "Body 1 — câu 3: hoàn thiện nhóm đầu",
       },
       hint: {
-        en: "Finish the first grouping — do not start Body 2 content here.",
-        vi: "Kết nhóm đầu — chưa chuyển sang nội dung Body 2.",
+        en: "Finish the first grouping — do not start Body 2 here.",
+        vi: "Kết nhóm đầu — chưa chuyển sang Body 2.",
       },
     },
     {
@@ -307,11 +491,11 @@ function sentencesFor(
       sectionLabel: "BODY 2",
       goal: {
         en: "Body 2 — sentence 1: second group or remaining changes",
-        vi: "Body 2 — câu 1: nhóm thứ hai hoặc thay đổi còn lại",
+        vi: "Body 2 — câu 1: nhóm thứ hai hoặc phần còn lại",
       },
       hint: {
-        en: "Open Body 2 with the other category / smaller changes / later period.",
-        vi: "Mở Body 2 bằng nhóm còn lại / thay đổi nhỏ hơn / giai đoạn sau.",
+        en: "Open Body 2 with the other category or later period.",
+        vi: "Mở Body 2 bằng nhóm khác hoặc giai đoạn sau.",
       },
     },
     {
@@ -323,8 +507,8 @@ function sentencesFor(
         vi: "Body 2 — câu 2: so sánh hoặc thêm số liệu",
       },
       hint: {
-        en: "Use precise language: increased / decreased / remained / was replaced by.",
-        vi: "Dùng từ chính xác: increased / decreased / remained / was replaced by.",
+        en: "Use: increased / decreased / remained / was replaced by.",
+        vi: "Dùng: increased / decreased / remained / was replaced by.",
       },
     },
     {
@@ -336,8 +520,8 @@ function sentencesFor(
         vi: "Body 2 — câu 3: chi tiết cuối hoặc số thấp nhất",
       },
       hint: {
-        en: "End with a clear final point — often the smallest figure or last step in a process.",
-        vi: "Kết bằng điểm rõ ràng — thường là số thấp nhất hoặc bước cuối quy trình.",
+        en: "End with a clear final point.",
+        vi: "Kết bằng điểm rõ ràng.",
       },
     },
   ];
@@ -346,14 +530,15 @@ function sentencesFor(
 /** Universal 9-sentence guide for any Task 1 prompt (when no task-specific guide exists). */
 export function buildGenericTask1Guide(prompt: string): WritingTask1Guide {
   const type = classifyWritingTask1Type(prompt);
-  const dynamic = isDynamicTask(prompt);
+  const mapComparison = type === "map" && isMapComparisonTask(prompt);
+  const dynamic = isDynamicChartTask(prompt, type);
   const chartType =
     type === "table" && !dynamic ? "static_table" : type;
 
   return {
     chartType: chartType as WritingTask1Guide["chartType"],
-    introNote: introNoteFor(type, dynamic),
-    preWriteSteps: preWriteStepsFor(type, dynamic),
-    sentences: sentencesFor(type, dynamic),
+    introNote: introNoteFor(type, dynamic, mapComparison),
+    preWriteSteps: preWriteStepsFor(type, dynamic, mapComparison),
+    sentences: sentencesFor(type, dynamic, mapComparison),
   };
 }
