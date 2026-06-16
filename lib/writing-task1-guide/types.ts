@@ -21,8 +21,18 @@ export type WritingTask1GuideSentence = {
   theory?: GuideLocaleCopy;
 };
 
+export type WritingTask1GuideChartType =
+  | "static_table"
+  | "line"
+  | "bar"
+  | "pie"
+  | "table"
+  | "map"
+  | "process"
+  | "mixed";
+
 export type WritingTask1Guide = {
-  chartType: "static_table";
+  chartType: WritingTask1GuideChartType;
   introNote: GuideLocaleCopy;
   preWriteSteps: WritingTask1PreWriteStep[];
   sentences: WritingTask1GuideSentence[];

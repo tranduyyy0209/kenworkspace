@@ -71,10 +71,15 @@ export default function WritingTestPage() {
     const data = useMemo(() => getWritingTest(setId, testId), [setId, testId]);
     const content = useMemo(() => getWritingContent(setId, testId), [setId, testId]);
     const task1Guide = useMemo(
-        () => getWritingTask1Guide(setId, testId),
-        [setId, testId],
+        () =>
+            content?.task1.prompt
+                ? getWritingTask1Guide(setId, testId, {
+                      prompt: content.task1.prompt,
+                  })
+                : null,
+        [setId, testId, content?.task1.prompt],
     );
-    const showTask1GuideTab = Boolean(task1Guide);
+    const showTask1GuideTab = Boolean(content?.task1.prompt);
     const showTask2GuideTab = Boolean(content?.task2?.prompt);
     const [task1Mode, setTask1Mode] = useState<"free" | "guide">("free");
     const [guideProgress, setGuideProgress] = useState<WritingTask1GuideProgress>(
@@ -556,6 +561,7 @@ export default function WritingTestPage() {
                 <WritingTask1GuidePanel
                   guide={task1Guide}
                   prompt={content.task1.prompt}
+                  imageUrl={content.task1.imageUrl}
                   progress={guideProgress}
                   readOnly={!canEditAnswers}
                   locale={locale}

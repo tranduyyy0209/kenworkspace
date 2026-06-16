@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import {
   Check,
   ChevronDown,
@@ -28,6 +29,7 @@ import type { TranslationKey } from "@/lib/i18n";
 type Props = {
   guide: WritingTask1Guide;
   prompt: string;
+  imageUrl?: string | null;
   progress: WritingTask1GuideProgress;
   readOnly?: boolean;
   locale: "en" | "vi";
@@ -58,6 +60,38 @@ function wordCount(text: string): number {
   const trimmed = text.trim();
   if (!trimmed) return 0;
   return trimmed.split(/\s+/).length;
+}
+
+function TaskVisual({
+  guide,
+  imageUrl,
+  compact = false,
+}: {
+  guide: WritingTask1Guide;
+  imageUrl?: string | null;
+  compact?: boolean;
+}) {
+  if (guide.tableRows?.length) {
+    return <DataTable guide={guide} compact={compact} />;
+  }
+  if (imageUrl) {
+    return (
+      <div
+        className={`relative w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700 ${
+          compact ? "aspect-video max-h-40" : "aspect-video max-h-56"
+        }`}
+      >
+        <Image
+          src={imageUrl}
+          alt=""
+          fill
+          className="object-contain"
+          unoptimized
+        />
+      </div>
+    );
+  }
+  return null;
 }
 
 function DataTable({ guide, compact = false }: { guide: WritingTask1Guide; compact?: boolean }) {
@@ -106,6 +140,7 @@ function DataTable({ guide, compact = false }: { guide: WritingTask1Guide; compa
 export function WritingTask1GuidePanel({
   guide,
   prompt,
+  imageUrl,
   progress,
   readOnly = false,
   locale,
@@ -202,7 +237,7 @@ export function WritingTask1GuidePanel({
           <p className="rounded-lg border border-amber-200/80 bg-amber-50/60 px-3 py-2 text-xs text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-100">
             {g(guide.introNote)}
           </p>
-          <DataTable guide={guide} />
+          <TaskVisual guide={guide} imageUrl={imageUrl} />
           {guide.preWriteSteps[0] ? (
             <div>
               {guide.preWriteSteps[0].title ? (
@@ -343,6 +378,17 @@ export function WritingTask1GuidePanel({
               {prompt}
             </p>
           </div>
+          {imageUrl ? (
+            <div className="relative mb-3 aspect-video max-h-48 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700">
+              <Image
+                src={imageUrl}
+                alt=""
+                fill
+                className="object-contain"
+                unoptimized
+              />
+            </div>
+          ) : null}
           <div className="flex flex-1 flex-col items-center justify-center gap-4 px-2 py-6 text-center">
             {ready ? (
               <>
