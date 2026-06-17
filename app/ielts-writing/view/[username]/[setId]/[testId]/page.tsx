@@ -5,7 +5,12 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { notFound, useParams } from "next/navigation";
 import { BookText, ChevronLeft, Link2 } from "lucide-react";
-import { WritingFeedbackPanel } from "@/components/ielts";
+import {
+  AddFlashcardModal,
+  IeltsExamLookupStack,
+  WritingFeedbackPanel,
+  type IeltsExamToolbarState,
+} from "@/components/ielts";
 import { WritingTask1ChartVisual } from "@/components/ielts-writing/WritingTask1ChartVisual";
 import { getWritingTest } from "@/lib/writing-data";
 import { getWritingContent } from "@/lib/writing-content";
@@ -18,6 +23,7 @@ import {
   upsertPublicWriting,
 } from "@/lib/writing-progress";
 import { countWordsFromHtml } from "@/lib/diary-stats";
+import { essayPlainTextFromHtml } from "@/lib/ielts-writing-feedback";
 
 const RichTextEditor = dynamic(
   () => import("@/components/RichTextEditor").then((m) => m.RichTextEditor),
@@ -59,6 +65,14 @@ export default function WritingPublicViewPage() {
   const [linkCopied, setLinkCopied] = useState(false);
   const readyRef = useRef(false);
   const skipSaveRef = useRef(true);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  const [essayToolbar, setEssayToolbar] = useState<
+    (IeltsExamToolbarState & { task: 1 | 2 }) | null
+  >(null);
+  const [showFlashcardModal, setShowFlashcardModal] = useState(false);
+  const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
+  const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
 
   const shareUrl =
     typeof window !== "undefined"
@@ -194,7 +208,10 @@ export default function WritingPublicViewPage() {
           <p className="text-zinc-600 dark:text-zinc-400">{t("writingNotPublic")}</p>
         </div>
       ) : content || isCustom ? (
-        <div className="space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <div
+          ref={contentRef}
+          className="space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+        >
           <section className="border-b border-zinc-200 pb-8 dark:border-zinc-700">
             <h2 className="mb-3 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
               {t("writingTask1")}
@@ -221,6 +238,15 @@ export default function WritingPublicViewPage() {
               onChange={setTask1Html}
               placeholder={t("writingTask1Placeholder")}
               minHeightClassName="min-h-[200px]"
+              onTextSelected={(text, x, y) => {
+                setEssayToolbar({
+                  anchor: { x, top: y - 8, bottom: y },
+                  selectedText: text,
+                  sentenceContext: essayPlainTextFromHtml(task1Html),
+                  hasHighlightId: false,
+                  task: 1,
+                });
+              }}
             />
             {task1Fb ? (
               <WritingFeedbackPanel task={1} feedback={task1Fb} t={t} />
@@ -243,11 +269,50 @@ export default function WritingPublicViewPage() {
               onChange={setTask2Html}
               placeholder={t("writingTask2Placeholder")}
               minHeightClassName="min-h-[300px]"
+              onTextSelected={(text, x, y) => {
+                setEssayToolbar({
+                  anchor: { x, top: y - 8, bottom: y },
+                  selectedText: text,
+                  sentenceContext: essayPlainTextFromHtml(task2Html),
+                  hasHighlightId: false,
+                  task: 2,
+                });
+              }}
             />
             {task2Fb ? (
               <WritingFeedbackPanel task={2} feedback={task2Fb} t={t} />
             ) : null}
           </section>
+
+          {essayToolbar ? (
+            <IeltsExamLookupStack
+              toolbar={essayToolbar}
+              dismissRootRef={contentRef}
+              showHighlightButtons={false}
+              onHighlight={() => {}}
+              onUnhighlight={() => {}}
+              onFlashcard={(word) => {
+                setFlashcardInitialWord(word);
+                setFlashcardInitialExample(essayToolbar.sentenceContext?.trim() ?? "");
+                setShowFlashcardModal(true);
+                setEssayToolbar(null);
+              }}
+              onAiReview={() => {}}
+              onClose={() => setEssayToolbar(null)}
+            />
+          ) : null}
+
+          {showFlashcardModal ? (
+            <AddFlashcardModal
+              initialWord={flashcardInitialWord}
+              initialExample={flashcardInitialExample}
+              onClose={() => {
+                setShowFlashcardModal(false);
+                setFlashcardInitialWord("");
+                setFlashcardInitialExample("");
+              }}
+            />
+          ) : null}
         </div>
       ) : (
         <div className="rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-zinc-900">
