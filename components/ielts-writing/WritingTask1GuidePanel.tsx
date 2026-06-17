@@ -71,6 +71,68 @@ function wordCount(text: string): number {
   return trimmed.split(/\s+/).length;
 }
 
+function sentenceHelperFallback(
+  section: WritingTask1GuideSection,
+  goalText: string,
+): { goal: string; examples: string[]; avoid: string[] } {
+  if (section === "introduction") {
+    return {
+      goal: goalText || "Paraphrase the task statement in your own words.",
+      examples: [
+        "The maps illustrate how an industrial area in Norbiton is expected to change in the future.",
+        "The diagrams compare the current layout of Norbiton industrial area with its planned future development.",
+      ],
+      avoid: [
+        "Do not copy the question word-for-word.",
+        "Do not describe small details yet.",
+      ],
+    };
+  }
+  if (section === "overview") {
+    return {
+      goal: goalText || "Describe the biggest overall change, not small details.",
+      examples: [
+        "Overall, the industrial area will be transformed into a residential area with more public facilities.",
+        "Overall, the site is planned to become more developed and less industrial in the future.",
+      ],
+      avoid: [
+        "Do not list every new building.",
+        "Do not include exact positions unless they are very general.",
+      ],
+    };
+  }
+  return {
+    goal: goalText || "Describe specific changes clearly and compare the two maps.",
+    examples: [
+      "Several factories will be removed and replaced by housing.",
+      "A new road will be built to connect the roundabout with the northern area.",
+    ],
+    avoid: [
+      "Do not repeat the overview.",
+      "Do not describe features without comparing now vs future.",
+    ],
+  };
+}
+
+function thinkAboutFallback(section: WritingTask1GuideSection): string[] {
+  if (section === "overview") {
+    return [
+      "What is the biggest transformation overall?",
+      "Industrial → residential? Transport upgrades? New public facilities?",
+    ];
+  }
+  if (section === "introduction") {
+    return [
+      "What does the task show (maps/diagrams) and what time points are compared?",
+      "Can you paraphrase the prompt without copying it?",
+    ];
+  }
+  return [
+    "What changed between now and the plan?",
+    "Can you describe the change + location clearly?",
+  ];
+}
+
 function SentenceFeedbackCard({
   feedback,
   t,
@@ -96,14 +158,14 @@ function SentenceFeedbackCard({
           ))}
         </ul>
       ) : null}
-      {feedback.to_improve.length > 0 ? (
+      {!feedback.acceptable && feedback.to_improve.length > 0 ? (
         <ul className="mt-2 list-disc pl-4 text-zinc-600 dark:text-zinc-400">
           {feedback.to_improve.map((s) => (
             <li key={s}>{s}</li>
           ))}
         </ul>
       ) : null}
-      {feedback.improved_text ? (
+      {!feedback.acceptable && feedback.improved_text ? (
         <>
           <p className="mt-2 text-xs text-zinc-500">{t("writingT2ImprovedVersion")}</p>
           <p className="mt-1 whitespace-pre-wrap rounded border border-zinc-200 bg-white p-2 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
@@ -200,7 +262,7 @@ export function WritingTask1GuidePanel({
   const total = guide.sentences.length;
   const preDone = guidePreWriteStepsDone(progress);
   const activeId = activeGuideChecklistId(progress, guide);
-  const [expandedId, setExpandedId] = useState<GuideChecklistId>(activeId);
+  const [expandedId, setExpandedId] = useState<GuideChecklistId | null>(activeId);
   const [showAllDoneScreen, setShowAllDoneScreen] = useState(false);
   const [sentenceFeedback, setSentenceFeedback] =
     useState<Task1GuideSentenceFeedback | null>(null);
@@ -218,7 +280,8 @@ export function WritingTask1GuidePanel({
   const currentChecked = Boolean(progress.sentenceChecked[currentIdx]);
 
   useEffect(() => {
-    setExpandedId(activeId);
+    // Auto-focus the active step unless user collapsed it.
+    setExpandedId((prev) => (prev === null ? null : activeId));
   }, [activeId]);
 
   useEffect(() => {
@@ -234,14 +297,15 @@ export function WritingTask1GuidePanel({
     }
   }, [progress.currentStep, progress.sentenceChecked]);
 
-  const gridCols = referenceVisualShownAside
+  const mergedGuideAndWriting = referenceVisualShownAside;
+  const gridCols = mergedGuideAndWriting
     ? "lg:grid-cols-1"
     : progress.preWriteDone
       ? "lg:grid-cols-[35fr_65fr]"
-      : "lg:grid-cols-[55fr_45fr]";
+      : "lg:grid-cols-[45fr_55fr]";
 
-  const guideColumnClass = referenceVisualShownAside
-    ? "lg:max-h-[min(42vh,360px)] lg:border-b lg:border-r-0"
+  const guideColumnClass = mergedGuideAndWriting
+    ? "lg:border-b"
     : "lg:border-b-0 lg:border-r";
 
   const updateDraft = (index: number, value: string) => {
@@ -364,6 +428,38 @@ export function WritingTask1GuidePanel({
     [progress, guide, t, activeId],
   );
 
+  const completedSteps = useMemo(
+    () => checklistRows.filter((x) => x.complete).length,
+    [checklistRows],
+  );
+  const totalSteps = checklistRows.length;
+  const progressPct =
+    totalSteps > 0 ? Math.round((completedSteps / totalSteps) * 100) : 0;
+  const completedLabels = useMemo(
+    () => checklistRows.filter((x) => x.complete).map((x) => x.label),
+    [checklistRows],
+  );
+
+  const sectionProgress = useMemo(() => {
+    const out: Partial<Record<GuideChecklistId, { done: number; total: number }>> = {};
+    for (const id of GUIDE_CHECKLIST_ORDER) {
+      if (id === "understand") {
+        out[id] = { done: preDone >= 1 ? 1 : 0, total: 1 };
+        continue;
+      }
+      if (id === "grouping") {
+        out[id] = { done: preDone >= 2 ? 1 : 0, total: 1 };
+        continue;
+      }
+      const section = CHECKLIST_TO_SECTION[id];
+      if (!section) continue;
+      const { steps } = guideSectionSentenceRange(section, guide);
+      const done = steps.filter((s) => Boolean(progress.sentenceChecked[s - 1])).length;
+      out[id] = { done, total: steps.length };
+    }
+    return out;
+  }, [guide, preDone, progress.sentenceChecked]);
+
   const renderChecklistBody = (id: GuideChecklistId) => {
     if (id === "understand") {
       return (
@@ -438,9 +534,21 @@ export function WritingTask1GuidePanel({
     const section = CHECKLIST_TO_SECTION[id];
     if (!section) return null;
     const { steps } = guideSectionSentenceRange(section, guide);
+    const currentOnly =
+      progress.preWriteDone && currentSentence?.section === section
+        ? steps.filter((s) => s === progress.currentStep)
+        : [];
+    const stepsToShow = currentOnly.length ? currentOnly : steps.slice(0, 0);
+    if (stepsToShow.length === 0) {
+      return (
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          Complete the current step to continue.
+        </p>
+      );
+    }
     return (
       <ol className="space-y-2 text-sm leading-snug text-zinc-700 dark:text-zinc-300">
-        {steps.map((stepNum) => {
+        {stepsToShow.map((stepNum) => {
           const s = guide.sentences[stepNum - 1]!;
           const done = Boolean(progress.sentenceDrafts[stepNum - 1]?.trim());
           const checked = Boolean(progress.sentenceChecked[stepNum - 1]);
@@ -473,7 +581,7 @@ export function WritingTask1GuidePanel({
                     <button
                       type="button"
                       onClick={() => goToSentence(stepNum)}
-                      className={`text-left font-medium ${
+                      className={`w-full min-w-0 whitespace-normal break-words text-left font-medium leading-snug ${
                         isCurrent
                           ? "text-orange-800 dark:text-orange-200"
                           : "text-zinc-900 hover:underline dark:text-zinc-100"
@@ -482,7 +590,7 @@ export function WritingTask1GuidePanel({
                       {g(s.goal)}
                     </button>
                   ) : (
-                    <p className="font-medium text-zinc-900 dark:text-zinc-100">
+                    <p className="min-w-0 whitespace-normal break-words font-medium leading-snug text-zinc-900 dark:text-zinc-100">
                       {g(s.goal)}
                     </p>
                   )}
@@ -581,24 +689,82 @@ export function WritingTask1GuidePanel({
 
     return (
       <div className="space-y-4">
-        <div className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-2.5 dark:border-zinc-700 dark:bg-zinc-800/50">
-          <p className="text-sm font-bold tracking-wide text-orange-600 dark:text-orange-400">
-            {t("writingGuideSentenceProgress")
-              .replace("{current}", String(progress.currentStep))
-              .replace("{total}", String(total))}{" "}
-            · {currentSentence.sectionLabel}
-          </p>
-          <p className="mt-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-            {g(currentSentence.goal)}
-          </p>
-        </div>
+        {(() => {
+          const goalText = g(currentSentence.goal);
+          const raw = currentSentence as unknown as {
+            examples?: string[] | { en?: string[]; vi?: string[] };
+            avoid?: string[] | { en?: string[]; vi?: string[] };
+          };
+          const localeKey = locale === "vi" ? "vi" : "en";
+          const examples =
+            Array.isArray(raw.examples)
+              ? raw.examples
+              : raw.examples && typeof raw.examples === "object"
+                ? (raw.examples[localeKey] ?? [])
+                : [];
+          const avoid =
+            Array.isArray(raw.avoid)
+              ? raw.avoid
+              : raw.avoid && typeof raw.avoid === "object"
+                ? (raw.avoid[localeKey] ?? [])
+                : [];
+          const fallback = sentenceHelperFallback(currentSentence.section, goalText);
 
-        {currentSentence.hint ? (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            <span className="font-medium">{t("writingGuideHint")}: </span>
-            {g(currentSentence.hint)}
-          </p>
-        ) : null}
+          const finalGoal =
+            goalText && goalText.trim().length <= 72 ? goalText : fallback.goal;
+          const finalExamples = examples.length ? examples : fallback.examples;
+          const finalAvoid = avoid.length ? avoid : fallback.avoid;
+
+          return (
+            <div className="space-y-2 rounded-xl border border-zinc-200 bg-white p-3 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+              <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                {g(currentSentence.goal)}
+              </p>
+              <div>
+                <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  Goal
+                </p>
+                <p className="mt-1 text-zinc-700 dark:text-zinc-200">{finalGoal}</p>
+              </div>
+              <div className="rounded-lg border border-zinc-200/70 bg-zinc-50/60 p-2.5 dark:border-zinc-700 dark:bg-zinc-800/40">
+                <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  Examples
+                </p>
+                <ul className="mt-1 space-y-1 text-zinc-700 dark:text-zinc-200">
+                  {finalExamples.slice(0, 2).map((ex) => (
+                    <li key={ex} className="break-words">
+                      • {ex}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="rounded-lg border border-zinc-200/70 bg-zinc-50/60 p-2.5 dark:border-zinc-700 dark:bg-zinc-800/40">
+                <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  Avoid
+                </p>
+                <ul className="mt-1 space-y-1 text-zinc-700 dark:text-zinc-200">
+                  {finalAvoid.slice(0, 2).map((x) => (
+                    <li key={x} className="break-words">
+                      • {x}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          );
+        })()}
+
+        <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-sm text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/20 dark:text-sky-100">
+          <p className="text-xs font-semibold">Think about</p>
+          <ul className="mt-2 list-disc space-y-1 pl-4 text-sky-900/90 dark:text-sky-100/90">
+            {(currentSentence.hint
+              ? [g(currentSentence.hint)]
+              : thinkAboutFallback(currentSentence.section)
+            ).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
 
         <textarea
           value={progress.sentenceDrafts[currentIdx] ?? ""}
@@ -606,7 +772,13 @@ export function WritingTask1GuidePanel({
           readOnly={readOnly}
           rows={4}
           autoFocus
-          placeholder={t("writingGuideSentencePlaceholder")}
+          placeholder={`${
+            currentSentence.section === "overview"
+              ? "Start with: Overall, the industrial area will…"
+              : currentSentence.section === "introduction"
+                ? "Start with: The maps illustrate how…"
+                : "Start with: In the planned development,…"
+          }\n\n${t("writingGuideSentencePlaceholder")}`}
           className="w-full resize-y rounded-xl border border-zinc-200 bg-white px-3 py-3 text-base text-zinc-900 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-200 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-orange-600 dark:focus:ring-orange-900/40"
         />
 
@@ -649,7 +821,7 @@ export function WritingTask1GuidePanel({
                   disabled={!progress.sentenceDrafts[currentIdx]?.trim() || aiLoading}
                   className="inline-flex items-center gap-1 rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {t("writingGuideCheckSentence")}
+                  Check & Improve
                 </button>
               ) : (
                 <button
@@ -685,92 +857,126 @@ export function WritingTask1GuidePanel({
     );
   };
 
+  const guidePanel = (
+    <div
+      className={`flex min-h-[240px] flex-col border-b border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-700 dark:bg-zinc-950/50 ${guideColumnClass}`}
+    >
+      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+        <h3 className="min-w-0 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          Writing Framework
+        </h3>
+        <p className="shrink-0 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+          {completedSteps}/{totalSteps}
+        </p>
+      </div>
+      <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+        <div
+          className="h-full rounded-full bg-sky-500 transition-[width] duration-300"
+          style={{ width: `${progressPct}%` }}
+        />
+      </div>
+      <p className="mb-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+        {"█".repeat(Math.floor(progressPct / 10))}
+        {"░".repeat(10 - Math.floor(progressPct / 10))} {progressPct}%
+      </p>
+      {completedLabels.length ? (
+        <p className="mb-2 line-clamp-2 text-[11px] text-emerald-700 dark:text-emerald-300">
+          ✓ {completedLabels.join(" · ")}
+        </p>
+      ) : null}
+      <div className="space-y-1 pr-1">
+        {checklistRows.map(({ id, label, unlocked, complete, active }) => {
+          const expanded = expandedId === id;
+          const canExpand = unlocked;
+          const state = complete ? "completed" : active ? "current" : "upcoming";
+          if (state === "completed") return null;
+          const prog = sectionProgress[id];
+          return (
+            <div
+              key={id}
+              className={`overflow-hidden rounded-xl border ${
+                state === "current"
+                  ? "border-sky-300 bg-sky-50/60 shadow-sm dark:border-sky-800 dark:bg-sky-950/20"
+                  : "border-zinc-200 bg-white/60 dark:border-zinc-700 dark:bg-zinc-900/40"
+              }`}
+            >
+              <button
+                type="button"
+                disabled={!canExpand}
+                onClick={() =>
+                  canExpand &&
+                  setExpandedId((prev) => (prev === id ? null : id))
+                }
+                className="flex w-full items-center gap-2 px-2.5 py-2 text-left disabled:cursor-not-allowed"
+                aria-expanded={expanded && canExpand}
+              >
+                {!unlocked ? (
+                  <Lock className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
+                ) : (
+                  <span
+                    className={`mt-0.5 inline-block h-3.5 w-3.5 shrink-0 rounded-full border-2 ${
+                      state === "current"
+                        ? "border-sky-500 bg-sky-500/20"
+                        : "border-zinc-300 bg-transparent dark:border-zinc-600"
+                    }`}
+                    aria-hidden
+                  />
+                )}
+                <span
+                  className={`flex-1 text-sm font-medium ${
+                    state === "current"
+                      ? "text-sky-800 dark:text-sky-200"
+                      : !unlocked
+                        ? "text-zinc-400 dark:text-zinc-500"
+                        : "text-zinc-600 dark:text-zinc-300"
+                  }`}
+                >
+                  {state === "current" ? `▶ ${label}` : !unlocked ? `🔒 ${label}` : `○ ${label}`}
+                  {prog ? ` (${prog.done}/${prog.total})` : ""}
+                </span>
+                {canExpand ? (
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-zinc-400 transition ${expanded ? "rotate-180" : ""}`}
+                    aria-hidden
+                  />
+                ) : null}
+              </button>
+              {expanded && canExpand ? (
+                <div className="border-t border-zinc-100 px-3 pb-3 pt-2 dark:border-zinc-800">
+                  {renderChecklistBody(id)}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const writingPanel = (
+    <div className="flex flex-col p-3">
+      <div className="pr-1">
+        {renderWritingPanel()}
+      </div>
+    </div>
+  );
+
   return (
     <div
-      className={`grid min-h-0 gap-0 overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700 lg:h-[min(820px,calc(100vh-10rem))] lg:min-h-[480px] ${gridCols}`}
+      className={`grid gap-0 rounded-xl border border-zinc-200 dark:border-zinc-700 ${gridCols}`}
     >
-      <div
-        className={`flex max-h-[48vh] min-h-[240px] flex-col border-b border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-700 dark:bg-zinc-950/50 lg:max-h-none lg:min-h-0 ${guideColumnClass}`}
-      >
-        <h3 className="mb-2 shrink-0 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-          {t("writingGuidePanelTitle")}
-        </h3>
-        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-1">
-          {checklistRows.map(({ id, label, unlocked, complete, active }) => {
-            const expanded = expandedId === id;
-            const canExpand = unlocked;
-            return (
-              <div
-                key={id}
-                className={`overflow-hidden rounded-xl border ${
-                  active
-                    ? "border-orange-300 bg-white shadow-sm dark:border-orange-800 dark:bg-zinc-900"
-                    : complete
-                      ? "border-emerald-200/80 bg-white/80 dark:border-emerald-900/50 dark:bg-zinc-900/50"
-                      : unlocked
-                        ? "border-zinc-200 bg-white/60 dark:border-zinc-700 dark:bg-zinc-900/40"
-                        : "border-zinc-200/80 bg-zinc-100/50 opacity-70 dark:border-zinc-800 dark:bg-zinc-900/20"
-                }`}
-              >
-                <button
-                  type="button"
-                  disabled={!canExpand}
-                  onClick={() => canExpand && setExpandedId(id)}
-                  className="flex w-full items-center gap-2 px-2.5 py-2 text-left disabled:cursor-not-allowed"
-                  aria-expanded={expanded && canExpand}
-                >
-                  {complete ? (
-                    <Check
-                      className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                      aria-hidden
-                    />
-                  ) : active ? (
-                    <ChevronRight
-                      className="h-4 w-4 shrink-0 text-orange-500"
-                      aria-hidden
-                    />
-                  ) : unlocked ? (
-                    <span className="inline-block h-4 w-4 shrink-0 rounded-full border-2 border-zinc-300 dark:border-zinc-600" />
-                  ) : (
-                    <Lock className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
-                  )}
-                  <span
-                    className={`flex-1 text-sm font-medium ${
-                      active
-                        ? "text-orange-700 dark:text-orange-300"
-                        : complete
-                          ? "text-emerald-800 dark:text-emerald-300"
-                          : "text-zinc-800 dark:text-zinc-200"
-                    }`}
-                  >
-                    {label}
-                  </span>
-                  {canExpand ? (
-                    <ChevronDown
-                      className={`h-4 w-4 shrink-0 text-zinc-400 transition ${expanded ? "rotate-180" : ""}`}
-                      aria-hidden
-                    />
-                  ) : null}
-                </button>
-                {expanded && canExpand ? (
-                  <div className="border-t border-zinc-100 px-3 pb-3 pt-2 dark:border-zinc-800">
-                    {renderChecklistBody(id)}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
+      {mergedGuideAndWriting ? (
+        <div className="flex min-h-0 flex-col">
+          {guidePanel}
+          <div className="border-t border-zinc-200 dark:border-zinc-700" />
+          {writingPanel}
         </div>
-      </div>
-
-      <div className="flex max-h-[48vh] min-h-[240px] flex-col p-3 lg:max-h-none lg:min-h-0">
-        <h3 className="mb-2 shrink-0 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-          {t("writingGuideWritingPanelTitle")}
-        </h3>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
-          {renderWritingPanel()}
-        </div>
-      </div>
+      ) : (
+        <>
+          {guidePanel}
+          {writingPanel}
+        </>
+      )}
     </div>
   );
 }

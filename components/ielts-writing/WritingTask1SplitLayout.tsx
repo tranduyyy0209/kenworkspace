@@ -22,7 +22,7 @@ export function WritingTask1SplitLayout({
 }) {
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-      <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto">
+      <div className="flex min-w-0 flex-col gap-4">
         <div className="rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
           {prompt}
         </div>

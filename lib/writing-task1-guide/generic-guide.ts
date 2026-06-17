@@ -21,6 +21,57 @@ export function isMapComparisonTask(prompt: string): boolean {
   );
 }
 
+function uniqueYearsInPrompt(prompt: string): string[] {
+  const years = prompt.match(/\b(19|20)\d{2}\b/g) ?? [];
+  const out: string[] = [];
+  for (const y of years) {
+    if (!out.includes(y)) out.push(y);
+    if (out.length >= 2) break;
+  }
+  return out;
+}
+
+function extractMapSubject(prompt: string): string | null {
+  const m =
+    prompt.match(
+      /\bmaps?\b[\s\S]{0,80}?\b(?:show|illustrate|compare|give information about)\b\s+([\s\S]{8,160}?)(?:[.,;:]|\band\b|\bwhich\b|\bwith\b)/i,
+    ) ?? [];
+  const hit = typeof m[1] === "string" ? m[1].trim() : "";
+  if (!hit) return null;
+  return hit.replace(/\s+/g, " ");
+}
+
+function buildMapIntroHint(prompt: string, comparison: boolean) {
+  const years = uniqueYearsInPrompt(prompt);
+  const subject = extractMapSubject(prompt);
+  const p = prompt.toLowerCase();
+  const planned =
+    /\bplanned\b/.test(p) ||
+    /\bfuture\b/.test(p) ||
+    /\bwill be\b/.test(p) ||
+    /\bproposal\b/.test(p) ||
+    /\bproposed\b/.test(p);
+
+  const timeFrame =
+    years.length >= 2
+      ? `${years[0]} and ${years[1]}`
+      : planned || /\bnow\b/.test(p)
+        ? "now and the planned future"
+        : "two time points";
+
+  const subjText = subject ?? "[place]";
+
+  return comparison
+    ? {
+        en: `The maps illustrate how ${subjText} has changed / will change between ${timeFrame}.`,
+        vi: `Hai bản đồ cho thấy ${subjText} đã thay đổi / sẽ thay đổi giữa ${timeFrame}.`,
+      }
+    : {
+        en: `The map shows the layout of ${subjText}, including the main features in the diagram.`,
+        vi: `Bản đồ cho thấy bố cục của ${subjText}, gồm các đặc điểm chính trong hình.`,
+      };
+}
+
 function isDynamicChartTask(prompt: string, type: WritingTask1TypeId): boolean {
   if (type === "map") return isMapComparisonTask(prompt);
   const p = prompt.toLowerCase();
@@ -100,16 +151,8 @@ function mapPreWriteSteps(comparison: boolean): WritingTask1Guide["preWriteSteps
   ];
 }
 
-function mapSentences(comparison: boolean): WritingTask1Guide["sentences"] {
-  const introHint = comparison
-    ? {
-        en: "The maps illustrate how [place] has changed / will change between [now and the plan / the two years].",
-        vi: "Hai bản đồ thể hiện [địa điểm] thay đổi / sẽ thay đổi giữa [hiện tại và kế hoạch / hai mốc thời gian].",
-      }
-    : {
-        en: "The map shows the layout of [place], including [main features from the question].",
-        vi: "Bản đồ thể hiện bố cục [địa điểm], gồm [đặc điểm chính trong đề].",
-      };
+function mapSentences(prompt: string, comparison: boolean): WritingTask1Guide["sentences"] {
+  const introHint = buildMapIntroHint(prompt, comparison);
 
   return [
     {
@@ -367,11 +410,12 @@ function preWriteStepsFor(
 }
 
 function sentencesFor(
+  prompt: string,
   type: WritingTask1TypeId,
   dynamic: boolean,
   mapComparison: boolean,
 ): WritingTask1Guide["sentences"] {
-  if (type === "map") return mapSentences(mapComparison);
+  if (type === "map") return mapSentences(prompt, mapComparison);
 
   const visual =
     type === "process"
@@ -539,6 +583,6 @@ export function buildGenericTask1Guide(prompt: string): WritingTask1Guide {
     chartType: chartType as WritingTask1Guide["chartType"],
     introNote: introNoteFor(type, dynamic, mapComparison),
     preWriteSteps: preWriteStepsFor(type, dynamic, mapComparison),
-    sentences: sentencesFor(type, dynamic, mapComparison),
+    sentences: sentencesFor(prompt, type, dynamic, mapComparison),
   };
 }
