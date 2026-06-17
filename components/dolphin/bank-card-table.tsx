@@ -7,7 +7,6 @@ import { useI18n } from "@/components/i18n-provider";
 import {
   DOLPHIN_INPUT_CLASS,
   DOLPHIN_TEXTAREA_MONO_CLASS,
-  DOLPHIN_TOOL_SELECT_CLASS,
   DOLPHIN_TOOL_TERTIARY_BTN_CLASS,
   Field,
 } from "@/components/dolphin/shared/field";
@@ -24,8 +23,6 @@ type ApiCard = {
   linkedProfiles?: Array<{ profileId: string; profileName: string | null }>;
   createdAt?: string;
 };
-
-type DolphinProfileOption = { profileId: string; profileName: string };
 
 function mapApiCard(raw: ApiCard & Record<string, unknown>): BankCardRow {
   const linked = Array.isArray(raw.linkedProfiles)
@@ -50,15 +47,36 @@ function mapApiCard(raw: ApiCard & Record<string, unknown>): BankCardRow {
   };
 }
 
-function cardProfileLabel(card: BankCardRow): string {
-  if (card.usedProfileName.trim()) return card.usedProfileName.trim();
-  if (card.usedProfileId.trim()) return card.usedProfileId.trim();
-  if (card.linkedProfiles.length > 0) {
-    return card.linkedProfiles
-      .map((p) => p.profileName?.trim() || p.profileId)
-      .join(", ");
+/** Keep table row order after PATCH — do not reshuffle when only name/status changes. */
+function mergeCardsPreservingOrder(
+  prev: BankCardRow[],
+  next: BankCardRow[],
+  replaceLine?: { from: string; to: string },
+): BankCardRow[] {
+  const byLine = new Map(next.map((c) => [c.line, c]));
+  const result: BankCardRow[] = [];
+  const seen = new Set<string>();
+
+  for (const card of prev) {
+    if (replaceLine && card.line === replaceLine.from) {
+      const replacement = byLine.get(replaceLine.to);
+      if (replacement) {
+        result.push(replacement);
+        seen.add(replaceLine.to);
+        continue;
+      }
+    }
+    const updated = byLine.get(card.line);
+    if (updated) {
+      result.push(updated);
+      seen.add(card.line);
+    }
   }
-  return "";
+
+  for (const card of next) {
+    if (!seen.has(card.line)) result.push(card);
+  }
+  return result;
 }
 
 const TABLE_INPUT_CLASS = `w-full min-w-0 ${DOLPHIN_INPUT_CLASS} !h-10 !text-sm !px-3`;
@@ -133,22 +151,6 @@ export function BankCardTable({
   const [editingLine, setEditingLine] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editInfo, setEditInfo] = useState("");
-  const [editProfileId, setEditProfileId] = useState("");
-  const [profiles, setProfiles] = useState<DolphinProfileOption[]>([]);
-
-  const loadProfiles = useCallback(async () => {
-    try {
-      const res = await authFetch("/api/dolphin/list-profiles", { cache: "no-store" });
-      const data = (await res.json().catch(() => null)) as
-        | { ok?: boolean; profiles?: DolphinProfileOption[] }
-        | null;
-      if (!res.ok || !data?.ok || !Array.isArray(data.profiles)) return;
-      setProfiles(data.profiles);
-    }
-    catch {
-      /* optional */
-    }
-  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -172,13 +174,18 @@ export function BankCardTable({
 
   useEffect(() => {
     void load();
-    void loadProfiles();
-  }, [load, loadProfiles]);
+  }, [load]);
 
-  const applyCards = (next: ApiCard[] | undefined) => {
+  const applyCards = (
+    next: ApiCard[] | undefined,
+    opts?: { replaceLine?: { from: string; to: string } },
+  ) => {
     if (next) {
       const mapped = next.map((c) => mapApiCard(c));
-      setCards(mapped);
+      setCards((prev) => {
+        if (prev.length === 0) return mapped;
+        return mergeCardsPreservingOrder(prev, mapped, opts?.replaceLine);
+      });
       onCountChange?.(mapped.length);
     }
   };
@@ -299,26 +306,12 @@ export function BankCardTable({
     setEditingLine(card.line);
     setEditName(card.displayName);
     setEditInfo(card.line);
-    setEditProfileId(card.usedProfileId);
   };
 
   const cancelEdit = () => {
     setEditingLine(null);
     setEditName("");
     setEditInfo("");
-    setEditProfileId("");
-  };
-
-  const profilePatchFromId = (profileId: string) => {
-    const id = profileId.trim();
-    if (!id) {
-      return { usedProfileId: null, usedProfileName: null };
-    }
-    const hit = profiles.find((p) => p.profileId === id);
-    return {
-      usedProfileId: id,
-      usedProfileName: hit?.profileName?.trim() || null,
-    };
   };
 
   const saveEdit = async (card: BankCardRow) => {
@@ -330,12 +323,7 @@ export function BankCardTable({
     }
 
     if (nextInfo === card.line) {
-      const profilePatch = profilePatchFromId(editProfileId);
-      const ok = await patchCard(card.line, {
-        displayName: nextName,
-        ...profilePatch,
-        ...(editProfileId.trim() ? { isUsed: true } : {}),
-      });
+      const ok = await patchCard(card.line, { displayName: nextName });
       if (ok) {
         cancelEdit();
         toast.success(t("bankCardEditSaved"));
@@ -371,7 +359,17 @@ export function BankCardTable({
       }
 
       if (card.isUsed) {
-        const profilePatch = profilePatchFromId(editProfileId);
+        const profilePatch = card.usedProfileId
+          ? {
+              usedProfileId: card.usedProfileId,
+              usedProfileName: card.usedProfileName || null,
+            }
+          : card.linkedProfiles[0]
+            ? {
+                usedProfileId: card.linkedProfiles[0]!.profileId,
+                usedProfileName: card.linkedProfiles[0]!.profileName,
+              }
+            : {};
         await authFetch("/api/dolphin/card-pool", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -389,7 +387,9 @@ export function BankCardTable({
       const reloadData = (await reload.json().catch(() => null)) as
         | { cards?: ApiCard[] }
         | null;
-      applyCards(reloadData?.cards ?? addData?.cards);
+      applyCards(reloadData?.cards ?? addData?.cards, {
+        replaceLine: { from: card.line, to: nextInfo },
+      });
       cancelEdit();
       toast.success(t("bankCardEditSaved"));
     } catch {
@@ -519,9 +519,6 @@ export function BankCardTable({
                 <th className="min-w-[12rem] px-4 py-3 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
                   {t("bankCardColInfo")}
                 </th>
-                <th className="min-w-[10rem] px-4 py-3 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
-                  {t("bankCardColProfile")}
-                </th>
                 <th className="min-w-[9.5rem] px-4 py-3 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
                   {t("bankCardColCondition")}
                 </th>
@@ -533,13 +530,13 @@ export function BankCardTable({
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-zinc-500">
+                  <td colSpan={5} className="px-4 py-10 text-center text-zinc-500">
                     <Loader2 className="mx-auto h-5 w-5 animate-spin" />
                   </td>
                 </tr>
               ) : cards.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-zinc-500">
+                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-zinc-500">
                     {t("bankCardEmpty")}
                   </td>
                 </tr>
@@ -594,36 +591,6 @@ export function BankCardTable({
                           </code>
                         )}
                       </td>
-                      <td className="px-4 py-3">
-                        {isEditing ? (
-                          <select
-                            value={editProfileId}
-                            onChange={(e) => setEditProfileId(e.target.value)}
-                            disabled={saving}
-                            className={`${DOLPHIN_TOOL_SELECT_CLASS} !h-10 !text-sm`}
-                          >
-                            <option value="">{t("bankCardProfileNone")}</option>
-                            {profiles.map((p) => (
-                              <option key={p.profileId} value={p.profileId}>
-                                {p.profileName || p.profileId}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span
-                            className="block max-w-[14rem] truncate text-sm text-zinc-700 dark:text-zinc-300"
-                            title={
-                              !card.isUsed && card.linkedProfiles.length > 0
-                                ? t("bankCardProfileAutoLinked")
-                                : undefined
-                            }
-                          >
-                            {cardProfileLabel(card) || (
-                              <span className="text-zinc-400">—</span>
-                            )}
-                          </span>
-                        )}
-                      </td>
                       <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                         <BankCardStatusBadge
                           isUsed={card.isUsed}
@@ -636,7 +603,10 @@ export function BankCardTable({
                               return;
                             }
                             const profilePatch = card.usedProfileId
-                              ? profilePatchFromId(card.usedProfileId)
+                              ? {
+                                  usedProfileId: card.usedProfileId,
+                                  usedProfileName: card.usedProfileName || null,
+                                }
                               : card.linkedProfiles[0]
                                 ? {
                                     usedProfileId: card.linkedProfiles[0]!.profileId,

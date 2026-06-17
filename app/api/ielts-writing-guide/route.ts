@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import {
+  buildTask1GuideSentenceSystemPrompt,
+  buildTask1GuideSentenceUserPrompt,
+  parseTask1GuideSentenceFeedback,
+  task1GuideSentenceRequestSchema,
+} from "@/lib/writing-task1-guide-sentence-feedback";
+import {
   buildTask2GuideSystemPrompt,
   buildTask2GuideUserPrompt,
   parseTask2GuideIdeas,
@@ -33,9 +39,73 @@ export async function POST(req: Request) {
   }
 
   const parsed = task2GuideRequestSchema.safeParse(body);
+  const parsedT1 = task1GuideSentenceRequestSchema.safeParse(body);
+
+  if (!parsedT1.success && !parsed.success) {
+    return NextResponse.json(
+      {
+        error: "Invalid request",
+        details: parsed.error.flatten(),
+      },
+      { status: 400 },
+    );
+  }
+
+    if (parsedT1.success) {
+      const locale = parsedT1.data.locale ?? "en";
+      const openai = new OpenAI({ apiKey });
+      try {
+        const req = parsedT1.data;
+        const userText = buildTask1GuideSentenceUserPrompt(req);
+        const userContent:
+          | string
+          | OpenAI.Chat.Completions.ChatCompletionContentPart[] = req.imageUrl
+          ? [
+              {
+                type: "text",
+                text: `${userText}\n\nThe chart/diagram is attached. Check data accuracy in the student sentence against the image.`,
+              },
+              {
+                type: "image_url",
+                image_url: { url: req.imageUrl, detail: "high" },
+              },
+            ]
+          : userText;
+        const response = await openai.chat.completions.create({
+          model: guideModel(),
+          temperature: 0.35,
+          messages: [
+            {
+              role: "system",
+              content: buildTask1GuideSentenceSystemPrompt(locale),
+            },
+            { role: "user", content: userContent },
+          ],
+          response_format: { type: "json_object" },
+          max_tokens: 900,
+        });
+
+      const raw = response.choices[0]?.message?.content?.trim();
+      if (!raw) {
+        return NextResponse.json({ error: "empty_response" }, { status: 502 });
+      }
+
+      return NextResponse.json({
+        ok: true,
+        feedback: parseTask1GuideSentenceFeedback(raw),
+      });
+    } catch (e) {
+      console.error("ielts-writing-guide task1", e);
+      return NextResponse.json({ error: "guide_failed" }, { status: 500 });
+    }
+  }
+
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Invalid request", details: parsed.error.flatten() },
+      {
+        error: "Invalid request",
+        details: parsed.error.flatten(),
+      },
       { status: 400 },
     );
   }
@@ -44,12 +114,13 @@ export async function POST(req: Request) {
   const openai = new OpenAI({ apiKey });
 
   try {
+    const task2Req = parsed.data;
     const response = await openai.chat.completions.create({
       model: guideModel(),
       temperature: 0.4,
       messages: [
         { role: "system", content: buildTask2GuideSystemPrompt(locale) },
-        { role: "user", content: buildTask2GuideUserPrompt(parsed.data) },
+        { role: "user", content: buildTask2GuideUserPrompt(task2Req) },
       ],
       response_format: { type: "json_object" },
       max_tokens: 1200,
@@ -60,7 +131,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "empty_response" }, { status: 502 });
     }
 
-    if (parsed.data.action === "suggest_ideas") {
+    if (task2Req.action === "suggest_ideas") {
       return NextResponse.json({
         ok: true,
         ideas: parseTask2GuideIdeas(raw),

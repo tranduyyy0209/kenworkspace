@@ -798,7 +798,7 @@ export const enTranslations = {
     dolphinOpenProfileLessonVoiceSkipped:
       "Lesson voice skipped (not macOS or BLACKHOLE_LESSON_AUDIO=off)",
     dolphinOpenProfileLessonVoicePinkFallback:
-      "Fell back to pink noise — not tutor speech. Check OPENAI_API_KEY:",
+      "Could not synthesize speech (check macOS `say` / ffmpeg).",
     dolphinOpenProfileLessonVoiceDevOnlyHint:
       "Voice/mic: only npm run dev on this Mac (no extra terminal). One-time: npm run blackhole:setup. Dolphin mic = BlackHole 2ch.",
     dolphinOpenProfileLessonVoiceManual: "Start lesson voice (mic)",
@@ -2906,6 +2906,10 @@ export const enTranslations = {
     writingGuideSentencePlaceholder: "Write your sentence here...",
     writingGuideWords: "words",
     writingGuideCompletePrevious: "Complete the sentence above first.",
+    writingGuideCheckSentence: "Check sentence",
+    writingGuideContinue: "Continue",
+    writingGuideBack: "Back",
+    writingGuideCheckBeforeContinue: "Check this sentence before continuing.",
     writingGuideNextSentence: "Next sentence",
     writingGuideAllDone: "All sentences done",
     writingGuideEditSentence: "Edit this sentence",

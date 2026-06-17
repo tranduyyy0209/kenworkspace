@@ -15,12 +15,16 @@ import {
 
 /** Stronger model reduces “everything is 6.0” clustering (mini is prone to that). */
 function feedbackModel(): string {
-  return (
-    process.env.OPENAI_WRITING_FEEDBACK_MODEL ||
-    process.env.OPENAI_VISION_MODEL ||
-    process.env.OPENAI_MODEL ||
-    "gpt-4o"
-  );
+  const candidates = [
+    process.env.OPENAI_WRITING_FEEDBACK_MODEL?.trim(),
+    process.env.OPENAI_VISION_MODEL?.trim(),
+    process.env.OPENAI_MODEL?.trim(),
+    "gpt-4o",
+  ];
+  for (const m of candidates) {
+    if (m && !/audio|realtime/i.test(m)) return m;
+  }
+  return "gpt-4o";
 }
 
 async function requestWritingFeedback(
@@ -154,7 +158,7 @@ export async function POST(req: Request) {
     if (task === 1 && imageUrl && message.toLowerCase().includes("image")) {
       try {
         const fallback = await openai.chat.completions.create({
-          model: feedbackModel(2),
+          model: feedbackModel(),
           temperature: 0.2,
           messages: [
             { role: "system", content: system },

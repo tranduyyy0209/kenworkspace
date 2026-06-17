@@ -142,8 +142,17 @@ Return JSON:
 }
 
 export function parseTask2GuideSectionFeedback(raw: string): Task2GuideSectionFeedback {
-  const parsed = JSON.parse(raw) as unknown;
-  return task2GuideSectionFeedbackSchema.parse(parsed);
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return task2GuideSectionFeedbackSchema.parse(parsed);
+  } catch {
+    return {
+      acceptable: false,
+      summary: "Could not parse feedback. Try again.",
+      strengths: [],
+      to_improve: [],
+    };
+  }
 }
 
 export function parseTask2GuideIdeas(raw: string): Task2GuideIdeasSuggestion {

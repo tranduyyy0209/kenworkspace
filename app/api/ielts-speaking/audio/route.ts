@@ -31,7 +31,8 @@ import {
   transcribeSpeakingAudio,
 } from "@/lib/ielts-speaking-transcribe";
 
-export const maxDuration = 60;
+/** Part 2 recordings can be ~120s; allow Whisper + persist headroom. */
+export const maxDuration = 120;
 
 const metaSchema = z.object({
   questionId: z.string().min(1).max(120),

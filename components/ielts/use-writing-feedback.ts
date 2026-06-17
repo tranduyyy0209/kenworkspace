@@ -6,21 +6,30 @@ import {
   minWordsForWritingFeedback,
   writingFeedbackWordCount,
 } from "@/lib/ielts-writing-feedback";
+import { resolveTask1ImageForFeedback } from "@/lib/writing-task1-chart/storage";
 
-type FeedbackState = {
+export type WritingFeedbackState = {
   feedback: WritingFeedbackResult;
   imageFallback?: boolean;
   uniformBands?: boolean;
 };
 
 export function useWritingFeedback(locale: "en" | "vi") {
-  const [task1, setTask1] = useState<FeedbackState | null>(null);
-  const [task2, setTask2] = useState<FeedbackState | null>(null);
+  const [task1, setTask1] = useState<WritingFeedbackState | null>(null);
+  const [task2, setTask2] = useState<WritingFeedbackState | null>(null);
   const [loadingTask, setLoadingTask] = useState<1 | 2 | null>(null);
   const [errorTask, setErrorTask] = useState<{
     task: 1 | 2;
     message: string;
   } | null>(null);
+
+  const hydrateTask1 = useCallback((feedback: WritingFeedbackResult | null) => {
+    setTask1(feedback ? { feedback } : null);
+  }, []);
+
+  const hydrateTask2 = useCallback((feedback: WritingFeedbackResult | null) => {
+    setTask2(feedback ? { feedback } : null);
+  }, []);
 
   const requestFeedback = useCallback(
     async (params: {
@@ -42,6 +51,9 @@ export function useWritingFeedback(locale: "en" | "vi") {
       if (task === 1) setTask1(null);
       else setTask2(null);
 
+      const resolvedImage =
+        task === 1 ? resolveTask1ImageForFeedback(imageUrl) : null;
+
       try {
         const res = await fetch("/api/ielts-writing-feedback", {
           method: "POST",
@@ -49,7 +61,7 @@ export function useWritingFeedback(locale: "en" | "vi") {
           body: JSON.stringify({
             task,
             prompt,
-            imageUrl: task === 1 ? imageUrl : undefined,
+            imageUrl: task === 1 ? resolvedImage : undefined,
             essayHtml,
             locale,
           }),
@@ -78,7 +90,7 @@ export function useWritingFeedback(locale: "en" | "vi") {
           return;
         }
 
-        const state: FeedbackState = {
+        const state: WritingFeedbackState = {
           feedback: data.feedback,
           imageFallback: data.imageFallback,
           uniformBands: data.uniformBands,
@@ -100,6 +112,8 @@ export function useWritingFeedback(locale: "en" | "vi") {
     loadingTask,
     errorTask,
     requestFeedback,
+    hydrateTask1,
+    hydrateTask2,
     clearTask1: () => setTask1(null),
     clearTask2: () => setTask2(null),
     clearError: () => setErrorTask(null),

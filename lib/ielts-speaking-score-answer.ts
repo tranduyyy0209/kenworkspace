@@ -24,13 +24,18 @@ import type { SpeakingFluencyMetrics } from "@/lib/ielts-speaking-fluency";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { transcribeSpeakingAudio } from "@/lib/ielts-speaking-transcribe";
 
+function isAudioOnlyModel(model: string): boolean {
+  return /audio|realtime/i.test(model);
+}
+
+function feedbackAudioModel(): string | null {
+  const m = process.env.OPENAI_SPEAKING_FEEDBACK_MODEL?.trim();
+  if (m && feedbackModelSupportsInputAudio(m)) return m;
+  return null;
+}
+
 function feedbackModel(): string {
-  return (
-    process.env.OPENAI_SPEAKING_FEEDBACK_MODEL?.trim() ||
-    process.env.OPENAI_WRITING_FEEDBACK_MODEL?.trim() ||
-    process.env.OPENAI_MODEL?.trim() ||
-    "gpt-4o"
-  );
+  return feedbackTextFallbackModel();
 }
 
 /** Chat Completions only accept input_audio on audio-capable models (e.g. gpt-4o-audio-preview). */
@@ -40,11 +45,15 @@ function feedbackModelSupportsInputAudio(model: string): boolean {
 }
 
 function feedbackTextFallbackModel(): string {
-  return (
-    process.env.OPENAI_MODEL?.trim() ||
-    process.env.OPENAI_WRITING_FEEDBACK_MODEL?.trim() ||
-    "gpt-4o"
-  );
+  const candidates = [
+    process.env.OPENAI_WRITING_FEEDBACK_MODEL?.trim(),
+    process.env.OPENAI_MODEL?.trim(),
+    "gpt-4o",
+  ];
+  for (const m of candidates) {
+    if (m && !isAudioOnlyModel(m)) return m;
+  }
+  return "gpt-4o";
 }
 
 function isFeedbackModelOrAudioError(err: unknown): boolean {
@@ -55,6 +64,7 @@ function isFeedbackModelOrAudioError(err: unknown): boolean {
   return (
     e.status === 404 ||
     msg.includes("does not exist") ||
+    msg.includes("do not have access") ||
     msg.includes("input_audio") ||
     msg.includes("image_url type")
   );
@@ -96,24 +106,31 @@ async function requestSpeakingFeedbackSafe(
   textOnlyUserText: string,
   extraSystem?: string,
 ): Promise<SpeakingFeedbackResult> {
-  const primaryModel = feedbackModel();
   const hasAudioPart = userParts.some((p) => p.type === "input_audio");
+  const audioModel = hasAudioPart ? feedbackAudioModel() : null;
+  const model = audioModel ?? feedbackTextFallbackModel();
+  const parts =
+    audioModel != null ? userParts : [{ type: "text" as const, text: textOnlyUserText }];
+  const textOnly = audioModel == null;
+
   try {
     return await requestSpeakingFeedback(
       openai,
       part,
       locale,
-      userParts,
+      parts,
       extraSystem,
-      primaryModel,
-      !hasAudioPart,
+      model,
+      textOnly,
     );
   } catch (err) {
-    if (!hasAudioPart || !isFeedbackModelOrAudioError(err)) throw err;
+    if (model === feedbackTextFallbackModel() || !isFeedbackModelOrAudioError(err)) {
+      throw err;
+    }
     console.warn(
       "speaking feedback: audio model unavailable, using text-only",
-      primaryModel,
-      err,
+      audioModel,
+      err instanceof Error ? err.message : err,
     );
     return await requestSpeakingFeedback(
       openai,
@@ -191,8 +208,8 @@ export async function scoreSpeakingAnswer(
       { writtenDiary },
     );
 
-    const model = feedbackModel();
-    if (feedbackModelSupportsInputAudio(model)) {
+    const audioModel = feedbackAudioModel();
+    if (audioModel) {
       if (!buffer) {
         buffer = await downloadSpeakingAudio(storage, resolvedAudioPath);
       }

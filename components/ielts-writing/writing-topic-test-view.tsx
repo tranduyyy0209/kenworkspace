@@ -17,7 +17,7 @@ import {
   WritingReviewButton,
 } from "@/components/ielts";
 import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
-import { WritingTask1ChartVisual } from "@/components/ielts-writing/WritingTask1ChartVisual";
+import { WritingTask1SplitLayout } from "@/components/ielts-writing/WritingTask1SplitLayout";
 import { useAutoRenderTask1Diagrams } from "@/components/ielts-writing/use-auto-render-task1-diagrams";
 import { WritingTask1GuidePanel } from "@/components/ielts-writing/WritingTask1GuidePanel";
 import { WritingTask2GuideWorkspace } from "@/components/ielts-writing/WritingTask2GuideWorkspace";
@@ -48,7 +48,6 @@ import {
   type WritingFeedbackResult,
 } from "@/lib/ielts-writing-feedback";
 import { parseStoredWritingFeedback } from "@/lib/ielts-writing-feedback-parse";
-import { resolveTask1ImageForFeedback } from "@/lib/writing-task1-chart/storage";
 import {
   buildGenericTask1Guide,
   emptyGuideProgress,
@@ -139,6 +138,8 @@ export function WritingTopicTestView({
     clearError,
     clearTask1,
     clearTask2,
+    hydrateTask1,
+    hydrateTask2,
   } = useWritingFeedback(locale);
 
   const currentFeedback =
@@ -200,7 +201,6 @@ export function WritingTopicTestView({
   }, [promptPage]);
 
   useEffect(() => {
-    setPromptMode("free");
     setGuideMergedHint(false);
   }, [currentPrompt?.promptId]);
 
@@ -216,6 +216,7 @@ export function WritingTopicTestView({
     clearTask2();
     clearError();
     feedbackRef.current = {};
+    setStoredFeedback(null);
 
     void getWritingProgress(setId, writingCustomTestIdForPrompt(currentPrompt.promptId)).then(
       (prog) => {
@@ -229,6 +230,11 @@ export function WritingTopicTestView({
             ? parseStoredWritingFeedback(prog?.feedback?.task1)
             : parseStoredWritingFeedback(prog?.feedback?.task2);
         setStoredFeedback(saved);
+        if (currentPrompt.task === 1 && saved) {
+          hydrateTask1(saved);
+        } else if (currentPrompt.task === 2 && saved) {
+          hydrateTask2(saved);
+        }
         setCurrentImageUrl(currentPrompt.imageUrl);
         if (currentPrompt.task === 1) {
           const guide = buildGenericTask1Guide(currentPrompt.promptText);
@@ -238,6 +244,11 @@ export function WritingTopicTestView({
               ? parseGuideProgress(savedGuide, guide.sentences.length)
               : emptyGuideProgress(guide.sentences.length),
           );
+          if (savedGuide?.preWriteDone) {
+            setPromptMode("guide");
+          } else {
+            setPromptMode("free");
+          }
         } else {
           const savedT2Guide = prog?.feedback?.task2Guide;
           setTask2GuideProgress(
@@ -245,6 +256,11 @@ export function WritingTopicTestView({
               ? parseTask2GuideProgress(savedT2Guide)
               : emptyTask2GuideProgress(),
           );
+          if (savedT2Guide && savedT2Guide.step > 1) {
+            setPromptMode("guide");
+          } else {
+            setPromptMode("free");
+          }
         }
         skipAutosaveRef.current = false;
       },
@@ -259,6 +275,8 @@ export function WritingTopicTestView({
     clearTask1,
     clearTask2,
     clearError,
+    hydrateTask1,
+    hydrateTask2,
   ]);
 
   useEffect(() => {
@@ -312,8 +330,12 @@ export function WritingTopicTestView({
     task2GuideProgress,
   ]);
 
+  const isLoadingCurrent =
+    loadingTask !== null &&
+    currentPrompt != null &&
+    loadingTask === currentPrompt.task;
   const displayedFeedback =
-    currentFeedback?.feedback ?? storedFeedback ?? null;
+    currentFeedback?.feedback ?? (isLoadingCurrent ? null : storedFeedback);
 
   const shareUrl =
     typeof window !== "undefined" && user?.username && isPublic
@@ -442,16 +464,42 @@ export function WritingTopicTestView({
                             {t("writingGuideMergedToast")}
                           </p>
                         ) : null}
-                        <WritingTask1GuidePanel
-                          guide={task1Guide}
-                          prompt={currentPrompt.promptText}
+                        <WritingTask1SplitLayout
                           imageUrl={currentImageUrl}
-                          progress={guideProgress}
-                          locale={locale === "vi" ? "vi" : "en"}
-                          onProgressChange={setGuideProgress}
-                          onMergeToEssay={handleMergeGuideToEssay}
-                          t={t}
-                        />
+                          imageAlt={t("writingTask1ImageAlt")}
+                          imageLoading={
+                            <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              {t("writingTask1DiagramLoading")}
+                            </>
+                          }
+                          prompt={
+                            <div
+                              ref={promptBodyRef}
+                              className="text-[15px] leading-7 text-zinc-800 dark:text-zinc-100"
+                            >
+                              <HighlightableSegment
+                                id={`writing-custom-prompt-${currentPrompt.promptId}`}
+                              >
+                                <p className="whitespace-pre-line">
+                                  {currentPrompt.promptText}
+                                </p>
+                              </HighlightableSegment>
+                            </div>
+                          }
+                        >
+                          <WritingTask1GuidePanel
+                            guide={task1Guide}
+                            prompt={currentPrompt.promptText}
+                            imageUrl={currentImageUrl}
+                            referenceVisualShownAside
+                            progress={guideProgress}
+                            locale={locale === "vi" ? "vi" : "en"}
+                            onProgressChange={setGuideProgress}
+                            onMergeToEssay={handleMergeGuideToEssay}
+                            t={t}
+                          />
+                        </WritingTask1SplitLayout>
                       </div>
                     ) : null}
 
@@ -524,6 +572,80 @@ export function WritingTopicTestView({
                     ) : null}
 
                     {promptMode === "free" ? (
+                      currentPrompt.task === 1 ? (
+                        <div className="px-5 py-5 sm:px-6 sm:py-6">
+                          <WritingTask1SplitLayout
+                            imageUrl={currentImageUrl}
+                            imageAlt={t("writingTask1ImageAlt")}
+                            imageLoading={
+                              <>
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                                {t("writingTask1DiagramLoading")}
+                              </>
+                            }
+                            prompt={
+                              <div
+                                ref={promptBodyRef}
+                                className="text-[15px] leading-7 text-zinc-800 dark:text-zinc-100"
+                              >
+                                <HighlightableSegment
+                                  id={`writing-custom-prompt-${currentPrompt.promptId}`}
+                                >
+                                  <p className="whitespace-pre-line">
+                                    {currentPrompt.promptText}
+                                  </p>
+                                </HighlightableSegment>
+                              </div>
+                            }
+                          >
+                            <RichTextEditor
+                              value={essayHtml}
+                              onChange={setEssayHtml}
+                              minHeightClassName="min-h-[280px] lg:min-h-[360px]"
+                            />
+                            <div className="mt-3">
+                              <WritingReviewButton
+                                task={1}
+                                wordCount={wordCount}
+                                minWords={minWordsForWritingFeedback(1)}
+                                loading={loadingTask === 1}
+                                disabled={false}
+                                onClick={() => {
+                                  clearError();
+                                  void requestFeedback({
+                                    task: 1,
+                                    prompt: currentPrompt.promptText,
+                                    imageUrl: currentImageUrl,
+                                    essayHtml,
+                                  });
+                                }}
+                                t={t}
+                              />
+                            </div>
+                            {displayedFeedback ? (
+                              <WritingFeedbackPanel
+                                task={1}
+                                feedback={displayedFeedback}
+                                imageFallback={currentFeedback?.imageFallback}
+                                uniformBands={currentFeedback?.uniformBands}
+                                t={t}
+                              />
+                            ) : null}
+                            {errorTask?.task === 1 ? (
+                              <p
+                                className="mt-3 text-sm text-rose-600 dark:text-rose-400"
+                                role="alert"
+                              >
+                                {errorTask.message === "too_short"
+                                  ? t("writingFeedbackErrorShort")
+                                  : errorTask.message === "network"
+                                    ? t("writingFeedbackErrorNetwork")
+                                    : t("writingFeedbackErrorGeneric")}
+                              </p>
+                            ) : null}
+                          </WritingTask1SplitLayout>
+                        </div>
+                      ) : (
                       <>
                     <article className="px-5 py-5 sm:px-6 sm:py-6">
                       <div
@@ -537,22 +659,6 @@ export function WritingTopicTestView({
                             {currentPrompt.promptText}
                           </p>
                         </HighlightableSegment>
-                        {currentPrompt.task === 1 ? (
-                          currentImageUrl ? (
-                            <div className="mt-4 max-h-72 overflow-y-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-950">
-                              <WritingTask1ChartVisual
-                                imageUrl={currentImageUrl}
-                                alt={t("writingTask1ImageAlt")}
-                                className="relative aspect-video w-full overflow-hidden bg-white dark:bg-zinc-950"
-                              />
-                            </div>
-                          ) : (
-                            <div className="mt-4 flex h-44 items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 bg-zinc-50/80 text-sm text-zinc-500 dark:border-zinc-600 dark:bg-zinc-900/50 dark:text-zinc-400">
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                              {t("writingTask1DiagramLoading")}
-                            </div>
-                          )
-                        ) : null}
                       </div>
                     </article>
 
@@ -560,27 +666,21 @@ export function WritingTopicTestView({
                       <RichTextEditor
                         value={essayHtml}
                         onChange={setEssayHtml}
-                        minHeightClassName={
-                          currentPrompt.task === 1
-                            ? "min-h-[200px]"
-                            : "min-h-[240px]"
-                        }
+                        minHeightClassName="min-h-[240px]"
                       />
                       <div className="mt-3">
                         <WritingReviewButton
-                          task={currentPrompt.task}
+                          task={2}
                           wordCount={wordCount}
-                          minWords={minWordsForWritingFeedback(currentPrompt.task)}
-                          loading={loadingTask === currentPrompt.task}
+                          minWords={minWordsForWritingFeedback(2)}
+                          loading={loadingTask === 2}
                           disabled={false}
                           onClick={() => {
                             clearError();
                             void requestFeedback({
-                              task: currentPrompt.task,
+                              task: 2,
                               prompt: currentPrompt.promptText,
-                              imageUrl: resolveTask1ImageForFeedback(
-                                currentPrompt.task === 1 ? currentImageUrl : null,
-                              ),
+                              imageUrl: null,
                               essayHtml,
                             });
                           }}
@@ -589,14 +689,14 @@ export function WritingTopicTestView({
                       </div>
                       {displayedFeedback ? (
                         <WritingFeedbackPanel
-                          task={currentPrompt.task}
+                          task={2}
                           feedback={displayedFeedback}
                           imageFallback={currentFeedback?.imageFallback}
                           uniformBands={currentFeedback?.uniformBands}
                           t={t}
                         />
                       ) : null}
-                      {errorTask?.task === currentPrompt.task ? (
+                      {errorTask?.task === 2 ? (
                         <p
                           className="mt-3 text-sm text-rose-600 dark:text-rose-400"
                           role="alert"
@@ -609,8 +709,8 @@ export function WritingTopicTestView({
                         </p>
                       ) : null}
                     </div>
-
                       </>
+                      )
                     ) : null}
 
                     <div className="flex justify-end border-t border-zinc-200 px-5 py-3 dark:border-zinc-700 sm:px-6">

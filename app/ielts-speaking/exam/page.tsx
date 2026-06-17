@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  addPracticeAttempt,
   getAllQuestionsByPart,
   getPracticeRecord,
   getTopics,
@@ -111,12 +110,12 @@ export default function IeltsExamPage() {
         const data = await getPracticeRecord(q.id);
         const answer = (data.draft ?? "").trim();
         const audioPath = data.meta?.lastAudioPath;
-        if (answer && audioPath) {
+        if (answer.length >= 2) {
           const res = await fetch("/api/ielts-speak-feedback", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              audioPath,
+              ...(audioPath ? { audioPath } : {}),
               questionId: q.id,
               question: q.text,
               part: q.part,
@@ -128,16 +127,6 @@ export default function IeltsExamPage() {
           const result = await res.json();
           if (res.ok && result?.feedback) {
             const band = result.feedback.overall_band ?? 0;
-            await addPracticeAttempt(q.id, {
-              answer,
-              overall_band: band,
-              score: band,
-              feedbackDetail: result.feedback,
-              shareId: result.shareId,
-              audioPath,
-              fluency: result.fluency,
-              practicedAt: new Date().toISOString(),
-            });
             next[q.id] = {
               score: band,
               feedback: `Band ${band}`,

@@ -46,7 +46,11 @@ export type WritingTask1GuideProgress = {
   preWriteStepsDone: number;
   preWriteDone: boolean;
   currentStep: number;
+  /** Furthest sentence the student has advanced to (for back navigation). */
+  maxStepReached: number;
   sentenceDrafts: string[];
+  /** True after AI checked the sentence with unchanged text. */
+  sentenceChecked: boolean[];
 };
 
 export type GuideChecklistId =
@@ -87,7 +91,13 @@ export function isGuideSectionComplete(
   guide: WritingTask1Guide,
 ): boolean {
   const { steps } = guideSectionSentenceRange(section, guide);
-  return steps.every((step) => Boolean(progress.sentenceDrafts[step - 1]?.trim()));
+  return steps.every((step) => {
+    const idx = step - 1;
+    return (
+      Boolean(progress.sentenceDrafts[idx]?.trim()) &&
+      Boolean(progress.sentenceChecked[idx])
+    );
+  });
 }
 
 export function guidePreWriteStepsDone(progress: WritingTask1GuideProgress): number {
@@ -170,7 +180,9 @@ export function emptyGuideProgress(sentenceCount: number): WritingTask1GuideProg
     preWriteStepsDone: 0,
     preWriteDone: false,
     currentStep: 1,
+    maxStepReached: 1,
     sentenceDrafts: Array.from({ length: sentenceCount }, () => ""),
+    sentenceChecked: Array.from({ length: sentenceCount }, () => false),
   };
 }
 
@@ -185,6 +197,10 @@ export function parseGuideProgress(
     ? o.sentenceDrafts.map((s) => (typeof s === "string" ? s : ""))
     : base.sentenceDrafts;
   while (drafts.length < sentenceCount) drafts.push("");
+  const checked = Array.isArray(o.sentenceChecked)
+    ? o.sentenceChecked.map((c) => Boolean(c))
+    : base.sentenceChecked;
+  while (checked.length < sentenceCount) checked.push(false);
   const preWriteDone = Boolean(o.preWriteDone);
   let preWriteStepsDone =
     typeof o.preWriteStepsDone === "number"
@@ -192,14 +208,28 @@ export function parseGuideProgress(
       : preWriteDone
         ? 2
         : 0;
+  const currentStep =
+    typeof o.currentStep === "number" && o.currentStep >= 1
+      ? Math.min(sentenceCount, Math.floor(o.currentStep))
+      : 1;
+  let lastDraftStep = 0;
+  for (let i = Math.min(drafts.length, sentenceCount) - 1; i >= 0; i--) {
+    if (drafts[i]?.trim()) {
+      lastDraftStep = i + 1;
+      break;
+    }
+  }
+  const maxStepReached =
+    typeof o.maxStepReached === "number" && o.maxStepReached >= 1
+      ? Math.min(sentenceCount, Math.floor(o.maxStepReached))
+      : Math.max(currentStep, lastDraftStep, 1);
   return {
     preWriteStepsDone,
     preWriteDone,
-    currentStep:
-      typeof o.currentStep === "number" && o.currentStep >= 1
-        ? Math.min(sentenceCount, Math.floor(o.currentStep))
-        : 1,
+    currentStep,
+    maxStepReached,
     sentenceDrafts: drafts.slice(0, sentenceCount),
+    sentenceChecked: checked.slice(0, sentenceCount),
   };
 }
 

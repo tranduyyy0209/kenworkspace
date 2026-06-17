@@ -24,7 +24,6 @@ import {
 } from "@/lib/ielts-speaking-recordings";
 import { uploadSpeakingClipToCloud } from "@/lib/ielts-speaking-upload-clip";
 import {
-    addPracticeAttempt,
     fetchSpeakingClipUrl,
     getPracticeRecord,
     saveDraft,
@@ -776,20 +775,10 @@ export function PracticeModal({
             typeof data.shareId === "string" ? data.shareId : shareIdForHistory;
         if (newShareId) setShareId(newShareId);
         try {
-            await addPracticeAttempt(question.id, {
-                answer,
-                overall_band: fb.overall_band,
-                score: fb.overall_band,
-                feedbackDetail: fb,
-                shareId: newShareId ?? undefined,
-                audioPath: audioPath ?? undefined,
-                fluency: data.fluency,
-                practicedAt: new Date().toISOString(),
-            });
             const next = await getPracticeRecord(question.id);
             setHistory(next.history);
         } catch {
-            /* feedback already shown — history save is best-effort */
+            /* feedback already shown — history refresh is best-effort */
         }
     }
 

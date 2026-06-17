@@ -1,7 +1,6 @@
 "use client";
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import dynamic from "next/dynamic";
 import { notFound, useParams, useSearchParams } from "next/navigation";
 import { ChevronLeft, BookText, Link2, Maximize2, Minimize2 } from "lucide-react";
@@ -36,6 +35,7 @@ import {
     writingFeedbackWordCount,
     essayPlainTextFromHtml,
 } from "@/lib/ielts-writing-feedback";
+import { parseStoredWritingFeedback } from "@/lib/ielts-writing-feedback-parse";
 import {
     emptyGuideProgress,
     getWritingTask1Guide,
@@ -45,6 +45,7 @@ import {
 } from "@/lib/writing-task1-guide";
 import type { WritingProgressFeedback } from "@/lib/writing-progress";
 import { WritingTask1GuidePanel } from "@/components/ielts-writing/WritingTask1GuidePanel";
+import { WritingTask1SplitLayout } from "@/components/ielts-writing/WritingTask1SplitLayout";
 import { WritingTask2GuideWorkspace } from "@/components/ielts-writing/WritingTask2GuideWorkspace";
 import {
     emptyTask2GuideProgress,
@@ -128,6 +129,8 @@ export default function WritingTestPage() {
         loadingTask,
         errorTask,
         requestFeedback,
+        hydrateTask1,
+        hydrateTask2,
         clearTask1,
         clearTask2,
         clearError,
@@ -260,6 +263,10 @@ export default function WritingTestPage() {
                     setTask1Html(row.task1Html);
                     setTask2Html(row.task2Html);
                     setWritingFeedback(row.feedback ?? {});
+                    const storedT1 = parseStoredWritingFeedback(row.feedback?.task1);
+                    const storedT2 = parseStoredWritingFeedback(row.feedback?.task2);
+                    if (storedT1) hydrateTask1(storedT1);
+                    if (storedT2) hydrateTask2(storedT2);
                     if (task1Guide && row.feedback?.task1Guide) {
                         setGuideProgress(
                             parseGuideProgress(
@@ -291,7 +298,25 @@ export default function WritingTestPage() {
         return () => {
             cancelled = true;
         };
-    }, [setId, testId, user, authorUsername, isViewingOther, task1Guide]);
+    }, [setId, testId, user, authorUsername, isViewingOther, task1Guide, hydrateTask1, hydrateTask2]);
+
+    useEffect(() => {
+        if (task1Feedback?.feedback) {
+            setWritingFeedback((prev) => ({
+                ...prev,
+                task1: task1Feedback.feedback,
+            }));
+        }
+    }, [task1Feedback]);
+
+    useEffect(() => {
+        if (task2Feedback?.feedback) {
+            setWritingFeedback((prev) => ({
+                ...prev,
+                task2: task2Feedback.feedback,
+            }));
+        }
+    }, [task2Feedback]);
 
     useEffect(() => {
         const task = searchParams.get("task");
@@ -562,71 +587,103 @@ export default function WritingTestPage() {
                     {t("writingGuideMergedToast")}
                   </p>
                 ) : null}
-                <WritingTask1GuidePanel
-                  guide={task1Guide}
-                  prompt={content.task1.prompt}
+                <WritingTask1SplitLayout
                   imageUrl={content.task1.imageUrl}
-                  progress={guideProgress}
-                  readOnly={!canEditAnswers}
-                  locale={locale}
-                  onProgressChange={setGuideProgress}
-                  onMergeToEssay={handleMergeGuideToEssay}
-                  t={t}
-                />
+                  imageAlt={t("writingTask1ImageAlt")}
+                  prompt={
+                    <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-900 dark:text-zinc-100 sm:text-[15px] sm:leading-7">
+                      <HighlightableSegment id="writing-task1-prompt">
+                        {content.task1.prompt}
+                      </HighlightableSegment>
+                    </p>
+                  }
+                >
+                  <WritingTask1GuidePanel
+                    guide={task1Guide}
+                    prompt={content.task1.prompt}
+                    imageUrl={content.task1.imageUrl}
+                    referenceVisualShownAside
+                    progress={guideProgress}
+                    readOnly={!canEditAnswers}
+                    locale={locale}
+                    onProgressChange={setGuideProgress}
+                    onMergeToEssay={handleMergeGuideToEssay}
+                    t={t}
+                  />
+                </WritingTask1SplitLayout>
               </>
             ) : (
-              <>
-            <div className="mb-4 rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-              <p className="whitespace-pre-line text-zinc-900 dark:text-zinc-100">
-                <HighlightableSegment id="writing-task1-prompt">
-                  {content.task1.prompt}
-                </HighlightableSegment>
-              </p>
-            </div>
-            {content.task1.imageUrl && (<div className="relative mb-4 aspect-video max-h-80 w-full overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700">
-                <Image src={content.task1.imageUrl} alt={t("writingTask1ImageAlt")} fill className="object-contain" unoptimized/>
-              </div>)}
-            <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              {t("writingTask1Label")}
-            </label>
-            <RichTextEditor readOnly={!canEditAnswers} value={task1Html} onChange={setTask1Html} placeholder={t("writingTask1Placeholder")} minHeightClassName="min-h-[200px]" onTextSelected={(text, x, y) => { setToolbar(null); setEssayToolbar({ anchor: { x, top: y - 8, bottom: y }, selectedText: text, sentenceContext: essayPlainTextFromHtml(task1Html), hasHighlightId: false, task: 1 }); }}/>
-            <WritingReviewButton
-              task={1}
-              wordCount={task1Words}
-              minWords={minWordsT1}
-              loading={loadingTask === 1}
-              disabled={!content}
-              onClick={() => {
-                clearError();
-                void requestFeedback({
-                  task: 1,
-                  prompt: content.task1.prompt,
-                  imageUrl: content.task1.imageUrl,
-                  essayHtml: task1Html,
-                });
-              }}
-              t={t}
-            />
-            {errorTask?.task === 1 ? (
-              <p className="mt-2 text-sm text-rose-600 dark:text-rose-400" role="alert">
-                {errorTask.message === "too_short"
-                  ? t("writingFeedbackErrorShort")
-                  : errorTask.message === "network"
-                    ? t("writingFeedbackErrorNetwork")
-                    : t("writingFeedbackErrorGeneric")}
-              </p>
-            ) : null}
-            {task1Feedback ? (
-              <WritingFeedbackPanel
-                task={1}
-                feedback={task1Feedback.feedback}
-                imageFallback={task1Feedback.imageFallback}
-                uniformBands={task1Feedback.uniformBands}
-                onDismiss={clearTask1}
-                t={t}
-              />
-            ) : null}
-              </>
+              <WritingTask1SplitLayout
+                imageUrl={content.task1.imageUrl}
+                imageAlt={t("writingTask1ImageAlt")}
+                prompt={
+                  <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-900 dark:text-zinc-100 sm:text-[15px] sm:leading-7">
+                    <HighlightableSegment id="writing-task1-prompt">
+                      {content.task1.prompt}
+                    </HighlightableSegment>
+                  </p>
+                }
+              >
+                <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                  {t("writingTask1Label")}
+                </label>
+                <RichTextEditor
+                  readOnly={!canEditAnswers}
+                  value={task1Html}
+                  onChange={setTask1Html}
+                  placeholder={t("writingTask1Placeholder")}
+                  minHeightClassName="min-h-[280px] lg:min-h-[360px]"
+                  onTextSelected={(text, x, y) => {
+                    setToolbar(null);
+                    setEssayToolbar({
+                      anchor: { x, top: y - 8, bottom: y },
+                      selectedText: text,
+                      sentenceContext: essayPlainTextFromHtml(task1Html),
+                      hasHighlightId: false,
+                      task: 1,
+                    });
+                  }}
+                />
+                <WritingReviewButton
+                  task={1}
+                  wordCount={task1Words}
+                  minWords={minWordsT1}
+                  loading={loadingTask === 1}
+                  disabled={!content}
+                  onClick={() => {
+                    clearError();
+                    void requestFeedback({
+                      task: 1,
+                      prompt: content.task1.prompt,
+                      imageUrl: content.task1.imageUrl,
+                      essayHtml: task1Html,
+                    });
+                  }}
+                  t={t}
+                />
+                {errorTask?.task === 1 ? (
+                  <p
+                    className="mt-2 text-sm text-rose-600 dark:text-rose-400"
+                    role="alert"
+                  >
+                    {errorTask.message === "too_short"
+                      ? t("writingFeedbackErrorShort")
+                      : errorTask.message === "network"
+                        ? t("writingFeedbackErrorNetwork")
+                        : t("writingFeedbackErrorGeneric")}
+                  </p>
+                ) : null}
+                {task1Feedback ? (
+                  <WritingFeedbackPanel
+                    task={1}
+                    feedback={task1Feedback.feedback}
+                    imageFallback={task1Feedback.imageFallback}
+                    uniformBands={task1Feedback.uniformBands}
+                    onDismiss={clearTask1}
+                    t={t}
+                  />
+                ) : null}
+              </WritingTask1SplitLayout>
             )}
           </section>
 

@@ -22,7 +22,27 @@ let resolvedBlackholeDevice: string | null = null;
 const activePumpProcs = new Set<ChildProcess>();
 
 function ttsAudioFilter(volume: string): string {
-  return `volume=${volume},alimiter=limit=0.98,loudnorm=I=-14:TP=-1:LRA=9`;
+  return `volume=${volume},alimiter=limit=0.98`;
+}
+
+function ttsAudioFilterFallback(volume: string): string {
+  return `volume=${volume}`;
+}
+
+let lastPumpError: string | null = null;
+let lastPumpSuccessAt: number | null = null;
+let pumpSuccessCount = 0;
+
+export function getBlackholePumpStatus(): {
+  lastError: string | null;
+  lastSuccessAt: number | null;
+  successCount: number;
+} {
+  return {
+    lastError: lastPumpError,
+    lastSuccessAt: lastPumpSuccessAt,
+    successCount: pumpSuccessCount,
+  };
 }
 
 /** Kill any ffmpeg pink/brown noise (never used during lesson voice). */
@@ -92,14 +112,42 @@ async function switchAudioToDevice(
   return (await switchAudio(args)) != null;
 }
 
-export async function resolveBlackholeDevice(): Promise<string> {
-  if (resolvedBlackholeDevice) return resolvedBlackholeDevice;
+export async function resolveBlackholeDevice(force = false): Promise<string> {
+  if (!force && resolvedBlackholeDevice) return resolvedBlackholeDevice;
   const outputs = await listAudioDevices(false);
+  const inputs = await listAudioDevices(true);
+  const pool = [...new Set([...outputs, ...inputs])];
   const hit =
-    outputs.find((d) => /blackhole/i.test(d)) ??
-    outputs.find((d) => d === DEFAULT_BLACKHOLE);
+    pool.find((d) => d === DEFAULT_BLACKHOLE) ??
+    pool.find((d) => /blackhole/i.test(d));
   resolvedBlackholeDevice = hit ?? DEFAULT_BLACKHOLE;
   return resolvedBlackholeDevice;
+}
+
+export function resetBlackholeDeviceCache(): void {
+  resolvedBlackholeDevice = null;
+}
+
+/** On by default — BlackHole mic + real speakers. Set BLACKHOLE_MIRROR_SPEAKERS=0 to disable. */
+export function isSpeakerMirrorEnabled(): boolean {
+  const flag = process.env.BLACKHOLE_MIRROR_SPEAKERS?.trim().toLowerCase();
+  if (flag === "0" || flag === "false" || flag === "off") return false;
+  return true;
+}
+
+/** Real speakers (DELL etc.) — only when BLACKHOLE_MIRROR_SPEAKERS=1. */
+export async function getSpeakerMirrorDevice(): Promise<string | null> {
+  if (!isSpeakerMirrorEnabled()) return null;
+  return getMonitorOutputDevice();
+}
+
+async function assertBlackholeMicRoute(): Promise<void> {
+  const device = await resolveBlackholeDevice();
+  const currentIn = await switchAudio(["-t", "input", "-c"]);
+  if (!currentIn || !isBlackholeName(currentIn)) {
+    await switchMicToBlackhole();
+    console.log(`[blackhole-audio] mic → ${device}`);
+  }
 }
 
 function isBlackholeName(name: string): boolean {
@@ -242,18 +290,25 @@ async function killTrackedFfmpeg(): Promise<void> {
   }
 }
 
-/** Route macOS input to BlackHole; leave speakers on the real output device. */
+/** Route macOS input to BlackHole; pump target is always BlackHole (not DELL). */
 export async function enableBlackholeMicRouteOnly(): Promise<
-  { ok: true; monitorOutput: string | null } | { ok: false; error: string }
+  { ok: true; monitorOutput: string } | { ok: false; error: string }
 > {
   if (!isBlackholeLessonAudioEnabled()) {
     return { ok: false, error: "BlackHole lesson audio disabled or not macOS" };
   }
   await killAllNoiseFfmpeg();
-  await snapshotCurrentAudioDevices();
+  resetBlackholeDeviceCache();
+  const blackhole = await resolveBlackholeDevice(true);
   await switchMicToBlackhole();
-  const monitorOutput = await getMonitorOutputDevice();
-  return { ok: true, monitorOutput };
+  await snapshotCurrentAudioDevices();
+  await assertBlackholeMicRoute();
+  console.log(
+    `[blackhole-audio] lesson arm: mic + TTS pump → ${blackhole}${
+      isSpeakerMirrorEnabled() ? " (+ speaker mirror on)" : ""
+    }`,
+  );
+  return { ok: true, monitorOutput: blackhole };
 }
 
 /** Stop pink-noise ffmpeg only (keep mic routed to BlackHole). */
@@ -276,34 +331,60 @@ async function pumpMp3ToAudioDevices(
   filePath: string,
   opts?: { monitorDevice?: string | null; volume?: string },
 ): Promise<void> {
+  if (!existsSync(filePath)) {
+    throw new Error(`audio file missing: ${filePath}`);
+  }
+  await assertBlackholeMicRoute();
   const blackhole = await resolveBlackholeDevice();
   const vol = opts?.volume ?? DEFAULT_TTS_VOLUME;
-  const targets = [blackhole];
-  const monitor = opts?.monitorDevice;
-  if (monitor && monitor !== blackhole) targets.push(monitor);
+  const mirror =
+    opts?.monitorDevice ??
+    (isSpeakerMirrorEnabled() ? await getMonitorOutputDevice() : null);
 
-  const results = await Promise.allSettled(
-    targets.map((device) => pumpMp3ToDevice(filePath, device, vol)),
-  );
-  const blackholeResult = results[0];
-  if (blackholeResult?.status === "rejected") {
-    throw blackholeResult.reason;
-  }
-  for (let i = 1; i < results.length; i++) {
-    const r = results[i];
-    if (r?.status === "rejected") {
+  // BlackHole first — Preply mic. Serial pumps avoid audiotoolbox exit 123 races.
+  await pumpMp3ToDeviceWithRetry(filePath, blackhole, vol);
+  lastPumpError = null;
+  lastPumpSuccessAt = Date.now();
+  pumpSuccessCount += 1;
+
+  if (mirror && mirror !== blackhole) {
+    try {
+      await pumpMp3ToDeviceWithRetry(filePath, mirror, vol);
+    } catch (e) {
       console.warn(
         "[blackhole-audio] speaker mirror pump failed:",
-        r.reason instanceof Error ? r.reason.message : r.reason,
+        e instanceof Error ? e.message : e,
       );
     }
   }
 }
 
-function pumpMp3ToDevice(
+async function pumpMp3ToDeviceWithRetry(
   filePath: string,
   device: string,
   volume: string,
+): Promise<void> {
+  const filters = [ttsAudioFilter(volume), ttsAudioFilterFallback(volume)];
+  let lastErr: Error | null = null;
+  for (let attempt = 0; attempt < filters.length; attempt++) {
+    try {
+      await pumpMp3ToDevice(filePath, device, filters[attempt]!);
+      return;
+    } catch (e) {
+      lastErr = e instanceof Error ? e : new Error(String(e));
+      if (attempt < filters.length - 1) {
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
+  }
+  lastPumpError = lastErr?.message ?? "ffmpeg pump failed";
+  throw lastErr ?? new Error("ffmpeg pump failed");
+}
+
+function pumpMp3ToDevice(
+  filePath: string,
+  device: string,
+  audioFilter: string,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const proc = spawn(
@@ -317,15 +398,19 @@ function pumpMp3ToDevice(
         "-i",
         filePath,
         "-af",
-        ttsAudioFilter(volume),
+        audioFilter,
         "-ac",
         "2",
         "-f",
         "audiotoolbox",
         device,
       ],
-      { stdio: "ignore" },
+      { stdio: ["ignore", "ignore", "pipe"] },
     );
+    let stderr = "";
+    proc.stderr?.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString();
+    });
     activePumpProcs.add(proc);
     const finish = () => {
       activePumpProcs.delete(proc);
@@ -337,7 +422,14 @@ function pumpMp3ToDevice(
     proc.on("exit", (code, signal) => {
       finish();
       if (code === 0 || signal === "SIGTERM") resolve();
-      else reject(new Error(`ffmpeg pump → ${device} exit ${code ?? signal}`));
+      else {
+        const detail = stderr.trim().slice(0, 200);
+        reject(
+          new Error(
+            `ffmpeg pump → ${device} exit ${code ?? signal}${detail ? `: ${detail}` : ""}`,
+          ),
+        );
+      }
     });
   });
 }

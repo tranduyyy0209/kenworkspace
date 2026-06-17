@@ -25,7 +25,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  if (!data.audio_path || !data.transcript?.trim()) {
+  if (!data.transcript?.trim()) {
     return NextResponse.json(
       { error: "Recording not ready yet" },
       { status: 404 },

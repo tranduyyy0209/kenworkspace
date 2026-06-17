@@ -11,6 +11,7 @@ import {
   claimVoiceArmEpoch,
   isPreplyLessonVoicePlaying,
   isPreplyLessonVoicePreparing,
+  getPreplyLessonVoiceRuntimeStatus,
   startPreplyLessonVoicePlayback,
   stopPreplyLessonVoicePlayback,
 } from "@/lib/preply-lesson-voice-server";
@@ -79,21 +80,24 @@ export async function POST(req: NextRequest) {
       tutorGender,
       armEpoch,
     });
-    if (!result.ok && result.error === "Voice cancelled") {
-      return NextResponse.json({ ok: true, cancelled: true }, { status: 200 });
+    if (!result.ok) {
+      return NextResponse.json(
+        { ok: false, error: result.error, voiceError: result.error },
+        { status: 503 },
+      );
     }
-    if (result.ok) {
-      return NextResponse.json({
-        ok: true,
-        mode: result.mode,
-        sessionId: result.sessionId,
-        segmentCount: result.segmentCount,
-        tutorGender: result.tutorGender,
-        studentVoice: result.studentVoice,
-      });
-    }
-    console.warn("[local-mac-audio-on] voice failed:", result.error);
-    return NextResponse.json({ error: result.error }, { status: 500 });
+    return NextResponse.json({
+      ok: true,
+      mode: "voice",
+      preparing: false,
+      sessionId: result.sessionId,
+      segmentCount: result.segmentCount,
+      segmentsPumped: result.segmentsPumped,
+      blackholeDevice: result.blackholeDevice,
+      speakerMirror: result.speakerMirror,
+      tutorGender: result.tutorGender,
+      studentVoice: result.studentVoice,
+    });
   }
 
   return NextResponse.json(
@@ -136,6 +140,7 @@ export async function GET(req: NextRequest) {
   }
   const voiceEnabled = isPreplyLessonVoiceEnabled();
   const status = await getVirtualAudioStatus(voiceEnabled);
+  const runtime = getPreplyLessonVoiceRuntimeStatus();
   return NextResponse.json({
     ...status,
     enabled: status.enabled,
@@ -144,5 +149,8 @@ export async function GET(req: NextRequest) {
     voicePlaying: isPreplyLessonVoicePlaying(),
     voicePreparing: isPreplyLessonVoicePreparing(),
     oneClickReady: status.ready && voiceEnabled,
+    segmentsPumped: runtime.segmentsPumped,
+    lastPumpError: runtime.lastPumpError,
+    pumpFailStreak: runtime.pumpFailStreak,
   });
 }

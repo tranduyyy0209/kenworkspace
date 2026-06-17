@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Image from "next/image";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { WritingTask1ChartVisual } from "@/components/ielts-writing/WritingTask1ChartVisual";
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Lock,
+  Loader2,
   PenLine,
 } from "lucide-react";
 import type {
@@ -25,11 +27,18 @@ import {
   pickGuideCopy,
 } from "@/lib/writing-task1-guide";
 import type { TranslationKey } from "@/lib/i18n";
+import {
+  useTask1GuideAi,
+  type Task1GuideSentenceFeedback,
+} from "@/components/ielts-writing/use-task1-guide-ai";
+import { resolveTask1ImageForFeedback } from "@/lib/writing-task1-chart/storage";
 
 type Props = {
   guide: WritingTask1Guide;
   prompt: string;
   imageUrl?: string | null;
+  /** Parent shows prompt + chart in a side column (e.g. split layout). */
+  referenceVisualShownAside?: boolean;
   progress: WritingTask1GuideProgress;
   readOnly?: boolean;
   locale: "en" | "vi";
@@ -62,6 +71,50 @@ function wordCount(text: string): number {
   return trimmed.split(/\s+/).length;
 }
 
+function SentenceFeedbackCard({
+  feedback,
+  t,
+}: {
+  feedback: Task1GuideSentenceFeedback;
+  t: (key: TranslationKey) => string;
+}) {
+  return (
+    <div
+      className={`rounded-lg border p-3 text-sm ${
+        feedback.acceptable
+          ? "border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30"
+          : "border-amber-200 bg-amber-50/80 dark:border-amber-900 dark:bg-amber-950/30"
+      }`}
+    >
+      <p className="font-medium text-zinc-900 dark:text-zinc-100">
+        {feedback.summary}
+      </p>
+      {feedback.strengths.length > 0 ? (
+        <ul className="mt-2 list-disc pl-4 text-zinc-700 dark:text-zinc-300">
+          {feedback.strengths.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ul>
+      ) : null}
+      {feedback.to_improve.length > 0 ? (
+        <ul className="mt-2 list-disc pl-4 text-zinc-600 dark:text-zinc-400">
+          {feedback.to_improve.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ul>
+      ) : null}
+      {feedback.improved_text ? (
+        <>
+          <p className="mt-2 text-xs text-zinc-500">{t("writingT2ImprovedVersion")}</p>
+          <p className="mt-1 whitespace-pre-wrap rounded border border-zinc-200 bg-white p-2 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+            {feedback.improved_text}
+          </p>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function TaskVisual({
   guide,
   imageUrl,
@@ -76,19 +129,13 @@ function TaskVisual({
   }
   if (imageUrl) {
     return (
-      <div
+      <WritingTask1ChartVisual
+        imageUrl={imageUrl}
+        alt=""
         className={`relative w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700 ${
           compact ? "h-48 min-h-[12rem]" : "h-64 min-h-[16rem] lg:h-72 lg:min-h-[18rem]"
         }`}
-      >
-        <Image
-          src={imageUrl}
-          alt=""
-          fill
-          className="object-contain"
-          unoptimized
-        />
-      </div>
+      />
     );
   }
   return null;
@@ -141,6 +188,7 @@ export function WritingTask1GuidePanel({
   guide,
   prompt,
   imageUrl,
+  referenceVisualShownAside = false,
   progress,
   readOnly = false,
   locale,
@@ -153,25 +201,58 @@ export function WritingTask1GuidePanel({
   const preDone = guidePreWriteStepsDone(progress);
   const activeId = activeGuideChecklistId(progress, guide);
   const [expandedId, setExpandedId] = useState<GuideChecklistId>(activeId);
-  const allSentencesDone = guide.sentences.every((_, i) =>
+  const [showAllDoneScreen, setShowAllDoneScreen] = useState(false);
+  const [sentenceFeedback, setSentenceFeedback] =
+    useState<Task1GuideSentenceFeedback | null>(null);
+  const feedbackByStepRef = useRef<Map<number, Task1GuideSentenceFeedback>>(
+    new Map(),
+  );
+  const { loading: aiLoading, error: aiError, checkSentence, clearError } =
+    useTask1GuideAi(locale);
+  const allDraftsFilled = guide.sentences.every((_, i) =>
     Boolean(progress.sentenceDrafts[i]?.trim()),
   );
   const currentSentence = guide.sentences[progress.currentStep - 1];
   const canMerge = progress.sentenceDrafts.some((s) => s.trim().length > 0);
+  const currentIdx = progress.currentStep - 1;
+  const currentChecked = Boolean(progress.sentenceChecked[currentIdx]);
 
   useEffect(() => {
     setExpandedId(activeId);
   }, [activeId]);
 
-  const gridCols = progress.preWriteDone
-    ? "lg:grid-cols-[35fr_65fr]"
-    : "lg:grid-cols-[55fr_45fr]";
+  useEffect(() => {
+    if (!allDraftsFilled) setShowAllDoneScreen(false);
+  }, [allDraftsFilled]);
+
+  useEffect(() => {
+    const idx = progress.currentStep - 1;
+    if (progress.sentenceChecked[idx]) {
+      setSentenceFeedback(feedbackByStepRef.current.get(idx) ?? null);
+    } else {
+      setSentenceFeedback(null);
+    }
+  }, [progress.currentStep, progress.sentenceChecked]);
+
+  const gridCols = referenceVisualShownAside
+    ? "lg:grid-cols-1"
+    : progress.preWriteDone
+      ? "lg:grid-cols-[35fr_65fr]"
+      : "lg:grid-cols-[55fr_45fr]";
+
+  const guideColumnClass = referenceVisualShownAside
+    ? "lg:max-h-[min(42vh,360px)] lg:border-b lg:border-r-0"
+    : "lg:border-b-0 lg:border-r";
 
   const updateDraft = (index: number, value: string) => {
     if (readOnly) return;
     const sentenceDrafts = [...progress.sentenceDrafts];
     sentenceDrafts[index] = value;
-    onProgressChange({ ...progress, sentenceDrafts });
+    const sentenceChecked = [...progress.sentenceChecked];
+    if (sentenceChecked[index]) sentenceChecked[index] = false;
+    feedbackByStepRef.current.delete(index);
+    onProgressChange({ ...progress, sentenceDrafts, sentenceChecked });
+    if (index === currentIdx) setSentenceFeedback(null);
   };
 
   const markPreWriteStep = (target: 1 | 2) => {
@@ -192,15 +273,67 @@ export function WritingTask1GuidePanel({
       preWriteStepsDone: 2,
       preWriteDone: true,
       currentStep: 1,
+      maxStepReached: 1,
     });
+    setShowAllDoneScreen(false);
     setExpandedId("introduction");
   };
 
-  const completeCurrentSentence = () => {
+  const goToSentence = (stepNum: number) => {
+    if (!progress.preWriteDone || readOnly) return;
+    if (stepNum < 1 || stepNum > progress.maxStepReached) return;
+    onProgressChange({ ...progress, currentStep: stepNum });
+    setShowAllDoneScreen(false);
+    const sentence = guide.sentences[stepNum - 1];
+    if (sentence) {
+      const checklistForSection: Record<
+        WritingTask1GuideSection,
+        GuideChecklistId
+      > = {
+        introduction: "introduction",
+        overview: "overview",
+        body1: "body1",
+        body2: "body2",
+      };
+      setExpandedId(checklistForSection[sentence.section]);
+    }
+  };
+
+  const goBack = () => {
+    if (progress.currentStep <= 1) return;
+    goToSentence(progress.currentStep - 1);
+  };
+
+  const checkCurrentSentence = async () => {
     if (readOnly || !currentSentence) return;
-    const idx = progress.currentStep - 1;
-    if (!progress.sentenceDrafts[idx]?.trim()) return;
-    const nextStep = Math.min(total + 1, progress.currentStep + 1);
+    const text = progress.sentenceDrafts[currentIdx]?.trim();
+    if (!text) return;
+    clearError();
+    const result = await checkSentence({
+      prompt,
+      chartType: guide.chartType,
+      section: currentSentence.section,
+      sectionLabel: currentSentence.sectionLabel,
+      sentenceGoal: g(currentSentence.goal),
+      sentenceHint: currentSentence.hint ? g(currentSentence.hint) : undefined,
+      sentenceText: text,
+      imageUrl: resolveTask1ImageForFeedback(imageUrl ?? null),
+    });
+    if (!result.ok) return;
+    setSentenceFeedback(result.feedback);
+    feedbackByStepRef.current.set(currentIdx, result.feedback);
+    const sentenceChecked = [...progress.sentenceChecked];
+    sentenceChecked[currentIdx] = true;
+    onProgressChange({ ...progress, sentenceChecked });
+  };
+
+  const advanceAfterCheck = () => {
+    if (readOnly || !currentSentence || !currentChecked) return;
+    if (progress.currentStep >= total) {
+      setShowAllDoneScreen(true);
+      return;
+    }
+    const nextStep = progress.currentStep + 1;
     const section = currentSentence.section;
     const { end } = guideSectionSentenceRange(section, guide);
     const sectionDone = progress.currentStep >= end;
@@ -213,7 +346,8 @@ export function WritingTask1GuidePanel({
     onProgressChange({
       ...progress,
       preWriteDone: true,
-      currentStep: Math.min(total, nextStep),
+      currentStep: nextStep,
+      maxStepReached: Math.max(progress.maxStepReached, nextStep),
     });
     if (nextChecklist) setExpandedId(nextChecklist);
   };
@@ -237,7 +371,9 @@ export function WritingTask1GuidePanel({
           <p className="rounded-lg border border-amber-200/80 bg-amber-50/60 px-3 py-2 text-sm text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-100">
             {g(guide.introNote)}
           </p>
-          <TaskVisual guide={guide} imageUrl={imageUrl} />
+          {(guide.tableRows?.length || !referenceVisualShownAside) && (
+            <TaskVisual guide={guide} imageUrl={imageUrl} compact={referenceVisualShownAside} />
+          )}
           {guide.preWriteSteps[0] ? (
             <div>
               {guide.preWriteSteps[0].title ? (
@@ -307,7 +443,12 @@ export function WritingTask1GuidePanel({
         {steps.map((stepNum) => {
           const s = guide.sentences[stepNum - 1]!;
           const done = Boolean(progress.sentenceDrafts[stepNum - 1]?.trim());
+          const checked = Boolean(progress.sentenceChecked[stepNum - 1]);
           const isCurrent = progress.preWriteDone && progress.currentStep === stepNum;
+          const canJump =
+            progress.preWriteDone &&
+            !readOnly &&
+            stepNum <= progress.maxStepReached;
           return (
             <li
               key={s.id}
@@ -320,17 +461,31 @@ export function WritingTask1GuidePanel({
               }
             >
               <div className="flex items-start gap-2">
-                {done ? (
+                {done && checked ? (
                   <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
                 ) : isCurrent ? (
                   <PenLine className="mt-0.5 h-3.5 w-3.5 shrink-0 text-orange-600" aria-hidden />
                 ) : (
                   <span className="mt-0.5 inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-zinc-300 dark:border-zinc-600" />
                 )}
-                <div>
-                  <p className="font-medium text-zinc-900 dark:text-zinc-100">
-                    {g(s.goal)}
-                  </p>
+                <div className="min-w-0 flex-1">
+                  {canJump ? (
+                    <button
+                      type="button"
+                      onClick={() => goToSentence(stepNum)}
+                      className={`text-left font-medium ${
+                        isCurrent
+                          ? "text-orange-800 dark:text-orange-200"
+                          : "text-zinc-900 hover:underline dark:text-zinc-100"
+                      }`}
+                    >
+                      {g(s.goal)}
+                    </button>
+                  ) : (
+                    <p className="font-medium text-zinc-900 dark:text-zinc-100">
+                      {g(s.goal)}
+                    </p>
+                  )}
                   {s.theory && isCurrent ? (
                     <p className="mt-1 text-zinc-600 dark:text-zinc-400">{g(s.theory)}</p>
                   ) : null}
@@ -344,7 +499,7 @@ export function WritingTask1GuidePanel({
   };
 
   const renderWritingPanel = () => {
-    if (allSentencesDone) {
+    if (showAllDoneScreen && allDraftsFilled) {
       return (
         <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-4 px-4 text-center">
           <div className="rounded-full bg-emerald-100 p-3 dark:bg-emerald-950/50">
@@ -354,13 +509,22 @@ export function WritingTask1GuidePanel({
             {t("writingGuideAllSectionsDone")}
           </p>
           {!readOnly ? (
-            <button
-              type="button"
-              onClick={onMergeToEssay}
-              className="inline-flex items-center justify-center rounded-xl bg-orange-500 px-6 py-3 text-sm font-semibold text-white hover:bg-orange-600"
-            >
-              {t("writingGuideMergeToEssay")}
-            </button>
+            <div className="flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={onMergeToEssay}
+                className="inline-flex items-center justify-center rounded-xl bg-orange-500 px-6 py-3 text-sm font-semibold text-white hover:bg-orange-600"
+              >
+                {t("writingGuideMergeToEssay")}
+              </button>
+              <button
+                type="button"
+                onClick={() => goToSentence(total)}
+                className="text-sm font-medium text-zinc-600 underline hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+              >
+                {t("writingGuideEditSentence")}
+              </button>
+            </div>
           ) : null}
         </div>
       );
@@ -370,18 +534,18 @@ export function WritingTask1GuidePanel({
       const ready = preDone >= 2;
       return (
         <div className="flex h-full min-h-[240px] flex-col gap-2">
-          {imageUrl ? (
-            <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700">
-              <Image
-                src={imageUrl}
-                alt=""
-                fill
-                className="object-contain p-1"
-                unoptimized
-              />
-            </div>
+          {!referenceVisualShownAside && imageUrl ? (
+            <WritingTask1ChartVisual
+              imageUrl={imageUrl}
+              alt=""
+              className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"
+            />
           ) : null}
-          <div className="flex shrink-0 flex-col items-center justify-center gap-2 py-2 text-center">
+          <div
+            className={`flex shrink-0 flex-col items-center justify-center gap-2 text-center ${
+              referenceVisualShownAside || !imageUrl ? "min-h-[240px] flex-1" : "py-2"
+            }`}
+          >
             {ready ? (
               <>
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">
@@ -415,8 +579,6 @@ export function WritingTask1GuidePanel({
       return null;
     }
 
-    const idx = progress.currentStep - 1;
-
     return (
       <div className="space-y-4">
         <div className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-2.5 dark:border-zinc-700 dark:bg-zinc-800/50">
@@ -439,34 +601,77 @@ export function WritingTask1GuidePanel({
         ) : null}
 
         <textarea
-          value={progress.sentenceDrafts[idx] ?? ""}
-          onChange={(e) => updateDraft(idx, e.target.value)}
+          value={progress.sentenceDrafts[currentIdx] ?? ""}
+          onChange={(e) => updateDraft(currentIdx, e.target.value)}
           readOnly={readOnly}
           rows={4}
           autoFocus
           placeholder={t("writingGuideSentencePlaceholder")}
           className="w-full resize-y rounded-xl border border-zinc-200 bg-white px-3 py-3 text-base text-zinc-900 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-200 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-orange-600 dark:focus:ring-orange-900/40"
         />
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] text-zinc-500">
-            {wordCount(progress.sentenceDrafts[idx] ?? "")} {t("writingGuideWords")}
+
+        {aiLoading ? (
+          <p className="flex items-center gap-2 text-xs text-zinc-500">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+            {t("writingT2AiWorking")}
           </p>
+        ) : null}
+        {aiError ? (
+          <p className="text-xs text-rose-600 dark:text-rose-400">{t("writingT2AiError")}</p>
+        ) : null}
+        {sentenceFeedback ? (
+          <SentenceFeedbackCard feedback={sentenceFeedback} t={t} />
+        ) : null}
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {!readOnly && progress.currentStep > 1 ? (
+              <button
+                type="button"
+                onClick={goBack}
+                className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden />
+                {t("writingGuideBack")}
+              </button>
+            ) : null}
+            <p className="text-[11px] text-zinc-500">
+              {wordCount(progress.sentenceDrafts[currentIdx] ?? "")}{" "}
+              {t("writingGuideWords")}
+            </p>
+          </div>
           {!readOnly ? (
-            <button
-              type="button"
-              onClick={completeCurrentSentence}
-              disabled={!progress.sentenceDrafts[idx]?.trim()}
-              className="inline-flex items-center gap-1 rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {progress.currentStep < total
-                ? t("writingGuideNextSentence")
-                : t("writingGuideAllDone")}
-              <ChevronRight className="h-4 w-4" aria-hidden />
-            </button>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {!currentChecked ? (
+                <button
+                  type="button"
+                  onClick={() => void checkCurrentSentence()}
+                  disabled={!progress.sentenceDrafts[currentIdx]?.trim() || aiLoading}
+                  className="inline-flex items-center gap-1 rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {t("writingGuideCheckSentence")}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={advanceAfterCheck}
+                  className="inline-flex items-center gap-1 rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-600"
+                >
+                  {progress.currentStep < total
+                    ? t("writingGuideContinue")
+                    : t("writingGuideAllDone")}
+                  <ChevronRight className="h-4 w-4" aria-hidden />
+                </button>
+              )}
+            </div>
           ) : null}
         </div>
 
-        {canMerge && progress.currentStep < total ? (
+        {!readOnly && !currentChecked && progress.sentenceDrafts[currentIdx]?.trim() ? (
+          <p className="text-xs text-zinc-500">{t("writingGuideCheckBeforeContinue")}</p>
+        ) : null}
+
+        {canMerge && !showAllDoneScreen ? (
           <button
             type="button"
             onClick={onMergeToEssay}
@@ -484,7 +689,9 @@ export function WritingTask1GuidePanel({
     <div
       className={`grid min-h-0 gap-0 overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700 lg:h-[min(820px,calc(100vh-10rem))] lg:min-h-[480px] ${gridCols}`}
     >
-      <div className="flex max-h-[48vh] min-h-[240px] flex-col border-b border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-700 dark:bg-zinc-950/50 lg:max-h-none lg:min-h-0 lg:border-b-0 lg:border-r">
+      <div
+        className={`flex max-h-[48vh] min-h-[240px] flex-col border-b border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-700 dark:bg-zinc-950/50 lg:max-h-none lg:min-h-0 ${guideColumnClass}`}
+      >
         <h3 className="mb-2 shrink-0 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
           {t("writingGuidePanelTitle")}
         </h3>

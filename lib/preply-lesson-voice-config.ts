@@ -1,17 +1,22 @@
 /** Tutor gender pick in UI; student voice is random per lesson. */
 export type TutorVoiceGender = "male" | "female";
 
+/** Scales macOS `say` rate (base ~175 wpm). */
 export const PREPLY_LESSON_TTS_SPEED = 0.92;
 
-export const PREPLY_LESSON_TTS_MODEL = "tts-1" as const;
+/** Minimum silence between voice segments (seconds). */
+export const PREPLY_LESSON_VOICE_GAP_SEC = 1.0;
+
+/** Extra pause when tutor ↔ student speaker changes. */
+export const PREPLY_LESSON_VOICE_ROLE_GAP_SEC = 1.5;
 
 const TUTOR_VOICE_BY_GENDER: Record<TutorVoiceGender, string> = {
-  male: "onyx",
-  female: "nova",
+  male: "Alex",
+  female: "Samantha",
 };
 
-const STUDENT_MALE_VOICES = ["echo", "onyx", "fable"] as const;
-const STUDENT_FEMALE_VOICES = ["shimmer", "nova", "alloy"] as const;
+const STUDENT_MALE_VOICES = ["Daniel", "Fred", "Tom"] as const;
+const STUDENT_FEMALE_VOICES = ["Karen", "Victoria", "Moira"] as const;
 
 export function parseTutorVoiceGender(raw: unknown): TutorVoiceGender {
   return raw === "female" ? "female" : "male";

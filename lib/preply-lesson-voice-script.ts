@@ -9,6 +9,10 @@ export type LessonVoiceSegment = {
 };
 
 import { speechTargetSec } from "@/lib/preply-lesson-voice-density";
+import {
+  PREPLY_LESSON_VOICE_GAP_SEC,
+  PREPLY_LESSON_VOICE_ROLE_GAP_SEC,
+} from "@/lib/preply-lesson-voice-config";
 
 export type LessonVoiceMessage = {
   role: LessonVoiceRole;
@@ -407,7 +411,7 @@ export function buildLessonVoiceScript(
   return dense;
 }
 
-/** Pack tutor speech back-to-back from lesson start (no multi-minute dead air). */
+/** Pack tutor speech with breathing room; student lines avoid overlap. */
 export function resolveNonOverlappingVoiceTimeline(
   segments: LessonVoiceSegment[],
   durationSec: number,
@@ -421,12 +425,12 @@ export function resolveNonOverlappingVoiceTimeline(
   const students = segments.filter((s) => s.role === "student");
 
   const out: LessonVoiceSegment[] = [];
-  let cursor = 6;
+  let cursor = 0;
 
   for (const seg of tutors) {
     const dur = seg.durationSec!;
     out.push({ ...seg, atSec: cursor, durationSec: dur });
-    cursor += dur;
+    cursor += dur + PREPLY_LESSON_VOICE_GAP_SEC;
     cursor = clampInt(cursor, 0, durationSec - 4);
   }
 
@@ -438,8 +442,12 @@ export function resolveNonOverlappingVoiceTimeline(
       const exEnd =
         existing.atSec +
         (existing.durationSec ?? estimateVoiceDurationSec(existing.text));
-      if (at < exEnd + 1 && at + dur > existing.atSec) {
-        at = exEnd + 2;
+      const roleGap =
+        existing.role !== st.role
+          ? PREPLY_LESSON_VOICE_ROLE_GAP_SEC
+          : PREPLY_LESSON_VOICE_GAP_SEC;
+      if (at < exEnd + roleGap && at + dur > existing.atSec) {
+        at = exEnd + roleGap;
       }
     }
 

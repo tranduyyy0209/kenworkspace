@@ -57,8 +57,9 @@ export async function POST(req: Request) {
   } = parsed.data;
 
   const openai = new OpenAI({ apiKey });
+  const maxFollowUps = part === "1" ? 1 : 2;
 
-  if (followUpCount >= (part === "1" ? 0 : 0)) {
+  if (followUpCount >= maxFollowUps) {
     return NextResponse.json({
       action: "next_topic",
       examinerText: "",

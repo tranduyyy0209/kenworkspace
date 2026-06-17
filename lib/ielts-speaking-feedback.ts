@@ -16,7 +16,7 @@ export const speakingFeedbackRequestSchema = z
     question: z.string().min(3).max(8000),
     part: z.enum(["1", "2", "3"]),
     topicName: z.string().max(200).optional(),
-    transcript: z.string().min(8).max(20_000).optional(),
+    transcript: z.string().min(2).max(20_000).optional(),
     locale: z.enum(["en", "vi"]).optional(),
     durationSec: z.number().positive().max(600).optional(),
   })

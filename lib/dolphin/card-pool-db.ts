@@ -80,14 +80,26 @@ export async function listBankCards(
   ({ data, error } = await db
     .from("dolphin_card_pool")
     .select(BANK_CARD_SELECT)
+    .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true })
+    .order("line", { ascending: true })
     .limit(limit));
+
+  if (error && /sort_order/i.test(error.message)) {
+    ({ data, error } = await db
+      .from("dolphin_card_pool")
+      .select(BANK_CARD_SELECT)
+      .order("created_at", { ascending: true })
+      .order("line", { ascending: true })
+      .limit(limit));
+  }
 
   if (error && /used_profile/i.test(error.message)) {
     ({ data, error } = await db
       .from("dolphin_card_pool")
       .select("line, display_name, is_used, created_at")
       .order("created_at", { ascending: true })
+      .order("line", { ascending: true })
       .limit(limit));
   }
 
@@ -155,13 +167,55 @@ export async function addBankCards(
       display_name: (raw.displayName ?? "").trim(),
     });
   }
-  const rows = [...byLine.values()];
-  if (rows.length === 0) return getCardPoolCount(db);
+  const pending = [...byLine.values()];
+  if (pending.length === 0) return getCardPoolCount(db);
 
-  const { error } = await db.from("dolphin_card_pool").upsert(rows, {
-    onConflict: "line",
-  });
-  if (error) throw new Error(error.message);
+  const { data: existingRows, error: readErr } = await db
+    .from("dolphin_card_pool")
+    .select("line, sort_order");
+  if (readErr && !/sort_order/i.test(readErr.message)) {
+    throw new Error(readErr.message);
+  }
+
+  const existingLines = new Set(
+    (existingRows ?? []).map((r) => String((r as { line: unknown }).line ?? "")),
+  );
+  let maxSort = 0;
+  for (const row of existingRows ?? []) {
+    const n = Number((row as { sort_order?: unknown }).sort_order);
+    if (Number.isFinite(n) && n > maxSort) maxSort = n;
+  }
+
+  const hasSortOrder = !readErr;
+  const toInsert: Array<Record<string, unknown>> = [];
+  const toRename: Array<{ line: string; display_name: string }> = [];
+
+  for (const row of pending) {
+    if (existingLines.has(row.line)) {
+      if (row.display_name) toRename.push(row);
+      continue;
+    }
+    maxSort += 1;
+    toInsert.push(
+      hasSortOrder
+        ? { ...row, sort_order: maxSort }
+        : row,
+    );
+  }
+
+  if (toInsert.length > 0) {
+    const { error } = await db.from("dolphin_card_pool").insert(toInsert);
+    if (error) throw new Error(error.message);
+  }
+
+  for (const row of toRename) {
+    const { error } = await db
+      .from("dolphin_card_pool")
+      .update({ display_name: row.display_name })
+      .eq("line", row.line);
+    if (error) throw new Error(error.message);
+  }
+
   return getCardPoolCount(db);
 }
 

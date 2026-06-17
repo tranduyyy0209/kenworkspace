@@ -46,12 +46,11 @@ function chatTranscriptForPrompt(messages: LessonVoiceMessage[]): string {
     .join("\n");
 }
 
-/** Expand sparse AI/rule segments until ~fill ratio of lesson duration. */
-export function padLectureToTargetDuration(
+/** Expand tutor speech until estimated playback reaches targetSec. */
+function padTutorSpeechToEstimatedSec(
   segments: LessonVoiceSegment[],
-  durationSec: number,
+  targetSec: number,
 ): LessonVoiceSegment[] {
-  const targetSec = speechTargetSec(durationSec);
   let tutors = segments.filter((s) => s.role === "teacher");
   const students = segments.filter((s) => s.role === "student");
   if (tutors.length === 0) return segments;
@@ -83,6 +82,31 @@ export function padLectureToTargetDuration(
   }
 
   return [...tutors, ...students];
+}
+
+/** Expand sparse segments until ~fill ratio of lesson duration. */
+export function padLectureToTargetDuration(
+  segments: LessonVoiceSegment[],
+  durationSec: number,
+): LessonVoiceSegment[] {
+  return padTutorSpeechToEstimatedSec(segments, speechTargetSec(durationSec));
+}
+
+/**
+ * Pad tutor speech to fill a fraction of lesson wall clock (free TTS path).
+ * Default ~72% of lesson time is tutor audio (+ gaps between segments).
+ */
+export function padLectureToWallClockFill(
+  segments: LessonVoiceSegment[],
+  durationSec: number,
+  fillRatio = 0.72,
+): LessonVoiceSegment[] {
+  const d = Math.max(60, durationSec);
+  const env = process.env.PREPLY_LESSON_VOICE_WALL_FILL?.trim();
+  const parsed = env ? Number(env) : fillRatio;
+  const ratio =
+    Number.isFinite(parsed) && parsed > 0.2 && parsed <= 0.95 ? parsed : fillRatio;
+  return padTutorSpeechToEstimatedSec(segments, Math.round(d * ratio));
 }
 
 async function generateLectureBatch(

@@ -8,10 +8,18 @@ import {
 export const WRITING_FEEDBACK_MIN_WORDS_TASK1 = 50;
 export const WRITING_FEEDBACK_MIN_WORDS_TASK2 = 80;
 
+const task1ImageUrlSchema = z
+  .string()
+  .max(800_000)
+  .refine(
+    (v) => v.startsWith("data:image/") || /^https?:\/\//i.test(v),
+    { message: "invalid image url" },
+  );
+
 export const writingFeedbackRequestSchema = z.object({
   task: z.union([z.literal(1), z.literal(2)]),
   prompt: z.string().min(10).max(8000),
-  imageUrl: z.string().url().nullable().optional(),
+  imageUrl: task1ImageUrlSchema.nullable().optional(),
   essayHtml: z.string().max(120_000),
   locale: z.enum(["en", "vi"]).optional(),
 });

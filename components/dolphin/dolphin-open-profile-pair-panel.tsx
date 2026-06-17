@@ -817,6 +817,7 @@ export function DolphinOpenProfilePairPanel({
   const lessonVoiceFetchAbortRef = useRef<AbortController | null>(null);
   /** One voice arm per schedule generation — duplicate triggers cancel TTS on server. */
   const lessonVoiceArmedGenRef = useRef<number | null>(null);
+  const lessonVoiceStopTimerRef = useRef<number | null>(null);
   const preplyLoginInFlightRef = useRef(new Map<string, Promise<boolean>>());
 
   useEffect(() => {
@@ -1227,6 +1228,8 @@ export function DolphinOpenProfilePairPanel({
     voicePlaying?: boolean;
     voicePreparing?: boolean;
     running?: boolean;
+    segmentsPumped?: number;
+    lastPumpError?: string | null;
   } | null> {
     if (
       typeof window === "undefined" ||
@@ -1240,6 +1243,8 @@ export function DolphinOpenProfilePairPanel({
         voicePlaying?: boolean;
         voicePreparing?: boolean;
         running?: boolean;
+        segmentsPumped?: number;
+        lastPumpError?: string | null;
       } | null;
     } catch {
       return null;
@@ -1303,6 +1308,9 @@ export function DolphinOpenProfilePairPanel({
       const json = (await res.json().catch(() => null)) as {
         mode?: string;
         segmentCount?: number;
+        segmentsPumped?: number;
+        speakerMirror?: string | null;
+        preparing?: boolean;
         voiceError?: string;
         error?: string;
         skipped?: boolean;
@@ -1311,7 +1319,7 @@ export function DolphinOpenProfilePairPanel({
       if (json?.cancelled || profilesStoppedRef.current) return;
       if (!res.ok) {
         toast.warning(
-          json?.error || t("dolphinOpenProfileLessonVoiceFailed"),
+          json?.voiceError || json?.error || t("dolphinOpenProfileLessonVoiceFailed"),
         );
         return;
       }
@@ -1320,16 +1328,15 @@ export function DolphinOpenProfilePairPanel({
         return;
       }
       if (json?.mode === "voice") {
-        toast.success(
-          t("dolphinOpenProfileLessonVoiceStarted")
-            .replace("{n}", String(json.segmentCount ?? "?"))
-            .replace(
-              "{gender}",
-              tutorVoiceGender === "female"
-                ? t("dolphinOpenProfileTutorVoiceFemale")
-                : t("dolphinOpenProfileTutorVoiceMale"),
-            ),
-        );
+        const n = String(json.segmentCount ?? json.segmentsPumped ?? "…");
+        toast.success(t("dolphinOpenProfileLessonVoiceStarted")
+          .replace("{n}", n)
+          .replace(
+            "{gender}",
+            tutorVoiceGender === "female"
+              ? t("dolphinOpenProfileTutorVoiceFemale")
+              : t("dolphinOpenProfileTutorVoiceMale"),
+          ));
         return;
       }
     } catch (e) {
@@ -1359,9 +1366,20 @@ export function DolphinOpenProfilePairPanel({
       scheduleGen,
       retry: true,
     });
+    if (lessonVoiceStopTimerRef.current) {
+      clearTimeout(lessonVoiceStopTimerRef.current);
+    }
+    lessonVoiceStopTimerRef.current = window.setTimeout(() => {
+      lessonVoiceStopTimerRef.current = null;
+      void triggerLocalMacAudioOff();
+    }, Math.max(60, thread.durationSec) * 1000);
   }
 
   async function triggerLocalMacAudioOff(): Promise<void> {
+    if (lessonVoiceStopTimerRef.current) {
+      clearTimeout(lessonVoiceStopTimerRef.current);
+      lessonVoiceStopTimerRef.current = null;
+    }
     if (!alwaysLessonChatTabs || typeof window === "undefined") return;
     if (!isLocalMacAudioClientHost(window.location.hostname)) return;
     lessonVoiceFetchAbortRef.current?.abort();
@@ -2107,7 +2125,6 @@ export function DolphinOpenProfilePairPanel({
             clearArmedKeys(keys.armedKey);
             clearScheduleRunning(keys.armedKey);
             setArmedResume(null);
-            void triggerLocalMacAudioOff();
           },
           sendBubble: async (bubble) => {
             if (profilesStoppedRef.current || scheduleGenRef.current !== myGen) {

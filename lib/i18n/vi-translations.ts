@@ -782,7 +782,7 @@ export const viTranslations = {
     dolphinOpenProfileLessonVoiceSkipped:
       "Bỏ qua voice (không phải macOS hoặc BLACKHOLE_LESSON_AUDIO=off)",
     dolphinOpenProfileLessonVoicePinkFallback:
-      "Đang pink noise (ù) — không phải giọng nói. Kiểm tra OPENAI_API_KEY:",
+      "Không tạo được giọng nói (kiểm tra `say` / ffmpeg trên Mac).",
     dolphinOpenProfileLessonVoiceDevOnlyHint:
       "Voice/mic: chỉ cần npm run dev trên Mac này (không cần terminal thứ 2). Lần đầu: npm run blackhole:setup. Dolphin mic = BlackHole 2ch.",
     dolphinOpenProfileLessonVoiceManual: "Bật voice buổi học (mic)",
@@ -2874,6 +2874,10 @@ export const viTranslations = {
     writingGuideSentencePlaceholder: "Viết câu của bạn ở đây...",
     writingGuideWords: "từ",
     writingGuideCompletePrevious: "Hoàn thành câu trên trước nhé.",
+    writingGuideCheckSentence: "Chấm câu",
+    writingGuideContinue: "Tiếp tục",
+    writingGuideBack: "Quay lại",
+    writingGuideCheckBeforeContinue: "Chấm câu này trước khi sang câu tiếp.",
     writingGuideNextSentence: "Sang câu tiếp",
     writingGuideAllDone: "Đã xong 9 câu",
     writingGuideEditSentence: "Sửa câu này",

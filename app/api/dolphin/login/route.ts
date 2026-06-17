@@ -653,7 +653,6 @@ async function runProfileMailOnboarding(
     if (preplyRefLink) {
       const studentDisplayName = resolvePreplyStudentDisplayName(
         opts.preplyDisplayName,
-        creds.email,
       );
       log("Phase 1 — Preply: display name", studentDisplayName);
 

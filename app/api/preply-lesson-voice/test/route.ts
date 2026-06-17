@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "Cần OPENAI_API_KEY + virtual mic (Mac BlackHole hoặc Windows VB-Cable). Chạy npm run lesson-audio:setup",
+          "Cần macOS + BlackHole + `say`/ffmpeg. Chạy npm run lesson-audio:setup",
       },
       { status: 503 },
     );
