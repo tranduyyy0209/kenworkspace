@@ -15,6 +15,9 @@ export type WritingProgressFeedback = {
   task2?: unknown;
   task1Guide?: WritingTask1GuideProgress;
   task2Guide?: WritingTask2GuideProgress;
+  /** Free-form Task 1 notes (tagged words highlighted separately). */
+  task1NoteText?: string;
+  task2NoteText?: string;
 };
 
 export type WritingProgressEntry = {

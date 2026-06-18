@@ -674,7 +674,8 @@ export const enTranslations = {
     bankCardColStt: "#",
     bankCardColName: "Name",
     bankCardColInfo: "Info",
-    bankCardColCondition: "Status",
+    bankCardColBook1: "Book 1",
+    bankCardColBook2: "Book 2",
     bankCardUnused: "Available",
     bankCardUsed: "Used",
     bankCardNamePlaceholder: "e.g. đồng 1",
@@ -2888,6 +2889,8 @@ export const enTranslations = {
     writingTask1Label: "Your answer (150+ words)",
     writingTask2Label: "Your answer (250+ words)",
     writingTask1Placeholder: "Write your Task 1 answer here...",
+    writingNotePlaceholder:
+      "Your notes — tag a word from the essay with Note (N) to highlight it here in violet.",
     writingTask2Placeholder: "Write your Task 2 essay here...",
     writingTask1ImageAlt: "Task 1 chart/diagram",
     writingTask1DiagramLoading: "Rendering diagram…",

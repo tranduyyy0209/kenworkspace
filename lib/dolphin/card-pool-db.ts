@@ -14,7 +14,8 @@ export type BankCardProfileLink = {
 export type BankCardRow = {
   line: string;
   displayName: string;
-  isUsed: boolean;
+  isUsedBook1: boolean;
+  isUsedBook2: boolean;
   usedProfileId: string;
   usedProfileName: string;
   linkedProfiles: BankCardProfileLink[];
@@ -22,15 +23,23 @@ export type BankCardRow = {
 };
 
 const BANK_CARD_SELECT =
-  "line, display_name, is_used, used_profile_id, used_profile_name, created_at";
+  "line, display_name, is_used, is_used_book_1, is_used_book_2, used_profile_id, used_profile_name, created_at";
 
 function mapBankCardRow(raw: Record<string, unknown>): BankCardRow | null {
   const line = String(raw.line ?? "").trim();
   if (!line) return null;
+  const legacyUsed = Boolean(raw.is_used);
+  const book1Raw = raw.is_used_book_1;
+  const book2Raw = raw.is_used_book_2;
   return {
     line,
     displayName: String(raw.display_name ?? ""),
-    isUsed: Boolean(raw.is_used),
+    isUsedBook1:
+      book1Raw === undefined || book1Raw === null
+        ? legacyUsed
+        : Boolean(book1Raw),
+    isUsedBook2:
+      book2Raw === undefined || book2Raw === null ? false : Boolean(book2Raw),
     usedProfileId: String(raw.used_profile_id ?? ""),
     usedProfileName: String(raw.used_profile_name ?? ""),
     linkedProfiles: Array.isArray(raw.linkedProfiles)
@@ -94,6 +103,15 @@ export async function listBankCards(
       .limit(limit));
   }
 
+  if (error && /is_used_book/i.test(error.message)) {
+    ({ data, error } = await db
+      .from("dolphin_card_pool")
+      .select("line, display_name, is_used, used_profile_id, used_profile_name, created_at")
+      .order("created_at", { ascending: true })
+      .order("line", { ascending: true })
+      .limit(limit));
+  }
+
   if (error && /used_profile/i.test(error.message)) {
     ({ data, error } = await db
       .from("dolphin_card_pool")
@@ -114,7 +132,8 @@ export async function updateBankCard(
   line: string,
   patch: {
     displayName?: string;
-    isUsed?: boolean;
+    isUsedBook1?: boolean;
+    isUsedBook2?: boolean;
     usedProfileId?: string | null;
     usedProfileName?: string | null;
   },
@@ -124,14 +143,42 @@ export async function updateBankCard(
   if (!normalized) return null;
   const body: Record<string, unknown> = {};
   if (patch.displayName !== undefined) body.display_name = patch.displayName.trim();
-  if (patch.isUsed === false) {
-    body.is_used = false;
-    body.used_profile_id = null;
-    body.used_profile_name = null;
+
+  const touchesBookFlags =
+    patch.isUsedBook1 !== undefined || patch.isUsedBook2 !== undefined;
+
+  if (touchesBookFlags) {
+    const { data: cur, error: readErr } = await db
+      .from("dolphin_card_pool")
+      .select("is_used, is_used_book_1, is_used_book_2")
+      .eq("line", normalized)
+      .maybeSingle();
+    if (readErr && !/is_used_book/i.test(readErr.message)) {
+      throw new Error(readErr.message);
+    }
+    const curRow = (cur ?? {}) as Record<string, unknown>;
+    const legacyUsed = Boolean(curRow.is_used);
+    const curBook1 =
+      curRow.is_used_book_1 === undefined || curRow.is_used_book_1 === null
+        ? legacyUsed
+        : Boolean(curRow.is_used_book_1);
+    const curBook2 =
+      curRow.is_used_book_2 === undefined || curRow.is_used_book_2 === null
+        ? false
+        : Boolean(curRow.is_used_book_2);
+    const nextBook1 = patch.isUsedBook1 ?? curBook1;
+    const nextBook2 = patch.isUsedBook2 ?? curBook2;
+
+    if (patch.isUsedBook1 !== undefined) body.is_used_book_1 = patch.isUsedBook1;
+    if (patch.isUsedBook2 !== undefined) body.is_used_book_2 = patch.isUsedBook2;
+    body.is_used = nextBook1 || nextBook2;
+
+    if (!nextBook1 && !nextBook2) {
+      body.used_profile_id = null;
+      body.used_profile_name = null;
+    }
   }
-  else if (patch.isUsed === true) {
-    body.is_used = true;
-  }
+
   if (patch.usedProfileId !== undefined) {
     body.used_profile_id = patch.usedProfileId?.trim() || null;
   }
@@ -140,15 +187,36 @@ export async function updateBankCard(
   }
   if (Object.keys(body).length === 0) return null;
 
-  const { data, error } = await db
+  let data: Record<string, unknown> | null = null;
+  let error: { message: string } | null = null;
+
+  ({ data, error } = await db
     .from("dolphin_card_pool")
     .update(body)
     .eq("line", normalized)
     .select(BANK_CARD_SELECT)
-    .maybeSingle();
+    .maybeSingle());
+
+  if (error && /is_used_book/i.test(error.message) && touchesBookFlags) {
+    const legacyBody: Record<string, unknown> = { ...body };
+    delete legacyBody.is_used_book_1;
+    delete legacyBody.is_used_book_2;
+    if (patch.isUsedBook1 !== undefined || patch.isUsedBook2 !== undefined) {
+      const b1 = patch.isUsedBook1 ?? false;
+      const b2 = patch.isUsedBook2 ?? false;
+      legacyBody.is_used = b1 || b2;
+    }
+    ({ data, error } = await db
+      .from("dolphin_card_pool")
+      .update(legacyBody)
+      .eq("line", normalized)
+      .select("line, display_name, is_used, used_profile_id, used_profile_name, created_at")
+      .maybeSingle());
+  }
+
   if (error) throw new Error(error.message);
   if (!data) return null;
-  const mapped = mapBankCardRow(data as Record<string, unknown>);
+  const mapped = mapBankCardRow(data);
   if (!mapped) return null;
   const [enriched] = await enrichBankCardsWithProfileLinks([mapped], db);
   return enriched ?? mapped;

@@ -134,6 +134,26 @@ export function essayPlainTextFromHtml(html: string): string {
   return htmlToPlainText(html);
 }
 
+export const WRITING_ESSAY_SEGMENT_IDS = {
+  task1: "writing-task1-essay",
+  task2: "writing-task2-essay",
+} as const;
+
+/** Map a TipTap selection to offsets in {@link essayPlainTextFromHtml} space. */
+export function essaySelectionPlainOffsets(
+  html: string,
+  selectedText: string,
+  approxStart: number,
+): { start: number; end: number } | null {
+  const plain = essayPlainTextFromHtml(html);
+  const needle = selectedText.replace(/\s+/g, " ").trim();
+  if (!needle) return null;
+  let idx = plain.indexOf(needle, Math.max(0, approxStart - 40));
+  if (idx < 0) idx = plain.indexOf(needle);
+  if (idx < 0) return null;
+  return { start: idx, end: idx + needle.length };
+}
+
 export function writingFeedbackWordCount(html: string): number {
   const text = essayPlainTextFromHtml(html);
   if (!text) return 0;

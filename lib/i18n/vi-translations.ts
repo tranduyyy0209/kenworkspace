@@ -658,7 +658,8 @@ export const viTranslations = {
     bankCardColStt: "STT",
     bankCardColName: "Tên",
     bankCardColInfo: "Info",
-    bankCardColCondition: "Tình trạng",
+    bankCardColBook1: "Book 1",
+    bankCardColBook2: "Book 2",
     bankCardUnused: "Chưa dùng",
     bankCardUsed: "Đã dùng",
     bankCardNamePlaceholder: "vd. đồng 1",
@@ -2856,6 +2857,8 @@ export const viTranslations = {
     writingTask1Label: "Bài làm của bạn (150+ từ)",
     writingTask2Label: "Bài làm của bạn (250+ từ)",
     writingTask1Placeholder: "Viết bài Task 1 tại đây...",
+    writingNotePlaceholder:
+      "Ghi chú tự do — bôi từ trong bài rồi bấm Note (N) để chỉ tô tím từ đó ở đây.",
     writingTask2Placeholder: "Viết bài Task 2 tại đây...",
     writingTask1ImageAlt: "Biểu đồ/sơ đồ Task 1",
     writingTask1DiagramLoading: "Đang render diagram…",

@@ -32,7 +32,8 @@ const addSchema = z.object({
 const patchSchema = z.object({
   line: z.string().trim().min(1),
   displayName: z.string().trim().optional(),
-  isUsed: z.boolean().optional(),
+  isUsedBook1: z.boolean().optional(),
+  isUsedBook2: z.boolean().optional(),
   usedProfileId: z.string().trim().max(64).nullable().optional(),
   usedProfileName: z.string().trim().max(256).nullable().optional(),
 });
@@ -63,7 +64,8 @@ export async function GET(req: NextRequest) {
       cards = lines.map((line) => ({
         line,
         displayName: "",
-        isUsed: false,
+        isUsedBook1: false,
+        isUsedBook2: false,
         usedProfileId: "",
         usedProfileName: "",
         linkedProfiles: [],
@@ -157,7 +159,8 @@ export async function PATCH(req: NextRequest) {
   try {
     const card = await updateBankCard(line, {
       displayName: parsed.data.displayName,
-      isUsed: parsed.data.isUsed,
+      isUsedBook1: parsed.data.isUsedBook1,
+      isUsedBook2: parsed.data.isUsedBook2,
       usedProfileId: parsed.data.usedProfileId,
       usedProfileName: parsed.data.usedProfileName,
     });

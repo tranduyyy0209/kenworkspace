@@ -1,4 +1,12 @@
-import { BROWSER_VERSIONS, PLATFORMS } from "@/lib/dolphin/constants";
+import {
+  BROWSER_VERSIONS,
+  DOLPHIN_MAIN_WEBSITE_FACEBOOK,
+  PLATFORMS,
+} from "@/lib/dolphin/constants";
+import {
+  isDolphinBuffProfileName,
+  isDolphinFarmProfileName,
+} from "@/lib/dolphin/dolphin-profile-role-hints";
 import { randInt, randomChance } from "@/lib/dolphin/human-random";
 import { randomUsProfileGeo } from "@/lib/dolphin/profile-us-geo";
 import type {
@@ -30,6 +38,70 @@ export function randomDolphinBrowserVersion(): DolphinBrowserVersion {
 
 export function randomDolphinPlatform(): DolphinPlatform {
   return pick(PLATFORMS);
+}
+
+/** Farm / Buff profiles: Linux + Facebook preset; tutors and mail use random OS. */
+export function isDolphinFacebookLinuxProfileName(profileName: string): boolean {
+  return (
+    isDolphinFarmProfileName(profileName) ||
+    isDolphinBuffProfileName(profileName)
+  );
+}
+
+export function resolveDolphinPlatformForProfileName(
+  profileName: string,
+): DolphinPlatform {
+  return isDolphinFacebookLinuxProfileName(profileName)
+    ? "linux"
+    : randomDolphinPlatform();
+}
+
+export function resolveDolphinMainWebsiteForProfileName(
+  profileName: string,
+): typeof DOLPHIN_MAIN_WEBSITE_FACEBOOK | undefined {
+  return isDolphinFacebookLinuxProfileName(profileName)
+    ? DOLPHIN_MAIN_WEBSITE_FACEBOOK
+    : undefined;
+}
+
+export type DolphinRandomProfileShape = {
+  platform: DolphinPlatform;
+  mainWebsite?: typeof DOLPHIN_MAIN_WEBSITE_FACEBOOK;
+  browserVersion: DolphinBrowserVersion;
+  cpu: number;
+  memory: number;
+  canvas: DolphinCanvas;
+  webgl: DolphinWebgl;
+  webrtc: DolphinWebrtc;
+  doNotTrack: boolean;
+  osVersion?: string;
+};
+
+/** Random fingerprint fields; Farm/Buff names lock Linux + Facebook. */
+export function randomDolphinProfileShape(
+  profileName: string,
+): DolphinRandomProfileShape {
+  const platform = resolveDolphinPlatformForProfileName(profileName);
+  const mainWebsite = resolveDolphinMainWebsiteForProfileName(profileName);
+  const browserVersion = randomDolphinBrowserVersion();
+  const { cpu, memory } = randomCpuMemoryPair();
+  const { canvas, webgl } = randomDolphinCanvasWebgl();
+  const webrtc = randomDolphinWebrtc();
+  const doNotTrack = randomDoNotTrack();
+  const osVersion =
+    platform === "windows" ? randomWindowsOsVersion() : undefined;
+  return {
+    platform,
+    ...(mainWebsite ? { mainWebsite } : {}),
+    browserVersion,
+    cpu,
+    memory,
+    canvas,
+    webgl,
+    webrtc,
+    doNotTrack,
+    ...(osVersion ? { osVersion } : {}),
+  };
 }
 
 export function randomCpuMemoryPair(): { cpu: number; memory: number } {

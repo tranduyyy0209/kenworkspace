@@ -30,15 +30,9 @@ import {
   randomDolphinProfileNotesColor,
 } from "@/lib/dolphin/dolphin-profile-cloud-companion-fields";
 import {
-  randomCpuMemoryPair,
-  randomDolphinBrowserVersion,
-  randomDolphinCanvasWebgl,
-  randomDolphinPlatform,
-  randomDolphinWebrtc,
-  randomDoNotTrack,
+  randomDolphinProfileShape,
   randomProfileLocale,
   randomProfileTimezoneGeolocation,
-  randomWindowsOsVersion,
 } from "@/lib/dolphin/profile-diversity";
 import { preplyLocaleFromReferralLink } from "@/lib/dolphin/parsers";
 import {
@@ -460,6 +454,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         webglInfo: DolphinCreateProfilePayload["webglInfo"],
         profileShape: {
           platform: DolphinPlatform;
+          mainWebsite?: string;
           cpu: number;
           memory: number;
           canvas: DolphinCanvas;
@@ -502,6 +497,9 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             password: pair.proxy.pass,
           },
         };
+        if (profileShape.mainWebsite) {
+          payload.mainWebsite = profileShape.mainWebsite;
+        }
         if (tags) payload.tags = tags;
         if (pair.notes) {
           const pipeLine =
@@ -567,14 +565,10 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             };
           }
 
-          const platform = randomDolphinPlatform();
-          const browserVersion = randomDolphinBrowserVersion();
-          const { cpu, memory } = randomCpuMemoryPair();
-          const { canvas, webgl } = randomDolphinCanvasWebgl();
-          const webrtc = randomDolphinWebrtc();
-          const doNotTrack = randomDoNotTrack();
-          const osVersion =
-            platform === "windows" ? randomWindowsOsVersion() : undefined;
+          const shape = randomDolphinProfileShape(pair.name);
+          const { platform, browserVersion } = shape;
+          const { cpu, memory, canvas, webgl, webrtc, doNotTrack, osVersion } =
+            shape;
 
           let useragent = "";
           let webglInfo: DolphinCreateProfilePayload["webglInfo"] = {
@@ -658,6 +652,7 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
 
           const payload = buildPayload(pair, useragent, webglInfo, {
             platform,
+            mainWebsite: shape.mainWebsite,
             cpu,
             memory,
             canvas,

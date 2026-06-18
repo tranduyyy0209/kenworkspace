@@ -23,7 +23,16 @@ import {
   upsertPublicWriting,
 } from "@/lib/writing-progress";
 import { countWordsFromHtml } from "@/lib/diary-stats";
-import { essayPlainTextFromHtml } from "@/lib/ielts-writing-feedback";
+import {
+  essayPlainTextFromHtml,
+  essaySelectionPlainOffsets,
+  WRITING_ESSAY_SEGMENT_IDS,
+} from "@/lib/ielts-writing-feedback";
+import type { RichTextEditorHandle } from "@/components/RichTextEditor";
+import {
+  InlineReviewPopup,
+  type InlineReviewContextType,
+} from "@/components/ielts/InlineReviewPopup";
 
 const RichTextEditor = dynamic(
   () => import("@/components/RichTextEditor").then((m) => m.RichTextEditor),
@@ -68,8 +77,22 @@ export default function WritingPublicViewPage() {
   const contentRef = useRef<HTMLDivElement>(null);
 
   const [essayToolbar, setEssayToolbar] = useState<
-    (IeltsExamToolbarState & { task: 1 | 2 }) | null
+    (IeltsExamToolbarState & {
+      task: 1 | 2;
+      segmentId: string;
+      start: number;
+      end: number;
+    }) | null
   >(null);
+  const [aiReview, setAiReview] = useState<{
+    x: number;
+    y: number;
+    selectedText: string;
+    context?: string;
+    contextType: InlineReviewContextType;
+  } | null>(null);
+  const task1EditorRef = useRef<RichTextEditorHandle>(null);
+  const task2EditorRef = useRef<RichTextEditorHandle>(null);
   const [showFlashcardModal, setShowFlashcardModal] = useState(false);
   const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
   const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
@@ -132,6 +155,42 @@ export default function WritingPublicViewPage() {
       window.setTimeout(() => setLinkCopied(false), 2000);
     });
   }, [shareUrl]);
+
+  const openEssayToolbar = useCallback(
+    (
+      task: 1 | 2,
+      text: string,
+      x: number,
+      y: number,
+      meta?: { approxPlainStart: number; approxPlainEnd: number },
+    ) => {
+      const html = task === 1 ? task1Html : task2Html;
+      const segmentId =
+        task === 1 ? WRITING_ESSAY_SEGMENT_IDS.task1 : WRITING_ESSAY_SEGMENT_IDS.task2;
+      const offsets = meta
+        ? essaySelectionPlainOffsets(html, text, meta.approxPlainStart)
+        : null;
+      setEssayToolbar({
+        anchor: { x, top: y - 8, bottom: y },
+        selectedText: text,
+        sentenceContext: essayPlainTextFromHtml(html),
+        hasHighlightId: false,
+        task,
+        segmentId,
+        start: offsets?.start ?? 0,
+        end: offsets?.end ?? text.trim().length,
+      });
+    },
+    [task1Html, task2Html],
+  );
+
+  const insertEssayTextFromTranslation = useCallback(
+    (text: string) => {
+      const ref = essayToolbar?.task === 2 ? task2EditorRef : task1EditorRef;
+      ref.current?.replaceSelection(text);
+    },
+    [essayToolbar?.task],
+  );
 
   if (!isCustom && !data) notFound();
 
@@ -234,18 +293,13 @@ export default function WritingPublicViewPage() {
               {t("writingTask1Label")}
             </label>
             <RichTextEditor
+              ref={task1EditorRef}
               value={task1Html}
               onChange={setTask1Html}
               placeholder={t("writingTask1Placeholder")}
               minHeightClassName="min-h-[200px]"
-              onTextSelected={(text, x, y) => {
-                setEssayToolbar({
-                  anchor: { x, top: y - 8, bottom: y },
-                  selectedText: text,
-                  sentenceContext: essayPlainTextFromHtml(task1Html),
-                  hasHighlightId: false,
-                  task: 1,
-                });
+              onTextSelected={(text, x, y, meta) => {
+                openEssayToolbar(1, text, x, y, meta);
               }}
             />
             {task1Fb ? (
@@ -265,18 +319,13 @@ export default function WritingPublicViewPage() {
               {t("writingTask2Label")}
             </label>
             <RichTextEditor
+              ref={task2EditorRef}
               value={task2Html}
               onChange={setTask2Html}
               placeholder={t("writingTask2Placeholder")}
               minHeightClassName="min-h-[300px]"
-              onTextSelected={(text, x, y) => {
-                setEssayToolbar({
-                  anchor: { x, top: y - 8, bottom: y },
-                  selectedText: text,
-                  sentenceContext: essayPlainTextFromHtml(task2Html),
-                  hasHighlightId: false,
-                  task: 2,
-                });
+              onTextSelected={(text, x, y, meta) => {
+                openEssayToolbar(2, text, x, y, meta);
               }}
             />
             {task2Fb ? (
@@ -297,8 +346,30 @@ export default function WritingPublicViewPage() {
                 setShowFlashcardModal(true);
                 setEssayToolbar(null);
               }}
-              onAiReview={() => {}}
+              onAiReview={(text) => {
+                setAiReview({
+                  x: essayToolbar.anchor.x,
+                  y: essayToolbar.anchor.top,
+                  selectedText: text,
+                  context: essayToolbar.sentenceContext ?? undefined,
+                  contextType:
+                    essayToolbar.task === 1 ? "writing-task1" : "writing-task2",
+                });
+                setEssayToolbar(null);
+              }}
+              onInsertText={insertEssayTextFromTranslation}
               onClose={() => setEssayToolbar(null)}
+            />
+          ) : null}
+
+          {aiReview ? (
+            <InlineReviewPopup
+              x={aiReview.x}
+              y={aiReview.y}
+              selectedText={aiReview.selectedText}
+              context={aiReview.context}
+              contextType={aiReview.contextType}
+              onClose={() => setAiReview(null)}
             />
           ) : null}
 

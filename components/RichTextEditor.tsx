@@ -269,7 +269,12 @@ type Props = {
   /** BCP 47 language for spellcheck, e.g. "en". */
   spellCheckLang?: string;
   /** Called when the user selects (non-collapsed) text in the editor. x/y are viewport coordinates of the selection. */
-  onTextSelected?: (text: string, x: number, y: number) => void;
+  onTextSelected?: (
+    text: string,
+    x: number,
+    y: number,
+    meta?: { approxPlainStart: number; approxPlainEnd: number },
+  ) => void;
 };
 
 export type RichTextEditorHandle = {
@@ -546,7 +551,12 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
           const range = sel.getRangeAt(0);
           const rect = range.getBoundingClientRect();
           if (rect.width === 0 && rect.height === 0) return;
-          cb(text, rect.left + rect.width / 2, rect.top - 8);
+          const approxPlainStart = editor.state.doc.textBetween(0, from, " ").length;
+          const approxPlainEnd = editor.state.doc.textBetween(0, to, " ").length;
+          cb(text, rect.left + rect.width / 2, rect.top - 8, {
+            approxPlainStart,
+            approxPlainEnd,
+          });
         } catch {
           /* ignore */
         }

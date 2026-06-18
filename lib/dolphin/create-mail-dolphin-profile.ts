@@ -6,15 +6,9 @@ import {
   randomDolphinProfileNotesColor,
 } from "@/lib/dolphin/dolphin-profile-cloud-companion-fields";
 import {
-  randomCpuMemoryPair,
-  randomDolphinBrowserVersion,
-  randomDolphinCanvasWebgl,
-  randomDolphinPlatform,
-  randomDolphinWebrtc,
-  randomDoNotTrack,
+  randomDolphinProfileShape,
   randomProfileLocale,
   randomProfileTimezoneGeolocation,
-  randomWindowsOsVersion,
 } from "@/lib/dolphin/profile-diversity";
 import { normalizeProfileNotesContent } from "@/lib/dolphin/parse-profile-login-creds";
 import type {
@@ -46,13 +40,19 @@ export async function createMailDolphinProfile(
     input.signal ?? new AbortController().signal,
   );
 
-  const platform = randomDolphinPlatform();
-  const browserVersion = randomDolphinBrowserVersion();
-  const { cpu, memory } = randomCpuMemoryPair();
-  const { canvas, webgl } = randomDolphinCanvasWebgl();
-  const webrtc = randomDolphinWebrtc();
-  const doNotTrack = randomDoNotTrack();
-  const osVersion = platform === "windows" ? randomWindowsOsVersion() : undefined;
+  const shape = randomDolphinProfileShape(input.name);
+  const {
+    platform,
+    browserVersion,
+    cpu,
+    memory,
+    canvas,
+    webgl,
+    webrtc,
+    doNotTrack,
+    osVersion,
+    mainWebsite,
+  } = shape;
   const geo = randomProfileTimezoneGeolocation();
 
   const fp = await client.generateFingerprint(platform, browserVersion);
@@ -82,6 +82,7 @@ export async function createMailDolphinProfile(
     memory: { mode: "manual", value: memory },
     doNotTrack,
     ...(osVersion ? { osVersion } : {}),
+    ...(mainWebsite ? { mainWebsite } : {}),
     proxy: {
       name: `${input.proxy.type}://${input.proxy.host}:${input.proxy.port}`,
       type: input.proxy.type,

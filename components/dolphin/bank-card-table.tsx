@@ -17,7 +17,8 @@ import { parseBankCardBulkText } from "@/lib/dolphin/parse-bank-card-bulk";
 type ApiCard = {
   line: string;
   displayName?: string;
-  isUsed?: boolean;
+  isUsedBook1?: boolean;
+  isUsedBook2?: boolean;
   usedProfileId?: string;
   usedProfileName?: string;
   linkedProfiles?: Array<{ profileId: string; profileName: string | null }>;
@@ -30,10 +31,18 @@ function mapApiCard(raw: ApiCard & Record<string, unknown>): BankCardRow {
     : Array.isArray(raw.linked_profiles)
       ? (raw.linked_profiles as BankCardRow["linkedProfiles"])
       : [];
+  const legacyUsed = Boolean(raw.isUsed ?? raw.is_used);
+  const book1Raw = raw.isUsedBook1 ?? raw.is_used_book_1;
+  const book2Raw = raw.isUsedBook2 ?? raw.is_used_book_2;
   return {
     line: String(raw.line ?? ""),
     displayName: String(raw.displayName ?? raw.display_name ?? ""),
-    isUsed: Boolean(raw.isUsed ?? raw.is_used),
+    isUsedBook1:
+      book1Raw === undefined || book1Raw === null
+        ? legacyUsed
+        : Boolean(book1Raw),
+    isUsedBook2:
+      book2Raw === undefined || book2Raw === null ? false : Boolean(book2Raw),
     usedProfileId: String(raw.usedProfileId ?? raw.used_profile_id ?? ""),
     usedProfileName: String(raw.usedProfileName ?? raw.used_profile_name ?? ""),
     linkedProfiles: linked.map((p) => ({
@@ -98,7 +107,7 @@ function BankCardStatusBadge({
     <div
       className="inline-flex rounded-lg border border-zinc-200 bg-zinc-100/80 p-0.5 dark:border-zinc-600 dark:bg-zinc-800/80"
       role="group"
-      aria-label="Status"
+      aria-label="Book status"
     >
       <button
         type="button"
@@ -225,7 +234,8 @@ export function BankCardTable({
     line: string,
     patch: {
       displayName?: string;
-      isUsed?: boolean;
+      isUsedBook1?: boolean;
+      isUsedBook2?: boolean;
       usedProfileId?: string | null;
       usedProfileName?: string | null;
     },
@@ -358,25 +368,14 @@ export function BankCardTable({
         return;
       }
 
-      if (card.isUsed) {
-        const profilePatch = card.usedProfileId
-          ? {
-              usedProfileId: card.usedProfileId,
-              usedProfileName: card.usedProfileName || null,
-            }
-          : card.linkedProfiles[0]
-            ? {
-                usedProfileId: card.linkedProfiles[0]!.profileId,
-                usedProfileName: card.linkedProfiles[0]!.profileName,
-              }
-            : {};
+      if (card.isUsedBook1 || card.isUsedBook2) {
         await authFetch("/api/dolphin/card-pool", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             line: nextInfo,
-            isUsed: true,
-            ...profilePatch,
+            isUsedBook1: card.isUsedBook1,
+            isUsedBook2: card.isUsedBook2,
           }),
         });
       }
@@ -398,6 +397,31 @@ export function BankCardTable({
       setSaving(false);
     }
   };
+
+  const patchCardBookUsed = (
+    card: BankCardRow,
+    book: 1 | 2,
+    used: boolean,
+  ) => {
+    void patchCard(
+      card.line,
+      book === 1 ? { isUsedBook1: used } : { isUsedBook2: used },
+    );
+  };
+
+  const renderBookStatus = (
+    card: BankCardRow,
+    book: 1 | 2,
+    isEditing: boolean,
+  ) => (
+    <BankCardStatusBadge
+      isUsed={book === 1 ? card.isUsedBook1 : card.isUsedBook2}
+      disabled={saving || isEditing}
+      unusedLabel={t("bankCardUnused")}
+      usedLabel={t("bankCardUsed")}
+      onChange={(used) => patchCardBookUsed(card, book, used)}
+    />
+  );
 
   const Wrapper = variant === "section" ? "section" : "div";
   const shellClass =
@@ -520,7 +544,10 @@ export function BankCardTable({
                   {t("bankCardColInfo")}
                 </th>
                 <th className="min-w-[9.5rem] px-4 py-3 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
-                  {t("bankCardColCondition")}
+                  {t("bankCardColBook1")}
+                </th>
+                <th className="min-w-[9.5rem] px-4 py-3 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+                  {t("bankCardColBook2")}
                 </th>
                 <th className="w-32 px-4 py-3 text-right text-xs font-semibold text-zinc-600 dark:text-zinc-300">
                   {t("bankCardColActions")}
@@ -530,13 +557,13 @@ export function BankCardTable({
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-zinc-500">
+                  <td colSpan={6} className="px-4 py-10 text-center text-zinc-500">
                     <Loader2 className="mx-auto h-5 w-5 animate-spin" />
                   </td>
                 </tr>
               ) : cards.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-zinc-500">
+                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-zinc-500">
                     {t("bankCardEmpty")}
                   </td>
                 </tr>
@@ -592,33 +619,10 @@ export function BankCardTable({
                         )}
                       </td>
                       <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                        <BankCardStatusBadge
-                          isUsed={card.isUsed}
-                          disabled={saving || isEditing}
-                          unusedLabel={t("bankCardUnused")}
-                          usedLabel={t("bankCardUsed")}
-                          onChange={(used) => {
-                            if (!used) {
-                              void patchCard(card.line, { isUsed: false });
-                              return;
-                            }
-                            const profilePatch = card.usedProfileId
-                              ? {
-                                  usedProfileId: card.usedProfileId,
-                                  usedProfileName: card.usedProfileName || null,
-                                }
-                              : card.linkedProfiles[0]
-                                ? {
-                                    usedProfileId: card.linkedProfiles[0]!.profileId,
-                                    usedProfileName: card.linkedProfiles[0]!.profileName,
-                                  }
-                                : {};
-                            void patchCard(card.line, {
-                              isUsed: true,
-                              ...profilePatch,
-                            });
-                          }}
-                        />
+                        {renderBookStatus(card, 1, isEditing)}
+                      </td>
+                      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                        {renderBookStatus(card, 2, isEditing)}
                       </td>
                       <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5">
