@@ -6,6 +6,9 @@ import { writeFile } from "node:fs/promises";
 const execFileAsync = promisify(execFile);
 
 const DEFAULT_BLACKHOLE = "BlackHole 2ch";
+/** Pink noise level when pumping into BlackHole (meet / test mic). */
+const PINK_NOISE_AMPLITUDE =
+  process.env.BLACKHOLE_NOISE_AMPLITUDE?.trim() || "0.35";
 /** TTS mp3 boost when pumping into BlackHole input. */
 const DEFAULT_TTS_VOLUME =
   process.env.BLACKHOLE_TTS_VOLUME?.trim() || "10.0";
@@ -290,6 +293,80 @@ async function killTrackedFfmpeg(): Promise<void> {
   }
 }
 
+function spawnPinkNoiseToBlackhole(device: string): ChildProcess {
+  const proc = spawn(
+    FFMPEG,
+    [
+      "-nostdin",
+      "-hide_banner",
+      "-loglevel",
+      "warning",
+      "-re",
+      "-f",
+      "lavfi",
+      "-i",
+      `anoisesrc=color=pink:amplitude=${PINK_NOISE_AMPLITUDE}:sample_rate=48000`,
+      "-ac",
+      "2",
+      "-f",
+      "audiotoolbox",
+      device,
+    ],
+    { stdio: "ignore", env: process.env },
+  );
+  proc.on("exit", () => {
+    if (feedProc === proc) feedProc = null;
+    try {
+      if (existsSync(PID_FILE)) unlinkSync(PID_FILE);
+    } catch {
+      /* */
+    }
+  });
+  proc.on("error", (err) => {
+    if (feedProc === proc) feedProc = null;
+    console.error("[blackhole-audio] pink noise:", err.message);
+  });
+  return proc;
+}
+
+/** Route mic → BlackHole and loop pink noise into the virtual mic (meet / test). */
+export async function startPinkNoiseFeed(): Promise<
+  { ok: true; pid: number; device: string } | { ok: false; error: string }
+> {
+  if (!isBlackholeLessonAudioEnabled()) {
+    return { ok: false, error: "BlackHole lesson audio disabled or not macOS" };
+  }
+  if (isBlackholeFeedRunning() && feedProc) {
+    const device = await resolveBlackholeDevice();
+    return { ok: true, pid: feedProc.pid ?? 0, device };
+  }
+
+  await killTrackedFfmpeg();
+  resetBlackholeDeviceCache();
+
+  const routed = await enableBlackholeMicRouteOnly();
+  if (!routed.ok) return routed;
+
+  const device = await resolveBlackholeDevice();
+  try {
+    feedProc = spawnPinkNoiseToBlackhole(device);
+    const pid = feedProc.pid;
+    if (!pid) {
+      feedProc = null;
+      return { ok: false, error: "spawn ffmpeg pink noise failed" };
+    }
+    await writeFile(PID_FILE, String(pid));
+    console.log(
+      `[blackhole-audio] pink noise → ${device} (amplitude ${PINK_NOISE_AMPLITUDE})`,
+    );
+    return { ok: true, pid, device };
+  } catch (e) {
+    feedProc = null;
+    const msg = e instanceof Error ? e.message : String(e);
+    return { ok: false, error: msg };
+  }
+}
+
 /** Route macOS input to BlackHole; pump target is always BlackHole (not DELL). */
 export async function enableBlackholeMicRouteOnly(): Promise<
   { ok: true; monitorOutput: string } | { ok: false; error: string }
@@ -524,11 +601,13 @@ export async function restoreMacAudioAfterLesson(): Promise<{
   };
 }
 
-/** @deprecated Use {@link turnOnBlackholeLessonAudio}. */
+/** @deprecated Use {@link startPinkNoiseFeed}. */
 export async function startBlackholeFeed(): Promise<
   { ok: true; pid: number } | { ok: false; error: string }
 > {
-  return turnOnBlackholeLessonAudio();
+  const result = await startPinkNoiseFeed();
+  if (!result.ok) return result;
+  return { ok: true, pid: result.pid };
 }
 
 /** @deprecated Use {@link turnOffBlackholeLessonAudio}. */

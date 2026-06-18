@@ -39,7 +39,6 @@ import {
   authenticateDolphinLocalApi,
   materializeDolphinBrowserProfile,
   attachDolphinBrowserProfile,
-  stopDolphinBrowserProfileLoose,
 } from "@/lib/dolphin/local-api-start-profile";
 import {
   preplyLocaleFromReferralLink,
@@ -656,9 +655,7 @@ async function runProfileMailOnboarding(
       );
       log("Phase 1 — Preply: display name", studentDisplayName);
 
-      const preplyTab =
-        context.pages().find((p) => !p.isClosed()) ??
-        (await context.newPage());
+      const preplyTab = await reuseOrOpenPreplyPage(context);
       preplyTab.setDefaultTimeout(60_000);
 
       const homeUrl = preplyHomepageUrlFromReferralLink(preplyRefLink);
@@ -1017,8 +1014,8 @@ export async function POST(req: NextRequest) {
     let profileStoppedAfterPhase1 = false;
     let cloudPushError: string | undefined;
     if (signupConfirmOnly) {
-      await stopDolphinBrowserProfileLoose(profileId);
-      profileStoppedAfterPhase1 = true;
+      // Keep Dolphin window open — smail1s / Gmail tabs from Mail login must survive.
+      console.log("[login] signupConfirmOnly: profile left running (tabs preserved)");
     } else if (dolphinPushProfileToCloudAfterLoginEnabled()) {
       if (cloudSync.cloudSyncDisabled === true) {
         cloudPushError = "Skipped cloud push — cloudSyncDisabled is true.";

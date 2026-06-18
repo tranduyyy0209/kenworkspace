@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   isBlackholeFeedRunning,
+  startPinkNoiseFeed,
   turnOffBlackholeLessonAudio,
-  turnOnBlackholeLessonAudio,
 } from "@/lib/blackhole-feed-server";
 import {
   allowLocalMacAudioApi,
@@ -29,11 +29,16 @@ export async function POST(req: NextRequest) {
       { status: 403 },
     );
   }
-  const result = await turnOnBlackholeLessonAudio();
+  const result = await startPinkNoiseFeed();
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 500 });
   }
-  return NextResponse.json({ running: true, pid: result.pid });
+  return NextResponse.json({
+    running: true,
+    pid: result.pid,
+    device: result.device,
+    mode: "pink",
+  });
 }
 
 export async function DELETE(req: NextRequest) {

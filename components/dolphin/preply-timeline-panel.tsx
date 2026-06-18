@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Mail, RotateCcw, Shuffle, UserPlus } from "lucide-react";
+import { Loader2, Mail, RotateCcw, Shuffle } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import {
   DOLPHIN_TOOL_COMPACT_MONO_CLASS,
@@ -26,7 +26,6 @@ import {
   type PreplyTimelineProfileId,
 } from "@/lib/dolphin/preply-timeline";
 import { requestOpenMailLoginPopup } from "@/lib/mail-login-open";
-import { requestOpenPreplySignupPopup } from "@/lib/preply-signup-open";
 import { BankCardPoolTrigger } from "@/components/dolphin/bank-card-pool-trigger";
 
 const TITLE_KEYS: Record<PreplyTimelinePhaseId, TranslationKey> = {
@@ -441,18 +440,6 @@ export function PreplyTimelinePanel() {
                       aria-label={t("mailLoginFloatingOpen")}
                     >
                       <Mail className="h-4 w-4" aria-hidden />
-                    </button>
-                  ) : null}
-                  {phase.id === "signup" ? (
-                    <button
-                      type="button"
-                      onClick={() => requestOpenPreplySignupPopup()}
-                      disabled={loading}
-                      title={t("preplySignupPopupOpen")}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200/90 bg-white text-violet-700 shadow-sm transition hover:border-violet-300 hover:bg-violet-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-violet-300 dark:hover:border-violet-500/50 dark:hover:bg-violet-950/40"
-                      aria-label={t("preplySignupPopupOpen")}
-                    >
-                      <UserPlus className="h-4 w-4" aria-hidden />
                     </button>
                   ) : null}
                   {phase.id === "book_1" ? (

@@ -1,5 +1,5 @@
 import {
-  isProxyVnLoaiproxy,
+  normalizeProxyVnLoaiproxy,
   PROXYVN_DEFAULT_LOAIPROXY,
   PROXYVN_LOAIPROXY_LABELS,
   type ProxyVnLoaiproxy,
@@ -12,7 +12,10 @@ export function loadSavedProxyLoaiproxy(): ProxyVnLoaiproxy {
   if (typeof window === "undefined") return PROXYVN_DEFAULT_LOAIPROXY;
   try {
     const saved = localStorage.getItem(DOLPHIN_PROXY_LOAIPROXY_STORAGE_KEY);
-    if (saved && isProxyVnLoaiproxy(saved)) return saved;
+    if (saved) {
+      const normalized = normalizeProxyVnLoaiproxy(saved);
+      if (normalized) return normalized;
+    }
   } catch {
     /* ignore */
   }
@@ -42,7 +45,7 @@ export const PROXYVN_LOAIPROXY_GROUPS: {
   },
   {
     label: "Mobile (4G)",
-    types: ["GoiViettel", "GoiVNPT"],
+    types: ["4Gvinaphone"],
   },
   {
     label: "Packages",
@@ -59,8 +62,7 @@ export const PROXYVN_LOAIPROXY_SHORT_LABELS: Record<ProxyVnLoaiproxy, string> = 
   DatacenterA: "DC A",
   DatacenterB: "DC B",
   DatacenterC: "DC C",
-  GoiViettel: "4G Viettel",
-  GoiVNPT: "4G VNPT",
+  "4Gvinaphone": "4G Vinaphone",
   GoiDATACENTER: "DC pack",
 };
 

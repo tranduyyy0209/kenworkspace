@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useLocalParticipant } from "@livekit/components-react";
 import { MicLevelBars } from "@/components/livekit/MicLevelBars";
+import { MeetPinkNoiseToggle } from "@/components/livekit/MeetPinkNoiseToggle";
 import { useI18n } from "@/components/i18n-provider";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { MEETS_SCREEN_SHARE_CAPTURE } from "@/lib/meets-livekit-options";
@@ -246,6 +247,7 @@ export const CallControls = memo(function CallControls({
                             </button>
                         </Tooltip>
                     </div>
+                    <MeetPinkNoiseToggle />
                     <Tooltip content={camTooltip} placement="top">
                         <button
                             type="button"
@@ -344,6 +346,7 @@ export const CallControls = memo(function CallControls({
                         </button>
                     </Tooltip>
                 </div>
+                <MeetPinkNoiseToggle surface="darkDock" />
                 <Tooltip content={camTooltip} placement="top">
                     <button
                         type="button"

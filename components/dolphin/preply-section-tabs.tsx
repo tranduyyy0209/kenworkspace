@@ -17,11 +17,6 @@ const TABS: { href: string; labelKey: TranslationKey; match: (path: string) => b
       labelKey: "preplyChats",
       match: (p) => p === "/preply-chats" || p.startsWith("/preply-chats/"),
     },
-    {
-      href: "/preply-login",
-      labelKey: "preplyLogin",
-      match: (p) => p === "/preply-login" || p.startsWith("/preply-login/"),
-    },
   ];
 
 export function PreplySectionTabs() {

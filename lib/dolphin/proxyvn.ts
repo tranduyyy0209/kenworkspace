@@ -7,8 +7,8 @@ export const PROXYVN_LOAIPROXY_TYPES = [
   "DatacenterA",
   "DatacenterB",
   "DatacenterC",
-  "GoiViettel",
-  "GoiVNPT",
+  /** Mobile 4G — Proxy.vn API value (Vinaphone only). */
+  "4Gvinaphone",
   "GoiDATACENTER",
 ] as const;
 
@@ -21,6 +21,13 @@ export function isProxyVnLoaiproxy(value: string): value is ProxyVnLoaiproxy {
   return (PROXYVN_LOAIPROXY_TYPES as readonly string[]).includes(value);
 }
 
+/** Map deprecated UI values → current Proxy.vn `loaiproxy` param. */
+export function normalizeProxyVnLoaiproxy(value: string): ProxyVnLoaiproxy | null {
+  const v = value.trim();
+  if (v === "GoiVNPT" || v === "GoiViettel") return "4Gvinaphone";
+  return isProxyVnLoaiproxy(v) ? v : null;
+}
+
 /** Short labels for the Dolphin bulk-create proxy type dropdown. */
 export const PROXYVN_LOAIPROXY_LABELS: Record<ProxyVnLoaiproxy, string> = {
   Viettel: "Viettel",
@@ -30,8 +37,7 @@ export const PROXYVN_LOAIPROXY_LABELS: Record<ProxyVnLoaiproxy, string> = {
   DatacenterA: "Datacenter A",
   DatacenterB: "Datacenter B",
   DatacenterC: "Datacenter C",
-  GoiViettel: "Gói Viettel",
-  GoiVNPT: "Gói VNPT",
+  "4Gvinaphone": "4G Vinaphone",
   GoiDATACENTER: "Gói datacenter",
 };
 
@@ -79,10 +85,9 @@ export function parseProxyVnBuyInput(
 ): { ok: true; data: ProxyVnBuyInput } | { ok: false } {
   const loaiproxyRaw =
     typeof raw.loaiproxy === "string" ? raw.loaiproxy.trim() : "";
-  const loaiproxy =
-    loaiproxyRaw && isProxyVnLoaiproxy(loaiproxyRaw)
-      ? loaiproxyRaw
-      : undefined;
+  const loaiproxy = loaiproxyRaw
+    ? normalizeProxyVnLoaiproxy(loaiproxyRaw) ?? undefined
+    : undefined;
 
   const qtyRaw = raw.qty ?? raw.soluong;
   const daysRaw = raw.days ?? raw.ngay;

@@ -67,14 +67,6 @@ const MailLoginFloatingLauncher = dynamic(
   { ssr: false },
 );
 
-const PreplySignupPopupLauncher = dynamic(
-  () =>
-    import("@/components/dolphin/preply-signup-popup-launcher").then(
-      (m) => m.PreplySignupPopupLauncher,
-    ),
-  { ssr: false },
-);
-
 const INITIAL_STATE: DolphinState = {
   status: "idle",
   results: [],
@@ -1156,7 +1148,6 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
     <DolphinContext.Provider value={value}>
       {children}
       <MailLoginFloatingLauncher />
-      <PreplySignupPopupLauncher />
     </DolphinContext.Provider>
   );
 }

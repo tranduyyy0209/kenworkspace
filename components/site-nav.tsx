@@ -34,7 +34,6 @@ import {
   Languages,
   LayoutDashboard,
   LibraryBig,
-  Link,
   LogIn,
   LogOut,
   Mail,
@@ -167,8 +166,6 @@ const preplySectionLinks: {
   icon: LucideIcon;
 }[] = [
   { href: "/dolphin/timeline", labelKey: "preplyTimelineNav", icon: Clock },
-  { href: "/dolphin/referral-links", labelKey: "dolphinReferralLinks", icon: Link },
-  { href: "/preply-login", labelKey: "preplyLogin", icon: LogIn },
   { href: "/preply-chats", labelKey: "preplyChats", icon: MessagesSquare },
 ];
 const portfolioSectionLinks: {
