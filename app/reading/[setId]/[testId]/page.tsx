@@ -257,13 +257,15 @@ export default function ReadingTestPage() {
         [setId, testId, answers, correctAnswers, explanationsByQuestion, bundledEvidenceRows, content, data],
     );
     const hasContent = isReadingContentReady(content);
-    const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => {
+    const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: 'comment', comment?: string): string | null => {
         if (start >= end)
-            return;
+            return null;
+        const id = crypto.randomUUID();
         setHighlights((prev) => [
             ...prev,
-            { id: crypto.randomUUID(), segmentId, start, end, ...(type ? { type } : {}), ...(comment !== undefined ? { comment } : {}) },
+            { id, segmentId, start, end, ...(type ? { type } : {}), ...(comment !== undefined ? { comment } : {}) },
         ]);
+        return id;
     }, []);
     const removeHighlight = useCallback((id: string) => {
         setHighlights((prev) => prev.filter((h) => h.id !== id));

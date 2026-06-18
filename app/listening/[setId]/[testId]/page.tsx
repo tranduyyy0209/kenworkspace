@@ -361,12 +361,14 @@ export default function ListeningTestPage() {
     return map;
   }, [answerTimeline, dolAnswerSeekByQ]);
   const addHighlight = useCallback(
-    (segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => {
-      if (start >= end) return;
+    (segmentId: string, start: number, end: number, type?: 'comment', comment?: string): string | null => {
+      if (start >= end) return null;
+      const id = crypto.randomUUID();
       setHighlights((prev) => [
         ...prev,
-        { id: crypto.randomUUID(), segmentId, start, end, ...(type ? { type } : {}), ...(comment !== undefined ? { comment } : {}) },
+        { id, segmentId, start, end, ...(type ? { type } : {}), ...(comment !== undefined ? { comment } : {}) },
       ]);
+      return id;
     },
     [setHighlights],
   );

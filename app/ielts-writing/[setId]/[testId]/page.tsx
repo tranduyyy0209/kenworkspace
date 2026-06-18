@@ -51,12 +51,6 @@ import type { WritingProgressFeedback } from "@/lib/writing-progress";
 import { WritingTask1GuidePanel } from "@/components/ielts-writing/WritingTask1GuidePanel";
 import { WritingTask1SplitLayout } from "@/components/ielts-writing/WritingTask1SplitLayout";
 import { WritingTask2GuideWorkspace } from "@/components/ielts-writing/WritingTask2GuideWorkspace";
-import { WritingEssayNotePanel } from "@/components/ielts-writing/WritingEssayNotePanel";
-import {
-    appendWritingNoteFromSelection,
-    remapNoteHighlights,
-    WRITING_NOTE_SEGMENT_IDS,
-} from "@/lib/writing-essay-note";
 import {
     emptyTask2GuideProgress,
     parseTask2GuideProgress,
@@ -106,8 +100,6 @@ export default function WritingTestPage() {
     const [task2Mode, setTask2Mode] = useState<"free" | "guide">("free");
     const [task2GuideProgress, setTask2GuideProgress] =
         useState<WritingTask2GuideProgress>(emptyTask2GuideProgress);
-    const [task1NoteText, setTask1NoteText] = useState("");
-    const [task2NoteText, setTask2NoteText] = useState("");
     const [shareCopied, setShareCopied] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const { highlights, setHighlights } = useIeltsSharedReviewSync(
@@ -166,20 +158,56 @@ export default function WritingTestPage() {
     const task2Words = useMemo(() => writingFeedbackWordCount(task2Html), [task2Html]);
     const minWordsT1 = minWordsForWritingFeedback(1);
     const minWordsT2 = minWordsForWritingFeedback(2);
-    const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => {
+    const task1EssayNotes = useMemo(
+        () =>
+            highlights.filter(
+                (h) =>
+                    h.segmentId === WRITING_ESSAY_SEGMENT_IDS.task1 &&
+                    h.type === "comment",
+            ),
+        [highlights],
+    );
+    const task2EssayNotes = useMemo(
+        () =>
+            highlights.filter(
+                (h) =>
+                    h.segmentId === WRITING_ESSAY_SEGMENT_IDS.task2 &&
+                    h.type === "comment",
+            ),
+        [highlights],
+    );
+    const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: 'comment', comment?: string): string | null => {
         if (start >= end)
-            return;
+            return null;
+        const id = crypto.randomUUID();
         setHighlights((prev) => [
             ...prev,
-            { id: crypto.randomUUID(), segmentId, start, end, ...(type ? { type } : {}), ...(comment !== undefined ? { comment } : {}) },
+            { id, segmentId, start, end, ...(type ? { type } : {}), ...(comment !== undefined ? { comment } : {}) },
         ]);
-    }, []);
+        return id;
+    }, [setHighlights]);
     const removeHighlight = useCallback((id: string) => {
-        setHighlights((prev) => prev.filter((h) => h.id !== id));
-    }, []);
+        setHighlights((prev) => {
+            const target = prev.find((h) => h.id === id);
+            if (target?.segmentId === WRITING_ESSAY_SEGMENT_IDS.task1) {
+                task1EditorRef.current?.removeEssayNoteMark(id);
+            } else if (target?.segmentId === WRITING_ESSAY_SEGMENT_IDS.task2) {
+                task2EditorRef.current?.removeEssayNoteMark(id);
+            }
+            return prev.filter((h) => h.id !== id);
+        });
+    }, [setHighlights]);
     const updateHighlightComment = useCallback((id: string, comment: string) => {
-        setHighlights((prev) => prev.map((h) => h.id === id ? { ...h, comment } : h));
-    }, []);
+        setHighlights((prev) => {
+            const target = prev.find((h) => h.id === id);
+            if (target?.segmentId === WRITING_ESSAY_SEGMENT_IDS.task1) {
+                task1EditorRef.current?.updateEssayNoteMarkComment(id, comment);
+            } else if (target?.segmentId === WRITING_ESSAY_SEGMENT_IDS.task2) {
+                task2EditorRef.current?.updateEssayNoteMarkComment(id, comment);
+            }
+            return prev.map((h) => h.id === id ? { ...h, comment } : h);
+        });
+    }, [setHighlights]);
     const getSelectionSegmentInfo = useCallback((): {
         segmentId: string;
         start: number;
@@ -290,16 +318,6 @@ export default function WritingTestPage() {
                     setTask1Html(row.task1Html);
                     setTask2Html(row.task2Html);
                     setWritingFeedback(row.feedback ?? {});
-                    setTask1NoteText(
-                        typeof row.feedback?.task1NoteText === "string"
-                            ? row.feedback.task1NoteText
-                            : "",
-                    );
-                    setTask2NoteText(
-                        typeof row.feedback?.task2NoteText === "string"
-                            ? row.feedback.task2NoteText
-                            : "",
-                    );
                     const storedT1 = parseStoredWritingFeedback(row.feedback?.task1);
                     const storedT2 = parseStoredWritingFeedback(row.feedback?.task2);
                     if (storedT1) hydrateTask1(storedT1);
@@ -376,8 +394,6 @@ export default function WritingTestPage() {
                 task2Html,
                 feedback: {
                     ...writingFeedback,
-                    task1NoteText,
-                    task2NoteText,
                     ...(task1Guide ? { task1Guide: guideProgress } : {}),
                     ...(showTask2GuideTab ? { task2Guide: task2GuideProgress } : {}),
                 },
@@ -396,7 +412,7 @@ export default function WritingTestPage() {
             });
         }, AUTOSAVE_MS);
         return () => window.clearTimeout(timer);
-    }, [task1Html, task2Html, setId, testId, user, ownUsername, canEditAnswers, writingFeedback, task1NoteText, task2NoteText, task1Guide, guideProgress, showTask2GuideTab, task2GuideProgress]);
+    }, [task1Html, task2Html, setId, testId, user, ownUsername, canEditAnswers, writingFeedback, task1Guide, guideProgress, showTask2GuideTab, task2GuideProgress]);
 
     const handleTask2EssayHtmlSync = useCallback((html: string) => {
         setTask2Html(html);
@@ -523,64 +539,24 @@ export default function WritingTestPage() {
     }, [task1Html, task2Html, highlights]);
     const handleEssayCommentClick = useCallback((comment: string) => {
         if (!essayToolbar) return;
-        const word = essayToolbar.selectedText.trim();
-        if (!word) return;
-        const task = essayToolbar.task;
-        const segmentId =
-            task === 1
-                ? WRITING_NOTE_SEGMENT_IDS.task1
-                : WRITING_NOTE_SEGMENT_IDS.task2;
-        const prev = task === 1 ? task1NoteText : task2NoteText;
-        const appended = appendWritingNoteFromSelection(prev, word, comment);
-        if (!appended) return;
-        if (task === 1) setTask1NoteText(appended.text);
-        else setTask2NoteText(appended.text);
-        addHighlight(
-            segmentId,
-            appended.highlightStart,
-            appended.highlightEnd,
-            "comment",
-            comment,
-        );
+        const { task, segmentId, start, end } = essayToolbar;
+        const id = addHighlight(segmentId, start, end, "comment", comment);
+        if (!id) return;
+        const ref = task === 1 ? task1EditorRef : task2EditorRef;
+        ref.current?.applyEssayNoteAtPlainOffsets(start, end, id, comment);
         window.getSelection()?.removeAllRanges();
         setEssayToolbar(null);
-    }, [essayToolbar, task1NoteText, task2NoteText, addHighlight]);
-    const handleTask1NoteChange = useCallback(
-        (next: string) => {
-            setTask1NoteText((prev) => {
-                setHighlights((hs) =>
-                    remapNoteHighlights(
-                        hs,
-                        WRITING_NOTE_SEGMENT_IDS.task1,
-                        prev,
-                        next,
-                    ),
-                );
-                return next;
-            });
-        },
-        [setHighlights],
-    );
-    const handleTask2NoteChange = useCallback(
-        (next: string) => {
-            setTask2NoteText((prev) => {
-                setHighlights((hs) =>
-                    remapNoteHighlights(
-                        hs,
-                        WRITING_NOTE_SEGMENT_IDS.task2,
-                        prev,
-                        next,
-                    ),
-                );
-                return next;
-            });
-        },
-        [setHighlights],
-    );
+    }, [essayToolbar, addHighlight]);
     const insertEssayTextFromTranslation = useCallback((text: string) => {
         const ref = essayToolbar?.task === 2 ? task2EditorRef : task1EditorRef;
         ref.current?.replaceSelection(text);
     }, [essayToolbar?.task]);
+    const openEssayNoteEdit = useCallback(
+        (id: string, comment: string, x: number, y: number) => {
+            setInlineReview({ id, comment, x, y });
+        },
+        [],
+    );
     useEffect(() => {
         if (!essayToolbar) return;
         const onKey = (e: KeyboardEvent) => {
@@ -793,17 +769,12 @@ export default function WritingTestPage() {
                   onChange={setTask1Html}
                   placeholder={t("writingTask1Placeholder")}
                   minHeightClassName="min-h-[280px] lg:min-h-[360px]"
+                  essayNoteHighlights={task1EssayNotes}
+                  essayNoteSegmentId={WRITING_ESSAY_SEGMENT_IDS.task1}
+                  onEssayNoteMarkClick={openEssayNoteEdit}
                   onTextSelected={(text, x, y, meta) => {
                     openEssayToolbar(1, text, x, y, meta);
                   }}
-                />
-                <WritingEssayNotePanel
-                  segmentId={WRITING_NOTE_SEGMENT_IDS.task1}
-                  label={t("highlightNoteButton")}
-                  value={task1NoteText}
-                  onChange={handleTask1NoteChange}
-                  readOnly={!canEditAnswers}
-                  placeholder={t("writingNotePlaceholder")}
                 />
                 <WritingReviewButton
                   task={1}
@@ -917,18 +888,13 @@ export default function WritingTestPage() {
                       onChange={setTask2Html}
                       placeholder={t("writingTask2Placeholder")}
                       minHeightClassName="min-h-[300px]"
+                      essayNoteHighlights={task2EssayNotes}
+                      essayNoteSegmentId={WRITING_ESSAY_SEGMENT_IDS.task2}
+                      onEssayNoteMarkClick={openEssayNoteEdit}
                       onTextSelected={(text, x, y, meta) => {
                         openEssayToolbar(2, text, x, y, meta);
                       }}
                     />
-                <WritingEssayNotePanel
-                  segmentId={WRITING_NOTE_SEGMENT_IDS.task2}
-                  label={t("highlightNoteButton")}
-                  value={task2NoteText}
-                  onChange={handleTask2NoteChange}
-                  readOnly={!canEditAnswers}
-                  placeholder={t("writingNotePlaceholder")}
-                />
                 <WritingReviewButton
                   task={2}
                   wordCount={task2Words}
@@ -982,17 +948,12 @@ export default function WritingTestPage() {
                   onChange={setTask2Html}
                   placeholder={t("writingTask2Placeholder")}
                   minHeightClassName="min-h-[300px]"
+                  essayNoteHighlights={task2EssayNotes}
+                  essayNoteSegmentId={WRITING_ESSAY_SEGMENT_IDS.task2}
+                  onEssayNoteMarkClick={openEssayNoteEdit}
                   onTextSelected={(text, x, y, meta) => {
                     openEssayToolbar(2, text, x, y, meta);
                   }}
-                />
-                <WritingEssayNotePanel
-                  segmentId={WRITING_NOTE_SEGMENT_IDS.task2}
-                  label={t("highlightNoteButton")}
-                  value={task2NoteText}
-                  onChange={handleTask2NoteChange}
-                  readOnly={!canEditAnswers}
-                  placeholder={t("writingNotePlaceholder")}
                 />
                 <WritingReviewButton
                   task={2}

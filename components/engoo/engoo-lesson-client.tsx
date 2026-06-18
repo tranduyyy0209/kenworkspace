@@ -404,12 +404,14 @@ function EngooLessonBody({
   const selectableRootRef = useRef<HTMLDivElement>(null);
 
   const addHighlight = useCallback(
-    (segmentId: string, start: number, end: number) => {
-      if (start >= end) return;
+    (segmentId: string, start: number, end: number): string | null => {
+      if (start >= end) return null;
+      const id = crypto.randomUUID();
       setHighlights((prev) => [
         ...prev,
-        { id: crypto.randomUUID(), segmentId, start, end },
+        { id, segmentId, start, end },
       ]);
+      return id;
     },
     [],
   );

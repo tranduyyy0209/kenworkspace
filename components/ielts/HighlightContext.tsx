@@ -19,7 +19,7 @@ export type Highlight = {
 };
 export type HighlightsContextValue = {
     highlights: Highlight[];
-    addHighlight: (segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => void;
+    addHighlight: (segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => string | null;
     removeHighlight: (id: string) => void;
     updateHighlightComment: (id: string, comment: string) => void;
     /** Called when a comment highlight is clicked — open edit box at (x, y). */
@@ -29,7 +29,7 @@ export const HighlightsContext = createContext<HighlightsContextValue | null>(nu
 export function useHighlights() {
     const ctx = useContext(HighlightsContext);
     if (!ctx)
-        return { highlights: [], addHighlight: () => { }, removeHighlight: () => { }, updateHighlightComment: () => { } };
+        return { highlights: [], addHighlight: () => null, removeHighlight: () => { }, updateHighlightComment: () => { } };
     return ctx;
 }
 

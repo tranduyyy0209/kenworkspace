@@ -2,16 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import { notFound, useParams } from "next/navigation";
 import { BookText, ChevronLeft, Link2 } from "lucide-react";
-import {
-  AddFlashcardModal,
-  IeltsExamLookupStack,
-  WritingFeedbackPanel,
-  type IeltsExamToolbarState,
-} from "@/components/ielts";
+import { WritingFeedbackPanel } from "@/components/ielts";
+import { SpeakingCamReviewLayer } from "@/components/ielts-speaking/speaking-cam-review-layer";
 import { WritingTask1ChartVisual } from "@/components/ielts-writing/WritingTask1ChartVisual";
+import { WritingSharedEssayNotes } from "@/components/ielts-writing/WritingSharedEssayNotes";
 import { getWritingTest } from "@/lib/writing-data";
 import { getWritingContent } from "@/lib/writing-content";
 import { useI18n } from "@/components/i18n-provider";
@@ -23,28 +19,14 @@ import {
   upsertPublicWriting,
 } from "@/lib/writing-progress";
 import { countWordsFromHtml } from "@/lib/diary-stats";
-import {
-  essayPlainTextFromHtml,
-  essaySelectionPlainOffsets,
-  WRITING_ESSAY_SEGMENT_IDS,
-} from "@/lib/ielts-writing-feedback";
-import type { RichTextEditorHandle } from "@/components/RichTextEditor";
-import {
-  InlineReviewPopup,
-  type InlineReviewContextType,
-} from "@/components/ielts/InlineReviewPopup";
-
-const RichTextEditor = dynamic(
-  () => import("@/components/RichTextEditor").then((m) => m.RichTextEditor),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="min-h-[200px] animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800" />
-    ),
-  },
-);
+import { writingSharedReviewKey } from "@/lib/writing-shared-review-key";
 
 const AUTOSAVE_MS = 1400;
+
+const PROMPT_SEGMENT_IDS = {
+  task1: "writing-task1-prompt",
+  task2: "writing-task2-prompt",
+} as const;
 
 export default function WritingPublicViewPage() {
   const { t } = useI18n();
@@ -65,6 +47,10 @@ export default function WritingPublicViewPage() {
     () => (isCustom ? null : getWritingContent(setId, testId)),
     [isCustom, setId, testId],
   );
+  const sharedReview = useMemo(
+    () => writingSharedReviewKey(setId, testId),
+    [setId, testId],
+  );
   const [publicRow, setPublicRow] = useState<PublicWritingDetail | null>(null);
   const [task1Html, setTask1Html] = useState("");
   const [task2Html, setTask2Html] = useState("");
@@ -75,27 +61,6 @@ export default function WritingPublicViewPage() {
   const readyRef = useRef(false);
   const skipSaveRef = useRef(true);
   const contentRef = useRef<HTMLDivElement>(null);
-
-  const [essayToolbar, setEssayToolbar] = useState<
-    (IeltsExamToolbarState & {
-      task: 1 | 2;
-      segmentId: string;
-      start: number;
-      end: number;
-    }) | null
-  >(null);
-  const [aiReview, setAiReview] = useState<{
-    x: number;
-    y: number;
-    selectedText: string;
-    context?: string;
-    contextType: InlineReviewContextType;
-  } | null>(null);
-  const task1EditorRef = useRef<RichTextEditorHandle>(null);
-  const task2EditorRef = useRef<RichTextEditorHandle>(null);
-  const [showFlashcardModal, setShowFlashcardModal] = useState(false);
-  const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
-  const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
 
   const shareUrl =
     typeof window !== "undefined"
@@ -156,42 +121,6 @@ export default function WritingPublicViewPage() {
     });
   }, [shareUrl]);
 
-  const openEssayToolbar = useCallback(
-    (
-      task: 1 | 2,
-      text: string,
-      x: number,
-      y: number,
-      meta?: { approxPlainStart: number; approxPlainEnd: number },
-    ) => {
-      const html = task === 1 ? task1Html : task2Html;
-      const segmentId =
-        task === 1 ? WRITING_ESSAY_SEGMENT_IDS.task1 : WRITING_ESSAY_SEGMENT_IDS.task2;
-      const offsets = meta
-        ? essaySelectionPlainOffsets(html, text, meta.approxPlainStart)
-        : null;
-      setEssayToolbar({
-        anchor: { x, top: y - 8, bottom: y },
-        selectedText: text,
-        sentenceContext: essayPlainTextFromHtml(html),
-        hasHighlightId: false,
-        task,
-        segmentId,
-        start: offsets?.start ?? 0,
-        end: offsets?.end ?? text.trim().length,
-      });
-    },
-    [task1Html, task2Html],
-  );
-
-  const insertEssayTextFromTranslation = useCallback(
-    (text: string) => {
-      const ref = essayToolbar?.task === 2 ? task2EditorRef : task1EditorRef;
-      ref.current?.replaceSelection(text);
-    },
-    [essayToolbar?.task],
-  );
-
   if (!isCustom && !data) notFound();
 
   const customTopic = publicRow?.customTopic;
@@ -200,12 +129,26 @@ export default function WritingPublicViewPage() {
   const task1Fb = parseStoredWritingFeedback(publicRow?.feedback?.task1);
   const task2Fb = parseStoredWritingFeedback(publicRow?.feedback?.task2);
   const examLabel = isCustom
-    ? customTopic?.title ?? t("writingCustomTopicsTitle")
+    ? (customTopic?.title ?? t("writingCustomTopicsTitle"))
     : data!.set.examLabel;
-  const testLabel = isCustom ? t("writingTask1") + " & " + t("writingTask2") : data!.label;
+  const testLabel = isCustom
+    ? `${t("writingTask1")} & ${t("writingTask2")}`
+    : data!.label;
 
   const hasContent =
     countWordsFromHtml(task1Html) > 0 || countWordsFromHtml(task2Html) > 0;
+
+  const task1ImageUrl = isCustom
+    ? task1Prompt?.image_url
+    : content?.task1.imageUrl;
+  const task1Image =
+    task1ImageUrl != null ? (
+      <WritingTask1ChartVisual
+        imageUrl={task1ImageUrl}
+        alt={t("writingTask1ImageAlt")}
+        className="relative mb-4 aspect-video max-h-80 w-full overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700"
+      />
+    ) : null;
 
   return (
     <div className="w-full space-y-4">
@@ -267,124 +210,47 @@ export default function WritingPublicViewPage() {
           <p className="text-zinc-600 dark:text-zinc-400">{t("writingNotPublic")}</p>
         </div>
       ) : content || isCustom ? (
-        <div
-          ref={contentRef}
-          className="space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+        <SpeakingCamReviewLayer
+          setId={sharedReview.setId}
+          testId={sharedReview.testId}
+          examType={sharedReview.examType}
         >
-          <section className="border-b border-zinc-200 pb-8 dark:border-zinc-700">
-            <h2 className="mb-3 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-              {t("writingTask1")}
-            </h2>
-            <div className="mb-4 rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-              <p className="whitespace-pre-line text-zinc-900 dark:text-zinc-100">
-                {isCustom ? task1Prompt?.prompt_text : content!.task1.prompt}
-              </p>
-            </div>
-            {(isCustom ? task1Prompt?.image_url : content!.task1.imageUrl) ? (
-              <WritingTask1ChartVisual
-                imageUrl={
-                  (isCustom ? task1Prompt!.image_url : content!.task1.imageUrl)!
-                }
-                alt={t("writingTask1ImageAlt")}
-                className="relative mb-4 aspect-video max-h-80 w-full overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700"
-              />
-            ) : null}
-            <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              {t("writingTask1Label")}
-            </label>
-            <RichTextEditor
-              ref={task1EditorRef}
-              value={task1Html}
-              onChange={setTask1Html}
-              placeholder={t("writingTask1Placeholder")}
-              minHeightClassName="min-h-[200px]"
-              onTextSelected={(text, x, y, meta) => {
-                openEssayToolbar(1, text, x, y, meta);
+          <div
+            ref={contentRef}
+            className="space-y-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+          >
+            <WritingSharedEssayNotes
+              contentRef={contentRef}
+              task1Html={task1Html}
+              task2Html={task2Html}
+              onTask1HtmlChange={setTask1Html}
+              onTask2HtmlChange={setTask2Html}
+              task1Prompt={{
+                segmentId: PROMPT_SEGMENT_IDS.task1,
+                text: isCustom
+                  ? (task1Prompt?.prompt_text ?? "")
+                  : content!.task1.prompt,
               }}
+              task2Prompt={{
+                segmentId: PROMPT_SEGMENT_IDS.task2,
+                text: isCustom
+                  ? (task2Prompt?.prompt_text ?? "")
+                  : content!.task2.prompt,
+              }}
+              task1Image={task1Image}
+              task1Label={t("writingTask1Label")}
+              task2Label={t("writingTask2Label")}
+              task1Placeholder={t("writingTask1Placeholder")}
+              task2Placeholder={t("writingTask2Placeholder")}
             />
             {task1Fb ? (
               <WritingFeedbackPanel task={1} feedback={task1Fb} t={t} />
             ) : null}
-          </section>
-          <section className="pt-2">
-            <h2 className="mb-3 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-              {t("writingTask2")}
-            </h2>
-            <div className="mb-4 rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-              <p className="whitespace-pre-line text-zinc-900 dark:text-zinc-100">
-                {isCustom ? task2Prompt?.prompt_text : content!.task2.prompt}
-              </p>
-            </div>
-            <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              {t("writingTask2Label")}
-            </label>
-            <RichTextEditor
-              ref={task2EditorRef}
-              value={task2Html}
-              onChange={setTask2Html}
-              placeholder={t("writingTask2Placeholder")}
-              minHeightClassName="min-h-[300px]"
-              onTextSelected={(text, x, y, meta) => {
-                openEssayToolbar(2, text, x, y, meta);
-              }}
-            />
             {task2Fb ? (
               <WritingFeedbackPanel task={2} feedback={task2Fb} t={t} />
             ) : null}
-          </section>
-
-          {essayToolbar ? (
-            <IeltsExamLookupStack
-              toolbar={essayToolbar}
-              dismissRootRef={contentRef}
-              showHighlightButtons={false}
-              onHighlight={() => {}}
-              onUnhighlight={() => {}}
-              onFlashcard={(word) => {
-                setFlashcardInitialWord(word);
-                setFlashcardInitialExample(essayToolbar.sentenceContext?.trim() ?? "");
-                setShowFlashcardModal(true);
-                setEssayToolbar(null);
-              }}
-              onAiReview={(text) => {
-                setAiReview({
-                  x: essayToolbar.anchor.x,
-                  y: essayToolbar.anchor.top,
-                  selectedText: text,
-                  context: essayToolbar.sentenceContext ?? undefined,
-                  contextType:
-                    essayToolbar.task === 1 ? "writing-task1" : "writing-task2",
-                });
-                setEssayToolbar(null);
-              }}
-              onInsertText={insertEssayTextFromTranslation}
-              onClose={() => setEssayToolbar(null)}
-            />
-          ) : null}
-
-          {aiReview ? (
-            <InlineReviewPopup
-              x={aiReview.x}
-              y={aiReview.y}
-              selectedText={aiReview.selectedText}
-              context={aiReview.context}
-              contextType={aiReview.contextType}
-              onClose={() => setAiReview(null)}
-            />
-          ) : null}
-
-          {showFlashcardModal ? (
-            <AddFlashcardModal
-              initialWord={flashcardInitialWord}
-              initialExample={flashcardInitialExample}
-              onClose={() => {
-                setShowFlashcardModal(false);
-                setFlashcardInitialWord("");
-                setFlashcardInitialExample("");
-              }}
-            />
-          ) : null}
-        </div>
+          </div>
+        </SpeakingCamReviewLayer>
       ) : (
         <div className="rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-zinc-900">
           <p className="text-zinc-600 dark:text-zinc-400">{t("writingNoContent")}</p>

@@ -42,6 +42,14 @@ import { TiptapTableExit } from "@/lib/tiptap-table-exit";
 import { RteTableContextMenuPortal } from "@/components/rte-table-context-menu";
 import { RteImageToolbarPortal } from "@/components/rte-image-toolbar";
 import { ImageWithAlign } from "@/lib/tiptap-image-with-align";
+import type { Highlight as IeltsHighlight } from "@/components/ielts";
+import {
+  EssayNoteMark,
+  applyEssayNoteMarkAtPlainOffsets,
+  removeEssayNoteMarkById,
+  syncEssayNoteMarksFromHighlights,
+  updateEssayNoteMarkComment,
+} from "@/lib/tiptap-essay-note-mark";
 import {
   RTE_DEFAULT_FONT_PX,
   rteBumpFontSize,
@@ -275,6 +283,15 @@ type Props = {
     y: number,
     meta?: { approxPlainStart: number; approxPlainEnd: number },
   ) => void;
+  /** Essay comment highlights (IELTS writing) — synced as violet marks in the editor. */
+  essayNoteHighlights?: IeltsHighlight[];
+  essayNoteSegmentId?: string;
+  onEssayNoteMarkClick?: (
+    highlightId: string,
+    comment: string,
+    x: number,
+    y: number,
+  ) => void;
 };
 
 export type RichTextEditorHandle = {
@@ -283,6 +300,14 @@ export type RichTextEditorHandle = {
   /** Replace the current selection with plain text. Returns false if nothing selected. */
   replaceSelection: (text: string) => boolean;
   focus: () => void;
+  applyEssayNoteAtPlainOffsets: (
+    start: number,
+    end: number,
+    highlightId: string,
+    comment: string,
+  ) => boolean;
+  removeEssayNoteMark: (highlightId: string) => void;
+  updateEssayNoteMarkComment: (highlightId: string, comment: string) => void;
 };
 
 function readImageFileAsDataUrl(file: File): Promise<string> {
@@ -309,6 +334,9 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
       spellCheck = false,
       spellCheckLang,
       onTextSelected,
+      essayNoteHighlights,
+      essayNoteSegmentId,
+      onEssayNoteMarkClick,
     },
     ref,
   ) {
@@ -317,6 +345,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   /** Tránh onChange đẩy HTML rỗng/sai lên parent khi setContent từ props (remount / đổi note). */
   const suppressOnChangeRef = useRef(false);
   const latestOnTextSelectedRef = useRef(onTextSelected);
+  const latestOnEssayNoteMarkClickRef = useRef(onEssayNoteMarkClick);
   const tablePickerRef = useRef<HTMLDivElement | null>(null);
   const tablePanelRef = useRef<HTMLDivElement | null>(null);
   const [tablePopoverPos, setTablePopoverPos] = useState<{
@@ -448,6 +477,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
         },
       }),
       NotesListBehavior,
+      EssayNoteMark,
     ],
     [placeholder],
   );
@@ -469,9 +499,31 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
         ...(spellCheckLang ? { lang: spellCheckLang } : {}),
       },
       handleDOMEvents: {
+        click(_view, event) {
+          const target = event.target as HTMLElement;
+          const mark = target.closest("mark[data-essay-note]");
+          const cb = latestOnEssayNoteMarkClickRef.current;
+          if (mark && cb) {
+            const id = mark.getAttribute("data-highlight-id");
+            if (id) {
+              event.preventDefault();
+              cb(
+                id,
+                mark.getAttribute("data-comment") ?? "",
+                (event as MouseEvent).clientX,
+                (event as MouseEvent).clientY,
+              );
+              return true;
+            }
+          }
+          return false;
+        },
         mousedown(view, event) {
           if (!view.editable) return false;
           const target = event.target as HTMLElement;
+          if (target.closest("mark[data-essay-note]")) {
+            return false;
+          }
           if (
             target.closest('[data-node="image"]') ||
             target.closest("[data-resize-handle]")
@@ -592,6 +644,32 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
       },
       focus: () => {
         editorRef.current?.chain().focus().run();
+      },
+      applyEssayNoteAtPlainOffsets: (
+        start: number,
+        end: number,
+        highlightId: string,
+        comment: string,
+      ) => {
+        const ed = editorRef.current;
+        if (!ed || readOnly) return false;
+        return applyEssayNoteMarkAtPlainOffsets(
+          ed,
+          start,
+          end,
+          highlightId,
+          comment,
+        );
+      },
+      removeEssayNoteMark: (highlightId: string) => {
+        const ed = editorRef.current;
+        if (!ed) return;
+        removeEssayNoteMarkById(ed, highlightId);
+      },
+      updateEssayNoteMarkComment: (highlightId: string, comment: string) => {
+        const ed = editorRef.current;
+        if (!ed) return;
+        updateEssayNoteMarkComment(ed, highlightId, comment);
       },
     }),
     [readOnly],
@@ -792,6 +870,10 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   }, [onTextSelected]);
 
   useEffect(() => {
+    latestOnEssayNoteMarkClickRef.current = onEssayNoteMarkClick;
+  }, [onEssayNoteMarkClick]);
+
+  useEffect(() => {
     if (!editor) return;
 
     const current = editor.getHTML();
@@ -805,8 +887,24 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
 
     requestAnimationFrame(() => {
       suppressOnChangeRef.current = false;
+      if (essayNoteSegmentId) {
+        syncEssayNoteMarksFromHighlights(
+          editor,
+          essayNoteHighlights ?? [],
+          essayNoteSegmentId,
+        );
+      }
     });
-  }, [editor, value]);
+  }, [editor, value, essayNoteHighlights, essayNoteSegmentId]);
+
+  useEffect(() => {
+    if (!editor || !essayNoteSegmentId) return;
+    syncEssayNoteMarksFromHighlights(
+      editor,
+      essayNoteHighlights ?? [],
+      essayNoteSegmentId,
+    );
+  }, [editor, essayNoteHighlights, essayNoteSegmentId]);
 
   useEffect(() => {
     if (!editor) return;
