@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { authFetch } from "@/lib/auth-context";
 import type { Task1GuideSentenceFeedback } from "@/lib/writing-task1-guide-sentence-feedback";
 import type { Task1GuideSentenceRequest } from "@/lib/writing-task1-guide-sentence-feedback";
 
@@ -17,7 +18,7 @@ export function useTask1GuideAi(locale: "en" | "vi") {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch("/api/ielts-writing-guide", {
+        const res = await authFetch("/api/ielts-writing-guide", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

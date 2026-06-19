@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { openAiAccessDeniedResponse, userHasOpenAiAccess } from "@/lib/openai-feature-access";
 import { z } from "zod";
 import { checkFlashcardSentence } from "@/lib/flashcard-check-sentence-server";
 import { honorAppliedModelCorrection } from "@/lib/flashcard-sentence-feedback";

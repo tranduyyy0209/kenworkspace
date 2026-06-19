@@ -1,15 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { authFetch } from "@/lib/auth-context";
 import { ImageIcon, Loader2 } from "lucide-react";
-import { WRITING_TASK1_TYPES } from "@/lib/writing-hub-metadata";
-import type { Task1RenderableChartType } from "@/lib/writing-task1-chart/types";
+import {
+  TASK1_CHART_TYPES,
+  TASK1_RENDERABLE_CHART_LABELS,
+  type Task1RenderableChartType,
+} from "@/lib/writing-task1-chart/types";
 import type { TranslationKey } from "@/lib/i18n";
 import { WritingTask1ChartVisual } from "@/components/ielts-writing/WritingTask1ChartVisual";
 
-const RENDERABLE_TYPES = WRITING_TASK1_TYPES.filter(
-  (t) => t.id !== "mixed",
-) as { id: Task1RenderableChartType; label: string }[];
+const RENDERABLE_TYPES = TASK1_CHART_TYPES.map((id) => ({
+  id,
+  label: TASK1_RENDERABLE_CHART_LABELS[id],
+}));
 
 type Props = {
   promptText: string;
@@ -40,7 +45,7 @@ export function WritingTask1DiagramControls({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/ielts-writing/task1-visual", {
+      const res = await authFetch("/api/ielts-writing/task1-visual", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

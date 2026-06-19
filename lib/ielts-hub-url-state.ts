@@ -36,6 +36,23 @@ export type HubSpeakingState = {
 };
 
 const TASK1_IDS = new Set(WRITING_TASK1_TYPES.map((t) => t.id));
+
+/** Old hub URLs used line/bar/pie/table/map/mixed — map to the 4 hub categories. */
+const LEGACY_TASK1_TYPE_MAP: Record<string, WritingTask1TypeId> = {
+  line: "dynamic",
+  bar: "comparison",
+  pie: "comparison",
+  table: "comparison",
+  map: "maps",
+  mixed: "comparison",
+};
+
+function normalizeTask1TypeId(raw: string): WritingTask1TypeId | null {
+  const id = LEGACY_TASK1_TYPE_MAP[raw] ?? raw;
+  return TASK1_IDS.has(id as WritingTask1TypeId)
+    ? (id as WritingTask1TypeId)
+    : null;
+}
 const TASK2_IDS = new Set(WRITING_TASK2_TOPICS.map((t) => t.id));
 const SP1_IDS = new Set(SPEAKING_PART1_TOPICS.map((t) => t.id));
 const SP2_IDS = new Set(SPEAKING_PART2_TYPES.map((t) => t.id));
@@ -107,12 +124,15 @@ export function parseHubWritingState(params: URLSearchParams): HubWritingState {
   const taskFilter: 0 | 1 | 2 =
     taskRaw === 1 || taskRaw === 2 ? taskRaw : 0;
 
-  const task1Types = (params.get("t1") ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter((id): id is WritingTask1TypeId =>
-      TASK1_IDS.has(id as WritingTask1TypeId),
-    );
+  const task1Types = [
+    ...new Set(
+      (params.get("t1") ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .map((id) => normalizeTask1TypeId(id))
+        .filter((id): id is WritingTask1TypeId => id !== null),
+    ),
+  ];
 
   const task2Topics = (params.get("t2") ?? "")
     .split(",")

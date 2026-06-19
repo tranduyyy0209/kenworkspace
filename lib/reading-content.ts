@@ -1331,11 +1331,11 @@ function buildReadingFromPassageData(
 ): ReadingContentMap {
     const key = `${setId}|${testId}`;
     let built = buildReadingContentFromPassageData(test);
-    built = enhanceReadingNotesSections(built, test);
     const eng = engnovateReadingContent[key] as ReadingContentMap | undefined;
     if (eng) {
         built = mergeReadingWithEngnovateGaps(built, eng);
     }
+    built = enhanceReadingNotesSections(built, test);
     const normalized = normalizeReadingContent(built, setId, testId);
     const result: ReadingContentMap = formatReadingPassages(
         repairReadingContent(normalized, setId, testId),

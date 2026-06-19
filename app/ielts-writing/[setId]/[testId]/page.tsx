@@ -775,6 +775,7 @@ export default function WritingTestPage() {
                   onTextSelected={(text, x, y, meta) => {
                     openEssayToolbar(1, text, x, y, meta);
                   }}
+                  onTextSelectionCleared={() => setEssayToolbar(null)}
                 />
                 <WritingReviewButton
                   task={1}
@@ -894,6 +895,7 @@ export default function WritingTestPage() {
                       onTextSelected={(text, x, y, meta) => {
                         openEssayToolbar(2, text, x, y, meta);
                       }}
+                      onTextSelectionCleared={() => setEssayToolbar(null)}
                     />
                 <WritingReviewButton
                   task={2}
@@ -954,6 +956,7 @@ export default function WritingTestPage() {
                   onTextSelected={(text, x, y, meta) => {
                     openEssayToolbar(2, text, x, y, meta);
                   }}
+                  onTextSelectionCleared={() => setEssayToolbar(null)}
                 />
                 <WritingReviewButton
                   task={2}

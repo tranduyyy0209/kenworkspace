@@ -105,15 +105,22 @@ function numberedItems(body: string): Array<{ qNum: number; text: string }> {
 function parseTfng(body: string, variant?: "yesNoNg"): ReadingQuestionBlock {
     const lines = instructionLines(body);
     const writeIdx = lines.findIndex((l) => /^write$/i.test(l));
-    const inst =
-        writeIdx >= 0
-            ? lines.slice(0, writeIdx).join("\n\n")
-            : lines.filter((l) => !RULE_LINE_RE.test(l)).join("\n\n");
+    const instLines = writeIdx >= 0 ? lines.slice(0, writeIdx) : lines;
+    let instruction = instLines.join("\n\n").trim();
+    if (!/do the following statements agree/i.test(instruction)) {
+        const lead =
+            variant === "yesNoNg"
+                ? "Do the following statements agree with the claims of the writer in Reading Passage?"
+                : "Do the following statements agree with the information given in Reading Passage?";
+        instruction = instruction ? `${lead}\n\n${instruction}` : lead;
+    }
     const items = numberedItems(body);
     return {
         type: "trueFalseNg",
         variant,
-        instruction: inst || "Do the following statements agree with the information given in the passage?",
+        instruction:
+            instruction ||
+            "Do the following statements agree with the information given in the passage?",
         questions: items.map(({ qNum, text }) => ({ qNum, text })),
     };
 }

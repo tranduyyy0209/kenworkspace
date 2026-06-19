@@ -11,6 +11,7 @@ import {
   resolveSpeakingCamCardProgress,
   speakingCamProgressKeyFromCard,
 } from "@/lib/speaking-hub-card-progress";
+import { IELTS_HUB_PROGRESS_EVENT } from "@/lib/ielts-hub-progress-events";
 
 export function useSpeakingHubProgress() {
   const [map, setMap] = useState<Map<string, SpeakingCamHubEntry>>(new Map());
@@ -25,8 +26,13 @@ export function useSpeakingHubProgress() {
     const onVisible = () => {
       if (document.visibilityState === "visible") void refresh();
     };
+    const onProgress = () => void refresh();
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    window.addEventListener(IELTS_HUB_PROGRESS_EVENT, onProgress);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(IELTS_HUB_PROGRESS_EVENT, onProgress);
+    };
   }, [refresh]);
 
   const getProgress = useCallback(

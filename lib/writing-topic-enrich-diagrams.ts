@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import { classifyWritingTask1Type } from "@/lib/writing-hub-metadata";
+import { classifyTask1RenderableChartType } from "@/lib/writing-hub-metadata";
 import { generateTask1ChartImageUrl } from "@/lib/writing-task1-chart/generate-visual";
 import type { Task1RenderableChartType } from "@/lib/writing-task1-chart/types";
 import type { GeneratedWritingPrompt } from "@/lib/writing-topic-generate-api";
@@ -20,11 +20,7 @@ function resolveChartType(
   if (hinted && RENDERABLE.includes(hinted as Task1RenderableChartType)) {
     return hinted as Task1RenderableChartType;
   }
-  const detected = classifyWritingTask1Type(prompt.promptText);
-  if (detected !== "mixed" && RENDERABLE.includes(detected as Task1RenderableChartType)) {
-    return detected as Task1RenderableChartType;
-  }
-  return "line";
+  return classifyTask1RenderableChartType(prompt.promptText);
 }
 
 export async function enrichWritingPromptsWithDiagrams(

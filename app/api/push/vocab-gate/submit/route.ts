@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { openAiAccessDeniedResponse, userHasOpenAiAccess } from "@/lib/openai-feature-access";
 import { z } from "zod";
 import { checkFlashcardSentence } from "@/lib/flashcard-check-sentence-server";
 import {
@@ -27,6 +28,7 @@ export async function POST(req: Request) {
   const user = await getAuthUser(req);
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!userHasOpenAiAccess(user.username)) return openAiAccessDeniedResponse();
   }
 
   if (!process.env.OPENAI_API_KEY) {

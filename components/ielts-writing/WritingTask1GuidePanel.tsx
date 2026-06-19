@@ -32,6 +32,7 @@ import {
   type Task1GuideSentenceFeedback,
 } from "@/components/ielts-writing/use-task1-guide-ai";
 import { resolveTask1ImageForFeedback } from "@/lib/writing-task1-chart/storage";
+import { GUIDE_FEEDBACK_PARSE_FAILED } from "@/lib/writing-task2-guide-section-feedback";
 
 type Props = {
   guide: WritingTask1Guide;
@@ -277,7 +278,8 @@ export function WritingTask1GuidePanel({
   const currentSentence = guide.sentences[progress.currentStep - 1];
   const canMerge = progress.sentenceDrafts.some((s) => s.trim().length > 0);
   const currentIdx = progress.currentStep - 1;
-  const currentChecked = Boolean(progress.sentenceChecked[currentIdx]);
+  const currentDraft = progress.sentenceDrafts[currentIdx]?.trim() ?? "";
+  const canAdvanceSentence = currentDraft.length > 0;
 
   useEffect(() => {
     // Auto-focus the active step unless user collapsed it.
@@ -391,8 +393,8 @@ export function WritingTask1GuidePanel({
     onProgressChange({ ...progress, sentenceChecked });
   };
 
-  const advanceAfterCheck = () => {
-    if (readOnly || !currentSentence || !currentChecked) return;
+  const advanceSentence = () => {
+    if (readOnly || !currentSentence || !canAdvanceSentence) return;
     if (progress.currentStep >= total) {
       setShowAllDoneScreen(true);
       return;
@@ -454,11 +456,13 @@ export function WritingTask1GuidePanel({
       const section = CHECKLIST_TO_SECTION[id];
       if (!section) continue;
       const { steps } = guideSectionSentenceRange(section, guide);
-      const done = steps.filter((s) => Boolean(progress.sentenceChecked[s - 1])).length;
+      const done = steps.filter((s) =>
+        Boolean(progress.sentenceDrafts[s - 1]?.trim()),
+      ).length;
       out[id] = { done, total: steps.length };
     }
     return out;
-  }, [guide, preDone, progress.sentenceChecked]);
+  }, [guide, preDone, progress.sentenceDrafts]);
 
   const renderChecklistBody = (id: GuideChecklistId) => {
     if (id === "understand") {
@@ -551,7 +555,6 @@ export function WritingTask1GuidePanel({
         {stepsToShow.map((stepNum) => {
           const s = guide.sentences[stepNum - 1]!;
           const done = Boolean(progress.sentenceDrafts[stepNum - 1]?.trim());
-          const checked = Boolean(progress.sentenceChecked[stepNum - 1]);
           const isCurrent = progress.preWriteDone && progress.currentStep === stepNum;
           const canJump =
             progress.preWriteDone &&
@@ -569,7 +572,7 @@ export function WritingTask1GuidePanel({
               }
             >
               <div className="flex items-start gap-2">
-                {done && checked ? (
+                {done ? (
                   <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
                 ) : isCurrent ? (
                   <PenLine className="mt-0.5 h-3.5 w-3.5 shrink-0 text-orange-600" aria-hidden />
@@ -791,7 +794,8 @@ export function WritingTask1GuidePanel({
         {aiError ? (
           <p className="text-xs text-rose-600 dark:text-rose-400">{t("writingT2AiError")}</p>
         ) : null}
-        {sentenceFeedback ? (
+        {sentenceFeedback &&
+        sentenceFeedback.summary !== GUIDE_FEEDBACK_PARSE_FAILED ? (
           <SentenceFeedbackCard feedback={sentenceFeedback} t={t} />
         ) : null}
 
@@ -814,34 +818,28 @@ export function WritingTask1GuidePanel({
           </div>
           {!readOnly ? (
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {!currentChecked ? (
-                <button
-                  type="button"
-                  onClick={() => void checkCurrentSentence()}
-                  disabled={!progress.sentenceDrafts[currentIdx]?.trim() || aiLoading}
-                  className="inline-flex items-center gap-1 rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Check & Improve
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={advanceAfterCheck}
-                  className="inline-flex items-center gap-1 rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-600"
-                >
-                  {progress.currentStep < total
-                    ? t("writingGuideContinue")
-                    : t("writingGuideAllDone")}
-                  <ChevronRight className="h-4 w-4" aria-hidden />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => void checkCurrentSentence()}
+                disabled={!canAdvanceSentence || aiLoading}
+                className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                {t("writingGuideCheckSentence")}
+              </button>
+              <button
+                type="button"
+                onClick={advanceSentence}
+                disabled={!canAdvanceSentence}
+                className="inline-flex items-center gap-1 rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {progress.currentStep < total
+                  ? t("writingGuideContinue")
+                  : t("writingGuideAllDone")}
+                <ChevronRight className="h-4 w-4" aria-hidden />
+              </button>
             </div>
           ) : null}
         </div>
-
-        {!readOnly && !currentChecked && progress.sentenceDrafts[currentIdx]?.trim() ? (
-          <p className="text-xs text-zinc-500">{t("writingGuideCheckBeforeContinue")}</p>
-        ) : null}
 
         {canMerge && !showAllDoneScreen ? (
           <button

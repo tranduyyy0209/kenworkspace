@@ -13,7 +13,12 @@ import {
   type WritingProgressEntry,
 } from "@/lib/writing-progress";
 import { LISTENING_PART_COUNT, type ListeningProgressEntry } from "@/lib/listening-progress";
-import { READING_PART_COUNT, type ReadingProgressEntry } from "@/lib/reading-progress";
+import {
+  READING_PART_COUNT,
+  READING_PART_COUNTS,
+  READING_PART_STARTS,
+  type ReadingProgressEntry,
+} from "@/lib/reading-progress";
 
 export type IeltsHubCardProgress = {
   status: IeltsExamHubStatus;
@@ -63,6 +68,32 @@ function formatScore(
   return { primary: "Done" };
 }
 
+function partQuestionRange(
+  skill: "reading" | "listening",
+  part: number,
+): { start: number; count: number } {
+  if (skill === "reading") {
+    const idx = part - 1;
+    return {
+      start: READING_PART_STARTS[idx] ?? 1,
+      count: READING_PART_COUNTS[idx] ?? 13,
+    };
+  }
+  return { start: (part - 1) * 10 + 1, count: 10 };
+}
+
+function countAnsweredInPart(
+  answers: Record<number, string>,
+  start: number,
+  count: number,
+): number {
+  let n = 0;
+  for (let q = start; q < start + count; q++) {
+    if ((answers[q] ?? "").trim()) n++;
+  }
+  return n;
+}
+
 function readingListeningProgress(
   card: IeltsHubCard,
   entry: ReadingProgressEntry | ListeningProgressEntry | undefined,
@@ -83,18 +114,30 @@ function readingListeningProgress(
   }
 
   if (card.kind === "passage" && card.part) {
+    const skill = card.skill as "reading" | "listening";
     const partDone = Boolean(entry.partsCompleted & (1 << (card.part - 1)));
-    if (!partDone && status === "not_started") return null;
-    if (partDone && status === "not_started") {
+    const { start, count } = partQuestionRange(skill, card.part);
+    const answered = countAnsweredInPart(entry.answers, start, count);
+
+    if (status !== "not_started" && status !== "in_progress") {
+      if (answered > 0 || partDone) {
+        return { status, primary: "Done" };
+      }
+      return null;
+    }
+
+    if (partDone) {
       return { status: "done_mid", primary: "Done" };
     }
-    if (status === "in_progress") {
-      const parts = countCompletedParts(entry.partsCompleted, partCount);
+
+    if (answered > 0) {
       return {
-        status,
-        primary: `${parts}/${partCount}`,
+        status: "in_progress",
+        primary: `${answered}/${count}`,
       };
     }
+
+    return null;
   }
 
   if (card.kind === "full") {

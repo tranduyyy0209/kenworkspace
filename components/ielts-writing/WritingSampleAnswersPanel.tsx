@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { authFetch } from "@/lib/auth-context";
 import { ChevronDown, Lightbulb, Loader2, RefreshCw } from "lucide-react";
 import type { TranslationKey } from "@/lib/i18n";
 import {
@@ -127,7 +128,7 @@ export function WritingSampleAnswersPanel({
       tag: string | undefined,
       existingTags: string[],
     ): Promise<WritingSampleAnswer> => {
-      const res = await fetch("/api/ielts-writing/sample-answers", {
+      const res = await authFetch("/api/ielts-writing/sample-answers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

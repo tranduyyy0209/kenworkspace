@@ -9,7 +9,9 @@ import {
 import {
   assertOpenAiBudget,
   estimateTtsCostUsd,
+  isOpenAiAccessDeniedError,
   isOpenAiBudgetExceededError,
+  openAiAccessDeniedErrorResponse,
   openAiBudgetErrorResponse,
   recordTtsUsage,
 } from "@/lib/openai-usage-budget";
@@ -82,7 +84,7 @@ export async function POST(req: Request) {
         ? parsed.data.voice
         : OPENAI_TTS_VOICE;
     const text = parsed.data.text.slice(0, OPENAI_TTS_ARTICLE_CHUNK_MAX);
-    await assertOpenAiBudget(estimateTtsCostUsd(text.length, OPENAI_TTS_ARTICLE_MODEL));
+    await assertOpenAiBudget(req, estimateTtsCostUsd(text.length, OPENAI_TTS_ARTICLE_MODEL));
     const buffer = await synthesizeOpenAiSpeechMp3(text, {
       model: OPENAI_TTS_ARTICLE_MODEL,
       voice,
@@ -98,6 +100,9 @@ export async function POST(req: Request) {
       },
     });
   } catch (err) {
+    if (isOpenAiAccessDeniedError(err)) {
+      return NextResponse.json(openAiAccessDeniedErrorResponse(), { status: 403 });
+    }
     if (isOpenAiBudgetExceededError(err)) {
       return NextResponse.json(openAiBudgetErrorResponse(err), { status: 429 });
     }

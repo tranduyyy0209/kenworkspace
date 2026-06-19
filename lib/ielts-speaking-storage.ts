@@ -1,4 +1,5 @@
 import type { SpeakingRecordingClip } from "@/lib/ielts-speaking-recordings";
+import { notifyIeltsHubProgressChanged } from "@/lib/ielts-hub-progress-events";
 
 const API = "/api/ielts";
 
@@ -490,6 +491,7 @@ export async function saveSpeakingSelection(input: {
         "/api/ielts-speaking/save-selection",
         input,
     );
+    notifyIeltsHubProgressChanged();
     return { shareId: data.shareId };
 }
 
@@ -503,4 +505,5 @@ export async function fetchSpeakingClipUrl(audioPath: string): Promise<string | 
 }
 export async function addPracticeAttempt(questionId: string, attempt: PracticeAttempt): Promise<void> {
     await postJson(questionApiPath(questionId, "/practice"), { attempt });
+    notifyIeltsHubProgressChanged();
 }

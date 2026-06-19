@@ -5,4 +5,6 @@ export type OpenAiBudgetStatus = {
   budgetUsd: number;
   remainingUsd: number;
   exceeded: boolean;
+  /** True when the signed-in user may call OpenAI-backed APIs. */
+  hasAccess: boolean;
 };

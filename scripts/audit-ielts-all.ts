@@ -314,7 +314,7 @@ for (const key of tests) {
 }
 
 // ── Writing ──────────────────────────────────────────────────────────────
-const IMAGE_TASK1_TYPES = new Set(["line", "bar", "pie", "table", "map", "process", "mixed"]);
+const IMAGE_TASK1_TYPES = new Set(["dynamic", "comparison", "maps", "process"]);
 
 for (const key of tests) {
   const [setId, testId] = key.split("|");

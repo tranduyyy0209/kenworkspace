@@ -1,13 +1,15 @@
 import {
-  classifyWritingTask1Type,
-  type WritingTask1TypeId,
+  classifyTask1RenderableChartType,
 } from "@/lib/writing-hub-metadata";
+import type { Task1RenderableChartType } from "@/lib/writing-task1-chart/types";
 import type { WritingTask1Guide } from "./types";
 
-/** Two maps / now vs future — not only year pairs (e.g. Islip now vs planned). */
+/** Two maps / plans — now vs future or two years (e.g. Islip now vs planned). */
 export function isMapComparisonTask(prompt: string): boolean {
   const p = prompt.toLowerCase();
-  if (!/\bmaps?\b/.test(p)) return false;
+  const isMapOrPlan =
+    /\bmaps?\b/.test(p) || (/\bplans?\b/.test(p) && /\bshow(s)?\b/.test(p));
+  if (!isMapOrPlan) return false;
   return (
     /\bmaps\b/.test(p) ||
     /\d{4}\s+and\s+(?:in\s+)?\d{4}/.test(p) ||
@@ -72,7 +74,10 @@ function buildMapIntroHint(prompt: string, comparison: boolean) {
       };
 }
 
-function isDynamicChartTask(prompt: string, type: WritingTask1TypeId): boolean {
+function isDynamicChartTask(
+  prompt: string,
+  type: Task1RenderableChartType,
+): boolean {
   if (type === "map") return isMapComparisonTask(prompt);
   const p = prompt.toLowerCase();
   return (
@@ -287,7 +292,7 @@ function mapSentences(prompt: string, comparison: boolean): WritingTask1Guide["s
 }
 
 function introNoteFor(
-  type: WritingTask1TypeId,
+  type: Task1RenderableChartType,
   dynamic: boolean,
   mapComparison: boolean,
 ): WritingTask1Guide["introNote"] {
@@ -315,7 +320,7 @@ function introNoteFor(
           vi: "Bảng static — chỉ một mốc thời gian. So sánh hàng/cột; không bịa trend theo thời gian.",
         };
   }
-  if (dynamic && (type === "line" || type === "bar" || type === "mixed")) {
+  if (dynamic && (type === "line" || type === "bar")) {
     return {
       en: "Dynamic chart — describe trends and key changes. Overview = overall trend + notable high/low points.",
       vi: "Biểu đồ dynamic — mô tả xu hướng và thay đổi chính. Overview = xu hướng chung + điểm cao/thấp.",
@@ -328,7 +333,7 @@ function introNoteFor(
 }
 
 function preWriteStepsFor(
-  type: WritingTask1TypeId,
+  type: Task1RenderableChartType,
   dynamic: boolean,
   mapComparison: boolean,
 ): WritingTask1Guide["preWriteSteps"] {
@@ -411,7 +416,7 @@ function preWriteStepsFor(
 
 function sentencesFor(
   prompt: string,
-  type: WritingTask1TypeId,
+  type: Task1RenderableChartType,
   dynamic: boolean,
   mapComparison: boolean,
 ): WritingTask1Guide["sentences"] {
@@ -573,7 +578,7 @@ function sentencesFor(
 
 /** Universal 9-sentence guide for any Task 1 prompt (when no task-specific guide exists). */
 export function buildGenericTask1Guide(prompt: string): WritingTask1Guide {
-  const type = classifyWritingTask1Type(prompt);
+  const type = classifyTask1RenderableChartType(prompt);
   const mapComparison = type === "map" && isMapComparisonTask(prompt);
   const dynamic = isDynamicChartTask(prompt, type);
   const chartType =

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { authFetch } from "@/lib/auth-context";
 import { Loader2, RefreshCw, Sparkles } from "lucide-react";
 import type { TranslationKey } from "@/lib/i18n";
 import { addWritingPromptsBulk } from "@/lib/writing-custom-storage";
@@ -33,7 +34,7 @@ export function WritingTopicGeneratePrompts({
     setPhase("loading");
     setError(null);
     try {
-      const res = await fetch("/api/ielts-writing/topic-generate", {
+      const res = await authFetch("/api/ielts-writing/topic-generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

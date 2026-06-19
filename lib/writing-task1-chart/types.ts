@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { WritingTask1TypeId } from "@/lib/writing-hub-metadata";
 
 export const TASK1_CHART_TYPES = [
   "line",
@@ -8,9 +7,21 @@ export const TASK1_CHART_TYPES = [
   "table",
   "map",
   "process",
-] as const satisfies readonly WritingTask1TypeId[];
+] as const;
 
 export type Task1RenderableChartType = (typeof TASK1_CHART_TYPES)[number];
+
+export const TASK1_RENDERABLE_CHART_LABELS: Record<
+  Task1RenderableChartType,
+  string
+> = {
+  line: "Line Chart",
+  bar: "Bar Chart",
+  pie: "Pie Chart",
+  table: "Table",
+  map: "Map",
+  process: "Process",
+};
 
 const lineBarSeriesSchema = z.object({
   name: z.string().min(1).max(60),

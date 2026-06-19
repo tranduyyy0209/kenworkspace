@@ -14,6 +14,7 @@ import {
   resolveWritingHubCardProgress,
   type WritingHubCardProgress,
 } from "@/lib/writing-hub-card-progress";
+import { IELTS_HUB_PROGRESS_EVENT } from "@/lib/ielts-hub-progress-events";
 
 export function useIeltsHubProgress(skill: IeltsHubSkill) {
   const [ready, setReady] = useState(false);
@@ -38,11 +39,14 @@ export function useIeltsHubProgress(skill: IeltsHubSkill) {
     const onVisible = () => {
       if (document.visibilityState === "visible") void refresh();
     };
+    const onProgress = () => void refresh();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
+    window.addEventListener(IELTS_HUB_PROGRESS_EVENT, onProgress);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
+      window.removeEventListener(IELTS_HUB_PROGRESS_EVENT, onProgress);
     };
   }, [refresh]);
 

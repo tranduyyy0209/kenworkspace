@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireOpenAiUser } from "@/lib/require-openai-user";
 import OpenAI from "openai";
 import { isValidOpenAiTtsVoice } from "@/lib/tts-voice-preference";
 
@@ -51,6 +52,8 @@ async function createRealtimeEphemeralKey(voiceParam: string | null) {
 }
 
 export async function GET(req: NextRequest) {
+  const openAiUser = await requireOpenAiUser(req);
+  if (openAiUser instanceof NextResponse) return openAiUser;
     try {
         const voice = req.nextUrl.searchParams.get("voice");
         return await createRealtimeEphemeralKey(voice);

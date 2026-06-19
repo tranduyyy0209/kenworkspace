@@ -28,8 +28,7 @@ export type WritingTask1GuideChartType =
   | "pie"
   | "table"
   | "map"
-  | "process"
-  | "mixed";
+  | "process";
 
 export type WritingTask1Guide = {
   chartType: WritingTask1GuideChartType;
@@ -93,10 +92,7 @@ export function isGuideSectionComplete(
   const { steps } = guideSectionSentenceRange(section, guide);
   return steps.every((step) => {
     const idx = step - 1;
-    return (
-      Boolean(progress.sentenceDrafts[idx]?.trim()) &&
-      Boolean(progress.sentenceChecked[idx])
-    );
+    return Boolean(progress.sentenceDrafts[idx]?.trim());
   });
 }
 

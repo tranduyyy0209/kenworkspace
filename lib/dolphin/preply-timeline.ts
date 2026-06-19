@@ -90,9 +90,35 @@ export function parseHourRangeText(text: string): {
 }
 
 export function formatHourRange(start: number, end: number): string {
-  const fmt = (n: number) =>
-    Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, "");
-  return `${fmt(start)}h – ${fmt(end)}h`;
+  return `${formatTimelineClock(start)} – ${formatTimelineClock(end)}`;
+}
+
+/** Decimal hour (e.g. 22.1) → `22:06`. */
+export function formatTimelineClock(hours: number): string {
+  if (!Number.isFinite(hours)) return "00:00";
+  const totalMins = Math.round(Math.min(23.99, Math.max(0, hours)) * 60);
+  const hh = Math.floor(totalMins / 60) % 24;
+  const mm = totalMins % 60;
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+}
+
+/** `22:06`, `22:6`, or decimal hour `22.5` → fractional hours. */
+export function parseTimelineClock(text: string): number | null {
+  const t = text.trim();
+  if (!t) return null;
+
+  const clock = /^(\d{1,2}):(\d{1,2})$/.exec(t);
+  if (clock) {
+    const h = Number(clock[1]);
+    const m = Number(clock[2]);
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
+    if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+    return Math.min(23.99, h + m / 60);
+  }
+
+  const n = Number.parseFloat(t.replace(",", "."));
+  if (!Number.isFinite(n)) return null;
+  return Math.min(23.99, Math.max(0, n));
 }
 
 export function emptyProfileTimes(): PreplyTimelineProfileTimes {
@@ -169,9 +195,9 @@ export const PREPLY_TIMELINE_FIXED_PROFILE_LABELS: Record<
   PreplyTimelineProfileId,
   string
 > = {
-  a: "Đồng 2",
-  b: "Tuấn 1",
-  c: "Tuấn 2",
+  a: "Farm Huyền",
+  b: "Farm Dũng",
+  c: "Farm Khoàng",
 };
 
 export const PREPLY_TIMELINE_SERVER_PROFILE_LABELS =

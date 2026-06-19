@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireOpenAiUser } from "@/lib/require-openai-user";
 import OpenAI from "openai";
 import {
   buildTopicGenerateSystemPrompt,
@@ -20,6 +21,8 @@ function topicGenerateModel(): string {
 }
 
 export async function POST(req: Request) {
+  const openAiUser = await requireOpenAiUser(req);
+  if (openAiUser instanceof NextResponse) return openAiUser;
   let body: unknown;
   try {
     body = await req.json();

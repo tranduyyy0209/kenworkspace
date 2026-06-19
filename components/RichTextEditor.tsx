@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { insertDictationInTipTap } from "@/lib/diary-dictation-insert";
+import { isWritingSelectionLookupShortcut } from "@/lib/writing-selection-lookup-shortcut";
 import { createPortal } from "react-dom";
 import { Nunito } from "next/font/google";
 import type { Editor } from "@tiptap/core";
@@ -283,6 +284,8 @@ type Props = {
     y: number,
     meta?: { approxPlainStart: number; approxPlainEnd: number },
   ) => void;
+  /** Fired when the editor selection collapses (e.g. user clicked to place the caret). */
+  onTextSelectionCleared?: () => void;
   /** Essay comment highlights (IELTS writing) — synced as violet marks in the editor. */
   essayNoteHighlights?: IeltsHighlight[];
   essayNoteSegmentId?: string;
@@ -334,6 +337,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
       spellCheck = false,
       spellCheckLang,
       onTextSelected,
+      onTextSelectionCleared,
       essayNoteHighlights,
       essayNoteSegmentId,
       onEssayNoteMarkClick,
@@ -345,6 +349,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   /** Tránh onChange đẩy HTML rỗng/sai lên parent khi setContent từ props (remount / đổi note). */
   const suppressOnChangeRef = useRef(false);
   const latestOnTextSelectedRef = useRef(onTextSelected);
+  const latestOnTextSelectionClearedRef = useRef(onTextSelectionCleared);
   const latestOnEssayNoteMarkClickRef = useRef(onEssayNoteMarkClick);
   const tablePickerRef = useRef<HTMLDivElement | null>(null);
   const tablePanelRef = useRef<HTMLDivElement | null>(null);
@@ -481,6 +486,35 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
     ],
     [placeholder],
   );
+
+  const emitTextSelected = useCallback((ed: Editor) => {
+    const cb = latestOnTextSelectedRef.current;
+    if (!cb) return;
+    const { from, to } = ed.state.selection;
+    if (from === to) return;
+    const text = ed.state.doc.textBetween(from, to, " ").trim();
+    if (!text) return;
+    requestAnimationFrame(() => {
+      const callback = latestOnTextSelectedRef.current;
+      if (!callback) return;
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) return;
+      try {
+        const range = sel.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) return;
+        const approxPlainStart = ed.state.doc.textBetween(0, from, " ").length;
+        const approxPlainEnd = ed.state.doc.textBetween(0, to, " ").length;
+        callback(text, rect.left + rect.width / 2, rect.top - 8, {
+          approxPlainStart,
+          approxPlainEnd,
+        });
+      } catch {
+        /* ignore */
+      }
+    });
+  }, []);
+
   const editor = useEditor({
     /** Single hoisted `@tiptap/core` via package.json overrides; cast silences duplicate-path type noise. */
     extensions: extensions as NonNullable<UseEditorOptions["extensions"]>,
@@ -588,31 +622,12 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
       if (suppressOnChangeRef.current) return;
       latestOnChangeRef.current(editor.getHTML());
     },
-    onSelectionUpdate: ({ editor }) => {
+    onSelectionUpdate: ({ editor: ed }) => {
       if (!latestOnTextSelectedRef.current) return;
-      const { from, to } = editor.state.selection;
-      if (from === to) return;
-      const text = editor.state.doc.textBetween(from, to, " ").trim();
-      if (!text) return;
-      requestAnimationFrame(() => {
-        const cb = latestOnTextSelectedRef.current;
-        if (!cb) return;
-        const sel = window.getSelection();
-        if (!sel || sel.isCollapsed) return;
-        try {
-          const range = sel.getRangeAt(0);
-          const rect = range.getBoundingClientRect();
-          if (rect.width === 0 && rect.height === 0) return;
-          const approxPlainStart = editor.state.doc.textBetween(0, from, " ").length;
-          const approxPlainEnd = editor.state.doc.textBetween(0, to, " ").length;
-          cb(text, rect.left + rect.width / 2, rect.top - 8, {
-            approxPlainStart,
-            approxPlainEnd,
-          });
-        } catch {
-          /* ignore */
-        }
-      });
+      const { from, to } = ed.state.selection;
+      if (from === to) {
+        latestOnTextSelectionClearedRef.current?.();
+      }
     },
   });
   useEffect(() => {
@@ -868,6 +883,25 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   useEffect(() => {
     latestOnTextSelectedRef.current = onTextSelected;
   }, [onTextSelected]);
+
+  useEffect(() => {
+    latestOnTextSelectionClearedRef.current = onTextSelectionCleared;
+  }, [onTextSelectionCleared]);
+
+  useEffect(() => {
+    if (!onTextSelected) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isWritingSelectionLookupShortcut(e)) return;
+      const ed = editorRef.current;
+      if (!ed?.isFocused) return;
+      const { from, to } = ed.state.selection;
+      if (from === to) return;
+      e.preventDefault();
+      emitTextSelected(ed);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onTextSelected, emitTextSelected]);
 
   useEffect(() => {
     latestOnEssayNoteMarkClickRef.current = onEssayNoteMarkClick;

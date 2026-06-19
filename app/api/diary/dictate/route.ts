@@ -83,7 +83,7 @@ export async function POST(req: Request) {
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const durationSec = estimateDurationFromAudioBytes(buffer.length);
-    await assertOpenAiBudget(estimateWhisperCostUsd(durationSec));
+    await assertOpenAiBudget(req, estimateWhisperCostUsd(durationSec));
 
     const openai = new OpenAI({ apiKey });
     const transcription = await openai.audio.transcriptions.create({

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireOpenAiUser } from "@/lib/require-openai-user";
 import OpenAI from "openai";
 import { articleReadingQuizRequestSchema } from "@/lib/article-reading-quiz-api";
 import { generateArticleReadingQuiz } from "@/lib/article-reading-quiz-openai";
@@ -30,6 +31,8 @@ function cheapHash(input: string): string {
 }
 
 export async function POST(req: Request) {
+  const openAiUser = await requireOpenAiUser(req);
+  if (openAiUser instanceof NextResponse) return openAiUser;
   let body: unknown;
   try {
     body = await req.json();

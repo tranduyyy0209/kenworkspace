@@ -1,29 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { classifyWritingTask1Type } from "@/lib/writing-hub-metadata";
-import type { Task1RenderableChartType } from "@/lib/writing-task1-chart/types";
+import { authFetch } from "@/lib/auth-context";
+import { classifyTask1RenderableChartType } from "@/lib/writing-hub-metadata";
 import {
   updateWritingPrompt,
   type WritingPrompt,
 } from "@/lib/writing-custom-storage";
-
-const RENDERABLE: Task1RenderableChartType[] = [
-  "line",
-  "bar",
-  "pie",
-  "table",
-  "map",
-  "process",
-];
-
-function chartTypeForPrompt(promptText: string): Task1RenderableChartType {
-  const detected = classifyWritingTask1Type(promptText);
-  if (RENDERABLE.includes(detected as Task1RenderableChartType)) {
-    return detected as Task1RenderableChartType;
-  }
-  return "line";
-}
 
 /** Backfill Task 1 diagrams for prompts saved without imageUrl. */
 export function useAutoRenderTask1Diagrams(
@@ -52,12 +35,12 @@ export function useAutoRenderTask1Diagrams(
         if (cancelled) return;
         inFlightRef.current.add(prompt.id);
         try {
-          const res = await fetch("/api/ielts-writing/task1-visual", {
+          const res = await authFetch("/api/ielts-writing/task1-visual", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               promptText: prompt.promptText,
-              chartType: chartTypeForPrompt(prompt.promptText),
+              chartType: classifyTask1RenderableChartType(prompt.promptText),
               locale,
             }),
           });

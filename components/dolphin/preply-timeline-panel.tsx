@@ -15,7 +15,9 @@ import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 import {
   defaultPreplyTimelineDocument,
   formatHourRange,
+  formatTimelineClock,
   mergePreplyTimelineDocument,
+  parseTimelineClock,
   PREPLY_TIMELINE_PHASE_IDS,
   PREPLY_TIMELINE_FIXED_PROFILE_LABELS,
   PREPLY_TIMELINE_PROFILE_IDS,
@@ -96,9 +98,8 @@ function parseDefaultRange(text: string): { start: number; end: number } {
   return { start: Number.parseFloat(m[1]!), end: Number.parseFloat(m[2]!) };
 }
 
-function clampHour(n: number): number {
-  if (!Number.isFinite(n)) return 0;
-  return Math.min(23.99, Math.max(0, n));
+function rangeFieldKey(phaseId: PreplyTimelinePhaseId, edge: "start" | "end"): string {
+  return `${phaseId}:${edge}`;
 }
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -119,6 +120,7 @@ export function PreplyTimelinePanel() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [rangeDrafts, setRangeDrafts] = useState<Record<string, string>>({});
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hydratedRef = useRef(false);
   const phaseDefaultsRef = useRef(phaseDefaults);
@@ -238,7 +240,7 @@ export function PreplyTimelinePanel() {
     patch: Partial<
       Pick<
         import("@/lib/dolphin/preply-timeline").PreplyTimelinePhase,
-        "rangeStart" | "rangeEnd"
+        "title" | "rangeStart" | "rangeEnd"
       >
     >,
   ) {
@@ -246,6 +248,57 @@ export function PreplyTimelinePanel() {
       ...prev,
       phases: prev.phases.map((p) => (p.id === id ? { ...p, ...patch } : p)),
     }));
+  }
+
+  function updatePhaseProfileTime(
+    phaseId: PreplyTimelinePhaseId,
+    profileId: PreplyTimelineProfileId,
+    value: string,
+  ) {
+    updateDoc((prev) => ({
+      ...prev,
+      phases: prev.phases.map((p) =>
+        p.id === phaseId
+          ? {
+              ...p,
+              profileTimes: { ...p.profileTimes, [profileId]: value },
+            }
+          : p,
+      ),
+    }));
+  }
+
+  function rangeInputValue(
+    phase: import("@/lib/dolphin/preply-timeline").PreplyTimelinePhase,
+    edge: "start" | "end",
+  ): string {
+    const key = rangeFieldKey(phase.id, edge);
+    if (key in rangeDrafts) return rangeDrafts[key]!;
+    const hours = edge === "start" ? phase.rangeStart : phase.rangeEnd;
+    return formatTimelineClock(hours);
+  }
+
+  function onRangeInputChange(
+    phaseId: PreplyTimelinePhaseId,
+    edge: "start" | "end",
+    raw: string,
+  ) {
+    const key = rangeFieldKey(phaseId, edge);
+    setRangeDrafts((prev) => ({ ...prev, [key]: raw }));
+    const parsed = parseTimelineClock(raw);
+    if (parsed !== null) {
+      updatePhase(phaseId, edge === "start" ? { rangeStart: parsed } : { rangeEnd: parsed });
+    }
+  }
+
+  function onRangeInputBlur(phaseId: PreplyTimelinePhaseId, edge: "start" | "end") {
+    const key = rangeFieldKey(phaseId, edge);
+    setRangeDrafts((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
   }
 
   function randomizePhase(id: PreplyTimelinePhaseId) {
@@ -357,9 +410,23 @@ export function PreplyTimelinePanel() {
               />
               <div className="flex gap-2 sm:gap-3">
                 <div className="min-w-0 flex-1 space-y-2 rounded-lg border border-zinc-200/80 bg-white/80 p-3 dark:border-zinc-600/80 dark:bg-zinc-900/50">
-                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    {t(TITLE_KEYS[phase.id])}
-                  </h3>
+                  <Field
+                    label={t("preplyTimelineFieldTitle")}
+                    htmlFor={`timeline-${phase.id}-title`}
+                    compact
+                  >
+                    <input
+                      id={`timeline-${phase.id}-title`}
+                      type="text"
+                      value={phase.title}
+                      onChange={(e) =>
+                        updatePhase(phase.id, { title: e.target.value })
+                      }
+                      className={DOLPHIN_TOOL_COMPACT_MONO_CLASS}
+                      disabled={loading}
+                      maxLength={500}
+                    />
+                  </Field>
 
                   <div className="grid gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
                     <Field
@@ -369,18 +436,17 @@ export function PreplyTimelinePanel() {
                     >
                       <input
                         id={`timeline-${phase.id}-from`}
-                        type="number"
-                        min={0}
-                        max={23}
-                        step={0.5}
-                        value={phase.rangeStart}
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="HH:mm"
+                        value={rangeInputValue(phase, "start")}
                         onChange={(e) =>
-                          updatePhase(phase.id, {
-                            rangeStart: clampHour(Number(e.target.value)),
-                          })
+                          onRangeInputChange(phase.id, "start", e.target.value)
                         }
+                        onBlur={() => onRangeInputBlur(phase.id, "start")}
                         className={`${DOLPHIN_TOOL_COMPACT_MONO_CLASS} text-center`}
                         disabled={loading}
+                        maxLength={8}
                       />
                     </Field>
                     <p className="hidden pb-2 text-center text-xs text-zinc-400 sm:block">
@@ -393,18 +459,17 @@ export function PreplyTimelinePanel() {
                     >
                       <input
                         id={`timeline-${phase.id}-to`}
-                        type="number"
-                        min={0}
-                        max={23}
-                        step={0.5}
-                        value={phase.rangeEnd}
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="HH:mm"
+                        value={rangeInputValue(phase, "end")}
                         onChange={(e) =>
-                          updatePhase(phase.id, {
-                            rangeEnd: clampHour(Number(e.target.value)),
-                          })
+                          onRangeInputChange(phase.id, "end", e.target.value)
                         }
+                        onBlur={() => onRangeInputBlur(phase.id, "end")}
                         className={`${DOLPHIN_TOOL_COMPACT_MONO_CLASS} text-center`}
                         disabled={loading}
+                        maxLength={8}
                       />
                     </Field>
                   </div>
@@ -414,17 +479,30 @@ export function PreplyTimelinePanel() {
 
                   <div className="grid gap-1.5 sm:grid-cols-3">
                     {PREPLY_TIMELINE_PROFILE_IDS.map((profileId) => (
-                      <div
+                      <Field
                         key={`${phase.id}-${profileId}`}
-                        className="flex items-center justify-between gap-2 rounded-md bg-zinc-100/90 px-2 py-1.5 dark:bg-zinc-800/70"
+                        label={profileLabel(profileId)}
+                        htmlFor={`timeline-${phase.id}-${profileId}-time`}
+                        compact
                       >
-                        <span className="truncate text-xs font-semibold text-zinc-700 dark:text-zinc-200">
-                          {profileLabel(profileId)}
-                        </span>
-                        <span className="shrink-0 font-mono text-xs tabular-nums text-zinc-800 dark:text-zinc-100">
-                          {phase.profileTimes[profileId] || "—"}
-                        </span>
-                      </div>
+                        <input
+                          id={`timeline-${phase.id}-${profileId}-time`}
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="HH:mm"
+                          value={phase.profileTimes[profileId]}
+                          onChange={(e) =>
+                            updatePhaseProfileTime(
+                              phase.id,
+                              profileId,
+                              e.target.value,
+                            )
+                          }
+                          className={`${DOLPHIN_TOOL_COMPACT_MONO_CLASS} text-center`}
+                          disabled={loading}
+                          maxLength={16}
+                        />
+                      </Field>
                     ))}
                   </div>
                 </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { authFetch } from "@/lib/auth-context";
 import { createAsyncGenerationGuard } from "@/lib/async-generation-guard";
 import type { DictionaryEntry, TranslationLookupResult } from "@/lib/types";
 
@@ -72,7 +73,7 @@ export function useSelectionLookupPanel(
     setDefineResult(null);
     setDefineExpanded(false);
     try {
-      const res = await fetch("/api/define", {
+      const res = await authFetch("/api/define", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ word: w }),
@@ -126,7 +127,7 @@ export function useSelectionLookupPanel(
     translateAbortRef.current = ctrl;
     apply(() => setTranslateLoading(true));
     try {
-      const res = await fetch("/api/translate", {
+      const res = await authFetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

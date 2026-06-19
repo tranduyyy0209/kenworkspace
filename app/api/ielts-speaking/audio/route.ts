@@ -260,7 +260,7 @@ export async function POST(req: Request) {
           { status: 400 },
         );
       }
-      await assertOpenAiBudget(estimateWhisperCostUsd(durationSec));
+      await assertOpenAiBudget(req, estimateWhisperCostUsd(durationSec));
       const openai = new OpenAI({ apiKey });
       const whisperFile = whisperFileFromBuffer(buffer, ext, contentType);
       const transcribed = await transcribeSpeakingAudio(

@@ -1,13 +1,11 @@
 import { getWritingContent } from "@/lib/writing-content";
+import type { Task1RenderableChartType } from "@/lib/writing-task1-chart/types";
 
 export const WRITING_TASK1_TYPES = [
-  { id: "line", label: "Line Chart" },
-  { id: "bar", label: "Bar Chart" },
-  { id: "pie", label: "Pie Chart" },
-  { id: "table", label: "Table" },
-  { id: "map", label: "Map" },
+  { id: "dynamic", label: "Dynamic" },
+  { id: "comparison", label: "Comparison" },
+  { id: "maps", label: "Maps" },
   { id: "process", label: "Process" },
-  { id: "mixed", label: "Mixed" },
 ] as const;
 
 export const WRITING_TASK2_TOPICS = [
@@ -83,39 +81,56 @@ const TASK2_RULES: Array<{ id: WritingTask2TopicId; pattern: RegExp }> = [
   },
 ];
 
+function isProcessTask(p: string): boolean {
+  return /diagram shows (?:the )?process|life cycle|flow chart|flowchart|stages of|how .+ is (?:produced|made|manufactured|processed|generated)|cycle of/.test(
+    p,
+  );
+}
+
+/** Map / site-plan tasks (IELTS often says "plans" instead of "maps"). */
+function isMapTask(p: string): boolean {
+  if (/\bmaps?\b/.test(p)) return true;
+  if (/\bplans?\b/.test(p) && /\bshow(s)?\b/.test(p)) return true;
+  return false;
+}
+
+function hasTimeTrend(p: string): boolean {
+  return (
+    /line graph|line chart/.test(p) ||
+    /\b(from|between)\s+(19|20)\d{2}/.test(p) ||
+    /\b(19|20)\d{2}\s+and\s+(?:(?:in\s+)?(19|20)\d{2}|how\b)/.test(p) ||
+    /over (?:a |the )?(?:\d+[- ]?year|\d+[- ]?month|period)/.test(p) ||
+    /in \d{4} and in \d{4}/.test(p) ||
+    /\bin \d{4} and \d{4}\b/.test(p)
+  );
+}
+
+/** Hub filter: dynamic | comparison | maps | process */
 export function classifyWritingTask1Type(prompt: string): WritingTask1TypeId {
   const p = prompt.toLowerCase();
-  const hits = new Set<WritingTask1TypeId>();
 
-  if (/pie chart/.test(p)) hits.add("pie");
-  if (/line graph|line chart/.test(p)) hits.add("line");
-  if (/bar chart|bar graph/.test(p)) hits.add("bar");
-  if (/\btable\b|\btables\b/.test(p)) hits.add("table");
-  if (/\bmap\b|\bmaps\b/.test(p)) hits.add("map");
-  if (
-    /diagram|process|cycle|stages|flow chart|flowchart|life cycle|how .+ is produced/.test(
-      p,
-    )
-  ) {
-    hits.add("process");
-  }
+  if (isProcessTask(p)) return "process";
+  if (isMapTask(p)) return "maps";
+  if (hasTimeTrend(p)) return "dynamic";
 
-  if (hits.size === 0) {
-    if (/\bchart\b/.test(p)) hits.add("line");
-    else if (/\bgraph\b/.test(p)) hits.add("line");
-    else hits.add("mixed");
-  }
+  return "comparison";
+}
 
-  if (hits.size > 1) return "mixed";
-  if (
-    /first chart.*second|two charts|three charts|the charts below show.*and/.test(
-      p,
-    )
-  ) {
-    return "mixed";
-  }
+/** Diagram renderer / writing guide: line, bar, pie, table, map, process */
+export function classifyTask1RenderableChartType(
+  prompt: string,
+): Task1RenderableChartType {
+  const p = prompt.toLowerCase();
 
-  return [...hits][0] ?? "mixed";
+  if (isMapTask(p)) return "map";
+  if (isProcessTask(p)) return "process";
+  if (/pie chart/.test(p)) return "pie";
+  if (/line graph|line chart/.test(p)) return "line";
+  if (/bar chart|bar graph/.test(p)) return "bar";
+  if (/\btable\b|\btables\b/.test(p)) return "table";
+  if (/\bchart\b/.test(p)) return "line";
+  if (/\bgraph\b/.test(p)) return "line";
+  return "bar";
 }
 
 export function classifyWritingTask2Topic(prompt: string): WritingTask2TopicId {
@@ -144,13 +159,10 @@ export function getWritingHubTestMeta(
 
 export function writingTask1TypeShortLabel(id: WritingTask1TypeId): string {
   const map: Record<WritingTask1TypeId, string> = {
-    line: "Line",
-    bar: "Bar",
-    pie: "Pie",
-    table: "Table",
-    map: "Map",
+    dynamic: "Dynamic",
+    comparison: "Comparison",
+    maps: "Maps",
     process: "Process",
-    mixed: "Mixed",
   };
   return map[id];
 }

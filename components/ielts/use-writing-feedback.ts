@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { authFetch } from "@/lib/auth-context";
 import type { WritingFeedbackResult } from "@/lib/ielts-writing-feedback";
 import {
   minWordsForWritingFeedback,
@@ -55,7 +56,7 @@ export function useWritingFeedback(locale: "en" | "vi") {
         task === 1 ? resolveTask1ImageForFeedback(imageUrl) : null;
 
       try {
-        const res = await fetch("/api/ielts-writing-feedback", {
+        const res = await authFetch("/api/ielts-writing-feedback", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

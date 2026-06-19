@@ -12,6 +12,7 @@ import {
 } from "@/lib/writing-progress";
 import type { ReadingAnswer } from "@/lib/reading-data";
 import type { StoredReadingExplanationEntry } from "@/lib/reading-progress-review";
+import { notifyIeltsHubProgressChanged } from "@/lib/ielts-hub-progress-events";
 
 type AuthUser = { username?: string } | null;
 
@@ -52,12 +53,16 @@ export async function saveReadingExamProgress(
     timeTakenSeconds: input.timeTakenSeconds,
   };
   if (input.user) {
-    return upsertReadingProgress(payload);
+    const ok = await upsertReadingProgress(payload);
+    if (ok) notifyIeltsHubProgressChanged();
+    return ok;
   }
-  return upsertPublicReading({
+  const ok = await upsertPublicReading({
     username: input.username,
     ...payload,
   });
+  if (ok) notifyIeltsHubProgressChanged();
+  return ok;
 }
 
 export async function saveListeningExamProgress(input: {
@@ -85,12 +90,16 @@ export async function saveListeningExamProgress(input: {
     band: input.band,
   };
   if (input.user) {
-    return upsertListeningProgress(payload);
+    const ok = await upsertListeningProgress(payload);
+    if (ok) notifyIeltsHubProgressChanged();
+    return ok;
   }
-  return upsertPublicListening({
+  const ok = await upsertPublicListening({
     username: input.username,
     ...payload,
   });
+  if (ok) notifyIeltsHubProgressChanged();
+  return ok;
 }
 
 export async function saveWritingExamProgress(input: {
@@ -103,13 +112,15 @@ export async function saveWritingExamProgress(input: {
   feedback?: Record<string, unknown>;
 }) {
   if (input.user) {
-    return upsertWritingProgress({
+    const result = await upsertWritingProgress({
       setId: input.setId,
       testId: input.testId,
       task1Html: input.task1Html,
       task2Html: input.task2Html,
       ...(input.feedback ? { feedback: input.feedback } : {}),
     });
+    if (result.ok) notifyIeltsHubProgressChanged();
+    return result;
   }
   const result = await upsertPublicWriting({
     username: input.username,
@@ -118,6 +129,7 @@ export async function saveWritingExamProgress(input: {
     task1Html: input.task1Html,
     task2Html: input.task2Html,
   });
+  if (result.ok) notifyIeltsHubProgressChanged();
   return {
     ok: result.ok,
     dailyWritingWords: result.dailyWritingWords ?? null,

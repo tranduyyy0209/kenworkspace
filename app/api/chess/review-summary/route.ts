@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireOpenAiUser } from "@/lib/require-openai-user";
 import OpenAI from "openai";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
@@ -17,6 +18,8 @@ type Body = {
 };
 
 export async function POST(req: Request) {
+  const openAiUser = await requireOpenAiUser(req);
+  if (openAiUser instanceof NextResponse) return openAiUser;
   try {
     const body = await req.json() as Body;
     const {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireOpenAiUser } from "@/lib/require-openai-user";
 import OpenAI from "openai";
 import { z } from "zod";
 
@@ -62,6 +63,8 @@ async function callOpenAI(mode: EnhanceMode, content: string): Promise<string> {
 }
 
 export async function POST(req: NextRequest) {
+  const openAiUser = await requireOpenAiUser(req);
+  if (openAiUser instanceof NextResponse) return openAiUser;
     let parsed: z.infer<typeof bodySchema>;
     try {
         const raw: unknown = await req.json();

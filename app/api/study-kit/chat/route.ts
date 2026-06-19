@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { openAiAccessDeniedResponse, userHasOpenAiAccess } from "@/lib/openai-feature-access";
 import OpenAI, { APIError } from "openai";
 import { z } from "zod";
 import { getAuthUser } from "@/lib/get-auth-user";
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
     const user = await getAuthUser(req);
     if (!user)
         return NextResponse.json({ code: "UNAUTHORIZED" }, { status: 401 });
+    if (!userHasOpenAiAccess(user.username)) return openAiAccessDeniedResponse();
 
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey)

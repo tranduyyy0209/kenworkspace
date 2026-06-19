@@ -16,9 +16,16 @@ import {
 import { formatHubProgressLabels } from "@/components/ielts/hub/ielts-hub-progress-labels";
 import { useI18n } from "@/components/i18n-provider";
 import { WritingHubCardProgressPanel } from "@/components/ielts/hub/WritingHubCardProgressPanel";
-import type { WritingHubCardProgress } from "@/lib/writing-hub-card-progress";
+import {
+  writingScoresForCard,
+  type WritingHubCardProgress,
+} from "@/lib/writing-hub-card-progress";
 import { formatIeltsBand } from "@/lib/ielts-writing-feedback";
-import { writingScoresForCard } from "@/lib/writing-hub-card-progress";
+import {
+  ieltsHubCardShellClass,
+  ieltsHubCardStatusBarClass,
+} from "@/lib/ielts-hub-card-shell-style";
+import type { IeltsExamHubStatus } from "@/lib/ielts-exam-progress-shared";
 
 function coverHostAllowed(url: string): boolean {
   try {
@@ -41,6 +48,11 @@ function coverCandidates(card: IeltsHubCard): string[] {
   };
 
   add(card.coverUrl);
+
+  if (card.kind === "section" && card.skill === "writing") {
+    return urls;
+  }
+
   add(ieltsHubCoverUrl(card.id));
 
   if (card.kind === "section") {
@@ -151,9 +163,37 @@ export function IeltsHubCardView({
       )
     : null;
 
+  const cardStatus: IeltsExamHubStatus | null =
+    progress?.status ?? writingProgress?.status ?? null;
+
   const progressLabels = progress
     ? formatHubProgressLabels(progress, t)
-    : null;
+    : cardStatus && cardStatus !== "not_started" && writingProgress
+      ? formatHubProgressLabels(
+          {
+            status: cardStatus,
+            primary: writingScores
+              ? `Band ${formatIeltsBand(writingScores.overall)}`
+              : writingProgress.draftTasks > 0
+                ? "Draft"
+                : cardStatus === "done_strong"
+                  ? "Completed"
+                  : `${writingProgress.scoredTasks + writingProgress.draftTasks}/2`,
+          },
+          t,
+        )
+      : null;
+
+  const shellClass = ieltsHubCardShellClass(cardStatus);
+  const writingDetailShown =
+    Boolean(writingProgress) &&
+    !isWritingSection &&
+    Boolean(writingProgress?.task1 || writingProgress?.task2);
+  const showStatusBar =
+    cardStatus != null &&
+    cardStatus !== "not_started" &&
+    Boolean(progressLabels) &&
+    !writingDetailShown;
 
   const coverUrl =
     candidateIndex < candidates.length ? candidates[candidateIndex] : null;
@@ -162,7 +202,7 @@ export function IeltsHubCardView({
   return (
     <Link
       href={card.href}
-      className="group flex h-full flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm transition hover:border-zinc-300 hover:shadow-md dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600"
+      className={`group flex h-full flex-col overflow-hidden rounded-xl border-2 shadow-sm transition hover:shadow-md ${shellClass}`}
     >
       <div className="relative aspect-[5/3] overflow-hidden bg-zinc-100 dark:bg-zinc-800">
         {showCover ? (
@@ -206,7 +246,7 @@ export function IeltsHubCardView({
 
         {progressLabels ? (
           <div
-            className={`absolute right-2 top-2 rounded px-1.5 py-0.5 text-[10px] font-bold leading-tight shadow-sm ${ieltsHubProgressBadgeClass(progress!.status)}`}
+            className={`absolute right-2 top-2 rounded-md px-2 py-1 text-[11px] font-bold leading-tight shadow-md ring-1 ring-black/10 ${ieltsHubProgressBadgeClass(progress?.status ?? cardStatus!)}`}
           >
             <span className="block">{progressLabels.primary}</span>
             {progressLabels.secondary ? (
@@ -232,14 +272,19 @@ export function IeltsHubCardView({
       <div className="flex flex-1 flex-col gap-1.5 p-2.5">
         {isWritingSection ? (
           <>
-            <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-              {card.partLabel}
-            </p>
-            <h3 className="text-sm font-semibold leading-snug text-zinc-900 dark:text-zinc-100">
+            <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-zinc-900 dark:text-zinc-100">
               {card.title}
             </h3>
             <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
-              {card.tag} · {card.testLabel}
+              {[
+                card.part === 1
+                  ? card.writingTask1TypeLabel
+                  : card.writingTask2TopicLabel,
+                card.tag,
+                card.testLabel,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
           </>
         ) : isWritingFull ? (
@@ -295,6 +340,18 @@ export function IeltsHubCardView({
             task={card.part === 1 ? 1 : card.part === 2 ? 2 : undefined}
             compact={isWritingSection}
           />
+        ) : null}
+        {showStatusBar && progressLabels ? (
+          <div
+            className={`mt-auto flex items-center justify-between gap-2 border-t px-2.5 py-1.5 ${ieltsHubCardStatusBarClass(cardStatus!)}`}
+          >
+            <span className="text-[11px] font-bold">{progressLabels.primary}</span>
+            {progressLabels.secondary ? (
+              <span className="text-[10px] font-semibold opacity-90">
+                {progressLabels.secondary}
+              </span>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </Link>

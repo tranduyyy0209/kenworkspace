@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireOpenAiUser } from "@/lib/require-openai-user";
 import OpenAI from "openai";
 import { z } from "zod";
 import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
@@ -68,6 +69,8 @@ async function loadSetSnapshots(userId: string): Promise<SetSnapshot[]> {
 
 /** POST — suggest which set should hold a new card. */
 export async function POST(req: Request) {
+  const openAiUser = await requireOpenAiUser(req);
+  if (openAiUser instanceof NextResponse) return openAiUser;
   const user = await resolveIeltsGuestOrAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

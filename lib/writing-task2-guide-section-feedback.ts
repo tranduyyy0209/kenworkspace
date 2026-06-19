@@ -141,14 +141,55 @@ Return JSON:
 }`;
 }
 
+export const GUIDE_FEEDBACK_PARSE_FAILED =
+  "Could not parse feedback. Try again." as const;
+
+function extractGuideFeedbackJson(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) return fenced[1].trim();
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  if (start >= 0 && end > start) return trimmed.slice(start, end + 1);
+  return trimmed;
+}
+
+function normalizeStringList(value: unknown, max: number): string[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => String(item).trim())
+      .filter(Boolean)
+      .slice(0, max);
+  }
+  if (typeof value === "string" && value.trim()) return [value.trim()];
+  return [];
+}
+
 export function parseTask2GuideSectionFeedback(raw: string): Task2GuideSectionFeedback {
   try {
-    const parsed = JSON.parse(raw) as unknown;
-    return task2GuideSectionFeedbackSchema.parse(parsed);
+    const parsed = JSON.parse(extractGuideFeedbackJson(raw)) as Record<
+      string,
+      unknown
+    >;
+    const normalized = {
+      acceptable:
+        typeof parsed.acceptable === "boolean" ? parsed.acceptable : true,
+      summary:
+        typeof parsed.summary === "string" && parsed.summary.trim()
+          ? parsed.summary.trim()
+          : "Feedback ready.",
+      strengths: normalizeStringList(parsed.strengths, 4),
+      to_improve: normalizeStringList(parsed.to_improve, 5),
+      improved_text:
+        typeof parsed.improved_text === "string" && parsed.improved_text.trim()
+          ? parsed.improved_text.trim()
+          : undefined,
+    };
+    return task2GuideSectionFeedbackSchema.parse(normalized);
   } catch {
     return {
-      acceptable: false,
-      summary: "Could not parse feedback. Try again.",
+      acceptable: true,
+      summary: GUIDE_FEEDBACK_PARSE_FAILED,
       strengths: [],
       to_improve: [],
     };

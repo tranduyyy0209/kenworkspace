@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireOpenAiUser } from "@/lib/require-openai-user";
 import OpenAI from "openai";
 import { z } from "zod";
 import { parseFlashcardBilingualMeaning } from "@/lib/flashcard-bilingual-meaning";
@@ -17,6 +18,8 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: Request) {
+  const openAiUser = await requireOpenAiUser(req);
+  if (openAiUser instanceof NextResponse) return openAiUser;
   if (!process.env.OPENAI_API_KEY?.trim()) {
     return NextResponse.json(
       { error: "Enrichment unavailable (missing API key)" },

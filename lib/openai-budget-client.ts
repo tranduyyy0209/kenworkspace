@@ -1,4 +1,5 @@
 import type { OpenAiBudgetStatus } from "@/lib/openai-budget-types";
+import { getAuthHeaders } from "@/lib/auth-context";
 
 let cached: OpenAiBudgetStatus | null = null;
 let cachedAt = 0;
@@ -13,7 +14,10 @@ export async function fetchOpenAiBudgetStatus(
     return cached;
   }
   try {
-    const res = await fetch("/api/openai-usage-budget", { cache: "no-store" });
+    const res = await fetch("/api/openai-usage-budget", {
+      cache: "no-store",
+      headers: getAuthHeaders(),
+    });
     if (!res.ok) return null;
     const data = (await res.json()) as OpenAiBudgetStatus;
     cached = data;
@@ -26,6 +30,7 @@ export async function fetchOpenAiBudgetStatus(
 
 export async function openAiCloudAllowed(): Promise<boolean> {
   const status = await fetchOpenAiBudgetStatus();
+  if (status?.hasAccess === false) return false;
   if (!status?.enabled) return true;
   return !status.exceeded;
 }

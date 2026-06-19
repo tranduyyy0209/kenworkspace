@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { openAiAccessDeniedResponse, userHasOpenAiAccess } from "@/lib/openai-feature-access";
 import { z } from "zod";
 import type { DictionaryEntry, DictionarySense } from "@/lib/types";
 import { fetchDictionaryEntryFromOpenAI } from "@/lib/define-word-openai";
@@ -67,6 +68,13 @@ export async function POST(req: Request) {
                 cacheSet(normalized, entry);
                 return NextResponse.json(entry);
             }
+        }
+
+        if (!user || !userHasOpenAiAccess(user.username)) {
+            if (!user) {
+                return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+            }
+            return openAiAccessDeniedResponse();
         }
 
         const result = await fetchDictionaryEntryFromOpenAI(word, apiKey);

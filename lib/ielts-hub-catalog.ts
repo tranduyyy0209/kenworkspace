@@ -9,7 +9,11 @@ import {
 } from "@/lib/listening-part-content";
 import { collectListeningPartSections } from "@/lib/listening-practice-sections";
 import { writingSets } from "@/lib/writing-data";
-import { hasWritingContent } from "@/lib/writing-content";
+import { getWritingContent, hasWritingContent } from "@/lib/writing-content";
+import {
+  writingTask1TopicTitle,
+  writingTask2TopicTitle,
+} from "@/lib/writing-task-topic-title";
 import { speakingCamSets } from "@/lib/speaking-cam-data";
 import { hasSpeakingCamContent } from "@/lib/speaking-cam-content";
 import type { IeltsHubCard, IeltsHubSkill, IeltsHubViewMode } from "@/lib/ielts-hub-types";
@@ -385,16 +389,27 @@ function enrichWritingCard(
   setId: string,
   testId: string,
 ): IeltsHubCard {
+  const content = getWritingContent(setId, testId);
   const meta = getWritingHubTestMeta(setId, testId);
-  if (!meta) return card;
+  const task1Image = content?.task1.imageUrl?.trim();
+  const coverUrl =
+    card.part === 1 && task1Image ? task1Image : card.coverUrl;
+
+  if (!meta) {
+    return coverUrl ? { ...card, coverUrl } : card;
+  }
+
   const extra = [
     meta.task1TypeLabel,
     meta.task2TopicLabel,
     meta.task1Type,
     meta.task2Topic,
+    content ? writingTask1TopicTitle(content.task1.prompt) : "",
+    content ? writingTask2TopicTitle(content.task2.prompt) : "",
   ];
   return {
     ...card,
+    coverUrl,
     writingTask1Type: meta.task1Type,
     writingTask2Topic: meta.task2Topic,
     writingTask1TypeLabel: meta.task1TypeLabel,
@@ -523,9 +538,18 @@ function buildWritingSectionCards(): IeltsHubCard[] {
     for (const test of set.tests) {
       if (!hasWritingContent(set.id, test.id)) continue;
       const tag = formatCambridgeTestTag(set.cambridgeNumber, test.testNumber);
+      const content = getWritingContent(set.id, test.id);
       for (const task of [1, 2] as const) {
         const label = task === 1 ? "Task 1" : "Task 2";
         const meta = getWritingHubTestMeta(set.id, test.id);
+        const topicTitle =
+          task === 1 && content
+            ? writingTask1TopicTitle(content.task1.prompt)
+            : task === 2 && content
+              ? writingTask2TopicTitle(content.task2.prompt)
+              : task === 1
+                ? (meta?.task1TypeLabel ?? label)
+                : (meta?.task2TopicLabel ?? label);
         cards.push(
           enrichWritingCard(
             {
@@ -534,10 +558,7 @@ function buildWritingSectionCards(): IeltsHubCard[] {
               skill: "writing",
               href: `/ielts-writing/${set.id}/${test.id}?task=${task}`,
               tag,
-              title:
-                task === 1
-                  ? (meta?.task1TypeLabel ?? label)
-                  : (meta?.task2TopicLabel ?? label),
+              title: topicTitle,
               subtitle: test.label,
               part: task,
               partLabel: label,

@@ -449,7 +449,10 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
             onQueryChange={setQuery}
           />
 
-          {renderCardGrid(undefined, (card) => getWritingProgress(card))}
+          {renderCardGrid(
+            (card) => getProgress(card),
+            (card) => getWritingProgress(card),
+          )}
         </div>
       </div>
     );
