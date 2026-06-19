@@ -1,5 +1,6 @@
 import {
   classifyTask1RenderableChartType,
+  classifyWritingTask1Type,
 } from "@/lib/writing-hub-metadata";
 import type { Task1RenderableChartType } from "@/lib/writing-task1-chart/types";
 import type { WritingTask1Guide } from "./types";
@@ -179,13 +180,13 @@ function mapSentences(prompt: string, comparison: boolean): WritingTask1Guide["s
       section: "overview",
       sectionLabel: "OVERVIEW",
       goal: {
-        en: "Overview 1: the biggest overall change or main layout",
-        vi: "Overview 1: thay đổi tổng thể lớn nhất hoặc bố cục chính",
+        en: "Overview 1: one general summary of the main change (no feature list)",
+        vi: "Overview 1: tóm tắt chung thay đổi chính (không liệt kê chi tiết)",
       },
       hint: comparison
         ? {
-            en: "Overall, the main change is … (e.g. a new roundabout / pedestrianisation / expansion to the east).",
-            vi: "Nhìn chung, thay đổi chính là … (vd. vòng xoay mới / khu đi bộ / mở rộng về phía đông).",
+            en: "Overall, the site has undergone major development / been transformed from … to … (broad only — save details for body).",
+            vi: "Nhìn chung, khu vực đã phát triển mạnh / chuyển từ … sang … (chung chung — chi tiết để ở body).",
           }
         : {
             en: "Overall, [place] is centred around … with … to the north/south.",
@@ -197,13 +198,13 @@ function mapSentences(prompt: string, comparison: boolean): WritingTask1Guide["s
       section: "overview",
       sectionLabel: "OVERVIEW",
       goal: {
-        en: "Overview 2: second general feature (access / green space / transport)",
-        vi: "Overview 2: đặc điểm tổng quát thứ hai (giao thông / cây xanh / đường vào)",
+        en: "Overview 2: second general point (access, land use, scale — still broad)",
+        vi: "Overview 2: điểm tổng quát thứ hai (giao thông, cách dùng đất — vẫn chung)",
       },
       hint: comparison
         ? {
-            en: "Another noticeable difference is … (car park removed, bus station added, etc.).",
-            vi: "Khác biệt đáng chú ý khác là … (bãi xe bị bỏ, thêm trạm xe buýt, v.v.).",
+            en: "It is also noticeable that … (e.g. more visitor facilities / better road access — one broad idea, not a list).",
+            vi: "Cũng đáng chú ý là … (vd. thêm cơ sở phục vụ khách / giao thông tốt hơn — một ý chung, không liệt kê).",
           }
         : {
             en: "There is also … (a river / park / main road) running … through the area.",
@@ -578,13 +579,17 @@ function sentencesFor(
 
 /** Universal 9-sentence guide for any Task 1 prompt (when no task-specific guide exists). */
 export function buildGenericTask1Guide(prompt: string): WritingTask1Guide {
-  const type = classifyTask1RenderableChartType(prompt);
+  const family = classifyWritingTask1Type(prompt);
+  let type = classifyTask1RenderableChartType(prompt);
+  if (family === "process") type = "process";
+  if (family === "maps") type = "map";
   const mapComparison = type === "map" && isMapComparisonTask(prompt);
-  const dynamic = isDynamicChartTask(prompt, type);
+  const dynamic = family === "dynamic" || isDynamicChartTask(prompt, type);
   const chartType =
     type === "table" && !dynamic ? "static_table" : type;
 
   return {
+    family,
     chartType: chartType as WritingTask1Guide["chartType"],
     introNote: introNoteFor(type, dynamic, mapComparison),
     preWriteSteps: preWriteStepsFor(type, dynamic, mapComparison),

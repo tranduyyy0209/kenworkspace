@@ -27,6 +27,7 @@ import {
     type InlineReviewContextType,
 } from "@/components/ielts/InlineReviewPopup";
 import { IeltsExamLookupStack, type IeltsExamToolbarState } from "@/components/ielts/IeltsExamLookupStack";
+import { isNodeInsideEssayEditor } from "@/lib/ielts-selection-essay-editor";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
@@ -48,6 +49,7 @@ import {
     type WritingTask1GuideProgress,
 } from "@/lib/writing-task1-guide";
 import type { WritingProgressFeedback } from "@/lib/writing-progress";
+import { WritingEssayNotesPanel } from "@/components/ielts-writing/WritingEssayNotesPanel";
 import { WritingTask1GuidePanel } from "@/components/ielts-writing/WritingTask1GuidePanel";
 import { WritingTask1SplitLayout } from "@/components/ielts-writing/WritingTask1SplitLayout";
 import { WritingTask2GuideWorkspace } from "@/components/ielts-writing/WritingTask2GuideWorkspace";
@@ -219,6 +221,8 @@ export default function WritingTestPage() {
         const sel = window.getSelection();
         if (!sel || sel.isCollapsed)
             return null;
+        if (isNodeInsideEssayEditor(sel.anchorNode))
+            return null;
         let el: Node | null = sel.anchorNode;
         if (!el)
             return null;
@@ -273,6 +277,11 @@ export default function WritingTestPage() {
             const sel = window.getSelection();
             if (!sel || sel.isCollapsed) {
                 setToolbar(null);
+                return;
+            }
+            if (isNodeInsideEssayEditor(sel.anchorNode)) {
+                setToolbar(null);
+                setEssayToolbar(null);
                 return;
             }
             const info = getSelectionSegmentInfo();
@@ -557,6 +566,30 @@ export default function WritingTestPage() {
         },
         [],
     );
+    const beginAddEssayNote = useCallback(
+        (task: 1 | 2) => {
+            const ref = task === 1 ? task1EditorRef : task2EditorRef;
+            const sel = ref.current?.getSelectionForLookup();
+            if (!sel) return;
+            openEssayToolbar(task, sel.text, sel.x, sel.y, {
+                approxPlainStart: sel.approxPlainStart,
+                approxPlainEnd: sel.approxPlainEnd,
+            });
+            setEssayPendingAction("note");
+        },
+        [openEssayToolbar],
+    );
+    const openEssayNoteEditCentered = useCallback(
+        (id: string, comment: string) => {
+            openEssayNoteEdit(
+                id,
+                comment,
+                Math.round(window.innerWidth * 0.5),
+                Math.min(Math.round(window.innerHeight * 0.35), 320),
+            );
+        },
+        [openEssayNoteEdit],
+    );
     useEffect(() => {
         if (!essayToolbar) return;
         const onKey = (e: KeyboardEvent) => {
@@ -777,6 +810,16 @@ export default function WritingTestPage() {
                   }}
                   onTextSelectionCleared={() => setEssayToolbar(null)}
                 />
+                <WritingEssayNotesPanel
+                  notes={task1EssayNotes}
+                  essayHtml={task1Html}
+                  editorRef={task1EditorRef}
+                  readOnly={!canEditAnswers}
+                  onAddNote={() => beginAddEssayNote(1)}
+                  onEditNote={openEssayNoteEditCentered}
+                  onDeleteNote={removeHighlight}
+                  t={t}
+                />
                 <WritingReviewButton
                   task={1}
                   wordCount={task1Words}
@@ -897,6 +940,16 @@ export default function WritingTestPage() {
                       }}
                       onTextSelectionCleared={() => setEssayToolbar(null)}
                     />
+                    <WritingEssayNotesPanel
+                      notes={task2EssayNotes}
+                      essayHtml={task2Html}
+                      editorRef={task2EditorRef}
+                      readOnly={!canEditAnswers}
+                      onAddNote={() => beginAddEssayNote(2)}
+                      onEditNote={openEssayNoteEditCentered}
+                      onDeleteNote={removeHighlight}
+                      t={t}
+                    />
                 <WritingReviewButton
                   task={2}
                   wordCount={task2Words}
@@ -957,6 +1010,16 @@ export default function WritingTestPage() {
                     openEssayToolbar(2, text, x, y, meta);
                   }}
                   onTextSelectionCleared={() => setEssayToolbar(null)}
+                />
+                <WritingEssayNotesPanel
+                  notes={task2EssayNotes}
+                  essayHtml={task2Html}
+                  editorRef={task2EditorRef}
+                  readOnly={!canEditAnswers}
+                  onAddNote={() => beginAddEssayNote(2)}
+                  onEditNote={openEssayNoteEditCentered}
+                  onDeleteNote={removeHighlight}
+                  t={t}
                 />
                 <WritingReviewButton
                   task={2}

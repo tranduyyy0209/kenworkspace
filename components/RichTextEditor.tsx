@@ -277,7 +277,7 @@ type Props = {
   spellCheck?: boolean;
   /** BCP 47 language for spellcheck, e.g. "en". */
   spellCheckLang?: string;
-  /** Called when the user selects (non-collapsed) text in the editor. x/y are viewport coordinates of the selection. */
+  /** Called when the user presses Ctrl+/ (or ⌘+/) with a non-empty selection. */
   onTextSelected?: (
     text: string,
     x: number,
@@ -303,6 +303,14 @@ export type RichTextEditorHandle = {
   /** Replace the current selection with plain text. Returns false if nothing selected. */
   replaceSelection: (text: string) => boolean;
   focus: () => void;
+  /** Current non-empty selection for lookup / notes, or null. */
+  getSelectionForLookup: () => {
+    text: string;
+    x: number;
+    y: number;
+    approxPlainStart: number;
+    approxPlainEnd: number;
+  } | null;
   applyEssayNoteAtPlainOffsets: (
     start: number,
     end: number,
@@ -346,6 +354,8 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   ) {
   const { t } = useI18n();
   const editorRef = useRef<Editor | null>(null);
+  const editorWrapRef = useRef<HTMLDivElement | null>(null);
+  const lookupShortcutOpenedRef = useRef(false);
   /** Tránh onChange đẩy HTML rỗng/sai lên parent khi setContent từ props (remount / đổi note). */
   const suppressOnChangeRef = useRef(false);
   const latestOnTextSelectedRef = useRef(onTextSelected);
@@ -487,33 +497,48 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
     [placeholder],
   );
 
-  const emitTextSelected = useCallback((ed: Editor) => {
-    const cb = latestOnTextSelectedRef.current;
-    if (!cb) return;
+  const selectionLookupFromEditor = (ed: Editor) => {
     const { from, to } = ed.state.selection;
-    if (from === to) return;
+    if (from === to) return null;
     const text = ed.state.doc.textBetween(from, to, " ").trim();
-    if (!text) return;
-    requestAnimationFrame(() => {
-      const callback = latestOnTextSelectedRef.current;
-      if (!callback) return;
-      const sel = window.getSelection();
-      if (!sel || sel.isCollapsed) return;
-      try {
-        const range = sel.getRangeAt(0);
-        const rect = range.getBoundingClientRect();
-        if (rect.width === 0 && rect.height === 0) return;
-        const approxPlainStart = ed.state.doc.textBetween(0, from, " ").length;
-        const approxPlainEnd = ed.state.doc.textBetween(0, to, " ").length;
-        callback(text, rect.left + rect.width / 2, rect.top - 8, {
-          approxPlainStart,
-          approxPlainEnd,
-        });
-      } catch {
-        /* ignore */
-      }
-    });
+    if (!text) return null;
+    try {
+      const startCoords = ed.view.coordsAtPos(from);
+      const endCoords = ed.view.coordsAtPos(to);
+      return {
+        text,
+        x: (startCoords.left + endCoords.right) / 2,
+        y: startCoords.top - 8,
+        approxPlainStart: ed.state.doc.textBetween(0, from, " ").length,
+        approxPlainEnd: ed.state.doc.textBetween(0, to, " ").length,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const getSelectionForLookup = useCallback(() => {
+    const ed = editorRef.current;
+    if (!ed) return null;
+    return selectionLookupFromEditor(ed);
   }, []);
+
+  const emitTextSelected = useCallback(
+    (ed: Editor) => {
+      if (!latestOnTextSelectedRef.current) return;
+      const sel = selectionLookupFromEditor(ed);
+      if (!sel) return;
+      requestAnimationFrame(() => {
+        const callback = latestOnTextSelectedRef.current;
+        if (!callback) return;
+        callback(sel.text, sel.x, sel.y, {
+          approxPlainStart: sel.approxPlainStart,
+          approxPlainEnd: sel.approxPlainEnd,
+        });
+      });
+    },
+    [],
+  );
 
   const editor = useEditor({
     /** Single hoisted `@tiptap/core` via package.json overrides; cast silences duplicate-path type noise. */
@@ -660,6 +685,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
       focus: () => {
         editorRef.current?.chain().focus().run();
       },
+      getSelectionForLookup,
       applyEssayNoteAtPlainOffsets: (
         start: number,
         end: number,
@@ -893,15 +919,40 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
     const onKeyDown = (e: KeyboardEvent) => {
       if (!isWritingSelectionLookupShortcut(e)) return;
       const ed = editorRef.current;
-      if (!ed?.isFocused) return;
-      const { from, to } = ed.state.selection;
-      if (from === to) return;
+      if (!ed) return;
+      const domSel = window.getSelection();
+      const inEditor =
+        ed.isFocused ||
+        Boolean(
+          domSel?.anchorNode && ed.view.dom.contains(domSel.anchorNode),
+        );
+      if (!inEditor) return;
+      if (ed.state.selection.from === ed.state.selection.to) return;
       e.preventDefault();
+      lookupShortcutOpenedRef.current = true;
       emitTextSelected(ed);
+      requestAnimationFrame(() => {
+        lookupShortcutOpenedRef.current = false;
+      });
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [onTextSelected, emitTextSelected]);
+
+  /** Essay lookup opens on Ctrl+/ only — block document mouseup handlers (prompt highlight, etc.). */
+  useEffect(() => {
+    if (!onTextSelected) return;
+    const wrap = editorWrapRef.current;
+    if (!wrap) return;
+    const stopMouseUp = (e: MouseEvent) => {
+      e.stopPropagation();
+      if (!lookupShortcutOpenedRef.current) {
+        latestOnTextSelectionClearedRef.current?.();
+      }
+    };
+    wrap.addEventListener("mouseup", stopMouseUp);
+    return () => wrap.removeEventListener("mouseup", stopMouseUp);
+  }, [onTextSelected, editor]);
 
   useEffect(() => {
     latestOnEssayNoteMarkClickRef.current = onEssayNoteMarkClick;
@@ -1571,6 +1622,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
       )}
 
       <div
+        ref={editorWrapRef}
         className={`tiptap-notes-editor-wrap border border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-950 ${compactSpacing ? "tiptap-diary-compact " : ""}${readOnly ? "rounded-xl" : "rounded-b-xl border-t-0"}`}
         style={
           {

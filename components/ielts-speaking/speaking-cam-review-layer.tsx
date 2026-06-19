@@ -10,6 +10,7 @@ import {
 } from "@/components/ielts";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
+import { isRangeInsideEssayEditor } from "@/lib/ielts-selection-essay-editor";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import type { IeltsSharedReviewExamType } from "@/lib/ielts-shared-reviews";
@@ -112,6 +113,10 @@ export function SpeakingCamReviewLayer({
           return;
         }
         const range = sel.getRangeAt(0);
+        if (isRangeInsideEssayEditor(range)) {
+          setToolbar(null);
+          return;
+        }
         const inContent =
           contentRef.current?.contains(range.startContainer) ||
           contentRef.current?.contains(range.endContainer);

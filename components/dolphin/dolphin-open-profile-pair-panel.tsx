@@ -926,7 +926,7 @@ export function DolphinOpenProfilePairPanel({
 
   async function fetchPretrialPairFromApi(): Promise<PretrialPair | null> {
     try {
-      const res = await fetch("/api/preply-chat-pair", {
+      const res = await authFetch("/api/preply-chat-pair", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

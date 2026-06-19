@@ -17,6 +17,7 @@ import {
   useHighlights,
   type IeltsExamToolbarState,
 } from "@/components/ielts";
+import { WritingEssayNotesPanel } from "@/components/ielts-writing/WritingEssayNotesPanel";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import {
   InlineReviewPopup,
@@ -220,6 +221,32 @@ export function WritingSharedEssayNotes({
     [highlights, updateHighlightComment],
   );
 
+  const openEssayNoteEditCentered = useCallback(
+    (id: string, comment: string) => {
+      openEssayNoteEdit(
+        id,
+        comment,
+        Math.round(window.innerWidth * 0.5),
+        Math.min(Math.round(window.innerHeight * 0.35), 320),
+      );
+    },
+    [openEssayNoteEdit],
+  );
+
+  const beginAddEssayNote = useCallback(
+    (task: 1 | 2) => {
+      const ref = task === 1 ? task1EditorRef : task2EditorRef;
+      const sel = ref.current?.getSelectionForLookup();
+      if (!sel) return;
+      openEssayToolbar(task, sel.text, sel.x, sel.y, {
+        approxPlainStart: sel.approxPlainStart,
+        approxPlainEnd: sel.approxPlainEnd,
+      });
+      setEssayPendingAction("note");
+    },
+    [openEssayToolbar],
+  );
+
   useEffect(() => {
     if (!essayToolbar) return;
     const onKey = (e: KeyboardEvent) => {
@@ -283,6 +310,15 @@ export function WritingSharedEssayNotes({
           }}
           onTextSelectionCleared={() => setEssayToolbar(null)}
         />
+        <WritingEssayNotesPanel
+          notes={task1EssayNotes}
+          essayHtml={task1Html}
+          editorRef={task1EditorRef}
+          onAddNote={() => beginAddEssayNote(1)}
+          onEditNote={openEssayNoteEditCentered}
+          onDeleteNote={removeEssayHighlight}
+          t={t}
+        />
       </section>
 
       <section className="pt-2">
@@ -312,6 +348,15 @@ export function WritingSharedEssayNotes({
             openEssayToolbar(2, text, x, y, meta);
           }}
           onTextSelectionCleared={() => setEssayToolbar(null)}
+        />
+        <WritingEssayNotesPanel
+          notes={task2EssayNotes}
+          essayHtml={task2Html}
+          editorRef={task2EditorRef}
+          onAddNote={() => beginAddEssayNote(2)}
+          onEditNote={openEssayNoteEditCentered}
+          onDeleteNote={removeEssayHighlight}
+          t={t}
         />
       </section>
 

@@ -1,4 +1,5 @@
 import type { GuideLocaleCopy } from "./locale-copy";
+import type { WritingTask1TypeId } from "@/lib/writing-hub-metadata";
 
 export type WritingTask1GuideSection =
   | "introduction"
@@ -31,6 +32,8 @@ export type WritingTask1GuideChartType =
   | "process";
 
 export type WritingTask1Guide = {
+  /** Hub family: dynamic | comparison | maps | process */
+  family: WritingTask1TypeId;
   chartType: WritingTask1GuideChartType;
   introNote: GuideLocaleCopy;
   preWriteSteps: WritingTask1PreWriteStep[];

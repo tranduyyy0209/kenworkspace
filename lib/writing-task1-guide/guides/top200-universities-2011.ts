@@ -2,6 +2,7 @@ import type { WritingTask1Guide } from "../types";
 
 /** V1 sample guide — Top 200 universities table (2011), YouPass Logical Framework. */
 export const top200Universities2011Guide: WritingTask1Guide = {
+  family: "comparison",
   chartType: "static_table",
   introNote: {
     en: "This is a static chart (table only — data for 2011 only, no time axis). Group body paragraphs by country size (top vs rest), not by trend.",

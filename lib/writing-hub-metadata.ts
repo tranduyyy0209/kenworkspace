@@ -82,9 +82,27 @@ const TASK2_RULES: Array<{ id: WritingTask2TopicId; pattern: RegExp }> = [
 ];
 
 function isProcessTask(p: string): boolean {
-  return /diagram shows (?:the )?process|life cycle|flow chart|flowchart|stages of|how .+ is (?:produced|made|manufactured|processed|generated)|cycle of/.test(
-    p,
-  );
+  if (
+    /diagram shows (?:the )?process|life cycle|flow chart|flowchart|stages of|cycle of/.test(
+      p,
+    )
+  ) {
+    return true;
+  }
+  if (/\bprocess\b/.test(p) && /\b(?:diagram|shows|illustrat|summaris)/.test(p)) {
+    return true;
+  }
+  if (
+    /\bdiagram\b/.test(p) &&
+    /\bhow\b/.test(p) &&
+    !/\bfloor plan\b/.test(p) &&
+    !/\bplans?\s+(?:below|above|show)\b/.test(p)
+  ) {
+    return true;
+  }
+  if (/\bmanufactur/.test(p) && /\bdiagram\b/.test(p)) return true;
+  if (/\brecycl/.test(p) && /\b(?:diagram|process)\b/.test(p)) return true;
+  return false;
 }
 
 /** Map / site-plan tasks (IELTS often says "plans" instead of "maps"). */

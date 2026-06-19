@@ -11,6 +11,7 @@ import type { IeltsExamToolbarState } from "@/components/ielts/IeltsExamLookupSt
 import type { SelectionHighlightInfo } from "@/components/ielts/getSelectionHighlightInfo";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
+import { isRangeInsideEssayEditor } from "@/lib/ielts-selection-essay-editor";
 import {
   cloneSelectionRange,
   expandRangeToWord,
@@ -127,6 +128,7 @@ export function useIeltsExamSelection({
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false;
       const range = sel.getRangeAt(0);
+      if (isRangeInsideEssayEditor(range)) return false;
       const roots = rootsFromRefs(scopeRefs);
       if (!isRangeInsideRoots(range, roots)) return false;
       const info = getSegmentInfo();
