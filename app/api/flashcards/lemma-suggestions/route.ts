@@ -118,8 +118,8 @@ export async function POST(req: Request) {
   const user = await getAuthUser(req);
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!userHasOpenAiAccess(user.username)) return openAiAccessDeniedResponse();
   }
+  if (!userHasOpenAiAccess(user.username)) return openAiAccessDeniedResponse();
 
   if (!process.env.OPENAI_API_KEY) {
     return NextResponse.json(
