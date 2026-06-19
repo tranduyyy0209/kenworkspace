@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { Loader2 } from "lucide-react";
 import { authFetch } from "@/lib/auth-context";
+import { formatPreplyInLessonLoadError } from "@/lib/dolphin/preply-in-lesson-load-error";
 import { useI18n } from "@/components/i18n-provider";
 import type { TranslationKey } from "@/lib/i18n";
 import {
@@ -121,7 +122,7 @@ function splitInLessonBubbles(
 const MAX_HASH_RING = 500;
 
 /** Max wait when resolving chat pair before first automated send. */
-const CHAT_PAIR_FETCH_TIMEOUT_MS = 120_000;
+const CHAT_PAIR_FETCH_TIMEOUT_MS = 180_000;
 
 /** Per-run typing sim flags (high entropy; avoids identical API payloads). */
 function samplePreplyHelloTyping(): { typoSim: boolean; pasteSim: boolean } {
@@ -1093,13 +1094,14 @@ export function DolphinOpenProfilePairPanel({
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), timeoutMs);
     try {
-      const res = await fetch("/api/preply-chat-pair", {
+      const res = await authFetch("/api/preply-chat-pair", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: ac.signal,
         body: JSON.stringify({
           kind,
           subject,
+          lessonLengthMode: lessonLength,
           ...(session2DurationSec != null ? { session2DurationSec } : {}),
         }),
       });
@@ -1107,9 +1109,16 @@ export function DolphinOpenProfilePairPanel({
         messages?: { role: string; text: string; atSec?: number }[];
         durationSec?: number;
         error?: string;
+        code?: string;
       } | null;
       if (!res.ok) {
-        const msg = raw?.error || "Request failed";
+        const msg =
+          raw?.error ||
+          (res.status === 401
+            ? "Sign in required for OpenAI features."
+            : res.status === 403
+              ? "OpenAI features are limited to authorized accounts."
+              : "Request failed");
         setInLessonError(msg);
         return null;
       }
@@ -1149,7 +1158,13 @@ export function DolphinOpenProfilePairPanel({
       const aborted =
         (e instanceof DOMException || e instanceof Error) &&
         e.name === "AbortError";
-      if (!aborted) setInLessonError("Network error");
+      if (aborted) {
+        setInLessonError(
+          "Timed out — lesson chat can take 1–2 minutes. Try again.",
+        );
+      } else {
+        setInLessonError("Network error");
+      }
       return null;
     } finally {
       clearTimeout(timer);
@@ -3060,7 +3075,10 @@ export function DolphinOpenProfilePairPanel({
             </div>
             {inLessonError ? (
               <p className="text-xs text-red-600 dark:text-red-400">
-                {t("dolphinOpenProfileInLessonLoadError")}
+                {formatPreplyInLessonLoadError(
+                  inLessonError,
+                  t("dolphinOpenProfileInLessonLoadError"),
+                )}
               </p>
             ) : null}
           </div>
@@ -3201,7 +3219,10 @@ export function DolphinOpenProfilePairPanel({
                     <>
                       {inLessonError ? (
                         <p className="mt-2 text-xs text-red-600 dark:text-red-400">
-                          {t("dolphinOpenProfileInLessonLoadError")}
+                          {formatPreplyInLessonLoadError(
+                  inLessonError,
+                  t("dolphinOpenProfileInLessonLoadError"),
+                )}
                         </p>
                       ) : null}
                     </>

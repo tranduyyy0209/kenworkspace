@@ -28,6 +28,10 @@ import {
 } from "@/components/ielts/InlineReviewPopup";
 import { IeltsExamLookupStack, type IeltsExamToolbarState } from "@/components/ielts/IeltsExamLookupStack";
 import { isNodeInsideEssayEditor } from "@/lib/ielts-selection-essay-editor";
+import {
+    isIeltsSelectionNoteShortcut,
+    shouldIgnoreIeltsSelectionNoteShortcut,
+} from "@/lib/ielts-selection-note-shortcut";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
@@ -125,6 +129,8 @@ export default function WritingTestPage() {
         }) | null
     >(null);
     const [essayPendingAction, setEssayPendingAction] =
+        useState<IeltsExamSelectionPendingAction>(null);
+    const [toolbarPendingAction, setToolbarPendingAction] =
         useState<IeltsExamSelectionPendingAction>(null);
     const task1EditorRef = useRef<RichTextEditorHandle>(null);
     const task2EditorRef = useRef<RichTextEditorHandle>(null);
@@ -307,6 +313,44 @@ export default function WritingTestPage() {
         document.addEventListener("mouseup", onMouseUp);
         return () => document.removeEventListener("mouseup", onMouseUp);
     }, [getSelectionSegmentInfo]);
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (!isIeltsSelectionNoteShortcut(e)) return;
+            if (shouldIgnoreIeltsSelectionNoteShortcut(e.target)) return;
+            const sel = window.getSelection();
+            if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+            const range = sel.getRangeAt(0);
+            if (isNodeInsideEssayEditor(sel.anchorNode)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (toolbar) {
+                setToolbarPendingAction("note");
+                return;
+            }
+            if (essayToolbar) {
+                setEssayPendingAction("note");
+                return;
+            }
+            const info = getSelectionSegmentInfo();
+            if (!info || !contentRef.current?.contains(sel.anchorNode)) return;
+            const anchor = getSelectionAnchor(range);
+            if (!anchor) return;
+            setEssayToolbar(null);
+            setToolbar({
+                anchor,
+                segmentId: info.segmentId,
+                start: info.start,
+                end: info.end,
+                highlightId: info.highlightId,
+                selectedText: sel.toString(),
+                sentenceContext: getSentenceContextFromRange(range),
+                hasHighlightId: Boolean(info.highlightId),
+            });
+            setToolbarPendingAction("note");
+        };
+        document.addEventListener("keydown", onKeyDown, true);
+        return () => document.removeEventListener("keydown", onKeyDown, true);
+    }, [getSelectionSegmentInfo, toolbar, essayToolbar]);
     useEffect(() => {
         if (!setId || !testId) return;
         progressReadyRef.current = false;
@@ -808,6 +852,7 @@ export default function WritingTestPage() {
                   onTextSelected={(text, x, y, meta) => {
                     openEssayToolbar(1, text, x, y, meta);
                   }}
+                  onNoteShortcut={() => setEssayPendingAction("note")}
                   onTextSelectionCleared={() => setEssayToolbar(null)}
                 />
                 <WritingEssayNotesPanel
@@ -938,6 +983,7 @@ export default function WritingTestPage() {
                       onTextSelected={(text, x, y, meta) => {
                         openEssayToolbar(2, text, x, y, meta);
                       }}
+                      onNoteShortcut={() => setEssayPendingAction("note")}
                       onTextSelectionCleared={() => setEssayToolbar(null)}
                     />
                     <WritingEssayNotesPanel
@@ -1009,6 +1055,7 @@ export default function WritingTestPage() {
                   onTextSelected={(text, x, y, meta) => {
                     openEssayToolbar(2, text, x, y, meta);
                   }}
+                  onNoteShortcut={() => setEssayPendingAction("note")}
                   onTextSelectionCleared={() => setEssayToolbar(null)}
                 />
                 <WritingEssayNotesPanel
@@ -1070,6 +1117,8 @@ export default function WritingTestPage() {
               onAiReview={handlePassageAiReview}
               onComment={handleCommentClick}
               onClose={() => setToolbar(null)}
+              pendingAction={toolbarPendingAction}
+              onPendingActionHandled={() => setToolbarPendingAction(null)}
             />
           )}
           {essayToolbar && (

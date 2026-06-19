@@ -11,6 +11,7 @@ import {
 } from "react";
 import { insertDictationInTipTap } from "@/lib/diary-dictation-insert";
 import { isWritingSelectionLookupShortcut } from "@/lib/writing-selection-lookup-shortcut";
+import { isIeltsSelectionNoteShortcut } from "@/lib/ielts-selection-note-shortcut";
 import { createPortal } from "react-dom";
 import { Nunito } from "next/font/google";
 import type { Editor } from "@tiptap/core";
@@ -284,6 +285,8 @@ type Props = {
     y: number,
     meta?: { approxPlainStart: number; approxPlainEnd: number },
   ) => void;
+  /** Called right after {@link onTextSelected} when the user presses Ctrl+U (or ⌘+U). */
+  onNoteShortcut?: () => void;
   /** Fired when the editor selection collapses (e.g. user clicked to place the caret). */
   onTextSelectionCleared?: () => void;
   /** Essay comment highlights (IELTS writing) — synced as violet marks in the editor. */
@@ -345,6 +348,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
       spellCheck = false,
       spellCheckLang,
       onTextSelected,
+      onNoteShortcut,
       onTextSelectionCleared,
       essayNoteHighlights,
       essayNoteSegmentId,
@@ -359,6 +363,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   /** Tránh onChange đẩy HTML rỗng/sai lên parent khi setContent từ props (remount / đổi note). */
   const suppressOnChangeRef = useRef(false);
   const latestOnTextSelectedRef = useRef(onTextSelected);
+  const latestOnNoteShortcutRef = useRef(onNoteShortcut);
   const latestOnTextSelectionClearedRef = useRef(onTextSelectionCleared);
   const latestOnEssayNoteMarkClickRef = useRef(onEssayNoteMarkClick);
   const tablePickerRef = useRef<HTMLDivElement | null>(null);
@@ -648,7 +653,8 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
       latestOnChangeRef.current(editor.getHTML());
     },
     onSelectionUpdate: ({ editor: ed }) => {
-      if (!latestOnTextSelectedRef.current) return;
+      if (!latestOnTextSelectedRef.current && !latestOnNoteShortcutRef.current)
+        return;
       const { from, to } = ed.state.selection;
       if (from === to) {
         latestOnTextSelectionClearedRef.current?.();
@@ -911,13 +917,19 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   }, [onTextSelected]);
 
   useEffect(() => {
+    latestOnNoteShortcutRef.current = onNoteShortcut;
+  }, [onNoteShortcut]);
+
+  useEffect(() => {
     latestOnTextSelectionClearedRef.current = onTextSelectionCleared;
   }, [onTextSelectionCleared]);
 
   useEffect(() => {
-    if (!onTextSelected) return;
+    if (!onTextSelected && !onNoteShortcut) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!isWritingSelectionLookupShortcut(e)) return;
+      const lookup = isWritingSelectionLookupShortcut(e);
+      const note = isIeltsSelectionNoteShortcut(e);
+      if (!lookup && !note) return;
       const ed = editorRef.current;
       if (!ed) return;
       const domSel = window.getSelection();
@@ -929,19 +941,27 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
       if (!inEditor) return;
       if (ed.state.selection.from === ed.state.selection.to) return;
       e.preventDefault();
+      e.stopPropagation();
       lookupShortcutOpenedRef.current = true;
-      emitTextSelected(ed);
+      if (lookup && latestOnTextSelectedRef.current) {
+        emitTextSelected(ed);
+      } else if (note) {
+        if (latestOnTextSelectedRef.current) {
+          emitTextSelected(ed);
+        }
+        latestOnNoteShortcutRef.current?.();
+      }
       requestAnimationFrame(() => {
         lookupShortcutOpenedRef.current = false;
       });
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onTextSelected, emitTextSelected]);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [onTextSelected, onNoteShortcut, emitTextSelected]);
 
   /** Essay lookup opens on Ctrl+/ only — block document mouseup handlers (prompt highlight, etc.). */
   useEffect(() => {
-    if (!onTextSelected) return;
+    if (!onTextSelected && !onNoteShortcut) return;
     const wrap = editorWrapRef.current;
     if (!wrap) return;
     const stopMouseUp = (e: MouseEvent) => {
@@ -952,7 +972,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
     };
     wrap.addEventListener("mouseup", stopMouseUp);
     return () => wrap.removeEventListener("mouseup", stopMouseUp);
-  }, [onTextSelected, editor]);
+  }, [onTextSelected, onNoteShortcut, editor]);
 
   useEffect(() => {
     latestOnEssayNoteMarkClickRef.current = onEssayNoteMarkClick;

@@ -13,6 +13,10 @@ import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { isRangeInsideEssayEditor } from "@/lib/ielts-selection-essay-editor";
 import {
+  isIeltsSelectionNoteShortcut,
+  shouldIgnoreIeltsSelectionNoteShortcut,
+} from "@/lib/ielts-selection-note-shortcut";
+import {
   cloneSelectionRange,
   expandRangeToWord,
   isRangeInsideRoots,
@@ -278,7 +282,19 @@ export function useIeltsExamSelection({
       }, 0);
     };
 
+    const onNoteShortcutKeyDown = (e: KeyboardEvent) => {
+      if (!isIeltsSelectionNoteShortcut(e)) return;
+      if (shouldIgnoreIeltsSelectionNoteShortcut(e.target)) return;
+      const sel = window.getSelection();
+      const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+      if (range && isRangeInsideEssayEditor(range)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      runShortcut("n");
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isIeltsSelectionNoteShortcut(e)) return;
       if (isTypingTarget(e.target)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
@@ -292,11 +308,13 @@ export function useIeltsExamSelection({
       }
     };
 
+    document.addEventListener("keydown", onNoteShortcutKeyDown, true);
     document.addEventListener("mouseup", onMouseUp);
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("dblclick", onDblClick);
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      document.removeEventListener("keydown", onNoteShortcutKeyDown, true);
       document.removeEventListener("mouseup", onMouseUp);
       document.removeEventListener("mousedown", onMouseDown);
       document.removeEventListener("dblclick", onDblClick);

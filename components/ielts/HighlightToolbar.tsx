@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
+import { ieltsSelectionNoteShortcutLabel } from "@/lib/ielts-selection-note-shortcut";
 import { Tooltip } from "@/components/ui/Tooltip";
 
 type Props = {
@@ -93,6 +94,7 @@ export function HighlightToolbar({
   const { t } = useI18n();
   const stackDrag = useLookupStackDragOptional();
   const word = (flashcardText ?? selectedText).trim();
+  const noteShortcutKbd = ieltsSelectionNoteShortcutLabel();
 
   const preserveMouseDown =
     preserveEditorSelectionOnToolbarMouseDown || embedded || compact;
@@ -145,7 +147,7 @@ export function HighlightToolbar({
         {onNote ? (
           <BubbleButton
             title={t("highlightNoteButton")}
-            kbd="N"
+            kbd={noteShortcutKbd}
             onClick={onNote}
             disabled={!selectedText}
             className="hover:bg-violet-50 dark:hover:bg-violet-950/30"
@@ -301,7 +303,7 @@ export function HighlightToolbar({
         </Tooltip>
       ) : null}
       {onNote ? (
-        <Tooltip content={t("highlightNoteButton")}>
+        <Tooltip content={`${t("highlightNoteButton")} (${noteShortcutKbd})`}>
           <button
             type="button"
             onClick={onNote}

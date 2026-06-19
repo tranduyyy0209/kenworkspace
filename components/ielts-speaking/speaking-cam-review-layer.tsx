@@ -11,9 +11,14 @@ import {
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
 import { isRangeInsideEssayEditor } from "@/lib/ielts-selection-essay-editor";
+import {
+  isIeltsSelectionNoteShortcut,
+  shouldIgnoreIeltsSelectionNoteShortcut,
+} from "@/lib/ielts-selection-note-shortcut";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import type { IeltsSharedReviewExamType } from "@/lib/ielts-shared-reviews";
+import type { IeltsExamSelectionPendingAction } from "@/hooks/use-ielts-exam-selection";
 import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 
 const AddFlashcardModal = dynamic(
@@ -47,6 +52,8 @@ export function SpeakingCamReviewLayer({
       highlightId?: string;
     }) | null
   >(null);
+  const [pendingAction, setPendingAction] =
+    useState<IeltsExamSelectionPendingAction>(null);
   const [inlineReview, setInlineReview] = useState<{
     id: string;
     comment: string;
@@ -150,6 +157,52 @@ export function SpeakingCamReviewLayer({
     return () => document.removeEventListener("mouseup", onMouseUp);
   }, [getSelectionSegmentInfo]);
 
+  useEffect(() => {
+    const openNoteFromSelection = () => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false;
+      const range = sel.getRangeAt(0);
+      if (isRangeInsideEssayEditor(range)) return false;
+      const inContent =
+        contentRef.current?.contains(range.startContainer) ||
+        contentRef.current?.contains(range.endContainer);
+      if (!inContent) return false;
+      const info = getSelectionSegmentInfo();
+      if (!info) return false;
+      const anchor = getSelectionAnchor(range);
+      if (!anchor) return false;
+      setToolbar({
+        anchor,
+        segmentId: info.segmentId,
+        start: info.start,
+        end: info.end,
+        highlightId: info.highlightId,
+        selectedText: sel.toString(),
+        sentenceContext: getSentenceContextFromRange(range),
+        hasHighlightId: Boolean(info.highlightId),
+      });
+      setPendingAction("note");
+      return true;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isIeltsSelectionNoteShortcut(e)) return;
+      if (shouldIgnoreIeltsSelectionNoteShortcut(e.target)) return;
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) return;
+      if (isRangeInsideEssayEditor(sel.getRangeAt(0))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (toolbar) {
+        setPendingAction("note");
+        return;
+      }
+      openNoteFromSelection();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [getSelectionSegmentInfo, toolbar]);
+
   const handleHighlightClick = useCallback(() => {
     if (!toolbar) return;
     addHighlight(toolbar.segmentId, toolbar.start, toolbar.end);
@@ -224,6 +277,8 @@ export function SpeakingCamReviewLayer({
           onAiReview={handleAiReview}
           onComment={handleCommentClick}
           onClose={() => setToolbar(null)}
+          pendingAction={pendingAction}
+          onPendingActionHandled={() => setPendingAction(null)}
         />
       ) : null}
 

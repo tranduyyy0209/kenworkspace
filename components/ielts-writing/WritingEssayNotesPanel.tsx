@@ -7,6 +7,7 @@ import type { RichTextEditorHandle } from "@/components/RichTextEditor";
 import type { TranslationKey } from "@/lib/i18n";
 import { essayPlainTextFromHtml } from "@/lib/ielts-writing-feedback";
 import { writingSelectionLookupShortcutHint } from "@/lib/writing-selection-lookup-shortcut";
+import { ieltsSelectionNoteShortcutHint } from "@/lib/ielts-selection-note-shortcut";
 
 type Props = {
   notes: Highlight[];
@@ -38,7 +39,8 @@ export function WritingEssayNotesPanel({
   t,
 }: Props) {
   const plain = essayPlainTextFromHtml(essayHtml);
-  const shortcut = writingSelectionLookupShortcutHint();
+  const lookupShortcut = writingSelectionLookupShortcutHint();
+  const noteShortcut = ieltsSelectionNoteShortcutHint();
 
   const handleAdd = () => {
     const sel = editorRef.current?.getSelectionForLookup();
@@ -62,7 +64,9 @@ export function WritingEssayNotesPanel({
         {!readOnly ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[10px] text-violet-700/70 dark:text-violet-300/60">
-              {t("writingEssayNotesShortcut").replace("{shortcut}", shortcut)}
+              {t("writingEssayNotesLookupShortcut").replace("{shortcut}", lookupShortcut)}
+              {" · "}
+              {t("writingEssayNotesNoteShortcut").replace("{shortcut}", noteShortcut)}
             </span>
             <button
               type="button"

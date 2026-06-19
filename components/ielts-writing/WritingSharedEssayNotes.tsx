@@ -308,6 +308,7 @@ export function WritingSharedEssayNotes({
           onTextSelected={(text, x, y, meta) => {
             openEssayToolbar(1, text, x, y, meta);
           }}
+          onNoteShortcut={() => setEssayPendingAction("note")}
           onTextSelectionCleared={() => setEssayToolbar(null)}
         />
         <WritingEssayNotesPanel
@@ -347,6 +348,7 @@ export function WritingSharedEssayNotes({
           onTextSelected={(text, x, y, meta) => {
             openEssayToolbar(2, text, x, y, meta);
           }}
+          onNoteShortcut={() => setEssayPendingAction("note")}
           onTextSelectionCleared={() => setEssayToolbar(null)}
         />
         <WritingEssayNotesPanel

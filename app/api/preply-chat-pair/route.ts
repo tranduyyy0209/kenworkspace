@@ -402,8 +402,12 @@ export async function POST(req: Request) {
   try {
     const parsed = requestSchema.safeParse(body);
     if (!parsed.success) {
+      console.error("Preply chat invalid payload:", parsed.error.flatten());
       return NextResponse.json(
-        { error: "Invalid request payload" },
+        {
+          error: "Invalid request payload",
+          code: "invalid_payload",
+        },
         { status: 400 },
       );
     }
@@ -523,9 +527,31 @@ export async function POST(req: Request) {
       },
     });
     const raw = response.output_text;
-    const json = JSON.parse(raw);
-    const result = resultSchema.parse(json);
-    const cleaned = postProcessThread(result.messages);
+    if (!raw?.trim()) {
+      return NextResponse.json(
+        { error: "OpenAI returned an empty response", code: "empty_openai_response" },
+        { status: 502 },
+      );
+    }
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch (parseErr) {
+      console.error("Preply chat JSON parse failed:", parseErr, raw.slice(0, 500));
+      return NextResponse.json(
+        { error: "OpenAI returned invalid JSON", code: "invalid_openai_json" },
+        { status: 502 },
+      );
+    }
+    const result = resultSchema.safeParse(json);
+    if (!result.success) {
+      console.error("Preply chat schema validation failed:", result.error.flatten());
+      return NextResponse.json(
+        { error: "OpenAI response missing valid messages", code: "invalid_openai_shape" },
+        { status: 502 },
+      );
+    }
+    const cleaned = postProcessThread(result.data.messages);
     const durationOverride = kind === "session2" ? session2DurationSec : undefined;
     return NextResponse.json(addTimelineWithDuration(kind, cleaned, durationOverride));
   } catch (error) {
@@ -535,7 +561,12 @@ export async function POST(req: Request) {
         { status: 509 },
       );
     }
-    const errObj = error as unknown as { code?: unknown; message?: unknown };
+    const errObj = error as unknown as {
+      status?: unknown;
+      code?: unknown;
+      message?: unknown;
+    };
+    const status = typeof errObj?.status === "number" ? errObj.status : 0;
     const code = typeof errObj?.code === "string" ? errObj.code : "";
     const message =
       typeof errObj?.message === "string" ? errObj.message : String(error);
@@ -550,9 +581,22 @@ export async function POST(req: Request) {
         { status: 402 },
       );
     }
+    if (status === 429 || code === "rate_limit_exceeded" || /rate limit/i.test(message)) {
+      return NextResponse.json(
+        {
+          error: "OpenAI rate limit — wait a moment and try again.",
+          code: "rate_limit_exceeded",
+        },
+        { status: 429 },
+      );
+    }
     console.error("Preply chat API failed:", error);
     return NextResponse.json(
-      { error: "Could not generate chat" },
+      {
+        error:
+          message && message !== "[object Object]" ? message : "Could not generate chat",
+        code: code || "openai_error",
+      },
       { status: 500 },
     );
   }

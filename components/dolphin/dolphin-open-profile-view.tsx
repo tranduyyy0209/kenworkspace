@@ -222,6 +222,23 @@ export function DolphinOpenProfileView({
                   variant === "embedded" && !showLessonChatsHeading
                 }
               />
+              <DolphinOpenProfilePairPanel
+                keys={dolphinProfilePanelKeys("lesson-c")}
+                idPrefix="preply-lesson-c"
+                allowed={allowed}
+                panelTitle={t("dolphinOpenProfilePairSlot3")}
+                alwaysLessonChatTabs
+                scheduleSlotOffsetMs={4 * 60 * 60 * 1000}
+                dolphinProfiles={dolphinProfiles}
+                dolphinProfilesLoading={dolphinProfilesLoading}
+                dolphinProfilesError={dolphinProfilesError}
+                onRetryDolphinProfiles={loadDolphinProfiles}
+                hideTitle={flat}
+                flat={flat}
+                embeddedLessonLayout={
+                  variant === "embedded" && !showLessonChatsHeading
+                }
+              />
             </>
           ) : (
             <>
