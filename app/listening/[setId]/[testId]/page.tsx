@@ -22,7 +22,6 @@ import {
   getPartContent,
   getChooseTwoBlocksForPart,
   hasListeningPartContent,
-  type PartContentMap,
 } from "@/lib/listening-part-content";
 import { markListeningPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
 import {
@@ -62,7 +61,6 @@ import {
   getSelectionHighlightInfo,
   IeltsExamLookupStack,
   useFullscreen,
-  type IeltsExamToolbarState,
 } from "@/components/ielts";
 import {
   IELTS_EXAM_TRANSCRIPT_SPLIT_DEFAULT_PCT,
@@ -75,7 +73,6 @@ import { IeltsExamPageShell } from "@/components/ielts/IeltsExamPageShell";
 import { IeltsExamSectionFrame } from "@/components/ielts/IeltsExamSectionFrame";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { useIeltsExamSelection } from "@/hooks/use-ielts-exam-selection";
-import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import {
   AudioPlayer,
   HighlightsContext,
@@ -121,6 +118,11 @@ import type { TranslationKey } from "@/lib/i18n";
 import { ExamTimer } from "@/components/exam-countdown";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
+  getThanhLoanListeningPartHtml,
+  hasThanhLoanListeningContent,
+} from "@/lib/thanh-loan-listening-content";
+import { ThanhLoanListeningSolutionPanel } from "@/components/listening/ThanhLoanListeningSolutionPanel";
+import {
   questionBoardUnansweredClass,
   questionNavAnsweredClass,
   questionNavWrongClass,
@@ -156,18 +158,21 @@ export default function ListeningTestPage() {
   const focusFrom = Number(searchParams.get("from"));
   const focusTo = Number(searchParams.get("to"));
   const focusBlockKey = searchParams.get("block")?.trim() || "practice";
-  const focusRange =
-    focusPart >= 1 &&
-    focusPart <= 4 &&
-    focusFrom >= 1 &&
-    focusTo >= focusFrom &&
-    focusTo <= 40
-      ? {
-          part: focusPart as 1 | 2 | 3 | 4,
-          from: focusFrom,
-          to: focusTo,
-        }
-      : null;
+  const focusRange = useMemo(
+    () =>
+      focusPart >= 1 &&
+      focusPart <= 4 &&
+      focusFrom >= 1 &&
+      focusTo >= focusFrom &&
+      focusTo <= 40
+        ? {
+            part: focusPart as 1 | 2 | 3 | 4,
+            from: focusFrom,
+            to: focusTo,
+          }
+        : null,
+    [focusPart, focusFrom, focusTo],
+  );
   const data = useMemo(
     () => getListeningTest(params.setId, params.testId),
     [params.setId, params.testId],
@@ -176,7 +181,7 @@ export default function ListeningTestPage() {
   const correctAnswers = data?.correctAnswers;
   const resolvedPartContent = useMemo(
     () => (data ? getPartContent(data.set.id, data.id) : null),
-    [data?.set.id, data?.id],
+    [data],
   );
   const chooseTwoPairs = useMemo(
     () => collectChooseTwoPairsFromPartContent(resolvedPartContent),
@@ -282,6 +287,16 @@ export default function ListeningTestPage() {
     undefined,
   );
   const [transcriptLoading, setTranscriptLoading] = useState(false);
+  const [thanhLoanAvailable, setThanhLoanAvailable] = useState(false);
+  const [thanhLoanPart, setThanhLoanPart] = useState<{
+    html: string;
+    sourceUrl: string;
+    title: string;
+  } | null>(null);
+  const [thanhLoanLoading, setThanhLoanLoading] = useState(false);
+  const [leftPanel, setLeftPanel] = useState<"transcript" | "thanhloan">(
+    "transcript",
+  );
 
   useEffect(() => {
     if (!set || !data) {
@@ -319,6 +334,49 @@ export default function ListeningTestPage() {
       cancelled = true;
     };
   }, [set, data, currentPart, bundledExplanations, engnovateEvidenceRows]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!submitted) {
+      setThanhLoanPart(null);
+      setThanhLoanAvailable(false);
+      setThanhLoanLoading(false);
+      setLeftPanel("transcript");
+      return;
+    }
+    void hasThanhLoanListeningContent(setId, testId).then((ok) => {
+      if (!cancelled) setThanhLoanAvailable(ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [submitted, setId, testId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!submitted || !thanhLoanAvailable) {
+      setThanhLoanPart(null);
+      setThanhLoanLoading(false);
+      if (!submitted) setLeftPanel("transcript");
+      return;
+    }
+    setThanhLoanLoading(true);
+    void getThanhLoanListeningPartHtml(setId, testId, currentPart as 1 | 2 | 3 | 4)
+      .then((row) => {
+        if (cancelled) return;
+        setThanhLoanPart(row);
+        setThanhLoanLoading(false);
+      })
+      .catch(() => {
+        if (!cancelled) setThanhLoanPart(null);
+      })
+      .finally(() => {
+        if (!cancelled) setThanhLoanLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [submitted, thanhLoanAvailable, setId, testId, currentPart]);
   const audioDurationHint = useMemo(
     () =>
       set && data
@@ -449,20 +507,20 @@ export default function ListeningTestPage() {
     addHighlight(toolbar.segmentId, toolbar.start, toolbar.end);
     window.getSelection()?.removeAllRanges();
     clearToolbar();
-  }, [toolbar, addHighlight]);
+  }, [toolbar, addHighlight, clearToolbar]);
   const handleUnhighlightClick = useCallback(() => {
     if (!toolbar?.highlightId) return;
     removeHighlight(toolbar.highlightId);
     window.getSelection()?.removeAllRanges();
     clearToolbar();
-  }, [toolbar, removeHighlight]);
+  }, [toolbar, removeHighlight, clearToolbar]);
   const handleFlashcardClick = useCallback((word: string) => {
     setFlashcardInitialWord(word);
     setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
     setShowFlashcardModal(true);
     window.getSelection()?.removeAllRanges();
     clearToolbar();
-  }, [toolbar?.sentenceContext]);
+  }, [toolbar?.sentenceContext, clearToolbar]);
   const handleAiReview = useCallback((text: string) => {
     if (!toolbar) return;
     setAiReview({
@@ -473,13 +531,13 @@ export default function ListeningTestPage() {
     });
     window.getSelection()?.removeAllRanges();
     clearToolbar();
-  }, [toolbar]);
+  }, [toolbar, clearToolbar]);
   const handleCommentClick = useCallback((comment: string) => {
     if (!toolbar) return;
     addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, 'comment', comment);
     window.getSelection()?.removeAllRanges();
     clearToolbar();
-  }, [toolbar, addHighlight]);
+  }, [toolbar, addHighlight, clearToolbar]);
   const closeResultModal = useCallback(() => {
     setShowResultModal(false);
   }, []);
@@ -497,13 +555,6 @@ export default function ListeningTestPage() {
   useEffect(() => {
     setAudioTryIndex(0);
   }, [audioUrls, currentPart]);
-  const computeCorrectCount = useCallback(
-    (ans: Record<number, string>) => {
-      if (!correctAnswers) return 0;
-      return computeListeningCorrectCount(ans, correctAnswers, chooseTwoPairs);
-    },
-    [correctAnswers, chooseTwoPairs],
-  );
   const handleSubmit = useCallback(() => {
     clearToolbar();
     setSubmitted(true);
@@ -1031,13 +1082,45 @@ export default function ListeningTestPage() {
   );
 
   const showTranscriptSplit = Boolean(
-    submitted && (transcriptHtml || transcriptLoading),
+    submitted &&
+      ((leftPanel === "transcript" && (transcriptHtml || transcriptLoading)) ||
+        (leftPanel === "thanhloan" && (thanhLoanPart || thanhLoanLoading))),
   );
 
   const transcriptLeftHeader = showTranscriptSplit ? (
     <>
-      <div className="shrink-0 border-b border-zinc-200 bg-zinc-50/80 px-3 py-1.5 text-sm font-medium uppercase tracking-wide text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950/80 dark:text-zinc-400">
-        Transcript
+      <div className="shrink-0 border-b border-zinc-200 bg-zinc-50/80 px-3 py-1.5 dark:border-zinc-700 dark:bg-zinc-950/80">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-sm font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            {leftPanel === "thanhloan" ? "Thanh Loan" : "Transcript"}
+          </div>
+          {thanhLoanAvailable ? (
+            <div className="flex rounded-lg border border-zinc-200 bg-white p-0.5 text-xs dark:border-zinc-600 dark:bg-zinc-900">
+              <button
+                type="button"
+                onClick={() => setLeftPanel("transcript")}
+                className={`rounded-md px-2 py-0.5 font-medium transition ${
+                  leftPanel === "transcript"
+                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
+                }`}
+              >
+                Transcript
+              </button>
+              <button
+                type="button"
+                onClick={() => setLeftPanel("thanhloan")}
+                className={`rounded-md px-2 py-0.5 font-medium transition ${
+                  leftPanel === "thanhloan"
+                    ? "bg-sky-700 text-white dark:bg-sky-500"
+                    : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
+                }`}
+              >
+                TL
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
       <div className="shrink-0 flex flex-wrap gap-1.5 border-b border-zinc-200/80 px-3 py-2 dark:border-zinc-700/80">
         {partQuestionButtons.map((item) => {
@@ -1374,7 +1457,7 @@ export default function ListeningTestPage() {
               }}
               leftHeader={transcriptLeftHeader}
               leftScroll={
-                showTranscriptSplit && transcriptHtml ? (
+                showTranscriptSplit && leftPanel === "transcript" && transcriptHtml ? (
                   <TranscriptWithHighlights
                     ref={transcriptRef}
                     transcriptHtml={transcriptHtml}
@@ -1392,7 +1475,18 @@ export default function ListeningTestPage() {
                     answerTimeline={answerTimeline}
                     part={currentPart as 1 | 2 | 3 | 4}
                   />
-                ) : showTranscriptSplit && transcriptLoading ? (
+                ) : showTranscriptSplit &&
+                  leftPanel === "thanhloan" &&
+                  thanhLoanPart ? (
+                  <ThanhLoanListeningSolutionPanel
+                    html={thanhLoanPart.html}
+                    sourceUrl={thanhLoanPart.sourceUrl}
+                    title={thanhLoanPart.title}
+                    part={currentPart as 1 | 2 | 3 | 4}
+                  />
+                ) : showTranscriptSplit &&
+                  ((leftPanel === "transcript" && transcriptLoading) ||
+                    (leftPanel === "thanhloan" && thanhLoanLoading)) ? (
                   <div className="flex flex-1 items-center justify-center p-6 text-sm text-zinc-500">
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     {t("loadingDots")}

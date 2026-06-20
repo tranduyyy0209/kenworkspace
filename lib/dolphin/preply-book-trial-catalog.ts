@@ -6,23 +6,6 @@ function isTruthyAttr(v: string | null | undefined): boolean {
   return v === "true" || v === "1" || v === "yes";
 }
 
-async function pickRandomVisibleIndex(
-  locator: Locator,
-  maxScan: number,
-): Promise<number | null> {
-  const total = await locator.count().catch(() => 0);
-  if (total <= 0) return null;
-  const limit = Math.min(total, Math.max(1, maxScan));
-  const visible: number[] = [];
-  for (let i = 0; i < limit; i++) {
-    const ok = await locator.nth(i).isVisible({ timeout: 400 }).catch(() => false);
-    if (ok) visible.push(i);
-  }
-  if (visible.length === 0) return null;
-  const pick = visible[Math.floor(Math.random() * visible.length)]!;
-  return pick;
-}
-
 async function pickFirstVisibleIndex(
   locator: Locator,
   maxScan: number,

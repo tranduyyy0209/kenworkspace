@@ -49,8 +49,8 @@ async function getEngnovateEvidenceRowsAsync(
 
 /** @deprecated Prefer async helpers; Engnovate-only rows (null until evidence loaded). */
 export function getBundledListeningEvidenceRows(
-  setId: string,
-  testId: string,
+  _setId: string,
+  _testId: string,
 ): Record<number, EngnovateListeningEvidenceRow> | null {
   return null;
 }

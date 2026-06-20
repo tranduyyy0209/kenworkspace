@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Ken Workspace — a full-stack English learning platform with news reading, AI dictionary, IELTS practice, real-time voice tutoring, Spotify integration, chess, notes, and more. Built for daily personal use.
+Ken Workspace — a full-stack English learning platform with news reading, AI dictionary, IELTS practice, real-time voice tutoring, chess, notes, and more. Built for daily personal use.
 
 ## Commands
 
@@ -24,7 +24,6 @@ No test suite exists in this repo.
 - **Tailwind CSS 4** via `@tailwindcss/postcss` (no tailwind.config.ts — defaults only; separate `tailwind.drive.config.cjs` for Google Drive feature CSS)
 - **Supabase** for PostgreSQL + auth + storage (Row Level Security)
 - **OpenAI API** for definitions, scoring, transcription, realtime voice
-- **Spotify Web Playback SDK** with PKCE OAuth
 - **LiveKit** for WebRTC voice calls
 - **Netlify** primary deployment; **Vercel** optional (cron config in `vercel.json`)
 - Package manager: **npm** (both `package-lock.json` and `pnpm-lock.yaml` exist; npm is the active one)
@@ -41,21 +40,19 @@ No test suite exists in this repo.
 - `data/` — Static JSON bundled for API routes (`chess-puzzles.json`, `common-words.json`)
 - `scripts/` — Node/Deno utilities, SQL migrations
 - `netlify/` — Netlify plugins (cache persistence)
-- `types/` — TypeScript declarations (Spotify SDK, Drive OAuth)
+- `types/` — TypeScript declarations (Drive OAuth)
 
 ### Key architectural patterns
 
-**Server vs Client**: Most pages are Server Components. Client components handle interactive UIs (IELTS tests, Spotify player, chess board). API routes handle auth, AI calls, and news caching.
+**Server vs Client**: Most pages are Server Components. Client components handle interactive UIs (IELTS tests, chess board). API routes handle auth, AI calls, and news caching.
 
 **State management**: React Context only (no Redux/Zustand). Key contexts: `AuthProvider`, `MeetCallProvider`, `YTPlayerProvider`, `I18nProvider`, `ToastProvider`.
 
-**Auth**: Custom username/email + bcrypt password stored in Supabase. Google OAuth via NextAuth 5 (Drive only). Spotify uses PKCE with encrypted httpOnly cookie tokens.
+**Auth**: Custom username/email + bcrypt password stored in Supabase. Google OAuth via NextAuth 5 (Drive only).
 
 **Data bundling**: `next.config.ts` uses `outputFileTracingIncludes` to bundle `data/` JSON files into serverless functions. `outputFileTracingExcludes` keeps `public/` out of server traces.
 
 **External packages**: Several native Node modules (`pdf-parse`, `@napi-rs/canvas`, `mammoth`, `xlsx`, `jsdom`) are in `serverExternalPackages` to avoid bundling issues.
-
-**Spotify singleton**: The Web Playback SDK player is a module-level singleton that survives client-side navigation.
 
 **Ambient sounds**: Generated entirely via Web Audio API (white/pink/brown noise + EQ + convolution reverb) — no audio files.
 

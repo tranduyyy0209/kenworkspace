@@ -127,10 +127,11 @@ export function IeltsReadingHubToolbar({
       <IeltsHubFilterPanel>
         <div className="flex flex-wrap gap-1.5">
           <IeltsHubBadge
-            active={viewMode === "passage" && partFilter === 0}
-            onClick={() => selectPassageView(0)}
+            active={viewMode === "full"}
+            onClick={() => onViewModeChange("full")}
           >
-            {t("ieltsHubAllPassages")}
+            {t("ieltsHubFullTest")}
+            <span className="opacity-60">({fullCount})</span>
           </IeltsHubBadge>
           {([1, 2, 3] as const).map((part) => {
             const count = passageCounts[part] ?? 0;
@@ -146,13 +147,6 @@ export function IeltsReadingHubToolbar({
               </IeltsHubBadge>
             );
           })}
-          <IeltsHubBadge
-            active={viewMode === "full"}
-            onClick={() => onViewModeChange("full")}
-          >
-            {t("ieltsHubFullTest")}
-            <span className="opacity-60">({fullCount})</span>
-          </IeltsHubBadge>
           <IeltsHubBadge
             active={viewMode === "type"}
             onClick={() => onViewModeChange("type")}

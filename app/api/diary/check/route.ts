@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { openAiAccessDeniedResponse, userHasOpenAiAccess } from "@/lib/openai-feature-access";
 import OpenAI from "openai";
 import { z } from "zod";
 import { getAuthUser } from "@/lib/get-auth-user";

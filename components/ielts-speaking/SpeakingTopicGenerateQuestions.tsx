@@ -28,10 +28,8 @@ function partLabel(part: SpeakingPart, t: (key: TranslationKey) => string): stri
 
 function QuestionPreview({
   question,
-  t,
 }: {
   question: GeneratedTopicQuestion;
-  t: (key: TranslationKey) => string;
 }) {
   if (question.part === "2") {
     const cue = parsePart2Cue(question.text);
@@ -228,7 +226,7 @@ export function SpeakingTopicGenerateQuestions({
                                 className="mt-1 h-4 w-4 shrink-0 rounded border-zinc-300"
                               />
                               <div className="min-w-0 flex-1">
-                                <QuestionPreview question={q} t={t} />
+                                <QuestionPreview question={q} />
                               </div>
                             </label>
                           </li>

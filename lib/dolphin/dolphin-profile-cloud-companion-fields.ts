@@ -36,10 +36,6 @@ function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)]!;
 }
 
-function randomNoisePair(): [number, number] {
-  return [randInt(1, 8), randInt(1, 8)];
-}
-
 function randomMacAddress(): string {
   const hex = () => randInt(0, 255).toString(16).padStart(2, "0");
   return Array.from({ length: 6 }, hex).join(":").toUpperCase();

@@ -7,6 +7,7 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { useSyncedRef } from "@/hooks/use-synced-ref";
 import type { IeltsExamToolbarState } from "@/components/ielts/IeltsExamLookupStack";
 import type { SelectionHighlightInfo } from "@/components/ielts/getSelectionHighlightInfo";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
@@ -41,7 +42,7 @@ export type IeltsExamSelectionActions = {
   explain?: (text: string, sentenceContext: string | null) => void;
 };
 
-export type IeltsExamSelectionPendingAction = "note" | "explain" | null;
+export type IeltsExamSelectionPendingAction = "note" | "explain" | "lookup" | null;
 
 type Options = {
   scopeRefs: RefObject<HTMLElement | null>[];
@@ -100,8 +101,7 @@ export function useIeltsExamSelection({
     useState<IeltsExamSelectionPendingAction>(null);
   const savedRangeRef = useRef<Range | null>(null);
   const altDragRef = useRef(false);
-  const toolbarRef = useRef(toolbar);
-  toolbarRef.current = toolbar;
+  const toolbarRef = useSyncedRef(toolbar);
 
   const clearToolbar = useCallback(() => {
     setToolbar(null);
@@ -198,6 +198,10 @@ export function useIeltsExamSelection({
         if (!tryOpenToolbar("note")) openToolbarFromRange(range!, "note");
         return true;
       }
+      if (key === "l" || key === "L") {
+        if (!tryOpenToolbar("lookup")) openToolbarFromRange(range!, "lookup");
+        return true;
+      }
       if (key === "e" || key === "E") {
         if (actions.explain && word) {
           actions.explain(word, sentenceContext);
@@ -224,6 +228,7 @@ export function useIeltsExamSelection({
       openToolbarFromRange,
       scopeRefs,
       tryOpenToolbar,
+      toolbarRef,
     ],
   );
 
@@ -298,7 +303,7 @@ export function useIeltsExamSelection({
       if (isTypingTarget(e.target)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
-      if (!["h", "H", "f", "F", "n", "N", "e", "E", "Delete", "Backspace"].includes(k)) {
+      if (!["h", "H", "f", "F", "l", "L", "n", "N", "e", "E", "Delete", "Backspace"].includes(k)) {
         return;
       }
       const handled = runShortcut(k);

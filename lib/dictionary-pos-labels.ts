@@ -1,5 +1,4 @@
 import type { TranslationKey } from "@/lib/i18n";
-import type { PartOfSpeech } from "@/lib/types";
 
 export const DICTIONARY_POS_KEYS: Record<string, TranslationKey> = {
   n: "posNoun",

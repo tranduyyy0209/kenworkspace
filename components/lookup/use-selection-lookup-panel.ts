@@ -31,7 +31,7 @@ function setClientCache<T>(m: Map<string, ClientCacheEntry<T>>, k: string, v: T)
   }
 }
 
-export type LookupPanelMode = "define" | "translate" | null;
+export type LookupPanelMode = "define" | "translate" | "lookup" | null;
 
 export function useSelectionLookupPanel(
   selection: { text: string; sentenceContext?: string | null } | null,
@@ -53,8 +53,6 @@ export function useSelectionLookupPanel(
   const runDefine = useCallback(async (word: string) => {
     const w = word.trim();
     if (!w) return;
-    translateAbortRef.current?.abort();
-    setLookupOpen("define");
     const cacheKey = w.toLowerCase();
     const cached = getClientCache(defineClientCache, cacheKey);
     if (cached) {
@@ -109,9 +107,10 @@ export function useSelectionLookupPanel(
       if (!translateGenGuard.current.isStale(gen)) fn();
     };
 
-    setLookupOpen("translate");
-    setTranslateError(null);
-    setTranslateResult(null);
+    apply(() => {
+      setTranslateError(null);
+      setTranslateResult(null);
+    });
 
     const cached = getClientCache(translateClientCache, cacheKey);
     if (cached != null) {
@@ -165,6 +164,16 @@ export function useSelectionLookupPanel(
     }
   }, []);
 
+  const runLookup = useCallback(
+    (text: string, context?: string | null) => {
+      const w = text.trim();
+      if (!w) return;
+      setLookupOpen("lookup");
+      void runTranslate(w, context);
+    },
+    [runTranslate],
+  );
+
   const resetLookup = useCallback(() => {
     defineAbortRef.current?.abort();
     translateAbortRef.current?.abort();
@@ -184,13 +193,13 @@ export function useSelectionLookupPanel(
       resetLookup();
       return;
     }
-    const text = selection.text.trim();
-    if (!text) return;
-    setDefineResult(null);
-    setDefineError(null);
-    setDefineExpanded(false);
-    void runTranslate(text, selection.sentenceContext);
-  }, [selection?.text, selection?.sentenceContext, runTranslate, resetLookup]);
+    translateAbortRef.current?.abort();
+    translateGenGuard.current.start();
+    setLookupOpen(null);
+    setTranslateLoading(false);
+    setTranslateError(null);
+    setTranslateResult(null);
+  }, [selection, resetLookup]);
 
   return {
     lookupOpen,
@@ -204,6 +213,7 @@ export function useSelectionLookupPanel(
     translateResult,
     runDefine,
     runTranslate,
+    runLookup,
     resetLookup,
   };
 }

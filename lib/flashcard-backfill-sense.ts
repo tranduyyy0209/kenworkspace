@@ -5,7 +5,6 @@ import {
   type FlashcardSenseSnapshot,
 } from "@/lib/flashcard-sense-snapshot";
 import {
-  dictionaryPosToFlashcardDb,
   formatWordWithPosShort,
 } from "@/lib/dictionary-pos";
 import { flashcardHeading } from "@/lib/flashcard-display";

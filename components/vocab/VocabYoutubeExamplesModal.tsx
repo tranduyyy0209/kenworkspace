@@ -12,10 +12,7 @@ import {
   highlightWordInText,
 } from "@/lib/youtube-transcript-search";
 import type { VocabYoutubeExample } from "@/lib/youtube-vocab-examples";
-import {
-  loadYoutubeIframeApi,
-  type YtPlayerApi,
-} from "@/lib/youtube-watch";
+import { buildYoutubeEmbedUrl } from "@/lib/youtube-watch";
 
 type Props = {
   word: string;
@@ -23,128 +20,39 @@ type Props = {
   onClose: () => void;
 };
 
-/** 100/101/150 = owner disabled embed; 2 = invalid id. */
-function isYoutubeEmbedError(code: number): boolean {
-  return code === 2 || code === 100 || code === 101 || code === 150;
-}
-
 function VocabYoutubeClipPlayer({
   videoId,
   start,
-  thumbnail,
-  watchUrl,
-  onEmbedFailed,
   onSeekReady,
 }: {
   videoId: string;
   start: number;
-  thumbnail: string;
-  watchUrl: string;
-  onEmbedFailed: () => void;
   onSeekReady: (seek: (time: number) => void) => void;
 }) {
-  const { t } = useI18n();
-  const hostRef = useRef<HTMLDivElement>(null);
-  const playerRef = useRef<YtPlayerApi | null>(null);
-  const [embedFailed, setEmbedFailed] = useState(false);
+  const [playbackStart, setPlaybackStart] = useState(start);
 
   useEffect(() => {
-    setEmbedFailed(false);
+    setPlaybackStart(start);
   }, [videoId, start]);
 
   useEffect(() => {
-    if (embedFailed) onEmbedFailed();
-  }, [embedFailed, onEmbedFailed]);
+    onSeekReady((time) => setPlaybackStart(time));
+    return () => onSeekReady(() => {});
+  }, [onSeekReady, videoId]);
 
-  useEffect(() => {
-    let cancelled = false;
-    const host = hostRef.current;
-    if (!host || embedFailed) return;
-
-    void loadYoutubeIframeApi().then(() => {
-      if (cancelled || !window.YT?.Player || !hostRef.current) return;
-
-      const player = new window.YT.Player(hostRef.current, {
-        videoId,
-        width: "100%",
-        height: "100%",
-        playerVars: {
-          start: Math.floor(start),
-          autoplay: 1,
-          modestbranding: 1,
-          rel: 0,
-          cc_load_policy: 1,
-          playsinline: 1,
-          ...(typeof window !== "undefined"
-            ? { origin: window.location.origin }
-            : {}),
-        },
-        events: {
-          onReady: (e) => {
-            if (cancelled) return;
-            playerRef.current = e.target;
-            onSeekReady((time) => {
-              try {
-                e.target.seekTo(time, true);
-                e.target.playVideo();
-              } catch {
-                /* ignore */
-              }
-            });
-            try {
-              e.target.seekTo(start, true);
-              e.target.playVideo();
-            } catch {
-              /* ignore */
-            }
-          },
-          onError: (e) => {
-            if (isYoutubeEmbedError(e.data)) setEmbedFailed(true);
-          },
-        },
-      });
-      playerRef.current = player;
-    });
-
-    return () => {
-      cancelled = true;
-      onSeekReady(() => {});
-      try {
-        playerRef.current?.destroy();
-      } catch {
-        /* ignore */
-      }
-      playerRef.current = null;
-    };
-  }, [videoId, start, embedFailed, onSeekReady]);
-
-  if (embedFailed) {
-    return (
-      <a
-        href={watchUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="relative block aspect-video w-full overflow-hidden rounded-lg bg-zinc-900"
-      >
-        <Image
-          src={thumbnail}
-          alt=""
-          fill
-          className="object-cover opacity-80"
-          unoptimized
-        />
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/45 px-4 text-center text-white">
-          <Play className="h-10 w-10 opacity-90" aria-hidden />
-          <p className="text-sm font-semibold">{t("vocabYoutubeOpenOnYoutube")}</p>
-          <p className="text-[11px] text-white/80">{t("vocabYoutubeEmbedBlocked")}</p>
-        </div>
-      </a>
-    );
-  }
+  const embedSrc = buildYoutubeEmbedUrl(videoId, playbackStart);
 
   return (
     <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
-      <div ref={hostRef} className="h-full w-full" />
+      <iframe
+        key={`${videoId}-${playbackStart}`}
+        src={embedSrc}
+        title="YouTube"
+        className="h-full w-full border-0"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        allowFullScreen
+        referrerPolicy="strict-origin-when-cross-origin"
+      />
     </div>
   );
 }
@@ -287,8 +195,6 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
     seekRef.current = seek;
   }, []);
 
-  const handleEmbedFailed = useCallback(() => {}, []);
-
   if (!open || typeof document === "undefined") return null;
 
   const selected = examples[selectedIdx] ?? null;
@@ -338,9 +244,6 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
                 key={`${selected.videoId}-${selected.start}`}
                 videoId={selected.videoId}
                 start={selected.start}
-                thumbnail={selected.thumbnail}
-                watchUrl={selected.watchUrl}
-                onEmbedFailed={handleEmbedFailed}
                 onSeekReady={handleSeekReady}
               />
               <div>

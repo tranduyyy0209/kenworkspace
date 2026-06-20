@@ -135,32 +135,6 @@ function listeningPartTitle(content: PartContentMap, part: 1 | 2 | 3 | 4): strin
   return `Listening Part ${part}`;
 }
 
-function readingQuestionTypesForPart(
-  setId: string,
-  testId: string,
-  part: 1 | 2 | 3,
-): string[] {
-  const content = getReadingContent(setId, testId);
-  if (!content) return [];
-  const labels: string[] = [];
-  for (const block of content.parts[part].blocks) {
-    const label = readingBlockDisplayLabel(block);
-    if (label) labels.push(label);
-  }
-  return uniqueOrderedLabels(labels);
-}
-
-function listeningQuestionTypesForPart(
-  content: PartContentMap,
-  part: 1 | 2 | 3 | 4,
-): string[] {
-  const labels: string[] = [];
-  for (const section of collectListeningPartSections(content, part)) {
-    labels.push(listeningTypeDisplayLabel(section.type));
-  }
-  return uniqueOrderedLabels(labels);
-}
-
 function buildPassagePracticeTypeIndex(
   skill: "reading" | "listening",
 ): Map<string, string[]> {

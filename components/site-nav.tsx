@@ -23,7 +23,6 @@ import {
   Clock,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
   Clapperboard,
   FileText,
   FolderOpen,
@@ -624,7 +623,7 @@ function SiteNavInner() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
   const meetCall = useMeetCallOptional();
-  const meetInProgress = Boolean(meetCall?.session && meetCall.micPrecheckDone);
+  const meetInProgress = Boolean(meetCall?.session);
   const [isDark, setIsDark] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);

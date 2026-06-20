@@ -23,8 +23,6 @@ export type MeetSession = {
 
 type MeetCallContextValue = {
     session: MeetSession | null;
-    micPrecheckDone: boolean;
-    setMicPrecheckDone: (v: boolean) => void;
     connecting: boolean;
     error: string | null;
     requestJoin: (roomNameEncoded: string, guestDisplayName?: string) => void;
@@ -44,7 +42,6 @@ function decodeRoomSegment(roomNameEncoded: string): string {
 
 export function MeetCallProvider({ children }: { children: ReactNode }) {
     const [session, setSession] = useState<MeetSession | null>(null);
-    const [micPrecheckDone, setMicPrecheckDone] = useState(false);
     const [connecting, setConnecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const fetchGen = useRef(0);
@@ -58,7 +55,6 @@ export function MeetCallProvider({ children }: { children: ReactNode }) {
     const clearSession = useCallback(() => {
         fetchGen.current += 1;
         setSession(null);
-        setMicPrecheckDone(false);
         setConnecting(false);
         setError(null);
         try {
@@ -77,7 +73,6 @@ export function MeetCallProvider({ children }: { children: ReactNode }) {
                 setError("invalid_room");
                 setSession(null);
                 setConnecting(false);
-                setMicPrecheckDone(false);
                 return;
             }
 
@@ -98,7 +93,6 @@ export function MeetCallProvider({ children }: { children: ReactNode }) {
             }
 
             setError(null);
-            setMicPrecheckDone(false);
             setConnecting(true);
 
             const gen = ++fetchGen.current;
@@ -167,21 +161,15 @@ export function MeetCallProvider({ children }: { children: ReactNode }) {
         }
     }, [session]);
 
-    useEffect(() => {
-        setMicPrecheckDone(false);
-    }, [session?.displayName]);
-
     const value = useMemo<MeetCallContextValue>(
         () => ({
             session,
-            micPrecheckDone,
-            setMicPrecheckDone,
             connecting,
             error,
             requestJoin,
             clearSession,
         }),
-        [session, micPrecheckDone, connecting, error, requestJoin, clearSession],
+        [session, connecting, error, requestJoin, clearSession],
     );
 
     return <MeetCallContext.Provider value={value}>{children}</MeetCallContext.Provider>;

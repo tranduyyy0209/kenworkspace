@@ -1,5 +1,6 @@
 "use client";
 
+import { BookOpen } from "lucide-react";
 import { WordPronounceButton } from "@/components/word-pronounce-button";
 import { VocabYoutubeButton } from "@/components/vocab/VocabYoutubeButton";
 import { useI18n } from "@/components/i18n-provider";
@@ -12,6 +13,8 @@ type Props = {
     meaning?: string | null;
     loading?: boolean;
     onClose: () => void;
+    /** When set, shows Lookup (L) — translation loads only after click. */
+    onLookup?: () => void;
 };
 
 export function LookupPanelHeader({
@@ -21,6 +24,7 @@ export function LookupPanelHeader({
     meaning,
     loading,
     onClose,
+    onLookup,
 }: Props) {
     const { t } = useI18n();
     const headingMeta = flashcardHeadingParenthetical(
@@ -53,6 +57,18 @@ export function LookupPanelHeader({
                 label={t("pronounceWord")}
                 headwordOnly
             />
+            {onLookup ? (
+                <button
+                    type="button"
+                    title={`${t("selectionLookup")} (L)`}
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sky-600 hover:bg-sky-50 dark:text-sky-400 dark:hover:bg-sky-950/40"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={onLookup}
+                >
+                    <BookOpen className="h-4 w-4" aria-hidden />
+                    <span className="sr-only">{t("selectionLookup")}</span>
+                </button>
+            ) : null}
             <VocabYoutubeButton word={word} size="sm" className="p-1" />
             <button
                 type="button"

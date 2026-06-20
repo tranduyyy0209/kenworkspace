@@ -1,7 +1,3 @@
-function pad2(n: number): string {
-    return String(n).padStart(2, "0");
-}
-
 function toVttTime(srtTime: string): string {
     // SRT uses comma for milliseconds. Keep HH:MM:SS.mmm
     // Example: 00:01:02,345 -> 00:01:02.345

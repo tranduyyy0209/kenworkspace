@@ -60,7 +60,7 @@ export function useLookupStackPosition(
         fit();
         const id = requestAnimationFrame(fit);
         return () => cancelAnimationFrame(id);
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- remeasureDeps trigger refit
+         
     }, [
         anchor,
         resetKey,

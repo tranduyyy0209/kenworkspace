@@ -14,7 +14,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { ChevronDown, X, type LucideIcon } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
-import { authFetch, getAuthHeaders, useAuth } from "@/lib/auth-context";
+import { authFetch, useAuth } from "@/lib/auth-context";
 import { fetchShellInit } from "@/lib/shell-init";
 import type { TranslationKey } from "@/lib/i18n";
 import { isNavLabelKey, NAV_LABEL_MAX_LEN, type NavLabelKey } from "@/lib/nav-label-keys";
@@ -148,7 +148,7 @@ export function NavLabelsProvider({ children }: { children: ReactNode }) {
             }
             return true;
         },
-        [overrides, t],
+        [overrides, t, user],
     );
 
     const [renameTarget, setRenameTarget] = useState<null | {
@@ -372,7 +372,7 @@ export function NavSidebarRow({
     onLinkClick?: () => void;
     meetsLive?: boolean;
     badge?: ReactNode;
-    /** If true, click does not navigate (e.g. open in-app Spotify dock). */
+    /** If true, click does not navigate (custom handler via onLinkClick). */
     preventNavigation?: boolean;
 }) {
     const { navT, requestRename, editable } = useNavLabels();

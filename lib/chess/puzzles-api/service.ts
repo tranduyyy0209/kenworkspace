@@ -8,7 +8,6 @@ import type { LibraryPuzzle } from "@/lib/chess-types";
 import {
   DEFAULT_PUZZLE_RATING,
   DIFFICULTY_OFFSETS,
-  RATING_BUCKETS,
   type Difficulty,
   type Level,
 } from "./constants";

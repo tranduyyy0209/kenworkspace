@@ -105,6 +105,22 @@ export function loadYoutubeIframeApi(): Promise<void> {
     return iframeApiPromise;
 }
 
+/** Standard iframe embed URL (no IFrame Player API script). */
+export function buildYoutubeEmbedUrl(videoId: string, startSec = 0): string {
+    const params = new URLSearchParams({
+        start: String(Math.max(0, Math.floor(startSec))),
+        autoplay: "1",
+        rel: "0",
+        modestbranding: "1",
+        playsinline: "1",
+        cc_load_policy: "1",
+    });
+    if (typeof window !== "undefined") {
+        params.set("origin", window.location.origin);
+    }
+    return `https://www.youtube.com/embed/${videoId}?${params}`;
+}
+
 const YT_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
 
 export function parseYouTubeVideoId(input: string): string | null {

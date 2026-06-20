@@ -23,18 +23,6 @@ import { isVocabPushQuietNow } from "@/lib/push/vocab-push-schedule";
  * Override with VOCAB_PUSH_QUIET_START_HOUR / VOCAB_PUSH_QUIET_END_HOUR (`quietEnd` exclusive).
  * Set VOCAB_PUSH_QUIET_DISABLED=1 to send at any hour (for debugging).
  */
-function localHourInVocabQuietWindow(
-  hour: number,
-  quietStart: number,
-  quietEnd: number,
-): boolean {
-  if (quietStart === quietEnd) return false;
-  if (quietStart > quietEnd) {
-    return hour >= quietStart || hour < quietEnd;
-  }
-  return hour >= quietStart && hour < quietEnd;
-}
-
 function readVocabQuietWindowFromEnv(): { start: number; end: number } | null {
   if (
     String(process.env.VOCAB_PUSH_QUIET_DISABLED ?? "").trim() === "1" ||

@@ -63,7 +63,6 @@ import { WatchPlaylistMenu, type WatchPlaylistClip } from "@/components/livekit/
 import { useI18n } from "@/components/i18n-provider";
 import { authFetch, getAuthToken, useAuth } from "@/lib/auth-context";
 import { useWatchPartyOptional } from "@/lib/watch-party-context";
-import { isIeltsWatchFolder } from "@/lib/daily-ielts-watch";
 import { isLikelyUnsupportedBrowserVideoUrl, isR2PublicMoviesUrl, r2KeyFromPublicUrl } from "@/lib/r2-url";
 import { isWatchDriveStreamUrl, stripWatchDriveStreamAuth } from "@/lib/watch-drive-url";
 import { resolveWatchPlaybackUrlClient, resolveWatchPlaybackUrlImmediate } from "@/lib/watch-drive-playback-client";
@@ -85,10 +84,8 @@ import {
   YT_STATE_PLAYING,
   type YtPlayerApi,
 } from "@/lib/youtube-watch";
-import {
-  resumeYoutube,
-  softPauseYoutube,
-} from "@/lib/youtube-soft-pause";
+
+
 import {
   watchPartyMediaStorageKey,
 } from "@/lib/watch-party-words-storage";
@@ -100,7 +97,6 @@ import {
 } from "@/hooks/use-watch-cloud-playback-upgrade";
 import { useWatchPlaybackStall } from "@/hooks/use-watch-playback-stall";
 import {
-  playbackKindFromUrl,
   shouldTranscodeToHls,
   type WatchPlaybackKind,
 } from "@/lib/watch-hls-url";

@@ -8,7 +8,6 @@ import {
 } from "@/lib/dolphin/dolphin-cloud-profile-notes";
 import { isDolphinBuffProfileName } from "@/lib/dolphin/dolphin-profile-role-hints";
 
-const LIST_TIMEOUT_MS = 12_000;
 const NOTES_FETCH_CONCURRENCY = 4;
 
 export type DolphinProfileNotesRow = {

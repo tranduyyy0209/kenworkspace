@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useSyncedRef } from "@/hooks/use-synced-ref";
 import { RotateCcw, RotateCw, Volume2, VolumeX } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -72,8 +73,7 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(function AudioPl
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [webAudioActive, setWebAudioActive] = useState(false);
-  const fallbackDurationRef = useRef(fallbackDurationSec);
-  fallbackDurationRef.current = fallbackDurationSec;
+  const fallbackDurationRef = useSyncedRef(fallbackDurationSec);
 
   const effectiveDuration =
     duration > 0
@@ -87,10 +87,9 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(function AudioPl
     const d = getPlaybackDuration(audio, fallbackDurationRef.current);
     if (d > 0) return d;
     return fallbackDurationRef.current ?? 0;
-  }, []);
+  }, [fallbackDurationRef]);
 
-  const onTimeUpdateRef = useRef(onTimeUpdate);
-  onTimeUpdateRef.current = onTimeUpdate;
+  const onTimeUpdateRef = useSyncedRef(onTimeUpdate);
 
   const emitTime = useCallback(
     (audio: HTMLAudioElement | null) => {
@@ -101,7 +100,7 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(function AudioPl
       if (d > 0) setDuration(d);
       onTimeUpdateRef.current?.(t);
     },
-    [readDuration],
+    [readDuration, onTimeUpdateRef],
   );
 
   const resumeCtx = useCallback(async () => {
@@ -137,7 +136,7 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, Props>(function AudioPl
       const t = Math.max(0, Math.min(max, ratio * max));
       onTimeUpdateRef.current?.(t);
     },
-    [effectiveDuration],
+    [effectiveDuration, onTimeUpdateRef],
   );
 
   useEffect(() => {

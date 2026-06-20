@@ -61,8 +61,6 @@ type ActiveVoiceSession = {
 };
 
 let activeVoiceSession: ActiveVoiceSession | null = null;
-/** Bumped on cancel — in-flight pump steps must no-op. */
-let playGeneration = 0;
 let voicePreparingCount = 0;
 /** Bumped on stop / new arm — in-flight TTS prep must not start if epoch changed. */
 let voiceArmEpoch = 0;
@@ -318,7 +316,6 @@ function cancelActiveVoiceSession(): void {
   activeVoiceSession?.cancel();
   activeVoiceSession = null;
   clearLessonWallClockStopTimer();
-  playGeneration += 1;
   void killAllVirtualVoicePumpProcesses();
   try {
     if (existsSync(ACTIVE_SESSION_FILE)) rmSync(ACTIVE_SESSION_FILE);

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, Timer } from "lucide-react";
+import { Headphones, Eye, Mic, Timer } from "lucide-react";
+import { useI18n } from "@/components/i18n-provider";
 import type { ExamSegment } from "@/lib/ielts-speaking-exam-segments";
 import {
   examinerDisplayForSegment,
@@ -42,25 +43,37 @@ function ConvoBubble({
   role,
   children,
   live,
+  showRoleLabel,
+  examinerLabel,
+  candidateLabel,
 }: {
   role: "examiner" | "candidate";
   children: React.ReactNode;
   live?: boolean;
+  showRoleLabel?: boolean;
+  examinerLabel?: string;
+  candidateLabel?: string;
 }) {
   const isExaminer = role === "examiner";
+  const roleLabel = isExaminer ? examinerLabel : candidateLabel;
   return (
     <div
-      className={`flex max-w-[88%] ${isExaminer ? "justify-start" : "ml-auto justify-end"}`}
+      className={`flex w-full max-w-[92%] flex-col ${isExaminer ? "items-start" : "ml-auto items-end"}`}
     >
+      {showRoleLabel && roleLabel ? (
+        <p className="mb-1 px-1 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
+          {roleLabel}
+        </p>
+      ) : null}
       <div
-        className={`rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm transition-all duration-300 ${
+        className={`rounded-2xl px-4 py-3 text-[15px] leading-relaxed shadow-sm transition-all duration-300 ${
           isExaminer
             ? live
-              ? "rounded-tl-md border border-zinc-300/90 bg-zinc-50 text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
-              : "rounded-tl-md border border-zinc-200/90 bg-white text-zinc-800 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+              ? "rounded-tl-md border border-sky-200/80 bg-sky-50/90 text-zinc-900 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-zinc-100"
+              : "rounded-tl-md border border-zinc-200/70 bg-white text-zinc-800 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
             : live
-              ? "rounded-tr-md border border-zinc-300/90 bg-zinc-50 text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
-              : "rounded-tr-md border border-zinc-200/90 bg-zinc-50 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-200"
+              ? "rounded-tr-md border border-emerald-200/80 bg-emerald-50/80 text-zinc-900 dark:border-emerald-900/40 dark:bg-emerald-950/25 dark:text-zinc-100"
+              : "rounded-tr-md border border-zinc-200/70 bg-zinc-50 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-200"
         }`}
       >
         {children}
@@ -253,9 +266,6 @@ export function SpeakingExamConversation({
   variant = "default",
   countdownSec,
   countdownMode,
-  awaitingManualStart,
-  onStartTimer,
-  startTimerAriaLabel,
 }: {
   turns: ExamConvoTurn[];
   /** When false, only the current live exchange is shown (one question at a time). */
@@ -273,45 +283,54 @@ export function SpeakingExamConversation({
   examinerImageSrc: string;
   examinerLabel: string;
   candidateLabel: string;
-  /** Learning practice — larger examiner, transcript below. */
-  variant?: "default" | "practiceFocus";
+  /** Learning practice — chat transcript without avatars. */
+  variant?: "default" | "practiceChat";
   /** Visible countdown during prep or answer. */
   countdownSec?: number;
   countdownMode?: "prep" | "speak";
-  /** Practice: show timer as a button until the user taps to start. */
-  awaitingManualStart?: boolean;
-  onStartTimer?: () => void;
-  startTimerAriaLabel?: string;
 }) {
+  const { t } = useI18n();
   const cueCardOnly = contentMode === "cueCardOnly";
-  const showPanel =
-    !cueCardOnly ||
-    Boolean(persistentCueCardText?.trim());
+  const chatLabels = variant === "practiceChat";
+  const bubbleProps = chatLabels
+    ? { showRoleLabel: true, examinerLabel, candidateLabel }
+    : {};
+
+  const statusLine =
+    variant === "practiceChat"
+      ? liveExaminerActive
+        ? "examiner"
+        : liveCandidateActive
+          ? "candidate"
+          : pauseHint
+            ? "pause"
+            : null
+      : null;
 
   const panelBody = cueCardOnly ? (
     persistentCueCardText ? (
-      <ConvoBubble role="examiner">
+      <ConvoBubble role="examiner" {...bubbleProps}>
         <p className="whitespace-pre-wrap font-medium">{persistentCueCardText}</p>
       </ConvoBubble>
     ) : null
   ) : (
     <>
       {persistentCueCardText ? (
-        <ConvoBubble role="examiner">
+        <ConvoBubble role="examiner" {...bubbleProps}>
           <p className="whitespace-pre-wrap font-medium">{persistentCueCardText}</p>
         </ConvoBubble>
       ) : null}
 
       {showHistory
         ? turns.map((turn) => (
-            <ConvoBubble key={turn.id} role={turn.role}>
+            <ConvoBubble key={turn.id} role={turn.role} {...bubbleProps}>
               <PeekableTurnContent turn={turn} />
             </ConvoBubble>
           ))
         : null}
 
       {liveExaminerActive ? (
-        <ConvoBubble role="examiner" live>
+        <ConvoBubble role="examiner" live {...bubbleProps}>
           {liveExaminerText ? (
             <p className="whitespace-pre-wrap">{liveExaminerText}</p>
           ) : (
@@ -324,7 +343,7 @@ export function SpeakingExamConversation({
       ) : null}
 
       {liveCandidateActive ? (
-        <ConvoBubble role="candidate" live>
+        <ConvoBubble role="candidate" live {...bubbleProps}>
           {liveCandidateText?.trim() ? (
             <p className="whitespace-pre-wrap">{liveCandidateText}</p>
           ) : (
@@ -343,40 +362,37 @@ export function SpeakingExamConversation({
     </>
   );
 
+  const showPanel =
+    !cueCardOnly || Boolean(persistentCueCardText?.trim());
+
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-      {variant === "practiceFocus" ? (
-        <div className="flex shrink-0 items-end justify-center gap-4 rounded-2xl border border-zinc-200 bg-zinc-50/50 px-4 py-4 sm:gap-8 dark:border-zinc-700 dark:bg-zinc-900/40">
-          <SpeakingParticipantTile
-            role="examiner"
-            label={examinerLabel}
-            isSpeaking={Boolean(liveExaminerActive)}
-            isActive={
-              !liveExaminerActive && !liveCandidateActive && !awaitingManualStart
-            }
-            examinerImageSrc={examinerImageSrc}
-            size="large"
-          />
-          {countdownSec != null && countdownSec > 0 && countdownMode ? (
-            <div className="flex shrink-0 flex-col items-center pb-3">
-              <SegmentTimerControl
-                sec={countdownSec}
-                mode={countdownMode}
-                awaitingManualStart={awaitingManualStart}
-                onStartTimer={onStartTimer}
-                startTimerAriaLabel={startTimerAriaLabel}
-              />
-            </div>
-          ) : null}
-          <SpeakingParticipantTile
-            role="candidate"
-            label={candidateLabel}
-            isSpeaking={Boolean(liveCandidateActive)}
-            isActive={
-              !liveExaminerActive && !liveCandidateActive && !awaitingManualStart
-            }
-            size="large"
-          />
+      {variant === "practiceChat" ? (
+        <div className="flex shrink-0 items-center gap-2.5 rounded-lg border border-zinc-200/80 bg-white px-3 py-2 dark:border-zinc-700/80 dark:bg-zinc-900/50">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
+            {statusLine === "candidate" ? (
+              <Mic className="h-4 w-4" strokeWidth={2} aria-hidden />
+            ) : (
+              <Headphones className="h-4 w-4" strokeWidth={2} aria-hidden />
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
+              {statusLine === "examiner"
+                ? t("speakingPracticeExaminerSpeaking")
+                : statusLine === "candidate"
+                  ? liveCandidateEmptyHint ?? t("speakingPracticeWaitingAnswer")
+                  : statusLine === "pause"
+                    ? pauseHint
+                    : t("speakingPracticeWaitingExaminer")}
+            </p>
+            {countdownSec != null && countdownSec > 0 && countdownMode ? (
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                {countdownMode === "prep" ? "Preparation" : "Answer"} ·{" "}
+                {formatCountdown(countdownSec)}
+              </p>
+            ) : null}
+          </div>
         </div>
       ) : (
         <div className="flex shrink-0 items-center justify-center gap-8 sm:gap-12">
@@ -397,8 +413,16 @@ export function SpeakingExamConversation({
       )}
 
       {showPanel ? (
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/80 to-white px-3 py-3 shadow-inner dark:border-zinc-700/80 dark:from-zinc-900/80 dark:to-zinc-900 sm:px-4">
-          <div className="flex flex-col gap-2.5 pb-1">{panelBody}</div>
+        <div
+          className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${
+            variant === "practiceChat"
+              ? "px-1 py-2 sm:px-2"
+              : "rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/80 to-white px-3 py-3 shadow-inner dark:border-zinc-700/80 dark:from-zinc-900/80 dark:to-zinc-900 sm:px-4"
+          }`}
+        >
+          <div className={`flex flex-col pb-1 ${variant === "practiceChat" ? "gap-3" : "gap-2.5"}`}>
+            {panelBody}
+          </div>
         </div>
       ) : (
         <div className="min-h-0 flex-1" aria-hidden />

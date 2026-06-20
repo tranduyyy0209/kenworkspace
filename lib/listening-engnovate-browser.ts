@@ -248,7 +248,7 @@ export async function enrichListeningEvidenceWithDetailsViaBrowser(
       );
     }
 
-    let rows = attachListeningQuestionMeta(imported, meta);
+    const rows = attachListeningQuestionMeta(imported, meta);
     let questionNumbers = Object.keys(rows)
       .map(Number)
       .filter(Number.isFinite)

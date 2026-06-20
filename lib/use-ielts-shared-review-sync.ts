@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useRef, useState } from "react";
+import { useSyncedRef } from "@/hooks/use-synced-ref";
 import type { Highlight } from "@/components/ielts";
 import {
   getSharedIeltsReviews,
@@ -20,8 +21,7 @@ export function useIeltsSharedReviewSync(
   const mountedRef = useRef(false);
   const loadedRef = useRef(false);
   const skipSaveRef = useRef(true);
-  const highlightsRef = useRef(highlights);
-  highlightsRef.current = highlights;
+  const highlightsRef = useSyncedRef(highlights);
 
   useEffect(() => {
     mountedRef.current = true;

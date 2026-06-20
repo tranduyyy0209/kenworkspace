@@ -5,17 +5,12 @@ import { useI18n } from "@/components/i18n-provider";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import {
-  appLocalDateYmd,
   appZonedDate,
   getAppTimeZone,
 } from "@/lib/app-timezone";
-import { eventStartUtc } from "@/lib/calendar/event-start-utc";
 import {
   findSeriesSiblingIds,
-  newRecurrenceGroupId,
 } from "@/lib/calendar-recurrence";
-import type { Locale, TranslationKey } from "@/lib/i18n";
-import { formatInTimeZone } from "date-fns-tz";
 import {
   Bell,
   CalendarDays,
@@ -35,7 +30,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type FormEvent,
 } from "react";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -46,16 +40,13 @@ import {
   browserTimeZone,
   formatEventClockLocal,
   formatMonthLongYear,
-  formatTime,
   generateCalendarWeeks,
   monthShortLabels,
-  snapTimeToSlot,
   todayKey,
   toDateKey,
   weekdayShortLabels,
   type CalendarEvent,
   type CalendarEventInput,
-  type DayCell,
   type EventColor,
 } from "./calendar-shared";
 

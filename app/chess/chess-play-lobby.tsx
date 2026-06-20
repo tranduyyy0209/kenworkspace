@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, Check, Copy, Crown, Loader2, Swords, Users } from "lucide-react";
+import { ArrowLeft, Check, Copy, Loader2, Swords, Users } from "lucide-react";
 import type { ChessGame } from "@/lib/chess-storage";
 import {
   TIME_CONTROLS,

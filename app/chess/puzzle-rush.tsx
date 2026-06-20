@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { ArrowLeft, Heart, Loader2, RefreshCw, Star, Timer, Trophy } from "lucide-react";
 import { ChessBoardWrapper } from "@/components/chess/ChessBoardWrapper";

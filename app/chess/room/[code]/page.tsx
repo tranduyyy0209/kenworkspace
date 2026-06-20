@@ -2,7 +2,6 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { toast } from "react-toastify";
 import { joinChessGame, type ChessGame } from "@/lib/chess-storage";
 import { ChessWorkspace } from "../../chess-workspace";
 

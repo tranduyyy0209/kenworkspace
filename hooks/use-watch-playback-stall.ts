@@ -16,7 +16,7 @@ export function useWatchPlaybackStall(
     enabled: boolean,
     onStalled: (stalled: boolean) => void,
 ): void {
-    const lastSampleRef = useRef({ time: 0, at: Date.now() });
+    const lastSampleRef = useRef({ time: 0, at: 0 });
 
     useEffect(() => {
         if (!enabled) {

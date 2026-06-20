@@ -1011,7 +1011,7 @@ export async function POST(req: NextRequest) {
     }
 
     let profileStoppedForCloudPush = false;
-    let profileStoppedAfterPhase1 = false;
+    const profileStoppedAfterPhase1 = false;
     let cloudPushError: string | undefined;
     if (signupConfirmOnly) {
       // Keep Dolphin window open — smail1s / Gmail tabs from Mail login must survive.

@@ -41,20 +41,6 @@ const CLOSINGS: readonly string[] = [
   "I look forward to hearing whether an introductory lesson would work for you.",
 ];
 
-const LEVEL_GENERIC: readonly string[] = [
-  "I am at an early level and still building confidence.",
-  "I would describe myself as lower intermediate, though my results vary week to week.",
-  "I am not a complete beginner, but I need more structure in my study.",
-  "I studied some time ago and I am returning after a break.",
-];
-
-const GOAL_GENERIC: readonly string[] = [
-  "I would like steady progress with practice between lessons.",
-  "I need to address specific weak points before an upcoming deadline.",
-  "I am looking for clear written feedback after each session.",
-  "I learn best when explanation is followed by guided practice.",
-];
-
 const CATALOG_FULL_GENERIC: readonly string[] = [
   "Hello, I am looking for a tutor for regular lessons. I am lower intermediate and I lose momentum without weekly structure. Please tell me if a trial lesson would be possible.",
   "Hi, I am writing before I book because I would like to confirm your availability. I am still at beginner level but I am motivated to study consistently. Would a short trial lesson be possible this week?",

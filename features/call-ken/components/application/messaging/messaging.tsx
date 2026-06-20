@@ -1,6 +1,6 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { FileIcon } from "@untitledui/file-icons";
-import { Copy01, DownloadCloud02, Edit04, Link03, RefreshCcw02, Stars02 } from "@untitledui/icons";
+import { Copy01, Edit04, Link03, Stars02 } from "@untitledui/icons";
 import { Button as AriaButton } from "react-aria-components";
 import { Avatar } from "@/features/call-ken/components/base/avatar/avatar";
 import { Tooltip } from "@/features/call-ken/components/base/tooltip/tooltip";

@@ -49,6 +49,10 @@ type Props = {
   evaluations?: SpeakingMissionEval[] | null;
   evaluating?: boolean;
   compact?: boolean;
+  /** Question shown in page hero — hide duplicate in guide column. */
+  hideQuestion?: boolean;
+  /** Compact checklist + prominent sample buttons (practice layout). */
+  practiceLayout?: boolean;
 };
 
 export function SpeakingGuidePanel({
@@ -64,6 +68,8 @@ export function SpeakingGuidePanel({
   evaluations,
   evaluating = false,
   compact = false,
+  hideQuestion = false,
+  practiceLayout = false,
 }: Props) {
   const [missions, setMissions] = useState<SpeakingMission[]>(() =>
     defaultMissionsForPart(part, locale),
@@ -161,28 +167,24 @@ export function SpeakingGuidePanel({
     setExpandedIds(new Set());
   }, [questionId]);
 
-  useEffect(() => {
-    if (mode === "prep" && missions.length > 0) {
-      setExpandedIds(new Set(missions.map((m) => m.id)));
-    }
-  }, [mode, questionId, missions]);
-
   const guideQuestion = formatGuideQuestionText(questionText, part);
 
   return (
     <div className={`flex min-h-0 flex-col ${compact ? "" : "h-full"}`}>
-      <div className="mb-3 shrink-0 rounded-xl border border-zinc-200 bg-white px-3.5 py-3 dark:border-zinc-700 dark:bg-zinc-900">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          {t("speakingGuideQuestionLabel")}
-        </p>
-        <p className="mt-1 text-sm font-semibold leading-snug text-zinc-900 dark:text-zinc-50">
-          {guideQuestion}
-        </p>
-      </div>
+      {!hideQuestion ? (
+        <div className="mb-3 shrink-0 rounded-xl border border-zinc-200 bg-white px-3.5 py-3 dark:border-zinc-700 dark:bg-zinc-900">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            {t("speakingGuideQuestionLabel")}
+          </p>
+          <p className="mt-1 text-sm font-semibold leading-snug text-zinc-900 dark:text-zinc-50">
+            {guideQuestion}
+          </p>
+        </div>
+      ) : null}
 
       <div className="mb-2 shrink-0">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          {t("speakingGuidePanelTitle")}
+        <h3 className={`font-semibold text-zinc-800 dark:text-zinc-100 ${practiceLayout ? "text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400" : "text-sm"}`}>
+          {practiceLayout ? t("speakingGuideFramework") : t("speakingGuidePanelTitle")}
         </h3>
         {mode !== "prep" ? (
           <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -236,20 +238,44 @@ export function SpeakingGuidePanel({
             return (
               <div
                 key={mission.id}
-                className={`overflow-hidden rounded-xl border bg-white dark:bg-zinc-900 ${
+                className={`overflow-hidden rounded-lg ${
                   covered
-                    ? "border-emerald-200 dark:border-emerald-900/60"
-                    : "border-zinc-200 dark:border-zinc-700"
+                    ? "bg-emerald-50/60 dark:bg-emerald-950/20"
+                    : "bg-zinc-50/80 dark:bg-zinc-900/40"
                 }`}
               >
-                {mode === "prep" ? (
+                <div
+                  className={`flex items-start gap-2 px-2 py-2 ${
+                    covered
+                      ? "border-l-[3px] border-l-emerald-500 pl-[calc(0.5rem-3px)]"
+                      : "border-l-[3px] border-l-zinc-300 pl-[calc(0.5rem-3px)] dark:border-l-zinc-600"
+                  }`}
+                >
+                  {mode === "results" && covered ? (
+                    <Check
+                      className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                      aria-hidden
+                    />
+                  ) : mode === "results" && !covered ? (
+                    <span className="mt-0.5 inline-block h-4 w-4 shrink-0 rounded-full border-2 border-zinc-300 dark:border-zinc-600" />
+                  ) : (
+                    <span className="mt-0.5 inline-block h-4 w-4 shrink-0 rounded-full border-2 border-zinc-300 dark:border-zinc-600" />
+                  )}
                   <button
                     type="button"
                     onClick={() => toggleExpanded(mission.id)}
-                    className="flex w-full items-start gap-2 border-l-[3px] border-l-zinc-300 px-3 py-2.5 text-left pl-[calc(0.75rem-3px)] dark:border-l-zinc-600"
+                    className="flex min-w-0 flex-1 items-start gap-2 text-left"
                     aria-expanded={expanded}
                   >
-                    <span className="min-w-0 flex-1 text-sm font-medium leading-snug text-zinc-800 dark:text-zinc-100">
+                    <span
+                      className={`min-w-0 flex-1 font-medium leading-snug ${
+                        practiceLayout ? "text-sm" : "text-base"
+                      } ${
+                        covered
+                          ? "text-emerald-800 dark:text-emerald-300"
+                          : "text-zinc-800 dark:text-zinc-100"
+                      }`}
+                    >
                       {mission.label}
                     </span>
                     <ChevronDown
@@ -257,52 +283,15 @@ export function SpeakingGuidePanel({
                       aria-hidden
                     />
                   </button>
-                ) : (
-                  <div
-                    className={`flex items-start gap-2 px-3 py-2.5 ${
-                      covered
-                        ? "border-l-[3px] border-l-emerald-500 pl-[calc(0.75rem-3px)]"
-                        : "border-l-[3px] border-l-zinc-300 pl-[calc(0.75rem-3px)] dark:border-l-zinc-600"
-                    }`}
-                  >
-                    {covered ? (
-                      <Check
-                        className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                        aria-hidden
-                      />
-                    ) : (
-                      <span className="mt-0.5 inline-block h-4 w-4 shrink-0 rounded-full border-2 border-zinc-300 dark:border-zinc-600" />
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => toggleExpanded(mission.id)}
-                      className="flex min-w-0 flex-1 items-start gap-2 text-left"
-                      aria-expanded={expanded}
-                    >
-                      <span
-                        className={`min-w-0 flex-1 text-sm font-medium leading-snug ${
-                          covered
-                            ? "text-emerald-800 dark:text-emerald-300"
-                            : "text-zinc-800 dark:text-zinc-100"
-                        }`}
-                      >
-                        {mission.label}
-                      </span>
-                      <ChevronDown
-                        className={`mt-0.5 h-4 w-4 shrink-0 text-zinc-400 transition ${expanded ? "rotate-180" : ""}`}
-                        aria-hidden
-                      />
-                    </button>
-                  </div>
-                )}
+                </div>
                 {expanded ? (
-                  <div className="border-t border-zinc-100 px-3 pb-3 pt-2 dark:border-zinc-800">
+                  <div className="border-t border-zinc-200/60 px-2 pb-2.5 pt-2 dark:border-zinc-800/80">
                     {mission.template ? (
-                      <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+                      <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
                         {mission.template}
                       </p>
                     ) : (
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                      <p className="text-sm text-zinc-500 dark:text-zinc-400">
                         {t("speakingGuideMissionGeneric").replace(
                           "{label}",
                           mission.label.toLowerCase(),
@@ -313,7 +302,7 @@ export function SpeakingGuidePanel({
                     evalRow &&
                     !evalRow.covered &&
                     evalRow.hint ? (
-                      <p className="mt-2 text-xs text-amber-800 dark:text-amber-200">
+                      <p className="mt-2 text-sm text-amber-800 dark:text-amber-200">
                         {evalRow.hint}
                       </p>
                     ) : null}
@@ -340,6 +329,7 @@ export function SpeakingGuidePanel({
               questionText={questionText}
               locale={locale}
               t={t}
+              prominent={practiceLayout}
             />
           ) : null}
         </div>

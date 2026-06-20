@@ -163,7 +163,7 @@ export function SpeakingTopicTestView({
     } catch {
       /* keep prior history */
     }
-  }, [topicId]);
+  }, [topicId, topicName]);
 
   useEffect(() => {
     void refresh();

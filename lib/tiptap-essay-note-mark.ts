@@ -84,7 +84,7 @@ export function applyEssayNoteMarkAtSelection(
   highlightId: string,
   comment: string,
 ): boolean {
-  const { from, to, empty } = editor.state.selection;
+  const { empty } = editor.state.selection;
   if (empty) return false;
   editor
     .chain()

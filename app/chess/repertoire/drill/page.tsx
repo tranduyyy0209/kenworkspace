@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { Chess } from "chess.js";
 import {
-  ArrowLeft, CheckCircle2, ChevronRight, Loader2, RotateCcw, StickyNote, XCircle,
+  ArrowLeft, CheckCircle2, Loader2, RotateCcw, StickyNote, XCircle,
 } from "lucide-react";
 import { useAuth, authFetch } from "@/lib/auth-context";
 import { type RepertoireLine, lineFromRow, movesToSan } from "../utils";
@@ -267,8 +267,9 @@ function DrillSession({
   const [correctSq, setCorrectSq]   = useState<{ from: string; to: string } | null>(null);
   const [locked, setLocked]         = useState(false);
 
+  const [autoPlaying, setAutoPlaying] = useState(false);
+
   const chessRef = useRef(new Chess());
-  const transRef = useRef(false);
 
   const line = queue[lineIdx];
 
@@ -285,26 +286,26 @@ function DrillSession({
     setWrongPlayedSq(null);
     setCorrectSq(null);
     setLocked(false);
-    transRef.current = false;
+    setAutoPlaying(false);
   }, [line]);
 
   // Auto-play opponent moves
   useEffect(() => {
-    if (!line || transRef.current) return;
+    if (!line || autoPlaying) return;
     const chess = chessRef.current;
     const isUserTurn = chess.turn() === (line.color === "white" ? "w" : "b");
     if (!isUserTurn && step < line.moves.length) {
-      transRef.current = true;
+      setAutoPlaying(true);
       setTimeout(() => {
         const uci = line.moves[step];
         chess.move({ from: uci.slice(0, 2) as never, to: uci.slice(2, 4) as never, promotion: uci[4] ?? "q" });
         setFen(chess.fen());
         setStep((s) => s + 1);
-        transRef.current = false;
+        setAutoPlaying(false);
       }, 350);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, line]);
+   
+  }, [step, line, autoPlaying]);
 
   function getUserMoveCount(l: RepertoireLine): number {
     const tempChess = new Chess();
@@ -320,7 +321,7 @@ function DrillSession({
 
   function handleDrop(from: string, to: string): boolean {
     if (from === to) return false;
-    if (!line || locked || transRef.current) return false;
+    if (!line || locked || autoPlaying) return false;
     const chess = chessRef.current;
     if (step >= line.moves.length) return false;
 
@@ -497,7 +498,7 @@ function DrillSession({
                 return handleDrop(sourceSquare, targetSquare ?? "");
               },
               boardOrientation: line.color,
-              allowDragging: !locked && !transRef.current && isUserTurn && !coarsePointer,
+              allowDragging: !locked && !autoPlaying && isUserTurn && !coarsePointer,
               squareStyles,
               ...legalMoveHandlers,
             }}

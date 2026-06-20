@@ -1,4 +1,3 @@
-import { authFetch } from "@/lib/auth-context";
 import { formatCorrectAnswer as formatCorrectAnswerShared, getNormalizedAnswer as getNormalizedAnswerShared, } from "@/lib/ielts-utils";
 export const getNormalizedAnswer = getNormalizedAnswerShared;
 export const formatCorrectAnswer = formatCorrectAnswerShared;

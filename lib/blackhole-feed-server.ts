@@ -205,13 +205,6 @@ async function snapshotCurrentAudioDevices(): Promise<void> {
   }
 }
 
-async function switchAudioToBlackhole(): Promise<void> {
-  const device = await resolveBlackholeDevice();
-  await switchAudio(["-s", device]);
-  await switchAudio(["-t", "input", "-s", device]);
-}
-
-/** Mic → BlackHole; speakers stay on real output so you hear the lesson in the room. */
 async function switchMicToBlackhole(): Promise<void> {
   const device = await resolveBlackholeDevice();
   if (!(await switchAudioToDevice(true, device))) {
@@ -219,15 +212,6 @@ async function switchMicToBlackhole(): Promise<void> {
       "[blackhole-audio] BlackHole input not found — run npm run blackhole:setup",
     );
   }
-}
-
-async function switchMicToRestore(): Promise<void> {
-  const snap = memSnapshot ?? (await readSnapshotFromDisk());
-  if (snap?.input && !isBlackholeName(snap.input)) {
-    if (await switchAudioToDevice(true, snap.input)) return;
-  }
-  const inp = await pickRealAudioDevice(true);
-  if (inp) await switchAudioToDevice(true, inp);
 }
 
 async function switchAudioToRestore(): Promise<void> {

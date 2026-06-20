@@ -19,7 +19,6 @@ const readingInputClass = (correct: boolean | null) =>
     inputClass(correct, "w-[5.25rem] min-w-[4.5rem] max-w-[6rem]");
 
 import { ReadingAnswerFeedback } from "@/components/reading/reading-answer-feedback";
-import type { ExplanationFetchParams, ParsedExplanation } from "@/lib/ielts-explanation/types";
 import type { ListeningReviewExplanationProps } from "@/lib/listening-review-explanation";
 
 type Props = {

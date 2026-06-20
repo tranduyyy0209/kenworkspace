@@ -3,7 +3,6 @@
 import { useI18n } from "@/components/i18n-provider";
 import {
   examinerConvoText,
-  SegmentTimerControl,
   SpeakingExamConversation,
   SpeakingQuestionPeek,
   type ExamConvoTurn,
@@ -15,7 +14,9 @@ import {
 import { SpeakingMockResults } from "@/components/ielts-speaking/speaking-mock-results";
 import { SpeakingParticipantTile } from "@/components/ielts-speaking/speaking-participant-tile";
 import { MeetsMicPrecheck } from "@/components/livekit/MeetsMicPrecheck";
-import { Part2CueCardDisplay } from "@/components/ielts-speaking/part2-cue-card";
+import { SpeakingMicReadyPreview } from "@/components/ielts-speaking/speaking-mic-ready-preview";
+import { SpeakingPracticeActionBar } from "@/components/ielts-speaking/speaking-practice-action-bar";
+import { SpeakingPracticeQuestionHero } from "@/components/ielts-speaking/speaking-practice-question-hero";
 import {
   speakingPartAccent,
   speakingPartFromSegmentKind,
@@ -73,10 +74,9 @@ import {
 } from "@/lib/ielts-speaking-exam-transcript";
 import { useBrowserSpeechInput } from "@/lib/use-browser-speech-input";
 import { ArrowRight, Loader2, Play, Timer, Volume2, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-const EXAMINER_AVATAR_SRC =
-  "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80";
+const EXAMINER_AVATAR_SRC = "/avatars/ielts-speaking-examiner.jpg";
 
 const PRACTICE_MIC_OK_KEY = "ielts-speaking-practice-mic-ok";
 
@@ -196,9 +196,15 @@ export function SpeakingExamRunner({
     null,
   );
 
+  const [liveTranscript, setLiveTranscript] = useState("");
+
   const syncLiveTranscript = useCallback(() => {
-    /* transcript log updated for upload/scoring; no live UI display */
-  }, []);
+    const key = activeRecordingSegmentKeyRef.current;
+    if (!practiceOnly || !key) return;
+    setLiveTranscript(
+      segmentTranscriptText(transcriptLogRef.current, key),
+    );
+  }, [practiceOnly]);
 
   const speech = useBrowserSpeechInput({
     lang: "en-US",
@@ -231,7 +237,10 @@ export function SpeakingExamRunner({
     singleQuestionPractice: practiceOnly,
     playPartIntro: practicePlayPartIntro,
   });
-  const examinerOpts = { practiceOnly: skipExaminerIntros };
+  const examinerOpts = useMemo(
+    () => ({ practiceOnly: skipExaminerIntros }),
+    [skipExaminerIntros],
+  );
 
   const resetExamControls = useCallback(() => {
     examControlsRef.current = {
@@ -457,23 +466,40 @@ export function SpeakingExamRunner({
               skipExaminerIntros &&
               (seg.kind === "part2_prep" || seg.kind === "part2_speak");
             if (!isPart2Practice) {
-              const { text, audioOnly, peekText } = examinerConvoText(
-                seg,
-                segments,
-                ctx.segmentIndex,
-                t,
-                examinerOpts,
-              );
-              setConvoTurns((prev) => [
-                ...prev,
-                {
-                  id: `${seg.segmentKey}:examiner`,
-                  role: "examiner",
-                  text,
-                  audioOnly,
-                  peekText,
-                },
-              ]);
+              const isPart2Seg =
+                seg.kind === "part2_prep" || seg.kind === "part2_speak";
+              if (practiceOnly) {
+                // Hero shows the question/cue — chat only logs that examiner spoke.
+                if (!isPart2Seg) {
+                  setConvoTurns((prev) => [
+                    ...prev,
+                    {
+                      id: `${seg.segmentKey}:examiner`,
+                      role: "examiner",
+                      text: t("speakingExamRunnerConvoQuestionHeard"),
+                      audioOnly: true,
+                    },
+                  ]);
+                }
+              } else {
+                const { text, peekText, audioOnly } = examinerConvoText(
+                  seg,
+                  segments,
+                  ctx.segmentIndex,
+                  t,
+                  examinerOpts,
+                );
+                setConvoTurns((prev) => [
+                  ...prev,
+                  {
+                    id: `${seg.segmentKey}:examiner`,
+                    role: "examiner",
+                    text,
+                    audioOnly,
+                    peekText,
+                  },
+                ]);
+              }
             }
           }
 
@@ -548,8 +574,9 @@ export function SpeakingExamRunner({
     syncLiveTranscript,
     practiceOnly,
     practicePlayPartIntro,
-    finishMockEarly,
     skipExaminerIntros,
+    segments,
+    examinerOpts,
     t,
   ]);
 
@@ -640,6 +667,10 @@ export function SpeakingExamRunner({
       setPart2GuideType(inferPart2TopicType(questionText));
     }
   }, [practiceOnly, segment, guidePart]);
+
+  useEffect(() => {
+    setLiveTranscript("");
+  }, [segment?.segmentKey]);
 
   useEffect(() => {
     if (!practiceOnly || !mockResult || !guideQuestionMeta) return;
@@ -753,72 +784,47 @@ export function SpeakingExamRunner({
       ? "fixed inset-0 z-[70] flex flex-col bg-zinc-100 dark:bg-zinc-950"
       : practiceOnly
         ? micPrecheckActive
-          ? `${embeddedShell} h-auto min-h-0`
-          : `${embeddedShell} h-[min(calc(100dvh-9rem),860px)] min-h-[620px]`
+          ? `${embeddedShell} mx-auto w-full max-w-[1000px] h-auto min-h-0`
+          : `${embeddedShell} mx-auto w-full max-w-[1000px] h-[min(calc(100dvh-9rem),860px)] min-h-[620px]`
         : micPrecheckActive
           ? `${embeddedShell} h-auto min-h-[360px]`
           : `${embeddedShell} h-[min(72vh,640px)] min-h-[480px]`;
 
-  const micPrecheckAside =
+  const micPrecheckReadyPanel =
     practiceOnly && segment ? (
-      <div className="flex h-full flex-col text-left">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-          {t("speakingExamMicPrecheckUpNext")}
-        </p>
-        <div className="mt-2 min-h-0 flex-1 overflow-y-auto">
-          <span
-            className={`mb-2 inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium ${accent.badge}`}
-          >
-            {partLabel}
-          </span>
-          {segment.kind === "part2_prep" || segment.kind === "part2_speak" ? (
-            <Part2CueCardDisplay
-              text={segment.question.text}
-              t={t}
-              questionClassName="text-sm font-semibold leading-snug text-zinc-900 dark:text-zinc-50"
-              className="text-sm"
-            />
-          ) : (
-            <p className="text-sm font-medium leading-relaxed text-zinc-800 dark:text-zinc-100">
-              {segment.question.text}
-            </p>
-          )}
-        </div>
-        <div className="mt-4 flex items-center justify-center gap-6 border-t border-zinc-200/80 pt-4 dark:border-zinc-700/80">
-          <SpeakingParticipantTile
-            role="examiner"
-            label={t("speakingExamRunnerExaminerLabel")}
-            isSpeaking={false}
-            examinerImageSrc={EXAMINER_AVATAR_SRC}
-          />
-          <SpeakingParticipantTile
-            role="candidate"
-            label={t("speakingExamRunnerCandidateLabel")}
-            isSpeaking={false}
-          />
-        </div>
-      </div>
+      <SpeakingMicReadyPreview
+        partLabel={partLabel}
+        partBadgeClass={accent.badge}
+        questionText={segment.question.text}
+        isPart2Cue={
+          segment.kind === "part2_prep" || segment.kind === "part2_speak"
+        }
+        examinerReadyLabel={t("speakingExamMicPrecheckExaminerReady")}
+        t={t}
+      />
     ) : null;
 
   return (
     <div className={shellClass}>
       {!showResults ? (
         <>
-          <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-5 pb-4 pt-1 dark:border-zinc-700">
+          <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-4 dark:border-zinc-700 sm:px-6">
             <div className="flex min-w-0 items-center gap-2">
-              <span
-                className={`inline-flex shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${
-                  phase === "ready"
-                    ? "bg-zinc-200 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100"
-                    : accent.badge
-                }`}
-              >
-                {phase === "ready"
-                  ? practiceOnly
-                    ? t("speakingCamQuestionPractice")
-                    : t("speakingExamContinuous")
-                  : partLabel}
-              </span>
+              {!(practiceOnly && inExam && showPracticeGuide) ? (
+                <span
+                  className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    phase === "ready"
+                      ? "bg-zinc-200 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100"
+                      : accent.badge
+                  }`}
+                >
+                  {phase === "ready"
+                    ? practiceOnly
+                      ? t("speakingCamQuestionPractice")
+                      : t("speakingExamContinuous")
+                    : partLabel}
+                </span>
+              ) : null}
               {inExam && segment ? (
                 <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
                   {recordingQuestionIndex != null
@@ -847,7 +853,7 @@ export function SpeakingExamRunner({
             </button>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col px-5 py-4 sm:px-6">
+          <div className="flex min-h-0 flex-1 flex-col px-4 py-4 sm:px-6 sm:py-5">
             {phase === "ready" && !micPrecheckHydrated ? (
               <div className="flex flex-1 flex-col items-center justify-center text-center">
                 <Loader2 className="h-8 w-8 animate-spin text-zinc-500" />
@@ -856,7 +862,8 @@ export function SpeakingExamRunner({
             {micPrecheckActive ? (
               <MeetsMicPrecheck
                 compact
-                aside={micPrecheckAside}
+                readyPanel={micPrecheckReadyPanel ?? undefined}
+                micStatusLabel={practiceOnly ? t("speakingExamMicPrecheckMicStatus") : undefined}
                 primaryActionLabel={
                   practiceOnly
                     ? t("speakingCamQuestionPracticeStart")
@@ -949,174 +956,201 @@ export function SpeakingExamRunner({
             ) : null}
 
             {inExam && segment ? (
-              <div
-                className={
-                  showPracticeGuide
-                    ? "grid min-h-0 flex-1 gap-0 overflow-hidden lg:grid-cols-[minmax(220px,32fr)_minmax(0,68fr)]"
-                    : "flex min-h-0 flex-1 flex-col gap-3"
-                }
-              >
-                {showPracticeGuide && activeGuideMeta ? (
-                  <div className="flex min-h-0 flex-col overflow-hidden border-b border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900 lg:max-h-none lg:border-b-0 lg:border-r lg:p-4">
-                    <SpeakingGuidePanel
-                      part={activeGuideMeta.part}
-                      questionId={activeGuideMeta.questionId}
-                      questionText={activeGuideMeta.questionText}
-                      topicId={activeGuideMeta.topicId}
-                      locale={locale}
-                      t={t}
-                      mode="prep"
-                      part2Type={part2GuideType}
-                      onPart2TypeChange={setPart2GuideType}
-                    />
-                  </div>
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                {showPracticeGuide ? (
+                  <SpeakingPracticeQuestionHero
+                    partLabel={partLabel}
+                    partBadgeClass={accent.badge}
+                    questionText={segment.question.text}
+                    isPart2Cue={
+                      segment.kind === "part2_prep" ||
+                      segment.kind === "part2_speak"
+                    }
+                    t={t}
+                  />
                 ) : null}
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                <SpeakingExamConversation
-                  turns={convoTurns}
-                  showHistory={practiceOnly}
-                  variant={practiceOnly ? "practiceFocus" : "default"}
-                  countdownSec={
-                    phase === "segment" && secondsLeft > 0 ? secondsLeft : undefined
-                  }
-                  countdownMode={
-                    phase === "segment" && secondsLeft > 0
-                      ? isPrep
-                        ? "prep"
-                        : "speak"
-                      : undefined
-                  }
-                  awaitingManualStart={practiceOnly && awaitingManualStart}
-                  onStartTimer={practiceOnly ? startSegmentTimer : undefined}
-                  startTimerAriaLabel={t("speakingExamRunnerStartTimerAria").replace(
-                    "{time}",
-                    formatCountdown(secondsLeft),
-                  )}
-                  contentMode={fullMockMinimalPanel ? "cueCardOnly" : "conversation"}
-                  liveExaminerActive={phase === "examiner"}
-                  liveExaminerText={liveExaminerText}
-                  persistentCueCardText={
-                    showPersistentPart2Cue ? part2CueCardText : null
-                  }
-                  liveCandidateActive={
-                    phase === "segment" &&
-                    !awaitingManualStart &&
-                    (isRecording || isPrep)
-                  }
-                  liveCandidateText=""
-                  liveCandidateEmptyHint={
-                    isPrep
-                      ? t("speakingExamRunnerPrep")
-                      : t("speakingExamRunnerConvoYourTurn")
-                  }
-                  pauseHint={transitionPauseHint}
-                  examinerImageSrc={EXAMINER_AVATAR_SRC}
-                  examinerLabel={t("speakingExamRunnerExaminerLabel")}
-                  candidateLabel={t("speakingExamRunnerCandidateLabel")}
-                />
 
-                <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-zinc-200/80 bg-white/95 px-0.5 pt-2 backdrop-blur-sm dark:border-zinc-700/80 dark:bg-zinc-900/95">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    {phase === "segment" && secondsLeft > 0 ? (
-                      practiceOnly && awaitingManualStart ? (
-                        <SegmentTimerControl
-                          sec={secondsLeft}
-                          mode={isPrep ? "prep" : "speak"}
-                          awaitingManualStart
-                          onStartTimer={startSegmentTimer}
-                          startTimerAriaLabel={t(
-                            "speakingExamRunnerStartTimerAria",
-                          ).replace("{time}", formatCountdown(secondsLeft))}
-                          size="compact"
-                        />
-                      ) : (
-                        <span
-                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold font-mono tabular-nums ${
-                            isPrep
-                              ? "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-                              : "border border-red-200 bg-red-50 text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
-                          }`}
-                        >
-                          <Timer className="h-3.5 w-3.5 opacity-70" />
-                          {formatCountdown(secondsLeft)}
-                        </span>
-                      )
-                    ) : phase === "segment" && listening ? (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
-                        <span className="relative flex h-2 w-2">
-                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-                          <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
-                        </span>
-                        {t("speakingExamRunnerListening")}
-                      </span>
-                    ) : phase === "segment" ? (
-                      <span className="shrink-0 text-xs text-zinc-400">
-                        {awaitingManualStart
-                          ? t("speakingExamRunnerTapTimerWhenReady")
-                          : t("speakingExamRunnerConvoYourTurn")}
-                      </span>
-                    ) : (
-                      <span className="shrink-0 text-xs text-zinc-400">
-                        {phase === "examiner"
-                          ? t("speakingExamRunnerExaminer")
-                          : t("speakingExamRunnerConvoPause")}
-                      </span>
-                    )}
-                    {(isRecording || isPrep) && currentQuestionText ? (
-                      <SpeakingQuestionPeek
-                        questionText={currentQuestionText}
-                        label={t("speakingExamRunnerCurrentQuestion")}
-                        hint={t("speakingExamRunnerReadIfNoAudio")}
+                <div
+                  className={
+                    showPracticeGuide
+                      ? "grid min-h-0 flex-1 grid-rows-[auto_1fr] gap-0 overflow-hidden lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-5"
+                      : "flex min-h-0 flex-1 flex-col gap-3"
+                  }
+                >
+                  {showPracticeGuide && activeGuideMeta ? (
+                    <div className="flex min-h-0 flex-col overflow-hidden border-b border-zinc-200/90 pb-4 dark:border-zinc-700/80 lg:max-h-none lg:border-b-0 lg:border-r lg:border-zinc-200/90 lg:pr-5 lg:pb-0 dark:lg:border-zinc-700/80">
+                      <SpeakingGuidePanel
+                        part={activeGuideMeta.part}
+                        questionId={activeGuideMeta.questionId}
+                        questionText={activeGuideMeta.questionText}
+                        topicId={activeGuideMeta.topicId}
+                        locale={locale}
+                        t={t}
+                        mode="prep"
+                        part2Type={part2GuideType}
+                        onPart2TypeChange={setPart2GuideType}
+                        hideQuestion
+                        practiceLayout
                       />
-                    ) : null}
-                  </div>
+                    </div>
+                  ) : null}
 
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    {!practiceOnly ? (
-                      <button
-                        type="button"
-                        onClick={finishMockEarly}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-950/60"
-                      >
-                        {t("speakingExamRunnerFinishEarly")}
-                      </button>
-                    ) : null}
-                    {examinerVoice !== "off" &&
-                    (phase === "examiner" || isRecording || isPrep) ? (
-                      <button
-                        type="button"
-                        disabled={replayingQuestion}
-                        onClick={() => void replayQuestionAudio()}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
-                      >
-                        {replayingQuestion ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Volume2 className="h-3.5 w-3.5" />
-                        )}
-                        {t("speakingExamRunnerReplayQuestion")}
-                      </button>
-                    ) : null}
-                    {phase === "examiner" ? (
-                      <button
-                        type="button"
-                        onClick={skipExaminer}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-4 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
-                      >
-                        {t("speakingExamRunnerSkipExaminer")}
-                      </button>
-                    ) : isRecording || (isPrep && !awaitingManualStart) ? (
-                      <button
-                        type="button"
-                        onClick={finishAnswer}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-900 px-4 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
-                      >
-                        {t("speakingExamRunnerFinishAnswer")}
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    ) : null}
+                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                    <SpeakingExamConversation
+                      turns={convoTurns}
+                      showHistory={practiceOnly}
+                      variant={practiceOnly ? "practiceChat" : "default"}
+                      countdownSec={
+                        !practiceOnly &&
+                        phase === "segment" &&
+                        secondsLeft > 0
+                          ? secondsLeft
+                          : undefined
+                      }
+                      countdownMode={
+                        !practiceOnly &&
+                        phase === "segment" &&
+                        secondsLeft > 0
+                          ? isPrep
+                            ? "prep"
+                            : "speak"
+                          : undefined
+                      }
+                      contentMode={
+                        fullMockMinimalPanel ? "cueCardOnly" : "conversation"
+                      }
+                      liveExaminerActive={phase === "examiner"}
+                      liveExaminerText={liveExaminerText}
+                      persistentCueCardText={
+                        showPersistentPart2Cue ? part2CueCardText : null
+                      }
+                      liveCandidateActive={
+                        phase === "segment" &&
+                        !awaitingManualStart &&
+                        (isRecording || isPrep)
+                      }
+                      liveCandidateText={
+                        practiceOnly ? liveTranscript : ""
+                      }
+                      liveCandidateEmptyHint={
+                        isPrep
+                          ? t("speakingExamRunnerPrep")
+                          : t("speakingPracticeWaitingAnswer")
+                      }
+                      pauseHint={transitionPauseHint}
+                      examinerImageSrc={EXAMINER_AVATAR_SRC}
+                      examinerLabel={t("speakingExamRunnerExaminerLabel")}
+                      candidateLabel={t("speakingExamRunnerCandidateLabel")}
+                    />
+
+                    {practiceOnly ? (
+                      <SpeakingPracticeActionBar
+                        phase={phase}
+                        secondsLeft={secondsLeft}
+                        isPrep={isPrep}
+                        awaitingManualStart={awaitingManualStart}
+                        listening={listening}
+                        replayingQuestion={replayingQuestion}
+                        examinerVoiceOff={examinerVoice === "off"}
+                        onStartAnswer={skipExaminer}
+                        onStartTimer={startSegmentTimer}
+                        onFinishAnswer={finishAnswer}
+                        onReplay={() => void replayQuestionAudio()}
+                        startTimerAriaLabel={t(
+                          "speakingExamRunnerStartTimerAria",
+                        ).replace("{time}", formatCountdown(secondsLeft))}
+                        t={t}
+                      />
+                    ) : (
+                      <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-zinc-200/80 bg-white/95 px-0.5 pt-2 backdrop-blur-sm dark:border-zinc-700/80 dark:bg-zinc-900/95">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          {phase === "segment" && secondsLeft > 0 ? (
+                            <span
+                              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold font-mono tabular-nums ${
+                                isPrep
+                                  ? "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                                  : "border border-red-200 bg-red-50 text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
+                              }`}
+                            >
+                              <Timer className="h-3.5 w-3.5 opacity-70" />
+                              {formatCountdown(secondsLeft)}
+                            </span>
+                          ) : phase === "segment" && listening ? (
+                            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+                              <span className="relative flex h-2 w-2">
+                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
+                                <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
+                              </span>
+                              {t("speakingExamRunnerListening")}
+                            </span>
+                          ) : phase === "segment" ? (
+                            <span className="shrink-0 text-xs text-zinc-400">
+                              {awaitingManualStart
+                                ? t("speakingExamRunnerTapTimerWhenReady")
+                                : t("speakingExamRunnerConvoYourTurn")}
+                            </span>
+                          ) : (
+                            <span className="shrink-0 text-xs text-zinc-400">
+                              {phase === "examiner"
+                                ? t("speakingExamRunnerExaminer")
+                                : t("speakingExamRunnerConvoPause")}
+                            </span>
+                          )}
+                          {(isRecording || isPrep) && currentQuestionText ? (
+                            <SpeakingQuestionPeek
+                              questionText={currentQuestionText}
+                              label={t("speakingExamRunnerCurrentQuestion")}
+                              hint={t("speakingExamRunnerReadIfNoAudio")}
+                            />
+                          ) : null}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={finishMockEarly}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-950/60"
+                          >
+                            {t("speakingExamRunnerFinishEarly")}
+                          </button>
+                          {examinerVoice !== "off" &&
+                          (phase === "examiner" || isRecording || isPrep) ? (
+                            <button
+                              type="button"
+                              disabled={replayingQuestion}
+                              onClick={() => void replayQuestionAudio()}
+                              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
+                            >
+                              {replayingQuestion ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Volume2 className="h-3.5 w-3.5" />
+                              )}
+                              {t("speakingExamRunnerReplayQuestion")}
+                            </button>
+                          ) : null}
+                          {phase === "examiner" ? (
+                            <button
+                              type="button"
+                              onClick={skipExaminer}
+                              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-4 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
+                            >
+                              {t("speakingExamRunnerSkipExaminer")}
+                            </button>
+                          ) : isRecording || (isPrep && !awaitingManualStart) ? (
+                            <button
+                              type="button"
+                              onClick={finishAnswer}
+                              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-900 px-4 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+                            >
+                              {t("speakingExamRunnerFinishAnswer")}
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
                 </div>
               </div>
             ) : null}

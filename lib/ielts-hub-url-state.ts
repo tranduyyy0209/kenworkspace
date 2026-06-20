@@ -80,9 +80,11 @@ export function parseHubReadingListeningState(
   const qt = parseQtList(skill, params.get("qt"));
   const viewParam = params.get("view");
   let viewMode: IeltsHubViewMode =
-    viewParam === "type" || viewParam === "full"
-      ? viewParam
-      : "passage";
+    viewParam === "type"
+      ? "type"
+      : viewParam === "passage"
+        ? "passage"
+        : "full";
   if (qt.length > 0) viewMode = "type";
 
   const partFilter =
@@ -101,8 +103,10 @@ export function serializeHubReadingListeningState(
   state: HubReadingListeningState,
 ): string {
   const params = new URLSearchParams();
-  if (state.viewMode !== "passage") {
-    params.set("view", state.viewMode);
+  if (state.viewMode === "type") {
+    params.set("view", "type");
+  } else if (state.viewMode === "passage") {
+    params.set("view", "passage");
   }
   if (state.viewMode === "passage" && state.partFilter > 0) {
     params.set("passage", String(state.partFilter));

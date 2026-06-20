@@ -13,7 +13,6 @@ import {
   Trophy,
   Zap,
 } from "lucide-react";
-import type { PuzzleLevel } from "@/lib/chess-types";
 import {
   CHESS_LAST_ACTIVITY_KEY,
   formatChessRelativeTime,

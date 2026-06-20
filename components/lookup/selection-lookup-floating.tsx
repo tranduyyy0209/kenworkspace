@@ -23,8 +23,8 @@ type Props = {
     articleRootRef: RefObject<HTMLElement | null>;
     onClose: () => void;
     toolbar?: ReactNode;
-    header: ReactNode;
-    children: ReactNode;
+    header?: ReactNode;
+    children?: ReactNode;
     zIndex?: number;
     widthClass?: string;
     remeasureDeps?: unknown[];
@@ -85,10 +85,14 @@ export function SelectionLookupFloating({
 
     if (!pos.style) return null;
 
+    const showPanel = Boolean(header || children);
+
     const drag = {
         onPointerDown: pos.onPointerDown,
         onPointerMove: pos.onPointerMove,
         onPointerUp: pos.onPointerUp,
+        nudge: pos.nudge,
+        resetOffset: pos.resetOffset,
     };
 
     return (
@@ -101,16 +105,20 @@ export function SelectionLookupFloating({
             <LookupStackDragProvider value={drag}>
                 <div className="pointer-events-auto flex flex-col items-center gap-1">
                     {toolbar ? <div data-lookup-ui="toolbar">{toolbar}</div> : null}
+                    {showPanel ? (
                     <div
                         ref={panelRef}
                         data-lookup-ui="panel"
                         className={`${widthClass} flex max-h-[70vh] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900`}
                     >
                         {header}
+                        {children ? (
                         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
                             {children}
                         </div>
+                        ) : null}
                     </div>
+                    ) : null}
                 </div>
             </LookupStackDragProvider>
         </div>

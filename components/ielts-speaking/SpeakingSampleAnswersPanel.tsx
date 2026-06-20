@@ -25,15 +25,15 @@ type Props = {
   locale: "en" | "vi";
   t: (key: TranslationKey) => string;
   compact?: boolean;
+  /** Always-visible Band 6 / Band 7 quick actions (practice layout). */
+  prominent?: boolean;
 };
 
 function HighlightedAnswer({
   sample,
-  part,
   t,
 }: {
   sample: SampleAnswer;
-  part: SpeakingPart;
   t: (key: TranslationKey) => string;
 }) {
   return (
@@ -76,6 +76,7 @@ export function SpeakingSampleAnswersPanel({
   locale,
   t,
   compact = false,
+  prominent = false,
 }: Props) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [samples, setSamples] = useState<SampleAnswer[]>([]);
@@ -271,6 +272,23 @@ export function SpeakingSampleAnswersPanel({
     }
   }
 
+  async function handleQuickBand(tag: string) {
+    setLoadingOne(true);
+    setError(null);
+    setPanelOpen(true);
+    try {
+      const sample = await fetchOneSample(tag, samples.map((s) => s.tag));
+      const bundle = appendCachedSampleAnswer(questionId, part, sample);
+      setSamples(bundle.samples);
+      setExpandedId(sample.id);
+      setPanelOpen(true);
+    } catch {
+      setError(t("speakingSampleAnswersError"));
+    } finally {
+      setLoadingOne(false);
+    }
+  }
+
   const batchTarget = DEFAULT_SAMPLE_ANSWER_BATCH_SIZE;
   const countLabel =
     loadingBatch && samples.length > 0
@@ -285,32 +303,75 @@ export function SpeakingSampleAnswersPanel({
 
   return (
     <div className={compact ? "mt-4" : "mt-4 shrink-0"}>
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50/50 dark:border-zinc-700 dark:bg-zinc-900/50">
-        <button
-          type="button"
-          onClick={() => void handleOpen()}
-          className="flex w-full items-center gap-2.5 px-4 py-3 text-left hover:bg-zinc-100/80 dark:hover:bg-zinc-800/50"
-          aria-expanded={panelOpen}
-        >
-          <Lightbulb
-            className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400"
-            aria-hidden
-          />
-          <span className="min-w-0 flex-1 text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-            {countLabel}
-          </span>
-          {loadingBatch ? (
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-zinc-400" />
-          ) : (
-            <ChevronDown
-              className={`h-4 w-4 shrink-0 text-zinc-400 transition ${panelOpen ? "rotate-180" : ""}`}
+      {prominent ? (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+            {t("speakingSampleAnswersDefault")}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={loadingOne}
+              onClick={() => void handleQuickBand("Band 6")}
+              className="inline-flex flex-1 items-center justify-center rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 text-sm font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-50 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-100"
+            >
+              {loadingOne ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : null}
+              {t("speakingSampleBand6")}
+            </button>
+            <button
+              type="button"
+              disabled={loadingOne}
+              onClick={() => void handleQuickBand("Band 7")}
+              className="inline-flex flex-1 items-center justify-center rounded-xl border border-violet-200 bg-violet-50 px-3 py-2.5 text-sm font-semibold text-violet-900 hover:bg-violet-100 disabled:opacity-50 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-100"
+            >
+              {t("speakingSampleBand7")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <div
+        className={`overflow-hidden ${prominent ? "mt-3" : ""} rounded-xl ${
+          prominent
+            ? "bg-transparent"
+            : "border border-zinc-200 bg-zinc-50/50 dark:border-zinc-700 dark:bg-zinc-900/50"
+        }`}
+      >
+        {!prominent ? (
+          <button
+            type="button"
+            onClick={() => void handleOpen()}
+            className="flex w-full items-center gap-2.5 px-4 py-3 text-left hover:bg-zinc-100/80 dark:hover:bg-zinc-800/50"
+            aria-expanded={panelOpen}
+          >
+            <Lightbulb
+              className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400"
               aria-hidden
             />
-          )}
-        </button>
+            <span className="min-w-0 flex-1 text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+              {countLabel}
+            </span>
+            {loadingBatch ? (
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-zinc-400" />
+            ) : (
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-zinc-400 transition ${panelOpen ? "rotate-180" : ""}`}
+                aria-hidden
+              />
+            )}
+          </button>
+        ) : null}
 
         {panelOpen ? (
-          <div className="border-t border-zinc-200 px-4 pb-4 pt-3 dark:border-zinc-700">
+          <div
+            className={
+              prominent
+                ? "pt-1"
+                : "border-t border-zinc-200 px-4 pb-4 pt-3 dark:border-zinc-700"
+            }
+          >
             <p className="mb-3 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
               {t(hintKey)}
             </p>
@@ -372,11 +433,7 @@ export function SpeakingSampleAnswersPanel({
                       </button>
                       {open ? (
                         <div className="border-t border-zinc-100 px-3 py-3 dark:border-zinc-800">
-                          <HighlightedAnswer
-                            sample={sample}
-                            part={part}
-                            t={t}
-                          />
+                          <HighlightedAnswer sample={sample} t={t} />
                           {!qualityOk ? (
                             <p className="mt-2 text-[10px] text-amber-700 dark:text-amber-300">
                               {t("speakingSampleAnswersTooShort").replace(

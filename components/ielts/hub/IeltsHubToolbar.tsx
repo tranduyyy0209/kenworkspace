@@ -129,14 +129,15 @@ export function IeltsHubToolbar({
 
       <IeltsHubFilterPanel>
         <div className="flex flex-wrap gap-1.5">
+          <IeltsHubBadge
+            active={viewMode === "full"}
+            onClick={() => onViewModeChange("full")}
+          >
+            {t("ieltsHubFullTest")}
+            <span className="ml-1 opacity-60">({fullCount})</span>
+          </IeltsHubBadge>
           {supportsPassage ? (
             <>
-              <IeltsHubBadge
-                active={viewMode === "passage" && partFilter === 0}
-                onClick={() => selectPassageView(0)}
-              >
-                {t("ieltsHubAllPassages")}
-              </IeltsHubBadge>
               {Array.from({ length: maxPart }, (_, i) => i + 1).map((part) => {
                 const count = passageCounts[part] ?? 0;
                 if (count === 0) return null;
@@ -155,13 +156,6 @@ export function IeltsHubToolbar({
               })}
             </>
           ) : null}
-          <IeltsHubBadge
-            active={viewMode === "full"}
-            onClick={() => onViewModeChange("full")}
-          >
-            {t("ieltsHubFullTest")}
-            <span className="ml-1 opacity-60">({fullCount})</span>
-          </IeltsHubBadge>
           {supportsTypeView ? (
             <IeltsHubBadge
               active={viewMode === "type"}

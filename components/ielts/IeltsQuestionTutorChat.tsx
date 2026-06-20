@@ -12,25 +12,54 @@ import { Loader2, MessageSquareText, Send } from "lucide-react";
 import { toast } from "react-toastify";
 import { useI18n } from "@/components/i18n-provider";
 import { StudyKitChatMarkdown } from "@/components/study-kit-chat-markdown";
+import { ExplanationCard } from "@/components/ielts/explanation/ExplanationCard";
 import { useIeltsQuestionTutorContext, useIeltsQuestionTutorBuilder } from "@/components/ielts/IeltsQuestionTutorProvider";
 import {
   newIeltsQuestionTutorMsgId,
   type IeltsQuestionTutorChatMsg,
 } from "@/lib/ielts-question-tutor-types";
+import type { ParsedExplanation } from "@/lib/ielts-explanation/types";
 
 type Props = {
   questionNumber: number;
   className?: string;
   isCorrect?: boolean | null;
+  explanation?: ParsedExplanation | null;
+  detailedExplanation?: ParsedExplanation | null;
+  fallbackAnswer?: string | null;
   compact?: boolean;
   /** Closed trigger sits inline with “Correct: …”; panel still full width when open. */
   inline?: boolean;
 };
 
+function hasExplanationBody(data: ParsedExplanation | null | undefined): boolean {
+  if (!data) return false;
+  return Boolean(
+    data.evidenceText?.trim() ||
+      data.passageExplanation?.trim() ||
+      data.answerExplanation?.trim() ||
+      data.reasonForCorrectness?.trim() ||
+      data.whyOthersWrong?.trim() ||
+      data.raw?.trim(),
+  );
+}
+
+function pickExplanation(
+  basic: ParsedExplanation | null | undefined,
+  detailed: ParsedExplanation | null | undefined,
+): ParsedExplanation | null {
+  if (hasExplanationBody(detailed)) return detailed!;
+  if (hasExplanationBody(basic)) return basic!;
+  return null;
+}
+
 export function IeltsQuestionTutorChat({
   questionNumber,
   className = "",
   isCorrect = null,
+  explanation = null,
+  detailedExplanation = null,
+  fallbackAnswer = null,
   compact = false,
   inline = false,
 }: Props) {
@@ -42,12 +71,18 @@ export function IeltsQuestionTutorChat({
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<IeltsQuestionTutorChatMsg[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const autoPromptSentRef = useRef(false);
 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [messages, loading, open]);
+
+  useEffect(() => {
+    if (open) return;
+    autoPromptSentRef.current = false;
+  }, [open, questionNumber]);
 
   const send = useCallback(
     async (raw: string) => {
@@ -110,6 +145,47 @@ export function IeltsQuestionTutorChat({
     [loading, messages, buildContext, questionNumber, tutorContext, locale, t],
   );
 
+  const buildAutoPrompt = useCallback(() => {
+    const context = buildContext?.(questionNumber) ?? tutorContext;
+    const userAnswer = context?.userAnswer?.trim();
+    const base =
+      isCorrect === true
+        ? t("ieltsTutorPromptWhyCorrect")
+        : t("ieltsTutorPromptWhyWrong");
+    const extra =
+      userAnswer && userAnswer !== "(blank)"
+        ? locale === "vi"
+          ? ` Câu trả lời của tôi là "${userAnswer}". Trả lời ngắn gọn, tối đa 4 ý.`
+          : ` My answer was "${userAnswer}". Keep it brief — max 4 bullet points.`
+        : locale === "vi"
+          ? " Trả lời ngắn gọn, tối đa 4 ý."
+          : " Keep it brief — max 4 bullet points.";
+    return base + extra;
+  }, [buildContext, questionNumber, tutorContext, isCorrect, t, locale]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (autoPromptSentRef.current) return;
+    if (loading) return;
+    if (messages.length > 0) return;
+    // Ensure we have a context; otherwise the endpoint will ask for it.
+    const context = buildContext?.(questionNumber) ?? tutorContext;
+    if (!context?.passageOrTranscript?.trim() && !context?.questionHint?.trim()) {
+      return;
+    }
+    autoPromptSentRef.current = true;
+    void send(buildAutoPrompt());
+  }, [
+    open,
+    loading,
+    messages.length,
+    buildContext,
+    questionNumber,
+    tutorContext,
+    buildAutoPrompt,
+    send,
+  ]);
+
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     void send(input);
@@ -126,24 +202,7 @@ export function IeltsQuestionTutorChat({
 
   const askLabel =
     isCorrect === true ? t("ieltsTutorAskWhyCorrect") : t("ieltsTutorAskWhy");
-  const quickPrompt =
-    isCorrect === true
-      ? t("ieltsTutorPromptWhyCorrect")
-      : t("ieltsTutorPromptWhyWrong");
-
-  const sendQuickPrompt = () => {
-    const context = buildContext?.(questionNumber) ?? tutorContext;
-    const userAnswer = context?.userAnswer?.trim();
-    const extra =
-      userAnswer && userAnswer !== "(blank)"
-        ? locale === "vi"
-          ? ` Câu trả lời của tôi là "${userAnswer}". Trả lời ngắn gọn, tối đa 4 ý.`
-          : ` My answer was "${userAnswer}". Keep it brief — max 4 bullet points.`
-        : locale === "vi"
-          ? " Trả lời ngắn gọn, tối đa 4 ý."
-          : " Keep it brief — max 4 bullet points.";
-    void send(quickPrompt + extra);
-  };
+  const explanationData = pickExplanation(explanation, detailedExplanation);
 
   const wrapperClass = inline
     ? open
@@ -163,7 +222,7 @@ export function IeltsQuestionTutorChat({
           {askLabel}
         </button>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-zinc-200/90 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900/70">
+        <div className="flex max-h-[26rem] flex-col overflow-hidden rounded-lg border border-zinc-200/90 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900/70">
           <div className="flex items-center justify-between gap-2 border-b border-zinc-100 px-2.5 py-1.5 dark:border-zinc-800">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200">
               <MessageSquareText className="h-3.5 w-3.5" aria-hidden />
@@ -180,31 +239,36 @@ export function IeltsQuestionTutorChat({
 
           <div
             ref={scrollRef}
-            className={`${compact ? "max-h-32" : "max-h-52"} space-y-2 overflow-y-auto px-2.5 py-2`}
+            className={`min-h-0 flex-1 space-y-2 overflow-y-auto px-2.5 py-2 ${compact ? "text-sm" : ""}`}
           >
-            {messages.length === 0 ? (
-              <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                {t("ieltsTutorChatEmpty")}
-              </p>
-            ) : (
-              messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={
-                    m.role === "user"
-                      ? "ml-4 rounded-md bg-white/90 px-2 py-1.5 text-xs leading-relaxed text-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-100"
-                      : "mr-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-xs leading-relaxed text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-200"
-                  }
-                >
-                  {m.role === "user" ? (
-                    <span className="mb-0.5 block text-[9px] font-semibold uppercase tracking-wide text-zinc-400">
-                      {t("studyKitChatYou")}
-                    </span>
-                  ) : null}
-                  <StudyKitChatMarkdown markdown={m.content} />
-                </div>
-              ))
-            )}
+            {explanationData ? (
+              <div className="rounded-md border border-zinc-200 bg-zinc-50 px-2 py-2 dark:border-zinc-700 dark:bg-zinc-800/60">
+                <ExplanationCard
+                  data={explanationData}
+                  fallbackAnswer={fallbackAnswer ?? undefined}
+                  className="border-0 shadow-none"
+                />
+              </div>
+            ) : null}
+
+            {messages.map((m) => (
+              <div
+                key={m.id}
+                className={
+                  m.role === "user"
+                    ? "ml-4 rounded-md bg-white/90 px-2 py-1.5 text-xs leading-relaxed text-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-100"
+                    : "mr-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-xs leading-relaxed text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-200"
+                }
+              >
+                {m.role === "user" ? (
+                  <span className="mb-0.5 block text-[9px] font-semibold uppercase tracking-wide text-zinc-400">
+                    {t("studyKitChatYou")}
+                  </span>
+                ) : null}
+                <StudyKitChatMarkdown markdown={m.content} />
+              </div>
+            ))}
+
             {loading ? (
               <div className="flex items-center gap-1.5 text-xs text-zinc-500">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -212,18 +276,6 @@ export function IeltsQuestionTutorChat({
               </div>
             ) : null}
           </div>
-
-          {messages.length === 0 && !loading ? (
-            <div className="flex flex-wrap gap-1.5 px-2.5 pb-2">
-              <button
-                type="button"
-                onClick={sendQuickPrompt}
-                className="cursor-pointer rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-              >
-                {quickPrompt}
-              </button>
-            </div>
-          ) : null}
 
           <form
             onSubmit={onSubmit}

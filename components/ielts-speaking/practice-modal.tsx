@@ -89,7 +89,6 @@ export function PracticeModal({
     const [feedback, setFeedback] = useState<SpeakingFeedbackResult | null>(null);
     const [fluency, setFluency] = useState<SpeakingFluencyMetrics | null>(null);
     const [uniformBands, setUniformBands] = useState(false);
-    const [shareId, setShareId] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [history, setHistory] = useState<PracticeAttempt[]>([]);
     const [expandedHistoryId, setExpandedHistoryId] = useState<number | null>(null);
@@ -187,7 +186,6 @@ export function PracticeModal({
             setHistory([]);
             setFeedback(null);
             setFluency(null);
-            setShareId(null);
             setSelectionSaved(false);
             setError(null);
             setExpandedHistoryId(null);
@@ -239,7 +237,6 @@ export function PracticeModal({
             setHistory(data.history ?? []);
             setFeedback(null);
             setFluency(null);
-            setShareId(data.meta?.shareId ?? null);
             setTakes(hydrated);
             setSelectedTakeId(selected?.id ?? null);
             audioPathRef.current = selected?.audioPath ?? data.meta?.lastAudioPath ?? null;
@@ -251,14 +248,14 @@ export function PracticeModal({
         return () => {
             cancelled = true;
         };
-    }, [question.id, examMode]);
+    }, [question.id, question.part, examMode]);
     useEffect(() => {
         if (!examMode || isPart2) return;
         const timer = window.setTimeout(() => {
             setRecording(true);
         }, 500);
         return () => window.clearTimeout(timer);
-    }, [examMode, isPart2, question.id]);
+    }, [examMode, isPart2, question.id, question.part]);
     useEffect(() => {
         if (!examMode || (part2Phase !== "prep" && part2Phase !== "speaking"))
             return;
@@ -329,7 +326,7 @@ export function PracticeModal({
                 setRecording(false);
             }
         });
-    }, [recording, speech.supported, speech.start, speech.stop, speech.flushInterim, speech.listening, t]);
+    }, [recording, speech, t]);
     useEffect(() => {
         recordingRef.current = recording;
     }, [recording]);
@@ -570,6 +567,8 @@ export function PracticeModal({
             micBoostRef.current?.dispose();
             micBoostRef.current = null;
         };
+        // Mic session intentionally depends on `recording` only; callbacks read latest question via closure.
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- restart only when recording toggles
     }, [recording, t]);
     function takesToPersistClips(list: LocalTake[]): SpeakingRecordingClip[] {
         return list.map((t) => ({
@@ -634,7 +633,6 @@ export function PracticeModal({
                 setTranscript("");
             }
             setSelectionSaved(false);
-            setShareId(null);
             setFeedback(null);
             setFluency(null);
         }
@@ -706,7 +704,6 @@ export function PracticeModal({
             if (audioPathRef.current === localTakeId) {
                 audioPathRef.current = result.audioPath;
             }
-            if (result.shareId) setShareId(result.shareId);
             return result.audioPath;
         },
         [question.id, question.part, question.text, topicName, selectedTakeId],
@@ -719,7 +716,6 @@ export function PracticeModal({
     async function runAiFeedbackOnTake(
         audioPath: string | null,
         answer: string,
-        shareIdForHistory?: string | null,
         durationSec?: number,
     ) {
         setFeedback(null);
@@ -771,9 +767,6 @@ export function PracticeModal({
         setFeedback(fb);
         setFluency(data.fluency ?? null);
         setUniformBands(Boolean(data.uniformBands));
-        const newShareId =
-            typeof data.shareId === "string" ? data.shareId : shareIdForHistory;
-        if (newShareId) setShareId(newShareId);
         try {
             const next = await getPracticeRecord(question.id);
             setHistory(next.history);
@@ -818,10 +811,9 @@ export function PracticeModal({
                     answer,
                 );
             }
-            let newShareId: string | undefined;
             if (cloudAudioPath) {
                 try {
-                    const saved = await saveSpeakingSelection({
+                    await saveSpeakingSelection({
                         questionId: question.id,
                         questionText: question.text,
                         part: question.part,
@@ -832,8 +824,6 @@ export function PracticeModal({
                         clipText: take.clipText || answer,
                         recordedAt: take.recordedAt,
                     });
-                    newShareId = saved.shareId;
-                    setShareId(newShareId);
                 } catch {
                     /* tutor link optional — feedback still runs on transcript */
                 }
@@ -859,7 +849,6 @@ export function PracticeModal({
             await runAiFeedbackOnTake(
                 cloudAudioPath,
                 answer,
-                newShareId,
                 durationSecRef.current || take.durationSec,
             );
         } catch (e) {

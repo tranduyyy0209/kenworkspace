@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getHistoryWordsFromStorage, getWordFromStorage, getWordEntryFromStorage, setSavedStatusByWord, upsertSearchedWord, getSavedWordsFromStorage, } from "@/lib/library-storage";
 import { DictionaryEntry, WordRow } from "@/lib/types";

@@ -406,7 +406,7 @@ export function buildLessonVoiceScript(
     studentCount += 1;
   }
 
-  let dense = densifyTutorSpeechForLesson(out, d);
+  const dense = densifyTutorSpeechForLesson(out, d);
   dense.sort((a, b) => a.atSec - b.atSec);
   return dense;
 }

@@ -209,19 +209,6 @@ export function resolveVocabYoutubeSearchPlan(raw: string): VocabYoutubeSearchPl
   };
 }
 
-function segmentWindowText(
-  segments: YoutubeTranscriptSegment[],
-  index: number,
-  radius = 1,
-): string {
-  const from = Math.max(0, index - radius);
-  const to = Math.min(segments.length, index + radius + 1);
-  return segments
-    .slice(from, to)
-    .map((s) => s.text)
-    .join(" ");
-}
-
 function phraseSlideSize(query: string): number {
   const n = normalizePhraseForMatch(query).split(" ").filter(Boolean).length;
   if (n <= 1) return 1;

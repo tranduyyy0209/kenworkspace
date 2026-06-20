@@ -30,6 +30,8 @@ export function SelectionLookupStackShell({
         onPointerDown: pos.onPointerDown,
         onPointerMove: pos.onPointerMove,
         onPointerUp: pos.onPointerUp,
+        nudge: pos.nudge,
+        resetOffset: pos.resetOffset,
     };
 
     return (

@@ -28,7 +28,6 @@ import {
 import {
   YOUTUBE_LEARN_TASK_ID,
   YOUTUBE_VOCAB_COUNTER_KEY,
-  YOUTUBE_WATCH_COUNTER_KEY,
   syncYoutubeLearnTaskCompletion,
 } from "@/lib/daily-youtube-learn";
 

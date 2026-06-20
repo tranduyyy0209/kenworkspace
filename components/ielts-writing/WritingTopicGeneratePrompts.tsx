@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { authFetch } from "@/lib/auth-context";
 import { Loader2, RefreshCw, Sparkles } from "lucide-react";
 import type { TranslationKey } from "@/lib/i18n";

@@ -26,8 +26,8 @@ async function loadEngnovateReadingEvidence(): Promise<Record<string, EvidenceRo
 }
 
 export function getBundledReadingEvidenceRows(
-  setId: string,
-  testId: string,
+  _setId: string,
+  _testId: string,
 ): EvidenceRows | null {
   return null;
 }
@@ -45,7 +45,7 @@ export async function getBundledReadingEvidenceRowsAsync(
 export function hasBundledReadingEvidence(
   setId: string,
   testId: string,
-  minQuestions = 1,
+  _minQuestions = 1,
 ): boolean {
   return engnovateReadingContentKeys.has(readingEvidenceKey(setId, testId));
 }
@@ -53,7 +53,7 @@ export function hasBundledReadingEvidence(
 export function bundledToStoredExplanations(
   setId: string,
   testId: string,
-  source: StoredReadingExplanationSource = "bundled",
+  _source: StoredReadingExplanationSource = "bundled",
 ): Record<number, StoredReadingExplanationEntry> | null {
   return null;
 }
@@ -77,9 +77,9 @@ export async function bundledToStoredExplanationsAsync(
 }
 
 export function buildReviewFromBundledEvidence(
-  setId: string,
-  testId: string,
-  answers: Record<number, string>,
+  _setId: string,
+  _testId: string,
+  _answers: Record<number, string>,
 ) {
   return null;
 }

@@ -544,7 +544,7 @@ export function inferContextClue(
 function glossDomainMismatch(
   wrongLabel: string,
   sentence: string,
-  highlight: string,
+  _highlight: string,
 ): string | null {
   const lower = wrongLabel.toLowerCase();
   const s = sentence.toLowerCase();

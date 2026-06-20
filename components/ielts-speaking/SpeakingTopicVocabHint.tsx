@@ -33,6 +33,32 @@ function toIdeas(items: VocabItem[]): ReferenceVocabWord[] {
   }));
 }
 
+function groupVocabItems(
+  items: ReferenceVocabWord[],
+  t: (key: TranslationKey) => string,
+): Array<{ label: string; items: ReferenceVocabWord[] }> {
+  const mental: ReferenceVocabWord[] = [];
+  const health: ReferenceVocabWord[] = [];
+  const lifestyle: ReferenceVocabWord[] = [];
+
+  for (const item of items) {
+    const hay = `${item.word} ${item.note?.en ?? ""}`.toLowerCase();
+    if (/stress|mood|mental|mind|anxiety|relax|well-being|wellbeing/.test(hay)) {
+      mental.push(item);
+    } else if (/health|fit|shape|weight|exercise|workout|diet|gym|sport/.test(hay)) {
+      health.push(item);
+    } else {
+      lifestyle.push(item);
+    }
+  }
+
+  const groups: Array<{ label: string; items: ReferenceVocabWord[] }> = [];
+  if (health.length) groups.push({ label: t("speakingGuideVocabGroupHealth"), items: health });
+  if (lifestyle.length) groups.push({ label: t("speakingGuideVocabGroupLifestyle"), items: lifestyle });
+  if (mental.length) groups.push({ label: t("speakingGuideVocabGroupMental"), items: mental });
+  return groups;
+}
+
 function WordList({
   items,
   locale,
@@ -76,6 +102,14 @@ export function SpeakingTopicVocabHint({
   );
 
   const display = vocab ?? staticVocab;
+
+  const ideaGroups = useMemo(() => {
+    if (!display?.ideas.length) return [];
+    const grouped = groupVocabItems(display.ideas, t);
+    return grouped.length
+      ? grouped
+      : [{ label: t("speakingGuideIdeasLabel"), items: display.ideas }];
+  }, [display?.ideas, t]);
 
   const loadVocab = useCallback(async () => {
     const cached = readCachedTopicVocab(questionId);
@@ -176,20 +210,20 @@ export function SpeakingTopicVocabHint({
         </button>
         {open && display ? (
           <div className="space-y-3 border-t border-zinc-100 px-3 pb-3 pt-2 dark:border-zinc-800">
-            <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+            <p className="text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
               {t("speakingGuideAnswerIdeasBody")}
             </p>
-            {display.ideas.length > 0 ? (
-              <div>
-                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                  {t("speakingGuideIdeasLabel")}
+            {(ideaGroups).map((group) => (
+              <div key={group.label}>
+                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                  {group.label}
                 </p>
-                <WordList items={display.ideas} locale={locale} />
+                <WordList items={group.items} locale={locale} />
               </div>
-            ) : null}
+            ))}
             {display.reasons.length > 0 ? (
               <div>
-                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                   {t("speakingGuideReasonsLabel")}
                 </p>
                 <WordList items={display.reasons} locale={locale} />

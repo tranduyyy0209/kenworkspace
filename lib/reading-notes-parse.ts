@@ -325,7 +325,6 @@ export function parseMangledNotesInstruction(
             const t = bulletText.trim();
             const parts: InlinePart[] = [];
             const blankRe = /\b(\d+)\b/g;
-            const last = 0;
             let m: RegExpExecArray | null;
             const matches: Array<{ qNum: number; index: number; len: number }> =
                 [];

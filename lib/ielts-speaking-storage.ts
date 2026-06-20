@@ -243,9 +243,7 @@ export async function addQuestion(topicId: string, part: SpeakingPart, text: str
     const trimmed = text.trim();
     if (!trimmed)
         throw new Error("Question text is required.");
-    const data = await postJson<{
-        count: number;
-    }>(`${API}/topics/${topicId}/questions`, { part, text: trimmed });
+    await postJson<{ count: number }>(`${API}/topics/${topicId}/questions`, { part, text: trimmed });
     const list = await getJson<{
         id: string;
         topic_id: string;

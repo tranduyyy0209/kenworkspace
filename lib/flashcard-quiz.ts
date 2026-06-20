@@ -11,7 +11,6 @@ import {
 } from "@/lib/flashcard-quiz-external-pool";
 import {
   cardContextGloss,
-  formatContextOptionLabel,
 } from "@/lib/flashcard-context-gloss";
 import { sanitizeQuizDisplayText, quizTextHasVietnamese } from "@/lib/flashcard-quiz-text-sanitize";
 import { bracketHighlightInSentence } from "@/lib/flashcard-context-highlight";
@@ -136,7 +135,7 @@ export function buildContextMeaningMc(
  */
 export function buildSentencePickMc(
   target: Flashcard,
-  pool: Flashcard[],
+  _pool: Flashcard[],
 ): {
   lemma: string;
   options: { id: string; label: string }[];

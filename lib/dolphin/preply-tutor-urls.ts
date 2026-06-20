@@ -1,6 +1,5 @@
 import type { Subject } from "@/lib/preply-chat-scenario";
 import { SUBJECT_VALUES } from "@/lib/preply-chat-scenario";
-import { randInt } from "@/lib/dolphin/human-random";
 
 /**
  * Default filters (price band, sort) — applied on top of any subject slug.

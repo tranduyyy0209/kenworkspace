@@ -17,12 +17,12 @@ import {
   AddFlashcardModal,
   HighlightableSegment,
   HighlightsContext,
-  HighlightToolbar,
   getSelectionHighlightInfo,
   useHighlights,
   type Highlight,
 } from "@/components/ielts";
-import { TranslationDetailContent } from "@/components/lookup/translation-detail-content";
+import { SelectionLookupDetailBody } from "@/components/lookup/selection-lookup-detail-body";
+import { SelectionLookupToolbarWithShortcuts } from "@/components/lookup/selection-lookup-toolbar-with-shortcuts";
 import { shouldDismissSelectionLookup } from "@/components/lookup/selection-lookup-floating";
 import { createAsyncGenerationGuard } from "@/lib/async-generation-guard";
 import {
@@ -34,11 +34,10 @@ import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
 import { SelectionLookupStackShell } from "@/components/lookup/selection-lookup-stack-shell";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
-import type { DictionaryEntry, TranslationLookupResult } from "@/lib/types";
+import type { TranslationLookupResult } from "@/lib/types";
 
 type ClientCacheEntry<T> = { at: number; value: T };
 const LOOKUP_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 3; // 3 days
-const defineClientCache = new Map<string, ClientCacheEntry<DictionaryEntry>>();
 const translateClientCache = new Map<string, ClientCacheEntry<TranslationLookupResult>>();
 function getClientCache<T>(m: Map<string, ClientCacheEntry<T>>, k: string): T | null {
   const hit = m.get(k);
@@ -386,15 +385,10 @@ function EngooLessonBody({
 }) {
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [toolbar, setToolbar] = useState<ToolbarState | null>(null);
-  const [lookupOpen, setLookupOpen] = useState<"define" | "translate" | null>(null);
-  const [defineLoading, setDefineLoading] = useState(false);
-  const [defineError, setDefineError] = useState<string | null>(null);
-  const [defineResult, setDefineResult] = useState<DictionaryEntry | null>(null);
-  const [defineExpanded, setDefineExpanded] = useState(false);
   const [translateLoading, setTranslateLoading] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
   const [translateResult, setTranslateResult] = useState<TranslationLookupResult | null>(null);
-  const defineAbortRef = useRef<AbortController | null>(null);
+  const [lookupDetailOpen, setLookupDetailOpen] = useState(false);
   const translateAbortRef = useRef<AbortController | null>(null);
   const translateGenGuard = useRef(createAsyncGenerationGuard());
   const lessonLookupRef = useRef<HTMLDivElement>(null);
@@ -544,7 +538,7 @@ function EngooLessonBody({
   const closeLessonLookup = useCallback(() => {
     window.getSelection()?.removeAllRanges();
     setToolbar(null);
-    setLookupOpen(null);
+    setLookupDetailOpen(false);
   }, []);
 
   const lookupPositionKey = toolbar
@@ -590,60 +584,15 @@ function EngooLessonBody({
     setToolbar(null);
   }, [toolbar, removeHighlight]);
 
-  const handleFlashcardClick = useCallback((word: string) => {
-    setFlashcardInitialWord(word);
-    setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
-    setShowFlashcardModal(true);
-    window.getSelection()?.removeAllRanges();
-    setToolbar(null);
-    setLookupOpen(null);
-  }, [toolbar?.sentenceContext]);
-
-  const runDefine = useCallback(async (text: string) => {
-    const w = text.trim();
-    if (!w) return;
-    translateAbortRef.current?.abort();
-    const cacheKey = w.toLowerCase();
-    const cached = getClientCache(defineClientCache, cacheKey);
-    if (cached) {
-      setLookupOpen("define");
-      setDefineLoading(false);
-      setDefineError(null);
-      setDefineResult(cached);
-      setDefineExpanded(false);
-      return;
-    }
-
-    defineAbortRef.current?.abort();
-    const ctrl = new AbortController();
-    defineAbortRef.current = ctrl;
-    setLookupOpen("define");
-    setDefineLoading(true);
-    setDefineError(null);
-    setDefineResult(null);
-    setDefineExpanded(false);
-    try {
-      const res = await fetch("/api/define", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ word: w }),
-        signal: ctrl.signal,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setDefineError((data as { error?: string }).error ?? "Search failed.");
-        return;
-      }
-      const parsed = data as DictionaryEntry;
-      setDefineResult(parsed);
-      setClientCache(defineClientCache, cacheKey, parsed);
-    } catch (e) {
-      if ((e as Error)?.name === "AbortError") return;
-      setDefineError("Cannot load definition right now.");
-    } finally {
-      if (!ctrl.signal.aborted) setDefineLoading(false);
-    }
-  }, []);
+  const handleFlashcardClick = useCallback(
+    (word: string) => {
+      setFlashcardInitialWord(word);
+      setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
+      setShowFlashcardModal(true);
+      closeLessonLookup();
+    },
+    [closeLessonLookup, toolbar?.sentenceContext],
+  );
 
   const runTranslate = useCallback(async (text: string, context?: string | null) => {
     const t = text.trim();
@@ -657,7 +606,6 @@ function EngooLessonBody({
       if (!translateGenGuard.current.isStale(gen)) fn();
     };
 
-    setLookupOpen("translate");
     setTranslateError(null);
     setTranslateResult(null);
 
@@ -711,23 +659,29 @@ function EngooLessonBody({
     }
   }, []);
 
+  const openLessonLookup = useCallback(() => {
+    if (!toolbar) return;
+    const text = toolbar.selectedText.trim();
+    if (!text) return;
+    setLookupDetailOpen(true);
+    void runTranslate(text, toolbar.sentenceContext);
+  }, [toolbar, runTranslate]);
+
   useEffect(() => {
     if (!toolbar) {
       translateAbortRef.current?.abort();
       translateGenGuard.current.start();
-      setLookupOpen(null);
+      setLookupDetailOpen(false);
       setTranslateResult(null);
       setTranslateLoading(false);
       setTranslateError(null);
       return;
     }
-    const text = toolbar.selectedText.trim();
-    if (!text) return;
-    setLookupOpen("translate");
-    setDefineResult(null);
-    setDefineError(null);
-    void runTranslate(text, toolbar.sentenceContext);
-  }, [toolbar?.selectedText, toolbar?.sentenceContext, runTranslate]);
+    setLookupDetailOpen(false);
+    setTranslateResult(null);
+    setTranslateLoading(false);
+    setTranslateError(null);
+  }, [lookupPositionKey]);
 
   return (
     <>
@@ -993,93 +947,44 @@ function EngooLessonBody({
           }}
           positionKey={lookupPositionKey}
           zIndex={49}
-          remeasureDeps={[lookupOpen, defineResult, translateResult, translateLoading, defineLoading]}
+          remeasureDeps={[lookupDetailOpen, translateResult, translateLoading]}
         >
-            <HighlightToolbar
-              embedded
-              x={0}
-              y={0}
+          {!lookupDetailOpen ? (
+            <SelectionLookupToolbarWithShortcuts
+              word={toolbar.selectedText}
+              showHighlight
               hasHighlightId={Boolean(toolbar.highlightId)}
-              selectedText={toolbar.selectedText}
               onHighlight={handleHighlightClick}
               onUnhighlight={handleUnhighlightClick}
-              onSearch={(t) => void runDefine(t)}
-              onTranslate={(t) => void runTranslate(t, toolbar.sentenceContext)}
-              onFlashcard={handleFlashcardClick}
+              onLookup={openLessonLookup}
+              onAdd={() => {
+                const w = toolbar.selectedText.trim();
+                if (w) handleFlashcardClick(w);
+              }}
             />
+          ) : null}
+          {lookupDetailOpen ? (
             <div
               data-lookup-ui="panel"
               className="flex w-[min(92vw,460px)] max-h-[min(70vh,480px)] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
             >
               <LookupPanelHeader
                 word={toolbar.selectedText}
-                ipa={lookupOpen === "define" ? defineResult?.senses?.[0]?.ipaUs : translateResult?.ipaUs}
-                partOfSpeech={
-                  lookupOpen === "define"
-                    ? defineResult?.senses?.[0]?.partOfSpeech
-                    : translateResult?.senses?.[0]?.partOfSpeech
-                }
-                meaning={
-                  lookupOpen === "define"
-                    ? defineResult?.senses?.[0]?.meaning
-                    : translateResult?.translation
-                }
-                loading={lookupOpen === "define" ? defineLoading : translateLoading}
+                ipa={translateResult?.ipaUs}
+                partOfSpeech={translateResult?.senses?.[0]?.partOfSpeech}
+                meaning={translateResult?.translation}
+                loading={translateLoading && !translateResult}
                 onClose={closeLessonLookup}
               />
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
-            {lookupOpen === "define" ? (
-              defineLoading ? (
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">Loading…</p>
-              ) : defineError ? (
-                <p className="mt-2 text-xs text-red-600 dark:text-red-300">{defineError}</p>
-              ) : defineResult?.senses?.length ? (
-                <div className="mt-2 space-y-2">
-                  {defineResult.senses
-                    .slice(0, defineExpanded ? 6 : 3)
-                    .map((s, idx) => (
-                      <div
-                        key={`${s.partOfSpeech}-${idx}`}
-                        className="rounded-xl bg-zinc-50 px-3 py-2 text-xs text-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-100"
-                      >
-                        <p className="font-semibold">
-                          <span className="mr-1.5 inline-flex items-center rounded-full bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white dark:bg-zinc-100 dark:text-zinc-900">
-                            {s.partOfSpeech.toUpperCase()}
-                          </span>
-                          <span className="opacity-80">{s.level}</span>
-                          <span className="ml-1.5 font-normal opacity-70">{s.ipaUs}</span>
-                        </p>
-                        <p className="mt-1 font-medium">{s.meaning}</p>
-                        {s.examples?.[0] ? (
-                          <p className="mt-1 text-zinc-600 dark:text-zinc-300">“{s.examples[0]}”</p>
-                        ) : null}
-                      </div>
-                    ))}
-                  {defineResult.senses.length > 3 ? (
-                    <button
-                      type="button"
-                      className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setDefineExpanded((v) => !v)}
-                    >
-                      {defineExpanded ? "Show less" : `Show more (${defineResult.senses.length})`}
-                    </button>
-                  ) : null}
-                </div>
-              ) : null
-            ) : null}
-
-            {lookupOpen !== "define" ? (
-              translateLoading ? (
-                <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Translating…</p>
-              ) : translateError ? (
-                <p className="mt-2 text-xs text-red-600 dark:text-red-300">{translateError}</p>
-              ) : translateResult ? (
-                <TranslationDetailContent result={translateResult} omitPrimary />
-              ) : null
-            ) : null}
+                <SelectionLookupDetailBody
+                  translateLoading={translateLoading}
+                  translateError={translateError}
+                  translateResult={translateResult}
+                />
+              </div>
             </div>
-          </div>
+          ) : null}
         </SelectionLookupStackShell>
       ) : null}
 

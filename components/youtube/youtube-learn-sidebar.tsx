@@ -12,8 +12,8 @@ import {
 import { AddFlashcardModal } from "@/components/ielts";
 import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
 import { SelectionLookupFloating } from "@/components/lookup/selection-lookup-floating";
-import { SelectionLookupToolbar } from "@/components/lookup/selection-lookup-toolbar";
-import { TranslationDetailContent } from "@/components/lookup/translation-detail-content";
+import { SelectionLookupDetailBody } from "@/components/lookup/selection-lookup-detail-body";
+import { SelectionLookupToolbarWithShortcuts } from "@/components/lookup/selection-lookup-toolbar-with-shortcuts";
 import { useSelectionLookupPanel } from "@/components/lookup/use-selection-lookup-panel";
 import {
   incrementYoutubeVocabCounter,
@@ -346,16 +346,10 @@ export function YoutubeLearnSidebar({
 
   const {
     lookupOpen,
-    defineLoading,
-    defineError,
-    defineResult,
-    defineExpanded,
-    setDefineExpanded,
     translateLoading,
     translateError,
     translateResult,
-    runDefine,
-    runTranslate,
+    runLookup,
     resetLookup,
   } = useSelectionLookupPanel(lookupSelection);
 
@@ -412,31 +406,15 @@ export function YoutubeLearnSidebar({
         seekToTime(Math.min(max, playbackState.currentTime + SEEK_STEP_SECONDS));
         return;
       }
-      if (e.key === "a" || e.key === "A") {
-        if (selection?.text.trim()) {
-          e.preventDefault();
-          openFlashcard();
-        }
-        return;
-      }
-      if (e.key === "s" || e.key === "S") {
-        if (selection?.text.trim()) {
-          e.preventDefault();
-          void runDefine(selection.text);
-        }
-      }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     flashcardWord,
-    openFlashcard,
     playbackState.currentTime,
     playbackState.duration,
-    runDefine,
     seekToTime,
-    selection,
     togglePlayback,
   ]);
 
@@ -664,67 +642,34 @@ export function YoutubeLearnSidebar({
           articleRootRef={transcriptRootRef}
           onClose={closeLookup}
           toolbar={
-            <SelectionLookupToolbar
-              onSearch={() => void runDefine(selection.text)}
-              onTranslate={() =>
-                void runTranslate(selection.text, selection.sentenceContext)
-              }
-              onAdd={openFlashcard}
-              word={selection.text}
-            />
+            !lookupOpen && selection ? (
+              <SelectionLookupToolbarWithShortcuts
+                word={selection.text}
+                onLookup={() => runLookup(selection.text, selection.sentenceContext)}
+                onAdd={openFlashcard}
+              />
+            ) : undefined
           }
           header={
-            <LookupPanelHeader
-              word={selection.text}
-              ipa={defineResult?.senses?.[0]?.ipaUs}
-              partOfSpeech={defineResult?.senses?.[0]?.partOfSpeech}
-              meaning={defineResult?.senses?.[0]?.meaning}
-              loading={defineLoading || translateLoading}
-              onClose={closeLookup}
-            />
+            lookupOpen ? (
+              <LookupPanelHeader
+                word={selection.text}
+                ipa={translateResult?.ipaUs}
+                partOfSpeech={translateResult?.senses?.[0]?.partOfSpeech}
+                meaning={translateResult?.translation}
+                loading={translateLoading && !translateResult}
+                onClose={closeLookup}
+              />
+            ) : undefined
           }
         >
-          {lookupOpen === "define" && defineResult ? (
-            <div className="space-y-2 text-sm">
-              {(defineExpanded ? defineResult.senses : defineResult.senses.slice(0, 2)).map(
-                (s, i) => (
-                  <div key={i}>
-                    <p className="font-medium text-zinc-800 dark:text-zinc-200">{s.meaning}</p>
-                    {s.examples?.[0] ? (
-                      <p className="mt-0.5 text-xs text-zinc-500">{s.examples[0]}</p>
-                    ) : null}
-                  </div>
-                ),
-              )}
-              {defineResult.senses.length > 2 && (
-                <button
-                  type="button"
-                  className="text-xs font-semibold text-sky-600 dark:text-sky-400"
-                  onClick={() => setDefineExpanded((v) => !v)}
-                >
-                  {defineExpanded ? "Show less" : "Show more"}
-                </button>
-              )}
-            </div>
-          ) : lookupOpen === "define" && defineLoading ? (
-            <div className="flex justify-center py-4">
-              <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
-            </div>
-          ) : lookupOpen === "define" && defineError ? (
-            <p className="text-xs text-red-500">{defineError}</p>
-          ) : translateResult ? (
-            <TranslationDetailContent result={translateResult} />
-          ) : translateLoading ? (
-            <div className="flex justify-center py-4">
-              <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
-            </div>
-          ) : translateError ? (
-            <p className="text-xs text-red-500">{translateError}</p>
-          ) : (
-            <p className="text-xs text-zinc-500">
-              Search for a definition, translate, or add to flashcards.
-            </p>
-          )}
+          {lookupOpen ? (
+            <SelectionLookupDetailBody
+              translateLoading={translateLoading}
+              translateError={translateError}
+              translateResult={translateResult}
+            />
+          ) : null}
         </SelectionLookupFloating>
       )}
 

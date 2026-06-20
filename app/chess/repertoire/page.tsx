@@ -3,8 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Chess } from "chess.js";
-import {
-  ArrowLeft, BookOpen, ChevronRight, Edit2, Loader2,
+import { Edit2, Loader2,
   Plus, RotateCcw, StickyNote, Trash2, Upload, X,
 } from "lucide-react";
 import { useAuth, authFetch } from "@/lib/auth-context";
@@ -477,7 +476,7 @@ function LineForm({ line, onDone }: {
       catch { break; }
     }
     fetchExplorer(chess.fen());
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   }, [moves]);
 
   function parsePgn() {

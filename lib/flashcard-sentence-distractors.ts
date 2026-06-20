@@ -124,16 +124,6 @@ function breakInfinitiveTail(correct: string, phrase: string): string | null {
   );
 }
 
-function dropRequiredPreposition(
-  correct: string,
-  phrase: string,
-): string | null {
-  if (!/\b(?:out|off|up|down|on|over|away|back)\s+of\b/i.test(phrase)) {
-    return null;
-  }
-  return wrongTrailingParticle(correct, phrase);
-}
-
 function addExtraPrepositionInPhrase(
   correct: string,
   phrase: string,

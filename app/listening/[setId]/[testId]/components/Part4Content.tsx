@@ -12,7 +12,6 @@ import {
     type NotesSection,
 } from "@/lib/listening-notes-schema";
 import { NotesStructuredRenderer } from "./shared/NotesStructuredRenderer";
-import { QBadge } from "./shared/QBadge";
 import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";
 import { SingleChoiceSection } from "./shared/SingleChoiceSection";
 import { ieltsPlainInstructionsClass, listeningSectionCardClass, notesTitleCenteredClass, } from "./shared/questionStyles";

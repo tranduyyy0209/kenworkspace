@@ -60,7 +60,14 @@ export function ReadingAnswerFeedback({
     if (correct === null || !submitted) return null;
 
     const isWrong = correct === false;
-    const hasPreloaded = Boolean(preloadedExplanation?.evidenceText?.trim());
+    const hasPreloaded = Boolean(
+        preloadedExplanation?.evidenceText?.trim() ||
+            preloadedExplanation?.passageExplanation?.trim() ||
+            preloadedExplanation?.answerExplanation?.trim() ||
+            preloadedExplanation?.reasonForCorrectness?.trim() ||
+            preloadedExplanation?.whyOthersWrong?.trim() ||
+            preloadedExplanation?.raw?.trim(),
+    );
     const canExplainWithCard = isWrong && showExplanation && hasPreloaded;
     const canExplainWithFetch =
         isWrong && showExplanation && !hasPreloaded && Boolean(explanationParams);
@@ -68,6 +75,9 @@ export function ReadingAnswerFeedback({
     const tutorCompact = compact || correct === true;
 
     if (!isWrong && !showTutor) return null;
+    if (isWrong && compact && !canExplainWithCard && !canExplainWithFetch && !showTutor) {
+        return null;
+    }
 
     const evidenceQuotes = preloadedExplanation?.evidenceText?.trim()
         ? [preloadedExplanation.evidenceText.trim()]
@@ -94,7 +104,7 @@ export function ReadingAnswerFeedback({
 
     const showWrongAnswerLine = isWrong && Boolean(correctText);
     const answerLineClickable = (canExplainWithCard && hasPreloaded) || canSeek;
-    const tutorInlineWithCorrect = showTutor && isWrong && !hideCorrectLine && !compact;
+    const tutorInlineWithWrong = showTutor && isWrong && !hideCorrectLine && !compact;
 
     return (
         <div
@@ -128,10 +138,12 @@ export function ReadingAnswerFeedback({
                             </span>
                         )
                     ) : null}
-                    {tutorInlineWithCorrect ? (
+                    {tutorInlineWithWrong ? (
                         <IeltsQuestionTutorChat
                             questionNumber={questionNumber!}
                             isCorrect={correct}
+                            explanation={preloadedExplanation}
+                            fallbackAnswer={correctText ?? null}
                             compact={tutorCompact}
                             inline
                         />
@@ -183,10 +195,12 @@ export function ReadingAnswerFeedback({
                 />
             ) : null}
 
-            {showTutor && !tutorInlineWithCorrect ? (
+            {showTutor && !tutorInlineWithWrong ? (
                 <IeltsQuestionTutorChat
                     questionNumber={questionNumber}
                     isCorrect={correct}
+                    explanation={preloadedExplanation}
+                    fallbackAnswer={correctText ?? null}
                     compact={tutorCompact}
                 />
             ) : null}

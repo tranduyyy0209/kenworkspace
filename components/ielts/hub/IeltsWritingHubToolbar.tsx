@@ -100,7 +100,7 @@ export function IeltsWritingHubToolbar({
             active={taskFilter === 0}
             onClick={() => onTaskFilterChange(0)}
           >
-            {t("ieltsHubAllTests")}
+            {t("ieltsHubFullTest")}
             <span className="ml-1 opacity-60">({fullCount})</span>
           </IeltsHubSegment>
           <IeltsHubSegment

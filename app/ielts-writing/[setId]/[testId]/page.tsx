@@ -19,7 +19,6 @@ import {
     HighlightsContext,
     WritingFeedbackPanel,
     WritingReviewButton,
-    type Highlight,
 } from "@/components/ielts";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import {
@@ -251,18 +250,12 @@ export default function WritingTestPage() {
             const rawEnd = r.toString().length;
             if (rawStart >= rawEnd)
                 return null;
-            const text = segment.textContent ?? "";
-            const isWordChar = (ch: string) => /[\w'-]/.test(ch);
-            let start = rawStart;
-            let end = rawEnd;
-            while (start > 0 && isWordChar(text[start - 1]))
-                start--;
-            while (end < text.length && isWordChar(text[end]))
-                end++;
-            if (start >= end)
-                return null;
+            const start = rawStart;
+            const end = rawEnd;
             const rect = range.getBoundingClientRect();
-            const highlightId = highlights.find((h) => h.segmentId === segmentId && start >= h.start && end <= h.end)?.id;
+            const highlightId = highlights.find(
+                (h) => h.segmentId === segmentId && start < h.end && end > h.start,
+            )?.id;
             return {
                 segmentId,
                 start,

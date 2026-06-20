@@ -9,24 +9,19 @@ import {
   normalizeSort,
   playSound,
   puzzleTagAccentClasses,
-  readPuzzleLibraryNav,
-  writePuzzleLibraryNav,
-  PuzzleMiniBoard,
 } from "./chess-workspace-shared";
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
-import { toast } from "react-toastify";
 import {
-  ArrowLeft, BookOpen, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Copy,
-  Crown, Filter, Flag, Lightbulb, Loader2, MessageSquare, Mic, MicOff, Microscope, Play,
-  RefreshCw, Send, Star, Swords, Trophy, Undo2, Users,
-  Volume2, VolumeX, X, Zap,
+  ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight,
+  Crown, Filter, Flag, Lightbulb, Loader2,
+  RefreshCw, Star, Trophy, Undo2,
+  Volume2, VolumeX, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { authFetch, useAuth } from "@/lib/auth-context";
+import { authFetch } from "@/lib/auth-context";
 import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
 import {
   CHESS_PUZZLES_DAILY_COUNTER_KEY,
@@ -39,42 +34,14 @@ import {
   buildLevel3Hint,
   type PuzzleHint,
 } from "@/lib/puzzleHints";
-import { supabase } from "@/lib/supabase";
-import { createChessGame, getChessGame, joinChessGame, updateChessGame, type ChessGame } from "@/lib/chess-storage";
-import { useMeetCall } from "@/lib/meet-call-context";
 import { type BuiltInPuzzle } from "@/lib/chess-puzzles-data";
-function ChessSectionSkeleton({ label }: { label: string }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-zinc-400">
-      <Loader2 className="h-8 w-8 animate-spin" />
-      <p className="text-sm">{label}</p>
-    </div>
-  );
-}
-
-const GameReview = dynamic(() => import("./game-review").then((m) => m.GameReview), {
-  ssr: false,
-  loading: () => <ChessSectionSkeleton label="Loading game review…" />,
-});
-const OpeningTrainer = dynamic(() => import("./opening-trainer").then((m) => m.OpeningTrainer), {
-  ssr: false,
-  loading: () => <ChessSectionSkeleton label="Loading opening trainer…" />,
-});
-const EndgameTrainer = dynamic(() => import("./endgame-trainer").then((m) => m.EndgameTrainer), {
-  ssr: false,
-  loading: () => <ChessSectionSkeleton label="Loading endgame trainer…" />,
-});
-const PuzzleRush = dynamic(() => import("./puzzle-rush").then((m) => m.PuzzleRush), {
-  ssr: false,
-  loading: () => <ChessSectionSkeleton label="Loading Puzzle Rush…" />,
-});
-import { ChessMoveAnnounceChip } from "@/components/chess-move-announce-chip";
 import { useChessMoveAnnouncement } from "@/hooks/use-chess-move-announcement";
+import { ChessMoveAnnounceChip } from "@/components/chess-move-announce-chip";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import type { Move } from "chess.js";
 import type { Arrow as ChessboardArrow } from "react-chessboard";
 import { defaultArrowOptions } from "react-chessboard";
-import { ChessBoardWrapper, computeChessBoardSize, useChessBoardSize } from "@/components/chess/ChessBoardWrapper";
+import { ChessBoardWrapper } from "@/components/chess/ChessBoardWrapper";
 import { BoardLayoutShell } from "@/components/chess/board-layout-shell";
 import {
   FeedbackPanel,
@@ -86,7 +53,6 @@ import {
   SidebarButton,
 } from "@/components/chess/board-workspace";
 import { GamePuzzleCoachChat } from "@/components/chess/GamePuzzleCoachChat";
-import { ChessMoveHistoryPanel, historyFromPgn } from "@/components/chess/chess-move-history-panel";
 import { squareStylesForLastMove } from "@/components/chess/move-highlight-styles";
 import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
 
@@ -102,13 +68,8 @@ import {
   buildGamePuzzleLesson,
   uciToSan,
 } from "@/lib/chess/game-puzzle-lesson";
-import type { GamePuzzleNav } from "@/lib/chess/game-puzzle-nav";
 import {
   CHESS_PUZZLE_PROGRESS_EVENT,
-  clearGamePuzzleNav,
-  GAME_PUZZLES_PAGE_SIZE,
-  readGamePuzzleNav,
-  writeGamePuzzleNav,
 } from "@/lib/chess/game-puzzle-nav";
 export type { LibraryPuzzle };
 
@@ -291,7 +252,6 @@ function PaginationStrip({
 type PuzzleProgressFilter = "all" | "unsolved" | "solved";
 
 export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve: (p: LibraryPuzzle, nav: LibraryPuzzleNav) => void }) {
-  const { user } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -449,7 +409,7 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
         if (!ctrl.signal.aborted && epoch === fetchEpochRef.current) setLoading(false);
       }
     },
-    [user],
+    [],
   );
 
   // Stringified arrays for stable equality comparisons in filterRef.
@@ -479,7 +439,7 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
 
     filterRef.current = { activeLevel, themesKey, openingsKey, sort, progressFilter };
     void load(activeLevel, selectedThemes, selectedOpenings, sort, page, progressFilter);
-  }, [activeLevel, selectedThemes, selectedOpenings, themesKey, openingsKey, sort, progressFilter, page, load, user]);
+  }, [activeLevel, selectedThemes, selectedOpenings, themesKey, openingsKey, sort, progressFilter, page, load]);
 
   useEffect(() => {
     if (total <= 0) return;
@@ -547,9 +507,6 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
   const safePage = Math.min(page, totalPages);
   const rangeStart = total === 0 ? 0 : (safePage - 1) * LIBRARY_PAGE_SIZE + 1;
   const rangeEnd = total === 0 ? 0 : Math.min(safePage * LIBRARY_PAGE_SIZE, total);
-  const visiblePages = puzzleVisiblePages(safePage, totalPages);
-
-  const formattedTotal = totalIsCapped ? `${total.toLocaleString()}+` : total.toLocaleString();
   const progressPct =
     levelGrandTotal > 0
       ? Math.min(100, Math.round((solvedCount / levelGrandTotal) * 1000) / 10)
@@ -1346,7 +1303,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       }
     }, 600);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [setupMove]);
 
   // Fetch wrong-move explanation from AI (non-blocking)
@@ -1389,7 +1346,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     setGameLessonAi(null);
     setLoadingGameLesson(false);
     setAnswerRevealed(false);
-  }, [isLibrary, libraryPuzzleId]);
+  }, [isLibrary, libraryPuzzleId, libraryThemesKey]);
 
   const gameLesson = useMemo(() => {
     if (!gamePuzzle) return null;
@@ -1791,7 +1748,10 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       ? `Your game · move ${gamePuzzle.fullmove}`
       : `Puzzle #${(puzzle as LibraryPuzzle).id}`;
   const level   = puzzle.level;
-  const themes  = isLibrary ? (puzzle as LibraryPuzzle).themes : [];
+  const themes  = useMemo(
+    () => (isLibrary ? (puzzle as LibraryPuzzle).themes : []),
+    [isLibrary, puzzle],
+  );
 
   // ── Progressive hints (theme-derived) ──────────────────────────────────
   // Level 1: motif name. Level 2: piece + origin. Level 3: file/rank hint.
@@ -1822,7 +1782,6 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   const totalPlayerMoves   = Math.max(1, Math.ceil(solMoves.length / 2));
   const currentPlayerMove  = Math.min(Math.floor(moveIdx / 2) + 1, totalPlayerMoves);
   const solMoveCount       = solMoves.length;
-  const lineStepLabel      = solMoveCount === 0 ? 0 : Math.min(moveIdx + 1, solMoveCount);
   const progressPct        = result === "solved"
     ? 100
     : solMoveCount === 0
@@ -1856,7 +1815,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       }
     }
     return chess.history({ verbose: true }) as Move[];
-  }, [replayCursor, puzzle.fen, setupMove, solMoves, fen, chess]);
+  }, [replayCursor, puzzle.fen, setupMove, solMoves, chess]);
 
   const sideToMove = chess.turn();
 
@@ -2032,6 +1991,8 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                     </div>
                   </div>
                 )}
+
+                <ChessMoveAnnounceChip text={moveAnnounceChip} />
 
                 {result === "solved" && (
                   <div className="flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-1 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400">

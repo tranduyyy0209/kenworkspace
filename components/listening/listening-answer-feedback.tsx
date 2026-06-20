@@ -37,7 +37,6 @@ export function ListeningAnswerFeedback({
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(initialOpen);
-  const [showDetail, setShowDetail] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const { t } = useI18n();
   const tutorAvailable = useIeltsQuestionTutorAvailable();
@@ -47,22 +46,28 @@ export function ListeningAnswerFeedback({
   }, [initialOpen]);
 
   useEffect(() => {
-    if (!open && !showDetail) return;
+    if (!open) return;
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (containerRef.current?.contains(target)) return;
       setOpen(false);
-      setShowDetail(false);
     };
     document.addEventListener("mousedown", onPointerDown);
     return () => document.removeEventListener("mousedown", onPointerDown);
-  }, [open, showDetail]);
+  }, [open]);
 
   if (correct === null || !submitted) return null;
 
   const isWrong = correct === false;
-  const hasPreloaded = Boolean(preloadedExplanation?.evidenceText?.trim());
+  const hasPreloaded = Boolean(
+    preloadedExplanation?.evidenceText?.trim() ||
+      preloadedExplanation?.passageExplanation?.trim() ||
+      preloadedExplanation?.answerExplanation?.trim() ||
+      preloadedExplanation?.reasonForCorrectness?.trim() ||
+      preloadedExplanation?.whyOthersWrong?.trim() ||
+      preloadedExplanation?.raw?.trim(),
+  );
   const hasDetailed = Boolean(
     detailedExplanation &&
       (detailedExplanation.answerExplanation ||
@@ -71,7 +76,7 @@ export function ListeningAnswerFeedback({
         detailedExplanation.whyOthersWrong ||
         detailedExplanation.raw),
   );
-  const canExplain = isWrong && showExplanation && hasPreloaded;
+  const canExplain = isWrong && showExplanation && (hasPreloaded || hasDetailed);
   const showTutor = tutorAvailable && questionNumber != null;
   const tutorCompact = compact || correct === true;
 
@@ -88,14 +93,11 @@ export function ListeningAnswerFeedback({
 
   const closeExplanation = () => {
     setOpen(false);
-    setShowDetail(false);
   };
 
   const handleAnswerClick = () => {
     if (canExplain) {
-      const next = !open;
-      setOpen(next);
-      setShowDetail(false);
+      setOpen(!open);
     }
     if (canSeek && onJumpToEvidence) {
       onJumpToEvidence(evidenceQuotes, questionNumber);
@@ -109,7 +111,7 @@ export function ListeningAnswerFeedback({
 
   const showWrongAnswerLine = isWrong && Boolean(correctText);
   const answerLineClickable = canExplain || canSeek;
-  const tutorInlineWithCorrect = showTutor && isWrong && !hideCorrectLine && !compact;
+  const tutorInlineWithWrong = showTutor && isWrong && !hideCorrectLine && !compact;
 
   return (
     <div
@@ -139,10 +141,13 @@ export function ListeningAnswerFeedback({
               </span>
             )
           ) : null}
-          {tutorInlineWithCorrect ? (
+          {tutorInlineWithWrong ? (
             <IeltsQuestionTutorChat
               questionNumber={questionNumber!}
               isCorrect={correct}
+              explanation={preloadedExplanation}
+              detailedExplanation={detailedExplanation}
+              fallbackAnswer={correctText ?? null}
               compact={tutorCompact}
               inline
             />
@@ -193,7 +198,7 @@ export function ListeningAnswerFeedback({
         </button>
       ) : null}
 
-      {isWrong && canExplain && open && preloadedExplanation ? (
+      {isWrong && canExplain && open && preloadedExplanation && !hasDetailed ? (
         <ExplanationCard
           data={preloadedExplanation}
           fallbackAnswer={correctText ?? undefined}
@@ -205,31 +210,23 @@ export function ListeningAnswerFeedback({
       ) : null}
 
       {isWrong && canExplain && hasDetailed && open ? (
-        <div className="mt-1">
-          {!showDetail ? (
-            <button
-              type="button"
-              onClick={() => setShowDetail(true)}
-              className={ieltsLinkClass}
-            >
-              {t("ieltsExplainMore")}
-            </button>
-          ) : (
-            <ExplanationCard
-              data={detailedExplanation!}
-              fallbackAnswer={correctText ?? undefined}
-              onJumpToEvidence={onJumpToEvidence}
-              onClose={() => setShowDetail(false)}
-              reviewedKey={reviewedKey ? `${reviewedKey}:detail` : undefined}
-            />
-          )}
-        </div>
+        <ExplanationCard
+          data={detailedExplanation!}
+          fallbackAnswer={correctText ?? undefined}
+          onJumpToEvidence={onJumpToEvidence}
+          onClose={closeExplanation}
+          reviewedKey={reviewedKey ? `${reviewedKey}:detail` : undefined}
+          className={compact ? "text-sm" : ""}
+        />
       ) : null}
 
-      {showTutor && !tutorInlineWithCorrect ? (
+      {showTutor && !tutorInlineWithWrong ? (
         <IeltsQuestionTutorChat
           questionNumber={questionNumber}
           isCorrect={correct}
+          explanation={preloadedExplanation}
+          detailedExplanation={detailedExplanation}
+          fallbackAnswer={correctText ?? null}
           compact={tutorCompact}
         />
       ) : null}

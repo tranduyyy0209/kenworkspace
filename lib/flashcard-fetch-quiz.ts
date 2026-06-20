@@ -30,7 +30,6 @@ import { isValidAiPassageBlock } from "@/lib/flashcard-passage-validate";
 import { quizHasAnyStep } from "@/lib/flashcard-quiz-practice";
 import {
   prepareInstantPracticeRound,
-  prepareQuizForPracticeRound,
   shuffleQuizMcOptions,
 } from "@/lib/flashcard-quiz-present";
 import {

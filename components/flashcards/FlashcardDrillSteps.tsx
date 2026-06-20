@@ -21,10 +21,8 @@ import {
 } from "@/lib/flashcard-quiz";
 import {
   firstTypingHint,
-  gapUsesTypingInput,
   secondTypingHint,
 } from "@/lib/flashcard-gap-typing";
-import { gapHasMcOptions } from "@/lib/flashcard-gap-mc";
 import { orderAnswerMatches } from "@/lib/flashcard-quiz-order";
 import { fillTemplate } from "@/lib/fill-template";
 import {

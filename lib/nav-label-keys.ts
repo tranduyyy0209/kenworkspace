@@ -45,7 +45,6 @@ export const NAV_LABEL_KEYS = [
     "dailyNewsSourceHBR",
     "dailyNewsSourceExports",
     "watchTogetherNav",
-    "spotifyNav",
 ] as const satisfies readonly TranslationKey[];
 
 export type NavLabelKey = (typeof NAV_LABEL_KEYS)[number];

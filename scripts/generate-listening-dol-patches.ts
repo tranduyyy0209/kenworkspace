@@ -41,26 +41,6 @@ function guidelineText(group: DolGroup): string {
   return parts.join("\n");
 }
 
-function collectBlanks(part: unknown): number[] {
-  const nums: number[] = [];
-  const walk = (o: unknown) => {
-    if (!o || typeof o !== "object") return;
-    if (Array.isArray(o)) {
-      o.forEach(walk);
-      return;
-    }
-    const r = o as Record<string, unknown>;
-    if (typeof r.blank === "number") nums.push(r.blank);
-    if (typeof r.qNum === "number") nums.push(r.qNum);
-    if (Array.isArray(r.qNums)) {
-      for (const n of r.qNums) if (typeof n === "number") nums.push(n);
-    }
-    Object.values(r).forEach(walk);
-  };
-  walk(part);
-  return [...new Set(nums)].sort((a, b) => a - b);
-}
-
 function convertSection(section: DolSection, partNum: number): PartContentPatch | null {
   const groups = section.questionGroups ?? [];
   if (groups.length === 0) return null;

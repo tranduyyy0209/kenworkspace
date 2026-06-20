@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { toast } from "react-toastify";
 import {
@@ -9,42 +9,27 @@ import {
   Check,
   Copy,
   ChevronDown,
-  Crown,
   Flag,
   Loader2,
   MessageSquare,
   Mic,
-  MicOff,
   RefreshCw,
   Send,
   Trophy,
-  Undo2,
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { authFetch } from "@/lib/auth-context";
 import { useMeetCall } from "@/lib/meet-call-context";
 import type { ChessGame } from "@/lib/chess-storage";
-import { getChessGame, joinChessGame, updateChessGame } from "@/lib/chess-storage";
+import { getChessGame, updateChessGame } from "@/lib/chess-storage";
 import { supabase } from "@/lib/supabase";
 import { ChessMoveAnnounceChip } from "@/components/chess-move-announce-chip";
 import { useChessMoveAnnouncement } from "@/hooks/use-chess-move-announcement";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import type { Move } from "chess.js";
-import type { Arrow as ChessboardArrow } from "react-chessboard";
-import { defaultArrowOptions } from "react-chessboard";
 import { ChessBoardWrapper, computeChessBoardSize, useChessBoardSize } from "@/components/chess/ChessBoardWrapper";
-import { BoardLayoutShell } from "@/components/chess/board-layout-shell";
-import {
-  FeedbackPanel,
-  SidebarTitle,
-  SidebarState,
-  SidebarStatGrid,
-  SidebarStat,
-  SidebarDominant,
-  SidebarButton,
-} from "@/components/chess/board-workspace";
-import { GamePuzzleCoachChat } from "@/components/chess/GamePuzzleCoachChat";
+
+
 import { ChessMoveHistoryPanel, historyFromPgn } from "@/components/chess/chess-move-history-panel";
 import { squareStylesForLastMove } from "@/components/chess/move-highlight-styles";
 import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";

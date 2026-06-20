@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { openAiAccessDeniedResponse, userHasOpenAiAccess } from "@/lib/openai-feature-access";
+import { requireOpenAiUser } from "@/lib/require-openai-user";
 import { z } from "zod";
 import type { DictionaryEntry, DictionarySense } from "@/lib/types";
 import { fetchDictionaryEntryFromOpenAI } from "@/lib/define-word-openai";
@@ -70,18 +70,15 @@ export async function POST(req: Request) {
             }
         }
 
-        if (!user || !userHasOpenAiAccess(user.username)) {
-            if (!user) {
-                return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-            }
-            return openAiAccessDeniedResponse();
-        }
+        const auth = await requireOpenAiUser(req);
+        if (auth instanceof NextResponse) return auth;
+        const openAiUser = auth;
 
         const result = await fetchDictionaryEntryFromOpenAI(word, apiKey);
         cacheSet(normalized, result);
 
         // Best-effort: persist into the user's word library so the next lookup is instant.
-        if (user) {
+        if (openAiUser.id !== "local-dev") {
             void (async () => {
                 try {
                     await supabaseServer
@@ -89,7 +86,7 @@ export async function POST(req: Request) {
                         .upsert(
                             {
                                 id: crypto.randomUUID(),
-                                user_id: user.id,
+                                user_id: openAiUser.id,
                                 word: result.word,
                                 normalized_word: normalized,
                                 ipa_us: result.senses?.[0]?.ipaUs ?? "",

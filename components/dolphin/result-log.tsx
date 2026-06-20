@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDolphin } from "@/lib/dolphin/context";
-import type { CreateResult, LogEntry } from "@/lib/dolphin/types";
+import type { LogEntry } from "@/lib/dolphin/types";
 
 const AUTOSCROLL_THRESHOLD_PX = 32;
 

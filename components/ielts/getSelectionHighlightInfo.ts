@@ -53,19 +53,13 @@ export function getSelectionHighlightInfo(sel: Selection | null, highlights: Hig
     }
     if (rawEnd <= rawStart)
         return null;
-    const text = segment.textContent ?? "";
-    const isWordChar = (ch: string) => /[\w'-]/.test(ch);
-    let start = rawStart;
-    let end = rawEnd;
-    while (start > 0 && isWordChar(text[start - 1]))
-        start--;
-    while (end < text.length && isWordChar(text[end]))
-        end++;
-    if (start >= end)
-        return null;
+    const start = rawStart;
+    const end = rawEnd;
     const rect = range.getBoundingClientRect();
     const x = rect.width > 0 ? rect.left + rect.width / 2 : rect.left;
     const y = rect.top - 8;
-    const highlightId = highlights.find((h) => h.segmentId === segmentId && start >= h.start && end <= h.end)?.id;
+    const highlightId = highlights.find(
+        (h) => h.segmentId === segmentId && start < h.end && end > h.start,
+    )?.id;
     return { segmentId, start, end, highlightId, x, y };
 }

@@ -4,15 +4,7 @@ import React, { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import { newRecurrenceGroupId } from "@/lib/calendar-recurrence";
 import {
-  Bell,
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  List,
-  MapPin,
   Pencil,
-  Plus,
   Trash2,
   X,
 } from "lucide-react";
@@ -27,7 +19,6 @@ import {
   defaultEndFor,
   defaultStartFor,
   formatEventClockLocal,
-  formatTime,
   snapTimeToSlot,
   todayKey,
   toDateKey,

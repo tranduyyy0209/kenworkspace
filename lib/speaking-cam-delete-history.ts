@@ -108,12 +108,6 @@ async function clearPracticeAggregateMeta(
   );
 }
 
-type PracticeRow = {
-  draft?: string | null;
-  meta?: unknown;
-  history?: unknown;
-};
-
 function nextMetaAfterHistory(
   prevMeta: Record<string, unknown>,
   history: unknown[],

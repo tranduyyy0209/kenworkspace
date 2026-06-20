@@ -2,7 +2,6 @@ import type { Page } from "playwright-core";
 import { TOTP, NobleCryptoPlugin, ScureBase32Plugin } from "otplib";
 import { randomPauseMs } from "@/lib/dolphin/human-random";
 import {
-  resolveHumanTypingPace,
   typeEmailOrDisplayNameHuman,
   typeOtpHuman,
   typePasswordHuman,

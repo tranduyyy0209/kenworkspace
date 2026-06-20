@@ -14,7 +14,6 @@ import {
 } from "@/lib/listening-notes-schema";
 import { NotesCellParts } from "./shared/NotesCellParts";
 import { NotesStructuredRenderer } from "./shared/NotesStructuredRenderer";
-import { QBadge } from "./shared/QBadge";
 import { IeltsQuestionIntro } from "@/components/ielts/IeltsQuestionIntro";
 import { SingleChoiceSection } from "./shared/SingleChoiceSection";
 import { QuestionBlockHeading } from "./shared/QuestionBlockHeading";

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft, Calendar, ChevronLeft, ChevronRight, Clock,
-  Filter, Gamepad2, Loader2, RefreshCw, Target, Trophy,
+  Filter, Gamepad2, RefreshCw, Target, Trophy,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { getGameHistory, type GameHistoryItem } from "@/lib/chess-storage";

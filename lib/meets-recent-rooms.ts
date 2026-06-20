@@ -12,22 +12,6 @@ export type MeetRecentEntry = {
     label?: string;
 };
 
-function randomRoomId(len: number): string {
-    // base36-ish, URL-safe, short. No vowels → fewer accidental words.
-    const alphabet = "23456789bcdfghjkmnpqrstvwxyz";
-    const bytes = new Uint8Array(len);
-    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
-        crypto.getRandomValues(bytes);
-    } else {
-        for (let i = 0; i < len; i++) bytes[i] = Math.floor(Math.random() * 256);
-    }
-    let out = "";
-    for (let i = 0; i < len; i++) {
-        out += alphabet[bytes[i] % alphabet.length];
-    }
-    return out;
-}
-
 export function generateMeetRoomSlug(): string {
     // Personal-use friendly room IDs (short + pronounceable-ish in your head).
     // Keep old rooms compatible (the validation regex already allows them).

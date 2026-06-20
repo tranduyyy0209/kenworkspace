@@ -86,18 +86,6 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function loadExistingEvidenceKeys(): Set<string> {
-  if (!fs.existsSync(EVIDENCE_PATH)) return new Set();
-  const text = fs.readFileSync(EVIDENCE_PATH, "utf8");
-  const keys = new Set<string>();
-  const re = /"((?:cambridge-\d+\|test-\d+))"\s*:\s*\{/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    keys.add(m[1]);
-  }
-  return keys;
-}
-
 function countQuestionsForKey(key: string): number {
   if (!fs.existsSync(EVIDENCE_PATH)) return 0;
   const text = fs.readFileSync(EVIDENCE_PATH, "utf8");

@@ -1028,6 +1028,7 @@ export const enTranslations = {
     meetsMicPrecheckAllow: "Allow microphone",
     meetsMicPrecheckStepAllow: "Allow mic",
     meetsMicPrecheckStepTest: "Test levels",
+    meetsMicPrecheckStepReady: "Ready",
     meetsMicPrecheckSpeak: "Say something — the bars should move.",
     meetsMicPrecheckEnterRoom: "Join room",
     meetsMicPrecheckSkip: "Skip (already allowed before)",
@@ -1383,110 +1384,6 @@ export const enTranslations = {
     calendarRepeatWeekly: "Repeat weekly",
     calendarRepeatOn: "Repeat on",
     calendarRepeatWeeks: "Weeks",
-    spotifyNav: "Spotify",
-    spotifyPageTitle: "Spotify",
-    spotifyPageSubtitle:
-      "Connect your account, browse your playlists, and play in the browser (Premium).",
-    spotifyConnectCardEyebrow: "Integration",
-    spotifyConnectCardTitle: "Spotify",
-    spotifyConnectCardSubtitle:
-      "Link your account to open your playlists, pick songs, and use the in-browser player without leaving Ken Workspace.",
-    spotifyConnectBenefit1:
-      "In-browser playback with the official Web Playback experience",
-    spotifyConnectBenefit2:
-      "Open any playlist and play tracks from your library",
-    spotifyConnectBenefit3:
-      "Works with Spotify Premium for streaming in the browser",
-    spotifyConnectSecureNote:
-      "Secure OAuth connection. We never receive or store your Spotify password.",
-    spotifyConfigureEnvHint:
-      "Spotify is not configured (set SPOTIFY_CLIENT_ID on the server).",
-    spotifyConnect: "Connect Spotify",
-    spotifyPopupBlocked: "Popup blocked — continuing in this tab instead.",
-    spotifyConnectFailed: "Spotify connection failed",
-    spotifyConnectedToast: "Spotify connected.",
-    spotifyDisconnectedToast: "Spotify disconnected.",
-    spotifyPlayerInitError:
-      "Could not start Spotify player (Premium required in browser).",
-    spotifyWaitForDevice: "Connecting player… try again in a second.",
-    spotifyPlayFailed: "Could not start playback.",
-    spotifyNoTrack: "Nothing playing",
-    spotifyExpandPanel: "Playlists",
-    spotifyCollapsePanel: "Hide panel",
-    spotifyDisconnect: "Disconnect Spotify",
-    spotifyDockDragHint: "Drag to move",
-    spotifySearchTab: "Search",
-    spotifyPlaylistsTab: "Playlists",
-    spotifySearchPlaceholder: "Tracks & playlists…",
-    spotifySearchTracksHeading: "Tracks",
-    spotifySearchEmpty: "No results.",
-    spotifySearchModeAll: "All",
-    spotifySearchModeTracks: "Tracks",
-    spotifySearchModePlaylists: "Playlists",
-    spotifySearchResultsPlaylists: "Playlist matches",
-    spotifySearchFailed: "Spotify search failed. Try again.",
-    spotifyErrInvalidLimit:
-      "Search hit a temporary limit. Please try again in a moment.",
-    spotifyErrDeviceNotFound:
-      "The Spotify player wasn’t ready. Wait a second and try again, or make sure this browser tab is your active player.",
-    spotifyErrPlaybackRestricted:
-      "Spotify blocked this action for your account or region.",
-    spotifyErrPlaylistTracksRefused:
-      "Spotify wouldn’t load this playlist’s tracks (private or collaborative lists, catalog limits, or a permission mismatch with Spotify). Try another playlist, or disconnect Spotify here and connect again so permissions stay in sync. Playback can still work while you try this.",
-    spotifyErrPlaylistScopeReconnect:
-      "This Spotify login is missing permission to read playlist tracks. Disconnect Spotify in this app, then connect again and accept all requested permissions.",
-    spotifyPlaylistTracksReconnectCta:
-      "Reconnect Spotify (refresh permissions)",
-    spotifyErrPlaybackForbiddenGeneric:
-      "Spotify didn’t start playback on this device (often the web player wasn’t active yet). Wait a moment and try again, or pick another track.",
-    spotifyErrRateLimited:
-      "Too many requests to Spotify. Please wait a moment and try again.",
-    spotifyErrGenericRequest: "Something went wrong. Please try again.",
-    spotifySearchEmptyTitle: "No results found",
-    spotifySearchEmptySubtitle:
-      "Try different words, another filter, or check spelling.",
-    spotifySearchTypeHint:
-      "Type at least 2 characters. Use All, Tracks, or Playlists to choose what to search — Playlists finds public playlists by name.",
-    spotifyPlaylistsEmpty:
-      "No playlists found. Create some in the Spotify app, or check you’re logged into the right account.",
-    spotifyPlaylistsLoadFailed: "Could not load playlists.",
-    spotifyPlaylistLibraryHeading: "Your playlists",
-    spotifyPlaylistTracksHeading: "Tracks",
-    spotifyPlaylistSelectHint:
-      "Choose a playlist on the left to see all of its songs here.",
-    spotifyPlaylistTracksEmpty: "No playable tracks in this playlist.",
-    spotifySessionExpiredReconnect:
-      "Spotify couldn’t restore this login. Use Reconnect if this keeps happening.",
-    spotifySessionDecryptHint:
-      "The saved Spotify login can’t be read. Use the same SPOTIFY_TOKEN_ENCRYPTION_KEY as when you connected, restart the server after changing .env, and always use one site URL in the browser (127.0.0.1 and localhost are different cookies). Then connect again.",
-    spotifySessionRefreshRevokedHint:
-      "Spotify ended this login (password change, app revoked in Spotify settings, or the session was replaced elsewhere). Connect again.",
-    spotifyReconnect: "Reconnect Spotify",
-    spotifyConnectedPendingVerification:
-      "Sign-in finished, but the server could not verify your Spotify session. Try connecting again.",
-    spotifyPlayerAccountError:
-      "Spotify Premium is required for in-browser playback.",
-    spotifyPlaybackErrorToast: "Spotify reported a playback error.",
-    spotifyPlaybackErrorHint:
-      "Playback issue — try another track or reconnect.",
-    spotifyPlaybackAuthRequired:
-      "Spotify didn’t authorize that request (session expired or logged out elsewhere). Reconnect if it keeps happening.",
-    spotifyPlaylistStillLoading:
-      "Still loading this playlist’s tracks — try again in a moment.",
-    spotifyPlaybackPlaylistNotLoaded:
-      "This playlist didn’t load (see the message above). Fix that before playing a track.",
-    spotifyCheckingSession: "Checking Spotify session…",
-    spotifySessionTransientHint:
-      "Spotify didn’t respond in time (network or a brief outage). We’ll keep retrying — you usually don’t need to log in again. Use Reconnect only if this persists.",
-    spotifySessionRetryNow: "Try now",
-    spotifySessionRecoveredToast: "Spotify session refreshed.",
-    spotifySearchPickToPlay: "Tap a row to play that track or playlist.",
-    spotifySearchPlaylistBy: "by {owner}",
-    spotifyPlayerShuffle: "Shuffle",
-    spotifyPlayerRepeat: "Repeat: off / playlist / one track",
-    spotifyPlayerSeek: "Seek",
-    spotifySearchPlaylistNotForSongs:
-      "Looking for a song (e.g. “Talking to the Moon”)? Use Tracks or All — Playlist mode only searches public playlists by name, not individual tracks.",
     calendarPushTitle: "Calendar & schedule notifications",
     calendarPushEnable: "Turn on notifications",
     calendarPushDisable: "Turn off notifications",
@@ -1943,6 +1840,13 @@ export const enTranslations = {
     readingDownloadPdf: "Download PDF",
     readingDownloadPdfHint:
         "Download all 40 questions as PDF — full passage and questions",
+    thanhLoanSolutionTabPassage: "Passage",
+    thanhLoanSolutionTabSolution: "Detailed solution",
+    thanhLoanSolutionHint:
+        "Thanh Loan walkthrough — switch with the tabs above the passage.",
+    thanhLoanSolutionPartLabel: "Thanh Loan · Passage {n}",
+    thanhLoanSolutionOpenSource: "Open original",
+    thanhLoanSolutionPanelAria: "Detailed reading solution",
     listeningDownloadPdf: "Download PDF",
     listeningDownloadPdfHint:
         "Download all 40 questions as PDF — full layout",
@@ -2631,7 +2535,8 @@ export const enTranslations = {
       "Mic stays open for the whole test. Each answer is saved with audio + transcript for your tutor link.",
     speakingExamRunnerStart: "Start full mock",
     speakingExamMicPrecheckContinue: "Continue",
-    speakingExamMicPrecheckUpNext: "Up next",
+    speakingExamMicPrecheckExaminerReady: "Ready when you are.",
+    speakingExamMicPrecheckMicStatus: "Microphone status",
     speakingExamRunnerProgress: "Question {current} of {total}",
     speakingExamUnifiedTranscript: "Your answers (full mock log)",
     speakingExamTranscriptListening: "Listening… your words appear here as you speak.",
@@ -3068,6 +2973,16 @@ export const enTranslations = {
     speakingPart2CoachHow: "How — details / examples",
     speakingPart2CoachCueBullets: "Cue card bullets to answer",
     speakingGuidePanelTitle: "Answer guide",
+    speakingGuideFramework: "Question framework",
+    speakingGuideVocabGroupHealth: "Health",
+    speakingGuideVocabGroupLifestyle: "Lifestyle",
+    speakingGuideVocabGroupMental: "Mental",
+    speakingPracticeExaminerSpeaking: "Examiner is speaking…",
+    speakingPracticeWaitingExaminer: "Waiting for examiner…",
+    speakingPracticeWaitingAnswer: "Waiting for your answer…",
+    speakingPracticeStartAnswer: "Start Answer",
+    speakingSampleBand6: "Sample Band 6",
+    speakingSampleBand7: "Sample Band 7",
     speakingGuidePrepHint: "Follow these blocks while you prep and speak.",
     speakingGuideResultsHint: "{covered}/{total} blocks covered in your answer",
     speakingGuideEvaluating: "Checking what you covered…",
@@ -3152,7 +3067,14 @@ export const enTranslations = {
     selectionExplain: "Explain",
     selectionSearchMeaning: "Search meaning",
     selectionTranslate: "Translate",
+    selectionLookup: "Lookup",
+    selectionDictionaryHeading: "Dictionary",
+    selectionLookupTranslating: "Translating…",
+    selectionLookupDefining: "Loading definition…",
+    selectionLookupShowLess: "Show less",
+    selectionLookupShowMore: "Show more ({n})",
     selectionMove: "Move",
+    selectionMoveHint: "Move popup (M, then arrow keys; Esc to exit)",
     selectionShortcutsHint: "H highlight · F flashcard · N note · E explain",
     inlineReviewButton: "Review",
     inlineReviewLoading: "Analyzing...",
@@ -3170,6 +3092,8 @@ export const enTranslations = {
     ieltsTutorPromptWhyWrong: "Why was I wrong?",
     ieltsTutorAskWhyCorrect: "Ask AI why correct",
     ieltsTutorPromptWhyCorrect: "Why is this correct?",
+    thanhLoanSolutionSubtabTranslate: "Translate",
+    thanhLoanSolutionSubtabAnalysis: "Answer analysis",
     ieltsAnswerCorrectPrefix: "Correct:",
     ieltsExplanationBtn: "Explanation",
     ieltsExplainMore: "Explain more",

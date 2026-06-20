@@ -83,7 +83,6 @@ export function isGapSuitableForTyping(
 
   if (card) {
     const def = (card.definition ?? "").toLowerCase();
-    const ctx = `${before} ${after}`.toLowerCase();
     const answerKey = answer.toLowerCase();
     if (def && !def.includes(answerKey.split(/\s+/)[0]!) && categoryAlts.length >= 2) {
       return false;

@@ -44,7 +44,7 @@ export function trimContextOptionLabel(
 export const CONTEXT_QUIZ_OPTION_MAX_WORDS = 14;
 
 export function formatContextQuizOptionLabel(raw: string): string {
-  let plain = plainText(flashcardEnglishMeaningOnly(raw));
+  const plain = plainText(flashcardEnglishMeaningOnly(raw));
   const english =
     plain
       .split(/[.;!?]/)

@@ -24,8 +24,6 @@ Learning a language daily means constantly switching contexts: you read an artic
 
 - **AI Realtime Speaking** (`/real-time-call`) is a live voice conversation with an AI tutor — WebRTC via LiveKit, scored and transcribed in real time.
 
-- **Spotify** (`/spotify`) is the music layer — a full Web Playback SDK integration with OAuth PKCE flow, playlist browser, and a floating dock that survives client-side navigation without losing playback state (a module-level singleton keeps the SDK player alive across route changes).
-
 - **Ambient Sounds** (floating widget, every page) generates Rain, Café, and Ocean noise entirely in the browser using Web Audio API — three layered noise sources (white/pink/brown) with per-layer EQ filters and convolution reverb. No external audio files, no network requests. Good for focusing without lyrics.
 
 - **Notes, Calendar** (`/notes`, `/calendar`) are the planning layer — Supabase-backed so changes sync across devices.
@@ -42,7 +40,6 @@ Learning a language daily means constantly switching contexts: you read an artic
 | Styling | Tailwind CSS |
 | Auth & data | Supabase (PostgreSQL + Row Level Security) |
 | AI | OpenAI — definitions, scoring, realtime voice (WebRTC) |
-| Music | Spotify Web Playback SDK — PKCE OAuth, module-level player singleton to survive navigation |
 | Audio synthesis | Web Audio API — multi-layer noise (white/pink/brown) + BiquadFilter EQ + convolution reverb |
 | Performance | Async Server Components + in-memory cache + `Cache-Control: s-maxage` headers — news list loads with zero client waterfall |
 | Realtime voice | LiveKit WebRTC + OpenAI Realtime API |
@@ -68,7 +65,6 @@ Edit `.env.local` — every variable is documented with comments in `.env.exampl
 |---------|---------------|
 | Auth + synced data | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
 | AI (dictionary, translate, speaking) | `OPENAI_API_KEY` |
-| Spotify | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_TOKEN_ENCRYPTION_KEY` |
 | Google Drive | `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` |
 | Realtime voice calls | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `NEXT_PUBLIC_LIVEKIT_URL` |
 | Avatar uploads | `SUPABASE_JWT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` |
@@ -104,7 +100,6 @@ Opens at **http://127.0.0.1:3000** (bound to `127.0.0.1` by default).
 | `/ielts-writing` | IELTS Writing practice |
 | `/ielts-speaking` | IELTS Speaking practice with AI scoring |
 | `/real-time-call` | Live AI voice conversation (LiveKit + OpenAI Realtime) |
-| `/spotify` | Spotify player — full Web Playback SDK integration |
 | `/notes` | Markdown notes (Supabase) |
 | `/calendar` | Study calendar (Supabase) |
 | `/drive` | Google Drive browser (OAuth, read-only) |

@@ -110,7 +110,7 @@ export function IeltsSpeakingHubToolbar({
             active={partFilter === 0}
             onClick={() => handlePartChange(0)}
           >
-            {t("ieltsHubAllTests")}
+            {t("ieltsHubFullTest")}
             <span className="ml-1 opacity-60">({fullCount})</span>
           </IeltsHubSegment>
           <IeltsHubSegment

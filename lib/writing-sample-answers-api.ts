@@ -5,8 +5,6 @@ import {
   minWritingSampleWords,
   TASK1_SEGMENT_ORDER,
   TASK2_SEGMENT_ORDER,
-  type Task1SegmentType,
-  type Task2SegmentType,
   type WritingSampleAnswer,
   type WritingSampleSegment,
   type WritingSampleSegmentType,

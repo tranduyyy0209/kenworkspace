@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSyncedRef } from "@/hooks/use-synced-ref";
 import { createPortal } from "react-dom";
 import { AlertCircle, Loader2, MessageSquareDot, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
@@ -37,8 +38,7 @@ export function InlineReviewPopup({
   const [loading, setLoading] = useState(true);
   const popupRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const onCloseRef = useSyncedRef(onClose);
 
   useEffect(() => {
     let cancelled = false;

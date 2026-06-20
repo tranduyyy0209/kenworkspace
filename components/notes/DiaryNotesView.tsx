@@ -52,7 +52,6 @@ import {
     compareToYesterday,
     computeWeeklyDiaryStats,
     countDiaryGoalWords,
-    countWordsFromHtml,
 } from "@/lib/diary-stats";
 import {
     DIARY_CHECK_MIN_WORDS,

@@ -23,7 +23,6 @@ import {
 
 import { ChessBoardWrapper } from "@/components/chess/ChessBoardWrapper";
 import {
-  SidebarDominant,
   SidebarTitle,
 } from "@/components/chess/board-workspace";
 import {

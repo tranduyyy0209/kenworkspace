@@ -1,34 +1,34 @@
 "use client";
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { Chess } from "chess.js";
 import { toast } from "react-toastify";
-import {
-  ArrowLeft, BookOpen, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Copy,
-  Crown, Filter, Flag, Lightbulb, Loader2, MessageSquare, Mic, MicOff, Microscope, Play,
-  RefreshCw, Send, Star, Swords, Trophy, Undo2, Users,
-  Volume2, VolumeX, X, Zap,
-} from "lucide-react";
-import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Loader2 } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 import { authFetch, useAuth } from "@/lib/auth-context";
-import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
-import {
-  CHESS_PUZZLES_DAILY_COUNTER_KEY,
-  CHESS_PUZZLES_DAILY_TASK_KEY,
-} from "@/lib/chess/chess-puzzle-daily-constants";
-import {
-  HINT_MAX_LEVEL,
-  buildLevel1Hint,
-  buildLevel2Hint,
-  buildLevel3Hint,
-  type PuzzleHint,
-} from "@/lib/puzzleHints";
-import { supabase } from "@/lib/supabase";
-import { createChessGame, getChessGame, joinChessGame, updateChessGame, type ChessGame } from "@/lib/chess-storage";
-import { useMeetCall } from "@/lib/meet-call-context";
+import { createChessGame, type ChessGame } from "@/lib/chess-storage";
 import { type BuiltInPuzzle } from "@/lib/chess-puzzles-data";
+import type { LibraryPuzzle } from "@/lib/chess-types";
+import type { GamePuzzleNav } from "@/lib/chess/game-puzzle-nav";
+import {
+  clearGamePuzzleNav,
+  GAME_PUZZLES_PAGE_SIZE,
+  readGamePuzzleNav,
+  writeGamePuzzleNav,
+} from "@/lib/chess/game-puzzle-nav";
+import {
+  CHESS_LAST_ACTIVITY_KEY,
+  clearPuzzleLibraryNav,
+  fetchLichessPuzzleAsLibraryShape,
+  LIBRARY_PAGE_SIZE,
+  mapModeToHomeActivity,
+  readPuzzleLibraryNav,
+  TIME_CONTROLS_POPULAR,
+  writePuzzleLibraryNav,
+  type LibraryPuzzleNav,
+  type TimeControl,
+} from "./chess-workspace-shared";
+
 function ChessSectionSkeleton({ label }: { label: string }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-zinc-400">
@@ -78,66 +78,9 @@ const PuzzleSolve = dynamic(
   { ssr: false, loading: () => <ChessSectionSkeleton label="Loading puzzle…" /> },
 );
 
-import { ChessMoveAnnounceChip } from "@/components/chess-move-announce-chip";
-import { useChessMoveAnnouncement } from "@/hooks/use-chess-move-announcement";
-import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
-import type { Move } from "chess.js";
-import type { Arrow as ChessboardArrow } from "react-chessboard";
-import { defaultArrowOptions } from "react-chessboard";
-import { ChessBoardWrapper, computeChessBoardSize, useChessBoardSize } from "@/components/chess/ChessBoardWrapper";
-import { BoardLayoutShell } from "@/components/chess/board-layout-shell";
-import {
-  FeedbackPanel,
-  SidebarTitle,
-  SidebarState,
-  SidebarStatGrid,
-  SidebarStat,
-  SidebarDominant,
-  SidebarButton,
-} from "@/components/chess/board-workspace";
-import { GamePuzzleCoachChat } from "@/components/chess/GamePuzzleCoachChat";
-import { ChessMoveHistoryPanel, historyFromPgn } from "@/components/chess/chess-move-history-panel";
-import { squareStylesForLastMove } from "@/components/chess/move-highlight-styles";
-import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
-
-const PUZZLE_ARROW_USER = "rgba(34, 197, 94, 0.95)";
-const PUZZLE_ARROW_OPPONENT = "rgba(100, 116, 139, 0.9)";
-const PUZZLE_ARROW_WRONG = "rgba(239, 68, 68, 0.95)";
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-import type { LibraryPuzzle, PuzzleLevel } from "@/lib/chess-types";
-import type { GamePuzzleAsLibrary } from "@/lib/chess/puzzles-api/game-puzzles-repo";
-import {
-  buildGamePuzzleLesson,
-  uciToSan,
-} from "@/lib/chess/game-puzzle-lesson";
-import type { GamePuzzleNav } from "@/lib/chess/game-puzzle-nav";
-import {
-  CHESS_PUZZLE_PROGRESS_EVENT,
-  clearGamePuzzleNav,
-  GAME_PUZZLES_PAGE_SIZE,
-  readGamePuzzleNav,
-  writeGamePuzzleNav,
-} from "@/lib/chess/game-puzzle-nav";
 export type { LibraryPuzzle };
 
 type Mode = "home" | "play-lobby" | "play-game" | "puzzles" | "puzzle-solve" | "game-review" | "opening-trainer" | "endgame-trainer" | "puzzle-rush";
-
-import {
-  CHESS_LAST_ACTIVITY_KEY,
-  clearPuzzleLibraryNav,
-  fetchLichessPuzzleAsLibraryShape,
-  LIBRARY_PAGE_SIZE,
-  mapModeToHomeActivity,
-  normalizeSort,
-  readPuzzleLibraryNav,
-  TIME_CONTROLS_POPULAR,
-  writePuzzleLibraryNav,
-  type LibraryPuzzleNav,
-  type PuzzleSort,
-  type TimeControl,
-} from "./chess-workspace-shared";
 
 export function ChessWorkspace({
   initialLibraryPuzzleId,
@@ -416,18 +359,6 @@ export function ChessWorkspace({
     setReviewPlayers({ white, black });
     setMode("game-review");
   }
-
-  const headerTitle = {
-    home:               "Chess",
-    "play-lobby":       "Play with Friend",
-    "play-game":        `Room: ${game?.roomCode ?? ""}`,
-    puzzles:            "Puzzles",
-    "puzzle-solve":     activePuzzle ? ("title" in activePuzzle ? activePuzzle.title : `Puzzle • ${activePuzzle.rating}`) : "Puzzle",
-    "game-review":      "Game Review",
-    "opening-trainer":  "Opening Trainer",
-    "endgame-trainer":  "Endgame Trainer",
-    "puzzle-rush":      "Puzzle Rush",
-  }[mode];
 
   const playGameActive = mode === "play-game" && game;
   const puzzleSolveFill =

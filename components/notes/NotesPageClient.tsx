@@ -10,27 +10,18 @@ import {
 } from "react";
 import { toast } from "react-toastify";
 import {
-  ChevronLeft,
   ChevronRight,
   FileText,
   FileType2,
   Folder,
   GripVertical,
-  Loader2,
   Pencil,
-  PenLine,
   Pin,
   Plus,
-  Settings2,
-  FileDown,
-  Share2,
-  Sparkles,
-  StickyNote,
   Trash2,
   UserMinus,
 } from "lucide-react";
 import {
-  NotesFolderTreeNav,
   type NotesTreeNote,
 } from "@/components/notes/NotesFolderTreeNav";
 import { beginNotesDrag } from "@/lib/notes-dnd";
@@ -41,7 +32,6 @@ import {
   flattenFolderTreeForSelect,
   getFolderPath,
   type FolderTreeNode,
-  type NoteFolderRow,
 } from "@/lib/note-folder-tree";
 import { dispatchClearNavQuickSearch } from "@/lib/nav-quick-search-events";
 import dynamic from "next/dynamic";
@@ -92,7 +82,6 @@ import {
   type Note,
   type NoteFolder,
   type ShareRow,
-  isOwner,
   canEdit,
   isViewerOnly,
   normalizeNote,

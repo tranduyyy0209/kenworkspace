@@ -9,6 +9,15 @@ import {
 export async function requireOpenAiUser(
   req: Request,
 ): Promise<AuthUser | NextResponse> {
+  // Local dev convenience: allow OpenAI features without sign-in if an API key is present.
+  // Production remains locked to authenticated + (optional) allowlist users.
+  if (
+    process.env.NODE_ENV !== "production" &&
+    process.env.OPENAI_API_KEY?.trim()
+  ) {
+    const devUsername = (process.env.OPENAI_DEV_USERNAME ?? "local").trim() || "local";
+    return { id: "local-dev", username: devUsername };
+  }
   const user = await getAuthUser(req);
   if (!user) {
     return NextResponse.json(

@@ -91,7 +91,7 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
     skill === "speaking" ? parseHubSpeakingState(searchParams) : null;
 
   const [viewMode, setViewMode] = useState<IeltsHubViewMode>(
-    () => initialRl?.viewMode ?? "passage",
+    () => initialRl?.viewMode ?? "full",
   );
   const [query, setQuery] = useState(() => {
     if (skill === "writing") return initialWriting?.query ?? "";

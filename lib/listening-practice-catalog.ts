@@ -61,10 +61,6 @@ function testHasListeningContent(setId: string, testId: string): boolean {
   return hasTestContent(setId, testId);
 }
 
-async function buildCatalog(): Promise<Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]>> {
-  return buildCatalogSync();
-}
-
 function buildCatalogSync(): Record<ListeningPracticeTypeSlug, ListeningPracticeSection[]> {
   const out = Object.fromEntries(
     LISTENING_PRACTICE_TYPES.map((t) => [t.slug, [] as ListeningPracticeSection[]]),

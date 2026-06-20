@@ -6,8 +6,9 @@ import { HighlightToolbar } from "@/components/ielts/HighlightToolbar";
 import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
 import { shouldDismissSelectionLookup } from "@/components/lookup/selection-lookup-floating";
 import { SelectionLookupStackShell } from "@/components/lookup/selection-lookup-stack-shell";
-import { TranslationDetailContent } from "@/components/lookup/translation-detail-content";
+import { SelectionLookupDetailBody } from "@/components/lookup/selection-lookup-detail-body";
 import { useSelectionLookupPanel } from "@/components/lookup/use-selection-lookup-panel";
+import { useSelectionLookupStackControls } from "@/hooks/use-selection-lookup-stack-controls";
 import { useI18n } from "@/components/i18n-provider";
 import type { IeltsExamSelectionPendingAction } from "@/hooks/use-ielts-exam-selection";
 import type { SelectionAnchor } from "@/lib/selection-anchor";
@@ -69,21 +70,18 @@ export function IeltsExamLookupStack({
   };
   const {
     lookupOpen,
-    defineLoading,
-    defineError,
-    defineResult,
-    defineExpanded,
-    setDefineExpanded,
     translateLoading,
     translateError,
     translateResult,
-    runDefine,
-    runTranslate,
+    runLookup,
     resetLookup,
   } = useSelectionLookupPanel(selection);
 
   const lookupPositionKey = `${toolbar.selectedText}:${toolbar.anchor.x}:${toolbar.anchor.top}:${toolbar.anchor.bottom}`;
   const flashcardText = toolbar.selectedTextWords ?? toolbar.selectedText;
+
+  const toolbarVisible = !commentMode && !detailOpen;
+  const { moveMode } = useSelectionLookupStackControls(toolbarVisible, {});
 
   const closeAll = useCallback(() => {
     resetLookup();
@@ -94,26 +92,24 @@ export function IeltsExamLookupStack({
     onClose();
   }, [onClose, resetLookup]);
 
-  const openDefine = useCallback(
+  const openLookup = useCallback(
     (text: string) => {
       setDetailOpen(true);
-      void runDefine(text);
+      runLookup(text, toolbar.sentenceContext);
     },
-    [runDefine],
-  );
-
-  const openTranslate = useCallback(
-    (text: string) => {
-      setDetailOpen(true);
-      void runTranslate(text, toolbar.sentenceContext);
-    },
-    [runTranslate, toolbar.sentenceContext],
+    [runLookup, toolbar.sentenceContext],
   );
 
   useEffect(() => {
     if (pendingAction === "note") {
       setCommentMode(true);
       onPendingActionHandled?.();
+    } else if (pendingAction === "lookup") {
+      const word = (toolbar.selectedTextWords ?? toolbar.selectedText).trim();
+      if (word) {
+        openLookup(word);
+        onPendingActionHandled?.();
+      }
     } else if (pendingAction === "explain") {
       const word = (toolbar.selectedTextWords ?? toolbar.selectedText).trim();
       if (word) {
@@ -121,7 +117,7 @@ export function IeltsExamLookupStack({
           onAiReview(word);
           onPendingActionHandled?.();
         } else {
-          openDefine(word);
+          openLookup(word);
           onPendingActionHandled?.();
         }
       }
@@ -129,7 +125,7 @@ export function IeltsExamLookupStack({
   }, [
     onAiReview,
     onPendingActionHandled,
-    openDefine,
+    openLookup,
     pendingAction,
     toolbar.selectedText,
     toolbar.selectedTextWords,
@@ -192,18 +188,17 @@ export function IeltsExamLookupStack({
       zIndex={zIndex}
       remeasureDeps={[
         lookupOpen,
-        defineResult,
         translateResult,
         translateLoading,
-        defineLoading,
         commentMode,
         detailOpen,
       ]}
     >
-      {!commentMode ? (
+      {!commentMode && !detailOpen ? (
         <HighlightToolbar
           embedded
           compact
+          moveMode={moveMode}
           x={0}
           y={0}
           hasHighlightId={toolbar.hasHighlightId}
@@ -214,8 +209,7 @@ export function IeltsExamLookupStack({
             onHighlight();
           }}
           onUnhighlight={onUnhighlight}
-          onSearch={(t) => openDefine(t)}
-          onTranslate={(t) => openTranslate(t)}
+          onLookup={(t) => openLookup(t)}
           onFlashcard={(w) => {
             onFlashcard(w);
             closeAll();
@@ -232,10 +226,50 @@ export function IeltsExamLookupStack({
           showHighlightButtons={showHighlightButtons}
         />
       ) : null}
-      {!commentMode ? (
-        <p className="hidden text-[10px] text-zinc-400 sm:block dark:text-zinc-500">
-          {t("selectionShortcutsHint")}
-        </p>
+      {!commentMode && detailOpen ? (
+        <div
+          data-lookup-ui="panel"
+          className="flex w-[min(92vw,460px)] max-h-[min(70vh,480px)] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+        >
+          <LookupPanelHeader
+            word={toolbar.selectedText}
+            ipa={translateResult?.ipaUs}
+            partOfSpeech={translateResult?.senses?.[0]?.partOfSpeech}
+            meaning={translateResult?.translation}
+            loading={translateLoading && !translateResult}
+            onClose={closeAll}
+          />
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
+            <SelectionLookupDetailBody
+              translateLoading={translateLoading}
+              translateError={translateError}
+              translateResult={translateResult}
+            />
+            {onInsertText &&
+            translateResult &&
+            (translateResult.contextTranslation ?? translateResult.translation) ? (
+              <div className="mt-2 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 dark:border-emerald-800/50 dark:bg-emerald-950/20">
+                <span className="min-w-0 flex-1 truncate text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                  {translateResult.contextTranslation ?? translateResult.translation}
+                </span>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    const suggestion =
+                      translateResult.contextTranslation ?? translateResult.translation;
+                    onInsertText(suggestion);
+                    closeAll();
+                  }}
+                  className="flex shrink-0 items-center gap-1 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                >
+                  <CornerDownLeft className="h-3 w-3" />
+                  Replace
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
       ) : null}
       {commentMode ? (
         <div
@@ -281,110 +315,6 @@ export function IeltsExamLookupStack({
               <Check className="h-3 w-3" />
               Save
             </button>
-          </div>
-        </div>
-      ) : null}
-      {!commentMode && detailOpen ? (
-        <div
-          data-lookup-ui="panel"
-          className="flex w-[min(92vw,460px)] max-h-[min(70vh,480px)] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
-        >
-          <LookupPanelHeader
-            word={toolbar.selectedText}
-            ipa={
-              lookupOpen === "define"
-                ? defineResult?.senses?.[0]?.ipaUs
-                : translateResult?.ipaUs
-            }
-            partOfSpeech={
-              lookupOpen === "define"
-                ? defineResult?.senses?.[0]?.partOfSpeech
-                : translateResult?.senses?.[0]?.partOfSpeech
-            }
-            meaning={
-              lookupOpen === "define"
-                ? defineResult?.senses?.[0]?.meaning
-                : translateResult?.translation
-            }
-            loading={lookupOpen === "define" ? defineLoading : translateLoading}
-            onClose={closeAll}
-          />
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
-            {lookupOpen === "define" ? (
-              defineLoading ? (
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">Loading…</p>
-              ) : defineError ? (
-                <p className="mt-2 text-xs text-red-600 dark:text-red-300">{defineError}</p>
-              ) : defineResult?.senses?.length ? (
-                <div className="mt-2 space-y-2">
-                  {defineResult.senses
-                    .slice(0, defineExpanded ? 6 : 3)
-                    .map((s, idx) => (
-                      <div
-                        key={`${s.partOfSpeech}-${idx}`}
-                        className="rounded-xl bg-zinc-50 px-3 py-2 text-xs text-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-100"
-                      >
-                        <p className="font-semibold">
-                          <span className="mr-1.5 inline-flex items-center rounded-full bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white dark:bg-zinc-100 dark:text-zinc-900">
-                            {s.partOfSpeech.toUpperCase()}
-                          </span>
-                          <span className="opacity-80">{s.level}</span>
-                          <span className="ml-1.5 font-normal opacity-70">{s.ipaUs}</span>
-                        </p>
-                        <p className="mt-1 font-medium">{s.meaning}</p>
-                        {s.examples?.[0] ? (
-                          <p className="mt-1 text-zinc-600 dark:text-zinc-300">
-                            &quot;{s.examples[0]}&quot;
-                          </p>
-                        ) : null}
-                      </div>
-                    ))}
-                  {defineResult.senses.length > 3 ? (
-                    <button
-                      type="button"
-                      className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setDefineExpanded((v) => !v)}
-                    >
-                      {defineExpanded
-                        ? "Show less"
-                        : `Show more (${defineResult.senses.length})`}
-                    </button>
-                  ) : null}
-                </div>
-              ) : null
-            ) : null}
-            {lookupOpen === "translate" ? (
-              translateLoading ? (
-                <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Translating…</p>
-              ) : translateError ? (
-                <p className="mt-2 text-xs text-red-600 dark:text-red-300">{translateError}</p>
-              ) : translateResult ? (
-                <>
-                  {onInsertText && (translateResult.contextTranslation ?? translateResult.translation) && (
-                    <div className="mb-2 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 dark:border-emerald-800/50 dark:bg-emerald-950/20">
-                      <span className="min-w-0 flex-1 truncate text-xs font-semibold text-emerald-800 dark:text-emerald-200">
-                        {translateResult.contextTranslation ?? translateResult.translation}
-                      </span>
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          const suggestion = translateResult.contextTranslation ?? translateResult.translation;
-                          onInsertText(suggestion);
-                          closeAll();
-                        }}
-                        className="flex shrink-0 items-center gap-1 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                      >
-                        <CornerDownLeft className="h-3 w-3" />
-                        Replace
-                      </button>
-                    </div>
-                  )}
-                  <TranslationDetailContent result={translateResult} omitPrimary />
-                </>
-              ) : null
-            ) : null}
           </div>
         </div>
       ) : null}

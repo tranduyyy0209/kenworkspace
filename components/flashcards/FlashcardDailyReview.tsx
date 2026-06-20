@@ -402,7 +402,7 @@ export function FlashcardDailyReview({
       setStep(firstStepForQuiz(currentQuiz));
       resetStepState();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- align step when quiz arrives
+     
   }, [open, currentQuiz, quizLoading, step]);
 
   useEffect(() => {

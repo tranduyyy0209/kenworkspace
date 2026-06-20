@@ -11,8 +11,8 @@ import {
 import { toast } from "react-toastify";
 import {
   addToMyPlaylist, addYTChannel, addYTPlaylist, createMyPlaylist, deleteMyPlaylist,
-  getChannelPlaylists, getMyPlaylistItems, getMyPlaylists, getYTSidebarInit, getYTFeed, getYTFeedPage,
-  getYTLiveVideos, getYTPlaylists, getYTSavedVideos, removeFromMyPlaylist, removeYTChannel, removeYTPlaylist,
+  getChannelPlaylists, getMyPlaylistItems, getYTSidebarInit, getYTFeed, getYTFeedPage,
+  getYTLiveVideos, removeFromMyPlaylist, removeYTChannel, removeYTPlaylist,
   removeYTSavedVideo, saveYTVideo,
   type MyPlaylist, type MyPlaylistItem, type YTChannel, type YTChannelPlaylist,
   type YTLiveVideo, type YTPlaylist, type YTSavedVideo, type YTVideo,

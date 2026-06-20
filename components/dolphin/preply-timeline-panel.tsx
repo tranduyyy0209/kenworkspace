@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSyncedRef } from "@/hooks/use-synced-ref";
 import { Loader2, Mail, RotateCcw, Shuffle } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import {
@@ -123,10 +124,8 @@ export function PreplyTimelinePanel() {
   const [rangeDrafts, setRangeDrafts] = useState<Record<string, string>>({});
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hydratedRef = useRef(false);
-  const phaseDefaultsRef = useRef(phaseDefaults);
-  const profileLabelsRef = useRef(profileLabels);
-  phaseDefaultsRef.current = phaseDefaults;
-  profileLabelsRef.current = profileLabels;
+  const phaseDefaultsRef = useSyncedRef(phaseDefaults);
+  const profileLabelsRef = useSyncedRef(profileLabels);
 
   const persist = useCallback(async (next: PreplyTimelineDocument) => {
     const payload: PreplyTimelineDocument = {

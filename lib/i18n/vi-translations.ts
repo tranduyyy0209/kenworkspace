@@ -1007,6 +1007,7 @@ export const viTranslations = {
     meetsMicPrecheckAllow: "Cho phép micro",
     meetsMicPrecheckStepAllow: "Cho phép micro",
     meetsMicPrecheckStepTest: "Thử thanh mức",
+    meetsMicPrecheckStepReady: "Sẵn sàng",
     meetsMicPrecheckSpeak: "Nói thử — thanh sẽ nhảy khi micro hoạt động.",
     meetsMicPrecheckEnterRoom: "Vào phòng",
     meetsMicPrecheckSkip: "Bỏ qua (đã cho phép trước đó)",
@@ -1363,106 +1364,6 @@ export const viTranslations = {
     calendarRepeatWeekly: "Lặp lại hằng tuần",
     calendarRepeatOn: "Lặp vào",
     calendarRepeatWeeks: "Số tuần",
-    spotifyNav: "Spotify",
-    spotifyPageTitle: "Spotify",
-    spotifyPageSubtitle:
-      "Kết nối tài khoản, mở playlist và phát nhạc trong trình duyệt (cần Premium).",
-    spotifyConnectCardEyebrow: "Tích hợp",
-    spotifyConnectCardTitle: "Spotify",
-    spotifyConnectCardSubtitle:
-      "Liên kết tài khoản để mở playlist, chọn bài và dùng trình phát trong trình duyệt ngay trên Ken Workspace.",
-    spotifyConnectBenefit1:
-      "Phát trong trình duyệt với Web Playback chính thức",
-    spotifyConnectBenefit2: "Mở mọi playlist và phát bài từ thư viện",
-    spotifyConnectBenefit3: "Cần Spotify Premium để stream trên trình duyệt",
-    spotifyConnectSecureNote:
-      "Kết nối OAuth bảo mật. Chúng tôi không nhận hay lưu mật khẩu Spotify của bạn.",
-    spotifyConfigureEnvHint:
-      "Spotify chưa cấu hình (đặt SPOTIFY_CLIENT_ID trên server).",
-    spotifyConnect: "Kết nối Spotify",
-    spotifyPopupBlocked:
-      "Trình duyệt chặn popup — chuyển sang đăng nhập trong tab này.",
-    spotifyConnectFailed: "Kết nối Spotify thất bại",
-    spotifyConnectedToast: "Đã kết nối Spotify.",
-    spotifyDisconnectedToast: "Đã ngắt Spotify.",
-    spotifyPlayerInitError:
-      "Không khởi tạo được trình phát (cần Premium trên trình duyệt).",
-    spotifyWaitForDevice: "Đang kết nối trình phát… thử lại sau vài giây.",
-    spotifyPlayFailed: "Không phát được.",
-    spotifyNoTrack: "Chưa có bài nào",
-    spotifyExpandPanel: "Playlist",
-    spotifyCollapsePanel: "Thu gọn",
-    spotifyDisconnect: "Ngắt Spotify",
-    spotifyDockDragHint: "Kéo để di chuyển",
-    spotifySearchTab: "Tìm",
-    spotifyPlaylistsTab: "Playlist",
-    spotifySearchPlaceholder: "Bài hát & playlist…",
-    spotifySearchTracksHeading: "Bài hát",
-    spotifySearchEmpty: "Không có kết quả.",
-    spotifySearchModeAll: "Tất cả",
-    spotifySearchModeTracks: "Bài hát",
-    spotifySearchModePlaylists: "Playlist",
-    spotifySearchResultsPlaylists: "Playlist khớp",
-    spotifySearchFailed: "Tìm kiếm Spotify lỗi. Thử lại.",
-    spotifyErrInvalidLimit:
-      "Tìm kiếm gặp giới hạn tạm thời. Thử lại sau ít phút.",
-    spotifyErrDeviceNotFound:
-      "Trình phát Spotify chưa sẵn sàng. Đợi vài giây rồi thử lại, hoặc đảm bảo tab này là thiết bị phát đang chọn.",
-    spotifyErrPlaybackRestricted:
-      "Spotify không cho phép thao tác này với tài khoản hoặc khu vực của bạn.",
-    spotifyErrPlaylistTracksRefused:
-      "Spotify không tải được bài trong playlist này (playlist riêng/collaborative, giới hạn catalog, hoặc quyền với Spotify không khớp). Thử playlist khác, hoặc ngắt Spotify ở app này rồi kết nối lại để đồng bộ quyền. Trình phát vẫn có thể phát nhạc trong lúc bạn thử.",
-    spotifyErrPlaylistScopeReconnect:
-      "Đăng nhập Spotify này thiếu quyền đọc bài trong playlist. Hãy ngắt Spotify trong app, rồi kết nối lại và chấp nhận đủ quyền được yêu cầu.",
-    spotifyPlaylistTracksReconnectCta: "Kết nối lại Spotify (làm mới quyền)",
-    spotifyErrPlaybackForbiddenGeneric:
-      "Spotify chưa phát được trên thiết bị này (thường do trình phát web chưa được chọn làm thiết bị đang phát). Đợi vài giây rồi thử lại, hoặc chọn bài khác.",
-    spotifyErrRateLimited: "Gọi Spotify quá nhiều. Đợi chút rồi thử lại.",
-    spotifyErrGenericRequest: "Đã có lỗi. Vui lòng thử lại.",
-    spotifySearchEmptyTitle: "Không có kết quả",
-    spotifySearchEmptySubtitle:
-      "Thử từ khác, đổi bộ lọc, hoặc kiểm tra chính tả.",
-    spotifySearchTypeHint:
-      "Gõ ít nhất 2 ký tự. Chọn Tất cả / Bài hát / Playlist — mục Playlist tìm playlist công khai theo tên (khác tab Playlist là thư viện của bạn).",
-    spotifyPlaylistsEmpty:
-      "Chưa có playlist hoặc không tải được. Tạo playlist trong app Spotify hoặc kiểm tra đúng tài khoản.",
-    spotifyPlaylistsLoadFailed: "Không tải được danh sách playlist.",
-    spotifyPlaylistLibraryHeading: "Playlist của bạn",
-    spotifyPlaylistTracksHeading: "Bài hát",
-    spotifyPlaylistSelectHint:
-      "Chọn một playlist bên trái để xem toàn bộ bài hát bên này.",
-    spotifyPlaylistTracksEmpty: "Không có bài phát được trong playlist này.",
-    spotifySessionExpiredReconnect:
-      "Không khôi phục được đăng nhập Spotify. Hãy Kết nối lại nếu lỗi lặp lại.",
-    spotifySessionDecryptHint:
-      "Không đọc được đăng nhập Spotify đã lưu. Dùng cùng SPOTIFY_TOKEN_ENCRYPTION_KEY như lúc kết nối, restart server sau khi đổi .env, và chỉ mở một địa chỉ (127.0.0.1 và localhost là cookie khác nhau). Sau đó kết nối lại.",
-    spotifySessionRefreshRevokedHint:
-      "Spotify đã hủy phiên này (đổi mật khẩu, gỡ quyền app trong cài đặt Spotify, hoặc đăng nhập thay thế ở nơi khác). Hãy kết nối lại.",
-    spotifyReconnect: "Kết nối lại Spotify",
-    spotifyConnectedPendingVerification:
-      "Đăng nhập xong nhưng server không xác minh được phiên Spotify. Hãy thử kết nối lại.",
-    spotifyPlayerAccountError:
-      "Cần Spotify Premium để phát nhạc trong trình duyệt.",
-    spotifyPlaybackErrorToast: "Spotify báo lỗi phát.",
-    spotifyPlaybackErrorHint: "Lỗi phát — thử bài khác hoặc kết nối lại.",
-    spotifyPlaybackAuthRequired:
-      "Spotify không cấp quyền cho yêu cầu đó (phiên hết hạn hoặc đã đăng xuất nơi khác). Hãy kết nối lại nếu lặp lại.",
-    spotifyPlaylistStillLoading:
-      "Đang tải danh sách bài trong playlist — thử lại sau giây lát.",
-    spotifyPlaybackPlaylistNotLoaded:
-      "Playlist chưa tải được (xem thông báo phía trên). Sửa lỗi đó trước khi phát.",
-    spotifyCheckingSession: "Đang kiểm tra phiên Spotify…",
-    spotifySessionTransientHint:
-      "Spotify tạm không phản hồi (mạng hoặc lỗi ngắn). Ứng dụng sẽ tự thử lại — thường không cần đăng nhập lại. Chỉ dùng Kết nối lại nếu tình trạng kéo dài.",
-    spotifySessionRetryNow: "Thử lại ngay",
-    spotifySessionRecoveredToast: "Đã làm mới phiên Spotify.",
-    spotifySearchPickToPlay: "Chạm một dòng để phát bài hoặc playlist đó.",
-    spotifySearchPlaylistBy: "của {owner}",
-    spotifyPlayerShuffle: "Trộn bài",
-    spotifyPlayerRepeat: "Lặp: tắt / cả playlist / một bài",
-    spotifyPlayerSeek: "Tua",
-    spotifySearchPlaylistNotForSongs:
-      "Bạn đang tìm một bài hát (vd. “Talking to the Moon”)? Chọn Bài hát hoặc Tất cả — chế độ Playlist chỉ tìm playlist công khai theo tên, không tìm từng bài.",
     calendarPushTitle: "Thông báo lịch & lưới học",
     calendarPushEnable: "Bật thông báo",
     calendarPushDisable: "Tắt thông báo",
@@ -1917,6 +1818,13 @@ export const viTranslations = {
     readingDownloadPdf: "Tải PDF",
     readingDownloadPdfHint:
         "Tải cả 40 câu dạng PDF — đủ passage và câu hỏi",
+    thanhLoanSolutionTabPassage: "Passage",
+    thanhLoanSolutionTabSolution: "Giải chi tiết",
+    thanhLoanSolutionHint:
+        "Giải đề Thanh Loan — đổi tab phía trên passage.",
+    thanhLoanSolutionPartLabel: "Thanh Loan · Passage {n}",
+    thanhLoanSolutionOpenSource: "Mở bài gốc",
+    thanhLoanSolutionPanelAria: "Giải đề Reading chi tiết",
     listeningDownloadPdf: "Tải PDF",
     listeningDownloadPdfHint: "Tải cả 40 câu dạng PDF — đủ bố cục",
     pdfExporting: "Đang xuất…",
@@ -2597,7 +2505,8 @@ export const viTranslations = {
       "Mic mở suốt bài thi. Mỗi câu được lưu audio + transcript (link cho cô).",
     speakingExamRunnerStart: "Bắt đầu thi một lượt",
     speakingExamMicPrecheckContinue: "Tiếp tục",
-    speakingExamMicPrecheckUpNext: "Câu sắp luyện",
+    speakingExamMicPrecheckExaminerReady: "Sẵn sàng khi bạn là.",
+    speakingExamMicPrecheckMicStatus: "Trạng thái micro",
     speakingExamRunnerProgress: "Câu {current} / {total}",
     speakingExamUnifiedTranscript: "Đáp án của bạn (log cả bài mock)",
     speakingExamTranscriptListening: "Đang nghe… lời bạn nói hiện ở đây.",
@@ -3037,6 +2946,16 @@ export const viTranslations = {
     speakingPart2CoachHow: "How — chi tiết / ví dụ",
     speakingPart2CoachCueBullets: "Bullet trên cue card",
     speakingGuidePanelTitle: "Hướng dẫn trả lời",
+    speakingGuideFramework: "Khung câu trả lời",
+    speakingGuideVocabGroupHealth: "Sức khỏe",
+    speakingGuideVocabGroupLifestyle: "Lối sống",
+    speakingGuideVocabGroupMental: "Tinh thần",
+    speakingPracticeExaminerSpeaking: "Giám khảo đang nói…",
+    speakingPracticeWaitingExaminer: "Chờ giám khảo…",
+    speakingPracticeWaitingAnswer: "Chờ bạn trả lời…",
+    speakingPracticeStartAnswer: "Bắt đầu trả lời",
+    speakingSampleBand6: "Mẫu Band 6",
+    speakingSampleBand7: "Mẫu Band 7",
     speakingGuidePrepHint: "Theo các block này khi prep và nói.",
     speakingGuideResultsHint: "Đã cover {covered}/{total} block trong câu trả lời",
     speakingGuideEvaluating: "Đang kiểm tra phần bạn đã cover…",
@@ -3120,7 +3039,14 @@ export const viTranslations = {
     selectionExplain: "Giải thích",
     selectionSearchMeaning: "Tra nghĩa",
     selectionTranslate: "Dịch",
+    selectionLookup: "Tra & dịch",
+    selectionDictionaryHeading: "Từ điển",
+    selectionLookupTranslating: "Đang dịch…",
+    selectionLookupDefining: "Đang tra nghĩa…",
+    selectionLookupShowLess: "Thu gọn",
+    selectionLookupShowMore: "Xem thêm ({n})",
     selectionMove: "Di chuyển",
+    selectionMoveHint: "Di chuyển popup (M, rồi mũi tên; Esc thoát)",
     selectionShortcutsHint: "H đánh dấu · F flashcard · N ghi chú · E giải thích",
     inlineReviewButton: "Nhận xét",
     inlineReviewLoading: "Đang phân tích...",
@@ -3138,6 +3064,8 @@ export const viTranslations = {
     ieltsTutorPromptWhyWrong: "Vì sao mình sai?",
     ieltsTutorAskWhyCorrect: "Hỏi AI vì sao đúng",
     ieltsTutorPromptWhyCorrect: "Vì sao đáp án này đúng?",
+    thanhLoanSolutionSubtabTranslate: "Dịch đề",
+    thanhLoanSolutionSubtabAnalysis: "PHẦN 2: PHÂN TÍCH ĐÁP ÁN",
     ieltsAnswerCorrectPrefix: "Đáp án đúng:",
     ieltsExplanationBtn: "Giải thích",
     ieltsExplainMore: "Giải thích thêm",

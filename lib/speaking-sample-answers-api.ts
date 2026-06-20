@@ -10,7 +10,6 @@ import {
   type SampleAnswerPart13SegmentType,
   type SampleAnswerPart2SegmentType,
   type SampleAnswerSegment,
-  type SampleAnswerSegmentType,
 } from "@/lib/speaking-sample-answers";
 
 export const speakingSampleAnswersActionSchema = z.enum([

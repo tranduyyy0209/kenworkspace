@@ -11,7 +11,6 @@ import { COUNTER_TASKS } from "./daily-tasks-auto-detect";
 import { effectiveCounterTargetCount } from "@/lib/daily-task-counter-tasks";
 import {
   YOUTUBE_LEARN_TASK_ID,
-  YOUTUBE_VOCAB_COUNTER_KEY,
   YOUTUBE_WATCH_COUNTER_KEY,
   YOUTUBE_WATCH_TARGET_SECONDS,
 } from "@/lib/daily-youtube-learn";

@@ -5,7 +5,7 @@ import type { useDragOffset } from "@/lib/use-drag-offset";
 
 export type LookupStackDragHandlers = Pick<
     ReturnType<typeof useDragOffset>,
-    "onPointerDown" | "onPointerMove" | "onPointerUp"
+    "onPointerDown" | "onPointerMove" | "onPointerUp" | "nudge" | "resetOffset"
 >;
 
 const LookupStackDragContext = createContext<LookupStackDragHandlers | null>(null);

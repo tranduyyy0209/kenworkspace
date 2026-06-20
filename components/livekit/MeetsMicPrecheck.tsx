@@ -12,8 +12,17 @@ type Props = {
   primaryActionLabel?: string;
   /** Tighter layout for embedded panels (e.g. IELTS speaking runner). */
   compact?: boolean;
-  /** Optional right column — question preview, tips, etc. */
-  aside?: ReactNode;
+  /** Content only — parent supplies the card/modal shell (Meet call overlay). */
+  embedded?: boolean;
+  /**
+   * Shown only after mic is allowed (step 3) — e.g. first IELTS question preview.
+   * Not shown during allow / test steps.
+   */
+  readyPanel?: ReactNode;
+  /** Label for step 3 tab (default: Ready). */
+  readyStepLabel?: string;
+  /** Override mic status heading in step 3. */
+  micStatusLabel?: string;
 };
 
 type Phase = "intro" | "live" | "error";
@@ -35,7 +44,10 @@ export const MeetsMicPrecheck = memo(function MeetsMicPrecheck({
   onReady,
   primaryActionLabel,
   compact = false,
-  aside,
+  embedded = false,
+  readyPanel,
+  readyStepLabel,
+  micStatusLabel,
 }: Props) {
   const { t } = useI18n();
   const [phase, setPhase] = useState<Phase>("intro");
@@ -106,81 +118,114 @@ export const MeetsMicPrecheck = memo(function MeetsMicPrecheck({
           : null;
 
   const enterLabel = primaryActionLabel ?? t("meetsMicPrecheckEnterRoom");
+  const step = phase === "live" ? 3 : 1;
+  const step3Label = readyStepLabel ?? t("meetsMicPrecheckStepReady");
+  const statusHeading = micStatusLabel ?? t("meetsMicPrecheckSpeak");
 
-  const step = phase === "live" ? 2 : 1;
+  const allowButtonClass =
+    "inline-flex w-full items-center justify-center gap-2.5 rounded-xl bg-sky-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50 dark:bg-sky-500 dark:hover:bg-sky-400";
+
+  const primaryButtonClass =
+    "inline-flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200";
+
+  const centered = compact || !embedded;
 
   const micPanel = (
-    <div className="flex flex-col items-center gap-4 text-center sm:items-stretch sm:text-left">
+    <div
+      className={`flex w-full flex-col gap-5 ${
+        centered ? "mx-auto max-w-md items-center text-center" : "items-stretch text-left"
+      }`}
+    >
       {compact ? (
-        <ol className="flex w-full gap-2 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+        <ol className="grid w-full grid-cols-3 gap-2 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
           <li
-            className={`flex-1 rounded-lg border px-2 py-1.5 ${
+            className={`rounded-lg border px-2 py-2 text-center ${
               step >= 1
                 ? "border-zinc-300 bg-white text-zinc-800 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
-                : "border-zinc-200/80 bg-transparent"
+                : "border-zinc-200/80 bg-zinc-50/50 text-zinc-400 dark:border-zinc-800 dark:bg-zinc-900/30"
             }`}
           >
             1. {t("meetsMicPrecheckStepAllow")}
           </li>
           <li
-            className={`flex-1 rounded-lg border px-2 py-1.5 ${
+            className={`rounded-lg border px-2 py-2 text-center ${
               step >= 2
                 ? "border-emerald-300/80 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100"
-                : "border-zinc-200/80 bg-transparent"
+                : "border-zinc-200/80 bg-zinc-50/50 text-zinc-400 dark:border-zinc-800 dark:bg-zinc-900/30"
             }`}
           >
             2. {t("meetsMicPrecheckStepTest")}
           </li>
+          <li
+            className={`rounded-lg border px-2 py-2 text-center ${
+              step >= 3
+                ? "border-sky-300/80 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100"
+                : "border-zinc-200/80 bg-zinc-50/50 text-zinc-400 dark:border-zinc-800 dark:bg-zinc-900/30"
+            }`}
+          >
+            3. {step3Label}
+          </li>
         </ol>
       ) : null}
 
-      <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-          <Mic className="h-6 w-6" strokeWidth={2} aria-hidden />
+      {phase !== "live" ? (
+        <div
+          className={`flex w-full flex-col items-center gap-3 ${
+            centered ? "text-center" : "sm:flex-row sm:items-start sm:text-left"
+          }`}
+        >
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+            <Mic className="h-6 w-6" strokeWidth={2} aria-hidden />
+          </div>
+          <div className="min-w-0 space-y-1">
+            <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              {t("meetsMicPrecheckTitle")}
+            </h2>
+            <p className="text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
+              {t("meetsMicPrecheckHint")}
+            </p>
+          </div>
         </div>
-        <div className="min-w-0 space-y-1 sm:text-left">
-          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-            {t("meetsMicPrecheckTitle")}
-          </h2>
-          <p className="text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
-            {t("meetsMicPrecheckHint")}
-          </p>
-        </div>
-      </div>
+      ) : null}
 
       {phase === "error" && errorMessage ? (
-        <p className="w-full rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-900/40 dark:bg-red-950/40 dark:text-red-100">
+        <p className="w-full rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-left text-sm text-red-900 dark:border-red-900/40 dark:bg-red-950/40 dark:text-red-100">
           {errorMessage}
         </p>
       ) : null}
 
       {phase === "live" ? (
-        <div className="flex w-full flex-col items-center gap-3 sm:items-start">
-          <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-            {t("meetsMicPrecheckSpeak")}
-          </p>
-          <div className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white px-5 py-3 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/80">
-            <MicLevelBars
-              level={level}
-              className="text-emerald-600 dark:text-emerald-400"
-              barClassName="bg-emerald-500 dark:bg-emerald-400"
-            />
+        <div className="flex w-full flex-col items-center gap-4">
+          <div className="w-full">
+            <p className="text-center text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+              {statusHeading}
+            </p>
+            {micStatusLabel ? (
+              <p className="mt-1 text-center text-sm text-zinc-600 dark:text-zinc-400">
+                {t("meetsMicPrecheckSpeak")}
+              </p>
+            ) : null}
+            <div className="mt-3 flex items-center justify-center gap-3 rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900/60">
+              <Mic className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <MicLevelBars
+                level={level}
+                className="text-emerald-600 dark:text-emerald-400"
+                barClassName="bg-emerald-500 dark:bg-emerald-400"
+              />
+            </div>
           </div>
-          <button
-            type="button"
-            className="rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
-            onClick={enterRoom}
-          >
+          <button type="button" className={primaryButtonClass} onClick={enterRoom}>
             {enterLabel}
           </button>
         </div>
       ) : (
-        <div className="flex w-full flex-col items-center gap-2 sm:items-start">
+        <div className="flex w-full flex-col items-center gap-2">
           <button
             type="button"
-            className="rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+            className={allowButtonClass}
             onClick={() => void requestMic()}
           >
+            <Mic className="h-5 w-5" strokeWidth={2.5} aria-hidden />
             {t("meetsMicPrecheckAllow")}
           </button>
           <button
@@ -195,24 +240,18 @@ export const MeetsMicPrecheck = memo(function MeetsMicPrecheck({
     </div>
   );
 
+  if (embedded) {
+    return micPanel;
+  }
+
   if (compact) {
     return (
-      <div className="flex w-full flex-1 flex-col justify-center py-1">
-        <div className="mx-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-zinc-200/90 bg-gradient-to-br from-zinc-50 via-white to-sky-50/50 shadow-sm dark:border-zinc-700 dark:from-zinc-900 dark:via-zinc-900 dark:to-sky-950/20">
-          <div
-            className={
-              aside
-                ? "grid gap-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]"
-                : ""
-            }
-          >
-            <div className="p-5 sm:p-6">{micPanel}</div>
-            {aside ? (
-              <div className="border-t border-zinc-200/80 bg-white/70 p-5 dark:border-zinc-700/80 dark:bg-zinc-950/40 lg:border-l lg:border-t-0 lg:p-6">
-                {aside}
-              </div>
-            ) : null}
-          </div>
+      <div className="flex w-full flex-1 flex-col justify-center py-2">
+        <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
+          {phase === "live" && readyPanel ? (
+            <div className="w-full">{readyPanel}</div>
+          ) : null}
+          {micPanel}
         </div>
       </div>
     );

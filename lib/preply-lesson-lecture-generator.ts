@@ -1,7 +1,6 @@
 import OpenAI from "openai";
 import { z } from "zod";
 import {
-  lectureSpeechFillRatio,
   segmentTargetCount,
   speechTargetSec,
 } from "@/lib/preply-lesson-voice-density";
@@ -51,7 +50,7 @@ function padTutorSpeechToEstimatedSec(
   segments: LessonVoiceSegment[],
   targetSec: number,
 ): LessonVoiceSegment[] {
-  let tutors = segments.filter((s) => s.role === "teacher");
+  const tutors = segments.filter((s) => s.role === "teacher");
   const students = segments.filter((s) => s.role === "student");
   if (tutors.length === 0) return segments;
 

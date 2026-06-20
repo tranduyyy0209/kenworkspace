@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useAuth } from "@/lib/auth-context";
 import { User } from "lucide-react";
 
@@ -69,11 +70,13 @@ export function CandidateSpeakingAvatar({
         )}
       >
         {src ? (
-          <img
+          <Image
             src={src}
             alt=""
-            className="h-full w-full object-cover"
+            fill
+            className="object-cover"
             referrerPolicy="no-referrer"
+            unoptimized
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-sky-700 dark:text-sky-300">

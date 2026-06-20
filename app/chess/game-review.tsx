@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Chess } from "chess.js";
 import {
-  ArrowLeft, ArrowRight, BookOpen, ChevronLeft, ChevronRight,
+  ArrowLeft, BookOpen, ChevronLeft, ChevronRight,
   Loader2, Sparkles, SkipBack, SkipForward, X,
 } from "lucide-react";
 import { toast } from "react-toastify";

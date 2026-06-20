@@ -16,7 +16,7 @@ import {
 } from "@/lib/writing-hub-card-progress";
 import { IELTS_HUB_PROGRESS_EVENT } from "@/lib/ielts-hub-progress-events";
 
-export function useIeltsHubProgress(skill: IeltsHubSkill) {
+export function useIeltsHubProgress(_skill: IeltsHubSkill) {
   const [ready, setReady] = useState(false);
   const [maps, setMaps] = useState(() => ({
     reading: new Map(),

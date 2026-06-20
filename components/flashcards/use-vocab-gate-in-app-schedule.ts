@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
+import { useSyncedRef } from "@/hooks/use-synced-ref";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import { useDailyTasks } from "@/components/daily-tasks/daily-tasks-context";
 import {
@@ -28,10 +29,8 @@ export function useVocabGateInAppSchedule(opts: {
 }) {
   const { user, isLoading: authLoading } = useAuth();
   const { counters, refresh } = useDailyTasks();
-  const onShouldOpenRef = useRef(opts.onShouldOpen);
-  onShouldOpenRef.current = opts.onShouldOpen;
-  const modalOpenRef = useRef(opts.modalOpen);
-  modalOpenRef.current = opts.modalOpen;
+  const onShouldOpenRef = useSyncedRef(opts.onShouldOpen);
+  const modalOpenRef = useSyncedRef(opts.modalOpen);
 
   const poll = useCallback(async () => {
     if (authLoading || !user) return;
@@ -54,7 +53,7 @@ export function useVocabGateInAppSchedule(opts: {
     } catch {
       /* ignore */
     }
-  }, [authLoading, counters, refresh, user]);
+  }, [authLoading, counters, refresh, user, modalOpenRef, onShouldOpenRef]);
 
   useEffect(() => {
     if (!opts.open || authLoading || !user) return;

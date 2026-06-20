@@ -26,18 +26,6 @@ const IELTS_PART_TARGETS: Record<string, number> = {
   ielts_listening_part: 10,
 };
 
-const STALE_IELTS_LABELS = new Set([
-  "IELTS Reading (full test)",
-  "IELTS Listening (full test)",
-  "IELTS Reading (1 Passage)",
-  "IELTS Listening (1 Part)",
-  "IELTS Reading (1 part)",
-  "IELTS Listening (1 part)",
-  "IELTS Speaking (1 question)",
-  "IELTS Writing (150 words)",
-  "IELTS lesson (1h watch)",
-]);
-
 /** Sync labels + target_count for milestone IELTS tasks. */
 export async function migrateIeltsDailyTaskLabels(
   db: SupabaseClient,

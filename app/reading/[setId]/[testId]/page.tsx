@@ -6,7 +6,7 @@ import { ArrowLeft, BookText, ChevronLeft, ChevronRight, LayoutGrid, Loader2, Ma
 import { IeltsReadingPrintSheet } from "@/components/reading/IeltsReadingPrintSheet";
 import "@/components/ielts/ielts-exam-pdf.css";
 import { exportIeltsExamToPdf } from "@/lib/export-ielts-exam-pdf";
-import { AddFlashcardModal, HighlightableSegment, HighlightsContext, IeltsExamLookupStack, useFullscreen, getSelectionHighlightInfo, questionNavAnsweredClass, questionNavUnansweredClass, qBadgeBorderCorrectClass, qBadgeBorderNeutralClass, qBadgeBorderWrongClass, questionBoardUnansweredClass, type Highlight, type IeltsExamToolbarState, } from "@/components/ielts";
+import { AddFlashcardModal, HighlightableSegment, HighlightsContext, IeltsExamLookupStack, useFullscreen, getSelectionHighlightInfo, questionNavAnsweredClass, questionNavUnansweredClass, qBadgeBorderCorrectClass, qBadgeBorderNeutralClass, qBadgeBorderWrongClass, questionBoardUnansweredClass, } from "@/components/ielts";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
@@ -91,6 +91,14 @@ import {
 import { useIeltsExamSplitResize, beginIeltsExamSplitDrag } from "@/components/ielts/useIeltsExamSplitResize";
 import { IeltsExamPageShell } from "@/components/ielts/IeltsExamPageShell";
 import { IeltsExamSectionFrame } from "@/components/ielts/IeltsExamSectionFrame";
+import {
+    ThanhLoanSolutionPanel,
+    splitThanhLoanHtml,
+} from "@/components/reading/ThanhLoanSolutionPanel";
+import {
+    getThanhLoanReadingPartHtml,
+    hasThanhLoanReadingContent,
+} from "@/lib/thanh-loan-reading-content";
 const TOTAL_PARTS = 3;
 const READING_PART_KEYS: Record<number, TranslationKey> = {
     1: "readingPart1",
@@ -169,6 +177,16 @@ export default function ReadingTestPage() {
     const pdfSourceRef = useRef<HTMLDivElement>(null);
     const isDraggingSplitRef = useRef(false);
     const [pdfExporting, setPdfExporting] = useState(false);
+    const [thanhLoanAvailable, setThanhLoanAvailable] = useState(false);
+    const [passagePanel, setPassagePanel] = useState<
+        "passage" | "translate" | "analysis"
+    >("passage");
+    const [thanhLoanPart, setThanhLoanPart] = useState<{
+        html: string;
+        sourceUrl: string;
+        title: string;
+    } | null>(null);
+    const [thanhLoanLoading, setThanhLoanLoading] = useState(false);
     const [passagePct, setPassagePct] = useState(IELTS_EXAM_SPLIT_DEFAULT_PCT);
     const [explanationsByQuestion, setExplanationsByQuestion] = useState<
         Record<number, ParsedExplanation>
@@ -189,6 +207,38 @@ export default function ReadingTestPage() {
             Object.keys(explanationsByQuestion).length > 0,
         [setId, testId, engnovateMeta, explanationsByQuestion],
     );
+
+    useEffect(() => {
+        let cancelled = false;
+        void hasThanhLoanReadingContent(setId, testId).then((ok) => {
+            if (!cancelled) setThanhLoanAvailable(ok);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [setId, testId]);
+
+    useEffect(() => {
+        if (!thanhLoanAvailable || !submitted) {
+            setThanhLoanPart(null);
+            setPassagePanel("passage");
+            return;
+        }
+        let cancelled = false;
+        setThanhLoanLoading(true);
+        void getThanhLoanReadingPartHtml(setId, testId, currentPart).then(
+            (row) => {
+                if (cancelled) return;
+                setThanhLoanPart(row);
+                setThanhLoanLoading(false);
+                if (row) setPassagePanel("analysis");
+                else setPassagePanel("passage");
+            },
+        );
+        return () => {
+            cancelled = true;
+        };
+    }, [thanhLoanAvailable, submitted, setId, testId, currentPart]);
     const [bundledEvidenceRows, setBundledEvidenceRows] = useState<
         Record<number, { correctAnswer: string; evidenceText: string }> | null
     >(null);
@@ -901,6 +951,16 @@ export default function ReadingTestPage() {
             return key ? t(key as TranslationKey) : null;
         });
     }, [content, currentPart, sectionPractice, t]);
+    const thanhLoanSplit = useMemo(() => {
+        if (!thanhLoanPart?.html) return null;
+        const { translateHtml, analysisHtml } = splitThanhLoanHtml(
+            thanhLoanPart.html,
+        );
+        return {
+            hasTranslate: Boolean(translateHtml.trim()),
+            hasAnalysis: Boolean(analysisHtml.trim()),
+        };
+    }, [thanhLoanPart?.html]);
     if (!data)
         notFound();
     if (!hasContent || !content) {
@@ -952,9 +1012,51 @@ export default function ReadingTestPage() {
               { length: READING_PART_COUNTS[currentPart - 1] },
               (_, i) => partStart + i,
           );
+    const showThanhLoanTabs = submitted && thanhLoanAvailable;
     const passageHeader = (
         <div className="shrink-0 border-b border-zinc-200 bg-zinc-50/80 px-3 py-1.5 dark:border-zinc-700 dark:bg-zinc-950/80">
-            <h3 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+            {showThanhLoanTabs ? (
+                <div className="mb-1.5 flex flex-wrap gap-1 rounded-lg border border-zinc-200 bg-white p-0.5 text-xs dark:border-zinc-600 dark:bg-zinc-900">
+                    <button
+                        type="button"
+                        onClick={() => setPassagePanel("passage")}
+                        className={`rounded-md px-2 py-0.5 font-medium transition ${
+                            passagePanel === "passage"
+                                ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                                : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
+                        }`}
+                    >
+                        {t("thanhLoanSolutionTabPassage")}
+                    </button>
+                    {thanhLoanSplit?.hasTranslate !== false ? (
+                        <button
+                            type="button"
+                            onClick={() => setPassagePanel("translate")}
+                            className={`rounded-md px-2 py-0.5 font-medium transition ${
+                                passagePanel === "translate"
+                                    ? "bg-sky-700 text-white dark:bg-sky-500"
+                                    : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
+                            }`}
+                        >
+                            {t("thanhLoanSolutionSubtabTranslate")}
+                        </button>
+                    ) : null}
+                    {thanhLoanSplit?.hasAnalysis !== false ? (
+                        <button
+                            type="button"
+                            onClick={() => setPassagePanel("analysis")}
+                            className={`rounded-md px-2 py-0.5 font-medium transition ${
+                                passagePanel === "analysis"
+                                    ? "bg-sky-700 text-white dark:bg-sky-500"
+                                    : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
+                            }`}
+                        >
+                            {t("thanhLoanSolutionSubtabAnalysis")}
+                        </button>
+                    ) : null}
+                </div>
+            ) : null}
+            <h3 className="min-w-0 truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 {passage?.title}
             </h3>
             {submitted && correctAnswers ? (
@@ -995,8 +1097,24 @@ export default function ReadingTestPage() {
         passage?.content ?? "",
     );
     const passageBody = (
-        <div className="ielts-reading-passage-body text-base leading-relaxed text-zinc-700 select-text dark:text-zinc-300">
-            {submitted ? (
+        <div className="ielts-reading-passage-body flex min-h-0 flex-1 flex-col text-base leading-relaxed text-zinc-700 select-text dark:text-zinc-300">
+            {(passagePanel === "translate" || passagePanel === "analysis") &&
+            thanhLoanPart ? (
+                <ThanhLoanSolutionPanel
+                    html={thanhLoanPart.html}
+                    sourceUrl={thanhLoanPart.sourceUrl}
+                    title={thanhLoanPart.title}
+                    part={currentPart}
+                    view={passagePanel}
+                    onJumpToQuestionNumber={(n) => handleReviewQuestionFocus(n)}
+                />
+            ) : thanhLoanLoading &&
+              (passagePanel === "translate" || passagePanel === "analysis") ? (
+                <div className="flex flex-1 items-center justify-center py-12 text-sm text-zinc-500">
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {t("loadingDots")}
+                </div>
+            ) : submitted ? (
                 <div
                     data-segment-id={`passage-${currentPart}`}
                     className="highlight-segment whitespace-pre-line"
@@ -1215,6 +1333,7 @@ export default function ReadingTestPage() {
             <p className="text-base text-zinc-600 dark:text-zinc-400">
               {resultText}
             </p>
+            {thanhLoanAvailable && thanhLoanPart ? null : null}
             <div className="flex flex-wrap gap-2">
               <Tooltip content={t("retake")}>
                 <button type="button" onClick={() => {
@@ -1222,6 +1341,7 @@ export default function ReadingTestPage() {
                 setSubmitted(false);
                 setShowResultModal(false);
                 setCurrentPart(sectionPractice?.part ?? 1);
+                setPassagePanel("passage");
                 setExplanationsByQuestion({});
                 setSubmitResultsByQuestion({});
                 setAutoOpenExplanationFor(null);

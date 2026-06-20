@@ -4,7 +4,6 @@ import { NotesCellParts } from "@/app/listening/[setId]/[testId]/components/shar
 import { ReadingBlockIntro } from "@/components/reading/ReadingBlockIntro";
 import { ieltsSectionCardClass } from "@/components/ielts";
 import type { ReadingTableCompletionBlock } from "@/lib/reading-content";
-import type { Part1CellPart } from "@/lib/listening-part-content";
 import type { ComponentProps } from "react";
 
 function formatCorrectAnswer(ans: string | string[] | undefined): string {

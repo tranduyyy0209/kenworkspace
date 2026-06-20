@@ -49,12 +49,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const meet = useMeetCallOptional();
   const watch = useWatchPartyOptional();
   const session = meet?.session ?? null;
-  const micPrecheckDone = meet?.micPrecheckDone ?? false;
   const watchSession = watch?.session ?? null;
   const fullMeet = Boolean(
-    session &&
-    micPrecheckDone &&
-    meetPathMatchesRoom(pathname, session.displayName),
+    session && meetPathMatchesRoom(pathname, session.displayName),
   );
   const fullWatch = Boolean(
     watchSession &&

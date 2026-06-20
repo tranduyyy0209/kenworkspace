@@ -201,7 +201,7 @@ export function parseGuideProgress(
     : base.sentenceChecked;
   while (checked.length < sentenceCount) checked.push(false);
   const preWriteDone = Boolean(o.preWriteDone);
-  let preWriteStepsDone =
+  const preWriteStepsDone =
     typeof o.preWriteStepsDone === "number"
       ? Math.min(2, Math.max(0, Math.floor(o.preWriteStepsDone)))
       : preWriteDone

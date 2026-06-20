@@ -644,7 +644,7 @@ export async function typeCredentialLineHuman(
   }
   await sleepHuman(220, 900);
 
-  let current = (await field.inputValue().catch(() => "")).trim();
+  const current = (await field.inputValue().catch(() => "")).trim();
   if (current !== text.trim()) {
     await clearFieldHuman(field, pg);
     await sleepHuman(80, 240);

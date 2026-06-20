@@ -42,7 +42,12 @@ export function useDragOffset(resetKey: string) {
         setOffset({ x: 0, y: 0 });
     }, []);
 
-    return { offset, setOffset, resetOffset, onPointerDown, onPointerMove, onPointerUp };
+    const nudge = useCallback((dx: number, dy: number) => {
+        if (dx === 0 && dy === 0) return;
+        setOffset((prev) => ({ x: prev.x + dx, y: prev.y + dy }));
+    }, []);
+
+    return { offset, setOffset, resetOffset, nudge, onPointerDown, onPointerMove, onPointerUp };
 }
 
 /** Start stack drag unless the target is an interactive control. */

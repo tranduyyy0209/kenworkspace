@@ -576,8 +576,9 @@ function PracticeBoardView({
   onBack: () => void;
   onStartDrill: () => void;
 }) {
-  const chessRef = useRef(new Chess());
-  const [fen, setFen] = useState(chessRef.current.fen());
+  const [chess] = useState(() => new Chess());
+  const chessRef = useRef(chess);
+  const [fen, setFen] = useState(() => chess.fen());
   const [history, setHistory] = useState<string[]>([]);
   const [result, setResult] = useState<PracticeResult>("idle");
   const [resultMsg, setResultMsg] = useState("");
@@ -617,7 +618,7 @@ function PracticeBoardView({
       fetchExplorer(chessRef.current.fen());
     }, 2000);
     return () => clearTimeout(retry);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   }, [explorerFailed, finished]);
 
   // Auto-play opponent when phase = "auto"
@@ -935,8 +936,9 @@ function DrillSession({
   const treeMaxDepth = useMemo(() => maxTreeDepth(tree), [tree]);
 
   // chess.js holds the live position; currentNode is our cursor in the tree.
-  const chessRef = useRef(new Chess());
-  const [fen, setFen] = useState(chessRef.current.fen());
+  const [chess] = useState(() => new Chess());
+  const chessRef = useRef(chess);
+  const [fen, setFen] = useState(() => chess.fen());
   const [currentNode, setCurrentNode] = useState<OpeningNode>(tree);
   const [pathSans, setPathSans] = useState<string[]>([]);
   const [score, setScore] = useState({ correct: 0, wrong: 0 });
@@ -971,7 +973,7 @@ function DrillSession({
     const pick = children[Math.floor(Math.random() * children.length)]!;
     const t = setTimeout(() => applyChild(pick), 500);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [currentNode, isUserTurn, finished]);
 
   /** Compute SAN of a UCI move from the current live position (for hints). */

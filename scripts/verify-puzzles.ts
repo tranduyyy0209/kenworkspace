@@ -89,7 +89,7 @@ timed("skewer + beginner, popular, top 20 (JOIN)", () =>
 );
 
 // 3) Random over 5.8M — rowid jump (no OFFSET)
-const total = (db.prepare("SELECT COUNT(*) AS n FROM puzzles").get() as { n: number }).n;
+const _total = (db.prepare("SELECT COUNT(*) AS n FROM puzzles").get() as { n: number }).n;
 const maxRowid = (db.prepare("SELECT MAX(rowid) AS m FROM puzzles").get() as { m: number }).m;
 timed("random over 5.8M, top 20  (rowid jump)", () => {
   const target = 1 + Math.floor(Math.random() * maxRowid);

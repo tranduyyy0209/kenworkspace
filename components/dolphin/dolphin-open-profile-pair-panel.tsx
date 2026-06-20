@@ -26,7 +26,6 @@ import type { TutorVoiceGender } from "@/lib/preply-lesson-voice-config";
 import {
   defaultPretrialLessonStartLocal,
   formatDatetimeLocalValueExact,
-  isPretrialSendPlanFeasible,
   isPretrialThreePhasePlanFeasible,
   parseDatetimeLocalInput,
   rollLessonProfileOpenPlan,
@@ -2647,7 +2646,7 @@ export function DolphinOpenProfilePairPanel({
       return;
     }
 
-    let lessonOpenNow = alwaysLessonChatTabs;
+    const lessonOpenNow = alwaysLessonChatTabs;
     const rolled = alwaysLessonChatTabs
       ? {
           tutorAt: new Date(),
