@@ -62,6 +62,8 @@ function extractCaptionTracksFromWatchHtml(html: string): CaptionTrack[] {
 /** InnerTube player returns signed caption URLs that actually download. */
 async function fetchInnertubeCaptionTracks(
   videoId: string,
+  timeoutMs = 15_000,
+  maxClients = 3,
 ): Promise<CaptionTrack[]> {
   const clients = [
     {
@@ -86,7 +88,7 @@ async function fetchInnertubeCaptionTracks(
     },
   ] as const;
 
-  for (const client of clients) {
+  for (const client of clients.slice(0, maxClients)) {
     try {
       const res = await fetch(
         "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
@@ -101,7 +103,7 @@ async function fetchInnertubeCaptionTracks(
             context: { client: { ...client } },
             videoId,
           }),
-          signal: AbortSignal.timeout(15_000),
+          signal: AbortSignal.timeout(timeoutMs),
         },
       );
       if (!res.ok) continue;
@@ -233,6 +235,7 @@ function parseCaptionPayload(raw: string): YoutubeTranscriptSegment[] {
 
 async function downloadCaptionSegments(
   baseUrl: string,
+  timeoutMs = 12_000,
 ): Promise<YoutubeTranscriptSegment[]> {
   const urls = [
     baseUrl.includes("fmt=")
@@ -244,7 +247,7 @@ async function downloadCaptionSegments(
   for (const url of urls) {
     const res = await fetch(url, {
       headers: { "User-Agent": UA, "Accept-Language": "en-US,en;q=0.9" },
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(Math.min(timeoutMs, 12_000)),
     });
     if (!res.ok) continue;
     const text = await res.text();
@@ -255,8 +258,16 @@ async function downloadCaptionSegments(
   return [];
 }
 
-async function resolveCaptionTracks(videoId: string): Promise<CaptionTrack[]> {
-  const innertube = await fetchInnertubeCaptionTracks(videoId);
+async function resolveCaptionTracks(
+  videoId: string,
+  timeoutMs = 15_000,
+  maxClients = 3,
+): Promise<CaptionTrack[]> {
+  const innertube = await fetchInnertubeCaptionTracks(
+    videoId,
+    timeoutMs,
+    maxClients,
+  );
   if (innertube.length > 0) return innertube;
 
   const pageRes = await fetch(`https://www.youtube.com/watch?v=${videoId}`, {
@@ -264,7 +275,7 @@ async function resolveCaptionTracks(videoId: string): Promise<CaptionTrack[]> {
       "User-Agent": UA,
       "Accept-Language": "en-US,en;q=0.9",
     },
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!pageRes.ok) return [];
   return extractCaptionTracksFromWatchHtml(await pageRes.text());
@@ -272,17 +283,21 @@ async function resolveCaptionTracks(videoId: string): Promise<CaptionTrack[]> {
 
 export async function fetchYoutubeTranscript(
   videoId: string,
+  options?: { timeoutMs?: number; maxClientAttempts?: number },
 ): Promise<YoutubeTranscriptResult | null> {
   const id = videoId.trim();
   if (!YT_ID_RE.test(id)) return null;
 
-  const tracks = await resolveCaptionTracks(id);
+  const timeoutMs = options?.timeoutMs ?? 15_000;
+  const maxClients = options?.maxClientAttempts ?? 3;
+
+  const tracks = await resolveCaptionTracks(id, timeoutMs, maxClients);
   const ranked = pickCaptionTracks(tracks);
   if (ranked.length === 0) return null;
 
   for (const track of ranked) {
     if (!track?.baseUrl) continue;
-    const segments = await downloadCaptionSegments(track.baseUrl);
+    const segments = await downloadCaptionSegments(track.baseUrl, timeoutMs);
     if (segments.length === 0) continue;
 
     return {

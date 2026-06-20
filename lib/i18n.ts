@@ -2034,6 +2034,7 @@ export const enTranslations = {
     vocabYoutubeLoading: "Searching videos and captions…",
     vocabYoutubeNoExamples: "No English-caption videos found for this word.",
     vocabYoutubeLoadError: "Could not load video examples right now.",
+    vocabYoutubeRetry: "Try again",
     vocabYoutubeWatchAt: "at {time}",
     vocabYoutubeMoreExamples: "More examples",
     vocabYoutubeContextLabel: "Context",

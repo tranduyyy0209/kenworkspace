@@ -56,6 +56,7 @@ function setClientCache<T>(m: Map<string, ClientCacheEntry<T>>, k: string, v: T)
   }
 }
 import { useI18n } from "@/components/i18n-provider";
+import { authFetch } from "@/lib/auth-context";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { EngooInstructionBanner } from "@/components/engoo/engoo-ui-tokens";
 import { EngooReadingTutorPanel } from "@/components/engoo/engoo-reading-tutor-panel";
@@ -623,7 +624,7 @@ function EngooLessonBody({
     translateAbortRef.current = ctrl;
     apply(() => setTranslateLoading(true));
     try {
-      const res = await fetch("/api/translate", {
+      const res = await authFetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -11,6 +11,7 @@ import {
 import { Loader2, MessageSquareText, Send } from "lucide-react";
 import { toast } from "react-toastify";
 import { useI18n } from "@/components/i18n-provider";
+import { authFetch } from "@/lib/auth-context";
 import { StudyKitChatMarkdown } from "@/components/study-kit-chat-markdown";
 import { ExplanationCard } from "@/components/ielts/explanation/ExplanationCard";
 import { useIeltsQuestionTutorContext, useIeltsQuestionTutorBuilder } from "@/components/ielts/IeltsQuestionTutorProvider";
@@ -102,7 +103,7 @@ export function IeltsQuestionTutorChat({
       setMessages(threadForApi);
 
       try {
-        const res = await fetch("/api/ielts-question-tutor", {
+        const res = await authFetch("/api/ielts-question-tutor", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

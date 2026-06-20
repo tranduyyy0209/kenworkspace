@@ -49,6 +49,10 @@ const MAX_EXAMPLES = 3;
 const MATCHES_PER_VIDEO = 1;
 const CONTEXT_WINDOW = 2;
 
+/** Netlify/Vercel default Lambda limit is ~10s — stay under it. */
+export const VOCAB_YOUTUBE_SERVERLESS_DEADLINE_MS = 8500;
+const VOCAB_YOUTUBE_LOCAL_DEADLINE_MS = 45_000;
+
 /** In-memory transcript cache — captions rarely change. */
 const TRANSCRIPT_CACHE_TTL_MS = 60 * 60 * 1000;
 const TRANSCRIPT_CACHE_MAX = 160;
@@ -58,11 +62,27 @@ type TranscriptCacheEntry = {
 };
 const transcriptCache = new Map<string, TranscriptCacheEntry>();
 
-async function getMergedTranscript(videoId: string) {
+function isServerlessRuntime(): boolean {
+  return Boolean(
+    process.env.NETLIFY ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME ||
+      process.env.VERCEL,
+  );
+}
+
+type TranscriptFetchOptions = {
+  timeoutMs?: number;
+  maxClientAttempts?: number;
+};
+
+async function getMergedTranscript(
+  videoId: string,
+  options: TranscriptFetchOptions = {},
+) {
   const cached = transcriptCache.get(videoId);
   if (cached && cached.exp > Date.now()) return cached.segments;
 
-  const raw = await fetchYoutubeTranscript(videoId);
+  const raw = await fetchYoutubeTranscript(videoId, options);
   if (!raw) return null;
 
   const segments = mergeTranscriptSegments(raw.segments);
@@ -80,6 +100,7 @@ async function getMergedTranscript(videoId: string) {
 type SearchOptions = {
   maxPool?: number;
   maxResultsPerQuery?: number;
+  maxQueries?: number;
   requireCaptions?: boolean;
 };
 
@@ -92,10 +113,14 @@ async function searchVideosForQueries(
 
   const maxPool = options.maxPool ?? 36;
   const maxResultsPerQuery = options.maxResultsPerQuery ?? 25;
+  const queryList =
+    options.maxQueries != null
+      ? queries.slice(0, options.maxQueries)
+      : queries;
   const seen = new Set<string>();
   const out: SearchVideo[] = [];
 
-  for (const q of queries) {
+  for (const q of queryList) {
     if (out.length >= maxPool) break;
 
     const params = new URLSearchParams({
@@ -156,6 +181,7 @@ type RawMatch = {
 async function buildExample(
   query: string,
   raw: RawMatch,
+  options: { skipUsageNote?: boolean } = {},
 ): Promise<VocabYoutubeExample> {
   const contextParagraphs = formatTranscriptContextParagraphs(raw.context);
   const targetParagraphIndex = findTargetParagraphIndex(
@@ -163,11 +189,13 @@ async function buildExample(
     raw.target,
     query,
   );
-  const usageNote = await explainVocabInVideoContext(
-    query,
-    raw.target,
-    contextParagraphs,
-  );
+  const usageNote = options.skipUsageNote
+    ? ""
+    : await explainVocabInVideoContext(
+        query,
+        raw.target,
+        contextParagraphs,
+      );
 
   return {
     videoId: raw.video.videoId,
@@ -184,45 +212,29 @@ async function buildExample(
   };
 }
 
-type CollectOptions = {
-  maxVideosToScan?: number;
-  strictDuration?: boolean;
-  requireCaptions?: boolean;
+type ScanOptions = {
+  maxVideosToScan: number;
+  transcriptOptions?: TranscriptFetchOptions;
+  deadlineMs: number;
+  startedAt: number;
 };
 
-async function collectExamplesFromPlan(
+/** Scan one video at a time and stop as soon as we have enough matches. */
+async function scanVideosForMatches(
+  videos: SearchVideo[],
   plan: VocabYoutubeSearchPlan,
-  options: CollectOptions = {},
-): Promise<VocabYoutubeExample[]> {
-  const YT_KEY = getYoutubeApiKey();
-  const maxVideosToScan = options.maxVideosToScan ?? 24;
-  const strictDuration = options.strictDuration !== false;
-
-  let videos = await searchVideosForQueries(plan.youtubeQueries, {
-    requireCaptions: options.requireCaptions,
-  });
-
-  if (YT_KEY) {
-    const filtered = strictDuration
-      ? await filterYoutubeVideosForVocabExamples(videos, YT_KEY)
-      : await filterYoutubeVideosEmbeddable(videos, YT_KEY);
-    if (filtered.length > 0) {
-      videos = filtered;
-    }
-  }
-
+  options: ScanOptions,
+): Promise<RawMatch[]> {
   const rawMatches: RawMatch[] = [];
-  const scanTargets = videos.slice(0, maxVideosToScan);
 
-  const transcriptResults = await Promise.all(
-    scanTargets.map(async (video) => ({
-      video,
-      segments: await getMergedTranscript(video.videoId),
-    })),
-  );
-
-  for (const { video, segments } of transcriptResults) {
+  for (const video of videos.slice(0, options.maxVideosToScan)) {
     if (rawMatches.length >= MAX_EXAMPLES) break;
+    if (Date.now() - options.startedAt >= options.deadlineMs) break;
+
+    const segments = await getMergedTranscript(
+      video.videoId,
+      options.transcriptOptions,
+    );
     if (!segments?.length) continue;
 
     const matches = findTranscriptMatchesWithFallbacks(
@@ -242,8 +254,67 @@ async function collectExamplesFromPlan(
     }
   }
 
+  return rawMatches;
+}
+
+type CollectOptions = {
+  maxVideosToScan?: number;
+  strictDuration?: boolean;
+  requireCaptions?: boolean;
+  maxPool?: number;
+  maxResultsPerQuery?: number;
+  maxQueries?: number;
+  skipUsageNote?: boolean;
+  deadlineMs?: number;
+  startedAt?: number;
+};
+
+async function collectExamplesFromPlan(
+  plan: VocabYoutubeSearchPlan,
+  options: CollectOptions = {},
+): Promise<VocabYoutubeExample[]> {
+  const YT_KEY = getYoutubeApiKey();
+  const serverless = isServerlessRuntime();
+  const startedAt = options.startedAt ?? Date.now();
+  const deadlineMs =
+    options.deadlineMs ??
+    (serverless
+      ? VOCAB_YOUTUBE_SERVERLESS_DEADLINE_MS
+      : VOCAB_YOUTUBE_LOCAL_DEADLINE_MS);
+  const maxVideosToScan = options.maxVideosToScan ?? (serverless ? 8 : 24);
+  const strictDuration = options.strictDuration !== false;
+
+  let videos = await searchVideosForQueries(plan.youtubeQueries, {
+    requireCaptions: options.requireCaptions,
+    maxPool: options.maxPool ?? (serverless ? 14 : 36),
+    maxResultsPerQuery: options.maxResultsPerQuery ?? (serverless ? 10 : 25),
+    maxQueries: options.maxQueries ?? (serverless ? 3 : undefined),
+  });
+
+  if (YT_KEY && Date.now() - startedAt < deadlineMs) {
+    const filtered = strictDuration
+      ? await filterYoutubeVideosForVocabExamples(videos, YT_KEY)
+      : await filterYoutubeVideosEmbeddable(videos, YT_KEY);
+    if (filtered.length > 0) {
+      videos = filtered;
+    }
+  }
+
+  const rawMatches = await scanVideosForMatches(videos, plan, {
+    maxVideosToScan,
+    transcriptOptions: serverless
+      ? { timeoutMs: 4000, maxClientAttempts: 1 }
+      : { timeoutMs: 12_000, maxClientAttempts: 2 },
+    deadlineMs,
+    startedAt,
+  });
+
   return Promise.all(
-    rawMatches.map((raw) => buildExample(plan.display, raw)),
+    rawMatches.map((raw) =>
+      buildExample(plan.display, raw, {
+        skipUsageNote: options.skipUsageNote ?? serverless,
+      }),
+    ),
   );
 }
 
@@ -267,20 +338,34 @@ function fallbackSearchPlan(plan: VocabYoutubeSearchPlan): VocabYoutubeSearchPla
 export async function resolveVocabYoutubeExamples(
   word: string,
 ): Promise<VocabYoutubeExamplesResult> {
+  const serverless = isServerlessRuntime();
+  const startedAt = Date.now();
+  const deadlineMs = serverless
+    ? VOCAB_YOUTUBE_SERVERLESS_DEADLINE_MS
+    : VOCAB_YOUTUBE_LOCAL_DEADLINE_MS;
   const plan = resolveVocabYoutubeSearchPlan(word);
   if (plan.display.length < 2) return { examples: [] };
 
   let examples = await collectExamplesFromPlan(plan, {
-    maxVideosToScan: 24,
-    strictDuration: true,
+    maxVideosToScan: serverless ? 8 : 24,
+    strictDuration: !serverless,
     requireCaptions: true,
+    deadlineMs,
+    startedAt,
   });
 
-  if (examples.length === 0) {
+  if (
+    examples.length === 0 &&
+    Date.now() - startedAt < deadlineMs - 1500
+  ) {
     examples = await collectExamplesFromPlan(fallbackSearchPlan(plan), {
-      maxVideosToScan: 32,
+      maxVideosToScan: serverless ? 6 : 32,
       strictDuration: false,
       requireCaptions: false,
+      maxQueries: serverless ? 2 : undefined,
+      maxPool: serverless ? 10 : undefined,
+      deadlineMs,
+      startedAt,
     });
   }
 

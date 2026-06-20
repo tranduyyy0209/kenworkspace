@@ -116,7 +116,7 @@ Return JSON:
 }
 
 Rules:
-- Part 1: 3 missions (direct answer, explain/reason, example/detail) — adapt labels to THIS question.
+- Part 1: 2 missions (direct answer, explain/reason) — adapt labels to THIS question.
 - Part 3: 3–4 missions (opinion, reason, extra idea, optional result) — adapt labels to THIS question.
 - Do NOT return more than 4 missions.
 - IDs must be stable snake_case (e.g. "main_reason", "personal_example").`;

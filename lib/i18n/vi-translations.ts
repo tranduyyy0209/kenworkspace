@@ -2010,6 +2010,7 @@ export const viTranslations = {
     vocabYoutubeLoading: "Đang tìm video và phụ đề…",
     vocabYoutubeNoExamples: "Không tìm thấy video có phụ đề tiếng Anh cho từ này.",
     vocabYoutubeLoadError: "Không tải được ví dụ video lúc này.",
+    vocabYoutubeRetry: "Thử lại",
     vocabYoutubeWatchAt: "lúc {time}",
     vocabYoutubeMoreExamples: "Ví dụ khác",
     vocabYoutubeContextLabel: "Ngữ cảnh",

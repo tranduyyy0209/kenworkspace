@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, Copy, Languages, Mic, Volume2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
+import { authFetch } from "@/lib/auth-context";
 import { playBeep } from "@/lib/beep";
 declare global {
     interface Window {
@@ -84,7 +85,7 @@ export function TranslatePanel() {
                 const [sourceLang, targetLang] = translateDirection === "vi-en"
                     ? ["Vietnamese", "English"]
                     : ["English", "Vietnamese"];
-                const response = await fetch("/api/translate", {
+                const response = await authFetch("/api/translate", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({

@@ -5,6 +5,7 @@ import { getHistoryWordsFromStorage, getWordFromStorage, getWordEntryFromStorage
 import { DictionaryEntry, WordRow } from "@/lib/types";
 import { Copy, Languages, Star } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
+import { authFetch } from "@/lib/auth-context";
 import { DictionaryEntryPanel } from "@/components/dictionary/DictionaryEntryPanel";
 import { dictionaryPosLabel } from "@/lib/dictionary-pos-labels";
 export default function Home() {
@@ -54,7 +55,7 @@ export default function Home() {
         setError(null);
         setStatusMessage(null);
         try {
-            const res = await fetch("/api/define", {
+            const res = await authFetch("/api/define", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

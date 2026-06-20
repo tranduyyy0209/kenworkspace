@@ -19,6 +19,7 @@ import {
   defaultMissionsForPart,
   part2Missions,
   readCachedMissions,
+  sanitizePart1Missions,
   writeCachedMissions,
   type SpeakingMission,
   type SpeakingMissionEval,
@@ -101,7 +102,7 @@ export function SpeakingGuidePanel({
 
     const cached = readCachedMissions(questionId);
     if (cached) {
-      setMissions(cached);
+      setMissions(part === "1" ? sanitizePart1Missions(cached) : cached);
       setLoadingMissions(false);
       return;
     }
@@ -124,10 +125,12 @@ export function SpeakingGuidePanel({
           missions?: SpeakingMission[];
         };
         if (cancelled) return;
-        const next =
+        const nextRaw =
           data.missions?.length && data.missions.length > 0
             ? data.missions
             : defaultMissionsForPart(part, locale);
+        const next =
+          part === "1" ? sanitizePart1Missions(nextRaw) : nextRaw;
         setMissions(next);
         writeCachedMissions(questionId, next);
       } catch {

@@ -12,6 +12,7 @@ import {
 import {
   DEFAULT_PART1_MISSIONS,
   DEFAULT_PART3_MISSIONS,
+  sanitizePart1Missions,
   type SpeakingMission,
 } from "@/lib/speaking-missions";
 import { inferSpeakingTopicVocab } from "@/lib/speaking-topic-vocab";
@@ -208,7 +209,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, missions: fallback, fallback: true });
     }
 
-    return NextResponse.json({ ok: true, missions: missions.slice(0, 4) });
+    const trimmed =
+      part === "1"
+        ? sanitizePart1Missions(missions).slice(0, 4)
+        : missions.slice(0, 4);
+
+    return NextResponse.json({
+      ok: true,
+      missions: trimmed.length ? trimmed : fallback,
+    });
   } catch (e) {
     console.error("ielts-speaking/missions generate", e);
     return NextResponse.json({ ok: true, missions: fallback, fallback: true });

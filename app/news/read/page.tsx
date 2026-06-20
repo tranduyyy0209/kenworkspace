@@ -20,6 +20,7 @@ import { SelectionLookupDetailBody } from "@/components/lookup/selection-lookup-
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { createAsyncGenerationGuard } from "@/lib/async-generation-guard";
+import { authFetch } from "@/lib/auth-context";
 import {
   getArticleFetchClientCache,
   setArticleFetchClientCache,
@@ -196,7 +197,7 @@ function HbrReadInner() {
     translateAbortRef.current = ctrl;
     apply(() => setTranslateLoading(true));
     try {
-      const res = await fetch("/api/translate", {
+      const res = await authFetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

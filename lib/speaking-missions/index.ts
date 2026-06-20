@@ -20,7 +20,6 @@ export type SpeakingMissionEval = {
 export const DEFAULT_PART1_MISSIONS: SpeakingMission[] = [
   { id: "answer", label: "Direct answer" },
   { id: "explain", label: "Explain / reason" },
-  { id: "example", label: "Example or detail" },
 ];
 
 export const DEFAULT_PART3_MISSIONS: SpeakingMission[] = [
@@ -66,8 +65,6 @@ function defaultPart1LabelVi(id: string): string {
       return "Trả lời trực tiếp";
     case "explain":
       return "Giải thích / lý do";
-    case "example":
-      return "Ví dụ hoặc chi tiết";
     default:
       return id;
   }
@@ -89,6 +86,15 @@ function defaultPart3LabelVi(id: string): string {
 }
 
 const MISSIONS_CACHE_PREFIX = "ielts-speaking-missions:";
+
+const PART1_EXCLUDED_MISSION_IDS = new Set(["example"]);
+
+/** Drop legacy Part 1 "example" step from cached or AI-generated lists. */
+export function sanitizePart1Missions(
+  missions: SpeakingMission[],
+): SpeakingMission[] {
+  return missions.filter((m) => !PART1_EXCLUDED_MISSION_IDS.has(m.id));
+}
 
 export function missionsCacheKey(questionId: string): string {
   return `${MISSIONS_CACHE_PREFIX}${questionId}`;

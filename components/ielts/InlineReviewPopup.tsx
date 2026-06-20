@@ -5,6 +5,7 @@ import { useSyncedRef } from "@/hooks/use-synced-ref";
 import { createPortal } from "react-dom";
 import { AlertCircle, Loader2, MessageSquareDot, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
+import { authFetch } from "@/lib/auth-context";
 
 export type InlineReviewContextType =
   | "writing-task1"
@@ -46,7 +47,7 @@ export function InlineReviewPopup({
     setError(false);
     setComment(null);
 
-    void fetch("/api/ielts-inline-review", {
+    void authFetch("/api/ielts-inline-review", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ selectedText, context, contextType, locale }),

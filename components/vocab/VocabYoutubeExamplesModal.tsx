@@ -144,6 +144,11 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+    }, 28_000);
     setLoading(true);
     setError(null);
     setExamples([]);
@@ -167,10 +172,14 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
         setError(t("vocabYoutubeNoExamples"));
       }
     } catch (e) {
-      if ((e as Error)?.name === "AbortError") return;
+      if ((e as Error)?.name === "AbortError") {
+        if (timedOut) setError(t("vocabYoutubeLoadError"));
+        return;
+      }
       setError(t("vocabYoutubeLoadError"));
     } finally {
-      if (!ctrl.signal.aborted) setLoading(false);
+      window.clearTimeout(timeoutId);
+      setLoading(false);
     }
   }, [t]);
 
@@ -235,8 +244,15 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
               {t("vocabYoutubeLoading")}
             </div>
           ) : error && !examples.length ? (
-            <div className="flex flex-col items-center gap-2 py-10 px-2 text-center">
+            <div className="flex flex-col items-center gap-3 py-10 px-2 text-center">
               <p className="text-sm text-zinc-600 dark:text-zinc-300">{error}</p>
+              <button
+                type="button"
+                onClick={() => void loadExamples(word.trim())}
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                {t("vocabYoutubeRetry")}
+              </button>
             </div>
           ) : selected ? (
             <div className="space-y-3">
