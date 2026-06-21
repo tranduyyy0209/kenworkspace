@@ -148,7 +148,7 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
     const timeoutId = window.setTimeout(() => {
       timedOut = true;
       ctrl.abort();
-    }, 28_000);
+    }, 16_000);
     setLoading(true);
     setError(null);
     setExamples([]);
