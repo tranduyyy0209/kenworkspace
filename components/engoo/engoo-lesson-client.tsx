@@ -486,6 +486,7 @@ function EngooLessonBody({
     wrap?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [activeArticleSentence, useArticleKaraoke]);
 
+  useEffect(() => {
     const onMouseUp = () => {
       setTimeout(() => {
         const sel = window.getSelection();
