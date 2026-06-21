@@ -1,14 +1,12 @@
-import {
-  BROWSER_VERSIONS,
-  DOLPHIN_MAIN_WEBSITE_FACEBOOK,
-  PLATFORMS,
-} from "@/lib/dolphin/constants";
-import {
-  isDolphinBuffProfileName,
-  isDolphinFarmProfileName,
-} from "@/lib/dolphin/dolphin-profile-role-hints";
+import { BROWSER_VERSIONS, PLATFORMS } from "@/lib/dolphin/constants";
 import { randInt, randomChance } from "@/lib/dolphin/human-random";
+import {
+  type DolphinProfileGeoChoice,
+  type DolphinProfileGeoRegion,
+  resolveDolphinProfileGeoRegion,
+} from "@/lib/dolphin/profile-timezone";
 import { randomUsProfileGeo } from "@/lib/dolphin/profile-us-geo";
+import { randomVnProfileGeo } from "@/lib/dolphin/profile-vn-geo";
 import type {
   DolphinAutoField,
   DolphinBrowserVersion,
@@ -31,6 +29,7 @@ const CPU_OPTIONS = [4, 6, 8, 12, 16] as const;
 const MEMORY_OPTIONS = [4, 8, 16] as const;
 
 const ENGLISH_LOCALES = ["en", "en-US", "en-GB"] as const;
+const VIETNAM_LOCALES = ["vi-VN", "vi", "en-US", "en"] as const;
 
 export function randomDolphinBrowserVersion(): DolphinBrowserVersion {
   return pick(BROWSER_VERSIONS);
@@ -40,33 +39,8 @@ export function randomDolphinPlatform(): DolphinPlatform {
   return pick(PLATFORMS);
 }
 
-/** Farm / Buff profiles: Linux + Facebook preset; tutors and mail use random OS. */
-export function isDolphinFacebookLinuxProfileName(profileName: string): boolean {
-  return (
-    isDolphinFarmProfileName(profileName) ||
-    isDolphinBuffProfileName(profileName)
-  );
-}
-
-export function resolveDolphinPlatformForProfileName(
-  profileName: string,
-): DolphinPlatform {
-  return isDolphinFacebookLinuxProfileName(profileName)
-    ? "linux"
-    : randomDolphinPlatform();
-}
-
-export function resolveDolphinMainWebsiteForProfileName(
-  profileName: string,
-): typeof DOLPHIN_MAIN_WEBSITE_FACEBOOK | undefined {
-  return isDolphinFacebookLinuxProfileName(profileName)
-    ? DOLPHIN_MAIN_WEBSITE_FACEBOOK
-    : undefined;
-}
-
 export type DolphinRandomProfileShape = {
   platform: DolphinPlatform;
-  mainWebsite?: typeof DOLPHIN_MAIN_WEBSITE_FACEBOOK;
   browserVersion: DolphinBrowserVersion;
   cpu: number;
   memory: number;
@@ -77,12 +51,12 @@ export type DolphinRandomProfileShape = {
   osVersion?: string;
 };
 
-/** Random fingerprint fields; Farm/Buff names lock Linux + Facebook. */
+/** Random fingerprint fields for every profile (no Facebook / Linux lock). */
 export function randomDolphinProfileShape(
-  profileName: string,
+  _profileName?: string,
 ): DolphinRandomProfileShape {
-  const platform = resolveDolphinPlatformForProfileName(profileName);
-  const mainWebsite = resolveDolphinMainWebsiteForProfileName(profileName);
+  void _profileName;
+  const platform = randomDolphinPlatform();
   const browserVersion = randomDolphinBrowserVersion();
   const { cpu, memory } = randomCpuMemoryPair();
   const { canvas, webgl } = randomDolphinCanvasWebgl();
@@ -92,7 +66,6 @@ export function randomDolphinProfileShape(
     platform === "windows" ? randomWindowsOsVersion() : undefined;
   return {
     platform,
-    ...(mainWebsite ? { mainWebsite } : {}),
     browserVersion,
     cpu,
     memory,
@@ -168,23 +141,29 @@ export function randomDoNotTrack(): boolean {
   return randomChance(0.25, 0.45);
 }
 
-/**
- * Random US mainland timezone + matching lat/lng (manual only).
- * Proxy is US — Preply flags mismatched timezone/geo; never use auto or non-US.
- */
-export function randomProfileTimezoneGeolocation(): {
+export function randomProfileTimezoneGeolocation(opts?: {
+  geo?: DolphinProfileGeoChoice;
+}): {
   timezone: DolphinManualField<string>;
   geolocation: DolphinGeolocation;
+  region: DolphinProfileGeoRegion;
 } {
-  return randomUsProfileGeo();
+  const region = resolveDolphinProfileGeoRegion(opts?.geo);
+  const bundle =
+    region === "vn" ? randomVnProfileGeo() : randomUsProfileGeo();
+  return { ...bundle, region };
 }
 
-/** Random English locale variant (manual) or auto. */
+/** Random locale variant (manual) or auto — biased by profile geo region. */
 export function randomProfileLocale(
   preferred?: string,
+  geoRegion?: DolphinProfileGeoRegion,
 ): DolphinAutoField<string> | DolphinManualField<string> {
   if (randomChance(0.18, 0.35)) {
     return { mode: "auto", value: null };
+  }
+  if (geoRegion === "vn") {
+    return { mode: "manual", value: pick(VIETNAM_LOCALES) };
   }
   const base = (preferred ?? "en").trim().toLowerCase();
   if (base.startsWith("en")) {

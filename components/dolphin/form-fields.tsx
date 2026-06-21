@@ -518,10 +518,37 @@ export function FormFields({
   return (
     <div className={DOLPHIN_TOOL_STACK_CLASS}>
       {step === "all" ? (
-        <div className={DOLPHIN_TOOL_SELECT_ROW_CLASS}>
-          {profileField}
-          {tutorField}
-        </div>
+        <>
+          <div className={DOLPHIN_TOOL_SELECT_ROW_CLASS}>
+            {profileField}
+            {tutorField}
+          </div>
+          <Field
+            label={t("dolphinProfileGeoLabel")}
+            htmlFor="dolphin-profile-geo"
+            className="min-w-0"
+          >
+            <select
+              id="dolphin-profile-geo"
+              value={values.profileGeoRegion}
+              onChange={(e) =>
+                set(
+                  "profileGeoRegion",
+                  e.target.value as BulkCreateFormValues["profileGeoRegion"],
+                )
+              }
+              disabled={disabled}
+              className={DOLPHIN_TOOL_SELECT_CLASS}
+            >
+              <option value="vn">{t("dolphinProfileGeoVn")}</option>
+              <option value="us">{t("dolphinProfileGeoUs")}</option>
+              <option value="random">{t("dolphinProfileGeoRandom")}</option>
+            </select>
+            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              {t("dolphinProfileGeoHint")}
+            </p>
+          </Field>
+        </>
       ) : null}
 
       {step === "payment" ? (

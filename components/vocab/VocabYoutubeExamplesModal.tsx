@@ -60,15 +60,28 @@ function VocabYoutubeClipPlayer({
 function ContextBlock({
   example,
   word,
+  captionLoading,
 }: {
   example: VocabYoutubeExample;
   word: string;
+  captionLoading: boolean;
 }) {
   const { t } = useI18n();
   const paragraphs =
     example.contextParagraphs.length > 0
       ? example.contextParagraphs
       : formatFallbackParagraphs(example);
+
+  if (captionLoading && paragraphs.length === 0) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50/80 px-3 py-3 text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
+        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+        {t("vocabYoutubeCaptionLoading")}
+      </div>
+    );
+  }
+
+  if (paragraphs.length === 0) return null;
 
   return (
     <div className="space-y-2">
@@ -134,11 +147,64 @@ function UsageNote({ note }: { note: string }) {
 export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
   const { t } = useI18n();
   const [loading, setLoading] = useState(false);
+  const [captionLoading, setCaptionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [examples, setExamples] = useState<VocabYoutubeExample[]>([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const seekRef = useRef<(time: number) => void>(() => {});
   const abortRef = useRef<AbortController | null>(null);
+
+  const loadCaptions = useCallback(
+    async (w: string, preview: VocabYoutubeExample, signal: AbortSignal) => {
+      setCaptionLoading(true);
+      try {
+        const params = new URLSearchParams({
+          word: w,
+          phase: "captions",
+          videoId: preview.videoId,
+          title: preview.title,
+          channelTitle: preview.channelTitle,
+          thumbnail: preview.thumbnail,
+        });
+        const res = await authFetch(`/api/youtube/vocab-examples?${params}`, {
+          signal,
+        });
+        const data = (await res.json()) as {
+          patch?: Partial<VocabYoutubeExample> | null;
+        };
+        if (signal.aborted) return;
+
+        if (!data.patch) {
+          setExamples((prev) => {
+            const idx = prev.findIndex((ex) => ex.videoId === preview.videoId);
+            if (idx < 0) return prev;
+            const next = [...prev];
+            next[idx] = { ...prev[idx]!, contextPending: false };
+            return next;
+          });
+          return;
+        }
+
+        setExamples((prev) => {
+          const idx = prev.findIndex((ex) => ex.videoId === preview.videoId);
+          if (idx < 0) return prev;
+          const merged = { ...prev[idx]!, ...data.patch };
+          const next = [...prev];
+          next[idx] = merged;
+          return next;
+        });
+
+        if (data.patch.start && data.patch.start > 0) {
+          seekRef.current(data.patch.start);
+        }
+      } catch (e) {
+        if ((e as Error)?.name === "AbortError") return;
+      } finally {
+        if (!signal.aborted) setCaptionLoading(false);
+      }
+    },
+    [],
+  );
 
   const loadExamples = useCallback(async (w: string) => {
     abortRef.current?.abort();
@@ -150,27 +216,34 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
       ctrl.abort();
     }, 16_000);
     setLoading(true);
+    setCaptionLoading(false);
     setError(null);
     setExamples([]);
     setSelectedIdx(0);
 
     try {
-      const res = await authFetch(
-        `/api/youtube/vocab-examples?word=${encodeURIComponent(w)}`,
+      const previewRes = await authFetch(
+        `/api/youtube/vocab-examples?word=${encodeURIComponent(w)}&phase=preview`,
         { signal: ctrl.signal },
       );
-      const data = (await res.json()) as {
+      const previewData = (await previewRes.json()) as {
         examples?: VocabYoutubeExample[];
         error?: string;
       };
-      if (!res.ok) {
-        setError(data.error ?? t("vocabYoutubeLoadError"));
+      if (!previewRes.ok) {
+        setError(previewData.error ?? t("vocabYoutubeLoadError"));
         return;
       }
-      setExamples(data.examples ?? []);
-      if (!data.examples?.length) {
+      const preview = previewData.examples ?? [];
+      if (!preview.length) {
         setError(t("vocabYoutubeNoExamples"));
+        return;
       }
+
+      setExamples(preview);
+      setLoading(false);
+
+      void loadCaptions(w, preview[0]!, ctrl.signal);
     } catch (e) {
       if ((e as Error)?.name === "AbortError") {
         if (timedOut) setError(t("vocabYoutubeLoadError"));
@@ -181,7 +254,7 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
       window.clearTimeout(timeoutId);
       setLoading(false);
     }
-  }, [t]);
+  }, [loadCaptions, t]);
 
   useEffect(() => {
     if (!open) return;
@@ -272,12 +345,17 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
                     type="button"
                     onClick={() => seekRef.current(selected.start)}
                     className="inline-flex items-center gap-0.5 font-semibold text-red-600 hover:underline dark:text-red-400"
+                    disabled={selected.start <= 0 && selected.contextPending}
                   >
                     <Play className="h-3 w-3" aria-hidden />
-                    {t("vocabYoutubeWatchAt").replace(
-                      "{time}",
-                      formatYoutubeTimestamp(selected.start),
-                    )}
+                    {selected.start > 0
+                      ? t("vocabYoutubeWatchAt").replace(
+                          "{time}",
+                          formatYoutubeTimestamp(selected.start),
+                        )
+                      : captionLoading
+                        ? t("vocabYoutubeFindingMoment")
+                        : t("vocabYoutubeWatchAt").replace("{time}", "0:00")}
                   </button>
                   <a
                     href={selected.watchUrl}
@@ -291,7 +369,11 @@ export function VocabYoutubeExamplesModal({ word, open, onClose }: Props) {
                 </p>
               </div>
               <UsageNote note={selected.usageNote} />
-              <ContextBlock example={selected} word={word} />
+              <ContextBlock
+                example={selected}
+                word={word}
+                captionLoading={Boolean(captionLoading && selected.contextPending)}
+              />
             </div>
           ) : null}
 

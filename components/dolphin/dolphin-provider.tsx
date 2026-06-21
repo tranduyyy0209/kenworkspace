@@ -446,7 +446,6 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         webglInfo: DolphinCreateProfilePayload["webglInfo"],
         profileShape: {
           platform: DolphinPlatform;
-          mainWebsite?: string;
           cpu: number;
           memory: number;
           canvas: DolphinCanvas;
@@ -459,7 +458,9 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
         if (!pair.proxy) {
           throw new Error("Missing proxy (create mode requires a proxy).");
         }
-        const geo = randomProfileTimezoneGeolocation();
+        const geoBundle = randomProfileTimezoneGeolocation({
+          geo: form.profileGeoRegion,
+        });
         const refLocale = preplyLocaleFromReferralLink(pair.preplyRefLink ?? "", "en");
         const payload: DolphinCreateProfilePayload = {
           name: pair.name,
@@ -471,9 +472,9 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
           canvas: profileShape.canvas,
           webgl: profileShape.webgl,
           webglInfo,
-          timezone: geo.timezone,
-          geolocation: geo.geolocation,
-          locale: randomProfileLocale(refLocale),
+          timezone: geoBundle.timezone,
+          geolocation: geoBundle.geolocation,
+          locale: randomProfileLocale(refLocale, geoBundle.region),
           cpu: { mode: "manual", value: profileShape.cpu },
           memory: { mode: "manual", value: profileShape.memory },
           doNotTrack: profileShape.doNotTrack,
@@ -489,9 +490,6 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
             password: pair.proxy.pass,
           },
         };
-        if (profileShape.mainWebsite) {
-          payload.mainWebsite = profileShape.mainWebsite;
-        }
         if (tags) payload.tags = tags;
         if (pair.notes) {
           const pipeLine =
@@ -644,7 +642,6 @@ export function DolphinProvider({ children }: { children: ReactNode }) {
 
           const payload = buildPayload(pair, useragent, webglInfo, {
             platform,
-            mainWebsite: shape.mainWebsite,
             cpu,
             memory,
             canvas,

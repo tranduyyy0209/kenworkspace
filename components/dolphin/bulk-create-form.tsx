@@ -23,6 +23,7 @@ const INITIAL_FORM: BulkCreateFormValues = {
   profileNamesText: "",
   notesText: "",
   notesMailProvider: "gmail",
+  profileGeoRegion: "vn",
   preplyRefLinksText: "",
   selectedTutorProfileId: "",
   lessonStartInput: "",

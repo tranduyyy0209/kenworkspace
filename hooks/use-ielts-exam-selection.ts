@@ -18,6 +18,7 @@ import {
   shouldIgnoreIeltsSelectionNoteShortcut,
 } from "@/lib/ielts-selection-note-shortcut";
 import {
+  applyWordExpandedSelection,
   cloneSelectionRange,
   expandRangeToWord,
   isRangeInsideRoots,
@@ -131,10 +132,19 @@ export function useIeltsExamSelection({
     (action?: IeltsExamSelectionPendingAction) => {
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false;
-      const range = sel.getRangeAt(0);
+      let range = sel.getRangeAt(0);
       if (isRangeInsideEssayEditor(range)) return false;
       const roots = rootsFromRefs(scopeRefs);
       if (!isRangeInsideRoots(range, roots)) return false;
+      const root = roots.find(
+        (r) =>
+          r &&
+          (r.contains(range.startContainer) || r.contains(range.endContainer)),
+      );
+      if (root) {
+        const applied = applyWordExpandedSelection(root, sel);
+        if (applied) range = applied.range;
+      }
       const info = getSegmentInfo();
       if (!info) return false;
       const next = buildToolbar(info, sel, range, mapToolbar, enrichToolbar);

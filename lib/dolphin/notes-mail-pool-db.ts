@@ -94,7 +94,7 @@ export async function clearNotesMailPool(
   provider?: NotesMailProvider,
   db: SupabaseClient = supabaseForUserData(),
 ): Promise<void> {
-  let q = db.from("dolphin_notes_mail_pool").delete();
+  let q = db.from("dolphin_notes_mail_pool").delete().neq("line", "");
   if (provider) q = q.eq("provider", provider);
   const { error } = await q;
   if (error) throw new Error(error.message);

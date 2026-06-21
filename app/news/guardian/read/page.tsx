@@ -1,27 +1,47 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { EngooReadingTutorPanel } from "@/components/engoo/engoo-reading-tutor-panel";
 import { useI18n } from "@/components/i18n-provider";
-import { AddFlashcardModal } from "@/components/ielts";
 import { storeEngooCallContext } from "@/lib/engoo-call-context";
 import { buildGuardianEngooTutorPayload } from "@/lib/guardian-engoo-tutor-payload";
 import { NewsArticleReadArticle } from "@/components/articles/news-article-read-article";
 import { NewsArticleReadSkeleton } from "@/components/articles/news-article-read-skeleton";
 import { createArticleReadLoadGeneration } from "@/lib/article-read-load-generation";
 import { shouldDismissSelectionLookup } from "@/components/lookup/selection-lookup-floating";
-import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
-import { SelectionLookupStackShell } from "@/components/lookup/selection-lookup-stack-shell";
-import { SelectionLookupToolbarWithShortcuts } from "@/components/lookup/selection-lookup-toolbar-with-shortcuts";
+import { applyWordExpandedSelection } from "@/lib/ielts-selection-range";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
-import { SelectionLookupDetailBody } from "@/components/lookup/selection-lookup-detail-body";
 import { createAsyncGenerationGuard } from "@/lib/async-generation-guard";
 import { authFetch } from "@/lib/auth-context";
 import type { TranslationLookupResult } from "@/lib/types";
+
+const EngooReadingTutorPanel = dynamic(
+  () =>
+    import("@/components/engoo/engoo-reading-tutor-panel").then(
+      (m) => m.EngooReadingTutorPanel,
+    ),
+  { ssr: false },
+);
+
+const ArticleReadSelectionLookup = dynamic(
+  () =>
+    import("@/components/articles/article-read-selection-lookup").then(
+      (m) => m.ArticleReadSelectionLookup,
+    ),
+  { ssr: false },
+);
+
+const AddFlashcardModal = dynamic(
+  () =>
+    import("@/components/ielts/AddFlashcardModal").then(
+      (m) => m.AddFlashcardModal,
+    ),
+  { ssr: false },
+);
 
 type ClientCacheEntry<T> = { at: number; value: T };
 const LOOKUP_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 3; // 3 days
@@ -99,17 +119,11 @@ function GuardianReadInner() {
       setTimeout(() => {
         const sel = window.getSelection();
         if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
-        const range = sel.getRangeAt(0);
         const root = articleBodyRef.current;
-        if (
-          !root ||
-          (!root.contains(range.startContainer) &&
-            !root.contains(range.endContainer))
-        ) {
-          return;
-        }
-        const text = sel.toString().trim();
-        if (!text) return;
+        if (!root) return;
+        const applied = applyWordExpandedSelection(root, sel);
+        if (!applied) return;
+        const { range, text } = applied;
         const anchor = getSelectionAnchor(range);
         if (!anchor) return;
         const sentenceContext = getSentenceContextFromRange(range);
@@ -465,43 +479,18 @@ function GuardianReadInner() {
       />
 
       {selectionTooltip ? (
-        <SelectionLookupStackShell
+        <ArticleReadSelectionLookup
           stackRef={selectionLookupRef}
-          anchor={{
-            x: selectionTooltip.x,
-            top: selectionTooltip.top,
-            bottom: selectionTooltip.bottom,
-          }}
+          selection={selectionTooltip}
           positionKey={lookupPositionKey}
-          remeasureDeps={[lookupDetailOpen, translateResult, translateLoading]}
-        >
-          {!lookupDetailOpen ? (
-            <SelectionLookupToolbarWithShortcuts
-              word={selectionTooltip.text}
-              onLookup={openSelectionLookup}
-              onAdd={openFlashcardFromSelection}
-            />
-          ) : null}
-          {lookupDetailOpen ? (
-            <div className="flex w-[min(92vw,420px)] max-h-[min(70vh,480px)] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
-              <LookupPanelHeader
-                word={selectionTooltip.text}
-                ipa={translateResult?.ipaUs}
-                partOfSpeech={translateResult?.senses?.[0]?.partOfSpeech}
-                meaning={translateResult?.translation}
-                loading={translateLoading && !translateResult}
-                onClose={closeSelectionLookup}
-              />
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
-                <SelectionLookupDetailBody
-                  translateLoading={translateLoading}
-                  translateError={translateError}
-                  translateResult={translateResult}
-                />
-              </div>
-            </div>
-          ) : null}
-        </SelectionLookupStackShell>
+          lookupDetailOpen={lookupDetailOpen}
+          translateLoading={translateLoading}
+          translateError={translateError}
+          translateResult={translateResult}
+          onLookup={openSelectionLookup}
+          onAddFlashcard={openFlashcardFromSelection}
+          onCloseLookup={closeSelectionLookup}
+        />
       ) : null}
 
       {flashcardWord ? (

@@ -578,6 +578,9 @@ export const enTranslations = {
     mailLoginProxyDaysLabel: "Days",
     mailLoginProxyLineLabel: "Proxy",
     mailLoginProxyLinePlaceholder: "host:port:user:pass",
+    mailLoginProxyFetchFailed: "Could not fetch proxies from Proxy.vn.",
+    mailLoginProxyMissingEnv:
+      "Missing PROXYVN_API_KEY in server env (see .env.example). Paste host:port:user:pass below instead.",
     mailLoginPoolAdd: "Add",
     mailLoginPoolRandom: "Random",
     mailLoginPoolClear: "Clear",
@@ -913,6 +916,12 @@ export const enTranslations = {
     dolphinBulkPairingRefProfile: "{refs} ref(s) ≠ {profiles} profile(s)",
     dolphinBulkFarmGetLinkHint:
       "Next: click Get link, or paste your ref URL below",
+    dolphinProfileGeoLabel: "Profile timezone / geo",
+    dolphinProfileGeoVn: "Vietnam (Asia/Ho_Chi_Minh)",
+    dolphinProfileGeoUs: "USA (random mainland)",
+    dolphinProfileGeoRandom: "Random (VN or US per profile)",
+    dolphinProfileGeoHint:
+      "Timezone and GPS coords match this choice. Use VN with Viettel proxy; US with US proxy. No Facebook preset — OS and fingerprint are random.",
     dolphinBulkRefLinkLabel: "Preply ref link",
     dolphinBulkRefLinkPlaceholder:
       "https://preply.com/…?pref=… — pick from pool or paste manually",
@@ -2031,7 +2040,9 @@ export const enTranslations = {
       "Up to 3 dictionary examples are saved automatically and appear when you open “Show meaning”. Use the box below only for your own sentence or a highlight from reading.",
     vocabYoutubeButtonTitle: "See word used in real YouTube videos",
     vocabYoutubeTitle: "YouTube examples · {word}",
-    vocabYoutubeLoading: "Searching videos and captions…",
+    vocabYoutubeLoading: "Finding a video…",
+    vocabYoutubeCaptionLoading: "Loading caption context…",
+    vocabYoutubeFindingMoment: "Finding moment…",
     vocabYoutubeNoExamples: "No English-caption videos found for this word.",
     vocabYoutubeLoadError: "Could not load video examples right now.",
     vocabYoutubeRetry: "Try again",

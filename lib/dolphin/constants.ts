@@ -10,7 +10,7 @@ export const DOLPHIN_API_PATH = {
 
 export const PLATFORMS = ["windows", "macos", "linux"] as const;
 
-/** Dolphin Anty main-website preset (Farm / Buff Preply profiles). */
+/** @deprecated No longer applied — profiles use random OS without Facebook preset. */
 export const DOLPHIN_MAIN_WEBSITE_FACEBOOK = "facebook" as const;
 export const BROWSER_VERSIONS = ["140", "139", "138"] as const;
 export const PROXY_TYPES = ["http"] as const;

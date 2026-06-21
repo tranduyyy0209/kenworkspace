@@ -33,6 +33,7 @@ import {
 import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
 import { SelectionLookupStackShell } from "@/components/lookup/selection-lookup-stack-shell";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
+import { applyWordExpandedSelection } from "@/lib/ielts-selection-range";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import type { TranslationLookupResult } from "@/lib/types";
 
@@ -485,11 +486,6 @@ function EngooLessonBody({
     wrap?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [activeArticleSentence, useArticleKaraoke]);
 
-  const getSelectionSegmentInfo = useCallback(() => {
-    return getSelectionHighlightInfo(window.getSelection(), highlights);
-  }, [highlights]);
-
-  useEffect(() => {
     const onMouseUp = () => {
       setTimeout(() => {
         const sel = window.getSelection();
@@ -497,18 +493,18 @@ function EngooLessonBody({
           setToolbar(null);
           return;
         }
-        const range = sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
         const root = selectableRootRef.current;
-        if (
-          !root ||
-          !range ||
-          (!root.contains(range.startContainer) &&
-            !root.contains(range.endContainer))
-        ) {
+        if (!root) {
           setToolbar(null);
           return;
         }
-        const info = getSelectionSegmentInfo();
+        const applied = applyWordExpandedSelection(root, sel);
+        if (!applied) {
+          setToolbar(null);
+          return;
+        }
+        const { range, text: selectedText } = applied;
+        const info = getSelectionHighlightInfo(sel, highlights);
         if (!info) {
           setToolbar(null);
           return;
@@ -527,14 +523,14 @@ function EngooLessonBody({
           start: info.start,
           end: info.end,
           highlightId: info.highlightId,
-          selectedText: sel.toString(),
+          selectedText,
           sentenceContext,
         });
       }, 0);
     };
     document.addEventListener("mouseup", onMouseUp);
     return () => document.removeEventListener("mouseup", onMouseUp);
-  }, [getSelectionSegmentInfo]);
+  }, [highlights]);
 
   const closeLessonLookup = useCallback(() => {
     window.getSelection()?.removeAllRanges();

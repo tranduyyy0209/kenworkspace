@@ -51,7 +51,6 @@ export async function createMailDolphinProfile(
     webrtc,
     doNotTrack,
     osVersion,
-    mainWebsite,
   } = shape;
   const geo = randomProfileTimezoneGeolocation();
 
@@ -77,12 +76,11 @@ export async function createMailDolphinProfile(
     webglInfo: wi.data,
     timezone: geo.timezone,
     geolocation: geo.geolocation,
-    locale: randomProfileLocale("en"),
+    locale: randomProfileLocale("en", geo.region),
     cpu: { mode: "manual", value: cpu },
     memory: { mode: "manual", value: memory },
     doNotTrack,
     ...(osVersion ? { osVersion } : {}),
-    ...(mainWebsite ? { mainWebsite } : {}),
     proxy: {
       name: `${input.proxy.type}://${input.proxy.host}:${input.proxy.port}`,
       type: input.proxy.type,

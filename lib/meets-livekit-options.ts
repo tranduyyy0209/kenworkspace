@@ -6,6 +6,18 @@ import {
   type ScreenShareCaptureOptions,
 } from "livekit-client";
 
+/** `high` = native resolution + higher bitrate (heavy). Default `balanced` for smoother share. */
+export type MeetsScreenShareQuality = "balanced" | "high";
+
+export function meetsScreenShareQuality(): MeetsScreenShareQuality {
+  const raw =
+    typeof process !== "undefined"
+      ? process.env.NEXT_PUBLIC_MEETS_SCREEN_SHARE_QUALITY?.trim().toLowerCase()
+      : "";
+  if (raw === "high" || raw === "original" || raw === "4k") return "high";
+  return "balanced";
+}
+
 // --- Camera -----------------------------------------------------------------
 
 export const MEETS_CAMERA_CAPTURE = {
@@ -16,20 +28,45 @@ export const MEETS_CAMERA_MAX_BITRATE = 12_000_000;
 
 // --- Screen share capture ----------------------------------------------------
 
-export const MEETS_SCREEN_SHARE_CAPTURE: ScreenShareCaptureOptions = {
-  resolution: ScreenSharePresets.original.resolution,
-  contentHint: "detail",
-  audio: true,
-  systemAudio: "include",
-  suppressLocalAudioPlayback: true,
+const MEETS_SCREEN_SHARE_BALANCED = {
+  capture: {
+    resolution: ScreenSharePresets.h1080fps15.resolution,
+    contentHint: "motion" as const,
+    audio: true,
+    systemAudio: "include" as const,
+    suppressLocalAudioPlayback: true,
+  } satisfies ScreenShareCaptureOptions,
+  encoding: {
+    maxBitrate: 2_500_000,
+    maxFramerate: 15,
+  },
 };
 
-// --- Room / publish ----------------------------------------------------------
+const MEETS_SCREEN_SHARE_HIGH = {
+  capture: {
+    resolution: ScreenSharePresets.original.resolution,
+    contentHint: "detail" as const,
+    audio: true,
+    systemAudio: "include" as const,
+    suppressLocalAudioPlayback: true,
+  } satisfies ScreenShareCaptureOptions,
+  encoding: {
+    maxBitrate: 8_000_000,
+    maxFramerate: 15,
+  },
+};
 
-const MEETS_SCREEN_SHARE_ENCODING = {
-  maxBitrate: 35_000_000,
-  maxFramerate: 15,
-} as const;
+function screenShareTier() {
+  return meetsScreenShareQuality() === "high"
+    ? MEETS_SCREEN_SHARE_HIGH
+    : MEETS_SCREEN_SHARE_BALANCED;
+}
+
+/** LiveKit `setScreenShareEnabled(..., opts)` — capped at 1080p by default (not native 4K/Retina). */
+export const MEETS_SCREEN_SHARE_CAPTURE: ScreenShareCaptureOptions =
+  screenShareTier().capture;
+
+const MEETS_SCREEN_SHARE_ENCODING = screenShareTier().encoding;
 
 /** Watch party: data-channel sync only (no camera). Keep options light to reduce join load. */
 export const WATCH_LIVEKIT_ROOM_OPTIONS = {
@@ -67,13 +104,11 @@ export const MEETS_LIVEKIT_ROOM_OPTIONS = {
       maxBitrate: MEETS_CAMERA_MAX_BITRATE,
     },
 
-    /**
-     * Screen share: ưu tiên bitrate cao + giữ detail.
-     */
     screenShareEncoding: {
       ...MEETS_SCREEN_SHARE_ENCODING,
     },
 
-    degradationPreference: "maintain-resolution",
+    /** Prefer smooth motion when CPU/bandwidth is tight (screen share scroll). */
+    degradationPreference: "maintain-framerate",
   },
 } satisfies RoomOptions;

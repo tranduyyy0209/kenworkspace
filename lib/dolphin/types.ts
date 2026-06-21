@@ -220,6 +220,8 @@ export type LogEntry =
   | ({ kind: "create" } & CreateResult)
   | ({ kind: "login" } & LoginResult);
 
+import type { DolphinProfileGeoChoice } from "@/lib/dolphin/profile-timezone";
+
 export type NotesMailProvider = "gmail" | "hotmail";
 
 export type BulkCreateFormValues = {
@@ -232,6 +234,8 @@ export type BulkCreateFormValues = {
   notesText: string;
   /** Gmail vs Hotmail/Outlook — controls post-Preply mail flow. */
   notesMailProvider: NotesMailProvider;
+  /** Dolphin timezone + geolocation bundle for new profiles. */
+  profileGeoRegion: DolphinProfileGeoChoice;
   preplyRefLinksText: string;
   /** Empty = auto-rotate unique Preply tutors; otherwise fixed Dolphin tutor profile. */
   selectedTutorProfileId: string;

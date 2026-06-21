@@ -73,16 +73,24 @@ export function DolphinProxyFetchRow({
           loaiproxy: chosen,
         }),
       });
-      const data: unknown = await res.json().catch(() => ({}));
+      const rawText = await res.text();
+      let data: unknown = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = { message: rawText.slice(0, 300) || undefined };
+      }
       if (!res.ok) {
         const rec =
           typeof data === "object" && data !== null
             ? (data as Record<string, unknown>)
             : {};
         const msg =
-          (typeof rec.message === "string" && rec.message) ||
-          (typeof rec.error === "string" && rec.error) ||
-          "Failed to fetch proxies.";
+          (typeof rec.message === "string" && rec.message.trim()) ||
+          (rec.error === "missing_env"
+            ? t("mailLoginProxyMissingEnv")
+            : typeof rec.error === "string" && rec.error) ||
+          t("mailLoginProxyFetchFailed");
         setProxyFetchError(String(msg));
         return;
       }

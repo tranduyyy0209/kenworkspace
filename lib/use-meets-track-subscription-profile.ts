@@ -5,6 +5,7 @@ import {
   type TrackReferenceOrPlaceholder,
 } from "@livekit/components-core";
 import { RemoteTrackPublication, Track, VideoQuality } from "livekit-client";
+import { meetsScreenShareQuality } from "@/lib/meets-livekit-options";
 import { useEffect } from "react";
 
 export type MeetsVideoSubscriptionProfile = "main" | "thumbnail";
@@ -50,16 +51,22 @@ export function useMeetsTrackSubscriptionProfile(
     }
 
     const isScreen = trackRef.source === Track.Source.ScreenShare;
+    const screenHighQuality = meetsScreenShareQuality() === "high";
 
     if (profile === "main") {
-      pub.setVideoQuality(VideoQuality.HIGH);
-
-      pub.setVideoDimensions(
-        isScreen ? { width: 1920, height: 1080 } : { width: 1280, height: 720 },
-      );
-
       if (isScreen) {
-        pub.setVideoFPS(15);
+        pub.setVideoQuality(
+          screenHighQuality ? VideoQuality.HIGH : VideoQuality.MEDIUM,
+        );
+        pub.setVideoDimensions(
+          screenHighQuality
+            ? { width: 1920, height: 1080 }
+            : { width: 1280, height: 720 },
+        );
+        pub.setVideoFPS(screenHighQuality ? 15 : 12);
+      } else {
+        pub.setVideoQuality(VideoQuality.HIGH);
+        pub.setVideoDimensions({ width: 1280, height: 720 });
       }
     } else {
       pub.setVideoQuality(VideoQuality.LOW);

@@ -2,10 +2,13 @@
 
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { EngooDailyNewsHomeInner, HomeSkeleton } from "@/components/engoo/engoo-daily-news-home";
-import { GuardianDailyNewsPanel } from "@/components/engoo/guardian-daily-news-panel";
-import { HBRDailyNewsPanel } from "@/components/engoo/hbr-daily-news-panel";
-import { KindleExportHistoryPanel } from "@/components/engoo/kindle-export-history-panel";
+import { HomeSkeleton } from "@/components/engoo/engoo-daily-news-home";
+import {
+  DailyNewsEngooPanel,
+  DailyNewsExportsPanel,
+  DailyNewsGuardianPanel,
+  DailyNewsHbrPanel,
+} from "@/components/engoo/daily-news-hub-panels";
 import { parseDailyNewsHubSrc } from "@/lib/daily-news-hub-src";
 import type { GuardianHubInitialBySection } from "@/lib/guardian-list-fetch";
 import type { EngooListApiResponse } from "@/lib/engoo-types";
@@ -31,13 +34,13 @@ function DailyNewsHubInner({
   return (
     <div className="w-full">
       {isExports ? (
-        <KindleExportHistoryPanel />
+        <DailyNewsExportsPanel />
       ) : isHBR ? (
-        <HBRDailyNewsPanel initialItems={hbrInitial} />
+        <DailyNewsHbrPanel initialItems={hbrInitial} />
       ) : isGuardian ? (
-        <GuardianDailyNewsPanel initialBySection={guardianHubInitialBySection} />
+        <DailyNewsGuardianPanel initialBySection={guardianHubInitialBySection} />
       ) : (
-        <EngooDailyNewsHomeInner initialData={engooInitial} />
+        <DailyNewsEngooPanel initialData={engooInitial} />
       )}
     </div>
   );

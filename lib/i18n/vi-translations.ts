@@ -562,6 +562,9 @@ export const viTranslations = {
     mailLoginProxyDaysLabel: "Ngày",
     mailLoginProxyLineLabel: "Proxy",
     mailLoginProxyLinePlaceholder: "host:port:user:pass",
+    mailLoginProxyFetchFailed: "Không lấy được proxy từ Proxy.vn.",
+    mailLoginProxyMissingEnv:
+      "Thiếu PROXYVN_API_KEY trên server (xem .env.example). Hoặc dán host:port:user:pass vào ô Proxy bên dưới.",
     mailLoginPoolAdd: "Thêm",
     mailLoginPoolRandom: "Random",
     mailLoginPoolClear: "Xóa",
@@ -894,6 +897,12 @@ export const viTranslations = {
     dolphinBulkPairingRefProfile: "{refs} ref ≠ {profiles} profile",
     dolphinBulkFarmGetLinkHint:
       "Bước tiếp theo: bấm Get link, hoặc dán ref vào ô bên dưới",
+    dolphinProfileGeoLabel: "Timezone / geo profile",
+    dolphinProfileGeoVn: "Việt Nam (Asia/Ho_Chi_Minh)",
+    dolphinProfileGeoUs: "Mỹ (random mainland)",
+    dolphinProfileGeoRandom: "Random (VN hoặc US mỗi profile)",
+    dolphinProfileGeoHint:
+      "Timezone + tọa độ GPS khớp lựa chọn. VN với proxy Viettel; US với proxy Mỹ. Không preset Facebook — OS và fingerprint random.",
     dolphinBulkRefLinkLabel: "Preply ref link",
     dolphinBulkRefLinkPlaceholder:
       "https://preply.com/…?pref=… — chọn từ pool hoặc dán tay",
@@ -2007,7 +2016,9 @@ export const viTranslations = {
       "Tối đa 3 ví dụ từ điển được lưu tự động — hiện khi bấm “Xem nghĩa”. Ô bên dưới chỉ dùng cho câu của bạn hoặc câu bôi từ bài đọc.",
     vocabYoutubeButtonTitle: "Xem từ được dùng trong video YouTube thật",
     vocabYoutubeTitle: "Ví dụ YouTube · {word}",
-    vocabYoutubeLoading: "Đang tìm video và phụ đề…",
+    vocabYoutubeLoading: "Đang tìm video…",
+    vocabYoutubeCaptionLoading: "Đang tải ngữ cảnh phụ đề…",
+    vocabYoutubeFindingMoment: "Đang tìm đoạn…",
     vocabYoutubeNoExamples: "Không tìm thấy video có phụ đề tiếng Anh cho từ này.",
     vocabYoutubeLoadError: "Không tải được ví dụ video lúc này.",
     vocabYoutubeRetry: "Thử lại",

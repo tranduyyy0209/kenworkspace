@@ -2,9 +2,24 @@
 
 import type { RefObject } from "react";
 import dynamic from "next/dynamic";
-import { ArticleListenPlayer } from "@/components/articles/article-listen-player";
 import { ArticleReadBody } from "@/components/articles/article-read-body";
 import { ARTICLE_READ_BODY_CLASS } from "@/lib/article-read-body-class";
+
+const ArticleListenPlayer = dynamic(
+  () =>
+    import("@/components/articles/article-listen-player").then(
+      (m) => m.ArticleListenPlayer,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="mb-6 h-12 animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800/80"
+        aria-hidden
+      />
+    ),
+  },
+);
 
 const ArticleReadingPractice = dynamic(
   () =>

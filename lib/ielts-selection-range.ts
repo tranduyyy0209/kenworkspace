@@ -40,7 +40,12 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   return Boolean(target.closest('[contenteditable="true"]'));
 }
 
-/** Expand double-click selection to a whole word when the browser left a partial token. */
+/** Word token chars for selection snap (Latin + Vietnamese + digits). */
+function isWordChar(ch: string): boolean {
+  return /[\p{L}\p{N}'-]/u.test(ch);
+}
+
+/** Expand selection to whole word boundaries at both ends (partial drag → full token). */
 export function expandRangeToWord(range: Range, root: HTMLElement): Range | null {
   const text = root.textContent ?? "";
   if (!text) return null;
@@ -57,7 +62,6 @@ export function expandRangeToWord(range: Range, root: HTMLElement): Range | null
   const rawStart = offsetTo(range.startContainer, range.startOffset);
   const rawEnd = offsetTo(range.endContainer, range.endOffset);
   if (rawStart < 0 || rawEnd < 0) return null;
-  const isWordChar = (ch: string) => /[\w'-]/.test(ch);
   let start = rawStart;
   let end = rawEnd;
   while (start > 0 && isWordChar(text[start - 1]!)) start--;
@@ -92,4 +96,35 @@ export function expandRangeToWord(range: Range, root: HTMLElement): Range | null
   } catch {
     return null;
   }
+}
+
+/**
+ * Snap the current selection to full word boundaries inside `root` and update
+ * the browser selection highlight (mouseup lookup flows).
+ */
+export function applyWordExpandedSelection(
+  root: HTMLElement,
+  sel: Selection | null = typeof window !== "undefined"
+    ? window.getSelection()
+    : null,
+): { range: Range; text: string } | null {
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+  const original = sel.getRangeAt(0);
+  if (
+    !root.contains(original.startContainer) &&
+    !root.contains(original.endContainer)
+  ) {
+    return null;
+  }
+  const expanded = expandRangeToWord(original, root);
+  const range = expanded ?? original;
+  sel.removeAllRanges();
+  try {
+    sel.addRange(range);
+  } catch {
+    return null;
+  }
+  const text = sel.toString().trim();
+  if (!text) return null;
+  return { range, text };
 }

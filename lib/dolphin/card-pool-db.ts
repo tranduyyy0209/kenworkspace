@@ -315,7 +315,11 @@ export async function listCardPoolLines(
 export async function clearCardPool(
   db: SupabaseClient = supabaseForUserData(),
 ): Promise<void> {
-  const { error } = await db.from("dolphin_card_pool").delete();
+  // PostgREST rejects bare `.delete()` — require a filter (matches all real rows; line is PK).
+  const { error } = await db
+    .from("dolphin_card_pool")
+    .delete()
+    .neq("line", "");
   if (error) throw new Error(error.message);
 }
 

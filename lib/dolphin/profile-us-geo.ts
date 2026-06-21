@@ -1,7 +1,7 @@
 import { randInt } from "@/lib/dolphin/human-random";
 import {
   DEFAULT_DOLPHIN_PROFILE_TIMEZONE,
-  DOLPHIN_PROFILE_TIMEZONE_ENV,
+  forcedDolphinProfileTimezone,
 } from "@/lib/dolphin/profile-timezone";
 import type { DolphinGeolocation, DolphinManualField } from "@/lib/dolphin/types";
 
@@ -59,10 +59,7 @@ function randomCoord(min: number, max: number): number {
 }
 
 function pickRegion() {
-  const forcedTz =
-    typeof process !== "undefined"
-      ? process.env[DOLPHIN_PROFILE_TIMEZONE_ENV]?.trim()
-      : "";
+  const forcedTz = forcedDolphinProfileTimezone();
   if (forcedTz) {
     const match = REGION_BY_TZ.get(forcedTz);
     if (match) return match;

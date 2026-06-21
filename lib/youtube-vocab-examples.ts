@@ -32,7 +32,21 @@ export type VocabYoutubeExample = {
   targetParagraphIndex: number;
   usageNote: string;
   watchUrl: string;
+  /** True when video is shown first; caption match may still be loading. */
+  contextPending?: boolean;
 };
+
+export type VocabYoutubeCaptionsPatch = Pick<
+  VocabYoutubeExample,
+  | "start"
+  | "target"
+  | "context"
+  | "contextParagraphs"
+  | "targetParagraphIndex"
+  | "usageNote"
+  | "watchUrl"
+  | "contextPending"
+>;
 
 export type VocabYoutubeExamplesResult = {
   examples: VocabYoutubeExample[];
@@ -188,6 +202,7 @@ type RawMatch = {
 function buildSearchOnlyFallback(
   video: SearchVideo,
   query: string,
+  contextPending = true,
 ): VocabYoutubeExample {
   return {
     videoId: video.videoId,
@@ -201,6 +216,7 @@ function buildSearchOnlyFallback(
     targetParagraphIndex: 0,
     usageNote: "",
     watchUrl: youtubeWatchUrl(video.videoId, 0),
+    contextPending,
   };
 }
 
@@ -235,6 +251,7 @@ async function buildExample(
     targetParagraphIndex,
     usageNote,
     watchUrl: youtubeWatchUrl(raw.video.videoId, raw.start),
+    contextPending: false,
   };
 }
 
@@ -375,6 +392,83 @@ function fallbackSearchPlan(plan: VocabYoutubeSearchPlan): VocabYoutubeSearchPla
     }
   }
   return { ...plan, youtubeQueries };
+}
+
+/** Fast path: YouTube search only — video at 0:00, no transcript wait. */
+export async function resolveVocabYoutubePreview(
+  word: string,
+): Promise<VocabYoutubeExamplesResult> {
+  const plan = resolveVocabYoutubeSearchPlan(word);
+  if (plan.display.length < 2) return { examples: [] };
+
+  const videos = await searchVideosForQueries(plan.youtubeQueries, {
+    requireCaptions: false,
+    maxPool: 8,
+    maxResultsPerQuery: 6,
+    maxQueries: 2,
+    searchTimeoutMs: 8000,
+  });
+
+  if (!videos.length) return { examples: [] };
+  return { examples: [buildSearchOnlyFallback(videos[0]!, plan.display)] };
+}
+
+/** Match captions for one video — called after preview is shown. */
+export async function resolveVocabYoutubeCaptions(
+  word: string,
+  videoId: string,
+  videoMeta?: Pick<SearchVideo, "title" | "thumbnail" | "channelTitle">,
+): Promise<{ patch: VocabYoutubeCaptionsPatch | null }> {
+  const plan = resolveVocabYoutubeSearchPlan(word);
+  if (plan.display.length < 2) return { patch: null };
+
+  const video: SearchVideo = {
+    videoId,
+    title: videoMeta?.title ?? "",
+    thumbnail:
+      videoMeta?.thumbnail ?? `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+    channelTitle: videoMeta?.channelTitle ?? "",
+  };
+
+  const serverless = isServerlessRuntime();
+  const segments = await getMergedTranscript(videoId, {
+    timeoutMs: serverless ? 10_000 : 15_000,
+    maxClientAttempts: serverless ? 2 : 3,
+  });
+  if (!segments?.length) return { patch: null };
+
+  const matches = findTranscriptMatchesWithFallbacks(
+    segments,
+    plan.transcriptQueries,
+    CONTEXT_WINDOW,
+    MATCHES_PER_VIDEO,
+  );
+  if (!matches.length) return { patch: null };
+
+  const match = matches[0]!;
+  const example = await buildExample(
+    plan.display,
+    {
+      video,
+      start: Math.floor(match.start),
+      target: match.target.text,
+      context: match.context.map((s) => s.text),
+    },
+    { skipUsageNote: serverless },
+  );
+
+  return {
+    patch: {
+      start: example.start,
+      target: example.target,
+      context: example.context,
+      contextParagraphs: example.contextParagraphs,
+      targetParagraphIndex: example.targetParagraphIndex,
+      usageNote: example.usageNote,
+      watchUrl: example.watchUrl,
+      contextPending: false,
+    },
+  };
 }
 
 export async function resolveVocabYoutubeExamples(

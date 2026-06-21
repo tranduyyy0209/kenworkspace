@@ -27,6 +27,7 @@ const draftSchema = z
     cardExpiryDate: z.string().optional(),
     cardCvv: z.string().optional(),
     bookSecondTrialFromCatalog: z.boolean().optional(),
+    profileGeoRegion: z.enum(["vn", "us", "random"]).optional(),
   })
   .passthrough();
 
