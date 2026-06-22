@@ -1103,6 +1103,14 @@ body {
   color: rgb(9 9 11);
 }
 
+/* Writing Task 1 — inline SVG charts scale with panel width */
+.writing-task1-chart-visual svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: min(70vh, 720px);
+}
+
 /* Writing tutor notes — inline only (no extra line breaks) */
 .ProseMirror mark[data-essay-note],
 mark.essay-note-mark,

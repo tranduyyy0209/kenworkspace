@@ -16,10 +16,12 @@ export type Highlight = {
     type?: 'comment';
     /** User-written note text for comment highlights. */
     comment?: string;
+    /** Exact selected excerpt (TipTap plain-text space) for essay notes. */
+    snippet?: string;
 };
 export type HighlightsContextValue = {
     highlights: Highlight[];
-    addHighlight: (segmentId: string, start: number, end: number, type?: 'comment', comment?: string) => string | null;
+    addHighlight: (segmentId: string, start: number, end: number, type?: 'comment', comment?: string, snippet?: string) => string | null;
     removeHighlight: (id: string) => void;
     updateHighlightComment: (id: string, comment: string) => void;
     /** Called when a comment highlight is clicked — open edit box at (x, y). */

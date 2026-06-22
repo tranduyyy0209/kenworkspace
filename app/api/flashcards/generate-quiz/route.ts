@@ -29,6 +29,10 @@ import { shuffleQuizMcOptions } from "@/lib/flashcard-quiz-present";
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const MODEL = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
 
+/** Netlify/Vercel: full 5-block quiz often exceeds the default ~10s Lambda limit. */
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
 const cardSchema = z.object({
   word: z.string().min(1).max(120),
   definition: z.string().max(1200).optional(),
@@ -53,6 +57,8 @@ const bodySchema = z.object({
   passageOnly: z.boolean().optional(),
   /** When true, only generate a fresh word-order sentence (practice retry). */
   orderOnly: z.boolean().optional(),
+  /** Hub practice: skip passage block for a faster single OpenAI call. */
+  practiceFast: z.boolean().optional(),
 });
 
 function referenceOrderSentence(card: z.infer<typeof cardSchema>): string | null {
@@ -329,6 +335,7 @@ export async function POST(req: Request) {
   const sessionKey = (body.sessionKey ?? "").trim();
   const passageOnly = body.passageOnly === true;
   const orderOnly = body.orderOnly === true;
+  const practiceFast = body.practiceFast === true;
   const orderReferencePhrase = referenceOrderSentence(body.card);
   const variationBlock = sessionKey
     ? `
@@ -485,7 +492,37 @@ Return JSON only:
     }
   }
 
-  const prompt = `You create IELTS-style English vocabulary practice (B2–C1) for one learner card. Avoid clichés, textbook tone, and obvious giveaways.
+  const prompt = practiceFast
+    ? `You create IELTS-style English vocabulary practice (B2–C1) for one learner card. Avoid clichés, textbook tone, and obvious giveaways.
+${variationBlock}
+TARGET CARD:
+- Word/phrase: ${word}
+${pos ? `- Part of speech: ${pos}` : ""}
+${definition ? `- Learner gloss (paraphrase; do NOT copy verbatim as the only correct answer): ${definition.slice(0, 500)}` : ""}
+${example ? `- Reference example (for meaning only): ${example.slice(0, 400)}` : ""}
+
+LEARNER SET (use for wrong MC options — words the learner has saved):
+${poolList}
+
+Generate FOUR exercise blocks as JSON (set "passage" to null — no reading passage for this fast round). Use option ids "a","b","c","d".
+
+1) "context" — One NEW sentence with the target in "highlight". Four SHORT English paraphrases (max 14 words each). English only in options.
+
+2) "sentence" — "lemma" = display form. Four FULL sentences, each containing the target phrase exactly once. Exactly ONE natural correct sentence.
+
+3) "gap" — TYPED gap: "before" / "after" with "answer" = exact missing phrase.
+
+4) "order" — NEW sentence (4–14 words) using the target. "correctTokens", shuffled "bank", full "phrase".
+
+JSON only:
+{
+  "context": { "prompt", "sentence", "highlight", "options": [{"id","label","explanation"}], "correctId" } | null,
+  "sentence": { "prompt", "lemma", "options": [{"id","label"}], "correctId" } | null,
+  "gap": { "prompt", "before", "after", "answer" } | null,
+  "order": { "prompt", "phrase", "bank": ["..."], "correctTokens": ["..."] } | null,
+  "passage": null
+}`
+    : `You create IELTS-style English vocabulary practice (B2–C1) for one learner card. Avoid clichés, textbook tone, and obvious giveaways.
 ${variationBlock}
 TARGET CARD:
 - Word/phrase: ${word}
@@ -542,7 +579,7 @@ JSON only:
       model: MODEL,
       messages: [{ role: "user", content: prompt }],
       temperature: sessionKey ? 0.88 : 0.78,
-      max_tokens: 2200,
+      max_tokens: practiceFast ? 1400 : 2200,
     });
 
     const raw = resp.choices[0]?.message?.content?.trim() ?? "{}";

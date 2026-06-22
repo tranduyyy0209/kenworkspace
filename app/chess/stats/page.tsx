@@ -15,6 +15,7 @@ import {
   CalendarCheck,
 } from "lucide-react";
 import { authFetch } from "@/lib/auth-context";
+import { useChessI18n } from "@/hooks/use-chess-i18n";
 
 interface ThemeStat {
   theme: string;
@@ -54,16 +55,19 @@ function formatDuration(ms: number): string {
   return rest === 0 ? `${m}m` : `${m}m ${rest}s`;
 }
 
-function formatRelativeTime(ms: number): string {
+function formatRelativeTime(
+  ct: (k: import("@/lib/chess/chess-i18n").ChessTranslationKey) => string,
+  ms: number,
+): string {
   const diff = Date.now() - ms;
   const s = Math.floor(diff / 1000);
-  if (s < 60) return `${s}s ago`;
+  if (s < 60) return ct("chessJustNow");
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
+  if (m < 60) return ct("chessMinutesAgo").replace("{n}", String(m));
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
+  if (h < 24) return ct("chessHoursAgo").replace("{n}", String(h));
   const d = Math.floor(h / 24);
-  if (d < 7) return `${d}d ago`;
+  if (d < 7) return ct("chessDaysAgo").replace("{n}", String(d));
   return new Date(ms).toLocaleDateString();
 }
 
@@ -76,6 +80,7 @@ const LEVEL_COLOR: Record<string, string> = {
 
 export default function StatsPage() {
   const router = useRouter();
+  const { ct, ctf } = useChessI18n();
   const [stats, setStats] = useState<ProgressStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -87,7 +92,7 @@ export default function StatsPage() {
         const data = (await r.json()) as ProgressStats | { error?: string };
         if (!alive) return;
         if (!r.ok || "error" in data) {
-          setError((data as { error?: string }).error ?? "Failed to load stats");
+          setError((data as { error?: string }).error ?? ct("chessStatsLoadError"));
         } else {
           setStats(data as ProgressStats);
         }
@@ -111,10 +116,10 @@ export default function StatsPage() {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8">
         <p className="text-sm font-medium text-red-600 dark:text-red-400">
-          {error ?? "No stats yet."}
+          {error ?? ct("chessStatsNoData")}
         </p>
         <Link href="/chess" className="text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">
-          ← Back to chess
+          ← {ct("chessGamesBackToChess")}
         </Link>
       </div>
     );
@@ -129,25 +134,25 @@ export default function StatsPage() {
         <Link
           href="/chess"
           className="text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-          aria-label="Back to chess"
+          aria-label={ct("chessGamesBackToChess")}
         >
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <h1 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
-          Stats
+          {ct("chessStats")}
         </h1>
       </div>
 
       {isEmpty && (
         <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-6 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400">
-          No attempts yet.{" "}
+          {ct("chessStatsEmptyAttempts")}{" "}
           <Link
             href="/chess/puzzles"
             className="font-medium text-emerald-600 hover:underline dark:text-emerald-400"
           >
-            Solve a puzzle
+            {ct("chessStatsEmptySolve")}
           </Link>{" "}
-          to start tracking progress.
+          {ct("chessStatsEmptyHint")}
         </div>
       )}
 
@@ -155,30 +160,30 @@ export default function StatsPage() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard
           icon={<Trophy className="h-4 w-4" />}
-          label="Solved"
+          label={ct("chessSolved")}
           value={stats.totalSolved.toLocaleString()}
-          sub={`of ${stats.totalAttempted.toLocaleString()} attempted`}
+          sub={ctf("chessStatsOfAttempted", { n: stats.totalAttempted.toLocaleString() })}
           tone="emerald"
         />
         <StatCard
           icon={<TrendingDown className="h-4 w-4" />}
-          label="Accuracy"
+          label={ct("chessStatsAccuracy")}
           value={`${stats.accuracyPct.toFixed(1)}%`}
-          sub="successful first solve"
+          sub={ct("chessStatsAccuracySub")}
           tone="zinc"
         />
         <StatCard
           icon={<Flame className="h-4 w-4" />}
-          label="Streak"
+          label={ct("chessStatsStreak")}
           value={`${stats.streakDays}`}
-          sub={stats.streakDays === 1 ? "day" : "days"}
+          sub={stats.streakDays === 1 ? ct("chessStatsDay") : ct("chessStatsDays")}
           tone={stats.streakDays > 0 ? "amber" : "zinc"}
         />
         <StatCard
           icon={<CalendarCheck className="h-4 w-4" />}
-          label="Today"
+          label={ct("chessStatsToday")}
           value={`${stats.todayAttempts}`}
-          sub={stats.todayAttempts === 1 ? "attempt" : "attempts"}
+          sub={stats.todayAttempts === 1 ? ct("chessStatsAttempt") : ct("chessStatsAttempts")}
           tone="zinc"
         />
       </div>
@@ -189,20 +194,18 @@ export default function StatsPage() {
         <section className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
           <header className="border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
             <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Weakest themes
+              {ct("chessStatsWeakestThemes")}
             </h2>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              Themes you have attempted at least 5 times, sorted by accuracy.
-              {" "}
+              {ct("chessStatsWeakestHint")}{" "}
               <Link href="/chess/puzzles" className="text-emerald-600 hover:underline dark:text-emerald-400">
-                Practice these.
+                {ct("chessStatsPracticeThese")}
               </Link>
             </p>
           </header>
           {stats.weakestThemes.length === 0 ? (
             <p className="px-4 py-6 text-center text-xs text-zinc-400">
-              Not enough attempts yet — solve at least 5 puzzles tagged with a
-              theme to see weakness analysis.
+              {ct("chessStatsWeakestEmpty")}
             </p>
           ) : (
             <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -241,15 +244,15 @@ export default function StatsPage() {
         <section className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
           <header className="border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
             <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Recent attempts
+              {ct("chessStatsRecentAttempts")}
             </h2>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              Last 20. Click any row to revisit the puzzle.
+              {ct("chessStatsRecentHint")}
             </p>
           </header>
           {stats.recentAttempts.length === 0 ? (
             <p className="px-4 py-6 text-center text-xs text-zinc-400">
-              No attempts yet.
+              {ct("chessStatsEmptyAttempts")}
             </p>
           ) : (
             <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -265,7 +268,7 @@ export default function StatsPage() {
                     className={`flex h-5 w-5 items-center justify-center rounded-full text-white ${
                       a.solved ? "bg-emerald-500" : "bg-rose-500"
                     }`}
-                    aria-label={a.solved ? "Solved" : "Failed"}
+                    aria-label={a.solved ? ct("chessSolved") : ct("chessStatsFailed")}
                   >
                     {a.solved ? (
                       <Check className="h-3 w-3 stroke-[3]" />
@@ -286,7 +289,7 @@ export default function StatsPage() {
                       {a.themes.slice(0, 3).join(" · ") || a.puzzleId}
                     </span>
                     <span className="font-mono text-[10px] text-zinc-400">
-                      #{a.puzzleId} · {formatRelativeTime(a.attemptedAt)} · {formatDuration(a.durationMs)}
+                      #{a.puzzleId} · {formatRelativeTime(ct, a.attemptedAt)} · {formatDuration(a.durationMs)}
                       {a.hintsUsed > 0 && (
                         <>
                           {" "}

@@ -15,13 +15,6 @@ import { SelectionLookupFloating } from "@/components/lookup/selection-lookup-fl
 import { SelectionLookupDetailBody } from "@/components/lookup/selection-lookup-detail-body";
 import { SelectionLookupToolbarWithShortcuts } from "@/components/lookup/selection-lookup-toolbar-with-shortcuts";
 import { useSelectionLookupPanel } from "@/components/lookup/use-selection-lookup-panel";
-import {
-  incrementYoutubeVocabCounter,
-  tickYoutubeWatchCounter,
-} from "@/components/daily-tasks/daily-tasks-auto-detect";
-import {
-  YOUTUBE_WATCH_TICK_SECONDS,
-} from "@/lib/daily-youtube-learn";
 import { authFetch } from "@/lib/auth-context";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import {
@@ -266,16 +259,6 @@ export function YoutubeLearnSidebar({
   useEffect(() => {
     activeLineRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [activeIdx, videoId]);
-
-  useEffect(() => {
-    if (!playbackState.playing || !playbackState.ready) return;
-    tickYoutubeWatchCounter(YOUTUBE_WATCH_TICK_SECONDS);
-    const id = window.setInterval(
-      () => tickYoutubeWatchCounter(YOUTUBE_WATCH_TICK_SECONDS),
-      YOUTUBE_WATCH_TICK_SECONDS * 1000,
-    );
-    return () => window.clearInterval(id);
-  }, [playbackState.playing, playbackState.ready, videoId]);
 
   useEffect(() => {
     const replay = replayRef.current;
@@ -686,7 +669,6 @@ export function YoutubeLearnSidebar({
             setVideoWords(
               appendYoutubeVideoWord(videoId, flashcardWord, example),
             );
-            void incrementYoutubeVocabCounter();
           }}
         />
       )}

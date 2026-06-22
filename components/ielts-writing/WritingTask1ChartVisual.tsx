@@ -11,10 +11,14 @@ type Props = {
   className?: string;
 };
 
+/** Task 1 chart / map panel — shared by practice split layout and tutor share view. */
+export const WRITING_TASK1_CHART_PANEL_CLASS =
+  "writing-task1-chart-visual relative min-h-[320px] w-full overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-950 sm:min-h-[400px] md:min-h-[480px] lg:min-h-[min(70vh,720px)]";
+
 export function WritingTask1ChartVisual({
   imageUrl,
   alt = "",
-  className = "relative aspect-video max-h-80 w-full overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700",
+  className = WRITING_TASK1_CHART_PANEL_CLASS,
 }: Props) {
   const chartSpec = useMemo(
     () => (imageUrl && isChartSpecUrl(imageUrl) ? parseChartSpecUrl(imageUrl) : null),

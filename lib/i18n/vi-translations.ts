@@ -401,6 +401,7 @@ export const viTranslations = {
     preplyTimelineProfileB: "Farm Dũng",
     preplyTimelineProfileC: "Farm Khoàng",
     preplyTimelineRandom: "Random giờ",
+    preplyTimelineDragHint: "Kéo để đổi thứ tự sự kiện",
     preplyTimelineRandomHint: "Random giờ cho A, B, C trong khung giờ trên",
     preplyTimelineReset: "Reset",
     preplyTimelineResetHint:

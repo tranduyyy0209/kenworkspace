@@ -8,7 +8,9 @@ import { BoardLayoutShell } from "@/components/chess/board-layout-shell";
 import { squareStylesForLastMove } from "@/components/chess/move-highlight-styles";
 import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useChessI18n } from "@/hooks/use-chess-i18n";
 import { authFetch } from "@/lib/auth-context";
+import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -29,10 +31,10 @@ export type RushConfig = {
 const LIVES = 3;
 const PB_KEY = "chess_rush_pb_v2";
 
-const TIME_LABELS: Record<RushTimeChoice, string> = {
-  "3min": "3 min",
-  "5min": "5 min",
-  unlimited: "Unlimited",
+const RUSH_TIME_KEYS: Record<RushTimeChoice, ChessTranslationKey> = {
+  "3min": "chessRushTime3min",
+  "5min": "chessRushTime5min",
+  unlimited: "chessRushTimeUnlimited",
 };
 
 function rushConfigKey(c: RushConfig): string {
@@ -43,11 +45,6 @@ function timeChoiceToMs(t: RushTimeChoice): number {
   if (t === "3min") return 180 * 1000;
   if (t === "5min") return 300 * 1000;
   return Infinity;
-}
-
-function formatSessionSummary(c: RushConfig): string {
-  const time = c.timeChoice === "unlimited" ? "Unlimited time" : TIME_LABELS[c.timeChoice];
-  return c.playStyle === "survival" ? `Survival · ${time}` : `Relaxed · ${time}`;
 }
 
 // ─── Persistence ──────────────────────────────────────────────────────────────
@@ -235,6 +232,7 @@ export function PuzzleRush({ onBack }: { onBack?: () => void }) {
 // ─── Mode Select ──────────────────────────────────────────────────────────────
 
 function ModeSelect({ onStart, onBack }: { onStart: (c: RushConfig) => void; onBack?: () => void }) {
+  const { ct } = useChessI18n();
   // Survival is selected by default — no waiting for the user to click.
   const [playStyle, setPlayStyle] = useState<RushPlayStyle>("survival");
   const [timeChoice, setTimeChoice] = useState<RushTimeChoice>("3min");
@@ -257,7 +255,7 @@ function ModeSelect({ onStart, onBack }: { onStart: (c: RushConfig) => void; onB
             onClick={onBack}
             className="flex w-fit items-center gap-1.5 text-sm font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
           >
-            <ArrowLeft className="h-4 w-4" /> Back
+            <ArrowLeft className="h-4 w-4" /> {ct("chessBack")}
           </button>
         )}
       <div
@@ -281,12 +279,12 @@ function ModeSelect({ onStart, onBack }: { onStart: (c: RushConfig) => void; onB
 
         <div className="text-center">
           <p className="text-4xl">⚡</p>
-          <h2 className="mt-1 text-2xl font-bold text-zinc-900 dark:text-zinc-100">Puzzle Rush</h2>
-          <p className="mt-1 text-sm text-zinc-500">Choose a mode and time control, then start.</p>
+          <h2 className="mt-1 text-2xl font-bold text-zinc-900 dark:text-zinc-100">{ct("chessRushTitle")}</h2>
+          <p className="mt-1 text-sm text-zinc-500">{ct("chessRushSubtitle")}</p>
         </div>
 
         <div className="mt-6 space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Mode</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{ct("chessRushMode")}</p>
           <div className="grid gap-3 sm:grid-cols-2">
           <button
             type="button"
@@ -302,9 +300,9 @@ function ModeSelect({ onStart, onBack }: { onStart: (c: RushConfig) => void; onB
                 : "border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600"
             }`}
           >
-            <p className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Survival</p>
+            <p className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">{ct("chessRushSurvival")}</p>
             <p className="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-              3 lives per puzzle · Classic mode
+              {ct("chessRushSurvivalDesc")}
             </p>
           </button>
           <button
@@ -321,9 +319,9 @@ function ModeSelect({ onStart, onBack }: { onStart: (c: RushConfig) => void; onB
                 : "border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600"
             }`}
           >
-            <p className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Relaxed</p>
+            <p className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">{ct("chessRushRelaxed")}</p>
             <p className="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-              Unlimited lives · Practice mode
+              {ct("chessRushRelaxedDesc")}
             </p>
           </button>
           </div>
@@ -333,25 +331,25 @@ function ModeSelect({ onStart, onBack }: { onStart: (c: RushConfig) => void; onB
         <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-zinc-100 bg-zinc-50/60 px-4 py-3 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-400">
           <span className="flex items-center gap-1.5">
             <span aria-hidden>🏆</span>
-            <span>Best score:</span>
+            <span>{ct("chessRushBestScore")}</span>
             <span className="font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">
               {overallBest > 0 ? overallBest : 12}
             </span>
           </span>
           <span className="flex items-center gap-1.5">
             <span aria-hidden>🔥</span>
-            <span>Last streak:</span>
+            <span>{ct("chessRushLastStreak")}</span>
             <span className="font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">8</span>
           </span>
           <span className="flex items-center gap-1.5">
             <span aria-hidden>⏱</span>
-            <span>Avg time:</span>
+            <span>{ct("chessRushAvgTime")}</span>
             <span className="font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">4:32</span>
           </span>
         </div>
 
         <div className="mt-5 space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Time</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{ct("chessRushTime")}</p>
           <div className="flex flex-wrap gap-2">
             {(["3min", "5min", "unlimited"] as const).map((t) => (
               <button
@@ -369,7 +367,7 @@ function ModeSelect({ onStart, onBack }: { onStart: (c: RushConfig) => void; onB
                     : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 }`}
               >
-                {TIME_LABELS[t]}
+                {ct(RUSH_TIME_KEYS[t])}
               </button>
             ))}
           </div>
@@ -387,7 +385,7 @@ function ModeSelect({ onStart, onBack }: { onStart: (c: RushConfig) => void; onB
           style={{ backgroundColor: "#769656" }}
           className="mt-5 w-full rounded-2xl py-3.5 text-sm font-bold text-white shadow-sm transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Start
+          {ct("chessRushStart")}
         </button>
 
         <p className="mt-3 text-center text-xs text-zinc-400 dark:text-zinc-500">
@@ -414,6 +412,7 @@ function RushGame({
   onGameOver: (score: number, correct: number, attempts: number) => void;
   onBack?: () => void;
 }) {
+  const { ct } = useChessI18n();
   const initMs = timeChoiceToMs(config.timeChoice);
   const isSurvival = config.playStyle === "survival";
 
@@ -596,7 +595,7 @@ function RushGame({
 
       if (puzzles.length === 0) {
         setLoadStatus("error");
-        setLoadError("Failed to load puzzle");
+        setLoadError(ct("chessRushLoadError"));
         return;
       }
 
@@ -612,7 +611,7 @@ function RushGame({
       }
 
       setLoadStatus("error");
-      setLoadError("Failed to load puzzle");
+      setLoadError(ct("chessRushLoadError"));
     }
 
     bootstrap();
@@ -795,21 +794,21 @@ function RushGame({
   // Motivational tag — keeps the right panel feeling alive without bloat.
   const motivationalMessage =
     score <= 5
-      ? "Get warmed up!"
+      ? ct("chessRushStreakWarmup")
       : score <= 10
-        ? "Nice streak! Keep the fire 🔥"
+        ? ct("chessRushStreakNice")
         : score <= 20
-          ? "You're on fire! 🔥"
-          : "Unstoppable! 💪";
+          ? ct("chessRushStreakFire")
+          : ct("chessRushStreakUnstoppable");
 
   const sideToMoveLabel = useMemo(() => {
     if (!fen) return "…";
     try {
-      return new Chess(fen).turn() === "b" ? "Black" : "White";
+      return new Chess(fen).turn() === "b" ? ct("chessBlack") : ct("chessWhite");
     } catch {
       return "…";
     }
-  }, [fen]);
+  }, [fen, ct]);
 
   // boardOrientation is fixed per puzzle (player's color), not recalculated on every move
   const boardOrientation = playerOrientation;
@@ -819,7 +818,7 @@ function RushGame({
     return i < lives;
   };
 
-  const sideIsBlack = sideToMoveLabel === "Black";
+  const sideIsBlack = sideToMoveLabel === ct("chessBlack");
 
   return (
     <BoardLayoutShell
@@ -831,7 +830,7 @@ function RushGame({
               className="mb-3 flex shrink-0 items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
             >
               <ArrowLeft className="h-3 w-3" aria-hidden />
-              Back
+              {ct("chessBack")}
             </button>
           )}
 
@@ -839,7 +838,7 @@ function RushGame({
             {/* TIME — most prominent */}
             <div>
               <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">
-                <Timer className="h-3 w-3" aria-hidden /> Time
+                <Timer className="h-3 w-3" aria-hidden /> {ct("chessRushTime")}
               </p>
               <p
                 className={`mt-1 text-5xl font-black tabular-nums leading-none ${
@@ -857,7 +856,7 @@ function RushGame({
             {/* SCORE */}
             <div>
               <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">
-                <Trophy className="h-3 w-3" aria-hidden /> Score
+                <Trophy className="h-3 w-3" aria-hidden /> {ct("chessRushScore")}
               </p>
               <p
                 className={`mt-1 text-5xl font-black tabular-nums leading-none transition-colors duration-150 ${
@@ -871,7 +870,7 @@ function RushGame({
             {/* LIVES / MODE */}
             <div>
               <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">
-                <Heart className="h-3 w-3" aria-hidden /> {isSurvival ? "Lives" : "Mode"}
+                <Heart className="h-3 w-3" aria-hidden /> {isSurvival ? ct("chessRushLives") : ct("chessRushMode")}
               </p>
               <div className="mt-1.5 flex flex-wrap gap-1">
                 {isSurvival ? (
@@ -897,7 +896,7 @@ function RushGame({
                 Play as
               </p>
               <p className="mt-0.5 text-base font-bold text-zinc-700 dark:text-zinc-300">
-                {sideIsBlack ? "♚ Black" : "♔ White"}
+                {sideIsBlack ? `♚ ${ct("chessBlack")}` : `♔ ${ct("chessWhite")}`}
               </p>
             </div>
 
@@ -923,7 +922,7 @@ function RushGame({
           <div className="flex shrink-0 items-center gap-1.5">
             <span className="text-xl" aria-hidden>⚡</span>
             <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              Puzzle Rush
+              {ct("chessRushTitle")}
             </p>
           </div>
 
@@ -934,19 +933,19 @@ function RushGame({
                 : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
             }`}
           >
-            {isSurvival ? "Survival" : "Relaxed"}
+            {isSurvival ? ct("chessRushSurvival") : ct("chessRushRelaxed")}
           </span>
 
           <div className="mt-4 shrink-0">
             <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">
-              Progress
+              {ct("chessRushScore")}
             </p>
             <p className="mt-1 text-2xl font-black tabular-nums text-zinc-800 dark:text-zinc-100">
-              {score} <span className="text-xs font-semibold text-zinc-400 dark:text-zinc-500">solved</span>
+              {score} <span className="text-xs font-semibold text-zinc-400 dark:text-zinc-500">{ct("chessRushSolvedAria")}</span>
             </p>
             {failedCount > 0 && (
               <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-zinc-500 dark:text-zinc-400">
-                {failedCount} failed
+                {failedCount} {ct("chessRushFailedAria")}
               </p>
             )}
           </div>
@@ -965,7 +964,7 @@ function RushGame({
                       key={i}
                       className="h-2.5 w-2.5 rounded-full"
                       style={{ backgroundColor: "#769656" }}
-                      aria-label="solved"
+                      aria-label={ct("chessRushSolvedAria")}
                     />
                   );
                 }
@@ -974,7 +973,7 @@ function RushGame({
                     <span
                       key={i}
                       className="h-2.5 w-2.5 rounded-full bg-red-400/80"
-                      aria-label="failed"
+                      aria-label={ct("chessRushFailedAria")}
                     />
                   );
                 }
@@ -1005,7 +1004,7 @@ function RushGame({
             <div className="flex flex-1 items-center justify-center" role="status" aria-live="polite">
               <div className="flex flex-col items-center gap-3">
                 <Loader2 className="h-10 w-10 animate-spin text-emerald-500/80" />
-                <p className="text-xs font-semibold text-zinc-500">Loading puzzle…</p>
+                <p className="text-xs font-semibold text-zinc-500">{ct("chessSkeletonPuzzle")}</p>
               </div>
             </div>
           )}
@@ -1014,7 +1013,7 @@ function RushGame({
             <div className="flex flex-1 items-center justify-center p-4">
               <div className="flex w-full max-w-xs flex-col items-center gap-4 rounded-2xl border border-red-200/90 bg-red-50/90 p-6 text-center shadow-sm dark:border-red-900/50 dark:bg-red-950/40">
                 <p className="text-sm font-semibold text-red-800 dark:text-red-200">
-                  {loadError ?? "Failed to load puzzle"}
+                  {loadError ?? ct("chessRushLoadError")}
                 </p>
                 <button
                   type="button"
@@ -1022,7 +1021,7 @@ function RushGame({
                   className="flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700"
                 >
                   <RefreshCw className="h-4 w-4" />
-                  Retry
+                  {ct("chessRetry")}
                 </button>
               </div>
             </div>
@@ -1084,7 +1083,16 @@ function GameOver({
   onPlayAgain: () => void;
   onChangeMode: () => void;
 }) {
+  const { ct, ctf } = useChessI18n();
   const accuracy = attempts > 0 ? Math.round((correct / attempts) * 100) : 0;
+  const timeLabel =
+    config.timeChoice === "unlimited"
+      ? ct("chessRushTimeUnlimitedLabel")
+      : ct(RUSH_TIME_KEYS[config.timeChoice]);
+  const setupSummary =
+    config.playStyle === "survival"
+      ? ctf("chessRushSurvivalSummary", { time: timeLabel })
+      : ctf("chessRushRelaxedSummary", { time: timeLabel });
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-5 p-6">
@@ -1092,23 +1100,23 @@ function GameOver({
         {isNewPB ? (
           <>
             <span className="text-4xl">🏆</span>
-            <p className="text-base font-bold text-amber-600 dark:text-amber-400">New Personal Best!</p>
+            <p className="text-base font-bold text-amber-600 dark:text-amber-400">{ct("chessRushNewPersonalBest")}</p>
           </>
         ) : (
           <>
             <span className="text-4xl">⚡</span>
-            <p className="text-sm font-semibold text-zinc-500">Game Over</p>
+            <p className="text-sm font-semibold text-zinc-500">{ct("chessRushGameOver")}</p>
           </>
         )}
         <p className="text-6xl font-black leading-none text-zinc-900 dark:text-zinc-100">{score}</p>
-        <p className="text-sm text-zinc-500">puzzles solved</p>
+        <p className="text-sm text-zinc-500">{ct("chessRushSolvedAria")}</p>
       </div>
 
       <div className="w-full max-w-xs space-y-2">
         {[
-          { label: "Accuracy", value: `${accuracy}%` },
-          { label: "Personal Best", value: String(pb) },
-          { label: "Setup", value: formatSessionSummary(config) },
+          { label: ct("chessRushAccuracy"), value: `${accuracy}%` },
+          { label: ct("chessRushPersonalBest"), value: String(pb) },
+          { label: ct("chessRushSetup"), value: setupSummary },
         ].map(({ label, value }) => (
           <div
             key={label}
@@ -1126,14 +1134,14 @@ function GameOver({
           onClick={onPlayAgain}
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 py-3 text-sm font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
         >
-          <RefreshCw className="h-4 w-4" /> Play Again
+          <RefreshCw className="h-4 w-4" /> {ct("chessRushPlayAgain")}
         </button>
         <button
           type="button"
           onClick={onChangeMode}
           className="rounded-xl border border-zinc-200 py-2.5 text-sm text-zinc-500 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
         >
-          Change Mode
+          {ct("chessRushChangeMode")}
         </button>
       </div>
     </div>

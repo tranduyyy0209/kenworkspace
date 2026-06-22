@@ -24,11 +24,6 @@ import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { taskHasNavLink } from "@/lib/daily-task-href";
 import { effectiveCounterTargetCount } from "@/lib/daily-task-counter-tasks";
 import {
-  YOUTUBE_LEARN_TASK_ID,
-  YOUTUBE_WATCH_COUNTER_KEY,
-  YOUTUBE_WATCH_TARGET_SECONDS,
-} from "@/lib/daily-youtube-learn";
-import {
   CHESS_TASK_SET,
   filterVisibleDailyTaskTemplates,
   isChessTaskActiveToday,
@@ -52,10 +47,6 @@ function isTemplateDone(
   const target = effectiveCounterTargetCount(tmpl.id, tmpl.targetCount);
   if (counterCfg && target != null) {
     const raw = counters[counterCfg.counterKey] ?? 0;
-    if (tmpl.id === YOUTUBE_LEARN_TASK_ID) {
-      const watchSec = counters[YOUTUBE_WATCH_COUNTER_KEY] ?? 0;
-      return raw >= target && watchSec >= YOUTUBE_WATCH_TARGET_SECONDS;
-    }
     return raw >= target;
   }
   return Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt);

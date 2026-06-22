@@ -2,7 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { reconcileChessPuzzleDailyCounterFromAttempts } from "@/lib/chess/chess-puzzle-daily-counter";
 import { reconcileIeltsWritingDailyCompletion } from "@/lib/daily-ielts-writing-task";
 import { reconcileDailyCounterCompletions } from "@/lib/daily-task-counter-tasks";
-import { syncYoutubeLearnTaskCompletion } from "@/lib/daily-youtube-learn";
 
 /** Sync counters + completion ticks from source tables (chess attempts, writing drafts, etc.). */
 export async function runDailyCounterReconciliation(
@@ -14,7 +13,6 @@ export async function runDailyCounterReconciliation(
     reconcileIeltsWritingDailyCompletion(db, userId, date).catch(() => {}),
     reconcileDailyCounterCompletions(db, userId, date).catch(() => {}),
     reconcileChessPuzzleDailyCounterFromAttempts(userId, date).catch(() => {}),
-    syncYoutubeLearnTaskCompletion(db, userId, date).catch(() => {}),
   ]);
 }
 

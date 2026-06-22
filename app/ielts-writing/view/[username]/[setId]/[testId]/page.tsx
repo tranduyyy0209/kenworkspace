@@ -6,7 +6,7 @@ import { notFound, useParams } from "next/navigation";
 import { BookText, ChevronLeft, Link2 } from "lucide-react";
 import { WritingFeedbackPanel } from "@/components/ielts";
 import { SpeakingCamReviewLayer } from "@/components/ielts-speaking/speaking-cam-review-layer";
-import { WritingTask1ChartVisual } from "@/components/ielts-writing/WritingTask1ChartVisual";
+import { WritingTask1ChartVisual, WRITING_TASK1_CHART_PANEL_CLASS } from "@/components/ielts-writing/WritingTask1ChartVisual";
 import { WritingSharedEssayNotes } from "@/components/ielts-writing/WritingSharedEssayNotes";
 import { getWritingTest } from "@/lib/writing-data";
 import { getWritingContent } from "@/lib/writing-content";
@@ -146,7 +146,7 @@ export default function WritingPublicViewPage() {
       <WritingTask1ChartVisual
         imageUrl={task1ImageUrl}
         alt={t("writingTask1ImageAlt")}
-        className="relative mb-4 aspect-video max-h-80 w-full overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700"
+        className={`${WRITING_TASK1_CHART_PANEL_CLASS} mb-4`}
       />
     ) : null;
 

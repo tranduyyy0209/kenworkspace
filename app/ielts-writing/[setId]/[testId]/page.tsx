@@ -123,6 +123,8 @@ export default function WritingTestPage() {
             segmentId: string;
             start: number;
             end: number;
+            docFrom?: number;
+            docTo?: number;
             highlightId?: string;
         }) | null
     >(null);
@@ -182,13 +184,21 @@ export default function WritingTestPage() {
             ),
         [highlights],
     );
-    const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: 'comment', comment?: string): string | null => {
+    const addHighlight = useCallback((segmentId: string, start: number, end: number, type?: 'comment', comment?: string, snippet?: string): string | null => {
         if (start >= end)
             return null;
         const id = crypto.randomUUID();
         setHighlights((prev) => [
             ...prev,
-            { id, segmentId, start, end, ...(type ? { type } : {}), ...(comment !== undefined ? { comment } : {}) },
+            {
+                id,
+                segmentId,
+                start,
+                end,
+                ...(type ? { type } : {}),
+                ...(comment !== undefined ? { comment } : {}),
+                ...(snippet ? { snippet } : {}),
+            },
         ]);
         return id;
     }, [setHighlights]);
@@ -556,7 +566,12 @@ export default function WritingTestPage() {
         text: string,
         x: number,
         y: number,
-        meta?: { approxPlainStart: number; approxPlainEnd: number },
+        meta?: {
+            approxPlainStart: number;
+            approxPlainEnd: number;
+            docFrom: number;
+            docTo: number;
+        },
     ) => {
         setToolbar(null);
         const html = task === 1 ? task1Html : task2Html;
@@ -577,16 +592,33 @@ export default function WritingTestPage() {
             segmentId,
             start,
             end,
+            docFrom: meta?.docFrom,
+            docTo: meta?.docTo,
             highlightId,
         });
     }, [task1Html, task2Html, highlights]);
     const handleEssayCommentClick = useCallback((comment: string) => {
         if (!essayToolbar) return;
-        const { task, segmentId, start, end } = essayToolbar;
-        const id = addHighlight(segmentId, start, end, "comment", comment);
+        const { task, segmentId, start, end, selectedText, docFrom, docTo } = essayToolbar;
+        const id = addHighlight(
+            segmentId,
+            start,
+            end,
+            "comment",
+            comment,
+            selectedText.trim(),
+        );
         if (!id) return;
         const ref = task === 1 ? task1EditorRef : task2EditorRef;
-        ref.current?.applyEssayNoteAtPlainOffsets(start, end, id, comment);
+        if (
+            typeof docFrom === "number" &&
+            typeof docTo === "number" &&
+            docTo > docFrom
+        ) {
+            ref.current?.applyEssayNoteAtDocRange(docFrom, docTo, id, comment);
+        } else {
+            ref.current?.applyEssayNoteAtPlainOffsets(start, end, id, comment);
+        }
         window.getSelection()?.removeAllRanges();
         setEssayToolbar(null);
     }, [essayToolbar, addHighlight]);
@@ -608,6 +640,8 @@ export default function WritingTestPage() {
             openEssayToolbar(task, sel.text, sel.x, sel.y, {
                 approxPlainStart: sel.approxPlainStart,
                 approxPlainEnd: sel.approxPlainEnd,
+                docFrom: sel.docFrom,
+                docTo: sel.docTo,
             });
             setEssayPendingAction("note");
         },
@@ -847,7 +881,7 @@ export default function WritingTestPage() {
                 />
                 <WritingEssayNotesPanel
                   notes={task1EssayNotes}
-                  essayHtml={task1Html}
+                  plainText={task1EditorRef.current?.getPlainText() ?? ""}
                   editorRef={task1EditorRef}
                   readOnly={!canEditAnswers}
                   onAddNote={() => beginAddEssayNote(1)}
@@ -978,7 +1012,7 @@ export default function WritingTestPage() {
                     />
                     <WritingEssayNotesPanel
                       notes={task2EssayNotes}
-                      essayHtml={task2Html}
+                      plainText={task2EditorRef.current?.getPlainText() ?? ""}
                       editorRef={task2EditorRef}
                       readOnly={!canEditAnswers}
                       onAddNote={() => beginAddEssayNote(2)}
@@ -1050,7 +1084,7 @@ export default function WritingTestPage() {
                 />
                 <WritingEssayNotesPanel
                   notes={task2EssayNotes}
-                  essayHtml={task2Html}
+                  plainText={task2EditorRef.current?.getPlainText() ?? ""}
                   editorRef={task2EditorRef}
                   readOnly={!canEditAnswers}
                   onAddNote={() => beginAddEssayNote(2)}

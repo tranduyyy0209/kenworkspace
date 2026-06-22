@@ -2,6 +2,7 @@
 
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
+import { useChessI18n } from "@/hooks/use-chess-i18n";
 import {
   CHESS_LABEL_CLS,
   CHESS_SIDEBAR_TITLE_CLS,
@@ -73,6 +74,7 @@ export function SidebarHeader({
   back?: () => void;
   title?: string;
 }) {
+  const { ct } = useChessI18n();
   return (
     <div className="flex shrink-0 items-center gap-2">
       {back ? (
@@ -81,7 +83,7 @@ export function SidebarHeader({
           onClick={back}
           className="flex items-center gap-1 rounded-md text-[11px] font-medium text-zinc-500 transition hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
         >
-          <ArrowLeft className="h-3 w-3" aria-hidden /> Back
+          <ArrowLeft className="h-3 w-3" aria-hidden /> {ct("chessBack")}
         </button>
       ) : null}
       {title ? (
@@ -105,9 +107,16 @@ export function SidebarObjective({
   playerColor?: "white" | "black";
   children?: ReactNode;
 }) {
+  const { ct, ctf } = useChessI18n();
   if (children == null && playerColor == null) return null;
 
   const isBlack = playerColor === "black";
+  const defaultObjective =
+    playerColor != null
+      ? ctf("chessSolveFindBestMove", {
+          color: isBlack ? ct("chessBlack") : ct("chessWhite"),
+        })
+      : null;
   return (
     <div
       className={`inline-flex w-fit shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-semibold ${
@@ -126,8 +135,7 @@ export function SidebarObjective({
           }`}
         />
       ) : null}
-      {children ??
-        `Find best move for ${isBlack ? "Black" : "White"}`}
+      {children ?? defaultObjective}
     </div>
   );
 }
@@ -452,11 +460,13 @@ export function SidebarButton({
 // Same back link for every page, so the link density/weight never varies.
 export function SidebarBackLink({
   onClick,
-  label = "Back",
+  label,
 }: {
   onClick: () => void;
   label?: string;
 }) {
+  const { ct } = useChessI18n();
+  const backLabel = label ?? ct("chessBack");
   return (
     <button
       type="button"
@@ -464,7 +474,7 @@ export function SidebarBackLink({
       className="flex shrink-0 items-center gap-1 text-xs font-semibold text-zinc-500 transition hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
     >
       <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-      {label}
+      {backLabel}
     </button>
   );
 }

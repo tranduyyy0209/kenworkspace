@@ -5,14 +5,14 @@ import type { RefObject } from "react";
 import type { Highlight } from "@/components/ielts";
 import type { RichTextEditorHandle } from "@/components/RichTextEditor";
 import type { TranslationKey } from "@/lib/i18n";
-import { essayPlainTextFromHtml } from "@/lib/ielts-writing-feedback";
 import { writingSelectionLookupShortcutHint } from "@/lib/writing-selection-lookup-shortcut";
 import { ieltsSelectionNoteShortcutHint } from "@/lib/ielts-selection-note-shortcut";
 
 type Props = {
   notes: Highlight[];
-  essayHtml: string;
   editorRef: RefObject<RichTextEditorHandle | null>;
+  /** TipTap plain text — keep in sync with essay editor content. */
+  plainText?: string;
   readOnly?: boolean;
   onAddNote: () => void;
   onEditNote: (id: string, comment: string) => void;
@@ -21,16 +21,17 @@ type Props = {
   t: (key: TranslationKey) => string;
 };
 
-function excerpt(plain: string, start: number, end: number): string {
-  const slice = plain.slice(start, end).trim();
+function excerpt(note: Highlight, plain: string): string {
+  const fromSnippet = note.snippet?.trim();
+  const slice = (fromSnippet || plain.slice(note.start, note.end)).trim();
   if (!slice) return "…";
   return slice.length > 72 ? `${slice.slice(0, 72)}…` : slice;
 }
 
 export function WritingEssayNotesPanel({
   notes,
-  essayHtml,
   editorRef,
+  plainText = "",
   readOnly = false,
   onAddNote,
   onEditNote,
@@ -38,7 +39,7 @@ export function WritingEssayNotesPanel({
   selectHint,
   t,
 }: Props) {
-  const plain = essayPlainTextFromHtml(essayHtml);
+  const plain = plainText || editorRef.current?.getPlainText() || "";
   const lookupShortcut = writingSelectionLookupShortcutHint();
   const noteShortcut = ieltsSelectionNoteShortcutHint();
 
@@ -100,7 +101,7 @@ export function WritingEssayNotesPanel({
                 >
                   <td className="max-w-[9rem] px-3 py-2 align-top font-medium text-violet-950 dark:text-violet-100 sm:max-w-[12rem]">
                     <span className="rounded bg-violet-200/50 px-1 py-0.5 dark:bg-violet-900/40">
-                      {excerpt(plain, note.start, note.end)}
+                      {excerpt(note, plain)}
                     </span>
                   </td>
                   <td className="px-3 py-2 align-top text-zinc-700 dark:text-zinc-300">

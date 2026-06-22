@@ -11,6 +11,7 @@ import { toast } from "react-toastify";
 import { updateGameAccuracy } from "@/lib/chess-storage";
 import { useAuth, authFetch } from "@/lib/auth-context";
 import { ChessBoardWrapper } from "@/components/chess/ChessBoardWrapper";
+import { useChessI18n } from "@/hooks/use-chess-i18n";
 
 /** Runtime-only worker script (not bundled). Override with NEXT_PUBLIC_STOCKFISH_WORKER_URL. */
 const STOCKFISH_CDN_DEFAULT =
@@ -229,6 +230,7 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
   blackPlayer?: string;
   onBack: () => void;
 }) {
+  const { ct, ctf } = useChessI18n();
   const moves        = parsePgn(pgn);
   const fens         = [new Chess().fen(), ...moves.map((m) => m.fenAfter)];
 
@@ -280,7 +282,7 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
       await init();
     } catch (e) {
       console.error("[Stockfish]", e);
-      toast.error("Could not load the analysis engine. Check your connection and try again.");
+      toast.error(ct("chessReviewEngineError"));
       setAnalyzing(false);
       return;
     }
@@ -329,7 +331,7 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
       const bAcc = calcAccuracy(bMoves);
       updateGameAccuracy(gameId, wAcc, bAcc).catch(() => {});
     }
-  }, [analyzing, analysisDone, moves, fens, init, analyze, gameId]);
+  }, [analyzing, analysisDone, moves, fens, init, analyze, gameId, ct]);
 
   useEffect(() => {
     return () => { abortRef.current = true; terminate(); };
@@ -450,7 +452,7 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
         <button onClick={onBack} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200">
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Game Review</span>
+        <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100">{ct("chessReviewTitle")}</span>
         {moves.length > 0 && user && (
           <button
             onClick={() => {
@@ -463,19 +465,19 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
             }}
             className="flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
           >
-            <BookOpen className="h-3.5 w-3.5" /> Save Opening
+            <BookOpen className="h-3.5 w-3.5" /> {ct("chessReviewSaveOpening")}
           </button>
         )}
         {!analysisDone && !analyzing && (
           <button onClick={runAnalysis}
             className="ml-auto flex items-center gap-1.5 rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900">
-            Analyze with Stockfish
+            {ct("chessReviewAnalyze")}
           </button>
         )}
         {analyzing && (
           <div className="ml-auto flex items-center gap-2 text-xs text-zinc-500">
             <Loader2 className="h-3 w-3 animate-spin" />
-            Analyzing… {progress}%
+            {ct("chessReviewAnalyzing")} {progress}%
           </div>
         )}
         {analysisDone && (
@@ -563,9 +565,9 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
           <div className="flex-1 flex flex-col gap-2">
             {/* Black label */}
             <div className="flex items-center gap-2 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              <span>♚ {blackPlayer ?? "Black"}</span>
+              <span>♚ {blackPlayer ?? ct("chessBlack")}</span>
               {analysisDone && (
-                <AccuracyBadge accuracy={blackAccuracy} />
+                <AccuracyBadge accuracy={blackAccuracy} label={ct("chessReviewAccuracy")} />
               )}
             </div>
 
@@ -583,9 +585,9 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
 
             {/* White label */}
             <div className="flex items-center gap-2 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              <span>♔ {whitePlayer ?? "White"}</span>
+              <span>♔ {whitePlayer ?? ct("chessWhite")}</span>
               {analysisDone && (
-                <AccuracyBadge accuracy={whiteAccuracy} />
+                <AccuracyBadge accuracy={whiteAccuracy} label={ct("chessReviewAccuracy")} />
               )}
             </div>
           </div>
@@ -623,7 +625,7 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
             <div className={`rounded-xl border border-zinc-200 p-3 dark:border-zinc-700 ${CLASS_META[currentMove.classification].bg}`}>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-                  {currentMove.color === "w" ? "White" : "Black"} played{" "}
+                  {currentMove.color === "w" ? ct("chessWhite") : ct("chessBlack")} played{" "}
                   <span className="font-mono">{currentMove.san}</span>
                 </span>
                 <div className="flex shrink-0 items-center gap-2">
@@ -651,10 +653,9 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
               </p>
               {currentMove.bestMove && currentMove.bestMove !== currentMove.uci && currentMove.bestMove.length >= 4 && (
                 <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                  Best was:{" "}
-                  <span className="font-mono text-zinc-600 dark:text-zinc-400">
-                    {currentMove.bestMove.slice(0, 2)}→{currentMove.bestMove.slice(2, 4)}
-                  </span>
+                  {ctf("chessReviewBestWas", {
+                    move: `${currentMove.bestMove.slice(0, 2)}→${currentMove.bestMove.slice(2, 4)}`,
+                  })}
                   <span className="ml-1 text-[10px] text-zinc-400">(blue arrow)</span>
                 </p>
               )}
@@ -682,7 +683,7 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
           {/* Move list */}
           <div className="flex-1 overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
             <p className="border-b border-zinc-100 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-zinc-400 dark:border-zinc-800">
-              Moves
+              {ct("chessReviewMoves")}
             </p>
             <div className="max-h-72 overflow-y-auto">
               {Array.from({ length: moves.length }, (_, i) => i).filter((i) => i % 2 === 0).map((i) => {
@@ -717,18 +718,18 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
           {analysisDone && (
             <div className="grid grid-cols-2 gap-2 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900">
               <div className="text-center">
-                <p className="text-xs text-zinc-400">White</p>
+                <p className="text-xs text-zinc-400">{ct("chessWhite")}</p>
                 <p className="text-xl font-bold text-zinc-900 dark:text-zinc-100">{whiteAccuracy}%</p>
-                <p className="text-[10px] text-zinc-400">accuracy</p>
+                <p className="text-[10px] text-zinc-400">{ct("chessReviewAccuracy")}</p>
               </div>
               <div className="text-center">
-                <p className="text-xs text-zinc-400">Black</p>
+                <p className="text-xs text-zinc-400">{ct("chessBlack")}</p>
                 <p className="text-xl font-bold text-zinc-900 dark:text-zinc-100">{blackAccuracy}%</p>
-                <p className="text-[10px] text-zinc-400">accuracy</p>
+                <p className="text-[10px] text-zinc-400">{ct("chessReviewAccuracy")}</p>
               </div>
               <MoveSummary label="Brilliant" cls="brilliant" moves={analyzed} />
-              <MoveSummary label="Blunders"  cls="blunder"   moves={analyzed} />
-              <MoveSummary label="Mistakes"  cls="mistake"   moves={analyzed} />
+              <MoveSummary label={ct("chessReviewBlunders")} cls="blunder"   moves={analyzed} />
+              <MoveSummary label={ct("chessReviewMistakes")} cls="mistake"   moves={analyzed} />
               <MoveSummary label="Inaccuracies" cls="inaccuracy" moves={analyzed} />
             </div>
           )}
@@ -827,12 +828,12 @@ export function GameReview({ pgn, gameId, whitePlayer, blackPlayer, onBack }: {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function AccuracyBadge({ accuracy }: { accuracy: number }) {
+function AccuracyBadge({ accuracy, label }: { accuracy: number; label: string }) {
   const color = accuracy >= 85 ? "text-emerald-600 dark:text-emerald-400"
               : accuracy >= 70 ? "text-amber-500"
               : "text-red-500";
   return (
-    <span className={`text-xs font-semibold ${color}`}>{accuracy}% accuracy</span>
+    <span className={`text-xs font-semibold ${color}`}>{accuracy}% {label}</span>
   );
 }
 

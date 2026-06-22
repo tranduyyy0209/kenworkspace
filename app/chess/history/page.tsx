@@ -9,19 +9,23 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { getGameHistory, type GameHistoryItem } from "@/lib/chess-storage";
 import { ChessListPage } from "@/components/chess/chess-list-page";
+import { useChessI18n } from "@/hooks/use-chess-i18n";
 import { GameReview } from "../game-review";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function relativeDate(iso: string): string {
+function relativeDate(
+  ct: (k: import("@/lib/chess/chess-i18n").ChessTranslationKey) => string,
+  iso: string,
+): string {
   const diff = Date.now() - new Date(iso).getTime();
-  const mins  = Math.floor(diff / 60000);
+  const mins = Math.floor(diff / 60000);
   const hours = Math.floor(mins / 60);
-  const days  = Math.floor(hours / 24);
-  if (mins < 1)   return "just now";
-  if (mins < 60)  return `${mins}m ago`;
-  if (hours < 24) return `${hours}h ago`;
-  if (days < 7)   return `${days}d ago`;
+  const days = Math.floor(hours / 24);
+  if (mins < 1) return ct("chessJustNow");
+  if (mins < 60) return ct("chessMinutesAgo").replace("{n}", String(mins));
+  if (hours < 24) return ct("chessHoursAgo").replace("{n}", String(hours));
+  if (days < 7) return ct("chessDaysAgo").replace("{n}", String(days));
   return new Date(iso).toLocaleDateString();
 }
 
@@ -41,16 +45,31 @@ function pct(n: number | null): string {
 
 type ResultFilter = "all" | "win" | "loss" | "draw";
 
-const RESULT_BADGES: Record<string, { label: string; cls: string }> = {
-  win:  { label: "Win",  cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" },
-  loss: { label: "Loss", cls: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" },
-  draw: { label: "Draw", cls: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400" },
-};
+const RESULT_FILTER_KEYS = {
+  all: "chessHistoryFilterAll",
+  win: "chessHistoryFilterWin",
+  loss: "chessHistoryFilterLoss",
+  draw: "chessHistoryFilterDraw",
+} as const;
+
+function resultBadge(
+  ct: (k: import("@/lib/chess/chess-i18n").ChessTranslationKey) => string,
+  result: string,
+): { label: string; cls: string } | null {
+  const map: Record<string, { labelKey: import("@/lib/chess/chess-i18n").ChessTranslationKey; cls: string }> = {
+    win: { labelKey: "chessComResultWin", cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" },
+    loss: { labelKey: "chessComResultLoss", cls: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" },
+    draw: { labelKey: "chessComResultDraw", cls: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400" },
+  };
+  const b = map[result];
+  return b ? { label: ct(b.labelKey), cls: b.cls } : null;
+}
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function ChessHistoryPage() {
   const { user } = useAuth();
+  const { ct, ctf } = useChessI18n();
 
   const [items, setItems]           = useState<GameHistoryItem[]>([]);
   const [total, setTotal]           = useState(0);
@@ -83,7 +102,7 @@ export default function ChessHistoryPage() {
       }
     } catch {
       if (!ctrl.signal.aborted) {
-        setLoadError("Could not load your games. Check your connection and try again.");
+        setLoadError(ct("chessHistoryLoadError"));
       }
     } finally {
       if (!ctrl.signal.aborted) setLoading(false);
@@ -113,7 +132,7 @@ export default function ChessHistoryPage() {
   if (!user) {
     return (
       <div className="flex min-h-full items-center justify-center p-8 text-zinc-500">
-        Please sign in to view your game history.
+        {ct("chessHistorySignIn")}
       </div>
     );
   }
@@ -124,8 +143,8 @@ export default function ChessHistoryPage() {
       <GameReview
         pgn={reviewGame.pgn}
         gameId={reviewGame.id}
-        whitePlayer={reviewGame.whitePlayer ?? "White"}
-        blackPlayer={reviewGame.blackPlayer ?? "Black"}
+        whitePlayer={reviewGame.whitePlayer ?? ct("chessWhite")}
+        blackPlayer={reviewGame.blackPlayer ?? ct("chessBlack")}
         onBack={() => setReviewGame(null)}
       />
     );
@@ -142,12 +161,12 @@ export default function ChessHistoryPage() {
         >
           <ArrowLeft className="h-4 w-4" />
         </Link>
-        <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Game History</span>
+        <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100">{ct("chessHistoryTitle")}</span>
         <button
           onClick={() => load(page, resultFilter, tcFilter)}
           style={{ color: "#769656" }}
           className="ml-auto rounded-lg p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-          title="Refresh"
+          title={ct("chessHistoryRefresh")}
         >
           <RefreshCw className="h-4 w-4" />
         </button>
@@ -162,7 +181,7 @@ export default function ChessHistoryPage() {
               style={{ backgroundColor: "#769656" }}
               className="rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:brightness-95"
             >
-              Retry
+              {ct("chessRetry")}
             </button>
           </div>
         )}
@@ -171,17 +190,17 @@ export default function ChessHistoryPage() {
         <div className="grid grid-cols-3 gap-3">
           {[
             {
-              label: "Games",
+              label: ct("chessHistoryGames"),
               value: total > 0 ? String(total) : "0",
               Icon: Gamepad2,
             },
             {
-              label: "Win Rate",
+              label: ct("chessHistoryWinRate"),
               value: winRate != null ? `${winRate}%` : "–",
               Icon: Trophy,
             },
             {
-              label: "Avg Accuracy",
+              label: ct("chessHistoryAvgAccuracy"),
               value: avgAccuracy != null ? `${avgAccuracy}%` : "–",
               Icon: Target,
             },
@@ -242,7 +261,7 @@ export default function ChessHistoryPage() {
                     : "text-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800"
                 }`}
               >
-                {r}
+                {ct(RESULT_FILTER_KEYS[r])}
               </button>
             ))}
           </div>
@@ -253,7 +272,7 @@ export default function ChessHistoryPage() {
             onChange={(e) => { setTcFilter(e.target.value); setPage(0); }}
             className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
           >
-            <option value="">All time controls</option>
+            <option value="">{ct("chessHistoryAllTimeControls")}</option>
             {["Bullet 1+0", "Blitz 3+2", "Blitz 5+0", "Rapid 10+0", "Unlimited"].map((tc) => (
               <option key={tc} value={tc}>{tc}</option>
             ))}
@@ -299,17 +318,17 @@ export default function ChessHistoryPage() {
               disabled={page === 0}
               className="flex items-center gap-1 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-500 disabled:opacity-40 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
             >
-              <ChevronLeft className="h-3.5 w-3.5" /> Prev
+              <ChevronLeft className="h-3.5 w-3.5" /> {ct("chessPrev")}
             </button>
             <span className="text-xs text-zinc-400">
-              Page {page + 1} of {totalPages}
+              {ctf("chessHistoryPageOf", { page: page + 1, total: totalPages })}
             </span>
             <button
               onClick={() => setPage((p) => p + 1)}
               disabled={page >= totalPages - 1}
               className="flex items-center gap-1 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-500 disabled:opacity-40 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
             >
-              Next <ChevronRight className="h-3.5 w-3.5" />
+              {ct("chessNext")} <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
         )}
@@ -321,10 +340,11 @@ export default function ChessHistoryPage() {
 // ─── Game Row ─────────────────────────────────────────────────────────────────
 
 function GameRow({ game, onReview }: { game: GameHistoryItem; onReview: () => void }) {
-  const badge = game.result ? RESULT_BADGES[game.result] : null;
+  const { ct, ctf } = useChessI18n();
+  const badge = game.result ? resultBadge(ct, game.result) : null;
   const opponentName = game.myColor === "white"
-    ? (game.blackPlayer ?? "Unknown")
-    : (game.whitePlayer ?? "Unknown");
+    ? (game.blackPlayer ?? ct("chessHistoryUnknown"))
+    : (game.whitePlayer ?? ct("chessHistoryUnknown"));
   const myAccuracy = game.myColor === "white" ? game.whiteAccuracy : game.blackAccuracy;
   const myPiece = game.myColor === "white" ? "♔" : "♚";
 
@@ -351,11 +371,11 @@ function GameRow({ game, onReview }: { game: GameHistoryItem; onReview: () => vo
         <div className="flex flex-1 min-w-0 flex-col gap-1">
           <div className="flex items-baseline gap-2">
             <p className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-              vs {opponentName}
+              {ct("chessHistoryVs")} {opponentName}
             </p>
             {myAccuracy != null && (
               <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
-                {Math.round(myAccuracy)}% accuracy
+                {ctf("chessHistoryAccuracy", { n: Math.round(myAccuracy) })}
               </span>
             )}
           </div>
@@ -369,7 +389,7 @@ function GameRow({ game, onReview }: { game: GameHistoryItem; onReview: () => vo
               <span>{formatDuration(game.durationSeconds)}</span>
             )}
             <span className="flex items-center gap-0.5">
-              <Calendar className="h-3 w-3" /> {relativeDate(game.createdAt)}
+              <Calendar className="h-3 w-3" /> {relativeDate(ct, game.createdAt)}
             </span>
           </div>
         </div>
@@ -390,6 +410,7 @@ function EmptyState({
   filtered: boolean;
   onClearFilters: () => void;
 }) {
+  const { ct } = useChessI18n();
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
       <div
@@ -407,12 +428,10 @@ function EmptyState({
         ♟
       </div>
       <p className="text-lg font-bold text-zinc-800 dark:text-zinc-200">
-        {filtered ? "No games match your filters" : "No games yet"}
+        {filtered ? ct("chessHistoryNoGamesFiltered") : ct("chessHistoryNoGames")}
       </p>
       <p className="max-w-xs text-sm text-zinc-500 dark:text-zinc-400">
-        {filtered
-          ? "Try adjusting your filters or reset them below."
-          : "Play your first game to start tracking your progress"}
+        {filtered ? ct("chessHistoryFilteredHint") : ct("chessHistoryEmptyHint")}
       </p>
       {filtered ? (
         <button
@@ -421,7 +440,7 @@ function EmptyState({
           style={{ backgroundColor: "#769656" }}
           className="mt-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95"
         >
-          Clear filters
+          {ct("chessHistoryClearFilters")}
         </button>
       ) : (
         <Link
@@ -429,7 +448,7 @@ function EmptyState({
           style={{ backgroundColor: "#769656" }}
           className="mt-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95"
         >
-          Play a game
+          {ct("chessHistoryPlayGame")}
         </Link>
       )}
     </div>

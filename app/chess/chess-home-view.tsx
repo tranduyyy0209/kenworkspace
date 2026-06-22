@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Chess } from "chess.js";
 import {
   BookOpen,
+  BookMarked,
   Calendar,
   ChevronRight,
   Microscope,
@@ -13,9 +14,10 @@ import {
   Trophy,
   Zap,
 } from "lucide-react";
+import { useChessI18n } from "@/hooks/use-chess-i18n";
+import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
 import {
   CHESS_LAST_ACTIVITY_KEY,
-  formatChessRelativeTime,
   readPuzzleLibraryNav,
   type ChessHomeActivity,
 } from "./chess-workspace-shared";
@@ -219,13 +221,12 @@ function fenAtPly(pgn: string, initialPly: number): string {
   return replay.fen();
 }
 
-/** Map Lichess rating to our four library levels. */
-const HOME_LAST_ACTIVITY_LABELS: Record<ChessHomeActivity, string> = {
-  "play-lobby": "Play with Friend",
-  puzzles: "Puzzle library",
-  "puzzle-rush": "Puzzle Rush",
-  "opening-trainer": "Opening Trainer",
-  "endgame-trainer": "Endgame Trainer",
+const HOME_LAST_ACTIVITY_KEYS: Record<ChessHomeActivity, ChessTranslationKey> = {
+  "play-lobby": "chessHomeResumePlayLobby",
+  puzzles: "chessHomeResumePuzzleLibrary",
+  "puzzle-rush": "chessHomeResumePuzzleRush",
+  "opening-trainer": "chessHomeResumeOpeningTrainer",
+  "endgame-trainer": "chessHomeResumeEndgameTrainer",
 };
 
 export function HomeView({
@@ -242,6 +243,7 @@ export function HomeView({
   onRush: () => void;
 }) {
   const router = useRouter();
+  const { ct, relativeTime } = useChessI18n();
   const [resumePuzzleId, setResumePuzzleId] = useState<string | null>(null);
   const [lastActivity, setLastActivity] = useState<{ mode: ChessHomeActivity; at: number } | null>(
     null,
@@ -262,7 +264,7 @@ export function HomeView({
         p.at == null ||
         typeof p.at !== "number" ||
         !p.mode ||
-        !(p.mode in HOME_LAST_ACTIVITY_LABELS)
+        !(p.mode in HOME_LAST_ACTIVITY_KEYS)
       ) {
         return;
       }
@@ -302,20 +304,20 @@ export function HomeView({
   const hero =
     resumePuzzleId
       ? {
-          title: "Continue your puzzle",
-          subtitle: "Pick up where you stopped",
-          ctaLabel: "Continue",
+          title: ct("chessHomeResumePuzzleTitle"),
+          subtitle: ct("chessHomeResumePuzzleSubtitle"),
+          ctaLabel: ct("chessContinue"),
           onClick: () =>
             router.push(`/chess/puzzles/${encodeURIComponent(resumePuzzleId)}`),
           when: null as string | null,
         }
       : showResumeSession && lastActivity
         ? {
-            title: HOME_LAST_ACTIVITY_LABELS[lastActivity.mode],
-            subtitle: "Resume last session",
-            ctaLabel: "Continue",
+            title: ct(HOME_LAST_ACTIVITY_KEYS[lastActivity.mode]),
+            subtitle: ct("chessHomeResumeSessionSubtitle"),
+            ctaLabel: ct("chessContinue"),
             onClick: resumeLastSession,
-            when: formatChessRelativeTime(lastActivity.at),
+            when: relativeTime(lastActivity.at),
           }
         : null;
 
@@ -356,20 +358,20 @@ export function HomeView({
 
           {/* ─── Main ────────────────────────────────────────────────── */}
           <section>
-            <HomeSectionLabel>Main</HomeSectionLabel>
+            <HomeSectionLabel>{ct("chessHomeMain")}</HomeSectionLabel>
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
               <MainTile
-                title="Puzzles"
-                subtitle="Lichess library — levels, themes."
-                cta="Open library"
+                title={ct("chessHomePuzzlesTitle")}
+                subtitle={ct("chessHomePuzzlesSubtitle")}
+                cta={ct("chessHomePuzzlesCta")}
                 accent="amber"
                 icon={BookOpen}
                 onClick={onPuzzles}
               />
               <MainTile
-                title="Puzzle Rush"
-                subtitle="Timed · 3 lives or relaxed."
-                cta="Start run"
+                title={ct("chessHomePuzzleRushTitle")}
+                subtitle={ct("chessHomePuzzleRushSubtitle")}
+                cta={ct("chessHomePuzzleRushCta")}
                 accent="orange"
                 icon={Zap}
                 onClick={onRush}
@@ -379,20 +381,28 @@ export function HomeView({
 
           {/* ─── Training ────────────────────────────────────────────── */}
           <section>
-            <HomeSectionLabel>Training</HomeSectionLabel>
+            <HomeSectionLabel>{ct("chessHomeTraining")}</HomeSectionLabel>
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
               <MainTile
-                title="Game Analysis"
-                subtitle="PGN → Stockfish review."
-                cta="Analyse PGN"
+                title={ct("chessHomeStudiesTitle")}
+                subtitle={ct("chessHomeStudiesSubtitle")}
+                cta={ct("chessHomeStudiesCta")}
+                accent="orange"
+                icon={BookMarked}
+                href="/chess/studies"
+              />
+              <MainTile
+                title={ct("chessHomeAnalysisTitle")}
+                subtitle={ct("chessHomeAnalysisSubtitle")}
+                cta={ct("chessHomeAnalysisCta")}
                 accent="teal"
                 icon={Microscope}
                 href="/chess/analysis"
               />
               <MainTile
-                title="From my games"
-                subtitle="Train mistakes from your analysed games."
-                cta="Open puzzles"
+                title={ct("chessHomeFromGamesTitle")}
+                subtitle={ct("chessHomeFromGamesSubtitle")}
+                cta={ct("chessHomeFromGamesCta")}
                 accent="emerald"
                 icon={Trophy}
                 href="/chess/games"
@@ -508,6 +518,7 @@ interface DailyPuzzleViewModel {
 }
 
 function DailyPuzzleSection() {
+  const { ct } = useChessI18n();
   const [data, setData] = useState<DailyPuzzleViewModel | null | "error">(
     () => {
       const cached = readDailyPuzzleCache();
@@ -542,7 +553,7 @@ function DailyPuzzleSection() {
 
   return (
     <section>
-      <HomeSectionLabel>Daily puzzle</HomeSectionLabel>
+      <HomeSectionLabel>{ct("chessHomeDailyPuzzle")}</HomeSectionLabel>
       {data === null ? (
         <DailyPuzzleSkeleton />
       ) : (
@@ -557,14 +568,15 @@ function DailyPuzzleSection() {
             <div className="flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5 text-zinc-400" aria-hidden />
               <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                Today · Lichess
+                {ct("chessHomeDailyToday")}
               </p>
             </div>
             <h3 className="mt-1 text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-              Puzzle of the day
+              {ct("chessHomeDailyTitle")}
             </h3>
             <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-              Rating <span className="font-mono tabular-nums">{data.rating}</span>
+              {ct("chessHomeDailyRating")}{" "}
+              <span className="font-mono tabular-nums">{data.rating}</span>
             </p>
             {data.themes.length ? (
               <div className="mt-2 flex flex-wrap gap-1">
@@ -579,7 +591,7 @@ function DailyPuzzleSection() {
               </div>
             ) : null}
             <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
-              Solve
+              {ct("chessSolve")}
               <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" aria-hidden />
             </span>
           </div>

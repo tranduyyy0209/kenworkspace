@@ -3,7 +3,6 @@
 import {
   LIBRARY_PAGE_SIZE,
   LEVEL_COLORS,
-  LEVEL_LABELS,
   type LibraryPuzzleNav,
   type PuzzleSort,
   normalizeSort,
@@ -55,6 +54,8 @@ import {
 import { GamePuzzleCoachChat } from "@/components/chess/GamePuzzleCoachChat";
 import { squareStylesForLastMove } from "@/components/chess/move-highlight-styles";
 import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
+import { useChessI18n } from "@/hooks/use-chess-i18n";
+import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
 
 const PUZZLE_ARROW_USER = "rgba(34, 197, 94, 0.95)";
 const PUZZLE_ARROW_OPPONENT = "rgba(100, 116, 139, 0.9)";
@@ -147,6 +148,13 @@ function puzzleVisiblePages(current: number, total: number): (number | "gap")[] 
  *    - 50 numbered buttons fit on a row at desktop; 84 K do not. */
 const PAGINATION_NUMBERED_LIMIT = 50;
 
+const LEVEL_I18N_KEYS: Record<PuzzleLevel, ChessTranslationKey> = {
+  beginner: "chessBeginner",
+  intermediate: "chessIntermediate",
+  hard: "chessHard",
+  expert: "chessExpert",
+};
+
 /** Sticky-header pagination control — always visible without scrolling
  *  past the grid. Adapts to result-set size:
  *    small (≤ 50 pages, exact): Prev / [1 2 … N] / Next
@@ -183,6 +191,7 @@ function PaginationStrip({
   puzzlesOnPage: number;
   pageSize: number;
 }) {
+  const { ct, ctf } = useChessI18n();
   if (total === 0) return null;
   const compact = totalIsCapped || totalPages > PAGINATION_NUMBERED_LIMIT;
   const visiblePages = puzzleVisiblePages(safePage, totalPages);
@@ -201,11 +210,15 @@ function PaginationStrip({
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1.5">
       <span className="hidden truncate text-[11px] text-zinc-500 dark:text-zinc-400 sm:block">
-        {rangeStart.toLocaleString()}–{rangeEnd.toLocaleString()} of {formattedTotal}
+        {ctf("chessPuzzlesShowingRange", {
+          start: rangeStart.toLocaleString(),
+          end: rangeEnd.toLocaleString(),
+          total: formattedTotal,
+        })}
       </span>
-      <button type="button" disabled={safePage <= 1 || loading} onClick={onPrev} className={btn} aria-label="Previous page">
+      <button type="button" disabled={safePage <= 1 || loading} onClick={onPrev} className={btn} aria-label={ct("chessPuzzlesPreviousPage")}>
         <ChevronLeft className="h-4 w-4" />
-        <span className="hidden sm:inline">Prev</span>
+        <span className="hidden sm:inline">{ct("chessPrev")}</span>
       </button>
       {compact ? (
         <button
@@ -213,10 +226,10 @@ function PaginationStrip({
           onClick={onRandom}
           disabled={loading || totalPages <= 1}
           className={`${btn} bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 dark:hover:bg-emerald-900/40`}
-          title="Jump to a random page"
+          title={ct("chessPuzzlesJumpRandomPage")}
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          Random
+          {ct("chessRandom")}
         </button>
       ) : (
         <div className="hidden min-w-0 items-center gap-0.5 md:flex">
@@ -241,8 +254,8 @@ function PaginationStrip({
           )}
         </div>
       )}
-      <button type="button" disabled={nextDisabled} onClick={onNext} className={btn} aria-label="Next page">
-        <span className="hidden sm:inline">Next</span>
+      <button type="button" disabled={nextDisabled} onClick={onNext} className={btn} aria-label={ct("chessPuzzlesNextPage")}>
+        <span className="hidden sm:inline">{ct("chessNext")}</span>
         <ChevronRight className="h-4 w-4" />
       </button>
     </div>
@@ -252,6 +265,7 @@ function PaginationStrip({
 type PuzzleProgressFilter = "all" | "unsolved" | "solved";
 
 export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve: (p: LibraryPuzzle, nav: LibraryPuzzleNav) => void }) {
+  const { ct, ctf } = useChessI18n();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -385,7 +399,7 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
         if (ctrl.signal.aborted || epoch !== fetchEpochRef.current) return;
 
         if (!res.ok) {
-          setLoadError(data.error ?? "Could not load puzzles.");
+          setLoadError(data.error ?? ct("chessPuzzlesLoadError"));
           setTotal(0);
           setTotalIsCapped(false);
           return;
@@ -402,16 +416,15 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
       } catch (e) {
         if ((e as Error).name === "AbortError") return;
         if (epoch === fetchEpochRef.current) {
-          setLoadError("Could not load puzzles. Check your connection and try again.");
+          setLoadError(ct("chessPuzzlesLoadErrorConnection"));
           setTotal(0);
         }
       } finally {
         if (!ctrl.signal.aborted && epoch === fetchEpochRef.current) setLoading(false);
       }
     },
-    [],
+    [ct],
   );
-
   // Stringified arrays for stable equality comparisons in filterRef.
   const themesKey = selectedThemes.slice().sort().join(",");
   const openingsKey = selectedOpenings.slice().sort().join(",");
@@ -530,23 +543,23 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
         <button
           type="button"
           onClick={onBack}
-          aria-label="Back"
+          aria-label={ct("chessBack")}
           className="text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
         <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-          Puzzles
+          {ct("chessPuzzlesTitle")}
         </h1>
         <span className="font-mono text-[11px] text-zinc-400">
-          ({LEVEL_LABELS[activeLevel]})
+          ({ct(LEVEL_I18N_KEYS[activeLevel])})
         </span>
         <Link
           href="/chess/stats"
           className="ml-auto inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
         >
           <Trophy className="h-3.5 w-3.5" />
-          Stats
+          {ct("chessStats")}
         </Link>
       </div>
 
@@ -573,7 +586,7 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
         >
           <div className="mb-3 flex items-center justify-between gap-2">
             <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              Filters
+              {ct("chessFilters")}
             </p>
             <div className="flex items-center gap-2">
               {(selectedThemes.length > 0 || selectedOpenings.length > 0) && (
@@ -586,14 +599,14 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
                   }}
                   className="text-[11px] font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
                 >
-                  Clear all
+                  {ct("chessClearAll")}
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setFiltersDrawerOpen(false)}
                 className="text-zinc-400 lg:hidden"
-                aria-label="Close filters"
+                aria-label={ct("chessClose")}
               >
                 <X className="h-4 w-4" />
               </button>
@@ -606,7 +619,7 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
                counts for the new bucket. */}
           <div className="border-t border-zinc-100 py-2 first:border-t-0 dark:border-zinc-800">
             <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
-              Difficulty
+              {ct("chessDifficulty")}
             </p>
             <div className="flex flex-col gap-0.5">
               {levels.map((lvl) => (
@@ -628,7 +641,7 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
                     }}
                     className="h-3.5 w-3.5 shrink-0 border-zinc-300 text-emerald-600 focus:ring-1 focus:ring-emerald-500"
                   />
-                  <span>{LEVEL_LABELS[lvl]}</span>
+                  <span>{ct(LEVEL_I18N_KEYS[lvl])}</span>
                 </label>
               ))}
             </div>
@@ -725,7 +738,7 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
                     className="flex w-full items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wider text-zinc-700 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100"
                   >
                     <span className="flex items-center gap-1.5">
-                      Openings — {color === "white" ? "White" : "Black"}
+                      {color === "white" ? ct("chessPuzzlesOpeningsWhite") : ct("chessPuzzlesOpeningsBlack")}
                       {selectedCount > 0 && (
                         <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] normal-case tracking-normal text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
                           {selectedCount}
@@ -832,7 +845,7 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
                 className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 lg:hidden dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 <Filter className="h-4 w-4" />
-                Filters
+                {ct("chessFilters")}
                 {(selectedThemes.length + selectedOpenings.length) > 0 && (
                   <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
                     {selectedThemes.length + selectedOpenings.length}
@@ -882,7 +895,7 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
                         : "text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
                     }`}
                   >
-                    {pf === "all" ? "All" : pf === "unsolved" ? "Unsolved" : "Solved"}
+                    {pf === "all" ? ct("chessAll") : pf === "unsolved" ? ct("chessUnsolved") : ct("chessSolved")}
                   </button>
                 ))}
               </div>
@@ -898,10 +911,10 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
                 }}
                 className="shrink-0 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 focus:outline-none focus:ring-2 focus:ring-zinc-200 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:focus:ring-zinc-800"
               >
-                <option value="popular">Popular</option>
-                <option value="random">Random</option>
-                <option value="hardest">Hardest</option>
-                <option value="easiest">Easiest</option>
+                <option value="popular">{ct("chessPuzzlesSortPopular")}</option>
+                <option value="random">{ct("chessPuzzlesSortRandom")}</option>
+                <option value="hardest">{ct("chessPuzzlesSortHardest")}</option>
+                <option value="easiest">{ct("chessPuzzlesSortEasiest")}</option>
               </select>
             </div>
 
@@ -958,8 +971,10 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
         <div className="px-4 pt-2 pb-1">
           <div className="flex items-center justify-between text-xs font-medium text-zinc-600 dark:text-zinc-300">
             <span>
-              {solvedCount.toLocaleString()} / {levelGrandTotal.toLocaleString()}{" "}
-              {LEVEL_LABELS[activeLevel]} puzzles solved
+              {ctf("chessPuzzlesSolvedCount", {
+                solved: solvedCount.toLocaleString(),
+                total: levelGrandTotal.toLocaleString(),
+              })}
             </span>
             <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
               {progressPct}%
@@ -977,9 +992,9 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
       {/* Showing-range + page info now lives in the sticky pagination
            strip up top, so this row only surfaces empty / loading state. */}
       {loading && total === 0 ? (
-        <p className="px-4 pb-2 pt-2 text-xs text-zinc-500 dark:text-zinc-400">Loading…</p>
+        <p className="px-4 pb-2 pt-2 text-xs text-zinc-500 dark:text-zinc-400">{ct("chessLoading")}</p>
       ) : total === 0 ? (
-        <p className="px-4 pb-2 pt-2 text-xs text-zinc-500 dark:text-zinc-400">No puzzles match your filters.</p>
+        <p className="px-4 pb-2 pt-2 text-xs text-zinc-500 dark:text-zinc-400">{ct("chessPuzzlesNoMatch")}</p>
       ) : null}
 
       {loadError && (
@@ -993,7 +1008,7 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
             }}
             className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
           >
-            Retry
+            {ct("chessRetry")}
           </button>
         </div>
       )}
@@ -1054,7 +1069,7 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
                 {isSolved ? (
                   <span
                     className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm ring-2 ring-white dark:ring-zinc-900"
-                    aria-label="Solved"
+                    aria-label={ct("chessSolved")}
                   >
                     <Check className="h-3 w-3 stroke-[3]" />
                   </span>
@@ -1068,7 +1083,7 @@ export function PuzzleLibrary({ onBack, onSolve }: { onBack: () => void; onSolve
                 <span
                   className={`inline-block rounded-full px-1.5 py-0.5 text-[10px] font-medium ${LEVEL_COLORS[p.level]}`}
                 >
-                  {LEVEL_LABELS[p.level]}
+                  {ct(LEVEL_I18N_KEYS[p.level])}
                 </span>
               </div>
               {themeTags.length > 0 && (
@@ -1127,6 +1142,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   onBack: () => void;
   onNextPuzzle?: () => void | Promise<void>;
 }) {
+  const { ct, ctf } = useChessI18n();
   const [nextPuzzleLoading, setNextPuzzleLoading] = useState(false);
   const isLibrary = !("title" in puzzle);
   const isGame = isLibrary && isGamePuzzle(puzzle as LibraryPuzzle);
@@ -1818,6 +1834,9 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   }, [replayCursor, puzzle.fen, setupMove, solMoves, chess]);
 
   const sideToMove = chess.turn();
+  const playerColorLabel = playerColor === "white" ? ct("chessWhite") : ct("chessBlack");
+  const sideToMoveLabel = sideToMove === "w" ? ct("chessSolveWhiteToMove") : ct("chessSolveBlackToMove");
+  const playerTurnLabel = playerColor === "white" ? ct("chessSolveWhiteToMove") : ct("chessSolveBlackToMove");
 
   const showWrongFeedback =
     result === "wrong" || (wrongExpl && result === "idle");
@@ -1825,24 +1844,24 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     <FeedbackPanel
       variant="warning"
       icon={<X className="h-3 w-3" />}
-      title="What you missed"
+      title={ct("chessSolveWhatYouMissed")}
     >
       {loadingWrong ? (
         <span className="flex items-center gap-1 opacity-80">
-          <Loader2 className="h-3 w-3 animate-spin" /> Analyzing…
+          <Loader2 className="h-3 w-3 animate-spin" /> {ct("chessSolveAnalyzing")}
         </span>
       ) : wrongExpl ? (
         <div className="space-y-1.5">
           <p>{wrongExpl}</p>
           {!isGame && wrongAiHint ? (
             <p className="border-t border-amber-200/80 pt-1.5 text-[11px] leading-snug text-amber-900/90 dark:border-amber-800/50 dark:text-amber-100/90">
-              <span className="font-semibold">Nudge: </span>
+              <span className="font-semibold">{ct("chessSolveNudge")} </span>
               {wrongAiHint}
             </p>
           ) : null}
         </div>
       ) : (
-        <p className="opacity-80">Try a stronger threat.</p>
+        <p className="opacity-80">{ct("chessSolveTryStrongerThreat")}</p>
       )}
     </FeedbackPanel>
   ) : null;
@@ -1852,7 +1871,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       <div className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-zinc-50/90 px-3 py-2.5 text-[11px] leading-relaxed text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-200">
         <p>
           <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-            Why it was wrong:{" "}
+            {ct("chessSolveWhyWrong")}{" "}
           </span>
           {gameLessonAi?.whyWrong || gameLesson.whyWrong}
         </p>
@@ -1863,11 +1882,11 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
         </p>
         <p>
           <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-            Why it works:{" "}
+            {ct("chessSolveWhyBest")}{" "}
           </span>
           {loadingGameLesson ? (
             <span className="inline-flex items-center gap-1 opacity-80">
-              <Loader2 className="h-3 w-3 animate-spin" /> Refining…
+              <Loader2 className="h-3 w-3 animate-spin" /> {ct("chessSolveRefining")}
             </span>
           ) : (
             gameLessonAi?.whyBest || gameLesson.whyBest
@@ -1886,20 +1905,20 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
             className="flex shrink-0 items-center gap-1 px-4 pb-1 pt-3 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
           >
             <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            Back
+            {ct("chessBack")}
           </button>
 
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-4">
               <div className="flex flex-col gap-3 py-2">
                 <SidebarTitle
-                  eyebrow={isGame ? "From my game" : "Puzzle"}
+                  eyebrow={isGame ? ct("chessSolveFromMyGame") : ct("chessSolvePuzzle")}
                   title={title}
                 />
 
                 <SidebarState
                   tone={result === "solved" ? "done" : "user"}
-                  label={result === "solved" ? "Solved" : "Your move"}
+                  label={result === "solved" ? ct("chessSolveSolved") : ct("chessSolveYourMove")}
                   value={
                     <span className="flex items-center gap-2">
                       <span
@@ -1912,17 +1931,12 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                             ? { backgroundColor: "#ffffff", border: "2px solid #27272a" }
                             : { backgroundColor: "#18181b", border: "2px solid #18181b" }),
                         }}
-                        aria-label={sideToMove === "w" ? "White to move" : "Black to move"}
+                        aria-label={sideToMoveLabel}
                       />
                       <span>
                         {isGame
-                          ? "One move — what should you have played?"
-                          : (
-                            <>
-                              Find best move for{" "}
-                              <span className="capitalize">{playerColor}</span>
-                            </>
-                          )}
+                          ? ct("chessSolveOneMovePrompt")
+                          : ctf("chessSolveFindBestMove", { color: playerColorLabel })}
                       </span>
                     </span>
                   }
@@ -1932,13 +1946,13 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                   <span
                     className={`inline-block w-fit rounded-full px-2 py-0.5 text-[11px] font-bold ${LEVEL_COLORS[level as PuzzleLevel]}`}
                   >
-                    {LEVEL_LABELS[level as PuzzleLevel]}
+                    {ct(LEVEL_I18N_KEYS[level as PuzzleLevel])}
                   </span>
                 ) : (
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${LEVEL_COLORS[level as PuzzleLevel]}`}>
-                        {LEVEL_LABELS[level as PuzzleLevel]}
+                        {ct(LEVEL_I18N_KEYS[level as PuzzleLevel])}
                       </span>
                       {isLibrary ? (
                         <span className="font-mono text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">{(puzzle as LibraryPuzzle).rating}</span>
@@ -1947,7 +1961,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                         type="button"
                         onClick={() => setMuted((m) => !m)}
                         className="ml-auto shrink-0 rounded p-0.5 text-zinc-500 hover:bg-zinc-200/50 dark:text-zinc-400 dark:hover:bg-zinc-700/50"
-                        title={muted ? "Unmute" : "Mute"}
+                        title={muted ? ct("chessSolveUnmute") : ct("chessSolveMute")}
                       >
                         {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
                       </button>
@@ -1955,14 +1969,15 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                     <div className="mt-2">
                       <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                         <span>
-                          Moves {totalPlayerMoves === 0 ? "—" : `${currentPlayerMove}/${totalPlayerMoves}`}
+                          {ct("chessSolveMoves")}{" "}
+                          {totalPlayerMoves === 0 ? "—" : `${currentPlayerMove}/${totalPlayerMoves}`}
                         </span>
                         <span>{progressPct}%</span>
                       </div>
                       <div className="mb-1 flex items-center justify-center gap-1">
                         <button
                           type="button"
-                          title="Previous position"
+                          title={ct("chessSolvePreviousPosition")}
                           disabled={!canReplayPrev}
                           onClick={goReplayPrev}
                           className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 transition enabled:hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-35 dark:border-zinc-600 dark:text-zinc-300 dark:enabled:hover:bg-zinc-800"
@@ -1970,11 +1985,16 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                           <ChevronLeft className="h-4 w-4" aria-hidden />
                         </button>
                         <span className="min-w-[7rem] text-center font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
-                          {replayCursor === null ? "Live" : `Review ${replayCursor + 1}/${playFens.length}`}
+                          {replayCursor === null
+                            ? ct("chessSolveLive")
+                            : ctf("chessSolveReview", {
+                                current: replayCursor + 1,
+                                total: playFens.length,
+                              })}
                         </span>
                         <button
                           type="button"
-                          title="Next position"
+                          title={ct("chessSolveNextPosition")}
                           disabled={!canReplayNext}
                           onClick={goReplayNext}
                           className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 transition enabled:hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-35 dark:border-zinc-600 dark:text-zinc-300 dark:enabled:hover:bg-zinc-800"
@@ -1997,7 +2017,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                 {result === "solved" && (
                   <div className="flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-1 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400">
                     <Crown className="h-3.5 w-3.5 shrink-0" />
-                    <span className="text-[11px] font-semibold">Solved!</span>
+                    <span className="text-[11px] font-semibold">{ct("chessSolveSolvedExclaim")}</span>
                   </div>
                 )}
 
@@ -2027,7 +2047,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                           {h.level === 1 ? (
                             <>
                               <span className="font-semibold">
-                                {isGame ? h.label : `Motif: ${h.label}`}
+                                {isGame ? h.label : `${ct("chessSolveMotif")} ${h.label}`}
                               </span>
                               {" — "}
                               {h.description}
@@ -2052,7 +2072,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                       className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 py-2 text-[12px] font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-200 dark:hover:bg-amber-900/40"
                     >
                       <Lightbulb className="h-3.5 w-3.5" />
-                      Hint ({hintLevel + 1}/{HINT_MAX_LEVEL})
+                      {ctf("chessSolveHint", { current: hintLevel + 1, max: HINT_MAX_LEVEL })}
                     </button>
                   ) : (
                     <button
@@ -2060,7 +2080,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                       onClick={handleGiveUp}
                       className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-transparent py-2 text-[12px] font-semibold text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-800 dark:border-zinc-600 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                     >
-                      <Flag className="h-3.5 w-3.5" /> Show solution
+                      <Flag className="h-3.5 w-3.5" /> {ct("chessSolveShowSolution")}
                     </button>
                   )
                 )}
@@ -2077,14 +2097,14 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                     style={{ backgroundColor: "#769656" }}
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2.5 text-[13px] font-bold text-white shadow-sm transition hover:brightness-95"
                   >
-                    <Undo2 className="h-4 w-4" /> Try again
+                    <Undo2 className="h-4 w-4" /> {ct("chessSolveTryAgain")}
                   </button>
                   <button
                     type="button"
                     onClick={handleGiveUp}
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-transparent py-2.5 text-[13px] font-semibold text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-800 dark:border-zinc-600 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                   >
-                    <Flag className="h-4 w-4" /> Give Up
+                    <Flag className="h-4 w-4" /> {ct("chessSolveGiveUp")}
                   </button>
                 </div>
               </div>
@@ -2095,7 +2115,13 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       right={
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
           <SidebarDominant
-            label={result === "solved" ? "Solved" : result === "wrong" ? "Retry" : "Puzzle"}
+            label={
+              result === "solved"
+                ? ct("chessSolveSolved")
+                : result === "wrong"
+                  ? ct("chessRetry")
+                  : ct("chessSolvePuzzle")
+            }
             value={result === "solved" ? totalPlayerMoves : currentPlayerMove || "—"}
             unit={totalPlayerMoves <= 1 ? "" : `/ ${totalPlayerMoves} moves`}
           />
@@ -2103,11 +2129,11 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
           <div className="mt-3">
             <SidebarStatGrid>
               <SidebarStat
-                label="Wrong"
+                label={ct("chessSolveWrong")}
                 value={wrongAttempts}
                 tone={wrongAttempts > 0 ? "danger" : "muted"}
               />
-              <SidebarStat label="Progress" value={`${progressPct}%`} tone="accent" />
+              <SidebarStat label={ct("chessSolveProgress")} value={`${progressPct}%`} tone="accent" />
             </SidebarStatGrid>
           </div>
 
@@ -2120,12 +2146,12 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
           {/* Moves — 2-column White / Black grid */}
           <div className="mt-4">
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
-              Moves
+              {ct("chessSolveMoves")}
             </p>
             <div className="mt-2 pr-1">
               {puzzleMoveHistoryVerbose.length === 0 ? (
                 <p className="text-xs italic text-zinc-400 dark:text-zinc-500">
-                  Make a move to see the line.
+                  {ct("chessSolveMakeMoveLine")}
                 </p>
               ) : (
                 (() => {
@@ -2192,7 +2218,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
           {themes.length > 0 && (
             <div className="mt-3 shrink-0 border-t border-zinc-200/80 pt-3 dark:border-zinc-700/50">
               <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
-                Themes
+                {ct("chessSolveThemes")}
               </p>
               <div className="mt-1.5 flex flex-wrap gap-1">
                 {themes.map((t) => (
@@ -2212,11 +2238,11 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
             <SidebarButton
               variant="secondary"
               onClick={handleReset}
-              title="Reset puzzle"
+              title={ct("chessSolveResetPuzzle")}
               className={result === "solved" ? "" : "flex-1"}
             >
               <RefreshCw className="h-4 w-4" />
-              {result !== "solved" && <span>Reset</span>}
+              {result !== "solved" && <span>{ct("chessSolveReset")}</span>}
             </SidebarButton>
             {result === "solved" && (
               <button
@@ -2240,7 +2266,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <>
-                    Next Puzzle
+                    {ct("chessSolveNextPuzzle")}
                     <ChevronRight className="h-4 w-4" />
                   </>
                 )}
@@ -2301,8 +2327,8 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                 backgroundColor: playerColor === "white" ? "#ffffff" : "#1a1a1a",
                 border: playerColor === "white" ? "1px solid #94a3b8" : "1px solid #000000",
               }}
-              title={`${playerColor === "white" ? "White" : "Black"} to move`}
-              aria-label={`${playerColor === "white" ? "White" : "Black"} to move`}
+              title={playerTurnLabel}
+              aria-label={playerTurnLabel}
             />
           )}
         </>

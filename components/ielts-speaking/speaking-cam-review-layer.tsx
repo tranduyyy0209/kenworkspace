@@ -71,7 +71,14 @@ export function SpeakingCamReviewLayer({
   const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
 
   const addHighlight = useCallback(
-    (segmentId: string, start: number, end: number, type?: "comment", comment?: string): string | null => {
+    (
+      segmentId: string,
+      start: number,
+      end: number,
+      type?: "comment",
+      comment?: string,
+      snippet?: string,
+    ): string | null => {
       if (start >= end) return null;
       const id = crypto.randomUUID();
       setHighlights((prev) => [
@@ -83,6 +90,7 @@ export function SpeakingCamReviewLayer({
           end,
           ...(type ? { type } : {}),
           ...(comment !== undefined ? { comment } : {}),
+          ...(snippet ? { snippet } : {}),
         },
       ]);
       return id;

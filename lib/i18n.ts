@@ -419,6 +419,7 @@ export const enTranslations = {
     preplyTimelineProfileB: "Farm Dũng",
     preplyTimelineProfileC: "Farm Khoàng",
     preplyTimelineRandom: "Random time",
+    preplyTimelineDragHint: "Drag to reorder events",
     preplyTimelineRandomHint: "Random time for A, B, C within the range above",
     preplyTimelineReset: "Reset",
     preplyTimelineResetHint:

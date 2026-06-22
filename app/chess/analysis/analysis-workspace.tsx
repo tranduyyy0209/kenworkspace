@@ -54,6 +54,7 @@ import {
 import { STARTING_FEN } from "@/lib/chess/analysis/wintrchess/constants/pieces";
 import type { Evaluation } from "@/lib/chess/analysis/wintrchess/types/Evaluation";
 import { Classification } from "@/lib/chess/analysis/wintrchess/constants/Classification";
+import { useChessI18n } from "@/hooks/use-chess-i18n";
 
 const DEFAULT_DEPTH = 14;
 
@@ -113,6 +114,7 @@ function extractPgnHeaders(pgn: string): PlayerInfo {
 }
 
 export default function AnalysisWorkspace() {
+  const { ct } = useChessI18n();
   const [pgn, setPgn] = useState("");
   const [rootNode, setRootNode] = useState<StateTreeNode | null>(null);
   const [initialFen, setInitialFen] = useState<string>(STARTING_FEN);
@@ -214,7 +216,7 @@ export default function AnalysisWorkspace() {
       try {
         const parsed = parsePgnToStateTree(source);
         if (parsed.moveCount === 0) {
-          setError("PGN parsed but contains no moves.");
+          setError(ct("chessAnalysisNoMoves"));
           return;
         }
         setRootNode(parsed.rootNode);
@@ -225,7 +227,7 @@ export default function AnalysisWorkspace() {
         const message = err instanceof Error ? err.message : String(err);
         setError(`Could not parse PGN: ${message}`);
       }
-  }, []);
+  }, [ct]);
 
   // ── Run analysis ─────────────────────────────────────────────────────────
   async function analyze() {
@@ -484,6 +486,7 @@ function MoveTitleCard({
   selectedNode: StateTreeNode | null;
   moveNumber: number;
 }) {
+  const { ct, ctf } = useChessI18n();
   if (!selectedNode?.state.move) {
     return null;
   }
@@ -495,7 +498,9 @@ function MoveTitleCard({
   const isBest = bestSan != null && playedSan === bestSan;
   const opening = selectedNode.state.opening;
   const sideLabel =
-    selectedNode.state.moveColour === PieceColour.WHITE ? "White" : "Black";
+    selectedNode.state.moveColour === PieceColour.WHITE
+      ? ct("chessAnalysisWhite")
+      : ct("chessAnalysisBlack");
   const isWhite = selectedNode.state.moveColour === PieceColour.WHITE;
   const topLine = getTopEngineLine(selectedNode.state.engineLines || []);
   const evalText = formatEval(topLine?.evaluation);
@@ -503,7 +508,7 @@ function MoveTitleCard({
   // Eyebrow: "Move 12 · ● White · +0.4"
   const Eyebrow = (
     <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-      <span>Move {moveNumber}</span>
+      <span>{ctf("chessAnalysisMoveNumber", { n: moveNumber })}</span>
       <span aria-hidden>·</span>
       <span className="flex items-center gap-1">
         <span
@@ -563,10 +568,7 @@ function MoveTitleCard({
       </div>
       {!isBest && bestSan ? (
         <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-300">
-          The best move was{" "}
-          <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-            {bestSan}
-          </span>
+          {ctf("chessReviewBestWas", { move: bestSan })}
         </p>
       ) : null}
       {opening ? (
@@ -776,6 +778,7 @@ function EvalGraph({
   selectedIndex: number;
   onSelect: (i: number) => void;
 }) {
+  const { ct } = useChessI18n();
   const data = useMemo(() => {
     return chain.map((node) => {
       const top = getTopEngineLine(node.state.engineLines || []);
@@ -844,7 +847,7 @@ function EvalGraph({
       onMouseLeave={() => setHoverIdx(null)}
       className="cursor-pointer overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"
       role="img"
-      aria-label="Evaluation graph — click to seek"
+      aria-label={ct("chessAnalysisEvalGraph")}
     >
       <div className="relative">
         <svg
@@ -979,6 +982,7 @@ function AccuracyTiles({
   whiteName: string;
   blackName: string;
 }) {
+  const { ct } = useChessI18n();
   const fmt = (v?: number) => {
     if (v === undefined || !Number.isFinite(v)) return "—";
     return `${v.toFixed(1)}%`;
@@ -986,7 +990,7 @@ function AccuracyTiles({
   return (
     <div className="overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700">
       <header className="border-b border-zinc-200 bg-zinc-50 px-3 py-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
-        Accuracies
+        {ct("chessAnalysisAccuracy")}
       </header>
       <div className="grid grid-cols-2">
         <div className="bg-white px-2 py-2.5 text-center text-zinc-900">
@@ -1131,6 +1135,7 @@ function MobileMoveNav({
   onReset: () => void;
   analyzing: boolean;
 }) {
+  const { ct } = useChessI18n();
   const last = Math.max(0, chainLen - 1);
   const hasSteps = chainLen > 1;
   const atStart = selectedIndex <= 0;
@@ -1147,7 +1152,7 @@ function MobileMoveNav({
           aria-label="Back to chess hub"
         >
           <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={2.5} aria-hidden />
-          <span className="text-[11px] font-semibold leading-none">Back</span>
+          <span className="text-[11px] font-semibold leading-none">{ct("chessBack")}</span>
         </Link>
 
         <div className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2">
@@ -1253,6 +1258,7 @@ function AnalysisShell({
   orientation: "white" | "black";
   onFlipBoard: () => void;
 }) {
+  const { ct } = useChessI18n();
   const stageRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const botRef = useRef<HTMLDivElement>(null);
@@ -1435,7 +1441,7 @@ function AnalysisShell({
         {!hasGame ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
             <div className="flex flex-col gap-3 py-2">
-              <SidebarTitle eyebrow="Analysis" title="Game Analysis" />
+              <SidebarTitle eyebrow="Analysis" title={ct("chessAnalysisTitle")} />
               <ChessComLoader
                 initialUsername="kentran0209"
                 onPick={(g) => onLoadPgn(g.pgn)}
@@ -1465,7 +1471,7 @@ function AnalysisShell({
                 <div className="mt-1.5 flex items-center justify-between text-xs">
                   <span className="inline-flex items-center gap-1.5 text-zinc-500">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Analyzing… {Math.round(progress * 100)}%
+                    {ct("chessReviewAnalyzing")} {Math.round(progress * 100)}%
                   </span>
                   <button
                     type="button"
@@ -1609,7 +1615,7 @@ function AnalysisShell({
                             className="flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg py-2.5 text-[13px] font-bold text-white shadow-sm transition hover:brightness-95"
                           >
                             <Play className="h-4 w-4" fill="currentColor" />
-                            Analyze
+                            {ct("chessAnalysisRun")}
                           </button>
                           {error ? (
                             <p className="rounded-md bg-red-50 p-2 text-[11px] text-red-700 dark:bg-red-950/40 dark:text-red-200">
@@ -1677,13 +1683,13 @@ function AnalysisShell({
             className="flex shrink-0 items-center gap-1 px-4 pb-1 pt-3 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-            Back
+            {ct("chessBack")}
           </Link>
 
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="shrink-0 px-4">
               <div className="flex flex-col gap-3 py-2">
-                <SidebarTitle eyebrow="Analysis" title="Game Analysis" />
+                <SidebarTitle eyebrow="Analysis" title={ct("chessAnalysisTitle")} />
 
                 {!hasGame ? (
                   <>
@@ -1779,7 +1785,7 @@ function AnalysisShell({
                     <div className="flex items-center justify-between text-xs">
                       <span className="inline-flex items-center gap-1.5 text-zinc-500">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        Analyzing… {Math.round(progress * 100)}%
+                        {ct("chessReviewAnalyzing")} {Math.round(progress * 100)}%
                       </span>
                       <button
                         type="button"
@@ -1798,7 +1804,7 @@ function AnalysisShell({
                     className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2.5 text-[13px] font-bold text-white shadow-sm transition hover:brightness-95"
                   >
                     <Play className="h-4 w-4" fill="currentColor" />
-                    Analyze
+                    {ct("chessAnalysisRun")}
                   </button>
                 )}
                 {error ? (
@@ -1948,6 +1954,7 @@ function ClassificationStatsPanel({
   whiteName: string;
   blackName: string;
 }) {
+  const { ct } = useChessI18n();
   const counts = useMemo(() => {
     // Walk every classification we know about — even Theory, which we
     // surface separately. Keeps the loop a single pass.
@@ -2010,7 +2017,7 @@ function ClassificationStatsPanel({
           title={`Both players followed opening theory through move ${theoryFullmove}`}
         >
           <span className="font-semibold text-amber-700 dark:text-amber-300">
-            Theory
+            {ct("chessAnalysisTheory")}
           </span>{" "}
           followed through move {theoryFullmove}
         </p>

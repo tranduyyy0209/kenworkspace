@@ -24,6 +24,8 @@ import {
 } from "@/components/chess/board-workspace";
 import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useChessI18n } from "@/hooks/use-chess-i18n";
+import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -50,12 +52,9 @@ type PracticeResult = "idle" | "correct" | "correct_alt" | "wrong";
 
 export type QuickStart = {
   id: string;
-  name: string;
   subtext: string;
   playAs: "white" | "black";
   moves: string[];
-  /** Short blurb shown in the right panel — the main idea of this line. */
-  idea: string;
   /**
    * Optional opening tree for drill mode. When present, drill mode walks this
    * tree (with random child selection on the opponent's side) instead of the
@@ -63,6 +62,35 @@ export type QuickStart = {
    */
   tree?: OpeningNode;
 };
+
+const OPENING_I18N_SLUGS: Record<string, string> = {
+  "italian-game": "italian",
+  "caro-kann": "caro",
+  "queens-gambit": "queens_gambit",
+  sicilian: "sicilian",
+  london: "london",
+  french: "french",
+};
+
+function openingI18nSlug(id: string): string {
+  return OPENING_I18N_SLUGS[id] ?? id;
+}
+
+function openingNameKey(id: string): ChessTranslationKey {
+  return `chessOpening_${openingI18nSlug(id)}_name` as ChessTranslationKey;
+}
+
+function openingIdeaKey(id: string): ChessTranslationKey {
+  return `chessOpening_${openingI18nSlug(id)}_idea` as ChessTranslationKey;
+}
+
+export function getOpeningName(ct: (k: ChessTranslationKey) => string, qs: QuickStart): string {
+  return ct(openingNameKey(qs.id));
+}
+
+export function getOpeningIdea(ct: (k: ChessTranslationKey) => string, qs: QuickStart): string {
+  return ct(openingIdeaKey(qs.id));
+}
 
 /** Tree node for branching opening lines. `move` is UCI; null only for root. */
 export type OpeningNode = {
@@ -349,56 +377,44 @@ const frenchTree: OpeningNode = {
 export const QUICK_STARTS: QuickStart[] = [
   {
     id: "italian-game",
-    name: "Italian Game",
     subtext: "1.e4 e5 2.Nf3 Nc6 3.Bc4",
     playAs: "white",
     moves: ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"],
-    idea: "Develop the bishop to c4 aiming at f7 — Black's weakest square. Fast, classical development with pressure on the kingside.",
     tree: italianGameTree,
   },
   {
     id: "caro-kann",
-    name: "Caro-Kann Defense",
     subtext: "1.e4 c6",
     playAs: "black",
     moves: ["e2e4", "c7c6"],
-    idea: "Solid reply to 1.e4. Prepares ...d5 to challenge the center without blocking your light-squared bishop in.",
     tree: caroKannTree,
   },
   {
     id: "queens-gambit",
-    name: "Queen's Gambit",
     subtext: "1.d4 d5 2.c4",
     playAs: "white",
     moves: ["d2d4", "d7d5", "c2c4"],
-    idea: "Offer the c-pawn to deflect Black's d5 pawn — gain central control and open lines for your pieces.",
     tree: queensGambitTree,
   },
   {
     id: "sicilian",
-    name: "Sicilian Defense",
     subtext: "1.e4 c5",
     playAs: "black",
     moves: ["e2e4", "c7c5"],
-    idea: "Sharpest reply to 1.e4. Fights for the d4 square and unbalances the position — Black plays for a win.",
     tree: sicilianTree,
   },
   {
     id: "london",
-    name: "London System",
     subtext: "1.d4 d5 2.Bf4",
     playAs: "white",
     moves: ["d2d4", "d7d5", "c1f4"],
-    idea: "System-based opening: develop the dark-squared bishop early, then build a solid pawn triangle. Easy to learn, hard to break.",
     tree: londonTree,
   },
   {
     id: "french",
-    name: "French Defense",
     subtext: "1.e4 e6",
     playAs: "black",
     moves: ["e2e4", "e7e6"],
-    idea: "Prepares ...d5 and a closed, strategic battle. Solid pawn structure but the light-squared bishop is locked in.",
     tree: frenchTree,
   },
 ];
@@ -470,6 +486,7 @@ export function PracticeMode({
   /** Optional override for selection — when provided, called instead of local state. */
   onSelect?: (qs: QuickStart) => void;
 }) {
+  const { ct, ctf } = useChessI18n();
   const [selected, setSelected] = useState<QuickStart | null>(null);
 
   if (!selected) {
@@ -483,15 +500,15 @@ export function PracticeMode({
               className="mb-3 flex items-center gap-1.5 text-sm font-medium text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden />
-              Back
+              {ct("chessBack")}
             </button>
           )}
           <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-sm dark:border-zinc-700/80 dark:bg-zinc-900 dark:shadow-black/20 sm:p-5">
             <h2 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-              Choose a line
+              {ct("chessOpeningChooseLine")}
             </h2>
             <p className="mt-1 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
-              You play one color; opponent replies using the most popular Lichess moves in each position.
+              {ct("chessOpeningChooseLineHint")}
             </p>
             <div className="mt-4 space-y-2">
               {QUICK_STARTS.map((qs) => (
@@ -505,11 +522,15 @@ export function PracticeMode({
                     <Star className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-zinc-900 dark:text-zinc-100">{qs.name}</p>
+                    <p className="font-semibold text-zinc-900 dark:text-zinc-100">{getOpeningName(ct, qs)}</p>
                     <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                       {qs.subtext}
                       <span className="text-zinc-400"> · </span>
-                      <span className="font-medium text-emerald-600 dark:text-emerald-400">You: {qs.playAs}</span>
+                      <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                        {ctf("chessOpeningYouPlayAs", {
+                          color: qs.playAs === "white" ? ct("chessWhite") : ct("chessBlack"),
+                        })}
+                      </span>
                     </p>
                   </div>
                   <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400 transition group-hover:translate-x-0.5 group-hover:text-emerald-500" aria-hidden />
@@ -576,6 +597,9 @@ function PracticeBoardView({
   onBack: () => void;
   onStartDrill: () => void;
 }) {
+  const { ct, ctf } = useChessI18n();
+  const lineName = getOpeningName(ct, quickStart);
+  const lineIdea = getOpeningIdea(ct, quickStart);
   const [chess] = useState(() => new Chess());
   const chessRef = useRef(chess);
   const [fen, setFen] = useState(() => chess.fen());
@@ -775,42 +799,46 @@ function PracticeBoardView({
     <BoardLayoutShell
       left={
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-          <SidebarBackLink onClick={onBack} label="All lines" />
+          <SidebarBackLink onClick={onBack} label={ct("chessOpeningAllLines")} />
 
           <SidebarTitle
-            eyebrow="Opening"
-            title={openingName || quickStart.name}
+            eyebrow={ct("chessOpeningEyebrow")}
+            title={openingName || lineName}
             subtitle={
               <>
                 {quickStart.subtext}
-                <span className="ml-2 text-emerald-600 dark:text-emerald-400 font-bold capitalize">· You: {playAs}</span>
+                <span className="ml-2 text-emerald-600 dark:text-emerald-400 font-bold capitalize">
+                  · {ctf("chessOpeningYouPlayAs", { color: playAs === "white" ? ct("chessWhite") : ct("chessBlack") })}
+                </span>
               </>
             }
           />
 
           <SidebarState
             tone={finished ? "done" : phase === "auto" ? "opponent" : "user"}
-            label={finished ? "Line" : phase === "auto" ? "Opponent" : "Your move"}
+            label={finished ? ct("chessOpeningLine") : phase === "auto" ? ct("chessOpeningOpponent") : ct("chessOpeningYourMove")}
             value={
               finished
-                ? "Complete!"
+                ? ct("chessOpeningComplete")
                 : phase === "auto"
-                  ? "Thinking…"
-                  : `Play for ${playAs === "white" ? "White" : "Black"}`
+                  ? ct("chessOpeningThinking")
+                  : ctf("chessOpeningPlayFor", {
+                      color: playAs === "white" ? ct("chessWhite") : ct("chessBlack"),
+                    })
             }
           />
 
           {score.correct + score.wrong > 0 && (
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">Score</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">{ct("chessOpeningScore")}</p>
               <div className="mt-1.5">
                 <SidebarStatGrid>
-                  <SidebarStat label="✓ Correct" value={score.correct} tone="success" />
-                  <SidebarStat label="✗ Wrong" value={score.wrong} tone="danger" />
+                  <SidebarStat label={ct("chessOpeningCorrectStat")} value={score.correct} tone="success" />
+                  <SidebarStat label={ct("chessOpeningWrongStat")} value={score.wrong} tone="danger" />
                 </SidebarStatGrid>
               </div>
               {accuracy !== null && (
-                <p className="mt-1 text-center text-[13px] font-bold text-zinc-600 dark:text-zinc-300">{accuracy}% accuracy</p>
+                <p className="mt-1 text-center text-[13px] font-bold text-zinc-600 dark:text-zinc-300">{ctf("chessOpeningAccuracy", { n: accuracy })}</p>
               )}
             </div>
           )}
@@ -826,16 +854,16 @@ function PracticeBoardView({
             }`}>
               {resultMsg}
               {result === "wrong" && correctSan && (
-                <p className="mt-1 text-[11px] opacity-90">Best: <strong className="font-mono">{correctSan}</strong></p>
+                <p className="mt-1 text-[11px] opacity-90">{ct("chessOpeningBest")} <strong className="font-mono">{correctSan}</strong></p>
               )}
             </div>
           )}
 
           {/* Move list — bigger font, highlighted last move */}
           <div className="min-h-0 flex-1">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">Moves</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">{ct("chessSolveMoves")}</p>
             {history.length === 0 ? (
-              <p className="mt-1.5 text-xs italic text-zinc-400">Play the line to see moves.</p>
+              <p className="mt-1.5 text-xs italic text-zinc-400">{ct("chessOpeningPlayLineMoves")}</p>
             ) : (
               <div className="mt-2 grid grid-cols-[1.9rem_1fr_1fr] gap-x-1.5 gap-y-1 font-mono text-[13px] leading-5 tabular-nums">
                 {(() => {
@@ -867,25 +895,25 @@ function PracticeBoardView({
       }
       right={
         <>
-          <SidebarDominant label="Depth" value={movesDeep} unit="moves deep" />
+          <SidebarDominant label={ct("chessOpeningDepth")} value={movesDeep} unit={ct("chessOpeningMovesDeep")} />
 
           <div className="mt-4 min-h-0 flex-1 overflow-y-auto">
             <p className="shrink-0 text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
-              Main idea
+              {ct("chessOpeningMainIdea")}
             </p>
             <p className="mt-2 text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-200">
-              {quickStart.idea}
+              {lineIdea}
             </p>
           </div>
 
           <div className="mt-3 flex shrink-0 flex-col gap-2">
             <SidebarButton variant="primary" onClick={onStartDrill}>
               <Play className="h-4 w-4" aria-hidden />
-              Start Drill
+              {ct("chessOpeningStartDrill")}
             </SidebarButton>
             <SidebarButton variant="secondary" onClick={reset}>
               <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-              Restart
+              {ct("chessOpeningRestart")}
             </SidebarButton>
           </div>
         </>
@@ -931,6 +959,9 @@ function DrillSession({
   onBack: () => void;
   onExit: () => void;
 }) {
+  const { ct, ctf } = useChessI18n();
+  const lineName = getOpeningName(ct, quickStart);
+  const lineIdea = getOpeningIdea(ct, quickStart);
   const playAs = quickStart.playAs;
   const tree = useMemo(() => getOpeningTree(quickStart), [quickStart]);
   const treeMaxDepth = useMemo(() => maxTreeDepth(tree), [tree]);
@@ -1049,63 +1080,61 @@ function DrillSession({
     <BoardLayoutShell
       left={
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-          <SidebarBackLink onClick={onBack} label="All lines" />
+          <SidebarBackLink onClick={onBack} label={ct("chessOpeningAllLines")} />
 
           <SidebarTitle
-            eyebrow="Drill mode"
+            eyebrow={ct("chessOpeningDrillEyebrow")}
             eyebrowTone="accent"
-            title={quickStart.name}
+            title={lineName}
             subtitle={quickStart.subtext}
           />
 
           <SidebarState
             tone={finished ? "done" : isUserTurn ? "user" : "opponent"}
-            label={finished ? "Drill" : isUserTurn ? "Your move" : "Opponent"}
+            label={finished ? ct("chessOpeningDrillLabel") : isUserTurn ? ct("chessOpeningYourMove") : ct("chessOpeningOpponent")}
             value={
               finished
-                ? "Line complete"
+                ? ct("chessOpeningLineComplete")
                 : isUserTurn
-                  ? `Play for ${sideToMoveLabel}`
-                  : "Thinking…"
+                  ? ctf("chessOpeningPlayFor", { color: sideToMoveLabel })
+                  : ct("chessOpeningThinking")
             }
           >
-            {userBranchCount > 1 ? `${userBranchCount} moves accepted` : null}
+            {userBranchCount > 1 ? ctf("chessOpeningMovesAccepted", { count: userBranchCount }) : null}
           </SidebarState>
 
           {totalAttempts > 0 && (
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
-                Score
-              </p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">{ct("chessOpeningScore")}</p>
               <div className="mt-1.5">
                 <SidebarStatGrid>
-                  <SidebarStat label="✓ Correct" value={score.correct} tone="success" />
-                  <SidebarStat label="✗ Wrong" value={score.wrong} tone="danger" />
+                  <SidebarStat label={ct("chessOpeningCorrectStat")} value={score.correct} tone="success" />
+                  <SidebarStat label={ct("chessOpeningWrongStat")} value={score.wrong} tone="danger" />
                 </SidebarStatGrid>
               </div>
               {accuracy !== null && (
-                <p className="mt-1 text-center text-[13px] font-bold text-zinc-600 dark:text-zinc-300">{accuracy}% accuracy</p>
+                <p className="mt-1 text-center text-[13px] font-bold text-zinc-600 dark:text-zinc-300">{ctf("chessOpeningAccuracy", { n: accuracy })}</p>
               )}
             </div>
           )}
 
           {feedback === "correct" && !finished && (
-            <FeedbackPanel variant="success" title="Correct" />
+            <FeedbackPanel variant="success" title={ct("chessOpeningFeedbackCorrectTitle")} />
           )}
           {feedback === "wrong" && (
-            <FeedbackPanel variant="warning" title="Incorrect — try again">
+            <FeedbackPanel variant="warning" title={ct("chessOpeningIncorrectTryAgain")}>
               {expectedSan ? (
                 <p>
-                  Expected:{" "}
+                  {ct("chessOpeningExpected")}{" "}
                   <strong className="font-mono">{expectedSan}</strong>
                 </p>
               ) : null}
             </FeedbackPanel>
           )}
           {finished && (
-            <FeedbackPanel variant="success" title="Drill complete!">
+            <FeedbackPanel variant="success" title={ct("chessOpeningDrillComplete")}>
               <p>
-                {score.correct}/{totalAttempts} correct
+                {ctf("chessOpeningScoreFraction", { correct: score.correct, total: totalAttempts })}
                 {accuracy !== null ? ` (${accuracy}%)` : ""}
               </p>
             </FeedbackPanel>
@@ -1114,10 +1143,10 @@ function DrillSession({
           {/* Path so far — only the moves actually walked through this run */}
           <div className="min-h-0 flex-1">
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
-              Line
+              {ct("chessOpeningLineLabel")}
             </p>
             {pathSans.length === 0 ? (
-              <p className="mt-1.5 text-xs italic text-zinc-400">Make a move to begin…</p>
+              <p className="mt-1.5 text-xs italic text-zinc-400">{ct("chessOpeningMakeMoveBegin")}</p>
             ) : (
               <div className="mt-2 grid grid-cols-[1.9rem_1fr_1fr] gap-x-1.5 gap-y-1 font-mono text-[13px] leading-5 tabular-nums">
                 {(() => {
@@ -1149,23 +1178,27 @@ function DrillSession({
           <div className="mt-auto flex shrink-0 flex-col gap-2 border-t border-zinc-200/80 pt-3 dark:border-zinc-700/50">
             <SidebarButton variant="secondary" onClick={resetDrill}>
               <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-              Reset drill
+              {ct("chessOpeningResetDrill")}
             </SidebarButton>
             <SidebarButton variant="ghost" onClick={onExit}>
-              Exit drill
+              {ct("chessOpeningExitDrill")}
             </SidebarButton>
           </div>
         </div>
       }
       right={
         <>
-          <SidebarDominant label="Ply" value={plyPlayed} unit={`/ ${treeMaxDepth} max`} />
+          <SidebarDominant
+            label={ct("chessOpeningPly")}
+            value={plyPlayed}
+            unit={ctf("chessOpeningMaxDepth", { n: treeMaxDepth })}
+          />
           <div className="mt-4 min-h-0 flex-1 overflow-y-auto">
             <p className="shrink-0 text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
-              Main idea
+              {ct("chessOpeningMainIdea")}
             </p>
             <p className="mt-2 text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-200">
-              {quickStart.idea}
+              {lineIdea}
             </p>
           </div>
         </>

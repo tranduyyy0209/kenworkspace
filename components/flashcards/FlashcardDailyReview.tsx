@@ -348,8 +348,6 @@ export function FlashcardDailyReview({
       .then(({ quiz, source }) => {
         if (gen !== sessionGenRef.current) return;
         if (source === "fallback") return;
-        const canApply = opts?.prefetch || slotIndex !== wordIndex;
-        if (!canApply) return;
         const prepared = storeQuizForSlot(slotKey, quiz, gen, card);
         if (
           prepared &&

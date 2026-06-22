@@ -6,6 +6,8 @@ import { toast } from "react-toastify";
 import { Loader2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { authFetch, useAuth } from "@/lib/auth-context";
+import { useChessI18n } from "@/hooks/use-chess-i18n";
+import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
 import { createChessGame, type ChessGame } from "@/lib/chess-storage";
 import { type BuiltInPuzzle } from "@/lib/chess-puzzles-data";
 import type { LibraryPuzzle } from "@/lib/chess-types";
@@ -29,53 +31,54 @@ import {
   type TimeControl,
 } from "./chess-workspace-shared";
 
-function ChessSectionSkeleton({ label }: { label: string }) {
+function ChessSectionSkeleton({ labelKey }: { labelKey: ChessTranslationKey }) {
+  const { ct } = useChessI18n();
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-zinc-400">
       <Loader2 className="h-8 w-8 animate-spin" />
-      <p className="text-sm">{label}</p>
+      <p className="text-sm">{ct(labelKey)}</p>
     </div>
   );
 }
 
 const GameReview = dynamic(() => import("./game-review").then((m) => m.GameReview), {
   ssr: false,
-  loading: () => <ChessSectionSkeleton label="Loading game review…" />,
+  loading: () => <ChessSectionSkeleton labelKey="chessSkeletonGameReview" />,
 });
 const OpeningTrainer = dynamic(() => import("./opening-trainer").then((m) => m.OpeningTrainer), {
   ssr: false,
-  loading: () => <ChessSectionSkeleton label="Loading opening trainer…" />,
+  loading: () => <ChessSectionSkeleton labelKey="chessSkeletonOpeningTrainer" />,
 });
 const EndgameTrainer = dynamic(() => import("./endgame-trainer").then((m) => m.EndgameTrainer), {
   ssr: false,
-  loading: () => <ChessSectionSkeleton label="Loading endgame trainer…" />,
+  loading: () => <ChessSectionSkeleton labelKey="chessSkeletonEndgameTrainer" />,
 });
 const PuzzleRush = dynamic(() => import("./puzzle-rush").then((m) => m.PuzzleRush), {
   ssr: false,
-  loading: () => <ChessSectionSkeleton label="Loading Puzzle Rush…" />,
+  loading: () => <ChessSectionSkeleton labelKey="chessSkeletonPuzzleRush" />,
 });
 
 const PuzzleLibrary = dynamic(
   () => import("./chess-puzzle-modes").then((m) => m.PuzzleLibrary),
-  { ssr: false, loading: () => <ChessSectionSkeleton label="Loading puzzles…" /> },
+  { ssr: false, loading: () => <ChessSectionSkeleton labelKey="chessSkeletonPuzzles" /> },
 );
 
 const HomeView = dynamic(
   () => import("./chess-home-view").then((m) => m.HomeView),
-  { ssr: false, loading: () => <ChessSectionSkeleton label="Loading…" /> },
+  { ssr: false, loading: () => <ChessSectionSkeleton labelKey="chessSkeletonLoading" /> },
 );
 const PlayLobby = dynamic(
   () => import("./chess-play-lobby").then((m) => m.PlayLobby),
-  { ssr: false, loading: () => <ChessSectionSkeleton label="Loading lobby…" /> },
+  { ssr: false, loading: () => <ChessSectionSkeleton labelKey="chessSkeletonLobby" /> },
 );
 const PlayGame = dynamic(
   () => import("./chess-play-game").then((m) => m.PlayGame),
-  { ssr: false, loading: () => <ChessSectionSkeleton label="Loading game…" /> },
+  { ssr: false, loading: () => <ChessSectionSkeleton labelKey="chessSkeletonGame" /> },
 );
 
 const PuzzleSolve = dynamic(
   () => import("./chess-puzzle-modes").then((m) => m.PuzzleSolve),
-  { ssr: false, loading: () => <ChessSectionSkeleton label="Loading puzzle…" /> },
+  { ssr: false, loading: () => <ChessSectionSkeleton labelKey="chessSkeletonPuzzle" /> },
 );
 
 export type { LibraryPuzzle };
@@ -445,7 +448,7 @@ export function ChessWorkspace({
           />
         )}
         {mode === "puzzle-solve" && initialLibraryPuzzleId && puzzleRouteLoading && (
-          <ChessSectionSkeleton label="Loading puzzle…" />
+          <ChessSectionSkeleton labelKey="chessSkeletonPuzzle" />
         )}
         {mode === "puzzle-solve" && initialLibraryPuzzleId && puzzleRouteError && (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8">

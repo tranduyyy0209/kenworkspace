@@ -47,7 +47,10 @@ import { ImageWithAlign } from "@/lib/tiptap-image-with-align";
 import type { Highlight as IeltsHighlight } from "@/components/ielts";
 import {
   EssayNoteMark,
+  applyEssayNoteMarkAtDocRange,
   applyEssayNoteMarkAtPlainOffsets,
+  editorPlainText,
+  essaySelectionRange,
   removeEssayNoteMarkById,
   syncEssayNoteMarksFromHighlights,
   updateEssayNoteMarkComment,
@@ -283,7 +286,12 @@ type Props = {
     text: string,
     x: number,
     y: number,
-    meta?: { approxPlainStart: number; approxPlainEnd: number },
+    meta?: {
+      approxPlainStart: number;
+      approxPlainEnd: number;
+      docFrom: number;
+      docTo: number;
+    },
   ) => void;
   /** Called when the user presses Ctrl+I (or ⌘+I) with a non-empty selection in the essay editor. */
   onNoteShortcut?: () => void;
@@ -313,10 +321,20 @@ export type RichTextEditorHandle = {
     y: number;
     approxPlainStart: number;
     approxPlainEnd: number;
+    docFrom: number;
+    docTo: number;
   } | null;
+  /** TipTap plain text (`textBetween` with space block separators). */
+  getPlainText: () => string;
   applyEssayNoteAtPlainOffsets: (
     start: number,
     end: number,
+    highlightId: string,
+    comment: string,
+  ) => boolean;
+  applyEssayNoteAtDocRange: (
+    docFrom: number,
+    docTo: number,
     highlightId: string,
     comment: string,
   ) => boolean;
@@ -503,19 +521,19 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   );
 
   const selectionLookupFromEditor = (ed: Editor) => {
-    const { from, to } = ed.state.selection;
-    if (from === to) return null;
-    const text = ed.state.doc.textBetween(from, to, " ").trim();
-    if (!text) return null;
+    const range = essaySelectionRange(ed);
+    if (!range) return null;
     try {
-      const startCoords = ed.view.coordsAtPos(from);
-      const endCoords = ed.view.coordsAtPos(to);
+      const startCoords = ed.view.coordsAtPos(range.docFrom);
+      const endCoords = ed.view.coordsAtPos(range.docTo);
       return {
-        text,
+        text: range.text,
         x: (startCoords.left + endCoords.right) / 2,
         y: startCoords.top - 8,
-        approxPlainStart: ed.state.doc.textBetween(0, from, " ").length,
-        approxPlainEnd: ed.state.doc.textBetween(0, to, " ").length,
+        approxPlainStart: range.plainStart,
+        approxPlainEnd: range.plainEnd,
+        docFrom: range.docFrom,
+        docTo: range.docTo,
       };
     } catch {
       return null;
@@ -539,6 +557,8 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
         callback(sel.text, sel.x, sel.y, {
           approxPlainStart: sel.approxPlainStart,
           approxPlainEnd: sel.approxPlainEnd,
+          docFrom: sel.docFrom,
+          docTo: sel.docTo,
         });
       });
     },
@@ -692,6 +712,10 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
         editorRef.current?.chain().focus().run();
       },
       getSelectionForLookup,
+      getPlainText: () => {
+        const ed = editorRef.current;
+        return ed ? editorPlainText(ed) : "";
+      },
       applyEssayNoteAtPlainOffsets: (
         start: number,
         end: number,
@@ -704,6 +728,22 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
           ed,
           start,
           end,
+          highlightId,
+          comment,
+        );
+      },
+      applyEssayNoteAtDocRange: (
+        docFrom: number,
+        docTo: number,
+        highlightId: string,
+        comment: string,
+      ) => {
+        const ed = editorRef.current;
+        if (!ed || readOnly) return false;
+        return applyEssayNoteMarkAtDocRange(
+          ed,
+          docFrom,
+          docTo,
           highlightId,
           comment,
         );

@@ -22,12 +22,6 @@ import {
   IELTS_WRITING_DAILY_TASK_ID,
   IELTS_WRITING_WORDS_COUNTER_KEY,
 } from "@/lib/daily-ielts-writing-task";
-import {
-  YOUTUBE_LEARN_TASK_ID,
-  YOUTUBE_VOCAB_COUNTER_KEY,
-  YOUTUBE_WATCH_COUNTER_KEY,
-  YOUTUBE_WATCH_TICK_SECONDS,
-} from "@/lib/daily-youtube-learn";
 
 const marked = new Set<string>();
 
@@ -71,7 +65,6 @@ export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
   chess_puzzles_15: { counterKey: "chess" },
   diary_write: { counterKey: "diary_words" },
   [IELTS_WRITING_DAILY_TASK_ID]: { counterKey: IELTS_WRITING_WORDS_COUNTER_KEY },
-  [YOUTUBE_LEARN_TASK_ID]: { counterKey: YOUTUBE_VOCAB_COUNTER_KEY },
 };
 
 async function postCounter(
@@ -213,40 +206,6 @@ export async function incrementVocabPracticeCounter(): Promise<{
 } | null> {
   return postCounter("vocab_practice", "vocab_practice_daily", {
     mode: "increment",
-  });
-}
-
-/** +1 when a word is saved to flashcards from YouTube learn mode. */
-export async function incrementYoutubeVocabCounter(): Promise<{
-  value: number;
-  completed: boolean;
-} | null> {
-  return postCounter(YOUTUBE_VOCAB_COUNTER_KEY, YOUTUBE_LEARN_TASK_ID, {
-    mode: "increment",
-  });
-}
-
-/** +N seconds toward YouTube learn watch goal (only while playing). */
-export function tickYoutubeWatchCounter(
-  seconds = YOUTUBE_WATCH_TICK_SECONDS,
-): void {
-  void postCounter(YOUTUBE_WATCH_COUNTER_KEY, YOUTUBE_LEARN_TASK_ID, {
-    mode: "add",
-    delta: Math.max(1, Math.floor(seconds)),
-  });
-}
-
-/** Publish counter updates after server-side increment (keeps tabs in sync). */
-export function publishYoutubeLearnCounterFromServer(
-  counterKey: string,
-  value: number,
-  completed: boolean,
-): void {
-  broadcastDailyCounterUpdate({
-    counterKey,
-    value,
-    taskKey: YOUTUBE_LEARN_TASK_ID,
-    completed,
   });
 }
 

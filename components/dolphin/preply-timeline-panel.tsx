@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSyncedRef } from "@/hooks/use-synced-ref";
-import { Loader2, Mail, RotateCcw, Shuffle } from "lucide-react";
+import { Loader2, GripVertical, Mail, RotateCcw, Shuffle } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import {
   DOLPHIN_TOOL_COMPACT_MONO_CLASS,
@@ -122,6 +122,10 @@ export function PreplyTimelinePanel() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [rangeDrafts, setRangeDrafts] = useState<Record<string, string>>({});
+  const [draggedPhaseId, setDraggedPhaseId] =
+    useState<PreplyTimelinePhaseId | null>(null);
+  const [dropOverPhaseId, setDropOverPhaseId] =
+    useState<PreplyTimelinePhaseId | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hydratedRef = useRef(false);
   const phaseDefaultsRef = useSyncedRef(phaseDefaults);
@@ -214,8 +218,16 @@ export function PreplyTimelinePanel() {
     };
   }, [allowed, t]);
 
+  const profileLabelById = useMemo(() => {
+    const map = { ...profileLabels };
+    for (const profile of doc.profiles) {
+      map[profile.id] = profile.label;
+    }
+    return map;
+  }, [doc.profiles, profileLabels]);
+
   function profileLabel(id: PreplyTimelineProfileId): string {
-    return PREPLY_TIMELINE_FIXED_PROFILE_LABELS[id];
+    return profileLabelById[id];
   }
 
   if (!allowed) {
@@ -232,6 +244,68 @@ export function PreplyTimelinePanel() {
       scheduleSave(next);
       return next;
     });
+  }
+
+  function updateProfileLabel(
+    id: PreplyTimelineProfileId,
+    label: string,
+  ) {
+    updateDoc((prev) => ({
+      ...prev,
+      profiles: prev.profiles.map((profile) =>
+        profile.id === id ? { ...profile, label } : profile,
+      ),
+    }));
+  }
+
+  function reorderPhases(
+    sourceId: PreplyTimelinePhaseId,
+    targetId: PreplyTimelinePhaseId,
+  ) {
+    if (sourceId === targetId) return;
+    updateDoc((prev) => {
+      const sourceIdx = prev.phases.findIndex((phase) => phase.id === sourceId);
+      const targetIdx = prev.phases.findIndex((phase) => phase.id === targetId);
+      if (sourceIdx < 0 || targetIdx < 0) return prev;
+      const phases = [...prev.phases];
+      const [moved] = phases.splice(sourceIdx, 1);
+      if (!moved) return prev;
+      phases.splice(targetIdx, 0, moved);
+      return { ...prev, phases };
+    });
+  }
+
+  function handlePhaseDragStart(
+    phaseId: PreplyTimelinePhaseId,
+    e: React.DragEvent,
+  ) {
+    setDraggedPhaseId(phaseId);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", phaseId);
+  }
+
+  function handlePhaseDragOver(
+    phaseId: PreplyTimelinePhaseId,
+    e: React.DragEvent,
+  ) {
+    if (!draggedPhaseId || draggedPhaseId === phaseId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (dropOverPhaseId !== phaseId) setDropOverPhaseId(phaseId);
+  }
+
+  function handlePhaseDrop(phaseId: PreplyTimelinePhaseId, e: React.DragEvent) {
+    e.preventDefault();
+    if (draggedPhaseId && draggedPhaseId !== phaseId) {
+      reorderPhases(draggedPhaseId, phaseId);
+    }
+    setDraggedPhaseId(null);
+    setDropOverPhaseId(null);
+  }
+
+  function handlePhaseDragEnd() {
+    setDraggedPhaseId(null);
+    setDropOverPhaseId(null);
   }
 
   function updatePhase(
@@ -338,20 +412,35 @@ export function PreplyTimelinePanel() {
           {t("preplyTimelineProfilesTitle")}
         </h2>
         <div className="grid gap-2 sm:grid-cols-3">
-          {PREPLY_TIMELINE_PROFILE_IDS.map((id) => (
+          {doc.profiles.map((profile) => (
             <div
-              key={id}
+              key={profile.id}
               className="rounded-lg border border-zinc-200/80 bg-zinc-50/80 px-3 py-2 dark:border-zinc-600/80 dark:bg-zinc-800/50"
             >
               <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
                 {t("preplyTimelineProfileSlot").replace(
                   "{slot}",
-                  id.toUpperCase(),
+                  profile.id.toUpperCase(),
                 )}
               </p>
-              <p className="mt-0.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {PREPLY_TIMELINE_FIXED_PROFILE_LABELS[id]}
-              </p>
+              <Field
+                label={t("preplyTimelineProfileLabel")}
+                htmlFor={`timeline-profile-${profile.id}`}
+                compact
+                className="mt-1"
+              >
+                <input
+                  id={`timeline-profile-${profile.id}`}
+                  type="text"
+                  value={profile.label}
+                  onChange={(e) =>
+                    updateProfileLabel(profile.id, e.target.value)
+                  }
+                  className={DOLPHIN_TOOL_COMPACT_MONO_CLASS}
+                  disabled={loading}
+                  maxLength={120}
+                />
+              </Field>
             </div>
           ))}
         </div>
@@ -401,7 +490,16 @@ export function PreplyTimelinePanel() {
           {doc.phases.map((phase, index) => (
             <li
               key={phase.id}
-              className={`relative ${index < doc.phases.length - 1 ? "pb-1" : ""}`}
+              className={`relative ${index < doc.phases.length - 1 ? "pb-1" : ""} ${
+                dropOverPhaseId === phase.id
+                  ? "rounded-lg ring-2 ring-sky-400/70 ring-offset-2 ring-offset-white dark:ring-offset-zinc-900"
+                  : ""
+              } ${draggedPhaseId === phase.id ? "opacity-60" : ""}`}
+              onDragOver={(e) => handlePhaseDragOver(phase.id, e)}
+              onDrop={(e) => handlePhaseDrop(phase.id, e)}
+              onDragLeave={() => {
+                if (dropOverPhaseId === phase.id) setDropOverPhaseId(null);
+              }}
             >
               <span
                 className="absolute -left-[1.35rem] top-2 h-2.5 w-2.5 rounded-full border-2 border-white bg-zinc-900 ring-2 ring-zinc-200 dark:border-zinc-900 dark:bg-zinc-100 dark:ring-zinc-600"
@@ -507,6 +605,18 @@ export function PreplyTimelinePanel() {
                 </div>
 
                 <div className="flex shrink-0 flex-col items-center gap-1.5">
+                  <button
+                    type="button"
+                    draggable={!loading}
+                    onDragStart={(e) => handlePhaseDragStart(phase.id, e)}
+                    onDragEnd={handlePhaseDragEnd}
+                    disabled={loading}
+                    title={t("preplyTimelineDragHint")}
+                    className="inline-flex h-9 w-9 cursor-grab items-center justify-center rounded-lg border border-zinc-200/90 bg-white text-zinc-500 shadow-sm transition hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-700 active:cursor-grabbing disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
+                    aria-label={t("preplyTimelineDragHint")}
+                  >
+                    <GripVertical className="h-4 w-4" aria-hidden />
+                  </button>
                   {phase.id === "mail_login" ? (
                     <button
                       type="button"

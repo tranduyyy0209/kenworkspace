@@ -1,6 +1,7 @@
 "use client";
 import React from "react";
 import { Chess } from "chess.js";
+import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
 import type { LibraryPuzzle, PuzzleLevel } from "@/lib/chess-types";
 
 export const LIBRARY_PAGE_SIZE = 20;
@@ -151,6 +152,21 @@ export const LEVEL_COLORS: Record<PuzzleLevel, string> = {
   hard:         "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400",
   expert:       "bg-red-100    text-red-700    dark:bg-red-900/30    dark:text-red-400",
 };
+const LEVEL_KEYS: Record<PuzzleLevel, ChessTranslationKey> = {
+  beginner: "chessBeginner",
+  intermediate: "chessIntermediate",
+  hard: "chessHard",
+  expert: "chessExpert",
+};
+
+export function getLevelLabel(
+  ct: (key: ChessTranslationKey) => string,
+  level: PuzzleLevel,
+): string {
+  return ct(LEVEL_KEYS[level]);
+}
+
+/** @deprecated Use getLevelLabel(ct, level) instead */
 export const LEVEL_LABELS: Record<PuzzleLevel, string> = {
   beginner: "Beginner", intermediate: "Intermediate", hard: "Hard", expert: "Expert",
 };
@@ -263,6 +279,31 @@ export const PuzzleMiniBoard = React.memo(function PuzzleMiniBoard({
   );
 });
 
+export function getTimeControlsPopular(
+  ct: (key: ChessTranslationKey) => string,
+): TimeControl[] {
+  return [
+    { label: ct("chessBullet_1_0"), mins: 1, inc: 0 },
+    { label: ct("chessBlitz_3_2"), mins: 3, inc: 2 },
+    { label: ct("chessBlitz_5_0"), mins: 5, inc: 0 },
+    { label: ct("chessRapid_10_0"), mins: 10, inc: 0 },
+    { label: ct("chessUnlimited"), mins: 0, inc: 0 },
+  ];
+}
+
+export function getTimeControlsAll(
+  ct: (key: ChessTranslationKey) => string,
+): TimeControl[] {
+  return [
+    ...getTimeControlsPopular(ct),
+    { label: ct("chessBullet_2_1"), mins: 2, inc: 1 },
+    { label: ct("chessBlitz_3_0"), mins: 3, inc: 0 },
+    { label: ct("chessRapid_10_5"), mins: 10, inc: 5 },
+    { label: ct("chessClassical_30_0"), mins: 30, inc: 0 },
+  ];
+}
+
+/** @deprecated Use getTimeControlsPopular(ct) instead */
 export const TIME_CONTROLS_POPULAR: TimeControl[] = [
   { label: "Bullet 1+0",  mins: 1,  inc: 0 },
   { label: "Blitz 3+2",   mins: 3,  inc: 2 },
@@ -278,6 +319,7 @@ const TIME_CONTROLS_MORE: TimeControl[] = [
   { label: "Classical 30+0",mins: 30, inc: 0 },
 ];
 
+/** @deprecated Use getTimeControlsAll(ct) instead */
 export const TIME_CONTROLS = [...TIME_CONTROLS_POPULAR, ...TIME_CONTROLS_MORE];
 
 // ─── Sound ────────────────────────────────────────────────────────────────────

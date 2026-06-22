@@ -1,5 +1,6 @@
 import { ensureIeltsSpeakingPracticeTemplate } from "@/lib/daily-task-ielts-migrations";
 import { DEFAULT_DAILY_TASK_TEMPLATES } from "@/lib/daily-task-defaults";
+import { RETIRED_DAILY_TASK_IDS } from "@/lib/daily-task-groups";
 import { normalizeDailyTaskHref } from "@/lib/daily-task-href";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
@@ -54,6 +55,19 @@ export async function listDailyTaskTemplatesFast(
     const seeds = DEFAULT_DAILY_TASK_TEMPLATES.map((t) => ({ ...t, user_id: userId }));
     await db.from("daily_task_templates").insert(seeds);
     rows = await fetchUserTemplates(db, userId);
+  }
+  const retired = rows.filter((row) =>
+    (RETIRED_DAILY_TASK_IDS as readonly string[]).includes(row.id),
+  );
+  if (retired.length > 0) {
+    await db
+      .from("daily_task_templates")
+      .delete()
+      .eq("user_id", userId)
+      .in("id", [...RETIRED_DAILY_TASK_IDS]);
+    rows = rows.filter(
+      (row) => !(RETIRED_DAILY_TASK_IDS as readonly string[]).includes(row.id),
+    );
   }
   const withIelts = await ensureIeltsSpeakingPracticeTemplate(db, userId, rows);
   return withIelts.map((r) => toClient(r));

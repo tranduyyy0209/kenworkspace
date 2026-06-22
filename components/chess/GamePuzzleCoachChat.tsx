@@ -5,6 +5,7 @@ import { Chess } from "chess.js";
 import { Loader2, MessageSquare, Send } from "lucide-react";
 import { uciToSan } from "@/lib/chess/game-puzzle-lesson";
 import type { GamePuzzleAsLibrary } from "@/lib/chess/puzzles-api/game-puzzles-repo";
+import { useChessI18n } from "@/hooks/use-chess-i18n";
 
 export type GameCoachChatMessage = {
   role: "user" | "assistant";
@@ -55,6 +56,7 @@ export function GamePuzzleCoachChat({
   lastTriedUci,
   solved,
 }: Props) {
+  const { ct } = useChessI18n();
   const bestUci = puzzle.moves[1] ?? "";
   const playedSan =
     (puzzle.playedUci ? uciToSan(puzzle.fen, puzzle.playedUci) : null) ??
@@ -158,7 +160,7 @@ export function GamePuzzleCoachChat({
       <div className="flex items-center gap-1.5 border-b border-zinc-200/70 px-2.5 py-2 dark:border-zinc-700/60">
         <MessageSquare className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
         <span className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-100">
-          Coach chat
+          {ct("chessSolveCoachTitle")}
         </span>
       </div>
 
@@ -212,7 +214,7 @@ export function GamePuzzleCoachChat({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           disabled={loading}
-          placeholder='e.g. "Is Nf3 reasonable here?"'
+          placeholder={ct("chessSolveCoachPlaceholder")}
           className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-[11px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-300/60 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
         />
         <button

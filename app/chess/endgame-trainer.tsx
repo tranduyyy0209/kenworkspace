@@ -9,19 +9,52 @@ import { ChessListPage } from "@/components/chess/chess-list-page";
 import { squareStylesForLastMove } from "@/components/chess/move-highlight-styles";
 import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useChessI18n } from "@/hooks/use-chess-i18n";
 import { Chess } from "chess.js";
+import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
 import { ArrowLeft, CheckCircle2, ChevronRight, Lightbulb, RefreshCw, Star, Target, Trophy } from "lucide-react";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const CATEGORY_LABELS: Record<string, string> = {
-  win: "Winning",
-  loss: "Losing",
-  draw: "Draw",
-  "cursed-win": "Winning (50-move)",
-  "blessed-loss": "Draw (50-move)",
-  unknown: "Unknown",
+const CATEGORY_KEYS: Record<string, ChessTranslationKey> = {
+  win: "chessEndgameCategoryWinning",
+  loss: "chessEndgameCategoryLosing",
+  draw: "chessEndgameCategoryDraw",
+  "cursed-win": "chessEndgameCategoryWinning50",
+  "blessed-loss": "chessEndgameCategoryDraw50",
+  unknown: "chessEndgameCategoryUnknown",
 };
+
+const LESSON_TEXT_FALLBACK: Record<string, { title: string; concept: string; goal: string }> = {
+  rook_7th: {
+    title: "Rook on the 7th Rank",
+    concept:
+      "A rook on the 7th rank cuts off the enemy king and creates decisive threats. Combined with a passer it becomes unstoppable.",
+    goal: "Win using the dominant rook on the 7th rank",
+  },
+  qvr: {
+    title: "Queen vs Rook",
+    concept:
+      "The queen defeats the rook — use skewers and forks to win the rook cleanly. Avoid perpetual checks and stalemate traps.",
+    goal: "Win the rook with precise queen technique",
+  },
+};
+
+function lessonTextKey(id: string, field: "title" | "concept" | "goal"): ChessTranslationKey {
+  return `chessEndgame_${id}_${field}` as ChessTranslationKey;
+}
+
+function lessonTitle(ct: (k: ChessTranslationKey) => string, id: string): string {
+  return ct(lessonTextKey(id, "title")) || LESSON_TEXT_FALLBACK[id]?.title || id;
+}
+
+function lessonConcept(ct: (k: ChessTranslationKey) => string, id: string): string {
+  return ct(lessonTextKey(id, "concept")) || LESSON_TEXT_FALLBACK[id]?.concept || "";
+}
+
+function lessonGoal(ct: (k: ChessTranslationKey) => string, id: string): string {
+  return ct(lessonTextKey(id, "goal")) || LESSON_TEXT_FALLBACK[id]?.goal || "";
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -53,173 +86,132 @@ type LessonProgress = { completed: boolean; bestMoves: number };
 
 type Lesson = {
   id: string;
-  title: string;
   icon: string;
   difficulty: "Beginner" | "Intermediate" | "Advanced" | "Expert";
-  concept: string;
   fen: string;
-  goal: string;
   winningSide: "w" | "b";
   drawGoal?: boolean;
 };
+
+const DIFFICULTY_KEYS = {
+  Beginner: "chessBeginner",
+  Intermediate: "chessIntermediate",
+  Advanced: "chessEndgameAdvanced",
+  Expert: "chessExpert",
+} as const satisfies Record<Lesson["difficulty"], ChessTranslationKey>;
 
 const LESSONS: Lesson[] = [
   // ── Beginner ────────────────────────────────────────────────────────────────
   {
     id: "kqk",
-    title: "Queen & King vs King",
     icon: "♛",
     difficulty: "Beginner",
-    concept: "Force the lone king to a corner, then deliver checkmate. Avoid stalemate!",
     fen: "8/8/8/4k3/8/8/8/3KQ3 w - - 0 1",
-    goal: "Checkmate the lone king",
     winningSide: "w",
   },
   {
     id: "krk",
-    title: "Rook & King vs King",
     icon: "♜",
     difficulty: "Beginner",
-    concept: "Use the rook to cut off files and ranks, then drive the king to the edge.",
     fen: "8/8/8/4k3/8/8/8/4KR2 w - - 0 1",
-    goal: "Checkmate the lone king",
     winningSide: "w",
   },
   // ── Intermediate ────────────────────────────────────────────────────────────
   {
     id: "kpk",
-    title: "King & Pawn vs King (Win)",
     icon: "♟",
     difficulty: "Intermediate",
-    concept: "Use opposition and triangulation to escort the pawn to promotion.",
     fen: "8/8/8/4k3/8/3K4/4P3/8 w - - 0 1",
-    goal: "Promote the pawn",
     winningSide: "w",
   },
   {
     id: "kpk_draw",
-    title: "King & Pawn vs King (Draw)",
     icon: "♟",
     difficulty: "Intermediate",
-    concept: "Hold the draw — keep direct opposition in front of the pawn.",
     fen: "8/8/4k3/8/8/4K3/4P3/8 b - - 0 1",
-    goal: "Hold the draw as Black",
     winningSide: "b",
     drawGoal: true,
   },
   {
     id: "kbbk",
-    title: "Two Bishops vs King",
     icon: "♗",
     difficulty: "Intermediate",
-    concept: "Use both bishops and the king together to drive the lone king to the edge, then corner it for checkmate.",
     fen: "8/8/3k4/8/8/8/3BB3/4K3 w - - 0 1",
-    goal: "Checkmate the lone king with the bishop pair",
     winningSide: "w",
   },
   {
     id: "zugzwang",
-    title: "Zugzwang & Key Squares",
     icon: "♙",
     difficulty: "Intermediate",
-    concept: "The key squares for a d-pawn are c6, d6 and e6. Get your king to a key square and the pawn promotes — it's zugzwang!",
     fen: "8/8/8/4k3/3P4/3K4/8/8 w - - 0 1",
-    goal: "Advance the pawn by reaching its key squares",
     winningSide: "w",
   },
   {
     id: "passed_pawn",
-    title: "Passed Pawn Endgame",
     icon: "♟",
     difficulty: "Intermediate",
-    concept: "Escort the passed pawn to promotion. The king leads the charge — use it aggressively to clear the path.",
     fen: "8/8/3k4/8/8/3P4/3K4/8 w - - 0 1",
-    goal: "Promote the passed pawn",
     winningSide: "w",
   },
   {
     id: "philidor2",
-    title: "Philidor Defense (R+P vs R)",
     icon: "♜",
     difficulty: "Intermediate",
-    concept: "When the pawn reaches the 6th rank, move your rook to the 8th rank, then harass from behind. The passive defense fails!",
     fen: "4k3/8/4P3/4K3/8/8/8/R6r b - - 0 1",
-    goal: "Hold the draw as Black — use the Philidor technique",
     winningSide: "b",
     drawGoal: true,
   },
   // ── Advanced ─────────────────────────────────────────────────────────────────
   {
     id: "lucena",
-    title: "Lucena Position",
     icon: "♖",
     difficulty: "Advanced",
-    concept: "Build a bridge: use your rook to shelter the king from checks.",
     fen: "1K1k4/1P6/8/8/8/8/r7/4R3 w - - 0 1",
-    goal: "Win with the Lucena method",
     winningSide: "w",
   },
   {
     id: "philidor",
-    title: "Philidor Position (R vs R)",
     icon: "♜",
     difficulty: "Advanced",
-    concept: "Hold the draw by keeping your rook on the 6th rank until the king advances.",
     fen: "8/8/3r4/3k4/8/8/3KR3/8 b - - 0 1",
-    goal: "Draw — stop the opposing king from advancing",
     winningSide: "b",
     drawGoal: true,
   },
   {
     id: "ocb",
-    title: "Opposite Colored Bishops",
     icon: "♗",
     difficulty: "Advanced",
-    concept: "A bishop on the wrong color can't control the pawn's promotion square. Get your king to the corner for stalemate!",
     fen: "8/Pk6/8/K7/8/8/1B6/8 b - - 0 1",
-    goal: "Hold the draw — reach the a8 corner to force stalemate",
     winningSide: "b",
     drawGoal: true,
   },
   {
     id: "rook_7th",
-    title: "Rook on the 7th Rank",
     icon: "♖",
     difficulty: "Advanced",
-    concept: "A rook on the 7th rank cuts off the enemy king and creates decisive threats. Combined with a passer it becomes unstoppable.",
     fen: "r5k1/1R4P1/8/8/8/8/8/6K1 w - - 0 1",
-    goal: "Win using the dominant rook on the 7th rank",
     winningSide: "w",
   },
   {
     id: "qvr",
-    title: "Queen vs Rook",
     icon: "♛",
     difficulty: "Advanced",
-    concept: "The queen defeats the rook — use skewers and forks to win the rook cleanly. Avoid perpetual checks and stalemate traps.",
     fen: "8/8/8/4k3/8/8/3r4/4KQ2 w - - 0 1",
-    goal: "Win the rook with precise queen technique",
     winningSide: "w",
   },
   {
     id: "active_king",
-    title: "Active King in Rook Endgame",
     icon: "♔",
     difficulty: "Advanced",
-    concept: "An active king is your most powerful piece in the endgame. Use it aggressively to support the pawn and dominate the position.",
     fen: "8/8/3k4/3r4/3P4/3K4/8/8 w - - 0 1",
-    goal: "Use the active king to escort the pawn to promotion",
     winningSide: "w",
   },
   // ── Expert ───────────────────────────────────────────────────────────────────
   {
     id: "bnk",
-    title: "Bishop & Knight vs King",
     icon: "♞",
     difficulty: "Expert",
-    concept: "The hardest basic checkmate. Drive the king to a corner that matches your bishop's color, using the W-maneuver with the knight.",
     fen: "8/8/8/4k3/8/8/8/3KNB2 w - - 0 1",
-    goal: "Force checkmate — drive the king to the correct corner",
     winningSide: "w",
   },
 ];
@@ -246,6 +238,7 @@ function saveProgress(p: Record<string, LessonProgress>) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function EndgameTrainer({ onBack }: { onBack?: () => void }) {
+  const { ct, ctf } = useChessI18n();
   const [selected, setSelected] = useState<Lesson | null>(null);
   const [progress, setProgress] = useState<Record<string, LessonProgress>>({});
 
@@ -292,34 +285,36 @@ export function EndgameTrainer({ onBack }: { onBack?: () => void }) {
             className="flex items-center gap-1.5 self-start text-sm font-medium text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden />
-            Back
+            {ct("chessBack")}
           </button>
         )}
         {/* Progress summary */}
         <div className="flex items-center justify-between rounded-xl bg-zinc-50 px-4 py-3 dark:bg-zinc-800/50">
           <div>
             <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-              {completed} / {LESSONS.length} completed
+              {ctf("chessEndgameCompletedCount", { completed, total: LESSONS.length })}
             </p>
-            <p className="text-xs text-zinc-400">Complete all lessons to master endgames</p>
+            <p className="text-xs text-zinc-400">{ct("chessEndgameCompletedHint")}</p>
           </div>
           <div
             className="group relative flex items-center gap-2"
             title={
               allComplete
-                ? "Master badge unlocked!"
-                : `Master badge — complete all ${LESSONS.length} lessons to unlock`
+                ? ct("chessEndgameMasterBadgeUnlocked")
+                : ctf("chessEndgameMasterBadgeTitle", { total: LESSONS.length })
             }
           >
             <span className="hidden text-[11px] font-medium text-zinc-500 dark:text-zinc-400 sm:inline">
-              {allComplete ? "Master badge unlocked!" : `Master badge · ${LESSONS.length - completed} to go`}
+              {allComplete
+                ? ct("chessEndgameMasterBadgeUnlocked")
+                : ctf("chessEndgameMasterBadgeProgress", { remaining: LESSONS.length - completed })}
             </span>
             <Trophy
               className={`h-7 w-7 ${allComplete ? "text-amber-500" : "text-zinc-300 dark:text-zinc-600"}`}
               aria-label={
                 allComplete
-                  ? "Master badge unlocked"
-                  : `Master badge — complete all ${LESSONS.length} lessons to unlock`
+                  ? ct("chessEndgameMasterBadgeUnlocked")
+                  : ctf("chessEndgameMasterBadgeTitle", { total: LESSONS.length })
               }
             />
           </div>
@@ -329,10 +324,10 @@ export function EndgameTrainer({ onBack }: { onBack?: () => void }) {
           the opening trainer's "Choose a line" container. */}
       <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-sm dark:border-zinc-700/80 dark:bg-zinc-900 dark:shadow-black/20 sm:p-5">
         <h2 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-          All lessons
+          {ct("chessEndgameAllLessons")}
         </h2>
         <p className="mt-1 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
-          Master each endgame before moving on to the next difficulty.
+          {ct("chessEndgameAllLessonsHint")}
         </p>
         <div className="mt-4 space-y-5">
           {(["Beginner", "Intermediate", "Advanced", "Expert"] as const).map((diff) => {
@@ -340,10 +335,12 @@ export function EndgameTrainer({ onBack }: { onBack?: () => void }) {
             if (group.length === 0) return null;
             return (
               <div key={diff} className="space-y-2">
-                <p className="px-1 text-xs font-semibold uppercase tracking-wider text-zinc-400">{diff}</p>
+                <p className="px-1 text-xs font-semibold uppercase tracking-wider text-zinc-400">{ct(DIFFICULTY_KEYS[diff])}</p>
                 {group.map((lesson) => {
                   const prog = progress[lesson.id];
                   const isDraw = !!lesson.drawGoal;
+                  const title = lessonTitle(ct, lesson.id);
+                  const concept = lessonConcept(ct, lesson.id);
                   return (
                     <button
                       key={lesson.id}
@@ -360,13 +357,13 @@ export function EndgameTrainer({ onBack }: { onBack?: () => void }) {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-semibold text-zinc-900 dark:text-zinc-100">{lesson.title}</p>
+                          <p className="font-semibold text-zinc-900 dark:text-zinc-100">{title}</p>
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${DIFFICULTY_COLORS[lesson.difficulty]}`}>
-                            {lesson.difficulty}
+                            {ct(DIFFICULTY_KEYS[lesson.difficulty])}
                           </span>
                         </div>
                         <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400 line-clamp-1">
-                          {lesson.concept}
+                          {concept}
                           <span className="text-zinc-400"> · </span>
                           <span
                             className={
@@ -375,13 +372,13 @@ export function EndgameTrainer({ onBack }: { onBack?: () => void }) {
                                 : "font-medium text-emerald-600 dark:text-emerald-400"
                             }
                           >
-                            {isDraw ? "Draw" : "Win"}
+                            {isDraw ? ct("chessEndgameDraw") : ct("chessEndgameWin")}
                           </span>
                           {prog?.bestMoves ? (
                             <>
                               <span className="text-zinc-400"> · </span>
                               <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                                Best {prog.bestMoves}
+                                {ctf("chessEndgameBestMoves", { n: prog.bestMoves })}
                               </span>
                             </>
                           ) : null}
@@ -412,6 +409,10 @@ function LessonBoard({
   onBack: () => void;
   onComplete: (moves: number) => void;
 }) {
+  const { ct, ctf } = useChessI18n();
+  const title = lessonTitle(ct, lesson.id);
+  const concept = lessonConcept(ct, lesson.id);
+  const goal = lessonGoal(ct, lesson.id);
   const chessRef = useRef(new Chess(lesson.fen));
   const [fen, setFen]                         = useState(chessRef.current.fen());
   const [history, setHistory]                 = useState<string[]>([]);
@@ -496,7 +497,7 @@ function LessonBoard({
 
       // If the opponent triggers a draw in a draw-goal lesson, that counts as success
       if (chess.isDraw() && lesson.drawGoal) {
-        setFeedback({ result: "optimal", msg: "½ Draw! You held the position perfectly." });
+        setFeedback({ result: "optimal", msg: ct("chessEndgameDrawHeld") });
         setFinished(true);
         setIsOpponentTurn(false);
         return;
@@ -532,7 +533,7 @@ function LessonBoard({
       announceMove(move, chess);
       setFen(newFen);
       setLastMoveSquares(squareStylesForLastMove(from, to, "user"));
-      setFeedback({ result: "optimal", msg: "♟ Checkmate! Excellent technique!" });
+      setFeedback({ result: "optimal", msg: ct("chessEndgameCheckmate") });
       setFinished(true);
       onComplete(moveCount + 1);
       return true;
@@ -543,13 +544,13 @@ function LessonBoard({
       setFen(newFen);
       if (lesson.drawGoal) {
         announceMove(move, chess);
-        setFeedback({ result: "optimal", msg: "½ Draw! You held the position perfectly." });
+        setFeedback({ result: "optimal", msg: ct("chessEndgameDrawHeld") });
         setFinished(true);
         onComplete(moveCount + 1);
         return true;
       } else {
         chess.undo();
-        setFeedback({ result: "wrong", msg: "⚠ That leads to stalemate — try another move!" });
+        setFeedback({ result: "wrong", msg: ct("chessEndgameStalemateWarning") });
         setWrongSquares({
           [from]: { background: "rgba(220,50,50,0.35)" },
           [to]: { background: "rgba(220,50,50,0.35)" },
@@ -587,9 +588,12 @@ function LessonBoard({
 
       if (!isOptimal && newDtm != null && prevDtm != null && newDtm > prevDtm) {
         const diff = newDtm - (prevDtm - 1);
+        const hint = optimalMove
+          ? ctf("chessEndgameSuboptimalTry", { move: optimalMove.san })
+          : ct("chessEndgameSuboptimalLook");
         setFeedback({
           result: "suboptimal",
-          msg: `⚠ Suboptimal — DTM increased by ${diff}. ${optimalMove ? `Try ${optimalMove.san} instead.` : "Look for a faster path."}`,
+          msg: ctf("chessEndgameSuboptimal", { diff, hint }),
         });
         setLastMoveSquares({
           [from]: { background: "rgba(255,165,0,0.35)" },
@@ -598,7 +602,9 @@ function LessonBoard({
       } else {
         setFeedback({
           result: "optimal",
-          msg: newDtm != null ? `✓ Good move! DTM: ${newDtm}` : `✓ Good move!`,
+          msg: newDtm != null
+            ? ctf("chessEndgameGoodMoveDtm", { dtm: newDtm })
+            : ct("chessEndgameGoodMove"),
         });
       }
 
@@ -645,7 +651,7 @@ function LessonBoard({
   const dtmDisplay = dtmCurrent != null ? dtmCurrent : "–";
 
   const positionCategory = tablebase?.category;
-  const positionValue = loading ? "…" : positionCategory ? (CATEGORY_LABELS[positionCategory] ?? positionCategory) : "–";
+  const positionValue = loading ? "…" : positionCategory ? (ct(CATEGORY_KEYS[positionCategory] ?? "chessEndgameCategoryUnknown")) : "–";
   const positionValueClass =
     positionCategory === "draw" || positionCategory === "blessed-loss"
       ? "text-zinc-700 dark:text-zinc-300"
@@ -666,10 +672,10 @@ function LessonBoard({
             Training objective
           </p>
           <p className="mt-0.5 text-sm font-semibold leading-snug text-zinc-900 dark:text-zinc-100">
-            {lesson.goal}
+            {goal}
           </p>
           <p className="mt-1 text-xs leading-snug text-zinc-500 dark:text-zinc-400 lg:text-[11px] lg:leading-relaxed">
-            {lesson.concept}
+            {concept}
           </p>
         </div>
       </div>
@@ -684,7 +690,7 @@ function LessonBoard({
         <p className="text-[9px] text-zinc-400 dark:text-zinc-500">to mate</p>
       </div>
       <div className="rounded-lg bg-white/80 px-1.5 py-2 text-center dark:bg-zinc-900/50">
-        <p className="text-[9px] font-bold uppercase tracking-wide text-zinc-400 dark:text-zinc-500">Eval</p>
+        <p className="text-[9px] font-bold uppercase tracking-wide text-zinc-400 dark:text-zinc-500">{ct("chessEndgameEval")}</p>
         <p
           className={`mt-1 line-clamp-2 text-xs font-semibold leading-tight ${loading ? "text-zinc-400" : positionValueClass}`}
         >
@@ -692,7 +698,7 @@ function LessonBoard({
         </p>
       </div>
       <div className="rounded-lg bg-white/80 px-1.5 py-2 text-center dark:bg-zinc-900/50">
-        <p className="text-[9px] font-bold uppercase tracking-wide text-zinc-400 dark:text-zinc-500">Moves</p>
+        <p className="text-[9px] font-bold uppercase tracking-wide text-zinc-400 dark:text-zinc-500">{ct("chessSolveMoves")}</p>
         <p className="mt-1 text-lg font-bold tabular-nums text-zinc-900 dark:text-zinc-50">{moveCount}</p>
       </div>
     </div>
@@ -701,12 +707,12 @@ function LessonBoard({
   const moveListBlock = (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <p className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-        Moves
+        {ct("chessSolveMoves")}
       </p>
       <div className="mt-2 min-h-0 flex-1 overflow-y-auto pr-1">
         {history.length === 0 ? (
           <p className="text-[11px] italic text-zinc-400 dark:text-zinc-500">
-            Make a move to see the line.
+            {ct("chessSolveMakeMoveLine")}
           </p>
         ) : (
           <div className="grid grid-cols-[1.75rem_1fr_1fr] gap-x-1.5 gap-y-0.5 font-mono text-[11px] tabular-nums">
@@ -731,7 +737,7 @@ function LessonBoard({
 
   // Lesson-specific tip — short, generated from the lesson goal/concept so it
   // feels relevant to what the player is trying to do.
-  const lessonTip = `${lesson.goal}. ${lesson.concept}`;
+  const lessonTip = `${goal}. ${concept}`;
 
   return (
     <BoardLayoutShell
@@ -743,37 +749,37 @@ function LessonBoard({
             className="flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
           >
             <ArrowLeft className="h-3 w-3" aria-hidden />
-            Lessons
+            {ct("chessEndgameAllLessons")}
           </button>
 
           {/* Lesson identity */}
           <div>
             <p className="text-2xl leading-none" aria-hidden>{lesson.icon}</p>
-            <p className="mt-1.5 text-xs font-bold leading-snug text-zinc-900 dark:text-zinc-100">{lesson.title}</p>
+            <p className="mt-1.5 text-xs font-bold leading-snug text-zinc-900 dark:text-zinc-100">{title}</p>
             <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${DIFFICULTY_COLORS[lesson.difficulty]}`}>
-              {lesson.difficulty}
+              {ct(DIFFICULTY_KEYS[lesson.difficulty])}
             </span>
           </div>
 
           {/* Objective */}
           <div className="rounded-lg border border-emerald-100 bg-emerald-50/80 px-2 py-2 dark:border-emerald-900/40 dark:bg-emerald-950/25">
-            <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-500 dark:text-emerald-400">Goal</p>
-            <p className="mt-0.5 text-[11px] font-semibold leading-snug text-emerald-900 dark:text-emerald-100">{lesson.goal}</p>
-            <p className="mt-1 text-[10px] leading-snug text-emerald-700/80 dark:text-emerald-300/70">{lesson.concept}</p>
+            <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-500 dark:text-emerald-400">{ct("chessEndgameGoal")}</p>
+            <p className="mt-0.5 text-[11px] font-semibold leading-snug text-emerald-900 dark:text-emerald-100">{goal}</p>
+            <p className="mt-1 text-[10px] leading-snug text-emerald-700/80 dark:text-emerald-300/70">{concept}</p>
           </div>
 
           {/* Stats */}
           <div className="grid grid-cols-3 gap-1 rounded-lg border border-zinc-200/90 bg-zinc-50/90 p-1.5 dark:border-zinc-700 dark:bg-zinc-800/50">
             <div className="rounded bg-white/80 px-1 py-1.5 text-center dark:bg-zinc-900/50">
-              <p className="text-[8px] font-bold uppercase text-zinc-400">DTM</p>
+              <p className="text-[8px] font-bold uppercase text-zinc-400">{ct("chessEndgameDtm")}</p>
               <p className="mt-0.5 text-sm font-bold tabular-nums text-zinc-900 dark:text-zinc-50">{dtmDisplay}</p>
             </div>
             <div className="rounded bg-white/80 px-1 py-1.5 text-center dark:bg-zinc-900/50">
-              <p className="text-[8px] font-bold uppercase text-zinc-400">Eval</p>
+              <p className="text-[8px] font-bold uppercase text-zinc-400">{ct("chessEndgamePosition")}</p>
               <p className={`mt-0.5 text-[10px] font-semibold leading-tight ${loading ? "text-zinc-400" : positionValueClass}`}>{positionValue}</p>
             </div>
             <div className="rounded bg-white/80 px-1 py-1.5 text-center dark:bg-zinc-900/50">
-              <p className="text-[8px] font-bold uppercase text-zinc-400">Moves</p>
+              <p className="text-[8px] font-bold uppercase text-zinc-400">{ct("chessSolveMoves")}</p>
               <p className="mt-0.5 text-sm font-bold tabular-nums text-zinc-900 dark:text-zinc-50">{moveCount}</p>
             </div>
           </div>
@@ -796,16 +802,16 @@ function LessonBoard({
           {finished && (
             <div className="rounded-lg border border-emerald-200/80 bg-emerald-50/90 p-2 text-center dark:border-emerald-800/40 dark:bg-emerald-950/30">
               <Trophy className="mx-auto mb-1 h-5 w-5 text-amber-500" />
-              <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">Complete!</p>
-              <p className="text-[10px] text-emerald-700 dark:text-emerald-400">{moveCount} moves</p>
+              <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">{ct("chessEndgameLessonComplete")}</p>
+              <p className="text-[10px] text-emerald-700 dark:text-emerald-400">{ctf("chessGamesMove", { n: moveCount })}</p>
               <button type="button" onClick={resetLesson} className="mt-1.5 w-full rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700">
-                Retry
+                {ct("chessRetry")}
               </button>
             </div>
           )}
 
           {isOpponentTurn && !finished && (
-            <p className="text-[11px] font-medium text-zinc-400 animate-pulse">Opponent thinking…</p>
+            <p className="text-[11px] font-medium text-zinc-400 animate-pulse">{ct("chessEndgameOpponentTurn")}</p>
           )}
         </div>
       }
@@ -829,7 +835,7 @@ function LessonBoard({
             className="mt-3 flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-300/60 bg-zinc-100/80 px-2.5 py-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-200/80 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-200 dark:hover:bg-zinc-700"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-            Reset
+            {ct("chessEndgameReset")}
           </button>
         </>
       }

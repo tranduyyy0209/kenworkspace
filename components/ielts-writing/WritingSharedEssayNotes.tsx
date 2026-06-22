@@ -107,6 +107,8 @@ export function WritingSharedEssayNotes({
       segmentId: string;
       start: number;
       end: number;
+      docFrom?: number;
+      docTo?: number;
       highlightId?: string;
     }) | null
   >(null);
@@ -135,7 +137,12 @@ export function WritingSharedEssayNotes({
       text: string,
       x: number,
       y: number,
-      meta?: { approxPlainStart: number; approxPlainEnd: number },
+      meta?: {
+        approxPlainStart: number;
+        approxPlainEnd: number;
+        docFrom: number;
+        docTo: number;
+      },
     ) => {
       const html = task === 1 ? task1Html : task2Html;
       const segmentId =
@@ -157,6 +164,8 @@ export function WritingSharedEssayNotes({
         segmentId,
         start,
         end,
+        docFrom: meta?.docFrom,
+        docTo: meta?.docTo,
         highlightId,
       });
     },
@@ -166,11 +175,27 @@ export function WritingSharedEssayNotes({
   const handleEssayCommentClick = useCallback(
     (comment: string) => {
       if (!essayToolbar) return;
-      const { task, segmentId, start, end } = essayToolbar;
-      const id = addHighlight(segmentId, start, end, "comment", comment);
+      const { task, segmentId, start, end, selectedText, docFrom, docTo } =
+        essayToolbar;
+      const id = addHighlight(
+        segmentId,
+        start,
+        end,
+        "comment",
+        comment,
+        selectedText.trim(),
+      );
       if (!id) return;
       const ref = task === 1 ? task1EditorRef : task2EditorRef;
-      ref.current?.applyEssayNoteAtPlainOffsets(start, end, id, comment);
+      if (
+        typeof docFrom === "number" &&
+        typeof docTo === "number" &&
+        docTo > docFrom
+      ) {
+        ref.current?.applyEssayNoteAtDocRange(docFrom, docTo, id, comment);
+      } else {
+        ref.current?.applyEssayNoteAtPlainOffsets(start, end, id, comment);
+      }
       window.getSelection()?.removeAllRanges();
       setEssayToolbar(null);
     },
@@ -238,6 +263,8 @@ export function WritingSharedEssayNotes({
       openEssayToolbar(task, sel.text, sel.x, sel.y, {
         approxPlainStart: sel.approxPlainStart,
         approxPlainEnd: sel.approxPlainEnd,
+        docFrom: sel.docFrom,
+        docTo: sel.docTo,
       });
       setEssayPendingAction("note");
     },
@@ -310,7 +337,7 @@ export function WritingSharedEssayNotes({
         />
         <WritingEssayNotesPanel
           notes={task1EssayNotes}
-          essayHtml={task1Html}
+          plainText={task1EditorRef.current?.getPlainText() ?? ""}
           editorRef={task1EditorRef}
           onAddNote={() => beginAddEssayNote(1)}
           onEditNote={openEssayNoteEditCentered}
@@ -350,7 +377,7 @@ export function WritingSharedEssayNotes({
         />
         <WritingEssayNotesPanel
           notes={task2EssayNotes}
-          essayHtml={task2Html}
+          plainText={task2EditorRef.current?.getPlainText() ?? ""}
           editorRef={task2EditorRef}
           onAddNote={() => beginAddEssayNote(2)}
           onEditNote={openEssayNoteEditCentered}

@@ -42,6 +42,27 @@ export const CHESS_BOARD_DARK = "#4a7c3f";
 export const CHESS_PAGE_BG_DARK = "#1e1e1e";
 export const CHESS_PANEL_BG_DARK = "#262421";
 
+/** Narrow inner column for training list pages (endgame, opening, studies). */
+export const CHESS_LIST_INNER_NARROW = 800;
+
+/** Section eyebrow on list pages — matches home section labels. */
+export const CHESS_SECTION_LABEL_CLS =
+  "text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400 dark:text-zinc-500";
+
+/** Training list row — endgame, opening, studies chapter list. */
+export const CHESS_TRAINING_ROW_CLS =
+  "group flex w-full items-center gap-3 rounded-xl border border-zinc-200/90 bg-zinc-50/50 p-3 text-left transition hover:border-emerald-400/70 hover:bg-emerald-50/60 dark:border-zinc-700 dark:bg-zinc-950/40 dark:hover:border-emerald-500 dark:hover:bg-emerald-950/25 sm:gap-4 sm:p-3.5";
+
+export const CHESS_TRAINING_ROW_ICON_CLS =
+  "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 dark:bg-emerald-900/40";
+
+export const CHESS_TRAINING_ROW_CHEVRON_CLS =
+  "h-4 w-4 shrink-0 text-zinc-400 transition group-hover:translate-x-0.5 group-hover:text-emerald-500";
+
+/** Card container wrapping a training list (endgame lessons, studies chapters). */
+export const CHESS_TRAINING_CARD_CLS =
+  "rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-sm dark:border-zinc-700/80 dark:bg-zinc-900 dark:shadow-black/20 sm:p-5";
+
 // ─── Design system tokens ────────────────────────────────────────────────────
 //
 // Semantic Tailwind class bundles used by the chess section so every page

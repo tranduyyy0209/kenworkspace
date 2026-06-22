@@ -1,10 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { WritingTask1ChartVisual } from "@/components/ielts-writing/WritingTask1ChartVisual";
-
-const TASK1_IMAGE_CLASS =
-  "relative min-h-[280px] w-full flex-1 overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-950 sm:min-h-[320px] lg:min-h-[min(68vh,600px)]";
+import { WritingTask1ChartVisual, WRITING_TASK1_CHART_PANEL_CLASS } from "@/components/ielts-writing/WritingTask1ChartVisual";
 
 /** Task 1: prompt + chart/map on the left, answer editor on the right (lg+). */
 export function WritingTask1SplitLayout({
@@ -30,10 +27,10 @@ export function WritingTask1SplitLayout({
           <WritingTask1ChartVisual
             imageUrl={imageUrl}
             alt={imageAlt}
-            className={TASK1_IMAGE_CLASS}
+            className={`${WRITING_TASK1_CHART_PANEL_CLASS} flex-1`}
           />
         ) : imageLoading ? (
-          <div className="flex min-h-[280px] items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-zinc-50/80 dark:border-zinc-600 dark:bg-zinc-900/50 lg:min-h-[min(68vh,600px)]">
+          <div className="flex min-h-[320px] items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-zinc-50/80 dark:border-zinc-600 dark:bg-zinc-900/50 sm:min-h-[400px] lg:min-h-[min(70vh,720px)]">
             {imageLoading}
           </div>
         ) : null}

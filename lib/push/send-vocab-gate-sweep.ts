@@ -26,7 +26,11 @@ import {
   tryLogVocabSent,
 } from "@/lib/push/send-vocab-reminder";
 import { shouldDropPushSubscription } from "@/lib/push/should-drop-push-subscription";
-import { webpush } from "@/lib/push/web-push-config";
+import {
+  ensureWebPushConfigured,
+  isWebPushConfigured,
+  webpush,
+} from "@/lib/push/web-push-config";
 
 async function removeDeadSubscription(db: SupabaseClient, endpoint: string) {
   await db.from("push_subscriptions").delete().eq("endpoint", endpoint);
@@ -217,4 +221,45 @@ export async function runVocabGateReminderSweep(
   }
 
   return { sent, errors, skipped: "" };
+}
+
+/** Cron entry: load all push subscriptions then run the vocab-gate sweep. */
+export async function runVocabGateReminderSweepForAllUsers(
+  db: SupabaseClient,
+  siteUrl: string,
+): Promise<{ sent: number; errors: number; skipped: string }> {
+  try {
+    if (!isWebPushConfigured()) {
+      return { sent: 0, errors: 0, skipped: "web-push not configured" };
+    }
+    ensureWebPushConfigured();
+
+    const { data: subs, error: subErr } = await db
+      .from("push_subscriptions")
+      .select("user_id,endpoint,p256dh,auth");
+    if (subErr) throw subErr;
+    if (!subs?.length) {
+      return { sent: 0, errors: 0, skipped: "no push subscriptions" };
+    }
+
+    const subsByUser = new Map<
+      string,
+      { endpoint: string; p256dh: string; auth: string }[]
+    >();
+    for (const s of subs) {
+      const uid = s.user_id as string;
+      if (!subsByUser.has(uid)) subsByUser.set(uid, []);
+      subsByUser.get(uid)!.push({
+        endpoint: s.endpoint as string,
+        p256dh: s.p256dh as string,
+        auth: s.auth as string,
+      });
+    }
+
+    return await runVocabGateReminderSweep(db, siteUrl, subsByUser);
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("runVocabGateReminderSweepForAllUsers", e);
+    return { sent: 0, errors: 0, skipped: `error: ${msg}` };
+  }
 }

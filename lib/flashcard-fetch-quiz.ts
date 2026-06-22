@@ -233,6 +233,7 @@ function buildQuizPayload(
   pool: Flashcard[],
   sessionKey?: string,
   mode?: "passageOnly" | "orderOnly",
+  practiceFast?: boolean,
 ) {
   const topicHints = pool
     .filter((c) => c.id !== card.id)
@@ -253,6 +254,7 @@ function buildQuizPayload(
     sessionKey: sessionKey?.trim() || undefined,
     passageOnly: mode === "passageOnly" ? true : undefined,
     orderOnly: mode === "orderOnly" ? true : undefined,
+    practiceFast: practiceFast ? true : undefined,
   };
 }
 
@@ -306,7 +308,7 @@ async function requestAiQuiz(
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
       const quiz = await postGenerateQuiz(
-        buildQuizPayload(card, pool, sessionKey),
+        buildQuizPayload(card, pool, sessionKey, undefined, fast),
       );
       if (!quiz) continue;
 

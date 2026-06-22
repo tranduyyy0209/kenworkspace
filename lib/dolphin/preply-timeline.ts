@@ -245,16 +245,51 @@ export function parsePreplyTimelineDocument(
   return parsed.success ? parsed.data : null;
 }
 
-function applyFixedProfileLabels(
-  doc: PreplyTimelineDocument,
-): PreplyTimelineDocument {
-  return {
-    ...doc,
-    profiles: PREPLY_TIMELINE_PROFILE_IDS.map((id) => ({
-      id,
-      label: PREPLY_TIMELINE_FIXED_PROFILE_LABELS[id],
-    })),
-  };
+function mergeProfiles(
+  saved: PreplyTimelineProfile[] | undefined,
+  defaults: Record<PreplyTimelineProfileId, string>,
+): PreplyTimelineProfile[] {
+  const byId = new Map<PreplyTimelineProfileId, string>();
+  for (const profile of saved ?? []) {
+    if (!PREPLY_TIMELINE_PROFILE_IDS.includes(profile.id)) continue;
+    const label = profile.label.trim();
+    if (label) byId.set(profile.id, label.slice(0, 120));
+  }
+  return PREPLY_TIMELINE_PROFILE_IDS.map((id) => ({
+    id,
+    label: byId.get(id) ?? defaults[id],
+  }));
+}
+
+function mergePhases(
+  savedPhases:
+    | Array<z.infer<typeof legacyPhaseSchema> | PreplyTimelinePhase>
+    | undefined,
+  phaseDefaults: PreplyTimelinePhaseDefaults,
+): PreplyTimelinePhase[] {
+  const base = defaultPreplyTimelinePhases(phaseDefaults);
+  const byId = new Map(
+    (savedPhases ?? []).map((phase) => [phase.id, phase]),
+  );
+
+  const orderedIds: PreplyTimelinePhaseId[] = [];
+  for (const phase of savedPhases ?? []) {
+    if (
+      PREPLY_TIMELINE_PHASE_IDS.includes(phase.id) &&
+      !orderedIds.includes(phase.id)
+    ) {
+      orderedIds.push(phase.id);
+    }
+  }
+  for (const id of PREPLY_TIMELINE_PHASE_IDS) {
+    if (!orderedIds.includes(id)) orderedIds.push(id);
+  }
+
+  return orderedIds.map((id) => {
+    const fallback = base.find((phase) => phase.id === id)!;
+    const hit = byId.get(id);
+    return hit ? normalizePhase(hit, fallback) : fallback;
+  });
 }
 
 export function mergePreplyTimelineDocument(
@@ -262,35 +297,25 @@ export function mergePreplyTimelineDocument(
   phaseDefaults: PreplyTimelinePhaseDefaults,
   profileLabels: Record<PreplyTimelineProfileId, string>,
 ): PreplyTimelineDocument {
-  const base = applyFixedProfileLabels(
-    defaultPreplyTimelineDocument(phaseDefaults, profileLabels),
-  );
+  const base = defaultPreplyTimelineDocument(phaseDefaults, profileLabels);
 
   if (!saved) return base;
 
   if (Array.isArray(saved)) {
     const legacy = z.array(legacyPhaseSchema).safeParse(saved);
     if (!legacy.success) return base;
-    const byId = new Map(legacy.data.map((p) => [p.id, p]));
-    return applyFixedProfileLabels({
-      ...base,
-      phases: base.phases.map((phase) => {
-        const hit = byId.get(phase.id);
-        return hit ? normalizePhase(hit, phase) : phase;
-      }),
-    });
+    return {
+      profiles: base.profiles,
+      phases: mergePhases(legacy.data, phaseDefaults),
+    };
   }
 
   const doc = preplyTimelineDocumentSchema.safeParse(saved);
   if (doc.success) {
-    const phaseById = new Map(doc.data.phases.map((p) => [p.id, p]));
-    return applyFixedProfileLabels({
-      ...base,
-      phases: base.phases.map((phase) => {
-        const hit = phaseById.get(phase.id);
-        return hit ? normalizePhase(hit, phase) : phase;
-      }),
-    });
+    return {
+      profiles: mergeProfiles(doc.data.profiles, profileLabels),
+      phases: mergePhases(doc.data.phases, phaseDefaults),
+    };
   }
 
   const partial = z
@@ -301,15 +326,10 @@ export function mergePreplyTimelineDocument(
     .safeParse(saved);
   if (!partial.success) return base;
 
-  const phaseById = new Map((partial.data.phases ?? []).map((p) => [p.id, p]));
-
-  return applyFixedProfileLabels({
-    ...base,
-    phases: base.phases.map((phase) => {
-      const hit = phaseById.get(phase.id);
-      return hit ? normalizePhase(hit, phase) : phase;
-    }),
-  });
+  return {
+    profiles: mergeProfiles(partial.data.profiles, profileLabels),
+    phases: mergePhases(partial.data.phases, phaseDefaults),
+  };
 }
 
 function pad2(n: number): string {

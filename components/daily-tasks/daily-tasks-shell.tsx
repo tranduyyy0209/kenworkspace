@@ -1,31 +1,31 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
 import { DailyTasksProvider } from "@/components/daily-tasks/daily-tasks-context";
 import { DailyTasksReconcileOnRoute } from "@/components/daily-tasks/daily-tasks-reconcile-on-route";
 import { VocabPushGateLauncher } from "@/components/flashcards/VocabPushGateLauncher";
+import { useAuth } from "@/lib/auth-context";
 import { DAILY_TASKS_ACTIVATE_EVENT } from "@/lib/daily-tasks-activate";
-
-function isFlashcardsPath(path: string): boolean {
-  return path === "/flashcards" || path.startsWith("/flashcards/");
-}
 
 function readDailySectionOpen(): boolean {
   if (typeof window === "undefined") return false;
   return window.localStorage.getItem("dailyTasksSectionOpen") === "true";
 }
 
-/** Mount DailyTasksProvider only when the daily sidebar section is opened or on /flashcards. */
+/** Mount DailyTasksProvider for signed-in users so vocab gate popups and daily counters work app-wide. */
 export function DailyTasksShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname() ?? "";
+  const { user, isLoading } = useAuth();
   const [active, setActive] = useState(false);
 
   useEffect(() => {
-    if (isFlashcardsPath(pathname) || readDailySectionOpen()) {
+    if (!isLoading && user) {
+      setActive(true);
+      return;
+    }
+    if (readDailySectionOpen()) {
       setActive(true);
     }
-  }, [pathname]);
+  }, [isLoading, user]);
 
   useEffect(() => {
     const onActivate = () => setActive(true);
@@ -41,7 +41,7 @@ export function DailyTasksShell({ children }: { children: ReactNode }) {
     <DailyTasksProvider>
       <DailyTasksReconcileOnRoute />
       {children}
-      {isFlashcardsPath(pathname) ? <VocabPushGateLauncher /> : null}
+      {user ? <VocabPushGateLauncher /> : null}
     </DailyTasksProvider>
   );
 }

@@ -9,11 +9,6 @@ import { useDailyTasks, type TaskTemplate } from "./daily-tasks-context";
 import { useAuth } from "@/lib/auth-context";
 import { COUNTER_TASKS } from "./daily-tasks-auto-detect";
 import { effectiveCounterTargetCount } from "@/lib/daily-task-counter-tasks";
-import {
-  YOUTUBE_LEARN_TASK_ID,
-  YOUTUBE_WATCH_COUNTER_KEY,
-  YOUTUBE_WATCH_TARGET_SECONDS,
-} from "@/lib/daily-youtube-learn";
 import { normalizeDailyTaskHref, taskHasNavLink } from "@/lib/daily-task-href";
 import { AddDailyTaskModal } from "./add-daily-task-modal";
 import { DailyTaskNavLink } from "./daily-task-nav-link";
@@ -232,10 +227,6 @@ export function DailyTasksSidebar({
     const target = effectiveCounterTargetCount(tmpl.id, tmpl.targetCount);
     if (counterCfg && target != null) {
       const raw = counters[counterCfg.counterKey] ?? 0;
-      if (tmpl.id === YOUTUBE_LEARN_TASK_ID) {
-        const watchSec = counters[YOUTUBE_WATCH_COUNTER_KEY] ?? 0;
-        return raw >= target && watchSec >= YOUTUBE_WATCH_TARGET_SECONDS;
-      }
       return raw >= target;
     }
     return Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt);
@@ -334,10 +325,7 @@ export function DailyTasksSidebar({
         ? (counters[counterCfg.counterKey] ?? 0)
         : null;
     const counterMet =
-      tmpl.id === YOUTUBE_LEARN_TASK_ID && counterRaw != null && target != null
-        ? counterRaw >= target &&
-          (counters[YOUTUBE_WATCH_COUNTER_KEY] ?? 0) >= YOUTUBE_WATCH_TARGET_SECONDS
-        : counterRaw != null && target != null && counterRaw >= target;
+      counterRaw != null && target != null && counterRaw >= target;
     /** Counter tasks: only show done when progress meets target (ignore stale DB ticks). */
     const done =
       counterCfg && target != null

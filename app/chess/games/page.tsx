@@ -11,6 +11,7 @@ import {
   writeGamePuzzleNav,
 } from "@/lib/chess/game-puzzle-nav";
 import { ChessListPage } from "@/components/chess/chess-list-page";
+import { useChessI18n } from "@/hooks/use-chess-i18n";
 import { useAutoSyncGamePuzzles } from "@/hooks/use-auto-sync-game-puzzles";
 import { DEFAULT_CHESS_COM_USERNAME } from "@/lib/chess/game-puzzle-auto-sync";
 import { formatSwingHuman } from "@/lib/chess/game-puzzle-lesson";
@@ -53,6 +54,7 @@ interface ListResponse {
 
 function GamesPageInner() {
   const router = useRouter();
+  const { ct, ctf } = useChessI18n();
   const sp = useSearchParams();
   const initial = {
     classification:
@@ -155,7 +157,7 @@ function GamesPageInner() {
           | { error?: string };
         if (!alive) return;
         if (!r.ok || "error" in data) {
-          setError((data as { error?: string }).error ?? "Failed to load puzzles");
+          setError((data as { error?: string }).error ?? ct("chessGamesLoadError"));
           setItems([]);
           setTotal(0);
         } else {
@@ -183,12 +185,12 @@ function GamesPageInner() {
         <Link
           href="/chess"
           className="text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-          aria-label="Back to chess"
+          aria-label={ct("chessStudiesBackToChess")}
         >
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-          From my games
+          {ct("chessGamesTitle")}
         </h1>
         <span className="font-mono text-[11px] text-zinc-400">
           ({total.toLocaleString()})
@@ -197,26 +199,32 @@ function GamesPageInner() {
           href="/chess/stats"
           className="ml-auto inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
         >
-          <Trophy className="h-3.5 w-3.5" /> Stats
+          <Trophy className="h-3.5 w-3.5" /> {ct("chessStats")}
         </Link>
       </div>
 
       {syncing ? (
         <p className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300">
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-          Checking latest Chess.com game for {DEFAULT_CHESS_COM_USERNAME}…{" "}
-          {Math.round(progress * 100)}%
+          {ctf("chessGamesSyncing", {
+            username: DEFAULT_CHESS_COM_USERNAME,
+            percent: Math.round(progress * 100),
+          })}
         </p>
       ) : syncResult?.status === "skipped" &&
         syncResult.reason === "pending_puzzles" ? (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-          Solve all {syncResult.pending ?? total} puzzle
-          {(syncResult.pending ?? total) === 1 ? "" : "s"} here first — your
-          latest Chess.com game will import after the queue is empty.
+          {ctf("chessGamesSyncPending", {
+            count: syncResult.pending ?? total,
+            s: (syncResult.pending ?? total) === 1 ? "" : "s",
+          })}
         </p>
       ) : syncResult?.status === "done" && syncResult.inserted > 0 ? (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
-          Added {syncResult.inserted} puzzle{syncResult.inserted === 1 ? "" : "s"} from your latest game.
+          {ctf("chessGamesSyncAdded", {
+            count: syncResult.inserted,
+            s: syncResult.inserted === 1 ? "" : "s",
+          })}
         </p>
       ) : null}
 
@@ -226,9 +234,9 @@ function GamesPageInner() {
         <div className="flex items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-800/80">
           {(
             [
-              { id: null, label: "All" },
-              { id: "mistake", label: "Mistakes" },
-              { id: "blunder", label: "Blunders" },
+              { id: null, label: ct("chessAll") },
+              { id: "mistake", label: ct("chessMistakes") },
+              { id: "blunder", label: ct("chessBlunders") },
             ] as const
           ).map((opt) => (
             <button
@@ -256,10 +264,10 @@ function GamesPageInner() {
           }}
           className="shrink-0 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 focus:outline-none focus:ring-2 focus:ring-zinc-200 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
         >
-          <option value="newest">Most recently extracted</option>
-          <option value="hardest">Biggest swing</option>
-          <option value="easiest">Smallest swing</option>
-          <option value="random">Random</option>
+          <option value="newest">{ct("chessGamesSortNewest")}</option>
+          <option value="hardest">{ct("chessGamesSortHardest")}</option>
+          <option value="easiest">{ct("chessGamesSortEasiest")}</option>
+          <option value="random">{ct("chessGamesSortRandom")}</option>
         </select>
         {gameId ? (
           <button
@@ -270,7 +278,7 @@ function GamesPageInner() {
             }}
             className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-700 hover:bg-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-sky-900/50"
           >
-            Single game · {gameId}
+            {ctf("chessGamesSingleGame", { gameId })}
             <XIcon className="h-3 w-3" />
           </button>
         ) : null}
@@ -278,10 +286,16 @@ function GamesPageInner() {
 
       <p className="text-xs text-zinc-500 dark:text-zinc-400">
         {loading && total === 0
-          ? "Loading…"
+          ? ct("chessLoading")
           : total === 0
-            ? "No puzzles left — analyse a game to extract new tactical mistakes (captures, checks, mates)."
-            : `Showing ${rangeStart.toLocaleString()}–${rangeEnd.toLocaleString()} of ${total.toLocaleString()} puzzles · Page ${safePage} of ${totalPages}`}
+            ? ct("chessGamesEmpty")
+            : ctf("chessGamesShowingRange", {
+                start: rangeStart.toLocaleString(),
+                end: rangeEnd.toLocaleString(),
+                total: total.toLocaleString(),
+                page: safePage,
+                totalPages,
+              })}
       </p>
 
       {error ? (
@@ -325,10 +339,10 @@ function GamesPageInner() {
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             className="rounded-lg border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-600 dark:text-zinc-200"
           >
-            Previous
+            {ct("chessGamesPrevious")}
           </button>
           <span className="font-mono text-sm text-zinc-600 dark:text-zinc-300">
-            Page {safePage} / {totalPages}
+            {ctf("chessPuzzlesPageOf", { page: safePage, total: totalPages })}
           </span>
           <button
             type="button"
@@ -336,7 +350,7 @@ function GamesPageInner() {
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             className="rounded-lg border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-600 dark:text-zinc-200"
           >
-            Next
+            {ct("chessNext")}
           </button>
         </div>
       )}
@@ -351,6 +365,8 @@ function GamePuzzleCard({
   puzzle: GamePuzzleItem;
   onOpen: (id: string) => void;
 }) {
+  const { ct, ctf } = useChessI18n();
+
   return (
     <button
       type="button"
@@ -373,12 +389,18 @@ function GamePuzzleCard({
               : "bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300"
           }`}
         >
-          {puzzle.classification}
+          {puzzle.classification === "blunder"
+            ? ct("chessGamesBlunderLabel")
+            : ct("chessGamesMistakeLabel")}
         </span>
         </div>
       </div>
       <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
-        {puzzle.whiteName ?? "?"} vs {puzzle.blackName ?? "?"} · move {puzzle.fullmove}
+        {ctf("chessGamesVs", {
+          white: puzzle.whiteName ?? "?",
+          black: puzzle.blackName ?? "?",
+        })}{" "}
+        · {ctf("chessGamesMove", { n: puzzle.fullmove })}
       </p>
       {puzzle.themes.length > 0 && (
         <div className="flex flex-wrap gap-1">

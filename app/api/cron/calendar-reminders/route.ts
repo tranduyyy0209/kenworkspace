@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runCalendarReminderSweep } from "@/lib/push/send-calendar-reminder";
+import { runVocabGateReminderSweepForAllUsers } from "@/lib/push/send-vocab-gate-sweep";
 import { runVocabReminderSweep } from "@/lib/push/send-vocab-reminder";
 import { runDailyTasksReminderSweep } from "@/lib/push/send-daily-tasks-reminder";
 import { isWebPushConfigured } from "@/lib/push/web-push-config";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
  * Scheduled push sweep (calendar + shared study grid + IELTS vocab + daily tasks).
  *
  * Schedule: every fifteen minutes — see `vercel.json` `crons` and Netlify `calendar-reminders-cron.ts`.
- * Vocab: 2 words per user every 30 minutes (sequential queue). Quiet hours 23:00–06:00 local calendar TZ. Daily tasks fire once per evening hour only.
+ * Vocab: 2 words per user every 30 minutes (sequential queue). Vocab gate: sentence challenge every 15 minutes (push + in-app popup). Quiet hours 23:00–06:00 local calendar TZ. Daily tasks fire once per evening hour only.
  *
  * Auth: `Authorization: Bearer <CRON_SECRET>` (set `CRON_SECRET` on Vercel/Netlify; Vercel sends this header when using secure cron jobs).
  *
@@ -46,13 +47,17 @@ export async function GET(req: Request) {
     }
     const siteUrl = getSiteUrl();
     // Isolated sweeps: one throwing (DB blip, bad row) must not take down the others.
-    const [calendar, vocab, dailyTasks] = await Promise.all([
+    const [calendar, vocab, vocabGate, dailyTasks] = await Promise.all([
       runCalendarReminderSweep(db, siteUrl).catch((e) => {
         console.error("calendar-reminders: calendar sweep", e);
         return { checked: 0, sent: 0, errors: 0 };
       }),
       runVocabReminderSweep(db, siteUrl).catch((e) => {
         console.error("calendar-reminders: vocab sweep", e);
+        return { sent: 0, errors: 0, skipped: `error: ${e instanceof Error ? e.message : String(e)}` };
+      }),
+      runVocabGateReminderSweepForAllUsers(db, siteUrl).catch((e) => {
+        console.error("calendar-reminders: vocab-gate sweep", e);
         return { sent: 0, errors: 0, skipped: `error: ${e instanceof Error ? e.message : String(e)}` };
       }),
       runDailyTasksReminderSweep(db, siteUrl).catch((e) => {
@@ -65,10 +70,11 @@ export async function GET(req: Request) {
       // If false on Netlify, sweeps no-op — still HTTP 200. Set NEXT_PUBLIC_VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY + VAPID_SUBJECT and redeploy.
       webPushConfigured: isWebPushConfigured(),
       checked: calendar.checked,
-      sent: calendar.sent + vocab.sent + dailyTasks.sent,
-      errors: calendar.errors + vocab.errors + dailyTasks.errors,
+      sent: calendar.sent + vocab.sent + vocabGate.sent + dailyTasks.sent,
+      errors: calendar.errors + vocab.errors + vocabGate.errors + dailyTasks.errors,
       calendar,
       vocab,
+      vocabGate,
       dailyTasks,
     });
   } catch (e) {
