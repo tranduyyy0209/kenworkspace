@@ -132,10 +132,11 @@ export function IeltsExamLookupStack({
   ]);
 
   useEffect(() => {
+    setDetailOpen(false);
+    if (pendingAction === "note") return;
     setCommentMode(false);
     setCommentText("");
-    setDetailOpen(false);
-  }, [lookupPositionKey]);
+  }, [lookupPositionKey, pendingAction]);
 
   const saveComment = useCallback(() => {
     if (!onComment) return;

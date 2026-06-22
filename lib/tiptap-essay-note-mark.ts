@@ -32,7 +32,7 @@ export const EssayNoteMark = Mark.create({
       mergeAttributes(HTMLAttributes, {
         "data-essay-note": "",
         class:
-          "essay-note-mark cursor-pointer rounded bg-violet-200/80 px-0.5 text-inherit underline decoration-violet-400 decoration-dotted underline-offset-2 transition hover:bg-violet-300/80 dark:bg-violet-500/30 dark:hover:bg-violet-500/40",
+          "essay-note-mark cursor-pointer rounded-sm bg-violet-200/80 text-inherit transition hover:bg-violet-300/80 dark:bg-violet-500/30 dark:hover:bg-violet-500/40",
       }),
       0,
     ];
@@ -102,6 +102,23 @@ export function applyEssayNoteMarkAtSelection(
   return true;
 }
 
+function clipRangesToTextblocks(
+  editor: Editor,
+  from: number,
+  to: number,
+): { from: number; to: number }[] {
+  const ranges: { from: number; to: number }[] = [];
+  editor.state.doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isTextblock) return;
+    const innerFrom = pos + 1;
+    const innerTo = pos + node.nodeSize - 1;
+    const clipFrom = Math.max(from, innerFrom);
+    const clipTo = Math.min(to, innerTo);
+    if (clipTo > clipFrom) ranges.push({ from: clipFrom, to: clipTo });
+  });
+  return ranges;
+}
+
 export function applyEssayNoteMarkAtPlainOffsets(
   editor: Editor,
   start: number,
@@ -111,12 +128,15 @@ export function applyEssayNoteMarkAtPlainOffsets(
 ): boolean {
   const range = plainOffsetsToDocRange(editor, start, end);
   if (!range) return false;
-  editor
-    .chain()
-    .focus()
-    .setTextSelection(range)
-    .setMark("essayNote", { highlightId, comment })
-    .run();
+  const parts = clipRangesToTextblocks(editor, range.from, range.to);
+  const targets = parts.length ? parts : [range];
+  let chain = editor.chain().focus();
+  for (const part of targets) {
+    chain = chain
+      .setTextSelection(part)
+      .setMark("essayNote", { highlightId, comment });
+  }
+  chain.run();
   return true;
 }
 
@@ -186,13 +206,15 @@ export function syncEssayNoteMarksFromHighlights(
       range = plainOffsetsToDocRange(editor, start, end);
     }
     if (!range) continue;
-    editor
-      .chain()
-      .setTextSelection(range)
-      .setMark("essayNote", {
+    const parts = clipRangesToTextblocks(editor, range.from, range.to);
+    const targets = parts.length ? parts : [range];
+    let chain = editor.chain();
+    for (const part of targets) {
+      chain = chain.setTextSelection(part).setMark("essayNote", {
         highlightId: h.id,
         comment: h.comment ?? "",
-      })
-      .run();
+      });
+    }
+    chain.run();
   }
 }

@@ -285,7 +285,7 @@ type Props = {
     y: number,
     meta?: { approxPlainStart: number; approxPlainEnd: number },
   ) => void;
-  /** Called right after {@link onTextSelected} when the user presses Ctrl+U (or ⌘+U). */
+  /** Called when the user presses Ctrl+I (or ⌘+I) with a non-empty selection in the essay editor. */
   onNoteShortcut?: () => void;
   /** Fired when the editor selection collapses (e.g. user clicked to place the caret). */
   onTextSelectionCleared?: () => void;
@@ -946,9 +946,6 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
       if (lookup && latestOnTextSelectedRef.current) {
         emitTextSelected(ed);
       } else if (note) {
-        if (latestOnTextSelectedRef.current) {
-          emitTextSelected(ed);
-        }
         latestOnNoteShortcutRef.current?.();
       }
       requestAnimationFrame(() => {

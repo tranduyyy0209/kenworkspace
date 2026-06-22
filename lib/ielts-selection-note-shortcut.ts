@@ -1,10 +1,10 @@
-/** Open selection note / comment UI: Ctrl+U (Windows/Linux) or ⌘+U (macOS). */
+/** Open selection note / comment UI: Ctrl+I (Windows/Linux) or ⌘+I (macOS). */
 export function isIeltsSelectionNoteShortcut(e: KeyboardEvent): boolean {
   return (
     (e.ctrlKey || e.metaKey) &&
     !e.altKey &&
     !e.shiftKey &&
-    (e.key === "u" || e.key === "U")
+    (e.key === "i" || e.key === "I")
   );
 }
 
@@ -13,14 +13,14 @@ export function ieltsSelectionNoteShortcutLabel(): string {
     typeof navigator !== "undefined" &&
     /Mac|iPhone|iPad|iPod/.test(navigator.userAgent)
   ) {
-    return "⌘+U";
+    return "⌘+I";
   }
-  return "Ctrl+U";
+  return "Ctrl+I";
 }
 
 /** Shown in UI so Windows and macOS shortcuts are both visible. */
 export function ieltsSelectionNoteShortcutHint(): string {
-  return "Ctrl+U · ⌘+U";
+  return "Ctrl+I · ⌘+I";
 }
 
 /** Skip note shortcut in plain form fields (not essay TipTap editors). */

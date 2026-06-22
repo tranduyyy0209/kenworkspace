@@ -124,7 +124,7 @@ export function HighlightableSegment({ id, children, as = "span", className = ""
                 inner = (
                     <Tooltip key={`h-${h.id}-${a}-${b}`} content={tip}>
                         <mark
-                            className="cursor-pointer rounded bg-violet-200/80 px-0.5 text-inherit underline decoration-violet-400 decoration-dotted underline-offset-2 transition hover:bg-violet-300/80 dark:bg-violet-500/30 dark:hover:bg-violet-500/40"
+                            className="cursor-pointer rounded-sm bg-violet-200/80 text-inherit transition hover:bg-violet-300/80 dark:bg-violet-500/30 dark:hover:bg-violet-500/40"
                             onClick={(e) => {
                                 e.preventDefault();
                                 onCommentClick?.(h.id, h.comment ?? '', e.clientX, e.clientY);
@@ -137,7 +137,7 @@ export function HighlightableSegment({ id, children, as = "span", className = ""
             } else {
                 const tip = `${snippet}\n${t("highlightHoverDelete")}`;
                 inner = (<Tooltip key={`h-${h.id}-${a}-${b}`} content={tip}>
-              <mark className="cursor-pointer rounded bg-amber-200/90 px-0.5 text-inherit transition hover:bg-amber-300/90 dark:bg-amber-500/30 dark:hover:bg-amber-500/40" onClick={(e) => {
+              <mark className="cursor-pointer rounded-sm bg-amber-200/90 text-inherit transition hover:bg-amber-300/90 dark:bg-amber-500/30 dark:hover:bg-amber-500/40" onClick={(e) => {
                             e.preventDefault();
                             removeHighlight(h.id);
                         }}>

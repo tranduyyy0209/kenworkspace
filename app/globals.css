@@ -1103,6 +1103,18 @@ body {
   color: rgb(9 9 11);
 }
 
+/* Writing tutor notes — inline only (no extra line breaks) */
+.ProseMirror mark[data-essay-note],
+mark.essay-note-mark,
+.highlight-segment mark {
+  display: inline;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  padding: 0;
+  line-height: inherit;
+  white-space: inherit;
+}
+
 /* Article listen — always light (matches article reader card) */
 .article-listen-player {
   position: relative;
