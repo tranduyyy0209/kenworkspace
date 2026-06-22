@@ -6,6 +6,7 @@ import {
 } from "@/lib/ielts-explanation/map-submit-results";
 import type { ParsedExplanation } from "@/lib/ielts-explanation/types";
 import { isReadingUserAnswerCorrect } from "@/lib/reading-evidence-store";
+import { countGapAnswerWords } from "@/lib/article-reading-quiz-api";
 import type { ReadingAnswer } from "@/lib/reading-data";
 import { rawScoreToBand } from "@/lib/listening-utils";
 
@@ -28,10 +29,20 @@ export function scoreArticleReadingQuiz(
   const results: ReadingQuestionResult[] = questionNumbers.map((qNum) => {
     const expected = correctAnswers[qNum];
     const yourAnswer = answers[qNum]?.trim() ?? "";
-    const isCorrect = isReadingUserAnswerCorrect(yourAnswer, expected);
-    const correctAnswerStr = Array.isArray(expected)
+    const expectedStr = Array.isArray(expected)
       ? expected.join(" / ")
       : String(expected ?? "");
+    const isGapStyle =
+      expectedStr.length > 0 &&
+      !/^(TRUE|FALSE|NOT GIVEN)$/i.test(expectedStr) &&
+      !/^[A-D]$/i.test(expectedStr);
+    const tooManyWords =
+      isGapStyle &&
+      yourAnswer.length > 0 &&
+      countGapAnswerWords(yourAnswer) > 2;
+    const isCorrect =
+      !tooManyWords && isReadingUserAnswerCorrect(yourAnswer, expected);
+    const correctAnswerStr = expectedStr;
 
     return mapEngnovateSubmitResultItem(
       {

@@ -1508,8 +1508,10 @@ export const viTranslations = {
     hbrReadOpenInstead: "Mở bài trên HBR",
     ttsVoiceEngineLabel: "Nguồn giọng",
     ttsVoiceEngineAuto: "Tự động",
+    ttsVoiceEngineGoogle: "Google",
     ttsVoiceEngineOpenAi: "OpenAI",
     ttsVoiceEngineBrowser: "Trình duyệt",
+    ttsVoiceGoogleHint: "Giọng Translate",
     ttsVoiceOpenAiLabel: "Giọng OpenAI",
     ttsVoiceBrowserLabel: "Giọng trình duyệt",
     articleListenLabel: "Nghe",
@@ -1583,6 +1585,7 @@ export const viTranslations = {
     articleReadingQuizTitle: "Luyện IELTS Reading",
     articleReadingQuizHint:
       "10 câu từ bài này — True/False/Not Given, trắc nghiệm và điền từ.",
+    articleReadingQuizPassageLabel: "Đoạn đọc",
     articleReadingQuizGenerate: "Tạo câu hỏi luyện tập",
     articleReadingQuizLoading: "Đang tạo câu hỏi IELTS từ bài báo…",
     articleReadingQuizRegenerate: "Câu hỏi mới",
@@ -1596,6 +1599,10 @@ export const viTranslations = {
       "Không tạo được câu hỏi. Thử lại sau giây lát.",
     articleReadingQuizQuota:
       "Bạn đã hết quota OpenAI. Nạp credits / bật billing rồi thử lại.",
+    articleReadingQuizTypesRequired: "Chọn ít nhất một loại câu hỏi.",
+    articleReadingQuizSignIn: "Đăng nhập để tạo câu hỏi luyện tập.",
+    articleReadingQuizAccessDenied:
+      "Tính năng luyện tập OpenAI chỉ dành cho tài khoản được phép trên server.",
     logOutApp: "Đăng xuất khỏi Ken",
     profileTitle: "Hồ sơ",
     profileUsernameLabel: "Tên đăng nhập",

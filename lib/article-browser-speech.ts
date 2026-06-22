@@ -36,49 +36,6 @@ function pauseAfterSentenceMs(text: string, rate: number): number {
   return Math.round(Math.min(900, Math.max(40, scaled)));
 }
 
-function pauseAfterPhraseMs(text: string, rate: number): number {
-  const t = text.trim();
-  if (!t) return 0;
-  const r = clampRate(rate);
-  // Phrases are smaller than sentences → lighter base pause.
-  const base = 70;
-  const hard = /[.!?…]$/.test(t) ? 220 : 0;
-  const soft = /[,;:]$/.test(t) ? 140 : 0;
-  const dash = /[—–-]$/.test(t) ? 95 : 0;
-  const closer = /["')\]]$/.test(t) ? 45 : 0;
-  const scaled = (base + hard + soft + dash + closer) / Math.sqrt(r);
-  return Math.round(Math.min(700, Math.max(25, scaled)));
-}
-
-/**
- * Browser TTS is often "flat" if you feed it full sentences.
- * Split into smaller phrases around punctuation to force more natural prosody.
- */
-function splitIntoPhrases(sentence: string): string[] {
-  const s = sentence.replace(/\s+/g, " ").trim();
-  if (!s) return [];
-
-  // Keep punctuation at the end of each phrase.
-  const parts = s.split(/(?<=[,;:.!?…])\s+|(?<=\))\s+|(?<=])\s+|(?<=\")\s+|(?<=\')\s+|(?<=—)\s+|(?<=–)\s+/g);
-  const out: string[] = [];
-  for (const p of parts) {
-    const t = p.trim();
-    if (!t) continue;
-    // Avoid ultra-long phrases that still sound rushed.
-    if (t.length > 160) {
-      // Secondary split on conjunction-ish boundaries, keeping original text.
-      const subs = t.split(/\s+(?=(and|but|or|so|because|which|that|who|where|when)\b)/i);
-      for (const sub of subs) {
-        const u = sub.trim();
-        if (u) out.push(u);
-      }
-    } else {
-      out.push(t);
-    }
-  }
-  return out.length ? out : [s];
-}
-
 function speakOne(
   text: string,
   voice: SpeechSynthesisVoice | null,
@@ -181,19 +138,7 @@ export function startArticleBrowserSpeech(
 
       opts.onSentenceIndex(i);
       const sentence = sentences[i] ?? "";
-      const phrases = splitIntoPhrases(sentence);
-      for (let j = 0; j < phrases.length; j += 1) {
-        if (signal.stopped) break;
-        while (paused && !signal.stopped) {
-          await sleep(80);
-        }
-        if (signal.stopped) break;
-        await speakOne(phrases[j]!, voice, rate, signal);
-        if (signal.stopped) break;
-        if (!paused && j < phrases.length - 1) {
-          await sleep(pauseAfterPhraseMs(phrases[j]!, rate));
-        }
-      }
+      await speakOne(sentence, voice, rate, signal);
       if (signal.stopped) break;
       if (!paused) {
         // Add natural "tempo" between sentences (browser TTS otherwise runs flat).

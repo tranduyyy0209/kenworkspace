@@ -33,17 +33,19 @@ export function TtsVoiceSelect({
     ? "max-w-[7.5rem] truncate rounded-lg border border-zinc-200/90 bg-white px-2 py-1.5 text-[11px] font-medium text-zinc-700 shadow-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
     : "max-w-[9rem] truncate rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-xs font-medium text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
 
-  const engineOptions: { id: TtsVoiceEngine; label: string }[] = openAiAvailable
-    ? [
-        { id: "auto", label: t("ttsVoiceEngineAuto") },
-        { id: "openai", label: t("ttsVoiceEngineOpenAi") },
-        { id: "browser", label: t("ttsVoiceEngineBrowser") },
-      ]
-    : [{ id: "browser", label: t("ttsVoiceEngineBrowser") }];
+  const engineOptions: { id: TtsVoiceEngine; label: string }[] = [
+    { id: "google", label: t("ttsVoiceEngineGoogle") },
+    ...(openAiAvailable
+      ? [
+          { id: "auto" as const, label: t("ttsVoiceEngineAuto") },
+          { id: "openai" as const, label: t("ttsVoiceEngineOpenAi") },
+        ]
+      : []),
+    { id: "browser", label: t("ttsVoiceEngineBrowser") },
+  ];
 
-  const effectiveEngine: TtsVoiceEngine = openAiAvailable
-    ? prefs.engine
-    : "browser";
+  const effectiveEngine: TtsVoiceEngine =
+    prefs.engine === "openai" && !openAiAvailable ? "google" : prefs.engine;
 
   const ensureBrowserVoices = useCallback(() => {
     if (browserVoicesLoadedRef.current) return;
@@ -53,16 +55,14 @@ export function TtsVoiceSelect({
 
   const showOpenAiVoice =
     openAiOnly ||
-    (openAiAvailable && (effectiveEngine === "openai" || effectiveEngine === "auto"));
+    (openAiAvailable &&
+      (effectiveEngine === "openai" || effectiveEngine === "auto"));
+
+  const showGoogleHint = effectiveEngine === "google" || effectiveEngine === "auto";
 
   return (
     <div className={`flex flex-wrap items-center justify-end gap-1.5 ${className}`}>
-      {openAiAvailable && !openAiOnly ? (
-        <label className="sr-only" htmlFor="tts-engine-select">
-          {t("ttsVoiceEngineLabel")}
-        </label>
-      ) : null}
-      {openAiAvailable && !openAiOnly ? (
+      {!openAiOnly ? (
         <select
           id="tts-engine-select"
           className={selectClass}
@@ -78,6 +78,12 @@ export function TtsVoiceSelect({
             </option>
           ))}
         </select>
+      ) : null}
+
+      {showGoogleHint && !openAiOnly ? (
+        <span className="max-w-[8rem] truncate text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+          {t("ttsVoiceGoogleHint")}
+        </span>
       ) : null}
 
       {showOpenAiVoice ? (
@@ -99,7 +105,7 @@ export function TtsVoiceSelect({
             ))}
           </select>
         </>
-      ) : (
+      ) : effectiveEngine === "browser" ? (
         <>
           <label className="sr-only" htmlFor="tts-browser-voice-select">
             {t("ttsVoiceBrowserLabel")}
@@ -122,7 +128,7 @@ export function TtsVoiceSelect({
             ))}
           </select>
         </>
-      )}
+      ) : null}
     </div>
   );
 }

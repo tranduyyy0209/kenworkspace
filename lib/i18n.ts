@@ -1528,8 +1528,10 @@ export const enTranslations = {
     hbrReadOpenInstead: "Open on HBR instead",
     ttsVoiceEngineLabel: "Voice engine",
     ttsVoiceEngineAuto: "Auto",
+    ttsVoiceEngineGoogle: "Google",
     ttsVoiceEngineOpenAi: "OpenAI",
     ttsVoiceEngineBrowser: "Browser",
+    ttsVoiceGoogleHint: "Translate voice",
     ttsVoiceOpenAiLabel: "OpenAI voice",
     ttsVoiceBrowserLabel: "Browser voice",
     articleListenLabel: "Listen",
@@ -1605,6 +1607,7 @@ export const enTranslations = {
     articleReadingQuizTitle: "IELTS Reading practice",
     articleReadingQuizHint:
       "10 questions from this article — True/False/Not Given, multiple choice, and gap fill.",
+    articleReadingQuizPassageLabel: "Reading passage",
     articleReadingQuizGenerate: "Generate practice questions",
     articleReadingQuizLoading: "Creating IELTS-style questions from this article…",
     articleReadingQuizRegenerate: "New questions",
@@ -1618,6 +1621,10 @@ export const enTranslations = {
       "Could not generate questions. Try again in a moment.",
     articleReadingQuizQuota:
       "AI quota exceeded. Add billing / credits to OpenAI, then try again.",
+    articleReadingQuizTypesRequired: "Select at least one question type.",
+    articleReadingQuizSignIn: "Sign in to generate practice questions.",
+    articleReadingQuizAccessDenied:
+      "OpenAI practice is limited to authorized accounts on this server.",
     logOutApp: "Log out of Ken",
     profileTitle: "Profile",
     profileUsernameLabel: "Username",

@@ -15,6 +15,10 @@ import {
   openAiBudgetErrorResponse,
   recordTtsUsage,
 } from "@/lib/openai-usage-budget";
+import {
+  readOpenAiTtsDiskCache,
+  writeOpenAiTtsDiskCache,
+} from "@/lib/openai-tts-disk-cache";
 import { synthesizeOpenAiSpeechMp3 } from "@/lib/openai-tts-server";
 import { isValidOpenAiTtsVoice } from "@/lib/tts-voice-preference";
 
@@ -84,14 +88,31 @@ export async function POST(req: Request) {
         ? parsed.data.voice
         : OPENAI_TTS_VOICE;
     const text = parsed.data.text.slice(0, OPENAI_TTS_ARTICLE_CHUNK_MAX);
-    await assertOpenAiBudget(req, estimateTtsCostUsd(text.length, OPENAI_TTS_ARTICLE_MODEL));
-    const buffer = await synthesizeOpenAiSpeechMp3(text, {
+    const ttsOpts = {
       model: OPENAI_TTS_ARTICLE_MODEL,
       voice,
       speed: OPENAI_TTS_ARTICLE_SPEED,
       maxInputChars: OPENAI_TTS_ARTICLE_CHUNK_MAX,
-    });
-    void recordTtsUsage(text.length, OPENAI_TTS_ARTICLE_MODEL);
+    };
+    const cacheKey = {
+      text,
+      voice,
+      model: OPENAI_TTS_ARTICLE_MODEL,
+      speed: OPENAI_TTS_ARTICLE_SPEED,
+    };
+    const cached = await readOpenAiTtsDiskCache(cacheKey);
+    let buffer: Buffer;
+    if (cached) {
+      buffer = cached;
+    } else {
+      await assertOpenAiBudget(
+        req,
+        estimateTtsCostUsd(text.length, OPENAI_TTS_ARTICLE_MODEL),
+      );
+      buffer = await synthesizeOpenAiSpeechMp3(text, ttsOpts);
+      void recordTtsUsage(text.length, OPENAI_TTS_ARTICLE_MODEL);
+      void writeOpenAiTtsDiskCache(cacheKey, buffer);
+    }
     return new Response(new Uint8Array(buffer), {
       status: 200,
       headers: {

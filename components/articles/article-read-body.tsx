@@ -23,13 +23,17 @@ export function ArticleReadBody({
 }: Props) {
   const localRef = useRef<HTMLDivElement>(null);
   const ref = bodyRef ?? localRef;
+  const onReadyRef = useRef(onContentReady);
+  onReadyRef.current = onContentReady;
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.innerHTML = html ?? "";
-    onContentReady?.();
-  }, [html, onContentReady, ref]);
+    if (html?.trim()) {
+      onReadyRef.current?.();
+    }
+  }, [html, ref]);
 
   return (
     <div

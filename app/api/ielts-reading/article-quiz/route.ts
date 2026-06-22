@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
 import OpenAI from "openai";
-import { articleReadingQuizRequestSchema } from "@/lib/article-reading-quiz-api";
+import { articleReadingQuizRequestSchema, articleReadingQuizTypesKey, resolveArticleReadingQuizTypes } from "@/lib/article-reading-quiz-api";
 import { generateArticleReadingQuiz } from "@/lib/article-reading-quiz-openai";
 
 const memoryCache = new Map<
@@ -16,10 +16,12 @@ function cacheKeyFor(body: {
   title: string;
   sourceUrl?: string;
   html: string;
+  typesKey?: string;
 }): string {
   const url = body.sourceUrl?.trim() || "";
-  if (url) return url;
-  return `${body.title.trim()}|${body.html.length}|${body.html.slice(0, 120)}`;
+  const typesSuffix = body.typesKey ? `|${body.typesKey}` : "";
+  if (url) return `${url}${typesSuffix}`;
+  return `${body.title.trim()}|${body.html.length}|${body.html.slice(0, 120)}${typesSuffix}`;
 }
 
 function cheapHash(input: string): string {
@@ -49,7 +51,9 @@ export async function POST(req: Request) {
   }
 
   const locale = parsed.data.locale ?? "en";
-  const key = cacheKeyFor(parsed.data);
+  const types = resolveArticleReadingQuizTypes(parsed.data.types);
+  const typesKey = articleReadingQuizTypesKey(types);
+  const key = cacheKeyFor({ ...parsed.data, typesKey });
   // If the same URL is repeatedly refreshed with same HTML body, reuse cache.
   // This prevents accidental repeated generates (e.g. hot reload / tab restore).
   const bodyHash = cheapHash(`${parsed.data.html.length}:${parsed.data.html.slice(0, 4096)}`);
@@ -78,6 +82,7 @@ export async function POST(req: Request) {
       parsed.data.title,
       parsed.data.html,
       locale,
+      types,
     );
     if (!quiz) {
       return NextResponse.json(

@@ -10,6 +10,10 @@ import { storeEngooCallContext } from "@/lib/engoo-call-context";
 import { buildGuardianEngooTutorPayload } from "@/lib/guardian-engoo-tutor-payload";
 import { NewsArticleReadArticle } from "@/components/articles/news-article-read-article";
 import { NewsArticleReadSkeleton } from "@/components/articles/news-article-read-skeleton";
+import {
+  getArticleFetchClientCache,
+  setArticleFetchClientCache,
+} from "@/lib/article-fetch-client-cache";
 import { createArticleReadLoadGeneration } from "@/lib/article-read-load-generation";
 import { shouldDismissSelectionLookup } from "@/components/lookup/selection-lookup-floating";
 import { applyWordExpandedSelection } from "@/lib/ielts-selection-range";
@@ -302,11 +306,21 @@ function GuardianReadInner() {
     }
 
     const loadGen = articleLoadGen.current.start();
-    setLoading(true);
     setError(null);
-    setTitle(null);
-    setHtml(null);
-    setSourceUrl(null);
+
+    const cached = getArticleFetchClientCache(urlParam);
+    const hadClientCache = !!cached;
+    if (cached) {
+      setTitle(cached.title?.trim() || "Article");
+      setHtml(cached.content);
+      setSourceUrl(cached.url || urlParam);
+      setLoading(false);
+    } else {
+      setLoading(true);
+      setHtml(null);
+      setSourceUrl(urlParam);
+      setTitle(null);
+    }
 
     void (async () => {
       try {
@@ -374,6 +388,11 @@ function GuardianReadInner() {
         setTitle(data.title ?? "Article");
         setHtml(data.html ?? "");
         setSourceUrl(data.url ?? urlParam);
+        setArticleFetchClientCache(urlParam, {
+          title: data.title ?? "Article",
+          content: data.html ?? "",
+          url: data.url ?? urlParam,
+        });
         import("@/components/daily-tasks/daily-tasks-auto-detect")
           .then(({ tryIncrementGuardianHbrReadCounter }) =>
             tryIncrementGuardianHbrReadCounter(urlParam),
@@ -384,7 +403,9 @@ function GuardianReadInner() {
           setError(t("networkErrorTryAgain"));
         }
       } finally {
-        if (!articleLoadGen.current.isStale(loadGen)) setLoading(false);
+        if (!articleLoadGen.current.isStale(loadGen) && !hadClientCache) {
+          setLoading(false);
+        }
       }
     })();
   }, [urlParam, t]);

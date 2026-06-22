@@ -16,6 +16,11 @@ import { useTtsVoicePreference } from "@/hooks/use-tts-voice-preference";
 import { ArticleListenSeekBar } from "@/components/articles/article-listen-seek-bar";
 import { ArticleListenSpeedSelect } from "@/components/articles/article-listen-speed-select";
 import {
+  articleGoogleSpeechSupported,
+  startArticleGoogleSpeech,
+  type ArticleGoogleSpeechHandle,
+} from "@/lib/article-google-speech";
+import {
   articleBrowserSpeechSupported,
   startArticleBrowserSpeech,
   type ArticleBrowserSpeechHandle,
@@ -82,6 +87,7 @@ export function ArticleListenPlayer({
 
   const streamRef = useRef<ArticleTtsStream | null>(null);
   const browserSpeechRef = useRef<ArticleBrowserSpeechHandle | null>(null);
+  const googleSpeechRef = useRef<ArticleGoogleSpeechHandle | null>(null);
   const browserSentenceIdxRef = useRef(0);
   const audioRef = useRef<HTMLAudioElement>(null);
   const chunkUrlsRef = useRef<string[]>([]);
@@ -118,9 +124,6 @@ export function ArticleListenPlayer({
   );
   const suppressFollowScrollUntilRef = useRef(0);
 
-  const articleBodyReady =
-    !html.trim() || (listenPlan?.bodySentences.length ?? 0) > 0;
-
   const playbackEngine = useMemo(
     () =>
       resolveTtsEngineForPlayback(
@@ -130,11 +133,14 @@ export function ArticleListenPlayer({
     [openAiReady, ttsPrefs.engine],
   );
   const useBrowserPlayback = playbackEngine === "browser";
+  const useGooglePlayback = playbackEngine === "google";
+  const useLocalSpeechPlayback = useBrowserPlayback || useGooglePlayback;
   const playbackRate = clampPlaybackRate(ttsPrefs.playbackRate);
 
   // We intentionally avoid auto-prefetching audio chunks to minimize token spend.
 
   const injectedKeyRef = useRef("");
+  const bodySyncedKeyRef = useRef("");
 
   const tryInjectListenMarkers = useCallback(() => {
     if (!html) return false;
@@ -178,19 +184,35 @@ export function ArticleListenPlayer({
     if (audio) audio.volume = volume;
   }, [volume]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!bodyContentReadyRef) return;
     bodyContentReadyRef.current = onArticleBodyReady;
+
+    // ArticleReadBody often paints before this dynamic chunk finishes loading.
+    const syncKey = `${cacheKey}:${html.length}:${html.slice(0, 32)}`;
+    const root = articleBodyRef.current;
+    if (root?.textContent?.trim() && bodySyncedKeyRef.current !== syncKey) {
+      bodySyncedKeyRef.current = syncKey;
+      onArticleBodyReady();
+    }
+
     return () => {
       bodyContentReadyRef.current = null;
     };
-  }, [bodyContentReadyRef, onArticleBodyReady]);
+  }, [
+    articleBodyRef,
+    bodyContentReadyRef,
+    cacheKey,
+    html,
+    onArticleBodyReady,
+  ]);
 
-  const highlightSentence = useCallback(
+  const applyDomHighlight = useCallback(
     (globalIndex: number) => {
-      setListenProgressIdx((prev) =>
-        prev === globalIndex ? prev : globalIndex,
-      );
+      if (globalIndex < 0) {
+        setActiveArticleListenSentence(-1, articleBodyRef.current);
+        return;
+      }
       const bodyIndex =
         globalIndex >= titleSentenceCount
           ? globalIndex - titleSentenceCount
@@ -202,6 +224,16 @@ export function ArticleListenPlayer({
       });
     },
     [articleBodyRef, titleSentenceCount],
+  );
+
+  const highlightSentence = useCallback(
+    (globalIndex: number) => {
+      setListenProgressIdx((prev) =>
+        prev === globalIndex ? prev : globalIndex,
+      );
+      applyDomHighlight(globalIndex);
+    },
+    [applyDomHighlight],
   );
 
   useEffect(() => {
@@ -236,20 +268,18 @@ export function ArticleListenPlayer({
   }, [listenState]);
 
   useLayoutEffect(() => {
-    const root = articleBodyRef.current;
-    const before = countArticleListenMarkers(root);
     tryInjectListenMarkers();
-    const after = countArticleListenMarkers(root);
-    if (after > before && listenProgressIdx >= 0) {
-      highlightSentence(listenProgressIdx);
-    }
+  }, [bodyContentGen, html, tryInjectListenMarkers]);
+
+  useLayoutEffect(() => {
+    if (listenProgressIdx < 0) return;
+    if (listenState !== "playing" && listenState !== "paused") return;
+    applyDomHighlight(listenProgressIdx);
   }, [
-    articleBodyRef,
+    applyDomHighlight,
     bodyContentGen,
-    highlightSentence,
-    html,
     listenProgressIdx,
-    tryInjectListenMarkers,
+    listenState,
   ]);
 
   const revokeChunkUrls = useCallback(() => {
@@ -259,6 +289,11 @@ export function ArticleListenPlayer({
     chunkUrlsRef.current = [];
   }, []);
 
+  const stopGooglePlayback = useCallback(() => {
+    googleSpeechRef.current?.stop();
+    googleSpeechRef.current = null;
+  }, []);
+
   const stopBrowserPlayback = useCallback(() => {
     browserSpeechRef.current?.stop();
     browserSpeechRef.current = null;
@@ -266,6 +301,7 @@ export function ArticleListenPlayer({
   }, []);
 
   const stopPlayback = useCallback(() => {
+    stopGooglePlayback();
     stopBrowserPlayback();
     stoppedRef.current = true;
     pausedRef.current = false;
@@ -284,7 +320,7 @@ export function ArticleListenPlayer({
     setListenProgressIdx(-1);
     setActiveArticleListenSentence(-1, articleBodyRef.current);
     setListenState("idle");
-  }, [articleBodyRef, revokeChunkUrls, stopBrowserPlayback]);
+  }, [articleBodyRef, revokeChunkUrls, stopBrowserPlayback, stopGooglePlayback]);
 
   const disposeStream = useCallback(() => {
     streamRef.current?.abort();
@@ -626,6 +662,55 @@ export function ArticleListenPlayer({
   // NOTE: avoid auto-prefetching TTS chunks (expensive). We only create the
   // stream and synthesize audio after the user presses Play.
 
+  const startGooglePlayback = useCallback(
+    (startIndex = 0) => {
+      if (!allSentences.length || !articleGoogleSpeechSupported()) return;
+
+      tryInjectListenMarkers();
+      suppressFollowScrollUntilRef.current = Date.now() + 4_000;
+      stopPlayback();
+      stoppedRef.current = false;
+      pausedRef.current = false;
+      setError(null);
+      setScrubProgress(null);
+
+      const idx = Math.max(
+        0,
+        Math.min(startIndex, Math.max(0, allSentences.length - 1)),
+      );
+      browserSentenceIdxRef.current = idx;
+      setListenProgressIdx(idx);
+      requestAnimationFrame(() => {
+        tryInjectListenMarkers();
+        applyDomHighlight(idx);
+      });
+
+      googleSpeechRef.current = startArticleGoogleSpeech(allSentences, {
+        startIndex: idx,
+        rate: playbackRate,
+        lang: "en",
+        onSentenceIndex: (index) => {
+          if (index >= 0) {
+            browserSentenceIdxRef.current = index;
+            setBrowserProgressIdx(index);
+            setListenProgressIdx(index);
+            applyDomHighlight(index);
+          }
+        },
+        onState: (state) => {
+          if (state === "playing") setListenState("playing");
+          else if (state === "paused") setListenState("paused");
+          else {
+            setListenProgressIdx(-1);
+            setActiveArticleListenSentence(-1, articleBodyRef.current);
+            setListenState("idle");
+          }
+        },
+      });
+    },
+    [allSentences, applyDomHighlight, articleBodyRef, highlightSentence, playbackRate, stopPlayback, tryInjectListenMarkers],
+  );
+
   const startBrowserPlayback = useCallback(
     (startIndex = 0) => {
       if (!allSentences.length || !articleBrowserSpeechSupported()) return;
@@ -643,7 +728,11 @@ export function ArticleListenPlayer({
         Math.min(startIndex, Math.max(0, allSentences.length - 1)),
       );
       browserSentenceIdxRef.current = idx;
-      highlightSentence(idx);
+      setListenProgressIdx(idx);
+      requestAnimationFrame(() => {
+        tryInjectListenMarkers();
+        applyDomHighlight(idx);
+      });
 
       browserSpeechRef.current = startArticleBrowserSpeech(allSentences, {
         startIndex: idx,
@@ -652,7 +741,8 @@ export function ArticleListenPlayer({
           if (index >= 0) {
             browserSentenceIdxRef.current = index;
             setBrowserProgressIdx(index);
-            highlightSentence(index);
+            setListenProgressIdx(index);
+            applyDomHighlight(index);
           }
         },
         onState: (state) => {
@@ -666,7 +756,7 @@ export function ArticleListenPlayer({
         },
       });
     },
-    [allSentences, articleBodyRef, highlightSentence, playbackRate, stopPlayback, tryInjectListenMarkers],
+    [allSentences, applyDomHighlight, articleBodyRef, highlightSentence, playbackRate, stopPlayback, tryInjectListenMarkers],
   );
 
   const startOpenAiPlayback = useCallback(() => {
@@ -720,12 +810,22 @@ export function ArticleListenPlayer({
   ]);
 
   const startPlayback = useCallback(() => {
-    if (useBrowserPlayback) {
+    if (useGooglePlayback) {
+      startGooglePlayback(browserSentenceIdxRef.current);
+      return;
+    }
+    if (useLocalSpeechPlayback) {
       startBrowserPlayback(browserSentenceIdxRef.current);
       return;
     }
     startOpenAiPlayback();
-  }, [startBrowserPlayback, startOpenAiPlayback, useBrowserPlayback]);
+  }, [
+    startBrowserPlayback,
+    startGooglePlayback,
+    startOpenAiPlayback,
+    useBrowserPlayback,
+    useGooglePlayback,
+  ]);
 
   const playbackRateRef = useRef(playbackRate);
   useEffect(() => {
@@ -737,13 +837,25 @@ export function ArticleListenPlayer({
     if (prev === playbackRate) return;
 
     if (
-      useBrowserPlayback &&
+      useLocalSpeechPlayback &&
       listenState === "playing" &&
       browserSentenceIdxRef.current >= 0
     ) {
-      startBrowserPlayback(browserSentenceIdxRef.current);
+      if (useGooglePlayback) {
+        startGooglePlayback(browserSentenceIdxRef.current);
+      } else {
+        startBrowserPlayback(browserSentenceIdxRef.current);
+      }
     }
-  }, [listenState, playbackRate, startBrowserPlayback, useBrowserPlayback]);
+  }, [
+    listenState,
+    playbackRate,
+    startBrowserPlayback,
+    startGooglePlayback,
+    useBrowserPlayback,
+    useGooglePlayback,
+    useLocalSpeechPlayback,
+  ]);
 
   const onAudioEnded = useCallback(() => {
     if (pausedRef.current || stoppedRef.current) return;
@@ -791,6 +903,7 @@ export function ArticleListenPlayer({
     stopPlayback();
     disposeStream();
     injectedKeyRef.current = "";
+    bodySyncedKeyRef.current = "";
   }, [cacheKey, disposeStream, stopPlayback]);
 
   const speechKey = `${speechText.length}:${speechText.slice(0, 80)}`;
@@ -826,18 +939,28 @@ export function ArticleListenPlayer({
 
   const pausePlayback = useCallback(() => {
     pausedRef.current = true;
-    if (useBrowserPlayback) {
+    if (useGooglePlayback) {
+      googleSpeechRef.current?.pause();
+      setListenState("paused");
+      return;
+    }
+    if (useLocalSpeechPlayback) {
       browserSpeechRef.current?.pause();
       setListenState("paused");
       return;
     }
     audioRef.current?.pause();
     setListenState("paused");
-  }, [useBrowserPlayback]);
+  }, [useBrowserPlayback, useGooglePlayback]);
 
   const resumePlayback = useCallback(() => {
     pausedRef.current = false;
-    if (useBrowserPlayback) {
+    if (useGooglePlayback) {
+      googleSpeechRef.current?.resume();
+      setListenState("playing");
+      return;
+    }
+    if (useLocalSpeechPlayback) {
       browserSpeechRef.current?.resume();
       setListenState("playing");
       return;
@@ -851,11 +974,13 @@ export function ArticleListenPlayer({
     } else {
       setListenState("playing");
     }
-  }, [playOpenAiChunk, useBrowserPlayback]);
+  }, [playOpenAiChunk, useBrowserPlayback, useGooglePlayback]);
 
   if (
     playbackEngine === "off" ||
-    (!articleBrowserSpeechSupported() && openAiReady === false)
+    (!articleGoogleSpeechSupported() &&
+      !articleBrowserSpeechSupported() &&
+      openAiReady === false)
   ) {
     return null;
   }
@@ -890,7 +1015,7 @@ export function ArticleListenPlayer({
     return idx >= 0 ? (allSentences[idx] ?? null) : null;
   };
 
-  const transportDuration = useBrowserPlayback
+  const transportDuration = useLocalSpeechPlayback
     ? sentenceDurations.reduce((sum, d) => sum + d, 0)
     : getOpenAiTotalDuration();
 
@@ -910,7 +1035,7 @@ export function ArticleListenPlayer({
     getOpenAiBufferedSec() / Math.max(transportDuration, 1),
   );
 
-  const liveProgress = useBrowserPlayback
+  const liveProgress = useLocalSpeechPlayback
     ? Math.min(
         1,
         browserElapsedSec / Math.max(transportDuration, 1),
@@ -924,13 +1049,13 @@ export function ArticleListenPlayer({
   const elapsedSec =
     scrubProgress != null
       ? scrubProgress * transportDuration
-      : useBrowserPlayback
+      : useLocalSpeechPlayback
         ? browserElapsedSec
         : openAiElapsedSec;
 
   const seekBarProgress = displayProgress;
   const seekBarBuffered =
-    !useBrowserPlayback &&
+    !useLocalSpeechPlayback &&
     listenState !== "idle" &&
     openAiBufferedProgress > liveProgress + 0.002
       ? openAiBufferedProgress
@@ -939,7 +1064,7 @@ export function ArticleListenPlayer({
 
   const transportHint = (() => {
     if (listenState !== "idle") return null;
-    if (useBrowserPlayback) return t("articleListenSubtitleStream");
+    if (useLocalSpeechPlayback) return t("articleListenSubtitleStream");
     if (ttsProgress && ttsProgress.current < ttsProgress.total) {
       return t("articleListenProgress")
         .replace("{current}", String(ttsProgress.current))
@@ -970,8 +1095,9 @@ export function ArticleListenPlayer({
     const idx = Math.max(0, Math.min(allSentences.length - 1, index));
     tryInjectListenMarkers();
     setScrubProgress(null);
-    if (useBrowserPlayback) {
-      startBrowserPlayback(idx);
+    if (useLocalSpeechPlayback) {
+      if (useGooglePlayback) startGooglePlayback(idx);
+      else startBrowserPlayback(idx);
       return;
     }
     const timeline = getOpenAiSentenceTimeline();
@@ -984,14 +1110,15 @@ export function ArticleListenPlayer({
     setScrubProgress(null);
     tryInjectListenMarkers();
     if (!allSentences.length) return;
-    if (useBrowserPlayback) {
+    if (useLocalSpeechPlayback) {
       const time = progress * transportDuration;
       const timeline = buildArticleListenTimeline(allSentences, transportDuration);
       const idx = findSentenceAtGlobalTime(time, timeline);
       if (idx >= 0) {
         lastHighlightGlobalRef.current = idx;
         highlightSentence(idx);
-        startBrowserPlayback(idx);
+        if (useGooglePlayback) startGooglePlayback(idx);
+        else startBrowserPlayback(idx);
       }
       return;
     }
@@ -1141,7 +1268,7 @@ export function ArticleListenPlayer({
                 listenState === "buffering" ||
                 Boolean(
                   listenState === "idle" &&
-                    !useBrowserPlayback &&
+                    !useLocalSpeechPlayback &&
                     ttsProgress &&
                     ttsProgress.current < 1,
                 )

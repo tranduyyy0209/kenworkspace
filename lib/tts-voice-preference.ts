@@ -17,7 +17,7 @@ export const OPENAI_TTS_VOICE_IDS = OPENAI_TTS_VOICE_OPTIONS.map(
   (v) => v.id,
 ) as OpenAiTtsVoiceId[];
 
-export type TtsVoiceEngine = "auto" | "openai" | "browser";
+export type TtsVoiceEngine = "auto" | "google" | "openai" | "browser";
 
 /** Article listen / browser TTS playback rate (0.5–2). */
 export const TTS_PLAYBACK_RATE_MIN = 0.5;
@@ -40,7 +40,7 @@ const STORAGE_KEY = "ken_tts_voice_prefs_v2";
 export const TTS_VOICE_CHANGE_EVENT = "ken-tts-voice-change";
 
 const DEFAULT_PREFS: TtsVoicePrefs = {
-  engine: "browser",
+  engine: "google",
   openaiVoice: OPENAI_TTS_VOICE as OpenAiTtsVoiceId,
   browserVoiceUri: "",
   playbackRate: 1,
@@ -76,7 +76,10 @@ export function readTtsVoicePrefs(): TtsVoicePrefs {
     const o = JSON.parse(raw) as Partial<TtsVoicePrefs>;
     return {
       engine:
-        o.engine === "openai" || o.engine === "browser" || o.engine === "auto"
+        o.engine === "openai" ||
+        o.engine === "browser" ||
+        o.engine === "google" ||
+        o.engine === "auto"
           ? o.engine
           : DEFAULT_PREFS.engine,
       openaiVoice:
@@ -172,13 +175,13 @@ export function preferredRealtimeVoice(): OpenAiTtsVoiceId {
 export function resolveTtsEngineForPlayback(
   openAiAvailable: boolean,
   engine: TtsVoiceEngine = readTtsVoicePrefs().engine,
-): "openai" | "browser" | "off" {
+): "openai" | "google" | "browser" | "off" {
   const browser = speechSynthesisSupported();
-  if (!openAiAvailable && !browser) return "off";
-  if (engine === "browser") return browser ? "browser" : "off";
+  if (engine === "google") return "google";
+  if (engine === "browser") return browser ? "browser" : "google";
   if (engine === "openai") {
-    return openAiAvailable ? "openai" : browser ? "browser" : "off";
+    return openAiAvailable ? "openai" : "google";
   }
-  // auto: free browser voice first
-  return browser ? "browser" : openAiAvailable ? "openai" : "off";
+  // auto: Google Translate voice (free, natural) → browser → OpenAI
+  return "google";
 }

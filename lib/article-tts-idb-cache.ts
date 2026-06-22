@@ -3,7 +3,7 @@
 const DB_NAME = "kfc-article-tts-v1";
 const STORE = "audio";
 const DB_VERSION = 1;
-const MAX_ENTRIES = 24;
+const MAX_ENTRIES = 80;
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
