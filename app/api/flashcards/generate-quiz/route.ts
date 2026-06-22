@@ -25,6 +25,7 @@ import {
 } from "@/lib/flashcard-quiz-text-sanitize";
 import { formatContextQuizOptionLabel } from "@/lib/flashcard-context-gloss";
 import { shuffleQuizMcOptions } from "@/lib/flashcard-quiz-present";
+import { sanitizeGenerateQuizRequestBody } from "@/lib/flashcard-generate-quiz-body";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const MODEL = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
@@ -316,8 +317,10 @@ export async function POST(req: Request) {
 
   let body: z.infer<typeof bodySchema>;
   try {
-    body = bodySchema.parse(await req.json());
-  } catch {
+    const raw = await req.json();
+    body = bodySchema.parse(sanitizeGenerateQuizRequestBody(raw));
+  } catch (e) {
+    console.error("flashcards generate-quiz invalid body", e);
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
 

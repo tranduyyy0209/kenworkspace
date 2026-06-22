@@ -590,6 +590,8 @@ async function runVocabReminderSweepImpl(
 
   let sent = 0;
   let errors = 0;
+  let dedupedUsers = 0;
+  let emptyQueueUsers = 0;
 
   for (const [userId, userSubs] of subsByUser) {
     const userWords = flashByUser.get(userId) ?? [];
@@ -600,10 +602,16 @@ async function runVocabReminderSweepImpl(
       siteUrl,
       vocabOffsets.get(userId) ?? 0,
     );
-    if (payloads.length === 0) continue;
+    if (payloads.length === 0) {
+      emptyQueueUsers += 1;
+      continue;
+    }
 
     const shouldSend = await tryLogVocabSent(db, userId, bucket);
-    if (!shouldSend) continue;
+    if (!shouldSend) {
+      dedupedUsers += 1;
+      continue;
+    }
 
     await bumpVocabPushOffset(db, userId, payloads.length);
 
@@ -628,7 +636,16 @@ async function runVocabReminderSweepImpl(
     }
   }
 
-  return { sent, errors, skipped: "" };
+  return {
+    sent,
+    errors,
+    skipped:
+      sent === 0 && dedupedUsers > 0
+        ? `deduped this ${VOCAB_PUSH_BUCKET_MINUTES}m bucket (${dedupedUsers} users)`
+        : sent === 0 && emptyQueueUsers > 0
+          ? `empty queue (${emptyQueueUsers} users)`
+          : "",
+  };
 }
 
 export type VocabTestPushResult = {

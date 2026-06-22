@@ -189,6 +189,40 @@ export async function deleteVocabPushGate(
   if (error) throw error;
 }
 
+/** Drop gates that block all future word pushes (unsubscribed user, ignored for days, etc.). */
+export const STALE_VOCAB_GATE_MS = 36 * 60 * 60 * 1000;
+const STUCK_AFTER_RETRY_MS = 6 * 60 * 60 * 1000;
+
+export async function pruneStaleVocabPushGates(
+  db: SupabaseClient,
+  opts?: { subscribedUserIds?: ReadonlySet<string> },
+): Promise<number> {
+  const { data, error } = await db
+    .from("vocab_push_gate")
+    .select("user_id,first_pushed_at,retry_sent");
+  if (error) {
+    if (isMissingVocabPushGateTable(error)) return 0;
+    throw error;
+  }
+
+  const now = Date.now();
+  let pruned = 0;
+  for (const row of data ?? []) {
+    const userId = row.user_id as string;
+    const pushedAt = new Date(row.first_pushed_at as string).getTime();
+    const ageMs = now - pushedAt;
+    const unsubscribed =
+      opts?.subscribedUserIds != null && !opts.subscribedUserIds.has(userId);
+    const stale = ageMs > STALE_VOCAB_GATE_MS;
+    const stuckAfterRetry =
+      row.retry_sent === true && ageMs > STUCK_AFTER_RETRY_MS;
+    if (!unsubscribed && !stale && !stuckAfterRetry) continue;
+    await deleteVocabPushGate(db, userId);
+    pruned += 1;
+  }
+  return pruned;
+}
+
 export async function completeVocabPushGatePass(
   db: SupabaseClient,
   userId: string,

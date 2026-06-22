@@ -1,5 +1,5 @@
 /** Client-side timing for in-app Word practice popups (matches server 15 min pass delay). */
-export const VOCAB_GATE_IN_APP_INTERVAL_MS = 15 * 60 * 1000;
+export const VOCAB_GATE_IN_APP_INTERVAL_MS = 5 * 60 * 1000;
 
 const DISMISS_UNTIL_KEY = "vocab_gate_dismiss_until_v1";
 

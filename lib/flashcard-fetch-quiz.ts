@@ -27,6 +27,11 @@ import {
 } from "@/lib/flashcard-quiz-order";
 import { buildPassageCloze } from "@/lib/flashcard-quiz-passage";
 import { isValidAiPassageBlock } from "@/lib/flashcard-passage-validate";
+import {
+  GENERATE_QUIZ_POOL_HINTS_MAX,
+  type GenerateQuizRequestBody,
+  sanitizeGenerateQuizRequestBody,
+} from "@/lib/flashcard-generate-quiz-body";
 import { quizHasAnyStep } from "@/lib/flashcard-quiz-practice";
 import {
   prepareInstantPracticeRound,
@@ -234,16 +239,16 @@ function buildQuizPayload(
   sessionKey?: string,
   mode?: "passageOnly" | "orderOnly",
   practiceFast?: boolean,
-) {
+): GenerateQuizRequestBody {
   const topicHints = pool
     .filter((c) => c.id !== card.id)
-    .slice(0, 24)
+    .slice(0, GENERATE_QUIZ_POOL_HINTS_MAX)
     .map((c) => ({
       word: cardLemma(c),
       definition: (c.definition || "").replace(/<[^>]+>/g, " ").slice(0, 120),
     }));
 
-  return {
+  return sanitizeGenerateQuizRequestBody({
     card: {
       word: card.word,
       definition: card.definition,
@@ -255,7 +260,7 @@ function buildQuizPayload(
     passageOnly: mode === "passageOnly" ? true : undefined,
     orderOnly: mode === "orderOnly" ? true : undefined,
     practiceFast: practiceFast ? true : undefined,
-  };
+  }) as GenerateQuizRequestBody;
 }
 
 function orderNeedsFreshAi(

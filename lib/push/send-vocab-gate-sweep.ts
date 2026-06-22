@@ -6,6 +6,7 @@ import {
   insertVocabPushGate,
   isMissingVocabPushGateTable,
   markVocabGateRetrySent,
+  pruneStaleVocabPushGates,
   type VocabPushGateRow,
 } from "@/lib/push/vocab-push-gate-db";
 import {
@@ -135,12 +136,23 @@ export async function runVocabGateReminderSweep(
   db: SupabaseClient,
   siteUrl: string,
   subsByUser: Map<string, { endpoint: string; p256dh: string; auth: string }[]>,
-): Promise<{ sent: number; errors: number; skipped: string }> {
+): Promise<{
+  sent: number;
+  errors: number;
+  skipped: string;
+  pruned?: number;
+  pendingReminders?: number;
+  newGates?: number;
+}> {
   if (isVocabPushQuietNow()) {
     return { sent: 0, errors: 0, skipped: "vocab quiet hours" };
   }
 
   const subscribedUserIds = [...subsByUser.keys()];
+  const pruned = await pruneStaleVocabPushGates(db, {
+    subscribedUserIds: new Set(subscribedUserIds),
+  });
+
   let gates: Map<string, VocabPushGateRow>;
   try {
     gates = await fetchVocabPushGates(db, subscribedUserIds);
@@ -150,6 +162,7 @@ export async function runVocabGateReminderSweep(
         sent: 0,
         errors: 0,
         skipped: "vocab_push_gate table missing — apply scripts/sql/vocab_push_gate.sql",
+        pruned,
       };
     }
     throw e;
@@ -162,13 +175,15 @@ export async function runVocabGateReminderSweep(
 
   const anyUserCards = [...flashByUser.values()].some((a) => a.length > 0);
   if (ieltsWords.length === 0 && !anyUserCards) {
-    return { sent: 0, errors: 0, skipped: "no vocab items" };
+    return { sent: 0, errors: 0, skipped: "no vocab items", pruned };
   }
 
   const bucket = fifteenMinuteBucket();
   const now = Date.now();
   let sent = 0;
   let errors = 0;
+  let pendingReminders = 0;
+  let newGates = 0;
 
   for (const [userId, userSubs] of subsByUser) {
     const gate = gates.get(userId);
@@ -178,24 +193,26 @@ export async function runVocabGateReminderSweep(
     if (gate) {
       const item = gateRowToVocabItem(gate);
       const pushedAt = new Date(gate.first_pushed_at).getTime();
-      const retryDue = !gate.retry_sent && now >= pushedAt + VOCAB_RETRY_DELAY_MS;
-      if (!retryDue) continue;
+      const pendingBucket = fifteenMinuteBucket();
+      const shouldSend = await tryLogVocabSent(
+        db,
+        userId,
+        `gate_pending_${pendingBucket}`,
+      );
+      if (!shouldSend) continue;
 
-      const dedupeKind = `vocab_gate_retry_${gate.word_key}`;
-      const shouldSend = await tryLogVocabSent(db, userId, dedupeKind);
-      if (!shouldSend) {
-        await markVocabGateRetrySent(db, userId);
-        continue;
-      }
-
+      const isRetry = now >= pushedAt + VOCAB_RETRY_DELAY_MS;
       const payload = buildGatePayload(item, siteUrl, {
-        isRetry: true,
-        tag: `vocab-gate-retry-${gate.word_key}`,
+        isRetry,
+        tag: `vocab-gate-pending-${pendingBucket}`,
       });
       const r = await sendPayloadsToUser(db, userSubs, payload);
       sent += r.sent;
       errors += r.errors;
-      await markVocabGateRetrySent(db, userId);
+      pendingReminders += 1;
+      if (isRetry && !gate.retry_sent) {
+        await markVocabGateRetrySent(db, userId);
+      }
       continue;
     }
 
@@ -206,7 +223,7 @@ export async function runVocabGateReminderSweep(
     const item = pickWordAtCursor(queue, cursor);
     if (!item) continue;
 
-    const shouldSend = await tryLogVocabSent(db, userId, `vocab_gate_${bucket}`);
+    const shouldSend = await tryLogVocabSent(db, userId, `gate_new_${bucket}`);
     if (!shouldSend) continue;
 
     const payload = buildGatePayload(item, siteUrl, {
@@ -218,9 +235,10 @@ export async function runVocabGateReminderSweep(
     errors += r.errors;
 
     await insertVocabPushGate(db, vocabItemToGateInsert(userId, item));
+    newGates += 1;
   }
 
-  return { sent, errors, skipped: "" };
+  return { sent, errors, skipped: "", pruned, pendingReminders, newGates };
 }
 
 /** Cron entry: load all push subscriptions then run the vocab-gate sweep. */
