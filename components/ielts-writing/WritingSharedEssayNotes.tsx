@@ -26,7 +26,6 @@ import {
 import type { RichTextEditorHandle } from "@/components/RichTextEditor";
 import {
   essayPlainTextFromHtml,
-  essaySelectionPlainOffsets,
   WRITING_ESSAY_SEGMENT_IDS,
 } from "@/lib/ielts-writing-feedback";
 import { useI18n } from "@/components/i18n-provider";
@@ -143,11 +142,9 @@ export function WritingSharedEssayNotes({
         task === 1
           ? WRITING_ESSAY_SEGMENT_IDS.task1
           : WRITING_ESSAY_SEGMENT_IDS.task2;
-      const offsets = meta
-        ? essaySelectionPlainOffsets(html, text, meta.approxPlainStart)
-        : null;
-      const start = offsets?.start ?? 0;
-      const end = offsets?.end ?? text.trim().length;
+      const start = meta?.approxPlainStart ?? 0;
+      const end =
+        meta?.approxPlainEnd ?? start + Math.max(0, text.trim().length);
       const highlightId = highlights.find(
         (h) => h.segmentId === segmentId && start >= h.start && end <= h.end,
       )?.id;

@@ -44,23 +44,31 @@ export function editorPlainText(editor: Editor): string {
   return editor.state.doc.textBetween(0, editor.state.doc.content.size, " ");
 }
 
+/** Map plain-text offset (TipTap `textBetween(…, " ")`) to a document position. */
+function plainOffsetToDocPos(editor: Editor, plainOffset: number): number | null {
+  if (plainOffset < 0) return null;
+  const doc = editor.state.doc;
+  const size = doc.content.size;
+  let lo = 0;
+  let hi = size;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    const len = doc.textBetween(0, mid, " ").length;
+    if (len < plainOffset) lo = mid + 1;
+    else hi = mid;
+  }
+  if (doc.textBetween(0, lo, " ").length !== plainOffset) return null;
+  return lo;
+}
+
 export function plainOffsetsToDocRange(
   editor: Editor,
   start: number,
   end: number,
 ): { from: number; to: number } | null {
   if (start < 0 || end <= start) return null;
-  let plain = 0;
-  let from: number | null = null;
-  let to: number | null = null;
-  editor.state.doc.descendants((node, pos) => {
-    if (!node.isText || !node.text) return;
-    for (let i = 0; i < node.text.length; i++) {
-      if (plain === start) from = pos + i;
-      if (plain === end - 1) to = pos + i + 1;
-      plain++;
-    }
-  });
+  const from = plainOffsetToDocPos(editor, start);
+  const to = plainOffsetToDocPos(editor, end);
   if (from == null || to == null || to <= from) return null;
   return { from, to };
 }
