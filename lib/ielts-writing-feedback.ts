@@ -244,12 +244,12 @@ export function buildWritingFeedbackUserText(
 ): string {
   return `Return JSON in this exact shape:
 {
-  "overall_band": number,
+  "overall_band": number (half-band float e.g. 6.0 or 6.5),
   "criteria": {
-    "task_achievement": { "band": number, "summary": string, "strengths": string[], "to_improve": string[] },
-    "coherence_cohesion": { "band": number, "summary": string, "strengths": string[], "to_improve": string[] },
-    "lexical_resource": { "band": number, "summary": string, "strengths": string[], "to_improve": string[] },
-    "grammatical_range": { "band": number, "summary": string, "strengths": string[], "to_improve": string[] }
+    "task_achievement": { "band": number (half-band float e.g. 5.5), "summary": string, "strengths": string[], "to_improve": string[] },
+    "coherence_cohesion": { "band": number (half-band float e.g. 5.5), "summary": string, "strengths": string[], "to_improve": string[] },
+    "lexical_resource": { "band": number (half-band float e.g. 5.5), "summary": string, "strengths": string[], "to_improve": string[] },
+    "grammatical_range": { "band": number (half-band float e.g. 5.5), "summary": string, "strengths": string[], "to_improve": string[] }
   },
   "edits": [
     { "quote": string, "issue": string, "suggestion": string, "focus": "task"|"cohesion"|"vocabulary"|"grammar"|"naturalness" }
