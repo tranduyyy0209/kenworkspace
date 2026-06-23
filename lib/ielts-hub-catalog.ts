@@ -293,7 +293,7 @@ function listeningPartTitle(
       listeningPartContentCam1019[
         `${setId}|${testId}` as keyof typeof listeningPartContentCam1019
       ];
-    const overlayPart = overlay?.[key];
+    const overlayPart = (overlay as Partial<PartContentMap>)?.[key];
     if (overlayPart) {
       const overlayTitle = normalizeListeningTitle(
         extractTopicFromPartData(overlayPart, testLabel),
