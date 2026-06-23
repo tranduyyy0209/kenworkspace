@@ -2886,8 +2886,7 @@ export function DolphinOpenProfilePairPanel({
           <button
             type="button"
             onClick={() => void handleStopProfiles()}
-            disabled={!allowed}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-300 bg-white px-4 py-3 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-800 dark:bg-zinc-900 dark:text-red-300 dark:hover:bg-red-950/40"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-300 bg-white px-4 py-3 text-sm font-semibold text-red-700 transition hover:bg-red-50 dark:border-red-800 dark:bg-zinc-900 dark:text-red-300 dark:hover:bg-red-950/40"
           >
             {busy ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

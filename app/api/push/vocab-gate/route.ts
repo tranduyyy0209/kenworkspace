@@ -1,16 +1,10 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { resolveVocabGateChallenge } from "@/lib/vocab-gate-challenge-server";
-import { fetchVocabReminderCount } from "@/lib/push/ensure-vocab-gate-for-user";
 import {
-  deleteVocabPushGate,
   fetchVocabPushGates,
   isMissingVocabPushGateTable,
 } from "@/lib/push/vocab-push-gate-db";
-import {
-  VOCAB_AI_DAILY_TARGET,
-  isVocabAiDailyComplete,
-} from "@/lib/vocab-ai-daily";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 /** GET — current vocab push gate challenge for this user (if any). */
@@ -26,17 +20,6 @@ export async function GET(req: Request) {
 
   const db = supabaseForUserData();
   try {
-    const reminderCount = await fetchVocabReminderCount(db, user.id);
-    if (isVocabAiDailyComplete(reminderCount)) {
-      await deleteVocabPushGate(db, user.id).catch(() => {});
-      return NextResponse.json({
-        pending: false,
-        dailyComplete: true,
-        reminderCount,
-        reminderTarget: VOCAB_AI_DAILY_TARGET,
-      });
-    }
-
     const gates = await fetchVocabPushGates(db, [user.id]);
     const row = gates.get(user.id);
     const challenge = await resolveVocabGateChallenge(db, user.id, row, {

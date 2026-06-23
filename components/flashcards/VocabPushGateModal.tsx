@@ -106,16 +106,6 @@ export function VocabPushGateModal({
             openAuthModal({ blocking: true });
             return;
           }
-        } else {
-          const ensureData = (await ensureRes.json()) as {
-            dailyComplete?: boolean;
-          };
-          if (ensureData.dailyComplete) {
-            setChallenge(null);
-            setMissing(true);
-            void refreshDailyTasksRef.current();
-            return;
-          }
         }
       }
 
@@ -138,13 +128,6 @@ export function VocabPushGateModal({
           challenge?: VocabGateChallenge;
           error?: string;
         };
-
-        if (data.dailyComplete) {
-          setChallenge(null);
-          setMissing(true);
-          void refreshDailyTasksRef.current();
-          return;
-        }
 
         if (!res.ok) {
           setChallenge(null);

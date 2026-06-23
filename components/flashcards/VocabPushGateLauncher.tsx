@@ -4,27 +4,17 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VocabPushGateModal } from "@/components/flashcards/VocabPushGateModal";
 import { useVocabGateInAppSchedule } from "@/components/flashcards/use-vocab-gate-in-app-schedule";
-import { useDailyTasks } from "@/components/daily-tasks/daily-tasks-context";
 import { VOCAB_GATE_OPEN_EVENT } from "@/lib/vocab-gate-open";
 import { snoozeVocabGatePopup } from "@/lib/vocab-gate-in-app-schedule";
-import {
-  VOCAB_AI_COUNTER_KEY,
-  isVocabAiDailyComplete,
-} from "@/lib/vocab-ai-daily";
 
 function VocabPushGateLauncherInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { counters } = useDailyTasks();
   const [open, setOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   const urlCardId = searchParams.get("cardId");
   const urlWordKey = searchParams.get("wordKey");
-
-  const vocabCount = counters[VOCAB_AI_COUNTER_KEY] ?? 0;
-
-  const vocabDailyComplete = isVocabAiDailyComplete(vocabCount);
 
   const stripVocabGateFromUrl = useCallback(() => {
     if (!searchParams.get("vocabGate")) return;
@@ -37,13 +27,9 @@ function VocabPushGateLauncherInner() {
   }, [router, searchParams]);
 
   const openPopup = useCallback(() => {
-    if (isVocabAiDailyComplete(vocabCount)) {
-      stripVocabGateFromUrl();
-      return;
-    }
     setOpen(true);
     setReloadKey((k) => k + 1);
-  }, [vocabCount, stripVocabGateFromUrl]);
+  }, []);
 
   const handleClose = useCallback(() => {
     setOpen(false);
@@ -60,13 +46,9 @@ function VocabPushGateLauncherInner() {
 
   useEffect(() => {
     if (searchParams.get("vocabGate") === "1") {
-      if (vocabDailyComplete) {
-        stripVocabGateFromUrl();
-        return;
-      }
       openPopup();
     }
-  }, [searchParams, openPopup, vocabDailyComplete, stripVocabGateFromUrl]);
+  }, [searchParams, openPopup]);
 
   useEffect(() => {
     const onOpen = () => openPopup();
@@ -88,12 +70,6 @@ function VocabPushGateLauncherInner() {
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
   }, [router, openPopup]);
 
-  useEffect(() => {
-    if (open && vocabDailyComplete) {
-      setOpen(false);
-      stripVocabGateFromUrl();
-    }
-  }, [open, vocabDailyComplete, stripVocabGateFromUrl]);
 
   const handleScheduleOpen = useCallback(() => {
     openPopup();

@@ -167,8 +167,7 @@ export async function hydrateVocabGateChallengeFromLive(
     fresh = await loadWordKeyChallenge(db, userId, gateRow.word_key);
   }
   if (!fresh) {
-    await deleteVocabPushGate(db, userId).catch(() => {});
-    return null;
+    return base;
   }
 
   const merged: VocabGateChallenge = {

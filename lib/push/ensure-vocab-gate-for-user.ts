@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { appLocalDateYmd } from "@/lib/app-timezone";
 import {
-  deleteVocabPushGate,
   fetchVocabNextSendAt,
   fetchVocabPushGates,
   insertVocabPushGate,
@@ -88,18 +87,6 @@ export async function ensureVocabGateForUser(
   const force = opts?.force === true;
   const reminderTarget = VOCAB_AI_DAILY_TARGET;
   const reminderCount = await fetchVocabReminderCount(db, userId);
-
-  if (reminderCount >= reminderTarget) {
-    await deleteVocabPushGate(db, userId).catch(() => {});
-    return {
-      shouldShowPopup: false,
-      pending: false,
-      dailyComplete: true,
-      quietHours: false,
-      reminderCount,
-      reminderTarget,
-    };
-  }
 
   if (!force && isVocabPushQuietNow()) {
     return {
