@@ -26,10 +26,9 @@ export const writingFeedbackRequestSchema = z.object({
 
 export type WritingFeedbackRequest = z.infer<typeof writingFeedbackRequestSchema>;
 
-/** Clamp to IELTS half-band steps between 0 and 9. */
+/** Clamp to [0, 9]. No 0.5 rounding — AI scores are decimal. */
 export function clampIeltsBand(raw: number): number {
-  const n = Math.min(9, Math.max(0, raw));
-  return Math.round(n * 2) / 2;
+  return Math.min(9, Math.max(0, raw));
 }
 
 export function formatIeltsBand(band: number): string {
@@ -197,12 +196,12 @@ ${lang}
 
 BAND ESTIMATES (required — score like a strict examiner, not a comfort coach):
 - Assign each criterion INDEPENDENTLY. Read the essay four times, once per criterion.
-- Use half-bands only (5.0, 5.5, 6.0, …). Typical essays differ across criteria — e.g. strong CC (6.5) but weaker LR (5.5) is normal.
-- Do NOT give the same band to all four criteria unless the draft is genuinely equal in every dimension (rare). Spread of at least 0.5 between highest and lowest is expected for most scripts.
-- If torn between two bands, choose the LOWER band.
-- Anchor (Task 2): Band 5.5 = addresses task but under-developed, noticeable errors. Band 6.0 = adequate all round with clear weaknesses. Band 6.5 = generally effective with only occasional issues. Band 7.0 = good control, few errors, well developed — do not award 7.0 unless the draft clearly meets this.
-- Grammar errors, repetitive vocabulary, vague overview/position, or weak conclusions should LOWER the relevant criterion band, not only appear in text feedback.
-- Set "overall_band" as the average of the four criterion bands, rounded to the nearest 0.5 (IELTS style).
+- Score each criterion with decimal precision (e.g. 5.3, 6.7). Typical essays differ across criteria — e.g. strong CC (6.4) but weaker LR (5.2) is normal.
+- Do NOT give the same band to all four criteria unless the draft is genuinely equal in every dimension (rare).
+- If torn between two values, choose the LOWER value.
+- Anchor (Task 2): ~5.5 = addresses task but under-developed, noticeable errors. ~6.0 = adequate all round with clear weaknesses. ~6.5 = generally effective with only occasional issues. ~7.0 = good control, few errors, well developed — do not award 7.0+ unless the draft clearly meets this.
+- Grammar errors, repetitive vocabulary, vague overview/position, or weak conclusions should LOWER the relevant criterion score.
+- Set "overall_band" as the exact average of the four criterion bands (no rounding).
 
 OTHER RULES:
 - Do NOT write more than 2 sentences in any single "suggestion" field (short fix only).
@@ -244,12 +243,12 @@ export function buildWritingFeedbackUserText(
 ): string {
   return `Return JSON in this exact shape:
 {
-  "overall_band": number (half-band float e.g. 6.0 or 6.5),
+  "overall_band": number (decimal e.g. 6.2),
   "criteria": {
-    "task_achievement": { "band": number (half-band float e.g. 5.5), "summary": string, "strengths": string[], "to_improve": string[] },
-    "coherence_cohesion": { "band": number (half-band float e.g. 5.5), "summary": string, "strengths": string[], "to_improve": string[] },
-    "lexical_resource": { "band": number (half-band float e.g. 5.5), "summary": string, "strengths": string[], "to_improve": string[] },
-    "grammatical_range": { "band": number (half-band float e.g. 5.5), "summary": string, "strengths": string[], "to_improve": string[] }
+    "task_achievement": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] },
+    "coherence_cohesion": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] },
+    "lexical_resource": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] },
+    "grammatical_range": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] }
   },
   "edits": [
     { "quote": string, "issue": string, "suggestion": string, "focus": "task"|"cohesion"|"vocabulary"|"grammar"|"naturalness" }
@@ -303,7 +302,7 @@ function finalizeWritingFeedback(
   };
 }
 
-/** Official-style overall = mean of four criteria, rounded to 0.5. */
+/** Overall = mean of four criteria, clamped to [0, 9]. */
 function sanitizeCriterion(c: WritingFeedbackCriterion): WritingFeedbackCriterion {
   return {
     band: clampIeltsBand(c.band),

@@ -6,7 +6,6 @@ import { notFound, useParams } from "next/navigation";
 import { BookText, ChevronLeft, Link2 } from "lucide-react";
 import { WritingFeedbackPanel } from "@/components/ielts";
 import { SpeakingCamReviewLayer } from "@/components/ielts-speaking/speaking-cam-review-layer";
-import { WritingTask1ChartVisual, WRITING_TASK1_CHART_PANEL_CLASS } from "@/components/ielts-writing/WritingTask1ChartVisual";
 import { WritingSharedEssayNotes } from "@/components/ielts-writing/WritingSharedEssayNotes";
 import { getWritingTest } from "@/lib/writing-data";
 import { getWritingContent } from "@/lib/writing-content";
@@ -141,14 +140,6 @@ export default function WritingPublicViewPage() {
   const task1ImageUrl = isCustom
     ? task1Prompt?.image_url
     : content?.task1.imageUrl;
-  const task1Image =
-    task1ImageUrl != null ? (
-      <WritingTask1ChartVisual
-        imageUrl={task1ImageUrl}
-        alt={t("writingTask1ImageAlt")}
-        className={`${WRITING_TASK1_CHART_PANEL_CLASS} mb-4`}
-      />
-    ) : null;
 
   return (
     <div className="w-full space-y-4">
@@ -237,7 +228,8 @@ export default function WritingPublicViewPage() {
                   ? (task2Prompt?.prompt_text ?? "")
                   : content!.task2.prompt,
               }}
-              task1Image={task1Image}
+              task1ImageUrl={task1ImageUrl}
+              task1ImageAlt={t("writingTask1ImageAlt")}
               task1Label={t("writingTask1Label")}
               task2Label={t("writingTask2Label")}
               task1Placeholder={t("writingTask1Placeholder")}

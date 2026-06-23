@@ -263,10 +263,10 @@ ${
   }
 
 BAND ESTIMATES (required — strict examiner, not a comfort coach):
-- Score each criterion INDEPENDENTLY. Half-bands only (5.0, 5.5, 6.0, …).
-- Do NOT give the same band to all four criteria unless genuinely equal (rare).
-- If unsure between two bands, choose the LOWER.
-- Set overall_band as the average of the four criteria, rounded to nearest 0.5.
+- Score each criterion INDEPENDENTLY with decimal precision (e.g. 5.3, 6.7).
+- Do NOT give the same score to all four criteria unless genuinely equal (rare).
+- If unsure between two values, choose the LOWER.
+- Set overall_band as the exact average of the four criteria (no rounding).
 
 OTHER RULES:
 - "suggestion" in edits = short fix only (max 2 sentences).
@@ -312,12 +312,12 @@ export function buildSpeakingFeedbackUserText(
 
   return `Return JSON in this exact shape:
 {
-  "overall_band": number (half-band float e.g. 6.0 or 6.5),
+  "overall_band": number (decimal e.g. 6.2),
   "criteria": {
-    "fluency_coherence": { "band": number (half-band float e.g. 5.5), "summary": string, "strengths": string[], "to_improve": string[] },
-    "lexical_resource": { "band": number (half-band float e.g. 5.5), "summary": string, "strengths": string[], "to_improve": string[] },
-    "grammatical_range": { "band": number (half-band float e.g. 5.5), "summary": string, "strengths": string[], "to_improve": string[] },
-    "pronunciation": { "band": number (half-band float e.g. 5.5), "summary": string, "strengths": string[], "to_improve": string[] }
+    "fluency_coherence": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] },
+    "lexical_resource": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] },
+    "grammatical_range": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] },
+    "pronunciation": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] }
   },
   "edits": [
     { "quote": string, "issue": string, "suggestion": string, "focus": "fluency"|"vocabulary"|"grammar"|"pronunciation"|"content" }

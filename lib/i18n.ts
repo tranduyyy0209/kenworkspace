@@ -2573,7 +2573,7 @@ export const enTranslations = {
       "Band per question, part averages, and mock overall (average of four criteria across the test).",
     speakingMockOverallBand: "Mock overall band",
     speakingMockOverallBandHint:
-      "Average of Fluency, Lexical, Grammar, and Pronunciation across all scored answers (rounded to 0.5) — practice estimate, not official IELTS.",
+      "Average of Fluency, Lexical, Grammar, and Pronunciation across all scored answers — practice estimate, not official IELTS.",
     speakingMockScoredCount: "{scored} of {total} answers scored",
     speakingMockPartQuestions: "{n} questions scored",
     speakingMockPartNoScore: "No score",
@@ -2674,7 +2674,7 @@ export const enTranslations = {
     speakingCamPracticeScoresProgress: "Scored {n} of {total} questions",
     speakingCamPracticeScoresComplete: "All questions scored — overall band saved (4-criteria average)",
     speakingCamPracticeOverallBand: "Overall band",
-    speakingCamPracticeOverallBandHint: "Average of four criteria across all answers (rounded to 0.5)",
+    speakingCamPracticeOverallBandHint: "Average of four criteria across all answers",
     speakingCamPracticePartProgress: "{scored}/{total} scored",
     speakingCamHubPracticeDone: "Per question · {band}",
     speakingCamTutorLinkFull: "Tutor link",
@@ -2898,7 +2898,7 @@ export const enTranslations = {
     writingFeedbackDisclaimer:
       "Estimated bands for reference only — not an official exam score. Edit your draft yourself, then share with your tutor. No full model answer.",
     writingFeedbackOverallBand: "Estimated overall",
-    writingFeedbackOverallBandHint: "Average of the four criteria (rounded to 0.5)",
+    writingFeedbackOverallBandHint: "Average of the four criteria",
     writingFeedbackUniformBandsWarning:
       "All four criteria scored the same — AI often defaults to one number (e.g. 6.0). Treat bands as rough; your tutor’s score matters more. Try again or ignore if it looks off.",
     writingFeedbackDismiss: "Hide",
@@ -2934,7 +2934,7 @@ export const enTranslations = {
     speakingFeedbackDisclaimer:
       "Estimated bands from your recording (AI). Your tutor has the final say — use this to practise before they review.",
     speakingFeedbackOverallBand: "Estimated overall",
-    speakingFeedbackOverallBandHint: "Average of four criteria (rounded to 0.5)",
+    speakingFeedbackOverallBandHint: "Average of four criteria",
     speakingFeedbackUniformBandsWarning:
       "All four criteria scored the same — the model may be clustering. Treat bands as rough; focus on the specific edits below.",
     speakingFeedbackDismiss: "Hide",

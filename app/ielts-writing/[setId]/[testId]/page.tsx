@@ -739,11 +739,7 @@ export default function WritingTestPage() {
                   essayNoteHighlights={task1EssayNotes}
                   essayNoteSegmentId={WRITING_ESSAY_SEGMENT_IDS.task1}
                   onEssayNoteMarkClick={openEssayNoteEdit}
-                  onTextSelected={(text, x, y, meta) => {
-                    openEssayToolbar(1, text, x, y, meta);
-                  }}
                   onNoteShortcut={() => beginAddEssayNote(1)}
-                  onTextSelectionCleared={() => setEssayToolbar(null)}
                 />
                 <WritingReviewButton
                   task={1}
@@ -860,11 +856,7 @@ export default function WritingTestPage() {
                       essayNoteHighlights={task2EssayNotes}
                       essayNoteSegmentId={WRITING_ESSAY_SEGMENT_IDS.task2}
                       onEssayNoteMarkClick={openEssayNoteEdit}
-                      onTextSelected={(text, x, y, meta) => {
-                        openEssayToolbar(2, text, x, y, meta);
-                      }}
                       onNoteShortcut={() => beginAddEssayNote(2)}
-                      onTextSelectionCleared={() => setEssayToolbar(null)}
                     />
                 <WritingReviewButton
                   task={2}
@@ -922,11 +914,7 @@ export default function WritingTestPage() {
                   essayNoteHighlights={task2EssayNotes}
                   essayNoteSegmentId={WRITING_ESSAY_SEGMENT_IDS.task2}
                   onEssayNoteMarkClick={openEssayNoteEdit}
-                  onTextSelected={(text, x, y, meta) => {
-                    openEssayToolbar(2, text, x, y, meta);
-                  }}
                   onNoteShortcut={() => beginAddEssayNote(2)}
-                  onTextSelectionCleared={() => setEssayToolbar(null)}
                 />
                 <WritingReviewButton
                   task={2}

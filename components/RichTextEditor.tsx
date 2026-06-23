@@ -521,6 +521,23 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
     [placeholder],
   );
 
+  const snapSelectionToWords = (ed: Editor) => {
+    const { from, to } = ed.state.selection;
+    if (from === to) return;
+    const { doc } = ed.state;
+    const size = doc.content.size;
+    const textBefore = doc.textBetween(Math.max(0, from - 200), from, " ");
+    const textAfter = doc.textBetween(to, Math.min(size, to + 200), " ");
+    const beforeMatch = textBefore.match(/\S+$/);
+    const afterMatch = textAfter.match(/^\S+/);
+    const newFrom = beforeMatch ? from - beforeMatch[0].length : from;
+    const newTo = afterMatch ? to + afterMatch[0].length : to;
+    if (newFrom === from && newTo === to) return;
+    ed.view.dispatch(
+      ed.state.tr.setSelection(TextSelection.create(ed.state.doc, newFrom, newTo)),
+    );
+  };
+
   const selectionLookupFromEditor = (ed: Editor) => {
     const range = essaySelectionRange(ed);
     if (!range) return null;
@@ -550,6 +567,8 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   const emitTextSelected = useCallback(
     (ed: Editor) => {
       if (!latestOnTextSelectedRef.current) return;
+      // Snap selection to word boundaries before reading coords
+      snapSelectionToWords(ed);
       const sel = selectionLookupFromEditor(ed);
       if (!sel) return;
       requestAnimationFrame(() => {
@@ -1005,6 +1024,11 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
     const onMouseUp = (e: MouseEvent) => {
       e.stopPropagation();
       if (lookupShortcutOpenedRef.current) return;
+      // Let the click handler on essay note marks handle it — skip toolbar
+      if ((e.target as HTMLElement).closest("mark[data-essay-note]")) {
+        latestOnTextSelectionClearedRef.current?.();
+        return;
+      }
       const ed = editorRef.current;
       if (!ed) return;
       if (
@@ -1043,11 +1067,15 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
 
   useEffect(() => {
     if (!editor || !essayNoteSegmentId) return;
+    suppressOnChangeRef.current = true;
     syncEssayNoteMarksFromHighlights(
       editor,
       essayNoteHighlights ?? [],
       essayNoteSegmentId,
     );
+    requestAnimationFrame(() => {
+      suppressOnChangeRef.current = false;
+    });
   }, [editor, essayNoteHighlights, essayNoteSegmentId]);
 
   useEffect(() => {

@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   type RefObject,
-  type ReactNode,
 } from "react";
 import dynamic from "next/dynamic";
 import {
@@ -17,6 +16,7 @@ import {
   useHighlights,
   type IeltsExamToolbarState,
 } from "@/components/ielts";
+import { WritingTask1SplitLayout } from "@/components/ielts-writing/WritingTask1SplitLayout";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import {
   InlineReviewPopup,
@@ -54,7 +54,8 @@ type Props = {
   onTask2HtmlChange: (html: string) => void;
   task1Prompt: PromptBlock;
   task2Prompt: PromptBlock;
-  task1Image?: ReactNode;
+  task1ImageUrl?: string | null;
+  task1ImageAlt?: string;
   task1Label: string;
   task2Label: string;
   task1Placeholder: string;
@@ -70,7 +71,8 @@ export function WritingSharedEssayNotes({
   onTask2HtmlChange,
   task1Prompt,
   task2Prompt,
-  task1Image,
+  task1ImageUrl,
+  task1ImageAlt = "",
   task1Label,
   task2Label,
   task1Placeholder,
@@ -282,42 +284,54 @@ export function WritingSharedEssayNotes({
 
   return (
     <>
-      <section className="border-b border-zinc-200 pb-8 dark:border-zinc-700">
-        <h2 className="mb-3 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-          {t("writingTask1")}
-        </h2>
-        <div className="mb-4 rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-          <p className="whitespace-pre-line text-zinc-900 dark:text-zinc-100">
-            <HighlightableSegment id={task1Prompt.segmentId}>
-              {task1Prompt.text}
-            </HighlightableSegment>
+      <section className="border-b border-zinc-200 pb-6 dark:border-zinc-700">
+        <div className="mb-2">
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            {t("writingTask1")}
+          </h2>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            {t("writingTask1Desc")}
           </p>
         </div>
-        {task1Image}
-        <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-          {task1Label}
-        </label>
-        <RichTextEditor
-          ref={task1EditorRef}
-          value={task1Html}
-          onChange={onTask1HtmlChange}
-          placeholder={task1Placeholder}
-          minHeightClassName="min-h-[200px]"
-          essayNoteHighlights={task1EssayNotes}
-          essayNoteSegmentId={WRITING_ESSAY_SEGMENT_IDS.task1}
-          onEssayNoteMarkClick={openEssayNoteEdit}
-          onTextSelected={(text, x, y, meta) => {
-            openEssayToolbar(1, text, x, y, meta);
-          }}
-          onNoteShortcut={() => beginAddEssayNote(1)}
-          onTextSelectionCleared={() => setEssayToolbar(null)}
-        />
+        <WritingTask1SplitLayout
+          imageUrl={task1ImageUrl ?? null}
+          imageAlt={task1ImageAlt}
+          prompt={
+            <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-900 dark:text-zinc-100 sm:text-[15px] sm:leading-7">
+              <HighlightableSegment id={task1Prompt.segmentId}>
+                {task1Prompt.text}
+              </HighlightableSegment>
+            </p>
+          }
+        >
+          <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+            {task1Label}
+          </label>
+          <RichTextEditor
+            ref={task1EditorRef}
+            value={task1Html}
+            onChange={onTask1HtmlChange}
+            placeholder={task1Placeholder}
+            minHeightClassName="min-h-[280px] lg:min-h-[360px]"
+            essayNoteHighlights={task1EssayNotes}
+            essayNoteSegmentId={WRITING_ESSAY_SEGMENT_IDS.task1}
+            onEssayNoteMarkClick={openEssayNoteEdit}
+            onTextSelected={(text, x, y, meta) => {
+              openEssayToolbar(1, text, x, y, meta);
+            }}
+            onNoteShortcut={() => beginAddEssayNote(1)}
+            onTextSelectionCleared={() => setEssayToolbar(null)}
+          />
+        </WritingTask1SplitLayout>
       </section>
 
-      <section className="pt-2">
+      <section className="pt-6">
         <h2 className="mb-3 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
           {t("writingTask2")}
         </h2>
+        <p className="mb-1 text-xs text-zinc-500 dark:text-zinc-400">
+          {t("writingTask2Desc")}
+        </p>
         <div className="mb-4 rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
           <p className="whitespace-pre-line text-zinc-900 dark:text-zinc-100">
             <HighlightableSegment id={task2Prompt.segmentId}>
