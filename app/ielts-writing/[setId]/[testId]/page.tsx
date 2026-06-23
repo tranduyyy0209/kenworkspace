@@ -55,6 +55,7 @@ import {
     parseTask2GuideProgress,
     type WritingTask2GuideProgress,
 } from "@/lib/writing-task2-guide";
+import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
 const RichTextEditor = dynamic(
     () => import("@/components/RichTextEditor").then((m) => m.RichTextEditor),
     { ssr: false, loading: () => <div className="min-h-[200px] animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800"/> },
