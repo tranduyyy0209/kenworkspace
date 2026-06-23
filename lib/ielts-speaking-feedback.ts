@@ -263,10 +263,11 @@ ${
   }
 
 BAND ESTIMATES (required — strict examiner, not a comfort coach):
-- Score each criterion INDEPENDENTLY with decimal precision (e.g. 5.3, 6.7).
+- Use WHOLE NUMBER bands ONLY: 4, 5, 6, 7, 8, 9. Do NOT use 4.5, 5.5, 6.5 or any decimal — only integers.
+- Score each criterion INDEPENDENTLY. Criteria rarely all land on the same band — e.g. FC=6, LR=5, GR=6, PR=5 is realistic.
 - Do NOT give the same score to all four criteria unless genuinely equal (rare).
-- If unsure between two values, choose the LOWER.
-- Set overall_band as the exact average of the four criteria (no rounding).
+- If unsure between two adjacent bands, choose the LOWER.
+- Set overall_band as the average of the four criteria, rounded to the nearest whole number.
 
 OTHER RULES:
 - "suggestion" in edits = short fix only (max 2 sentences).
@@ -310,14 +311,14 @@ export function buildSpeakingFeedbackUserText(
     ? "WRITTEN ANSWER (diary — practising Part 2 in writing):"
     : "TRANSCRIPT (from speech recognition — may have minor errors):";
 
-  return `Return JSON in this exact shape:
+  return `Return JSON in this exact shape (IMPORTANT: all band values MUST be whole integers only — 4, 5, 6, 7, 8, or 9 — NO decimals, NO half-bands like 5.5 or 6.5):
 {
-  "overall_band": number (decimal e.g. 6.2),
+  "overall_band": number (whole integer e.g. 6),
   "criteria": {
-    "fluency_coherence": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] },
-    "lexical_resource": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] },
-    "grammatical_range": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] },
-    "pronunciation": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] }
+    "fluency_coherence": { "band": number (whole integer e.g. 5), "summary": string, "strengths": string[], "to_improve": string[] },
+    "lexical_resource": { "band": number (whole integer e.g. 6), "summary": string, "strengths": string[], "to_improve": string[] },
+    "grammatical_range": { "band": number (whole integer e.g. 5), "summary": string, "strengths": string[], "to_improve": string[] },
+    "pronunciation": { "band": number (whole integer e.g. 6), "summary": string, "strengths": string[], "to_improve": string[] }
   },
   "edits": [
     { "quote": string, "issue": string, "suggestion": string, "focus": "fluency"|"vocabulary"|"grammar"|"pronunciation"|"content" }

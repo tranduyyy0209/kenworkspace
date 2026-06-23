@@ -2898,7 +2898,7 @@ export const enTranslations = {
     writingFeedbackDisclaimer:
       "Estimated bands for reference only — not an official exam score. Edit your draft yourself, then share with your tutor. No full model answer.",
     writingFeedbackOverallBand: "Estimated overall",
-    writingFeedbackOverallBandHint: "Average of the four criteria",
+    writingFeedbackOverallBandHint: "Average of the four criteria (rounded to whole number)",
     writingFeedbackUniformBandsWarning:
       "All four criteria scored the same — AI often defaults to one number (e.g. 6.0). Treat bands as rough; your tutor’s score matters more. Try again or ignore if it looks off.",
     writingFeedbackDismiss: "Hide",
@@ -2934,7 +2934,7 @@ export const enTranslations = {
     speakingFeedbackDisclaimer:
       "Estimated bands from your recording (AI). Your tutor has the final say — use this to practise before they review.",
     speakingFeedbackOverallBand: "Estimated overall",
-    speakingFeedbackOverallBandHint: "Average of four criteria",
+    speakingFeedbackOverallBandHint: "Average of four criteria (rounded to whole number)",
     speakingFeedbackUniformBandsWarning:
       "All four criteria scored the same — the model may be clustering. Treat bands as rough; focus on the specific edits below.",
     speakingFeedbackDismiss: "Hide",

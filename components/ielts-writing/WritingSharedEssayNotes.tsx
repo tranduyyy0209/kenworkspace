@@ -122,6 +122,10 @@ export function WritingSharedEssayNotes({
     x: number;
     y: number;
   } | null>(null);
+  const [directNoteAdd, setDirectNoteAdd] = useState<{
+    task: 1 | 2; segmentId: string; start: number; end: number;
+    selectedText: string; docFrom?: number; docTo?: number; x: number; y: number;
+  } | null>(null);
   const [aiReview, setAiReview] = useState<{
     x: number;
     y: number;
@@ -249,15 +253,20 @@ export function WritingSharedEssayNotes({
       const ref = task === 1 ? task1EditorRef : task2EditorRef;
       const sel = ref.current?.getSelectionForLookup();
       if (!sel) return;
-      openEssayToolbar(task, sel.text, sel.x, sel.y, {
-        approxPlainStart: sel.approxPlainStart,
-        approxPlainEnd: sel.approxPlainEnd,
+      const segmentId = task === 1 ? WRITING_ESSAY_SEGMENT_IDS.task1 : WRITING_ESSAY_SEGMENT_IDS.task2;
+      setDirectNoteAdd({
+        task,
+        segmentId,
+        start: sel.approxPlainStart,
+        end: sel.approxPlainEnd,
+        selectedText: sel.text,
         docFrom: sel.docFrom,
         docTo: sel.docTo,
+        x: sel.x,
+        y: sel.y,
       });
-      setEssayPendingAction("note");
     },
-    [openEssayToolbar],
+    [],
   );
 
   useEssayToolbarKeyboard(essayToolbar, {
@@ -416,6 +425,30 @@ export function WritingSharedEssayNotes({
             setInlineReview(null);
           }}
           onClose={() => setInlineReview(null)}
+        />
+      ) : null}
+
+      {directNoteAdd ? (
+        <CommentEditPopover
+          x={directNoteAdd.x}
+          y={directNoteAdd.y}
+          initialComment=""
+          title="Add note"
+          onSave={(comment) => {
+            const { task, segmentId, start, end, selectedText, docFrom, docTo } = directNoteAdd;
+            const id = addHighlight(segmentId, start, end, "comment", comment, selectedText.trim());
+            if (id) {
+              const ref = task === 1 ? task1EditorRef : task2EditorRef;
+              if (typeof docFrom === "number" && typeof docTo === "number" && docTo > docFrom) {
+                ref.current?.applyEssayNoteAtDocRange(docFrom, docTo, id, comment);
+              } else {
+                ref.current?.applyEssayNoteAtPlainOffsets(start, end, id, comment);
+              }
+              window.getSelection()?.removeAllRanges();
+            }
+            setDirectNoteAdd(null);
+          }}
+          onClose={() => setDirectNoteAdd(null)}
         />
       ) : null}
 

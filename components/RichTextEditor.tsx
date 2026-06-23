@@ -1051,10 +1051,14 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   useEffect(() => {
     if (!editor) return;
 
-    const current = editor.getHTML();
     const next = value || "";
+    // Strip essay note marks before comparing — they're applied separately via
+    // syncEssayNoteMarksFromHighlights and should not trigger a content reset.
+    const stripNoteMarks = (html: string) =>
+      html.replace(/<mark[^>]*data-essay-note[^>]*>([\s\S]*?)<\/mark>/g, "$1");
+    const current = stripNoteMarks(editor.getHTML());
 
-    if (current === next) return;
+    if (current === stripNoteMarks(next)) return;
 
     suppressOnChangeRef.current = true;
 
@@ -1067,15 +1071,11 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
 
   useEffect(() => {
     if (!editor || !essayNoteSegmentId) return;
-    suppressOnChangeRef.current = true;
     syncEssayNoteMarksFromHighlights(
       editor,
       essayNoteHighlights ?? [],
       essayNoteSegmentId,
     );
-    requestAnimationFrame(() => {
-      suppressOnChangeRef.current = false;
-    });
   }, [editor, essayNoteHighlights, essayNoteSegmentId]);
 
   useEffect(() => {
@@ -1179,6 +1179,20 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                 >
                   <Redo2 size={14} />
                 </RteToolbarButton>
+                {onNoteShortcut ? (
+                  <>
+                    <div className="mx-1 h-5 w-px shrink-0 bg-zinc-300 dark:bg-zinc-600" />
+                    <RteToolbarButton
+                      compact={rteCompact}
+                      label={`${t("writingAddNote")} (${ieltsSelectionNoteShortcutLabel()})`}
+                      active={false}
+                      disabled={!selectionStats.active}
+                      onClick={() => onNoteShortcut()}
+                    >
+                      <MessageSquareDot size={14} />
+                    </RteToolbarButton>
+                  </>
+                ) : null}
                 <div className="mx-1 h-5 w-px shrink-0 bg-zinc-300 dark:bg-zinc-600" />
                 <RteToolbarButton
                   compact={rteCompact}
@@ -1414,17 +1428,6 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                 >
                   <Highlighter size={14} />
                 </RteToolbarButton>
-                {onNoteShortcut ? (
-                  <RteToolbarButton
-                    compact={rteCompact}
-                    label={`${t("writingAddNote")} (${ieltsSelectionNoteShortcutLabel()})`}
-                    active={false}
-                    disabled={!selectionStats.active}
-                    onClick={() => onNoteShortcut()}
-                  >
-                    <MessageSquareDot size={14} />
-                  </RteToolbarButton>
-                ) : null}
                 <RteToolbarButton
                   compact={rteCompact}
                   label={t("rteBlockquote")}

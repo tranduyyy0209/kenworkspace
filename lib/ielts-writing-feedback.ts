@@ -26,14 +26,13 @@ export const writingFeedbackRequestSchema = z.object({
 
 export type WritingFeedbackRequest = z.infer<typeof writingFeedbackRequestSchema>;
 
-/** Clamp to [0, 9]. No 0.5 rounding — AI scores are decimal. */
+/** Round to nearest whole number and clamp to [0, 9]. */
 export function clampIeltsBand(raw: number): number {
-  return Math.min(9, Math.max(0, raw));
+  return Math.min(9, Math.max(0, Math.round(raw)));
 }
 
 export function formatIeltsBand(band: number): string {
-  const c = clampIeltsBand(band);
-  return Number.isInteger(c) ? `${c}.0` : c.toFixed(1);
+  return `${clampIeltsBand(band)}`;
 }
 
 function parseBandValue(raw: unknown): number {
@@ -196,12 +195,12 @@ ${lang}
 
 BAND ESTIMATES (required — score like a strict examiner, not a comfort coach):
 - Assign each criterion INDEPENDENTLY. Read the essay four times, once per criterion.
-- Score each criterion with decimal precision (e.g. 5.3, 6.7). Typical essays differ across criteria — e.g. strong CC (6.4) but weaker LR (5.2) is normal.
+- Use WHOLE NUMBER bands ONLY: 4, 5, 6, 7, 8, 9. Do NOT use 4.5, 5.5, 6.5 or any decimal — only integers.
 - Do NOT give the same band to all four criteria unless the draft is genuinely equal in every dimension (rare).
-- If torn between two values, choose the LOWER value.
-- Anchor (Task 2): ~5.5 = addresses task but under-developed, noticeable errors. ~6.0 = adequate all round with clear weaknesses. ~6.5 = generally effective with only occasional issues. ~7.0 = good control, few errors, well developed — do not award 7.0+ unless the draft clearly meets this.
-- Grammar errors, repetitive vocabulary, vague overview/position, or weak conclusions should LOWER the relevant criterion score.
-- Set "overall_band" as the exact average of the four criterion bands (no rounding).
+- If torn between two adjacent bands, choose the LOWER.
+- Anchor (Task 2): 5 = addresses task but under-developed, noticeable errors. 6 = generally effective with occasional issues. 7 = good control, few errors, well developed — do not award 7+ unless the draft clearly meets Band 7 descriptors.
+- Grammar errors, repetitive vocabulary, vague overview/position, or weak conclusions should LOWER the relevant criterion band.
+- Set "overall_band" as the average of the four criterion bands, rounded to the nearest whole number.
 
 OTHER RULES:
 - Do NOT write more than 2 sentences in any single "suggestion" field (short fix only).
@@ -241,14 +240,14 @@ export function buildWritingFeedbackUserText(
   prompt: string,
   essay: string,
 ): string {
-  return `Return JSON in this exact shape:
+  return `Return JSON in this exact shape (IMPORTANT: all band values MUST be whole integers only — 4, 5, 6, 7, 8, or 9 — NO decimals, NO half-bands like 5.5 or 6.5):
 {
-  "overall_band": number (decimal e.g. 6.2),
+  "overall_band": number (whole integer e.g. 6),
   "criteria": {
-    "task_achievement": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] },
-    "coherence_cohesion": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] },
-    "lexical_resource": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] },
-    "grammatical_range": { "band": number (decimal e.g. 5.3), "summary": string, "strengths": string[], "to_improve": string[] }
+    "task_achievement": { "band": number (whole integer e.g. 6), "summary": string, "strengths": string[], "to_improve": string[] },
+    "coherence_cohesion": { "band": number (whole integer e.g. 5), "summary": string, "strengths": string[], "to_improve": string[] },
+    "lexical_resource": { "band": number (whole integer e.g. 6), "summary": string, "strengths": string[], "to_improve": string[] },
+    "grammatical_range": { "band": number (whole integer e.g. 5), "summary": string, "strengths": string[], "to_improve": string[] }
   },
   "edits": [
     { "quote": string, "issue": string, "suggestion": string, "focus": "task"|"cohesion"|"vocabulary"|"grammar"|"naturalness" }
