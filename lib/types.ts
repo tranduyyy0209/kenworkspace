@@ -11,6 +11,7 @@ export type DictionarySense = {
     antonyms: string[];
     examples: string[];
     headword?: string;
+    lemma?: string;
 };
 export type DictionaryEntry = {
     word: string;
