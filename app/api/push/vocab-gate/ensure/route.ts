@@ -13,7 +13,8 @@ export async function GET(req: Request) {
 
   const db = supabaseForUserData();
   try {
-    const result = await ensureVocabGateForUser(db, user.id);
+    const force = new URL(req.url).searchParams.get("force") === "1";
+    const result = await ensureVocabGateForUser(db, user.id, { force });
     return NextResponse.json(result);
   } catch (e) {
     console.error("vocab-gate ensure", e);

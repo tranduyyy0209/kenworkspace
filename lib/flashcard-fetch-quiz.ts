@@ -30,6 +30,7 @@ import { isValidAiPassageBlock } from "@/lib/flashcard-passage-validate";
 import {
   GENERATE_QUIZ_POOL_HINTS_MAX,
   type GenerateQuizRequestBody,
+  resolveGenerateQuizWord,
   sanitizeGenerateQuizRequestBody,
 } from "@/lib/flashcard-generate-quiz-body";
 import { quizHasAnyStep } from "@/lib/flashcard-quiz-practice";
@@ -248,12 +249,14 @@ function buildQuizPayload(
       definition: (c.definition || "").replace(/<[^>]+>/g, " ").slice(0, 120),
     }));
 
+  const quizWord = resolveGenerateQuizWord(card);
   return sanitizeGenerateQuizRequestBody({
     card: {
-      word: card.word,
+      word: quizWord || card.word,
       definition: card.definition,
       example: examplePlainText(card.example) || card.example,
       partOfSpeech: card.partOfSpeech,
+      senseSnapshot: card.senseSnapshot,
     },
     poolHints: topicHints,
     sessionKey: sessionKey?.trim() || undefined,
@@ -291,12 +294,23 @@ async function requestFreshOrderBlock(
 async function postGenerateQuiz(
   payload: ReturnType<typeof buildQuizPayload>,
 ): Promise<AiCardQuiz | null> {
+  const word = payload.card?.word?.trim();
+  if (!word) return null;
+
   const res = await authFetch("/api/flashcards/generate-quiz", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) return null;
+  if (!res.ok) {
+    if (process.env.NODE_ENV !== "production") {
+      const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+      console.warn(
+        `[generate-quiz] ${res.status}${errBody.error ? `: ${errBody.error}` : ""}`,
+      );
+    }
+    return null;
+  }
   const data = (await res.json()) as { quiz?: AiCardQuiz };
   if (!data.quiz || !quizHasAnyStep(data.quiz)) return null;
   return data.quiz;
@@ -385,7 +399,7 @@ export async function fetchCardQuiz(
     return { quiz, source: "ai" };
   }
 
-  if (fresh) {
+  if (fresh && options?.practiceFast !== true) {
     const orderOnly = await requestFreshOrderBlock(card, pool, options?.sessionKey);
     if (orderOnly) {
       const quiz = finalizeQuiz(

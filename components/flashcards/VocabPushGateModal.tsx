@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { authFetch, getAuthToken, useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
+import { useSyncedRef } from "@/hooks/use-synced-ref";
 import { FlashcardPracticeWriteStep } from "@/components/flashcards/FlashcardPracticeWriteStep";
 import { FlashcardSentenceWordCue } from "@/components/flashcards/FlashcardSentenceWordCue";
 import { useDailyTasks } from "@/components/daily-tasks/daily-tasks-context";
@@ -58,7 +60,9 @@ export function VocabPushGateModal({
   const router = useRouter();
   const { user, isLoading: authLoading, openAuthModal } = useAuth();
   const { counters, refresh: refreshDailyTasks } = useDailyTasks();
+  const refreshDailyTasksRef = useSyncedRef(refreshDailyTasks);
   const passedRef = useRef(false);
+  const openedAtRef = useRef(0);
   const reminderCount = counters[VOCAB_AI_COUNTER_KEY] ?? 0;
   const reminderTarget = VOCAB_AI_DAILY_TARGET;
   const [loading, setLoading] = useState(false);
@@ -79,8 +83,42 @@ export function VocabPushGateModal({
     const path = qs.toString()
       ? `/api/push/vocab-gate?${qs.toString()}`
       : "/api/push/vocab-gate";
+    const hasUrlHint = Boolean(urlCardId?.trim() || urlWordKey?.trim());
 
     try {
+      if (!hasUrlHint) {
+        const ensureRes = await authFetch("/api/push/vocab-gate/ensure?force=1");
+        if (ensureRes.status === 401) {
+          if (getAuthToken()) {
+            await sleep(350);
+            const retryEnsure = await authFetch(
+              "/api/push/vocab-gate/ensure?force=1",
+            );
+            if (retryEnsure.status === 401) {
+              setChallenge(null);
+              setNeedsSignIn(true);
+              openAuthModal({ blocking: true });
+              return;
+            }
+          } else {
+            setChallenge(null);
+            setNeedsSignIn(true);
+            openAuthModal({ blocking: true });
+            return;
+          }
+        } else {
+          const ensureData = (await ensureRes.json()) as {
+            dailyComplete?: boolean;
+          };
+          if (ensureData.dailyComplete) {
+            setChallenge(null);
+            setMissing(true);
+            void refreshDailyTasksRef.current();
+            return;
+          }
+        }
+      }
+
       for (let attempt = 0; attempt < 4; attempt += 1) {
         const res = await authFetch(path);
         if (res.status === 401) {
@@ -104,8 +142,7 @@ export function VocabPushGateModal({
         if (data.dailyComplete) {
           setChallenge(null);
           setMissing(true);
-          void refreshDailyTasks();
-          onClose();
+          void refreshDailyTasksRef.current();
           return;
         }
 
@@ -134,14 +171,9 @@ export function VocabPushGateModal({
     } finally {
       setLoading(false);
     }
-  }, [openAuthModal, urlCardId, urlWordKey, onClose, refreshDailyTasks]);
+  }, [openAuthModal, urlCardId, urlWordKey, refreshDailyTasksRef]);
 
-  useEffect(() => {
-    if (!open) return;
-    if (reminderCount >= reminderTarget) {
-      onClose();
-    }
-  }, [open, reminderCount, reminderTarget, onClose]);
+  const loadRef = useSyncedRef(load);
 
   useEffect(() => {
     if (!open) {
@@ -153,14 +185,15 @@ export function VocabPushGateModal({
       setNeedsSignIn(false);
       return;
     }
+    openedAtRef.current = Date.now();
     if (authLoading) return;
     if (!user) {
       setNeedsSignIn(true);
       openAuthModal({ blocking: true });
       return;
     }
-    void load();
-  }, [open, authLoading, user, user?.id, load, openAuthModal, reloadKey]);
+    void loadRef.current();
+  }, [open, authLoading, user?.id, openAuthModal, reloadKey, loadRef]);
 
   useEffect(() => {
     if (!open) return;
@@ -169,7 +202,7 @@ export function VocabPushGateModal({
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         debounceTimer = null;
-        void load();
+        void loadRef.current();
       }, 400);
     };
     window.addEventListener(FLASHCARD_CHANGED_EVENT, onFlashcardChanged);
@@ -177,7 +210,30 @@ export function VocabPushGateModal({
       if (debounceTimer) clearTimeout(debounceTimer);
       window.removeEventListener(FLASHCARD_CHANGED_EVENT, onFlashcardChanged);
     };
-  }, [open, load]);
+  }, [open, loadRef]);
+
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  function handleBackdropClose() {
+    if (Date.now() - openedAtRef.current < 400) return;
+    onClose();
+  }
 
   function handleGatePassed() {
     if (passedRef.current) return;
@@ -189,7 +245,7 @@ export function VocabPushGateModal({
     router.replace("/flashcards");
   }
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   const card = challenge
     ? challengeToCard(challenge, {
@@ -198,20 +254,56 @@ export function VocabPushGateModal({
       })
     : null;
 
-  return (
+  const panelBody =
+    authLoading || loading ? (
+      <p className="text-sm text-zinc-500">{t("vocabPushGateLoading")}</p>
+    ) : needsSignIn ? (
+      <p className="text-sm text-zinc-600 dark:text-zinc-300">
+        {t("vocabPushGateSignIn")}
+      </p>
+    ) : missing || !card ? (
+      <p className="text-sm text-zinc-600 dark:text-zinc-300">
+        {t("vocabPushGateNone")}
+      </p>
+    ) : (
+      <div className="rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/30">
+        <FlashcardSentenceWordCue
+          embedded
+          word={challenge!.word}
+          partOfSpeech={challenge!.partOfSpeech}
+          ipa={challenge!.ipa}
+          definition={editDefinition}
+          example={editExample}
+        />
+        <div className="border-t border-zinc-200/80 px-4 py-3 dark:border-zinc-700/80">
+          <FlashcardPracticeWriteStep
+            card={card}
+            vocabGateSubmit
+            embeddedInGate
+            gateDefinition={editDefinition.trim() || undefined}
+            onGatePassed={handleGatePassed}
+          />
+        </div>
+      </div>
+    );
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 p-4 sm:items-center"
+      className="fixed inset-0 z-[110] flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="vocab-push-gate-title"
-      onClick={onClose}
+      onClick={handleBackdropClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+        className="flex max-h-[min(92dvh,720px)] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900 sm:rounded-2xl"
+        style={{
+          paddingBottom: "max(0px, env(safe-area-inset-bottom, 0px))",
+        }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div>
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-zinc-200 px-4 py-4 dark:border-zinc-700 sm:px-5">
+          <div className="min-w-0">
             <h2
               id="vocab-push-gate-title"
               className="text-lg font-semibold text-zinc-900 dark:text-zinc-100"
@@ -233,45 +325,18 @@ export function VocabPushGateModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="shrink-0 rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
             aria-label={t("cancel")}
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {authLoading || loading ? (
-          <p className="text-sm text-zinc-500">{t("vocabPushGateLoading")}</p>
-        ) : needsSignIn ? (
-          <p className="text-sm text-zinc-600 dark:text-zinc-300">
-            {t("vocabPushGateSignIn")}
-          </p>
-        ) : missing || !card ? (
-          <p className="text-sm text-zinc-600 dark:text-zinc-300">
-            {t("vocabPushGateNone")}
-          </p>
-        ) : (
-          <div className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/30">
-            <FlashcardSentenceWordCue
-              embedded
-              word={challenge!.word}
-              partOfSpeech={challenge!.partOfSpeech}
-              ipa={challenge!.ipa}
-              definition={editDefinition}
-              example={editExample}
-            />
-            <div className="border-t border-zinc-200/80 px-4 py-3 dark:border-zinc-700/80">
-              <FlashcardPracticeWriteStep
-                card={card}
-                vocabGateSubmit
-                embeddedInGate
-                gateDefinition={editDefinition.trim() || undefined}
-                onGatePassed={handleGatePassed}
-              />
-            </div>
-          </div>
-        )}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 py-4 [-webkit-overflow-scrolling:touch] sm:px-5">
+          {panelBody}
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

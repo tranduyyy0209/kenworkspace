@@ -22,9 +22,9 @@ function VocabPushGateLauncherInner() {
   const urlCardId = searchParams.get("cardId");
   const urlWordKey = searchParams.get("wordKey");
 
-  const vocabDailyComplete = isVocabAiDailyComplete(
-    counters[VOCAB_AI_COUNTER_KEY] ?? 0,
-  );
+  const vocabCount = counters[VOCAB_AI_COUNTER_KEY] ?? 0;
+
+  const vocabDailyComplete = isVocabAiDailyComplete(vocabCount);
 
   const stripVocabGateFromUrl = useCallback(() => {
     if (!searchParams.get("vocabGate")) return;
@@ -37,13 +37,26 @@ function VocabPushGateLauncherInner() {
   }, [router, searchParams]);
 
   const openPopup = useCallback(() => {
-    if (isVocabAiDailyComplete(counters[VOCAB_AI_COUNTER_KEY] ?? 0)) {
+    if (isVocabAiDailyComplete(vocabCount)) {
       stripVocabGateFromUrl();
       return;
     }
     setOpen(true);
     setReloadKey((k) => k + 1);
-  }, [counters, stripVocabGateFromUrl]);
+  }, [vocabCount, stripVocabGateFromUrl]);
+
+  const handleClose = useCallback(() => {
+    setOpen(false);
+    snoozeVocabGatePopup();
+    if (searchParams.get("vocabGate")) {
+      const next = new URLSearchParams(searchParams.toString());
+      next.delete("vocabGate");
+      next.delete("cardId");
+      next.delete("wordKey");
+      const qs = next.toString();
+      router.replace(qs ? `/flashcards?${qs}` : "/flashcards");
+    }
+  }, [router, searchParams]);
 
   useEffect(() => {
     if (searchParams.get("vocabGate") === "1") {
@@ -91,19 +104,6 @@ function VocabPushGateLauncherInner() {
     modalOpen: open,
     onShouldOpen: handleScheduleOpen,
   });
-
-  function handleClose() {
-    setOpen(false);
-    snoozeVocabGatePopup();
-    if (searchParams.get("vocabGate")) {
-      const next = new URLSearchParams(searchParams.toString());
-      next.delete("vocabGate");
-      next.delete("cardId");
-      next.delete("wordKey");
-      const qs = next.toString();
-      router.replace(qs ? `/flashcards?${qs}` : "/flashcards");
-    }
-  }
 
   return (
     <VocabPushGateModal

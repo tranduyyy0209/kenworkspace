@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useSyncedRef } from "@/hooks/use-synced-ref";
 import { ARTICLE_READ_BODY_CLASS } from "@/lib/article-read-body-class";
 
 type Props = {
@@ -23,8 +24,7 @@ export function ArticleReadBody({
 }: Props) {
   const localRef = useRef<HTMLDivElement>(null);
   const ref = bodyRef ?? localRef;
-  const onReadyRef = useRef(onContentReady);
-  onReadyRef.current = onContentReady;
+  const onReadyRef = useSyncedRef(onContentReady);
 
   useLayoutEffect(() => {
     const el = ref.current;

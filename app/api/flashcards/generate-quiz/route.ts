@@ -83,11 +83,11 @@ const feedbackReasonSchema = z.enum([
   "unnatural",
 ]);
 
-const optionSchema = z.object({
+/** Parse-time schema — explanation is optional (practiceFast prompt omits it on sentence MC). */
+const parseOptionSchema = z.object({
   id: z.string().min(1).max(8),
   label: z.string().min(1).max(320),
-  /** One concrete line — name the exact mistake (✅/❌ ok). */
-  explanation: z.string().min(8).max(160),
+  explanation: z.string().max(160).optional(),
   explanationDetail: z.string().max(280).optional(),
   wrongHighlight: z.string().max(80).optional(),
   microTip: z.string().max(120).optional(),
@@ -101,7 +101,7 @@ const quizSchema = z.object({
       sentence: z.string().min(8).max(400),
       highlight: z.string().min(1).max(80),
       contextClue: z.string().max(200).optional(),
-      options: z.array(optionSchema).min(3).max(4),
+      options: z.array(parseOptionSchema).min(3).max(4),
       correctId: z.string().min(1).max(8),
     })
     .nullable(),
@@ -109,7 +109,7 @@ const quizSchema = z.object({
     .object({
       prompt: z.string().min(1).max(300),
       lemma: z.string().min(1).max(120),
-      options: z.array(optionSchema).min(3).max(4),
+      options: z.array(parseOptionSchema).min(3).max(4),
       correctId: z.string().min(1).max(8),
     })
     .nullable(),
@@ -137,13 +137,37 @@ const quizSchema = z.object({
       blanks: z.array(
         z.object({
           id: z.string().min(1).max(4),
-          options: z.array(optionSchema).min(3).max(4),
+          options: z.array(parseOptionSchema).min(3).max(4),
           correctId: z.string().min(1).max(8),
         }),
       ),
     })
     .nullable(),
 });
+
+const QUIZ_BLOCK_KEYS = [
+  "context",
+  "sentence",
+  "gap",
+  "order",
+  "passage",
+] as const;
+
+function normalizeQuizObject(raw: unknown): Record<string, unknown> {
+  const o =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? { ...(raw as Record<string, unknown>) }
+      : {};
+  for (const k of QUIZ_BLOCK_KEYS) {
+    if (!(k in o)) o[k] = null;
+  }
+  return o;
+}
+
+function parseQuizJson(raw: string): z.infer<typeof quizSchema> {
+  const json = raw.replace(/^```(?:json)?\n?/i, "").replace(/\n?```$/i, "");
+  return quizSchema.parse(normalizeQuizObject(JSON.parse(json)));
+}
 
 function stripHtml(s: string): string {
   return s
@@ -325,6 +349,12 @@ export async function POST(req: Request) {
   }
 
   const word = body.card.word.trim();
+  if (!word) {
+    return NextResponse.json(
+      { error: "Card word is required for quiz generation" },
+      { status: 422 },
+    );
+  }
   const definition = stripHtml(body.card.definition ?? "");
   const example = stripHtml(body.card.example ?? "");
   const pos = (body.card.partOfSpeech ?? "").trim();
@@ -377,8 +407,7 @@ Rules:
         max_tokens: 500,
       });
       const raw = resp.choices[0]?.message?.content?.trim() ?? "{}";
-      const json = raw.replace(/^```(?:json)?\n?/i, "").replace(/\n?```$/i, "");
-      const parsed = quizSchema.parse(JSON.parse(json));
+      const parsed = parseQuizJson(raw);
       const order =
         parsed.order && validateOrder(parsed.order, orderReferencePhrase)
           ? {
@@ -453,8 +482,7 @@ Return JSON only:
         max_tokens: 1400,
       });
       const raw = resp.choices[0]?.message?.content?.trim() ?? "{}";
-      const json = raw.replace(/^```(?:json)?\n?/i, "").replace(/\n?```$/i, "");
-      const parsed = quizSchema.parse(JSON.parse(json));
+      const parsed = parseQuizJson(raw);
       const passage =
         parsed.passage && validatePassage(parsed.passage, example)
           ? {
@@ -586,8 +614,7 @@ JSON only:
     });
 
     const raw = resp.choices[0]?.message?.content?.trim() ?? "{}";
-    const json = raw.replace(/^```(?:json)?\n?/i, "").replace(/\n?```$/i, "");
-    const parsed = quizSchema.parse(JSON.parse(json));
+    const parsed = parseQuizJson(raw);
 
     const rawQuiz: AiCardQuiz = {
       context:

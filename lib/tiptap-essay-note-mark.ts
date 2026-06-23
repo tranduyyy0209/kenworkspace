@@ -61,26 +61,6 @@ function plainOffsetToDocPos(editor: Editor, plainOffset: number): number | null
   return lo;
 }
 
-/** Doc position `offset` plain chars after `rangeFrom` within [rangeFrom, rangeTo]. */
-function docPosAtPlainOffsetWithin(
-  editor: Editor,
-  rangeFrom: number,
-  rangeTo: number,
-  offset: number,
-): number {
-  if (offset <= 0) return rangeFrom;
-  const doc = editor.state.doc;
-  let lo = rangeFrom;
-  let hi = rangeTo;
-  while (lo < hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    const len = doc.textBetween(rangeFrom, mid, " ").length;
-    if (len < offset) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-
 export function essaySelectionRange(editor: Editor): {
   text: string;
   plainStart: number;
@@ -89,26 +69,12 @@ export function essaySelectionRange(editor: Editor): {
   docTo: number;
 } | null {
   const { from, to } = editor.state.selection;
-  if (from === to) return null;
-  const raw = editor.state.doc.textBetween(from, to, " ");
-  const text = raw.trim();
-  if (!text) return null;
-  const lead = raw.indexOf(text);
-  const docFrom = docPosAtPlainOffsetWithin(
-    editor,
-    from,
-    to,
-    lead >= 0 ? lead : 0,
-  );
-  const docTo = docPosAtPlainOffsetWithin(
-    editor,
-    from,
-    to,
-    (lead >= 0 ? lead : 0) + text.length,
-  );
-  const plainStart = editor.state.doc.textBetween(0, docFrom, " ").length;
-  const plainEnd = editor.state.doc.textBetween(0, docTo, " ").length;
-  return { text, plainStart, plainEnd, docFrom, docTo };
+  if (from >= to) return null;
+  const text = editor.state.doc.textBetween(from, to, " ");
+  if (!text.trim()) return null;
+  const plainStart = editor.state.doc.textBetween(0, from, " ").length;
+  const plainEnd = editor.state.doc.textBetween(0, to, " ").length;
+  return { text, plainStart, plainEnd, docFrom: from, docTo: to };
 }
 
 export function plainOffsetsToDocRange(
@@ -247,6 +213,38 @@ export function updateEssayNoteMarkComment(
   if (tr.docChanged) editor.view.dispatch(tr);
 }
 
+function selectionTextMatchesSnippet(
+  editor: Editor,
+  from: number,
+  to: number,
+  snippet: string,
+): boolean {
+  const got = editor.state.doc.textBetween(from, to, " ").trim();
+  const want = snippet.trim();
+  if (!want) return false;
+  return got === want || got.includes(want) || want.includes(got);
+}
+
+function findDocRangeForEssayHighlight(
+  editor: Editor,
+  h: Highlight,
+  plain: string,
+): { from: number; to: number } | null {
+  const snippet = (h.snippet?.trim() || plain.slice(h.start, h.end)).trim();
+  if (!snippet) return null;
+
+  const stored = plainOffsetsToDocRange(editor, h.start, h.end);
+  if (stored && selectionTextMatchesSnippet(editor, stored.from, stored.to, snippet)) {
+    return stored;
+  }
+
+  const near = Math.max(0, h.start - 48);
+  let idx = plain.indexOf(snippet, near);
+  if (idx < 0) idx = plain.indexOf(snippet);
+  if (idx < 0) return null;
+  return plainOffsetsToDocRange(editor, idx, idx + snippet.length);
+}
+
 /** Re-apply violet note marks from shared highlight records (reload / paste). */
 export function syncEssayNoteMarksFromHighlights(
   editor: Editor,
@@ -259,20 +257,14 @@ export function syncEssayNoteMarksFromHighlights(
     (h) => h.segmentId === segmentId && h.type === "comment",
   );
   for (const h of notes) {
-    let start = h.start;
-    let end = h.end;
-    const snippet = (h.snippet?.trim() || plain.slice(start, end)).trim();
-    if (!snippet) continue;
-    let range = plainOffsetsToDocRange(editor, start, end);
-    if (!range) {
-      const near = Math.max(0, start - 24);
-      const idx = plain.indexOf(snippet, near);
-      if (idx < 0) continue;
-      start = idx;
-      end = idx + snippet.length;
-      range = plainOffsetsToDocRange(editor, start, end);
-    }
+    const range = findDocRangeForEssayHighlight(editor, h, plain);
     if (!range) continue;
-    applyEssayNoteMarkAtDocRange(editor, range.from, range.to, h.id, h.comment ?? "");
+    applyEssayNoteMarkAtDocRange(
+      editor,
+      range.from,
+      range.to,
+      h.id,
+      h.comment ?? "",
+    );
   }
 }

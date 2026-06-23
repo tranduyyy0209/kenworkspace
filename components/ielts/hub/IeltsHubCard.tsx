@@ -130,10 +130,12 @@ export function IeltsHubCardView({
     isWritingSection
       ? card.title
       : card.kind === "section"
-        ? `${card.tag} - ${localizedSectionTitle}`
+        ? `${card.tag} · ${localizedSectionTitle}`
         : card.kind === "full"
-          ? `${card.tag} - ${card.testLabel}`
-          : `${card.tag} - ${card.title}`;
+          ? `${card.tag} · ${card.testLabel}`
+          : card.skill === "listening"
+            ? `${card.tag} · ${card.title}`
+            : `${card.tag} · ${card.title}`;
 
   const bullets =
     isWritingSection

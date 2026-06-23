@@ -7,7 +7,7 @@ import {
   hasTestContent as hasListeningTestContent,
   type PartContentMap,
 } from "@/lib/listening-part-content";
-import { collectListeningPartSections } from "@/lib/listening-practice-sections";
+import { listeningPartContentCam1019 } from "@/lib/listening-part-content-cam10-19";
 import { writingSets } from "@/lib/writing-data";
 import { getWritingContent, hasWritingContent } from "@/lib/writing-content";
 import {
@@ -109,10 +109,129 @@ function listeningPartHref(
   return `/listening/${setId}/${testId}?${q}`;
 }
 
-function listeningPartTitle(content: PartContentMap, part: 1 | 2 | 3 | 4): string {
-  const key = `part${part}` as keyof PartContentMap;
-  const data = content[key];
-  if (!data || typeof data !== "object") return `Part ${part}`;
+function normalizeListeningTitle(title: string): string {
+  return decodeListeningHtml(title)
+    .replace(/^listen from here\s+/i, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[:.]+$/, "");
+}
+
+function isGenericListeningTitle(title: string, testLabel: string): boolean {
+  if (title === testLabel) return true;
+  const t = title.trim();
+  if (t.length < 10 && !/\s/.test(t)) return true;
+  if (/^listen from here/i.test(t)) return true;
+  if (
+    /^(?:benefits|requirements|person specification|general facts|location|role|other information|habitat|threats)$/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isUsefulSectionTitle(title: string): boolean {
+  const t = title.trim();
+  if (!t || /^notes$/i.test(t)) return false;
+  if (t.length < 10 && !/\s/.test(t)) return false;
+  return true;
+}
+function decodeListeningHtml(text: string): string {
+  return text
+    .replace(/&#8211;/g, "–")
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\u00a0/g, " ");
+}
+
+function isBadListeningInstruction(inst: string): boolean {
+  const t = inst.trim();
+  if (t.length < 4 || t.length > 80) return true;
+  return (
+    /^complete the/i.test(t) ||
+    /^write /i.test(t) ||
+    /^name:/i.test(t) ||
+    /^email/i.test(t) ||
+    /^coordinator:/i.test(t) ||
+    /^first day/i.test(t) ||
+    /^listen from/i.test(t) ||
+    /^below /i.test(t) ||
+    /^the /i.test(t) ||
+    /^[–\-&#]/.test(t) ||
+    /^this may include/i.test(t) ||
+    /\bhow much\b/i.test(t)
+  );
+}
+
+function stripListeningNotesBoilerplate(text: string): string {
+  return decodeListeningHtml(text)
+    .replace(/\s+/g, " ")
+    .replace(
+      /(?:complete the (?:notes|form|table|summary) below\.?\s*)+/gi,
+      "",
+    )
+    .replace(/(?:write (?:one word|no more than)[^.]*\.?\s*)+/gi, "")
+    .trim();
+}
+
+function listeningPartTextBlob(part: Record<string, unknown>): string {
+  const chunks: string[] = [];
+  const walk = (sections: unknown) => {
+    if (!Array.isArray(sections)) return;
+    for (const section of sections) {
+      const content = (section as { content?: unknown }).content;
+      if (!Array.isArray(content)) continue;
+      for (const piece of content) {
+        if (
+          piece &&
+          typeof piece === "object" &&
+          "text" in piece &&
+          typeof (piece as { text: string }).text === "string"
+        ) {
+          chunks.push((piece as { text: string }).text);
+        }
+      }
+    }
+  };
+  walk(part.sections);
+  const notes = part.notesCompletion as { sections?: unknown } | undefined;
+  walk(notes?.sections);
+  return chunks.join(" ").replace(/\s+/g, " ").trim();
+}
+
+function extractTopicFromNotesBlob(blob: string): string | null {
+  if (!blob) return null;
+  const normalized = decodeListeningHtml(blob).replace(/\s+/g, " ");
+  const topicMatch = normalized.match(
+    /Complete the (?:notes|form|table|summary) below\.?\s*(?:Write[^.]*\.\s*)+(.{6,72}?)(?:\s+(?:Name:|Name of|Benefits|Where to|Type of membership:|Title of competition|Role|Location Job|General facts|Coordinator:|First day|Person specification|Complete the table))/i,
+  );
+  if (topicMatch?.[1]) {
+    const topic = topicMatch[1].trim().replace(/[:.]+$/, "");
+    if (topic.length >= 6 && topic.length <= 72 && !/^name:/i.test(topic)) {
+      return topic;
+    }
+  }
+
+  const cleaned = stripListeningNotesBoilerplate(normalized);
+  const head = cleaned
+    .split(
+      /\s+(?:Name:|Name of|Date of|Postcode:|Email |Reason for|Where to|Type of membership:|Title of competition|General facts|Benefits|Requirements|Coordinator:|First day|Location Job|Person specification|Complete the table)/i,
+    )[0]
+    ?.trim()
+    .replace(/[:.]+$/, "");
+  if (head && head.length >= 6 && head.length <= 72 && !/^name:/i.test(head)) {
+    return head;
+  }
+  return null;
+}
+
+function extractTopicFromPartData(
+  data: unknown,
+  testLabel: string,
+): string {
+  if (!data || typeof data !== "object") return testLabel;
 
   const obj = data as Record<string, unknown>;
   if (typeof obj.title === "string" && obj.title.trim()) return obj.title.trim();
@@ -126,13 +245,64 @@ function listeningPartTitle(content: PartContentMap, part: 1 | 2 | 3 | 4): strin
   const table = obj.tableCompletion as { title?: string } | undefined;
   if (table?.title?.trim()) return table.title.trim();
 
+  const singleChoice = obj.singleChoice as { title?: string } | undefined;
+  if (singleChoice?.title?.trim()) return singleChoice.title.trim();
+
+  const mapLabeling = obj.mapLabeling as { title?: string } | undefined;
+  if (mapLabeling?.title?.trim()) return mapLabeling.title.trim();
+
+  if (typeof obj.instruction === "string") {
+    const inst = decodeListeningHtml(obj.instruction).trim().replace(/:+$/, "");
+    if (!isBadListeningInstruction(inst)) return inst;
+  }
+
   const notes = obj.notesCompletion as {
-    sections?: { title?: string }[];
+    title?: string;
+    sections?: Array<{ title?: string }>;
   } | undefined;
-  const sectionTitle = notes?.sections?.find((s) => s.title?.trim())?.title;
+  if (notes?.title?.trim() && !/^notes$/i.test(notes.title.trim())) {
+    return notes.title.trim();
+  }
+
+  const fromBlob = extractTopicFromNotesBlob(listeningPartTextBlob(obj));
+  if (fromBlob) return fromBlob;
+
+  const sectionTitle = (
+    Array.isArray(obj.sections)
+      ? (obj.sections as Array<{ title?: string }>)
+      : notes?.sections
+  )?.find((s) => isUsefulSectionTitle(s.title ?? ""))?.title;
   if (sectionTitle?.trim()) return sectionTitle.trim();
 
-  return `Listening Part ${part}`;
+  return testLabel;
+}
+
+function listeningPartTitle(
+  content: PartContentMap,
+  part: 1 | 2 | 3 | 4,
+  testLabel: string,
+  setId: string,
+  testId: string,
+): string {
+  const key = `part${part}` as keyof PartContentMap;
+  const data = content[key];
+  let title = normalizeListeningTitle(extractTopicFromPartData(data, testLabel));
+
+  if (isGenericListeningTitle(title, testLabel)) {
+    const overlay =
+      listeningPartContentCam1019[
+        `${setId}|${testId}` as keyof typeof listeningPartContentCam1019
+      ];
+    const overlayPart = overlay?.[key];
+    if (overlayPart) {
+      const overlayTitle = normalizeListeningTitle(
+        extractTopicFromPartData(overlayPart, testLabel),
+      );
+      if (!isGenericListeningTitle(overlayTitle, testLabel)) title = overlayTitle;
+    }
+  }
+
+  return title;
 }
 
 function buildPassagePracticeTypeIndex(
@@ -275,7 +445,7 @@ function buildListeningCards(): IeltsHubCard[] {
 
       const tag = formatCambridgeTestTag(set.cambridgeNumber, test.testNumber);
       const passageTitles = ([1, 2, 3, 4] as const).map((part) =>
-        listeningPartTitle(content, part),
+        listeningPartTitle(content, part, test.label, set.id, test.id),
       );
       const allTypes = uniqueOrderedLabels(
         ([1, 2, 3, 4] as const).flatMap((part) =>
@@ -308,7 +478,7 @@ function buildListeningCards(): IeltsHubCard[] {
       });
 
       for (const part of [1, 2, 3, 4] as const) {
-        const title = listeningPartTitle(content, part);
+        const title = listeningPartTitle(content, part, test.label, set.id, test.id);
         const types = practiceTypesForPassage("listening", set.id, test.id, part);
         cards.push({
           id: `listening-passage|${set.id}|${test.id}|p${part}`,
@@ -631,7 +801,7 @@ function buildListeningSectionCards(): IeltsHubCard[] {
         skill: "listening",
         href: listeningPracticeSectionHref(section),
         tag,
-        title: `Questions ${section.questionStart}–${section.questionEnd}`,
+        title: `${section.testLabel} · Q${section.questionStart}–${section.questionEnd}`,
         subtitle: section.testLabel,
         part: section.part,
         partLabel: `Part ${section.part}`,

@@ -19,6 +19,7 @@ import {
     HighlightsContext,
     WritingFeedbackPanel,
     WritingReviewButton,
+    getSelectionHighlightInfo,
 } from "@/components/ielts";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import {
@@ -26,14 +27,7 @@ import {
     type InlineReviewContextType,
 } from "@/components/ielts/InlineReviewPopup";
 import { IeltsExamLookupStack, type IeltsExamToolbarState } from "@/components/ielts/IeltsExamLookupStack";
-import { isNodeInsideEssayEditor } from "@/lib/ielts-selection-essay-editor";
-import {
-    isIeltsSelectionNoteShortcut,
-    shouldIgnoreIeltsSelectionNoteShortcut,
-} from "@/lib/ielts-selection-note-shortcut";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
-import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
-import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import {
     minWordsForWritingFeedback,
     writingFeedbackWordCount,
@@ -41,6 +35,8 @@ import {
     WRITING_ESSAY_SEGMENT_IDS,
 } from "@/lib/ielts-writing-feedback";
 import type { IeltsExamSelectionPendingAction } from "@/hooks/use-ielts-exam-selection";
+import { useIeltsExamSelection } from "@/hooks/use-ielts-exam-selection";
+import { useEssayToolbarKeyboard } from "@/hooks/use-essay-toolbar-keyboard";
 import type { RichTextEditorHandle } from "@/components/RichTextEditor";
 import { parseStoredWritingFeedback } from "@/lib/ielts-writing-feedback-parse";
 import {
@@ -51,7 +47,6 @@ import {
     type WritingTask1GuideProgress,
 } from "@/lib/writing-task1-guide";
 import type { WritingProgressFeedback } from "@/lib/writing-progress";
-import { WritingEssayNotesPanel } from "@/components/ielts-writing/WritingEssayNotesPanel";
 import { WritingTask1GuidePanel } from "@/components/ielts-writing/WritingTask1GuidePanel";
 import { WritingTask1SplitLayout } from "@/components/ielts-writing/WritingTask1SplitLayout";
 import { WritingTask2GuideWorkspace } from "@/components/ielts-writing/WritingTask2GuideWorkspace";
@@ -111,12 +106,6 @@ export default function WritingTestPage() {
         setId,
         testId,
     );
-    const [toolbar, setToolbar] = useState<(IeltsExamToolbarState & {
-        segmentId: string;
-        start: number;
-        end: number;
-        highlightId?: string;
-    }) | null>(null);
     const [essayToolbar, setEssayToolbar] = useState<
         (IeltsExamToolbarState & {
             task: 1 | 2;
@@ -129,8 +118,6 @@ export default function WritingTestPage() {
         }) | null
     >(null);
     const [essayPendingAction, setEssayPendingAction] =
-        useState<IeltsExamSelectionPendingAction>(null);
-    const [toolbarPendingAction, setToolbarPendingAction] =
         useState<IeltsExamSelectionPendingAction>(null);
     const task1EditorRef = useRef<RichTextEditorHandle>(null);
     const task2EditorRef = useRef<RichTextEditorHandle>(null);
@@ -224,135 +211,44 @@ export default function WritingTestPage() {
             return prev.map((h) => h.id === id ? { ...h, comment } : h);
         });
     }, [setHighlights]);
-    const getSelectionSegmentInfo = useCallback((): {
-        segmentId: string;
-        start: number;
-        end: number;
-        highlightId?: string;
-        x: number;
-        y: number;
-    } | null => {
-        const sel = window.getSelection();
-        if (!sel || sel.isCollapsed)
-            return null;
-        if (isNodeInsideEssayEditor(sel.anchorNode))
-            return null;
-        let el: Node | null = sel.anchorNode;
-        if (!el)
-            return null;
-        while (el && el.nodeType !== Node.ELEMENT_NODE)
-            el = el.parentNode;
-        const segment = (el as Element)?.closest?.("[data-segment-id]") as HTMLElement | null;
-        if (!segment)
-            return null;
-        const segmentId = segment.getAttribute("data-segment-id");
-        if (!segmentId)
-            return null;
-        try {
-            const range = sel.getRangeAt(0);
-            const r = document.createRange();
-            r.setStart(segment, 0);
-            r.setEnd(range.startContainer, range.startOffset);
-            const rawStart = r.toString().length;
-            r.setStart(segment, 0);
-            r.setEnd(range.endContainer, range.endOffset);
-            const rawEnd = r.toString().length;
-            if (rawStart >= rawEnd)
-                return null;
-            const start = rawStart;
-            const end = rawEnd;
-            const rect = range.getBoundingClientRect();
-            const highlightId = highlights.find(
-                (h) => h.segmentId === segmentId && start < h.end && end > h.start,
-            )?.id;
-            return {
-                segmentId,
-                start,
-                end,
-                highlightId,
-                x: rect.left + rect.width / 2,
-                y: rect.top - 8,
-            };
-        }
-        catch {
-            return null;
-        }
+    const getSelectionSegmentInfo = useCallback(() => {
+        return getSelectionHighlightInfo(window.getSelection(), highlights);
     }, [highlights]);
+    const {
+        toolbar,
+        clearToolbar,
+        pendingAction: toolbarPendingAction,
+        consumePendingAction: consumeToolbarPendingAction,
+        preserveSelection,
+    } = useIeltsExamSelection({
+        scopeRefs: [contentRef],
+        getSegmentInfo: getSelectionSegmentInfo,
+        actions: {
+            highlight: ({ segmentId, start, end }) =>
+                addHighlight(segmentId, start, end),
+            unhighlight: removeHighlight,
+            flashcard: (word, sentenceContext) => {
+                setFlashcardInitialWord(word);
+                setFlashcardInitialExample(sentenceContext?.trim() ?? "");
+                setShowFlashcardModal(true);
+            },
+            explain: (text, sentenceContext) => {
+                const sel = window.getSelection();
+                const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+                const anchor = range ? getSelectionAnchor(range) : null;
+                setAiReview({
+                    x: anchor?.x ?? window.innerWidth / 2,
+                    y: anchor?.top ?? 120,
+                    selectedText: text,
+                    context: sentenceContext ?? undefined,
+                    contextType: "reading",
+                });
+            },
+        },
+    });
     useEffect(() => {
-        const onMouseUp = () => {
-            if (!contentRef.current)
-                return;
-            const sel = window.getSelection();
-            if (!sel || sel.isCollapsed) {
-                setToolbar(null);
-                return;
-            }
-            if (isNodeInsideEssayEditor(sel.anchorNode)) {
-                setToolbar(null);
-                setEssayToolbar(null);
-                return;
-            }
-            const info = getSelectionSegmentInfo();
-            if (!info || !contentRef.current.contains(sel.anchorNode)) {
-                setToolbar(null);
-                return;
-            }
-            const range = sel.getRangeAt(0);
-            const anchor = getSelectionAnchor(range);
-            if (!anchor) { setToolbar(null); return; }
-            setEssayToolbar(null);
-            setToolbar({
-                anchor,
-                segmentId: info.segmentId,
-                start: info.start,
-                end: info.end,
-                highlightId: info.highlightId,
-                selectedText: sel.toString(),
-                sentenceContext: getSentenceContextFromRange(range),
-                hasHighlightId: Boolean(info.highlightId),
-            });
-        };
-        document.addEventListener("mouseup", onMouseUp);
-        return () => document.removeEventListener("mouseup", onMouseUp);
-    }, [getSelectionSegmentInfo]);
-    useEffect(() => {
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (!isIeltsSelectionNoteShortcut(e)) return;
-            if (shouldIgnoreIeltsSelectionNoteShortcut(e.target)) return;
-            const sel = window.getSelection();
-            if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
-            const range = sel.getRangeAt(0);
-            if (isNodeInsideEssayEditor(sel.anchorNode)) return;
-            e.preventDefault();
-            e.stopPropagation();
-            if (toolbar) {
-                setToolbarPendingAction("note");
-                return;
-            }
-            if (essayToolbar) {
-                setEssayPendingAction("note");
-                return;
-            }
-            const info = getSelectionSegmentInfo();
-            if (!info || !contentRef.current?.contains(sel.anchorNode)) return;
-            const anchor = getSelectionAnchor(range);
-            if (!anchor) return;
-            setEssayToolbar(null);
-            setToolbar({
-                anchor,
-                segmentId: info.segmentId,
-                start: info.start,
-                end: info.end,
-                highlightId: info.highlightId,
-                selectedText: sel.toString(),
-                sentenceContext: getSentenceContextFromRange(range),
-                hasHighlightId: Boolean(info.highlightId),
-            });
-            setToolbarPendingAction("note");
-        };
-        document.addEventListener("keydown", onKeyDown, true);
-        return () => document.removeEventListener("keydown", onKeyDown, true);
-    }, [getSelectionSegmentInfo, toolbar, essayToolbar]);
+        if (toolbar) setEssayToolbar(null);
+    }, [toolbar]);
     useEffect(() => {
         if (!setId || !testId) return;
         progressReadyRef.current = false;
@@ -502,22 +398,22 @@ export default function WritingTestPage() {
             return;
         addHighlight(toolbar.segmentId, toolbar.start, toolbar.end);
         window.getSelection()?.removeAllRanges();
-        setToolbar(null);
-    }, [toolbar, addHighlight]);
+        clearToolbar();
+    }, [toolbar, addHighlight, clearToolbar]);
     const handleUnhighlightClick = useCallback(() => {
         if (!toolbar?.highlightId)
             return;
         removeHighlight(toolbar.highlightId);
         window.getSelection()?.removeAllRanges();
-        setToolbar(null);
-    }, [toolbar, removeHighlight]);
+        clearToolbar();
+    }, [toolbar, removeHighlight, clearToolbar]);
     const handleFlashcardClick = useCallback((word: string) => {
         setFlashcardInitialWord(word);
         setFlashcardInitialExample(toolbar?.sentenceContext?.trim() ?? "");
         setShowFlashcardModal(true);
         window.getSelection()?.removeAllRanges();
-        setToolbar(null);
-    }, [toolbar?.sentenceContext]);
+        clearToolbar();
+    }, [toolbar?.sentenceContext, clearToolbar]);
     const openAiReview = useCallback((
         anchor: { x: number; top: number },
         selectedText: string,
@@ -553,14 +449,14 @@ export default function WritingTestPage() {
             toolbar.sentenceContext ?? undefined,
             "reading",
         );
-        setToolbar(null);
-    }, [toolbar, openAiReview]);
+        clearToolbar();
+    }, [toolbar, openAiReview, clearToolbar]);
     const handleCommentClick = useCallback((comment: string) => {
         if (!toolbar) return;
         addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, 'comment', comment);
         window.getSelection()?.removeAllRanges();
-        setToolbar(null);
-    }, [toolbar, addHighlight]);
+        clearToolbar();
+    }, [toolbar, addHighlight, clearToolbar]);
     const openEssayToolbar = useCallback((
         task: 1 | 2,
         text: string,
@@ -573,13 +469,12 @@ export default function WritingTestPage() {
             docTo: number;
         },
     ) => {
-        setToolbar(null);
+        clearToolbar();
         const html = task === 1 ? task1Html : task2Html;
         const segmentId =
             task === 1 ? WRITING_ESSAY_SEGMENT_IDS.task1 : WRITING_ESSAY_SEGMENT_IDS.task2;
         const start = meta?.approxPlainStart ?? 0;
-        const end =
-            meta?.approxPlainEnd ?? start + Math.max(0, text.trim().length);
+        const end = meta?.approxPlainEnd ?? start + text.length;
         const highlightId = highlights.find(
             (h) => h.segmentId === segmentId && start >= h.start && end <= h.end,
         )?.id;
@@ -647,46 +542,16 @@ export default function WritingTestPage() {
         },
         [openEssayToolbar],
     );
-    const openEssayNoteEditCentered = useCallback(
-        (id: string, comment: string) => {
-            openEssayNoteEdit(
-                id,
-                comment,
-                Math.round(window.innerWidth * 0.5),
-                Math.min(Math.round(window.innerHeight * 0.35), 320),
-            );
+    useEssayToolbarKeyboard(essayToolbar, {
+        onFlashcard: (word) => {
+            setFlashcardInitialWord(word);
+            setFlashcardInitialExample(essayToolbar?.sentenceContext?.trim() ?? "");
+            setShowFlashcardModal(true);
+            setEssayToolbar(null);
         },
-        [openEssayNoteEdit],
-    );
-    useEffect(() => {
-        if (!essayToolbar) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.target instanceof HTMLTextAreaElement) return;
-            if (e.ctrlKey || e.metaKey || e.altKey) return;
-            const word = essayToolbar.selectedText.trim();
-            if ((e.key === "f" || e.key === "F") && word) {
-                e.preventDefault();
-                setFlashcardInitialWord(word);
-                setFlashcardInitialExample(essayToolbar.sentenceContext?.trim() ?? "");
-                setShowFlashcardModal(true);
-                setEssayToolbar(null);
-            } else if (e.key === "n" || e.key === "N") {
-                e.preventDefault();
-                setEssayPendingAction("note");
-            } else if ((e.key === "e" || e.key === "E") && word) {
-                e.preventDefault();
-                openAiReview(
-                    essayToolbar.anchor,
-                    word,
-                    essayToolbar.sentenceContext ?? undefined,
-                    essayToolbar.task === 1 ? "writing-task1" : "writing-task2",
-                );
-                setEssayToolbar(null);
-            }
-        };
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
-    }, [essayToolbar, openAiReview]);
+        onPendingAction: setEssayPendingAction,
+        onExplain: (word) => handleEssayAiReview(word),
+    });
     const highlightsValue = useMemo(() => ({
         highlights, addHighlight, removeHighlight, updateHighlightComment,
         onCommentClick: (id: string, comment: string, x: number, y: number) => setInlineReview({ id, comment, x, y })
@@ -879,16 +744,6 @@ export default function WritingTestPage() {
                   onNoteShortcut={() => beginAddEssayNote(1)}
                   onTextSelectionCleared={() => setEssayToolbar(null)}
                 />
-                <WritingEssayNotesPanel
-                  notes={task1EssayNotes}
-                  plainText={task1EditorRef.current?.getPlainText() ?? ""}
-                  editorRef={task1EditorRef}
-                  readOnly={!canEditAnswers}
-                  onAddNote={() => beginAddEssayNote(1)}
-                  onEditNote={openEssayNoteEditCentered}
-                  onDeleteNote={removeHighlight}
-                  t={t}
-                />
                 <WritingReviewButton
                   task={1}
                   wordCount={task1Words}
@@ -1010,16 +865,6 @@ export default function WritingTestPage() {
                       onNoteShortcut={() => beginAddEssayNote(2)}
                       onTextSelectionCleared={() => setEssayToolbar(null)}
                     />
-                    <WritingEssayNotesPanel
-                      notes={task2EssayNotes}
-                      plainText={task2EditorRef.current?.getPlainText() ?? ""}
-                      editorRef={task2EditorRef}
-                      readOnly={!canEditAnswers}
-                      onAddNote={() => beginAddEssayNote(2)}
-                      onEditNote={openEssayNoteEditCentered}
-                      onDeleteNote={removeHighlight}
-                      t={t}
-                    />
                 <WritingReviewButton
                   task={2}
                   wordCount={task2Words}
@@ -1082,16 +927,6 @@ export default function WritingTestPage() {
                   onNoteShortcut={() => beginAddEssayNote(2)}
                   onTextSelectionCleared={() => setEssayToolbar(null)}
                 />
-                <WritingEssayNotesPanel
-                  notes={task2EssayNotes}
-                  plainText={task2EditorRef.current?.getPlainText() ?? ""}
-                  editorRef={task2EditorRef}
-                  readOnly={!canEditAnswers}
-                  onAddNote={() => beginAddEssayNote(2)}
-                  onEditNote={openEssayNoteEditCentered}
-                  onDeleteNote={removeHighlight}
-                  t={t}
-                />
                 <WritingReviewButton
                   task={2}
                   wordCount={task2Words}
@@ -1140,9 +975,10 @@ export default function WritingTestPage() {
               onFlashcard={handleFlashcardClick}
               onAiReview={handlePassageAiReview}
               onComment={handleCommentClick}
-              onClose={() => setToolbar(null)}
+              onClose={clearToolbar}
               pendingAction={toolbarPendingAction}
-              onPendingActionHandled={() => setToolbarPendingAction(null)}
+              onPendingActionHandled={consumeToolbarPendingAction}
+              onPreserveSelection={preserveSelection}
             />
           )}
           {essayToolbar && (

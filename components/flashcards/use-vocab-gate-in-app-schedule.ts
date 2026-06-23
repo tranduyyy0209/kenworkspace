@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useSyncedRef } from "@/hooks/use-synced-ref";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import { useDailyTasks } from "@/components/daily-tasks/daily-tasks-context";
@@ -31,10 +31,13 @@ export function useVocabGateInAppSchedule(opts: {
   const { counters, refresh } = useDailyTasks();
   const onShouldOpenRef = useSyncedRef(opts.onShouldOpen);
   const modalOpenRef = useSyncedRef(opts.modalOpen);
+  const refreshRef = useSyncedRef(refresh);
+  const vocabCountRef = useSyncedRef(counters[VOCAB_AI_COUNTER_KEY] ?? 0);
+  const dailyCompleteRefreshAtRef = useRef(0);
 
   const poll = useCallback(async () => {
     if (authLoading || !user) return;
-    const count = counters[VOCAB_AI_COUNTER_KEY] ?? 0;
+    const count = vocabCountRef.current;
     if (count >= VOCAB_AI_DAILY_TARGET) return;
     if (modalOpenRef.current) return;
     if (isVocabGatePopupSnoozed()) return;
@@ -44,7 +47,11 @@ export function useVocabGateInAppSchedule(opts: {
       if (!res.ok) return;
       const data = (await res.json()) as EnsureResponse;
       if (data.dailyComplete) {
-        void refresh();
+        const now = Date.now();
+        if (now - dailyCompleteRefreshAtRef.current > 60_000) {
+          dailyCompleteRefreshAtRef.current = now;
+          void refreshRef.current();
+        }
         return;
       }
       if (data.shouldShowPopup && data.pending) {
@@ -53,7 +60,7 @@ export function useVocabGateInAppSchedule(opts: {
     } catch {
       /* ignore */
     }
-  }, [authLoading, counters, refresh, user, modalOpenRef, onShouldOpenRef]);
+  }, [authLoading, modalOpenRef, onShouldOpenRef, refreshRef, user, vocabCountRef]);
 
   useEffect(() => {
     if (!opts.open || authLoading || !user) return;

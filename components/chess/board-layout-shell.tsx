@@ -26,6 +26,11 @@ export const BOARD_SHELL_BOARD_MAX =
   BOARD_SHELL_RIGHT_W -
   BOARD_SHELL_BOARD_PAD * 2; // 640
 export const BOARD_SHELL_BOARD_MIN = 280;
+/** Left + right asides + horizontal board padding — fixed chrome width. */
+export const BOARD_SHELL_CHROME_W =
+  BOARD_SHELL_LEFT_W + BOARD_SHELL_RIGHT_W + BOARD_SHELL_BOARD_PAD * 2;
+export const BOARD_SHELL_DESKTOP_MIN_W =
+  BOARD_SHELL_CHROME_W + BOARD_SHELL_BOARD_MIN;
 
 type Props = {
   /** Left aside content. The aside is 280px wide; consumer manages padding. */
@@ -68,7 +73,14 @@ export function BoardLayoutShell({
     const el = stageRef.current;
     if (!el) return;
 
-    const getNextMode = () => (window.innerWidth >= 1024 ? "desktop" : "stacked");
+    const getNextMode = () => {
+      const contentW = el.clientWidth;
+      const wideViewport = window.innerWidth >= 1024;
+      const fitsDesktop =
+        contentW >= BOARD_SHELL_DESKTOP_MIN_W &&
+        contentW >= BOARD_SHELL_CHROME_W + 200;
+      return wideViewport && fitsDesktop ? "desktop" : "stacked";
+    };
 
     const syncMode = () => {
       const next = getNextMode();
@@ -84,13 +96,13 @@ export function BoardLayoutShell({
       if (contentW <= 0 || contentH <= 0) return;
 
       if (curMode === "desktop") {
-        // Subtract the side panels and the board's surrounding padding so the
-        // square board never touches the column edges.
-        const availW =
-          contentW -
-          BOARD_SHELL_LEFT_W -
-          BOARD_SHELL_RIGHT_W -
-          BOARD_SHELL_BOARD_PAD * 2;
+        const chromeW = BOARD_SHELL_CHROME_W;
+        const maxEdgeByWidth = contentW - chromeW;
+        if (maxEdgeByWidth < BOARD_SHELL_BOARD_MIN) {
+          setBoardEdge(0);
+          return;
+        }
+        const availW = maxEdgeByWidth;
         const availH = contentH - BOARD_SHELL_BOARD_PAD * 2;
         const edge = Math.max(
           BOARD_SHELL_BOARD_MIN,
@@ -141,7 +153,7 @@ export function BoardLayoutShell({
   return (
     <div
       ref={stageRef}
-      className="flex h-full min-h-0 w-full min-w-0 flex-1 items-center justify-center overflow-hidden bg-zinc-100 dark:bg-[#1e1e1e]"
+      className="flex h-full min-h-0 w-full min-w-0 flex-1 items-center justify-center overflow-x-auto overflow-y-hidden bg-zinc-100 dark:bg-[#1e1e1e]"
     >
       {mode === "desktop" ? (
         <div
@@ -149,13 +161,10 @@ export function BoardLayoutShell({
           style={{
             width:
               boardEdge > 0
-                ? BOARD_SHELL_LEFT_W +
-                  boardEdge +
-                  BOARD_SHELL_BOARD_PAD * 2 +
-                  BOARD_SHELL_RIGHT_W
+                ? BOARD_SHELL_CHROME_W + boardEdge
                 : undefined,
             height: boardEdge > 0 ? boardEdge + BOARD_SHELL_BOARD_PAD * 2 : undefined,
-            maxWidth: `min(100%, ${BOARD_SHELL_COMBO_MAX}px)`,
+            maxWidth: "100%",
           }}
         >
           <aside

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   ChevronDown, Circle, CheckCircle2, Loader2,
   ListChecks, Sparkles, X, Pencil, Trash2, Plus, RotateCcw,
@@ -362,7 +362,10 @@ export function DailyTasksSidebar({
         : tmpl.href;
     const openVocabGateOnClick =
       tmpl.id === VOCAB_AI_TASK_ID && !counterMet
-        ? () => requestOpenVocabGatePopup()
+        ? (e: MouseEvent) => {
+            e.preventDefault();
+            requestOpenVocabGatePopup();
+          }
         : undefined;
     const labelClasses = `min-w-0 flex-1 break-words line-clamp-2 transition ${
       done

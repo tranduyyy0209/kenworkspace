@@ -11,7 +11,7 @@ import {
 } from "react";
 import { insertDictationInTipTap } from "@/lib/diary-dictation-insert";
 import { isWritingSelectionLookupShortcut } from "@/lib/writing-selection-lookup-shortcut";
-import { isIeltsSelectionNoteShortcut } from "@/lib/ielts-selection-note-shortcut";
+import { isIeltsSelectionNoteShortcut, ieltsSelectionNoteShortcutLabel } from "@/lib/ielts-selection-note-shortcut";
 import { createPortal } from "react-dom";
 import { Nunito } from "next/font/google";
 import type { Editor } from "@tiptap/core";
@@ -76,6 +76,7 @@ import {
   AlignRight,
   Link as LinkIcon,
   Highlighter,
+  MessageSquareDot,
   Quote,
   Code,
   Table as TableIcon,
@@ -996,20 +997,28 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [onTextSelected, onNoteShortcut, emitTextSelected]);
 
-  /** Essay lookup opens on Ctrl+/ only — block document mouseup handlers (prompt highlight, etc.). */
+  /** Essay lookup / note toolbar — show floating actions on text selection (not only Ctrl+/). */
   useEffect(() => {
     if (!onTextSelected && !onNoteShortcut) return;
     const wrap = editorWrapRef.current;
     if (!wrap) return;
-    const stopMouseUp = (e: MouseEvent) => {
+    const onMouseUp = (e: MouseEvent) => {
       e.stopPropagation();
-      if (!lookupShortcutOpenedRef.current) {
-        latestOnTextSelectionClearedRef.current?.();
+      if (lookupShortcutOpenedRef.current) return;
+      const ed = editorRef.current;
+      if (!ed) return;
+      if (
+        latestOnTextSelectedRef.current &&
+        ed.state.selection.from !== ed.state.selection.to
+      ) {
+        emitTextSelected(ed);
+        return;
       }
+      latestOnTextSelectionClearedRef.current?.();
     };
-    wrap.addEventListener("mouseup", stopMouseUp);
-    return () => wrap.removeEventListener("mouseup", stopMouseUp);
-  }, [onTextSelected, onNoteShortcut, editor]);
+    wrap.addEventListener("mouseup", onMouseUp);
+    return () => wrap.removeEventListener("mouseup", onMouseUp);
+  }, [onTextSelected, onNoteShortcut, editor, emitTextSelected]);
 
   useEffect(() => {
     latestOnEssayNoteMarkClickRef.current = onEssayNoteMarkClick;
@@ -1029,15 +1038,8 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
 
     requestAnimationFrame(() => {
       suppressOnChangeRef.current = false;
-      if (essayNoteSegmentId) {
-        syncEssayNoteMarksFromHighlights(
-          editor,
-          essayNoteHighlights ?? [],
-          essayNoteSegmentId,
-        );
-      }
     });
-  }, [editor, value, essayNoteHighlights, essayNoteSegmentId]);
+  }, [editor, value]);
 
   useEffect(() => {
     if (!editor || !essayNoteSegmentId) return;
@@ -1384,6 +1386,17 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
                 >
                   <Highlighter size={14} />
                 </RteToolbarButton>
+                {onNoteShortcut ? (
+                  <RteToolbarButton
+                    compact={rteCompact}
+                    label={`${t("writingAddNote")} (${ieltsSelectionNoteShortcutLabel()})`}
+                    active={false}
+                    disabled={!selectionStats.active}
+                    onClick={() => onNoteShortcut()}
+                  >
+                    <MessageSquareDot size={14} />
+                  </RteToolbarButton>
+                ) : null}
                 <RteToolbarButton
                   compact={rteCompact}
                   label={t("rteBlockquote")}

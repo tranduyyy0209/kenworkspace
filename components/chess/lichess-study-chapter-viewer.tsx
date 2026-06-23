@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -225,20 +225,14 @@ export function LichessStudyChapterViewer({
       ? chapters[chapterIndex + 1]
       : null;
 
-  const goPrev = useCallback(() => setPly((p) => Math.max(0, p - 1)), []);
-  const goNext = useCallback(
-    () => setPly((p) => Math.min(maxPly, p + 1)),
-    [maxPly],
-  );
-
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "ArrowLeft") goPrev();
-      if (e.key === "ArrowRight") goNext();
+      if (e.key === "ArrowLeft") setPly((p) => Math.max(0, p - 1));
+      if (e.key === "ArrowRight") setPly((p) => Math.min(maxPly, p + 1));
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [goPrev, goNext]);
+  }, [maxPly]);
 
   if (error) {
     return (
@@ -347,7 +341,7 @@ export function LichessStudyChapterViewer({
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-700">
         <button
           type="button"
-          onClick={goPrev}
+          onClick={() => setPly((p) => Math.max(0, p - 1))}
           disabled={ply <= 0 || contentLoading}
           className={`h-9 flex-1 ${CHESS_BTN_SECONDARY_CLS}`}
         >
@@ -359,7 +353,7 @@ export function LichessStudyChapterViewer({
         </span>
         <button
           type="button"
-          onClick={goNext}
+          onClick={() => setPly((p) => Math.min(maxPly, p + 1))}
           disabled={ply >= maxPly || contentLoading}
           className={`h-9 flex-1 ${CHESS_BTN_PRIMARY_CLS}`}
         >
@@ -421,8 +415,7 @@ export function LichessStudyChapterViewer({
                   <ChessBoardWrapper
                     useViewportSizeFallback={false}
                     forcedBoardWidth={boardEdge > 0 ? boardEdge : undefined}
-                    fixedEdgeNotation={false}
-                    className="overflow-hidden"
+                    className="shrink-0 overflow-visible"
                     options={{
                       position: fen,
                       allowDragging: false,

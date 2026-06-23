@@ -83,7 +83,9 @@ export type EnsureVocabGateResult = {
 export async function ensureVocabGateForUser(
   db: SupabaseClient,
   userId: string,
+  opts?: { force?: boolean },
 ): Promise<EnsureVocabGateResult> {
+  const force = opts?.force === true;
   const reminderTarget = VOCAB_AI_DAILY_TARGET;
   const reminderCount = await fetchVocabReminderCount(db, userId);
 
@@ -99,7 +101,7 @@ export async function ensureVocabGateForUser(
     };
   }
 
-  if (isVocabPushQuietNow()) {
+  if (!force && isVocabPushQuietNow()) {
     return {
       shouldShowPopup: false,
       pending: false,
@@ -129,7 +131,7 @@ export async function ensureVocabGateForUser(
 
     const nextSendAt = (await fetchVocabNextSendAt(db, [userId])).get(userId);
     const now = Date.now();
-    if (nextSendAt && nextSendAt.getTime() > now) {
+    if (!force && nextSendAt && nextSendAt.getTime() > now) {
       return {
         shouldShowPopup: false,
         pending: false,

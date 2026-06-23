@@ -144,6 +144,7 @@ export function FlashcardDailyReview({
   );
   const [loadingCardId, setLoadingCardId] = useState<string | null>(null);
   const quizLoadInFlightRef = useRef(new Set<string>());
+  const quizAiFailedRef = useRef(new Set<string>());
   const quizByCardIdRef = useRef(quizByCardId);
   quizByCardIdRef.current = quizByCardId;
   const sessionGenRef = useRef(0);
@@ -294,6 +295,7 @@ export function FlashcardDailyReview({
     const slotKey = quizSlotKey(id, slotIndex);
     const gen = sessionGenRef.current;
     if (quizLoadInFlightRef.current.has(slotKey)) return;
+    if (quizAiFailedRef.current.has(slotKey)) return;
 
     const existing = quizByCardIdRef.current[slotKey];
     if (existing && quizStepKinds(existing).length > 0) {
@@ -347,7 +349,7 @@ export function FlashcardDailyReview({
     })
       .then(({ quiz, source }) => {
         if (gen !== sessionGenRef.current) return;
-        if (source === "fallback") return;
+        if (source === "fallback" && hasInstant) return;
         const prepared = storeQuizForSlot(slotKey, quiz, gen, card);
         if (
           prepared &&
@@ -361,20 +363,31 @@ export function FlashcardDailyReview({
       .finally(() => {
         quizLoadInFlightRef.current.delete(slotKey);
         setLoadingCardId((lid) => (lid === id ? null : lid));
+        if (gen !== sessionGenRef.current) return;
+        const existing = quizByCardIdRef.current[slotKey];
+        if (existing && quizStepKinds(existing).length > 0) return;
+        quizAiFailedRef.current.add(slotKey);
+        if (
+          !opts?.prefetch &&
+          card.id === currentCardIdRef.current &&
+          slotIndex === wordIndex
+        ) {
+          skipEmptyCard();
+        }
       });
   }
 
   useEffect(() => {
     if (!open || !current || isWriteSlot) return;
     loadQuizForCard(current, wordIndex);
-    for (let i = 0; i < sessionSlots.length; i += 1) {
-      if (i === wordIndex) continue;
+    for (let offset = 1; offset <= 2; offset += 1) {
+      const i = wordIndex + offset;
       const slot = sessionSlots[i];
       if (slot?.kind === "quiz") {
         loadQuizForCard(slot.card, i, { prefetch: true });
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- prefetch all quiz slots
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- prefetch next 2 quiz slots only
   }, [
     open,
     current?.id,
@@ -618,6 +631,7 @@ export function FlashcardDailyReview({
     setDailyTaskQualified(todayCount >= dailyMinSteps);
     practiceDailyCountedRef.current = todayCount >= dailyMinSteps;
     quizLoadInFlightRef.current.clear();
+    quizAiFailedRef.current.clear();
     usedCorrectLabelsRef.current = new Set();
     correctCountRef.current = 0;
     completedSlotIndicesRef.current = new Set();

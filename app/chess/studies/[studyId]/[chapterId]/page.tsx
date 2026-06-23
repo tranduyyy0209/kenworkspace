@@ -49,11 +49,13 @@ export default function ChessStudyChapterPage() {
   }
 
   return (
-    <LichessStudyChapterViewer
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col">
+      <LichessStudyChapterViewer
       studyId={studyId}
       chapterId={chapterId}
       chapters={chapters}
       onBack={() => router.push(`/chess/studies/${studyId}`)}
     />
+    </div>
   );
 }

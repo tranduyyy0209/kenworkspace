@@ -1,3 +1,7 @@
+import { cardLemma } from "@/lib/flashcard-quiz";
+import { getSelectedSense } from "@/lib/flashcard-sense-snapshot";
+import type { Flashcard } from "@/lib/flashcard-storage";
+
 /** Shared limits for POST /api/flashcards/generate-quiz (client + server). */
 export const GENERATE_QUIZ_POOL_HINTS_MAX = 10;
 
@@ -22,6 +26,29 @@ export function stripQuizHtml(s: string): string {
     .trim();
 }
 
+/** Headword sent to generate-quiz — avoids 400 when `card.word` is HTML-only or gloss-only. */
+export function resolveGenerateQuizWord(
+  card: Pick<
+    Flashcard,
+    "word" | "partOfSpeech" | "senseSnapshot" | "definition"
+  >,
+): string {
+  const lemma = cardLemma(card as Flashcard).trim();
+  if (lemma) return lemma.slice(0, 120);
+
+  const sense = getSelectedSense(card.senseSnapshot ?? undefined);
+  const fromSense = (sense?.lemma ?? sense?.headword ?? "").trim();
+  if (fromSense) return fromSense.slice(0, 120);
+
+  const fromWord = stripQuizHtml(card.word).slice(0, 120);
+  if (fromWord) return fromWord;
+
+  const defToken = stripQuizHtml(card.definition ?? "")
+    .split(/\s+/)
+    .find((t) => /[\p{L}\p{N}]/u.test(t));
+  return defToken?.slice(0, 120) ?? "";
+}
+
 function truncateOptional(s: string, max: number): string | undefined {
   const t = s.trim();
   if (!t) return undefined;
@@ -37,7 +64,21 @@ export function sanitizeGenerateQuizRequestBody(raw: unknown): unknown {
       ? (body.card as Record<string, unknown>)
       : {};
 
-  const word = stripQuizHtml(String(cardRaw.word ?? "")).slice(0, 120);
+  let word = stripQuizHtml(String(cardRaw.word ?? "")).slice(0, 120);
+  if (!word) {
+    const senseRaw = cardRaw.senseSnapshot;
+    if (senseRaw && typeof senseRaw === "object" && !Array.isArray(senseRaw)) {
+      const sense = getSelectedSense(senseRaw as Flashcard["senseSnapshot"]);
+      const fromSense = (sense?.lemma ?? sense?.headword ?? "").trim();
+      if (fromSense) word = fromSense.slice(0, 120);
+    }
+  }
+  if (!word) {
+    const defToken = stripQuizHtml(String(cardRaw.definition ?? ""))
+      .split(/\s+/)
+      .find((t) => /[\p{L}\p{N}]/u.test(t));
+    if (defToken) word = defToken.slice(0, 120);
+  }
   const definition = truncateOptional(
     stripQuizHtml(String(cardRaw.definition ?? "")),
     1200,

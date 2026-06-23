@@ -17,7 +17,6 @@ import {
   useHighlights,
   type IeltsExamToolbarState,
 } from "@/components/ielts";
-import { WritingEssayNotesPanel } from "@/components/ielts-writing/WritingEssayNotesPanel";
 import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import {
   InlineReviewPopup,
@@ -29,6 +28,7 @@ import {
   WRITING_ESSAY_SEGMENT_IDS,
 } from "@/lib/ielts-writing-feedback";
 import { useI18n } from "@/components/i18n-provider";
+import { useEssayToolbarKeyboard } from "@/hooks/use-essay-toolbar-keyboard";
 import type { IeltsExamSelectionPendingAction } from "@/hooks/use-ielts-exam-selection";
 
 const RichTextEditor = dynamic(
@@ -150,8 +150,7 @@ export function WritingSharedEssayNotes({
           ? WRITING_ESSAY_SEGMENT_IDS.task1
           : WRITING_ESSAY_SEGMENT_IDS.task2;
       const start = meta?.approxPlainStart ?? 0;
-      const end =
-        meta?.approxPlainEnd ?? start + Math.max(0, text.trim().length);
+      const end = meta?.approxPlainEnd ?? start + text.length;
       const highlightId = highlights.find(
         (h) => h.segmentId === segmentId && start >= h.start && end <= h.end,
       )?.id;
@@ -243,18 +242,6 @@ export function WritingSharedEssayNotes({
     [highlights, updateHighlightComment],
   );
 
-  const openEssayNoteEditCentered = useCallback(
-    (id: string, comment: string) => {
-      openEssayNoteEdit(
-        id,
-        comment,
-        Math.round(window.innerWidth * 0.5),
-        Math.min(Math.round(window.innerHeight * 0.35), 320),
-      );
-    },
-    [openEssayNoteEdit],
-  );
-
   const beginAddEssayNote = useCallback(
     (task: 1 | 2) => {
       const ref = task === 1 ? task1EditorRef : task2EditorRef;
@@ -271,37 +258,27 @@ export function WritingSharedEssayNotes({
     [openEssayToolbar],
   );
 
-  useEffect(() => {
-    if (!essayToolbar) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLTextAreaElement) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const word = essayToolbar.selectedText.trim();
-      if ((e.key === "f" || e.key === "F") && word) {
-        e.preventDefault();
-        setFlashcardInitialWord(word);
-        setFlashcardInitialExample(essayToolbar.sentenceContext?.trim() ?? "");
-        setShowFlashcardModal(true);
-        setEssayToolbar(null);
-      } else if (e.key === "n" || e.key === "N") {
-        e.preventDefault();
-        setEssayPendingAction("note");
-      } else if ((e.key === "e" || e.key === "E") && word) {
-        e.preventDefault();
-        setAiReview({
-          x: essayToolbar.anchor.x,
-          y: essayToolbar.anchor.top,
-          selectedText: word,
-          context: essayToolbar.sentenceContext ?? undefined,
-          contextType:
-            essayToolbar.task === 1 ? "writing-task1" : "writing-task2",
-        });
-        setEssayToolbar(null);
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [essayToolbar]);
+  useEssayToolbarKeyboard(essayToolbar, {
+    onFlashcard: (word) => {
+      setFlashcardInitialWord(word);
+      setFlashcardInitialExample(essayToolbar?.sentenceContext?.trim() ?? "");
+      setShowFlashcardModal(true);
+      setEssayToolbar(null);
+    },
+    onPendingAction: setEssayPendingAction,
+    onExplain: (word) => {
+      if (!essayToolbar) return;
+      setAiReview({
+        x: essayToolbar.anchor.x,
+        y: essayToolbar.anchor.top,
+        selectedText: word,
+        context: essayToolbar.sentenceContext ?? undefined,
+        contextType:
+          essayToolbar.task === 1 ? "writing-task1" : "writing-task2",
+      });
+      setEssayToolbar(null);
+    },
+  });
 
   return (
     <>
@@ -335,15 +312,6 @@ export function WritingSharedEssayNotes({
           onNoteShortcut={() => beginAddEssayNote(1)}
           onTextSelectionCleared={() => setEssayToolbar(null)}
         />
-        <WritingEssayNotesPanel
-          notes={task1EssayNotes}
-          plainText={task1EditorRef.current?.getPlainText() ?? ""}
-          editorRef={task1EditorRef}
-          onAddNote={() => beginAddEssayNote(1)}
-          onEditNote={openEssayNoteEditCentered}
-          onDeleteNote={removeEssayHighlight}
-          t={t}
-        />
       </section>
 
       <section className="pt-2">
@@ -374,15 +342,6 @@ export function WritingSharedEssayNotes({
           }}
           onNoteShortcut={() => beginAddEssayNote(2)}
           onTextSelectionCleared={() => setEssayToolbar(null)}
-        />
-        <WritingEssayNotesPanel
-          notes={task2EssayNotes}
-          plainText={task2EditorRef.current?.getPlainText() ?? ""}
-          editorRef={task2EditorRef}
-          onAddNote={() => beginAddEssayNote(2)}
-          onEditNote={openEssayNoteEditCentered}
-          onDeleteNote={removeEssayHighlight}
-          t={t}
         />
       </section>
 
