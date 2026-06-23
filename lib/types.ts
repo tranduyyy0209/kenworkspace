@@ -10,6 +10,7 @@ export type DictionarySense = {
     synonyms: string[];
     antonyms: string[];
     examples: string[];
+    headword?: string;
 };
 export type DictionaryEntry = {
     word: string;

@@ -37,7 +37,7 @@ export function resolveGenerateQuizWord(
   if (lemma) return lemma.slice(0, 120);
 
   const sense = getSelectedSense(card.senseSnapshot ?? undefined);
-  const fromSense = (sense?.lemma ?? sense?.headword ?? "").trim();
+  const fromSense = (sense?.headword ?? "").trim();
   if (fromSense) return fromSense.slice(0, 120);
 
   const fromWord = stripQuizHtml(card.word).slice(0, 120);
