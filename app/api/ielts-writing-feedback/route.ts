@@ -14,6 +14,8 @@ import {
   type WritingFeedbackResult,
 } from "@/lib/ielts-writing-feedback";
 
+export const maxDuration = 60;
+
 /** Stronger model reduces “everything is 6.0” clustering (mini is prone to that). */
 function feedbackModel(): string {
   const candidates = [
@@ -47,12 +49,13 @@ async function requestWritingFeedback(
       { role: "user", content: userContent },
     ],
     response_format: { type: "json_object" },
-    max_tokens: 4096,
+    max_tokens: 2500,
   });
 
-  const raw = response.choices[0]?.message?.content?.trim();
-  if (!raw) throw new Error("empty_response");
-  return parseWritingFeedbackJson(raw);
+  const choice = response.choices[0];
+  if (!choice?.message?.content?.trim()) throw new Error("empty_response");
+  if (choice.finish_reason === "length") throw new Error("response_truncated");
+  return parseWritingFeedbackJson(choice.message.content.trim());
 }
 
 export async function POST(req: Request) {
@@ -171,7 +174,7 @@ export async function POST(req: Request) {
             },
           ],
           response_format: { type: "json_object" },
-          max_tokens: 4096,
+          max_tokens: 2500,
         });
         const raw = fallback.choices[0]?.message?.content?.trim();
         if (!raw) throw err;

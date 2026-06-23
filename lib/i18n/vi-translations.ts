@@ -2871,7 +2871,7 @@ export const viTranslations = {
     writingFeedbackDisclaimer:
       "Band ước lượng chỉ để tham khảo — không phải điểm thi chính thức. Tự sửa bài rồi gửi cô. Không có bài mẫu viết hộ.",
     writingFeedbackOverallBand: "Overall ước lượng",
-    writingFeedbackOverallBandHint: "Trung bình 4 tiêu chí (làm tròn 0.5)",
+    writingFeedbackOverallBandHint: "Trung bình 4 tiêu chí",
     writingFeedbackUniformBandsWarning:
       "Bốn tiêu chí cùng một band — AI hay gom về một số (vd 6.0). Band chỉ tham khảo; điểm cô chữa quan trọng hơn. Thử bấm gợi ý lại nếu thấy lạ.",
     writingFeedbackDismiss: "Ẩn",

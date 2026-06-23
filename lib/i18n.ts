@@ -2898,7 +2898,7 @@ export const enTranslations = {
     writingFeedbackDisclaimer:
       "Estimated bands for reference only — not an official exam score. Edit your draft yourself, then share with your tutor. No full model answer.",
     writingFeedbackOverallBand: "Estimated overall",
-    writingFeedbackOverallBandHint: "Average of the four criteria (rounded to whole number)",
+    writingFeedbackOverallBandHint: "Average of the four criteria",
     writingFeedbackUniformBandsWarning:
       "All four criteria scored the same — AI often defaults to one number (e.g. 6.0). Treat bands as rough; your tutor’s score matters more. Try again or ignore if it looks off.",
     writingFeedbackDismiss: "Hide",

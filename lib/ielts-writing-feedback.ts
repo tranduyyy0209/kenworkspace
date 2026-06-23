@@ -26,13 +26,15 @@ export const writingFeedbackRequestSchema = z.object({
 
 export type WritingFeedbackRequest = z.infer<typeof writingFeedbackRequestSchema>;
 
-/** Round to nearest whole number and clamp to [0, 9]. */
+/** Round to nearest whole number and clamp to [0, 9]. Used for individual criteria only. */
 export function clampIeltsBand(raw: number): number {
   return Math.min(9, Math.max(0, Math.round(raw)));
 }
 
+/** Format a band score for display. Criteria are whole numbers; overall may be a half-band (e.g. 5.5). */
 export function formatIeltsBand(band: number): string {
-  return `${clampIeltsBand(band)}`;
+  const clamped = Math.min(9, Math.max(0, band));
+  return `${clamped}`;
 }
 
 function parseBandValue(raw: unknown): number {
@@ -117,7 +119,7 @@ export function computeWritingOverallBand(
 ): number {
   const bands = listCriterionBands(criteria);
   const avg = bands.reduce((sum, b) => sum + b, 0) / bands.length;
-  return clampIeltsBand(avg);
+  return Math.min(9, Math.max(0, avg));
 }
 
 /** True when all four criteria share one band (common LLM lazy default ~6.0). */
@@ -200,7 +202,7 @@ BAND ESTIMATES (required — score like a strict examiner, not a comfort coach):
 - If torn between two adjacent bands, choose the LOWER.
 - Anchor (Task 2): 5 = addresses task but under-developed, noticeable errors. 6 = generally effective with occasional issues. 7 = good control, few errors, well developed — do not award 7+ unless the draft clearly meets Band 7 descriptors.
 - Grammar errors, repetitive vocabulary, vague overview/position, or weak conclusions should LOWER the relevant criterion band.
-- Set "overall_band" as the average of the four criterion bands, rounded to the nearest whole number.
+- Set "overall_band" as the plain average of the four criterion bands (e.g. 5.5 if criteria are 6,5,6,5).
 
 OTHER RULES:
 - Do NOT write more than 2 sentences in any single "suggestion" field (short fix only).
@@ -240,9 +242,9 @@ export function buildWritingFeedbackUserText(
   prompt: string,
   essay: string,
 ): string {
-  return `Return JSON in this exact shape (IMPORTANT: all band values MUST be whole integers only — 4, 5, 6, 7, 8, or 9 — NO decimals, NO half-bands like 5.5 or 6.5):
+  return `Return JSON in this exact shape (IMPORTANT: criterion band values MUST be whole integers only — 4, 5, 6, 7, 8, or 9 — NO half-bands; overall_band is the plain average so may be 5.5):
 {
-  "overall_band": number (whole integer e.g. 6),
+  "overall_band": number (plain average of criteria, e.g. 5.5),
   "criteria": {
     "task_achievement": { "band": number (whole integer e.g. 6), "summary": string, "strengths": string[], "to_improve": string[] },
     "coherence_cohesion": { "band": number (whole integer e.g. 5), "summary": string, "strengths": string[], "to_improve": string[] },
