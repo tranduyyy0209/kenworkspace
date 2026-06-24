@@ -26,6 +26,11 @@ import {
   type ArticleBrowserSpeechHandle,
 } from "@/lib/article-browser-speech";
 import {
+  articleAzureSpeechSupported,
+  startArticleAzureSpeech,
+  type ArticleAzureSpeechHandle,
+} from "@/lib/article-azure-speech";
+import {
   buildArticleListenPlan,
   countArticleListenMarkers,
   resolveArticleListenPlan,
@@ -88,6 +93,7 @@ export function ArticleListenPlayer({
   const streamRef = useRef<ArticleTtsStream | null>(null);
   const browserSpeechRef = useRef<ArticleBrowserSpeechHandle | null>(null);
   const googleSpeechRef = useRef<ArticleGoogleSpeechHandle | null>(null);
+  const azureSpeechRef = useRef<ArticleAzureSpeechHandle | null>(null);
   const browserSentenceIdxRef = useRef(0);
   const audioRef = useRef<HTMLAudioElement>(null);
   const chunkUrlsRef = useRef<string[]>([]);
@@ -134,7 +140,8 @@ export function ArticleListenPlayer({
   );
   const useBrowserPlayback = playbackEngine === "browser";
   const useGooglePlayback = playbackEngine === "google";
-  const useLocalSpeechPlayback = useBrowserPlayback || useGooglePlayback;
+  const useAzurePlayback = playbackEngine === "azure";
+  const useLocalSpeechPlayback = useBrowserPlayback || useGooglePlayback || useAzurePlayback;
   const playbackRate = clampPlaybackRate(ttsPrefs.playbackRate);
 
   // We intentionally avoid auto-prefetching audio chunks to minimize token spend.
@@ -300,9 +307,15 @@ export function ArticleListenPlayer({
     browserSentenceIdxRef.current = 0;
   }, []);
 
+  const stopAzurePlayback = useCallback(() => {
+    azureSpeechRef.current?.stop();
+    azureSpeechRef.current = null;
+  }, []);
+
   const stopPlayback = useCallback(() => {
     stopGooglePlayback();
     stopBrowserPlayback();
+    stopAzurePlayback();
     stoppedRef.current = true;
     pausedRef.current = false;
     const audio = audioRef.current;
@@ -320,7 +333,7 @@ export function ArticleListenPlayer({
     setListenProgressIdx(-1);
     setActiveArticleListenSentence(-1, articleBodyRef.current);
     setListenState("idle");
-  }, [articleBodyRef, revokeChunkUrls, stopBrowserPlayback, stopGooglePlayback]);
+  }, [articleBodyRef, revokeChunkUrls, stopAzurePlayback, stopBrowserPlayback, stopGooglePlayback]);
 
   const disposeStream = useCallback(() => {
     streamRef.current?.abort();
@@ -759,6 +772,55 @@ export function ArticleListenPlayer({
     [allSentences, applyDomHighlight, articleBodyRef, highlightSentence, playbackRate, stopPlayback, tryInjectListenMarkers],
   );
 
+  const startAzurePlayback = useCallback(
+    (startIndex = 0) => {
+      if (!allSentences.length || !articleAzureSpeechSupported()) return;
+
+      tryInjectListenMarkers();
+      suppressFollowScrollUntilRef.current = Date.now() + 4_000;
+      stopPlayback();
+      stoppedRef.current = false;
+      pausedRef.current = false;
+      setError(null);
+      setScrubProgress(null);
+
+      const idx = Math.max(
+        0,
+        Math.min(startIndex, Math.max(0, allSentences.length - 1)),
+      );
+      browserSentenceIdxRef.current = idx;
+      setListenProgressIdx(idx);
+      requestAnimationFrame(() => {
+        tryInjectListenMarkers();
+        applyDomHighlight(idx);
+      });
+
+      azureSpeechRef.current = startArticleAzureSpeech(allSentences, {
+        startIndex: idx,
+        rate: playbackRate,
+        voice: ttsPrefs.azureVoice,
+        onSentenceIndex: (index) => {
+          if (index >= 0) {
+            browserSentenceIdxRef.current = index;
+            setBrowserProgressIdx(index);
+            setListenProgressIdx(index);
+            applyDomHighlight(index);
+          }
+        },
+        onState: (state) => {
+          if (state === "playing") setListenState("playing");
+          else if (state === "paused") setListenState("paused");
+          else {
+            setListenProgressIdx(-1);
+            setActiveArticleListenSentence(-1, articleBodyRef.current);
+            setListenState("idle");
+          }
+        },
+      });
+    },
+    [allSentences, applyDomHighlight, articleBodyRef, playbackRate, stopPlayback, tryInjectListenMarkers, ttsPrefs.azureVoice],
+  );
+
   const startOpenAiPlayback = useCallback(() => {
     if (!speechText.trim() || openAiReady === false) return;
 
@@ -810,6 +872,10 @@ export function ArticleListenPlayer({
   ]);
 
   const startPlayback = useCallback(() => {
+    if (useAzurePlayback) {
+      startAzurePlayback(browserSentenceIdxRef.current);
+      return;
+    }
     if (useGooglePlayback) {
       startGooglePlayback(browserSentenceIdxRef.current);
       return;
@@ -820,9 +886,11 @@ export function ArticleListenPlayer({
     }
     startOpenAiPlayback();
   }, [
+    startAzurePlayback,
     startBrowserPlayback,
     startGooglePlayback,
     startOpenAiPlayback,
+    useAzurePlayback,
     useBrowserPlayback,
     useGooglePlayback,
   ]);
@@ -841,7 +909,9 @@ export function ArticleListenPlayer({
       listenState === "playing" &&
       browserSentenceIdxRef.current >= 0
     ) {
-      if (useGooglePlayback) {
+      if (useAzurePlayback) {
+        startAzurePlayback(browserSentenceIdxRef.current);
+      } else if (useGooglePlayback) {
         startGooglePlayback(browserSentenceIdxRef.current);
       } else {
         startBrowserPlayback(browserSentenceIdxRef.current);
@@ -850,8 +920,10 @@ export function ArticleListenPlayer({
   }, [
     listenState,
     playbackRate,
+    startAzurePlayback,
     startBrowserPlayback,
     startGooglePlayback,
+    useAzurePlayback,
     useBrowserPlayback,
     useGooglePlayback,
     useLocalSpeechPlayback,
@@ -939,6 +1011,11 @@ export function ArticleListenPlayer({
 
   const pausePlayback = useCallback(() => {
     pausedRef.current = true;
+    if (useAzurePlayback) {
+      azureSpeechRef.current?.pause();
+      setListenState("paused");
+      return;
+    }
     if (useGooglePlayback) {
       googleSpeechRef.current?.pause();
       setListenState("paused");
@@ -951,10 +1028,15 @@ export function ArticleListenPlayer({
     }
     audioRef.current?.pause();
     setListenState("paused");
-  }, [useBrowserPlayback, useGooglePlayback]);
+  }, [useAzurePlayback, useBrowserPlayback, useGooglePlayback]);
 
   const resumePlayback = useCallback(() => {
     pausedRef.current = false;
+    if (useAzurePlayback) {
+      azureSpeechRef.current?.resume();
+      setListenState("playing");
+      return;
+    }
     if (useGooglePlayback) {
       googleSpeechRef.current?.resume();
       setListenState("playing");
@@ -974,12 +1056,13 @@ export function ArticleListenPlayer({
     } else {
       setListenState("playing");
     }
-  }, [playOpenAiChunk, useBrowserPlayback, useGooglePlayback]);
+  }, [playOpenAiChunk, useAzurePlayback, useBrowserPlayback, useGooglePlayback]);
 
   if (
     playbackEngine === "off" ||
     (!articleGoogleSpeechSupported() &&
       !articleBrowserSpeechSupported() &&
+      !articleAzureSpeechSupported() &&
       openAiReady === false)
   ) {
     return null;
@@ -1096,7 +1179,8 @@ export function ArticleListenPlayer({
     tryInjectListenMarkers();
     setScrubProgress(null);
     if (useLocalSpeechPlayback) {
-      if (useGooglePlayback) startGooglePlayback(idx);
+      if (useAzurePlayback) startAzurePlayback(idx);
+      else if (useGooglePlayback) startGooglePlayback(idx);
       else startBrowserPlayback(idx);
       return;
     }
@@ -1117,7 +1201,8 @@ export function ArticleListenPlayer({
       if (idx >= 0) {
         lastHighlightGlobalRef.current = idx;
         highlightSentence(idx);
-        if (useGooglePlayback) startGooglePlayback(idx);
+        if (useAzurePlayback) startAzurePlayback(idx);
+        else if (useGooglePlayback) startGooglePlayback(idx);
         else startBrowserPlayback(idx);
       }
       return;

@@ -1512,6 +1512,7 @@ export const viTranslations = {
     ttsVoiceEngineGoogle: "Google",
     ttsVoiceEngineOpenAi: "OpenAI",
     ttsVoiceEngineBrowser: "Trình duyệt",
+    ttsVoiceEngineAzure: "Microsoft",
     ttsVoiceGoogleHint: "Giọng Translate",
     ttsVoiceOpenAiLabel: "Giọng OpenAI",
     ttsVoiceBrowserLabel: "Giọng trình duyệt",

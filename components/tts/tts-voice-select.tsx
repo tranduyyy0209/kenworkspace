@@ -5,7 +5,9 @@ import { useI18n } from "@/components/i18n-provider";
 import { useTtsVoicePreference } from "@/hooks/use-tts-voice-preference";
 import {
   listBrowserEnglishVoices,
+  AZURE_TTS_VOICE_OPTIONS,
   OPENAI_TTS_VOICE_OPTIONS,
+  type AzureTtsVoiceId,
   type TtsVoiceEngine,
 } from "@/lib/tts-voice-preference";
 
@@ -34,6 +36,7 @@ export function TtsVoiceSelect({
     : "max-w-[9rem] truncate rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-xs font-medium text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
 
   const engineOptions: { id: TtsVoiceEngine; label: string }[] = [
+    { id: "azure", label: t("ttsVoiceEngineAzure") },
     { id: "google", label: t("ttsVoiceEngineGoogle") },
     ...(openAiAvailable
       ? [
@@ -58,6 +61,7 @@ export function TtsVoiceSelect({
     (openAiAvailable &&
       (effectiveEngine === "openai" || effectiveEngine === "auto"));
 
+  const showAzureVoice = effectiveEngine === "azure";
   const showGoogleHint = effectiveEngine === "google" || effectiveEngine === "auto";
 
   return (
@@ -78,6 +82,29 @@ export function TtsVoiceSelect({
             </option>
           ))}
         </select>
+      ) : null}
+
+      {showAzureVoice && !openAiOnly ? (
+        <>
+          <label className="sr-only" htmlFor="tts-azure-voice-select">
+            Azure voice
+          </label>
+          <select
+            id="tts-azure-voice-select"
+            className={selectClass}
+            value={prefs.azureVoice}
+            onChange={(e) =>
+              updatePrefs({ azureVoice: e.target.value as AzureTtsVoiceId })
+            }
+            aria-label="Azure voice"
+          >
+            {AZURE_TTS_VOICE_OPTIONS.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label}
+              </option>
+            ))}
+          </select>
+        </>
       ) : null}
 
       {showGoogleHint && !openAiOnly ? (

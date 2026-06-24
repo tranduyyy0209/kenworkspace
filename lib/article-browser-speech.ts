@@ -128,6 +128,16 @@ export function startArticleBrowserSpeech(
 
     opts.onState("playing");
 
+    // Chrome stops speechSynthesis after ~15s without interaction — periodic
+    // pause+resume keeps it alive for long articles.
+    const keepAlive = window.setInterval(() => {
+      const synth = window.speechSynthesis;
+      if (!signal.stopped && !paused && synth.speaking) {
+        synth.pause();
+        synth.resume();
+      }
+    }, 10_000);
+
     let i = startAt;
     while (i < sentences.length) {
       if (signal.stopped) break;
@@ -146,6 +156,8 @@ export function startArticleBrowserSpeech(
       }
       if (!paused) i += 1;
     }
+
+    window.clearInterval(keepAlive);
 
     if (!signal.stopped) {
       opts.onSentenceIndex(-1);

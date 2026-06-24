@@ -2,7 +2,7 @@ import { plainTextForSpeech } from "@/lib/english-speech";
 import { splitArticleSentences } from "@/lib/article-tts-text";
 
 export const ARTICLE_LISTEN_BLOCK_SELECTOR =
-  "p, li, blockquote, h2, h3, h4, td";
+  "p, li, h2, h3, h4, td";
 
 export function normalizeArticleListenText(text: string): string {
   return text.replace(/\s+/g, " ").trim();

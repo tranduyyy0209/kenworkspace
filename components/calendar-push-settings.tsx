@@ -58,6 +58,7 @@ export function CalendarPushSettings() {
   const isDev = process.env.NODE_ENV === "development";
   const [browserSubscribed, setBrowserSubscribed] = useState(false);
   const enableInFlight = useRef(false);
+  const autoRecoveredRef = useRef(false);
   const [notifPermission, setNotifPermission] = useState<
     "default" | "granted" | "denied" | "unsupported"
   >("default");
@@ -181,6 +182,44 @@ export function CalendarPushSettings() {
     if (!("serviceWorker" in navigator)) return null;
     return navigator.serviceWorker.register("/sw.js", { scope: "/" });
   }, []);
+
+  // Auto-recover: server dropped the subscription (404/410) but browser still has it.
+  // Silently create a fresh subscription and re-register without prompting.
+  const silentResubscribe = useCallback(async () => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    if (Notification.permission !== "granted") return;
+    try {
+      const vapidRes = await fetch("/api/push/vapid-public-key");
+      const vapidJson = (await vapidRes.json()) as { configured?: boolean; publicKey?: string | null };
+      if (!vapidJson.configured || !vapidJson.publicKey) return;
+      const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      await reg.update();
+      const old = await reg.pushManager.getSubscription();
+      if (old) await old.unsubscribe().catch(() => {});
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: applicationServerKeyFromVapidBase64(vapidJson.publicKey),
+      });
+      await authFetch("/api/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscription: sub.toJSON() }),
+      });
+      setBrowserSubscribed(true);
+      await refreshStatus();
+    } catch {
+      // silent — user can manually re-enable if needed
+    }
+  }, [refreshStatus]);
+
+  useEffect(() => {
+    if (autoRecoveredRef.current) return;
+    if (serverConfigured !== true) return;
+    if (subscriptionCount !== 0) return;
+    if (notifPermission !== "granted") return;
+    autoRecoveredRef.current = true;
+    void silentResubscribe();
+  }, [serverConfigured, subscriptionCount, notifPermission, silentResubscribe]);
 
   const recordTestInbox = useCallback(
     (title: string, body: string, url = "/calendar") => {

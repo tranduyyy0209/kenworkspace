@@ -17,7 +17,19 @@ export const OPENAI_TTS_VOICE_IDS = OPENAI_TTS_VOICE_OPTIONS.map(
   (v) => v.id,
 ) as OpenAiTtsVoiceId[];
 
-export type TtsVoiceEngine = "auto" | "google" | "openai" | "browser";
+export const AZURE_TTS_VOICE_OPTIONS = [
+  { id: "en-US-JennyNeural", label: "Jenny (F)" },
+  { id: "en-US-AriaNeural", label: "Aria (F)" },
+  { id: "en-US-GuyNeural", label: "Guy (M)" },
+  { id: "en-US-ChristopherNeural", label: "Christopher (M)" },
+] as const;
+
+export type AzureTtsVoiceId = (typeof AZURE_TTS_VOICE_OPTIONS)[number]["id"];
+export const AZURE_TTS_VOICE_IDS = AZURE_TTS_VOICE_OPTIONS.map(
+  (v) => v.id,
+) as AzureTtsVoiceId[];
+
+export type TtsVoiceEngine = "auto" | "google" | "openai" | "browser" | "azure";
 
 /** Article listen / browser TTS playback rate (0.5–2). */
 export const TTS_PLAYBACK_RATE_MIN = 0.5;
@@ -31,6 +43,7 @@ export const TTS_PLAYBACK_RATE_PRESETS = [
 export type TtsVoicePrefs = {
   engine: TtsVoiceEngine;
   openaiVoice: OpenAiTtsVoiceId;
+  azureVoice: AzureTtsVoiceId;
   /** speechSynthesis voiceURI */
   browserVoiceUri: string;
   playbackRate: number;
@@ -42,6 +55,7 @@ export const TTS_VOICE_CHANGE_EVENT = "ken-tts-voice-change";
 const DEFAULT_PREFS: TtsVoicePrefs = {
   engine: "google",
   openaiVoice: OPENAI_TTS_VOICE as OpenAiTtsVoiceId,
+  azureVoice: "en-US-JennyNeural",
   browserVoiceUri: "",
   playbackRate: 1,
 };
@@ -79,13 +93,18 @@ export function readTtsVoicePrefs(): TtsVoicePrefs {
         o.engine === "openai" ||
         o.engine === "browser" ||
         o.engine === "google" ||
-        o.engine === "auto"
+        o.engine === "auto" ||
+        o.engine === "azure"
           ? o.engine
           : DEFAULT_PREFS.engine,
       openaiVoice:
         o.openaiVoice && isValidOpenAiTtsVoice(o.openaiVoice)
           ? o.openaiVoice
           : DEFAULT_PREFS.openaiVoice,
+      azureVoice:
+        o.azureVoice && (AZURE_TTS_VOICE_IDS as readonly string[]).includes(o.azureVoice)
+          ? (o.azureVoice as AzureTtsVoiceId)
+          : DEFAULT_PREFS.azureVoice,
       browserVoiceUri:
         typeof o.browserVoiceUri === "string" ? o.browserVoiceUri : "",
       playbackRate: clampPlaybackRate(
@@ -175,8 +194,9 @@ export function preferredRealtimeVoice(): OpenAiTtsVoiceId {
 export function resolveTtsEngineForPlayback(
   openAiAvailable: boolean,
   engine: TtsVoiceEngine = readTtsVoicePrefs().engine,
-): "openai" | "google" | "browser" | "off" {
+): "openai" | "google" | "browser" | "azure" | "off" {
   const browser = speechSynthesisSupported();
+  if (engine === "azure") return "azure";
   if (engine === "google") return "google";
   if (engine === "browser") return browser ? "browser" : "google";
   if (engine === "openai") {

@@ -8,11 +8,10 @@ import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 export function shouldDismissSelectionLookup(
     target: EventTarget | null,
     popupEl: HTMLElement | null,
-    articleEl: HTMLElement | null,
+    _articleEl: HTMLElement | null,
 ): boolean {
     if (!(target instanceof Node)) return false;
     if (popupEl?.contains(target)) return false;
-    if (articleEl?.contains(target)) return false;
     if (target instanceof Element && target.closest("[data-lookup-ui]")) return false;
     return true;
 }

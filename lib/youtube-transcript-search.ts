@@ -161,13 +161,15 @@ export function resolveVocabYoutubeSearchPlan(raw: string): VocabYoutubeSearchPl
   };
 
   const pushYoutubeVariants = (base: string) => {
-    pushYoutube(base);
-    pushYoutube(`${base} english`);
     if (base.split(/\s+/).length === 1) {
       pushYoutube(`${base} news`);
+      pushYoutube(`${base} english`);
       pushYoutube(`define ${base}`);
       pushYoutube(`${base} meaning`);
+    } else {
+      pushYoutube(`${base} english`);
     }
+    pushYoutube(base);
   };
 
   const push = (q: string) => {

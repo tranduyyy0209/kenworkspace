@@ -1532,6 +1532,7 @@ export const enTranslations = {
     ttsVoiceEngineGoogle: "Google",
     ttsVoiceEngineOpenAi: "OpenAI",
     ttsVoiceEngineBrowser: "Browser",
+    ttsVoiceEngineAzure: "Microsoft",
     ttsVoiceGoogleHint: "Translate voice",
     ttsVoiceOpenAiLabel: "OpenAI voice",
     ttsVoiceBrowserLabel: "Browser voice",
