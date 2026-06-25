@@ -20,20 +20,22 @@ function pauseAfterSentenceMs(text: string, rate: number): number {
   const t = text.trim();
   if (!t) return 0;
 
-  // Base pause tuned for "read aloud" UX.
-  const base = 140;
+  // Browser TTS already inserts prosodic pauses at sentence boundaries, so
+  // we only add a small bridging gap to avoid the next utterance firing
+  // instantly on top of the engine's own trailing silence.
+  const base = 40;
 
-  // Longer pause after harder stops.
-  const hardStop = /[.!?…]$/.test(t) ? 220 : 0;
+  // Tiny extra gap for hard stops — browser handles the bulk of it.
+  const hardStop = /[.!?…]$/.test(t) ? 30 : 0;
   // Medium pause after commas/semicolons/colons.
-  const softStop = /[,;:]$/.test(t) ? 120 : 0;
+  const softStop = /[,;:]$/.test(t) ? 30 : 0;
   // Short pause after closing quotes/parens.
-  const closer = /["')\]]$/.test(t) ? 60 : 0;
+  const closer = /["')\]]$/.test(t) ? 20 : 0;
 
   // Scale slightly down at faster speeds.
   const r = clampRate(rate);
   const scaled = (base + hardStop + softStop + closer) / Math.sqrt(r);
-  return Math.round(Math.min(900, Math.max(40, scaled)));
+  return Math.round(Math.min(300, Math.max(20, scaled)));
 }
 
 function speakOne(
