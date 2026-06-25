@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { IeltsHubCard } from "@/lib/ielts-hub-types";
 import {
   ieltsHubCoverGradient,
@@ -101,7 +101,7 @@ function sectionCardTitle(
   return card.title;
 }
 
-export function IeltsHubCardView({
+export const IeltsHubCardView = memo(function IeltsHubCardView({
   card,
   progress,
   writingProgress,
@@ -358,4 +358,4 @@ export function IeltsHubCardView({
       </div>
     </Link>
   );
-}
+});

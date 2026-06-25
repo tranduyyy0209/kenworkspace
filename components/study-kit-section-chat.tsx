@@ -15,7 +15,7 @@ import { toast } from "react-toastify";
 import { useI18n } from "@/components/i18n-provider";
 import { StudyKitChatMarkdown } from "@/components/study-kit-chat-markdown";
 import { StudyKitChatTutorBubble } from "@/components/study-kit-chat-tutor-bubble";
-import { authFetch, useAuth } from "@/lib/auth-context";
+import { authFetch, useAuth, useAuthModal } from "@/lib/auth-context";
 import type { StudyKitChatMsg } from "@/lib/study-kit-chat-types";
 import { newStudyKitChatMsgId } from "@/lib/study-kit-chat-types";
 
@@ -39,7 +39,8 @@ export function StudyKitSectionChat({
     className = "",
 }: Props) {
     const { t } = useI18n();
-    const { user, openAuthModal } = useAuth();
+    const { user } = useAuth();
+    const { openAuthModal } = useAuthModal();
     const [input, setInput] = useState("");
     const [loading, setLoading] = useState(false);
     const [collapsed, setCollapsed] = useState(false);

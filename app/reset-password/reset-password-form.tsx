@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { toast } from "react-toastify";
-import { useAuth } from "@/lib/auth-context";
+import { useAuthModal } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
 import { PASSWORD_MIN, PASSWORD_MAX } from "@/lib/auth-credentials";
 function ResetBrandHeader() {
@@ -17,7 +17,7 @@ function ResetBrandHeader() {
 function ResetPasswordFormInner() {
     const { t } = useI18n();
     const router = useRouter();
-    const { openAuthModal, openAuthModalForgotPassword } = useAuth();
+    const { openAuthModal, openAuthModalForgotPassword } = useAuthModal();
     const searchParams = useSearchParams();
     const urlToken = searchParams.get("token")?.trim() ?? "";
     const hasToken = Boolean(urlToken);

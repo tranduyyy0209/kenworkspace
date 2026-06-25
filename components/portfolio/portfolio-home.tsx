@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
-import { useAuth } from "@/lib/auth-context";
+import { useAuth, useAuthModal } from "@/lib/auth-context";
 const PortfolioParticles = dynamic(() => import("@/components/portfolio/portfolio-particles").then((m) => m.PortfolioParticles), { ssr: false });
 const SOCIAL: {
     href: string;
@@ -12,7 +12,8 @@ const SOCIAL: {
 }[] = [];
 export function PortfolioHome() {
     const { t } = useI18n();
-    const { user, openAuthModal } = useAuth();
+    const { user } = useAuth();
+    const { openAuthModal } = useAuthModal();
     return (<div className="relative flex min-h-[100svh] w-full flex-1 flex-col bg-gradient-to-b from-zinc-50 via-white to-zinc-100 text-zinc-900 md:h-full md:min-h-0 dark:from-zinc-950 dark:via-zinc-950 dark:to-zinc-950 dark:text-zinc-100">
       <div className="relative flex min-h-[100svh] w-full flex-1 flex-col overflow-hidden md:h-full md:min-h-0">
         <PortfolioParticles />

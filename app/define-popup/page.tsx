@@ -6,7 +6,7 @@ import { LogIn } from "lucide-react";
 import { AddFlashcardModal } from "@/components/ielts/AddFlashcardModal";
 import { TranslatePopupPanel } from "@/components/lookup/translate-popup-panel";
 import { useI18n } from "@/components/i18n-provider";
-import { useAuth } from "@/lib/auth-context";
+import { useAuth, useAuthModal } from "@/lib/auth-context";
 
 function closePopupWindow() {
   try {
@@ -18,7 +18,8 @@ function closePopupWindow() {
 
 function VocabPopupLoginGate({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
-  const { user, isLoading, openAuthModal } = useAuth();
+  const { user, isLoading } = useAuth();
+  const { openAuthModal } = useAuthModal();
 
   if (isLoading) {
     return (

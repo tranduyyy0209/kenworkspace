@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { LogIn } from "lucide-react";
 import { ReadListenPopupPanel } from "@/components/articles/read-listen-popup-panel";
 import { useI18n } from "@/components/i18n-provider";
-import { useAuth } from "@/lib/auth-context";
+import { useAuth, useAuthModal } from "@/lib/auth-context";
 
 function closePopupWindow() {
   try {
@@ -16,7 +16,8 @@ function closePopupWindow() {
 
 function ReadPopupLoginGate({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
-  const { user, isLoading, openAuthModal } = useAuth();
+  const { user, isLoading } = useAuth();
+  const { openAuthModal } = useAuthModal();
 
   if (isLoading) {
     return (

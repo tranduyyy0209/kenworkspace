@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { X, Eye, EyeOff, Loader2, Mail, CheckCircle2, RefreshCw } from "lucide-react";
 import { toast } from "react-toastify";
-import { useAuth, getLastStoredUsername } from "@/lib/auth-context";
+import { useAuth, useAuthModal, getLastStoredUsername } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
 import type { TranslationKey } from "@/lib/i18n";
 import { normalizeUsername, USERNAME_MIN, USERNAME_MAX, PASSWORD_MIN, PASSWORD_MAX, emailValidationError, normalizeEmail, } from "@/lib/auth-credentials";
@@ -64,7 +64,8 @@ const inputOk = "border-zinc-200 focus:border-zinc-800 focus:shadow-[0_0_0_3px_r
 const inputErr = "border-red-500 focus:border-red-600 focus:shadow-[0_0_0_3px_rgba(239,68,68,0.22)] focus:ring-0 dark:border-red-500 dark:focus:border-red-400 dark:focus:shadow-[0_0_0_3px_rgba(248,113,113,0.18)]";
 export function AuthModal() {
     const { t } = useI18n();
-    const { authModalOpen, authModalStartMode, authModalBlocking, closeAuthModal, signIn, signUp, forgotPasswordPrefillEmail, } = useAuth();
+    const { signIn, signUp } = useAuth();
+    const { authModalOpen, authModalStartMode, authModalBlocking, closeAuthModal, forgotPasswordPrefillEmail } = useAuthModal();
     const [mode, setMode] = useState<Mode>("login");
     const [loginId, setLoginId] = useState("");
     const [regUsername, setRegUsername] = useState("");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { IeltsHubSkill, IeltsHubViewMode } from "@/lib/ielts-hub-types";
 import type { WritingTask1TypeId, WritingTask2TopicId } from "@/lib/writing-hub-metadata";
@@ -54,6 +54,8 @@ const WritingCustomListSection = dynamic(
   { ssr: false },
 );
 
+type ProgressFilter = "all" | "todo" | "done";
+
 export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
   const { t } = useI18n();
   const router = useRouter();
@@ -61,6 +63,8 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
   const searchParams = useSearchParams();
   const { getProgress, getWritingProgress } = useIeltsHubProgress(skill);
   const { getProgress: getSpeakingProgress } = useSpeakingHubProgress();
+  const [progressFilter, setProgressFilter] = useState<ProgressFilter>("todo");
+  const [, startTransition] = useTransition();
 
   const passageFullCards = useMemo(() => getIeltsHubCards(skill), [skill]);
   const sectionCards = useMemo(
@@ -364,29 +368,75 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
     ? "grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
     : "grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
-  function renderCardGrid(
-    getCardProgress?: (card: (typeof filtered)[number]) => Parameters<
-      typeof IeltsHubCardView
-    >[0]["progress"],
-    getWritingCardProgress?: (
-      card: (typeof filtered)[number],
-    ) => Parameters<typeof IeltsHubCardView>[0]["writingProgress"],
-  ) {
-    if (filtered.length === 0) {
-      return <IeltsHubEmptyState message={t("ieltsHubEmpty")} />;
-    }
+  // Progress is computed once per filtered/maps change — NOT per render.
+  // This keeps the prop references stable so React.memo on IeltsHubCardView fires correctly.
+  const cardsWithProgress = useMemo(() => {
+    return filtered.map((card) => ({
+      card,
+      progress: skill === "speaking" ? getSpeakingProgress(card) : getProgress(card),
+      writingProgress: skill === "writing" ? getWritingProgress(card) : undefined,
+    }));
+  }, [filtered, skill, getProgress, getSpeakingProgress, getWritingProgress]);
+
+  const todoCards = useMemo(
+    () => cardsWithProgress.filter(
+      (p) => p.progress?.status !== "done_strong" && p.progress?.status !== "done_mid",
+    ),
+    [cardsWithProgress],
+  );
+  const doneCards = useMemo(
+    () => cardsWithProgress.filter(
+      (p) => p.progress?.status === "done_strong" || p.progress?.status === "done_mid",
+    ),
+    [cardsWithProgress],
+  );
+  const visibleCards = useMemo(
+    () =>
+      progressFilter === "todo" ? todoCards
+      : progressFilter === "done" ? doneCards
+      : cardsWithProgress,
+    [progressFilter, todoCards, doneCards, cardsWithProgress],
+  );
+
+  const filterToggle = (
+    <div className="flex shrink-0 items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-800/80 self-start">
+      {(["todo", "done", "all"] as const).map((pf) => (
+        <button
+          key={pf}
+          type="button"
+          onClick={() => startTransition(() => setProgressFilter(pf))}
+          className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+            progressFilter === pf
+              ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100"
+              : "text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
+          }`}
+        >
+          {pf === "todo"
+            ? `To do${todoCards.length ? ` (${todoCards.length})` : ""}`
+            : pf === "done"
+              ? `Done${doneCards.length ? ` (${doneCards.length})` : ""}`
+              : "All"}
+        </button>
+      ))}
+    </div>
+  );
+
+  function renderCardGrid() {
     return (
-      <ul className={gridClassName}>
-        {filtered.map((card) => (
-          <li key={card.id} className="min-w-0">
-            <IeltsHubCardView
-              card={card}
-              progress={getCardProgress?.(card)}
-              writingProgress={getWritingCardProgress?.(card)}
-            />
-          </li>
-        ))}
-      </ul>
+      <div className="space-y-3">
+        {filterToggle}
+        {visibleCards.length === 0 ? (
+          <IeltsHubEmptyState message={t("ieltsHubEmpty")} />
+        ) : (
+          <ul className={gridClassName}>
+            {visibleCards.map(({ card, progress, writingProgress }) => (
+              <li key={card.id} className="min-w-0">
+                <IeltsHubCardView card={card} progress={progress} writingProgress={writingProgress} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     );
   }
 
@@ -415,7 +465,7 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
             onQueryChange={setQuery}
           />
 
-          {renderCardGrid((card) => getSpeakingProgress(card))}
+          {renderCardGrid()}
         </div>
       </div>
     );
@@ -449,10 +499,7 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
             onQueryChange={setQuery}
           />
 
-          {renderCardGrid(
-            (card) => getProgress(card),
-            (card) => getWritingProgress(card),
-          )}
+          {renderCardGrid()}
         </div>
       </div>
     );
@@ -512,7 +559,7 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
         />
       )}
 
-      {renderCardGrid((card) => getProgress(card))}
+      {renderCardGrid()}
       </div>
     </div>
   );

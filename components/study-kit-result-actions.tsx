@@ -5,7 +5,7 @@ import { Download, FolderInput, Loader2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { useI18n } from "@/components/i18n-provider";
 import { StudyKitSaveToFolderModal } from "@/components/study-kit-save-modal";
-import { authFetch, useAuth } from "@/lib/auth-context";
+import { authFetch, useAuth, useAuthModal } from "@/lib/auth-context";
 import { defaultTitleFromMarkdown } from "@/lib/study-kit-saved";
 
 function safeFileBase(title: string): string {
@@ -27,7 +27,8 @@ export function StudyKitResultActions({
     truncated: boolean;
 }) {
     const { t, locale } = useI18n();
-    const { user, openAuthModal } = useAuth();
+    const { user } = useAuth();
+    const { openAuthModal } = useAuthModal();
     const [exporting, setExporting] = useState(false);
     const [saveOpen, setSaveOpen] = useState(false);
 

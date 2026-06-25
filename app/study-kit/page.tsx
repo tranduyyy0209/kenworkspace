@@ -18,7 +18,7 @@ import {
 import { useDropzone, type FileRejection } from "react-dropzone";
 import { toast } from "react-toastify";
 import { useI18n } from "@/components/i18n-provider";
-import { authFetch, useAuth } from "@/lib/auth-context";
+import { authFetch, useAuth, useAuthModal } from "@/lib/auth-context";
 import type { TranslationKey } from "@/lib/i18n";
 import { parseSourceUrlList } from "@/lib/study-kit-extract";
 import {
@@ -207,7 +207,8 @@ function StudyKitPageInner() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const resumeId = searchParams.get("resume");
-    const { user, openAuthModal } = useAuth();
+    const { user } = useAuth();
+    const { openAuthModal } = useAuthModal();
     const [inputTab, setInputTab] = useState<"file" | "paste" | "url">("file");
     const [sources, setSources] = useState<SourceRow[]>([]);
     const [urlDraft, setUrlDraft] = useState("");

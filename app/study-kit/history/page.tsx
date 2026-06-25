@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, FileEdit } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
-import { authFetch, useAuth } from "@/lib/auth-context";
+import { authFetch, useAuth, useAuthModal } from "@/lib/auth-context";
 
 type Row = {
     id: string;
@@ -27,7 +27,8 @@ const historySelectClass =
 export default function StudyKitHistoryPage() {
     const { t } = useI18n();
     const router = useRouter();
-    const { user, openAuthModal } = useAuth();
+    const { user } = useAuth();
+    const { openAuthModal } = useAuthModal();
     const [rows, setRows] = useState<Row[]>([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState("");

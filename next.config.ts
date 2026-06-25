@@ -70,6 +70,11 @@ const nextConfig: NextConfig = {
         // bundle the connection-pool internals).
         "pg",
         "playwright-core",
+        // ws bundles optional native bindings (bufferutil/utf-8-validate) that
+        // webpack stubs incorrectly, causing "bufferUtil.mask is not a function".
+        "ws",
+        "bufferutil",
+        "utf-8-validate",
     ],
     turbopack: {},
     async redirects() {

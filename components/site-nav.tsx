@@ -59,7 +59,7 @@ import {
   parseDailyNewsHubSrc,
 } from "@/lib/daily-news-hub-src";
 import { DIARY_PATH } from "@/lib/diary-route";
-import { useAuth } from "@/lib/auth-context";
+import { useAuth, useAuthModal } from "@/lib/auth-context";
 const DailyTasksSidebar = dynamic(
   () =>
     import("@/components/daily-tasks/daily-tasks-sidebar").then(
@@ -619,7 +619,8 @@ function SiteNavInner() {
     const pathname = usePathname() ?? "";
     const { t, locale, setLocale } = useI18n();
   const { navT } = useNavLabels();
-  const { user, isLoading: authLoading, signOut, openAuthModal } = useAuth();
+  const { user, isLoading: authLoading, signOut } = useAuth();
+  const { openAuthModal } = useAuthModal();
   const [profileOpen, setProfileOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
   const meetCall = useMeetCallOptional();

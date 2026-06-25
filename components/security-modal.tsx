@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { X, Eye, EyeOff, Loader2 } from "lucide-react";
 import { toast } from "react-toastify";
-import { useAuth, getAuthToken } from "@/lib/auth-context";
+import { useAuth, useAuthModal, getAuthToken } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
 import { PASSWORD_MIN, PASSWORD_MAX } from "@/lib/auth-credentials";
 export function SecurityModal({ open, onClose }: {
@@ -10,7 +10,8 @@ export function SecurityModal({ open, onClose }: {
     onClose: () => void;
 }) {
     const { t } = useI18n();
-    const { user, refreshUser, openAuthModalForgotPassword } = useAuth();
+    const { user, refreshUser } = useAuth();
+    const { openAuthModalForgotPassword } = useAuthModal();
     const [currentPassword, setCurrentPassword] = useState("");
     const [newPassword, setNewPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");

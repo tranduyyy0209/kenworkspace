@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, LogIn, LogOut, Shield, User } from "lucide-react";
 import { toast } from "react-toastify";
-import { useAuth, getDisplayName } from "@/lib/auth-context";
+import { useAuth, useAuthModal, getDisplayName } from "@/lib/auth-context";
 import { withAvatarCacheBust } from "@/lib/avatar-display-url";
 import { useI18n } from "@/components/i18n-provider";
 type NavAccountFooterProps = {
@@ -50,7 +50,8 @@ function AccountDropdown({ onPickProfile, onPickSecurity, onPickLogout, }: {
 }
 export function NavAccountFooter({ onOpenProfile, onOpenSecurity, variant }: NavAccountFooterProps) {
     const { t } = useI18n();
-    const { user, isLoading: authLoading, signOut, openAuthModal, avatarDisplayRev } = useAuth();
+    const { user, isLoading: authLoading, signOut, avatarDisplayRev } = useAuth();
+    const { openAuthModal } = useAuthModal();
     const [menuOpen, setMenuOpen] = useState(false);
     const wrapRef = useRef<HTMLDivElement>(null);
     useEffect(() => {

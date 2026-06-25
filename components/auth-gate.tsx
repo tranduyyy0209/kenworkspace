@@ -1,7 +1,7 @@
 "use client";
 import { LogIn, Lock } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useAuth } from "@/lib/auth-context";
+import { useAuth, useAuthModal } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
 const PORTFOLIO_PUBLIC = new Set([
     "/",
@@ -70,7 +70,8 @@ export function AuthGate({ children }: {
 }) {
     const { t } = useI18n();
     const pathname = usePathname();
-    const { user, isLoading, openAuthModal } = useAuth();
+    const { user, isLoading } = useAuth();
+    const { openAuthModal } = useAuthModal();
     if (isPublicPath(pathname)) {
         return (<div className="flex min-h-0 min-h-[100svh] min-w-0 w-full max-w-full flex-1 flex-col md:min-h-0">
         {children}

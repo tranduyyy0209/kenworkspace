@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { IeltsHubSkill } from "@/lib/ielts-hub-types";
 import type { IeltsHubCard } from "@/lib/ielts-hub-types";
 import { getListeningProgressMap } from "@/lib/listening-progress";
@@ -16,6 +16,8 @@ import {
 } from "@/lib/writing-hub-card-progress";
 import { IELTS_HUB_PROGRESS_EVENT } from "@/lib/ielts-hub-progress-events";
 
+const STALE_MS = 2 * 60 * 1000; // only refetch on focus if data is >2 min old
+
 export function useIeltsHubProgress(_skill: IeltsHubSkill) {
   const [ready, setReady] = useState(false);
   const [maps, setMaps] = useState(() => ({
@@ -23,8 +25,12 @@ export function useIeltsHubProgress(_skill: IeltsHubSkill) {
     listening: new Map(),
     writing: new Map(),
   }));
+  const lastFetchAt = useRef(0);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastFetchAt.current < STALE_MS) return;
+    lastFetchAt.current = now;
     const [reading, listening, writing] = await Promise.all([
       getReadingProgressMap(),
       getListeningProgressMap(),
@@ -35,11 +41,13 @@ export function useIeltsHubProgress(_skill: IeltsHubSkill) {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    void refresh(true);
+    // On tab-switch/focus: only refetch if data is stale
     const onVisible = () => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState === "visible") void refresh(false);
     };
-    const onProgress = () => void refresh();
+    // On actual progress save: always force-refresh
+    const onProgress = () => void refresh(true);
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     window.addEventListener(IELTS_HUB_PROGRESS_EVENT, onProgress);

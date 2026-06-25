@@ -56,34 +56,33 @@ export async function authFetch(input: RequestInfo | URL, init?: RequestInit): P
     return res;
 }
 export type AuthModalStartMode = "login" | "register" | "forgot";
+
+// Auth state — changes only on sign-in/sign-out/avatar bump.
 type AuthContextValue = {
     user: AuthUser | null;
     isLoading: boolean;
-    /** Reload profile from `/api/auth/me` (e.g. after password change). */
     refreshUser: () => Promise<void>;
-    signIn: (login: string, password: string) => Promise<{
-        error: Error | null;
-        user: AuthUser | null;
-    }>;
-    signUp: (username: string, email: string, password: string, confirmPassword: string) => Promise<{
-        error: Error | null;
-    }>;
+    signIn: (login: string, password: string) => Promise<{ error: Error | null; user: AuthUser | null }>;
+    signUp: (username: string, email: string, password: string, confirmPassword: string) => Promise<{ error: Error | null }>;
     signOut: () => void;
-    authModalOpen: boolean;
-    authModalStartMode: AuthModalStartMode;
-    /** When true, overlay / Escape / X do not close the modal (landing required-login). */
-    authModalBlocking: boolean;
-    openAuthModal: (options?: { blocking?: boolean }) => void;
-    /** Opens forgot-password flow; optional email prefill (e.g. from profile). */
-    openAuthModalForgotPassword: (options?: { prefillEmail?: string | null }) => void;
-    /** Cleared when the auth modal closes; consumed by AuthModal on open. */
-    forgotPasswordPrefillEmail: string | null;
-    closeAuthModal: () => void;
-    /** Bump after avatar upload/remove so `withAvatarCacheBust(url, rev)` loads fresh image (same Storage URL). */
     avatarDisplayRev: number;
     bumpAvatarDisplay: () => void;
 };
+
+// Modal state — changes every time the auth dialog opens/closes.
+// Kept separate so opening the modal doesn't re-render the whole tree.
+export type AuthModalContextValue = {
+    authModalOpen: boolean;
+    authModalStartMode: AuthModalStartMode;
+    authModalBlocking: boolean;
+    openAuthModal: (options?: { blocking?: boolean }) => void;
+    openAuthModalForgotPassword: (options?: { prefillEmail?: string | null }) => void;
+    forgotPasswordPrefillEmail: string | null;
+    closeAuthModal: () => void;
+};
+
 const AuthContext = createContext<AuthContextValue | null>(null);
+export const AuthModalContext = createContext<AuthModalContextValue | null>(null);
 export function getDisplayName(user: AuthUser | null): string {
     return user?.username ?? "";
 }
@@ -272,13 +271,18 @@ export function AuthProvider({ children }: {
         setSessionExpiredHandler(handleSessionExpired);
         return () => setSessionExpiredHandler(null);
     }, [handleSessionExpired]);
-    const value: AuthContextValue = useMemo(() => ({
+    const authValue: AuthContextValue = useMemo(() => ({
         user,
         isLoading,
         refreshUser,
         signIn,
         signUp,
         signOut,
+        avatarDisplayRev,
+        bumpAvatarDisplay,
+    }), [user, isLoading, refreshUser, signIn, signUp, signOut, avatarDisplayRev, bumpAvatarDisplay]);
+
+    const modalValue: AuthModalContextValue = useMemo(() => ({
         authModalOpen,
         authModalStartMode,
         authModalBlocking,
@@ -286,16 +290,25 @@ export function AuthProvider({ children }: {
         openAuthModalForgotPassword,
         forgotPasswordPrefillEmail,
         closeAuthModal,
-        avatarDisplayRev,
-        bumpAvatarDisplay,
-    }), [user, isLoading, refreshUser, signIn, signUp, signOut, authModalOpen, authModalStartMode, authModalBlocking, openAuthModal, openAuthModalForgotPassword, forgotPasswordPrefillEmail, closeAuthModal, avatarDisplayRev, bumpAvatarDisplay]);
-    return (<AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>);
+    }), [authModalOpen, authModalStartMode, authModalBlocking, openAuthModal, openAuthModalForgotPassword, forgotPasswordPrefillEmail, closeAuthModal]);
+
+    return (
+      <AuthContext.Provider value={authValue}>
+        <AuthModalContext.Provider value={modalValue}>
+          {children}
+        </AuthModalContext.Provider>
+      </AuthContext.Provider>
+    );
 }
 export function useAuth() {
     const ctx = useContext(AuthContext);
     if (!ctx)
         throw new Error("useAuth must be used within AuthProvider");
+    return ctx;
+}
+export function useAuthModal() {
+    const ctx = useContext(AuthModalContext);
+    if (!ctx)
+        throw new Error("useAuthModal must be used within AuthProvider");
     return ctx;
 }
