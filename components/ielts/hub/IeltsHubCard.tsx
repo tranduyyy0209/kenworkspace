@@ -105,10 +105,12 @@ export const IeltsHubCardView = memo(function IeltsHubCardView({
   card,
   progress,
   writingProgress,
+  onSelect,
 }: {
   card: IeltsHubCard;
   progress?: IeltsHubCardProgress | null;
   writingProgress?: WritingHubCardProgress | null;
+  onSelect?: (card: IeltsHubCard) => void;
 }) {
   const { t } = useI18n();
   const candidates = useMemo(() => coverCandidates(card), [card]);
@@ -204,6 +206,7 @@ export const IeltsHubCardView = memo(function IeltsHubCardView({
   return (
     <Link
       href={card.href}
+      onClick={onSelect ? (e) => { e.preventDefault(); onSelect(card); } : undefined}
       className={`group flex h-full flex-col overflow-hidden rounded-xl border-2 shadow-sm transition hover:shadow-md ${shellClass}`}
     >
       <div className="relative aspect-[5/3] overflow-hidden bg-zinc-100 dark:bg-zinc-800">
@@ -246,18 +249,7 @@ export const IeltsHubCardView = memo(function IeltsHubCardView({
           </span>
         ) : null}
 
-        {progressLabels ? (
-          <div
-            className={`absolute right-2 top-2 rounded-md px-2 py-1 text-[11px] font-bold leading-tight shadow-md ring-1 ring-black/10 ${ieltsHubProgressBadgeClass(progress?.status ?? cardStatus!)}`}
-          >
-            <span className="block">{progressLabels.primary}</span>
-            {progressLabels.secondary ? (
-              <span className="block text-[9px] font-medium opacity-90">
-                {progressLabels.secondary}
-              </span>
-            ) : null}
-          </div>
-        ) : writingScores ? (
+        {writingScores ? (
           <div className="absolute right-2 top-2 rounded bg-emerald-600/95 px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
             {t("ieltsHubOverallBand").replace(
               "{band}",

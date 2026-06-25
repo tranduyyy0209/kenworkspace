@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { IeltsHubSkill, IeltsHubViewMode } from "@/lib/ielts-hub-types";
 import type { WritingTask1TypeId, WritingTask2TopicId } from "@/lib/writing-hub-metadata";
@@ -41,6 +41,8 @@ import { SpeakingHubHeroSection } from "@/components/ielts/hub/SpeakingHubHeroSe
 import { IeltsHubCardView } from "@/components/ielts/hub/IeltsHubCard";
 import { IeltsHubSkillIntro } from "@/components/ielts/hub/IeltsHubSkillIntro";
 import { IeltsHubEmptyState } from "@/components/ielts/hub/IeltsHubEmptyState";
+import { IeltsCardHistoryPopup } from "@/components/ielts/hub/IeltsCardHistoryPopup";
+import type { IeltsHubCard } from "@/lib/ielts-hub-types";
 import { useIeltsHubProgress } from "@/hooks/use-ielts-hub-progress";
 import { useSpeakingHubProgress } from "@/hooks/use-speaking-hub-progress";
 import { useI18n } from "@/components/i18n-provider";
@@ -65,6 +67,8 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
   const { getProgress: getSpeakingProgress } = useSpeakingHubProgress();
   const [progressFilter, setProgressFilter] = useState<ProgressFilter>("todo");
   const [, startTransition] = useTransition();
+  const [historyCard, setHistoryCard] = useState<IeltsHubCard | null>(null);
+  const handleSelectCard = useCallback((card: IeltsHubCard) => setHistoryCard(card), []);
 
   const passageFullCards = useMemo(() => getIeltsHubCards(skill), [skill]);
   const sectionCards = useMemo(
@@ -379,15 +383,17 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
   }, [filtered, skill, getProgress, getSpeakingProgress, getWritingProgress]);
 
   const todoCards = useMemo(
-    () => cardsWithProgress.filter(
-      (p) => p.progress?.status !== "done_strong" && p.progress?.status !== "done_mid",
-    ),
+    () => cardsWithProgress.filter((p) => {
+      const s = p.progress?.status ?? p.writingProgress?.status;
+      return s !== "done_strong" && s !== "done_mid" && s !== "done_weak";
+    }),
     [cardsWithProgress],
   );
   const doneCards = useMemo(
-    () => cardsWithProgress.filter(
-      (p) => p.progress?.status === "done_strong" || p.progress?.status === "done_mid",
-    ),
+    () => cardsWithProgress.filter((p) => {
+      const s = p.progress?.status ?? p.writingProgress?.status;
+      return s === "done_strong" || s === "done_mid" || s === "done_weak";
+    }),
     [cardsWithProgress],
   );
   const visibleCards = useMemo(
@@ -399,25 +405,25 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
   );
 
   const filterToggle = (
-    <div className="flex shrink-0 items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-800/80 self-start">
-      {(["todo", "done", "all"] as const).map((pf) => (
-        <button
-          key={pf}
-          type="button"
-          onClick={() => startTransition(() => setProgressFilter(pf))}
-          className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-            progressFilter === pf
-              ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100"
-              : "text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
-          }`}
-        >
-          {pf === "todo"
-            ? `To do${todoCards.length ? ` (${todoCards.length})` : ""}`
-            : pf === "done"
-              ? `Done${doneCards.length ? ` (${doneCards.length})` : ""}`
-              : "All"}
-        </button>
-      ))}
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="flex shrink-0 items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-800/80">
+        {(["todo", "done"] as const).map((pf) => (
+          <button
+            key={pf}
+            type="button"
+            onClick={() => startTransition(() => setProgressFilter(pf))}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              progressFilter === pf
+                ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100"
+                : "text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
+            }`}
+          >
+            {pf === "todo"
+              ? `Not done${todoCards.length ? ` (${todoCards.length})` : ""}`
+              : `Done${doneCards.length ? ` (${doneCards.length})` : ""}`}
+          </button>
+        ))}
+      </div>
     </div>
   );
 
@@ -429,12 +435,28 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
           <IeltsHubEmptyState message={t("ieltsHubEmpty")} />
         ) : (
           <ul className={gridClassName}>
-            {visibleCards.map(({ card, progress, writingProgress }) => (
-              <li key={card.id} className="min-w-0">
-                <IeltsHubCardView card={card} progress={progress} writingProgress={writingProgress} />
-              </li>
-            ))}
+            {visibleCards.map(({ card, progress, writingProgress }) => {
+              const s = progress?.status ?? writingProgress?.status;
+              const done = s === "done_strong" || s === "done_mid" || s === "done_weak";
+              return (
+                <li key={card.id} className="min-w-0">
+                  <IeltsHubCardView
+                    card={card}
+                    progress={progress}
+                    writingProgress={writingProgress}
+                    onSelect={done ? handleSelectCard : undefined}
+                  />
+                </li>
+              );
+            })}
           </ul>
+        )}
+        {historyCard && (
+          <IeltsCardHistoryPopup
+            card={historyCard}
+            skill={skill}
+            onClose={() => setHistoryCard(null)}
+          />
         )}
       </div>
     );

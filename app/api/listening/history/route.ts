@@ -6,15 +6,23 @@ export async function GET(req: Request) {
     if (!user)
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     try {
-        const { data, error } = await supabaseServer
+        const url = new URL(req.url);
+        const setId = url.searchParams.get("setId");
+        const testId = url.searchParams.get("testId");
+        const partParam = url.searchParams.get("part");
+        const fullTest = url.searchParams.get("fullTest") === "1";
+        let q = supabaseServer
             .from("listening_history")
-            .select("id,set_id,test_id,set_label,test_label,correct_count,total_count,band,date")
-            .eq("user_id", user.id)
-            .order("date", { ascending: false })
-            .limit(100);
+            .select("id,set_id,test_id,set_label,test_label,correct_count,total_count,band,date,answers,part")
+            .eq("user_id", user.id);
+        if (setId) q = q.eq("set_id", setId);
+        if (testId) q = q.eq("test_id", testId);
+        if (fullTest) q = q.is("part", null);
+        else if (partParam) q = q.eq("part", Number(partParam));
+        const { data, error } = await q.order("date", { ascending: false }).limit(50);
         if (error)
             throw error;
-        const list = (data ?? []).map((r) => ({
+        const list = (data ?? []).map((r: Record<string, unknown>) => ({
             setId: r.set_id,
             testId: r.test_id,
             setLabel: r.set_label,
@@ -23,6 +31,7 @@ export async function GET(req: Request) {
             totalCount: r.total_count,
             band: r.band,
             date: r.date,
+            answers: r.answers ?? null,
         }));
         return NextResponse.json(list);
     }
@@ -45,6 +54,9 @@ export async function POST(req: Request) {
         const totalCount = body?.totalCount;
         const band = body?.band;
         const date = body?.date ?? new Date().toISOString();
+        const answers = body?.answers && typeof body.answers === "object" && !Array.isArray(body.answers)
+            ? body.answers : null;
+        const part = typeof body?.part === "number" ? body.part : null;
         if (typeof setId !== "string" ||
             typeof testId !== "string" ||
             typeof setLabel !== "string" ||
@@ -63,6 +75,8 @@ export async function POST(req: Request) {
             total_count: totalCount,
             band: band == null ? null : Number(band),
             date,
+            part,
+            ...(answers ? { answers } : {}),
         });
         if (error)
             throw error;

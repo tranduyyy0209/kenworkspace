@@ -1,9 +1,7 @@
 import { normalizeListeningAnswer } from "@/lib/listening-utils";
 import { formatCorrectAnswer } from "@/lib/ielts-utils";
-import {
-  getChooseTwoBlocksForPart,
-  type PartContentMap,
-} from "@/lib/listening-part-content";
+import type { PartContentMap } from "@/lib/listening-part-content";
+import { getChooseTwoBlocksForPart } from "@/lib/listening-part-content-utils";
 
 export type ChooseTwoPair = readonly [number, number];
 

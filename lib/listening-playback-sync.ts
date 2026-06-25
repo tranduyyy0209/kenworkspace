@@ -1,6 +1,3 @@
-import { listeningAudioDurations } from "./listening-playback-generated/durations";
-import { listeningAnswerTimelines } from "./listening-playback-generated/answers";
-import { listeningParagraphTimelines } from "./listening-playback-generated/paragraphs";
 import type { ListeningTranscriptAnswerTiming } from "./listening-transcript-timeline-types";
 import type { ListeningTranscriptParagraphTiming } from "./listening-transcript-timeline-types";
 import {
@@ -18,31 +15,68 @@ function timelineKey(setId: string, testId: string, part: number): string {
     return `${setId}:${testId}|${part}`;
 }
 
-export function getListeningAudioDurationSec(
+let durationsCache: Record<string, number> | null = null;
+let durationsPromise: Promise<Record<string, number>> | null = null;
+function loadDurations(): Promise<Record<string, number>> {
+    if (durationsCache) return Promise.resolve(durationsCache);
+    if (!durationsPromise) {
+        durationsPromise = import("./listening-playback-generated/durations").then((m) => {
+            durationsCache = m.listeningAudioDurations as Record<string, number>;
+            return durationsCache;
+        });
+    }
+    return durationsPromise;
+}
+
+type PlaybackData = {
+    answers: Record<string, unknown>;
+    paragraphs: Record<string, unknown>;
+};
+let playbackDataCache: PlaybackData | null = null;
+let playbackDataPromise: Promise<PlaybackData> | null = null;
+function loadPlaybackData(): Promise<PlaybackData> {
+    if (playbackDataCache) return Promise.resolve(playbackDataCache);
+    if (!playbackDataPromise) {
+        playbackDataPromise = Promise.all([
+            import("./listening-playback-generated/answers"),
+            import("./listening-playback-generated/paragraphs"),
+        ]).then(([a, p]) => {
+            playbackDataCache = {
+                answers: a.listeningAnswerTimelines as Record<string, unknown>,
+                paragraphs: p.listeningParagraphTimelines as Record<string, unknown>,
+            };
+            return playbackDataCache;
+        });
+    }
+    return playbackDataPromise;
+}
+
+export async function getListeningAudioDurationSec(
     setId: string,
     testId: string,
     part: number,
-): number | undefined {
-    return listeningAudioDurations[timelineKey(setId, testId, part)];
+): Promise<number | undefined> {
+    const durations = await loadDurations();
+    return durations[timelineKey(setId, testId, part)];
 }
 
-/** Build sync timelines from the transcript HTML actually shown in the UI. */
-export function buildListeningPlaybackTimelines(
+export async function buildListeningPlaybackTimelines(
     transcriptHtml: string,
     durationSec: number,
     setId: string,
     testId: string,
     part: number,
-): {
+): Promise<{
     paragraphTimeline: ListeningTranscriptParagraphTiming[];
     answerTimeline: ListeningTranscriptAnswerTiming[];
-} {
+}> {
     const paragraphs = extractParagraphsFromTranscriptHtml(transcriptHtml);
     const marks = extractAnswerMarksFromTranscriptHtml(transcriptHtml);
 
     const key = timelineKey(setId, testId, part);
-    const storedAnswers = listeningAnswerTimelines[key];
-    const storedParagraphs = listeningParagraphTimelines[key];
+    const { answers: answerTimelines, paragraphs: paragraphTimelines } = await loadPlaybackData();
+    const storedAnswers = (answerTimelines as Record<string, ListeningTranscriptAnswerTiming[]>)[key];
+    const storedParagraphs = (paragraphTimelines as Record<string, ListeningTranscriptParagraphTiming[]>)[key];
 
     const useWhisperParagraphs =
         Boolean(storedParagraphs?.length) &&

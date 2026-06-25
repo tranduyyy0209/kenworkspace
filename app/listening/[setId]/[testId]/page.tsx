@@ -17,12 +17,13 @@ import {
 import { IeltsListeningPrintSheet } from "@/components/listening/IeltsListeningPrintSheet";
 import "@/components/ielts/ielts-exam-pdf.css";
 import { exportIeltsExamToPdf } from "@/lib/export-ielts-exam-pdf";
-import { getListeningAudioUrls, getListeningTest } from "@/lib/listening-data";
+import type { ListeningTest, ListeningSet } from "@/lib/listening-data";
+import type { PartContentMap } from "@/lib/listening-part-content";
+import { getListeningAudioUrlsFromMeta } from "@/lib/listening-audio-urls";
 import {
-  getPartContent,
   getChooseTwoBlocksForPart,
   hasListeningPartContent,
-} from "@/lib/listening-part-content";
+} from "@/lib/listening-part-content-utils";
 import { markListeningPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
 import {
   computeListeningBandFromAnswers,
@@ -40,7 +41,7 @@ import {
   bundledListeningExplanationsAsync,
   hasBundledListeningEvidence,
 } from "@/lib/listening-bundled-evidence";
-import { getBundledListeningEvidenceRows } from "@/lib/listening-answer-store";
+import type { EngnovateListeningEvidenceRow } from "@/lib/engnovate-listening-generated/evidence";
 import { getDolAnswerSeekTimes } from "@/lib/dol-listening-review";
 import { scrollPassageToEvidenceQuote } from "@/lib/ielts-explanation/scroll-to-evidence";
 import type { ParsedExplanation } from "@/lib/ielts-explanation/types";
@@ -158,6 +159,7 @@ export default function ListeningTestPage() {
   const focusFrom = Number(searchParams.get("from"));
   const focusTo = Number(searchParams.get("to"));
   const focusBlockKey = searchParams.get("block")?.trim() || "practice";
+  const autoRetake = searchParams.get("retake") === "1";
   const focusRange = useMemo(
     () =>
       focusPart >= 1 &&
@@ -173,16 +175,29 @@ export default function ListeningTestPage() {
         : null,
     [focusPart, focusFrom, focusTo],
   );
-  const data = useMemo(
-    () => getListeningTest(params.setId, params.testId),
-    [params.setId, params.testId],
-  );
-  const set = data?.set;
+  type TestPayload = {
+    testData: ListeningTest & { set: ListeningSet };
+    partContent: PartContentMap;
+    evidenceRows: Record<number, EngnovateListeningEvidenceRow> | null;
+  };
+  const [testPayload, setTestPayload] = useState<TestPayload | null>(null);
+  const [testLoading, setTestLoading] = useState(true);
+  useEffect(() => {
+    if (!setId || !testId) return;
+    setTestLoading(true);
+    fetch(`/api/listening/test?setId=${encodeURIComponent(setId)}&testId=${encodeURIComponent(testId)}`)
+      .then(async (res) => {
+        if (!res.ok) return;
+        const json = await res.json();
+        setTestPayload(json as TestPayload);
+      })
+      .catch(() => {})
+      .finally(() => setTestLoading(false));
+  }, [setId, testId]);
+  const data = testPayload?.testData ?? null;
+  const set: ListeningSet | undefined = data?.set;
   const correctAnswers = data?.correctAnswers;
-  const resolvedPartContent = useMemo(
-    () => (data ? getPartContent(data.set.id, data.id) : null),
-    [data],
-  );
+  const resolvedPartContent: PartContentMap | null = testPayload?.partContent ?? null;
   const chooseTwoPairs = useMemo(
     () => collectChooseTwoPairsFromPartContent(resolvedPartContent),
     [resolvedPartContent],
@@ -279,10 +294,7 @@ export default function ListeningTestPage() {
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const questionsPanelRef = useRef<HTMLDivElement | null>(null);
   const audioPlayerRef = useRef<AudioPlayerHandle>(null);
-  const engnovateEvidenceRows = useMemo(
-    () => getBundledListeningEvidenceRows(setId, testId),
-    [setId, testId],
-  );
+  const engnovateEvidenceRows: Record<number, EngnovateListeningEvidenceRow> | null = testPayload?.evidenceRows ?? null;
   const [transcriptHtml, setTranscriptHtml] = useState<string | undefined>(
     undefined,
   );
@@ -377,31 +389,27 @@ export default function ListeningTestPage() {
       cancelled = true;
     };
   }, [submitted, thanhLoanAvailable, setId, testId, currentPart]);
-  const audioDurationHint = useMemo(
-    () =>
-      set && data
-        ? getListeningAudioDurationSec(set.id, data.id, currentPart)
-        : undefined,
-    [set, data, currentPart],
-  );
-  const playbackTimelines = useMemo(() => {
+  const [audioDurationHint, setAudioDurationHint] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (!set || !data) { setAudioDurationHint(undefined); return; }
+    void getListeningAudioDurationSec(set.id, data.id, currentPart).then(setAudioDurationHint);
+  }, [set, data, currentPart]);
+  const [playbackTimelines, setPlaybackTimelines] = useState<{
+    paragraphTimeline: import("@/lib/listening-transcript-timeline-types").ListeningTranscriptParagraphTiming[];
+    answerTimeline: import("@/lib/listening-transcript-timeline-types").ListeningTranscriptAnswerTiming[];
+  }>({ paragraphTimeline: [], answerTimeline: [] });
+  useEffect(() => {
     if (!set || !data || !transcriptHtml || !audioDurationHint) {
-      return {
-        paragraphTimeline: [] as ReturnType<
-          typeof buildListeningPlaybackTimelines
-        >["paragraphTimeline"],
-        answerTimeline: [] as ReturnType<
-          typeof buildListeningPlaybackTimelines
-        >["answerTimeline"],
-      };
+      setPlaybackTimelines({ paragraphTimeline: [], answerTimeline: [] });
+      return;
     }
-    return buildListeningPlaybackTimelines(
+    void buildListeningPlaybackTimelines(
       transcriptHtml,
       audioDurationHint,
       set.id,
       data.id,
       currentPart,
-    );
+    ).then(setPlaybackTimelines);
   }, [set, data, transcriptHtml, audioDurationHint, currentPart]);
   const { paragraphTimeline, answerTimeline } = playbackTimelines;
   const dolAnswerSeekByQ = useMemo(
@@ -549,7 +557,7 @@ export default function ListeningTestPage() {
     [highlights, addHighlight, removeHighlight, updateHighlightComment],
   );
   const audioUrls = useMemo(
-    () => (data && set ? getListeningAudioUrls(set, data, currentPart) : []),
+    () => (data && set ? getListeningAudioUrlsFromMeta(set, data, currentPart) : []),
     [data, set, currentPart],
   );
   useEffect(() => {
@@ -593,6 +601,7 @@ export default function ListeningTestPage() {
         currentPart: submitPart,
         submitted: true,
         sectionKey,
+        historyPart: focusRange ? focusRange.part : null,
         correctCount,
         totalCount,
         band,
@@ -679,11 +688,17 @@ export default function ListeningTestPage() {
 
         if (cancelled) return;
 
-        if (remote?.submittedAt) {
+        if (remote?.submittedAt && !autoRetake) {
           clearIeltsExamLocalDraft("listening", setId, testId);
           setAnswers(remote.answers);
           setCurrentPart(resolvePart(remote.currentPart));
           setSubmitted(true);
+          return;
+        }
+        if (remote?.submittedAt && autoRetake) {
+          clearIeltsExamLocalDraft("listening", setId, testId);
+          setAnswers({});
+          setCurrentPart(resolvePart(null));
           return;
         }
 
@@ -1061,6 +1076,7 @@ export default function ListeningTestPage() {
     handleJumpToEvidence,
     focusRange,
   ]);
+  if (testLoading) return <div className="flex h-64 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-zinc-400" /></div>;
   if (!data) return notFound();
   if (!hasListeningPartContent(resolvedPartContent)) {
     return (

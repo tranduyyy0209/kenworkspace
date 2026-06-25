@@ -11,13 +11,12 @@ import { CommentEditPopover } from "@/components/ielts/CommentEditPopover";
 import { InlineReviewPopup } from "@/components/ielts/InlineReviewPopup";
 import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { useIeltsExamSelection } from "@/hooks/use-ielts-exam-selection";
-import { getReadingTest } from "@/lib/reading-data";
+import type { ReadingTestResolved } from "@/lib/reading-data";
+import type { ReadingContentMap } from "@/lib/reading-content";
 import {
     buildReadingAnswerLocators,
-    getReadingContent,
     isReadingContentReady,
-    type ReadingContentMap,
-} from "@/lib/reading-content";
+} from "@/lib/reading-content-client-utils";
 import { splitReadingPassageParagraphs } from "@/lib/reading-passage-format";
 import { getNormalizedAnswer } from "@/lib/ielts-utils";
 import { saveReadingExamProgress } from "@/lib/ielts-exam-save";
@@ -135,11 +134,24 @@ export default function ReadingTestPage() {
                 : undefined,
         [sectionPractice],
     );
-    const data = useMemo(() => getReadingTest(setId, testId), [setId, testId]);
-    const content = useMemo(
-        () => getReadingContent(setId, testId),
-        [setId, testId],
-    );
+    const [data, setData] = useState<ReadingTestResolved | null | "not-found">(null);
+    const [content, setContent] = useState<ReadingContentMap | null>(null);
+    const [testLoading, setTestLoading] = useState(true);
+    useEffect(() => {
+        if (!setId || !testId) return;
+        setTestLoading(true);
+        fetch(`/api/reading/test?setId=${encodeURIComponent(setId)}&testId=${encodeURIComponent(testId)}`)
+            .then(async (res) => {
+                if (res.status === 404) { setData("not-found"); return; }
+                if (!res.ok) return;
+                const json = await res.json();
+                setData(json.data ?? "not-found");
+                setContent(json.content ?? null);
+            })
+            .catch(() => setData("not-found"))
+            .finally(() => setTestLoading(false));
+    }, [setId, testId]);
+    const resolvedData = data === "not-found" ? null : (data as ReadingTestResolved | null);
     const chooseTwoPairs = useMemo(
         () => collectReadingChooseTwoPairs(content),
         [content],
@@ -274,7 +286,7 @@ export default function ReadingTestPage() {
         },
         [setId, testId],
     );
-    const correctAnswers = data?.correctAnswers;
+    const correctAnswers = resolvedData?.correctAnswers;
     const buildTutorContext = useCallback(
         (qNum: number) => {
             if (!setId || !testId) return null;
@@ -301,7 +313,7 @@ export default function ReadingTestPage() {
                 bundledEvidence:
                     online?.evidenceText?.trim() || bundled?.evidenceText?.trim(),
                 content,
-                testLabel: data ? `${data.set.title} — ${data.label}` : undefined,
+                testLabel: resolvedData ? `${resolvedData.set.title} — ${resolvedData.label}` : undefined,
             });
         },
         [setId, testId, answers, correctAnswers, explanationsByQuestion, bundledEvidenceRows, content, data],
@@ -961,14 +973,17 @@ export default function ReadingTestPage() {
             hasAnalysis: Boolean(analysisHtml.trim()),
         };
     }, [thanhLoanPart?.html]);
-    if (!data)
+    if (testLoading || (!resolvedData && data === null)) {
+        return (<div className="flex h-64 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-zinc-400" /></div>);
+    }
+    if (data === "not-found" || !resolvedData)
         notFound();
     if (!hasContent || !content) {
         return (<div className="mx-auto max-w-2xl space-y-6 rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
           <BookText className="h-5 w-5"/>
           <span>
-            {data.set.examLabel} – {data.label}
+            {resolvedData.set.examLabel} – {resolvedData.label}
           </span>
         </div>
         <p className="text-zinc-600 dark:text-zinc-400">
@@ -1202,7 +1217,7 @@ export default function ReadingTestPage() {
                 {t("ieltsReadingTest")}
               </p>
               <p className="truncate text-xs text-zinc-600 dark:text-zinc-400">
-                {data.set.examLabel} – {data.label}
+                {resolvedData.set.examLabel} – {resolvedData.label}
               </p>
             </div>
           </div>
@@ -1533,8 +1548,8 @@ export default function ReadingTestPage() {
 
       <div ref={pdfSourceRef} className="ielts-exam-pdf-source">
         <IeltsReadingPrintSheet
-          examLabel={data.set.examLabel}
-          testLabel={data.label}
+          examLabel={resolvedData.set.examLabel}
+          testLabel={resolvedData.label}
           content={typedContent}
           answers={answers}
           submitted={submitted}
