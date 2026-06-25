@@ -369,7 +369,7 @@ export function CallRoomSession({
             serverUrl={serverUrl}
             connect
             audio
-            video={{ resolution: VideoPresets.h1080.resolution }}
+            video={{ resolution: VideoPresets.h720.resolution }}
             options={MEETS_LIVEKIT_ROOM_OPTIONS}
             data-lk-theme="default"
             className="!text-inherit flex min-h-0 w-full flex-1 flex-col text-zinc-900"

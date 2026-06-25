@@ -6,7 +6,7 @@ import { ConnectionState, RoomEvent } from "livekit-client";
 import { MEETS_CAMERA_CAPTURE } from "@/lib/meets-livekit-options";
 
 /**
- * Sau connect/reconnect, đồng bộ camera với MEETS_LIVEKIT_ROOM_OPTIONS (hiện tại 1080p).
+ * Sau connect/reconnect, đồng bộ camera với MEETS_LIVEKIT_ROOM_OPTIONS (720p).
  */
 export function useMeetsCamera1080Resolution() {
     const room = useRoomContext();

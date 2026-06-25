@@ -21,10 +21,10 @@ export function meetsScreenShareQuality(): MeetsScreenShareQuality {
 // --- Camera -----------------------------------------------------------------
 
 export const MEETS_CAMERA_CAPTURE = {
-  resolution: VideoPresets.h1080.resolution,
+  resolution: VideoPresets.h720.resolution,
 } as const;
 
-export const MEETS_CAMERA_MAX_BITRATE = 12_000_000;
+export const MEETS_CAMERA_MAX_BITRATE = 3_000_000;
 
 // --- Screen share capture ----------------------------------------------------
 
@@ -97,10 +97,10 @@ export const MEETS_LIVEKIT_ROOM_OPTIONS = {
     simulcast: true,
     videoCodec: "vp9",
     backupCodec: true,
-    scalabilityMode: "L3T3_KEY",
+    scalabilityMode: "L1T3",
 
     videoEncoding: {
-      ...VideoPresets.h1080.encoding,
+      ...VideoPresets.h720.encoding,
       maxBitrate: MEETS_CAMERA_MAX_BITRATE,
     },
 

@@ -295,6 +295,7 @@ export default function ListeningTestPage() {
   const questionsPanelRef = useRef<HTMLDivElement | null>(null);
   const audioPlayerRef = useRef<AudioPlayerHandle>(null);
   const engnovateEvidenceRows: Record<number, EngnovateListeningEvidenceRow> | null = testPayload?.evidenceRows ?? null;
+  const [rawTranscriptHtml, setRawTranscriptHtml] = useState<string | undefined>(undefined);
   const [transcriptHtml, setTranscriptHtml] = useState<string | undefined>(
     undefined,
   );
@@ -312,32 +313,20 @@ export default function ListeningTestPage() {
 
   useEffect(() => {
     if (!set || !data) {
-      setTranscriptHtml(undefined);
+      setRawTranscriptHtml(undefined);
       setTranscriptLoading(false);
       return;
     }
     let cancelled = false;
+    setRawTranscriptHtml(undefined);
     setTranscriptLoading(true);
     void getListeningTranscriptHtmlAsync(set.id, data.id, currentPart)
       .then((raw) => {
         if (cancelled) return;
-        if (!raw) {
-          setTranscriptHtml(undefined);
-          return;
-        }
-        setTranscriptHtml(
-          injectListeningEvidenceMarks(raw, currentPart, (qNum) => {
-            const eng = engnovateEvidenceRows?.[qNum]?.evidence?.trim();
-            if (eng) return eng;
-            const merged = bundledExplanations[qNum];
-            return (
-              merged?.evidenceText?.trim() || merged?.passageExplanation?.trim()
-            );
-          }),
-        );
+        setRawTranscriptHtml(raw ?? undefined);
       })
       .catch(() => {
-        if (!cancelled) setTranscriptHtml(undefined);
+        if (!cancelled) setRawTranscriptHtml(undefined);
       })
       .finally(() => {
         if (!cancelled) setTranscriptLoading(false);
@@ -345,7 +334,24 @@ export default function ListeningTestPage() {
     return () => {
       cancelled = true;
     };
-  }, [set, data, currentPart, bundledExplanations, engnovateEvidenceRows]);
+  }, [set, data, currentPart]);
+
+  useEffect(() => {
+    if (!rawTranscriptHtml) {
+      setTranscriptHtml(undefined);
+      return;
+    }
+    setTranscriptHtml(
+      injectListeningEvidenceMarks(rawTranscriptHtml, currentPart, (qNum) => {
+        const eng = engnovateEvidenceRows?.[qNum]?.evidence?.trim();
+        if (eng) return eng;
+        const merged = bundledExplanations[qNum];
+        return (
+          merged?.evidenceText?.trim() || merged?.passageExplanation?.trim()
+        );
+      }),
+    );
+  }, [rawTranscriptHtml, currentPart, bundledExplanations, engnovateEvidenceRows]);
 
   useEffect(() => {
     let cancelled = false;

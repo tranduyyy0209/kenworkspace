@@ -1,9 +1,9 @@
 "use client";
 
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Clock, LogOut, MonitorUp } from "lucide-react";
-import { useParticipants, useRoomContext } from "@livekit/components-react";
-import { ConnectionState, RoomEvent } from "livekit-client";
+import { useConnectionState, useParticipants, useRoomContext } from "@livekit/components-react";
+import { ConnectionState } from "livekit-client";
 import { useI18n } from "@/components/i18n-provider";
 import { formatMmSs } from "@/lib/meets-format";
 import { avatarColor, getInitials } from "@/lib/meets-avatar";
@@ -25,45 +25,28 @@ export const CallRoomHeader = memo(function CallRoomHeader({
 }: Props) {
     const { t } = useI18n();
     const room = useRoomContext();
+    const connectionState = useConnectionState(room);
     const participants = useParticipants();
     const count = participants.length;
     const [elapsedSec, setElapsedSec] = useState(0);
-    const [timerRunning, setTimerRunning] = useState(false);
-    const [connected, setConnected] = useState(false);
+    const prevConnected = useRef(false);
+
+    const connected = connectionState === ConnectionState.Connected;
 
     useEffect(() => {
-        const sync = () => {
-            const ok = room.state === ConnectionState.Connected;
-            setConnected(ok);
-            if (ok) {
-                setTimerRunning(true);
+        const wasConnected = prevConnected.current;
+        prevConnected.current = connected;
+        if (!connected) {
+            if (wasConnected) {
+                setElapsedSec(0);
             }
-        };
-        sync();
-        room.on(RoomEvent.Connected, sync);
-        room.on(RoomEvent.Reconnected, sync);
-        const onDisconnected = () => {
-            setTimerRunning(false);
-            setElapsedSec(0);
-            setConnected(false);
-        };
-        room.on(RoomEvent.Disconnected, onDisconnected);
-        return () => {
-            room.off(RoomEvent.Connected, sync);
-            room.off(RoomEvent.Reconnected, sync);
-            room.off(RoomEvent.Disconnected, onDisconnected);
-        };
-    }, [room]);
-
-    useEffect(() => {
-        if (!timerRunning) {
             return;
         }
         const id = window.setInterval(() => {
             setElapsedSec((s) => s + 1);
         }, 1000);
         return () => window.clearInterval(id);
-    }, [timerRunning]);
+    }, [connected]);
 
     const participantLabel = count === 1 ? "1 participant" : `${count} participants`;
 
