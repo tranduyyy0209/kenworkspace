@@ -4,6 +4,7 @@ import {
   type RoomConnectOptions,
   type RoomOptions,
   type ScreenShareCaptureOptions,
+  type VideoCodec,
 } from "livekit-client";
 
 /** `high` = native resolution + higher bitrate (heavy). Default `balanced` for smoother share. */
@@ -81,6 +82,10 @@ export const WATCH_LIVEKIT_CONNECT_OPTIONS = {
   websocketTimeout: 12_000,
 } satisfies RoomConnectOptions;
 
+// VP8 simulcast: broader browser compat (works on Safari), lower CPU vs VP9 SVC.
+// VP9 + SVC was causing join failures and codec negotiation stalls on some clients.
+const MEETS_VIDEO_CODEC: VideoCodec = "vp8";
+
 export const MEETS_LIVEKIT_ROOM_OPTIONS = {
   adaptiveStream: true,
   dynacast: true,
@@ -90,14 +95,9 @@ export const MEETS_LIVEKIT_ROOM_OPTIONS = {
   },
 
   publishDefaults: {
-    /**
-     * Với VP9 + scalabilityMode, đang đi theo hướng SVC.
-     * Khi đó không nên kỳ vọng các simulcast layers hoạt động như VP8 simulcast.
-     */
     simulcast: true,
-    videoCodec: "vp9",
-    backupCodec: true,
-    scalabilityMode: "L1T3",
+    videoCodec: MEETS_VIDEO_CODEC,
+    backupCodec: false,
 
     videoEncoding: {
       ...VideoPresets.h720.encoding,
@@ -108,7 +108,12 @@ export const MEETS_LIVEKIT_ROOM_OPTIONS = {
       ...MEETS_SCREEN_SHARE_ENCODING,
     },
 
-    /** Prefer smooth motion when CPU/bandwidth is tight (screen share scroll). */
     degradationPreference: "maintain-framerate",
   },
 } satisfies RoomOptions;
+
+export const MEETS_LIVEKIT_CONNECT_OPTIONS = {
+  maxRetries: 1,
+  peerConnectionTimeout: 15_000,
+  websocketTimeout: 12_000,
+} satisfies RoomConnectOptions;

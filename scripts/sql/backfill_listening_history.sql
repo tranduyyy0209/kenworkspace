@@ -1,4 +1,4 @@
--- Backfill listening_history from existing listening_progress submissions.
+`-- Backfill listening_history from existing listening_progress submissions.
 -- Run once in Supabase SQL Editor.
 -- Only inserts records for tests that were submitted with scores.
 
@@ -17,3 +17,4 @@ from public.listening_progress
 where submitted_at is not null
   and correct_count is not null
   and total_count   is not null;
+`

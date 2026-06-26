@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Clock, LogOut, MonitorUp } from "lucide-react";
 import { useConnectionState, useParticipants, useRoomContext } from "@livekit/components-react";
 import { ConnectionState } from "livekit-client";
@@ -29,24 +29,16 @@ export const CallRoomHeader = memo(function CallRoomHeader({
     const participants = useParticipants();
     const count = participants.length;
     const [elapsedSec, setElapsedSec] = useState(0);
-    const prevConnected = useRef(false);
 
     const connected = connectionState === ConnectionState.Connected;
 
     useEffect(() => {
-        const wasConnected = prevConnected.current;
-        prevConnected.current = connected;
-        if (!connected) {
-            if (wasConnected) {
-                setElapsedSec(0);
-            }
-            return;
-        }
+        const start = Date.now();
         const id = window.setInterval(() => {
-            setElapsedSec((s) => s + 1);
-        }, 1000);
+            setElapsedSec(Math.floor((Date.now() - start) / 1000));
+        }, 500);
         return () => window.clearInterval(id);
-    }, [connected]);
+    }, []);
 
     const participantLabel = count === 1 ? "1 participant" : `${count} participants`;
 

@@ -12,7 +12,7 @@ function clampRate(rate: number): number {
 }
 
 function pauseAfterSentenceMs(rate: number): number {
-  return Math.round(120 / Math.sqrt(clampRate(rate)));
+  return Math.round(40 / Math.sqrt(clampRate(rate)));
 }
 
 async function fetchGoogleTtsUrl(text: string, lang: string): Promise<string> {
@@ -104,6 +104,16 @@ export function startArticleGoogleSpeech(
       opts.onSentenceIndex(i);
       const sentence = sentences[i] ?? "";
       const chunks = googleTtsChunkText(sentence);
+
+      // Prefetch next sentence's audio while this one plays (hides HTTP latency).
+      if (!signal.stopped) {
+        const nextChunks = googleTtsChunkText(sentences[i + 1] ?? "");
+        for (const nc of nextChunks) {
+          const ns = plainTextForSpeech(nc);
+          if (ns) void fetchGoogleTtsUrl(ns, lang).catch(() => {});
+        }
+      }
+
       try {
         for (const chunk of chunks) {
           if (signal.stopped) break;

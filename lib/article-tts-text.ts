@@ -52,8 +52,28 @@ export function chunkTextForTts(
 export function splitArticleSentences(text: string): string[] {
   const normalized = text.replace(/\s+/g, " ").trim();
   if (!normalized) return [];
-  const matches = normalized.match(/[^.!?]+[.!?]+|[^.!?]+$/g);
-  return (matches ?? [normalized]).map((s) => s.trim()).filter(Boolean);
+  const raw = (normalized.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [normalized]).map((s) =>
+    s.trim(),
+  );
+
+  // Merge fragments that are clearly not sentence starts:
+  // - current fragment starts with a digit or lowercase (decimal split: "1." + "5 million")
+  // - previous fragment is ≤4 chars (abbreviation: "U." + "S.", "Mr." + name)
+  const merged: string[] = [];
+  for (const part of raw) {
+    if (!part) continue;
+    const prev = merged[merged.length - 1];
+    const isAbbrevContinuation =
+      prev !== undefined &&
+      (prev.length <= 4 || /^[0-9a-z]/.test(part));
+    if (isAbbrevContinuation) {
+      merged[merged.length - 1] = `${prev} ${part}`;
+    } else {
+      merged.push(part);
+    }
+  }
+
+  return merged.filter(Boolean);
 }
 
 export type ArticleListenTimedSentence = {
