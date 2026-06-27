@@ -25,7 +25,7 @@ import { CallRoomHeader } from "@/components/livekit/CallRoomHeader";
 import { MeetLeaveConfirmModal } from "@/components/livekit/MeetLeaveConfirmModal";
 import { MeetingEndedModal } from "@/components/livekit/MeetingEndedModal";
 import { CallVideoGrid } from "@/components/livekit/CallVideoGrid";
-import { MEETS_LIVEKIT_CONNECT_OPTIONS, MEETS_LIVEKIT_ROOM_OPTIONS } from "@/lib/meets-livekit-options";
+import { MEETS_LIVEKIT_ROOM_OPTIONS } from "@/lib/meets-livekit-options";
 import { useMeetCall } from "@/lib/meet-call-context";
 import { formatMmSs } from "@/lib/meets-format";
 import { useMeetsLocalRecording } from "@/lib/use-meets-local-recording";
@@ -371,7 +371,6 @@ export function CallRoomSession({
             audio
             video={{ resolution: VideoPresets.h720.resolution }}
             options={MEETS_LIVEKIT_ROOM_OPTIONS}
-            connectOptions={MEETS_LIVEKIT_CONNECT_OPTIONS}
             data-lk-theme="default"
             className="!text-inherit flex min-h-0 w-full flex-1 flex-col text-zinc-900"
         >

@@ -11,8 +11,8 @@ function clampRate(rate: number): number {
   return Math.min(2, Math.max(0.5, Number.isFinite(rate) ? rate : 1));
 }
 
-function pauseAfterSentenceMs(rate: number): number {
-  return Math.round(40 / Math.sqrt(clampRate(rate)));
+function pauseAfterSentenceMs(_rate: number): number {
+  return 0;
 }
 
 async function fetchGoogleTtsUrl(text: string, lang: string): Promise<string> {
@@ -36,6 +36,7 @@ export type ArticleGoogleSpeechHandle = {
   pause: () => void;
   resume: () => void;
   stop: () => void;
+  getCurrentTime: () => number;
 };
 
 /** Article listen via Google Translate TTS (free, same family as translate.google.com). */
@@ -105,12 +106,16 @@ export function startArticleGoogleSpeech(
       const sentence = sentences[i] ?? "";
       const chunks = googleTtsChunkText(sentence);
 
-      // Prefetch next sentence's audio while this one plays (hides HTTP latency).
+      // Prefetch next 2 sentences' audio while this one plays (hides HTTP latency).
       if (!signal.stopped) {
-        const nextChunks = googleTtsChunkText(sentences[i + 1] ?? "");
-        for (const nc of nextChunks) {
-          const ns = plainTextForSpeech(nc);
-          if (ns) void fetchGoogleTtsUrl(ns, lang).catch(() => {});
+        for (let ahead = 1; ahead <= 2; ahead++) {
+          const nextSentence = sentences[i + ahead] ?? "";
+          if (!nextSentence) break;
+          const nextChunks = googleTtsChunkText(nextSentence);
+          for (const nc of nextChunks) {
+            const ns = plainTextForSpeech(nc);
+            if (ns) void fetchGoogleTtsUrl(ns, lang).catch(() => {});
+          }
         }
       }
 
@@ -156,7 +161,8 @@ export function startArticleGoogleSpeech(
 
       if (signal.stopped) break;
       if (!paused) {
-        await sleep(pauseAfterSentenceMs(rate));
+        const gap = pauseAfterSentenceMs(rate);
+        if (gap > 0) await sleep(gap);
         i += 1;
         resumeIndex = i;
       }
@@ -168,7 +174,7 @@ export function startArticleGoogleSpeech(
     }
   })();
 
-  return { pause, resume, stop };
+  return { pause, resume, stop, getCurrentTime: () => currentAudio?.currentTime ?? 0 };
 }
 
 export function articleGoogleSpeechSupported(): boolean {

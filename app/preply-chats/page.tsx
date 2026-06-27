@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import { DolphinOpenProfileView } from "@/components/dolphin/dolphin-open-profile-view";
 import { PreplySectionTabs } from "@/components/dolphin/preply-section-tabs";
+import { PreplyChatView } from "@/components/dolphin/preply-chat-view";
 
 export const metadata: Metadata = {
   title: "Preply lesson chats — Ken Workspace",
-  description:
-    "Configure subject, lesson length, and Dolphin profiles — automation runs in Preply chat.",
+  description: "Generate and preview Preply in-lesson chat scripts.",
 };
 
 export default function PreplyChatsPage() {
@@ -15,11 +14,7 @@ export default function PreplyChatsPage() {
       aria-labelledby="preply-chats-main-heading"
     >
       <PreplySectionTabs />
-      <DolphinOpenProfileView
-        variant="embedded"
-        preplyLessonChatsLayout
-        showLessonChatsHeading={false}
-      />
+      <PreplyChatView />
     </section>
   );
 }

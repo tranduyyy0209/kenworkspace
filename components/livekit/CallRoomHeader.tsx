@@ -33,12 +33,16 @@ export const CallRoomHeader = memo(function CallRoomHeader({
     const connected = connectionState === ConnectionState.Connected;
 
     useEffect(() => {
+        if (!connected) {
+            setElapsedSec(0);
+            return;
+        }
         const start = Date.now();
         const id = window.setInterval(() => {
             setElapsedSec(Math.floor((Date.now() - start) / 1000));
         }, 500);
         return () => window.clearInterval(id);
-    }, []);
+    }, [connected]);
 
     const participantLabel = count === 1 ? "1 participant" : `${count} participants`;
 

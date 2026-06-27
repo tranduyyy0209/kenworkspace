@@ -113,6 +113,7 @@ export function ArticleListenPlayer({
   );
   const [bodyContentGen, setBodyContentGen] = useState(0);
   const [browserProgressIdx, setBrowserProgressIdx] = useState(0);
+  const [browserSubTime, setBrowserSubTime] = useState(0);
 
   const listenPlan = useMemo(() => {
     void planReady;
@@ -190,6 +191,23 @@ export function ArticleListenPlayer({
     const audio = audioRef.current;
     if (audio) audio.volume = volume;
   }, [volume]);
+
+  // Poll local speech audio position every 200ms for smooth timer display
+  useEffect(() => {
+    if (listenState !== "playing" || !useLocalSpeechPlayback) {
+      setBrowserSubTime(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      const t = useAzurePlayback
+        ? (azureSpeechRef.current?.getCurrentTime() ?? 0)
+        : useGooglePlayback
+          ? (googleSpeechRef.current?.getCurrentTime() ?? 0)
+          : 0;
+      setBrowserSubTime(t);
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [listenState, useLocalSpeechPlayback, useAzurePlayback, useGooglePlayback]);
 
   useLayoutEffect(() => {
     if (!bodyContentReadyRef) return;
@@ -1109,7 +1127,7 @@ export function ArticleListenPlayer({
     for (let i = 0; i < idx && i < sentenceDurations.length; i += 1) {
       t += sentenceDurations[i] ?? 1;
     }
-    return t;
+    return t + browserSubTime;
   })();
 
   const openAiElapsedSec = getOpenAiGlobalTime();

@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { getReadingTest } from "@/lib/reading-data";
 import { getReadingContent } from "@/lib/reading-content";
 
-export const dynamic = "force-dynamic";
-
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const setId = url.searchParams.get("setId");
@@ -16,5 +14,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   const content = getReadingContent(setId, testId);
-  return NextResponse.json({ data, content });
+  return NextResponse.json({ data, content }, {
+    headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" },
+  });
 }

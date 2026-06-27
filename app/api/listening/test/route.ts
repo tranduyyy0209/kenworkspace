@@ -3,8 +3,6 @@ import { getListeningTest } from "@/lib/listening-data";
 import { getPartContent } from "@/lib/listening-part-content";
 import { getBundledListeningEvidenceRows } from "@/lib/listening-answer-store";
 
-export const dynamic = "force-dynamic";
-
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const setId = url.searchParams.get("setId");
@@ -18,5 +16,7 @@ export async function GET(req: Request) {
   }
   const partContent = getPartContent(setId, testId);
   const evidenceRows = getBundledListeningEvidenceRows(setId, testId);
-  return NextResponse.json({ testData, partContent, evidenceRows });
+  return NextResponse.json({ testData, partContent, evidenceRows }, {
+    headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" },
+  });
 }

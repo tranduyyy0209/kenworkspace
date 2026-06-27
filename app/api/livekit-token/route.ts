@@ -30,7 +30,12 @@ export async function GET(req: Request) {
     let displayName: string;
 
     if (user) {
-        identity = `u_${user.id.replace(/-/g, "")}`;
+        // Append the per-tab session ID so two tabs of the same user get distinct
+        // LiveKit identities — LiveKit maps remoteParticipants by identity, so
+        // duplicate identities collapse into one slot and neither tab sees the other.
+        const tabId = searchParams.get("tabId")?.trim() ?? "";
+        const tabSuffix = /^[a-f0-9]{4,16}$/.test(tabId) ? `_${tabId}` : "";
+        identity = `u_${user.id.replace(/-/g, "")}${tabSuffix}`;
         displayName = user.username.slice(0, 128);
     } else {
         // Guest flow — identity from query param

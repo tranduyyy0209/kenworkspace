@@ -14,6 +14,10 @@ export type ListeningSet = {
     cambridgeNumber: number;
     variant: "academic" | "general";
     tests: ListeningTest[];
+    /** For non-Cambridge tests: single MP3 used for all parts. */
+    customAudioUrl?: string;
+    /** Mark as non-Cambridge so hub catalog skips the cambridge range filter. */
+    isNonCambridge?: true;
 };
 export const listeningSets: ListeningSet[] = [
     {
@@ -2180,6 +2184,22 @@ export const listeningSets: ListeningSet[] = [
                     39: "waste",
                     40: "tests",
                 },
+            },
+        ],
+    },
+    {
+        id: "ielts-actual-6",
+        title: "IELTS Listening Actual 6",
+        examLabel: "IELTS Actual 6",
+        cambridgeNumber: 0,
+        variant: "academic",
+        isNonCambridge: true,
+        customAudioUrl: "/audio/ielts-actual-6-test-1.mp3",
+        tests: [
+            {
+                id: "test-1",
+                label: "Test 1",
+                testNumber: 1,
             },
         ],
     },

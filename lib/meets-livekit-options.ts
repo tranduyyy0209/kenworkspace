@@ -87,7 +87,7 @@ export const WATCH_LIVEKIT_CONNECT_OPTIONS = {
 const MEETS_VIDEO_CODEC: VideoCodec = "vp8";
 
 export const MEETS_LIVEKIT_ROOM_OPTIONS = {
-  adaptiveStream: true,
+  adaptiveStream: false,
   dynacast: true,
 
   videoCaptureDefaults: {
@@ -97,7 +97,7 @@ export const MEETS_LIVEKIT_ROOM_OPTIONS = {
   publishDefaults: {
     simulcast: true,
     videoCodec: MEETS_VIDEO_CODEC,
-    backupCodec: false,
+    backupCodec: true,
 
     videoEncoding: {
       ...VideoPresets.h720.encoding,

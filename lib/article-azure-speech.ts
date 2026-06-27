@@ -10,8 +10,8 @@ function clampRate(rate: number): number {
   return Math.min(2, Math.max(0.5, Number.isFinite(rate) ? rate : 1));
 }
 
-function pauseAfterSentenceMs(rate: number): number {
-  return Math.round(120 / Math.sqrt(clampRate(rate)));
+function pauseAfterSentenceMs(_rate: number): number {
+  return 0;
 }
 
 async function fetchAzureTtsUrl(text: string, voice: string): Promise<string> {
@@ -35,6 +35,7 @@ export type ArticleAzureSpeechHandle = {
   pause: () => void;
   resume: () => void;
   stop: () => void;
+  getCurrentTime: () => number;
 };
 
 /** Article listen via Azure Neural TTS (high quality, free 500K chars/month on F0 tier). */
@@ -84,6 +85,15 @@ export function startArticleAzureSpeech(
     }
   };
 
+  const prefetchAhead = (fromIdx: number) => {
+    for (let j = 1; j <= 2; j++) {
+      const next = sentences[fromIdx + j];
+      if (!next) break;
+      const ns = plainTextForSpeech(next);
+      if (ns) void fetchAzureTtsUrl(ns, voice).catch(() => {});
+    }
+  };
+
   void (async () => {
     if (!sentences.length) {
       opts.onState("idle");
@@ -103,6 +113,9 @@ export function startArticleAzureSpeech(
       opts.onSentenceIndex(i);
       const sentence = sentences[i] ?? "";
       const spoken = plainTextForSpeech(sentence);
+
+      // Warm cache for next 2 sentences while fetching/playing current
+      prefetchAhead(i);
 
       if (spoken) {
         try {
@@ -139,7 +152,8 @@ export function startArticleAzureSpeech(
 
       if (signal.stopped) break;
       if (!paused) {
-        await sleep(pauseAfterSentenceMs(rate));
+        const gap = pauseAfterSentenceMs(rate);
+        if (gap > 0) await sleep(gap);
         i += 1;
         resumeIndex = i;
       }
@@ -151,7 +165,7 @@ export function startArticleAzureSpeech(
     }
   })();
 
-  return { pause, resume, stop };
+  return { pause, resume, stop, getCurrentTime: () => currentAudio?.currentTime ?? 0 };
 }
 
 export function articleAzureSpeechSupported(): boolean {

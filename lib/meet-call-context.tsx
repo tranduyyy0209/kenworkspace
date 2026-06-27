@@ -40,6 +40,25 @@ function decodeRoomSegment(roomNameEncoded: string): string {
     }
 }
 
+const LIVE_TAB_SID_KEY = "lk_tab_sid";
+
+/**
+ * Per-tab session ID stored in sessionStorage.
+ * Unique across browser tabs so the same logged-in user can join the same room
+ * from multiple tabs/windows without LiveKit collapsing them into one identity slot.
+ */
+function getTabSessionId(): string {
+    try {
+        const stored = sessionStorage.getItem(LIVE_TAB_SID_KEY);
+        if (stored) return stored;
+        const fresh = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+        sessionStorage.setItem(LIVE_TAB_SID_KEY, fresh);
+        return fresh;
+    } catch {
+        return crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+    }
+}
+
 export function MeetCallProvider({ children }: { children: ReactNode }) {
     const [session, setSession] = useState<MeetSession | null>(null);
     const [connecting, setConnecting] = useState(false);
@@ -102,8 +121,10 @@ export function MeetCallProvider({ children }: { children: ReactNode }) {
                     let res: Response;
 
                     if (getAuthToken()) {
-                        // Logged-in user: use authFetch (identity from session)
-                        res = await authFetch(`/api/livekit-token?room=${roomParam}`);
+                        // Logged-in user: include tab session ID so each tab gets a unique
+                        // LiveKit identity and can see other tabs in the same room.
+                        const tabSid = getTabSessionId();
+                        res = await authFetch(`/api/livekit-token?room=${roomParam}&tabId=${tabSid}`);
                     } else {
                         // Guest: pass identity via query params
                         const guestId = getOrCreateGuestIdentity();

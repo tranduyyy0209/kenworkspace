@@ -437,13 +437,15 @@ function buildListeningCards(): IeltsHubCard[] {
   const cards: IeltsHubCard[] = [];
 
   for (const set of listeningSets) {
-    if (set.cambridgeNumber < MIN_CAM || set.cambridgeNumber > MAX_CAM) continue;
+    if (!set.isNonCambridge && (set.cambridgeNumber < MIN_CAM || set.cambridgeNumber > MAX_CAM)) continue;
 
     for (const test of set.tests) {
       if (!hasListeningTestContent(set.id, test.id)) continue;
       const content = getPartContent(set.id, test.id);
 
-      const tag = formatCambridgeTestTag(set.cambridgeNumber, test.testNumber);
+      const tag = set.isNonCambridge
+        ? `[${set.examLabel} T${test.testNumber}]`
+        : formatCambridgeTestTag(set.cambridgeNumber, test.testNumber);
       const passageTitles = ([1, 2, 3, 4] as const).map((part) =>
         listeningPartTitle(content, part, test.label, set.id, test.id),
       );

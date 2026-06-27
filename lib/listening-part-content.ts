@@ -62,6 +62,7 @@ export type Part2MatchingRoleBlock = {
 export type Part2Or3NotesCompletion = {
   instruction: string;
   instructionSub: string;
+  imageUrl?: string;
   sections: Array<{
     title: string;
     content: Part1CellPart[];
@@ -119,6 +120,17 @@ export type Part3MatchingBlock = {
   /** Bật để hiển thị danh sách A–F không chấm đầu dòng (mặc định: có bullet). */
   optionsPlainList?: boolean;
 };
+export type TimetableCompletionData = {
+  instruction: string;
+  instructionSub: string;
+  headers: [string, string];
+  rows: Array<{
+    day: string;
+    morning: Part1CellPart[] | "x";
+    afternoon: Part1CellPart[] | "x";
+  }>;
+  options: Array<{ letter: string; text: string }>;
+};
 export type Part3ContentData = {
   chooseTwoBlocks?: ChooseTwoBlock[];
   singleChoice?: {
@@ -128,6 +140,7 @@ export type Part3ContentData = {
   };
   matching?: Part3MatchingBlock;
   notesCompletion?: Part2Or3NotesCompletion;
+  timetableCompletion?: TimetableCompletionData;
 };
 export type Part1CellPart =
   | {
@@ -1711,9 +1724,177 @@ const cam10Test4Part4: Part4ContentData = {
     ],
   },
 };
+const ieltsActual6Content: Record<string, PartContentMap> = {
+  "ielts-actual-6|test-1": {
+    part1: {
+      instruction: "Complete the notes.",
+      instructionSub: "Write NO MORE THAN THREE WORDS OR A NUMBER for each answer.",
+      tableInstructionSub: "Write ONE WORD ONLY for each answer.",
+      sections: [
+        {
+          title: "School Excursion",
+          content: [
+            { text: "Day: Wednesday (Example)\n\n" },
+            { text: "Destination: " }, { blank: 1 },
+            { text: "\nWeather: " }, { blank: 2 },
+            { text: "\nArrival time: " }, { blank: 3 },
+            { text: "\n\nActivities Planned\n" },
+            { text: "See: " }, { blank: 4 },
+            { text: "\nEat: Catered lunch\n" },
+            { text: "Attend: " }, { blank: 5 },
+            { text: "\nReturn time: " }, { blank: 6 },
+          ],
+        },
+      ],
+      table: {
+        title: "",
+        columns: ["Nationality", "%", ""],
+        rows: [
+          { name: [{ blank: 7 }], costs: [{ text: "26" }], notes: [] },
+          { name: [{ blank: 8 }], costs: [{ text: "25" }], notes: [] },
+          { name: [{ blank: 9 }], costs: [{ text: "16" }], notes: [] },
+          { name: [{ text: "Indonesian" }], costs: [{ text: "15" }], notes: [] },
+          { name: [{ blank: 10 }], costs: [{ text: "8" }], notes: [] },
+          { name: [{ text: "Saudi" }], costs: [{ text: "7" }], notes: [] },
+          { name: [{ text: "Other" }], costs: [{ text: "3" }], notes: [] },
+        ],
+      },
+    } as Part1TablePlusNotesContentData,
+    part2: {
+      singleChoice: {
+        instruction: "Choose the correct letter, A, B, or C.",
+        questions: [
+          {
+            qNum: 11,
+            text: "The company deals mostly with:",
+            options: [
+              { letter: "A", text: "Big cities." },
+              { letter: "B", text: "Nature holidays." },
+              { letter: "C", text: "Nepal." },
+            ],
+          },
+          {
+            qNum: 12,
+            text: "The overseas consultants deal mostly with:",
+            options: [
+              { letter: "A", text: "Asia." },
+              { letter: "B", text: "North America." },
+              { letter: "C", text: "Europe." },
+            ],
+          },
+          {
+            qNum: 13,
+            text: "For deserts and gorges, customers should come in the:",
+            options: [
+              { letter: "A", text: "Morning." },
+              { letter: "B", text: "Afternoon." },
+              { letter: "C", text: "Night." },
+            ],
+          },
+          {
+            qNum: 14,
+            text: "Trips to regional locations are good because:",
+            options: [
+              { letter: "A", text: "The buses are comfortable." },
+              { letter: "B", text: "There is storage for suitcases." },
+              { letter: "C", text: "They can be seen quickly." },
+            ],
+          },
+          {
+            qNum: 15,
+            text: "SleekLine buses are particularly known for their:",
+            options: [
+              { letter: "A", text: "Service." },
+              { letter: "B", text: "Size." },
+              { letter: "C", text: "Comfort." },
+            ],
+          },
+        ],
+      },
+      mapLabeling: {
+        instruction: "Identify the rooms in the office plan.",
+        imageUrl: "/ielts/ielts-actual-6-test-1-office-plan.png",
+        letters: ["A", "B", "C", "D", "E", "F", "G"],
+        labels: [
+          { qNum: 16, text: "Local Tours" },
+          { qNum: 17, text: "Interstate Tours" },
+          { qNum: 18, text: "International Tours" },
+          { qNum: 19, text: "Asian Region" },
+          { qNum: 20, text: "General Office" },
+        ],
+      },
+    } as Part2ContentData,
+    part3: {
+      timetableCompletion: {
+        instruction: "Complete the timetable.",
+        instructionSub: "Write the correct letter, A–H, for each answer.",
+        headers: ["Morning", "Afternoon"],
+        rows: [
+          { day: "Monday", morning: [{ text: "Opening Lecture" }], afternoon: [{ blank: 21 }] },
+          { day: "Tuesday", morning: [{ blank: 22 }], afternoon: [{ text: "Study Skills" }] },
+          { day: "Wednesday", morning: "x", afternoon: [{ blank: 23 }] },
+          { day: "Thursday", morning: "x", afternoon: "x" },
+          { day: "Friday", morning: "x", afternoon: [{ blank: 24 }] },
+        ],
+        options: [
+          { letter: "A", text: "BBQ" },
+          { letter: "B", text: "Careers lecture" },
+          { letter: "C", text: "Computer lab visit" },
+          { letter: "D", text: "Dance" },
+          { letter: "E", text: "Library tour" },
+          { letter: "F", text: "Student Union induction" },
+          { letter: "G", text: "University tour" },
+          { letter: "H", text: "Legal rights lecture" },
+        ],
+      },
+      notesCompletion: {
+        instruction: "Complete the labels.",
+        instructionSub: "Write ONE WORD OR A NUMBER for each answer.",
+        imageUrl: "/ielts/ielts-actual-6-test-1-style-guide.png",
+        sections: [
+          {
+            title: "University Style Guide",
+            content: [
+              { text: "Font: " }, { blank: 25 },
+              { text: "\n\nHeading:\n• " }, { blank: 26 }, { text: " points\n• bold\n• underline" },
+              { text: "\n\nMain text:\n• " }, { blank: 27 }, { text: " points\n• 1.5 spaced" },
+              { text: "\n\nHeader (top):\n• 10 points\n• " }, { blank: 28 }, { text: "-spaced\n• name of the " }, { blank: 29 },
+              { text: "\n\nFooter (bottom):\n• 10 points\n• single-spaced\n• includes the name of the " }, { blank: 30 },
+            ],
+          },
+        ],
+      },
+    } as Part3ContentData,
+    part4: {
+      instruction: "Complete the notes.",
+      instructionSub: "Write NO MORE THAN TWO WORDS for each answer.",
+      sections: [
+        {
+          title: "Sentences (Questions 31–34)",
+          content: [
+            { text: "• Behavior in parks is controlled by " }, { blank: 31 }, { text: ".\n" },
+            { text: "• Insect numbers are reduced by having " }, { blank: 32 }, { text: ".\n" },
+            { text: "• A wilderness park does not have any " }, { blank: 33 }, { text: ".\n" },
+            { text: "• Observing trees and lying in the grass are examples of " }, { blank: 34 }, { text: "." },
+          ],
+        },
+        {
+          title: "PARKS",
+          content: [
+            { text: "1000 years ago:\n• sufficient wilderness\n• large forests: people could " }, { blank: 35 }, { text: "\n• desire to preserve nature began with " }, { blank: 36 },
+            { text: "\n\nPrinces Park:\n• land originally worth £" }, { blank: 37 }, { text: "\n• designed by Joseph Paxton\n• in the middle was a " }, { blank: 38 },
+            { text: "\n\nNeighborhood Parks:\n• now regarded as a " }, { blank: 39 }, { text: "\n• satisfy a natural desire\n• can be famous, e.g. in " }, { blank: 40 },
+          ],
+        },
+      ],
+    } as Part4NotesContentData,
+  },
+};
+
 const contentByTest: Record<string, PartContentMap> = {
   ...(engnovatePartContent as unknown as Record<string, PartContentMap>),
   ...cambridge20Content,
+  ...ieltsActual6Content,
 };
 
 export function hasListeningPartContent(content: PartContentMap | null | undefined): boolean {

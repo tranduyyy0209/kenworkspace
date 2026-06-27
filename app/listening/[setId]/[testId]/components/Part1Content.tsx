@@ -179,8 +179,8 @@ function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
             <thead>
               <tr className="border-b border-zinc-300 bg-zinc-200/80 dark:border-zinc-700 dark:bg-zinc-800/80">
                 <th className="border-r border-zinc-300 px-4 py-2.5 text-left font-semibold dark:border-zinc-700">{col1}</th>
-                <th className="border-r border-zinc-300 px-4 py-2.5 text-left font-semibold dark:border-zinc-700">{col2}</th>
-                <th className="px-4 py-2.5 text-left font-semibold">{col3}</th>
+                <th className={`px-4 py-2.5 text-left font-semibold${col3 ? " border-r border-zinc-300 dark:border-zinc-700" : ""}`}>{col2}</th>
+                {col3 ? <th className="px-4 py-2.5 text-left font-semibold">{col3}</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -188,12 +188,12 @@ function Part1ContentInner({ setId = "", answers, updateAnswer, isCorrect, submi
                   <td className="border-r border-zinc-200 px-4 py-2.5 align-top font-semibold text-zinc-800 dark:border-zinc-800 dark:text-zinc-100">
                     <NotesCellParts parts={row.name} segmentIdPrefix={seg(`t3-r${ri}-name`)} {...notesCellProps}/>
                   </td>
-                  <td className="border-r border-zinc-200 px-4 py-2.5 align-top dark:border-zinc-800">
+                  <td className={`px-4 py-2.5 align-top dark:border-zinc-800${col3 ? " border-r border-zinc-200" : ""}`}>
                     <NotesCellParts parts={row.costs} segmentIdPrefix={seg(`t3-r${ri}-costs`)} {...notesCellProps}/>
                   </td>
-                  <td className="px-4 py-2.5 align-top">
+                  {col3 ? <td className="px-4 py-2.5 align-top">
                     <NotesCellParts parts={row.notes} segmentIdPrefix={seg(`t3-r${ri}-notes`)} {...notesCellProps}/>
-                  </td>
+                  </td> : null}
                 </tr>))}
             </tbody>
           </table>
