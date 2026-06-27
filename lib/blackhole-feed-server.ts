@@ -8,7 +8,7 @@ const execFileAsync = promisify(execFile);
 const DEFAULT_BLACKHOLE = "BlackHole 2ch";
 /** Pink noise level when pumping into BlackHole (meet / test mic). */
 const PINK_NOISE_AMPLITUDE =
-  process.env.BLACKHOLE_NOISE_AMPLITUDE?.trim() || "0.35";
+  process.env.BLACKHOLE_NOISE_AMPLITUDE?.trim() || "0.8";
 /** TTS mp3 boost when pumping into BlackHole input. */
 const DEFAULT_TTS_VOLUME =
   process.env.BLACKHOLE_TTS_VOLUME?.trim() || "10.0";

@@ -1403,6 +1403,8 @@ export function DolphinOpenProfilePairPanel({
         fetch("/api/local-mac-audio-on", { method: "DELETE" }),
         fetch("/api/blackhole-feed", { method: "DELETE" }),
       ]);
+      // Resume pink noise after TTS ends
+      void fetch("/api/blackhole-feed", { method: "POST" });
     } catch {
       /* optional */
     }

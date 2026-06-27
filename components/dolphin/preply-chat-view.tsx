@@ -3,6 +3,7 @@
 import { useState, useCallback } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { authFetch } from "@/lib/auth-context";
+import { useI18n } from "@/components/i18n-provider";
 import { SUBJECT_VALUES, type Subject } from "@/lib/preply-chat-scenario";
 import {
   PreplyInLessonThreadPreview,
@@ -36,6 +37,7 @@ const INPUT_CLASS =
   "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400";
 
 export function PreplyChatView() {
+  const { t } = useI18n();
   const [subject, setSubject] = useState<Subject>("english_general");
   const [lessonLength, setLessonLength] = useState<LessonLengthMode>("session_50");
   const [messages, setMessages] = useState<InLessonMessage[] | null>(null);
@@ -134,9 +136,9 @@ export function PreplyChatView() {
             disabled={loading}
             className={INPUT_CLASS}
           >
-            <option value="trial_25">Trial — 25 minutes</option>
-            <option value="session_50">1 hour 50 minutes</option>
-            <option value="session_110">1 hour 50 minutes (long)</option>
+            <option value="trial_25">{t("preplyChatLenTrial25")}</option>
+            <option value="session_50">{t("preplyChatLenSession50")}</option>
+            <option value="session_110">{t("preplyChatLenSession110")}</option>
           </select>
         </div>
       </div>

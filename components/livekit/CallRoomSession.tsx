@@ -30,6 +30,7 @@ import { useMeetCall } from "@/lib/meet-call-context";
 import { formatMmSs } from "@/lib/meets-format";
 import { useMeetsLocalRecording } from "@/lib/use-meets-local-recording";
 import { useMeetsCamera1080Resolution } from "@/lib/use-meets-camera-resolution";
+import { isLocalMacAudioClientHost } from "@/lib/local-mac-audio-access";
 
 type Props = {
     token: string;
@@ -164,6 +165,14 @@ function CallRoomInner({
 
     useMeetsCamera1080Resolution();
     useMeetParticipantChime();
+
+    useEffect(() => {
+        if (!isLocalMacAudioClientHost()) return;
+        void fetch("/api/blackhole-feed", { method: "POST" });
+        return () => {
+            void fetch("/api/blackhole-feed", { method: "DELETE" });
+        };
+    }, []);
 
     useEffect(() => {
         onScreenShareChange?.(isScreenShareEnabled);
