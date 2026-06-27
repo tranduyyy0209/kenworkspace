@@ -85,12 +85,21 @@ export function startArticleAzureSpeech(
     }
   };
 
+  const preloadedAudios = new Map<string, HTMLAudioElement>();
+
   const prefetchAhead = (fromIdx: number) => {
-    for (let j = 1; j <= 2; j++) {
+    for (let j = 1; j <= 3; j++) {
       const next = sentences[fromIdx + j];
       if (!next) break;
       const ns = plainTextForSpeech(next);
-      if (ns) void fetchAzureTtsUrl(ns, voice).catch(() => {});
+      if (!ns || preloadedAudios.has(ns)) continue;
+      void fetchAzureTtsUrl(ns, voice).then(url => {
+        if (signal.stopped) return;
+        const audio = new Audio(url);
+        audio.preload = "auto";
+        audio.playbackRate = rate;
+        preloadedAudios.set(ns, audio);
+      }).catch(() => {});
     }
   };
 
@@ -114,7 +123,7 @@ export function startArticleAzureSpeech(
       const sentence = sentences[i] ?? "";
       const spoken = plainTextForSpeech(sentence);
 
-      // Warm cache for next 2 sentences while fetching/playing current
+      // Warm cache + preload Audio element for next 3 sentences while current plays
       prefetchAhead(i);
 
       if (spoken) {
@@ -122,7 +131,8 @@ export function startArticleAzureSpeech(
           const url = await fetchAzureTtsUrl(spoken, voice);
           if (signal.stopped) break;
           await new Promise<void>((resolve, reject) => {
-            const audio = new Audio(url);
+            const audio = preloadedAudios.get(spoken) ?? new Audio(url);
+            preloadedAudios.delete(spoken);
             currentAudio = audio;
             audio.playbackRate = rate;
             const done = () => {

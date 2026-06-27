@@ -86,6 +86,27 @@ export function startArticleGoogleSpeech(
     }
   };
 
+  const preloadedAudios = new Map<string, HTMLAudioElement>();
+
+  const prefetchSentenceAhead = (fromIdx: number) => {
+    for (let ahead = 1; ahead <= 3; ahead++) {
+      const nextSentence = sentences[fromIdx + ahead] ?? "";
+      if (!nextSentence) break;
+      const nextChunks = googleTtsChunkText(nextSentence);
+      for (const nc of nextChunks) {
+        const ns = plainTextForSpeech(nc);
+        if (!ns || preloadedAudios.has(ns)) continue;
+        void fetchGoogleTtsUrl(ns, lang).then(url => {
+          if (signal.stopped) return;
+          const audio = new Audio(url);
+          audio.preload = "auto";
+          audio.playbackRate = rate;
+          preloadedAudios.set(ns, audio);
+        }).catch(() => {});
+      }
+    }
+  };
+
   void (async () => {
     if (!sentences.length) {
       opts.onState("idle");
@@ -106,18 +127,8 @@ export function startArticleGoogleSpeech(
       const sentence = sentences[i] ?? "";
       const chunks = googleTtsChunkText(sentence);
 
-      // Prefetch next 2 sentences' audio while this one plays (hides HTTP latency).
-      if (!signal.stopped) {
-        for (let ahead = 1; ahead <= 2; ahead++) {
-          const nextSentence = sentences[i + ahead] ?? "";
-          if (!nextSentence) break;
-          const nextChunks = googleTtsChunkText(nextSentence);
-          for (const nc of nextChunks) {
-            const ns = plainTextForSpeech(nc);
-            if (ns) void fetchGoogleTtsUrl(ns, lang).catch(() => {});
-          }
-        }
-      }
+      // Prefetch + preload Audio for next 3 sentences while current plays
+      if (!signal.stopped) prefetchSentenceAhead(i);
 
       try {
         for (const chunk of chunks) {
@@ -131,7 +142,8 @@ export function startArticleGoogleSpeech(
           const url = await fetchGoogleTtsUrl(spoken, lang);
           if (signal.stopped) break;
           await new Promise<void>((resolve, reject) => {
-            const audio = new Audio(url);
+            const audio = preloadedAudios.get(spoken) ?? new Audio(url);
+            preloadedAudios.delete(spoken);
             currentAudio = audio;
             audio.playbackRate = rate;
             const done = () => {
