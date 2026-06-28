@@ -89,9 +89,11 @@ export async function POST(
       level = row.level;
     }
 
+    // Game puzzles always count for the daily task — give-up counts as
+    // "I reviewed this position". Library puzzles only count when truly solved.
     const countDailySolve =
-      solved &&
-      (isGamePuzzle ||
+      isGamePuzzle ||
+      (solved &&
         (await shouldCountLibraryPuzzleSolveToday(
           user.id,
           puzzleId,
@@ -99,8 +101,8 @@ export async function POST(
           counterTimezone,
         )));
 
-    if (isGamePuzzle && solved) {
-      // Completed game puzzles leave the training queue immediately.
+    if (isGamePuzzle) {
+      // Any completion (solve or give-up) removes the puzzle from the queue.
       await deleteGamePuzzle(user.id, puzzleId);
     } else {
       await pgOne(

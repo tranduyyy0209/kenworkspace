@@ -57,7 +57,7 @@ import {
 } from "@/lib/speaking-hub-metadata";
 
 const MIN_CAM = 10;
-const MAX_CAM = 20;
+const MAX_CAM = 21;
 
 const WRITING_PRACTICE_TYPES = [
   { label: "Task 1" },

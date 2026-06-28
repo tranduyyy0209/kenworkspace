@@ -65,12 +65,18 @@ export function PreplyChatView() {
           ...(session2DurationSec != null ? { session2DurationSec } : {}),
         }),
       });
-      const raw = (await res.json().catch(() => null)) as {
-        messages?: { role: string; text: string; atSec?: number }[];
-        error?: string;
-      } | null;
+      type RawBody = { messages?: { role: string; text: string; atSec?: number }[]; error?: string };
+      let raw: RawBody | null = null;
+      let rawText = "";
+      try {
+        rawText = await res.text();
+        raw = JSON.parse(rawText) as RawBody;
+      } catch {
+        // non-JSON body (e.g. Netlify gateway timeout)
+      }
       if (!res.ok) {
-        setError(raw?.error ?? "Request failed");
+        const detail = raw?.error ?? (rawText.slice(0, 120).trim() || `HTTP ${res.status}`);
+        setError(`Request failed (${res.status}): ${detail}`);
         return;
       }
       const msgs = raw?.messages;

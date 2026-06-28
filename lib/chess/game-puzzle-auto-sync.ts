@@ -23,13 +23,7 @@ const ANALYSIS_DEPTH = 14;
 export type AutoSyncResult =
   | {
       status: "skipped";
-      reason:
-        | "already_synced"
-        | "no_game"
-        | "no_pgn"
-        | "in_progress"
-        | "pending_puzzles";
-      pending?: number;
+      reason: "already_synced" | "no_game" | "no_pgn" | "in_progress";
     }
   | {
       status: "done";
@@ -103,20 +97,6 @@ export async function isChessGameSynced(
 }
 
 let activeSync: Promise<AutoSyncResult> | null = null;
-
-async function fetchGateStatus(): Promise<{ blocked: boolean; pending: number }> {
-  try {
-    const res = await authFetch("/api/chess/game-puzzles/gate");
-    if (!res.ok) return { blocked: false, pending: 0 };
-    const data = (await res.json()) as { blocked?: boolean; pending?: number };
-    return {
-      blocked: Boolean(data.blocked),
-      pending: Number(data.pending ?? 0),
-    };
-  } catch {
-    return { blocked: false, pending: 0 };
-  }
-}
 
 async function gameAlreadyInQueue(pgn: string): Promise<boolean> {
   try {
@@ -229,15 +209,6 @@ export async function syncLatestChessComGamePuzzles(opts?: {
     try {
       if (opts?.signal?.aborted) {
         return { status: "skipped", reason: "in_progress" };
-      }
-
-      const gate = await fetchGateStatus();
-      if (gate.blocked) {
-        return {
-          status: "skipped",
-          reason: "pending_puzzles",
-          pending: gate.pending,
-        };
       }
 
       const latest = await fetchLatestChessComGame(username, opts?.signal);

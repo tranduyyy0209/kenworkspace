@@ -44,5 +44,9 @@ export const engnovateReadingContentKeys = new Set<string>(
   "cambridge-20|test-1",
   "cambridge-20|test-2",
   "cambridge-20|test-3",
-  "cambridge-20|test-4"
+  "cambridge-20|test-4",
+  "cambridge-21|test-1",
+  "cambridge-21|test-2",
+  "cambridge-21|test-3",
+  "cambridge-21|test-4"
 ] as string[]);

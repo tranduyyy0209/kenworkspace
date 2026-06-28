@@ -6,7 +6,7 @@ import {
 } from "@/lib/reading-intro-parse";
 
 export const READING_PRACTICE_MIN_CAM = 10;
-export const READING_PRACTICE_MAX_CAM = 20;
+export const READING_PRACTICE_MAX_CAM = 21;
 
 export type ReadingPracticeTypeSlug =
   | "summary_completion"

@@ -211,14 +211,6 @@ function GamesPageInner() {
             percent: Math.round(progress * 100),
           })}
         </p>
-      ) : syncResult?.status === "skipped" &&
-        syncResult.reason === "pending_puzzles" ? (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-          {ctf("chessGamesSyncPending", {
-            count: syncResult.pending ?? total,
-            s: (syncResult.pending ?? total) === 1 ? "" : "s",
-          })}
-        </p>
       ) : syncResult?.status === "done" && syncResult.inserted > 0 ? (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
           {ctf("chessGamesSyncAdded", {

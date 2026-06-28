@@ -8308,5 +8308,944 @@ export const engnovateReadingContent: Record<string, any> = {
                 ]
             }
         }
+    },
+    "cambridge-21|test-1": {
+        "passages": [
+            {
+                "part": 1,
+                "title": "The Davies Sisters",
+                "content": "Between 1908 and 1924, Gwendoline and Margaret Davies amassed one of the largest collections of late-nineteenth and early-twentieth-century French paintings in Britain\n\nGwendoline (1882-1951) and Margaret (1884-1963) Davies were the granddaughters of David Davies, a Welshman who amassed a fortune in the shipping and mining industries. In 1907, when Gwendoline came into her inheritance (Margaret would follow in 1909), the sisters were said to be the wealthiest unmarried women in Britain. Their religious upbringing in rural Wales gave them a deep sense of social responsibility and they chose to use their inheritance for cultural and philanthropic purposes.\n\nWhile there was no real family history of art collecting, the sisters' education was rigorously geared toward such pursuits. Their London school focused on cultural rather than academic study, and they travelled extensively with their governess, Jane Blaker, visiting art galleries and making extensive notes on the collections there.\n\nThe sisters began to make regular art purchases from 1908, which roughly coincided with the dates of their inheritance. They took advice from various people, including the art dealer Hugh Blaker (the brother of Jane Blaker) and David Croal Thompson, who was also an art dealer. While it was long assumed that these men were largely responsible for the nature of the sisters' collection, it has recently been accepted that Gwendoline and Margaret retained a far more active role in the process.\n\nThe sisters' journals reveal their preference for Old Master paintings. Yet they initially made very few attempts to secure any such works. While the sisters were wealthy in relative terms, their income was nothing compared to the fortunes of American art collectors of this period, such as J. Pierpont Morgan. Quite simply, high quality Old Master works were, if not beyond their means, then beyond what they were willing to pay for them. Instead, their early purchases were of the fashionable, safe variety, and included, for example, paintings by the French artist Jean-Baptiste-Camille Corot.\n\nHowever, it was only a few years before their collecting took a new direction and they turned to the work of the French Impressionists. We know that Hugh Blaker, as a champion of contemporary French art had a hand in the decision, and we know also that they would have seen examples on their various trips to Paris. Whatever the precise reason for this change, their first purchases of Impressionist art, made in October 1912, were scenes of Venice by the French artist Claude Monet. Over the next 12 years, the sisters amassed the bulk of their Impressionist collection, including six further works by Monet, two more by Manet, and three by Renoir, including his well-known painting La Parisienne.\n\nThe First World War (1914-1918) played a part in the development of the sisters' collection. Their initial response to the war effort was to finance the safe passage of artists from occupied Belgium to Wales, as a humanitarian act, but also with the hope of establishing a vibrant artists' community in the area. Later in the conflict, both sisters decided to volunteer at a canteen for troops at Troyes, in northern France; Gwendoline in 1916, followed by Margaret in 1917.\n\nIt was tedious and distressing work, which would have a permanent effect on Gwendoline's health. Yet on one of numerous trips to nearby Paris, she visited the Bernheim-Jeune Gallery. Here she acquired two works by Cézanne - Provençal Landscape and The François Zola Dam. The paintings were shipped directly to Bath, England, where they became the first works by Cézanne to go on display in a public gallery in Britain.\n\nCommentators have often described the sisters as unlikely pioneer collectors. Much is made of their isolation in rural Wales and the fact that they didn't make friends with artists or gallery owners. Yet they didn't feel obliged to follow fashionable tastes and were free to pursue their own preferences. Although they relied on a trusted circle of advisers, they made frequent trips to London and Paris, and also regularly had paintings sent to their home for consideration.\n\nBy the early 1920s, Gwendoline felt increasingly uncomfortable buying art works when faced with the poverty and social upheaval created by the First World War. Her philanthropic pursuits then became focused almost exclusively on social causes and the development of the sisters' home at Gregynog Hall into a conference center and venue for the Gregynog Festival of Music and Poetry. Gwendoline made her final art purchase in March 1926. Margaret also stopped collecting around this time, but started again in the 1930s acquiring, on a relatively small scale, work by contemporary British artists.\n\nThe sisters collected French Impressionist paintings at a time when such art was routinely ignored by individuals and institutions alike. The Gwendoline and Margaret Davies collection, donated in 1951 and 1963 respectively to the National Museum Wales, contains major examples of work by leading French Impressionists. In collecting paintings that they loved, the sisters created a lasting and meaningful cultural legacy for the people of Wales and beyond."
+            },
+            {
+                "part": 2,
+                "title": "Why we need silence",
+                "content": "A Humans are finely attuned to noise, and for good reason. From an evolutionary perspective, sounds give us vital information, helping us navigate the world and avoid danger. To help ensure loud or unexpected noises get the attention they deserve, our internal chemistry alters in response to them. Our blood pressure goes up, muscles tense and glands release hormones that prepare us for fight or flight. In the short term, this is a good thing. When we are exposed to too much noise over the long term, however, those responses can lead to a multitude of health issues, from sleep disturbance to even cardiovascular disease.\n\nB The World Health Organization has recently designated excessive noise as an 'underestimated threat' to public health, and has said that people living in cities such as Mumbai, Tokyo and Buenos Aires are being exposed to far more than the recommended 40 decibels of noise at night. A report from the European Environment Agency concluded that noise was an ongoing and widespread issue in Europe, with at least 1 in 5 people consistently exposed to levels considered harmful to health. 'There are no \"earlids\" that can protect your brain from noise,' says Nick Antonio, an acoustic consultant who has contributed to the British and international standards for noise.\n\nC The good news is that several cities have been working to turn the volume down. One of the first to do so was London. 'By providing recommendations for quieter buses, reducing noise from roads and also controlling noise from aircraft, they were able to make the city quieter,' says Antonio. Other cities have introduced noise-reducing road coatings, for instance, alongside greenery that muffles sound. Some solutions are more specific: Washington DC's ban on petrol-powered leaf blowers came into effect recently, while in New York City, legislation has been approved to fine people who modify their vehicles to make them noisier. 'People are seeing the benefits of these more quiet environments in their cities,' Antonio says. 'I expect we will see much more of this in the future.'\n\nD Researchers are also seeking to understand what aspects of silent experiences are most beneficial to our health. One of the best-researched is the flotation tank: a lightproof, soundproof tank of salt water in which a person floats as a form of deep relaxation. While some people experience altered perception in the tanks, involving subtle humming sounds and visual effects, these effects are benign and do not detract from the benefits of the experience, says Justin Feinstein, a clinical neuropsychologist. 'When you don't have external sensory stimuli coming in, the brain tries to fill the void to make sense of this dark and silent world,' he explains. 'In these tanks, some people can even hear the sound of their eyes blinking,' says Feinstein. 'But it is the ability to focus on the breath that helps people reach a relaxed or meditative state.'\n\nE To further explore flotation tanks as a therapeutic tool, Feinstein and his colleagues recruited 50 people with a variety of conditions related to stress and had them answer a questionnaire prior to and following a flotation session. Participants reported decreases in muscle tension, pain and symptoms of their conditions after a single, 1-hour float, alongside an increase in feelings of relaxation and overall wellbeing.\n\nLess is known about what effects sensory deprivation can have on the brain. To investigate, Feinstein's team had 48 people participate in either three 90-minute float sessions or three 90-minute periods of relaxing on a chair which reclined. Participants had their brains scanned using functional magnetic resonance imaging at the beginning and end of the trial. Float sessions uniquely decreased activity in the default mode network (DMN), a collection of brain regions commonly linked with depression. Feinstein says it is an exciting finding, because flotation tanks seem to offer a way of 'resetting' our nervous system to prevent it from getting out of balance.\n\nF Neurobiologist Tal Dotan Ben-Soussan is also an advocate of silence as a therapy. 'When we find ways to be quiet, we are not only quiet in our environment, but quiet in our inner selves,' she explains. 'This allows us to be more aware of what is happening around us and what the situation may require from us so we can provide [a more] adequate response.'\n\nNot everyone will benefit from silence to the same extent, but Ben-Soussan says one characteristic is key: the person must need to want to engage in the experience. 'We see from animal models and human studies that volition and intentionality is important,' she says. 'When people do not want silence, it can be very distressing.'\n\nG Eric Pfeifer, a psychotherapy researcher, also concedes that some people may not benefit from silence, particularly those who are in a heightened state of stress. 'People in these states may not be able to relax or calm down in a silent condition,' he says. Professional guidance can be useful, he adds, allowing people to approach silence slowly so that they can gradually enjoy the benefits. And Pfeifer is convinced that silence is more attainable in everyday life than people think. First, complete silence isn't necessary. In a recent study, he found that participants reported more relaxation and less boredom when they sat quietly in an outdoor garden compared with a completely silent room. Second, Pfeifer believes we don't need a lot of silence to gain benefits. 'You don't need to spend hours in silence,' he says. 'It is likely better to have more frequency of silence for a few minutes at a time than a longer period of silence only once a week. Just finding those places in your daily life where you can find some silence ... can make a big difference.'"
+            },
+            {
+                "part": 3,
+                "title": "Book review: The World of Sugar by Ulbe Bosma",
+                "content": "Ulbe Bosma's The World of Sugar is a genuinely global history. Bosma discusses all the sugar-growing places of the world, beginning with Cuba and Java, the largest exporters of the early 20th century. But this is a history not just of cane sugar but also of beet sugar, an equally important form of traded sugar over the last hundred years. Beet sugar is grown mainly in Europe and the United States. It has also been massively subsidised and sold at artificially low prices on world markets, threatening the livelihood of producers of cane sugar.\n\nBosma's discussion of the sugar market in Britain gives a sense of the book's range. The sweet-toothed British first bought cane sugar from their own slavery-dependent colonial plantations. Following the abolition of slavery in the British Empire, cane sugar was imported to Britain from places which retained the practice, such as Cuba and Brazil. Towards the end of the 19th century, the British started to import beet sugar from continental Europe. Only in the 20th century was there a move to develop a national beet sugar industry.\n\nThe book provides a global labour history, investigating the wide range of labour regimes associated with growing sugar. Contrary to popular belief, cane sugar production was never just restricted to large, dedicated plantations owned by rich men. For example, in Java, a huge exporter of sugar in the early 20th century, sugar cane was grown together with rice in an extraordinarily labour-intensive way by small farmers.\n\nThe World of Sugar is also a story of similarity and continuity in sugar cultivation. For example, imported labour has been used for much large-scale production. German beet fields employed Polish workers; Mexicans and many others, including Sicilians, were vital to US sugar production. Cane cutting, Bosma shows, remains a poorly paid and brutal business to this day in many places in the world. But as well as this, the book is about the continuity of the use of traditional methods on small farms. In the mid 20th-century, this type of sugar production dominated in South Asia and Latin America.\n\nThis is also a history of capitalists and sugar dynasties, as well as corporations that in some cases have remained influential over very long periods. Great firms and great interests have had profound influence on the policies of states. In many places - not just the British Caribbean but Cuba and the Philippines too - a powerful sugar bourgeoisie played a major role in politics and their interests were consequently protected by trade barriers and subsidies. In the battle for control of the industry, it was inevitably the poor countries which came off worse. All this is explored by Bosma with wonderful subtlety and control.\n\nBut sugar production was never just a matter of agriculture. It also involved the extraction, close to the place of harvest, of sucrose from the sugar plant, a process which required machinery powered by humans, animals, wind or steam. Further processes involved boiling (from the 19th century, this often involved vacuum systems) and the separation of sugar from other materials in a process known as refinement. From very early on, sugar production was an energy-intensive industrial process, mostly taking place in the countryside and in refineries in centres of consumption, both small and large. The growth of the industry entailed a very rapid diffusion of ideas and techniques from one country to another. Cuba, for example, developed an extraordinarily dense system of railways to transport workers and cane, as well as steam-powered sugar factories. Particular varieties of cane sugar and beet sugar spread very rapidly across the world, in accordance with local needs and demands.\n\nWhere once only tiny quantities of sugar could be produced, now new techniques, varieties, fertilisers, irrigation systems and much more have turned gleaming white sugar into a ubiquitous chemical. Over the same time, there has been a massive increase in consumption. Once regarded as a luxury, sugar came to be promoted as a valuable source of energy. But as the consumption of sugar has increased, so has the harm it does, whether to people's teeth or weight. In the face of appalling obstruction from the sugar industry to attempts to reduce consumption, some countries have been forced to tax sugar in order to bring that about. The sugar industry has a history of attacking its critics and, when it comes to obesity, of trying to blame fats, and lack of exercise and self-control. And the recent past has seen worrying new developments in mass sweetening. High-fructose corn syrup made from maize using an enzymatic process invented in Japan in the 1960s has a similar number of calories to table sugar but is far cheaper to produce. It is now widely consumed, having been adopted in the making of soft drinks and a large number of processed foods, and is regarded as a leading cause of obesity.\n\nThis is a wonderfully rich book, a model of global history, the history of production and the history of capitalism. Bosma avoids outbursts of emotion, celebratory or critical, even if they might have made his analysis of the multiple tragedies involving sugar all the more powerful. He shows that we could always have done without sugar and that today we have many alternative sources of sweetness. Yet many of the poorest people in the world still depend on it to make a living."
+            }
+        ],
+        "parts": {
+            "1": {
+                "blocks": [
+                    {
+                        "type": "notes",
+                        "instruction": "Complete the notes below.",
+                        "instructionSub": "Choose ONE WORD ONLY from the passage for each answer.",
+                        "title": "Gwendoline and Margaret Davies",
+                        "sections": [
+                            {
+                                "nodes": [
+                                    { "type": "paragraph", "parts": [{ "type": "text", "text": "Family and early life" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "their grandfather's wealth came from " }, { "type": "blank", "qNum": 1 }, { "type": "text", "text": " and transportation businesses" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "their upbringing gave them a sense of social responsibility" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "their " }, { "type": "blank", "qNum": 2 }, { "type": "text", "text": " was designed to give them an interest in activities such as collecting art" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "their governess took them on trips to art galleries" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "they took lengthy " }, { "type": "blank", "qNum": 3 }, { "type": "text", "text": " about the things they saw in art galleries" }] },
+                                    { "type": "paragraph", "parts": [{ "type": "text", "text": "The sisters as art collectors" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "their " }, { "type": "blank", "qNum": 4 }, { "type": "text", "text": " showed they liked Old Master paintings, but they were expensive to buy" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "their early purchases were safe, popular paintings" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "the first Impressionist paintings they bought showed places in " }, { "type": "blank", "qNum": 5 }] },
+                                    { "type": "paragraph", "parts": [{ "type": "text", "text": "Impact of First World War" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "they helped bring artists from Belgium to Wales" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "they worked in a " }, { "type": "blank", "qNum": 6 }, { "type": "text", "text": " for soldiers in France" }] },
+                                    { "type": "paragraph", "parts": [{ "type": "text", "text": "Opinions about the sisters as art collectors" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "were not considered typical collectors - they lived in isolation in the countryside and did not have any " }, { "type": "blank", "qNum": 7 }, { "type": "text", "text": " who were artists" }] }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "trueFalseNg",
+                        "instruction": "Do the following statements agree with the information given in Reading Passage 1?\nTRUE if the statement agrees with the information\nFALSE if the statement contradicts the information\nNOT GIVEN if there is no information on this",
+                        "questions": [
+                            { "qNum": 8, "text": "The Davies sisters' childhood influenced the way they decided to use their wealth." },
+                            { "qNum": 9, "text": "The Jean-Baptiste-Camille Corot paintings in the Davies sisters' collection were purchased from a gallery in France." },
+                            { "qNum": 10, "text": "Hugh Blaker opposed the Davies sisters' decision to buy art by French Impressionists." },
+                            { "qNum": 11, "text": "The exhibition of Cézanne paintings at the Bath gallery was very popular with the public." },
+                            { "qNum": 12, "text": "The impact of the First World War encouraged Gwendoline to reconsider her interest in collecting art." },
+                            { "qNum": 13, "text": "The Davies sisters bought French Impressionist art during a period when very few people were doing so." }
+                        ]
+                    }
+                ]
+            },
+            "2": {
+                "blocks": [
+                    {
+                        "type": "paragraphMatch",
+                        "instruction": "Reading Passage 2 has seven sections, A-G.\nWhich section contains the following information?\nWrite the correct letter, A-G, in boxes 14-17 on your answer sheet.",
+                        "letters": ["A", "B", "C", "D", "E", "F", "G"],
+                        "items": [
+                            { "qNum": 14, "text": "examples of strategies to decrease the noise that the public are exposed to" },
+                            { "qNum": 15, "text": "data indicating the extent of the problem of excessive noise" },
+                            { "qNum": 16, "text": "a description of physiological changes in our bodies when we hear sudden noises" },
+                            { "qNum": 17, "text": "evidence that a relatively quiet environment can be more beneficial than a totally silent one" }
+                        ]
+                    },
+                    {
+                        "type": "notes",
+                        "instruction": "Complete the summary below.",
+                        "instructionSub": "Choose ONE WORD ONLY from the passage for each answer.",
+                        "title": "Flotation Tanks",
+                        "sections": [
+                            {
+                                "nodes": [
+                                    { "type": "paragraph", "parts": [
+                                        { "type": "text", "text": "According to Justin Feinstein, flotation tanks allow people to concentrate on their own " },
+                                        { "type": "blank", "qNum": 18 },
+                                        { "type": "text", "text": " , which helps them relax and enables them to meditate." }
+                                    ]},
+                                    { "type": "paragraph", "parts": [
+                                        { "type": "text", "text": "Feinstein and his colleagues conducted an experiment in which 50 people, who were all suffering from stress and related issues, were given a " },
+                                        { "type": "blank", "qNum": 19 },
+                                        { "type": "text", "text": " to complete before and after using a flotation tank. Participants reported a reduction in their symptoms after an hour in the tank, together with signs of relaxation and improved general " },
+                                        { "type": "blank", "qNum": 20 },
+                                        { "type": "text", "text": " ." }
+                                    ]},
+                                    { "type": "paragraph", "parts": [
+                                        { "type": "text", "text": "In another experiment, the researchers had 48 people spend periods of 90 minutes either lying back in a chair or floating in a tank. Brain scans then revealed that those people who had been in a tank had decreased activity in parts of the brain associated with " },
+                                        { "type": "blank", "qNum": 21 },
+                                        { "type": "text", "text": " ." }
+                                    ]}
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "matchPerson",
+                        "instruction": "Look at the following statements and the list of people below.\nMatch each statement with the correct person, A, B, C or D.\nNB You may use any letter more than once.",
+                        "listLabel": "List of People",
+                        "people": [
+                            { "letter": "A", "name": "Nick Antonio" },
+                            { "letter": "B", "name": "Justin Feinstein" },
+                            { "letter": "C", "name": "Tal Dotan Ben-Soussan" },
+                            { "letter": "D", "name": "Eric Pfeifer" }
+                        ],
+                        "items": [
+                            { "qNum": 22, "text": "It is unpleasant and upsetting for people to be placed in a silent environment against their will." },
+                            { "qNum": 23, "text": "The trend towards creating quieter urban locations is likely to increase in the coming years." },
+                            { "qNum": 24, "text": "When our body's senses are completely deprived of input, our minds compensate for this by creating the illusion of images and sounds." },
+                            { "qNum": 25, "text": "Even a short amount of silent time can have a positive impact." },
+                            { "qNum": 26, "text": "External and internal quietness makes us more conscious of events occurring in our surroundings and helps us react appropriately to these events." }
+                        ]
+                    }
+                ]
+            },
+            "3": {
+                "blocks": [
+                    {
+                        "type": "multipleChoice",
+                        "instruction": "Choose the correct letter, A, B, C or D.\nWrite the correct letter in boxes 27-30 on your answer sheet.",
+                        "questions": [
+                            {
+                                "qNum": 27,
+                                "text": "What does the reviewer suggest about the cultivation and trading of sugar in the first paragraph?",
+                                "options": [
+                                    { "letter": "A", "text": "Sugar has played a major role in international relations." },
+                                    { "letter": "B", "text": "Beet sugar has been made more internationally competitive." },
+                                    { "letter": "C", "text": "Cane sugar is thought to be of superior quality to beet sugar." },
+                                    { "letter": "D", "text": "New locations for cultivating sugar have increased production." }
+                                ]
+                            },
+                            {
+                                "qNum": 28,
+                                "text": "In the second paragraph, when discussing the sugar market in Britain, the reviewer stresses",
+                                "options": [
+                                    { "letter": "A", "text": "how the sources used changed over time." },
+                                    { "letter": "B", "text": "how developments in agriculture affected trade." },
+                                    { "letter": "C", "text": "the increased demand for sugar over the years." },
+                                    { "letter": "D", "text": "the growing support for ethical methods of cultivation." }
+                                ]
+                            },
+                            {
+                                "qNum": 29,
+                                "text": "What is the reviewer doing in the third paragraph?",
+                                "options": [
+                                    { "letter": "A", "text": "describing an efficient approach to sugar cultivation" },
+                                    { "letter": "B", "text": "explaining why the use of sugar plantations declined" },
+                                    { "letter": "C", "text": "addressing a misconception about the growing of sugar cane" },
+                                    { "letter": "D", "text": "evaluating different approaches to the cultivation of sugar cane" }
+                                ]
+                            },
+                            {
+                                "qNum": 30,
+                                "text": "In the final paragraph, what does the reviewer suggest is the overall message of Bosma's book?",
+                                "options": [
+                                    { "letter": "A", "text": "Sugar is a harmful and unnecessary product." },
+                                    { "letter": "B", "text": "Economic pressure is needed to control sugar production." },
+                                    { "letter": "C", "text": "Conditions for workers in sugar production should be improved." },
+                                    { "letter": "D", "text": "Intensive marketing of sugar has had disastrous consequences." }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "summaryFromList",
+                        "instruction": "Complete the summary using the list of words, A-I, below.\nWrite the correct letter, A-I, in boxes 31-36 on your answer sheet.",
+                        "title": "Sugar cultivation and production",
+                        "options": [
+                            { "letter": "A", "text": "national governments" },
+                            { "letter": "B", "text": "agricultural developments" },
+                            { "letter": "C", "text": "less wealthy nations" },
+                            { "letter": "D", "text": "untrained workers" },
+                            { "letter": "E", "text": "small-scale cultivation" },
+                            { "letter": "F", "text": "outdated methods" },
+                            { "letter": "G", "text": "financial controls" },
+                            { "letter": "H", "text": "migrant workers" },
+                            { "letter": "I", "text": "powerful individuals and businesses" }
+                        ],
+                        "items": [
+                            { "qNum": 31, "prefix": "The book The World of Sugar points out the similarities in the way that sugar was cultivated around the world. In the big industries in both Germany and the US, sugar farming depended on ", "suffix": " . However, in other parts of the world such as South Asia and Latin America, " },
+                            { "qNum": 32, "prefix": "", "suffix": " continued." },
+                            { "qNum": 33, "prefix": "Sugar production has also involved ", "suffix": " who were eager to protect their markets. In countries such as Cuba the sugar industry therefore had a major influence on " },
+                            { "qNum": 34, "prefix": "", "suffix": " ." },
+                            { "qNum": 35, "prefix": "To support the interests of sugar producers, ", "suffix": " were established. As a result of this, " },
+                            { "qNum": 36, "prefix": "", "suffix": " were penalised." }
+                        ]
+                    },
+                    {
+                        "type": "trueFalseNg",
+                        "variant": "yesNoNg",
+                        "instruction": "Do the following statements agree with the views of the writer in Reading Passage 3?\nYES if the statement agrees with the views of the writer\nNO if the statement contradicts the views of the writer\nNOT GIVEN if it is impossible to say what the writer thinks about this",
+                        "questions": [
+                            { "qNum": 37, "text": "Sugar has now become available in large quantities due to a range of agricultural developments." },
+                            { "qNum": 38, "text": "Advertisers initially marketed sugar as a luxury product." },
+                            { "qNum": 39, "text": "The invention of high-fructose corn syrup was a positive development." },
+                            { "qNum": 40, "text": "High-fructose corn syrup is an ingredient in many processed foods." }
+                        ]
+                    }
+                ]
+            }
+        }
+    },
+    "cambridge-21|test-2": {
+        "passages": [
+            {
+                "part": 1,
+                "title": "Do animals dream?",
+                "content": "Studies using electrodes attached to the heads of sleepers have shown that when we sleep, we do so in two ways that alternate throughout the night. The first is rapid eye movement (REM) or active sleep. During this stage our eyes move, even though our eyelids are closed. Our muscles also twitch slightly, though they are largely paralysed so we don't hurt ourselves. In contrast, we also engage in non-REM sleep, during which we barely move at all. Most dream states, and certainly those with the most vivid dreams, happen during REM sleep.\n\nThere's some evidence that other mammals may also dream. For example, researchers compared the brain patterns of rats running through a maze when awake with their brain patterns during REM sleep. They found the patterns were very similar and concluded that the sleeping rats were dreaming about going through the maze.\n\nBut finding evidence of dreaming in non-mammals has proved more difficult. Their brains are very different from those of humans, and it can often be difficult to record their activity while they are sleeping. Recently, however, researchers succeeded in recording brain activity in sleeping pigeons. As in mammals, the recordings revealed both REM and non-REM sleep. Intriguingly, REM sleep activity was high in brain regions involved in processing visual information, especially images related to physical activities such as flying, which suggests that this may possibly be what the pigeons were dreaming about.\n\nThat said, dreaming and REM sleep are unlikely to be universal in the animal kingdom. For example, sponges don't have brains, so they lack the machinery for dreaming. There are also some animals with unusual sleep patterns. These include whales and dolphins, which do not shut down their entire brain when they sleep, but only half of it, keeping the rest awake. They also show no sign of REM sleep, suggesting that they may only experience non-REM dreams, which are less vivid. This is surprising because we tend to think of whales and dolphins as having complex inner lives. It's thought that they don't experience REM sleep because during REM sleep animals are more vulnerable to extremes of temperature.\n\nNevertheless, in many cases REM sleep does seem to have benefits. Growing evidence from birds and mammals suggests that REM sleep and dreaming are important for forming memories and learning. It is believed that when events are replayed in dreams, this helps to integrate memories into longer-term storage. As soon as animals evolved moderately complex lifestyles, they would have needed to dream in order to manage these lifestyles.\n\nHowever, we still don't understand how this outward behaviour relates to internal experience. It seems impossible to know what it is like to be a rat or a pigeon, let alone imagine their dreamscapes. We are quick to interpret the twitching limbs and quiet barks of sleeping dogs, but the truth is that we don't know if there is an internal experience of chasing rabbits that comes along with that.\n\nAnother non-human dreamer offers insight here. In 2019, while making a documentary, David Scheel of Alaska Pacific University in the USA housed an octopus named Heidi in a tank in his living room. At one point, in the middle of the night, Heidi seemed to dream: her limbs and head moved, and her skin rapidly changed colour, as though she was pursuing a crab.\n\nSimilarly, a report recently emerged of a sleeping octopus apparently having a nightmare. Costello, as the octopus was called, thrashed around, extended his mantle as if trying to make himself look bigger, and squirted ink as though he were being attacked by a predator. The nightmare study is intriguing, says Scheel, but is only based on one animal. He argues that as well as outward behaviour, brain imaging is needed to show that the octopuses are replaying sequences of activities from their waking lives in dreams.\n\nThe trouble is that we will never be able to experience any animal's dreams. That goes for other humans' dreams too. But we can try to imagine what these dreamscapes are like by meeting animals on their own terms. For example, vision is the dominant sense for many humans, and so our dreams are heavily visual too. Dogs primarily navigate the world using smell while spiders rely much more on vibrations.\n\nIt is likely that dreaming has served multiple purposes since the first complex animals evolved. And if this is the case, it is possible that better understanding of these purposes might shed light on the true purpose of our own dreams."
+            },
+            {
+                "part": 2,
+                "title": "Mapungubwe",
+                "content": "Located in southern Africa just below the Limpopo River, the kingdom of Mapungubwe, flourished between the 11th and 13th century CE\n\nA\n\nMapungubwe, which was one of the first states in southern Africa, was formed by Bantu-speaking peoples who were farmers. The area controlled by the rulers of Mapungubwe had at its heart a large sandstone plateau, which was easily defended due to its inaccessibility. As with other kingdoms in the region of southern Africa, cattle herding and other types of farming brought plenty of food and a surplus that could be traded for needed goods. Archaeology has revealed extensive layers of bones and manure, which indicate that from the 9th century CE there were large cattle herds, the traditional source of political power in southern African communities. The archaeological record for the 10th century shows a marked increase in the number of domesticated cattle in the area as well as cotton cultivation and weaving, as indicated by abundant finds of spindle whorls.\n\nB\n\nThe total population of Mapungubwe at its peak in the mid-13th century was around 5,000 people. The chief or king of Mapungubwe was likely the wealthiest individual in the society, and would have owned more cattle and precious materials than anyone else. The king and his advisers dwelt in a stone enclosure composed of stone walls and housing built on the highest level of the community's territory, a natural sandstone hill which is some 30 metres high and 100 metres in length. Occupation on the hill dates from the 11th century and the entire complex was surrounded by a wooden palisade*, as indicated by postholes made in the rock. The rest of the community lived in mud and thatch housing spread out below the hill, although there is one stone structure here. This settlement, known as Babandyanalo, covers around 5 hectares (12.3 acres) and predates the hilltop structures.\n\nC\n\nThe kings of Mapungubwe were buried at the top of the hill site in a demarcated area away from the dwellings, while other members of the community were buried at the surrounding valley level. A wooden staircase connected the two levels, the sockets for the steps being clearly visible in the sandstone cliff face. There were some grander residences dotted around the outskirts of Babandyanalo, and these probably belonged to male relatives of the king. There are many other smaller but still impressive sites across the Mapungubwe plateau, which are located anywhere from 15 to 100 kilometres from the major hill site. Containing stone residences and walls, they likely belonged to local chiefs who acted as servants to the king.\n\nD\n\nThe Mapungubwe plateau has a very high number of carnivore animal remains and ivory splinters, suggesting that the skins of these large animals and ivory elephant tusks were accumulated, probably for trade with coastal areas reached by the Limpopo River. The presence of glass beads, almost certainly from India, indicate there was trade of some sort with other states on the coast who, in turn, traded with merchants travelling from India by sea. Mapungubwe also benefitted from locally-sourced copper and the gold trade as it passed from the kingdom of Great Zimbabwe (12-15th century), situated to the north of Mapungubwe, to the coastal city of Kosala. It is likely that trade links led to a strengthening of political authority in order to control and even monopolise these lucrative interregional connections.\n\nE\n\nArchaeological discoveries reveal that pottery was produced on a scale large enough to suggest the presence of professional potters, and is another indicator of the prosperity of Mapungubwe society. Archaeological finds include spherical vessels with short necks, beakers, and bowls, many of which have decorative stamps. There are also ceramic discs, and whistles. In addition, cattle, sheep, and goat figurines, and small figures of highly stylised humans with elongated bodies and short limbs have been found. The figures may have been used in ceremonies as offerings to ancestors, but their precise function is not known. Other discoveries include small jewellery items made from locally sourced copper.\n\nF\n\nBeautifully decorated artefacts made of gold have also been found at Mapungubwe. A type of decoration, found nowhere else except Great Zimbabwe, involved the crafting of gold into small rectangular sheets and carving geometrical patterns into it. These sheets were then used to cover wooden objects (which have not survived) using small tacks, also made of gold. One such object that has been discovered may have been a sceptre, while additional evidence of local gold-working is a rhinoceros figurine made from small hammered sheets, and thousands of small gold beads. These objects were all found at the royal burial site and date to c. 1150. They are the first known indicators that gold had an intrinsic value of its own (as opposed to that of a currency) in southern Africa.\n\nG\n\nThe kingdom of Mapungubwe was already in decline by the late 13th century, probably because overpopulation placed too much stress on local resources, a situation that may have been brought to a crisis point by a series of droughts. Trade routes may also have shifted northwards. Certainly, the areas that now prospered were to the north, such as Great Zimbabwe.\n\n* palisade: typically a row of closely placed, high vertical wooden or iron posts used as a means of defence"
+            },
+            {
+                "part": 3,
+                "title": "Artificial Intelligence",
+                "content": "In many countries in the West, hysteria about the future of artificial intelligence (AI) is everywhere. There seems to be no shortage of sensationalist news about how AI could cure diseases, accelerate human innovation and improve human creativity. Just looking at the media headlines, you might think that we are already living in a future where AI has infiltrated every aspect of society.\n\nWhile it is undeniable that AI has opened up a wealth of promising opportunities, it has also led to the emergence of a mindset that can be best described as 'AI solutionism'. This is the philosophy that, given enough data, machine learning algorithms can solve all of humanity's problems. But, in fact, instead of supporting AI progress, this mindset actually jeopardises the value of machine intelligence by disregarding important AI safety principles and setting unrealistic expectations about what AI can really do for humanity.\n\nIn only a few years, AI solutionism has made its way from the technology evangelists' mouths in Silicon Valley in California to the minds of government officials and policymakers around the world. The pendulum has swung from the dystopian notion that AI will destroy humanity to the utopian belief that our algorithmic saviour is here.\n\nWe are now seeing governments pledge support to national AI initiatives and compete in a technological race to dominate the burgeoning machine-learning sector. While many politicians proclaim the transformative effects of the coming 'AI revolution', they fail to realise the complexity around deploying advanced machine learning systems in the real world.\n\nOne of the most promising varieties of AI technologies are neural networks. This form of machine learning is loosely modelled on the neuronal structure of the human brain, but on a much smaller scale. But what many politicians do not understand is that simply adding a neural network to a problem will not automatically mean that you'll find a solution. Similarly, adding a neural network to a system of government does not mean it will be instantaneously more inclusive or fair.\n\nAI systems need a lot of data to function, but the public sector typically does not have the appropriate data infrastructure to support advanced machine learning. Most of the data remains stored in offline archives. The few digitised sources of data that exist tend to be buried in bureaucracy. More often than not, data is spread across different government departments that each require special permissions to be accessed. Above all, the public sector typically lacks the human talent with the right technological capabilities to fully reap the benefits of machine intelligence.\n\nFor these reasons, the sensationalism over AI has attracted many critics. Stuart Russell, a professor of computer science at the University of California, Berkeley, has long advocated a more sensible and realistic approach that focuses on simple everyday applications of AI instead of the hypothetical takeover by super-intelligent robots. Similarly, Rodney Brooks, professor of robotics at Massachusetts Institute of Technology, writes that 'almost all innovations in robotics and AI take far, far longer to be really widely deployed than people in the field and outside the field imagine'.\n\nOne of the many difficulties in deploying machine learning systems is that AI is extremely susceptible to adversarial attacks. This means that a malicious AI can target another AI to make it behave in a certain way, such as forcing it to make wrong predictions. Many researchers have warned against the rolling out of AI without appropriate security standards and defence mechanisms. Still, AI security remains an often overlooked topic when machine learning systems are installed.\n\nIf we are to reap the benefits and minimise the potential harms of AI, we must start thinking about how machine learning can be meaningfully applied to specific areas of government, business and society. This means we need to have a discussion about AI ethics and the distrust that many people have towards machine learning.\n\nMost importantly, we need to be aware of the limitations of AI and where people still need to take the lead. Instead of painting an unrealistic picture of the power of AI, it is important to take a step back and separate the actual technological capabilities of AI from fantasy.\n\nThe medical profession has also recognised the drawbacks to AI. The IBM Watson for Oncology programme was a piece of AI that was meant to help doctors treat cancer. Even though it was developed to deliver the best recommendations, human experts found it hard to trust the machine. As a result, the AI programme was abandoned in most hospitals where it was trialled.\n\nSimilar difficulties arose in the legal domain when algorithms were used in courts in the US to sentence criminals. An algorithm calculated risk assessment scores and advised judges on the sentencing. The system was found to amplify structural racial discrimination and was later abandoned.\n\nThere are some crucial lessons here for everyone aiming to boost investments in national AI programmes. These examples demonstrate that there is no AI solution for everything. Using AI simply for the sake of AI may not always be productive or useful, and not every issue is best addressed by applying machine intelligence to it. All solutions come with a cost and not everything that can be automated should be."
+            }
+        ],
+        "parts": {
+            "1": {
+                "blocks": [
+                    {
+                        "type": "tableCompletion",
+                        "instruction": "Complete the table below.",
+                        "instructionSub": "Choose ONE WORD ONLY from the passage for each answer. Write your answers in boxes 1-5 on your answer sheet.",
+                        "title": "Research into sleep and dreaming",
+                        "columns": [
+                            "",
+                            "Research findings",
+                            "Comment",
+                            ""
+                        ],
+                        "rows": [
+                            {
+                                "stepwells": [{ "text": "Humans" }],
+                                "date": [{ "text": "• humans experience REM sleep and non-REM sleep\n• in REM sleep, the eyes and muscles move" }],
+                                "features": [{ "text": "" }],
+                                "otherNotes": [{ "text": "" }]
+                            },
+                            {
+                                "stepwells": [{ "blank": 1 }],
+                                "date": [{ "text": "• similar brain patterns were observed when active and sleeping" }],
+                                "features": [{ "text": "indicative of dreaming" }],
+                                "otherNotes": [{ "text": "" }]
+                            },
+                            {
+                                "stepwells": [{ "text": "Pigeons" }],
+                                "date": [
+                                    { "text": "• when sleeping, pigeons displayed activity in parts of the brain that deal with " },
+                                    { "blank": 2 },
+                                    { "text": " input" }
+                                ],
+                                "features": [{ "text": "may have been dreaming of flying" }],
+                                "otherNotes": [{ "text": "" }]
+                            },
+                            {
+                                "stepwells": [{ "text": "Whales and dolphins" }],
+                                "date": [
+                                    { "text": "• still have " },
+                                    { "blank": 3 },
+                                    { "text": " their brain awake when they sleep\n• don't experience REM sleep, as this could affect their sensitivity to " },
+                                    { "blank": 4 }
+                                ],
+                                "features": [
+                                    { "text": "their dreams are probably not very " },
+                                    { "blank": 5 }
+                                ],
+                                "otherNotes": [{ "text": "" }]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "trueFalseNg",
+                        "instruction": "Do the following statements agree with the information given in Reading Passage 1?\nIn boxes 6-13 on your answer sheet, write\nTRUE if the statement agrees with the information\nFALSE if the statement contradicts the information\nNOT GIVEN if there is no information on this",
+                        "questions": [
+                            {
+                                "qNum": 6,
+                                "text": "Dreaming about past experiences helps us to create lasting memories of them."
+                            },
+                            {
+                                "qNum": 7,
+                                "text": "It is now possible to tell what type of dream a dog is having."
+                            },
+                            {
+                                "qNum": 8,
+                                "text": "David Scheel's documentary was influential on other research into the sleeping patterns of octopuses."
+                            },
+                            {
+                                "qNum": 9,
+                                "text": "While it was asleep, the octopus called Costello reacted as if it was hunting."
+                            },
+                            {
+                                "qNum": 10,
+                                "text": "Scheel believes more research into octopuses' dreams should be carried out."
+                            },
+                            {
+                                "qNum": 11,
+                                "text": "We may soon be able to share the dreams of other human beings."
+                            },
+                            {
+                                "qNum": 12,
+                                "text": "Hearing may be an important part of the dreams of some animals."
+                            },
+                            {
+                                "qNum": 13,
+                                "text": "Interest in the reasons why humans dream has increased greatly in recent times."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "2": {
+                "blocks": [
+                    {
+                        "type": "paragraphMatch",
+                        "instruction": "Reading Passage 2 has seven paragraphs, A-G.\nWhich paragraph contains the following information?\nWrite the correct letter, A-G, in boxes 14-19 on your answer sheet.",
+                        "letters": ["A", "B", "C", "D", "E", "F", "G"],
+                        "items": [
+                            {
+                                "qNum": 14,
+                                "text": "a mention of the uncertainty regarding the purpose of certain objects"
+                            },
+                            {
+                                "qNum": 15,
+                                "text": "the likelihood that a climatic factor increased the problems Mapungubwe faced"
+                            },
+                            {
+                                "qNum": 16,
+                                "text": "a mention of the location where members of the king's family are thought to have lived"
+                            },
+                            {
+                                "qNum": 17,
+                                "text": "a reference to people who brought goods by ship"
+                            },
+                            {
+                                "qNum": 18,
+                                "text": "an estimate of the size to which the Mapungubwe community grew"
+                            },
+                            {
+                                "qNum": 19,
+                                "text": "a mention of agricultural produce being exchanged for other items"
+                            }
+                        ]
+                    },
+                    {
+                        "type": "chooseTwo",
+                        "instruction": "Choose TWO letters, A-E.\nWrite the correct letters in boxes 20 and 21 on your answer sheet.",
+                        "question": "The archaeological record reveals information about gold and the kingdom of Mapungubwe. Which TWO pieces of information are mentioned by the writer?",
+                        "qNums": [20, 21],
+                        "options": [
+                            { "letter": "A", "text": "Not everyone in Mapungubwe used gold as a form of payment." },
+                            { "letter": "B", "text": "Items of gold were placed close to where Mapungubwe kings were buried." },
+                            { "letter": "C", "text": "The most valuable item discovered in Mapungubwe was a sceptre made of gold." },
+                            { "letter": "D", "text": "The way gold was decorated in Mapungubwe was also practised in another kingdom." },
+                            { "letter": "E", "text": "Working with gold was a respected occupation in the Mapungubwe community." }
+                        ]
+                    },
+                    {
+                        "type": "notes",
+                        "instruction": "Complete the summary below.",
+                        "instructionSub": "Choose ONE WORD ONLY from the passage for each answer. Write your answers in boxes 22-26 on your answer sheet.",
+                        "title": "Archaeological discoveries",
+                        "sections": [
+                            {
+                                "nodes": [
+                                    {
+                                        "type": "paragraph",
+                                        "parts": [
+                                            { "type": "text", "text": "The Mapungubwe community's " },
+                                            { "type": "blank", "qNum": 22 },
+                                            { "type": "text", "text": " is indicated by the amount of professionally made pottery discovered at the site. Many of these objects, such as beakers and bowls, are highly decorated and have been marked with stamps. Other finds include round ceramic objects, " },
+                                            { "type": "blank", "qNum": 23 },
+                                            { "type": "text", "text": " and figures of various animals, as well as models of people with stretched " },
+                                            { "type": "blank", "qNum": 24 },
+                                            { "type": "text", "text": ". It is possible that these had a role in ceremonies to honour " },
+                                            { "type": "blank", "qNum": 25 },
+                                            { "type": "text", "text": ". In addition, pieces of " },
+                                            { "type": "blank", "qNum": 26 },
+                                            { "type": "text", "text": " made from a local metal have been found at the site." }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            "3": {
+                "blocks": [
+                    {
+                        "type": "multipleChoice",
+                        "instruction": "Choose the correct letter, A, B, C or D.\nWrite the correct letter in boxes 27-29 on your answer sheet.",
+                        "questions": [
+                            {
+                                "qNum": 27,
+                                "text": "What is the writer doing in the first paragraph?",
+                                "options": [
+                                    { "letter": "A", "text": "predicting the future impact of AI" },
+                                    { "letter": "B", "text": "describing a public perception of AI" },
+                                    { "letter": "C", "text": "outlining some possible benefits of AI" },
+                                    { "letter": "D", "text": "highlighting the breadth of the influence of AI" }
+                                ]
+                            },
+                            {
+                                "qNum": 28,
+                                "text": "When discussing AI solutionism in the second paragraph, the writer",
+                                "options": [
+                                    { "letter": "A", "text": "points out a risk involved." },
+                                    { "letter": "B", "text": "specifies its probable origins." },
+                                    { "letter": "C", "text": "mentions its chief supporters." },
+                                    { "letter": "D", "text": "weighs up some pros and cons." }
+                                ]
+                            },
+                            {
+                                "qNum": 29,
+                                "text": "In the fourth paragraph, the writer suggests that many politicians may",
+                                "options": [
+                                    { "letter": "A", "text": "have failed to appreciate the true potential of AI initiatives." },
+                                    { "letter": "B", "text": "have misunderstood the function of the machine-learning sector." },
+                                    { "letter": "C", "text": "be unaware of the challenges of implementing national AI initiatives." },
+                                    { "letter": "D", "text": "be too keen to enter the race to dominate the machine-learning sector." }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "summaryFromList",
+                        "instruction": "Complete the summary using the list of words, A-I, below.\nWrite the correct letter, A-I, in boxes 30-35 on your answer sheet.",
+                        "title": "AI in government, medicine and the law",
+                        "options": [
+                            { "letter": "A", "text": "reliability" },
+                            { "letter": "B", "text": "funding" },
+                            { "letter": "C", "text": "skills" },
+                            { "letter": "D", "text": "prejudices" },
+                            { "letter": "E", "text": "computers" },
+                            { "letter": "F", "text": "equality" },
+                            { "letter": "G", "text": "framework" },
+                            { "letter": "H", "text": "confidentiality" },
+                            { "letter": "I", "text": "approval" }
+                        ],
+                        "items": [
+                            {
+                                "qNum": 30,
+                                "prefix": "Neural networks are a promising area of AI technology for governments. However, many politicians overestimate their capabilities, believing that the mere addition of a neural network will produce solutions and promote ",
+                                "suffix": " ."
+                            },
+                            {
+                                "qNum": 31,
+                                "prefix": "Most public sector organisations have not set up the necessary ",
+                                "suffix": " to manage the huge amount of data required to enable AI to function. Complex bureaucracy is another issue, as each person involved needs "
+                            },
+                            {
+                                "qNum": 32,
+                                "prefix": "",
+                                "suffix": " to access the relevant data, which is often spread across different departments. But the main problem is that few public sector employees have the "
+                            },
+                            {
+                                "qNum": 33,
+                                "prefix": "",
+                                "suffix": " to take full advantage of machine intelligence."
+                            },
+                            {
+                                "qNum": 34,
+                                "prefix": "The medical profession experimented with an AI programme, but their experts had little faith in its ",
+                                "suffix": " , and the programme was abandoned. US courts also abandoned the use of algorithms when it was found that these reflected and magnified the existing "
+                            },
+                            {
+                                "qNum": 35,
+                                "prefix": "",
+                                "suffix": " within the legal profession."
+                            }
+                        ]
+                    },
+                    {
+                        "type": "trueFalseNg",
+                        "variant": "yesNoNg",
+                        "instruction": "Do the following statements agree with the claims of the writer in Reading Passage 3?\nIn boxes 36-39 on your answer sheet, write\nYES if the statement agrees with the claims of the writer\nNO if the statement contradicts the claims of the writer\nNOT GIVEN if it is impossible to say what the writer thinks about this",
+                        "questions": [
+                            {
+                                "qNum": 36,
+                                "text": "Stuart Russell's proposals regarding the use of AI are impractical."
+                            },
+                            {
+                                "qNum": 37,
+                                "text": "Rodney Brooks' view has attracted unfair criticism from supporters of AI."
+                            },
+                            {
+                                "qNum": 38,
+                                "text": "Nowadays, the need to protect AI systems is always taken into account when they are set up."
+                            },
+                            {
+                                "qNum": 39,
+                                "text": "In order to benefit from AI and minimise the harms, we have to explore people's concerns about its use."
+                            }
+                        ]
+                    },
+                    {
+                        "type": "multipleChoice",
+                        "instruction": "Choose the correct letter, A, B, C or D.\nWrite the correct letter in box 40 on your answer sheet.",
+                        "questions": [
+                            {
+                                "qNum": 40,
+                                "text": "What would be a suitable subtitle for Reading Passage 3?",
+                                "options": [
+                                    { "letter": "A", "text": "How to make the most of what AI has to offer" },
+                                    { "letter": "B", "text": "Why AI may not be the answer to our problems" },
+                                    { "letter": "C", "text": "Why governments should not invest in AI systems" },
+                                    { "letter": "D", "text": "How AI could improve the efficiency of the public sector" }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
+    },
+    "cambridge-21|test-3": {
+        "passages": [
+            {
+                "part": 1,
+                "title": "Saving the saiga",
+                "content": "The saiga antelope has survived from the days of the Ice Age, roaming the Eurasian steppes alongside woolly mammoths and cave lions. Though these giant prehistoric beasts long ago faded into extinction, the saiga managed to hold on - until recently.\n\nThe saiga (Saiga tatarica) once roamed in huge herds across the grasslands and open woodlands of Central Asia. It is known for its unusual large, trunk-like nose, which warms and filters air before it reaches the lungs. In winter, the saiga migrates up to 1,000 km in search of food, avoiding deep snow and seeking sheltered valleys.\n\nDespite surviving ice ages and the disappearance of woolly mammoths, the saiga now faces extinction. Once numbering in the millions, its global population has fallen by 95 per cent since the 1970s. The main reason for the decline has been mass poaching for its horns, which are used in traditional Chinese medicine. An adult male saiga's horn is worth around $150 on the black market in China. Since only males have horns, they have been targeted disproportionately, reducing the breeding population. The species also faces threats from habitat loss as its grassland habitat has been turned into farmland and its migration routes have been disrupted by border fences, railways and roads. Saiga also rely on rivers and streams for water, but these have been drained for irrigation.\n\nSome conservation efforts have been made and since they were banned from hunting in Kazakhstan in the 1990s, numbers have started to recover. Recently, however, a new threat has emerged. In May 2015, more than 200,000 saiga (about 60 per cent of the global population) died in Kazakhstan within just a couple of weeks. The cause was eventually identified as a bacterium called Pasteurella multocida, which under normal circumstances lives harmlessly on the animals. Something had caused this harmless bacterium to turn deadly. Scientists believe that this was a result of climate change, as unusually high humidity and temperature levels are thought to have triggered the bacterium's deadly transformation.\n\nWith only an estimated 50,000 individuals left in the world, work to save the saiga has become increasingly urgent. The main conservation effort for the species is the Altyn Dala Conservation Initiative, a partnership between the Kazakh government and international organisations including the Royal Society for the Protection of Birds and the Frankfurt Zoological Society. This initiative seeks to create a network of protected areas across Kazakhstan's steppe region. It also has an anti-poaching component. Locals are employed as rangers to carry out patrols and deter hunters.\n\nThe latest saiga census, carried out in 2023, counted around 1.9 million animals, a dramatic increase from the low point of around 50,000 in the early 2000s. This suggests that conservation efforts are beginning to have an effect. However, scientists warn that the species remains vulnerable, not least because disease outbreaks of the kind seen in 2015 could occur again as global temperatures continue to rise."
+            },
+            {
+                "part": 2,
+                "title": "The problems of getting around the city of Dar es Salaam",
+                "content": "The Tanzanian city of Dar es Salaam is one of the fastest-growing cities in the world - a title that has brought considerable headaches for those trying to move around it. The population has tripled over the last 20 years and is currently around five million. Poor planning has left a road system that is entirely inadequate for the volume of traffic it must carry. As it stands, the city loses around $3 million per day through time lost in traffic jams.\n\nHistorically, people in Dar es Salaam have relied heavily on daladalas, which are minibuses operating fixed routes across the city. They are privately owned and quite cheap to use, but they are unreliable and uncomfortable. Over the years, a significant proportion of those living in the city have switched to using boda bodas (motorcycle taxis), which are quicker than daladalas but considerably more dangerous, with accident rates amongst the highest in Africa.\n\nThe city authorities have attempted to address this situation with the construction of the Dar es Salaam Rapid Transit system, known as DART. Modelled on the Bus Rapid Transit (BRT) systems already in use in other cities such as Bogotá in Colombia and Curitiba in Brazil, the plan is for DART to eventually be an integrated network of six bus lines operating across 137 km of dedicated lanes. Currently, however, only Line 1 is operational, a 21-kilometre stretch running east-west across the city. DART has a number of other features that distinguish it from the old daladala network. All of its 140-plus vehicles are brand new and air-conditioned. They carry 60 passengers each and operate to a fixed timetable. A computerised system is used to monitor the real-time position of all vehicles on the network. DART also uses a separate system for boarding passengers that involves holding areas similar to those used in airports, so that passengers who require wheelchairs or other special facilities are able to board with minimal difficulty.\n\nDespite these innovations, DART has faced a number of problems. A local fuel shortage has resulted in frequent service disruptions. Also, the system is not yet generating sufficient revenue to be financially self-sustaining. Its farebox - i.e. the money collected from fares - is insufficient to cover operating costs. DART uses an electronic fare system based on smartcards. It had been assumed that this would speed up boarding times, but card readers at the bus station gates have proved unreliable and have frequently broken down. The system also suffers from queues, which can be very long, particularly at peak times. People can wait more than an hour to board a bus. In addition, flooding during the rainy season has severely affected DART's ability to maintain its schedule, as many of its buses are unable to navigate the flooded roads.\n\nDespite these difficulties, DART has attracted funding from the World Bank and other international donors. These organisations see it as a model for other developing cities facing similar challenges. The Tanzanian government is committed to extending the system to the other five planned bus lines. If and when this happens, Dar es Salaam will have one of the most comprehensive rapid transit systems in Africa."
+            },
+            {
+                "part": 3,
+                "title": "Rethinking the Past",
+                "content": "A Our understanding of the human past is undergoing a significant shift. Long-held assumptions about our ancient ancestors are being challenged and overturned by a series of remarkable discoveries. We are being forced to reconsider not only our understanding of human evolution but also our ideas about the unique nature of human beings.\n\nB One of the most thought-provoking recent discoveries relates to the origins of the capacity for complex architecture. For years, the creation of complex structures was considered to be the preserve of Homo sapiens. But in 2023, a research team led by Professor Larry Barham from the University of Liverpool announced that it had found evidence of construction dating back to at least 476,000 years ago at Kalambo Falls in Zambia. The site predates the appearance of Homo sapiens by at least 100,000 years. Professor Barham believes the structure was built by either Homo heidelbergensis or Homo rhodesiensis, suggesting that earlier hominins possessed cognitive abilities that we have tended to associate exclusively with our own species.\n\nC The discovery at Kalambo Falls has also prompted some anthropologists to rethink ideas about gender roles in early hominins. The vast majority of archaeological evidence shows that the construction of shelters and other complex structures was a highly skilled and demanding form of activity. Yet traditionally, it has been assumed that such tasks were primarily the domain of male hominins. However, there is actually no evidence at all for this. The assumption reflects more about our own cultural prejudices than it does about the ancient past. Some anthropologists now believe that it is much more likely that these tasks were carried out by both males and females.\n\nD Our understanding of the relationship between Homo sapiens and other hominins is also being revised. Sophisticated art was also thought to be unique to our species. But there is growing evidence that the ancient practice of creating art may extend further back in time than we had previously thought, and may have been practiced by species other than Homo sapiens. Evidence of symbolic behaviour in Homo naledi - a small-brained hominin that was only discovered in 2013 and is thought to have survived until as recently as 230,000 years ago - has provoked considerable debate among experts. Some anthropologists have suggested that marks found in the Rising Star Cave system in South Africa were made by Homo naledi and represent a form of art or symbolic expression. Others are more cautious, arguing that the evidence is not yet strong enough to draw firm conclusions.\n\nE These new discoveries are also prompting a re-evaluation of another long-standing assumption: the 'Man the Hunter' hypothesis. For many decades, it was widely assumed that early humans were primarily hunters, and that meat eating was one of the key factors in the development of human intelligence. The hypothesis further assumed that hunting was an exclusively male activity. But a 2023 study of the ethnographic and archaeological record found that, in many hunter-gatherer societies, women participated in hunting as frequently as men. Some anthropologists believe that this finding requires us to radically rethink our ideas about the division of labour in early human societies.\n\nF These discoveries are part of a broader shift in our understanding of the human past. For much of the 20th century, the story of human evolution was told as a simple linear narrative, with Homo sapiens at the end of a chain of progressively more sophisticated ancestors. But the reality is turning out to be considerably more complex and much more interesting. Our evolutionary family tree is now known to include a wide variety of different hominin species, many of which coexisted with our own ancestors and some of which possessed cognitive abilities that we are only now beginning to appreciate."
+            }
+        ],
+        "parts": {
+            "1": {
+                "blocks": [
+                    {
+                        "type": "notes",
+                        "instruction": "Complete the notes below.",
+                        "instructionSub": "Choose ONE WORD ONLY from the passage for each answer.",
+                        "title": "The saiga",
+                        "sections": [
+                            {
+                                "nodes": [
+                                    { "type": "paragraph", "parts": [{ "type": "text", "text": "Adaptations" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "its distinctive nose filters out " }, { "type": "blank", "qNum": 1 }, { "type": "text", "text": " and warms air as it enters the body" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "in winter, moves to find food and avoid deep snow" }] },
+                                    { "type": "paragraph", "parts": [{ "type": "text", "text": "Reasons for population decline" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "poaching: males targeted for their " }, { "type": "blank", "qNum": 2 }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "habitat loss: saiga's home has been converted into farmland; fences etc. block the saiga's " }, { "type": "blank", "qNum": 3 }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "water supply: " }, { "type": "blank", "qNum": 4 }, { "type": "text", "text": " and rivers have been used for other purposes" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "change in climate: new conditions activate deadly bacterium" }] }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "trueFalseNg",
+                        "instruction": "Do the following statements agree with the information given in Reading Passage 1?\nTRUE if the statement agrees with the information\nFALSE if the statement contradicts the information\nNOT GIVEN if there is no information on this",
+                        "questions": [
+                            { "qNum": 5, "text": "The cold winters in Central Asia are a significant threat to the survival of the saiga." },
+                            { "qNum": 6, "text": "The routes the saiga use to travel to find food have been affected by human activities." },
+                            { "qNum": 7, "text": "Pasteurella multocida is usually harmless in saigas." },
+                            { "qNum": 8, "text": "The Altyn Dala Conservation Initiative was set up without the support of the Kazakh government." },
+                            { "qNum": 9, "text": "Saigas have previously been hunted for their meat." },
+                            { "qNum": 10, "text": "Local people are employed to help prevent illegal hunting in Kazakhstan." },
+                            { "qNum": 11, "text": "The rise in saiga numbers since 2023 suggests the species has now fully recovered." },
+                            { "qNum": 12, "text": "Disease is expected to remain a risk for saigas in the future." },
+                            { "qNum": 13, "text": "Scientists have doubts about the accuracy of the 2023 saiga population count." }
+                        ]
+                    }
+                ]
+            },
+            "2": {
+                "blocks": [
+                    {
+                        "type": "trueFalseNg",
+                        "instruction": "Do the following statements agree with the information given in Reading Passage 2?\nTRUE if the statement agrees with the information\nFALSE if the statement contradicts the information\nNOT GIVEN if there is no information on this",
+                        "questions": [
+                            { "qNum": 14, "text": "Dar es Salaam has experienced an increase in its population over the past two decades." },
+                            { "qNum": 15, "text": "The daladalas in Dar es Salaam are operated by the city authorities." },
+                            { "qNum": 16, "text": "DART is similar in some ways to transport systems used in South American cities." },
+                            { "qNum": 17, "text": "DART was planned to eventually cover more than 100 km of routes." },
+                            { "qNum": 18, "text": "DART vehicles were purchased from other countries." }
+                        ]
+                    },
+                    {
+                        "type": "notes",
+                        "instruction": "Complete the notes below.",
+                        "instructionSub": "Choose ONE WORD ONLY from the passage for each answer.",
+                        "title": "Dar es Salaam's DART Bus Rapid Transit system",
+                        "sections": [
+                            {
+                                "nodes": [
+                                    { "type": "paragraph", "parts": [{ "type": "text", "text": "Features" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "operates in dedicated " }, { "type": "blank", "qNum": 19 }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "special areas for " }, { "type": "blank", "qNum": 20 }, { "type": "text", "text": " passengers before they get on the bus" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "buses equipped to carry passengers in " }, { "type": "blank", "qNum": 21 }] },
+                                    { "type": "paragraph", "parts": [{ "type": "text", "text": "Problems" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "limited " }, { "type": "blank", "qNum": 22 }, { "type": "text", "text": " supplies have caused disruptions to the service" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "insufficient fares being collected to cover operating costs" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "damage caused by " }, { "type": "blank", "qNum": 23 }, { "type": "text", "text": " has prevented some buses from running" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "malfunctioning " }, { "type": "blank", "qNum": 24 }, { "type": "text", "text": " readers at bus station entrances have caused delays" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "electronic ticket " }, { "type": "blank", "qNum": 25 }, { "type": "text", "text": " are often faulty" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "long " }, { "type": "blank", "qNum": 26 }, { "type": "text", "text": " at busy times" }] }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            "3": {
+                "blocks": [
+                    {
+                        "type": "multipleChoice",
+                        "instruction": "Choose the correct letter, A, B, C or D.\nWrite the correct letter in boxes 27-30 on your answer sheet.",
+                        "questions": [
+                            {
+                                "qNum": 27,
+                                "text": "What does the writer say about the discovery at Kalambo Falls in paragraph B?",
+                                "options": [
+                                    { "letter": "A", "text": "It shows that Homo sapiens were building shelters earlier than previously thought." },
+                                    { "letter": "B", "text": "It proves that Homo heidelbergensis was more advanced than other hominins." },
+                                    { "letter": "C", "text": "It indicates that complex construction may not have been unique to Homo sapiens." },
+                                    { "letter": "D", "text": "It suggests that early hominins were more intelligent than modern humans." }
+                                ]
+                            },
+                            {
+                                "qNum": 28,
+                                "text": "In paragraph C, the writer suggests that assumptions about gender roles in hominin construction",
+                                "options": [
+                                    { "letter": "A", "text": "are based on our current cultural attitudes rather than actual evidence." },
+                                    { "letter": "B", "text": "are supported by a wide variety of archaeological evidence." },
+                                    { "letter": "C", "text": "have recently been confirmed by new research into hominin behaviour." },
+                                    { "letter": "D", "text": "were originally put forward as a way to explain specific archaeological findings." }
+                                ]
+                            },
+                            {
+                                "qNum": 29,
+                                "text": "What is the writer's view of the evidence about Homo naledi creating art?",
+                                "options": [
+                                    { "letter": "A", "text": "It is convincing enough to be widely accepted by anthropologists." },
+                                    { "letter": "B", "text": "It suggests that Homo naledi was more sophisticated than Homo sapiens." },
+                                    { "letter": "C", "text": "Some experts accept it while others remain uncertain about what it shows." },
+                                    { "letter": "D", "text": "It has been rejected by the majority of scientists working in this field." }
+                                ]
+                            },
+                            {
+                                "qNum": 30,
+                                "text": "What does the 2023 study mentioned in paragraph E suggest about early human societies?",
+                                "options": [
+                                    { "letter": "A", "text": "Meat eating was less important than previously believed." },
+                                    { "letter": "B", "text": "The development of human intelligence was linked to cooperative behaviour." },
+                                    { "letter": "C", "text": "Women may have played a more active role in hunting than was assumed." },
+                                    { "letter": "D", "text": "The division of labour between the sexes was very similar to modern societies." }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "matchPerson",
+                        "instruction": "Complete each sentence with the correct ending, A-F, below.\nWrite the correct letter, A-F, in boxes 31-34 on your answer sheet.",
+                        "listLabel": "List of Endings",
+                        "people": [
+                            { "letter": "A", "name": "Homo sapiens emerged at an earlier point in history than scientists previously believed." },
+                            { "letter": "B", "name": "previous assumptions about who had power in ancient times were inaccurate." },
+                            { "letter": "C", "name": "gender roles in extinct hominins were very different from what we might expect." },
+                            { "letter": "D", "name": "experts may have been mistaken about which group of people was responsible for finding food." },
+                            { "letter": "E", "name": "Homo sapiens was probably not the only species capable of sophisticated workmanship." },
+                            { "letter": "F", "name": "other species managed to survive in harsh environments before Homo sapiens arrived." }
+                        ],
+                        "items": [
+                            { "qNum": 31, "text": "The discovery at Kalambo Falls led some researchers to conclude that" },
+                            { "qNum": 32, "text": "Evidence from the Rising Star Cave system indicates that" },
+                            { "qNum": 33, "text": "Traditional thinking about divisions of labour in ancient human societies assumed that" },
+                            { "qNum": 34, "text": "Research published in 2023 showed that" }
+                        ]
+                    },
+                    {
+                        "type": "trueFalseNg",
+                        "variant": "yesNoNg",
+                        "instruction": "Do the following statements agree with the views of the writer in Reading Passage 3?\nYES if the statement agrees with the views of the writer\nNO if the statement contradicts the views of the writer\nNOT GIVEN if it is impossible to say what the writer thinks about this",
+                        "questions": [
+                            { "qNum": 35, "text": "The story of human evolution is now generally seen as a straightforward progression from simple to complex." },
+                            { "qNum": 36, "text": "Scientists were aware of the cognitive abilities of early hominins before the discoveries described in the text." },
+                            { "qNum": 37, "text": "Recent discoveries suggest that the history of human evolution is more complex than it seemed in the past." },
+                            { "qNum": 38, "text": "The writer believes that the rethinking of the human past is an exciting and positive development." },
+                            { "qNum": 39, "text": "The discoveries described in the text have been widely accepted by the scientific community." },
+                            { "qNum": 40, "text": "The writer expects more discoveries that will continue to change our understanding of human evolution." }
+                        ]
+                    }
+                ]
+            }
+        }
+    },
+    "cambridge-21|test-4": {
+        "passages": [
+            {
+                "part": 1,
+                "title": "The problems and benefits created by the spread of the water hyacinth in Kenya",
+                "content": "The water hyacinth (Eichhornia crassipes) is a free-floating plant native to South America. Introduced to Africa in the 1980s as an ornamental plant, it spread rapidly across Lake Victoria, the world's second-largest freshwater lake, shared by Kenya, Uganda and Tanzania. The plant quickly became a serious environmental problem.\n\nThe water hyacinth forms dense mats on the surface of the lake, blocking out sunlight and using up much of the lake's oxygen. This has had a devastating effect on fish populations, and has also made it almost impossible for fishermen to navigate their boats through the lake or access their fishing grounds. In some communities around the lake, the hyacinth has severely disrupted livelihoods and caused significant food insecurity.\n\nHowever, some researchers and local communities have begun to explore the ways in which this invasive plant might be put to productive use. One of the most promising applications is as a source of biofuel. Water hyacinth has a high cellulose content and grows extremely quickly, which makes it an attractive raw material for the production of biogas. Researchers in Kenya and elsewhere have been experimenting with different ways of processing the plant to produce biogas.\n\nIn the village of Dunga on the shores of Lake Victoria in Kenya, a community project has been set up to convert water hyacinth into biogas using a process called anaerobic digestion. In this process, the plant material is mixed with cow dung and water, and allowed to undergo fermentation in large sealed containers called biogas digesters. The biogas produced - mainly methane - is then piped directly into homes in the village, where it is used for cooking.\n\nThe project has already had significant social and economic benefits for the community. Women in the village have traditionally been responsible for cooking, and used to spend many hours each day collecting firewood. Since the introduction of the biogas system, they no longer need to do this. This has freed up a great deal of time that can now be used for other activities, including earning money and caring for their families. The project has also had health benefits: cooking over wood fires in poorly ventilated spaces causes serious respiratory problems, and switching to biogas has reduced these health issues significantly.\n\nThe biogas project has not been without its challenges. The initial cost of setting up the biogas digesters was considerable, and most families in the village could not have afforded to do this without outside financial assistance. The project was funded by a combination of local government support and international aid. Maintenance of the system has also required technical expertise that is not always readily available locally.\n\nDespite these challenges, the project is widely regarded as a success. It has provided a model that could be replicated in other communities around Lake Victoria and elsewhere in Africa. The water hyacinth, once seen purely as a problem, has in this case been transformed into a valuable resource."
+            },
+            {
+                "part": 2,
+                "title": "How could multilingualism benefit India's poorest schoolchildren?",
+                "content": "India is one of the most linguistically diverse countries in the world, with hundreds of languages spoken across its vast territory. For the country's poorest children, however, this diversity can create significant challenges in the classroom. Many children grow up speaking a regional or local language at home, but are then educated in a completely different language - often Hindi or English - at school. Research suggests that this mismatch between home language and language of instruction can have a serious negative impact on educational achievement.\n\nProfessor Ianthi Tsimpli, a linguist at the University of Cambridge, has been investigating this issue as part of a major research project focusing on the educational experiences of children from disadvantaged backgrounds in three Indian cities - Delhi, Hyderabad and a rural area in Bihar. The project, which involved working with primary school children and their teachers, aimed to understand how multilingualism affects educational outcomes for children living in poverty.\n\nProfessor Tsimpli and her team found that many of the children in the study were growing up speaking a language at home that was entirely different from the language in which they were being taught at school. In Delhi, for example, many children spoke Punjabi or Bengali at home but were taught in Hindi. In Hyderabad, children from the city's slums often spoke a dialect of Telugu or Urdu at home but were educated in standard Telugu or English. This linguistic gap, Tsimpli argues, creates a serious barrier to learning.\n\nHer research suggests that these children would benefit enormously if they were taught in their home language, at least in the early years of their education. When children are taught in a language they already understand, they are better able to focus on learning the content of what is being taught, rather than struggling to understand the language of instruction itself. Over time, they can then be gradually introduced to the official language of instruction in a way that does not compromise their educational progress.\n\nHowever, implementing such a policy presents significant practical challenges. India has a vast number of languages and dialects, and finding teachers who are fluent in all of these would be extremely difficult. There are also political sensitivities around language in India, with different groups strongly attached to different languages. The question of which languages should be used in schools is, therefore, a complex one.\n\nDespite these difficulties, Professor Tsimpli believes that the evidence in favour of multilingual education is overwhelming. She points to examples from other countries where children from linguistic minorities have achieved much better educational outcomes when taught in their home language. Her research provides strong evidence that, in India, addressing the language gap between home and school could make a significant difference to the educational prospects of the country's most disadvantaged children."
+            },
+            {
+                "part": 3,
+                "title": "The Globemakers: The Curious Story of an Ancient Craft",
+                "content": "It is a curious fact that one of the most complex and demanding of the traditional crafts has almost no practitioners left. Globemaking - the art of creating physical representations of the Earth - was once a highly prestigious profession, with master globemakers producing objects that were both scientifically important and aesthetically beautiful. Today, however, the skills required to make a traditional globe have been almost entirely lost.\n\nPeter Bellerby's book 'The Globemakers' tells the story of how he came to understand just how hard globemaking actually is, and how this understanding led him to spend a decade trying to keep the craft alive. In 2008, Bellerby wanted to buy a high-quality globe as a gift for his father's 80th birthday. Unable to find anything that met his requirements, he decided to make one himself. What he thought would be a relatively straightforward project quickly became an obsession. The technical and artistic challenges of making a globe, he discovered, are almost impossible to fully appreciate from the outside.\n\nThe basic challenge of globemaking is this: a globe is a three-dimensional representation of a spherical surface. Transferring information from a flat map onto a curved surface requires a particular technique involving the use of 'gores' - long, tapering strips of paper or other material that are carefully shaped to fit the surface of a sphere. The gores must be cut with extraordinary precision and applied to the sphere in exactly the right way if the finished globe is to be accurate. Even tiny errors in the cutting or application of the gores can produce significant inaccuracies in the finished product.\n\nThe history of globemaking stretches back at least 2,000 years. One of the earliest known globemakers was the Greek philosopher Crates of Mallus, who is said to have constructed a large globe in the second century BC. The art was further developed during the Renaissance, and by the 16th and 17th centuries, globemaking had become a thriving industry in Europe, with workshops in cities such as Nuremberg and Venice producing globes for wealthy clients across the continent. Among the most celebrated globemakers of this period were Martin Behaim, who constructed what is believed to be the oldest surviving globe in 1492, and Vincenzo Coronelli, an Italian friar who became famous for producing extraordinarily large and elaborate globes for Louis XIV of France.\n\nThe Industrial Revolution brought significant changes to globemaking. The introduction of new materials and manufacturing techniques made it possible to produce globes more quickly and cheaply, but also led to a gradual decline in the quality of globemaking. By the 20th century, the production of globes had become highly mechanised and the traditional craft skills required to make a high-quality globe by hand were no longer being passed on.\n\nBellerby's book is not just a history of globemaking, however. It is also a personal account of his own journey to master the craft. The book describes in detail the many technical challenges he faced, the numerous mistakes he made, and the gradual accumulation of knowledge and skill that eventually allowed him to produce globes of genuine quality. It is a story about the value of traditional craft skills and the importance of keeping them alive in a world where they are increasingly under threat.\n\nThe book also raises some broader questions about the nature of craft itself. In an age when almost any object can be purchased cheaply online, what is the point of making something by hand? Bellerby's answer is that there is something uniquely satisfying about creating a beautiful and functional object from raw materials, using skills that have been developed over many years. A handmade globe, he argues, is not just a navigational tool or a decorative object: it is also a record of the maker's skill and commitment, and a connection to a long tradition of craftsmanship."
+            }
+        ],
+        "parts": {
+            "1": {
+                "blocks": [
+                    {
+                        "type": "trueFalseNg",
+                        "instruction": "Do the following statements agree with the information given in Reading Passage 1?\nTRUE if the statement agrees with the information\nFALSE if the statement contradicts the information\nNOT GIVEN if there is no information on this",
+                        "questions": [
+                            { "qNum": 1, "text": "The water hyacinth was originally brought to Africa to be used as a decorative plant." },
+                            { "qNum": 2, "text": "The water hyacinth has benefited the fish population of Lake Victoria." },
+                            { "qNum": 3, "text": "The water hyacinth grows quickly, which makes it potentially useful as a source of energy." },
+                            { "qNum": 4, "text": "The biogas produced from water hyacinth is less efficient than the biogas produced from other plants." },
+                            { "qNum": 5, "text": "Women in Dunga have been able to reduce the amount of time they spend on domestic tasks since the biogas project was introduced." },
+                            { "qNum": 6, "text": "The biogas project in Dunga was funded entirely by international aid organisations." },
+                            { "qNum": 7, "text": "The health of some residents of Dunga has improved as a result of the biogas project." }
+                        ]
+                    },
+                    {
+                        "type": "notes",
+                        "instruction": "Complete the flow-chart below.",
+                        "instructionSub": "Choose NO MORE THAN TWO WORDS from the passage for each answer.",
+                        "title": "How biogas is produced in Dunga",
+                        "sections": [
+                            {
+                                "nodes": [
+                                    { "type": "paragraph", "parts": [{ "type": "text", "text": "Water hyacinth is combined with water and " }, { "type": "blank", "qNum": 8 }] },
+                                    { "type": "paragraph", "parts": [{ "type": "text", "text": "↓" }] },
+                                    { "type": "paragraph", "parts": [{ "type": "text", "text": "The mixture goes through a process of " }, { "type": "blank", "qNum": 9 }, { "type": "text", "text": " inside sealed containers" }] },
+                                    { "type": "paragraph", "parts": [{ "type": "text", "text": "↓" }] },
+                                    { "type": "paragraph", "parts": [{ "type": "text", "text": "Gas is directed through " }, { "type": "blank", "qNum": 10 }, { "type": "text", "text": " into village homes for cooking" }] }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "notes",
+                        "instruction": "Complete the notes below.",
+                        "instructionSub": "Choose ONE WORD ONLY from the passage for each answer.",
+                        "title": "Challenges facing the biogas project",
+                        "sections": [
+                            {
+                                "nodes": [
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "the set-up took a lot of " }, { "type": "blank", "qNum": 11 }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "families did not have enough " }, { "type": "blank", "qNum": 12 }, { "type": "text", "text": " to pay for the equipment" }] },
+                                    { "type": "bullet", "level": 0, "parts": [{ "type": "text", "text": "maintaining the system at the right " }, { "type": "blank", "qNum": 13 }, { "type": "text", "text": " requires technical knowledge that is not always available locally" }] }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            "2": {
+                "blocks": [
+                    {
+                        "type": "summaryFromList",
+                        "instruction": "Complete the summary using the list of phrases, A-J, below.\nWrite the correct letter, A-J, in boxes 14-19 on your answer sheet.",
+                        "title": "Research into multilingualism in India",
+                        "options": [
+                            { "letter": "A", "text": "basic outlook" },
+                            { "letter": "B", "text": "employment opportunities" },
+                            { "letter": "C", "text": "wealthy visitors" },
+                            { "letter": "D", "text": "distant country" },
+                            { "letter": "E", "text": "primary objective" },
+                            { "letter": "F", "text": "similar advantages" },
+                            { "letter": "G", "text": "thriving economy" },
+                            { "letter": "H", "text": "nearby district" },
+                            { "letter": "I", "text": "dense population" },
+                            { "letter": "J", "text": "new immigrants" }
+                        ],
+                        "items": [
+                            { "qNum": 14, "prefix": "Professor Ianthi Tsimpli has been examining how children from poor backgrounds are affected by studying in a different language from the one they speak at home. She focused on three cities in India, each of which has a ", "suffix": " ." },
+                            { "qNum": 15, "prefix": "The ", "suffix": " of her research was to understand the impact of multilingualism on educational outcomes for disadvantaged children." },
+                            { "qNum": 16, "prefix": "Tsimpli found that children who speak a language at home that is different from the language used at school often struggle to access their education. She found that children's progress was improved when the language they were taught in matched their ", "suffix": " ." },
+                            { "qNum": 17, "prefix": "She believes that children who are taught initially in their home language, and then gradually introduced to an official language, would gain ", "suffix": " to those from other countries with multilingual education policies." },
+                            { "qNum": 18, "prefix": "While implementing this policy would be challenging, Tsimpli believes the evidence supports multilingual education as a way of providing better ", "suffix": " for the country's poorest children." },
+                            { "qNum": 19, "prefix": "Tsimpli also acknowledges the political challenges of introducing multilingual education in India, given the cultural sensitivity around language for many ", "suffix": " ." }
+                        ]
+                    },
+                    {
+                        "type": "trueFalseNg",
+                        "variant": "yesNoNg",
+                        "instruction": "Do the following statements agree with the views of Professor Tsimpli as expressed in Reading Passage 2?\nYES if the statement agrees with the views of the writer\nNO if the statement contradicts the views of the writer\nNOT GIVEN if it is impossible to say what the writer thinks about this",
+                        "questions": [
+                            { "qNum": 20, "text": "Teaching children in their home language would only be beneficial in the later stages of their education." },
+                            { "qNum": 21, "text": "Finding teachers for every language spoken in India would be straightforward." },
+                            { "qNum": 22, "text": "Evidence from other countries supports the case for multilingual education." },
+                            { "qNum": 23, "text": "The political difficulties involved in implementing multilingual education mean it is unlikely to succeed in India." }
+                        ]
+                    },
+                    {
+                        "type": "multipleChoice",
+                        "instruction": "Choose the correct letter, A, B, C or D.\nWrite the correct letter in boxes 24-26 on your answer sheet.",
+                        "questions": [
+                            {
+                                "qNum": 24,
+                                "text": "What does the writer say about the way children learn in paragraph 4?",
+                                "options": [
+                                    { "letter": "A", "text": "Children learn best when they have access to a wide range of learning materials." },
+                                    { "letter": "B", "text": "Children who are taught in their home language find it easier to understand what they are being taught." },
+                                    { "letter": "C", "text": "Children from disadvantaged backgrounds find it easier to learn in an official language." },
+                                    { "letter": "D", "text": "Children who are gradually introduced to a new language make faster progress overall." }
+                                ]
+                            },
+                            {
+                                "qNum": 25,
+                                "text": "What does the writer say is one of the main challenges of implementing multilingual education in India?",
+                                "options": [
+                                    { "letter": "A", "text": "There is insufficient evidence to support multilingual education policies." },
+                                    { "letter": "B", "text": "Many Indian parents are opposed to their children being taught in their home language." },
+                                    { "letter": "C", "text": "The cost of training teachers in multiple languages would be too high." },
+                                    { "letter": "D", "text": "The large number of languages in India makes it difficult to find enough suitable teachers." }
+                                ]
+                            },
+                            {
+                                "qNum": 26,
+                                "text": "What is the writer's view of Professor Tsimpli's overall argument?",
+                                "options": [
+                                    { "letter": "A", "text": "It is convincing but ignores some important practical difficulties." },
+                                    { "letter": "B", "text": "It is supported by evidence but faces significant political opposition." },
+                                    { "letter": "C", "text": "It is compelling and deserves to be more widely adopted." },
+                                    { "letter": "D", "text": "It is interesting but needs to be tested further before any conclusions can be drawn." }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            "3": {
+                "blocks": [
+                    {
+                        "type": "summaryFromList",
+                        "instruction": "Complete the summary using the list of phrases, A-J, below.\nWrite the correct letter, A-J, in boxes 27-32 on your answer sheet.",
+                        "title": "The history and challenges of globemaking",
+                        "options": [
+                            { "letter": "A", "text": "educational use" },
+                            { "letter": "B", "text": "rare materials" },
+                            { "letter": "C", "text": "inferior makes" },
+                            { "letter": "D", "text": "product exchange markets" },
+                            { "letter": "E", "text": "necessary skills" },
+                            { "letter": "F", "text": "international" },
+                            { "letter": "G", "text": "challenging task" },
+                            { "letter": "H", "text": "memorable object" },
+                            { "letter": "I", "text": "internet purchase" },
+                            { "letter": "J", "text": "numerous problems" }
+                        ],
+                        "items": [
+                            { "qNum": 27, "prefix": "Globemaking is a highly complex craft that has very few remaining practitioners. Peter Bellerby decided to make a globe as a ", "suffix": " for his father, but discovered that creating a globe is a " },
+                            { "qNum": 28, "prefix": "", "suffix": " ." },
+                            { "qNum": 29, "prefix": "He encountered ", "suffix": " along the way, including the technical difficulty of fitting the 'gores' precisely to the sphere. The craft has a long history, stretching back over 2,000 years. The industry once had a reputation for producing beautiful globes with an " },
+                            { "qNum": 30, "prefix": "", "suffix": " market, but the Industrial Revolution led to the production of " },
+                            { "qNum": 31, "prefix": "", "suffix": " of globes, and the " },
+                            { "qNum": 32, "prefix": "", "suffix": " needed to make high-quality globes by hand were gradually lost." }
+                        ]
+                    },
+                    {
+                        "type": "trueFalseNg",
+                        "variant": "yesNoNg",
+                        "instruction": "Do the following statements agree with the views of the writer in Reading Passage 3?\nYES if the statement agrees with the views of the writer\nNO if the statement contradicts the views of the writer\nNOT GIVEN if it is impossible to say what the writer thinks about this",
+                        "questions": [
+                            { "qNum": 33, "text": "Bellerby underestimated the difficulty of making a globe before he started the project." },
+                            { "qNum": 34, "text": "Bellerby found it useful to study historical examples of globemaking before starting his project." },
+                            { "qNum": 35, "text": "Bellerby thinks that the skills involved in globemaking can be taught effectively in a classroom." },
+                            { "qNum": 36, "text": "Bellerby believes that there is something uniquely valuable about objects made by hand." }
+                        ]
+                    },
+                    {
+                        "type": "multipleChoice",
+                        "instruction": "Choose the correct letter, A, B, C or D.\nWrite the correct letter in boxes 37-40 on your answer sheet.",
+                        "questions": [
+                            {
+                                "qNum": 37,
+                                "text": "What does the writer say about Crates of Mallus in paragraph 4?",
+                                "options": [
+                                    { "letter": "A", "text": "He may have been the first person ever to make a globe." },
+                                    { "letter": "B", "text": "His globe is thought to be the oldest surviving example of the craft." },
+                                    { "letter": "C", "text": "He is the most famous globemaker in the history of the craft." },
+                                    { "letter": "D", "text": "His work influenced globemakers during the Renaissance period." }
+                                ]
+                            },
+                            {
+                                "qNum": 38,
+                                "text": "What does the writer suggest about the effect of the Industrial Revolution on globemaking?",
+                                "options": [
+                                    { "letter": "A", "text": "It made globes much more expensive to produce." },
+                                    { "letter": "B", "text": "It made globes widely available but at the cost of quality." },
+                                    { "letter": "C", "text": "It led to the development of new globemaking techniques." },
+                                    { "letter": "D", "text": "It caused the demand for globes to fall significantly." }
+                                ]
+                            },
+                            {
+                                "qNum": 39,
+                                "text": "What does the writer say about Bellerby's book?",
+                                "options": [
+                                    { "letter": "A", "text": "It is primarily a scientific history of the development of globemaking." },
+                                    { "letter": "B", "text": "It is mainly about the history of traditional craftsmanship in general." },
+                                    { "letter": "C", "text": "It is both a personal memoir and a history of globemaking." },
+                                    { "letter": "D", "text": "It is a guide to the practical techniques involved in making a globe." }
+                                ]
+                            },
+                            {
+                                "qNum": 40,
+                                "text": "What is Bellerby's view of handmade objects?",
+                                "options": [
+                                    { "letter": "A", "text": "They represent a connection to the past and the craftsperson's dedication." },
+                                    { "letter": "B", "text": "They are more accurate and reliable than mass-produced alternatives." },
+                                    { "letter": "C", "text": "They are only valuable if they serve a practical function." },
+                                    { "letter": "D", "text": "They will become increasingly rare as traditional skills are lost." }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
     }
 };

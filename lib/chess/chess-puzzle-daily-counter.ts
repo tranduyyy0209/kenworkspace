@@ -158,7 +158,7 @@ export async function maybeIncrementChessPuzzleDailyCounter(
     counterDate?: string;
   },
 ): Promise<ChessDailyCounterSnapshot | null> {
-  if (!opts.solved || !opts.countThisSolve) {
+  if (!opts.countThisSolve) {
     const date =
       opts.counterDate ?? (await chessDailyCounterDateForUser(userId));
     return readChessDailyCounterSnapshot(userId, date);

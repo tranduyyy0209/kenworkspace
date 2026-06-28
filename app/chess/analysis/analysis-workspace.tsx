@@ -19,6 +19,7 @@ import {
   Loader2,
   Play,
   RotateCcw,
+  Swords,
 } from "lucide-react";
 
 import { ChessBoardWrapper } from "@/components/chess/ChessBoardWrapper";
@@ -36,7 +37,12 @@ import {
   clearAnalysis,
   loadAnalysis,
   saveAnalysis,
+  stripParents,
 } from "@/lib/chess/analysis/persistence";
+import { authFetch } from "@/lib/auth-context";
+import type { ChessComGame } from "@/lib/chess/analysis/chess-com";
+import { DEFAULT_CHESS_COM_USERNAME, markChessGameSynced } from "@/lib/chess/game-puzzle-auto-sync";
+import { CHESS_PUZZLE_PROGRESS_EVENT } from "@/lib/chess/game-puzzle-nav";
 
 import { parsePgnToStateTree } from "@/lib/chess/analysis/pgn-to-tree";
 import { createGameEvaluator } from "@/lib/chess/analysis/evaluate";
@@ -126,6 +132,16 @@ export default function AnalysisWorkspace() {
   const [players, setPlayers] = useState<PlayerInfo>(DEFAULT_PLAYERS);
   const [analyzed, setAnalyzed] = useState(false);
   const [orientation, setOrientation] = useState<"white" | "black">("white");
+  const [extractedCount, setExtractedCount] = useState<number | null>(null);
+  const [extractedGameId, setExtractedGameId] = useState<string | null>(null);
+
+  // Game metadata set when user picks from ChessComLoader (used for extract).
+  const gameMetaRef = useRef<{
+    gameUrl: string;
+    whiteName: string;
+    blackName: string;
+    chessUsername: string;
+  } | null>(null);
 
   const cancellerRef = useRef<(() => void) | null>(null);
 
@@ -206,13 +222,12 @@ export default function AnalysisWorkspace() {
   }, [chain, selectedIndex, selectedNodeId]);
 
   // ── Load PGN ─────────────────────────────────────────────────────────────
-  // `gameUrl` is optional — the chess.com loader passes it through; manual
-  // PGN paste leaves it unset. Stored so the extract endpoint can record a
-  // back-link on each game-puzzle.
   const loadPgnString = useCallback((source: string) => {
       setError(null);
       setStats(null);
       setAnalyzed(false);
+      setExtractedCount(null);
+      setExtractedGameId(null);
       try {
         const parsed = parsePgnToStateTree(source);
         if (parsed.moveCount === 0) {
@@ -228,6 +243,16 @@ export default function AnalysisWorkspace() {
         setError(`Could not parse PGN: ${message}`);
       }
   }, [ct]);
+
+  const loadGame = useCallback((game: ChessComGame, chessUsername: string) => {
+    gameMetaRef.current = {
+      gameUrl: game.url?.trim() ?? "",
+      whiteName: game.whiteName,
+      blackName: game.blackName,
+      chessUsername,
+    };
+    loadPgnString(game.pgn);
+  }, [loadPgnString]);
 
   // ── Run analysis ─────────────────────────────────────────────────────────
   async function analyze() {
@@ -265,8 +290,7 @@ export default function AnalysisWorkspace() {
       setStats(nextStats);
       setAnalyzed(true);
 
-      // Persist for next visit. We keep player names out of persisted stats —
-      // they're re-extracted from `pgn` on restore via `extractPgnHeaders`.
+      // Persist for next visit.
       saveAnalysis({
         pgn,
         initialFen,
@@ -275,6 +299,38 @@ export default function AnalysisWorkspace() {
         stats: { ...nextStats, ...players },
         analyzed: true,
       });
+
+      // Push blunders/mistakes to "From my games" when a Chess.com game was loaded.
+      const meta = gameMetaRef.current;
+      if (meta) {
+        try {
+          const res = await authFetch("/api/chess/game-puzzles/extract", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              pgn,
+              initialFen,
+              rootNode: stripParents(rootNode),
+              sourceUrl: meta.gameUrl || null,
+              whiteName: meta.whiteName,
+              blackName: meta.blackName,
+              chessUsername: meta.chessUsername,
+            }),
+          });
+          if (res.ok) {
+            const out = (await res.json()) as { inserted?: number; extracted?: number; gameId?: string };
+            const count = out.inserted ?? 0;
+            setExtractedCount(count);
+            if (out.gameId) setExtractedGameId(out.gameId);
+            markChessGameSynced(meta.gameUrl, pgn);
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent(CHESS_PUZZLE_PROGRESS_EVENT));
+            }
+          }
+        } catch {
+          // extract failure is non-fatal
+        }
+      }
 
     } catch (err) {
       if (err !== "abort") {
@@ -302,6 +358,9 @@ export default function AnalysisWorkspace() {
     setProgress(0);
     setError(null);
     setPgn("");
+    setExtractedCount(null);
+    setExtractedGameId(null);
+    gameMetaRef.current = null;
     clearAnalysis();
   }
 
@@ -382,10 +441,13 @@ export default function AnalysisWorkspace() {
         analyzing={analyzing}
         progress={progress}
         error={error}
+        extractedCount={extractedCount}
+        extractedGameId={extractedGameId}
         onLoadPgn={(p) => {
           setPgn(p);
           loadPgnString(p);
         }}
+        onPickGame={loadGame}
         onAnalyze={analyze}
         onCancel={cancelAnalysis}
         onReset={reset}
@@ -1221,7 +1283,10 @@ function AnalysisShell({
   analyzing,
   progress,
   error,
+  extractedCount,
+  extractedGameId,
   onLoadPgn,
+  onPickGame,
   onAnalyze,
   onCancel,
   onReset,
@@ -1245,7 +1310,10 @@ function AnalysisShell({
   analyzing: boolean;
   progress: number;
   error: string | null;
+  extractedCount: number | null;
+  extractedGameId: string | null;
   onLoadPgn: (pgn: string) => void;
+  onPickGame: (game: ChessComGame, username: string) => void;
   onAnalyze: () => void;
   onCancel: () => void;
   onReset: () => void;
@@ -1443,8 +1511,8 @@ function AnalysisShell({
             <div className="flex flex-col gap-3 py-2">
               <SidebarTitle eyebrow="Analysis" title={ct("chessAnalysisTitle")} />
               <ChessComLoader
-                initialUsername="kentran0209"
-                onPick={(g) => onLoadPgn(g.pgn)}
+                initialUsername={DEFAULT_CHESS_COM_USERNAME}
+                onPick={onPickGame}
               />
               {error ? (
                 <p className="rounded-md bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-200">
@@ -1596,6 +1664,15 @@ function AnalysisShell({
                         whiteName={players.whiteName}
                         blackName={players.blackName}
                       />
+                      {extractedCount !== null && extractedCount > 0 && extractedGameId && (
+                        <Link
+                          href={`/chess/games?gameId=${encodeURIComponent(extractedGameId)}`}
+                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 py-2.5 text-[13px] font-bold text-orange-800 shadow-sm transition hover:bg-orange-100 dark:border-orange-800/50 dark:bg-orange-950/30 dark:text-orange-200 dark:hover:bg-orange-900/40"
+                        >
+                          <Swords className="h-4 w-4 shrink-0" aria-hidden />
+                          Train these positions
+                        </Link>
+                      )}
                     </>
                   ) : (
                     <div className="flex shrink-0 flex-col gap-2">
@@ -1694,8 +1771,8 @@ function AnalysisShell({
                 {!hasGame ? (
                   <>
                     <ChessComLoader
-                      initialUsername="kentran0209"
-                      onPick={(g) => onLoadPgn(g.pgn)}
+                      initialUsername={DEFAULT_CHESS_COM_USERNAME}
+                      onPick={onPickGame}
                     />
                     {error ? (
                       <p className="rounded-md bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-200">
@@ -1715,6 +1792,24 @@ function AnalysisShell({
                       </button>
                     ) : null}
 
+                    {extractedCount !== null && (
+                      <div className="flex flex-col gap-1.5">
+                        <p className={`rounded-md px-2 py-1.5 text-[11px] font-medium ${extractedCount > 0 ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200" : "bg-zinc-50 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"}`}>
+                          {extractedCount > 0
+                            ? `${extractedCount} mistake${extractedCount === 1 ? "" : "s"} added to From my games`
+                            : "No mistakes found — clean game!"}
+                        </p>
+                        {extractedCount > 0 && extractedGameId && (
+                          <Link
+                            href={`/chess/games?gameId=${encodeURIComponent(extractedGameId)}`}
+                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-2.5 py-1.5 text-[11px] font-semibold text-orange-800 transition hover:bg-orange-100 dark:border-orange-800/50 dark:bg-orange-950/30 dark:text-orange-200 dark:hover:bg-orange-900/40"
+                          >
+                            <Swords className="h-3 w-3 shrink-0" aria-hidden />
+                            Train these positions
+                          </Link>
+                        )}
+                      </div>
+                    )}
                     {!analyzed ? (
                       <div className="flex flex-col gap-2">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">

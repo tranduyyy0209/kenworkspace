@@ -1764,7 +1764,7 @@ export const enTranslations = {
     ieltsHubPractice: "Practice",
     ieltsHubSinglePassages: "Single passages",
     ieltsHubFullTest: "Full test",
-    ieltsHubCambridgeRange: "Cambridge IELTS Academic · Cam 10–20",
+    ieltsHubCambridgeRange: "Cambridge IELTS Academic · Cam 10–21",
     ieltsHubCambridgeLibrary: "Cambridge library",
     ieltsHubPracticeByType: "Practice by question type →",
     ieltsHubByQuestionType: "Practice by question type",
