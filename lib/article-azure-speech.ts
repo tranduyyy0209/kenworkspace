@@ -19,16 +19,25 @@ async function fetchAzureTtsUrl(text: string, voice: string): Promise<string> {
   const hit = audioUrlCache.get(key);
   if (hit) return hit;
 
-  const res = await fetch("/api/azure-tts", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, voice }),
-  });
-  if (!res.ok) throw new Error("azure_tts_unavailable");
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  audioUrlCache.set(key, url);
-  return url;
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await sleep(800 * attempt);
+    try {
+      const res = await fetch("/api/azure-tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, voice }),
+      });
+      if (!res.ok) throw new Error(`azure_tts_unavailable:${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      audioUrlCache.set(key, url);
+      return url;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
 }
 
 export type ArticleAzureSpeechHandle = {
@@ -46,7 +55,7 @@ export function startArticleAzureSpeech(
     rate?: number;
     voice?: string;
     onSentenceIndex: (index: number) => void;
-    onState: (state: "playing" | "paused" | "idle") => void;
+    onState: (state: "playing" | "paused" | "idle" | "buffering") => void;
   },
 ): ArticleAzureSpeechHandle {
   const signal = { stopped: false };
@@ -127,6 +136,11 @@ export function startArticleAzureSpeech(
       prefetchAhead(i);
 
       if (spoken) {
+        // Show buffering only if audio not already preloaded
+        const alreadyCached =
+          audioUrlCache.has(`${voice}:${spoken}`) || preloadedAudios.has(spoken);
+        if (!alreadyCached) opts.onState("buffering");
+
         try {
           const url = await fetchAzureTtsUrl(spoken, voice);
           if (signal.stopped) break;
@@ -152,11 +166,12 @@ export function startArticleAzureSpeech(
               resolve();
               return;
             }
+            opts.onState("playing");
             void audio.play().catch(reject);
           });
         } catch {
-          opts.onState("idle");
-          return;
+          // Skip failed sentence and continue rather than stopping entirely
+          opts.onState("playing");
         }
       }
 

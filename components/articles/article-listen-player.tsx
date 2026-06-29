@@ -808,6 +808,8 @@ export function ArticleListenPlayer({
       );
       browserSentenceIdxRef.current = idx;
       setListenProgressIdx(idx);
+      // Set highlight immediately (synchronous) so it's visible during the initial fetch
+      applyDomHighlight(idx);
       requestAnimationFrame(() => {
         tryInjectListenMarkers();
         applyDomHighlight(idx);
@@ -828,6 +830,7 @@ export function ArticleListenPlayer({
         onState: (state) => {
           if (state === "playing") setListenState("playing");
           else if (state === "paused") setListenState("paused");
+          else if (state === "buffering") setListenState("buffering");
           else {
             setListenProgressIdx(-1);
             setActiveArticleListenSentence(-1, articleBodyRef.current);
