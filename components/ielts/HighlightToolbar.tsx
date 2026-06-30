@@ -11,7 +11,6 @@ import {
   Layers,
   MessageSquareDot,
   Move,
-  Sparkles,
 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { ieltsSelectionNoteShortcutLabel } from "@/lib/ielts-selection-note-shortcut";
@@ -134,17 +133,6 @@ export function HighlightToolbar({
             <BookOpen className="h-4 w-4 text-sky-600 dark:text-sky-400" />
           </SelectionBubbleAction>
         ) : null}
-        {onReview ? (
-          <SelectionBubbleAction
-            title={t("selectionExplainAi")}
-            kbd="E"
-            onClick={() => selectedText && onReview(selectedText)}
-            disabled={!selectedText}
-            hoverClassName="hover:bg-sky-50 dark:hover:bg-sky-950/40"
-          >
-            <Sparkles className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-          </SelectionBubbleAction>
-        ) : null}
         {embedded && stackDrag ? (
           <SelectionBubbleAction
             title={t("selectionMoveHint")}
@@ -231,19 +219,6 @@ export function HighlightToolbar({
           {t("flashcardButton")}
         </button>
       </Tooltip>
-      {onReview ? (
-        <Tooltip content={t("inlineReviewButton")}>
-          <button
-            type="button"
-            onClick={() => selectedText && onReview(selectedText)}
-            disabled={!selectedText}
-            className="flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-violet-50 hover:text-violet-800 dark:text-zinc-200 dark:hover:bg-violet-950/30 dark:hover:text-violet-200 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <MessageSquareDot className="h-3.5 w-3.5" />
-            {t("inlineReviewButton")}
-          </button>
-        </Tooltip>
-      ) : null}
       {onNote ? (
         <Tooltip content={`${t("highlightNoteButton")} (${noteShortcutKbd})`}>
           <button

@@ -140,8 +140,16 @@ export function parseStructuredCompletionFromBody(
         instructionSub = subLines.join("\n");
     }
 
-    const title = lines[i] ?? "";
-    i++;
+    // If the candidate title contains inline blanks or bullet chars, it's a
+    // compact/collapsed table dump (not a heading) — skip it silently.
+    let title = "";
+    if (i < lines.length) {
+        const candidate = lines[i]!;
+        if (!hasInlineBlank(candidate) && !/[●•]/.test(candidate)) {
+            title = candidate;
+        }
+        i++;
+    }
 
     const sections: NotesSection[] = [];
     const isBullet = (l: string) => /^(?:●|•|-)/.test(l);

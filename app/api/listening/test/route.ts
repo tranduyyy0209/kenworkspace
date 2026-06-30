@@ -17,6 +17,9 @@ export async function GET(req: Request) {
   const partContent = getPartContent(setId, testId);
   const evidenceRows = getBundledListeningEvidenceRows(setId, testId);
   return NextResponse.json({ testData, partContent, evidenceRows }, {
-    headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" },
+    headers: {
+      "Cache-Control": "private, max-age=3600",
+      "Netlify-CDN-Cache-Control": "no-store",
+    },
   });
 }

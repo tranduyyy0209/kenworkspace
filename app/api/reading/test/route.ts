@@ -15,6 +15,9 @@ export async function GET(req: Request) {
   }
   const content = getReadingContent(setId, testId);
   return NextResponse.json({ data, content }, {
-    headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" },
+    headers: {
+      "Cache-Control": "private, max-age=3600",
+      "Netlify-CDN-Cache-Control": "no-store",
+    },
   });
 }

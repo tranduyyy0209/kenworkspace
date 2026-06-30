@@ -54,6 +54,7 @@ function parseSense(raw: unknown): DictionarySense | null {
     phrasalVerbs: asStringArray(o.phrasalVerbs),
     synonyms: asStringArray(o.synonyms),
     antonyms: asStringArray(o.antonyms),
+    paraphrases: asStringArray(o.paraphrases),
     examples: asStringArray(o.examples),
   };
 }

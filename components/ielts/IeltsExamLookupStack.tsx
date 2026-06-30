@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Check, CornerDownLeft, MessageSquareDot, X } from "lucide-react";
 import { HighlightToolbar } from "@/components/ielts/HighlightToolbar";
 import { LookupPanelHeader } from "@/components/lookup/lookup-panel-header";
@@ -64,10 +64,10 @@ export function IeltsExamLookupStack({
   const [commentText, setCommentText] = useState("");
   const [detailOpen, setDetailOpen] = useState(false);
 
-  const selection = {
-    text: toolbar.selectedText,
-    sentenceContext: toolbar.sentenceContext,
-  };
+  const selection = useMemo(
+    () => ({ text: toolbar.selectedText, sentenceContext: toolbar.sentenceContext }),
+    [toolbar.selectedText, toolbar.sentenceContext],
+  );
   const {
     lookupOpen,
     translateLoading,

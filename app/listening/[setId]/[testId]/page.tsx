@@ -260,6 +260,7 @@ export default function ListeningTestPage() {
     "listening",
     setId,
     testId,
+    submitted,
   );
   const [showFlashcardModal, setShowFlashcardModal] = useState(false);
   const [flashcardInitialWord, setFlashcardInitialWord] = useState("");

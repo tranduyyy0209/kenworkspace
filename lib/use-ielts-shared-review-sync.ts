@@ -16,6 +16,7 @@ export function useIeltsSharedReviewSync(
   examType: IeltsSharedReviewExamType,
   setId: string,
   testId: string,
+  disabled = false,
 ) {
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const mountedRef = useRef(false);
@@ -55,6 +56,7 @@ export function useIeltsSharedReviewSync(
   useEffect(() => {
     if (!loadedRef.current || skipSaveRef.current) return;
     if (!setId || !testId) return;
+    if (disabled) return;
     const timer = window.setTimeout(() => {
       if (!mountedRef.current) return;
       void saveSharedIeltsReviews(

@@ -156,42 +156,37 @@ async function translateDetailed(
     context?: string,
 ): Promise<TranslationLookupResult> {
     const toVietnamese = targetLang.toLowerCase().includes("vietnamese");
-    const learnerNote = toVietnamese
-        ? "Explain meanings, notes, and register in natural Vietnamese. Examples can be short bilingual (English → Vietnamese) when helpful."
-        : "Explain meanings, notes, and register in clear English. Examples can be short bilingual when helpful.";
+    const noteLang = toVietnamese ? "Vietnamese" : "English";
+    const schema = JSON.stringify(DETAILED_JSON_SCHEMA);
+
+    const systemPrompt = [
+        `You help ${sourceLang} learners understand vocabulary when reading.`,
+        `Translate "${trimmed}" from ${sourceLang} to ${targetLang}.`,
+        context
+            ? "Use the context sentence to pick the best sense and fill contextTranslation with a natural full-sentence translation."
+            : "If multiple common senses exist, list up to 3 (one per part of speech when relevant).",
+        `Meanings, notes, and register must be in ${noteLang}. Include at most 1 short example per sense.`,
+        "Include ipaUs only when the source is English.",
+        "relatedWords: 2–5 useful English synonyms or collocations — ALWAYS in English.",
+        `Reply ONLY with a JSON object matching this schema: ${schema}`,
+    ].join(" ");
 
     const userContent = context
         ? `Word/phrase: "${trimmed}"\nContext sentence: ${context}`
         : `Word/phrase: "${trimmed}"`;
 
-    const response = await openai.responses.create({
+    const response = await openai.chat.completions.create({
         model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
-        input: [
-            {
-                role: "system",
-                content: [
-                    `You help ${sourceLang} learners understand vocabulary when reading.`,
-                    `Translate "${trimmed}" from ${sourceLang} to ${targetLang}.`,
-                    context
-                        ? "Use the context sentence to pick the best sense and fill contextTranslation with a natural full-sentence translation."
-                        : "If multiple common senses exist, list up to 3 (one per part of speech when relevant).",
-                    learnerNote,
-                    "Include ipaUs only when the source is English.",
-                    "relatedWords: 2–5 useful English synonyms, collocations, or set phrases for the headword — ALWAYS in English (never Vietnamese), even when translation and senses are in Vietnamese.",
-                ].join(" "),
-            },
+        messages: [
+            { role: "system", content: systemPrompt },
             { role: "user", content: userContent },
         ],
-        text: {
-            format: {
-                type: "json_schema",
-                name: "translation_lookup",
-                schema: DETAILED_JSON_SCHEMA,
-            },
-        },
+        response_format: { type: "json_object" },
+        max_tokens: 600,
     });
 
-    const parsed = detailedResultSchema.parse(JSON.parse(response.output_text));
+    const raw = response.choices[0]?.message?.content ?? "{}";
+    const parsed = detailedResultSchema.parse(JSON.parse(raw));
     return {
         translation: parsed.translation,
         ipaUs: parsed.ipaUs?.trim() || undefined,

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { supabaseServer } from "@/lib/supabase-server";
+import { supabaseForUserData } from "@/lib/supabase-server";
 export async function GET(req: Request) {
     const user = await getAuthUser(req);
     if (!user)
@@ -11,7 +11,7 @@ export async function GET(req: Request) {
         const testId = url.searchParams.get("testId");
         const partParam = url.searchParams.get("part");
         const fullTest = url.searchParams.get("fullTest") === "1";
-        let q = supabaseServer
+        let q = supabaseForUserData()
             .from("listening_history")
             .select("id,set_id,test_id,set_label,test_label,correct_count,total_count,band,date,answers,part")
             .eq("user_id", user.id);
@@ -65,7 +65,7 @@ export async function POST(req: Request) {
             typeof totalCount !== "number") {
             return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
         }
-        const { error } = await supabaseServer.from("listening_history").insert({
+        const { error } = await supabaseForUserData().from("listening_history").insert({
             user_id: user.id,
             set_id: setId,
             test_id: testId,

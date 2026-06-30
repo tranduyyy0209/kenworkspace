@@ -48,7 +48,7 @@ export function resolveDolphinProfileGeoRegion(
     if (/^america\//i.test(forcedTz)) return "us";
   }
 
-  return "us";
+  return "vn";
 }
 
 /** @deprecated Bulk create uses per-profile geo — see `randomProfileTimezoneGeolocation()`. */

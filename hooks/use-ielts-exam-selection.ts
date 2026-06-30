@@ -212,15 +212,6 @@ export function useIeltsExamSelection({
         if (!tryOpenToolbar("lookup")) openToolbarFromRange(range!, "lookup");
         return true;
       }
-      if (key === "e" || key === "E") {
-        if (actions.explain && word) {
-          actions.explain(word, sentenceContext);
-          clearToolbar();
-          return true;
-        }
-        if (!tryOpenToolbar("explain")) openToolbarFromRange(range!, "explain");
-        return true;
-      }
       if (key === "Delete" || key === "Backspace") {
         const hid = info.highlightId ?? current?.highlightId;
         if (!hid) return false;

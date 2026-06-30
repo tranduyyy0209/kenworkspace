@@ -23,6 +23,13 @@ export function getSelectionHighlightInfo(sel: Selection | null, highlights: Hig
     if (!segment && options?.transcriptRoot?.contains(range.startContainer)) {
         segment = options.transcriptRoot.querySelector<HTMLElement>("[data-segment-id]");
     }
+    // Word-expansion may push startContainer outside the segment (e.g. into a
+    // passage title that shares text with the passage). Fall back to the end
+    // container's segment and clamp start to 0.
+    const startOutsideSegment = !segment;
+    if (!segment) {
+        segment = closestSegmentEl(range.endContainer);
+    }
     if (!segment)
         return null;
     const segmentId = segment.getAttribute("data-segment-id");
@@ -39,7 +46,9 @@ export function getSelectionHighlightInfo(sel: Selection | null, highlights: Hig
             return -1;
         }
     };
-    const rawStart = offsetTo(range.startContainer, range.startOffset);
+    const rawStart = startOutsideSegment
+        ? 0
+        : offsetTo(range.startContainer, range.startOffset);
     if (rawStart < 0)
         return null;
     let rawEnd: number;

@@ -78,7 +78,7 @@ export const notesContentClass =
     "text-base leading-8 text-zinc-900 dark:text-zinc-50 [&_input]:h-8 [&_input]:min-w-[6.5rem] [&_input]:border-zinc-300 [&_input]:bg-white [&>span]:align-baseline dark:[&_input]:border-zinc-600 dark:[&_input]:bg-zinc-950 [&_.whitespace-pre-line]:leading-8 [&>*:first-child]:mt-0 [&>*:first-child]:pt-0 [&>*+*]:mt-2.5";
 /** NotesStructuredRenderer — gọn hơn notesContentClass (bullet lists, Part 4). */
 export const notesStructuredContentClass =
-    "text-base leading-normal text-zinc-900 dark:text-zinc-50 space-y-1 [&_input]:h-7 [&_input]:min-w-[4.5rem] [&_input]:max-w-[6rem] [&_input]:px-2 [&_input]:text-base [&_input]:border-zinc-300 [&_input]:bg-white dark:[&_input]:border-zinc-600 dark:[&_input]:bg-zinc-950 [&>*:first-child]:mt-0";
+    "text-base leading-relaxed text-zinc-900 dark:text-zinc-50 space-y-2.5 [&_input]:h-7 [&_input]:min-w-[4.5rem] [&_input]:max-w-[6rem] [&_input]:px-2 [&_input]:text-base [&_input]:border-zinc-300 [&_input]:bg-white dark:[&_input]:border-zinc-600 dark:[&_input]:bg-zinc-950 [&>*:first-child]:mt-0";
 export const notesSectionGapClass = "mt-4";
 export const notesTitleCenteredClass =
     "mb-1 text-center text-base font-bold text-zinc-900 dark:text-zinc-100";

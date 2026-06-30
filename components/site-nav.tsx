@@ -31,6 +31,7 @@ import {
   History,
   Home,
   Languages,
+  Layers,
   LayoutDashboard,
   LibraryBig,
   LogIn,
@@ -54,6 +55,7 @@ import {
   Youtube,
   type LucideIcon,
 } from "lucide-react";
+import Link from "next/link";
 import {
   dailyNewsHubHref,
   parseDailyNewsHubSrc,
@@ -442,16 +444,33 @@ function IeltsExpandedNavLinks({
         .map((link) => {
           const active = isActive(pathname, link.href);
           const Icon = link.icon;
+          const isReadingLink = link.href === "/ielts/reading";
+          const onReadingPath = isReadingLink && isIeltsReadingPath(pathname);
+          const paraActive = pathname === "/reading/paraphrase";
           return (
-            <NavSidebarRow
-              key={link.href}
-              href={link.href}
-              labelKey={link.labelKey}
-              onLinkClick={onLinkClick}
-              className={[rowBase, active ? rowActive : rowIdle].join(" ")}
-              active={active}
-              icon={Icon}
-            />
+            <div key={link.href}>
+              <NavSidebarRow
+                href={link.href}
+                labelKey={link.labelKey}
+                onLinkClick={onLinkClick}
+                className={[rowBase, active ? rowActive : rowIdle].join(" ")}
+                active={active}
+                icon={Icon}
+              />
+              {isReadingLink && (onReadingPath || paraActive) ? (
+                <Link
+                  href="/reading/paraphrase"
+                  onClick={onLinkClick}
+                  className={[
+                    "group flex items-center gap-3 rounded-r-xl py-2 pr-4 text-sm transition-all duration-200",
+                    paraActive ? NAV_LINK_SUB_ACTIVE : NAV_LINK_SUB_IDLE,
+                  ].join(" ")}
+                >
+                  <Layers className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                  Paraphrase
+                </Link>
+              ) : null}
+            </div>
           );
         })}
       {matchKey(ieltsSpeakingHub.labelKey)

@@ -48,6 +48,7 @@ export type EditableFieldId =
   | "phrasalVerbs"
   | "synonyms"
   | "antonyms"
+  | "paraphrases"
   | "example-0"
   | "example-1"
   | "reading";
@@ -328,6 +329,17 @@ export function EditableSenseFields({
         editing={editing === "antonyms"}
         onStartEdit={() => setEditing("antonyms")}
         onChange={(items) => patch({ antonyms: items })}
+        onDone={() => setEditing(null)}
+        hideWhenEmpty={false}
+        placeholder={chipPh}
+      />
+
+      <ChipEditor
+        label={t("paraphrases")}
+        value={sense.paraphrases ?? []}
+        editing={editing === "paraphrases"}
+        onStartEdit={() => setEditing("paraphrases")}
+        onChange={(items) => patch({ paraphrases: items })}
         onDone={() => setEditing(null)}
         hideWhenEmpty={false}
         placeholder={chipPh}

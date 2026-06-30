@@ -98,6 +98,9 @@ import {
     getThanhLoanReadingPartHtml,
     hasThanhLoanReadingContent,
 } from "@/lib/thanh-loan-reading-content";
+import { ReadingPassageChatPanel } from "@/components/ielts/ReadingPassageChatPanel";
+import { ReadingParaphraseNotesPanel } from "@/components/ielts/ReadingParaphraseNotesPanel";
+import { useParaphraseHighlight } from "@/hooks/use-paraphrase-highlight";
 const TOTAL_PARTS = 3;
 const READING_PART_KEYS: Record<number, TranslationKey> = {
     1: "readingPart1",
@@ -165,6 +168,7 @@ export default function ReadingTestPage() {
         "reading",
         setId,
         testId,
+        submitted,
     );
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
@@ -191,7 +195,7 @@ export default function ReadingTestPage() {
     const [pdfExporting, setPdfExporting] = useState(false);
     const [thanhLoanAvailable, setThanhLoanAvailable] = useState(false);
     const [passagePanel, setPassagePanel] = useState<
-        "passage" | "translate" | "analysis"
+        "passage" | "translate" | "analysis" | "chat" | "para"
     >("passage");
     const [thanhLoanPart, setThanhLoanPart] = useState<{
         html: string;
@@ -1030,7 +1034,7 @@ export default function ReadingTestPage() {
     const showThanhLoanTabs = submitted && thanhLoanAvailable;
     const passageHeader = (
         <div className="shrink-0 border-b border-zinc-200 bg-zinc-50/80 px-3 py-1.5 dark:border-zinc-700 dark:bg-zinc-950/80">
-            {showThanhLoanTabs ? (
+            {submitted ? (
                 <div className="mb-1.5 flex flex-wrap gap-1 rounded-lg border border-zinc-200 bg-white p-0.5 text-xs dark:border-zinc-600 dark:bg-zinc-900">
                     <button
                         type="button"
@@ -1043,7 +1047,7 @@ export default function ReadingTestPage() {
                     >
                         {t("thanhLoanSolutionTabPassage")}
                     </button>
-                    {thanhLoanSplit?.hasTranslate !== false ? (
+                    {showThanhLoanTabs && thanhLoanSplit?.hasTranslate !== false ? (
                         <button
                             type="button"
                             onClick={() => setPassagePanel("translate")}
@@ -1056,7 +1060,7 @@ export default function ReadingTestPage() {
                             {t("thanhLoanSolutionSubtabTranslate")}
                         </button>
                     ) : null}
-                    {thanhLoanSplit?.hasAnalysis !== false ? (
+                    {showThanhLoanTabs && thanhLoanSplit?.hasAnalysis !== false ? (
                         <button
                             type="button"
                             onClick={() => setPassagePanel("analysis")}
@@ -1069,6 +1073,28 @@ export default function ReadingTestPage() {
                             {t("thanhLoanSolutionSubtabAnalysis")}
                         </button>
                     ) : null}
+                    <button
+                        type="button"
+                        onClick={() => setPassagePanel("chat")}
+                        className={`rounded-md px-2 py-0.5 font-medium transition ${
+                            passagePanel === "chat"
+                                ? "bg-violet-600 text-white dark:bg-violet-500"
+                                : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
+                        }`}
+                    >
+                        Chat
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setPassagePanel("para")}
+                        className={`rounded-md px-2 py-0.5 font-medium transition ${
+                            passagePanel === "para"
+                                ? "bg-amber-600 text-white dark:bg-amber-500"
+                                : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
+                        }`}
+                    >
+                        Para
+                    </button>
                 </div>
             ) : null}
             <h3 className="min-w-0 truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -1113,14 +1139,25 @@ export default function ReadingTestPage() {
     );
     const passageBody = (
         <div className="ielts-reading-passage-body flex min-h-0 flex-1 flex-col text-base leading-relaxed text-zinc-700 select-text dark:text-zinc-300">
-            {(passagePanel === "translate" || passagePanel === "analysis") &&
+            {passagePanel === "chat" && setId && testId ? (
+                <ReadingPassageChatPanel
+                    passageText={passage?.content ?? ""}
+                    passageTitle={passage?.title}
+                />
+            ) : passagePanel === "para" && setId && testId ? (
+                <ReadingParaphraseNotesPanel
+                    setId={setId}
+                    testId={testId}
+                    currentPart={currentPart}
+                />
+            ) : (passagePanel === "translate" || passagePanel === "analysis") &&
             thanhLoanPart ? (
                 <ThanhLoanSolutionPanel
                     html={thanhLoanPart.html}
                     sourceUrl={thanhLoanPart.sourceUrl}
                     title={thanhLoanPart.title}
                     part={currentPart}
-                    view={passagePanel}
+                    view={passagePanel as "translate" | "analysis"}
                     onJumpToQuestionNumber={(n) => handleReviewQuestionFocus(n)}
                 />
             ) : thanhLoanLoading &&

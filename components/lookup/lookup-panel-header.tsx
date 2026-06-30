@@ -1,10 +1,11 @@
 "use client";
 
-import { BookOpen } from "lucide-react";
+import { BookOpen, GripVertical } from "lucide-react";
 import { WordPronounceButton } from "@/components/word-pronounce-button";
 import { VocabYoutubeButton } from "@/components/vocab/VocabYoutubeButton";
 import { useI18n } from "@/components/i18n-provider";
 import { flashcardHeadingParenthetical } from "@/lib/flashcard-display";
+import { useLookupStackDragOptional } from "@/components/lookup/lookup-stack-drag-context";
 
 type Props = {
     word: string;
@@ -27,6 +28,7 @@ export function LookupPanelHeader({
     onLookup,
 }: Props) {
     const { t } = useI18n();
+    const stackDrag = useLookupStackDragOptional();
     const headingMeta = flashcardHeadingParenthetical(
         partOfSpeech?.trim() ?? "",
         ipa,
@@ -37,6 +39,17 @@ export function LookupPanelHeader({
 
     return (
         <div className="flex shrink-0 items-center gap-2 border-b border-zinc-100 px-3 py-2 dark:border-zinc-800">
+            {stackDrag ? (
+                <span
+                    className="flex cursor-grab touch-none items-center text-zinc-300 hover:text-zinc-400 active:cursor-grabbing dark:text-zinc-600 dark:hover:text-zinc-500"
+                    onPointerDown={(e) => { e.stopPropagation(); stackDrag.onPointerDown(e); }}
+                    onPointerMove={stackDrag.onPointerMove}
+                    onPointerUp={stackDrag.onPointerUp}
+                    onPointerCancel={stackDrag.onPointerUp}
+                >
+                    <GripVertical className="h-4 w-4" aria-hidden />
+                </span>
+            ) : null}
             <p className="min-w-0 flex-1 truncate text-xs leading-snug">
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">{word}</span>
                 {headingMeta ? (

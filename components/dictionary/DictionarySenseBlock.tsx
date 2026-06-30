@@ -69,6 +69,8 @@ export function DictionarySenseBlock({
     !hideEmptySections || hasChipItems(sense.synonyms);
   const showAntonyms =
     !hideEmptySections || hasChipItems(sense.antonyms);
+  const showParaphrases =
+    !hideEmptySections || hasChipItems(sense.paraphrases);
   const showExamples =
     !hideEmptySections || displayExamples.length > 0;
 
@@ -136,6 +138,19 @@ export function DictionarySenseBlock({
           <div className={dense ? "mt-0.5" : "mt-1"}>
             <DictionaryInlineChips
               items={sense.antonyms}
+              naLabel={t("na")}
+              dense={dense}
+              hideWhenEmpty={hideEmptySections}
+            />
+          </div>
+        </div>
+      ) : null}
+      {showParaphrases ? (
+        <div>
+          <p className={labelClass}>{t("paraphrases")}</p>
+          <div className={dense ? "mt-0.5" : "mt-1"}>
+            <DictionaryInlineChips
+              items={sense.paraphrases ?? []}
               naLabel={t("na")}
               dense={dense}
               hideWhenEmpty={hideEmptySections}

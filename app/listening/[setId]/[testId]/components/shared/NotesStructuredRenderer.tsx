@@ -33,7 +33,8 @@ type RendererProps = {
     pdfMode?: boolean;
     tutorAvailable?: boolean;
 } & ListeningReviewExplanationProps;
-function renderInlinePart(part: InlinePart, key: string | number, textSegmentId: string, props: {
+
+type InlineProps = {
     answers: Record<number, string>;
     updateAnswer: (qNum: number, value: string) => void;
     isCorrect: (qNum: number) => boolean | null;
@@ -45,7 +46,9 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
     pdfMode?: boolean;
     tutorAvailable?: boolean;
     scrollToAnswer?: ((qNum: number) => void) | null;
-} & ListeningReviewExplanationProps): React.ReactNode {
+} & ListeningReviewExplanationProps;
+
+function renderInlinePart(part: InlinePart, key: string | number, textSegmentId: string, props: InlineProps): React.ReactNode {
     if (part.type === "text") {
         if (part.boldLabel) {
             return (<HighlightableSegment key={key} id={textSegmentId} as="strong" className="font-semibold text-zinc-900 dark:text-zinc-100">
@@ -63,76 +66,72 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
         props.getCorrectAnswerText
         ? props.getCorrectAnswerText(qNum)
         : null;
-    const preloadedExplanation = props.getPreloadedExplanation?.(qNum) ?? null;
-    const detailedExplanation = props.getDetailedExplanation?.(qNum) ?? null;
     const showInlineHint = Boolean(
         props.compactInlineBlank && props.submitted && correct === false && correctText,
     );
-    const showReviewBlock = props.submitted && !props.pdfMode && correct !== null;
+    // In compact mode, feedback is rendered below each line node by renderCompactFeedbacks
+    const showReviewBlock = props.submitted && !props.pdfMode && correct !== null && !props.compactInlineBlank;
     if (props.compactInlineBlank) {
         return (
             <span
                 key={key}
                 id={`reading-answer-${qNum}`}
-                className="mx-0.5 inline-flex flex-col items-start gap-1 align-baseline whitespace-normal"
+                className="mx-0.5 inline-flex flex-wrap items-baseline gap-0.5 align-baseline whitespace-normal"
                 data-question-number={qNum}
             >
-                <span className="inline-flex flex-wrap items-baseline gap-0.5 align-baseline">
-                    <QBadge
-                        qNum={qNum}
-                        correct={correct}
-                        variant={props.badgeVariant}
+                <QBadge
+                    qNum={qNum}
+                    correct={correct}
+                    variant={props.badgeVariant}
+                />
+                {props.pdfMode ? (
+                    <PdfFillBlank value={props.answers[qNum]} />
+                ) : props.submitted ? (
+                    <span
+                        aria-label={`Answer ${qNum}`}
+                        className={`inline-flex h-8 items-center rounded-md border px-3 text-base text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 ${props.defaultWidth} ${
+                            correct === true
+                                ? "border-emerald-600/70 bg-white dark:border-emerald-500/60"
+                                : correct === false
+                                  ? "border-red-500/80 bg-white dark:border-red-500/70"
+                                  : "border-zinc-300 dark:border-zinc-600"
+                        }`}
+                    >
+                        {props.answers[qNum] ?? ""}
+                    </span>
+                ) : (
+                    <input
+                        type="text"
+                        value={props.answers[qNum] ?? ""}
+                        onChange={(e) =>
+                            props.updateAnswer(qNum, e.target.value)
+                        }
+                        aria-label={`Answer ${qNum}`}
+                        className={inputClass(correct, props.defaultWidth)}
                     />
-                    {props.pdfMode ? (
-                        <PdfFillBlank value={props.answers[qNum]} />
-                    ) : (
-                        <input
-                            type="text"
-                            value={props.answers[qNum] ?? ""}
-                            onChange={(e) =>
-                                props.updateAnswer(qNum, e.target.value)
-                            }
-                            disabled={props.submitted}
-                            aria-label={`Answer ${qNum}`}
-                            className={inputClass(correct, props.defaultWidth)}
-                        />
-                    )}
-                    {showInlineHint ? (
-                        <button
-                            type="button"
-                            onClick={() => props.scrollToAnswer?.(qNum)}
-                            className="inline-flex cursor-pointer items-baseline gap-0.5 rounded-sm hover:bg-zinc-100 dark:hover:bg-zinc-800/80"
+                )}
+                {showInlineHint ? (
+                    <button
+                        type="button"
+                        onClick={() => props.scrollToAnswer?.(qNum)}
+                        className="inline-flex cursor-pointer items-baseline gap-0.5 rounded-sm hover:bg-zinc-100 dark:hover:bg-zinc-800/80"
+                    >
+                        <span
+                            className={ieltsCorrectAnswerArrowClass}
+                            aria-hidden
                         >
-                            <span
-                                className={ieltsCorrectAnswerArrowClass}
-                                aria-hidden
-                            >
-                                →
-                            </span>
-                            <span className={ieltsCorrectAnswerHintClass}>
-                                {correctText}
-                            </span>
-                        </button>
-                    ) : null}
-                </span>
-                {showReviewBlock ? (
-                    <ListeningAnswerFeedback
-                        correct={correct}
-                        correctText={correctText}
-                        submitted={props.submitted}
-                        preloadedExplanation={preloadedExplanation}
-                        detailedExplanation={detailedExplanation}
-                        questionNumber={qNum}
-                        showExplanation={props.showExplanation}
-                        onJumpToEvidence={props.onJumpToEvidence}
-                        reviewedStoragePrefix={props.reviewedStoragePrefix}
-                        hideCorrectLine={showInlineHint}
-                        compact={props.compactInlineBlank}
-                    />
+                            →
+                        </span>
+                        <span className={ieltsCorrectAnswerHintClass}>
+                            {correctText}
+                        </span>
+                    </button>
                 ) : null}
             </span>
         );
     }
+    const preloadedExplanation = props.getPreloadedExplanation?.(qNum) ?? null;
+    const detailedExplanation = props.getDetailedExplanation?.(qNum) ?? null;
     return (
         <span
             key={key}
@@ -190,11 +189,46 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
         </span>
     );
 }
+
+/** Renders ListeningAnswerFeedback blocks below a line for all blanks in compact inline mode. */
+function renderCompactFeedbacks(parts: InlinePart[], props: InlineProps): React.ReactNode {
+    if (!props.compactInlineBlank || !props.submitted || props.pdfMode) return null;
+    const blanks = parts.filter((p): p is Extract<InlinePart, { type: "blank" }> => p.type === "blank");
+    if (blanks.length === 0) return null;
+    const feedbacks = blanks.map(({ qNum }) => {
+        const correct = props.isCorrect(qNum);
+        if (correct === null) return null;
+        const preloadedExplanation = props.getPreloadedExplanation?.(qNum) ?? null;
+        const detailedExplanation = props.getDetailedExplanation?.(qNum) ?? null;
+        const correctText =
+            correct === false && props.getCorrectAnswerText
+                ? props.getCorrectAnswerText(qNum)
+                : null;
+        return (
+            <ListeningAnswerFeedback
+                key={qNum}
+                correct={correct}
+                correctText={correctText}
+                submitted={props.submitted}
+                preloadedExplanation={preloadedExplanation}
+                detailedExplanation={detailedExplanation}
+                questionNumber={qNum}
+                showExplanation={props.showExplanation}
+                onJumpToEvidence={props.onJumpToEvidence}
+                reviewedStoragePrefix={props.reviewedStoragePrefix}
+                compact
+            />
+        );
+    }).filter((f): f is React.ReactElement => f !== null);
+    if (feedbacks.length === 0) return null;
+    return <div className="mt-1.5 space-y-1 pl-1">{feedbacks}</div>;
+}
+
 function renderNode(
     node: NotesNode,
     nodeIndex: number,
     segmentIdPrefix: string,
-    inlineProps: Parameters<typeof renderInlinePart>[3],
+    inlineProps: InlineProps,
     bulletStyle?: import("@/lib/listening-notes-schema").NotesBulletStyle,
 ): React.ReactNode {
     const segId = `${segmentIdPrefix}-${nodeIndex}`;
@@ -203,10 +237,17 @@ function renderNode(
             return (<p key={nodeIndex} className={`${notesTitleCenteredClass} mb-0.5`}>
           <HighlightableSegment id={segId}>{node.text}</HighlightableSegment>
         </p>);
-        case "paragraph":
-            return (<p key={nodeIndex} className="leading-normal">
-          {node.parts.map((p, i) => renderInlinePart(p, i, `${segId}-p${i}`, inlineProps))}
-        </p>);
+        case "paragraph": {
+            const feedbacks = renderCompactFeedbacks(node.parts, inlineProps);
+            return (
+                <div key={nodeIndex}>
+                    <p className="leading-normal">
+                        {node.parts.map((p, i) => renderInlinePart(p, i, `${segId}-p${i}`, inlineProps))}
+                    </p>
+                    {feedbacks}
+                </div>
+            );
+        }
         case "bullet": {
             const hyphenPlus =
                 bulletStyle === "hyphen-plus" || bulletStyle === "hyphen-circle";
@@ -221,8 +262,8 @@ function renderNode(
                             : /^\s*\+\s*/
                         : /^\s*-\s*/
                     : isSub
-                      ? /^\s*(?:\u2013|-|\u2022|●|•)\s+/
-                      : /^\s*(?:●|•|\u2022)\s+/;
+                      ? /^\s*(?:–|-|•|●|•)\s+/
+                      : /^\s*(?:●|•|•)\s+/;
                 const t = parts[0].text.replace(re, "");
                 if (t === parts[0].text)
                     return parts;
@@ -245,23 +286,34 @@ function renderNode(
                 : isSub
                   ? "–"
                   : "•";
-            return (<div key={nodeIndex} className={`flex items-baseline gap-1.5 leading-normal ${isSub ? "pl-3 sm:pl-5" : ""}`}>
-          {marker ? (<span className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200" aria-hidden>
-              {marker}
-            </span>) : null}
-          <span className="min-w-0 flex-1">
-            {displayParts.map((p, i) => renderInlinePart(p, i, `${segId}-p${i}`, inlineProps))}
-          </span>
-        </div>);
-        }
-        case "row":
+            const feedbacks = renderCompactFeedbacks(node.parts, inlineProps);
             return (
-                <div key={nodeIndex} className="leading-normal">
-                    {node.parts.map((p, i) =>
-                        renderInlinePart(p, i, `${segId}-p${i}`, inlineProps),
-                    )}
+                <div key={nodeIndex} className={isSub ? "pl-3 sm:pl-5" : ""}>
+                    <div className={`flex items-baseline gap-1.5 leading-normal`}>
+                        {marker ? (<span className="shrink-0 select-none font-medium text-zinc-800 dark:text-zinc-200" aria-hidden>
+                            {marker}
+                        </span>) : null}
+                        <span className="min-w-0 flex-1">
+                            {displayParts.map((p, i) => renderInlinePart(p, i, `${segId}-p${i}`, inlineProps))}
+                        </span>
+                    </div>
+                    {feedbacks}
                 </div>
             );
+        }
+        case "row": {
+            const feedbacks = renderCompactFeedbacks(node.parts, inlineProps);
+            return (
+                <div key={nodeIndex}>
+                    <div className="leading-normal">
+                        {node.parts.map((p, i) =>
+                            renderInlinePart(p, i, `${segId}-p${i}`, inlineProps),
+                        )}
+                    </div>
+                    {feedbacks}
+                </div>
+            );
+        }
         default:
             return null;
     }
@@ -270,7 +322,7 @@ export function NotesStructuredRenderer({ section, sectionIndex, answers, update
     const tutorAvailable = useIeltsQuestionTutorAvailable();
     const scrollToAnswer = useScrollToAnswer();
     const prefix = `${segmentIdPrefix}-sec-${sectionIndex}`;
-    const inlineProps = {
+    const inlineProps: InlineProps = {
         answers,
         updateAnswer,
         isCorrect,

@@ -1683,6 +1683,7 @@ export const viTranslations = {
     phrasalVerbs: "cụm động từ",
     synonyms: "Từ đồng nghĩa",
     antonyms: "Từ trái nghĩa",
+    paraphrases: "Paraphrase IELTS",
     example: "Ví dụ",
     examples: "Ví dụ",
     wordFamily: "Word family:",

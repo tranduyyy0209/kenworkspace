@@ -2468,3 +2468,23 @@ html[data-sidebar-open="false"] .ielts-exam {
   min-width: 0;
   overflow-wrap: break-word;
 }
+
+/* CSS Custom Highlight API — paraphrase phrase markers */
+::highlight(para-phrase1) {
+  background-color: #fef3c7;
+  color: #92400e;
+  border-radius: 2px;
+}
+::highlight(para-phrase2) {
+  background-color: #e0f2fe;
+  color: #075985;
+  border-radius: 2px;
+}
+.dark ::highlight(para-phrase1) {
+  background-color: #78350f80;
+  color: #fde68a;
+}
+.dark ::highlight(para-phrase2) {
+  background-color: #0c4a6e80;
+  color: #bae6fd;
+}

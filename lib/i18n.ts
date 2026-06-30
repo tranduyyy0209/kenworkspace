@@ -1705,6 +1705,7 @@ export const enTranslations = {
     phrasalVerbs: "phrasal verbs",
     synonyms: "Synonyms",
     antonyms: "Antonyms",
+    paraphrases: "Paraphrases",
     example: "Example",
     examples: "Examples",
     wordFamily: "Word family:",

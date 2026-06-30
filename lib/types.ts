@@ -9,6 +9,7 @@ export type DictionarySense = {
     phrasalVerbs: string[];
     synonyms: string[];
     antonyms: string[];
+    paraphrases?: string[];
     examples: string[];
     headword?: string;
     lemma?: string;

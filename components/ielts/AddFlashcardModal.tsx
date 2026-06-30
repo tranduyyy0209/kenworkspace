@@ -208,7 +208,7 @@ export function AddFlashcardModal({
     viEnrichKeyRef.current = enrichKey;
 
     const ctrl = new AbortController();
-    void fetch("/api/flashcards/enrich-gaps", {
+    void ieltsGuestFetch("/api/flashcards/enrich-gaps", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
