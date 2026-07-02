@@ -179,8 +179,13 @@ export function IeltsReadingHubToolbar({
                   <IeltsHubBadge
                     key={group.id}
                     active={allOn || someOn}
+                    disabled={disabled}
                     onClick={() => toggleGroup(group)}
-                    title={groupLabel(group.id, t)}
+                    title={
+                      disabled
+                        ? t("readingHubGroupEmpty")
+                        : groupLabel(group.id, t)
+                    }
                   >
                     {groupLabel(group.id, t)}
                     {!disabled ? (

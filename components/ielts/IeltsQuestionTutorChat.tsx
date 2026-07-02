@@ -153,8 +153,8 @@ export function IeltsQuestionTutorChat({
     const base = isCorrect === true ? "Vì sao đáp án này đúng?" : "Vì sao mình sai?";
     const extra =
       userAnswer && userAnswer !== "(blank)"
-        ? ` Câu trả lời của tôi là "${userAnswer}". Trả lời ngắn gọn bằng tiếng Việt, tối đa 4 ý.`
-        : " Trả lời ngắn gọn bằng tiếng Việt, tối đa 4 ý.";
+        ? ` Câu trả lời của tôi là "${userAnswer}". Giải thích ngắn gọn, tự nhiên bằng tiếng Việt.`
+        : " Giải thích ngắn gọn, tự nhiên bằng tiếng Việt.";
     return base + extra;
   }, [buildContext, questionNumber, tutorContext, isCorrect]);
 

@@ -16,8 +16,11 @@ import { useAutoSyncGamePuzzles } from "@/hooks/use-auto-sync-game-puzzles";
 import { DEFAULT_CHESS_COM_USERNAME } from "@/lib/chess/game-puzzle-auto-sync";
 import { formatSwingHuman } from "@/lib/chess/game-puzzle-lesson";
 
-/** One-time client flag: legacy manual-extract backlog was cleared. */
-const GAME_PUZZLES_RESET_KEY = "ken_chess_gp_reset_auto_v1";
+/** One-time client flag: legacy manual-extract backlog was cleared.
+ *  Bumped to v2 to force a purge + re-sync when solution lines grew from
+ *  1 ply to up to 4 (see MAX_SOLUTION_PLIES) — old puzzles only have the
+ *  single move baked into `solution_moves` and need re-extraction. */
+const GAME_PUZZLES_RESET_KEY = "ken_chess_gp_reset_auto_v2";
 const SYNCED_URLS_KEY = "ken_chess_synced_game_urls_v1";
 const SYNCED_GAME_IDS_KEY = "ken_chess_synced_game_ids_v1";
 

@@ -91,13 +91,15 @@ export interface GamePuzzleAsLibrary extends LibraryPuzzle {
 }
 
 function rowToLibraryPuzzle(r: GamePuzzleRow): GamePuzzleAsLibrary {
-  // One-move puzzles: only the engine's first move is graded.
+  // Full engine PV is graded — player move, engine's expected reply, and
+  // so on — so the puzzle shows the consequence of the fix, not just the
+  // one move. `moves[0]` is the (empty) setup slot: the puzzle FEN is
+  // already at the player's turn, there's no opponent move to replay first.
   const pv = r.solution_moves.split(" ").filter(Boolean);
-  const bestUci = pv[0] ?? "";
   return {
     id: r.id,
     fen: r.fen,
-    moves: ["", bestUci],
+    moves: ["", ...pv],
     rating: r.swing_cp,
     themes: r.themes.split(" ").filter(Boolean),
     level: levelForSwing(r.swing_cp),

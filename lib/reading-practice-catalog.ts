@@ -105,8 +105,9 @@ function buildCatalog(): Record<ReadingPracticeTypeSlug, ReadingPracticeSection[
 
   for (const set of readingSets) {
     if (
-      set.cambridgeNumber < READING_PRACTICE_MIN_CAM ||
-      set.cambridgeNumber > READING_PRACTICE_MAX_CAM
+      !set.isNonCambridge &&
+      (set.cambridgeNumber < READING_PRACTICE_MIN_CAM ||
+        set.cambridgeNumber > READING_PRACTICE_MAX_CAM)
     ) {
       continue;
     }

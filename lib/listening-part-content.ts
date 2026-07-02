@@ -139,6 +139,7 @@ export type Part3ContentData = {
     questions: SingleChoiceQuestion[];
   };
   matching?: Part3MatchingBlock;
+  matchingRole?: Part2MatchingRoleBlock;
   notesCompletion?: Part2Or3NotesCompletion;
   timetableCompletion?: TimetableCompletionData;
 };

@@ -35,7 +35,7 @@ function Part3ContentInner(props: Props) {
     if (!content) {
         return (<GenericPartContent partNumber={3} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} segmentIdPrefix={segmentIdPrefix} getCorrectAnswerText={getCorrectAnswerText} {...reviewProps}/>);
     }
-    const { chooseTwoBlocks, singleChoice, matching, notesCompletion, timetableCompletion } = content;
+    const { chooseTwoBlocks, singleChoice, matching, matchingRole, notesCompletion, timetableCompletion } = content;
     const cellProps = { ...reviewProps, answers, updateAnswer, isCorrect, submitted, getCorrectAnswerText };
     const notesBlanks = (notes: typeof notesCompletion) => notes
         ? notes.sections.flatMap((s) => s.content.map((p) => ("blank" in p ? p.blank : null)).filter((n): n is number => n !== null && n < 99))
@@ -201,6 +201,23 @@ function Part3ContentInner(props: Props) {
         <MatchingSection instruction={matching.instruction} title={matching.title} optionsHeading={matching.optionsHeading} itemsHeading={matching.itemsHeading} itemsBullet={matching.itemsBullet} sideBySide={matching.sideBySide} optionsOnLeft={matching.optionsOnLeft} options={matching.options} items={matching.items.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("match")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} optionsPlainList={matching.optionsPlainList} instructionOutside {...reviewProps}/>
         </QuestionBlockHeading>),
         });
+    }
+    if (matchingRole) {
+        const matchingQSet = new Set(matching?.items.map((i) => i.qNum) ?? []);
+        const roleItems = matchingRole.items.filter((i) => !matchingQSet.has(i.qNum));
+        if (roleItems.length > 0) {
+            const qNums = roleItems.map((i) => i.qNum);
+            const minQ = Math.min(...qNums);
+            const maxQ = Math.max(...qNums);
+            sections.push({
+                minQ,
+                maxQ,
+                key: "matchrole",
+                el: (<QuestionBlockHeading startQ={minQ} endQ={maxQ} instruction={matchingRole.instruction} instructionSub={matchingRole.instructionSub} segmentIdPrefix={seg("matchrole-inst")} instructionsClassName={ieltsPlainInstructionsClass}>
+            <MatchingSection instruction={matchingRole.instruction} title={matchingRole.title} optionsHeading={matchingRole.optionsHeading} itemsHeading={matchingRole.itemsHeading} itemsBullet={matchingRole.itemsBullet} sideBySide={matchingRole.sideBySide} optionsOnLeft={matchingRole.optionsOnLeft} options={matchingRole.options} items={roleItems.map((i) => ({ qNum: i.qNum, label: i.text }))} segmentIdPrefix={seg("matchrole")} answers={answers} updateAnswer={updateAnswer} isCorrect={isCorrect} submitted={submitted} getCorrectAnswerText={getCorrectAnswerText} instructionOutside {...reviewProps}/>
+            </QuestionBlockHeading>),
+            });
+        }
     }
     sections.sort((a, b) => a.minQ - b.minQ);
     const visibleSections = focusRange

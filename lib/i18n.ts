@@ -1847,6 +1847,7 @@ export const enTranslations = {
     readingHubGroupMultipleChoice: "Multiple Choice",
     readingHubGroupMapDiagram: "Map / Diagram",
     readingHubGroupOther: "Other Types",
+    readingHubGroupEmpty: "No sections available for this type yet",
     readingHubSelectAllGroup: "Select all in group",
     readingHubDeselectAllGroup: "Clear group",
     ieltsReading: "IELTS Reading",
@@ -2895,6 +2896,11 @@ export const enTranslations = {
     writingViewByUser: "{user} · {test}",
     writingShareLink: "Share link",
     writingShareLinkCopied: "Link copied",
+    ieltsTutorLink: "Tutor link",
+    ieltsTutorLinkHint:
+      "Copy for your tutor — they can open and view your answers without an account.",
+    ieltsShareLinkCopied: "Link copied",
+    ieltsViewingAsAuthor: "Viewing @{user}'s answers (read-only)",
     writingFeedbackReviewBtn: "Get suggestions (Task {task})",
     writingFeedbackTitle: "Writing suggestions — Task {task}",
     writingFeedbackDisclaimer:

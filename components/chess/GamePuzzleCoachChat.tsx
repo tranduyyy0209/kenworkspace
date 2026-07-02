@@ -6,6 +6,7 @@ import { Loader2, MessageSquare, Send } from "lucide-react";
 import { uciToSan } from "@/lib/chess/game-puzzle-lesson";
 import type { GamePuzzleAsLibrary } from "@/lib/chess/puzzles-api/game-puzzles-repo";
 import { useChessI18n } from "@/hooks/use-chess-i18n";
+import { authFetch } from "@/lib/auth-context";
 
 export type GameCoachChatMessage = {
   role: "user" | "assistant";
@@ -96,7 +97,7 @@ export function GamePuzzleCoachChat({
       }
 
       try {
-        const res = await fetch("/api/chess/puzzles/explain", {
+        const res = await authFetch("/api/chess/puzzles/explain", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

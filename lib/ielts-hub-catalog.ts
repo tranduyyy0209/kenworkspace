@@ -1,4 +1,4 @@
-import { readingSets } from "@/lib/reading-data";
+import { getReadingSet, readingSets } from "@/lib/reading-data";
 import { getReadingContent, hasTestContent } from "@/lib/reading-content";
 import { READING_PART_COUNTS, READING_PART_STARTS } from "@/lib/reading-progress";
 import { listeningSets } from "@/lib/listening-data";
@@ -350,14 +350,16 @@ function buildReadingCards(): IeltsHubCard[] {
   const cards: IeltsHubCard[] = [];
 
   for (const set of readingSets) {
-    if (set.cambridgeNumber < MIN_CAM || set.cambridgeNumber > MAX_CAM) continue;
+    if (!set.isNonCambridge && (set.cambridgeNumber < MIN_CAM || set.cambridgeNumber > MAX_CAM)) continue;
 
     for (const test of set.tests) {
       if (!hasTestContent(set.id, test.id)) continue;
       const content = getReadingContent(set.id, test.id);
       if (!content) continue;
 
-      const tag = formatCambridgeTestTag(set.cambridgeNumber, test.testNumber);
+      const tag = set.isNonCambridge
+        ? `[${set.examLabel} T${test.testNumber}]`
+        : formatCambridgeTestTag(set.cambridgeNumber, test.testNumber);
       const passageTitles = content.passages.map((p) => p.title);
       const allTypes = uniqueOrderedLabels(
         content.passages.flatMap((p) =>
@@ -842,7 +844,10 @@ function buildReadingSectionCards(): IeltsHubCard[] {
   for (const meta of READING_PRACTICE_TYPES) {
     for (const section of getReadingPracticeSections(meta.slug)) {
       const cam = cambridgeNumberFromSetId(section.setId);
-      const tag = formatCambridgeTestTag(cam, testNumberFromTestId(section.testId));
+      const isNonCambridge = getReadingSet(section.setId)?.isNonCambridge;
+      const tag = isNonCambridge
+        ? `[${section.examLabel} T${testNumberFromTestId(section.testId)}]`
+        : formatCambridgeTestTag(cam, testNumberFromTestId(section.testId));
       const key = readingPracticeSectionKey(section);
       const id = `reading-section|${key}`;
       if (seenIds.has(id)) continue;

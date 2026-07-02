@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Headphones,
   LayoutGrid,
+  Link2,
   X,
   Maximize2,
   Minimize2,
@@ -291,6 +292,7 @@ export default function ListeningTestPage() {
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const pdfSourceRef = useRef<HTMLDivElement>(null);
   const [pdfExporting, setPdfExporting] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const isDraggingRef = useRef(false);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const questionsPanelRef = useRef<HTMLDivElement | null>(null);
@@ -547,12 +549,6 @@ export default function ListeningTestPage() {
     window.getSelection()?.removeAllRanges();
     clearToolbar();
   }, [toolbar, clearToolbar]);
-  const handleCommentClick = useCallback((comment: string) => {
-    if (!toolbar) return;
-    addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, 'comment', comment);
-    window.getSelection()?.removeAllRanges();
-    clearToolbar();
-  }, [toolbar, addHighlight, clearToolbar]);
   const closeResultModal = useCallback(() => {
     setShowResultModal(false);
   }, []);
@@ -940,6 +936,17 @@ export default function ListeningTestPage() {
       setPdfExporting(false);
     }
   }, [pdfExporting, setId, testId, t]);
+  const shareUrl =
+    typeof window !== "undefined" && setId && testId
+      ? `${window.location.origin}/listening/${setId}/${testId}?author=${encodeURIComponent(ownUsername)}`
+      : "";
+  const copyShareLink = useCallback(() => {
+    if (!shareUrl) return;
+    void navigator.clipboard.writeText(shareUrl).then(() => {
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2000);
+    });
+  }, [shareUrl]);
   const partQuestionButtons = useMemo(() => {
     if (!resolvedPartContent) return [];
     const start =
@@ -1208,6 +1215,21 @@ export default function ListeningTestPage() {
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <ExamTimer totalMinutes={40} />
+            {shareUrl ? (
+              <Tooltip content={t("ieltsTutorLinkHint")}>
+                <button
+                  type="button"
+                  onClick={copyShareLink}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-sky-900 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-100 dark:hover:bg-sky-900/60"
+                  aria-label={t("ieltsTutorLink")}
+                >
+                  <Link2 className="h-4 w-4" />
+                  <span className="hidden text-sm font-medium sm:inline">
+                    {shareCopied ? t("ieltsShareLinkCopied") : t("ieltsTutorLink")}
+                  </span>
+                </button>
+              </Tooltip>
+            ) : null}
             <Tooltip content={t("listeningDownloadPdfHint")}>
               <button
                 type="button"
@@ -1409,6 +1431,12 @@ export default function ListeningTestPage() {
         ) : null}
       </nav>
 
+      {isViewingOther ? (
+        <div className="shrink-0 border-b border-sky-200 bg-sky-50 px-4 py-1.5 text-center text-xs font-medium text-sky-900 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-100">
+          {t("ieltsViewingAsAuthor").replace("{user}", authorUsername)}
+        </div>
+      ) : null}
+
       <IeltsExamSectionFrame
         footer={
         submitted ? (
@@ -1536,7 +1564,6 @@ export default function ListeningTestPage() {
               onUnhighlight={handleUnhighlightClick}
               onFlashcard={handleFlashcardClick}
               onAiReview={handleAiReview}
-              onComment={handleCommentClick}
               onClose={clearToolbar}
               pendingAction={pendingAction}
               onPendingActionHandled={consumePendingAction}

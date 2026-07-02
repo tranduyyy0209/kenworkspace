@@ -1,4 +1,19 @@
 export const engnovateReadingAnswers: Record<string, Record<number, string | string[]>> = {
+    "others|test-1": {
+        "1": "disease",
+        "2": "political",
+        "3": "richer",
+        "4": "economy",
+        "5": "museum",
+        "6": "property",
+        "7": "contact",
+        "8": "consumption",
+        "9": "FALSE",
+        "10": "NOT GIVEN",
+        "11": "NOT GIVEN",
+        "12": "FALSE",
+        "13": "TRUE",
+    },
     "cambridge-10|test-1": {
         "1": "FALSE",
         "2": "TRUE",

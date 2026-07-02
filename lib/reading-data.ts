@@ -16,6 +16,8 @@ export type ReadingSet = {
   cambridgeNumber: number;
   variant: "academic" | "general";
   tests: ReadingTest[];
+  /** Mark as non-Cambridge so hub catalog skips the cambridge range filter. */
+  isNonCambridge?: true;
 };
 export type ReadingTestWithPassages = ReadingTest & {
   examId: string;
@@ -23,6 +25,7 @@ export type ReadingTestWithPassages = ReadingTest & {
   examLabel: string;
   cambridgeNumber: number;
   variant: "academic" | "general";
+  isNonCambridge?: true;
   passages: Array<{
     part: number;
     title: string;
@@ -1705,6 +1708,26 @@ export const readingTestsWithPassages: Record<string, ReadingTestWithPassages> =
         },
       ],
     },
+    "others|test-1": {
+      id: "test-1",
+      label: "Book review: Triumph of the City",
+      testNumber: 1,
+      examId: "others",
+      title: "IELTS Reading Others",
+      examLabel: "Others",
+      cambridgeNumber: 0,
+      variant: "academic",
+      isNonCambridge: true,
+      passages: [
+        {
+          part: 1,
+          title: "Book review: Triumph of the City",
+          content:
+            "Triumph of the City, by Edward Glaeser, is a thrilling and very readable hymn of praise to an invention so vast and so effective that it is generally taken for granted. More than half the global population already live in urban areas and, every month, five million more flood into the cities of the developed and developing worlds. The crowds and poverty of some of these modern cities may horrify us. They shouldn't, says Glaeser; they are signs of growth, energy and aspiration. Cities are our best and brightest hope.\n\nThis idea has had more than two hundred years of resistance. Not long after the Industrial Revolution began in Britain, the Romantic poets turned away from the smoke and factories of their cities to celebrate the air and light of untouched nature. In 19th-century America, the writer Henry David Thoreau retreated to the wilderness of Walden Pond to live the solitary, simple life, and convinced generations of Americans that cities were bad and nature was good.\n\nThey had, Glaeser admits, a point. The early industrial cities were dirty, since they lacked efficient waste-disposal systems, and disease spread rapidly among the population. But more importantly they were profitable, and there were enormous commercial incentives to make them work, as well as political ones. Their transformation could be achieved at a stroke: in the second half of the 19th century, the French Emperor Napoleon III gave Baron Haussmann unrestricted power to turn the slum-infested city of Paris into one of the wonders and delights of the modern world. Or the transformation could be done by trial and error. Glaeser gives a brilliant account of the stop-start progression of New York to its late 20th-century position as the cultural and economic centre of the world. Either way, Paris, New York and other cities developed because they were truly effective markets of ideas and innovation.\n\nFor these and many other reasons, we should not be so upset by the spectacle of urban poverty. The poor flock to cities in the hope of becoming richer (which, by and large, they do). They also reinvigorate the economy of the city. It is folly to drive them away by forcing property prices to soar with unreasonable planning regulations. Instead, cities should build more houses and thereby hold property prices in check.\n\nIt can go wrong, of course. In Glaeser's view, this is primarily because municipal authorities fail to understand the principal virtues of their cities. The heart of Paris, as many Parisians say, is turning into a museum because of the desire to preserve Baron Haussmann's 19th-century boulevards. Glaeser defends their preservation, but argues that in the 1950s the French made a mistake in establishing a huge high-rise commercial development — La Défense — on the outskirts of the city. Far better, he says, to have turned the central area of Montparnasse into a new commercial district. This would have revitalised much of the city centre without destroying its fabric. In India, Mumbai could save on ever-more inefficient sprawl over the surrounding area simply by relaxing the rules presently imposed on the height of new constructions.\n\nIn America, it is the suburbs that have proved to be the real disaster. Glaeser is repentant on this subject himself. He moved to the suburbs when he had children. His entirely legitimate excuse is that the government made him (and millions like him) do it. By under-taxing petrol and imposing tight planning restrictions on inner cities that drove up the cost of property, it made flight to the suburbs more or less inevitable for the middle classes.\n\nThis is a disaster because nothing is more inefficient than a suburb. Suburbanites mingle less, and lose the face-to-face contact that makes being an urbanite so much more creative. Moreover, houses are costlier to heat and cool than flats, and suburbanites drive thousands more miles per year than city dwellers. Every aspect of life involves more consumption. This leads to the strongest and newest argument in favour of cities — they are good for the environment. To live in the country or the suburbs is to have a vastly larger carbon footprint than any urbanite.\n\nFull of characters and accessible information, this is a tremendous book, not least because, like me, you will find yourself constantly seeking reasons to disagree. Like the poor in the city, this is a sign of success. If you hate the city and get moist-eyed at the thought of the country then, one way or another, Glaeser is the man you will have to take on.",
+          questionsText: "",
+        },
+      ],
+    },
   };
 function buildReadingSets(): ReadingSet[] {
   const bySet = new Map<string, ReadingSet>();
@@ -1719,6 +1742,7 @@ function buildReadingSets(): ReadingSet[] {
         cambridgeNumber: row.cambridgeNumber,
         variant: row.variant,
         tests: [],
+        ...(row.isNonCambridge ? { isNonCambridge: row.isNonCambridge } : {}),
       });
     }
     bySet.get(setId)!.tests.push({

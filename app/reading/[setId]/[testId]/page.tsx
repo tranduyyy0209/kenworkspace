@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { notFound, useParams, useSearchParams } from "next/navigation";
-import { ArrowLeft, BookText, ChevronLeft, ChevronRight, LayoutGrid, Loader2, Maximize2, Minimize2, Download, X } from "lucide-react";
+import { ArrowLeft, BookText, ChevronLeft, ChevronRight, LayoutGrid, Link2, Loader2, Maximize2, Minimize2, Download, X } from "lucide-react";
 import { IeltsReadingPrintSheet } from "@/components/reading/IeltsReadingPrintSheet";
 import "@/components/ielts/ielts-exam-pdf.css";
 import { exportIeltsExamToPdf } from "@/lib/export-ielts-exam-pdf";
@@ -193,6 +193,7 @@ export default function ReadingTestPage() {
     const pdfSourceRef = useRef<HTMLDivElement>(null);
     const isDraggingSplitRef = useRef(false);
     const [pdfExporting, setPdfExporting] = useState(false);
+    const [shareCopied, setShareCopied] = useState(false);
     const [thanhLoanAvailable, setThanhLoanAvailable] = useState(false);
     const [passagePanel, setPassagePanel] = useState<
         "passage" | "translate" | "analysis" | "chat" | "para"
@@ -409,12 +410,6 @@ export default function ReadingTestPage() {
         window.getSelection()?.removeAllRanges();
         clearToolbar();
     }, [toolbar]);
-    const handleCommentClick = useCallback((comment: string) => {
-        if (!toolbar) return;
-        addHighlight(toolbar.segmentId, toolbar.start, toolbar.end, 'comment', comment);
-        window.getSelection()?.removeAllRanges();
-        clearToolbar();
-    }, [toolbar, addHighlight]);
     const highlightsValue = useMemo(() => ({
         highlights, addHighlight, removeHighlight, updateHighlightComment,
         onCommentClick: (id: string, comment: string, x: number, y: number) => setInlineReview({ id, comment, x, y })
@@ -873,6 +868,17 @@ export default function ReadingTestPage() {
             setPdfExporting(false);
         }
     }, [pdfExporting, setId, testId, t]);
+    const shareUrl =
+        typeof window !== "undefined" && setId && testId
+            ? `${window.location.origin}/reading/${setId}/${testId}?author=${encodeURIComponent(ownUsername)}`
+            : "";
+    const copyShareLink = useCallback(() => {
+        if (!shareUrl) return;
+        void navigator.clipboard.writeText(shareUrl).then(() => {
+            setShareCopied(true);
+            window.setTimeout(() => setShareCopied(false), 2000);
+        });
+    }, [shareUrl]);
     const handleJumpToEvidence = useCallback(
         (quotes: string[], questionNumber?: number) => {
             scrollPassageToEvidenceQuote(
@@ -1139,16 +1145,10 @@ export default function ReadingTestPage() {
     );
     const passageBody = (
         <div className="ielts-reading-passage-body flex min-h-0 flex-1 flex-col text-base leading-relaxed text-zinc-700 select-text dark:text-zinc-300">
-            {passagePanel === "chat" && setId && testId ? (
+            {passagePanel === "para" ? null : passagePanel === "chat" && setId && testId ? (
                 <ReadingPassageChatPanel
                     passageText={passage?.content ?? ""}
                     passageTitle={passage?.title}
-                />
-            ) : passagePanel === "para" && setId && testId ? (
-                <ReadingParaphraseNotesPanel
-                    setId={setId}
-                    testId={testId}
-                    currentPart={currentPart}
                 />
             ) : (passagePanel === "translate" || passagePanel === "analysis") &&
             thanhLoanPart ? (
@@ -1190,6 +1190,24 @@ export default function ReadingTestPage() {
                     {passageParagraphs.join("\n\n")}
                 </HighlightableSegment>
             )}
+            {setId && testId ? (
+                <div
+                    className={
+                        passagePanel === "para"
+                            ? "flex min-h-0 flex-1 flex-col"
+                            : "hidden"
+                    }
+                >
+                    {/* Stays mounted across tab switches so in-progress input isn't lost. */}
+                    <ReadingParaphraseNotesPanel
+                        setId={setId}
+                        testId={testId}
+                        currentPart={currentPart}
+                        passageText={passage?.content ?? ""}
+                        getQuestionsText={() => questionsRef.current?.innerText ?? ""}
+                    />
+                </div>
+            ) : null}
         </div>
     );
     const questionsBody = (
@@ -1260,6 +1278,21 @@ export default function ReadingTestPage() {
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <ExamTimer totalMinutes={60}/>
+            {shareUrl ? (
+              <Tooltip content={t("ieltsTutorLinkHint")}>
+                <button
+                  type="button"
+                  onClick={copyShareLink}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-sky-900 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-100 dark:hover:bg-sky-900/60"
+                  aria-label={t("ieltsTutorLink")}
+                >
+                  <Link2 className="h-4 w-4" />
+                  <span className="hidden text-sm font-medium sm:inline">
+                    {shareCopied ? t("ieltsShareLinkCopied") : t("ieltsTutorLink")}
+                  </span>
+                </button>
+              </Tooltip>
+            ) : null}
             <Tooltip content={t("readingDownloadPdfHint")}>
               <button
                 type="button"
@@ -1379,6 +1412,12 @@ export default function ReadingTestPage() {
         ) : null}
       </nav>
 
+      {isViewingOther ? (
+        <div className="shrink-0 border-b border-sky-200 bg-sky-50 px-4 py-1.5 text-center text-xs font-medium text-sky-900 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-100">
+          {t("ieltsViewingAsAuthor").replace("{user}", authorUsername)}
+        </div>
+      ) : null}
+
       <IeltsExamSectionFrame
         footer={
         submitted ? (<div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
@@ -1465,7 +1504,6 @@ export default function ReadingTestPage() {
                 onUnhighlight={handleUnhighlightClick}
                 onFlashcard={handleFlashcardClick}
                 onAiReview={handleAiReview}
-                onComment={handleCommentClick}
                 onClose={clearToolbar}
                 pendingAction={pendingAction}
                 onPendingActionHandled={consumePendingAction}

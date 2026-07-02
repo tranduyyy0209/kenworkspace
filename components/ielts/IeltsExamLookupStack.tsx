@@ -102,7 +102,7 @@ export function IeltsExamLookupStack({
 
   useEffect(() => {
     if (pendingAction === "note") {
-      setCommentMode(true);
+      if (onComment) setCommentMode(true);
       onPendingActionHandled?.();
     } else if (pendingAction === "lookup") {
       const word = (toolbar.selectedTextWords ?? toolbar.selectedText).trim();
@@ -124,6 +124,7 @@ export function IeltsExamLookupStack({
     }
   }, [
     onAiReview,
+    onComment,
     onPendingActionHandled,
     openLookup,
     pendingAction,

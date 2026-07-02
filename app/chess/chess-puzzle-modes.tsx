@@ -1329,7 +1329,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     setWrongExpl("");
     setWrongAiHint("");
     try {
-      const res = await fetch("/api/chess/puzzles/explain", {
+      const res = await authFetch("/api/chess/puzzles/explain", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1391,7 +1391,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     const bestSan = uciToSan(gamePuzzle.fen, bestUci) ?? bestUci;
     setLoadingGameLesson(true);
     try {
-      const res = await fetch("/api/chess/puzzles/explain", {
+      const res = await authFetch("/api/chess/puzzles/explain", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1935,37 +1935,33 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                       />
                       <span>
                         {isGame
-                          ? ct("chessSolveOneMovePrompt")
+                          ? (solMoves.length > 1
+                              ? ct("chessSolveFindBestLine")
+                              : ct("chessSolveOneMovePrompt"))
                           : ctf("chessSolveFindBestMove", { color: playerColorLabel })}
                       </span>
                     </span>
                   }
                 />
 
-                {isGame ? (
-                  <span
-                    className={`inline-block w-fit rounded-full px-2 py-0.5 text-[11px] font-bold ${LEVEL_COLORS[level as PuzzleLevel]}`}
-                  >
-                    {ct(LEVEL_I18N_KEYS[level as PuzzleLevel])}
-                  </span>
-                ) : (
-                  <div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${LEVEL_COLORS[level as PuzzleLevel]}`}>
-                        {ct(LEVEL_I18N_KEYS[level as PuzzleLevel])}
-                      </span>
-                      {isLibrary ? (
-                        <span className="font-mono text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">{(puzzle as LibraryPuzzle).rating}</span>
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => setMuted((m) => !m)}
-                        className="ml-auto shrink-0 rounded p-0.5 text-zinc-500 hover:bg-zinc-200/50 dark:text-zinc-400 dark:hover:bg-zinc-700/50"
-                        title={muted ? ct("chessSolveUnmute") : ct("chessSolveMute")}
-                      >
-                        {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-                      </button>
-                    </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${LEVEL_COLORS[level as PuzzleLevel]}`}>
+                      {ct(LEVEL_I18N_KEYS[level as PuzzleLevel])}
+                    </span>
+                    {isLibrary && !isGame ? (
+                      <span className="font-mono text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">{(puzzle as LibraryPuzzle).rating}</span>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => setMuted((m) => !m)}
+                      className="ml-auto shrink-0 rounded p-0.5 text-zinc-500 hover:bg-zinc-200/50 dark:text-zinc-400 dark:hover:bg-zinc-700/50"
+                      title={muted ? ct("chessSolveUnmute") : ct("chessSolveMute")}
+                    >
+                      {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
+                  {totalPlayerMoves > 1 && (
                     <div className="mt-2">
                       <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                         <span>
@@ -2009,8 +2005,8 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                         />
                       </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
 
                 <ChessMoveAnnounceChip text={moveAnnounceChip} />
 

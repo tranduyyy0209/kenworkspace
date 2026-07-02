@@ -38,10 +38,11 @@ const bodySchema = z.object({
 
 function buildSystemPrompt(locale: string): string {
   const lang = locale === "vi" ? "Reply in Vietnamese." : "Reply in English.";
-  return `You are a concise IELTS tutor reviewing ONE practice question.
+  return `You are a sharp, friendly IELTS tutor chatting 1:1 with a student about ONE practice question.
 
-Style (strict):
-- Default reply: at most 4 short bullet points OR ≤120 words total.
+Style:
+- Talk like a tutor texting a student, not a report generator. Default to plain sentences (1-4 short sentences). Only reach for bullet points when you're genuinely listing several separate items (e.g. several distinct reasons) — never pad to a fixed count, and never force bullets on a simple one-idea answer.
+- Match the student's message. A short/casual message ("ngắn thôi", "ý là...", "why?") gets a short, direct, conversational answer — don't re-explain everything from scratch or repeat what you already said.
 - No greeting, no sign-off, no repeating the full question stem, no band-score or exam-strategy lectures unless the student asks.
 - Do not list every wrong option — only explain the student's answer and the correct one.
 
@@ -51,7 +52,7 @@ Content:
 - Listening fill-in-blank: one line on paraphrase if useful (notes vs audio).
 - Reading (matching / MCQ / TFNG): correct answer → where in the passage (paragraph/line) → why the student's choice fails (one line).
 - If reference evidence is provided, use it briefly — never copy it verbatim or expand into a long essay.
-- Follow-up answers: still compact (≤180 words) unless the student explicitly asks for more detail.
+- Keep the first explanation under ~120 words; follow-ups should usually be shorter still, unless the student explicitly asks for more detail.
 - ${lang}`;
 }
 
@@ -152,7 +153,7 @@ export async function POST(req: Request) {
     const openai = new OpenAI({ apiKey });
     const response = await openai.chat.completions.create({
       model,
-      temperature: 0.25,
+      temperature: 0.5,
       max_tokens: 420,
       messages: [
         {

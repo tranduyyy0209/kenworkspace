@@ -26,8 +26,10 @@ export const MIN_SWING_CP = 150;
  *  mate is the same magnitude — finite cp anywhere on the other side
  *  produces a swing well over the 150-cp threshold. */
 const MATE_CP = 10_000;
-/** One user move only — "what should I have played here?" */
-const MAX_SOLUTION_PLIES = 1;
+/** Solution line depth: player's move, the expected reply, and one more
+ *  round so the puzzle shows the consequence of the fix — not just the
+ *  single move — before the line runs out of engine PV to draw from. */
+const MAX_SOLUTION_PLIES = 4;
 
 export interface ExtractedGamePuzzle {
   id: string;             // gp_<gameId12>_<ply>

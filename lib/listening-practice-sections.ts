@@ -161,6 +161,15 @@ function collectPart1Sections(
     if (noteBlanks.length > 0) {
       pushSection(out, "note_completion", noteBlanks, "notes");
     }
+    const notesWithMatching = content as Part1TablePlusNotesContentData;
+    if (notesWithMatching.matching?.items.length) {
+      pushSection(
+        out,
+        "matching",
+        notesWithMatching.matching.items.map((i) => i.qNum),
+        "matching",
+      );
+    }
   }
 
   return out;
@@ -256,6 +265,24 @@ function collectPart3Sections(part3: Part3ContentData): ListeningContentSection[
       part3.matching.items.map((i) => i.qNum),
       "match",
     );
+  }
+
+  if (part3.matchingRole?.items.length) {
+    const matchingQNums = new Set(part3.matching?.items.map((i) => i.qNum) ?? []);
+    const uncoveredQNums = part3.matchingRole.items
+      .map((i) => i.qNum)
+      .filter((q) => !matchingQNums.has(q));
+    if (uncoveredQNums.length > 0) {
+      pushSection(out, "matching", uncoveredQNums, "matchrole");
+    }
+  }
+
+  if (part3.timetableCompletion) {
+    const blanks = part3.timetableCompletion.rows.flatMap((row) => [
+      ...(row.morning !== "x" ? blanksFromParts(row.morning) : []),
+      ...(row.afternoon !== "x" ? blanksFromParts(row.afternoon) : []),
+    ]);
+    pushSection(out, "table_completion", blanks, "timetable");
   }
 
   return out;

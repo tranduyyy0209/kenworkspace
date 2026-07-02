@@ -1825,6 +1825,7 @@ export const viTranslations = {
     readingHubGroupMultipleChoice: "Trắc nghiệm",
     readingHubGroupMapDiagram: "Bản đồ / Sơ đồ",
     readingHubGroupOther: "Dạng khác",
+    readingHubGroupEmpty: "Chưa có bài nào thuộc dạng này",
     readingHubSelectAllGroup: "Chọn cả nhóm",
     readingHubDeselectAllGroup: "Bỏ chọn nhóm",
     ieltsReading: "IELTS Reading",
@@ -2868,6 +2869,11 @@ export const viTranslations = {
     writingViewByUser: "{user} · {test}",
     writingShareLink: "Link chia sẻ",
     writingShareLinkCopied: "Đã copy link",
+    ieltsTutorLink: "Link cho tutor",
+    ieltsTutorLinkHint:
+      "Copy gửi cho tutor — họ xem được đáp án mà không cần tài khoản.",
+    ieltsShareLinkCopied: "Đã copy link",
+    ieltsViewingAsAuthor: "Đang xem đáp án của @{user} (chỉ xem)",
     writingFeedbackReviewBtn: "Gợi ý (Task {task})",
     writingFeedbackTitle: "Gợi ý viết — Task {task}",
     writingFeedbackDisclaimer:
