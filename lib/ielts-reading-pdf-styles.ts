@@ -466,9 +466,9 @@ const READING_PDF_CSS_RAW = `
   }
 
   .summary-options-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.25rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
     margin-bottom: 0.5rem;
     font-size: 10.5pt;
   }

@@ -20,6 +20,10 @@ export type WritingTask1GuideSentence = {
   goal: GuideLocaleCopy;
   hint?: GuideLocaleCopy;
   theory?: GuideLocaleCopy;
+  /** Model sentences shown in the "Writing tips" panel. */
+  examples?: string[];
+  /** Common mistakes shown in the "Writing tips" panel. */
+  avoid?: string[];
 };
 
 export type WritingTask1GuideChartType =

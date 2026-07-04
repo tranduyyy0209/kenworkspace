@@ -324,6 +324,7 @@ export function WritingTask1GuidePanel({
     const text = progress.sentenceDrafts[currentIdx]?.trim();
     if (!text) return;
     clearError();
+    const resolvedImageUrl = await resolveTask1ImageForFeedback(imageUrl ?? null);
     const result = await checkSentence({
       prompt,
       chartType: guide.chartType,
@@ -332,7 +333,7 @@ export function WritingTask1GuidePanel({
       sentenceGoal: g(currentSentence.goal),
       sentenceHint: currentSentence.hint ? g(currentSentence.hint) : undefined,
       sentenceText: text,
-      imageUrl: resolveTask1ImageForFeedback(imageUrl ?? null),
+      imageUrl: resolvedImageUrl,
     });
     if (!result.ok) return;
     setSentenceFeedback(result.feedback);
@@ -428,9 +429,18 @@ export function WritingTask1GuidePanel({
               {guide.preWriteSteps[0].title ? (
                 <p className="font-semibold">{g(guide.preWriteSteps[0].title)}</p>
               ) : null}
-              <p className="mt-1 text-zinc-700 dark:text-zinc-300">
-                {g(guide.preWriteSteps[0].body)}
-              </p>
+              {g(guide.preWriteSteps[0].body) ? (
+                <p className="mt-1 text-zinc-700 dark:text-zinc-300">
+                  {g(guide.preWriteSteps[0].body)}
+                </p>
+              ) : null}
+              {guide.preWriteSteps[0].bullets?.length ? (
+                <ul className="mt-2 list-disc space-y-1 pl-4 text-zinc-700 dark:text-zinc-300">
+                  {guide.preWriteSteps[0].bullets.map((b) => (
+                    <li key={g(b)}>{g(b)}</li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ) : null}
           {!readOnly && preDone < 1 ? (

@@ -64,8 +64,19 @@ export function expandRangeToWord(range: Range, root: HTMLElement): Range | null
   if (rawStart < 0 || rawEnd < 0) return null;
   let start = rawStart;
   let end = rawEnd;
-  while (start > 0 && isWordChar(text[start - 1]!)) start--;
-  while (end < text.length && isWordChar(text[end]!)) end++;
+  // Only pull in the preceding word if the raw selection already starts inside
+  // it (splitting the word). If the selection starts at/after a boundary (e.g.
+  // right on the space before the next word), the preceding word wasn't
+  // actually touched and must not be swept in.
+  if (start < text.length && isWordChar(text[start]!)) {
+    while (start > 0 && isWordChar(text[start - 1]!)) start--;
+  }
+  // Symmetric guard for the trailing edge: only extend into the following word
+  // if the last character actually selected is itself a word char (selection
+  // ends mid-word), not when it merely borders an untouched next word.
+  if (end > 0 && isWordChar(text[end - 1]!)) {
+    while (end < text.length && isWordChar(text[end]!)) end++;
+  }
   if (start >= end) return null;
   try {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);

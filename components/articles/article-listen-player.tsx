@@ -1079,6 +1079,138 @@ export function ArticleListenPlayer({
     }
   }, [playOpenAiChunk, useAzurePlayback, useBrowserPlayback, useGooglePlayback]);
 
+  const timeFromSentenceIndex = useCallback(
+    (idx: number) => {
+      let acc = 0;
+      for (let i = 0; i < idx && i < sentenceDurations.length; i += 1) {
+        acc += sentenceDurations[i] ?? 1;
+      }
+      return acc;
+    },
+    [sentenceDurations],
+  );
+
+  const transportDuration = useLocalSpeechPlayback
+    ? sentenceDurations.reduce((sum, d) => sum + d, 0)
+    : getOpenAiTotalDuration();
+
+  const currentSentenceIndex = useCallback((): number => {
+    if (scrubProgress != null) {
+      const timeline = getOpenAiSentenceTimeline();
+      const idx = findSentenceAtGlobalTime(
+        scrubProgress * transportDuration,
+        timeline,
+      );
+      return idx >= 0 ? idx : 0;
+    }
+    if (listenProgressIdx >= 0) return listenProgressIdx;
+    const timeline = getOpenAiSentenceTimeline();
+    const idx = findSentenceAtGlobalTime(getOpenAiGlobalTime(), timeline);
+    return idx >= 0 ? idx : 0;
+  }, [
+    getOpenAiGlobalTime,
+    getOpenAiSentenceTimeline,
+    listenProgressIdx,
+    scrubProgress,
+    transportDuration,
+  ]);
+
+  const jumpToSentence = useCallback(
+    (index: number) => {
+      if (!allSentences.length) return;
+      suppressFollowScrollUntilRef.current = 0;
+      const idx = Math.max(0, Math.min(allSentences.length - 1, index));
+      tryInjectListenMarkers();
+      setScrubProgress(null);
+      if (useLocalSpeechPlayback) {
+        if (useAzurePlayback) startAzurePlayback(idx);
+        else if (useGooglePlayback) startGooglePlayback(idx);
+        else startBrowserPlayback(idx);
+        return;
+      }
+      const timeline = getOpenAiSentenceTimeline();
+      const startTime = timeline[idx]?.startTime ?? timeFromSentenceIndex(idx);
+      seekOpenAiToProgress(startTime / Math.max(transportDuration, 1));
+    },
+    [
+      allSentences,
+      getOpenAiSentenceTimeline,
+      seekOpenAiToProgress,
+      startAzurePlayback,
+      startBrowserPlayback,
+      startGooglePlayback,
+      timeFromSentenceIndex,
+      transportDuration,
+      tryInjectListenMarkers,
+      useAzurePlayback,
+      useGooglePlayback,
+      useLocalSpeechPlayback,
+    ],
+  );
+
+  const activeSentenceIdx = currentSentenceIndex();
+  const canStepSentences = allSentences.length > 1 && listenState !== "buffering";
+
+  // Space = play/pause, ArrowLeft/ArrowRight = previous/next sentence (rewind/fast-forward).
+  useEffect(() => {
+    if (playbackEngine === "off" || !html) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (listenState === "playing" || listenState === "buffering") {
+          pausePlayback();
+        } else if (listenState === "paused") {
+          resumePlayback();
+        } else {
+          startPlayback();
+        }
+        return;
+      }
+
+      if (e.key === "ArrowLeft" && canStepSentences && activeSentenceIdx > 0) {
+        e.preventDefault();
+        jumpToSentence(activeSentenceIdx - 1);
+        return;
+      }
+
+      if (
+        e.key === "ArrowRight" &&
+        canStepSentences &&
+        activeSentenceIdx < allSentences.length - 1
+      ) {
+        e.preventDefault();
+        jumpToSentence(activeSentenceIdx + 1);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    activeSentenceIdx,
+    allSentences.length,
+    canStepSentences,
+    html,
+    jumpToSentence,
+    listenState,
+    pausePlayback,
+    playbackEngine,
+    resumePlayback,
+    startPlayback,
+  ]);
+
   if (
     playbackEngine === "off" ||
     (!articleGoogleSpeechSupported() &&
@@ -1102,14 +1234,6 @@ export function ArticleListenPlayer({
 
   const canSeek = Boolean(allSentences.length || speechText.trim());
 
-  const timeFromSentenceIndex = (idx: number) => {
-    let t = 0;
-    for (let i = 0; i < idx && i < sentenceDurations.length; i += 1) {
-      t += sentenceDurations[i] ?? 1;
-    }
-    return t;
-  };
-
   const previewTextAtProgress = (progress: number) => {
     if (!allSentences.length) return null;
     const duration = getOpenAiTotalDuration();
@@ -1118,10 +1242,6 @@ export function ArticleListenPlayer({
     const idx = findSentenceAtGlobalTime(time, timeline);
     return idx >= 0 ? (allSentences[idx] ?? null) : null;
   };
-
-  const transportDuration = useLocalSpeechPlayback
-    ? sentenceDurations.reduce((sum, d) => sum + d, 0)
-    : getOpenAiTotalDuration();
 
   const browserElapsedSec = (() => {
     void browserProgressIdx;
@@ -1178,38 +1298,6 @@ export function ArticleListenPlayer({
     return t("articleListenGenerating");
   })();
 
-  const currentSentenceIndex = (): number => {
-    if (scrubProgress != null) {
-      const timeline = getOpenAiSentenceTimeline();
-      const idx = findSentenceAtGlobalTime(
-        scrubProgress * transportDuration,
-        timeline,
-      );
-      return idx >= 0 ? idx : 0;
-    }
-    if (listenProgressIdx >= 0) return listenProgressIdx;
-    const timeline = getOpenAiSentenceTimeline();
-    const idx = findSentenceAtGlobalTime(openAiElapsedSec, timeline);
-    return idx >= 0 ? idx : 0;
-  };
-
-  const jumpToSentence = (index: number) => {
-    if (!allSentences.length) return;
-    suppressFollowScrollUntilRef.current = 0;
-    const idx = Math.max(0, Math.min(allSentences.length - 1, index));
-    tryInjectListenMarkers();
-    setScrubProgress(null);
-    if (useLocalSpeechPlayback) {
-      if (useAzurePlayback) startAzurePlayback(idx);
-      else if (useGooglePlayback) startGooglePlayback(idx);
-      else startBrowserPlayback(idx);
-      return;
-    }
-    const timeline = getOpenAiSentenceTimeline();
-    const startTime = timeline[idx]?.startTime ?? timeFromSentenceIndex(idx);
-    seekOpenAiToProgress(startTime / Math.max(transportDuration, 1));
-  };
-
   const handleScrubEnd = (progress: number) => {
     suppressFollowScrollUntilRef.current = 0;
     setScrubProgress(null);
@@ -1236,9 +1324,6 @@ export function ArticleListenPlayer({
     }
     seekOpenAiToProgress(progress);
   };
-
-  const activeSentenceIdx = currentSentenceIndex();
-  const canStepSentences = allSentences.length > 1 && listenState !== "buffering";
 
   return (
     <div

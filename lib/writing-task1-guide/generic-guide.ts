@@ -323,8 +323,8 @@ function introNoteFor(
   }
   if (dynamic && (type === "line" || type === "bar")) {
     return {
-      en: "Dynamic chart — describe trends and key changes. Overview = overall trend + notable high/low points.",
-      vi: "Biểu đồ dynamic — mô tả xu hướng và thay đổi chính. Overview = xu hướng chung + điểm cao/thấp.",
+      en: "Dynamic chart → describe changes over time. Overview = overall trends + key highs/lows.",
+      vi: "Biểu đồ dynamic → mô tả thay đổi theo thời gian. Overview = xu hướng chung + điểm cao/thấp nổi bật.",
     };
   }
   return {
@@ -353,13 +353,76 @@ function preWriteStepsFor(
               ? "line graph"
               : "chart(s)";
 
-  const step1: WritingTask1Guide["preWriteSteps"][number] = {
-    title: { en: "Step 1: Read the question", vi: "Bước 1: Đọc đề" },
-    body: {
-      en: `Identify the ${chartLabel} and the time frame. ${dynamic ? "Dynamic — describe change over time." : "Static — one time point; compare categories."}`,
-      vi: `Xác định ${chartLabel} và mốc thời gian. ${dynamic ? "Dynamic — mô tả thay đổi theo thời gian." : "Static — một mốc; so sánh các nhóm."}`,
-    },
-  };
+  const step1: WritingTask1Guide["preWriteSteps"][number] = dynamic
+    ? {
+        title: { en: "Step 1: Read the question", vi: "Bước 1: Đọc đề" },
+        body: {
+          en: "Identify 3 things before you start writing:",
+          vi: "Xác định 3 điều trước khi viết:",
+        },
+        bullets: [
+          {
+            en: "The chart type (line graph, bar chart…)",
+            vi: "Loại biểu đồ (line graph, bar chart…)",
+          },
+          { en: "What is being measured", vi: "Đại lượng được đo" },
+          { en: "The time period covered", vi: "Khoảng thời gian" },
+        ],
+      }
+    : {
+        title: { en: "Step 1: Read the question", vi: "Bước 1: Đọc đề" },
+        body: {
+          en: `Identify the ${chartLabel} and the time frame. Static — one time point; compare categories.`,
+          vi: `Xác định ${chartLabel} và mốc thời gian. Static — một mốc; so sánh các nhóm.`,
+        },
+      };
+
+  if (dynamic) {
+    return [
+      step1,
+      {
+        title: { en: "Step 2: Group the body", vi: "Bước 2: Chia body" },
+        body: {
+          en: "There are 2 common ways to group items.",
+          vi: "Có 2 cách chia nhóm phổ biến.",
+        },
+      },
+      {
+        title: { en: "Option 1 — Opposite trends", vi: "Cách 1 — Xu hướng đối lập" },
+        body: {
+          en: "Use when some lines rise while others fall.",
+          vi: "Dùng khi có đường tăng, có đường giảm.",
+        },
+        bullets: [
+          { en: "Example: China ↑ · Japan ↓", vi: "Ví dụ: China ↑ · Japan ↓" },
+          { en: "Body 1: China + Japan", vi: "Body 1: China + Japan" },
+          { en: "Body 2: the rest (US, India)", vi: "Body 2: còn lại (US, India)" },
+        ],
+      },
+      {
+        title: { en: "Option 2 — Similar trends", vi: "Cách 2 — Xu hướng tương đồng" },
+        body: {
+          en: "Use when several items move the same way.",
+          vi: "Dùng khi nhiều đối tượng cùng hướng.",
+        },
+        bullets: [
+          { en: "Example: China ↑ · India ↑", vi: "Ví dụ: China ↑ · India ↑" },
+          { en: "Body 1: China + India", vi: "Body 1: China + India" },
+          { en: "Body 2: the rest (Japan, US)", vi: "Body 2: còn lại (Japan, US)" },
+        ],
+      },
+      {
+        title: { en: "Sentence plan", vi: "Kế hoạch câu" },
+        body: { en: "9 sentences total:", vi: "Tổng 9 câu:" },
+        bullets: [
+          { en: "✓ Introduction × 1", vi: "✓ Introduction × 1" },
+          { en: "✓ Overview × 2", vi: "✓ Overview × 2" },
+          { en: "✓ Body 1 × 3", vi: "✓ Body 1 × 3" },
+          { en: "✓ Body 2 × 3", vi: "✓ Body 2 × 3" },
+        ],
+      },
+    ];
+  }
 
   const groupingBullets =
     type === "process"
@@ -373,32 +436,21 @@ function preWriteStepsFor(
             vi: "Body 2 (3 câu): Nửa sau (bước cuối → sản phẩm).",
           },
         ]
-      : dynamic
-        ? [
-            {
-              en: "Body 1 (3 sentences): Main trend or highest figures in the first part of the period.",
-              vi: "Body 1 (3 câu): Xu hướng chính hoặc số cao nhất ở phần đầu.",
-            },
-            {
-              en: "Body 2 (3 sentences): Changes later / comparison with other categories.",
-              vi: "Body 2 (3 câu): Thay đổi về sau / so sánh nhóm khác.",
-            },
-          ]
-        : [
-            {
-              en: "Body 1 (3 sentences): Highest / largest group — give exact figures.",
-              vi: "Body 1 (3 câu): Nhóm cao/lớn nhất — ghi số cụ thể.",
-            },
-            {
-              en: "Body 2 (3 sentences): Remaining groups — compare and contrast.",
-              vi: "Body 2 (3 câu): Nhóm còn lại — so sánh tương phản.",
-            },
-          ];
+      : [
+          {
+            en: "Body 1 (3 sentences): Highest / largest group — give exact figures.",
+            vi: "Body 1 (3 câu): Nhóm cao/lớn nhất — ghi số cụ thể.",
+          },
+          {
+            en: "Body 2 (3 sentences): Remaining groups — compare and contrast.",
+            vi: "Body 2 (3 câu): Nhóm còn lại — so sánh tương phản.",
+          },
+        ];
 
   return [
     step1,
     {
-      title: { en: "Step 2: Body grouping", vi: "Bước 2: Chia body" },
+      title: { en: "Step 2: Group the body", vi: "Bước 2: Chia body" },
       body: {
         en: "Logical Framework — plan two body groups before you write:",
         vi: "Logical Framework — lên kế hoạch 2 nhóm body trước khi viết:",
@@ -438,28 +490,254 @@ function sentencesFor(
 
   const introHint = dynamic
     ? {
-        en: `The ${visual} illustrates how … changed between [years in the question].`,
-        vi: `${visual} thể hiện … thay đổi giữa [các năm trong đề].`,
+        en: `The ${visual} illustrates information about [topic] over the period from [year] to [year].`,
+        vi: `The ${visual} illustrates information about [chủ đề] over the period from [năm] to [năm].`,
       }
     : {
         en: `The ${visual} shows / compares … [paraphrase the question topic].`,
         vi: `${visual} thể hiện / so sánh … [paraphrase đề].`,
       };
 
-  const overview1 = {
-    en: "Overall, the highest / largest figure is …, while the lowest is …",
-    vi: "Nhìn chung, số cao/lớn nhất là …, còn thấp nhất là …",
-  };
+  const overview1 = dynamic
+    ? {
+        en: "State which object has the largest / smallest figure — throughout the period or at the end. No exact numbers, no peak/low here.",
+        vi: "Chỉ ra đối tượng có số liệu lớn/nhỏ nhất — xuyên suốt hoặc ở cuối giai đoạn. Không ghi số cụ thể, không ghi peak/low ở đây.",
+      }
+    : {
+        en: "Overall, the highest / largest figure is …, while the lowest is …",
+        vi: "Nhìn chung, số cao/lớn nhất là …, còn thấp nhất là …",
+      };
 
   const overview2 = dynamic
     ? {
-        en: "There was also a clear trend of … over the period.",
-        vi: "Còn có xu hướng rõ là … trong giai đoạn.",
+        en: "Compare the general direction (up/down, start to end) of 1–2 standout objects. Use while / whereas / the opposite was true for.",
+        vi: "So sánh xu hướng chung (tăng/giảm từ đầu đến cuối) của 1–2 đối tượng nổi bật. Dùng while / whereas / the opposite was true for.",
       }
     : {
         en: "… also stands out when comparing categories / regions.",
         vi: "… cũng nổi bật khi so sánh các nhóm / khu vực.",
       };
+
+  if (dynamic) {
+    return [
+      {
+        id: 1,
+        section: "introduction",
+        sectionLabel: "INTRODUCTION",
+        goal: {
+          en: "Intro: paraphrase using the formula",
+          vi: "Mở bài: paraphrase theo công thức",
+        },
+        hint: introHint,
+        theory: {
+          en: "Formula: The [chart type] illustrates information about [topic] over the period from [year] to [year]. Use illustrates / shows / depicts instead of copying the question word-for-word.",
+          vi: "Công thức: The [chart type] illustrates information about [topic] over the period from [year] to [year]. Dùng illustrates / shows / depicts, không copy nguyên câu hỏi.",
+        },
+        examples: [
+          "The line graph illustrates information about the average monthly salary and television prices in Japan over the period from 1970 to 2000.",
+          "The chart illustrates information about the percentage of urban population in four Asian countries over the period from 1970 to 2040.",
+        ],
+        avoid: [
+          "Do not copy the question word-for-word.",
+          "Do not add specific numbers in the introduction.",
+        ],
+      },
+      {
+        id: 2,
+        section: "overview",
+        sectionLabel: "OVERVIEW",
+        goal: {
+          en: "Overview 1: point out the biggest figure",
+          vi: "Overview 1: nhận xét độ lớn số liệu",
+        },
+        hint: overview1,
+        theory: {
+          en: "Rule: only mention which object stands out in size (largest/smallest), not every object. Save exact figures, peaks and lows for the body paragraphs.",
+          vi: "Quy tắc: chỉ nêu đối tượng nổi bật về độ lớn (lớn/nhỏ nhất), không nêu hết các đối tượng. Số liệu cụ thể, peak/low để dành cho body.",
+        },
+        examples: [
+          "Overall, Australian exports to China became the largest share at the end of the period.",
+          "Overall, the figure for coal remained the largest throughout the period.",
+        ],
+        avoid: [
+          "Do not describe every category here.",
+          "Do not write exact percentages or peak/low points.",
+        ],
+      },
+      {
+        id: 3,
+        section: "overview",
+        sectionLabel: "OVERVIEW",
+        goal: {
+          en: "Overview 2: general trend + comparison",
+          vi: "Overview 2: xu hướng chung + so sánh",
+        },
+        hint: overview2,
+        theory: {
+          en: 'Model sentence: "In addition, Japan and the US experienced decreases across almost all stages, whereas the opposite was true for India and China." Use comparison connectors, not a list of every object.',
+          vi: 'Câu mẫu: "In addition, Japan and the US experienced decreases across almost all stages, whereas the opposite was true for India and China." Dùng từ nối so sánh, không liệt kê hết đối tượng.',
+        },
+        examples: [
+          "In addition, Japan and the US experienced decreases across almost all stages, whereas the opposite was true for India and China.",
+          "The salary rose consistently over the period, while the price of both types of TV followed the opposite pattern.",
+        ],
+        avoid: [
+          "Do not repeat overview 1's point.",
+          "Do not list minor fluctuations.",
+        ],
+      },
+      {
+        id: 4,
+        section: "body1",
+        sectionLabel: "BODY 1",
+        goal: {
+          en: "Body 1 — sentence 1: open the first group",
+          vi: "Body 1 — câu 1: mở nhóm đầu tiên",
+        },
+        hint: {
+          en: 'Start with a single point in time: stood at / began at / accounted for. E.g. "The average salary stood at around 20,000 Yen in 1970."',
+          vi: 'Mở bằng số liệu tại 1 thời điểm: stood at / began at / accounted for. VD: "The average salary stood at around 20,000 Yen in 1970."',
+        },
+        theory: {
+          en: "Point-in-time structures: begin/start at — The figure began at 10%. | end at — The rate ended at 30%. | stand/stood at — Sales stood at 20% in 2010. | account for (with %) — Coal accounted for 40% of total energy production.",
+          vi: "Cấu trúc mô tả số liệu tại 1 thời điểm: begin/start at — The figure began at 10%. | end at — The rate ended at 30%. | stand/stood at — Sales stood at 20% in 2010. | account for (dùng với %) — Coal accounted for 40% of total energy production.",
+        },
+        examples: [
+          "The average salary stood at around 20,000 Yen in 1970.",
+          "The price of black-and-white TVs began at 110,000 Yen at the start of the period.",
+        ],
+        avoid: [
+          "Do not start Body 1 with the overview idea again.",
+          "Do not forget the year/time marker.",
+        ],
+      },
+      {
+        id: 5,
+        section: "body1",
+        sectionLabel: "BODY 1",
+        goal: {
+          en: "Body 1 — sentence 2: describe the sequence over time",
+          vi: "Body 1 — câu 2: mô tả diễn biến theo thời gian",
+        },
+        hint: {
+          en: 'Link two stages in time: After/Before + V-ing, then + clause, or followed by + noun phrase. E.g. "It then fell sharply, followed by a slow decline to 21,000 Yen."',
+          vi: 'Nối 2 giai đoạn: After/Before + V-ing, then + clause, hoặc followed by + noun phrase. VD: "It then fell sharply, followed by a slow decline to 21,000 Yen."',
+        },
+        theory: {
+          en: "Chronological structures: After + V-ing — After increasing steadily, the figure fell slightly. | Before + V-ing — Before declining, sales peaked at 20%. | then + clause — The rate rose sharply, then remained stable. | followed by + noun phrase — Sales increased gradually, followed by a sharp decline to 10%. | while + clause — While China increased significantly, Japan declined. | before + clause — Before the figure rose rapidly, it remained stable for several years.",
+          vi: "Cấu trúc trình tự thời gian: After + V-ing — After increasing steadily, the figure fell slightly. | Before + V-ing — Before declining, sales peaked at 20%. | then + clause — The rate rose sharply, then remained stable. | followed by + noun phrase — Sales increased gradually, followed by a sharp decline to 10%. | while + clause — While China increased significantly, Japan declined. | before + clause — Before the figure rose rapidly, it remained stable for several years.",
+        },
+        examples: [
+          "After falling steadily for a decade, the price of colour TVs dropped sharply, then levelled off at around 47,000 Yen.",
+          "Before rising again in the late 1990s, salaries remained almost flat for several years.",
+        ],
+        avoid: [
+          "Do not just list years without linking them.",
+          "Do not switch to Body 2's group yet.",
+        ],
+      },
+      {
+        id: 6,
+        section: "body1",
+        sectionLabel: "BODY 1",
+        goal: {
+          en: "Body 1 — sentence 3: close the group with a trend structure",
+          vi: "Body 1 — câu 3: kết nhóm đầu bằng cấu trúc xu hướng",
+        },
+        hint: {
+          en: 'Use a verb or noun trend structure with by/to/of: "increased by 10%", "rose to 20%", "an increase of 5%". Remember: to = final number, of = with noun structure.',
+          vi: 'Dùng cấu trúc động từ/danh từ với by/to/of: "increased by 10%", "rose to 20%", "an increase of 5%". Ghi nhớ: to = số cuối, of = đi với noun structure.',
+        },
+        theory: {
+          en: 'Verb structure: increase/decrease/rise/fall + adv + by + amount (The figure increased significantly by 10%) / + to + final number (The rate rose gradually to 20%). Noun structure: experience/record/see/witness + a/an + adj + noun (The graph recorded a significant increase in sales) / an increase/decrease of + amount (The company saw a decrease of 5%). Prepositions: FROM A TO B = from 20% to 40%; "to" = số cuối cùng; "of" chỉ dùng với noun structure.',
+          vi: 'Verb structure: increase/decrease/rise/fall + adv + by + amount (The figure increased significantly by 10%) / + to + final number (The rate rose gradually to 20%). Noun structure: experience/record/see/witness + a/an + adj + noun (The graph recorded a significant increase in sales) / an increase/decrease of + amount (The company saw a decrease of 5%). Giới từ: FROM A TO B = from 20% to 40%; "to" = số cuối cùng; "of" chỉ dùng với noun structure.',
+        },
+        examples: [
+          "By the end of the period, the price of colour TVs had fallen to around 47,000 Yen, a decrease of over 50%.",
+          "Salaries rose gradually from 20,000 to 65,000 Yen over the same 30 years.",
+        ],
+        avoid: [
+          "Do not repeat the exact wording of the overview.",
+          "Do not add a new object that belongs to Body 2.",
+        ],
+      },
+      {
+        id: 7,
+        section: "body2",
+        sectionLabel: "BODY 2",
+        goal: {
+          en: "Body 2 — sentence 1: open the second group",
+          vi: "Body 2 — câu 1: mở nhóm thứ hai",
+        },
+        hint: {
+          en: 'Turn to the other group and name its overall trend: upward / downward / stable / fluctuating. E.g. "Turning to television prices, both types followed a clear downward trend."',
+          vi: 'Chuyển sang nhóm còn lại, nêu xu hướng chung: upward / downward / stable / fluctuating. VD: "Turning to television prices, both types followed a clear downward trend."',
+        },
+        theory: {
+          en: "Trend vocabulary — Upward: increase / rise-rose-risen / grow-grew-grown (verb), increase / upward trend / growth (noun). Downward: decrease / drop-dropped-dropped / fall-fell-fallen / decline (verb), decrease / downward trend / decline (noun). Stable: remain stable / remain (almost) unchanged (verb), an unchanged figure/trend/rate / stable pattern (noun). Fluctuating: fluctuate [around N / between N1 and N2] (verb), fluctuation (noun). Peak-Low: hit a peak/low of, peak at, bottom out at + number (verb), a peak/low / the highest/lowest point (noun).",
+          vi: "Từ vựng xu hướng — Upward: increase / rise-rose-risen / grow-grew-grown (verb), increase / upward trend / growth (noun). Downward: decrease / drop-dropped-dropped / fall-fell-fallen / decline (verb), decrease / downward trend / decline (noun). Stable: remain stable / remain (almost) unchanged (verb), an unchanged figure/trend/rate / stable pattern (noun). Fluctuating: fluctuate [around N / between N1 and N2] (verb), fluctuation (noun). Peak-Low: hit a peak/low of, peak at, bottom out at + number (verb), a peak/low / the highest/lowest point (noun).",
+        },
+        examples: [
+          "Turning to television prices, both black-and-white and colour TVs followed a clear downward trend throughout the period.",
+          "By contrast, the price of black-and-white TVs remained almost unchanged after 1990.",
+        ],
+        avoid: [
+          "Do not forget to signal the switch to Body 2 (turning to / by contrast / meanwhile).",
+          "Do not reuse Body 1's exact sentence pattern.",
+        ],
+      },
+      {
+        id: 8,
+        section: "body2",
+        sectionLabel: "BODY 2",
+        goal: {
+          en: "Body 2 — sentence 2: add a supporting figure",
+          vi: "Body 2 — câu 2: bổ sung số liệu cụ thể",
+        },
+        hint: {
+          en: "Add a modifier + approximate figure: slightly, significantly, considerably, gradually/steadily; roughly = around = about = approximately.",
+          vi: "Thêm trạng từ mức độ + số liệu ước lượng: slightly, significantly, considerably, gradually/steadily; roughly = around = about = approximately.",
+        },
+        theory: {
+          en: "Modifiers (adverb): slightly, marginally (small) | relatively | significantly, considerably (large) | gradually = steadily (steady change, use when the figure spans 3+ years). Approximation: roughly = around = about = approximately.",
+          vi: "Trạng từ mức độ: slightly, marginally (nhỏ) | relatively | significantly, considerably (lớn) | gradually = steadily (đều đặn, dùng khi số liệu trải dài từ 3 năm trở lên). Từ ước lượng: roughly = around = about = approximately.",
+        },
+        examples: [
+          "The price of colour TVs fell considerably, from roughly 100,000 Yen to about 47,000 Yen.",
+          "Meanwhile, salaries increased only marginally between 1970 and 1978.",
+        ],
+        avoid: [
+          "Do not use exact-sounding numbers if the chart only gives approximate values.",
+          "Do not overload one sentence with more than one modifier.",
+        ],
+      },
+      {
+        id: 9,
+        section: "body2",
+        sectionLabel: "BODY 2",
+        goal: {
+          en: "Body 2 — sentence 3: final detail to close the essay",
+          vi: "Body 2 — câu 3: chi tiết cuối, kết thân bài",
+        },
+        hint: {
+          en: "Close with a linking word: similarly / however / at the beginning / in the end / in contrast / meanwhile / until [year]. No new data, no opinion.",
+          vi: "Kết bằng từ nối: similarly / however / at the beginning / in the end / in contrast / meanwhile / until [năm]. Không thêm số liệu mới, không nêu ý kiến.",
+        },
+        theory: {
+          en: 'Linking words: similarly >< however | At the beginning / initially (not "at first") | At the end of the period / in the end / for the rest of the period (time, phase, stage) | in contrast = by contrast = meanwhile | until [year]. Also: the figure for X = the share of X; share = percentage = proportion = portion.',
+          vi: 'Từ nối: similarly >< however | At the beginning/initially (không dùng "at first") | At the end of the period/in the end/for the rest of the period (time, phase, stage) | in contrast = by contrast = meanwhile | until [năm]. Ngoài ra: the figure for X = the share of X; share = percentage = proportion = portion.',
+        },
+        examples: [
+          "By the end of the period, salaries had overtaken the price of both types of television.",
+          "In contrast, the price of colour TVs continued to fall until the year 2000.",
+        ],
+        avoid: [
+          "Do not introduce a brand-new object here.",
+          "Do not give a personal opinion — Task 1 is descriptive only.",
+        ],
+      },
+    ];
+  }
 
   return [
     {

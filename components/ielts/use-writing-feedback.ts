@@ -53,7 +53,7 @@ export function useWritingFeedback(locale: "en" | "vi") {
       else setTask2(null);
 
       const resolvedImage =
-        task === 1 ? resolveTask1ImageForFeedback(imageUrl) : null;
+        task === 1 ? await resolveTask1ImageForFeedback(imageUrl) : null;
 
       try {
         const res = await authFetch("/api/ielts-writing-feedback", {
@@ -107,6 +107,10 @@ export function useWritingFeedback(locale: "en" | "vi") {
     [locale],
   );
 
+  const clearTask1 = useCallback(() => setTask1(null), []);
+  const clearTask2 = useCallback(() => setTask2(null), []);
+  const clearError = useCallback(() => setErrorTask(null), []);
+
   return {
     task1Feedback: task1,
     task2Feedback: task2,
@@ -115,8 +119,8 @@ export function useWritingFeedback(locale: "en" | "vi") {
     requestFeedback,
     hydrateTask1,
     hydrateTask2,
-    clearTask1: () => setTask1(null),
-    clearTask2: () => setTask2(null),
-    clearError: () => setErrorTask(null),
+    clearTask1,
+    clearTask2,
+    clearError,
   };
 }

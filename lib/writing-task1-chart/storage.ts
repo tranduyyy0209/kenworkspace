@@ -29,14 +29,34 @@ export function svgToDataUrl(svg: string): string {
   return `data:image/svg+xml;base64,${encoded}`;
 }
 
-export function resolveTask1ImageForFeedback(
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function resolveTask1ImageForFeedback(
   imageUrl: string | null,
-): string | null {
+): Promise<string | null> {
   if (!imageUrl) return null;
-  if (isChartSpecUrl(imageUrl)) {
+  if (imageUrl.startsWith(CHART_SPEC_PREFIX)) {
     const spec = parseChartSpecUrl(imageUrl);
     if (!spec) return null;
     return svgToDataUrl(renderTask1ChartSvg(spec));
+  }
+  // The AI feedback API needs a URL it can fetch, or a data: URL. A root-relative
+  // path (an image served from /public) is only reachable on this origin — OpenAI's
+  // servers can't fetch it (and never can in local dev), so inline it as a data URL.
+  if (imageUrl.startsWith("/") && typeof window !== "undefined") {
+    try {
+      const res = await fetch(imageUrl);
+      return await blobToDataUrl(await res.blob());
+    } catch {
+      return `${window.location.origin}${imageUrl}`;
+    }
   }
   return imageUrl;
 }

@@ -25,7 +25,6 @@ import {
   WritingPracticeModeTabs,
   type WritingPracticeMode,
 } from "@/components/ielts-writing/WritingPracticeModeTabs";
-import { WritingTopicGeneratePrompts } from "@/components/ielts-writing/WritingTopicGeneratePrompts";
 import { WritingTopicReviewLayer } from "@/components/ielts-writing/writing-topic-review-layer";
 import { writingTaskAccent } from "@/lib/writing-task-accent";
 import { buildWritingPromptPages } from "@/lib/custom-writing-topic";
@@ -116,18 +115,31 @@ export function WritingTopicTestView({
   const skipAutosaveRef = useRef(true);
   const feedbackRef = useRef<{ task1?: unknown; task2?: unknown }>({});
   const promptBodyRef = useRef<HTMLDivElement>(null);
+  /** True once the user manually picks a tab for the current prompt — blocks the loader below from overriding it. */
+  const userChangedModeRef = useRef(false);
+  const lastLoadedPromptIdRef = useRef<string | null>(null);
+  const handleModeChange = useCallback((mode: WritingPracticeMode) => {
+    userChangedModeRef.current = true;
+    setPromptMode(mode);
+  }, []);
 
   const taskTitle = useCallback(
     (task: 1 | 2) => (task === 1 ? t("writingTask1") : t("writingTask2")),
     [t],
   );
 
-  const promptPages = buildWritingPromptPages(prompts, taskTitle);
+  const promptPages = useMemo(
+    () => buildWritingPromptPages(prompts, taskTitle),
+    [prompts, taskTitle],
+  );
   const totalPrompts = promptPages.length;
-  const currentPrompt =
-    totalPrompts > 0
-      ? promptPages[Math.min(promptPage, totalPrompts - 1)]!
-      : null;
+  const currentPrompt = useMemo(
+    () =>
+      totalPrompts > 0
+        ? promptPages[Math.min(promptPage, totalPrompts - 1)]!
+        : null,
+    [promptPages, totalPrompts, promptPage],
+  );
 
   const {
     task1Feedback,
@@ -160,6 +172,7 @@ export function WritingTopicTestView({
     setEssayHtml(
       mergeGuideSentencesToHtml(guideProgress.sentenceDrafts, task1Guide),
     );
+    userChangedModeRef.current = true;
     setPromptMode("free");
     setGuideMergedHint(true);
     window.setTimeout(() => setGuideMergedHint(false), 4000);
@@ -210,6 +223,16 @@ export function WritingTopicTestView({
       skipAutosaveRef.current = false;
       return;
     }
+    // Only (re)hydrate from the server when actually navigating to a different prompt.
+    // If this effect re-fires for the SAME prompt for any other reason, hydrating again
+    // would clobber in-progress local edits with a stale server snapshot (autosave is
+    // debounced, so the server copy can lag behind what's on screen).
+    if (lastLoadedPromptIdRef.current === currentPrompt.promptId) {
+      return;
+    }
+    lastLoadedPromptIdRef.current = currentPrompt.promptId;
+    userChangedModeRef.current = false;
+
     let cancelled = false;
     skipAutosaveRef.current = true;
     clearTask1();
@@ -218,53 +241,68 @@ export function WritingTopicTestView({
     feedbackRef.current = {};
     setStoredFeedback(null);
 
-    void getWritingProgress(setId, writingCustomTestIdForPrompt(currentPrompt.promptId)).then(
-      (prog) => {
+    // Set the diagram immediately so a parsing error below can never leave it stuck
+    // on the loading placeholder.
+    setCurrentImageUrl(currentPrompt.imageUrl);
+
+    void getWritingProgress(setId, writingCustomTestIdForPrompt(currentPrompt.promptId))
+      .then((prog) => {
         if (cancelled) return;
         const html =
           currentPrompt.task === 1 ? prog?.task1Html ?? "" : prog?.task2Html ?? "";
         setEssayHtml(html);
         feedbackRef.current = prog?.feedback ?? {};
-        const saved =
-          currentPrompt.task === 1
-            ? parseStoredWritingFeedback(prog?.feedback?.task1)
-            : parseStoredWritingFeedback(prog?.feedback?.task2);
+        let saved: WritingFeedbackResult | null = null;
+        try {
+          saved = parseStoredWritingFeedback(
+            currentPrompt.task === 1 ? prog?.feedback?.task1 : prog?.feedback?.task2,
+          );
+        } catch (err) {
+          console.error("[writing] failed to parse stored feedback", err);
+        }
         setStoredFeedback(saved);
         if (currentPrompt.task === 1 && saved) {
           hydrateTask1(saved);
         } else if (currentPrompt.task === 2 && saved) {
           hydrateTask2(saved);
         }
-        setCurrentImageUrl(currentPrompt.imageUrl);
+        // Only auto-pick the mode if the user hasn't already picked one for this prompt
+        // (e.g. clicking "Guided writing" while this is still loading must win).
         if (currentPrompt.task === 1) {
           const guide = buildGenericTask1Guide(currentPrompt.promptText);
           const savedGuide = prog?.feedback?.task1Guide;
-          setGuideProgress(
-            savedGuide
+          let progress: WritingTask1GuideProgress | null = null;
+          try {
+            progress = savedGuide
               ? parseGuideProgress(savedGuide, guide.sentences.length)
-              : emptyGuideProgress(guide.sentences.length),
-          );
-          if (savedGuide?.preWriteDone) {
-            setPromptMode("guide");
-          } else {
-            setPromptMode("free");
+              : null;
+          } catch (err) {
+            console.error("[writing] failed to parse task1 guide progress", err);
+          }
+          setGuideProgress(progress ?? emptyGuideProgress(guide.sentences.length));
+          if (!userChangedModeRef.current) {
+            setPromptMode(progress?.preWriteDone ? "guide" : "free");
           }
         } else {
           const savedT2Guide = prog?.feedback?.task2Guide;
-          setTask2GuideProgress(
-            savedT2Guide
-              ? parseTask2GuideProgress(savedT2Guide)
-              : emptyTask2GuideProgress(),
-          );
-          if (savedT2Guide && savedT2Guide.step > 1) {
-            setPromptMode("guide");
-          } else {
-            setPromptMode("free");
+          let progress: WritingTask2GuideProgress | null = null;
+          try {
+            progress = savedT2Guide ? parseTask2GuideProgress(savedT2Guide) : null;
+          } catch (err) {
+            console.error("[writing] failed to parse task2 guide progress", err);
+          }
+          setTask2GuideProgress(progress ?? emptyTask2GuideProgress());
+          if (!userChangedModeRef.current) {
+            setPromptMode(progress && progress.step > 1 ? "guide" : "free");
           }
         }
         skipAutosaveRef.current = false;
-      },
-    );
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("[writing] failed to load writing progress", err);
+        skipAutosaveRef.current = false;
+      });
 
     return () => {
       cancelled = true;
@@ -376,9 +414,6 @@ export function WritingTopicTestView({
           <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-2xl">
             {topicName || t("writingCustomTopicsTitle")}
           </h1>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            {t("writingCustomPracticeHint")}
-          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -406,15 +441,6 @@ export function WritingTopicTestView({
         </div>
       </div>
 
-      <WritingTopicGeneratePrompts
-        topicId={topicId}
-        topicName={topicName}
-        locale={locale === "vi" ? "vi" : "en"}
-        promptCount={prompts.length}
-        t={t}
-        onAdded={refresh}
-      />
-
       <WritingTopicReviewLayer topicId={topicId}>
         {currentPrompt ? (
           <div className="flex flex-col gap-4">
@@ -441,7 +467,7 @@ export function WritingTopicTestView({
                         <WritingPracticeModeTabs
                           mode={promptMode}
                           task={currentPrompt.task}
-                          onModeChange={setPromptMode}
+                          onModeChange={handleModeChange}
                           t={t}
                           ariaLabel={currentPrompt.taskTitle}
                         />
