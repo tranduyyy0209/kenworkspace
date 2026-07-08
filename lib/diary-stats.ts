@@ -1,5 +1,5 @@
 import { localDateYmd } from "@/lib/diary-note-utils";
-import { splitDiaryPromptBlock } from "@/lib/diary-prompts";
+import { splitDiaryPromptBlock } from "@/lib/diary-body-block";
 
 /** Minimum words for daily task completion (synced to diary_words counter). */
 export const DIARY_WORD_GOAL = 150;

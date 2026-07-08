@@ -33,20 +33,17 @@ import {
     localDateYmd,
 } from "@/lib/diary-note-utils";
 import {
-    getDiaryContextTag,
-    selectDiaryContextTag,
-    suggestContextTagFromPath,
-    type DiaryContextTag,
-} from "@/lib/diary-context";
+    clearCustomDiaryPrompt,
+    getCustomDiaryPrompt,
+    setCustomDiaryPrompt,
+    type CustomDiaryPrompt,
+} from "@/lib/diary-custom-prompt";
 import type { DiaryMoodId } from "@/lib/diary-mood";
 import { setDiaryMood } from "@/lib/diary-mood";
 import {
-    insertDiaryPromptAtTop,
+    insertDiaryTopicAtTop,
     insertDiaryQuickModeBelowPrompt,
-    getAnotherDiaryPrompt,
-    getDiaryPromptForDate,
-    type DiaryPrompt,
-} from "@/lib/diary-prompts";
+} from "@/lib/diary-body-block";
 import {
     computeDiaryStreak,
     compareToYesterday,
@@ -61,6 +58,7 @@ import {
 } from "@/lib/diary-check-text";
 import { normalizeDiaryCheckFeedback } from "@/lib/diary-check-feedback";
 import type { DiaryCheckResult } from "@/lib/diary-check-feedback";
+import { getUsedVocab } from "@/lib/diary-vocab-match";
 import {
     detectUsedQuickModesFromHtml,
     diaryQuickModeHtml,
@@ -212,8 +210,10 @@ export function DiaryNotesView() {
     const [showFlashcardModal, setShowFlashcardModal] = useState(false);
     const [flashcardInitialWord, setFlashcardInitialWord] = useState("");
     const [flashcardInitialExample, setFlashcardInitialExample] = useState("");
-    const [promptOverride, setPromptOverride] = useState<DiaryPrompt | null>(null);
-    const [contextTag, setContextTag] = useState<DiaryContextTag | null>(null);
+    const [customPrompt, setCustomPrompt] = useState<CustomDiaryPrompt | null>(null);
+    const [customPromptBusy, setCustomPromptBusy] = useState(false);
+    const customCheckInFlight = useRef(false);
+    const customCheckTimerRef = useRef<number | null>(null);
     const [moodTick, setMoodTick] = useState(0);
     const [diaryCheckBusy, setDiaryCheckBusy] = useState(false);
     const [diaryCheckResult, setDiaryCheckResult] =
@@ -249,6 +249,8 @@ export function DiaryNotesView() {
     entriesRef.current = entries;
     const selectedIdRef = useRef(selectedId);
     selectedIdRef.current = selectedId;
+    const customPromptRef = useRef(customPrompt);
+    customPromptRef.current = customPrompt;
 
     const selected = entries.find((e) => e.id === selectedId) ?? null;
     const isEditorReady = Boolean(selectedId && hydratedNoteId === selectedId);
@@ -320,18 +322,11 @@ export function DiaryNotesView() {
     }, []);
 
     useEffect(() => {
-        const stored = getDiaryContextTag();
+        const stored = getCustomDiaryPrompt();
         if (stored) {
-            setContextTag(stored);
-            return;
-        }
-        const suggested = suggestContextTagFromPath(window.location.pathname);
-        if (suggested) {
-            setContextTag(suggested);
+            setCustomPrompt(stored);
         }
     }, []);
-
-    const contextTags = contextTag ? [contextTag] : [];
 
     useEffect(() => {
         setDiarySelToolbar(null);
@@ -762,9 +757,6 @@ export function DiaryNotesView() {
 
     const monthGroups = groupByMonth(entries, loc);
     const todayYmd = localDateYmd(new Date());
-    const promptDateYmd = selected?.diaryDate ?? todayYmd;
-    const displayPrompt =
-        promptOverride ?? getDiaryPromptForDate(promptDateYmd, contextTags);
     const streakInfo = useMemo(
         () => computeDiaryStreak(entries.map((e) => e.diaryDate), todayYmd),
         [entries, todayYmd],
@@ -779,6 +771,13 @@ export function DiaryNotesView() {
                 ? detectUsedQuickModesFromHtml(body)
                 : new Set<DiaryQuickModeId>(),
         [selectedId, isEditorReady, body],
+    );
+    const usedVocab = useMemo(
+        () =>
+            selectedId && isEditorReady && customPrompt
+                ? getUsedVocab(diaryHtmlToCheckText(body), customPrompt.vocab)
+                : new Set<string>(),
+        [selectedId, isEditorReady, body, customPrompt],
     );
     const weeklyStats = useMemo(
         () => computeWeeklyDiaryStats(entries, todayYmd),
@@ -800,10 +799,6 @@ export function DiaryNotesView() {
     useEffect(() => {
         setDiaryCheckResult(null);
     }, [body, selectedId]);
-
-    useEffect(() => {
-        setPromptOverride(null);
-    }, [promptDateYmd]);
 
     const runDiaryCheck = useCallback(async () => {
         const plain = diaryHtmlToCheckText(body);
@@ -885,29 +880,125 @@ export function DiaryNotesView() {
         };
     }, [editorWordCount, selected?.diaryDate, todayYmd, selectedId, isEditorReady]);
 
-    const applyDisplayPrompt = useCallback(async () => {
-        const starter = insertDiaryPromptAtTop("", displayPrompt);
-        if (!selectedId) {
-            await writeToday(starter);
-            return;
-        }
-        setBody(insertDiaryPromptAtTop(body, displayPrompt));
-    }, [body, displayPrompt, selectedId, writeToday]);
+    const generateCustomPrompt = useCallback(
+        async (topic: string) => {
+            if (customPromptBusy) return;
+            setCustomPromptBusy(true);
+            try {
+                const res = await authFetch("/api/diary/custom-prompt", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ topic }),
+                });
+                const data = (await res.json()) as {
+                    questions?: string[];
+                    vocab?: string[];
+                    error?: string;
+                };
+                if (!res.ok || !Array.isArray(data.questions)) {
+                    toast.error(
+                        typeof data.error === "string"
+                            ? data.error
+                            : t("notesDiaryCustomError"),
+                    );
+                    return;
+                }
+                const next: CustomDiaryPrompt = {
+                    topic,
+                    questions: data.questions.map((question, i) => ({
+                        id: `${Date.now()}-${i}`,
+                        question,
+                        answered: false,
+                    })),
+                    vocab: Array.isArray(data.vocab) ? data.vocab : [],
+                };
+                setCustomPrompt(next);
+                setCustomDiaryPrompt(next);
+                const starter = insertDiaryTopicAtTop("", topic);
+                if (!selectedId) {
+                    await writeToday(starter);
+                } else {
+                    setBody(insertDiaryTopicAtTop(body, topic));
+                }
+            } catch {
+                toast.error(t("notesDiaryCustomError"));
+            } finally {
+                setCustomPromptBusy(false);
+            }
+        },
+        [body, customPromptBusy, selectedId, t, writeToday],
+    );
 
-    const shufflePrompt = useCallback(() => {
-        setPromptOverride(
-            getAnotherDiaryPrompt({
-                excludeId: displayPrompt.id,
-                contextTags,
-                preferLight: true,
-            }),
-        );
-    }, [displayPrompt.id, contextTags]);
-
-    const handleSelectContextTag = useCallback((tag: DiaryContextTag) => {
-        setContextTag(selectDiaryContextTag(tag));
-        setPromptOverride(null);
+    const resetCustomPrompt = useCallback(() => {
+        clearCustomDiaryPrompt();
+        setCustomPrompt(null);
     }, []);
+
+    const toggleCustomPromptQuestion = useCallback((id: string) => {
+        setCustomPrompt((prev) => {
+            if (!prev) return prev;
+            const next: CustomDiaryPrompt = {
+                ...prev,
+                questions: prev.questions.map((q) =>
+                    q.id === id ? { ...q, answered: !q.answered } : q,
+                ),
+            };
+            setCustomDiaryPrompt(next);
+            return next;
+        });
+    }, []);
+
+    useEffect(() => {
+        if (!isEditorReady) return;
+        if (customCheckTimerRef.current) {
+            clearTimeout(customCheckTimerRef.current);
+        }
+        customCheckTimerRef.current = window.setTimeout(() => {
+            void (async () => {
+                const current = customPromptRef.current;
+                if (!current || current.questions.every((q) => q.answered)) return;
+                if (customCheckInFlight.current) return;
+                const plain = diaryHtmlToCheckText(body);
+                if (!plain) return;
+                customCheckInFlight.current = true;
+                try {
+                    const res = await authFetch("/api/diary/custom-prompt/check", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            questions: current.questions.map((q) => q.question),
+                            text: plain.slice(0, 8000),
+                        }),
+                    });
+                    if (!res.ok) return;
+                    const data = (await res.json()) as { answered?: boolean[] };
+                    if (!Array.isArray(data.answered)) return;
+                    const answeredFlags = data.answered;
+                    setCustomPrompt((prev) => {
+                        if (!prev) return prev;
+                        const merged: CustomDiaryPrompt = {
+                            ...prev,
+                            questions: prev.questions.map((q, i) => ({
+                                ...q,
+                                answered: q.answered || answeredFlags[i] === true,
+                            })),
+                        };
+                        setCustomDiaryPrompt(merged);
+                        return merged;
+                    });
+                } catch {
+                    /* silent auto-check failure */
+                } finally {
+                    customCheckInFlight.current = false;
+                }
+            })();
+        }, 1500);
+        return () => {
+            if (customCheckTimerRef.current) {
+                clearTimeout(customCheckTimerRef.current);
+            }
+        };
+    }, [body, isEditorReady]);
 
     const applyQuickMode = useCallback(
         async (mode: DiaryQuickModeId, moodId?: DiaryMoodId) => {
@@ -1041,16 +1132,17 @@ export function DiaryNotesView() {
     ]);
 
     const motivationPanelProps = {
-        prompt: displayPrompt,
         streak: streakInfo.streak,
         wroteToday: streakInfo.wroteToday,
         atRisk: streakInfo.atRisk,
         yesterdayCompare,
         weekly: weeklyStats,
-        contextTag,
-        onSelectContextTag: handleSelectContextTag,
-        onShufflePrompt: shufflePrompt,
-        onUsePrompt: () => void applyDisplayPrompt(),
+        customPrompt,
+        customPromptBusy,
+        usedVocab,
+        onGenerateCustomPrompt: (topic: string) => void generateCustomPrompt(topic),
+        onResetCustomPrompt: resetCustomPrompt,
+        onToggleCustomPromptQuestion: toggleCustomPromptQuestion,
         onQuickMode: (mode: DiaryQuickModeId, moodId?: DiaryMoodId) =>
             void applyQuickMode(mode, moodId),
         quickModeDisabled: writeBusy,

@@ -1,4 +1,4 @@
-import { composeDiaryBody, splitDiaryPromptBlock } from "@/lib/diary-prompts";
+import { composeDiaryBody, splitDiaryPromptBlock } from "@/lib/diary-body-block";
 import type { DiaryCheckHighlight } from "@/lib/diary-check-feedback";
 
 const TEMPLATE_LABEL_PATTERNS = [

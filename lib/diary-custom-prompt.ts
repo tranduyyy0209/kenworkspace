@@ -1,0 +1,47 @@
+/** User-authored diary topic, broken into sub-questions + vocab by AI (local only). */
+
+export type CustomPromptQuestion = {
+  id: string;
+  question: string;
+  answered: boolean;
+};
+
+export type CustomDiaryPrompt = {
+  topic: string;
+  questions: CustomPromptQuestion[];
+  vocab: string[];
+};
+
+const STORAGE_KEY = "diary-custom-prompt-v1";
+
+function isCustomDiaryPrompt(raw: unknown): raw is CustomDiaryPrompt {
+  if (!raw || typeof raw !== "object") return false;
+  const o = raw as Record<string, unknown>;
+  return (
+    typeof o.topic === "string" &&
+    Array.isArray(o.questions) &&
+    Array.isArray(o.vocab)
+  );
+}
+
+export function getCustomDiaryPrompt(): CustomDiaryPrompt | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return isCustomDiaryPrompt(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setCustomDiaryPrompt(prompt: CustomDiaryPrompt): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prompt));
+}
+
+export function clearCustomDiaryPrompt(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(STORAGE_KEY);
+}

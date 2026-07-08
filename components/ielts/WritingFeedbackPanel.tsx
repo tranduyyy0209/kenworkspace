@@ -2,11 +2,13 @@
 
 import {
   AlertCircle,
+  BookOpenCheck,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Lightbulb,
   ListChecks,
+  ListTree,
   Loader2,
   PencilLine,
   Sparkles,
@@ -18,6 +20,75 @@ import {
   type WritingFeedbackResult,
 } from "@/lib/ielts-writing-feedback";
 import type { TranslationKey } from "@/lib/i18n";
+
+const PARAGRAPH_COMMENT_KEYS: {
+  id: keyof WritingFeedbackResult["paragraph_feedback"][number]["comments"];
+  labelKey: TranslationKey;
+}[] = [
+  { id: "task", labelKey: "writingFeedbackCommentTask" },
+  { id: "coherence", labelKey: "writingFeedbackCommentCoherence" },
+  { id: "grammar", labelKey: "writingFeedbackCommentGrammar" },
+  { id: "lexical", labelKey: "writingFeedbackCommentLexical" },
+];
+
+function ParagraphFeedbackCard({
+  data,
+  t,
+}: {
+  data: WritingFeedbackResult["paragraph_feedback"][number];
+  t: (key: TranslationKey) => string;
+}) {
+  const [open, setOpen] = useState(true);
+  return (
+    <div className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800/60">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+      >
+        <span className="text-xs font-semibold uppercase tracking-wide text-zinc-700 dark:text-zinc-200">
+          {data.label}
+        </span>
+        {open ? (
+          <ChevronUp className="h-4 w-4 shrink-0 text-zinc-400" />
+        ) : (
+          <ChevronDown className="h-4 w-4 shrink-0 text-zinc-400" />
+        )}
+      </button>
+      {open ? (
+        <div className="space-y-3 border-t border-zinc-100 px-4 pb-4 pt-3 dark:border-zinc-800">
+          {data.original ? (
+            <p className="border-l-2 border-zinc-300 pl-3 text-sm italic text-zinc-600 dark:border-zinc-600 dark:text-zinc-400">
+              &ldquo;{data.original}&rdquo;
+            </p>
+          ) : null}
+          <ul className="space-y-1.5 text-sm text-zinc-700 dark:text-zinc-300">
+            {PARAGRAPH_COMMENT_KEYS.map(({ id, labelKey }) =>
+              data.comments[id] ? (
+                <li key={id}>
+                  <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                    {t(labelKey)}:{" "}
+                  </span>
+                  {data.comments[id]}
+                </li>
+              ) : null,
+            )}
+          </ul>
+          {data.rewrite ? (
+            <div className="rounded-lg bg-emerald-50/70 p-3 dark:bg-emerald-950/25">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-400">
+                {t("writingFeedbackParagraphRewrite")}
+              </p>
+              <p className="text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
+                {data.rewrite}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 const FOCUS_LABEL: Record<
   WritingFeedbackResult["edits"][number]["focus"],
@@ -236,6 +307,97 @@ export function WritingFeedbackPanel({
           />
         ))}
       </div>
+
+      {(feedback.paragraph_feedback ?? []).length > 0 ? (
+        <div>
+          <div className="mb-2 flex items-center gap-2">
+            <ListTree className="h-4 w-4 text-zinc-500" />
+            <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+              {t("writingFeedbackParagraphTitle")}
+            </h3>
+          </div>
+          <div className="space-y-2">
+            {(feedback.paragraph_feedback ?? []).map((p, i) => (
+              <ParagraphFeedbackCard key={i} data={p} t={t} />
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {feedback.structure_guide ? (
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800/40">
+          <div className="mb-2 flex items-center gap-2">
+            <ListTree className="h-4 w-4 text-zinc-500" />
+            <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+              {t("writingFeedbackStructureTitle")}
+            </h3>
+          </div>
+          <p className="mb-3 inline-block rounded-md bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
+            {feedback.structure_guide.task_type}
+          </p>
+          {feedback.structure_guide.key_tips.length > 0 ? (
+            <ul className="mb-3 space-y-1.5 text-sm text-zinc-700 dark:text-zinc-300">
+              {feedback.structure_guide.key_tips.map((tip, i) => (
+                <li key={i} className="flex gap-2">
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-400" />
+                  <span>{tip}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {feedback.structure_guide.outline.length > 0 ? (
+            <ol className="space-y-2.5">
+              {feedback.structure_guide.outline.map((step, i) => (
+                <li
+                  key={i}
+                  className="rounded-lg border border-zinc-100 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-900/50"
+                >
+                  <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    {step.section}
+                  </p>
+                  <p className="mt-0.5 text-sm text-zinc-700 dark:text-zinc-300">
+                    {step.guidance}
+                  </p>
+                  {step.sample_sentence ? (
+                    <p className="mt-1.5 border-l-2 border-zinc-300 pl-3 text-sm italic text-zinc-600 dark:border-zinc-600 dark:text-zinc-400">
+                      &ldquo;{step.sample_sentence}&rdquo;
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </div>
+      ) : null}
+
+      {(feedback.vocabulary ?? []).length > 0 ? (
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800/40">
+          <div className="mb-2 flex items-center gap-2">
+            <BookOpenCheck className="h-4 w-4 text-zinc-500" />
+            <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+              {t("writingFeedbackVocabTitle")}
+            </h3>
+          </div>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {(feedback.vocabulary ?? []).map((v, i) => (
+              <li
+                key={i}
+                className="rounded-lg border border-zinc-100 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-900/50"
+              >
+                <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  {v.word}{" "}
+                  <span className="text-xs font-normal italic text-zinc-500 dark:text-zinc-400">
+                    ({v.word_type})
+                  </span>
+                </p>
+                <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">
+                  {v.definition}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {feedback.edits.length > 0 ? (
         <div>

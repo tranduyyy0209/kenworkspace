@@ -2,28 +2,16 @@
 
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import {
-  Flame,
-  Lightbulb,
-  RefreshCw,
-  Sparkles,
-  TrendingUp,
-} from "lucide-react";
+import { Flame, Sparkles, TrendingUp } from "lucide-react";
 import { DiaryQuickModes } from "@/components/notes/DiaryQuickModes";
-import type { DiaryContextTag } from "@/lib/diary-context";
-import {
-  DIARY_CONTEXT_TAGS,
-  DIARY_CONTEXT_TAG_LABELS,
-} from "@/lib/diary-context";
+import { DiaryCustomPromptPanel } from "@/components/notes/DiaryCustomPromptPanel";
+import type { CustomDiaryPrompt } from "@/lib/diary-custom-prompt";
 import type { DiaryMoodId } from "@/lib/diary-mood";
 import {
   DIARY_MOOD_EMOJI,
   diaryMoodEmojiClass,
   getDiaryMoodsLastDays,
 } from "@/lib/diary-mood";
-import { DiaryCueCardPrompt } from "@/components/notes/DiaryCueCardPrompt";
-import type { DiaryPrompt, DiaryPromptTier } from "@/lib/diary-prompts";
-import { diaryPromptPlainText } from "@/lib/diary-cue-card-format";
 import {
   DIARY_WORD_BONUS,
   DIARY_WORD_GOAL,
@@ -31,38 +19,21 @@ import {
   type YesterdayCompare,
 } from "@/lib/diary-stats";
 import type { DiaryQuickModeId } from "@/lib/diary-templates";
-import { DIARY_TOOLBAR_BTN, DIARY_TOOLBAR_ICON_BTN } from "@/lib/diary-toolbar";
 import type { TranslationKey } from "@/lib/i18n";
 
-const TIER_STYLES: Record<DiaryPromptTier, string> = {
-  easy: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-100",
-  casual: "bg-sky-100 text-sky-900 dark:bg-sky-950/50 dark:text-sky-100",
-  fun: "bg-violet-100 text-violet-900 dark:bg-violet-950/50 dark:text-violet-100",
-  deep: "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200",
-  context:
-    "bg-amber-200/90 text-amber-950 dark:bg-amber-900/50 dark:text-amber-50",
-};
-
-const TIER_I18N: Record<DiaryPromptTier, TranslationKey> = {
-  easy: "notesDiaryTierEasy",
-  casual: "notesDiaryTierCasual",
-  fun: "notesDiaryTierFun",
-  deep: "notesDiaryTierDeep",
-  context: "notesDiaryTierContext",
-};
-
 type Props = {
-  prompt: DiaryPrompt;
   streak: number;
   wroteToday: boolean;
   atRisk: boolean;
   wordCount: number;
   yesterdayCompare: YesterdayCompare | null;
   weekly: WeeklyDiaryStats;
-  contextTag: DiaryContextTag | null;
-  onSelectContextTag: (tag: DiaryContextTag) => void;
-  onShufflePrompt: () => void;
-  onUsePrompt: () => void;
+  customPrompt: CustomDiaryPrompt | null;
+  customPromptBusy: boolean;
+  usedVocab: ReadonlySet<string>;
+  onGenerateCustomPrompt: (topic: string) => void;
+  onResetCustomPrompt: () => void;
+  onToggleCustomPromptQuestion: (id: string) => void;
   onQuickMode: (mode: DiaryQuickModeId, moodId?: DiaryMoodId) => void;
   quickModeDisabled?: boolean;
   usedQuickModes?: ReadonlySet<DiaryQuickModeId>;
@@ -73,17 +44,18 @@ type Props = {
 };
 
 export function DiaryMotivationPanel({
-  prompt,
   streak,
   wroteToday,
   atRisk,
   wordCount,
   yesterdayCompare,
   weekly,
-  contextTag,
-  onSelectContextTag,
-  onShufflePrompt,
-  onUsePrompt,
+  customPrompt,
+  customPromptBusy,
+  usedVocab,
+  onGenerateCustomPrompt,
+  onResetCustomPrompt,
+  onToggleCustomPromptQuestion,
   onQuickMode,
   quickModeDisabled,
   usedQuickModes,
@@ -202,11 +174,6 @@ export function DiaryMotivationPanel({
   const metaRow = (
     <>
       {streakChip}
-      <span
-        className={`shrink-0 rounded-full px-1.5 py-px text-[9px] font-bold uppercase ${TIER_STYLES[prompt.tier]}`}
-      >
-        {t(TIER_I18N[prompt.tier])}
-      </span>
       {goalMet ? (
         <Sparkles
           className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
@@ -231,51 +198,21 @@ export function DiaryMotivationPanel({
     </>
   );
 
-  const tagRow = (
-    <div className="flex flex-wrap gap-1">
-      {DIARY_CONTEXT_TAGS.map((tag) => {
-        const selected = contextTag === tag;
-        const locked = contextTag != null && !selected;
-        return (
-          <button
-            key={tag}
-            type="button"
-            disabled={locked}
-            onClick={() => onSelectContextTag(tag)}
-            className={`rounded-full px-1.5 py-px text-[10px] font-semibold transition ${
-              selected
-                ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                : locked
-                  ? "cursor-not-allowed bg-zinc-100/50 text-zinc-300 dark:bg-zinc-800/50 dark:text-zinc-600"
-                  : "bg-zinc-100/80 text-zinc-500 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-400"
-            }`}
-          >
-            {DIARY_CONTEXT_TAG_LABELS[tag]}
-          </button>
-        );
-      })}
-    </div>
+  const customPromptPanel = (
+    <DiaryCustomPromptPanel
+      prompt={customPrompt}
+      busy={customPromptBusy}
+      usedVocab={usedVocab}
+      onGenerate={onGenerateCustomPrompt}
+      onReset={onResetCustomPrompt}
+      onToggleQuestion={onToggleCustomPromptQuestion}
+      compact={compact}
+      t={t}
+    />
   );
 
-  const promptActions = (
+  const quickModeActions = (
     <div className="flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
-      <button
-        type="button"
-        onClick={onUsePrompt}
-        className={`${DIARY_TOOLBAR_BTN} bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900`}
-        title={t("notesDiaryUsePrompt")}
-      >
-        {compact ? t("notesDiaryUsePromptShort") : t("notesDiaryUsePrompt")}
-      </button>
-      <button
-        type="button"
-        onClick={onShufflePrompt}
-        className={`${DIARY_TOOLBAR_ICON_BTN} border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200`}
-        title={t("notesDiaryAnotherPrompt")}
-      >
-        <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-        <span className="sr-only">{t("notesDiaryAnotherPrompt")}</span>
-      </button>
       <DiaryQuickModes
         t={t}
         onQuickMode={onQuickMode}
@@ -293,22 +230,9 @@ export function DiaryMotivationPanel({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {metaRow}
         </div>
-        {tagRow}
         <div className="flex w-full flex-col gap-2">
-          <div className="flex w-full gap-1.5">
-            <Lightbulb
-              className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
-              aria-hidden
-            />
-            {prompt.cam ? (
-              <DiaryCueCardPrompt prompt={prompt} className="min-w-0 flex-1" />
-            ) : (
-              <p className="min-w-0 flex-1 whitespace-pre-wrap text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
-                {diaryPromptPlainText(prompt)}
-              </p>
-            )}
-          </div>
-          {promptActions}
+          {customPromptPanel}
+          {quickModeActions}
         </div>
       </div>
     );
@@ -319,32 +243,9 @@ export function DiaryMotivationPanel({
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {metaRow}
       </div>
-      {tagRow}
       <div className="flex w-full flex-col gap-2">
-        <div className="w-full min-w-0">
-          <div className="flex gap-1.5">
-            <Lightbulb
-              className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
-              aria-hidden
-            />
-            {prompt.cam ? (
-              <DiaryCueCardPrompt
-                prompt={prompt}
-                className="min-w-0 flex-1 font-medium"
-              />
-            ) : (
-              <p className="min-w-0 flex-1 whitespace-pre-wrap text-sm font-medium leading-relaxed text-zinc-900 dark:text-zinc-100">
-                {diaryPromptPlainText(prompt)}
-              </p>
-            )}
-          </div>
-          {prompt.hint ? (
-            <p className="mt-1.5 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
-              {prompt.hint}
-            </p>
-          ) : null}
-        </div>
-        {promptActions}
+        {customPromptPanel}
+        {quickModeActions}
       </div>
       {!goalMet ? (
         <p className="text-[10px] text-zinc-400 dark:text-zinc-500">

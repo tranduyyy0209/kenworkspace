@@ -61,6 +61,42 @@ const criterionSchema = z.object({
 
 export type WritingFeedbackCriterion = z.infer<typeof criterionSchema>;
 
+const paragraphFeedbackSchema = z.object({
+  label: z.string().max(60),
+  original: z.string().max(2000),
+  comments: z.object({
+    task: z.string().max(600),
+    coherence: z.string().max(600),
+    grammar: z.string().max(600),
+    lexical: z.string().max(600),
+  }),
+  rewrite: z.string().max(1200),
+});
+
+export type WritingParagraphFeedback = z.infer<typeof paragraphFeedbackSchema>;
+
+const structureOutlineStepSchema = z.object({
+  section: z.string().max(80),
+  guidance: z.string().max(400),
+  sample_sentence: z.string().max(300),
+});
+
+const structureGuideSchema = z.object({
+  task_type: z.string().max(120),
+  key_tips: z.array(z.string().max(300)).max(6),
+  outline: z.array(structureOutlineStepSchema).max(6),
+});
+
+export type WritingStructureGuide = z.infer<typeof structureGuideSchema>;
+
+const vocabularyItemSchema = z.object({
+  word: z.string().max(60),
+  word_type: z.string().max(30),
+  definition: z.string().max(200),
+});
+
+export type WritingVocabularyItem = z.infer<typeof vocabularyItemSchema>;
+
 export const writingFeedbackResponseSchema = z.object({
   overall_band: bandSchema.optional(),
   criteria: z.object({
@@ -87,6 +123,9 @@ export const writingFeedbackResponseSchema = z.object({
     .max(12),
   next_steps: z.array(z.string()).max(8),
   improved_answer: z.string().min(40).max(12_000),
+  paragraph_feedback: z.array(paragraphFeedbackSchema).max(6).optional(),
+  structure_guide: structureGuideSchema.optional(),
+  vocabulary: z.array(vocabularyItemSchema).max(10).optional(),
 });
 
 export type WritingFeedbackResult = {
@@ -101,6 +140,12 @@ export type WritingFeedbackResult = {
   next_steps: string[];
   /** Full improved essay the learner can use while revising. */
   improved_answer: string;
+  /** Per-paragraph comments + a rewritten version of that paragraph. */
+  paragraph_feedback: WritingParagraphFeedback[];
+  /** Task-type tips and a recommended outline, LexiBot-style. */
+  structure_guide: WritingStructureGuide | null;
+  /** Useful words/phrases for this essay's topic. */
+  vocabulary: WritingVocabularyItem[];
 };
 
 export function listCriterionBands(
@@ -114,12 +159,18 @@ export function listCriterionBands(
   ];
 }
 
+/**
+ * Official IELTS rounding: an average ending in .25 rounds UP to the next
+ * half band, and .75 rounds UP to the next whole band (never down).
+ * e.g. 6.25 -> 6.5, 6.75 -> 7.0, 6.0 and 6.5 are left unchanged.
+ */
 export function computeWritingOverallBand(
   criteria: WritingFeedbackResult["criteria"],
 ): number {
   const bands = listCriterionBands(criteria);
   const avg = bands.reduce((sum, b) => sum + b, 0) / bands.length;
-  return Math.min(9, Math.max(0, avg));
+  const rounded = Math.ceil(avg * 2) / 2;
+  return Math.min(9, Math.max(0, rounded));
 }
 
 /** True when all four criteria share one band (common LLM lazy default ~6.0). */
@@ -217,6 +268,21 @@ OTHER RULES:
   · Natural academic English; do not copy their draft verbatim — show a stronger Band 6.5–7.0 version.
 - Keep band numbers in JSON fields only — do not repeat scores inside summary text.
 
+PARAGRAPH-BY-PARAGRAPH REVIEW ("paragraph_feedback" — required, like a detailed human tutor report):
+- Split the candidate's draft into its actual paragraphs (e.g. Introduction, Overview, Body Paragraph 1, Body Paragraph 2, Conclusion — use whichever labels match what the candidate actually wrote; skip a label if the candidate has no such paragraph).
+- For each paragraph, quote the candidate's original text in "original" (verbatim, trimmed).
+- Fill "comments.task", "comments.coherence", "comments.grammar", "comments.lexical" — one specific paragraph-level comment per criterion, naming the actual problem (e.g. wrong data, vague topic sentence, missing linker, informal word choice). Do not repeat generic advice across paragraphs.
+- "rewrite" = a corrected, natural-sounding rewrite of THAT paragraph only (not the whole essay), fixing every issue you raised.
+
+STRUCTURE & ARGUMENT GUIDE ("structure_guide" — required):
+- "task_type": name the report/essay type (e.g. "Report: Line Graph", "Report: Bar Chart", "Essay: Opinion", "Essay: Discussion + Opinion").
+- "key_tips": 3 short, task-type-specific tips for writing this kind of response well.
+- "outline": 3–5 steps (Introduction, Overview/Thesis, Body Paragraph 1, Body Paragraph 2, Conclusion as applicable), each with "guidance" (what that section should do) and "sample_sentence" (one model topic sentence for THIS specific prompt/topic, not generic).
+
+VOCABULARY ("vocabulary" — required):
+- 5–8 topic-relevant words/phrases the candidate could use to raise Lexical Resource (upgrades for words they overused or a notch above what they wrote).
+- Each item: "word" (the word/phrase), "word_type" (noun/verb/adjective/phrase/etc.), "definition" (short, plain-English).
+
 Four criteria:
 1. task_achievement — Task 1: Task Achievement; Task 2: Task Response
 2. coherence_cohesion
@@ -255,7 +321,25 @@ export function buildWritingFeedbackUserText(
     { "quote": string, "issue": string, "suggestion": string, "focus": "task"|"cohesion"|"vocabulary"|"grammar"|"naturalness" }
   ],
   "next_steps": string[],
-  "improved_answer": string
+  "improved_answer": string,
+  "paragraph_feedback": [
+    {
+      "label": string (e.g. "Introduction", "Overview", "Body Paragraph 1"),
+      "original": string (candidate's exact paragraph text),
+      "comments": { "task": string, "coherence": string, "grammar": string, "lexical": string },
+      "rewrite": string (corrected rewrite of this paragraph only)
+    }
+  ],
+  "structure_guide": {
+    "task_type": string,
+    "key_tips": string[],
+    "outline": [
+      { "section": string, "guidance": string, "sample_sentence": string }
+    ]
+  },
+  "vocabulary": [
+    { "word": string, "word_type": string, "definition": string }
+  ]
 }
 
 TASK ${task} PROMPT:
@@ -300,6 +384,39 @@ function finalizeWritingFeedback(
     })),
     next_steps: data.next_steps.map((s) => s.trim()).filter(Boolean),
     improved_answer: data.improved_answer.trim(),
+    paragraph_feedback: (data.paragraph_feedback ?? [])
+      .map((p) => ({
+        label: p.label.trim(),
+        original: p.original.trim(),
+        comments: {
+          task: p.comments.task.trim(),
+          coherence: p.comments.coherence.trim(),
+          grammar: p.comments.grammar.trim(),
+          lexical: p.comments.lexical.trim(),
+        },
+        rewrite: p.rewrite.trim(),
+      }))
+      .filter((p) => p.label && p.rewrite),
+    structure_guide: data.structure_guide
+      ? {
+          task_type: data.structure_guide.task_type.trim(),
+          key_tips: data.structure_guide.key_tips
+            .map((s) => s.trim())
+            .filter(Boolean),
+          outline: data.structure_guide.outline.map((o) => ({
+            section: o.section.trim(),
+            guidance: o.guidance.trim(),
+            sample_sentence: o.sample_sentence.trim(),
+          })),
+        }
+      : null,
+    vocabulary: (data.vocabulary ?? [])
+      .map((v) => ({
+        word: v.word.trim(),
+        word_type: v.word_type.trim(),
+        definition: v.definition.trim(),
+      }))
+      .filter((v) => v.word && v.definition),
   };
 }
 

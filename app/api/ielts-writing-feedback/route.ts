@@ -49,7 +49,7 @@ async function requestWritingFeedback(
       { role: "user", content: userContent },
     ],
     response_format: { type: "json_object" },
-    max_tokens: 2500,
+    max_tokens: 4500,
   });
 
   const choice = response.choices[0];
