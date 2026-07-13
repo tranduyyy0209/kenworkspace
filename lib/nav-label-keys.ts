@@ -15,6 +15,7 @@ export const NAV_LABEL_KEYS = [
     "portfolioHome",
     "portfolioProfile",
     "portfolioContact",
+    "portfolioCvMatchNav",
     "search",
     "translate",
     "library",

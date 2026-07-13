@@ -50,6 +50,7 @@ import {
   Search,
   Sparkles,
   Sun,
+  Target,
   UserCircle,
   X,
   Youtube,
@@ -176,6 +177,7 @@ const portfolioSectionLinks: {
 }[] = [
   { href: "/", labelKey: "portfolioHome", icon: Home },
   { href: "/profile", labelKey: "portfolioProfile", icon: UserCircle },
+  { href: "/portfolio/cv-match", labelKey: "portfolioCvMatchNav", icon: Target },
   { href: "/contact", labelKey: "portfolioContact", icon: Mail },
 ];
 const dictionarySectionLinks: {
@@ -261,6 +263,7 @@ function isActive(pathname: string, href: string) {
 }
 function isPortfolioPath(pathname: string) {
   if (pathname === "/" || pathname === "/portfolio") return true;
+  if (pathname.startsWith("/portfolio/")) return true;
   return ["/profile", "/contact"].includes(pathname);
 }
 function isIeltsPath(pathname: string) {
