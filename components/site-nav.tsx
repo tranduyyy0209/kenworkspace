@@ -28,6 +28,7 @@ import {
   FolderOpen,
   GraduationCap,
   Headphones,
+  Headset,
   History,
   Home,
   Languages,
@@ -169,6 +170,14 @@ const preplySectionLinks: {
 }[] = [
   { href: "/dolphin/timeline", labelKey: "preplyTimelineNav", icon: Clock },
   { href: "/preply-chats", labelKey: "preplyChats", icon: MessagesSquare },
+];
+const softelSectionLinks: {
+  href: string;
+  labelKey: TranslationKey;
+  icon: LucideIcon;
+}[] = [
+  { href: "/softel", labelKey: "softelTickets", icon: Mail },
+  { href: "/softel/policies", labelKey: "softelPolicies", icon: FileText },
 ];
 const portfolioSectionLinks: {
   href: string;
@@ -358,6 +367,9 @@ function isPreplyPath(pathname: string) {
   return preplySectionLinks.some((link) => {
     return pathname === link.href || pathname.startsWith(`${link.href}/`);
   });
+}
+function isSoftelPath(pathname: string) {
+  return pathname === "/softel" || pathname.startsWith("/softel/");
 }
 function isDictionaryPath(pathname: string) {
   return dictionarySectionLinks.some((link) => {
@@ -654,6 +666,7 @@ function SiteNavInner() {
   const [studyOpen, setStudyOpen] = useState(true);
   const [scheduleOpen, setScheduleOpen] = useState(true);
   const [preplyOpen, setPreplyOpen] = useState(true);
+  const [softelOpen, setSoftelOpen] = useState(true);
   const [entertainmentOpen, setEntertainmentOpen] = useState(true);
   const [dictionaryOpen, setDictionaryOpen] = useState(true);
   const [portfolioOpen, setPortfolioOpen] = useState(true);
@@ -770,6 +783,13 @@ function SiteNavInner() {
       ieltsSpeakingHub,
     ].some((l) => match(navT(l.labelKey)));
     const showIelts = !fq || match(navT("ielts")) || ieltsLinksMatch;
+    const softelLinks = !fq
+      ? softelSectionLinks
+      : match(navT("navSoftelSection"))
+        ? softelSectionLinks
+        : softelSectionLinks.filter((l) => match(navT(l.labelKey)));
+    const showSoftel =
+      !fq || match(navT("navSoftelSection")) || softelLinks.length > 0;
     const anyShown =
       showPortfolio ||
       showDictionary ||
@@ -777,7 +797,8 @@ function SiteNavInner() {
       showStudy ||
       showEntertainment ||
       showSchedule ||
-      showPreply;
+      showPreply ||
+      showSoftel;
     return {
       fq,
       plinks,
@@ -787,6 +808,7 @@ function SiteNavInner() {
       watchLinksFiltered,
       scheduleLinks,
       preplyLinks,
+      softelLinks,
       showPortfolio,
       showDictionary,
       showIelts,
@@ -794,6 +816,7 @@ function SiteNavInner() {
       showEntertainment,
       showSchedule,
       showPreply,
+      showSoftel,
       anyShown,
     };
   }, [navSearch, navT, t, locale, user]);
@@ -808,6 +831,7 @@ function SiteNavInner() {
     setEntertainmentOpen(true);
     setScheduleOpen(true);
     setPreplyOpen(true);
+    setSoftelOpen(true);
   }, [navSearch]);
   useEffect(() => {
     const onClear = () => setNavSearch("");
@@ -878,6 +902,8 @@ function SiteNavInner() {
       setEntertainmentOpen(savedEntertainment === "true");
     const savedPreply = window.localStorage.getItem("preplySectionOpen");
     if (savedPreply !== null) setPreplyOpen(savedPreply === "true");
+    const savedSoftel = window.localStorage.getItem("softelSectionOpen");
+    if (savedSoftel !== null) setSoftelOpen(savedSoftel === "true");
   }, []);
   useEffect(() => {
     if (isIeltsPath(pathname)) setIeltsOpen(true);
@@ -893,6 +919,9 @@ function SiteNavInner() {
   }, [pathname]);
   useEffect(() => {
     if (isPreplyPath(pathname)) setPreplyOpen(true);
+  }, [pathname]);
+  useEffect(() => {
+    if (isSoftelPath(pathname)) setSoftelOpen(true);
   }, [pathname]);
   useEffect(() => {
     if (isDictionaryPath(pathname)) setDictionaryOpen(true);
@@ -919,6 +948,11 @@ function SiteNavInner() {
     const next = !preplyOpen;
     setPreplyOpen(next);
     window.localStorage.setItem("preplySectionOpen", String(next));
+  }
+  function toggleSoftelSection() {
+    const next = !softelOpen;
+    setSoftelOpen(next);
+    window.localStorage.setItem("softelSectionOpen", String(next));
   }
   function toggleEntertainmentSection() {
     const next = !entertainmentOpen;
@@ -1448,6 +1482,52 @@ function SiteNavInner() {
                   ) : null}
                 </div>
               ) : null}
+
+              {navFilter.showPreply && navFilter.showSoftel ? (
+                <div className="my-2 border-t border-zinc-200 dark:border-zinc-700" />
+              ) : null}
+
+              {navFilter.showSoftel ? (
+                <div className="flex flex-col gap-0.5">
+                  <NavSectionHeader
+                    isOpen={softelOpen}
+                    onToggle={toggleSoftelSection}
+                    icon={Headset}
+                    labelKey="navSoftelSection"
+                    outerClass={[
+                      "group flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-base font-medium transition-all duration-200",
+                      isSoftelPath(pathname)
+                        ? "bg-zinc-100 text-zinc-900 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-zinc-700"
+                        : "text-zinc-500 hover:bg-zinc-50/90 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
+                    ].join(" ")}
+                    iconBoxClass={[
+                      "flex h-10 w-10 items-center justify-center rounded-xl transition",
+                      isSoftelPath(pathname)
+                        ? "bg-zinc-900 text-white dark:bg-zinc-200 dark:text-zinc-900"
+                        : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200/80 group-hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-400 dark:group-hover:bg-zinc-700 dark:group-hover:text-zinc-100",
+                    ].join(" ")}
+                  />
+                  {softelOpen &&
+                    navFilter.softelLinks.map((link) => {
+                      const active = isActive(pathname, link.href);
+                      const Icon = link.icon;
+                      return (
+                        <NavSidebarRow
+                          key={link.href}
+                          href={link.href}
+                          labelKey={link.labelKey}
+                          onLinkClick={clearQuickSearch}
+                          className={[
+                            "group flex items-center gap-3 rounded-r-xl py-2.5 pr-4 text-base transition-all duration-200",
+                            active ? NAV_LINK_ROW_ACTIVE : NAV_LINK_ROW_IDLE,
+                          ].join(" ")}
+                          active={active}
+                          icon={Icon}
+                        />
+                      );
+                    })}
+                </div>
+              ) : null}
             </nav>
             <NavAccountFooter
               variant="drawer"
@@ -1920,6 +2000,52 @@ function SiteNavInner() {
                     onLinkClick={clearQuickSearch}
                   />
                 ) : null}
+              </div>
+            ) : null}
+
+            {navFilter.showPreply && navFilter.showSoftel ? (
+              <div className="my-2 shrink-0 border-t border-zinc-200 dark:border-zinc-700" />
+            ) : null}
+
+            {navFilter.showSoftel ? (
+              <div className="flex shrink-0 flex-col gap-0.5">
+                <NavSectionHeader
+                  isOpen={softelOpen}
+                  onToggle={toggleSoftelSection}
+                  icon={Headset}
+                  labelKey="navSoftelSection"
+                  outerClass={[
+                    "group flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-base font-medium transition-all duration-200",
+                    isSoftelPath(pathname)
+                      ? "bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200/80 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-zinc-700"
+                      : "text-zinc-500 hover:bg-zinc-50/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
+                  ].join(" ")}
+                  iconBoxClass={[
+                    "flex h-10 w-10 items-center justify-center rounded-xl transition",
+                    isSoftelPath(pathname)
+                      ? "bg-zinc-900 text-white dark:bg-zinc-200 dark:text-zinc-900"
+                      : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200/80 group-hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-400 dark:group-hover:bg-zinc-700 dark:group-hover:text-zinc-100",
+                  ].join(" ")}
+                />
+                {softelOpen &&
+                  navFilter.softelLinks.map((link) => {
+                    const active = isActive(pathname, link.href);
+                    const Icon = link.icon;
+                    return (
+                      <NavSidebarRow
+                        key={link.href}
+                        href={link.href}
+                        labelKey={link.labelKey}
+                        onLinkClick={clearQuickSearch}
+                        className={[
+                          "group flex items-center gap-3 rounded-r-xl py-2.5 pr-4 text-base transition-all duration-200",
+                          active ? NAV_LINK_ROW_ACTIVE : NAV_LINK_ROW_IDLE,
+                        ].join(" ")}
+                        active={active}
+                        icon={Icon}
+                      />
+                    );
+                  })}
               </div>
             ) : null}
           </nav>

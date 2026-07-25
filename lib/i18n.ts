@@ -88,6 +88,9 @@ export const enTranslations = {
     navEntertainmentSection: "Entertainment",
     navScheduleSection: "Schedule",
     navPreplySection: "Preply",
+    navSoftelSection: "Softel",
+    softelTickets: "Tickets",
+    softelPolicies: "Policies",
     navBeginningLevelSection: "Beginning level",
     /** IELTS: word + meaning lists (not flip-card study mode). */
     ieltsVocabNotes: "Vocabulary notes",
