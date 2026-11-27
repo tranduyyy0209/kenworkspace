@@ -6,11 +6,9 @@ import {
     createFlashcardSet,
     deleteFlashcard,
     deleteFlashcardSet,
-    FlashcardMoveConflictError,
     getAllFlashcards,
     getFlashcardSets,
     getFlashcardsBySet,
-    moveFlashcardToSet,
     setFlashcardPinned,
     updateFlashcard,
     updateFlashcardSet,
@@ -34,7 +32,6 @@ import {
     resolveSetTopic,
 } from "@/lib/flashcard-set-topics";
 import { Layers, NotebookText, Plus, Sparkles } from "lucide-react";
-import { VocabAiTutorPanel } from "@/components/flashcards/VocabAiTutorPanel";
 import { useI18n } from "@/components/i18n-provider";
 import { AddFlashcardModal } from "@/components/ielts";
 
@@ -71,18 +68,9 @@ export default function FlashcardsPage() {
     const [isAddingSet, setIsAddingSet] = useState(false);
     const [newSetName, setNewSetName] = useState("");
     const [savingCard, setSavingCard] = useState(false);
-    const [movingCardId, setMovingCardId] = useState<string | null>(null);
-    const [moveTargetSetId, setMoveTargetSetId] = useState("");
-    const [movingCardBusy, setMovingCardBusy] = useState(false);
     const [showKindleImport, setShowKindleImport] = useState(false);
     const [showTidyModal, setShowTidyModal] = useState(false);
     const [showOrganizeAll, setShowOrganizeAll] = useState(false);
-    const [aiTutorSession, setAiTutorSession] = useState<Flashcard[] | null>(
-        null,
-    );
-    const openAiSpeak = (card: Flashcard) => {
-        setAiTutorSession([card]);
-    };
     useEffect(() => {
         getFlashcardSets().then((loaded) => {
             setSets(loaded);
@@ -101,7 +89,6 @@ export default function FlashcardsPage() {
         });
     }, []);
     useEffect(() => {
-        setMovingCardId(null);
         if (!selectedSetId) {
             setCards([]);
             setAllCards([]);
@@ -247,43 +234,6 @@ export default function FlashcardsPage() {
             setSavingCard(false);
         }
     }
-    function openMovePanel(cardId: string, cardSetId?: string) {
-        const excludeId = isAllView ? cardSetId : selectedSetId;
-        const other = sets.filter((s) => s.id !== excludeId);
-        if (other.length === 0) {
-            toast.info(t("flashcardMoveNoOtherSets"));
-            return;
-        }
-        setMovingCardId(cardId);
-        setMoveTargetSetId(other[0]!.id);
-    }
-    async function handleConfirmMoveCard(cardId: string) {
-        if (!moveTargetSetId)
-            return;
-        setMovingCardBusy(true);
-        try {
-            const moved = await moveFlashcardToSet(cardId, moveTargetSetId);
-            if (!moved) {
-                toast.error(t("toastVocabNotesError"));
-                return;
-            }
-            const targetName = sets.find((s) => s.id === moveTargetSetId)?.name ?? "";
-            setMovingCardId(null);
-            await reloadSetsAndCards();
-            toast.success(t("toastCardMoved").replace("{set}", targetName));
-        }
-        catch (e) {
-            if (e instanceof FlashcardMoveConflictError) {
-                toast.error(t("flashcardMoveDuplicateWord"));
-            }
-            else {
-                toast.error(t("toastVocabNotesError"));
-            }
-        }
-        finally {
-            setMovingCardBusy(false);
-        }
-    }
     return (<div className="w-full min-w-0 px-4 py-8">
       
       <h1 className="mb-4 flex items-center gap-2.5 text-2xl font-bold text-zinc-900 no-underline decoration-transparent dark:text-zinc-100">
@@ -403,27 +353,12 @@ export default function FlashcardsPage() {
                 {isAllView ? (
                   <FlashcardAllCardsView
                     cards={allCards}
-                    sets={sets}
                     savingCard={savingCard}
-                    movingCardId={movingCardId}
-                    moveTargetSetId={moveTargetSetId}
-                    movingCardBusy={movingCardBusy}
                     onSave={(payload) => void handleSaveCard(payload)}
                     onDelete={(id) => {
                       if (confirm(t("confirmDeleteCard")))
                         void handleDeleteCard(id);
                     }}
-                    onToggleMove={(id) => {
-                      if (movingCardId === id) setMovingCardId(null);
-                      else {
-                        const card = allCards.find((c) => c.id === id);
-                        openMovePanel(id, card?.setId);
-                      }
-                    }}
-                    onMoveTargetChange={setMoveTargetSetId}
-                    onConfirmMove={(id) => void handleConfirmMoveCard(id)}
-                    onCancelMove={() => setMovingCardId(null)}
-                    onAiSpeak={(card) => openAiSpeak(card)}
                   />
                 ) : cards.length === 0 ? (<div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 py-16 text-center dark:border-zinc-700 dark:bg-zinc-900/50">
                     <Layers className="mb-4 h-10 w-10 text-zinc-300 dark:text-zinc-600"/>
@@ -449,23 +384,11 @@ export default function FlashcardsPage() {
                           key={c.id}
                           card={c}
                           savingCard={savingCard}
-                          movingCardId={movingCardId}
-                          moveTargetSetId={moveTargetSetId}
-                          movingCardBusy={movingCardBusy}
-                          otherSets={sets.filter((s) => s.id !== selectedSetId)}
                           onSave={(payload) => void handleSaveCard(payload)}
                           onDelete={() => {
                             if (confirm(t("confirmDeleteCard")))
                               void handleDeleteCard(c.id);
                           }}
-                          onToggleMove={() => {
-                            if (movingCardId === c.id) setMovingCardId(null);
-                            else openMovePanel(c.id);
-                          }}
-                          onMoveTargetChange={setMoveTargetSetId}
-                          onConfirmMove={() => void handleConfirmMoveCard(c.id)}
-                          onCancelMove={() => setMovingCardId(null)}
-                          onAiSpeak={() => openAiSpeak(c)}
                         />
                       ))}
                     </ul>
@@ -506,16 +429,5 @@ export default function FlashcardsPage() {
           onApplied={() => void reloadSetsAndCards()}
         />
       )}
-      <VocabAiTutorPanel
-        open={aiTutorSession !== null}
-        onClose={() => setAiTutorSession(null)}
-        sessionCards={aiTutorSession ?? []}
-        onCardUpdated={(updated) => {
-          setAiTutorSession((prev) =>
-            prev?.map((c) => (c.id === updated.id ? updated : c)) ?? null,
-          );
-          void reloadSetsAndCards();
-        }}
-      />
     </div>);
 }

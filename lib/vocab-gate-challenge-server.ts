@@ -191,17 +191,16 @@ export async function hydrateVocabGateChallengeFromLive(
   return merged;
 }
 
-/** Gate row first; else resolve from push deep-link hints (cardId / wordKey). */
+/** An explicit cardId/wordKey hint (e.g. the user picked a specific flashcard
+ *  to check) always wins — it means they asked for THAT word, not whatever
+ *  the scheduler already had pending. Falls back to the stored gate row
+ *  (the scheduled daily nudge), then null. */
 export async function resolveVocabGateChallenge(
   db: SupabaseClient,
   userId: string,
   gateRow: VocabPushGateRow | undefined,
   hints: { cardId?: string; wordKey?: string },
 ): Promise<VocabGateChallenge | null> {
-  if (gateRow) {
-    return hydrateVocabGateChallengeFromLive(db, userId, gateRow);
-  }
-
   const cardId = hints.cardId?.trim();
   if (cardId) {
     const fromCard = await loadFlashcardChallenge(db, userId, cardId);
@@ -212,6 +211,10 @@ export async function resolveVocabGateChallenge(
   if (wordKey) {
     const fromKey = await loadWordKeyChallenge(db, userId, wordKey);
     if (fromKey) return fromKey;
+  }
+
+  if (gateRow) {
+    return hydrateVocabGateChallengeFromLive(db, userId, gateRow);
   }
 
   return null;

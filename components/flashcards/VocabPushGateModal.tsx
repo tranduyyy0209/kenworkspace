@@ -15,6 +15,8 @@ import {
   plainTextFromMaybeHtml,
   type VocabGateChallenge,
 } from "@/lib/vocab-gate-challenge";
+import { buildCuratedFlashcardPayload } from "@/lib/flashcard-curate-card";
+import { updateFlashcard } from "@/lib/flashcard-storage";
 import {
   VOCAB_AI_COUNTER_KEY,
   VOCAB_AI_DAILY_TARGET,
@@ -72,6 +74,63 @@ export function VocabPushGateModal({
   const [editExample, setEditExample] = useState("");
   const [missing, setMissing] = useState(false);
   const [needsSignIn, setNeedsSignIn] = useState(false);
+  /** Guards the background auto-fill below against writing stale results
+   *  after the user has closed the modal or moved on to a different word. */
+  const activeWordKeyRef = useRef<string | null>(null);
+
+  /** The meaning/example are the whole point of this screen — a card
+   *  missing either leaves the user guessing how to use the word. Fill
+   *  gaps in the background (same engine as the old per-card "curate"
+   *  action) and patch the screen in place once ready, without blocking
+   *  the initial render. */
+  const fillMissingFieldsInBackground = useCallback(
+    (c: VocabGateChallenge) => {
+      if (!c.flashcardId) return; // no card to enrich/persist (IELTS word list entry)
+      const hasDefinition = !!plainTextFromMaybeHtml(c.definition || "").trim();
+      const hasExample = !!plainTextFromMaybeHtml(c.example || "").trim();
+      if (hasDefinition && hasExample) return;
+
+      void (async () => {
+        try {
+          const draftCard = challengeToCard(c);
+          const payload = await buildCuratedFlashcardPayload(draftCard);
+          if (!payload) return;
+          const updated = await updateFlashcard(
+            c.flashcardId!,
+            payload.word,
+            payload.definition,
+            payload.example,
+            payload.ipa,
+            payload.senseSnapshot,
+            { skipDailyCounter: true },
+          );
+          if (!updated) return;
+          // Still on the same word? Otherwise this result is stale — drop it.
+          if (activeWordKeyRef.current !== c.wordKey) return;
+          setChallenge((prev) =>
+            prev && prev.wordKey === c.wordKey
+              ? {
+                  ...prev,
+                  definition: updated.definition,
+                  example: updated.example,
+                  partOfSpeech: updated.partOfSpeech ?? prev.partOfSpeech,
+                  ipa: updated.ipa ?? prev.ipa,
+                }
+              : prev,
+          );
+          setEditDefinition((prevVal) =>
+            prevVal.trim() ? prevVal : plainTextFromMaybeHtml(updated.definition),
+          );
+          setEditExample((prevVal) =>
+            prevVal.trim() ? prevVal : plainTextFromMaybeHtml(updated.example),
+          );
+        } catch {
+          // best-effort enrichment — leave the card exactly as it was
+        }
+      })();
+    },
+    [],
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -147,6 +206,8 @@ export function VocabPushGateModal({
           plainTextFromMaybeHtml(data.challenge.definition ?? ""),
         );
         setEditExample(plainTextFromMaybeHtml(data.challenge.example ?? ""));
+        activeWordKeyRef.current = data.challenge.wordKey;
+        fillMissingFieldsInBackground(data.challenge);
         return;
       }
     } catch {
@@ -155,13 +216,14 @@ export function VocabPushGateModal({
     } finally {
       setLoading(false);
     }
-  }, [openAuthModal, urlCardId, urlWordKey, refreshDailyTasksRef]);
+  }, [openAuthModal, urlCardId, urlWordKey, refreshDailyTasksRef, fillMissingFieldsInBackground]);
 
   const loadRef = useSyncedRef(load);
 
   useEffect(() => {
     if (!open) {
       passedRef.current = false;
+      activeWordKeyRef.current = null;
       setChallenge(null);
       setEditDefinition("");
       setEditExample("");

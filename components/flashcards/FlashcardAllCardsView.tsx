@@ -15,38 +15,20 @@ import {
   filterFlashcardsForSearch,
   sortFlashcardsByWord,
 } from "@/lib/flashcard-card-search";
-import type { FlashcardSet, FlashcardWithSetName } from "@/lib/flashcard-storage";
+import type { FlashcardWithSetName } from "@/lib/flashcard-storage";
 
 type Props = {
   cards: FlashcardWithSetName[];
-  sets: FlashcardSet[];
   savingCard: boolean;
-  movingCardId: string | null;
-  moveTargetSetId: string;
-  movingCardBusy: boolean;
   onSave: (payload: FlashcardSavePayload) => void;
   onDelete: (id: string) => void;
-  onToggleMove: (cardId: string) => void;
-  onMoveTargetChange: (setId: string) => void;
-  onConfirmMove: (cardId: string) => void;
-  onCancelMove: () => void;
-  onAiSpeak: (card: FlashcardWithSetName) => void;
 };
 
 export function FlashcardAllCardsView({
   cards,
-  sets,
   savingCard,
-  movingCardId,
-  moveTargetSetId,
-  movingCardBusy,
   onSave,
   onDelete,
-  onToggleMove,
-  onMoveTargetChange,
-  onConfirmMove,
-  onCancelMove,
-  onAiSpeak,
 }: Props) {
   const { t } = useI18n();
   const [search, setSearch] = useState("");
@@ -133,17 +115,8 @@ export function FlashcardAllCardsView({
                 card={c}
                 setName={capitalizeDisplayLabel(c.setName)}
                 savingCard={savingCard}
-                movingCardId={movingCardId}
-                moveTargetSetId={moveTargetSetId}
-                movingCardBusy={movingCardBusy}
-                otherSets={sets.filter((s) => s.id !== c.setId)}
                 onSave={onSave}
                 onDelete={() => onDelete(c.id)}
-                onToggleMove={() => onToggleMove(c.id)}
-                onMoveTargetChange={onMoveTargetChange}
-                onConfirmMove={() => onConfirmMove(c.id)}
-                onCancelMove={onCancelMove}
-                onAiSpeak={() => onAiSpeak(c)}
               />
             ))}
           </ul>
