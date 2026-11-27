@@ -11,6 +11,7 @@ import {
 import {
   findSeriesSiblingIds,
 } from "@/lib/calendar-recurrence";
+import type { RecurrenceEditScope } from "@/lib/calendar/recurrence-types";
 import {
   Bell,
   CalendarDays,
@@ -97,8 +98,18 @@ export function CalendarClient() {
     () => generateCalendarWeeks(calStart.year, calStart.month, 24),
     [calStart],
   );
+  /** Bounds the server's recurrence expansion to exactly what's rendered —
+   *  a "never ends" series still costs nothing beyond this window. */
+  const fetchRange = useMemo(() => {
+    const start = new Date(calStart.year, calStart.month, 1);
+    const end = new Date(calStart.year, calStart.month + 24, 0);
+    return {
+      from: toDateKey(start.getFullYear(), start.getMonth(), start.getDate()),
+      to: toDateKey(end.getFullYear(), end.getMonth(), end.getDate()),
+    };
+  }, [calStart]);
   const fetchEvents = useCallback(() => {
-    authFetch("/api/calendar")
+    authFetch(`/api/calendar?from=${fetchRange.from}&to=${fetchRange.to}`)
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => {
         if (Array.isArray(data)) setEvents(data);
@@ -106,7 +117,7 @@ export function CalendarClient() {
       })
       .catch(() => setEvents([]))
       .finally(() => setLoading(false));
-  }, []);
+  }, [fetchRange]);
   useEffect(() => {
     if (authLoading) return;
     if (!user) {
@@ -259,6 +270,11 @@ export function CalendarClient() {
             : `${createdList[0]!.title} (+${createdList.length - 1})`,
         ),
       );
+      // A brand-new recurring series only returns its first occurrence —
+      // refetch to pull in the rest of the expansion within the viewed range.
+      if (!Array.isArray(ev) && ev.recurrence) {
+        void fetchEvents();
+      }
     } catch {
       toast.error(t("calendarErrorSave"), {
         containerId: "cal",
@@ -266,16 +282,30 @@ export function CalendarClient() {
       });
     }
   };
-  const updateEvent = async (ev: CalendarEvent) => {
-    setShowEventModal(false);
+  const [editScopePrompt, setEditScopePrompt] = useState<CalendarEvent | null>(
+    null,
+  );
+  const performUpdate = async (
+    ev: CalendarEvent,
+    scope?: RecurrenceEditScope,
+  ) => {
     try {
-      const res = await authFetch(`/api/calendar/${ev.id}`, {
+      const body = scope ? { ...ev, scope } : ev;
+      const res = await authFetch(`/api/calendar/${encodeURIComponent(ev.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(ev),
+        body: JSON.stringify(body),
       });
       const updated: CalendarEvent = await res.json();
-      setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+      if (!scope || scope === "this") {
+        setEvents((prev) =>
+          prev.map((e) => (e.id === ev.id ? updated : e)),
+        );
+      } else {
+        // "all"/"following" can reshape many occurrences (or split the
+        // series under a new id) — simplest correct move is a full refresh.
+        void fetchEvents();
+      }
       openDay(updated.date);
       notify(t("calendarToastUpdated").replace("{title}", updated.title));
     } catch {
@@ -285,10 +315,20 @@ export function CalendarClient() {
       });
     }
   };
+  const updateEvent = async (ev: CalendarEvent) => {
+    setShowEventModal(false);
+    if (ev.isRecurring) {
+      setEditScopePrompt(ev);
+      return;
+    }
+    void performUpdate(ev);
+  };
   const [deletePrompt, setDeletePrompt] = useState<{
     ev: CalendarEvent;
     ids: string[];
   } | null>(null);
+  const [recurringDeletePrompt, setRecurringDeletePrompt] =
+    useState<CalendarEvent | null>(null);
   const [resetPrompt, setResetPrompt] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
 
@@ -352,9 +392,39 @@ export function CalendarClient() {
     }
   };
 
+  const performRecurringDelete = async (
+    ev: CalendarEvent,
+    scope: RecurrenceEditScope,
+  ) => {
+    setRecurringDeletePrompt(null);
+    setEvents((prev) => prev.filter((e) => e.id !== ev.id));
+    try {
+      await authFetch(`/api/calendar/${encodeURIComponent(ev.id)}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope }),
+      });
+      notify(t("calendarToastDeleted").replace("{title}", ev.title));
+      if (scope !== "this") {
+        // "following"/"all" can remove or reshape many occurrences at once.
+        void fetchEvents();
+      }
+    } catch {
+      toast.error(t("calendarErrorDelete"), {
+        containerId: "cal",
+        position: "top-center",
+      });
+      void fetchEvents();
+    }
+  };
+
   const requestDelete = (id: string) => {
     const ev = events.find((e) => e.id === id);
     if (!ev) return;
+    if (ev.isRecurring) {
+      setRecurringDeletePrompt(ev);
+      return;
+    }
     const ids = findSeriesSiblingIds(ev, events);
     if (ids.length <= 1) {
       void performDelete(ev, "one", [id]);
@@ -892,6 +962,107 @@ export function CalendarClient() {
             <button
               type="button"
               onClick={() => setDeletePrompt(null)}
+              className="mt-3 w-full text-center text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300"
+            >
+              {t("calendarCancel")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {editScopePrompt && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4"
+          role="presentation"
+          onClick={() => setEditScopePrompt(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              {t("calendarEditScopeTitle")}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+              {t("calendarEditScopeBody")}
+            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              {(["this", "following", "all"] as const).map((scope) => (
+                <button
+                  key={scope}
+                  type="button"
+                  onClick={() => {
+                    const ev = editScopePrompt;
+                    setEditScopePrompt(null);
+                    void performUpdate(ev, scope);
+                  }}
+                  className="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-left text-sm font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
+                >
+                  {t(
+                    scope === "this"
+                      ? "calendarRecurrenceScopeThis"
+                      : scope === "following"
+                        ? "calendarRecurrenceScopeFollowing"
+                        : "calendarRecurrenceScopeAll",
+                  )}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditScopePrompt(null)}
+              className="mt-3 w-full text-center text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300"
+            >
+              {t("calendarCancel")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {recurringDeletePrompt && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4"
+          role="presentation"
+          onClick={() => setRecurringDeletePrompt(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              {t("calendarDeleteScopeTitle")}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+              {t("calendarDeleteScopeBody")}
+            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              {(["this", "following", "all"] as const).map((scope) => (
+                <button
+                  key={scope}
+                  type="button"
+                  onClick={() => {
+                    const ev = recurringDeletePrompt;
+                    void performRecurringDelete(ev, scope);
+                  }}
+                  className="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-red-950/30"
+                >
+                  {t(
+                    scope === "this"
+                      ? "calendarRecurrenceScopeThis"
+                      : scope === "following"
+                        ? "calendarRecurrenceScopeFollowing"
+                        : "calendarRecurrenceScopeAll",
+                  )}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setRecurringDeletePrompt(null)}
               className="mt-3 w-full text-center text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300"
             >
               {t("calendarCancel")}

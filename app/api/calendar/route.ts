@@ -1,6 +1,22 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
+import { appLocalDateYmd } from "@/lib/app-timezone";
+import {
+  addDaysYmd,
+  daysBetweenYmd,
+  isValidYmd,
+} from "@/lib/calendar/recurrence-dates";
+import {
+  expandRuleOccurrences,
+} from "@/lib/calendar/recurrence-engine";
+import {
+  createRule,
+  fetchExceptionsForSeriesIds,
+  fetchRulesInRange,
+} from "@/lib/calendar/recurrence-store";
+import type { RecurrenceRule } from "@/lib/calendar/recurrence-types";
+import type { CalendarEvent } from "@/app/calendar/calendar-shared";
 
 type Row = {
   id: string;
@@ -23,12 +39,14 @@ type EventInput = {
   note?: string;
   color?: string;
   recurrenceGroupId?: string;
+  /** Present only when creating a brand-new recurring series. */
+  recurrence?: RecurrenceRule;
 };
 
 const EVENT_SELECT =
   "id,title,date,end_date,start_time,end_time,note,color,recurrence_group_id";
 
-function toEvent(r: Row) {
+function toEvent(r: Row): CalendarEvent {
   return {
     id: r.id,
     title: r.title,
@@ -37,9 +55,17 @@ function toEvent(r: Row) {
     startTime: r.start_time ?? undefined,
     endTime: r.end_time ?? undefined,
     note: r.note ?? undefined,
-    color: r.color,
+    color: r.color as CalendarEvent["color"],
     recurrenceGroupId: r.recurrence_group_id ?? undefined,
   };
+}
+
+/** Default window when the client doesn't specify one — generous enough to
+ *  cover any reasonable calendar view without ever materializing rows for
+ *  the (possibly unbounded) series itself. */
+function defaultRange(): { from: string; to: string } {
+  const today = appLocalDateYmd();
+  return { from: addDaysYmd(today, -400), to: addDaysYmd(today, 800) };
 }
 
 export async function GET(req: Request) {
@@ -47,14 +73,36 @@ export async function GET(req: Request) {
   if (!user)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const { data, error } = await supabaseForUserData()
+    const url = new URL(req.url);
+    const fromParam = url.searchParams.get("from");
+    const toParam = url.searchParams.get("to");
+    const fallback = defaultRange();
+    const rangeStart = isValidYmd(fromParam) ? fromParam : fallback.from;
+    const rangeEnd = isValidYmd(toParam) ? toParam : fallback.to;
+
+    const db = supabaseForUserData();
+    const { data, error } = await db
       .from("calendar_events")
       .select(EVENT_SELECT)
       .eq("user_id", user.id)
       .order("date", { ascending: true })
       .order("start_time", { ascending: true });
     if (error) throw error;
-    return NextResponse.json((data ?? []).map(toEvent));
+    const plainEvents = (data ?? []).map(toEvent);
+
+    // True recurrence: expand each rule's occurrences within the viewed
+    // range on every request — nothing is ever materialized for this.
+    const rules = await fetchRulesInRange(db, user.id, rangeStart, rangeEnd);
+    const exceptions = await fetchExceptionsForSeriesIds(
+      db,
+      user.id,
+      rules.map((r) => r.seriesId),
+    );
+    const virtualEvents = rules.flatMap((rule) =>
+      expandRuleOccurrences(rule, exceptions, rangeStart, rangeEnd),
+    );
+
+    return NextResponse.json([...plainEvents, ...virtualEvents]);
   } catch (e) {
     console.error("calendar GET", e);
     return NextResponse.json({ error: "Failed to load events" }, { status: 500 });
@@ -67,6 +115,37 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
     const body = await req.json().catch(() => ({}));
+
+    // New true-recurrence creation path — one rule row, no occurrence rows.
+    if (!Array.isArray(body?.events) && body?.recurrence) {
+      const e = body as EventInput;
+      if (!e?.title || !e?.date) {
+        return NextResponse.json(
+          { error: "title and date are required" },
+          { status: 400 },
+        );
+      }
+      const durationDays =
+        e.endDate && e.endDate > e.date ? daysBetweenYmd(e.date, e.endDate) : 0;
+      const db = supabaseForUserData();
+      const rule = await createRule(
+        db,
+        user.id,
+        {
+          title: e.title,
+          startTime: e.startTime,
+          endTime: e.endTime,
+          note: e.note,
+          color: e.color ?? "blue",
+          durationDays,
+          dtstart: e.date,
+        },
+        e.recurrence!,
+      );
+      const [firstOccurrence] = expandRuleOccurrences(rule, [], e.date, e.date);
+      return NextResponse.json(firstOccurrence ?? null);
+    }
+
     const events: EventInput[] = Array.isArray(body?.events)
       ? body.events
       : body

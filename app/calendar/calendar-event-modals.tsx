@@ -2,13 +2,19 @@
 
 import React, { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n-provider";
-import { newRecurrenceGroupId } from "@/lib/calendar-recurrence";
 import {
   Pencil,
   Trash2,
   X,
 } from "lucide-react";
 import { eventStartUtc } from "@/lib/calendar/event-start-utc";
+import { weekdayOfYmd } from "@/lib/calendar/recurrence-dates";
+import {
+  WEEKDAY_PRESETS,
+  type RecurrenceEnd,
+  type RecurrenceRule,
+  type RepeatPreset,
+} from "@/lib/calendar/recurrence-types";
 import type { TranslationKey } from "@/lib/i18n";
 import {
   COLOR_CLASSES,
@@ -27,6 +33,217 @@ import {
   type CalendarEventInput,
   type EventColor,
 } from "./calendar-shared";
+
+type RepeatUnit = "days" | "weeks" | "months";
+
+const WEEKDAY_PRESET_LABEL_KEYS: Record<string, TranslationKey> = {
+  everyDay: "calendarRepeatPresetEveryDay",
+  weekdays: "calendarRepeatPresetWeekdays",
+  monWedFri: "calendarRepeatPresetMonWedFri",
+  monTueWedThu: "calendarRepeatPresetMonTueWedThu",
+  tueThu: "calendarRepeatPresetTueThu",
+  weekend: "calendarRepeatPresetWeekend",
+};
+
+/** Weekday pill buttons in Mon→Sun display order; `days` stays 0=Sun..6=Sat
+ *  internally (matches the grid's week-starts-Sunday convention). */
+const MON_FIRST_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+function RepeatConfig({
+  preset,
+  onPresetChange,
+  interval,
+  onIntervalChange,
+  unit,
+  onUnitChange,
+  weekdays,
+  onWeekdaysChange,
+  endMode,
+  onEndModeChange,
+  endDate,
+  onEndDateChange,
+  endCount,
+  onEndCountChange,
+  minEndDate,
+  bcp47,
+}: {
+  preset: RepeatPreset;
+  onPresetChange: (p: RepeatPreset) => void;
+  interval: number;
+  onIntervalChange: (n: number) => void;
+  unit: RepeatUnit;
+  onUnitChange: (u: RepeatUnit) => void;
+  weekdays: number[];
+  onWeekdaysChange: (days: number[]) => void;
+  endMode: "never" | "until" | "count";
+  onEndModeChange: (m: "never" | "until" | "count") => void;
+  endDate: string;
+  onEndDateChange: (d: string) => void;
+  endCount: number;
+  onEndCountChange: (n: number) => void;
+  minEndDate: string;
+  bcp47: string;
+}) {
+  const { t } = useI18n();
+  const weekdayLabels = weekdayShortLabels(bcp47);
+  const selectCls =
+    "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm text-zinc-900 outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-200 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100";
+  return (
+    <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-800/60">
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+          {t("calendarRepeatLabel")}
+        </label>
+        <select
+          value={preset}
+          onChange={(e) => onPresetChange(e.target.value as RepeatPreset)}
+          className={`${selectCls} w-full`}
+        >
+          <option value="none">{t("calendarRepeatOptionNone")}</option>
+          <option value="daily">{t("calendarRepeatOptionDaily")}</option>
+          <option value="weekdays">{t("calendarRepeatOptionWeekdays")}</option>
+          <option value="weekly">{t("calendarRepeatOptionWeekly")}</option>
+          <option value="monthly">{t("calendarRepeatOptionMonthly")}</option>
+          <option value="custom">{t("calendarRepeatOptionCustom")}</option>
+        </select>
+      </div>
+
+      {preset === "custom" ? (
+        <>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              {t("calendarRepeatEveryLabel")}
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                max={365}
+                value={interval}
+                onChange={(e) =>
+                  onIntervalChange(Math.max(1, Math.min(365, Number(e.target.value) || 1)))
+                }
+                className="h-9 w-20 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm text-zinc-900 outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-200 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+              />
+              <select
+                value={unit}
+                onChange={(e) => onUnitChange(e.target.value as RepeatUnit)}
+                className={selectCls}
+              >
+                <option value="days">{t("calendarRepeatUnitDays")}</option>
+                <option value="weeks">{t("calendarRepeatUnitWeeks")}</option>
+                <option value="months">{t("calendarRepeatUnitMonths")}</option>
+              </select>
+            </div>
+          </div>
+
+          {unit === "weeks" ? (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                {t("calendarRepeatOn")}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {MON_FIRST_ORDER.map((day) => {
+                  const active = weekdays.includes(day);
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      onClick={() =>
+                        onWeekdaysChange(
+                          active
+                            ? weekdays.filter((d) => d !== day)
+                            : [...weekdays, day].sort((a, b) => a - b),
+                        )
+                      }
+                      className={
+                        active
+                          ? "flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-xs font-bold text-white dark:bg-zinc-100 dark:text-zinc-900"
+                          : "flex h-8 w-8 items-center justify-center rounded-full border border-zinc-300 bg-white text-xs font-medium text-zinc-600 hover:border-zinc-400 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300"
+                      }
+                      aria-pressed={active}
+                    >
+                      {weekdayLabels[day]?.slice(0, 2)}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {WEEKDAY_PRESETS.map((p) => (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={() => onWeekdaysChange(p.days)}
+                    className="rounded-full border border-zinc-300 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-600 hover:border-zinc-400 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  >
+                    {t(WEEKDAY_PRESET_LABEL_KEYS[p.key]!)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+
+      <div className="space-y-1.5 border-t border-zinc-200 pt-3 dark:border-zinc-700">
+        <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+          {t("calendarRepeatEndLabel")}
+        </label>
+        <div className="flex flex-col gap-2">
+          <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+            <input
+              type="radio"
+              checked={endMode === "never"}
+              onChange={() => onEndModeChange("never")}
+              className="h-3.5 w-3.5 border-zinc-300 text-zinc-800 focus:ring-zinc-400"
+            />
+            {t("calendarRepeatEndNever")}
+          </label>
+          <label className="flex flex-wrap items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+            <input
+              type="radio"
+              checked={endMode === "until"}
+              onChange={() => onEndModeChange("until")}
+              className="h-3.5 w-3.5 border-zinc-300 text-zinc-800 focus:ring-zinc-400"
+            />
+            {t("calendarRepeatEndOnDate")}
+            <input
+              type="date"
+              value={endDate}
+              min={minEndDate}
+              onChange={(e) => {
+                onEndDateChange(e.target.value);
+                onEndModeChange("until");
+              }}
+              className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+            />
+          </label>
+          <label className="flex flex-wrap items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+            <input
+              type="radio"
+              checked={endMode === "count"}
+              onChange={() => onEndModeChange("count")}
+              className="h-3.5 w-3.5 border-zinc-300 text-zinc-800 focus:ring-zinc-400"
+            />
+            {t("calendarRepeatEndAfter")}
+            <input
+              type="number"
+              min={1}
+              max={1000}
+              value={endCount}
+              onChange={(e) => {
+                onEndCountChange(Math.max(1, Math.min(1000, Number(e.target.value) || 1)));
+                onEndModeChange("count");
+              }}
+              className="h-8 w-16 rounded-lg border border-zinc-300 bg-white px-2 text-sm text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+            />
+            {t("calendarRepeatEndOccurrences")}
+          </label>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function EventModal({
   initialDate,
@@ -68,14 +285,18 @@ export function EventModal({
   const [color, setColor] = useState<EventColor>(
     () => editEvent?.color ?? "blue",
   );
-  const [repeatWeekly, setRepeatWeekly] = useState(false);
-  const [repeatWeeks, setRepeatWeeks] = useState(12);
-  const [repeatWeekdays, setRepeatWeekdays] = useState<number[]>(() => {
-    // Default: the weekday of the chosen start date
-    const d = new Date(`${(editEvent?.date ?? initialDate) || initialDate}T00:00:00`);
-    const day = d.getDay();
-    return Number.isFinite(day) ? [day] : [];
+  const [repeatPreset, setRepeatPreset] = useState<RepeatPreset>("none");
+  const [customInterval, setCustomInterval] = useState(1);
+  const [customUnit, setCustomUnit] = useState<RepeatUnit>("weeks");
+  const [customWeekdays, setCustomWeekdays] = useState<number[]>(() => {
+    const d = (editEvent?.date ?? initialDate) || initialDate;
+    return [weekdayOfYmd(d)];
   });
+  const [repeatEndMode, setRepeatEndMode] = useState<"never" | "until" | "count">(
+    "never",
+  );
+  const [repeatEndDate, setRepeatEndDate] = useState("");
+  const [repeatEndCount, setRepeatEndCount] = useState(10);
   const [errors, setErrors] = useState<{
     start?: string;
     end?: string;
@@ -92,7 +313,51 @@ export function EventModal({
     return isNaN(d.getTime()) ? 0 : d.getTime();
   };
   const nowMinutes = () => new Date().getTime();
-  const timedRepeatMode = repeatWeekly && !isEdit;
+  const timedRepeatMode = repeatPreset !== "none" && !isEdit;
+
+  /** Resolve the dropdown/custom-panel state into a concrete rule. `startDateKey`
+   *  supplies the default weekday for simple "Weekly" and the min-date floor. */
+  function buildRecurrenceRule(startDateKey: string): RecurrenceRule | undefined {
+    if (repeatPreset === "none") return undefined;
+    const end: RecurrenceEnd =
+      repeatEndMode === "until" && repeatEndDate
+        ? { kind: "until", date: repeatEndDate }
+        : repeatEndMode === "count" && repeatEndCount > 0
+          ? { kind: "count", count: repeatEndCount }
+          : { kind: "never" };
+    switch (repeatPreset) {
+      case "daily":
+        return { freq: "DAILY", interval: 1, end };
+      case "weekdays":
+        return { freq: "WEEKLY", interval: 1, byweekday: [1, 2, 3, 4, 5], end };
+      case "weekly":
+        return {
+          freq: "WEEKLY",
+          interval: 1,
+          byweekday: [weekdayOfYmd(startDateKey)],
+          end,
+        };
+      case "monthly":
+        return { freq: "MONTHLY", interval: 1, end };
+      case "custom": {
+        const freq =
+          customUnit === "days" ? "DAILY" : customUnit === "weeks" ? "WEEKLY" : "MONTHLY";
+        return {
+          freq,
+          interval: Math.max(1, customInterval || 1),
+          byweekday:
+            freq === "WEEKLY"
+              ? customWeekdays.length
+                ? customWeekdays
+                : [weekdayOfYmd(startDateKey)]
+              : undefined,
+          end,
+        };
+      }
+      default:
+        return undefined;
+    }
+  }
 
   const validate = () => {
     const errs: {
@@ -141,52 +406,12 @@ export function EventModal({
       color,
     };
     if (isEdit && editEvent) {
-      onUpdate({ ...payload, id: editEvent.id });
+      onUpdate({ ...payload, id: editEvent.id, isRecurring: editEvent.isRecurring });
     } else {
-      if (repeatWeekly && repeatWeekdays.length > 0 && repeatWeeks > 0) {
-        const groupId = newRecurrenceGroupId();
-        const startDateKey = payload.date;
-        const base = new Date(`${startDateKey}T00:00:00`);
-        const nextEvents: CalendarEventInput[] = [];
-
-        for (const weekday of repeatWeekdays) {
-          const first = new Date(base);
-          // Move forward to the first selected weekday on/after start date.
-          while (first.getDay() !== weekday) {
-            first.setDate(first.getDate() + 1);
-          }
-          for (let w = 0; w < repeatWeeks; w++) {
-            const d = new Date(first);
-            d.setDate(d.getDate() + 7 * w);
-            const dk = toDateKey(d.getFullYear(), d.getMonth(), d.getDate());
-            nextEvents.push({
-              ...payload,
-              date: dk,
-              endDate: payload.endDate,
-              recurrenceGroupId: groupId,
-            });
-          }
-        }
-
-        // Deduplicate by date+time+title (in case same weekday duplicated)
-        const seen = new Set<string>();
-        const deduped = nextEvents
-          .sort((a, b) =>
-            `${a.date}T${a.startTime ?? ""}`.localeCompare(
-              `${b.date}T${b.startTime ?? ""}`,
-            ),
-          )
-          .filter((ev) => {
-            const key = `${ev.date}|${ev.startTime ?? ""}|${ev.endTime ?? ""}|${ev.title}`;
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          });
-
-        onSave(deduped);
-      } else {
-        onSave(payload);
-      }
+      const recurrence = buildRecurrenceRule(payload.date);
+      // True recurrence — server stores ONE rule row and expands occurrences
+      // on read; no client-side date generation or per-occurrence rows.
+      onSave(recurrence ? { ...payload, recurrence } : payload);
     }
   };
   const inputCls =
@@ -236,28 +461,32 @@ export function EventModal({
           </div>
 
           {!isEdit ? (
-                <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-800/60">
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={repeatWeekly}
-                      onChange={(e) => {
-                        const on = e.target.checked;
-                        setRepeatWeekly(on);
-                        setErrors({});
-                        if (on) {
-                          const d = start.split("T")[0] ?? anchorDay;
-                          const eTime = snapTimeToSlot(end.split("T")[1] ?? "09:00");
-                          setEnd(`${d}T${eTime}`);
-                        }
-                      }}
-                      className="h-4 w-4 rounded border-zinc-300 text-zinc-700 focus:ring-zinc-500"
-                    />
-                    <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                      {t("calendarRepeatWeekly")}
-                    </span>
-                  </label>
-                </div>
+                <RepeatConfig
+                  preset={repeatPreset}
+                  onPresetChange={(p) => {
+                    setRepeatPreset(p);
+                    setErrors({});
+                    if (p !== "none") {
+                      const d = start.split("T")[0] ?? anchorDay;
+                      const eTime = snapTimeToSlot(end.split("T")[1] ?? "09:00");
+                      setEnd(`${d}T${eTime}`);
+                    }
+                  }}
+                  interval={customInterval}
+                  onIntervalChange={setCustomInterval}
+                  unit={customUnit}
+                  onUnitChange={setCustomUnit}
+                  weekdays={customWeekdays}
+                  onWeekdaysChange={setCustomWeekdays}
+                  endMode={repeatEndMode}
+                  onEndModeChange={setRepeatEndMode}
+                  endDate={repeatEndDate}
+                  onEndDateChange={setRepeatEndDate}
+                  endCount={repeatEndCount}
+                  onEndCountChange={setRepeatEndCount}
+                  minEndDate={start.split("T")[0] ?? anchorDay}
+                  bcp47={appLocaleToBcp47(locale)}
+                />
               ) : null}
 
               {timedRepeatMode ? (
@@ -328,56 +557,6 @@ export function EventModal({
                     {errors.end && <p className={errorCls}>{errors.end}</p>}
                   </div>
                 </>
-              )}
-
-              {!isEdit && repeatWeekly && (
-                <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-800/60">
-                      <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                        {t("calendarRepeatOn")}
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {weekdayShortLabels(appLocaleToBcp47(locale)).map((lbl, idx) => {
-                          const active = repeatWeekdays.includes(idx);
-                          return (
-                            <button
-                              key={idx}
-                              type="button"
-                              onClick={() =>
-                                setRepeatWeekdays((prev) =>
-                                  prev.includes(idx)
-                                    ? prev.filter((x) => x !== idx)
-                                    : [...prev, idx].sort((a, b) => a - b),
-                                )
-                              }
-                              className={
-                                active
-                                  ? "rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-sm font-semibold text-zinc-900 shadow-sm dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
-                                  : "rounded-lg border border-transparent bg-white/40 px-2.5 py-1 text-sm font-medium text-zinc-600 hover:border-zinc-300 hover:bg-white dark:bg-zinc-900/30 dark:text-zinc-300 dark:hover:border-zinc-600 dark:hover:bg-zinc-900"
-                              }
-                            >
-                              {lbl}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                          {t("calendarRepeatWeeks")}
-                        </div>
-                        <input
-                          type="number"
-                          min={1}
-                          max={104}
-                          value={repeatWeeks}
-                          onChange={(e) =>
-                            setRepeatWeeks(
-                              Math.max(1, Math.min(104, Number(e.target.value || 12))),
-                            )
-                          }
-                          className="w-24 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-200 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400 dark:focus:ring-zinc-200/30"
-                        />
-                      </div>
-                </div>
               )}
 
           <div className="space-y-1.5">
