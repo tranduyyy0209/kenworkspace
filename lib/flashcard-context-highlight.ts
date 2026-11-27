@@ -78,7 +78,15 @@ export function resolveHighlightSpan(
     .trim()
     .split(/\s+/)[0];
   if (stem && stem.length >= 3) {
-    const stemRe = new RegExp(`\\b(${escapeRegex(stem)}[a-z']*)\\b`, "iu");
+    // Cover spelling changes before suffixes: dropped silent "e" (conserve ->
+    // conserving) and y -> i (worry -> worried). Tried alongside the raw stem.
+    const stemVariants = new Set([stem]);
+    if (/[a-z]e$/i.test(stem)) stemVariants.add(stem.slice(0, -1));
+    if (/[^aeiou]y$/i.test(stem)) stemVariants.add(`${stem.slice(0, -1)}i`);
+    const stemRe = new RegExp(
+      `\\b(${[...stemVariants].map(escapeRegex).join("|")}[a-z']*)\\b`,
+      "iu",
+    );
     const stemMatch = stemRe.exec(plain);
     if (stemMatch) {
       return finalizeHighlightSpan(

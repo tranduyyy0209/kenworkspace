@@ -13,70 +13,6 @@ import {
 import type { ReadingAnswer } from "@/lib/reading-data";
 import type { StoredReadingExplanationEntry } from "@/lib/reading-progress-review";
 import { notifyIeltsHubProgressChanged } from "@/lib/ielts-hub-progress-events";
-import { authFetch } from "@/lib/auth-context";
-
-function formatIeltsLabel(id: string): string {
-  return id.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
-}
-
-async function postListeningHistory(
-  setId: string,
-  testId: string,
-  correctCount: number,
-  totalCount: number,
-  band: number | null | undefined,
-  part: number | null,
-  answers?: Record<number, string>,
-): Promise<void> {
-  if (correctCount === 0) return; // submit-to-see-answers, not a real attempt
-  try {
-    await authFetch("/api/listening/history", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        setId,
-        testId,
-        setLabel: formatIeltsLabel(setId),
-        testLabel: formatIeltsLabel(testId),
-        correctCount,
-        totalCount,
-        band: band ?? null,
-        part: part ?? null,
-        date: new Date().toISOString(),
-        answers: answers ?? null,
-      }),
-    });
-  } catch {
-    // non-critical — don't fail the main save
-  }
-}
-
-async function postReadingHistory(
-  setId: string,
-  testId: string,
-  correctCount: number,
-  totalCount: number,
-  band: number | null | undefined,
-): Promise<void> {
-  try {
-    await authFetch("/api/reading/history", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        setId,
-        testId,
-        setLabel: formatIeltsLabel(setId),
-        testLabel: formatIeltsLabel(testId),
-        correctCount,
-        totalCount,
-        band: band ?? null,
-        date: new Date().toISOString(),
-      }),
-    });
-  } catch {
-    // non-critical
-  }
-}
 
 type AuthUser = { username?: string } | null;
 
@@ -118,12 +54,7 @@ export async function saveReadingExamProgress(
   };
   if (input.user) {
     const ok = await upsertReadingProgress(payload);
-    if (ok) {
-      notifyIeltsHubProgressChanged();
-      if (input.submitted && typeof input.correctCount === "number" && typeof input.totalCount === "number") {
-        void postReadingHistory(input.setId, input.testId, input.correctCount, input.totalCount, input.band);
-      }
-    }
+    if (ok) notifyIeltsHubProgressChanged();
     return ok;
   }
   const ok = await upsertPublicReading({
@@ -162,17 +93,7 @@ export async function saveListeningExamProgress(input: {
   };
   if (input.user) {
     const ok = await upsertListeningProgress(payload);
-    if (ok) {
-      notifyIeltsHubProgressChanged();
-      if (input.submitted && typeof input.correctCount === "number" && typeof input.totalCount === "number") {
-        void postListeningHistory(
-          input.setId, input.testId,
-          input.correctCount, input.totalCount, input.band,
-          input.historyPart ?? null,
-          input.historyAnswers ?? input.answers,
-        );
-      }
-    }
+    if (ok) notifyIeltsHubProgressChanged();
     return ok;
   }
   const ok = await upsertPublicListening({

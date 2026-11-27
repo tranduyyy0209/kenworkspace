@@ -1265,12 +1265,6 @@ export const enTranslations = {
     readingDownloadPdfHint:
         "Download all 40 questions as PDF — full passage and questions",
     thanhLoanSolutionTabPassage: "Passage",
-    thanhLoanSolutionTabSolution: "Detailed solution",
-    thanhLoanSolutionHint:
-        "Thanh Loan walkthrough — switch with the tabs above the passage.",
-    thanhLoanSolutionPartLabel: "Thanh Loan · Passage {n}",
-    thanhLoanSolutionOpenSource: "Open original",
-    thanhLoanSolutionPanelAria: "Detailed reading solution",
     listeningDownloadPdf: "Download PDF",
     listeningDownloadPdfHint:
         "Download all 40 questions as PDF — full layout",
@@ -2520,8 +2514,6 @@ export const enTranslations = {
     ieltsTutorPromptWhyWrong: "Why was I wrong?",
     ieltsTutorAskWhyCorrect: "Ask AI why correct",
     ieltsTutorPromptWhyCorrect: "Why is this correct?",
-    thanhLoanSolutionSubtabTranslate: "Translate",
-    thanhLoanSolutionSubtabAnalysis: "Answer analysis",
     ieltsAnswerCorrectPrefix: "Correct:",
     ieltsExplanationBtn: "Explanation",
     ieltsExplainMore: "Explain more",

@@ -153,6 +153,7 @@ export function FlashcardDailyReview({
   const usedCorrectLabelsRef = useRef(new Set<string>());
   const correctCountRef = useRef(0);
   const completedSlotIndicesRef = useRef(new Set<number>());
+  const skippedSlotRef = useRef(false);
   const currentCardIdRef = useRef<string | null>(null);
 
   const dailyMinSteps =
@@ -234,8 +235,11 @@ export function FlashcardDailyReview({
 
   function finishCurrentSlot() {
     const i = wordIndex;
+    const wasSkipped = skippedSlotRef.current;
+    skippedSlotRef.current = false;
     if (completedSlotIndicesRef.current.has(i)) return;
     completedSlotIndicesRef.current.add(i);
+    if (wasSkipped) return;
     reportVocabPracticeProgress();
   }
 
@@ -545,6 +549,7 @@ export function FlashcardDailyReview({
     setPick: (id: string) => void,
     setResult: (r: "right" | "wrong") => void,
   ) {
+    skippedSlotRef.current = false;
     setPick(pick);
     const right = pick === correctId;
     setResult(right ? "right" : "wrong");
@@ -564,6 +569,7 @@ export function FlashcardDailyReview({
   function handleGapTypedGrade() {
     if (!current || !gapQ || gapResult !== "idle") return;
     if (!gapAnswer.trim()) return;
+    skippedSlotRef.current = false;
     const right = gradeGapTyped(gapQ, current, gapAnswer);
     setGapResult(right ? "right" : "wrong");
     if (right) markStepCorrect();
@@ -576,12 +582,14 @@ export function FlashcardDailyReview({
 
   function completeOrder(right: boolean) {
     if (orderResult !== "idle") return;
+    skippedSlotRef.current = false;
     setOrderResult(right ? "right" : "wrong");
     if (right) markStepCorrect();
   }
 
   function pickPassageBlank(blankId: string, optionId: string, right: boolean) {
     if (passageResults[blankId] || !passageQ) return;
+    skippedSlotRef.current = false;
     const nextResults = {
       ...passageResults,
       [blankId]: right ? ("right" as const) : ("wrong" as const),
@@ -595,24 +603,29 @@ export function FlashcardDailyReview({
   }
 
   function skipPassage() {
+    skippedSlotRef.current = true;
     advance();
   }
 
   function skipGap() {
+    skippedSlotRef.current = true;
     advance();
   }
 
   function skipOrder() {
+    skippedSlotRef.current = true;
     setOrderTokens([]);
     setOrderResult("idle");
     advance();
   }
 
   function skipWrite() {
+    skippedSlotRef.current = true;
     goToNextSlot();
   }
 
   function skipQuizStep() {
+    skippedSlotRef.current = true;
     advance();
   }
 
@@ -991,7 +1004,7 @@ function ContextSentence({
       {span ? (
         <>
           {plain.slice(0, span.start)}
-          <span className="rounded-md bg-amber-100 px-1.5 py-0.5 font-semibold text-zinc-900 dark:bg-amber-500/20 dark:text-amber-50">
+          <span className="rounded-sm bg-amber-200/70 px-0.5 font-semibold text-zinc-900 [box-decoration-break:clone] [-webkit-box-decoration-break:clone] dark:bg-amber-400/25 dark:text-amber-50">
             {span.text}
           </span>
           {plain.slice(span.end)}

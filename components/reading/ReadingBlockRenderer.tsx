@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { HighlightableSegment, inputClass, selectClass, ieltsSectionCardClass, ieltsWrongOptionTextClass, ieltsCorrectOptionTextClass } from "@/components/ielts";
 import { groupSummaryBlankParagraphs } from "@/lib/reading-passage-format";
 import { QBadge } from "@/app/listening/[setId]/[testId]/components/shared/QBadge";
@@ -95,7 +95,7 @@ export type ReadingBlockRendererProps = {
     autoOpenExplanationFor?: number | null;
 };
 
-export function ReadingBlockRenderer({
+function ReadingBlockRendererInner({
     block,
     blockIndex,
     answers,
@@ -872,3 +872,5 @@ export function ReadingBlockRenderer({
 
     return null;
 }
+
+export const ReadingBlockRenderer = memo(ReadingBlockRendererInner);

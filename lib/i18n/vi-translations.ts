@@ -1256,12 +1256,6 @@ export const viTranslations = {
     readingDownloadPdfHint:
         "Tải cả 40 câu dạng PDF — đủ passage và câu hỏi",
     thanhLoanSolutionTabPassage: "Passage",
-    thanhLoanSolutionTabSolution: "Giải chi tiết",
-    thanhLoanSolutionHint:
-        "Giải đề Thanh Loan — đổi tab phía trên passage.",
-    thanhLoanSolutionPartLabel: "Thanh Loan · Passage {n}",
-    thanhLoanSolutionOpenSource: "Mở bài gốc",
-    thanhLoanSolutionPanelAria: "Giải đề Reading chi tiết",
     listeningDownloadPdf: "Tải PDF",
     listeningDownloadPdfHint: "Tải cả 40 câu dạng PDF — đủ bố cục",
     pdfExporting: "Đang xuất…",
@@ -2505,8 +2499,6 @@ export const viTranslations = {
     ieltsTutorPromptWhyWrong: "Vì sao mình sai?",
     ieltsTutorAskWhyCorrect: "Hỏi AI vì sao đúng",
     ieltsTutorPromptWhyCorrect: "Vì sao đáp án này đúng?",
-    thanhLoanSolutionSubtabTranslate: "Dịch đề",
-    thanhLoanSolutionSubtabAnalysis: "PHẦN 2: PHÂN TÍCH ĐÁP ÁN",
     ieltsAnswerCorrectPrefix: "Đáp án đúng:",
     ieltsExplanationBtn: "Giải thích",
     ieltsExplainMore: "Giải thích thêm",

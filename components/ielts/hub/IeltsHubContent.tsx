@@ -65,6 +65,7 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
   const searchParams = useSearchParams();
   const { getProgress, getWritingProgress } = useIeltsHubProgress(skill);
   const { getProgress: getSpeakingProgress } = useSpeakingHubProgress();
+  const showDoneTracking = skill === "writing" || skill === "speaking";
   const [progressFilter, setProgressFilter] = useState<ProgressFilter>("todo");
   const [, startTransition] = useTransition();
   const [historyCard, setHistoryCard] = useState<IeltsHubCard | null>(null);
@@ -377,7 +378,12 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
   const cardsWithProgress = useMemo(() => {
     return filtered.map((card) => ({
       card,
-      progress: skill === "speaking" ? getSpeakingProgress(card) : getProgress(card),
+      progress:
+        skill === "speaking"
+          ? getSpeakingProgress(card)
+          : skill === "reading" || skill === "listening"
+            ? undefined
+            : getProgress(card),
       writingProgress: skill === "writing" ? getWritingProgress(card) : undefined,
     }));
   }, [filtered, skill, getProgress, getSpeakingProgress, getWritingProgress]);
@@ -398,13 +404,14 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
   );
   const visibleCards = useMemo(
     () =>
-      progressFilter === "todo" ? todoCards
+      !showDoneTracking ? cardsWithProgress
+      : progressFilter === "todo" ? todoCards
       : progressFilter === "done" ? doneCards
       : cardsWithProgress,
-    [progressFilter, todoCards, doneCards, cardsWithProgress],
+    [showDoneTracking, progressFilter, todoCards, doneCards, cardsWithProgress],
   );
 
-  const filterToggle = (
+  const filterToggle = showDoneTracking ? (
     <div className="flex flex-wrap items-center gap-3">
       <div className="flex shrink-0 items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-800/80">
         {(["todo", "done"] as const).map((pf) => (
@@ -425,7 +432,7 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
         ))}
       </div>
     </div>
-  );
+  ) : null;
 
   function renderCardGrid() {
     return (
@@ -437,7 +444,9 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
           <ul className={gridClassName}>
             {visibleCards.map(({ card, progress, writingProgress }) => {
               const s = progress?.status ?? writingProgress?.status;
-              const done = s === "done_strong" || s === "done_mid" || s === "done_weak";
+              const done =
+                showDoneTracking &&
+                (s === "done_strong" || s === "done_mid" || s === "done_weak");
               return (
                 <li key={card.id} className="min-w-0">
                   <IeltsHubCardView
@@ -451,7 +460,7 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
             })}
           </ul>
         )}
-        {historyCard && (
+        {showDoneTracking && historyCard && (
           <IeltsCardHistoryPopup
             card={historyCard}
             skill={skill}

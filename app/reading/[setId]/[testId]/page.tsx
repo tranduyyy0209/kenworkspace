@@ -32,7 +32,6 @@ import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 import {
     READING_PART_COUNTS,
     READING_PART_STARTS,
-    computeBandFromAnswers,
     getPublicReading,
     parseStoredAnswers,
 } from "@/lib/reading-progress";
@@ -60,7 +59,6 @@ import type { ReadingQuestionResult } from "@/lib/ielts-explanation/map-submit-r
 import { indexReadingQuestionResultsFull } from "@/lib/ielts-explanation/map-submit-results";
 import {
     mapSubmitSourceToStoredSource,
-    restoreReadingReviewFromStored,
     storedReviewFromSubmitResults,
     type StoredReadingExplanationEntry,
 } from "@/lib/reading-progress-review";
@@ -90,14 +88,6 @@ import {
 import { useIeltsExamSplitResize, beginIeltsExamSplitDrag } from "@/components/ielts/useIeltsExamSplitResize";
 import { IeltsExamPageShell } from "@/components/ielts/IeltsExamPageShell";
 import { IeltsExamSectionFrame } from "@/components/ielts/IeltsExamSectionFrame";
-import {
-    ThanhLoanSolutionPanel,
-    splitThanhLoanHtml,
-} from "@/components/reading/ThanhLoanSolutionPanel";
-import {
-    getThanhLoanReadingPartHtml,
-    hasThanhLoanReadingContent,
-} from "@/lib/thanh-loan-reading-content";
 import { ReadingPassageChatPanel } from "@/components/ielts/ReadingPassageChatPanel";
 import { ReadingParaphraseNotesPanel } from "@/components/ielts/ReadingParaphraseNotesPanel";
 import { useParaphraseHighlight } from "@/hooks/use-paraphrase-highlight";
@@ -194,16 +184,9 @@ export default function ReadingTestPage() {
     const isDraggingSplitRef = useRef(false);
     const [pdfExporting, setPdfExporting] = useState(false);
     const [shareCopied, setShareCopied] = useState(false);
-    const [thanhLoanAvailable, setThanhLoanAvailable] = useState(false);
     const [passagePanel, setPassagePanel] = useState<
-        "passage" | "translate" | "analysis" | "chat" | "para"
+        "passage" | "chat" | "para"
     >("passage");
-    const [thanhLoanPart, setThanhLoanPart] = useState<{
-        html: string;
-        sourceUrl: string;
-        title: string;
-    } | null>(null);
-    const [thanhLoanLoading, setThanhLoanLoading] = useState(false);
     const [passagePct, setPassagePct] = useState(IELTS_EXAM_SPLIT_DEFAULT_PCT);
     const [explanationsByQuestion, setExplanationsByQuestion] = useState<
         Record<number, ParsedExplanation>
@@ -225,37 +208,6 @@ export default function ReadingTestPage() {
         [setId, testId, engnovateMeta, explanationsByQuestion],
     );
 
-    useEffect(() => {
-        let cancelled = false;
-        void hasThanhLoanReadingContent(setId, testId).then((ok) => {
-            if (!cancelled) setThanhLoanAvailable(ok);
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [setId, testId]);
-
-    useEffect(() => {
-        if (!thanhLoanAvailable || !submitted) {
-            setThanhLoanPart(null);
-            setPassagePanel("passage");
-            return;
-        }
-        let cancelled = false;
-        setThanhLoanLoading(true);
-        void getThanhLoanReadingPartHtml(setId, testId, currentPart).then(
-            (row) => {
-                if (cancelled) return;
-                setThanhLoanPart(row);
-                setThanhLoanLoading(false);
-                if (row) setPassagePanel("analysis");
-                else setPassagePanel("passage");
-            },
-        );
-        return () => {
-            cancelled = true;
-        };
-    }, [thanhLoanAvailable, submitted, setId, testId, currentPart]);
     const [bundledEvidenceRows, setBundledEvidenceRows] = useState<
         Record<number, { correctAnswer: string; evidenceText: string }> | null
     >(null);
@@ -470,6 +422,23 @@ export default function ReadingTestPage() {
         },
         [canEditAnswers, getChooseTwoSelection],
     );
+    const getCorrectAnswerText = useCallback(
+        (q: number) => {
+            if (!correctAnswers) return undefined;
+            const expected = correctAnswers[q];
+            if (expected === undefined) return undefined;
+            if (chooseTwoPairs.length > 0) {
+                return formatListeningResultCorrectAnswer(
+                    q,
+                    expected,
+                    correctAnswers,
+                    chooseTwoPairs,
+                );
+            }
+            return expected;
+        },
+        [correctAnswers, chooseTwoPairs],
+    );
     const correctCount = correctAnswers
         ? (sectionPractice
               ? Array.from(
@@ -493,6 +462,7 @@ export default function ReadingTestPage() {
         setSubmitted(true);
         setShowResultModal(true);
         setAutoOpenExplanationFor(null);
+        setHighlights([]);
         const previous = previousAnswersRef.current;
         void markReadingPartDailyTaskIfComplete(previous, answers);
         previousAnswersRef.current = answers;
@@ -512,50 +482,7 @@ export default function ReadingTestPage() {
             markLocalPracticeSectionComplete("reading", sectionKey);
         }
 
-        if (sectionPractice) {
-            writeIeltsExamLocalDraft(
-                "reading",
-                setId,
-                testId,
-                {
-                    answers,
-                    currentPart: sectionPractice.part,
-                    submittedAt: new Date().toISOString(),
-                },
-                sectionDraftScope,
-            );
-            if (correctAnswers) {
-                const { correctCount, totalCount, band } = computeBandFromAnswers(
-                    answers,
-                    correctAnswers,
-                    chooseTwoPairs,
-                );
-                void saveReadingExamProgress({
-                    user,
-                    username: ownUsername,
-                    setId,
-                    testId,
-                    answers,
-                    currentPart: sectionPractice.part,
-                    submitted: true,
-                    sectionKey,
-                    correctCount,
-                    totalCount,
-                    band,
-                });
-            } else {
-                void saveReadingExamProgress({
-                    user,
-                    username: ownUsername,
-                    setId,
-                    testId,
-                    answers,
-                    currentPart: sectionPractice.part,
-                    submitted: true,
-                    sectionKey,
-                });
-            }
-        } else {
+        if (!sectionPractice) {
             clearIeltsExamLocalDraft("reading", setId, testId);
         }
 
@@ -601,41 +528,9 @@ export default function ReadingTestPage() {
                 storedExplanations = (await applyBundledReview(answers)) ?? undefined;
             }
 
-            if (sectionPractice) {
-                return;
-            }
-
-            const progressBase = {
-                user,
-                username: ownUsername,
-                setId,
-                testId,
-                answers,
-                currentPart,
-                submitted: true as const,
-                ...(correctAnswers ? { correctAnswers } : {}),
-                ...(storedExplanations
-                    ? { explanationsByQuestion: storedExplanations }
-                    : {}),
-            };
-
-            if (correctAnswers) {
-                const { correctCount, totalCount, band } = computeBandFromAnswers(
-                    answers,
-                    correctAnswers,
-                    chooseTwoPairs,
-                );
-                void saveReadingExamProgress({
-                    ...progressBase,
-                    correctCount,
-                    totalCount,
-                    band,
-                });
-            } else {
-                void saveReadingExamProgress(progressBase);
-            }
+            // A test always resets on next visit — don't persist the submitted result.
         })();
-    }, [answers, chooseTwoPairs, correctAnswers, currentPart, setId, testId, user, ownUsername, canEditAnswers, applyBundledReview, sectionPractice, sectionDraftScope]);
+    }, [answers, setId, testId, canEditAnswers, applyBundledReview, sectionPractice, setHighlights]);
     useEffect(() => {
         if (sectionPractice) {
             setCurrentPart(sectionPractice.part);
@@ -656,26 +551,9 @@ export default function ReadingTestPage() {
         setAutoOpenExplanationFor(null);
 
         if (sectionPractice) {
-            const localDraft = readIeltsExamLocalDraft(
-                "reading",
-                setId,
-                testId,
-                sectionDraftScope,
-            );
-            if (localDraft?.submittedAt) {
-                setAnswers(localDraft.answers);
-                setCurrentPart(sectionPractice.part);
-                if (hasBundledReadingEvidence(setId, testId)) {
-                    void applyBundledReview(localDraft.answers);
-                }
-                setSubmitted(true);
-            } else if (localDraft && !localDraft.submittedAt) {
-                setAnswers(localDraft.answers);
-                setCurrentPart(sectionPractice.part);
-            } else {
-                setAnswers({});
-                setCurrentPart(sectionPractice.part);
-            }
+            // Always start fresh — a test resets on every submit, no restored results.
+            setAnswers({});
+            setCurrentPart(sectionPractice.part);
             progressReadyRef.current = true;
             skipAutosaveRef.current = false;
             return;
@@ -752,28 +630,7 @@ export default function ReadingTestPage() {
 
                 if (cancelled) return;
 
-                if (remote?.submittedAt) {
-                    clearIeltsExamLocalDraft("reading", setId, testId);
-                    setAnswers(remote.answers);
-                    setCurrentPart(remote.currentPart as 1 | 2 | 3);
-                    if (
-                        remote.explanationsByQuestion &&
-                        Object.keys(remote.explanationsByQuestion).length > 0
-                    ) {
-                        const restored = restoreReadingReviewFromStored(
-                            remote.answers,
-                            remote.explanationsByQuestion,
-                        );
-                        setExplanationsByQuestion(restored.explanationsByQuestion);
-                        setSubmitResultsByQuestion(restored.submitResultsByQuestion);
-                    } else {
-                        setExplanationsByQuestion({});
-                        setSubmitResultsByQuestion({});
-                    }
-                    setSubmitted(true);
-                    return;
-                }
-
+                // A test always starts fresh — never auto-restore a past submitted result.
                 const best = pickBestInProgressDraft(localDraft, remote);
                 if (best) {
                     setAnswers(best.answers);
@@ -973,16 +830,6 @@ export default function ReadingTestPage() {
             return key ? t(key as TranslationKey) : null;
         });
     }, [content, currentPart, sectionPractice, t]);
-    const thanhLoanSplit = useMemo(() => {
-        if (!thanhLoanPart?.html) return null;
-        const { translateHtml, analysisHtml } = splitThanhLoanHtml(
-            thanhLoanPart.html,
-        );
-        return {
-            hasTranslate: Boolean(translateHtml.trim()),
-            hasAnalysis: Boolean(analysisHtml.trim()),
-        };
-    }, [thanhLoanPart?.html]);
     if (testLoading || (!resolvedData && data === null)) {
         return (<div className="flex h-64 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-zinc-400" /></div>);
     }
@@ -1037,7 +884,6 @@ export default function ReadingTestPage() {
               { length: READING_PART_COUNTS[currentPart - 1] },
               (_, i) => partStart + i,
           );
-    const showThanhLoanTabs = submitted && thanhLoanAvailable;
     const passageHeader = (
         <div className="shrink-0 border-b border-zinc-200 bg-zinc-50/80 px-3 py-1.5 dark:border-zinc-700 dark:bg-zinc-950/80">
             {submitted ? (
@@ -1053,32 +899,6 @@ export default function ReadingTestPage() {
                     >
                         {t("thanhLoanSolutionTabPassage")}
                     </button>
-                    {showThanhLoanTabs && thanhLoanSplit?.hasTranslate !== false ? (
-                        <button
-                            type="button"
-                            onClick={() => setPassagePanel("translate")}
-                            className={`rounded-md px-2 py-0.5 font-medium transition ${
-                                passagePanel === "translate"
-                                    ? "bg-sky-700 text-white dark:bg-sky-500"
-                                    : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
-                            }`}
-                        >
-                            {t("thanhLoanSolutionSubtabTranslate")}
-                        </button>
-                    ) : null}
-                    {showThanhLoanTabs && thanhLoanSplit?.hasAnalysis !== false ? (
-                        <button
-                            type="button"
-                            onClick={() => setPassagePanel("analysis")}
-                            className={`rounded-md px-2 py-0.5 font-medium transition ${
-                                passagePanel === "analysis"
-                                    ? "bg-sky-700 text-white dark:bg-sky-500"
-                                    : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400"
-                            }`}
-                        >
-                            {t("thanhLoanSolutionSubtabAnalysis")}
-                        </button>
-                    ) : null}
                     <button
                         type="button"
                         onClick={() => setPassagePanel("chat")}
@@ -1150,22 +970,6 @@ export default function ReadingTestPage() {
                     passageText={passage?.content ?? ""}
                     passageTitle={passage?.title}
                 />
-            ) : (passagePanel === "translate" || passagePanel === "analysis") &&
-            thanhLoanPart ? (
-                <ThanhLoanSolutionPanel
-                    html={thanhLoanPart.html}
-                    sourceUrl={thanhLoanPart.sourceUrl}
-                    title={thanhLoanPart.title}
-                    part={currentPart}
-                    view={passagePanel as "translate" | "analysis"}
-                    onJumpToQuestionNumber={(n) => handleReviewQuestionFocus(n)}
-                />
-            ) : thanhLoanLoading &&
-              (passagePanel === "translate" || passagePanel === "analysis") ? (
-                <div className="flex flex-1 items-center justify-center py-12 text-sm text-zinc-500">
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    {t("loadingDots")}
-                </div>
             ) : submitted ? (
                 <div
                     data-segment-id={`passage-${currentPart}`}
@@ -1223,21 +1027,7 @@ export default function ReadingTestPage() {
                         submitted={submitted}
                         noParserRules={content?.noParserRules}
                         getCorrectAnswerText={
-                            correctAnswers
-                                ? (q) => {
-                                      const expected = correctAnswers[q];
-                                      if (expected === undefined) return undefined;
-                                      if (chooseTwoPairs.length > 0) {
-                                          return formatListeningResultCorrectAnswer(
-                                              q,
-                                              expected,
-                                              correctAnswers,
-                                              chooseTwoPairs,
-                                          );
-                                      }
-                                      return expected;
-                                  }
-                                : undefined
+                            correctAnswers ? getCorrectAnswerText : undefined
                         }
                         getChooseTwoSelection={getChooseTwoSelection}
                         toggleChooseTwo={toggleChooseTwo}
@@ -1424,7 +1214,6 @@ export default function ReadingTestPage() {
             <p className="text-base text-zinc-600 dark:text-zinc-400">
               {resultText}
             </p>
-            {thanhLoanAvailable && thanhLoanPart ? null : null}
             <div className="flex flex-wrap gap-2">
               <Tooltip content={t("retake")}>
                 <button type="button" onClick={() => {
@@ -1436,6 +1225,7 @@ export default function ReadingTestPage() {
                 setExplanationsByQuestion({});
                 setSubmitResultsByQuestion({});
                 setAutoOpenExplanationFor(null);
+                setHighlights([]);
                 dailyTaskMarkedRef.current = false;
                 skipAutosaveRef.current = true;
                 clearIeltsExamLocalDraft("reading", setId, testId, sectionDraftScope);
