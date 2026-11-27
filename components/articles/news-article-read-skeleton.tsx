@@ -4,7 +4,7 @@ type Props = {
   loadingLabel: string;
 };
 
-/** Loading skeleton shared by HBR, Guardian, and BBC reader pages. */
+/** Loading skeleton shared by Guardian and BBC reader pages. */
 export function NewsArticleReadSkeleton({
   title,
   kicker,

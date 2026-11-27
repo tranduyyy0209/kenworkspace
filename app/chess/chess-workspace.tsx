@@ -53,11 +53,6 @@ const EndgameTrainer = dynamic(() => import("./endgame-trainer").then((m) => m.E
   ssr: false,
   loading: () => <ChessSectionSkeleton labelKey="chessSkeletonEndgameTrainer" />,
 });
-const PuzzleRush = dynamic(() => import("./puzzle-rush").then((m) => m.PuzzleRush), {
-  ssr: false,
-  loading: () => <ChessSectionSkeleton labelKey="chessSkeletonPuzzleRush" />,
-});
-
 const PuzzleLibrary = dynamic(
   () => import("./chess-puzzle-modes").then((m) => m.PuzzleLibrary),
   { ssr: false, loading: () => <ChessSectionSkeleton labelKey="chessSkeletonPuzzles" /> },
@@ -83,7 +78,7 @@ const PuzzleSolve = dynamic(
 
 export type { LibraryPuzzle };
 
-type Mode = "home" | "play-lobby" | "play-game" | "puzzles" | "puzzle-solve" | "game-review" | "opening-trainer" | "endgame-trainer" | "puzzle-rush";
+type Mode = "home" | "play-lobby" | "play-game" | "puzzles" | "puzzle-solve" | "game-review" | "opening-trainer" | "endgame-trainer";
 
 export function ChessWorkspace({
   initialLibraryPuzzleId,
@@ -376,8 +371,7 @@ export function ChessWorkspace({
     puzzleSolveFill ||
     mode === "home" ||
     mode === "opening-trainer" ||
-    mode === "endgame-trainer" ||
-    mode === "puzzle-rush";
+    mode === "endgame-trainer";
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -397,7 +391,6 @@ export function ChessWorkspace({
             onPuzzles={() => router.push("/chess/puzzles")}
             onOpenings={() => router.push("/chess/openings")}
             onEndgames={() => setMode("endgame-trainer")}
-            onRush={() => setMode("puzzle-rush")}
           />
         )}
         {mode === "play-lobby" && (
@@ -479,11 +472,6 @@ export function ChessWorkspace({
         )}
         {mode === "opening-trainer" && <OpeningTrainer onBack={goHome} />}
         {mode === "endgame-trainer" && <EndgameTrainer onBack={goHome} />}
-        {mode === "puzzle-rush" && (
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <PuzzleRush onBack={goHome} />
-          </div>
-        )}
       </div>
     </div>
   );

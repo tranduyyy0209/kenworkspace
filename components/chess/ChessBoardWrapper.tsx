@@ -28,15 +28,6 @@ export function computePuzzleSolveChessBoardSize(): number {
   return Math.max(200, Math.floor(Math.min(fromHeight, fromWidth, 560)));
 }
 
-/** Puzzle Rush: left sidebar ~180px, board fills rest. */
-export function computeRushChessBoardSize(): number {
-  if (typeof window === "undefined") return 400;
-  const sidebarW = window.innerWidth < 640 ? 128 : 180;
-  const fromHeight = window.innerHeight - 48;
-  const fromWidth = window.innerWidth - sidebarW - 24;
-  return Math.max(220, Math.floor(Math.min(fromHeight, fromWidth, 480)));
-}
-
 /**
  * Endgame trainer: left sidebar ~200px, board fills rest.
  */
@@ -88,7 +79,6 @@ export const PADDING = 24;
 export type ChessBoardSizePreset =
   | "default"
   | "gameReview"
-  | "rush"
   | "endgame"
   | "opening"
   | "openingExplore"
@@ -96,7 +86,6 @@ export type ChessBoardSizePreset =
 
 export function computeBoardSizeForPreset(preset: ChessBoardSizePreset): number {
   if (preset === "gameReview") return computeGameReviewBoardSize();
-  if (preset === "rush") return computeRushChessBoardSize();
   if (preset === "endgame") return computeEndgameChessBoardSize();
   if (preset === "openingExplore") return computeOpeningExploreChessBoardSize();
   if (preset === "opening") return computeOpeningChessBoardSize();

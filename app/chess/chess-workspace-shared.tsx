@@ -18,7 +18,7 @@ type LichessDailyPuzzle = {
   game: { pgn: string };
 };
 
-type Mode = "home" | "play-lobby" | "play-game" | "puzzles" | "puzzle-solve" | "game-review" | "opening-trainer" | "endgame-trainer" | "puzzle-rush";
+type Mode = "home" | "play-lobby" | "play-game" | "puzzles" | "puzzle-solve" | "game-review" | "opening-trainer" | "endgame-trainer";
 
 export type PuzzleSort = "popular" | "random" | "hardest" | "easiest";
 
@@ -64,7 +64,6 @@ export const CHESS_LAST_ACTIVITY_KEY = "ken_chess_last_activity";
 export type ChessHomeActivity =
   | "play-lobby"
   | "puzzles"
-  | "puzzle-rush"
   | "opening-trainer"
   | "endgame-trainer";
 
@@ -76,8 +75,6 @@ export function mapModeToHomeActivity(mode: Mode): ChessHomeActivity | null {
     case "puzzles":
     case "puzzle-solve":
       return "puzzles";
-    case "puzzle-rush":
-      return "puzzle-rush";
     case "opening-trainer":
       return "opening-trainer";
     case "endgame-trainer":

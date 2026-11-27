@@ -1,6 +1,6 @@
 /**
  * Tailwind utility string for scraped article reader HTML (no React deps).
- * Shared by every reader source (Guardian, HBR, future), since they all flow
+ * Shared by every reader source (Guardian, etc.), since they all flow
  * through the same sanitized-HTML rendering path.
  */
 export const ARTICLE_READ_BODY_CLASS = [

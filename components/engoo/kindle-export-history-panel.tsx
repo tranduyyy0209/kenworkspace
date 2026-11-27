@@ -25,7 +25,7 @@ function sourceLabel(
     case "guardian":
       return t("dailyNewsSourceGuardian");
     case "hbr":
-      return t("dailyNewsSourceHBR");
+      return "HBR";
     default:
       return t("dailyNewsSourceEngoo");
   }
@@ -234,20 +234,43 @@ export function KindleExportHistoryPanel() {
                           className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
                         >
                           <div className="min-w-0 flex-1">
-                            <Link
-                              href={kindleExportItemReaderHref({
+                            {(() => {
+                              const href = kindleExportItemReaderHref({
                                 url: item.url,
                                 source: item.source,
                                 title: item.title,
-                              })}
-                              className="inline-flex items-start gap-1.5 font-medium text-rose-700 underline decoration-rose-300 underline-offset-2 hover:text-rose-800 dark:text-rose-300 dark:hover:text-rose-200"
-                            >
-                              <span className="break-words">{item.title}</span>
-                              <ChevronRight
-                                className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-70"
-                                aria-hidden
-                              />
-                            </Link>
+                              });
+                              const className =
+                                "inline-flex items-start gap-1.5 font-medium text-rose-700 underline decoration-rose-300 underline-offset-2 hover:text-rose-800 dark:text-rose-300 dark:hover:text-rose-200";
+                              const label = (
+                                <>
+                                  <span className="break-words">
+                                    {item.title}
+                                  </span>
+                                  <ChevronRight
+                                    className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-70"
+                                    aria-hidden
+                                  />
+                                </>
+                              );
+                              if (/^https?:\/\//i.test(href)) {
+                                return (
+                                  <a
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={className}
+                                  >
+                                    {label}
+                                  </a>
+                                );
+                              }
+                              return (
+                                <Link href={href} className={className}>
+                                  {label}
+                                </Link>
+                              );
+                            })()}
                             <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                               {sourceLabel(t, item.source)}
                             </p>

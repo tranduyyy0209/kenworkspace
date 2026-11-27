@@ -17,10 +17,13 @@ import {
   ChevronRight,
   FlipVertical2,
   Loader2,
+  Pause,
   Play,
   RotateCcw,
   Swords,
+  Target,
 } from "lucide-react";
+import { Chess } from "chess.js";
 
 import { ChessBoardWrapper } from "@/components/chess/ChessBoardWrapper";
 import {
@@ -56,11 +59,13 @@ import {
 import {
   getTopEngineLine,
   type EngineLine,
+  type EngineMove,
 } from "@/lib/chess/analysis/wintrchess/types/EngineLine";
 import { STARTING_FEN } from "@/lib/chess/analysis/wintrchess/constants/pieces";
 import type { Evaluation } from "@/lib/chess/analysis/wintrchess/types/Evaluation";
 import { Classification } from "@/lib/chess/analysis/wintrchess/constants/Classification";
 import { useChessI18n } from "@/hooks/use-chess-i18n";
+import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
 
 const DEFAULT_DEPTH = 14;
 
@@ -540,13 +545,234 @@ function formatEval(ev: Evaluation | null | undefined): string | null {
   return `${cp > 0 ? "+" : ""}${cp.toFixed(1)}`;
 }
 
-/** "Bd5 is excellent" headline with move number + player + eval. */
+/** chess.com-style "Game Review", fully engine-driven — no LLM, no network
+ *  call, no token cost. "Best" replays the engine's top line for the current
+ *  position; "Explain" replays the actual line vs. the best alternative so
+ *  the user SEES the consequence on the board instead of reading prose. */
+const MISTAKE_CLASSIFICATIONS = new Set<Classification>([
+  Classification.INACCURACY,
+  Classification.MISTAKE,
+  Classification.BLUNDER,
+]);
+
+interface LinePlayback {
+  fens: string[];
+  sans: string[];
+  ucis: string[];
+}
+
+/** Replay a sequence of engine moves (UCI) from `startFen`, up to `maxPlies`.
+ *  Every resulting position comes from chess.js actually making the move —
+ *  nothing here is invented or hardcoded. */
+function replayMoves(
+  startFen: string,
+  moves: EngineMove[],
+  maxPlies: number,
+): LinePlayback {
+  const game = new Chess(startFen);
+  const fens: string[] = [];
+  const sans: string[] = [];
+  const ucis: string[] = [];
+  for (const mv of moves.slice(0, maxPlies)) {
+    const from = mv.uci.slice(0, 2);
+    const to = mv.uci.slice(2, 4);
+    const promotion = mv.uci.length > 4 ? mv.uci.slice(4) : undefined;
+    let result;
+    try {
+      result = game.move({ from, to, promotion });
+    } catch {
+      break;
+    }
+    if (!result) break;
+    fens.push(game.fen());
+    sans.push(result.san);
+    ucis.push(mv.uci);
+  }
+  return { fens, sans, ucis };
+}
+
+interface BestLinePreview extends LinePlayback {
+  nodeId: string;
+  step: number;
+}
+
+/** "Best" feature: replay the engine's top line for the current position so
+ *  the user can preview "what should have happened" a few moves deep. */
+function buildBestLinePreview(
+  nodeId: string,
+  startFen: string,
+  moves: EngineMove[],
+  maxPlies = 6,
+): BestLinePreview | null {
+  const playback = replayMoves(startFen, moves, maxPlies);
+  if (!playback.fens.length) return null;
+  return { nodeId, ...playback, step: 0 };
+}
+
+// ─── Explain: deterministic, rule-based verdict (NO AI) ─────────────────────
+
+const PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const PIECE_NAME_KEY: Record<string, ChessTranslationKey> = {
+  p: "chessPiecePawn",
+  n: "chessPieceKnight",
+  b: "chessPieceBishop",
+  r: "chessPieceRook",
+  q: "chessPieceQueen",
+};
+
+function pieceCounts(fen: string): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const ch of fen.split(" ")[0] ?? "") {
+    if (/[pnbrq]/i.test(ch)) counts[ch] = (counts[ch] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** White's material value minus Black's, from a real FEN (no estimation). */
+function materialValueWhiteMinusBlack(fen: string): number {
+  let total = 0;
+  for (const ch of fen.split(" ")[0] ?? "") {
+    const lower = ch.toLowerCase();
+    const value = PIECE_VALUE[lower];
+    if (value) total += ch === lower ? -value : value;
+  }
+  return total;
+}
+
+/** The piece that best explains a real net material swing between two FENs.
+ *  Checks the NET value change first (so a symmetric trade — e.g. bishop for
+ *  bishop — correctly returns null instead of misreporting one side's loss),
+ *  then attributes it to whichever piece type the losing side actually shed
+ *  the most value in. */
+function biggestMaterialLoss(
+  baselineFen: string,
+  finalFen: string,
+): { losingSide: "w" | "b"; pieceKey: ChessTranslationKey; pawns: number } | null {
+  const swing =
+    materialValueWhiteMinusBlack(finalFen) - materialValueWhiteMinusBlack(baselineFen);
+  if (Math.abs(swing) < 2) return null; // even trade or no real change
+
+  const losingSide: "w" | "b" = swing > 0 ? "b" : "w";
+  const base = pieceCounts(baselineFen);
+  const fin = pieceCounts(finalFen);
+  const letters = losingSide === "w" ? ["Q", "R", "B", "N", "P"] : ["q", "r", "b", "n", "p"];
+  let bestLetter: string | null = null;
+  let bestValue = 0;
+  for (const letter of letters) {
+    const lost = (base[letter] ?? 0) - (fin[letter] ?? 0); // positive = lost some of this piece
+    const value = PIECE_VALUE[letter.toLowerCase()] * lost;
+    if (value > bestValue) {
+      bestValue = value;
+      bestLetter = letter;
+    }
+  }
+  if (!bestLetter) return null;
+  return {
+    losingSide,
+    pieceKey: PIECE_NAME_KEY[bestLetter.toLowerCase()],
+    pawns: Math.abs(swing),
+  };
+}
+
+type LineVerdict =
+  | { kind: "mate"; winner: "w" | "b" }
+  | { kind: "material"; winner: "w" | "b"; pieceKey: ChessTranslationKey }
+  | { kind: "decisive" | "edge"; winner: "w" | "b"; evalText: string }
+  | { kind: "equal"; evalText: string }
+  | { kind: "unknown" };
+
+/** Deterministic, rule-based read of how a variation ends: checkmate →
+ *  material swing → decisive/edge eval → roughly equal → unknown (no data).
+ *  Every branch is backed by a real chess.js position or a real engine
+ *  evaluation; nothing is generated or guessed.
+ *
+ *  `finalEval` is already White's-POV (engine.ts normalizes every score at
+ *  the source: `if (this.position.includes(" b ")) evaluationScore = -evaluationScore`)
+ *  so it's used as-is — no further perspective flip here. */
+function computeLineVerdict(
+  baselineFen: string,
+  finalFen: string,
+  finalEval: Evaluation | null | undefined,
+): LineVerdict {
+  const board = new Chess(finalFen);
+  if (board.isCheckmate()) {
+    // Side to move at the final position is the one who got mated.
+    return { kind: "mate", winner: board.turn() === "w" ? "b" : "w" };
+  }
+  const loss = biggestMaterialLoss(baselineFen, finalFen);
+  if (loss) {
+    return {
+      kind: "material",
+      winner: loss.losingSide === "w" ? "b" : "w",
+      pieceKey: loss.pieceKey,
+    };
+  }
+  const whiteEval = finalEval ?? null;
+  if (!whiteEval) return { kind: "unknown" };
+  if (whiteEval.type === "mate") {
+    return { kind: "mate", winner: whiteEval.value > 0 ? "w" : "b" };
+  }
+  const evalText = formatEval(whiteEval) ?? "0.0";
+  const cp = Math.abs(whiteEval.value);
+  if (cp >= 300) {
+    return { kind: "decisive", winner: whiteEval.value > 0 ? "w" : "b", evalText };
+  }
+  if (cp >= 100) {
+    return { kind: "edge", winner: whiteEval.value > 0 ? "w" : "b", evalText };
+  }
+  return { kind: "equal", evalText };
+}
+
+interface ExplainLineData extends LinePlayback {
+  titleKey: ChessTranslationKey;
+  /** The engine's own evaluation for this line (already White's-POV — see
+   *  engine.ts), used for the deterministic end-of-line verdict. */
+  verdictEval: Evaluation | null | undefined;
+}
+
+interface ExplainState {
+  nodeId: string;
+  baselineFen: string;
+  lines: ExplainLineData[];
+  activeLine: number;
+  step: number;
+  playing: boolean;
+}
+
+/** "Bd5 is excellent" headline with move number + player + eval. Hosts the
+ *  chess.com-style Explain / Best / Next review controls for the move. */
 function MoveTitleCard({
   selectedNode,
   moveNumber,
+  selectedIndex,
+  chainLength,
+  onSelectIndex,
+  preview,
+  onShowBestLine,
+  onStepPreview,
+  onClosePreview,
+  explain,
+  onStartExplain,
+  onSetExplainLine,
+  onStepExplain,
+  onToggleExplainAutoPlay,
+  onCloseExplain,
 }: {
   selectedNode: StateTreeNode | null;
   moveNumber: number;
+  selectedIndex: number;
+  chainLength: number;
+  onSelectIndex: (i: number) => void;
+  preview: BestLinePreview | null;
+  onShowBestLine: (nodeId: string, startFen: string, moves: EngineMove[]) => void;
+  onStepPreview: (delta: number) => void;
+  onClosePreview: () => void;
+  explain: ExplainState | null;
+  onStartExplain: (nodeId: string, baselineFen: string, lines: ExplainLineData[]) => void;
+  onSetExplainLine: (lineIndex: number) => void;
+  onStepExplain: (delta: number) => void;
+  onToggleExplainAutoPlay: () => void;
+  onCloseExplain: () => void;
 }) {
   const { ct, ctf } = useChessI18n();
   if (!selectedNode?.state.move) {
@@ -567,27 +793,63 @@ function MoveTitleCard({
   const topLine = getTopEngineLine(selectedNode.state.engineLines || []);
   const evalText = formatEval(topLine?.evaluation);
 
+  // Eval before/after the move. engine.ts normalizes every score to White's
+  // POV at the source, so both are used as-is — no extra sign flip.
+  const evalBefore = parentTop?.evaluation ?? null;
+  const evalAfter = topLine?.evaluation ?? null;
+  const evalBeforeText = formatEval(evalBefore);
+  const evalAfterText = formatEval(evalAfter);
+
+  // Next/Prev — same stepping the move list and keyboard arrows use.
+  const canPrev = selectedIndex > 0;
+  const canNext = selectedIndex < chainLength - 1;
+
   // Eyebrow: "Move 12 · ● White · +0.4"
   const Eyebrow = (
-    <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-      <span>{ctf("chessAnalysisMoveNumber", { n: moveNumber })}</span>
-      <span aria-hidden>·</span>
-      <span className="flex items-center gap-1">
-        <span
-          aria-hidden
-          className="inline-block h-2 w-2 rounded-full ring-1 ring-zinc-300 dark:ring-zinc-600"
-          style={{ background: isWhite ? "#f8fafc" : "#0a0a0a" }}
-        />
-        {sideLabel}
-      </span>
-      {evalText ? (
-        <>
-          <span aria-hidden>·</span>
-          <span className="font-mono normal-case tracking-normal">
-            {evalText}
-          </span>
-        </>
-      ) : null}
+    <div className="flex items-center justify-between gap-1.5">
+      <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+        <span>{ctf("chessAnalysisMoveNumber", { n: moveNumber })}</span>
+        <span aria-hidden>·</span>
+        <span className="flex items-center gap-1">
+          <span
+            aria-hidden
+            className="inline-block h-2 w-2 rounded-full ring-1 ring-zinc-300 dark:ring-zinc-600"
+            style={{ background: isWhite ? "#f8fafc" : "#0a0a0a" }}
+          />
+          {sideLabel}
+        </span>
+        {evalText ? (
+          <>
+            <span aria-hidden>·</span>
+            <span className="font-mono normal-case tracking-normal">
+              {evalText}
+            </span>
+          </>
+        ) : null}
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5">
+        <button
+          type="button"
+          onClick={() => onSelectIndex(selectedIndex - 1)}
+          disabled={!canPrev}
+          title={ct("chessReviewPrev")}
+          aria-label={ct("chessReviewPrev")}
+          className="rounded-md p-1.5 text-zinc-500 transition hover:bg-zinc-200/70 active:scale-95 disabled:pointer-events-none disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-700"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={() => onSelectIndex(selectedIndex + 1)}
+          disabled={!canNext}
+          title={ct("chessReviewNext")}
+          aria-label={ct("chessReviewNext")}
+          className="flex items-center gap-0.5 rounded px-1 py-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-500 transition hover:bg-zinc-200/70 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-700"
+        >
+          {ct("chessReviewNext")}
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+        </button>
+      </div>
     </div>
   );
 
@@ -610,6 +872,66 @@ function MoveTitleCard({
 
   const style = CLASSIFICATION_STYLES[cls];
   const Icon = style.icon;
+  const canShowBest = !isBest && !!parent && !!parentTop?.moves?.length;
+  const canExplain = !!parent && !!parentTop?.moves?.length;
+  const isPreviewActive = preview?.nodeId === selectedNode.id;
+  const isExplainActive = explain?.nodeId === selectedNode.id;
+
+  function handleExplainClick() {
+    if (!parent || !parentTop?.moves?.length) return;
+    const bestMoves = parentTop.moves;
+    const lines: ExplainLineData[] = [];
+    if (isBest) {
+      // Already the engine's top choice — one line showing why it's strong.
+      const cont = replayMoves(parent.state.fen, bestMoves, 6);
+      if (cont.fens.length) {
+        lines.push({
+          titleKey: "chessReviewLineContinuation",
+          ...cont,
+          verdictEval: parentTop.evaluation,
+        });
+      }
+    } else {
+      // Line A: what actually happens if the played move stands, using the
+      // engine's own read of the resulting position (the opponent's best reply
+      // and onward) — this is the "why it's a mistake" demonstration.
+      const actualMoves: EngineMove[] = [
+        { san: playedSan, uci: selectedNode!.state.move!.uci },
+        ...(topLine?.moves ?? []),
+      ];
+      const lineA = replayMoves(parent.state.fen, actualMoves, 6);
+      if (lineA.fens.length) {
+        lines.push({
+          titleKey: "chessReviewLineActual",
+          ...lineA,
+          verdictEval: topLine?.evaluation,
+        });
+      }
+      // Line B: the engine's best alternative and its own continuation.
+      const lineB = replayMoves(parent.state.fen, bestMoves, 6);
+      if (lineB.fens.length) {
+        lines.push({
+          titleKey: "chessReviewLineBest",
+          ...lineB,
+          verdictEval: parentTop.evaluation,
+        });
+      }
+    }
+    if (!lines.length) return;
+    onStartExplain(selectedNode!.id, parent.state.fen, lines);
+  }
+
+  const activeExplainLine =
+    isExplainActive && explain ? explain.lines[explain.activeLine] : null;
+  const explainVerdict =
+    isExplainActive && explain && activeExplainLine
+      ? computeLineVerdict(
+          explain.baselineFen,
+          activeExplainLine.fens[activeExplainLine.fens.length - 1],
+          activeExplainLine.verdictEval,
+        )
+      : null;
+
   return (
     <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-800/40">
       {Eyebrow}
@@ -628,11 +950,198 @@ function MoveTitleCard({
           {style.label.toLowerCase()}
         </h3>
       </div>
-      {!isBest && bestSan ? (
-        <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-300">
-          {ctf("chessReviewBestWas", { move: bestSan })}
+
+      {evalBeforeText || evalAfterText ? (
+        <p className="mt-1 font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+          {evalBeforeText ?? "—"} → {evalAfterText ?? "—"}
         </p>
       ) : null}
+
+      {isExplainActive && explain && activeExplainLine ? (
+        <div className="mt-2 rounded-md border border-sky-200 bg-sky-50/70 p-2 dark:border-sky-900 dark:bg-sky-950/25">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+              {ct("chessReviewExplain")}
+            </p>
+            <button
+              type="button"
+              onClick={onCloseExplain}
+              className="-m-1 rounded px-1 py-1 text-[11px] font-medium text-zinc-500 transition hover:bg-zinc-200/60 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700/60 dark:hover:text-zinc-200"
+            >
+              {ct("chessReviewExitExplain")}
+            </button>
+          </div>
+
+          {explain.lines.length > 1 ? (
+            <div className="mt-1.5 flex gap-1">
+              {explain.lines.map((line, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => onSetExplainLine(i)}
+                  className={
+                    i === explain.activeLine
+                      ? "rounded-full bg-sky-600 px-2 py-0.5 text-[10px] font-semibold text-white"
+                      : "rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-900/50 dark:text-sky-300"
+                  }
+                >
+                  {ct(line.titleKey)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <p className="mt-1.5 font-mono text-sm leading-relaxed text-zinc-700 dark:text-zinc-200">
+            {activeExplainLine.sans.map((san, i) => (
+              <span
+                key={i}
+                className={
+                  i === explain.step
+                    ? "rounded bg-sky-200/70 px-0.5 font-bold text-sky-900 dark:bg-sky-900/60 dark:text-sky-200"
+                    : undefined
+                }
+              >
+                {san}
+                {i < activeExplainLine.sans.length - 1 ? " " : ""}
+              </span>
+            ))}
+          </p>
+
+          <div className="mt-1.5 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => onStepExplain(-1)}
+              disabled={explain.step === 0}
+              title={ct("chessReviewPrev")}
+              className="rounded-md p-1.5 text-zinc-500 transition hover:bg-zinc-200/70 active:scale-95 disabled:pointer-events-none disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-700"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleExplainAutoPlay}
+              title={explain.playing ? ct("chessReviewStop") : ct("chessReviewAutoPlay")}
+              className="rounded-md p-1.5 text-sky-700 transition hover:bg-sky-200/70 active:scale-95 dark:text-sky-300 dark:hover:bg-sky-900/40"
+            >
+              {explain.playing ? (
+                <Pause className="h-4 w-4" aria-hidden />
+              ) : (
+                <Play className="h-4 w-4" aria-hidden />
+              )}
+            </button>
+            <span className="text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+              {explain.step + 1}/{activeExplainLine.sans.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => onStepExplain(1)}
+              disabled={explain.step === activeExplainLine.sans.length - 1}
+              title={ct("chessReviewNext")}
+              className="rounded-md p-1.5 text-zinc-500 transition hover:bg-zinc-200/70 active:scale-95 disabled:pointer-events-none disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-700"
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+
+          {explainVerdict ? (
+            <p className="mt-1.5 border-t border-sky-200/60 pt-1.5 text-[11px] font-medium text-zinc-600 dark:border-sky-900/50 dark:text-zinc-300">
+              {renderLineVerdict(explainVerdict, ct, ctf)}
+            </p>
+          ) : null}
+        </div>
+      ) : isPreviewActive && preview ? (
+        <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50/70 p-2 dark:border-emerald-900 dark:bg-emerald-950/25">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+              {ct("chessReviewBestLinePreview")}
+            </p>
+            <button
+              type="button"
+              onClick={onClosePreview}
+              className="-m-1 rounded px-1 py-1 text-[11px] font-medium text-zinc-500 transition hover:bg-zinc-200/60 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700/60 dark:hover:text-zinc-200"
+            >
+              {ct("chessReviewBackToMove")}
+            </button>
+          </div>
+          <p className="mt-1 font-mono text-sm leading-relaxed text-zinc-700 dark:text-zinc-200">
+            {preview.sans.map((san, i) => (
+              <span
+                key={i}
+                className={
+                  i === preview.step
+                    ? "rounded bg-emerald-200/70 px-0.5 font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200"
+                    : undefined
+                }
+              >
+                {san}
+                {i < preview.sans.length - 1 ? " " : ""}
+              </span>
+            ))}
+          </p>
+          <div className="mt-1.5 flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => onStepPreview(-1)}
+              disabled={preview.step === 0}
+              className="rounded-md p-1.5 text-zinc-500 transition hover:bg-zinc-200/70 active:scale-95 disabled:pointer-events-none disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-700"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden />
+            </button>
+            <span className="text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+              {preview.step + 1}/{preview.sans.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => onStepPreview(1)}
+              disabled={preview.step === preview.sans.length - 1}
+              className="rounded-md p-1.5 text-zinc-500 transition hover:bg-zinc-200/70 active:scale-95 disabled:pointer-events-none disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-700"
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {!isBest && bestSan ? (
+            <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-300">
+              {ctf("chessReviewBestWas", { move: bestSan })}
+            </p>
+          ) : null}
+
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExplainClick}
+              disabled={!canExplain}
+              title={!canExplain ? ct("chessReviewNoEngineData") : undefined}
+              className="inline-flex min-h-[2rem] items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50"
+            >
+              <Play className="h-3.5 w-3.5" aria-hidden />
+              {ct("chessReviewExplain")}
+            </button>
+            {canShowBest ? (
+              <button
+                type="button"
+                onClick={() =>
+                  parent &&
+                  parentTop &&
+                  onShowBestLine(selectedNode!.id, parent.state.fen, parentTop.moves)
+                }
+                className="inline-flex min-h-[2rem] items-center gap-1.5 rounded-lg border border-emerald-600 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 active:scale-[0.97] dark:text-emerald-300 dark:hover:bg-emerald-950/40"
+              >
+                <Target className="h-3.5 w-3.5" aria-hidden />
+                {ct("chessReviewShowBest")}
+              </button>
+            ) : null}
+          </div>
+          {!canExplain ? (
+            <p className="mt-1 text-[11px] text-zinc-400 dark:text-zinc-500">
+              {ct("chessReviewNoEngineData")}
+            </p>
+          ) : null}
+        </>
+      )}
+
       {opening ? (
         <p className="mt-1.5 text-xs italic text-zinc-500 dark:text-zinc-400">
           {opening}
@@ -640,6 +1149,41 @@ function MoveTitleCard({
       ) : null}
     </div>
   );
+}
+
+/** Render a deterministic, engine-backed verdict — no AI text, just the
+ *  concrete fact the rule matched (checkmate / material / eval magnitude). */
+function renderLineVerdict(
+  verdict: LineVerdict,
+  ct: (k: ChessTranslationKey) => string,
+  ctf: (k: ChessTranslationKey, params: Record<string, string | number>) => string,
+): string {
+  const sideName = (side: "w" | "b") =>
+    side === "w" ? ct("chessAnalysisWhite") : ct("chessAnalysisBlack");
+  switch (verdict.kind) {
+    case "mate":
+      return ctf("chessReviewResultMate", { side: sideName(verdict.winner) });
+    case "material":
+      return ctf("chessReviewResultMaterial", {
+        side: sideName(verdict.winner),
+        piece: ct(verdict.pieceKey),
+      });
+    case "decisive":
+      return ctf("chessReviewResultDecisive", {
+        side: sideName(verdict.winner),
+        eval: verdict.evalText,
+      });
+    case "edge":
+      return ctf("chessReviewResultEdge", {
+        side: sideName(verdict.winner),
+        eval: verdict.evalText,
+      });
+    case "equal":
+      return ctf("chessReviewResultEqual", { eval: verdict.evalText });
+    case "unknown":
+    default:
+      return ct("chessReviewResultUnknown");
+  }
 }
 
 /** Move list — paired (white, black) rows down the right pane. Lichess-
@@ -1090,14 +1634,14 @@ const EVAL_BAR_RESERVE_MOBILE = 6;
  *  only shrank the square vs screen width and left gutters). Scroll area uses `pb-*` for the bar. */
 const MOBILE_BOARD_EDGE_PAD = 0;
 // ─── Shell layout constants (mirroring `components/chess/board-layout-shell`)
-const SHELL_LEFT_W = 260;
+const SHELL_LEFT_W = 230;
 // 360 px (was 280) — at 280 the per-classification labels in the stats
 // panel were getting clipped on the left ("illiant", "itical", "st",
 // "cellent", "ay") because the label column collapsed below its content
 // width. 360 gives Inaccuracy + Mistake + Blunder + every shorter label
 // full breathing room and also lets the move list show longer SANs
 // (Bxf7+, cxd4+, etc.) without truncating.
-const SHELL_RIGHT_W = 360;
+const SHELL_RIGHT_W = 380;
 const SHELL_BOARD_PAD = 16;
 // Tightened iteratively (720 → 600 → 520) so at default browser zoom on a
 // typical 1280–1440 wide viewport the card sits centered with a visible
@@ -1335,6 +1879,160 @@ function AnalysisShell({
   const [isMobile, setIsMobile] = useState(false);
   const [mobileTab, setMobileTab] = useState<"moves" | "analysis">("moves");
 
+  // ── Game-review "Explain" / "Best" / "Next" actions (chess.com-style,
+  // 100% engine-driven — no network call, no AI token cost for either). ────
+  const [preview, setPreview] = useState<BestLinePreview | null>(null);
+  const [explain, setExplain] = useState<ExplainState | null>(null);
+
+  // Leaving the move that triggered a preview/explanation clears it — stale
+  // board state from a different ply would otherwise linger.
+  useEffect(() => {
+    setPreview(null);
+    setExplain(null);
+  }, [selectedNode?.id]);
+
+  const showBestLine = useCallback(
+    (nodeId: string, startFen: string, moves: EngineMove[]) => {
+      setExplain(null); // Best and Explain both drive the board — mutually exclusive.
+      setPreview(buildBestLinePreview(nodeId, startFen, moves));
+    },
+    [],
+  );
+
+  const stepPreview = useCallback((delta: number) => {
+    setPreview((p) => {
+      if (!p) return p;
+      const next = Math.max(0, Math.min(p.fens.length - 1, p.step + delta));
+      return next === p.step ? p : { ...p, step: next };
+    });
+  }, []);
+
+  const closePreview = useCallback(() => setPreview(null), []);
+
+  const startExplain = useCallback(
+    (nodeId: string, baselineFen: string, lines: ExplainLineData[]) => {
+      setPreview(null);
+      setExplain({ nodeId, baselineFen, lines, activeLine: 0, step: 0, playing: false });
+    },
+    [],
+  );
+
+  const setExplainLine = useCallback((lineIndex: number) => {
+    setExplain((e) => (e ? { ...e, activeLine: lineIndex, step: 0, playing: false } : e));
+  }, []);
+
+  const stepExplain = useCallback((delta: number) => {
+    setExplain((e) => {
+      if (!e) return e;
+      const line = e.lines[e.activeLine];
+      const next = Math.max(0, Math.min(line.fens.length - 1, e.step + delta));
+      return next === e.step ? { ...e, playing: false } : { ...e, step: next, playing: false };
+    });
+  }, []);
+
+  const toggleExplainAutoPlay = useCallback(() => {
+    setExplain((e) => {
+      if (!e) return e;
+      const line = e.lines[e.activeLine];
+      // Starting from the end restarts from the top.
+      const atEnd = e.step >= line.fens.length - 1;
+      return { ...e, playing: !e.playing, step: !e.playing && atEnd ? 0 : e.step };
+    });
+  }, []);
+
+  const closeExplain = useCallback(() => setExplain(null), []);
+
+  // Auto-play: chained timeout so it self-stops at the end of the line and
+  // never drifts out of sync with manual stepping.
+  useEffect(() => {
+    if (!explain?.playing) return;
+    const line = explain.lines[explain.activeLine];
+    if (explain.step >= line.fens.length - 1) {
+      setExplain((e) => (e ? { ...e, playing: false } : e));
+      return;
+    }
+    const id = window.setTimeout(() => {
+      setExplain((e) => {
+        if (!e || !e.playing) return e;
+        const ln = e.lines[e.activeLine];
+        return { ...e, step: Math.min(ln.fens.length - 1, e.step + 1) };
+      });
+    }, 900);
+    return () => window.clearTimeout(id);
+  }, [explain]);
+
+  const activePreview =
+    preview && selectedNode && preview.nodeId === selectedNode.id
+      ? preview
+      : null;
+  const activeExplain =
+    explain && selectedNode && explain.nodeId === selectedNode.id
+      ? explain
+      : null;
+  const activeExplainLine = activeExplain
+    ? activeExplain.lines[activeExplain.activeLine]
+    : null;
+
+  // Best and Explain both temporarily override the board with a hypothetical
+  // line; they're mutually exclusive, so unify them into one playback for the
+  // board-display computation below.
+  const activePlayback: LinePlayback & { step: number } | null = activeExplainLine
+    ? { ...activeExplainLine, step: activeExplain!.step }
+    : activePreview;
+
+  const displayFen = activePlayback ? activePlayback.fens[activePlayback.step] : fen;
+  const playbackUci = activePlayback?.ucis[activePlayback.step];
+  // Hypothetical-line arrow is green (distinct from the amber "engine
+  // suggestion for the current position" arrow) so the two never look alike.
+  const displayArrows = activePlayback
+    ? playbackUci
+      ? [{
+          startSquare: playbackUci.slice(0, 2),
+          endSquare: playbackUci.slice(2, 4),
+          color: "rgba(16, 185, 129, 0.9)",
+        }]
+      : []
+    : arrows;
+  const displayBadge = activePlayback ? null : badge;
+  const displaySquareStyles = activePlayback
+    ? (() => {
+        if (!playbackUci) return {};
+        const from = playbackUci.slice(0, 2);
+        const to = playbackUci.slice(2, 4);
+        const color = "rgba(16, 185, 129, 0.45)";
+        return { [from]: { background: color }, [to]: { background: color } };
+      })()
+    : squareStyles;
+
+  // Check / checkmate indicator — a soft red ring on the checked king's
+  // square, independent of (and layered on top of) whatever else is
+  // highlighted (last move, best-line preview, etc.).
+  const checkedKingSquare = useMemo(() => {
+    try {
+      const board = new Chess(displayFen);
+      if (!board.inCheck()) return null;
+      const turn = board.turn();
+      for (const row of board.board()) {
+        for (const sq of row) {
+          if (sq && sq.type === "k" && sq.color === turn) return sq.square;
+        }
+      }
+    } catch {
+      // malformed/transitional FEN — no indicator rather than a crash
+    }
+    return null;
+  }, [displayFen]);
+
+  const boardSquareStyles = checkedKingSquare
+    ? {
+        ...displaySquareStyles,
+        [checkedKingSquare]: {
+          ...(displaySquareStyles[checkedKingSquare] ?? {}),
+          boxShadow: "inset 0 0 0 9999px rgba(239, 68, 68, 0.38)",
+        },
+      }
+    : displaySquareStyles;
+
   useLayoutEffect(() => {
     const el = stageRef.current;
     if (!el) return;
@@ -1446,19 +2144,19 @@ function AnalysisShell({
               forcedBoardWidth={edge}
               useViewportSizeFallback={false}
               options={{
-                position: fen,
+                position: displayFen,
                 allowDragging: false,
-                squareStyles,
-                arrows,
+                squareStyles: boardSquareStyles,
+                arrows: displayArrows,
                 boardOrientation: orientation,
                 showAnimations: false,
               }}
             />
-            {badge ? (
+            {displayBadge ? (
               <BoardClassificationBadge
                 size={edge}
-                square={badge.square}
-                classification={badge.classification}
+                square={displayBadge.square}
+                classification={displayBadge.classification}
                 flipped={orientation === "black"}
               />
             ) : null}
@@ -1603,6 +2301,19 @@ function AnalysisShell({
                                 1,
                                 Math.ceil(selectedIndex / 2),
                               )}
+                              selectedIndex={selectedIndex}
+                              chainLength={chain.length}
+                              onSelectIndex={onSelectIndex}
+                              preview={activePreview}
+                              onShowBestLine={showBestLine}
+                              onStepPreview={stepPreview}
+                              onClosePreview={closePreview}
+                              explain={activeExplain}
+                              onStartExplain={startExplain}
+                              onSetExplainLine={setExplainLine}
+                              onStepExplain={stepExplain}
+                              onToggleExplainAutoPlay={toggleExplainAutoPlay}
+                              onCloseExplain={closeExplain}
                             />
                           ) : (
                             <div className="rounded-lg border border-dashed border-zinc-200 bg-zinc-50/90 px-4 py-5 text-center dark:border-zinc-700 dark:bg-zinc-900/40">
@@ -1836,11 +2547,6 @@ function AnalysisShell({
                           </dd>
                         </dl>
                       </div>
-                    ) : selectedNode?.state.move ? (
-                      <MoveTitleCard
-                        selectedNode={selectedNode}
-                        moveNumber={Math.max(1, Math.ceil(selectedIndex / 2))}
-                      />
                     ) : null}
                   </>
                 )}
@@ -1920,7 +2626,8 @@ function AnalysisShell({
           {boardSection}
         </div>
 
-        {/* ── RIGHT: analytics — eval graph + accuracies + classification counts ── */}
+        {/* ── RIGHT: move analysis card + eval graph + accuracies + classification counts
+             (chess.com puts the whole review panel on this side — card on top). ── */}
         <aside
           className="flex min-h-0 shrink-0 flex-col bg-white dark:bg-[#262421]"
           style={{ width: SHELL_RIGHT_W }}
@@ -1929,23 +2636,50 @@ function AnalysisShell({
             <div className="flex flex-col gap-3">
               {analyzed ? (
                 <>
-                  <EvalGraph
-                    chain={chain}
-                    selectedIndex={selectedIndex}
-                    onSelect={onSelectIndex}
-                  />
-                  <AccuracyTiles
-                    whiteAccuracy={stats?.white}
-                    blackAccuracy={stats?.black}
-                    whiteName={players.whiteName}
-                    blackName={players.blackName}
-                  />
-                  <ClassificationStatsPanel
-                    chain={chain}
-                    analyzed
-                    whiteName={players.whiteName}
-                    blackName={players.blackName}
-                  />
+                  {selectedNode?.state.move ? (
+                    <MoveTitleCard
+                      selectedNode={selectedNode}
+                      moveNumber={Math.max(1, Math.ceil(selectedIndex / 2))}
+                      selectedIndex={selectedIndex}
+                      chainLength={chain.length}
+                      onSelectIndex={onSelectIndex}
+                      preview={activePreview}
+                      onShowBestLine={showBestLine}
+                      onStepPreview={stepPreview}
+                      onClosePreview={closePreview}
+                      explain={activeExplain}
+                      onStartExplain={startExplain}
+                      onSetExplainLine={setExplainLine}
+                      onStepExplain={stepExplain}
+                      onToggleExplainAutoPlay={toggleExplainAutoPlay}
+                      onCloseExplain={closeExplain}
+                    />
+                  ) : null}
+                  {/* Overview stats only show at the starting position — the
+                      moment a move is selected this collapses in favor of the
+                      move card, same as chess.com replacing its summary panel
+                      once you step into the move-by-move review. */}
+                  {!selectedNode?.state.move ? (
+                    <>
+                      <EvalGraph
+                        chain={chain}
+                        selectedIndex={selectedIndex}
+                        onSelect={onSelectIndex}
+                      />
+                      <AccuracyTiles
+                        whiteAccuracy={stats?.white}
+                        blackAccuracy={stats?.black}
+                        whiteName={players.whiteName}
+                        blackName={players.blackName}
+                      />
+                      <ClassificationStatsPanel
+                        chain={chain}
+                        analyzed
+                        whiteName={players.whiteName}
+                        blackName={players.blackName}
+                      />
+                    </>
+                  ) : null}
                 </>
               ) : (
                 <ClassificationStatsPanel

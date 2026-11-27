@@ -38,7 +38,7 @@ type DailyTaskGroupId = "reading" | "ielts" | "vocab" | "chess";
 
 function templateDisplayLabel(tmpl: { id: string; label: string }, isVi: boolean): string {
   if (tmpl.id === GUARDIAN_HBR_READ_TASK_ID) {
-    return isVi ? "Tin Guardian & HBR" : "Guardian & HBR";
+    return isVi ? "Tin Guardian" : "Guardian";
   }
   return tmpl.label;
 }

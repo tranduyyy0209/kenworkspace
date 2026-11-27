@@ -76,7 +76,7 @@ export function PlayLobby({ joinCode, setJoinCode, creating, joining, tc, setTc,
           className="w-full rounded-3xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900"
           style={{ padding: 32 }}
         >
-          {/* Decorative header — same anatomy as Puzzle Rush setup */}
+          {/* Decorative header */}
           <div className="text-center">
             <p className="text-4xl" aria-hidden>♟</p>
             <h2 className="mt-1 text-2xl font-bold text-zinc-900 dark:text-zinc-100">{ct("chessLobbyTitle")}</h2>

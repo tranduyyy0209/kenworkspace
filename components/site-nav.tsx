@@ -20,15 +20,11 @@ import {
   CalendarClock,
   CalendarDays,
   ChessKing,
-  Clock,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
   FileText,
-  FolderOpen,
-  GraduationCap,
   Headphones,
-  Headset,
   History,
   Home,
   Languages,
@@ -39,7 +35,6 @@ import {
   LogOut,
   Mail,
   Menu,
-  MessagesSquare,
   Mic,
   Moon,
   Newspaper,
@@ -47,11 +42,8 @@ import {
   PartyPopper,
   PenLine,
   PhoneCall,
-  School,
   Search,
-  Sparkles,
   Sun,
-  Target,
   UserCircle,
   X,
   Youtube,
@@ -75,7 +67,6 @@ import { notifyAppSidebarOpenChange } from "@/hooks/use-app-sidebar-open";
 import { notifyDailyTasksActivate } from "@/lib/daily-tasks-activate";
 import { useMeetCallOptional } from "@/lib/meet-call-context";
 import { CLEAR_NAV_QUICK_SEARCH_EVENT } from "@/lib/nav-quick-search-events";
-import { userHasPreplyFeatureAccess } from "@/lib/preply-feature-access";
 import { useI18n } from "@/components/i18n-provider";
 import type { TranslationKey } from "@/lib/i18n";
 const ieltsSkillLinks: {
@@ -92,31 +83,11 @@ const ieltsSpeakingHub = {
   labelKey: "speak" as TranslationKey,
   icon: Mic,
 };
-const studyNavEntries: {
-  href: string;
-  labelKey: TranslationKey;
-  icon: LucideIcon;
-  sub: boolean;
-}[] = [
-  { href: "/study-kit", labelKey: "studyKit", icon: Sparkles, sub: false },
-  {
-    href: "/study-kit/history",
-    labelKey: "studyKitSessionHistory",
-    icon: History,
-    sub: true,
-  },
-  {
-    href: "/study-kit/saved",
-    labelKey: "studyKitSavedFolder",
-    icon: FolderOpen,
-    sub: false,
-  },
-];
 type NewsSourceLink = {
   href: string;
   labelKey: TranslationKey;
   icon: LucideIcon;
-  dailyNewsSource: "engoo" | "guardian" | "hbr" | "exports";
+  dailyNewsSource: "engoo" | "guardian" | "exports";
 };
 const newsSectionLinks: NewsSourceLink[] = [
   {
@@ -130,12 +101,6 @@ const newsSectionLinks: NewsSourceLink[] = [
     labelKey: "dailyNewsSourceGuardian",
     icon: Newspaper,
     dailyNewsSource: "guardian",
-  },
-  {
-    href: dailyNewsHubHref("hbr"),
-    labelKey: "dailyNewsSourceHBR",
-    icon: Newspaper,
-    dailyNewsSource: "hbr",
   },
   {
     href: dailyNewsHubHref("exports"),
@@ -163,22 +128,6 @@ const scheduleSectionLinks: {
   { href: "/calendar", labelKey: "calendar", icon: CalendarDays },
   { href: "/call", labelKey: "meets", icon: PhoneCall },
 ];
-const preplySectionLinks: {
-  href: string;
-  labelKey: TranslationKey;
-  icon: LucideIcon;
-}[] = [
-  { href: "/dolphin/timeline", labelKey: "preplyTimelineNav", icon: Clock },
-  { href: "/preply-chats", labelKey: "preplyChats", icon: MessagesSquare },
-];
-const softelSectionLinks: {
-  href: string;
-  labelKey: TranslationKey;
-  icon: LucideIcon;
-}[] = [
-  { href: "/softel", labelKey: "softelTickets", icon: Mail },
-  { href: "/softel/policies", labelKey: "softelPolicies", icon: FileText },
-];
 const portfolioSectionLinks: {
   href: string;
   labelKey: TranslationKey;
@@ -186,7 +135,6 @@ const portfolioSectionLinks: {
 }[] = [
   { href: "/", labelKey: "portfolioHome", icon: Home },
   { href: "/profile", labelKey: "portfolioProfile", icon: UserCircle },
-  { href: "/portfolio/cv-match", labelKey: "portfolioCvMatchNav", icon: Target },
   { href: "/contact", labelKey: "portfolioContact", icon: Mail },
 ];
 const dictionarySectionLinks: {
@@ -259,9 +207,6 @@ function isReadingImportPath(pathname: string) {
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/" || pathname === "/portfolio";
   if (href === "/dictionary") return pathname === "/dictionary";
-  /** `/study-kit` is not active on `/study-kit/saved` or `/study-kit/result`. */
-  if (href === "/study-kit")
-    return pathname === "/study-kit" || pathname === "/study-kit/";
   /** Diary is a separate route; `/notes` should not stay highlighted there. */
   if (href === "/notes") return pathname === "/notes";
   /** IELTS reading tests only — not `/reading/import` (Daily News). */
@@ -283,9 +228,6 @@ function isIeltsPath(pathname: string) {
     pathname.startsWith("/ielts-speaking") ||
     isIeltsReadingPath(pathname)
   );
-}
-function isStudyPath(pathname: string) {
-  return pathname.startsWith("/study-kit");
 }
 function isNewsPath(pathname: string) {
   if (
@@ -318,7 +260,7 @@ function isEntertainmentSidebarActive(pathname: string) {
   );
 }
 /**
- * Sidebar: Engoo hub vs Guardian (`?src=guardian`) vs HBR (`?src=hbr`) vs export history (`?src=exports`).
+ * Sidebar: Engoo hub vs Guardian (`?src=guardian`) vs export history (`?src=exports`).
  */
 function isEngooDailyNewsNavActive(
   pathname: string,
@@ -328,8 +270,6 @@ function isEngooDailyNewsNavActive(
     return true;
   if (pathname.startsWith("/news/guardian")) return false;
   if (pathname.startsWith("/news/football")) return true;
-  /** `/news/read` is only used for the HBR in-app reader */
-  if (pathname === "/news/read") return false;
   if (pathname.startsWith("/news/")) return true;
   if (pathname === "/news") return parseDailyNewsHubSrc(src) === "engoo";
   return false;
@@ -349,27 +289,10 @@ function isExportsDailyNewsNavActive(
   if (pathname === "/news") return parseDailyNewsHubSrc(src) === "exports";
   return false;
 }
-function isHBRDailyNewsNavActive(
-  pathname: string,
-  src: string | null,
-): boolean {
-  if (pathname === "/news/read") return parseDailyNewsHubSrc(src) === "hbr";
-  if (pathname === "/news") return parseDailyNewsHubSrc(src) === "hbr";
-  return false;
-}
 function isSchedulePath(pathname: string) {
   return scheduleSectionLinks.some((link) => {
     return pathname === link.href || pathname.startsWith(`${link.href}/`);
   });
-}
-function isPreplyPath(pathname: string) {
-  if (pathname === "/dolphin" || pathname.startsWith("/dolphin/")) return true;
-  return preplySectionLinks.some((link) => {
-    return pathname === link.href || pathname.startsWith(`${link.href}/`);
-  });
-}
-function isSoftelPath(pathname: string) {
-  return pathname === "/softel" || pathname.startsWith("/softel/");
 }
 function isDictionaryPath(pathname: string) {
   return dictionarySectionLinks.some((link) => {
@@ -377,47 +300,6 @@ function isDictionaryPath(pathname: string) {
     if (link.href === "/notes") return pathname === "/notes";
     return pathname === link.href || pathname.startsWith(`${link.href}/`);
   });
-}
-function PreplyExpandedNavLinks({
-  pathname,
-  filterQuery = "",
-  onLinkClick,
-}: {
-  pathname: string;
-  filterQuery?: string;
-  onLinkClick?: () => void;
-}) {
-  const { navT } = useNavLabels();
-  const rowBase =
-    "group flex items-center gap-3 rounded-r-xl py-2.5 pr-4 text-base transition-all duration-200";
-  const fq = filterQuery.trim();
-  const preplyHit = !fq || navMatches(navT("navPreplySection"), fq);
-  const matchKey = (key: TranslationKey) =>
-    !fq || preplyHit || navMatches(navT(key), fq);
-  const filteredLinks = preplySectionLinks.filter((l) => matchKey(l.labelKey));
-
-  return (
-    <>
-      {filteredLinks.map((link) => {
-        const active = isActive(pathname, link.href);
-        const Icon = link.icon;
-        return (
-          <NavSidebarRow
-            key={link.href}
-            href={link.href}
-            labelKey={link.labelKey}
-            onLinkClick={onLinkClick}
-            className={[
-              rowBase,
-              active ? NAV_LINK_ROW_ACTIVE : NAV_LINK_ROW_IDLE,
-            ].join(" ")}
-            active={active}
-            icon={Icon}
-          />
-        );
-      })}
-    </>
-  );
 }
 function navSearchNormalize(s: string): string {
   try {
@@ -544,9 +426,7 @@ function NewsSourceExpandedNavLinks({
               ? isEngooDailyNewsNavActive(pathname, dailyNewsSrc)
               : e.dailyNewsSource === "guardian"
                 ? isGuardianDailyNewsNavActive(pathname, dailyNewsSrc)
-                : e.dailyNewsSource === "exports"
-                  ? isExportsDailyNewsNavActive(pathname, dailyNewsSrc)
-                  : isHBRDailyNewsNavActive(pathname, dailyNewsSrc);
+                : isExportsDailyNewsNavActive(pathname, dailyNewsSrc);
           const Icon = e.icon;
           return (
             <NavSidebarRow
@@ -590,57 +470,6 @@ function NewsSourceNavSearchParamsBridge({
     />
   );
 }
-function StudyExpandedNavLinks({
-  pathname,
-  t,
-  filterQuery = "",
-  onLinkClick,
-  links,
-}: {
-  pathname: string;
-  t: (key: TranslationKey) => string;
-  filterQuery?: string;
-  onLinkClick?: () => void;
-  links: typeof studyNavEntries;
-}) {
-  const rowBase =
-    "group flex items-center gap-3 rounded-r-xl py-2.5 pr-4 text-base transition-all duration-200";
-  const subBase =
-    "group flex items-center gap-3 rounded-r-xl py-2 pr-4 text-sm transition-all duration-200";
-  const rowActive = NAV_LINK_ROW_ACTIVE;
-  const rowIdle = NAV_LINK_ROW_IDLE;
-  const subActive = NAV_LINK_SUB_ACTIVE;
-  const subIdle = NAV_LINK_SUB_IDLE;
-  const fq = filterQuery.trim();
-  const studyHit = !fq || navMatches(t("navStudySection"), filterQuery);
-  const matchKey = (key: TranslationKey) =>
-    !fq || studyHit || navMatches(t(key), filterQuery);
-  return (
-    <>
-      {links
-        .filter((e) => matchKey(e.labelKey))
-        .map((e) => {
-          const active = isActive(pathname, e.href);
-          const Icon = e.icon;
-          const base = e.sub ? subBase : rowBase;
-          const act = e.sub ? subActive : rowActive;
-          const idl = e.sub ? subIdle : rowIdle;
-          return (
-            <NavSidebarRow
-              key={e.href}
-              href={e.href}
-              labelKey={e.labelKey}
-              onLinkClick={onLinkClick}
-              className={[base, active ? act : idl].join(" ")}
-              active={active}
-              sub={e.sub}
-              icon={Icon}
-            />
-          );
-        })}
-    </>
-  );
-}
 export function SiteNav() {
   return (
     <NavLabelsProvider>
@@ -663,10 +492,7 @@ function SiteNavInner() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [ieltsOpen, setIeltsOpen] = useState(true);
-  const [studyOpen, setStudyOpen] = useState(true);
   const [scheduleOpen, setScheduleOpen] = useState(true);
-  const [preplyOpen, setPreplyOpen] = useState(true);
-  const [softelOpen, setSoftelOpen] = useState(true);
   const [entertainmentOpen, setEntertainmentOpen] = useState(true);
   const [dictionaryOpen, setDictionaryOpen] = useState(true);
   const [portfolioOpen, setPortfolioOpen] = useState(true);
@@ -698,26 +524,10 @@ function SiteNavInner() {
       match(navT("notes")) ||
       match(navT("languageVocabulary")) ||
       dlinks.length > 0;
-    const studyLinks = !fq
-      ? studyNavEntries
-      : match(navT("navStudySection")) ||
-          match(navT("studyKit")) ||
-          match(navT("studyKitSessionHistory")) ||
-          match(navT("studyKitSavedFolder"))
-        ? studyNavEntries
-        : studyNavEntries.filter((l) => match(navT(l.labelKey)));
-    const showStudy =
-      !fq ||
-      match(navT("navStudySection")) ||
-      match(navT("studyKit")) ||
-      match(navT("studyKitSessionHistory")) ||
-      match(navT("studyKitSavedFolder")) ||
-      studyLinks.length > 0;
     const newsSearchHit =
       match(navT("navNewsSection")) ||
       match(navT("dailyNewsSourceEngoo")) ||
       match(navT("dailyNewsSourceGuardian")) ||
-      match(navT("dailyNewsSourceHBR")) ||
       match(navT("dailyNewsSourceExports")) ||
       match(navT("articleHomeNav")) ||
       navMatches("engoo", navQ) ||
@@ -763,60 +573,29 @@ function SiteNavInner() {
         : scheduleSectionLinks.filter((l) => match(navT(l.labelKey)));
     const showSchedule =
       !fq || match(navT("navScheduleSection")) || scheduleLinks.length > 0;
-    const allowPreplyNav =
-      Boolean(user) && userHasPreplyFeatureAccess(user?.username);
-    const preplyLinks = !allowPreplyNav
-      ? []
-      : !fq
-        ? preplySectionLinks
-        : match(navT("navPreplySection"))
-          ? preplySectionLinks
-          : preplySectionLinks.filter((l) => match(navT(l.labelKey)));
-    const showPreply =
-      allowPreplyNav &&
-      (!fq ||
-        match(navT("navPreplySection")) ||
-        match(navT("dolphin")) ||
-        preplyLinks.length > 0);
     const ieltsLinksMatch = [
       ...ieltsSkillLinks,
       ieltsSpeakingHub,
     ].some((l) => match(navT(l.labelKey)));
     const showIelts = !fq || match(navT("ielts")) || ieltsLinksMatch;
-    const softelLinks = !fq
-      ? softelSectionLinks
-      : match(navT("navSoftelSection"))
-        ? softelSectionLinks
-        : softelSectionLinks.filter((l) => match(navT(l.labelKey)));
-    const showSoftel =
-      !fq || match(navT("navSoftelSection")) || softelLinks.length > 0;
     const anyShown =
       showPortfolio ||
       showDictionary ||
       showIelts ||
-      showStudy ||
       showEntertainment ||
-      showSchedule ||
-      showPreply ||
-      showSoftel;
+      showSchedule;
     return {
       fq,
       plinks,
       dlinks,
-      studyLinks,
       newsLinksFiltered,
       watchLinksFiltered,
       scheduleLinks,
-      preplyLinks,
-      softelLinks,
       showPortfolio,
       showDictionary,
       showIelts,
-      showStudy,
       showEntertainment,
       showSchedule,
-      showPreply,
-      showSoftel,
       anyShown,
     };
   }, [navSearch, navT, t, locale, user]);
@@ -827,11 +606,8 @@ function SiteNavInner() {
     setPortfolioOpen(true);
     setDictionaryOpen(true);
     setIeltsOpen(true);
-    setStudyOpen(true);
     setEntertainmentOpen(true);
     setScheduleOpen(true);
-    setPreplyOpen(true);
-    setSoftelOpen(true);
   }, [navSearch]);
   useEffect(() => {
     const onClear = () => setNavSearch("");
@@ -882,14 +658,8 @@ function SiteNavInner() {
     if (saved !== null) setPortfolioOpen(saved === "true");
   }, []);
   useEffect(() => {
-    const savedStudy = window.localStorage.getItem("studySectionOpen");
     const savedSchedule = window.localStorage.getItem("scheduleSectionOpen");
     const legacy = window.localStorage.getItem("studyToolsSectionOpen");
-    if (savedStudy !== null) {
-      setStudyOpen(savedStudy === "true");
-    } else if (legacy !== null) {
-      setStudyOpen(legacy === "true");
-    }
     if (savedSchedule !== null) {
       setScheduleOpen(savedSchedule === "true");
     } else if (legacy !== null) {
@@ -900,28 +670,15 @@ function SiteNavInner() {
     );
     if (savedEntertainment !== null)
       setEntertainmentOpen(savedEntertainment === "true");
-    const savedPreply = window.localStorage.getItem("preplySectionOpen");
-    if (savedPreply !== null) setPreplyOpen(savedPreply === "true");
-    const savedSoftel = window.localStorage.getItem("softelSectionOpen");
-    if (savedSoftel !== null) setSoftelOpen(savedSoftel === "true");
   }, []);
   useEffect(() => {
     if (isIeltsPath(pathname)) setIeltsOpen(true);
-  }, [pathname]);
-  useEffect(() => {
-    if (isStudyPath(pathname)) setStudyOpen(true);
   }, [pathname]);
   useEffect(() => {
     if (isEntertainmentSidebarActive(pathname)) setEntertainmentOpen(true);
   }, [pathname]);
   useEffect(() => {
     if (isSchedulePath(pathname)) setScheduleOpen(true);
-  }, [pathname]);
-  useEffect(() => {
-    if (isPreplyPath(pathname)) setPreplyOpen(true);
-  }, [pathname]);
-  useEffect(() => {
-    if (isSoftelPath(pathname)) setSoftelOpen(true);
   }, [pathname]);
   useEffect(() => {
     if (isDictionaryPath(pathname)) setDictionaryOpen(true);
@@ -934,25 +691,10 @@ function SiteNavInner() {
     setIeltsOpen(next);
     window.localStorage.setItem("ieltsSectionOpen", String(next));
   }
-  function toggleStudySection() {
-    const next = !studyOpen;
-    setStudyOpen(next);
-    window.localStorage.setItem("studySectionOpen", String(next));
-  }
   function toggleScheduleSection() {
     const next = !scheduleOpen;
     setScheduleOpen(next);
     window.localStorage.setItem("scheduleSectionOpen", String(next));
-  }
-  function togglePreplySection() {
-    const next = !preplyOpen;
-    setPreplyOpen(next);
-    window.localStorage.setItem("preplySectionOpen", String(next));
-  }
-  function toggleSoftelSection() {
-    const next = !softelOpen;
-    setSoftelOpen(next);
-    window.localStorage.setItem("softelSectionOpen", String(next));
   }
   function toggleEntertainmentSection() {
     const next = !entertainmentOpen;
@@ -1260,43 +1002,7 @@ function SiteNavInner() {
                 </div>
               ) : null}
 
-              {navFilter.showIelts && navFilter.showStudy ? (
-                <div className="my-2 border-t border-zinc-200 dark:border-zinc-700" />
-              ) : null}
-
-              {navFilter.showStudy ? (
-                <div className="flex flex-col gap-0.5">
-                  <NavSectionHeader
-                    isOpen={studyOpen}
-                    onToggle={toggleStudySection}
-                    icon={GraduationCap}
-                    labelKey="navStudySection"
-                    outerClass={[
-                      "group flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-base font-medium transition-all duration-200",
-                      isStudyPath(pathname)
-                        ? "bg-zinc-100 text-zinc-900 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-zinc-700"
-                        : "text-zinc-500 hover:bg-zinc-50/90 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
-                    ].join(" ")}
-                    iconBoxClass={[
-                      "flex h-10 w-10 items-center justify-center rounded-xl transition",
-                      isStudyPath(pathname)
-                        ? "bg-zinc-900 text-white dark:bg-zinc-200 dark:text-zinc-900"
-                        : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200/80 group-hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-400 dark:group-hover:bg-zinc-700 dark:group-hover:text-zinc-100",
-                    ].join(" ")}
-                  />
-                  {studyOpen && (
-                    <StudyExpandedNavLinks
-                      pathname={pathname}
-                      t={navT}
-                      filterQuery={navSearch}
-                      onLinkClick={clearQuickSearch}
-                      links={navFilter.studyLinks}
-                    />
-                  )}
-                </div>
-              ) : null}
-
-              {navFilter.showStudy && navFilter.showEntertainment ? (
+              {navFilter.showIelts && navFilter.showEntertainment ? (
                 <div className="my-2 border-t border-zinc-200 dark:border-zinc-700" />
               ) : null}
 
@@ -1449,85 +1155,6 @@ function SiteNavInner() {
                 </div>
               ) : null}
 
-              {navFilter.showSchedule && navFilter.showPreply ? (
-                <div className="my-2 border-t border-zinc-200 dark:border-zinc-700" />
-              ) : null}
-
-              {navFilter.showPreply ? (
-                <div className="flex flex-col gap-0.5">
-                  <NavSectionHeader
-                    isOpen={preplyOpen}
-                    onToggle={togglePreplySection}
-                    icon={School}
-                    labelKey="navPreplySection"
-                    outerClass={[
-                      "group flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-base font-medium transition-all duration-200",
-                      isPreplyPath(pathname)
-                        ? "bg-zinc-100 text-zinc-900 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-zinc-700"
-                        : "text-zinc-500 hover:bg-zinc-50/90 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
-                    ].join(" ")}
-                    iconBoxClass={[
-                      "flex h-10 w-10 items-center justify-center rounded-xl transition",
-                      isPreplyPath(pathname)
-                        ? "bg-zinc-900 text-white dark:bg-zinc-200 dark:text-zinc-900"
-                        : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200/80 group-hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-400 dark:group-hover:bg-zinc-700 dark:group-hover:text-zinc-100",
-                    ].join(" ")}
-                  />
-                  {preplyOpen ? (
-                    <PreplyExpandedNavLinks
-                      pathname={pathname}
-                      filterQuery={navSearch}
-                      onLinkClick={clearQuickSearch}
-                    />
-                  ) : null}
-                </div>
-              ) : null}
-
-              {navFilter.showPreply && navFilter.showSoftel ? (
-                <div className="my-2 border-t border-zinc-200 dark:border-zinc-700" />
-              ) : null}
-
-              {navFilter.showSoftel ? (
-                <div className="flex flex-col gap-0.5">
-                  <NavSectionHeader
-                    isOpen={softelOpen}
-                    onToggle={toggleSoftelSection}
-                    icon={Headset}
-                    labelKey="navSoftelSection"
-                    outerClass={[
-                      "group flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-base font-medium transition-all duration-200",
-                      isSoftelPath(pathname)
-                        ? "bg-zinc-100 text-zinc-900 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-zinc-700"
-                        : "text-zinc-500 hover:bg-zinc-50/90 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
-                    ].join(" ")}
-                    iconBoxClass={[
-                      "flex h-10 w-10 items-center justify-center rounded-xl transition",
-                      isSoftelPath(pathname)
-                        ? "bg-zinc-900 text-white dark:bg-zinc-200 dark:text-zinc-900"
-                        : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200/80 group-hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-400 dark:group-hover:bg-zinc-700 dark:group-hover:text-zinc-100",
-                    ].join(" ")}
-                  />
-                  {softelOpen &&
-                    navFilter.softelLinks.map((link) => {
-                      const active = isActive(pathname, link.href);
-                      const Icon = link.icon;
-                      return (
-                        <NavSidebarRow
-                          key={link.href}
-                          href={link.href}
-                          labelKey={link.labelKey}
-                          onLinkClick={clearQuickSearch}
-                          className={[
-                            "group flex items-center gap-3 rounded-r-xl py-2.5 pr-4 text-base transition-all duration-200",
-                            active ? NAV_LINK_ROW_ACTIVE : NAV_LINK_ROW_IDLE,
-                          ].join(" ")}
-                          active={active}
-                          icon={Icon}
-                        />
-                      );
-                    })}
-                </div>
-              ) : null}
             </nav>
             <NavAccountFooter
               variant="drawer"
@@ -1780,43 +1407,7 @@ function SiteNavInner() {
               </div>
             ) : null}
 
-            {navFilter.showIelts && navFilter.showStudy ? (
-              <div className="my-2 shrink-0 border-t border-zinc-200 dark:border-zinc-700" />
-            ) : null}
-
-            {navFilter.showStudy ? (
-              <div className="flex shrink-0 flex-col gap-0.5">
-                <NavSectionHeader
-                  isOpen={studyOpen}
-                  onToggle={toggleStudySection}
-                  icon={GraduationCap}
-                  labelKey="navStudySection"
-                  outerClass={[
-                    "group flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-base font-medium transition-all duration-200",
-                    isStudyPath(pathname)
-                      ? "bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200/80 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-zinc-700"
-                      : "text-zinc-500 hover:bg-zinc-50/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
-                  ].join(" ")}
-                  iconBoxClass={[
-                    "flex h-10 w-10 items-center justify-center rounded-xl transition",
-                    isStudyPath(pathname)
-                      ? "bg-zinc-900 text-white dark:bg-zinc-200 dark:text-zinc-900"
-                      : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200/80 group-hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-400 dark:group-hover:bg-zinc-700 dark:group-hover:text-zinc-100",
-                  ].join(" ")}
-                />
-                {studyOpen && (
-                  <StudyExpandedNavLinks
-                    pathname={pathname}
-                    t={navT}
-                    filterQuery={navSearch}
-                    onLinkClick={clearQuickSearch}
-                    links={navFilter.studyLinks}
-                  />
-                )}
-              </div>
-            ) : null}
-
-            {navFilter.showStudy && navFilter.showEntertainment ? (
+            {navFilter.showIelts && navFilter.showEntertainment ? (
               <div className="my-2 shrink-0 border-t border-zinc-200 dark:border-zinc-700" />
             ) : null}
 
@@ -1969,85 +1560,6 @@ function SiteNavInner() {
               </div>
             ) : null}
 
-            {navFilter.showSchedule && navFilter.showPreply ? (
-              <div className="my-2 shrink-0 border-t border-zinc-200 dark:border-zinc-700" />
-            ) : null}
-
-            {navFilter.showPreply ? (
-              <div className="flex shrink-0 flex-col gap-0.5">
-                <NavSectionHeader
-                  isOpen={preplyOpen}
-                  onToggle={togglePreplySection}
-                  icon={School}
-                  labelKey="navPreplySection"
-                  outerClass={[
-                    "group flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-base font-medium transition-all duration-200",
-                    isPreplyPath(pathname)
-                      ? "bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200/80 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-zinc-700"
-                      : "text-zinc-500 hover:bg-zinc-50/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
-                  ].join(" ")}
-                  iconBoxClass={[
-                    "flex h-10 w-10 items-center justify-center rounded-xl transition",
-                    isPreplyPath(pathname)
-                      ? "bg-zinc-900 text-white dark:bg-zinc-200 dark:text-zinc-900"
-                      : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200/80 group-hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-400 dark:group-hover:bg-zinc-700 dark:group-hover:text-zinc-100",
-                  ].join(" ")}
-                />
-                {preplyOpen ? (
-                  <PreplyExpandedNavLinks
-                    pathname={pathname}
-                    filterQuery={navSearch}
-                    onLinkClick={clearQuickSearch}
-                  />
-                ) : null}
-              </div>
-            ) : null}
-
-            {navFilter.showPreply && navFilter.showSoftel ? (
-              <div className="my-2 shrink-0 border-t border-zinc-200 dark:border-zinc-700" />
-            ) : null}
-
-            {navFilter.showSoftel ? (
-              <div className="flex shrink-0 flex-col gap-0.5">
-                <NavSectionHeader
-                  isOpen={softelOpen}
-                  onToggle={toggleSoftelSection}
-                  icon={Headset}
-                  labelKey="navSoftelSection"
-                  outerClass={[
-                    "group flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-base font-medium transition-all duration-200",
-                    isSoftelPath(pathname)
-                      ? "bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200/80 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-zinc-700"
-                      : "text-zinc-500 hover:bg-zinc-50/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
-                  ].join(" ")}
-                  iconBoxClass={[
-                    "flex h-10 w-10 items-center justify-center rounded-xl transition",
-                    isSoftelPath(pathname)
-                      ? "bg-zinc-900 text-white dark:bg-zinc-200 dark:text-zinc-900"
-                      : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200/80 group-hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-400 dark:group-hover:bg-zinc-700 dark:group-hover:text-zinc-100",
-                  ].join(" ")}
-                />
-                {softelOpen &&
-                  navFilter.softelLinks.map((link) => {
-                    const active = isActive(pathname, link.href);
-                    const Icon = link.icon;
-                    return (
-                      <NavSidebarRow
-                        key={link.href}
-                        href={link.href}
-                        labelKey={link.labelKey}
-                        onLinkClick={clearQuickSearch}
-                        className={[
-                          "group flex items-center gap-3 rounded-r-xl py-2.5 pr-4 text-base transition-all duration-200",
-                          active ? NAV_LINK_ROW_ACTIVE : NAV_LINK_ROW_IDLE,
-                        ].join(" ")}
-                        active={active}
-                        icon={Icon}
-                      />
-                    );
-                  })}
-              </div>
-            ) : null}
           </nav>
 
           <NavAccountFooter

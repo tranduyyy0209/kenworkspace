@@ -13,7 +13,7 @@ rm -rf .next
 
 export NEXT_PUBLIC_DEV_BUILD_STAMP="$(date +%Y%m%d-%H%M%S)"
 echo "→ Build stamp: $NEXT_PUBLIC_DEV_BUILD_STAMP"
-echo "→ Open http://127.0.0.1:3000/preply-chats (use 127.0.0.1, not localhost, same tab)"
+echo "→ Open http://127.0.0.1:3000 (use 127.0.0.1, not localhost, same tab)"
 echo ""
 
 exec npx next dev --webpack --hostname 127.0.0.1

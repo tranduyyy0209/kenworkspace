@@ -4,10 +4,10 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 // ─── Layout constants ────────────────────────────────────────────────────────
 //
-// All chess board pages (puzzle solve, puzzle rush, endgame trainer, opening
-// trainer, etc.) share the same outer chrome — left aside, board, right aside,
-// flush against each other inside a centered shell. Constants and the sizing
-// hook live here so a single change updates every page.
+// All chess board pages (puzzle solve, endgame trainer, opening trainer, etc.)
+// share the same outer chrome — left aside, board, right aside, flush against
+// each other inside a centered shell. Constants and the sizing hook live here
+// so a single change updates every page.
 
 // Unified sidebar widths. LEFT === RIGHT so every chess page is visually
 // symmetrical — no more "wide left + narrow right" asymmetry. Changing the

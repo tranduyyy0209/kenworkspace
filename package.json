@@ -5,7 +5,6 @@
   "scripts": {
     "dev": "lsof -ti :3000 | xargs kill -9 2>/dev/null || true; sleep 0.5; NEXT_PUBLIC_DEV_BUILD_STAMP=$(date +%Y%m%d-%H%M%S) next dev --webpack --hostname 127.0.0.1",
     "dev:fresh": "bash scripts/dev-fresh.sh",
-    "verify:preply-chats": "bash scripts/verify-preply-chats-ui.sh",
     "build": "rm -rf .next/dev && next build --webpack",
     "build:clean": "rm -rf .next && next build --webpack",
     "build:netlify": "netlify build",
@@ -20,7 +19,6 @@
     "data:import": "tsx scripts/import-puzzles.ts",
     "flashcards:backfill-sense": "tsx scripts/backfill-flashcard-sense-snapshots.ts",
     "flashcards:backfill-topics": "tsx scripts/backfill-flashcard-set-topics.ts",
-    "dolphin:normalize-notes": "tsx scripts/normalize-dolphin-profile-notes.ts",
     "listening:align-timelines": "tsx scripts/generate-listening-transcript-timelines.ts",
     "listening:align-timelines:whisper": "tsx scripts/generate-listening-transcript-timelines.ts -- --whisper",
     "listening:align-test": "tsx lib/listening-transcript-align-word-dp.test.ts",
@@ -35,8 +33,6 @@
     "blackhole:setup": "bash scripts/setup-blackhole-macos.sh",
     "lesson-audio:setup": "node scripts/setup-lesson-audio.mjs",
     "blackhole:feed": "bash scripts/blackhole-feed.sh",
-    "blackhole:voice-test": "bash scripts/blackhole-voice-test.sh",
-    "blackhole:lesson-voice-trial": "bash scripts/blackhole-lesson-voice-trial.sh",
     "blackhole:diagnose": "bash scripts/blackhole-loopback-test.sh",
     "blackhole:restore": "bash scripts/blackhole-restore-audio.sh"
   },

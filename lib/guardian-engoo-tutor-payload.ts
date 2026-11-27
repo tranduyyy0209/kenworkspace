@@ -75,34 +75,3 @@ export function buildGuardianEngooTutorPayload(opts: {
       "Guardian reader-view article (same structured lesson flow as Daily News)",
   };
 }
-
-/** HBR reader — same tutor wiring as Guardian list view. */
-export function buildHbrEngooTutorPayload(opts: {
-  title: string;
-  html: string;
-  sourceUrl: string;
-}): EngooArticlePayload {
-  const sourceUrl = opts.sourceUrl.trim();
-  const articleParagraphs = htmlFragmentToArticleParagraphs(opts.html);
-  const article = articleParagraphs.join("\n\n");
-  const title = opts.title.trim() || "Article";
-
-  return {
-    masterId: `hbr-read-${stableHash(sourceUrl || title)}`,
-    title,
-    level: 7,
-    levelLabel: "B2",
-    category: "Harvard Business Review",
-    thumbnailUrl: "",
-    audio: null,
-    vocabulary: [],
-    article,
-    articleParagraphs,
-    articleParagraphsTimed: [],
-    questions: [],
-    discussion: [],
-    furtherDiscussion: [],
-    readingTutorLessonDescription:
-      "Harvard Business Review article (reader view)",
-  };
-}

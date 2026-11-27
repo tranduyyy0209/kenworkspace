@@ -12,7 +12,6 @@ import {
 } from "react";
 import { appLocalDateYmd, getAppTimeZone } from "@/lib/app-timezone";
 import type { GuardianListItem } from "@/lib/guardian-content-types";
-import type { RssItem } from "@/app/api/rss/route";
 import type { Locale } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n-provider";
 import { Check } from "lucide-react";
@@ -27,7 +26,6 @@ import { appendKindleExportRecord, KINDLE_EXPORT_HISTORY_UPDATED_EVENT } from "@
 import {
   basketEntryKey,
   fetchArticlesForBasketEntriesDetailed,
-  normalizeHbrKindleUrl,
   type NewsKindleBasketEntry,
 } from "@/lib/news-kindle-basket";
 import { authFetch, getAuthToken } from "@/lib/auth-context";
@@ -106,10 +104,8 @@ type NewsKindleBasketContextValue = {
   atMax: boolean;
   toggleEngoo: (masterId: string) => void;
   toggleGuardian: (item: GuardianListItem) => void;
-  toggleHbr: (item: RssItem) => void;
   isEngooSelected: (masterId: string) => boolean;
   isGuardianSelected: (id: string) => boolean;
-  isHbrSelected: (url: string) => boolean;
   clearBasket: () => void;
   exportBasket: (clickEvent?: React.MouseEvent) => Promise<void>;
   exportBusy: boolean;
@@ -177,17 +173,6 @@ export function NewsKindleBasketProvider({ children }: { children: ReactNode }) 
     [pushOrRemove],
   );
 
-  const toggleHbr = useCallback(
-    (item: RssItem) => {
-      const url = normalizeHbrKindleUrl(item.url);
-      pushOrRemove({
-        kind: "hbr",
-        item: { ...item, url, id: url },
-      });
-    },
-    [pushOrRemove],
-  );
-
   const isEngooSelected = useCallback(
     (masterId: string) =>
       entries.some((e) => e.kind === "engoo" && e.masterId === masterId),
@@ -197,16 +182,6 @@ export function NewsKindleBasketProvider({ children }: { children: ReactNode }) 
   const isGuardianSelected = useCallback(
     (id: string) =>
       entries.some((e) => e.kind === "guardian" && e.item.id === id),
-    [entries],
-  );
-
-  const isHbrSelected = useCallback(
-    (url: string) => {
-      const key = normalizeHbrKindleUrl(url);
-      return entries.some(
-        (e) => e.kind === "hbr" && normalizeHbrKindleUrl(e.item.url) === key,
-      );
-    },
     [entries],
   );
 
@@ -302,10 +277,8 @@ export function NewsKindleBasketProvider({ children }: { children: ReactNode }) 
         atMax,
         toggleEngoo,
         toggleGuardian,
-        toggleHbr,
         isEngooSelected,
         isGuardianSelected,
-        isHbrSelected,
         clearBasket,
         exportBasket,
         exportBusy,
@@ -320,10 +293,8 @@ export function NewsKindleBasketProvider({ children }: { children: ReactNode }) 
       atMax,
       toggleEngoo,
       toggleGuardian,
-      toggleHbr,
       isEngooSelected,
       isGuardianSelected,
-      isHbrSelected,
       clearBasket,
       exportBasket,
       exportBusy,

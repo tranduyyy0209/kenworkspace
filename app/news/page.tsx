@@ -14,7 +14,7 @@ import { parseDailyNewsHubSrc } from "@/lib/daily-news-hub-src";
 export const metadata: Metadata = {
   title: "Daily News",
   description:
-    "Engoo-style Daily News plus Guardian and Harvard Business Review headlines — read structured lessons and start an AI tutor call with full context.",
+    "Engoo-style Daily News plus Guardian headlines — read structured lessons and start an AI tutor call with full context.",
 };
 
 export default async function NewsIndexPage({
@@ -28,7 +28,6 @@ export default async function NewsIndexPage({
 }) {
   const params = await searchParams;
   const hubSrc = parseDailyNewsHubSrc(params.src);
-  const isHBR = hubSrc === "hbr";
   const isGuardian = hubSrc === "guardian";
   const isExports = hubSrc === "exports";
 
@@ -49,7 +48,7 @@ export default async function NewsIndexPage({
     if (sectionItems?.length) {
       guardianHubInitialBySection[guardianHubSection] = sectionItems;
     }
-  } else if (!isExports && !isHBR) {
+  } else if (!isExports) {
     engooInitial = await fetchEngooDefaultItems(18).catch(() => null);
   }
 
@@ -57,7 +56,7 @@ export default async function NewsIndexPage({
     <Suspense
       fallback={
         <HomeSkeleton
-          layout={isHBR || isGuardian || isExports ? "category" : "featured"}
+          layout={isGuardian || isExports ? "category" : "featured"}
         />
       }
     >

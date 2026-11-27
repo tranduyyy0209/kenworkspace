@@ -14,7 +14,7 @@ type Props = {
 
 /**
  * Scraped article HTML — sync via useLayoutEffect (not dangerouslySetInnerHTML)
- * so client navigations between ?url=… always repaint the body (Guardian/HBR).
+ * so client navigations between ?url=… always repaint the body.
  */
 export function ArticleReadBody({
   html,

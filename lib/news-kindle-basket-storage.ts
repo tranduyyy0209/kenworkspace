@@ -15,10 +15,14 @@ export function loadNewsKindleBasketSnapshot(): NewsKindleBasketSnapshot | null 
     if (!raw) return null;
     const parsed = JSON.parse(raw) as NewsKindleBasketSnapshot;
     if (parsed?.v !== 1 || !Array.isArray(parsed.entries)) return null;
+    const entries = parsed.entries.filter(
+      (e): e is NewsKindleBasketEntry =>
+        e?.kind === "engoo" || e?.kind === "guardian",
+    );
     return {
       v: 1,
       selectMode: Boolean(parsed.selectMode),
-      entries: parsed.entries,
+      entries,
     };
   } catch {
     return null;

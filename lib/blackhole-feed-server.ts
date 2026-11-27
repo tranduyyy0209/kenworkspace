@@ -571,7 +571,7 @@ export async function turnOffBlackholeLessonAudio(): Promise<void> {
   await switchAudioToRestore();
 }
 
-/** Manual restore after lesson — same as DELETE /api/local-mac-audio-on */
+/** Manual restore after a lesson/call ends. */
 export async function restoreMacAudioAfterLesson(): Promise<{
   output: string | null;
   input: string | null;

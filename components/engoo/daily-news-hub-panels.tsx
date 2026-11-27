@@ -4,7 +4,6 @@ import dynamic from "next/dynamic";
 import { HomeSkeleton } from "@/components/engoo/engoo-daily-news-home";
 import type { GuardianHubInitialBySection } from "@/lib/guardian-list-fetch";
 import type { EngooListApiResponse } from "@/lib/engoo-types";
-import type { RssItem } from "@/app/api/rss/route";
 
 const EngooDailyNewsHomeInner = dynamic(
   () =>
@@ -18,14 +17,6 @@ const GuardianDailyNewsPanel = dynamic(
   () =>
     import("@/components/engoo/guardian-daily-news-panel").then(
       (m) => m.GuardianDailyNewsPanel,
-    ),
-  { loading: () => <HomeSkeleton layout="category" /> },
-);
-
-const HBRDailyNewsPanel = dynamic(
-  () =>
-    import("@/components/engoo/hbr-daily-news-panel").then(
-      (m) => m.HBRDailyNewsPanel,
     ),
   { loading: () => <HomeSkeleton layout="category" /> },
 );
@@ -52,14 +43,6 @@ export function DailyNewsGuardianPanel({
   initialBySection?: GuardianHubInitialBySection | null;
 }) {
   return <GuardianDailyNewsPanel initialBySection={initialBySection} />;
-}
-
-export function DailyNewsHbrPanel({
-  initialItems,
-}: {
-  initialItems?: RssItem[] | null;
-}) {
-  return <HBRDailyNewsPanel initialItems={initialItems} />;
 }
 
 export function DailyNewsExportsPanel() {

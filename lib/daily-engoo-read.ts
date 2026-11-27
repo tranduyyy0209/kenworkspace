@@ -9,7 +9,7 @@ export function isDailyNewsEngooCallMasterId(
 ): boolean {
   const id = masterId?.trim() ?? "";
   if (!id) return false;
-  if (id.startsWith("guardian-read-") || id.startsWith("hbr-read-")) {
+  if (id.startsWith("guardian-read-")) {
     return false;
   }
   return true;

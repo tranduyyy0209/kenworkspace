@@ -3,8 +3,6 @@ import path from "node:path";
 
 /**
  * Preset RSS sources that we can handle with the generic `rss-parser` flow.
- * HBR is NOT in this list — hbr.org/feed returns 404 and their RSS is unreliable;
- * it's routed through a dedicated cheerio scraper in `lib/hbr-scrape.ts` instead.
  */
 export type RssPresetKey =
     | "guardian"

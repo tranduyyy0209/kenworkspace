@@ -1,17 +1,12 @@
 import { Readability } from "@mozilla/readability";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import {
-    extractHbrArticleFromHtml,
-    isHbrArticleUrl,
-} from "@/lib/hbr-article-extract";
 import { sanitizeArticlePayload } from "@/lib/article-junk-filter";
 
 // jsdom is loaded lazily — on Netlify's Node runtime its require chain
 // pulls in @exodus/bytes (ESM-only) and crashes the whole route module
 // with ERR_REQUIRE_ESM at import time. Dynamic-importing inside the
-// extractor lets us catch the failure and fall back to whatever the
-// regex-based HBR extractor produced.
+// extractor lets us catch the failure instead of crashing the route.
 type JSDOMCtor = typeof import("jsdom").JSDOM;
 let cachedJSDOM: JSDOMCtor | null | "failed" = null;
 async function loadJSDOM(): Promise<JSDOMCtor | null> {
@@ -51,8 +46,7 @@ const NO_CACHE_HEADERS = {
  * GET /api/fetch-article?url=<encoded>
  *   → rich Readability output (title, byline, content, textContent, excerpt,
  *     siteName, publishedTime, readingTime, coverImage, url) with 1h memory cache
- *     and per-request Chrome User-Agent rotation to defeat cookie/storage paywalls
- *     (notably HBR).
+ *     and per-request Chrome User-Agent rotation to defeat cookie/storage paywalls.
  *
  * POST (legacy, kept for `components/articles/article-browser-home.tsx`) returns
  *   a lighter payload { title, content, source, url }.
@@ -75,7 +69,6 @@ type ArticlePayload = {
     content: string;
     textContent: string;
     excerpt: string | null;
-    /** HBR editorial summary (sanitized HTML) — null for non-HBR sources. */
     summary?: string | null;
     siteName: string | null;
     publishedTime: string | null;
@@ -139,8 +132,7 @@ async function fetchHtml(url: string): Promise<{ html: string; finalUrl: string 
                 "Sec-Fetch-User": "?1",
                 "Upgrade-Insecure-Requests": "1",
                 Connection: "close",
-                // Pretend the user just clicked through from a Google search and
-                // explicitly wipe any cookies — keeps HBR's meter at 0/freshest.
+                // Pretend the user just clicked through from a Google search.
                 Cookie: "",
                 Referer: "https://www.google.com/",
                 "sec-ch-ua":
@@ -162,9 +154,6 @@ async function fetchHtml(url: string): Promise<{ html: string; finalUrl: string 
             process.env.NODE_ENV === "production"
         ) {
             // Fetch-stage diagnostic: status + bytes received from upstream.
-            // If `htmlLen` is suspiciously short for an HBR article, the
-            // publisher served a paywall/login stub — meaning `__NEXT_DATA__`
-            // (and `articleBody` inside it) is already truncated upstream.
             try {
                 console.log(
                     "[fetch-article] upstream",
@@ -193,10 +182,7 @@ async function fetchHtml(url: string): Promise<{ html: string; finalUrl: string 
 /**
  * Strip Wayback's injected toolbar, scripts, and URL-rewrites so the
  * remaining HTML looks like the original page. Without this, Readability
- * trips on Wayback's wrapper navigation and emits a sea of empty <p> tags;
- * `__NEXT_DATA__` JSON also lives unmodified on the page so HBR's bespoke
- * extractor (`extractHbrArticleFromHtml`) parses cleanly once the wrapper
- * is gone.
+ * trips on Wayback's wrapper navigation and emits a sea of empty <p> tags.
  */
 function stripWaybackChrome(html: string): string {
     return html
@@ -223,11 +209,8 @@ function stripWaybackChrome(html: string): string {
 }
 
 /**
- * Try to load the article from the Wayback Machine before hitting hbr.org
- * directly. HBR detects datacenter IPs (Netlify Lambda) and serves a
- * deliberately corrupted `articleBody` ("intent to fulfillment" → "illment")
- * to anti-bot it, but Wayback archives the page from a real browser session
- * so the snapshot HTML is clean and `__NEXT_DATA__` parses normally.
+ * Try to load the article from the Wayback Machine when the live fetch fails
+ * or returns a suspiciously short (paywall/login) stub.
  */
 async function fetchViaWayback(url: string): Promise<string | null> {
     // DIAGNOSTIC: trace every step in production so we can see exactly which
@@ -355,25 +338,10 @@ async function extractArticle(
     html: string,
     url: string,
 ): Promise<ArticlePayload | null> {
-    // HBR articles bundle a clean JSON payload in __NEXT_DATA__ — prefer that
-    // over Readability on *.hbr.org so we get the full body, real byline list,
-    // hero image, and primary topic without HTML guessing. If the embedded
-    // body is suspiciously short (paywall served a truncated stub), keep the
-    // candidate around and compare against Readability's pass over the same
-    // HTML — sometimes the inline DOM has more than the JSON envelope did.
-    let hbrCandidate: ArticlePayload | null = null;
-    if (isHbrArticleUrl(url)) {
-        hbrCandidate = extractHbrArticleFromHtml(html, url);
-        if (hbrCandidate && (hbrCandidate.textContent?.length ?? 0) >= 2000) {
-            return finalizeExtractedArticle(hbrCandidate);
-        }
-    }
-
     // Lazy-load JSDOM. On Netlify the import can throw ERR_REQUIRE_ESM —
-    // when that happens, return whatever the regex-based HBR extractor
-    // gave us (even if short) instead of crashing the route.
+    // when that happens, bail cleanly instead of crashing the route.
     const JSDOM = await loadJSDOM();
-    if (!JSDOM) return finalizeExtractedArticle(hbrCandidate);
+    if (!JSDOM) return null;
 
     const dom = new JSDOM(html, { url });
     const doc = dom.window.document;
@@ -382,9 +350,7 @@ async function extractArticle(
 
     const textContent = parsed?.textContent?.trim() ?? "";
     if (!textContent || textContent.length < 80) {
-        // Readability bailed but the HBR JSON envelope had *something* — better
-        // a short HBR stub than a hard 422.
-        return finalizeExtractedArticle(hbrCandidate);
+        return null;
     }
 
     const words = textContent.split(/\s+/).filter(Boolean).length;
@@ -430,7 +396,7 @@ async function extractArticle(
         'meta[property="twitter:image"]',
     ]);
 
-    const readabilityPayload: ArticlePayload = {
+    return finalizeExtractedArticle({
         title,
         byline: byline ?? null,
         content: parsed?.content ?? "",
@@ -441,56 +407,7 @@ async function extractArticle(
         readingTime: computeReadingTime(words),
         coverImage: coverImage ?? null,
         url,
-    };
-
-    // For HBR, return whichever extractor produced more body text.
-    if (hbrCandidate) {
-        const hbrLen = hbrCandidate.textContent?.length ?? 0;
-        const readLen = readabilityPayload.textContent?.length ?? 0;
-        return finalizeExtractedArticle(
-            hbrLen >= readLen ? hbrCandidate : readabilityPayload,
-        );
-    }
-
-    return finalizeExtractedArticle(readabilityPayload);
-}
-
-/** HBR: fetch direct + Wayback in parallel, then keep the fuller body. */
-async function fetchHbrArticle(key: string): Promise<{
-    article: ArticlePayload | null;
-    source: "direct" | "wayback" | null;
-}> {
-    const [directResult, waybackHtml] = await Promise.all([
-        fetchHtml(key).catch(() => null),
-        fetchViaWayback(key),
-    ]);
-
-    const directArticle = directResult
-        ? await extractArticle(directResult.html, directResult.finalUrl)
-        : null;
-    const waybackArticle = waybackHtml
-        ? await extractArticle(waybackHtml, key)
-        : null;
-
-    const directLen = directArticle?.textContent?.length ?? 0;
-    const waybackLen = waybackArticle?.textContent?.length ?? 0;
-
-    if (directLen >= 2000 && directLen >= waybackLen) {
-        return { article: directArticle, source: "direct" };
-    }
-    if (waybackLen >= 2000 && waybackLen > directLen) {
-        return { article: waybackArticle, source: "wayback" };
-    }
-    if (directLen >= waybackLen && directArticle && directLen >= 80) {
-        return { article: directArticle, source: "direct" };
-    }
-    if (waybackArticle && waybackLen >= 80) {
-        return { article: waybackArticle, source: "wayback" };
-    }
-    if (directArticle) {
-        return { article: directArticle, source: "direct" };
-    }
-    return { article: waybackArticle, source: waybackArticle ? "wayback" : null };
+    });
 }
 
 export async function GET(req: NextRequest) {
@@ -523,35 +440,6 @@ export async function GET(req: NextRequest) {
             }
         } catch {
             /* cache read failed — fall through to live fetch */
-        }
-
-        // HBR: race direct fetch vs Wayback (datacenter IPs get corrupted bodies).
-        if (isHbrArticleUrl(key)) {
-            try {
-                const { article, source } = await fetchHbrArticle(key);
-                if (article) {
-                    try {
-                        cacheSet(
-                            key,
-                            article,
-                            source === "wayback"
-                                ? ARCHIVE_CACHE_TTL_MS
-                                : CACHE_TTL_MS,
-                        );
-                    } catch {
-                        /* cache write failed — still return the article */
-                    }
-                    return NextResponse.json(article, {
-                        headers: {
-                            "x-article-cache": "miss",
-                            "x-article-source": source ?? "direct",
-                            ...NO_CACHE_HEADERS,
-                        },
-                    });
-                }
-            } catch {
-                /* HBR parallel fetch failed — fall through to generic path */
-            }
         }
 
         let article: ArticlePayload | null = null;

@@ -56,13 +56,6 @@ function isPublicPath(pathname: string | null) {
         return true;
     if (pathname === "/call" || pathname.startsWith("/call/"))
         return true;
-    /** Preply chat + Dolphin bulk tools: usable without Ken login. */
-    if (pathname === "/preply-chats" || pathname.startsWith("/preply-chats/"))
-        return true;
-    if (pathname === "/preply-login" || pathname.startsWith("/preply-login/"))
-        return true;
-    if (pathname === "/dolphin" || pathname.startsWith("/dolphin/"))
-        return true;
     return false;
 }
 export function AuthGate({ children }: {

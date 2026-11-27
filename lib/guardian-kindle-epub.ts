@@ -568,7 +568,7 @@ export async function buildKindleEpubBlob(
   if (totalDivs > 200) {
     console.warn(`[epub] total-divs=${totalDivs} > 200 — source DOM may have drifted`);
   }
-  // HBR long-reads can legitimately exceed 25 KB; keep the warn at 30 KB.
+  // Long-reads can legitimately exceed 25 KB; keep the warn at 30 KB.
   if (maxBytes > 30 * 1024) {
     console.warn(
       `[epub] max-chapter-size=${(maxBytes / 1024).toFixed(1)}KB > 30KB (${maxBytesFile}) — may flip slowly on Kindle`,

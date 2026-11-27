@@ -8,6 +8,7 @@ export function kindleExportHistoryReturnTo(): string {
 
 /**
  * Map stored external/source URLs to in-app reader routes (same contract as hub cards).
+ * Legacy `hbr` rows open the original URL (HBR in-app reader removed).
  */
 export function kindleExportItemReaderHref(input: {
   url: string;
@@ -15,19 +16,12 @@ export function kindleExportItemReaderHref(input: {
   title: string;
 }): string {
   const returnTo = kindleExportHistoryReturnTo();
-  const { url, source, title } = input;
+  const { url, source } = input;
   switch (source) {
     case "guardian":
       return `/news/guardian/read?url=${encodeURIComponent(url)}&returnTo=${encodeURIComponent(returnTo)}`;
-    case "hbr": {
-      const parts = [
-        `src=hbr`,
-        `url=${encodeURIComponent(url)}`,
-        `returnTo=${encodeURIComponent(returnTo)}`,
-        `title=${encodeURIComponent(title)}`,
-      ];
-      return `/news/read?${parts.join("&")}`;
-    }
+    case "hbr":
+      return url;
     default: {
       // Engoo Kindle chapters store `${origin}/news/{masterId}` (see engoo-kindle-epub).
       try {

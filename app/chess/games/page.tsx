@@ -188,7 +188,7 @@ function GamesPageInner() {
         <Link
           href="/chess"
           className="text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-          aria-label={ct("chessStudiesBackToChess")}
+          aria-label={ct("chessGamesBackToChess")}
         >
           <ArrowLeft className="h-5 w-5" />
         </Link>

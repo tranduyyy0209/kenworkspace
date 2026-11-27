@@ -140,7 +140,7 @@ export function publishIeltsWritingWordsCounter(
 
 const NEWS_LONG_READ_COUNT_STORAGE_PREFIX = "news_long_read_counted_v1_";
 
-/** +1 toward Guardian & HBR daily read (2 distinct articles per day, either source). */
+/** +1 toward Guardian daily read (2 distinct articles per day). */
 export function tryIncrementGuardianHbrReadCounter(articleUrl: string): void {
   if (typeof window === "undefined") return;
   const trimmed = articleUrl.trim();

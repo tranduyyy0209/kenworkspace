@@ -4,11 +4,11 @@
  * (e.g. lots of paragraphs but no headings/figures/lists — a smell that the
  * extract layer flattened structured content into a sea of <p>).
  *
- * Used by the HBR + Guardian fetch pipelines to surface regressions in real
- * traffic. Keep the warning shape stable so log greps in Netlify keep working:
+ * Used by article fetch pipelines to surface regressions in real traffic.
+ * Keep the warning shape stable so log greps in Netlify keep working:
  *
- *   [article-extract] source=hbr url=... headings=4 paragraphs=23 figures=1 lists=0
- *   [article-extract] WARN source=hbr url=... 0 headings, 18 paragraphs — possible miss
+ *   [article-extract] source=guardian url=... headings=4 paragraphs=23 figures=1 lists=0
+ *   [article-extract] WARN source=guardian url=... 0 headings, 18 paragraphs — possible miss
  */
 
 export type ArticleHtmlMetrics = {

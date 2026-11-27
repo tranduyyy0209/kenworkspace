@@ -11,12 +11,10 @@
 # If the site hits the account build+deploy time cap (~18m), check Netlify UI → Project → Build & deploy →
 # Build settings / Environment (deploy timeouts) and reduce upload size (e.g. Stockfish loads from CDN, not public/).
 
-# Exam Notes: long work uses async Background Function (see .env.example). Sync Next routes may still hit
-# the default Lambda limit — raise timeout in Netlify UI: Project configuration → Functions → Function timeout
+# Sync Next routes may still hit the default Lambda limit — raise timeout in Netlify UI:
+# Project configuration → Functions → Function timeout
 # (toml `timeout = 120` under [functions] is rejected by current config parsers).
 # Docs: https://docs.netlify.com/build/functions/overview/
-# Logs: Functions → search "[study-kit/summarize]" after Generate.
-# Long OCR+AI: optional Background Function `study-kit-summarize-background` (15m) + job table (see scripts/sql + .env.example).
 
 # Next.js App Router on Netlify (install: npm i -D @netlify/plugin-nextjs)
 # Guardian in-app reader (`/api/guardian-read`) fetches www.theguardian.com HTML + runs JSDOM/Readability.

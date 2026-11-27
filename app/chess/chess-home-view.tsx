@@ -6,13 +6,10 @@ import { useRouter } from "next/navigation";
 import { Chess } from "chess.js";
 import {
   BookOpen,
-  BookMarked,
   Calendar,
   ChevronRight,
   Microscope,
   Play,
-  Trophy,
-  Zap,
 } from "lucide-react";
 import { useChessI18n } from "@/hooks/use-chess-i18n";
 import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
@@ -224,7 +221,6 @@ function fenAtPly(pgn: string, initialPly: number): string {
 const HOME_LAST_ACTIVITY_KEYS: Record<ChessHomeActivity, ChessTranslationKey> = {
   "play-lobby": "chessHomeResumePlayLobby",
   puzzles: "chessHomeResumePuzzleLibrary",
-  "puzzle-rush": "chessHomeResumePuzzleRush",
   "opening-trainer": "chessHomeResumeOpeningTrainer",
   "endgame-trainer": "chessHomeResumeEndgameTrainer",
 };
@@ -234,13 +230,11 @@ export function HomeView({
   onPuzzles,
   onOpenings,
   onEndgames,
-  onRush,
 }: {
   onPlay: () => void;
   onPuzzles: () => void;
   onOpenings: () => void;
   onEndgames: () => void;
-  onRush: () => void;
 }) {
   const router = useRouter();
   const { ct, relativeTime } = useChessI18n();
@@ -283,9 +277,6 @@ export function HomeView({
       case "puzzles":
         onPuzzles();
         break;
-      case "puzzle-rush":
-        onRush();
-        break;
       case "opening-trainer":
         onOpenings();
         break;
@@ -323,8 +314,8 @@ export function HomeView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto w-full px-4 pb-8 pt-2 sm:px-6" style={{ maxWidth: 1280 }}>
-        <div className="flex flex-col gap-8">
+      <div className="mx-auto w-full px-4 pb-10 pt-4 sm:px-8" style={{ maxWidth: 1200 }}>
+        <div className="flex flex-col gap-7">
           {/* ─── Hero ────────────────────────────────────────────────── */}
           {hero ? (
             <section>
@@ -356,10 +347,10 @@ export function HomeView({
             </section>
           ) : null}
 
-          {/* ─── Main ────────────────────────────────────────────────── */}
+          {/* ─── Main (Puzzles + Analysis, no dead space) ─────────────── */}
           <section>
             <HomeSectionLabel>{ct("chessHomeMain")}</HomeSectionLabel>
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <MainTile
                 title={ct("chessHomePuzzlesTitle")}
                 subtitle={ct("chessHomePuzzlesSubtitle")}
@@ -369,43 +360,12 @@ export function HomeView({
                 onClick={onPuzzles}
               />
               <MainTile
-                title={ct("chessHomePuzzleRushTitle")}
-                subtitle={ct("chessHomePuzzleRushSubtitle")}
-                cta={ct("chessHomePuzzleRushCta")}
-                accent="orange"
-                icon={Zap}
-                onClick={onRush}
-              />
-            </div>
-          </section>
-
-          {/* ─── Training ────────────────────────────────────────────── */}
-          <section>
-            <HomeSectionLabel>{ct("chessHomeTraining")}</HomeSectionLabel>
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-              <MainTile
-                title={ct("chessHomeStudiesTitle")}
-                subtitle={ct("chessHomeStudiesSubtitle")}
-                cta={ct("chessHomeStudiesCta")}
-                accent="orange"
-                icon={BookMarked}
-                href="/chess/studies"
-              />
-              <MainTile
                 title={ct("chessHomeAnalysisTitle")}
                 subtitle={ct("chessHomeAnalysisSubtitle")}
                 cta={ct("chessHomeAnalysisCta")}
                 accent="teal"
                 icon={Microscope}
                 href="/chess/analysis"
-              />
-              <MainTile
-                title={ct("chessHomeFromGamesTitle")}
-                subtitle={ct("chessHomeFromGamesSubtitle")}
-                cta={ct("chessHomeFromGamesCta")}
-                accent="emerald"
-                icon={Trophy}
-                href="/chess/games"
               />
             </div>
           </section>
@@ -472,26 +432,26 @@ function MainTile({
   href?: string;
 }) {
   const a = MAIN_TILE_ACCENTS[accent];
-  const className = `group flex h-full flex-col rounded-xl border border-zinc-200 border-l-2 ${a.borderL} bg-gradient-to-br ${a.gradient} p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-md dark:border-zinc-700`;
+  const className = `group flex h-full flex-col rounded-2xl border border-zinc-200 border-l-2 ${a.borderL} bg-gradient-to-br ${a.gradient} p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-md dark:border-zinc-700`;
 
   const inner = (
     <>
-      <div className="flex w-full items-start justify-between gap-2">
+      <div className="flex w-full items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+          <p className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
             {title}
           </p>
-          <p className="mt-0.5 text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+          <p className="mt-1 text-sm leading-snug text-zinc-600 dark:text-zinc-400">
             {subtitle}
           </p>
         </div>
-        <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${a.pill}`}>
-          <Icon className="h-4 w-4" aria-hidden />
+        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${a.pill}`}>
+          <Icon className="h-5 w-5" aria-hidden />
         </div>
       </div>
-      <span className={`mt-2 inline-flex items-center gap-1 text-xs font-semibold ${a.ctaText}`}>
+      <span className={`mt-3 inline-flex items-center gap-1 text-sm font-semibold ${a.ctaText}`}>
         {cta}
-        <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" aria-hidden />
+        <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" aria-hidden />
       </span>
     </>
   );

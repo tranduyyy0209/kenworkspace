@@ -43,7 +43,7 @@ type Props = {
   readingPractice?: boolean;
 };
 
-/** Article card body shared by HBR, Guardian, and BBC reader pages. */
+/** Article card body shared by Guardian and BBC reader pages. */
 export function NewsArticleReadArticle({
   cacheKey,
   title,

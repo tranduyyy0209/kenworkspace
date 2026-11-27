@@ -125,7 +125,7 @@ export async function GET(req: NextRequest) {
     return jsonErr(422, "Article content was empty after processing.", "sanitized_empty");
   }
 
-  // Cross-source semantic validator — same shape of log as the HBR pipeline.
+  // Cross-source semantic validator for article extract quality.
   // Surfaces "only-paragraphs" articles in production logs so the team can
   // spot Guardian Content API regressions or sanitizer over-stripping.
   logArticleExtract({

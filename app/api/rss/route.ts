@@ -1,29 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import Parser from "rss-parser";
 import { listRssSources, resolveRssSource } from "@/lib/rss-sources";
-import {
-    HBR_TAB_LABELS,
-    HBR_TAB_ORDER,
-    hbrRssCacheSection,
-    isValidHbrTab,
-    scrapeTabProgressive,
-    type HbrTab,
-} from "@/lib/hbr-scrape";
-import {
-    HBR_TOPIC_SUBJECT_OPTIONS,
-    isValidHbrSubjectSlug,
-} from "@/lib/hbr-topic-subjects";
-import { hbrCacheGet, hbrCacheSet } from "@/lib/hbr-blob-cache";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
 /**
  * Prevent every CDN layer from caching this endpoint. Netlify was collapsing
- * responses across `?source=...` / `?section=...` combos, causing all tabs to
- * show the same feed on deploy. Each request must reach the Lambda so the
- * in-memory `feedCache` / HBR blob cache — both keyed by source/tab — can do
- * the right thing.
+ * responses across `?source=...` combos, causing all tabs to show the same feed
+ * on deploy. Each request must reach the Lambda so the in-memory `feedCache`
+ * — keyed by source — can do the right thing.
  */
 const NO_CACHE_HEADERS = {
     "Cache-Control": "no-store, no-cache, must-revalidate",
@@ -138,139 +124,12 @@ async function fetchFeed(source: { name: string; url: string }): Promise<RssItem
     return items;
 }
 
-/** Stream HBR scrape results as NDJSON: one line per batch + a final `done` line. */
-function streamHbrTab(
-    tab: HbrTab,
-    cacheSection: string,
-    subjectSlug: string | null,
-): Response {
-    const encoder = new TextEncoder();
-    const all: RssItem[] = [];
-
-    const stream = new ReadableStream<Uint8Array>({
-        async start(controller) {
-            const send = (obj: unknown) => {
-                controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
-            };
-            try {
-                await scrapeTabProgressive(
-                    tab,
-                    async (batch) => {
-                        all.push(...batch.items);
-                        send({
-                            type: "batch",
-                            articles: batch.items,
-                            page: batch.page,
-                            hasMore: batch.hasMore,
-                        });
-                    },
-                    26_000,
-                    subjectSlug,
-                );
-                send({ type: "done", total: all.length });
-            } catch (e) {
-                send({
-                    type: "error",
-                    error: e instanceof Error ? e.message : String(e),
-                });
-            } finally {
-                controller.close();
-                // Persist after closing the stream so a slow Blob write
-                // can't block the response — best-effort, never throws.
-                if (all.length > 0) {
-                    void hbrCacheSet(cacheSection, all, "none").catch(() => {});
-                }
-            }
-        },
-    });
-
-    return new Response(stream, {
-        headers: {
-            "Content-Type": "application/x-ndjson",
-            "X-Cache": "miss",
-            ...NO_CACHE_HEADERS,
-        },
-    });
-}
-
 export async function GET(req: NextRequest) {
     const sourceParam = req.nextUrl.searchParams.get("source")?.trim() ?? "";
 
     if (!sourceParam) {
         const sources = await listRssSources();
-        sources.unshift({
-            name: "hbr",
-            url: "https://hbr.org/the-latest",
-            label: "Harvard Business Review",
-            preset: true,
-        });
-        return NextResponse.json(
-            {
-                sources,
-                hbrTabs: HBR_TAB_ORDER.map((t) => ({
-                    id: t,
-                    label: HBR_TAB_LABELS[t],
-                })),
-                hbrTopicSubjects: HBR_TOPIC_SUBJECT_OPTIONS.map((o) => ({
-                    slug: o.slug,
-                    label: o.label,
-                })),
-            },
-            { headers: NO_CACHE_HEADERS },
-        );
-    }
-
-    if (sourceParam.toLowerCase() === "hbr") {
-        const rawTab =
-            req.nextUrl.searchParams.get("section")?.trim() ??
-            req.nextUrl.searchParams.get("tab")?.trim() ??
-            "topics";
-        const tab: HbrTab = isValidHbrTab(rawTab) ? rawTab : "topics";
-
-        const subjectRaw =
-            req.nextUrl.searchParams.get("subject")?.trim() ??
-            req.nextUrl.searchParams.get("hbrSubject")?.trim() ??
-            "";
-        const subjectSlug =
-            tab === "topics" && subjectRaw && isValidHbrSubjectSlug(subjectRaw)
-                ? subjectRaw.toLowerCase()
-                : null;
-
-        const cacheSection = hbrRssCacheSection(tab, subjectSlug);
-        const topicSubjectLabel = subjectSlug
-            ? HBR_TOPIC_SUBJECT_OPTIONS.find((o) => o.slug === subjectSlug)?.label
-            : undefined;
-
-        // Cache hit → respond instantly with regular JSON.
-        const cached = await hbrCacheGet(cacheSection);
-        if (cached) {
-            return NextResponse.json(
-                {
-                    source: "hbr",
-                    tab,
-                    label: "Harvard Business Review",
-                    tabLabel:
-                        topicSubjectLabel != null
-                            ? `${HBR_TAB_LABELS[tab]} · ${topicSubjectLabel}`
-                            : HBR_TAB_LABELS[tab],
-                    subjectSlug,
-                    subjectLabel: topicSubjectLabel ?? null,
-                    items: cached.items,
-                    fallback: cached.fallback ?? "none",
-                },
-                {
-                    headers: {
-                        "X-Cache": "hit",
-                        ...NO_CACHE_HEADERS,
-                    },
-                },
-            );
-        }
-
-        // Cache miss → progressive NDJSON stream so the client can render the
-        // first batch in ~2-3s and append later batches as they arrive,
-        // fitting inside Netlify's 10s sync function cap.
-        return streamHbrTab(tab, cacheSection, subjectSlug);
+        return NextResponse.json({ sources }, { headers: NO_CACHE_HEADERS });
     }
 
     const source = await resolveRssSource(sourceParam);
@@ -288,9 +147,10 @@ export async function GET(req: NextRequest) {
             { headers: NO_CACHE_HEADERS },
         );
     } catch (e) {
-        const msg = e instanceof Error ? e.message : "RSS fetch failed";
         return NextResponse.json(
-            { error: msg },
+            {
+                error: e instanceof Error ? e.message : "Failed to fetch feed",
+            },
             { status: 502, headers: NO_CACHE_HEADERS },
         );
     }

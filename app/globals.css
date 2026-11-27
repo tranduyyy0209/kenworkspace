@@ -703,9 +703,9 @@ body {
 }
 
 /*
- * Smart Reader / Guardian / HBR article body — force text selection so the
+ * Smart Reader / Guardian article body — force text selection so the
  * Vocab note toolbar can fire on highlight. Some upstream HTML (notably
- * Wayback snapshots and HBR's rendered content) ships inline `user-select:
+ * Wayback snapshots) ships inline `user-select:
  * none` or pointer-events tweaks; this overrides them at the cascade.
  */
 .article-read-content,
