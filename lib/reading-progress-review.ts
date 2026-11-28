@@ -125,9 +125,6 @@ export function parsedExplanationsFromStored(
       answer: row.correctAnswer || undefined,
       evidenceText: evidence || undefined,
       passageExplanation: evidence || undefined,
-      answerExplanation: row.correctAnswer
-        ? `The answer is ${row.correctAnswer}.`
-        : undefined,
       raw: evidence || undefined,
     };
   }

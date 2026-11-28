@@ -22,6 +22,8 @@ import {
 } from "@/lib/ielts-question-tutor-types";
 import type { ParsedExplanation } from "@/lib/ielts-explanation/types";
 
+const TUTOR_OPEN_EVENT = "ielts-question-tutor-open";
+
 type Props = {
   questionNumber: number;
   className?: string;
@@ -69,6 +71,25 @@ export function IeltsQuestionTutorChat({
   const buildContext = useIeltsQuestionTutorBuilder();
   const tutorContext = useIeltsQuestionTutorContext(questionNumber);
   const [open, setOpen] = useState(false);
+
+  // Only one tutor panel at a time: opening one closes the others.
+  useEffect(() => {
+    const onOtherOpened = (e: Event) => {
+      if ((e as CustomEvent<number>).detail !== questionNumber) setOpen(false);
+    };
+    window.addEventListener(TUTOR_OPEN_EVENT, onOtherOpened);
+    return () => window.removeEventListener(TUTOR_OPEN_EVENT, onOtherOpened);
+  }, [questionNumber]);
+
+  // Esc closes the (non-modal) panel.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<IeltsQuestionTutorChatMsg[]>([]);
@@ -150,12 +171,14 @@ export function IeltsQuestionTutorChat({
   const buildAutoPrompt = useCallback(() => {
     const context = buildContext?.(questionNumber) ?? tutorContext;
     const userAnswer = context?.userAnswer?.trim();
-    const base = isCorrect === true ? "Vì sao đáp án này đúng?" : "Vì sao mình sai?";
-    const extra =
-      userAnswer && userAnswer !== "(blank)"
-        ? ` Câu trả lời của tôi là "${userAnswer}". Giải thích ngắn gọn, tự nhiên bằng tiếng Việt.`
-        : " Giải thích ngắn gọn, tự nhiên bằng tiếng Việt.";
-    return base + extra;
+    const answered = Boolean(userAnswer && userAnswer !== "(blank)");
+    if (isCorrect === true) {
+      return `Mình trả lời "${userAnswer}" và đúng. Chỉ mình cách suy ra đáp án này và bẫy mình đã tránh được.`;
+    }
+    if (!answered) {
+      return "Mình để trống câu này. Chỉ mình cách tìm ra đáp án: từ khoá nào trong đề ứng với chỗ nào trong bài, và manh mối nào giúp chốt đáp án.";
+    }
+    return `Mình trả lời "${userAnswer}" nhưng sai. Vì sao đáp án của mình sai, và bẫy ở đâu?`;
   }, [buildContext, questionNumber, tutorContext, isCorrect]);
 
   useEffect(() => {
@@ -203,12 +226,16 @@ export function IeltsQuestionTutorChat({
     ? `ielts-question-tutor contents ${className}`
     : `ielts-question-tutor inline-block ${compact ? "mt-0.5" : "mt-1.5"} ${className}`;
 
+  // Docked, non-modal panel on the right (over the questions column) with no
+  // backdrop, so the passage/transcript on the left stays readable and
+  // scrollable while chatting. Bottom sheet on phones.
   const panel = open ? createPortal(
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 p-4"
-      onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}
+      role="dialog"
+      aria-label={t("ieltsTutorChatTitle")}
+      className="fixed inset-x-2 bottom-2 z-[9999] flex max-h-[60vh] flex-col overflow-hidden rounded-xl border border-zinc-200/90 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-20 sm:max-h-none sm:w-[min(440px,45vw)]"
     >
-      <div className="flex w-full max-w-lg flex-col overflow-hidden rounded-xl border border-zinc-200/90 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900" style={{ maxHeight: "80vh" }}>
+      <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex items-center justify-between gap-2 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
           <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-700 dark:text-zinc-200">
             <MessageSquareText className="h-4 w-4" aria-hidden />
@@ -290,11 +317,15 @@ export function IeltsQuestionTutorChat({
     document.body,
   ) : null;
 
+
   return (
     <div className={triggerClass}>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          window.dispatchEvent(new CustomEvent(TUTOR_OPEN_EVENT, { detail: questionNumber }));
+          setOpen(true);
+        }}
         className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200 dark:hover:bg-zinc-800"
       >
         <MessageSquareText className="h-3.5 w-3.5 shrink-0" aria-hidden />

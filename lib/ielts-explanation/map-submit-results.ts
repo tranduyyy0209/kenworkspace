@@ -31,14 +31,10 @@ export function mapEngnovateSubmitResultItem(
     answer: item.correct_answer?.trim() || undefined,
     evidenceText: excerpt || undefined,
     passageExplanation: excerpt || undefined,
-    answerExplanation: item.correct_answer
-      ? `The answer is ${item.correct_answer}.`
-      : undefined,
-    reasonForCorrectness: item.is_correct
-      ? undefined
-      : item.your_answer?.trim()
-        ? `Your answer was "${item.your_answer}". The correct answer is ${item.correct_answer}.`
-        : `You did not answer. The correct answer is ${item.correct_answer}.`,
+    // No templated "The answer is X" / "You did not answer" lines — the card
+    // already shows the answer chip; real reasoning comes from Ask AI why.
+    answerExplanation: undefined,
+    reasonForCorrectness: undefined,
     evidenceQuotes: extractEvidenceQuotes(excerpt),
     raw: excerpt,
   };

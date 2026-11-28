@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { IeltsHubSkill, IeltsHubViewMode } from "@/lib/ielts-hub-types";
+import type { IeltsHubData, IeltsHubSkill, IeltsHubViewMode } from "@/lib/ielts-hub-types";
 import type { WritingTask1TypeId, WritingTask2TopicId } from "@/lib/writing-hub-metadata";
 import type {
   SpeakingPart1TopicId,
@@ -13,17 +13,13 @@ import {
   filterIeltsHubCards,
   filterSpeakingHubCards,
   filterWritingHubCards,
-  getIeltsHubCards,
-  getIeltsHubPracticeSectionCards,
   ieltsHubPassageCounts,
-  ieltsHubPracticeTypeOptions,
   speakingPart1TopicCounts,
   speakingPart2TypeCounts,
   speakingPart3TopicCounts,
   writingTask1TypeCounts,
   writingTask2TopicCounts,
-} from "@/lib/ielts-hub-catalog";
-import { ieltsHubLibraryStats } from "@/lib/ielts-hub-stats";
+} from "@/lib/ielts-hub-filters";
 import { readingQuestionGroupCounts } from "@/lib/reading-hub-question-groups";
 import {
   parseHubReadingListeningState,
@@ -58,7 +54,13 @@ const WritingCustomListSection = dynamic(
 
 type ProgressFilter = "all" | "todo" | "done";
 
-export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
+export function IeltsHubContent({
+  skill,
+  data,
+}: {
+  skill: IeltsHubSkill;
+  data: IeltsHubData;
+}) {
   const { t } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
@@ -71,11 +73,8 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
   const [historyCard, setHistoryCard] = useState<IeltsHubCard | null>(null);
   const handleSelectCard = useCallback((card: IeltsHubCard) => setHistoryCard(card), []);
 
-  const passageFullCards = useMemo(() => getIeltsHubCards(skill), [skill]);
-  const sectionCards = useMemo(
-    () => getIeltsHubPracticeSectionCards(skill),
-    [skill],
-  );
+  const passageFullCards = data.cards;
+  const sectionCards = data.sectionCards;
   const passageCounts = useMemo(
     () => ieltsHubPassageCounts(passageFullCards, skill),
     [passageFullCards, skill],
@@ -84,11 +83,8 @@ export function IeltsHubContent({ skill }: { skill: IeltsHubSkill }) {
     () => passageFullCards.filter((c) => c.kind === "full").length,
     [passageFullCards],
   );
-  const practiceTypeOptions = useMemo(
-    () => ieltsHubPracticeTypeOptions(skill),
-    [skill],
-  );
-  const libraryStats = useMemo(() => ieltsHubLibraryStats(skill), [skill]);
+  const practiceTypeOptions = data.practiceTypeOptions;
+  const libraryStats = data.libraryStats;
 
   const initialRl =
     skill === "reading" || skill === "listening"

@@ -50,6 +50,7 @@ import { CHESS_PUZZLE_PROGRESS_EVENT } from "@/lib/chess/game-puzzle-nav";
 import { parsePgnToStateTree } from "@/lib/chess/analysis/pgn-to-tree";
 import { createGameEvaluator } from "@/lib/chess/analysis/evaluate";
 import { getGameAnalysis } from "@/lib/chess/analysis/wintrchess/report";
+import { incrementChessAnalysisCounter } from "@/components/daily-tasks/daily-tasks-auto-detect";
 import { getGameAccuracy } from "@/lib/chess/analysis/wintrchess/accuracy";
 import { loadOpenings } from "@/lib/chess/analysis/wintrchess/utils/opening";
 import {
@@ -294,6 +295,7 @@ export default function AnalysisWorkspace() {
       const nextStats: AnalysisStats = { white: acc.white, black: acc.black };
       setStats(nextStats);
       setAnalyzed(true);
+      incrementChessAnalysisCounter();
 
       // Persist for next visit.
       saveAnalysis({
@@ -1656,17 +1658,11 @@ const SHELL_BOARD_MIN = 220;
  *  from 1060 → 1200 alongside the RIGHT_W widen so the board doesn't
  *  shrink to compensate. */
 const SHELL_COMBO_MAX = 1200;
-/** Classifications that warrant an icon overlay on the destination square.
- *  We hide the badge for OKAY/EXCELLENT/THEORY/FORCED — the square tint and the
- *  graph dot already convey them, so the overlay just clutters the played piece. */
-const BOARD_BADGE_CLASSES: Set<Classification> = new Set([
-  Classification.BRILLIANT,
-  Classification.CRITICAL,
-  Classification.BEST,
-  Classification.INACCURACY,
-  Classification.MISTAKE,
-  Classification.BLUNDER,
-]);
+/** Classifications that get an icon overlay on the destination square —
+ *  every one, chess.com style, so each played move is labelled on the board. */
+const BOARD_BADGE_CLASSES: Set<Classification> = new Set(
+  Object.values(Classification),
+);
 
 /** Horizontal swipe on the board row: left → next ply, right → previous (mobile). */
 function useSwipeStep({
@@ -2699,7 +2695,7 @@ function AnalysisShell({
 }
 
 /** Classification badge overlaid on the destination square of the played move,
- *  in the top-right corner. Sized at ~30% of the square (wintrchess style). */
+ *  straddling its top-right corner (chess.com style), clamped inside the board. */
 function BoardClassificationBadge({
   size,
   square,
@@ -2723,18 +2719,20 @@ function BoardClassificationBadge({
     return null;
   }
   const squareSize = size / 8;
-  const badgeSize = Math.max(14, Math.round(squareSize * 0.34));
-  const inset = Math.max(2, Math.round(squareSize * 0.06));
+  const badgeSize = Math.max(18, Math.round(squareSize * 0.44));
 
-  // Top-right corner of the destination square (visual, after orientation).
+  // Centre the badge on the top-right corner of the destination square
+  // (visual, after orientation), then clamp so it never leaves the board.
   const visualFile = flipped ? 7 - file : file;
   const visualRowFromTop = flipped ? rank - 1 : 8 - rank;
-  const left = (visualFile + 1) * squareSize - badgeSize - inset;
-  const top = visualRowFromTop * squareSize + inset;
+  const cornerX = (visualFile + 1) * squareSize;
+  const cornerY = visualRowFromTop * squareSize;
+  const left = Math.min(size - badgeSize, cornerX - badgeSize * 0.6);
+  const top = Math.max(0, cornerY - badgeSize * 0.4);
 
   return (
     <div
-      className="pointer-events-none absolute z-20 flex items-center justify-center rounded-full shadow-md ring-2 ring-white/90 dark:ring-zinc-900/80"
+      className="pointer-events-none absolute z-20 flex items-center justify-center rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.35)] ring-2 ring-white"
       style={{
         left,
         top,
@@ -2747,7 +2745,8 @@ function BoardClassificationBadge({
     >
       <Icon
         className="text-white drop-shadow"
-        style={{ width: badgeSize * 0.6, height: badgeSize * 0.6 }}
+        style={{ width: badgeSize * 0.62, height: badgeSize * 0.62 }}
+        strokeWidth={3}
         aria-hidden
       />
     </div>

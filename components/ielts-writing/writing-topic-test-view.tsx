@@ -18,13 +18,8 @@ import {
 } from "@/components/ielts";
 import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
 import { WritingTask1SplitLayout } from "@/components/ielts-writing/WritingTask1SplitLayout";
+import { WritingIdeasPanel } from "@/components/ielts-writing/WritingIdeasPanel";
 import { useAutoRenderTask1Diagrams } from "@/components/ielts-writing/use-auto-render-task1-diagrams";
-import { WritingTask1GuidePanel } from "@/components/ielts-writing/WritingTask1GuidePanel";
-import { WritingTask2GuideWorkspace } from "@/components/ielts-writing/WritingTask2GuideWorkspace";
-import {
-  WritingPracticeModeTabs,
-  type WritingPracticeMode,
-} from "@/components/ielts-writing/WritingPracticeModeTabs";
 import { WritingTopicReviewLayer } from "@/components/ielts-writing/writing-topic-review-layer";
 import { writingTaskAccent } from "@/lib/writing-task-accent";
 import { buildWritingPromptPages } from "@/lib/custom-writing-topic";
@@ -47,18 +42,6 @@ import {
   type WritingFeedbackResult,
 } from "@/lib/ielts-writing-feedback";
 import { parseStoredWritingFeedback } from "@/lib/ielts-writing-feedback-parse";
-import {
-  buildGenericTask1Guide,
-  emptyGuideProgress,
-  mergeGuideSentencesToHtml,
-  parseGuideProgress,
-  type WritingTask1GuideProgress,
-} from "@/lib/writing-task1-guide";
-import {
-  emptyTask2GuideProgress,
-  parseTask2GuideProgress,
-  type WritingTask2GuideProgress,
-} from "@/lib/writing-task2-guide";
 import { useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
 
@@ -104,24 +87,11 @@ export function WritingTopicTestView({
     null,
   );
   const [shareCopied, setShareCopied] = useState(false);
-  const [promptMode, setPromptMode] = useState<WritingPracticeMode>("free");
-  const [guideMergedHint, setGuideMergedHint] = useState(false);
-  const [guideProgress, setGuideProgress] = useState<WritingTask1GuideProgress>(
-    () => emptyGuideProgress(9),
-  );
-  const [task2GuideProgress, setTask2GuideProgress] =
-    useState<WritingTask2GuideProgress>(emptyTask2GuideProgress);
   const [currentImageUrl, setCurrentImageUrl] = useState<string | null>(null);
   const skipAutosaveRef = useRef(true);
   const feedbackRef = useRef<{ task1?: unknown; task2?: unknown }>({});
   const promptBodyRef = useRef<HTMLDivElement>(null);
-  /** True once the user manually picks a tab for the current prompt — blocks the loader below from overriding it. */
-  const userChangedModeRef = useRef(false);
   const lastLoadedPromptIdRef = useRef<string | null>(null);
-  const handleModeChange = useCallback((mode: WritingPracticeMode) => {
-    userChangedModeRef.current = true;
-    setPromptMode(mode);
-  }, []);
 
   const taskTitle = useCallback(
     (task: 1 | 2) => (task === 1 ? t("writingTask1") : t("writingTask2")),
@@ -157,26 +127,6 @@ export function WritingTopicTestView({
   const currentFeedback =
     currentPrompt?.task === 1 ? task1Feedback : task2Feedback;
   const wordCount = useMemo(() => writingFeedbackWordCount(essayHtml), [essayHtml]);
-
-  const task1Guide = useMemo(() => {
-    if (!currentPrompt || currentPrompt.task !== 1) return null;
-    return buildGenericTask1Guide(currentPrompt.promptText);
-  }, [currentPrompt]);
-
-  const handleTask2EssayHtmlSync = useCallback((html: string) => {
-    setEssayHtml(html);
-  }, []);
-
-  const handleMergeGuideToEssay = useCallback(() => {
-    if (!task1Guide) return;
-    setEssayHtml(
-      mergeGuideSentencesToHtml(guideProgress.sentenceDrafts, task1Guide),
-    );
-    userChangedModeRef.current = true;
-    setPromptMode("free");
-    setGuideMergedHint(true);
-    window.setTimeout(() => setGuideMergedHint(false), 4000);
-  }, [task1Guide, guideProgress]);
 
   const refresh = useCallback(async () => {
     const topics = await getWritingTopics().catch(() => []);
@@ -214,10 +164,6 @@ export function WritingTopicTestView({
   }, [promptPage]);
 
   useEffect(() => {
-    setGuideMergedHint(false);
-  }, [currentPrompt?.promptId]);
-
-  useEffect(() => {
     if (!currentPrompt) {
       setEssayHtml("");
       skipAutosaveRef.current = false;
@@ -231,7 +177,6 @@ export function WritingTopicTestView({
       return;
     }
     lastLoadedPromptIdRef.current = currentPrompt.promptId;
-    userChangedModeRef.current = false;
 
     let cancelled = false;
     skipAutosaveRef.current = true;
@@ -265,36 +210,6 @@ export function WritingTopicTestView({
           hydrateTask1(saved);
         } else if (currentPrompt.task === 2 && saved) {
           hydrateTask2(saved);
-        }
-        // Only auto-pick the mode if the user hasn't already picked one for this prompt
-        // (e.g. clicking "Guided writing" while this is still loading must win).
-        if (currentPrompt.task === 1) {
-          const guide = buildGenericTask1Guide(currentPrompt.promptText);
-          const savedGuide = prog?.feedback?.task1Guide;
-          let progress: WritingTask1GuideProgress | null = null;
-          try {
-            progress = savedGuide
-              ? parseGuideProgress(savedGuide, guide.sentences.length)
-              : null;
-          } catch (err) {
-            console.error("[writing] failed to parse task1 guide progress", err);
-          }
-          setGuideProgress(progress ?? emptyGuideProgress(guide.sentences.length));
-          if (!userChangedModeRef.current) {
-            setPromptMode(progress?.preWriteDone ? "guide" : "free");
-          }
-        } else {
-          const savedT2Guide = prog?.feedback?.task2Guide;
-          let progress: WritingTask2GuideProgress | null = null;
-          try {
-            progress = savedT2Guide ? parseTask2GuideProgress(savedT2Guide) : null;
-          } catch (err) {
-            console.error("[writing] failed to parse task2 guide progress", err);
-          }
-          setTask2GuideProgress(progress ?? emptyTask2GuideProgress());
-          if (!userChangedModeRef.current) {
-            setPromptMode(progress && progress.step > 1 ? "guide" : "free");
-          }
         }
         skipAutosaveRef.current = false;
       })
@@ -340,14 +255,8 @@ export function WritingTopicTestView({
     const timer = window.setTimeout(() => {
       const feedback =
         currentPrompt.task === 1
-          ? {
-              task1: feedbackRef.current.task1,
-              task1Guide: guideProgress,
-            }
-          : {
-              task2: feedbackRef.current.task2,
-              task2Guide: task2GuideProgress,
-            };
+          ? { task1: feedbackRef.current.task1 }
+          : { task2: feedbackRef.current.task2 };
       void upsertWritingProgress({
         setId,
         testId: writingCustomTestIdForPrompt(currentPrompt.promptId),
@@ -364,8 +273,6 @@ export function WritingTopicTestView({
     currentPrompt,
     essayHtml,
     isPublic,
-    guideProgress,
-    task2GuideProgress,
   ]);
 
   const isLoadingCurrent =
@@ -464,13 +371,6 @@ export function WritingTopicTestView({
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <WritingPracticeModeTabs
-                          mode={promptMode}
-                          task={currentPrompt.task}
-                          onModeChange={handleModeChange}
-                          t={t}
-                          ariaLabel={currentPrompt.taskTitle}
-                        />
                         {totalPrompts > 1 ? (
                           <span className="text-xs font-medium text-zinc-400">
                             {t("speakingExamRunnerProgress")
@@ -481,126 +381,11 @@ export function WritingTopicTestView({
                       </div>
                     </div>
 
-                    {promptMode === "guide" &&
-                    currentPrompt.task === 1 &&
-                    task1Guide ? (
-                      <div className="px-5 py-5 sm:px-6 sm:py-6">
-                        {guideMergedHint ? (
-                          <p className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-                            {t("writingGuideMergedToast")}
-                          </p>
-                        ) : null}
-                        <WritingTask1SplitLayout
-                          imageUrl={currentImageUrl}
-                          imageAlt={t("writingTask1ImageAlt")}
-                          imageLoading={
-                            <>
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                              {t("writingTask1DiagramLoading")}
-                            </>
-                          }
-                          prompt={
-                            <div
-                              ref={promptBodyRef}
-                              className="text-[15px] leading-7 text-zinc-800 dark:text-zinc-100"
-                            >
-                              <HighlightableSegment
-                                id={`writing-custom-prompt-${currentPrompt.promptId}`}
-                              >
-                                <p className="whitespace-pre-line">
-                                  {currentPrompt.promptText}
-                                </p>
-                              </HighlightableSegment>
-                            </div>
-                          }
-                        >
-                          <WritingTask1GuidePanel
-                            guide={task1Guide}
-                            prompt={currentPrompt.promptText}
-                            imageUrl={currentImageUrl}
-                            referenceVisualShownAside
-                            progress={guideProgress}
-                            locale={locale === "vi" ? "vi" : "en"}
-                            onProgressChange={setGuideProgress}
-                            onMergeToEssay={handleMergeGuideToEssay}
-                            t={t}
-                          />
-                        </WritingTask1SplitLayout>
-                      </div>
-                    ) : null}
-
-                    {promptMode === "guide" &&
-                    currentPrompt.task === 2 ? (
-                      <div className="px-5 py-5 sm:px-6 sm:py-6">
-                        <div className="mb-4 rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-                          <p className="whitespace-pre-line text-zinc-900 dark:text-zinc-100">
-                            {currentPrompt.promptText}
-                          </p>
-                        </div>
-                        <WritingTask2GuideWorkspace
-                          prompt={currentPrompt.promptText}
-                          progress={task2GuideProgress}
-                          onProgressChange={setTask2GuideProgress}
-                          onEssayHtmlSync={handleTask2EssayHtmlSync}
-                          locale={locale === "vi" ? "vi" : "en"}
-                          t={t}
-                          editorPanel={
-                            <>
-                              <RichTextEditor
-                                value={essayHtml}
-                                onChange={setEssayHtml}
-                                minHeightClassName="min-h-[240px]"
-                              />
-                              <div className="mt-3">
-                                <WritingReviewButton
-                                  task={2}
-                                  wordCount={wordCount}
-                                  minWords={minWordsForWritingFeedback(2)}
-                                  loading={loadingTask === 2}
-                                  disabled={false}
-                                  onClick={() => {
-                                    clearError();
-                                    void requestFeedback({
-                                      task: 2,
-                                      prompt: currentPrompt.promptText,
-                                      imageUrl: null,
-                                      essayHtml,
-                                    });
-                                  }}
-                                  t={t}
-                                />
-                              </div>
-                              {displayedFeedback ? (
-                                <WritingFeedbackPanel
-                                  task={2}
-                                  feedback={displayedFeedback}
-                                  imageFallback={currentFeedback?.imageFallback}
-                                  uniformBands={currentFeedback?.uniformBands}
-                                  t={t}
-                                />
-                              ) : null}
-                              {errorTask?.task === 2 ? (
-                                <p
-                                  className="mt-3 text-sm text-rose-600 dark:text-rose-400"
-                                  role="alert"
-                                >
-                                  {errorTask.message === "too_short"
-                                    ? t("writingFeedbackErrorShort")
-                                    : errorTask.message === "network"
-                                      ? t("writingFeedbackErrorNetwork")
-                                      : t("writingFeedbackErrorGeneric")}
-                                </p>
-                              ) : null}
-                            </>
-                          }
-                        />
-                      </div>
-                    ) : null}
-
-                    {promptMode === "free" ? (
+                    {
                       currentPrompt.task === 1 ? (
                         <div className="px-5 py-5 sm:px-6 sm:py-6">
                           <WritingTask1SplitLayout
+                            resizableKey="writing-t1-split"
                             imageUrl={currentImageUrl}
                             imageAlt={t("writingTask1ImageAlt")}
                             imageLoading={
@@ -624,6 +409,12 @@ export function WritingTopicTestView({
                               </div>
                             }
                           >
+                            <WritingIdeasPanel
+                              task={1}
+                              prompt={currentPrompt.promptText}
+                              imageUrl={currentImageUrl}
+                              locale={locale}
+                            />
                             <RichTextEditor
                               value={essayHtml}
                               onChange={setEssayHtml}
@@ -689,6 +480,11 @@ export function WritingTopicTestView({
                     </article>
 
                     <div className="border-t border-zinc-200 px-5 py-4 dark:border-zinc-700 sm:px-6">
+                      <WritingIdeasPanel
+                        task={2}
+                        prompt={currentPrompt.promptText}
+                        locale={locale}
+                      />
                       <RichTextEditor
                         value={essayHtml}
                         onChange={setEssayHtml}
@@ -737,7 +533,7 @@ export function WritingTopicTestView({
                     </div>
                       </>
                       )
-                    ) : null}
+                    }
 
                     <div className="flex justify-end border-t border-zinc-200 px-5 py-3 dark:border-zinc-700 sm:px-6">
                       <button

@@ -8,6 +8,8 @@ export type IeltsQuestionTutorContextPayload = {
   part?: number;
   testLabel?: string;
   questionHint?: string;
+  /** Block instructions, e.g. "Choose ONE WORD ONLY from the passage". */
+  instruction?: string;
   userAnswer?: string;
   correctAnswer?: string;
   passageOrTranscript?: string;

@@ -1,5 +1,10 @@
 import { ensureIeltsSpeakingPracticeTemplate } from "@/lib/daily-task-ielts-migrations";
-import { DEFAULT_DAILY_TASK_TEMPLATES } from "@/lib/daily-task-defaults";
+import {
+  CHESS_ANALYSIS_DAILY_LABEL,
+  CHESS_ANALYSIS_DAILY_TARGET,
+  CHESS_ANALYSIS_DAILY_TASK_ID,
+  DEFAULT_DAILY_TASK_TEMPLATES,
+} from "@/lib/daily-task-defaults";
 import { RETIRED_DAILY_TASK_IDS } from "@/lib/daily-task-groups";
 import { normalizeDailyTaskHref } from "@/lib/daily-task-href";
 import { supabaseForUserData } from "@/lib/supabase-server";
@@ -45,6 +50,37 @@ async function fetchUserTemplates(
   return (data ?? []) as TemplateRow[];
 }
 
+/** Insert "Game analysis" right after "Solve puzzles" for existing users. */
+async function ensureChessAnalysisTemplate(
+  db: ReturnType<typeof supabaseForUserData>,
+  userId: string,
+  rows: TemplateRow[],
+): Promise<TemplateRow[]> {
+  if (rows.some((r) => r.id === CHESS_ANALYSIS_DAILY_TASK_ID)) return rows;
+  const anchor =
+    rows.find((r) => r.id === "chess_puzzles_15") ??
+    rows.find((r) => r.id === "chess_learn_chapter");
+  const insertAt = (anchor?.sort_order ?? 9) + 1;
+
+  for (const r of rows.filter((row) => row.sort_order >= insertAt)) {
+    await db
+      .from("daily_task_templates")
+      .update({ sort_order: r.sort_order + 1 })
+      .eq("user_id", userId)
+      .eq("id", r.id);
+  }
+  await db.from("daily_task_templates").insert({
+    user_id: userId,
+    id: CHESS_ANALYSIS_DAILY_TASK_ID,
+    label: CHESS_ANALYSIS_DAILY_LABEL,
+    href: "/chess/analysis",
+    sort_order: insertAt,
+    target_count: CHESS_ANALYSIS_DAILY_TARGET,
+    is_default: true,
+  });
+  return fetchUserTemplates(db, userId);
+}
+
 /** Fast path — SELECT + seed-if-empty + light IELTS speaking ensure. */
 export async function listDailyTaskTemplatesFast(
   db: ReturnType<typeof supabaseForUserData>,
@@ -69,6 +105,7 @@ export async function listDailyTaskTemplatesFast(
       (row) => !(RETIRED_DAILY_TASK_IDS as readonly string[]).includes(row.id),
     );
   }
+  rows = await ensureChessAnalysisTemplate(db, userId, rows);
   const withIelts = await ensureIeltsSpeakingPracticeTemplate(db, userId, rows);
   return withIelts.map((r) => toClient(r));
 }

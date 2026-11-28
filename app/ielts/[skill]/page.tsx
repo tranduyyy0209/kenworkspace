@@ -3,7 +3,14 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { IeltsHubSkillBody } from "@/components/ielts/hub/IeltsHubSkillBody";
 import { IeltsHubShell } from "@/components/ielts/hub/IeltsHubShell";
-import { isIeltsHubSkill } from "@/lib/ielts-hub-catalog";
+import {
+  getIeltsHubCards,
+  getIeltsHubPracticeSectionCards,
+  ieltsHubPracticeTypeOptions,
+  isIeltsHubSkill,
+} from "@/lib/ielts-hub-catalog";
+import { ieltsHubLibraryStats } from "@/lib/ielts-hub-stats";
+import type { IeltsHubData } from "@/lib/ielts-hub-types";
 import type { IeltsHubSkill } from "@/lib/ielts-hub-types";
 
 type Props = { params: Promise<{ skill: string }> };
@@ -35,10 +42,18 @@ export default async function IeltsSkillHubPage({ params }: Props) {
   const { skill } = await params;
   if (!isIeltsHubSkill(skill)) notFound();
 
+  // Built server-side: only the card list goes to the browser, not the test data.
+  const data: IeltsHubData = {
+    cards: getIeltsHubCards(skill),
+    sectionCards: getIeltsHubPracticeSectionCards(skill),
+    practiceTypeOptions: ieltsHubPracticeTypeOptions(skill),
+    libraryStats: ieltsHubLibraryStats(skill),
+  };
+
   return (
     <IeltsHubShell skill={skill}>
       <Suspense fallback={<p className="p-4 text-sm text-zinc-500">Loading…</p>}>
-        <IeltsHubSkillBody skill={skill} />
+        <IeltsHubSkillBody skill={skill} data={data} />
       </Suspense>
     </IeltsHubShell>
   );

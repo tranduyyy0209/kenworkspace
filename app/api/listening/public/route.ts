@@ -1,3 +1,4 @@
+import { getPartContent } from "@/lib/listening-part-content";
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { resolvePublicAuthor } from "@/lib/ensure-ielts-public-user";
@@ -187,8 +188,7 @@ export async function PUT(req: Request) {
       highlights ?? parseHighlights(existing?.highlights);
     const partsCompleted = computeListeningPartsBitmask(
       mergedAnswers,
-      setId,
-      testId,
+      getPartContent(setId, testId),
     );
     const submitted = Boolean(body?.submitted);
     const now = new Date().toISOString();

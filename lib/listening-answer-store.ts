@@ -6,18 +6,8 @@ import type { ListeningAnswer } from "./listening-data";
 
 const LISTENING_QUESTION_COUNT = 40;
 
-export function listeningTestKey(setId: string, testId: string): string {
-  return `${setId}|${testId}`;
-}
-
-/** Split Engnovate slash variants: "verandas / verandahs" → ["verandas", "verandahs"]. */
-export function parseEngnovateListeningCorrectAnswer(raw: string): ListeningAnswer {
-  const trimmed = raw.trim();
-  if (!trimmed) return "";
-  const parts = trimmed.split(" / ").map((part) => part.trim()).filter(Boolean);
-  if (parts.length > 1) return parts;
-  return trimmed;
-}
+import { listeningTestKey, parseEngnovateListeningCorrectAnswer } from "./listening-answer-key";
+export { listeningTestKey, parseEngnovateListeningCorrectAnswer };
 
 function rowToListeningAnswer(row: EngnovateListeningEvidenceRow): ListeningAnswer {
   if (row.correctAnswer.length === 0) return "";

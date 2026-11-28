@@ -54,6 +54,7 @@ export function filterVisibleDailyTaskTemplates<T extends { id: string }>(
 export const CHESS_TASK_IDS = [
   "chess_learn_chapter",
   "chess_puzzles_15",
+  "chess_game_analysis",
 ] as const;
 
 export const READING_TASK_SET = new Set<string>(READING_TASK_IDS);

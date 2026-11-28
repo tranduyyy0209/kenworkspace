@@ -66,8 +66,9 @@ function renderInlinePart(part: InlinePart, key: string | number, textSegmentId:
         props.getCorrectAnswerText
         ? props.getCorrectAnswerText(qNum)
         : null;
+    // Wrong blank → show "→ correct answer" right after the input (both layouts).
     const showInlineHint = Boolean(
-        props.compactInlineBlank && props.submitted && correct === false && correctText,
+        props.submitted && correct === false && correctText,
     );
     // In compact mode, feedback is rendered below each line node by renderCompactFeedbacks
     const showReviewBlock = props.submitted && !props.pdfMode && correct !== null && !props.compactInlineBlank;

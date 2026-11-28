@@ -13,10 +13,10 @@ import {
 } from "@/lib/ielts-exam-progress-shared";
 
 export { parseStoredAnswers, parseHighlights };
-import {
-  getChooseTwoBlocksForPart,
-  getPartContent,
-  type PartContentMap,
+// Type-only: keep the (huge) part-content data module out of client bundles.
+import type {
+  ChooseTwoBlock,
+  PartContentMap,
 } from "@/lib/listening-part-content";
 import { rawScoreToBand } from "@/lib/listening-utils";
 import { computeListeningCorrectCount as computeListeningCorrectCountFromPairs } from "@/lib/listening-choose-two-score";
@@ -48,7 +48,8 @@ export function buildPartQuestionItems(
   const end = part * LISTENING_QUESTIONS_PER_PART;
   const chooseTwoBlocks =
     partContent && (part === 2 || part === 3)
-      ? getChooseTwoBlocksForPart(partContent, part)
+      ? ((partContent[`part${part}`] as { chooseTwoBlocks?: ChooseTwoBlock[] } | undefined)
+          ?.chooseTwoBlocks)
       : undefined;
   const pairFirstSet = new Set(chooseTwoBlocks?.map((b) => b.qNums[0]) ?? []);
   const pairSecondSet = new Set(
@@ -77,11 +78,9 @@ export function buildPartQuestionItems(
 
 export function isListeningPartComplete(
   answers: Record<number, string>,
-  setId: string,
-  testId: string,
+  partContent: PartContentMap | null,
   part: 1 | 2 | 3 | 4,
 ): boolean {
-  const partContent = getPartContent(setId, testId);
   const items = buildPartQuestionItems(partContent, part);
   if (items.length === 0) {
     const start = (part - 1) * LISTENING_QUESTIONS_PER_PART + 1;
@@ -97,14 +96,14 @@ export function isListeningPartComplete(
   });
 }
 
+/** `partContent` comes from `getPartContent(setId, testId)` — server-side callers only. */
 export function computeListeningPartsBitmask(
   answers: Record<number, string>,
-  setId: string,
-  testId: string,
+  partContent: PartContentMap | null,
 ): number {
   let mask = 0;
   for (const part of [1, 2, 3, 4] as const) {
-    if (isListeningPartComplete(answers, setId, testId, part)) {
+    if (isListeningPartComplete(answers, partContent, part)) {
       mask |= 1 << (part - 1);
     }
   }

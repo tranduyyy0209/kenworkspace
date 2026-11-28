@@ -52,8 +52,14 @@ export async function POST(req: Request) {
     if (!apiKey) {
         return NextResponse.json({ error: "Missing OPENAI_API_KEY" }, { status: 500 });
     }
+    let form: FormData;
     try {
-        const form = await req.formData();
+        form = await req.formData();
+    }
+    catch {
+        return NextResponse.json({ error: "Expected multipart form with an audio file" }, { status: 400 });
+    }
+    try {
         const file = form.get("audio");
         if (!(file instanceof File)) {
             return NextResponse.json({ error: "Missing audio file" }, { status: 400 });

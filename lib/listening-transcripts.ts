@@ -1,3 +1,4 @@
+import { fetchIeltsTestData, isBrowser } from "./ielts-test-data-client";
 import { cambridge20Test3TranscriptHtml } from "./listening-transcript-cambridge-20-test-3";
 
 type EngnovateTranscriptMap = Record<string, string>;
@@ -81,6 +82,13 @@ export async function getListeningTranscriptHtmlAsync(
 ): Promise<string | undefined> {
   const sync = getListeningTranscriptHtml(setId, testId, part);
   if (sync) return sync;
+  if (isBrowser()) {
+    // Only this test's transcript — never download every test's transcripts.
+    const full = await fetchIeltsTestData<string>("listening-transcript", setId, testId);
+    return full
+      ? engnovatePartHtml(setId, testId, part, { [`${setId}:${testId}`]: full })
+      : undefined;
+  }
   const engnovate = await loadEngnovateTranscripts();
   return engnovatePartHtml(setId, testId, part, engnovate);
 }

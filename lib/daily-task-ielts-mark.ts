@@ -1,8 +1,6 @@
-import { isListeningPartComplete } from "@/lib/listening-progress";
 import { isPartComplete as isReadingPartComplete } from "@/lib/reading-progress";
 
 const READING_PARTS = [1, 2, 3] as const;
-const LISTENING_PARTS = [1, 2, 3, 4] as const;
 
 function countNewlyAnsweredQuestions(
   previous: Record<number, string>,
@@ -73,30 +71,6 @@ export function isReadingTestComplete(answers: Record<number, string>): boolean 
 
 /** @deprecated Prefer {@link markReadingPartDailyTaskIfComplete} */
 export const markReadingTestDailyTaskIfComplete = markReadingPartDailyTaskIfComplete;
-
-/** True when at least one Listening part (Q1–10 … Q31–40) is fully answered. */
-export function isAnyListeningPartComplete(
-  answers: Record<number, string>,
-  setId: string,
-  testId: string,
-): boolean {
-  if (!setId || !testId) return false;
-  return LISTENING_PARTS.some((part) =>
-    isListeningPartComplete(answers, setId, testId, part),
-  );
-}
-
-/** True when all four parts (Q1–40) have every blank filled. */
-export function isListeningTestComplete(
-  answers: Record<number, string>,
-  setId: string,
-  testId: string,
-): boolean {
-  if (!setId || !testId) return false;
-  return LISTENING_PARTS.every((part) =>
-    isListeningPartComplete(answers, setId, testId, part),
-  );
-}
 
 /** @deprecated Prefer {@link markListeningPartDailyTaskIfComplete} */
 export const markListeningTestDailyTaskIfComplete = markListeningPartDailyTaskIfComplete;

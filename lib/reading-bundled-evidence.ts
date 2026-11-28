@@ -1,3 +1,4 @@
+import { fetchIeltsTestData, isBrowser } from "@/lib/ielts-test-data-client";
 import {
   restoreReadingReviewFromStored,
   type StoredReadingExplanationEntry,
@@ -36,6 +37,11 @@ export async function getBundledReadingEvidenceRowsAsync(
   setId: string,
   testId: string,
 ): Promise<EvidenceRows | null> {
+  if (isBrowser()) {
+    // Only this test's rows — never download every test's evidence.
+    const rows = await fetchIeltsTestData<EvidenceRows>("reading-evidence", setId, testId);
+    return rows && Object.keys(rows).length > 0 ? rows : null;
+  }
   const engnovate = await loadEngnovateReadingEvidence();
   const rows = engnovate[readingEvidenceKey(setId, testId)];
   if (!rows || Object.keys(rows).length === 0) return null;

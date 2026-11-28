@@ -121,7 +121,7 @@ export function ReadingAnswerFeedback({
                             <button
                                 type="button"
                                 onClick={handleAnswerClick}
-                                className="cursor-pointer rounded-md text-left text-base font-medium text-zinc-600 underline decoration-dotted underline-offset-2 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                                className="cursor-pointer rounded-md text-left text-base font-medium text-zinc-600 px-1 -mx-1 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                                 aria-expanded={canExplainWithCard ? open : undefined}
                             >
                                 {t("ieltsAnswerCorrectPrefix")}{" "}

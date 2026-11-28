@@ -1,3 +1,5 @@
+import { readingPracticeSectionKey } from "@/lib/ielts-practice-section-key";
+export { readingPracticeSectionKey };
 import { readingSets } from "@/lib/reading-data";
 import { getReadingContent, hasTestContent, type ReadingQuestionBlock } from "@/lib/reading-content";
 import {
@@ -8,37 +10,14 @@ import {
 export const READING_PRACTICE_MIN_CAM = 10;
 export const READING_PRACTICE_MAX_CAM = 21;
 
-export type ReadingPracticeTypeSlug =
-  | "summary_completion"
-  | "true_false_not_given"
-  | "yes_no_not_given"
-  | "matching_information"
-  | "matching_headings"
-  | "matching_features"
-  | "note_completion"
-  | "table_completion"
-  | "sentence_completion"
-  | "one_choice"
-  | "two_choices";
-
-export type ReadingPracticeTypeMeta = {
-  slug: ReadingPracticeTypeSlug;
-  label: string;
-};
-
-export const READING_PRACTICE_TYPES: ReadingPracticeTypeMeta[] = [
-  { slug: "summary_completion", label: "Summary Completion" },
-  { slug: "true_false_not_given", label: "True / False / Not Given" },
-  { slug: "matching_information", label: "Matching Information" },
-  { slug: "note_completion", label: "Note Completion" },
-  { slug: "matching_features", label: "Matching Features" },
-  { slug: "one_choice", label: "One Choice" },
-  { slug: "yes_no_not_given", label: "Yes / No / Not Given" },
-  { slug: "sentence_completion", label: "Sentence Completion" },
-  { slug: "two_choices", label: "Choose Two" },
-  { slug: "matching_headings", label: "Matching Headings" },
-  { slug: "table_completion", label: "Table Completion" },
-];
+import {
+  READING_PRACTICE_TYPES,
+  isReadingPracticeTypeSlug,
+  type ReadingPracticeTypeMeta,
+  type ReadingPracticeTypeSlug,
+} from "@/lib/reading-practice-types";
+export { READING_PRACTICE_TYPES, isReadingPracticeTypeSlug };
+export type { ReadingPracticeTypeMeta, ReadingPracticeTypeSlug };
 
 export type ReadingPracticeSection = {
   setId: string;
@@ -50,15 +29,6 @@ export type ReadingPracticeSection = {
   testLabel: string;
   type: ReadingPracticeTypeSlug;
 };
-
-export function readingPracticeSectionKey(
-  section: Pick<
-    ReadingPracticeSection,
-    "setId" | "testId" | "part" | "questionStart" | "questionEnd"
-  >,
-): string {
-  return `${section.setId}|${section.testId}|p${section.part}|q${section.questionStart}-${section.questionEnd}`;
-}
 
 export function readingPracticeSectionHref(section: ReadingPracticeSection): string {
   const q = new URLSearchParams({
@@ -176,11 +146,6 @@ export function getReadingPracticeTypeMeta(
   return READING_PRACTICE_TYPES.find((t) => t.slug === type);
 }
 
-export function isReadingPracticeTypeSlug(
-  value: string,
-): value is ReadingPracticeTypeSlug {
-  return READING_PRACTICE_TYPES.some((t) => t.slug === value);
-}
 
 export function formatReadingPracticeSectionLabel(
   section: ReadingPracticeSection,

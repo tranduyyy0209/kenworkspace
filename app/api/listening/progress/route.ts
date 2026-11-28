@@ -1,3 +1,4 @@
+import { getPartContent } from "@/lib/listening-part-content";
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
 import {
@@ -132,7 +133,7 @@ export async function PUT(req: Request) {
       typeof body?.sectionKey === "string" && body.sectionKey.trim()
         ? body.sectionKey.trim()
         : null;
-    const partsCompleted = computeListeningPartsBitmask(answers, setId, testId);
+    const partsCompleted = computeListeningPartsBitmask(answers, getPartContent(setId, testId));
     const submitted = Boolean(body?.submitted);
     const now = new Date().toISOString();
 

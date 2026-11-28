@@ -32,6 +32,7 @@ import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 import {
     READING_PART_COUNTS,
     READING_PART_STARTS,
+    computeBandFromAnswers,
     getPublicReading,
     parseStoredAnswers,
 } from "@/lib/reading-progress";
@@ -41,7 +42,7 @@ import {
     isListeningQuestionCorrect,
 } from "@/lib/listening-choose-two-score";
 import { markReadingPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
-import { readingPracticeSectionKey } from "@/lib/reading-practice-catalog";
+import { readingPracticeSectionKey } from "@/lib/ielts-practice-section-key";
 import { authFetch } from "@/lib/auth-context";
 import { IeltsResultModal } from "@/components/ielts-result-modal";
 import { useI18n } from "@/components/i18n-provider";
@@ -59,6 +60,7 @@ import type { ReadingQuestionResult } from "@/lib/ielts-explanation/map-submit-r
 import { indexReadingQuestionResultsFull } from "@/lib/ielts-explanation/map-submit-results";
 import {
     mapSubmitSourceToStoredSource,
+    restoreReadingReviewFromStored,
     storedReviewFromSubmitResults,
     type StoredReadingExplanationEntry,
 } from "@/lib/reading-progress-review";
@@ -482,7 +484,50 @@ export default function ReadingTestPage() {
             markLocalPracticeSectionComplete("reading", sectionKey);
         }
 
-        if (!sectionPractice) {
+        if (sectionPractice) {
+            writeIeltsExamLocalDraft(
+                "reading",
+                setId,
+                testId,
+                {
+                    answers,
+                    currentPart: sectionPractice.part,
+                    submittedAt: new Date().toISOString(),
+                },
+                sectionDraftScope,
+            );
+            if (correctAnswers) {
+                const { correctCount, totalCount, band } = computeBandFromAnswers(
+                    answers,
+                    correctAnswers,
+                    chooseTwoPairs,
+                );
+                void saveReadingExamProgress({
+                    user,
+                    username: ownUsername,
+                    setId,
+                    testId,
+                    answers,
+                    currentPart: sectionPractice.part,
+                    submitted: true,
+                    sectionKey,
+                    correctCount,
+                    totalCount,
+                    band,
+                });
+            } else {
+                void saveReadingExamProgress({
+                    user,
+                    username: ownUsername,
+                    setId,
+                    testId,
+                    answers,
+                    currentPart: sectionPractice.part,
+                    submitted: true,
+                    sectionKey,
+                });
+            }
+        } else {
             clearIeltsExamLocalDraft("reading", setId, testId);
         }
 
@@ -528,9 +573,41 @@ export default function ReadingTestPage() {
                 storedExplanations = (await applyBundledReview(answers)) ?? undefined;
             }
 
-            // A test always resets on next visit — don't persist the submitted result.
+            if (sectionPractice) {
+                return;
+            }
+
+            const progressBase = {
+                user,
+                username: ownUsername,
+                setId,
+                testId,
+                answers,
+                currentPart,
+                submitted: true as const,
+                ...(correctAnswers ? { correctAnswers } : {}),
+                ...(storedExplanations
+                    ? { explanationsByQuestion: storedExplanations }
+                    : {}),
+            };
+
+            if (correctAnswers) {
+                const { correctCount, totalCount, band } = computeBandFromAnswers(
+                    answers,
+                    correctAnswers,
+                    chooseTwoPairs,
+                );
+                void saveReadingExamProgress({
+                    ...progressBase,
+                    correctCount,
+                    totalCount,
+                    band,
+                });
+            } else {
+                void saveReadingExamProgress(progressBase);
+            }
         })();
-    }, [answers, setId, testId, canEditAnswers, applyBundledReview, sectionPractice, setHighlights]);
+    }, [answers, chooseTwoPairs, correctAnswers, currentPart, setId, testId, user, ownUsername, canEditAnswers, applyBundledReview, sectionPractice, sectionDraftScope, setHighlights]);
     useEffect(() => {
         if (sectionPractice) {
             setCurrentPart(sectionPractice.part);
@@ -551,9 +628,26 @@ export default function ReadingTestPage() {
         setAutoOpenExplanationFor(null);
 
         if (sectionPractice) {
-            // Always start fresh — a test resets on every submit, no restored results.
-            setAnswers({});
-            setCurrentPart(sectionPractice.part);
+            const localDraft = readIeltsExamLocalDraft(
+                "reading",
+                setId,
+                testId,
+                sectionDraftScope,
+            );
+            if (localDraft?.submittedAt) {
+                setAnswers(localDraft.answers);
+                setCurrentPart(sectionPractice.part);
+                if (hasBundledReadingEvidence(setId, testId)) {
+                    void applyBundledReview(localDraft.answers);
+                }
+                setSubmitted(true);
+            } else if (localDraft && !localDraft.submittedAt) {
+                setAnswers(localDraft.answers);
+                setCurrentPart(sectionPractice.part);
+            } else {
+                setAnswers({});
+                setCurrentPart(sectionPractice.part);
+            }
             progressReadyRef.current = true;
             skipAutosaveRef.current = false;
             return;
@@ -630,7 +724,28 @@ export default function ReadingTestPage() {
 
                 if (cancelled) return;
 
-                // A test always starts fresh — never auto-restore a past submitted result.
+                if (remote?.submittedAt) {
+                    clearIeltsExamLocalDraft("reading", setId, testId);
+                    setAnswers(remote.answers);
+                    setCurrentPart(remote.currentPart as 1 | 2 | 3);
+                    if (
+                        remote.explanationsByQuestion &&
+                        Object.keys(remote.explanationsByQuestion).length > 0
+                    ) {
+                        const restored = restoreReadingReviewFromStored(
+                            remote.answers,
+                            remote.explanationsByQuestion,
+                        );
+                        setExplanationsByQuestion(restored.explanationsByQuestion);
+                        setSubmitResultsByQuestion(restored.submitResultsByQuestion);
+                    } else {
+                        setExplanationsByQuestion({});
+                        setSubmitResultsByQuestion({});
+                    }
+                    setSubmitted(true);
+                    return;
+                }
+
                 const best = pickBestInProgressDraft(localDraft, remote);
                 if (best) {
                     setAnswers(best.answers);

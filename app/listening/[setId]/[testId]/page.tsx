@@ -27,6 +27,7 @@ import {
 } from "@/lib/listening-part-content-utils";
 import { markListeningPartDailyTaskIfComplete } from "@/lib/daily-task-ielts-mark";
 import {
+  computeListeningBandFromAnswers,
   getPublicListening,
   parseStoredAnswers,
 } from "@/lib/listening-progress";
@@ -53,7 +54,7 @@ import {
 } from "@/lib/ielts-exam-local-draft";
 import { markLocalPracticeSectionComplete } from "@/lib/ielts-practice-section-progress";
 import { saveListeningExamProgress } from "@/lib/ielts-exam-save";
-import { listeningPracticeSectionKey } from "@/lib/listening-practice-catalog";
+import { listeningPracticeSectionKey } from "@/lib/ielts-practice-section-key";
 import { useIeltsExamAuthor } from "@/lib/use-ielts-exam-author";
 import { useIeltsSharedReviewSync } from "@/lib/use-ielts-shared-review-sync";
 import { authFetch } from "@/lib/auth-context";
@@ -154,6 +155,7 @@ export default function ListeningTestPage() {
   const focusFrom = Number(searchParams.get("from"));
   const focusTo = Number(searchParams.get("to"));
   const focusBlockKey = searchParams.get("block")?.trim() || "practice";
+  const autoRetake = searchParams.get("retake") === "1";
   const focusRange = useMemo(
     () =>
       focusPart >= 1 &&
@@ -530,8 +532,39 @@ export default function ListeningTestPage() {
     if (sectionKey) {
       markLocalPracticeSectionComplete("listening", sectionKey);
     }
-    // A test always resets on next visit — don't persist the submitted result.
-  }, [answers, focusBlockKey, focusRange, setId, testId, canEditAnswers, setHighlights]);
+    const submitPart = focusRange?.part ?? 1;
+    if (correctAnswers) {
+      const { correctCount, totalCount, band } = computeListeningBandFromAnswers(
+        answers,
+        correctAnswers,
+      );
+      void saveListeningExamProgress({
+        user,
+        username: ownUsername,
+        setId,
+        testId,
+        answers,
+        currentPart: submitPart,
+        submitted: true,
+        sectionKey,
+        historyPart: focusRange ? focusRange.part : null,
+        correctCount,
+        totalCount,
+        band,
+      });
+    } else {
+      void saveListeningExamProgress({
+        user,
+        username: ownUsername,
+        setId,
+        testId,
+        answers,
+        currentPart: submitPart,
+        submitted: true,
+        sectionKey,
+      });
+    }
+  }, [answers, correctAnswers, focusBlockKey, focusRange, setId, testId, user, ownUsername, canEditAnswers, setHighlights]);
   useEffect(() => {
     if (!setId || !testId) return;
     progressReadyRef.current = false;
@@ -601,8 +634,14 @@ export default function ListeningTestPage() {
 
         if (cancelled) return;
 
-        // A test always starts fresh — never auto-restore a past submitted result.
-        if (remote?.submittedAt) {
+        if (remote?.submittedAt && !autoRetake) {
+          clearIeltsExamLocalDraft("listening", setId, testId);
+          setAnswers(remote.answers);
+          setCurrentPart(resolvePart(remote.currentPart));
+          setSubmitted(true);
+          return;
+        }
+        if (remote?.submittedAt && autoRetake) {
           clearIeltsExamLocalDraft("listening", setId, testId);
           setAnswers({});
           setCurrentPart(resolvePart(null));
@@ -749,9 +788,16 @@ export default function ListeningTestPage() {
           exp?.evidenceText?.trim() || exp?.passageExplanation?.trim(),
         partContent: resolvedPartContent,
         testLabel: data ? `${data.set.title} — ${data.label}` : undefined,
+        // Loaded per part; questions on screen belong to the current part.
+        transcriptHtml:
+          Math.min(4, Math.floor((qNum - 1) / 10) + 1) === currentPart
+            ? rawTranscriptHtml
+            : undefined,
       });
     },
     [
+      rawTranscriptHtml,
+      currentPart,
       setId,
       testId,
       answers,

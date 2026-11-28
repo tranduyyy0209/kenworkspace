@@ -1,6 +1,5 @@
-import { buildReadingAnswerLocators } from "@/lib/reading-content";
+import { buildReadingAnswerLocators } from "@/lib/reading-answer-locators";
 import type { ReadingContentMap } from "@/lib/reading-content";
-import { getListeningTranscriptHtml } from "@/lib/listening-transcripts";
 import type { PartContentMap, Part1CellPart } from "@/lib/listening-part-content";
 import type { IeltsQuestionTutorContextPayload } from "@/lib/ielts-question-tutor-types";
 
@@ -19,6 +18,101 @@ export function stripHtmlToPlain(html: string, maxChars = MAX_PASSAGE_CHARS): st
     .replace(/\s+/g, " ")
     .trim();
   return plain.length > maxChars ? `${plain.slice(0, maxChars)}…` : plain;
+}
+
+/** Walk test content and return the instruction of the innermost block that
+ *  contains question `qNum` (word limits like "ONE WORD ONLY" live here). */
+export function findInstructionForQuestion(root: unknown, qNum: number): string | undefined {
+  const ref = new RegExp(`"(?:qNum|blank|questionNumber)":${qNum}(?!\\d)|"qNums":\\[[^\\]]*\\b${qNum}\\b`);
+  let found: string | undefined;
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child);
+      return;
+    }
+    const obj = node as Record<string, unknown>;
+    if (typeof obj.instruction === "string" && obj.instruction.trim()) {
+      if (!ref.test(JSON.stringify(obj))) return;
+      const sub = typeof obj.instructionSub === "string" ? obj.instructionSub.trim() : "";
+      found = [obj.instruction.trim(), sub].filter(Boolean).join(" ");
+    }
+    for (const value of Object.values(obj)) walk(value);
+  };
+  walk(root);
+  return found?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1000);
+}
+
+type LetterOption = { letter: string; text: string };
+
+function isLetterOptionList(v: unknown): v is LetterOption[] {
+  return (
+    Array.isArray(v) &&
+    v.length > 0 &&
+    v.every(
+      (o) =>
+        o &&
+        typeof o === "object" &&
+        typeof (o as LetterOption).letter === "string" &&
+        typeof (o as LetterOption).text === "string",
+    )
+  );
+}
+
+function questionTextOf(obj: Record<string, unknown>): string | undefined {
+  if (typeof obj.text === "string" && obj.text.trim()) return obj.text.trim();
+  if (typeof obj.textBefore === "string") {
+    const after = typeof obj.textAfter === "string" ? obj.textAfter : "";
+    return `${obj.textBefore} ____ ${after}`.replace(/\s+/g, " ").trim();
+  }
+  if (typeof obj.question === "string" && obj.question.trim()) return obj.question.trim();
+  return undefined;
+}
+
+/** Generic fallback for question types without a dedicated hint (TFNG, MCQ,
+ *  matching, sentence endings…): the question/statement text plus any A/B/C
+ *  option list from the question or its enclosing block. */
+export function findQuestionTextForQuestion(
+  root: unknown,
+  qNum: number,
+): { hint?: string; options?: string } {
+  let hint: string | undefined;
+  let options: string | undefined;
+  const fmt = (list: LetterOption[]) =>
+    list.map((o) => `${o.letter}. ${o.text}`).join("\n");
+
+  const walk = (node: unknown, blockOptions: string | undefined): boolean => {
+    if (!node || typeof node !== "object") return false;
+    if (Array.isArray(node)) {
+      return node.some((child) => walk(child, blockOptions));
+    }
+    const obj = node as Record<string, unknown>;
+    // Option lists declared on this object apply to everything beneath it.
+    let scoped = blockOptions;
+    for (const [key, value] of Object.entries(obj)) {
+      if (key !== "questions" && isLetterOptionList(value)) {
+        scoped = fmt(value);
+        break;
+      }
+    }
+    const matches =
+      obj.qNum === qNum ||
+      (Array.isArray(obj.qNums) && (obj.qNums as unknown[]).includes(qNum));
+    if (matches) {
+      const text = questionTextOf(obj);
+      if (text) {
+        hint = text;
+        options = scoped;
+        return true;
+      }
+    }
+    return Object.values(obj).some((value) => walk(value, scoped));
+  };
+  walk(root, undefined);
+  return {
+    hint: hint?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1500),
+    options: options?.slice(0, 3000),
+  };
 }
 
 export function listeningPartForQuestion(qNum: number): 1 | 2 | 3 | 4 {
@@ -219,10 +313,15 @@ export function buildListeningQuestionTutorContext(input: {
   bundledEvidence?: string;
   partContent?: PartContentMap | null;
   testLabel?: string;
+  /** Transcript HTML for the question's part (the page loads it per part). */
+  transcriptHtml?: string | null;
 }): IeltsQuestionTutorContextPayload {
   const part = listeningPartForQuestion(input.questionNumber);
-  const transcriptHtml = getListeningTranscriptHtml(input.setId, input.testId, part);
-  const questionHint = hintFromPartContent(input.partContent ?? null, input.questionNumber);
+  const transcriptHtml = input.transcriptHtml;
+  const partNode = input.partContent?.[`part${part}` as keyof PartContentMap];
+  const generic = findQuestionTextForQuestion(partNode, input.questionNumber);
+  const questionHint =
+    hintFromPartContent(input.partContent ?? null, input.questionNumber) ?? generic.hint;
 
   return {
     skill: "listening",
@@ -232,6 +331,8 @@ export function buildListeningQuestionTutorContext(input: {
     part,
     testLabel: input.testLabel,
     questionHint,
+    instruction: findInstructionForQuestion(partNode, input.questionNumber),
+    options: generic.options,
     userAnswer:
       typeof input.userAnswer === "string"
         ? input.userAnswer.trim() || "(blank)"
@@ -259,6 +360,8 @@ export function buildReadingQuestionTutorContext(input: {
   const part = readingPartForQuestion(input.questionNumber);
   const passage = input.content?.passages?.find((p) => p.part === part);
   const locators = buildReadingAnswerLocators(input.content ?? null, part);
+  const blocks = input.content?.parts?.[part]?.blocks;
+  const generic = findQuestionTextForQuestion(blocks, input.questionNumber);
 
   return {
     skill: "reading",
@@ -267,7 +370,9 @@ export function buildReadingQuestionTutorContext(input: {
     questionNumber: input.questionNumber,
     part,
     testLabel: input.testLabel,
-    questionHint: locators[input.questionNumber],
+    questionHint: locators[input.questionNumber] ?? generic.hint,
+    instruction: findInstructionForQuestion(blocks, input.questionNumber),
+    options: generic.options,
     userAnswer:
       typeof input.userAnswer === "string"
         ? input.userAnswer.trim() || "(blank)"
@@ -290,6 +395,7 @@ export function formatQuestionTutorContextBlock(
     ctx.testLabel ? `Test: ${ctx.testLabel}` : `Test: ${ctx.setId} ${ctx.testId}`,
     ctx.part != null ? `Part/section: ${ctx.part}` : null,
     `Question: ${ctx.questionNumber}`,
+    ctx.instruction ? `Instructions: ${ctx.instruction}` : null,
     ctx.questionHint ? `Question context: ${ctx.questionHint}` : null,
     ctx.options ? `Options:\n${ctx.options}` : null,
     ctx.userAnswer != null ? `Student answer: ${ctx.userAnswer}` : null,

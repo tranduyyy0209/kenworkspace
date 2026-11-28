@@ -1,3 +1,4 @@
+import { fetchIeltsTestData, isBrowser } from "./ielts-test-data-client";
 import type { ListeningTranscriptAnswerTiming } from "./listening-transcript-timeline-types";
 import type { ListeningTranscriptParagraphTiming } from "./listening-transcript-timeline-types";
 import {
@@ -28,6 +29,13 @@ function loadDurations(): Promise<Record<string, number>> {
     return durationsPromise;
 }
 
+/** One test's slice from /api/ielts-test-data (browser). */
+type PlaybackSlice = {
+    answers: Record<string, unknown>;
+    paragraphs: Record<string, unknown>;
+    durations: Record<string, number>;
+};
+
 type PlaybackData = {
     answers: Record<string, unknown>;
     paragraphs: Record<string, unknown>;
@@ -56,8 +64,13 @@ export async function getListeningAudioDurationSec(
     testId: string,
     part: number,
 ): Promise<number | undefined> {
+    const key = timelineKey(setId, testId, part);
+    if (isBrowser()) {
+        const slice = await fetchIeltsTestData<PlaybackSlice>("listening-playback", setId, testId);
+        return slice?.durations[key];
+    }
     const durations = await loadDurations();
-    return durations[timelineKey(setId, testId, part)];
+    return durations[key];
 }
 
 export async function buildListeningPlaybackTimelines(
@@ -74,7 +87,12 @@ export async function buildListeningPlaybackTimelines(
     const marks = extractAnswerMarksFromTranscriptHtml(transcriptHtml);
 
     const key = timelineKey(setId, testId, part);
-    const { answers: answerTimelines, paragraphs: paragraphTimelines } = await loadPlaybackData();
+    const { answers: answerTimelines, paragraphs: paragraphTimelines } = isBrowser()
+        ? ((await fetchIeltsTestData<PlaybackSlice>("listening-playback", setId, testId)) ?? {
+              answers: {},
+              paragraphs: {},
+          })
+        : await loadPlaybackData();
     const storedAnswers = (answerTimelines as Record<string, ListeningTranscriptAnswerTiming[]>)[key];
     const storedParagraphs = (paragraphTimelines as Record<string, ListeningTranscriptParagraphTiming[]>)[key];
 

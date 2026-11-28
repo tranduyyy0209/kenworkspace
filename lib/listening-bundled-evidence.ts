@@ -1,3 +1,4 @@
+import { fetchIeltsTestData, isBrowser } from "./ielts-test-data-client";
 import { parseExplanation } from "./ielts-explanation/parse-explanation";
 import type { ParsedExplanation } from "./ielts-explanation/types";
 import { engnovateListeningContentKeys } from "./engnovate-listening-generated/keys";
@@ -9,7 +10,7 @@ import type { DolListeningReviewRow } from "./dol-listening-import/types";
 import {
   listeningTestKey,
   parseEngnovateListeningCorrectAnswer,
-} from "./listening-answer-store";
+} from "./listening-answer-key";
 import type { EngnovateListeningEvidenceRow } from "./engnovate-listening-generated/evidence";
 import type { ListeningAnswer } from "./listening-data";
 
@@ -43,6 +44,15 @@ async function getEngnovateEvidenceRowsAsync(
   setId: string,
   testId: string,
 ): Promise<Record<number, EngnovateListeningEvidenceRow> | null> {
+  if (isBrowser()) {
+    // Only this test's rows — never download every test's evidence.
+    const rows = await fetchIeltsTestData<Record<number, EngnovateListeningEvidenceRow>>(
+      "listening-evidence",
+      setId,
+      testId,
+    );
+    return rows && Object.keys(rows).length > 0 ? rows : null;
+  }
   const engnovate = await loadEngnovateListeningEvidence();
   return getEngnovateEvidenceRows(setId, testId, engnovate);
 }
@@ -95,7 +105,6 @@ function parsedExplanationFromEngnovateRow(
     answer: answerLabel || undefined,
     evidenceText: evidence || undefined,
     passageExplanation: evidence || undefined,
-    answerExplanation: answerLabel ? `The answer is ${answerLabel}.` : undefined,
     raw: evidence || undefined,
   };
 }
@@ -113,7 +122,6 @@ function parsedExplanationFromDolRow(
     answer: answer || undefined,
     evidenceText: evidence || undefined,
     passageExplanation: evidence || undefined,
-    answerExplanation: answer ? `The answer is ${answer}.` : undefined,
     reasonForCorrectness: keywordBlock || undefined,
     whyOthersWrong: trapBlock || undefined,
     raw: [evidence, keywordBlock, trapBlock].filter(Boolean).join("\n\n") || undefined,

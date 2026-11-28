@@ -225,7 +225,7 @@ function renderInputPart(part: Extract<Part1CellPart, {
                         className={inputClass(correct, defaultWidth)}
                     />
                 )}
-                {!pdfMode && !showFeedback && correctText ? (
+                {!pdfMode && correctText ? (
                     <span className="inline-flex items-baseline gap-0.5 whitespace-nowrap">
                         <span className={ieltsCorrectAnswerArrowClass} aria-hidden>
                             →

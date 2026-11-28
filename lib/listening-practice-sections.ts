@@ -1,16 +1,16 @@
 import type { NotesNode } from "@/lib/listening-notes-schema";
-import {
-  getChooseTwoBlocksForPart,
-  type Part1CellPart,
-  type Part1NotesContentData,
-  type Part1Table4ColContentData,
-  type Part1TableContentData,
-  type Part1TablePlusNotesContentData,
-  type Part2ContentData,
-  type Part3ContentData,
-  type Part4ContentData,
-  type Part4NotesContentData,
-  type PartContentMap,
+import { getChooseTwoBlocksForPart } from "@/lib/listening-part-content-utils";
+import type {
+  Part1CellPart,
+  Part1NotesContentData,
+  Part1Table4ColContentData,
+  Part1TableContentData,
+  Part1TablePlusNotesContentData,
+  Part2ContentData,
+  Part3ContentData,
+  Part4ContentData,
+  Part4NotesContentData,
+  PartContentMap,
 } from "@/lib/listening-part-content";
 
 export type ListeningPracticeTypeSlug =

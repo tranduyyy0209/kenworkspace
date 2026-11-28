@@ -1,3 +1,4 @@
+export { getChooseTwoBlocksForPart } from "./listening-part-content-utils";
 import { engnovateListeningContentKeys } from "./engnovate-listening-generated/keys";
 import { engnovatePartContent } from "./engnovate-listening-generated/part-content";
 import { listeningPartContentCam1019 } from "./listening-part-content-cam10-19";
@@ -2003,14 +2004,4 @@ export function hasTestContent(setId: string, testId: string): boolean {
     key in listeningPartContentCam1019 ||
     key in listeningPartContentPatches
   );
-}
-export function getChooseTwoBlocksForPart(
-  partContent: PartContentMap,
-  part: 2 | 3,
-): ChooseTwoBlock[] | undefined {
-  if (part === 2)
-    return (partContent.part2 as Part2ContentData | undefined)?.chooseTwoBlocks;
-  if (part === 3)
-    return (partContent.part3 as Part3ContentData | undefined)?.chooseTwoBlocks;
-  return undefined;
 }

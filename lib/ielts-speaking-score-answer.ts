@@ -7,8 +7,8 @@ import {
 } from "@/lib/ielts-speaking-audio-storage";
 import { computeSpeakingFluency } from "@/lib/ielts-speaking-fluency";
 import {
-  buildSpeakingFeedbackRescorePrompt,
   buildSpeakingFeedbackSystemPrompt,
+  computeSpeakingOverallBand,
   buildSpeakingFeedbackUserText,
   parseSpeakingFeedbackJson,
   speakingBandsLookUniformlyScored,
@@ -144,6 +144,49 @@ async function requestSpeakingFeedbackSafe(
   }
 }
 
+const SPEAKING_CRITERIA = [
+  "fluency_coherence",
+  "lexical_resource",
+  "grammatical_range",
+  "pronunciation",
+] as const;
+
+/** Re-judge only the four bands when the first pass gave them all the same value. */
+async function rescoreSpeakingBandsOnly(
+  openai: OpenAI,
+  feedback: SpeakingFeedbackResult,
+  answerText: string,
+): Promise<SpeakingFeedbackResult> {
+  const summaries = SPEAKING_CRITERIA.map(
+    (k) => `${k}: band ${feedback.criteria[k].band} — ${feedback.criteria[k].summary}`,
+  ).join("\n");
+  const response = await openai.chat.completions.create({
+    model: feedbackTextFallbackModel(),
+    temperature: 0.2,
+    max_tokens: 120,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "system",
+        content:
+          "You are an IELTS Speaking examiner. A first pass gave all four criteria the same band, which is rarely accurate. Using the answer and the examiner notes, re-judge each criterion independently (whole bands 0-9; keep a band if it is truly justified). Return ONLY JSON: {\"fluency_coherence\": n, \"lexical_resource\": n, \"grammatical_range\": n, \"pronunciation\": n}",
+      },
+      { role: "user", content: `${answerText}\n\nFirst-pass notes:\n${summaries}` },
+    ],
+  });
+  const raw = response.choices[0]?.message?.content?.trim();
+  if (!raw) return feedback;
+  const bands = JSON.parse(raw) as Record<string, unknown>;
+  const criteria = { ...feedback.criteria };
+  for (const k of SPEAKING_CRITERIA) {
+    const n = Number(bands[k]);
+    if (Number.isFinite(n)) {
+      criteria[k] = { ...criteria[k], band: Math.min(9, Math.max(0, Math.round(n))) };
+    }
+  }
+  return { ...feedback, criteria, overall_band: computeSpeakingOverallBand(criteria) };
+}
+
 export type ScoreSpeakingAnswerInput = {
   questionId: string;
   question: string;
@@ -260,17 +303,10 @@ export async function scoreSpeakingAnswer(
   );
 
   if (speakingBandsLookUniformlyScored(feedback.criteria)) {
+    // Bands-only second look (~50 output tokens) instead of regenerating the
+    // whole feedback JSON — the full re-run doubled scoring time (~12s → ~25s).
     try {
-      feedback = await requestSpeakingFeedbackSafe(
-        openai,
-        input.part,
-        locale,
-        userParts,
-        textOnlyUserText,
-        [extraSystem, buildSpeakingFeedbackRescorePrompt(locale)]
-          .filter(Boolean)
-          .join("\n\n"),
-      );
+      feedback = await rescoreSpeakingBandsOnly(openai, feedback, textOnlyUserText);
     } catch {
       /* keep first pass */
     }

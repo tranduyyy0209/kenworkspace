@@ -35,3 +35,17 @@ export type IeltsHubCard = {
   speakingPracticeTopicIds?: string[];
   speakingGuideIdeaCount?: number;
 };
+
+/** Hub card lists built on the server (from the big test-data modules) and
+ *  passed to the client hub, so the browser never bundles every test. */
+export type IeltsHubData = {
+  cards: IeltsHubCard[];
+  sectionCards: IeltsHubCard[];
+  practiceTypeOptions: Array<{ label: string; count: number }>;
+  libraryStats: {
+    testCount: number;
+    passageCount: number;
+    sectionCount: number;
+    questionTypeCount: number;
+  };
+};

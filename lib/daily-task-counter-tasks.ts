@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
 import {
+  CHESS_ANALYSIS_DAILY_COUNTER_KEY,
+  CHESS_ANALYSIS_DAILY_TASK_ID,
   CHESS_PUZZLES_DAILY_TARGET,
   DEFAULT_DAILY_TASK_TEMPLATES,
 } from "@/lib/daily-task-defaults";
@@ -35,6 +37,7 @@ export const DAILY_COUNTER_TASKS: Record<string, { counterKey: string }> = {
   vocab_10: { counterKey: "vocab_ai" },
   vocab_practice_daily: { counterKey: "vocab_practice" },
   chess_puzzles_15: { counterKey: "chess" },
+  [CHESS_ANALYSIS_DAILY_TASK_ID]: { counterKey: CHESS_ANALYSIS_DAILY_COUNTER_KEY },
   diary_write: { counterKey: "diary_words" },
   [IELTS_WRITING_DAILY_TASK_ID]: { counterKey: IELTS_WRITING_WORDS_COUNTER_KEY },
 };

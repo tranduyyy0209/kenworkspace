@@ -1,8 +1,14 @@
 "use client";
 
-import type { IeltsHubSkill } from "@/lib/ielts-hub-types";
+import type { IeltsHubData, IeltsHubSkill } from "@/lib/ielts-hub-types";
 import { IeltsHubContent } from "@/components/ielts/hub/IeltsHubContent";
 
-export function IeltsHubSkillBody({ skill }: { skill: IeltsHubSkill }) {
-  return <IeltsHubContent key={skill} skill={skill} />;
+export function IeltsHubSkillBody({
+  skill,
+  data,
+}: {
+  skill: IeltsHubSkill;
+  data: IeltsHubData;
+}) {
+  return <IeltsHubContent key={skill} skill={skill} data={data} />;
 }

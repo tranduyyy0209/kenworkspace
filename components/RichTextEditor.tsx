@@ -668,13 +668,19 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
         return false;
       },
       handleDrop: (_view, event, _slice, moved) => {
+        // Moving text within the editor is fine.
         if (moved) return false;
         const dt = event.dataTransfer;
-        if (!dt?.files?.length) return false;
-        const imageFiles = Array.from(dt.files).filter((f) =>
+        const imageFiles = Array.from(dt?.files ?? []).filter((f) =>
           f.type.startsWith("image/"),
         );
-        if (!imageFiles.length) return false;
+        if (!imageFiles.length) {
+          // Block text dragged in from elsewhere on the page (e.g. a selected
+          // prompt sentence or "Your answer…" label accidentally dragged while
+          // highlighting) — it silently ended up inside essays. Paste still works.
+          event.preventDefault();
+          return true;
+        }
         event.preventDefault();
         void (async () => {
           const ed = editorRef.current;

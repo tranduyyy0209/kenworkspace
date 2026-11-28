@@ -39,22 +39,9 @@ import { useIeltsExamSelection } from "@/hooks/use-ielts-exam-selection";
 import { useEssayToolbarKeyboard } from "@/hooks/use-essay-toolbar-keyboard";
 import type { RichTextEditorHandle } from "@/components/RichTextEditor";
 import { parseStoredWritingFeedback } from "@/lib/ielts-writing-feedback-parse";
-import {
-    emptyGuideProgress,
-    getWritingTask1Guide,
-    mergeGuideSentencesToHtml,
-    parseGuideProgress,
-    type WritingTask1GuideProgress,
-} from "@/lib/writing-task1-guide";
 import type { WritingProgressFeedback } from "@/lib/writing-progress";
-import { WritingTask1GuidePanel } from "@/components/ielts-writing/WritingTask1GuidePanel";
 import { WritingTask1SplitLayout } from "@/components/ielts-writing/WritingTask1SplitLayout";
-import { WritingTask2GuideWorkspace } from "@/components/ielts-writing/WritingTask2GuideWorkspace";
-import {
-    emptyTask2GuideProgress,
-    parseTask2GuideProgress,
-    type WritingTask2GuideProgress,
-} from "@/lib/writing-task2-guide";
+import { WritingIdeasPanel } from "@/components/ielts-writing/WritingIdeasPanel";
 import { useWritingFeedback } from "@/components/ielts/use-writing-feedback";
 const RichTextEditor = dynamic(
     () => import("@/components/RichTextEditor").then((m) => m.RichTextEditor),
@@ -78,28 +65,9 @@ export default function WritingTestPage() {
     const testId = params.testId ?? "";
     const data = useMemo(() => getWritingTest(setId, testId), [setId, testId]);
     const content = useMemo(() => getWritingContent(setId, testId), [setId, testId]);
-    const task1Guide = useMemo(
-        () =>
-            content?.task1.prompt
-                ? getWritingTask1Guide(setId, testId, {
-                      prompt: content.task1.prompt,
-                  })
-                : null,
-        [setId, testId, content?.task1.prompt],
-    );
-    const showTask1GuideTab = Boolean(content?.task1.prompt);
-    const showTask2GuideTab = Boolean(content?.task2?.prompt);
-    const [task1Mode, setTask1Mode] = useState<"free" | "guide">("free");
-    const [guideProgress, setGuideProgress] = useState<WritingTask1GuideProgress>(
-        () => emptyGuideProgress(task1Guide?.sentences.length ?? 9),
-    );
     const [writingFeedback, setWritingFeedback] = useState<WritingProgressFeedback>({});
-    const [guideMergedHint, setGuideMergedHint] = useState(false);
     const [task1Html, setTask1Html] = useState("");
     const [task2Html, setTask2Html] = useState("");
-    const [task2Mode, setTask2Mode] = useState<"free" | "guide">("free");
-    const [task2GuideProgress, setTask2GuideProgress] =
-        useState<WritingTask2GuideProgress>(emptyTask2GuideProgress);
     const [shareCopied, setShareCopied] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const { highlights, setHighlights } = useIeltsSharedReviewSync(
@@ -258,13 +226,6 @@ export default function WritingTestPage() {
         if (!setId || !testId) return;
         progressReadyRef.current = false;
         skipAutosaveRef.current = true;
-        setTask1Mode("free");
-        setTask2Mode("free");
-        setGuideMergedHint(false);
-        if (task1Guide) {
-            setGuideProgress(emptyGuideProgress(task1Guide.sentences.length));
-        }
-        setTask2GuideProgress(emptyTask2GuideProgress());
         let cancelled = false;
         void (async () => {
             try {
@@ -278,19 +239,6 @@ export default function WritingTestPage() {
                     const storedT2 = parseStoredWritingFeedback(row.feedback?.task2);
                     if (storedT1) hydrateTask1(storedT1);
                     if (storedT2) hydrateTask2(storedT2);
-                    if (task1Guide && row.feedback?.task1Guide) {
-                        setGuideProgress(
-                            parseGuideProgress(
-                                row.feedback.task1Guide,
-                                task1Guide.sentences.length,
-                            ),
-                        );
-                    }
-                    if (row.feedback?.task2Guide) {
-                        setTask2GuideProgress(
-                            parseTask2GuideProgress(row.feedback.task2Guide),
-                        );
-                    }
                     return;
                 }
                 const row = await getPublicWritingByUsername(authorUsername, setId, testId);
@@ -309,7 +257,7 @@ export default function WritingTestPage() {
         return () => {
             cancelled = true;
         };
-    }, [setId, testId, user, authorUsername, isViewingOther, task1Guide, hydrateTask1, hydrateTask2]);
+    }, [setId, testId, user, authorUsername, isViewingOther, hydrateTask1, hydrateTask2]);
 
     useEffect(() => {
         if (task1Feedback?.feedback) {
@@ -348,11 +296,7 @@ export default function WritingTestPage() {
                 testId,
                 task1Html,
                 task2Html,
-                feedback: {
-                    ...writingFeedback,
-                    ...(task1Guide ? { task1Guide: guideProgress } : {}),
-                    ...(showTask2GuideTab ? { task2Guide: task2GuideProgress } : {}),
-                },
+                feedback: writingFeedback,
             }).then((result) => {
                 if (!result.ok) return;
                 setSaveHint("saved");
@@ -368,23 +312,7 @@ export default function WritingTestPage() {
             });
         }, AUTOSAVE_MS);
         return () => window.clearTimeout(timer);
-    }, [task1Html, task2Html, setId, testId, user, ownUsername, canEditAnswers, writingFeedback, task1Guide, guideProgress, showTask2GuideTab, task2GuideProgress]);
-
-    const handleTask2EssayHtmlSync = useCallback((html: string) => {
-        setTask2Html(html);
-    }, []);
-
-    const handleMergeGuideToEssay = useCallback(() => {
-        if (!task1Guide) return;
-        const html = mergeGuideSentencesToHtml(
-            guideProgress.sentenceDrafts,
-            task1Guide,
-        );
-        setTask1Html(html);
-        setTask1Mode("free");
-        setGuideMergedHint(true);
-        window.setTimeout(() => setGuideMergedHint(false), 4000);
-    }, [task1Guide, guideProgress]);
+    }, [task1Html, task2Html, setId, testId, user, ownUsername, canEditAnswers, writingFeedback]);
 
     const shareUrl =
         typeof window !== "undefined"
@@ -650,81 +578,13 @@ export default function WritingTestPage() {
                 <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
                   {t("writingTask1")}
                 </h2>
-                {task1Mode !== "guide" ? (
-                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    {t("writingTask1Desc")}
-                  </p>
-                ) : null}
+                <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                  {t("writingTask1Desc")}
+                </p>
               </div>
-              {showTask1GuideTab ? (
-                <div
-                  className="inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 dark:border-zinc-700 dark:bg-zinc-800"
-                  role="tablist"
-                  aria-label={t("writingTask1")}
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={task1Mode === "free"}
-                    onClick={() => setTask1Mode("free")}
-                    className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
-                      task1Mode === "free"
-                        ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100"
-                        : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-                    }`}
-                  >
-                    {t("writingTabFreeWrite")}
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={task1Mode === "guide"}
-                    onClick={() => setTask1Mode("guide")}
-                    className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
-                      task1Mode === "guide"
-                        ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100"
-                        : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-                    }`}
-                  >
-                    {t("writingTabGuided")}
-                  </button>
-                </div>
-              ) : null}
             </div>
-            {task1Mode === "guide" && task1Guide ? (
-              <>
-                {guideMergedHint ? (
-                  <p className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-                    {t("writingGuideMergedToast")}
-                  </p>
-                ) : null}
-                <WritingTask1SplitLayout
-                  imageUrl={content.task1.imageUrl}
-                  imageAlt={t("writingTask1ImageAlt")}
-                  prompt={
-                    <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-900 dark:text-zinc-100 sm:text-[15px] sm:leading-7">
-                      <HighlightableSegment id="writing-task1-prompt">
-                        {content.task1.prompt}
-                      </HighlightableSegment>
-                    </p>
-                  }
-                >
-                  <WritingTask1GuidePanel
-                    guide={task1Guide}
-                    prompt={content.task1.prompt}
-                    imageUrl={content.task1.imageUrl}
-                    referenceVisualShownAside
-                    progress={guideProgress}
-                    readOnly={!canEditAnswers}
-                    locale={locale}
-                    onProgressChange={setGuideProgress}
-                    onMergeToEssay={handleMergeGuideToEssay}
-                    t={t}
-                  />
-                </WritingTask1SplitLayout>
-              </>
-            ) : (
               <WritingTask1SplitLayout
+                resizableKey="writing-t1-split"
                 imageUrl={content.task1.imageUrl}
                 imageAlt={t("writingTask1ImageAlt")}
                 prompt={
@@ -735,6 +595,12 @@ export default function WritingTestPage() {
                   </p>
                 }
               >
+                <WritingIdeasPanel
+                  task={1}
+                  prompt={content.task1.prompt}
+                  imageUrl={content.task1.imageUrl}
+                  locale={locale}
+                />
                 <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
                   {t("writingTask1Label")}
                 </label>
@@ -790,7 +656,6 @@ export default function WritingTestPage() {
                   />
                 ) : null}
               </WritingTask1SplitLayout>
-            )}
           </section>
 
           
@@ -799,40 +664,6 @@ export default function WritingTestPage() {
               <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
                 {t("writingTask2")}
               </h2>
-              {showTask2GuideTab ? (
-                <div
-                  className="inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 dark:border-zinc-700 dark:bg-zinc-800"
-                  role="tablist"
-                  aria-label={t("writingTask2")}
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={task2Mode === "free"}
-                    onClick={() => setTask2Mode("free")}
-                    className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
-                      task2Mode === "free"
-                        ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100"
-                        : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-                    }`}
-                  >
-                    {t("writingTabFreeWrite")}
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={task2Mode === "guide"}
-                    onClick={() => setTask2Mode("guide")}
-                    className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
-                      task2Mode === "guide"
-                        ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100"
-                        : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-                    }`}
-                  >
-                    {t("writingTabGuidedT2")}
-                  </button>
-                </div>
-              ) : null}
             </div>
             <p className="mb-1 text-xs text-zinc-500 dark:text-zinc-400">
               {t("writingTask2Desc")}
@@ -844,72 +675,8 @@ export default function WritingTestPage() {
                 </HighlightableSegment>
               </p>
             </div>
-            {task2Mode === "guide" && showTask2GuideTab ? (
-              <WritingTask2GuideWorkspace
-                prompt={content.task2.prompt}
-                progress={task2GuideProgress}
-                readOnly={!canEditAnswers}
-                onProgressChange={setTask2GuideProgress}
-                onEssayHtmlSync={handleTask2EssayHtmlSync}
-                locale={locale}
-                t={t}
-                editorPanel={
-                  <>
-                    <RichTextEditor
-                      ref={task2EditorRef}
-                      readOnly={!canEditAnswers}
-                      value={task2Html}
-                      onChange={setTask2Html}
-                      placeholder={t("writingTask2Placeholder")}
-                      minHeightClassName="min-h-[300px]"
-                      essayNoteHighlights={task2EssayNotes}
-                      essayNoteSegmentId={WRITING_ESSAY_SEGMENT_IDS.task2}
-                      onEssayNoteMarkClick={openEssayNoteEdit}
-                      onNoteShortcut={() => beginAddEssayNote(2)}
-                    />
-                <WritingReviewButton
-                  task={2}
-                  wordCount={task2Words}
-                  minWords={minWordsT2}
-                  loading={loadingTask === 2}
-                  disabled={!content}
-                  onClick={() => {
-                    clearError();
-                    void requestFeedback({
-                      task: 2,
-                      prompt: content.task2.prompt,
-                      imageUrl: null,
-                      essayHtml: task2Html,
-                    });
-                  }}
-                  t={t}
-                />
-                {errorTask?.task === 2 ? (
-                  <p
-                    className="mt-2 text-sm text-rose-600 dark:text-rose-400"
-                    role="alert"
-                  >
-                    {errorTask.message === "too_short"
-                      ? t("writingFeedbackErrorShort")
-                      : errorTask.message === "network"
-                        ? t("writingFeedbackErrorNetwork")
-                        : t("writingFeedbackErrorGeneric")}
-                  </p>
-                ) : null}
-                {task2Feedback ? (
-                  <WritingFeedbackPanel
-                    task={2}
-                    feedback={task2Feedback.feedback}
-                    uniformBands={task2Feedback.uniformBands}
-                    onDismiss={clearTask2}
-                    t={t}
-                  />
-                ) : null}
-                  </>
-                }
-              />
-            ) : (
               <>
+                <WritingIdeasPanel task={2} prompt={content.task2.prompt} locale={locale} />
                 <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
                   {t("writingTask2Label")}
                 </label>
@@ -961,7 +728,6 @@ export default function WritingTestPage() {
                   />
                 ) : null}
               </>
-            )}
           </section>
           {toolbar && (
             <IeltsExamLookupStack

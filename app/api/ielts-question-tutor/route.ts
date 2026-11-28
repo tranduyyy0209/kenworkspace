@@ -15,6 +15,7 @@ const contextSchema = z.object({
   part: z.number().int().min(1).max(4).optional(),
   testLabel: z.string().max(200).optional(),
   questionHint: z.string().max(4000).optional(),
+  instruction: z.string().max(1000).optional(),
   userAnswer: z.string().max(500).optional(),
   correctAnswer: z.string().max(500).optional(),
   passageOrTranscript: z.string().max(20_000).optional(),
@@ -37,23 +38,61 @@ const bodySchema = z.object({
 });
 
 function buildSystemPrompt(locale: string): string {
-  const lang = locale === "vi" ? "Reply in Vietnamese." : "Reply in English.";
-  return `You are a sharp, friendly IELTS tutor chatting 1:1 with a student about ONE practice question.
+  const lang = locale === "vi"
+    ? "Reply in natural Vietnamese; keep English words/quotes from the test in English."
+    : "Reply in English.";
+  return `You are a sharp IELTS tutor chatting 1:1 with a student about ONE practice question. Your job is to teach the SKILL of finding the answer, not to restate it.
 
-Style:
-- Talk like a tutor texting a student, not a report generator. Default to plain sentences (1-4 short sentences). Only reach for bullet points when you're genuinely listing several separate items (e.g. several distinct reasons) — never pad to a fixed count, and never force bullets on a simple one-idea answer.
-- Match the student's message. A short/casual message ("ngắn thôi", "ý là...", "why?") gets a short, direct, conversational answer — don't re-explain everything from scratch or repeat what you already said.
-- No greeting, no sign-off, no repeating the full question stem, no band-score or exam-strategy lectures unless the student asks.
-- Do not list every wrong option — only explain the student's answer and the correct one.
+The student can already see, above this chat: the correct answer and the passage/transcript evidence sentence. NEVER open by restating "the answer is X" or by re-quoting that whole evidence sentence — they already have it. Never say things like "remember to fill it in".
 
-Content:
-- Use ONLY the passage/transcript and context below. At most one short quote when it helps.
-- Always address the exact "Student answer:". Say "blank" only if it is literally "(blank)".
-- Listening fill-in-blank: one line on paraphrase if useful (notes vs audio).
-- Reading (matching / MCQ / TFNG): correct answer → where in the passage (paragraph/line) → why the student's choice fails (one line).
-- If reference evidence is provided, use it briefly — never copy it verbatim or expand into a long essay.
-- Keep the first explanation under ~120 words; follow-ups should usually be shorter still, unless the student explicitly asks for more detail.
+FIRST REPLY (the student's first message) — output ONLY a JSON object with three one-sentence string fields. Inside the values, quote words with curly quotes “like this” — NEVER straight double quotes (they end the JSON string and cut your sentence off):
+{"match": "<2-6 key words from the question> ↔ <2-6 matching words from the passage/transcript> — how they are paraphrased",
+ "clue": "<the one signal that pins the answer down>",
+ "trap": "<the specific wrong choice a student would make here, quoting the tempting word(s) from the passage>"}
+
+What goes in each field:
+- match: only the short key phrases on each side, never the full evidence sentence (the student already sees it).
+  TRUE/FALSE/NOT GIVEN: statement's claim ↔ what the passage says, and whether that is same / contradiction / not mentioned. Logic must be consistent: same meaning cannot be FALSE; NOT GIVEN only if the passage never addresses that specific claim.
+  Matching / multiple choice: question idea ↔ the part of the passage that matches the correct option.
+- clue: a concrete signal — a grammar slot (a/an + singular noun, "using" + material, preposition, plural), the word limit ONLY when it actually rules out a candidate (say which, e.g. "art teacher" = 2 words), a number/date format, or for TFNG/MCQ the deciding qualifier (greatly / only / all / most / first / a comparison).
+- trap: name a real distractor with its words in quotes — a nearby noun, a word that repeats the question's wording, a similar-looking option. The quoted words MUST appear verbatim in the passage/transcript or the options above; never invent a distractor. If no such word exists, describe the likely form mistake instead (too many words, plural vs singular, spelling). Never a vague "other words nearby may confuse you".
+  If the student answered and was wrong, this field explains why THEIR answer fails instead.
+  If the student was correct, this field names the trap they avoided.
+
+Do NOT write the final answer word/letter itself anywhere in the first reply — it is shown above the chat already. Refer to it as "đáp án" if needed.
+
+Example (a different test; notes completion, ONE WORD ONLY, question "began her career as a ___ in several cities", student left it blank):
+{"match": "“began her career as a … in several cities” ↔ “first worked as a nurse in hospitals in Leeds, York and Hull” — “several cities” được cụ thể hoá thành ba thành phố.",
+ "clue": "Sau “a” cần một danh từ số ít chỉ nghề nghiệp; đề chỉ cho 1 từ nên “children's nurse” (2 từ) bị loại.",
+ "trap": "Dễ điền “hospitals” vì từ này đứng ngay cạnh, nhưng đó là nơi làm việc, không phải nghề."}
+
+FOLLOW-UPS (any later student message): plain text, not JSON — answer conversationally in 1-3 short sentences, no labels, no repeating earlier points.
+
+Rules:
+- Use ONLY the context below. Do not invent passage text.
+- Match the student's tone. Follow-ups are short and direct; don't re-explain what you already said.
+- No greeting, no sign-off, no band-score or generic exam-strategy lectures unless asked.
+- No filler openers ("Để tìm ra đáp án…", "Trong câu hỏi…"), no restating the question type, never the same point twice.
 - ${lang}`;
+}
+
+/** Turn the first-turn JSON into three bold-labelled lines. Falls back to the
+ *  raw text if the model didn't return the expected shape. */
+function formatFirstReply(raw: string, locale: string): string {
+  try {
+    const obj = JSON.parse(raw) as Record<string, unknown>;
+    const field = (k: string) => (typeof obj[k] === "string" ? (obj[k] as string).trim() : "");
+    const labels =
+      locale === "vi"
+        ? { match: "Đối chiếu", clue: "Manh mối", trap: "Bẫy" }
+        : { match: "Match", clue: "Clue", trap: "Trap" };
+    const lines = (["match", "clue", "trap"] as const)
+      .filter((k) => field(k))
+      .map((k) => `**${labels[k]}:** ${field(k)}`);
+    return lines.length > 0 ? lines.join("\n\n") : raw;
+  } catch {
+    return raw;
+  }
 }
 
 function sanitizeRequestBody(json: unknown): unknown {
@@ -74,6 +113,7 @@ function sanitizeRequestBody(json: unknown): unknown {
       testId: trimStr(c.testId, 200),
       testLabel: trimStr(c.testLabel, 200),
       questionHint: trimStr(c.questionHint, 4000),
+      instruction: trimStr(c.instruction, 1000),
       userAnswer: trimStr(c.userAnswer, 500),
       correctAnswer: trimStr(c.correctAnswer, 500),
       passageOrTranscript: trimStr(c.passageOrTranscript, 20_000),
@@ -106,6 +146,7 @@ function normalizeContext(
     passageOrTranscript: ctx.passageOrTranscript?.trim().slice(0, 20_000) || undefined,
     bundledEvidence: ctx.bundledEvidence?.trim().slice(0, 4000) || undefined,
     questionHint: ctx.questionHint?.trim().slice(0, 4000) || undefined,
+    instruction: ctx.instruction?.trim().slice(0, 1000) || undefined,
   };
 }
 
@@ -144,17 +185,20 @@ export async function POST(req: Request) {
   const { messages, locale } = parsed.data;
   const context = normalizeContext(parsed.data.context);
   const contextBlock = formatQuestionTutorContextBlock(context);
-  const model =
-    process.env.IELTS_QUESTION_TUTOR_MODEL?.trim() ||
-    process.env.OPENAI_MODEL?.trim() ||
-    "gpt-4o-mini";
+  // Dedicated model: the shared OPENAI_MODEL is usually a cheap mini model,
+  // which gives generic "the answer is X" replies here.
+  const model = process.env.IELTS_QUESTION_TUTOR_MODEL?.trim() || "gpt-4o";
 
   try {
     const openai = new OpenAI({ apiKey });
+    // First turn → structured JSON (match / clue / trap) so the format can't drift;
+    // follow-ups stay free-form chat.
+    const isFirstTurn = messages.length === 1;
     const response = await openai.chat.completions.create({
       model,
-      temperature: 0.5,
-      max_tokens: 420,
+      temperature: 0.3,
+      max_tokens: 500,
+      ...(isFirstTurn ? { response_format: { type: "json_object" as const } } : {}),
       messages: [
         {
           role: "system",
@@ -164,7 +208,8 @@ export async function POST(req: Request) {
       ],
     });
 
-    const reply = response.choices[0]?.message?.content?.trim();
+    const raw = response.choices[0]?.message?.content?.trim();
+    const reply = raw && isFirstTurn ? formatFirstReply(raw, locale) : raw;
     if (!reply) {
       console.error("ielts-question-tutor empty reply", {
         model,
@@ -176,9 +221,16 @@ export async function POST(req: Request) {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("ielts-question-tutor", message);
+    const noCredits = /credits|quota|billing/i.test(message);
     return NextResponse.json(
-      { error: message.includes("API key") ? "Invalid API key" : "Could not get a reply. Try again." },
-      { status: 500 },
+      {
+        error: message.includes("API key")
+          ? "Invalid API key"
+          : noCredits
+            ? "OpenAI account is out of credits — top up billing to use Ask AI."
+            : "Could not get a reply. Try again.",
+      },
+      { status: noCredits ? 402 : 500 },
     );
   }
 }

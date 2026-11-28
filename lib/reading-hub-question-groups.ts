@@ -1,8 +1,8 @@
-import type { ReadingPracticeTypeSlug } from "@/lib/reading-practice-catalog";
+import type { ReadingPracticeTypeSlug } from "@/lib/reading-practice-types";
 import {
   READING_PRACTICE_TYPES,
   isReadingPracticeTypeSlug,
-} from "@/lib/reading-practice-catalog";
+} from "@/lib/reading-practice-types";
 import type { IeltsHubCard } from "@/lib/ielts-hub-types";
 
 export type ReadingQuestionGroupId =

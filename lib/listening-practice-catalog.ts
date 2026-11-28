@@ -1,3 +1,5 @@
+import { listeningPracticeSectionKey } from "@/lib/ielts-practice-section-key";
+export { listeningPracticeSectionKey };
 import { listeningSets } from "@/lib/listening-data";
 import { getPartContent, hasTestContent } from "@/lib/listening-part-content";
 import {
@@ -35,15 +37,6 @@ export type ListeningPracticeSection = {
   type: ListeningPracticeTypeSlug;
   blockKey: string;
 };
-
-export function listeningPracticeSectionKey(
-  section: Pick<
-    ListeningPracticeSection,
-    "setId" | "testId" | "part" | "questionStart" | "questionEnd" | "blockKey"
-  >,
-): string {
-  return `${section.setId}|${section.testId}|p${section.part}|q${section.questionStart}-${section.questionEnd}|${section.blockKey}`;
-}
 
 export function listeningPracticeSectionHref(
   section: ListeningPracticeSection,

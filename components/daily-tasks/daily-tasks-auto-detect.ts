@@ -23,6 +23,11 @@ import {
   IELTS_WRITING_WORDS_COUNTER_KEY,
 } from "@/lib/daily-ielts-writing-task";
 
+import {
+  CHESS_ANALYSIS_DAILY_COUNTER_KEY,
+  CHESS_ANALYSIS_DAILY_TASK_ID,
+} from "@/lib/daily-task-defaults";
+
 const marked = new Set<string>();
 
 function localDate(): string {
@@ -63,6 +68,7 @@ export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
   vocab_10: { counterKey: "vocab_ai" },
   vocab_practice_daily: { counterKey: "vocab_practice" },
   chess_puzzles_15: { counterKey: "chess" },
+  [CHESS_ANALYSIS_DAILY_TASK_ID]: { counterKey: CHESS_ANALYSIS_DAILY_COUNTER_KEY },
   diary_write: { counterKey: "diary_words" },
   [IELTS_WRITING_DAILY_TASK_ID]: { counterKey: IELTS_WRITING_WORDS_COUNTER_KEY },
 };
@@ -238,4 +244,10 @@ export function tryIncrementChessPuzzleCounter(puzzleId: string): void {
   if (sessionStorage.getItem(dedupeKey)) return;
   sessionStorage.setItem(dedupeKey, "1");
   void incrementDailyCounter("chess", "chess_puzzles_15");
+}
+
+/** +1 toward Game analysis (3/day) each time a game review finishes. */
+export function incrementChessAnalysisCounter(): void {
+  if (typeof window === "undefined") return;
+  void incrementDailyCounter(CHESS_ANALYSIS_DAILY_COUNTER_KEY, CHESS_ANALYSIS_DAILY_TASK_ID);
 }
