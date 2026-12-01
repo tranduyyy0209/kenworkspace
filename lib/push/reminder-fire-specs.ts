@@ -19,7 +19,7 @@ export type ReminderFireSpec = {
   offsetMs: number;
   kind: string;
   title: string;
-  /** `whenLocal` = date/time string in push display TZ (from CALENDAR_EVENT_STORAGE_TIMEZONE). */
+  /** `whenLocal` = date/time string in push display TZ (Vietnam). */
   calendarBody: (eventTitle: string, whenLocal: string) => string;
   scheduleBody: (
     booker: string,

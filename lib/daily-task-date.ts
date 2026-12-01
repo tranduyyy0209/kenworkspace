@@ -1,11 +1,12 @@
 import {
+  DEFAULT_APP_TIMEZONE,
   appLocalDateYmd,
   appLocalHour,
   getMsUntilAppMidnight,
 } from "@/lib/app-timezone";
 
-/** Daily Tasks calendar day — Vietnam (independent of app-wide US Eastern). */
-export const DAILY_TASK_TIMEZONE = "Asia/Ho_Chi_Minh";
+/** Daily Tasks calendar day — Vietnam (same as app timezone). */
+export const DAILY_TASK_TIMEZONE = DEFAULT_APP_TIMEZONE;
 
 export function getDailyTaskTimeZone(): string {
   return DAILY_TASK_TIMEZONE;

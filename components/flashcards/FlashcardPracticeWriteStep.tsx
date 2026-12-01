@@ -35,6 +35,10 @@ type Props = {
   onSkip?: () => void;
   vocabGateSubmit?: boolean;
   gateDefinition?: string;
+  /** Identifies the word shown in the gate so the server checks THAT word
+   *  (not whatever the scheduler has pending). */
+  gateCardId?: string | null;
+  gateWordKey?: string;
   embeddedInGate?: boolean;
   onGatePassed?: () => void;
   hideWordCue?: boolean;
@@ -62,6 +66,8 @@ export function FlashcardPracticeWriteStep({
   onSkip,
   vocabGateSubmit = false,
   gateDefinition,
+  gateCardId,
+  gateWordKey,
   embeddedInGate = false,
   onGatePassed,
   hideWordCue = false,
@@ -155,6 +161,8 @@ export function FlashcardPracticeWriteStep({
                   sentence: trimmed,
                   expectedCorrection,
                   ...(gateDefinition ? { definition: gateDefinition } : {}),
+                  ...(gateCardId ? { cardId: gateCardId } : {}),
+                  ...(gateWordKey ? { wordKey: gateWordKey } : {}),
                 }
               : {
                   word: target.word,

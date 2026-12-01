@@ -1,6 +1,6 @@
 import { appLocalDateYmd } from "@/lib/app-timezone";
 
-/** Calendar date as YYYY-MM-DD in app timezone (US Eastern). */
+/** Calendar date as YYYY-MM-DD in app timezone (Vietnam). */
 export function localDateYmd(d: Date): string {
   return appLocalDateYmd(d);
 }

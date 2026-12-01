@@ -43,7 +43,7 @@ exception when duplicate_object then null; end $$;
 -- day_start_hour, threshold_pct) without touching task tables.
 create table if not exists public.user_streak_prefs (
   user_id uuid primary key references public.auth_users (id) on delete cascade,
-  timezone text not null default 'America/New_York',
+  timezone text not null default 'Asia/Ho_Chi_Minh',
   day_start_hour int not null default 0 check (day_start_hour between 0 and 23),
   threshold_pct int not null default 100 check (threshold_pct between 50 and 100),
   streak_enabled boolean not null default true,

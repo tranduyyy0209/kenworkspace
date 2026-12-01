@@ -1,7 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { getCalendarEventStorageTimeZone } from "@/lib/calendar/event-start-utc";
 
-/** Same as calendar event wall clock: push bodies show app timezone (US Eastern). */
+/** Same as calendar event wall clock: push bodies show app timezone (Vietnam). */
 export function getPushNotificationTimeZone(): string {
   return getCalendarEventStorageTimeZone();
 }

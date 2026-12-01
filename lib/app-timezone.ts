@@ -1,46 +1,15 @@
 import { fromZonedTime, toZonedTime } from "date-fns-tz";
 
-/** App-wide timezone for calendar, push quiet hours, etc. (US Eastern). Daily Tasks use {@link DAILY_TASK_TIMEZONE} in lib/daily-task-date.ts. */
-export const DEFAULT_APP_TIMEZONE = "America/New_York";
+/** App-wide timezone for calendar, daily tasks, push quiet hours, etc. — Vietnam only. */
+export const DEFAULT_APP_TIMEZONE = "Asia/Ho_Chi_Minh";
 
-/** Legacy VN zones — migrated to {@link DEFAULT_APP_TIMEZONE}. */
-export const LEGACY_VN_APP_TIMEZONES = new Set([
-  "Asia/Ho_Chi_Minh",
-  "Asia/Bangkok",
-  "Asia/Saigon",
-]);
-
-function readTimeZoneFromEnv(): string | null {
-  if (typeof window !== "undefined") {
-    const pub =
-      process.env.NEXT_PUBLIC_APP_TIMEZONE?.trim() ||
-      process.env.NEXT_PUBLIC_CALENDAR_EVENT_STORAGE_TIMEZONE?.trim();
-    if (pub) return pub;
-  }
-  return (
-    process.env.APP_TIMEZONE?.trim() ||
-    process.env.CALENDAR_EVENT_STORAGE_TIMEZONE?.trim() ||
-    process.env.NEXT_PUBLIC_APP_TIMEZONE?.trim() ||
-    process.env.NEXT_PUBLIC_CALENDAR_EVENT_STORAGE_TIMEZONE?.trim() ||
-    null
-  );
-}
-
-/** IANA zone for calendar wall clock, daily-task dates, push quiet hours. */
+/** IANA zone for calendar wall clock, daily-task dates, push quiet hours. Always Vietnam. */
 export function getAppTimeZone(): string {
-  const raw = readTimeZoneFromEnv();
-  if (!raw || LEGACY_VN_APP_TIMEZONES.has(raw)) {
-    return DEFAULT_APP_TIMEZONE;
-  }
-  return raw;
+  return DEFAULT_APP_TIMEZONE;
 }
 
-export function normalizeAppTimeZone(tz: string | null | undefined): string {
-  const trimmed = tz?.trim();
-  if (!trimmed || LEGACY_VN_APP_TIMEZONES.has(trimmed)) {
-    return DEFAULT_APP_TIMEZONE;
-  }
-  return trimmed;
+export function normalizeAppTimeZone(_tz?: string | null): string {
+  return DEFAULT_APP_TIMEZONE;
 }
 
 /** `YYYY-MM-DD` in the app timezone (not browser local). */

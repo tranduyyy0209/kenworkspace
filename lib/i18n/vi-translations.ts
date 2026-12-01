@@ -360,12 +360,12 @@ export const viTranslations = {
     studySchedulePrevYear: "Năm trước",
     studyScheduleNextYear: "Năm sau",
     studyScheduleTzLabel: "Hiển thị giờ",
-    studyScheduleTzVN: "Giờ Mỹ (ET)",
+    studyScheduleTzVN: "Giờ VN",
     studyScheduleTzLocal: "Máy",
     studyScheduleTzHint:
-      "Dữ liệu lưu theo ngày lịch giờ Mỹ (US Eastern) và khung 30 phút. Chế độ Máy vẫn 48 hàng cho một ngày lịch 00:00–24:00 theo timezone trình duyệt; mỗi hàng map sang đúng ô lưu trữ app.",
+      "Dữ liệu lưu theo ngày lịch giờ Việt Nam và khung 30 phút. Chế độ Máy vẫn 48 hàng cho một ngày lịch 00:00–24:00 theo timezone trình duyệt; mỗi hàng map sang đúng ô lưu trữ app.",
     studyScheduleFooterHint:
-      "Lưu server • Giờ Mỹ: 48 hàng = một ngày app (khóa slot) • Máy: 48 hàng = một ngày theo TZ máy (nhãn giờ địa phương, ô map sang app) • 3 cột đầu cùng một người mỗi khung; 2 cột sau cùng một người • Khung đã qua (theo thời điểm kết thúc giờ Mỹ) khóa • Chọn tên trên và click/kéo ô • Double-click đổi tên • CSV đúng với lưới đang xem",
+      "Lưu server • Giờ VN: 48 hàng = một ngày app (khóa slot) • Máy: 48 hàng = một ngày theo TZ máy (nhãn giờ địa phương, ô map sang app) • 3 cột đầu cùng một người mỗi khung; 2 cột sau cùng một người • Khung đã qua (theo thời điểm kết thúc giờ VN) khóa • Chọn tên trên và click/kéo ô • Double-click đổi tên • CSV đúng với lưới đang xem",
     studyScheduleLoadFailed: "Không tải được lịch chung. Thử lại.",
     studyScheduleSaveFailed: "Không lưu được. Kiểm tra mạng và thử lại.",
     studyScheduleRetry: "Thử lại",
@@ -739,7 +739,7 @@ export const viTranslations = {
     calendarTimePlaceholder: "HH:MM",
     calendarTzLabel: "Quy đổi giờ (tuỳ chọn)",
     calendarTzHint:
-      "Giờ bắt đầu/kết thúc được hiểu theo giờ Mỹ (US Eastern), rồi lưu theo múi lưu trữ lịch để nhắc.",
+      "Giờ bắt đầu/kết thúc được hiểu theo giờ Việt Nam, rồi lưu theo múi lưu trữ lịch để nhắc.",
     calendarNotesLabel: "Ghi chú",
     calendarNotesOptional: "(tuỳ chọn)",
     calendarNotesPlaceholder: "vd. Địa điểm, link họp…",
@@ -754,7 +754,7 @@ export const viTranslations = {
     calendarRepeatWeeklyHint:
       "Mỗi thứ đã chọn sẽ lặp đủ số tuần bên dưới — không cần chọn ngày kết thúc riêng.",
     calendarTzNoConversion: "Không quy đổi (mặc định)",
-    calendarTzVN: "Giờ Mỹ (ET) → lưu trữ",
+    calendarTzVN: "Giờ VN → lưu trữ",
     calendarSearchNoResults: "Không có sự kiện khớp tìm kiếm.",
     calendarSearchEmpty: "Chưa có sự kiện.",
     calendarStatusEnded: "Đã xong",

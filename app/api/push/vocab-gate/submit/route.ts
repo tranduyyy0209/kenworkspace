@@ -16,11 +16,15 @@ import { incrementVocabReminderOnPass } from "@/lib/push/increment-vocab-reminde
 import { bumpVocabPushOffset } from "@/lib/push/send-vocab-reminder";
 import { VOCAB_AI_DAILY_TARGET } from "@/lib/vocab-ai-daily";
 import { supabaseForUserData } from "@/lib/supabase-server";
+import { resolveVocabGateChallenge } from "@/lib/vocab-gate-challenge-server";
 
 const bodySchema = z.object({
   sentence: z.string().min(3).max(1200),
   expectedCorrection: z.string().min(1).max(1200).optional(),
   definition: z.string().max(2000).optional(),
+  /** The word actually shown in the popup (e.g. user clicked a flashcard). */
+  cardId: z.string().max(200).optional(),
+  wordKey: z.string().max(400).optional(),
 });
 
 /** POST — check sentence for pending gate word; advance queue on `good`. */
@@ -61,18 +65,26 @@ export async function POST(req: Request) {
   }
 
   const gate = gates.get(user.id);
-  if (!gate) {
+  const hints = {
+    cardId: body.cardId?.trim() || undefined,
+    wordKey: body.wordKey?.trim() || undefined,
+  };
+  const challenge = await resolveVocabGateChallenge(db, user.id, gate, hints);
+  if (!challenge) {
     return NextResponse.json(
       { error: "No pending vocabulary challenge" },
       { status: 404 },
     );
   }
+  /** Only clear/advance the scheduled gate when the user answered that word. */
+  const answersScheduledGate =
+    !!gate && gate.word_key === challenge.wordKey;
 
   try {
     const raw = await checkFlashcardSentence({
-      word: gate.word,
+      word: challenge.word,
       sentence: body.sentence,
-      definition: body.definition?.trim() || gate.definition,
+      definition: body.definition?.trim() || challenge.definition,
     });
     const result = honorAppliedModelCorrection(
       body.sentence,
@@ -85,9 +97,11 @@ export async function POST(req: Request) {
     let reminderTarget: number | undefined;
     let reminderCompleted: boolean | undefined;
     if (passed) {
-      await completeVocabPushGatePass(db, user.id, () =>
-        bumpVocabPushOffset(db, user.id, 1),
-      );
+      if (answersScheduledGate) {
+        await completeVocabPushGatePass(db, user.id, () =>
+          bumpVocabPushOffset(db, user.id, 1),
+        );
+      }
       const counter = await incrementVocabReminderOnPass(db, user.id);
       reminderCount = counter.value;
       reminderCompleted = counter.completed;

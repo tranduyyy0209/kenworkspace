@@ -366,12 +366,12 @@ export const enTranslations = {
     studySchedulePrevYear: "Previous year",
     studyScheduleNextYear: "Next year",
     studyScheduleTzLabel: "Times shown in",
-    studyScheduleTzVN: "US Eastern",
+    studyScheduleTzVN: "Vietnam",
     studyScheduleTzLocal: "Local",
     studyScheduleTzHint:
-      "Data is saved in US Eastern calendar dates and 30-minute slots. Local mode shows 48 rows for one calendar day, 00:00–24:00 in your browser's time zone; each row maps to the matching app slot for load/save.",
+      "Data is saved in Vietnam calendar dates and 30-minute slots. Local mode shows 48 rows for one calendar day, 00:00–24:00 in your browser's time zone; each row maps to the matching app slot for load/save.",
     studyScheduleFooterHint:
-      "Saved on the server for everyone signed in • US Eastern: 48 rows = one app day (slot keys) • Local: 48 rows = one local day (labels in your TZ; cells map to app keys) • Columns 1–3 share one person per time; columns 4–5 share another • Past slots (by real end time in US Eastern) are locked • Click/drag with the brushes above • Double-click headers to rename • CSV matches the grid you see",
+      "Saved on the server for everyone signed in • Vietnam: 48 rows = one app day (slot keys) • Local: 48 rows = one local day (labels in your TZ; cells map to app keys) • Columns 1–3 share one person per time; columns 4–5 share another • Past slots (by real end time in Vietnam) are locked • Click/drag with the brushes above • Double-click headers to rename • CSV matches the grid you see",
     studyScheduleLoadFailed: "Could not load the shared schedule. Try again.",
     studyScheduleSaveFailed:
       "Could not save. Check your connection and try again.",
@@ -746,7 +746,7 @@ export const enTranslations = {
     calendarTimePlaceholder: "HH:MM",
     calendarTzLabel: "Time conversion (optional)",
     calendarTzHint:
-      "Start/end are interpreted as US Eastern local time, then stored in the calendar storage timezone for reminders.",
+      "Start/end are interpreted as Vietnam local time, then stored in the calendar storage timezone for reminders.",
     calendarNotesLabel: "Notes",
     calendarNotesOptional: "(optional)",
     calendarNotesPlaceholder: "e.g. Location, meeting link…",
@@ -761,7 +761,7 @@ export const enTranslations = {
     calendarRepeatWeeklyHint:
       "Each selected weekday repeats for the number of weeks below — no separate end date needed.",
     calendarTzNoConversion: "No conversion (default)",
-    calendarTzVN: "US Eastern → storage",
+    calendarTzVN: "Vietnam → storage",
     calendarSearchNoResults: "No events match your search.",
     calendarSearchEmpty: "No events yet.",
     calendarStatusEnded: "Ended",

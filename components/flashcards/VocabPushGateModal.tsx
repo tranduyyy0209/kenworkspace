@@ -327,6 +327,8 @@ export function VocabPushGateModal({
             vocabGateSubmit
             embeddedInGate
             gateDefinition={editDefinition.trim() || undefined}
+            gateCardId={challenge!.flashcardId}
+            gateWordKey={challenge!.wordKey}
             onGatePassed={handleGatePassed}
           />
         </div>
