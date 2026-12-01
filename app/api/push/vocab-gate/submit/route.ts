@@ -124,6 +124,22 @@ export async function POST(req: Request) {
       );
     }
     console.error("vocab-gate submit", e);
-    return NextResponse.json({ error: "Grammar check failed" }, { status: 500 });
+    const status = (e as { status?: number } | null)?.status;
+    if (status === 429) {
+      return NextResponse.json(
+        { error: "OpenAI: out of credits / rate limited — check billing" },
+        { status: 503 },
+      );
+    }
+    const detail =
+      e instanceof Error
+        ? e.message.slice(0, 300)
+        : typeof e === "object" && e && "message" in e
+          ? String((e as { message: unknown }).message).slice(0, 300)
+          : undefined;
+    return NextResponse.json(
+      { error: "Grammar check failed", detail },
+      { status: 500 },
+    );
   }
 }

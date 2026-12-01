@@ -57,7 +57,7 @@ export function TranslatePopupPanel() {
                     setError(
                         data.error ??
                             (r.status === 401
-                                ? "Log in at kenworkspace.netlify.app first, then try again."
+                                ? "Log in at kentranworkspace.netlify.app first, then try again."
                                 : "Translation failed"),
                     );
                     return;

@@ -7,5 +7,5 @@ export function getSiteUrl(): string {
       return `${u.protocol}//${u.host}`;
     } catch {}
   }
-  return "https://kenworkspace.netlify.app";
+  return "https://kentranworkspace.netlify.app";
 }

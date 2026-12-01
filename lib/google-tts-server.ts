@@ -57,7 +57,7 @@ export async function fetchGoogleTranslateTtsMp3(
   const res = await fetch(url.toString(), {
     headers: {
       "User-Agent":
-        "Mozilla/5.0 (compatible; KenWorkspace/1.0; +https://kenworkspace.netlify.app)",
+        "Mozilla/5.0 (compatible; KenWorkspace/1.0; +https://kentranworkspace.netlify.app)",
     },
     signal: AbortSignal.timeout(12_000),
   });

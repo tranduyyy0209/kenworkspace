@@ -6,7 +6,7 @@
 // @author       Ken
 // @match        http://localhost:3000/*
 // @match        http://127.0.0.1:3000/*
-// @match        https://kenworkspace.netlify.app/*
+// @match        https://kentranworkspace.netlify.app/*
 // @match        *://*.chess.com/*
 // @run-at       document-start
 // @grant        GM_xmlhttpRequest
@@ -15,7 +15,7 @@
 // @grant        GM_addStyle
 // @connect      localhost
 // @connect      127.0.0.1
-// @connect      kenworkspace.netlify.app
+// @connect      kentranworkspace.netlify.app
 // ==/UserScript==
 
 /**
@@ -29,7 +29,7 @@
 (function () {
   "use strict";
 
-  const DEFAULT_KEN_APP_URL = "https://kenworkspace.netlify.app";
+  const DEFAULT_KEN_APP_URL = "https://kentranworkspace.netlify.app";
   const AUTH_KEY = "ken-auth-token";
   /** Paste env CHESS_COM_GATE_TOKEN here if localStorage sync fails. */
   const GATE_TOKEN_FALLBACK = "";
@@ -38,7 +38,7 @@
   const isKen =
     host === "localhost" ||
     host === "127.0.0.1" ||
-    host.includes("kenworkspace.netlify.app");
+    host.includes("kentranworkspace.netlify.app");
   const isChess = host.endsWith("chess.com");
 
   if (isKen) {

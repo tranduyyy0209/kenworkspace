@@ -37,7 +37,7 @@ function VocabPopupLoginGate({ children }: { children: React.ReactNode }) {
           Log in to Ken Workspace to save vocabulary.
         </p>
         <p className="max-w-xs text-xs text-zinc-500 dark:text-zinc-400">
-          Open kenworkspace.netlify.app, sign in, then run the bookmarklet again.
+          Open kentranworkspace.netlify.app, sign in, then run the bookmarklet again.
         </p>
         <button
           type="button"
