@@ -3,7 +3,7 @@ import { resolveAppCalendarDate } from "@/lib/daily-task-date";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { normalizeDailyTaskHref } from "@/lib/daily-task-href";
-import { DAILY_TASK_HREF_EDITABLE_IDS } from "@/lib/daily-task-groups";
+import { DAILY_TASK_HREF_EDITABLE_IDS, isOtherDailyTaskId } from "@/lib/daily-task-groups";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -77,6 +77,17 @@ export async function PATCH(req: Request, { params }: Ctx) {
         : "/";
   }
 
+  if ("groupName" in body) {
+    if (!isOtherDailyTaskId(id)) {
+      return NextResponse.json(
+        { error: "Built-in grouped tasks (Reading/IELTS/Vocab/Chess) can't change group" },
+        { status: 400 },
+      );
+    }
+    const g = typeof body.groupName === "string" ? body.groupName.trim().slice(0, 40) : "";
+    update.group_name = g || null;
+  }
+
   if (Object.keys(update).length === 0) {
     return NextResponse.json({ error: "No fields to update" }, { status: 400 });
   }
@@ -95,8 +106,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
   // moved at or below the counter, ensure the task is ticked.
   // No-op for non-counter tasks.
   let recomputed: { ticked: boolean; counter: number } | null = null;
-  if (newTargetCount !== undefined && COUNTER_KEY_FOR_TASK[id]) {
-    const counterKey = COUNTER_KEY_FOR_TASK[id];
+  // Custom tasks with a target use their own id as the counter key.
+  const counterKeyForTask =
+    COUNTER_KEY_FOR_TASK[id] ?? (id.startsWith("manual_") ? id : undefined);
+  if (newTargetCount !== undefined && counterKeyForTask) {
+    const counterKey = counterKeyForTask;
     const { data: counterRow } = await db
       .from("daily_task_counters")
       .select("value")
@@ -119,14 +133,18 @@ export async function PATCH(req: Request, { params }: Ctx) {
       );
       recomputed = { ticked: true, counter };
     } else {
-      // Only drop auto-detected ticks; leave manual ticks alone.
-      await db
+      // Only drop auto-detected ticks; leave manual ticks alone — except on
+      // custom counted tasks, where the counter is the only source of "done".
+      let del = db
         .from("daily_tasks")
         .delete()
         .eq("user_id", user.id)
         .eq("task_date", clientDate)
-        .eq("task_key", id)
-        .eq("auto_detected", true);
+        .eq("task_key", id);
+      if (!(id.startsWith("manual_") && newTargetCount != null)) {
+        del = del.eq("auto_detected", true);
+      }
+      await del;
       recomputed = { ticked: false, counter };
     }
   }

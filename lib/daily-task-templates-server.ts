@@ -16,6 +16,7 @@ type TemplateRow = {
   sort_order: number;
   target_count: number | null;
   is_default: boolean;
+  group_name?: string | null;
 };
 
 export type DailyTaskTemplateClient = {
@@ -25,6 +26,7 @@ export type DailyTaskTemplateClient = {
   sortOrder: number;
   targetCount: number | null;
   isDefault: boolean;
+  groupName: string | null;
 };
 
 function toClient(row: TemplateRow): DailyTaskTemplateClient {
@@ -35,6 +37,7 @@ function toClient(row: TemplateRow): DailyTaskTemplateClient {
     sortOrder: row.sort_order,
     targetCount: row.target_count,
     isDefault: row.is_default,
+    groupName: row.group_name?.trim() || null,
   };
 }
 
@@ -44,7 +47,7 @@ async function fetchUserTemplates(
 ): Promise<TemplateRow[]> {
   const { data } = await db
     .from("daily_task_templates")
-    .select("id, label, href, sort_order, target_count, is_default")
+    .select("*")
     .eq("user_id", userId)
     .order("sort_order", { ascending: true });
   return (data ?? []) as TemplateRow[];

@@ -7,15 +7,25 @@ import {
   type MockScoreAggregate,
 } from "@/lib/ielts-speaking-mock-score";
 import {
-  criteriaBandsFromFeedback,
+  type SpeakingCriteriaBandAverages,
   type SpeakingPart,
 } from "@/lib/ielts-speaking-feedback";
 import type { TranslationKey } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n-provider";
 import { useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 
 const PART_ORDER: SpeakingPart[] = ["1", "2", "3"];
+
+const CRITERIA: {
+  key: keyof SpeakingCriteriaBandAverages;
+  labelKey: TranslationKey;
+}[] = [
+  { key: "fluency_coherence", labelKey: "speakingFeedbackCriterionFC" },
+  { key: "lexical_resource", labelKey: "speakingFeedbackCriterionLR" },
+  { key: "grammatical_range", labelKey: "speakingFeedbackCriterionGRA" },
+  { key: "pronunciation", labelKey: "speakingFeedbackCriterionPron" },
+];
 
 const PART_TITLE: Record<SpeakingPart, TranslationKey> = {
   "1": "speakingPart1",
@@ -37,16 +47,8 @@ export function SpeakingMockResults({
 }) {
   const { t } = useI18n();
   const singleQuestion = variant === "singleQuestion";
-  const [expandedId, setExpandedId] = useState<string | null>(
-    result.questions.find((q) => q.feedback)?.questionId ?? null,
-  );
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const titleKey = singleQuestion
-    ? "speakingCamPracticeResultsTitle"
-    : "speakingMockResultsTitle";
-  const subtitleKey = singleQuestion
-    ? "speakingCamPracticeResultsSubtitle"
-    : "speakingMockResultsSubtitle";
   const closeKey = singleQuestion
     ? "speakingCamQuestionPracticeBack"
     : "speakingMockResultsClose";
@@ -54,98 +56,90 @@ export function SpeakingMockResults({
     ? "speakingCamPracticeBand"
     : "speakingMockOverallBand";
 
+  const scoredCount = result.questions.filter((q) => q.overall_band != null).length;
+  const totalCount = result.questions.length;
+
   return (
-    <div className="flex w-full max-w-2xl flex-col gap-6 text-center">
-      <div>
-        <h2 className="text-xl font-semibold text-emerald-700 dark:text-emerald-400">
-          {t(titleKey)}
-        </h2>
-        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-          {t(subtitleKey)}
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
+      {uploadSkippedCount > 0 ? (
+        <p className="text-center text-xs text-amber-700 dark:text-amber-400">
+          {t("speakingExamRunnerUploadSkipped").replace(
+            "{n}",
+            String(uploadSkippedCount),
+          )}
         </p>
-        {uploadSkippedCount > 0 ? (
-          <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
-            {t("speakingExamRunnerUploadSkipped").replace(
-              "{n}",
-              String(uploadSkippedCount),
-            )}
-          </p>
+      ) : null}
+
+      {/* Score summary: overall band + four criteria, visible without scrolling. */}
+      <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+        <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
+          <div className="flex shrink-0 flex-col items-center sm:w-36 sm:border-r sm:border-zinc-200 sm:pr-5 sm:dark:border-zinc-700">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+              {t(overallLabelKey)}
+            </p>
+            <p className="mt-1 font-mono text-5xl font-bold tabular-nums text-zinc-900 dark:text-zinc-50">
+              {formatBandDisplay(result.mockOverallBand)}
+            </p>
+            {!singleQuestion && totalCount > 0 ? (
+              <p className="mt-1 text-[11px] text-zinc-500">
+                {t("speakingMockScoredCount")
+                  .replace("{scored}", String(scoredCount))
+                  .replace("{total}", String(totalCount))}
+              </p>
+            ) : null}
+          </div>
+          <div className="grid w-full flex-1 grid-cols-2 gap-2 sm:grid-cols-4">
+            {CRITERIA.map(({ key, labelKey }) => {
+              const band = result.criteriaOverall?.[key];
+              return (
+                <div
+                  key={key}
+                  className="rounded-xl bg-zinc-50 px-3 py-2.5 text-center dark:bg-zinc-800/70"
+                >
+                  <p className="font-mono text-xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                    {band != null ? formatBandDisplay(band) : "—"}
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-tight text-zinc-500 dark:text-zinc-400">
+                    {t(labelKey)}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {!singleQuestion ? (
+          <div className="mt-4 grid grid-cols-3 gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+            {PART_ORDER.map((part) => {
+              const ps = result.parts[part];
+              return (
+                <div key={part} className="text-center">
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {t(PART_TITLE[part])}
+                  </p>
+                  <SpeakingCriteriaBandTooltip
+                    criteria={result.criteriaByPart[part]}
+                    className="inline-block"
+                  >
+                    <p className="font-mono text-lg font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                      {formatBandDisplay(ps?.band ?? null)}
+                    </p>
+                  </SpeakingCriteriaBandTooltip>
+                </div>
+              );
+            })}
+          </div>
         ) : null}
       </div>
 
-      <div className="rounded-2xl border-2 border-amber-500/40 bg-amber-50/80 px-6 py-5 dark:border-amber-600/50 dark:bg-amber-950/30">
-        <p className="text-xs font-semibold uppercase tracking-wide text-amber-800/80 dark:text-amber-300/90">
-          {t(overallLabelKey)}
-        </p>
-        <SpeakingCriteriaBandTooltip
-          criteria={result.criteriaOverall}
-          className="mt-1 inline-block"
-        >
-          <p className="font-mono text-5xl font-bold tabular-nums text-amber-900 dark:text-amber-100">
-            {formatBandDisplay(result.mockOverallBand)}
-          </p>
-        </SpeakingCriteriaBandTooltip>
-        {(() => {
-          const scored = result.questions.filter(
-            (q) => q.overall_band != null,
-          ).length;
-          const total = result.questions.length;
-          if (total === 0) return null;
-          return (
-            <p className="mt-1 text-[10px] text-amber-900/60 dark:text-amber-200/60">
-              {t("speakingMockScoredCount")
-                .replace("{scored}", String(scored))
-                .replace("{total}", String(total))}
-            </p>
-          );
-        })()}
-      </div>
-
-      {!singleQuestion ? (
-      <div className="grid grid-cols-3 gap-3 text-left">
-        {PART_ORDER.map((part) => {
-          const ps = result.parts[part];
-          return (
-            <div
-              key={part}
-              className="rounded-xl border border-zinc-200 bg-white px-3 py-3 dark:border-zinc-600 dark:bg-zinc-800"
-            >
-              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                {t(PART_TITLE[part])}
-              </p>
-              <SpeakingCriteriaBandTooltip
-                criteria={result.criteriaByPart[part]}
-                className="mt-1 inline-block"
-              >
-                <p className="font-mono text-2xl font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
-                  {formatBandDisplay(ps?.band ?? null)}
-                </p>
-              </SpeakingCriteriaBandTooltip>
-              {ps ? (
-                <p className="mt-0.5 text-[10px] text-zinc-500">
-                  {t("speakingMockPartQuestions").replace(
-                    "{n}",
-                    String(ps.questionCount),
-                  )}
-                </p>
-              ) : (
-                <p className="mt-0.5 text-[10px] text-zinc-400">
-                  {t("speakingMockPartNoScore")}
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      ) : null}
-
-      <div className="max-h-[min(42vh,28rem)] w-full overflow-y-auto rounded-xl border border-zinc-200 bg-white text-left dark:border-zinc-700 dark:bg-zinc-800/80">
-        <p className="sticky top-0 border-b border-zinc-200 bg-zinc-50 px-4 py-2 text-xs font-semibold text-zinc-700 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
+      {/* Detail: collapsed by default; flows with the page (no nested scroll box). */}
+      <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
+        <p className="border-b border-zinc-100 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
           {singleQuestion
             ? t("speakingCamPracticeFeedback")
             : t("speakingMockPerQuestion")}
         </p>
-        <ul className="divide-y divide-zinc-100 dark:divide-zinc-700">
+        <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
           {result.questions.map((q) => {
             const open = expandedId === q.questionId;
             const hasFeedback = Boolean(q.feedback);
@@ -153,41 +147,35 @@ export function SpeakingMockResults({
               <li key={q.questionId}>
                 <button
                   type="button"
-                  onClick={() =>
-                    setExpandedId(open ? null : q.questionId)
-                  }
+                  onClick={() => setExpandedId(open ? null : q.questionId)}
                   disabled={!hasFeedback}
-                  className="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-zinc-50 disabled:cursor-default dark:hover:bg-zinc-800/80"
+                  aria-expanded={open}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-zinc-50 disabled:cursor-default dark:hover:bg-zinc-800/60"
                 >
-                  {hasFeedback ? (
-                    open ? (
-                      <ChevronDown className="h-4 w-4 shrink-0 text-zinc-400" />
-                    ) : (
-                      <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
-                    )
-                  ) : (
-                    <span className="inline-block h-4 w-4 shrink-0" />
-                  )}
                   <span className="min-w-0 flex-1">
-                    <span className="text-xs text-zinc-500">{q.progressLabel}</span>
-                    <span className="mt-0.5 block truncate text-sm font-medium text-zinc-800 dark:text-zinc-100">
-                      {q.questionText.slice(0, 120)}
-                      {q.questionText.length > 120 ? "…" : ""}
+                    {!singleQuestion ? (
+                      <span className="text-[11px] text-zinc-500">{q.progressLabel}</span>
+                    ) : null}
+                    <span className="block truncate text-sm font-medium text-zinc-800 dark:text-zinc-100">
+                      {singleQuestion
+                        ? t("speakingMockShowDetail")
+                        : q.questionText}
                     </span>
                   </span>
-                  <SpeakingCriteriaBandTooltip
-                    criteria={criteriaBandsFromFeedback(q.feedback)}
-                    className="shrink-0"
-                  >
-                    <span className="font-mono text-lg font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
-                      {q.overall_band != null
-                        ? formatBandDisplay(q.overall_band)
-                        : "—"}
+                  {!singleQuestion ? (
+                    <span className="font-mono text-base font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                      {q.overall_band != null ? formatBandDisplay(q.overall_band) : "—"}
                     </span>
-                  </SpeakingCriteriaBandTooltip>
+                  ) : null}
+                  {hasFeedback ? (
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-zinc-400 transition ${open ? "rotate-180" : ""}`}
+                      aria-hidden
+                    />
+                  ) : null}
                 </button>
                 {open && q.feedback ? (
-                  <div className="border-t border-zinc-100 px-2 pb-3 pt-2 dark:border-zinc-700">
+                  <div className="border-t border-zinc-100 px-3 pb-3 pt-2 dark:border-zinc-800">
                     <SpeakingFeedbackPanel
                       part={q.part}
                       feedback={q.feedback}
@@ -212,7 +200,7 @@ export function SpeakingMockResults({
       <button
         type="button"
         onClick={onClose}
-        className="mx-auto rounded-xl bg-amber-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-amber-700 dark:bg-amber-700 dark:hover:bg-amber-600"
+        className="mx-auto rounded-xl bg-zinc-900 px-6 py-2.5 text-sm font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
       >
         {t(closeKey)}
       </button>

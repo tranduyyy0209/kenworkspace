@@ -212,6 +212,16 @@ export function SpeakingCamTestView({
     void refreshCamHistory();
   }, [refreshProgress, refreshCamHistory]);
 
+  /**
+   * Parts already fully recorded when the page first loaded (possibly on an earlier day).
+   * Only a part that becomes complete while the page is open counts for today's task —
+   * otherwise reopening an old finished test would tick today's Speaking for free.
+   */
+  const initiallyCompletePartsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    initiallyCompletePartsRef.current = null;
+  }, [setId, testId]);
+
   useEffect(() => {
     if (Object.keys(progress).length === 0) return;
     const questions = [
@@ -219,12 +229,18 @@ export function SpeakingCamTestView({
       ...content.part2.map((q) => ({ id: camQuestionId(setId, testId, "2", q.number), part: "2" as const })),
       ...content.part3.map((q) => ({ id: camQuestionId(setId, testId, "3", q.number), part: "3" as const })),
     ];
-    for (const part of ["1", "2", "3"] as const) {
-      if (isSpeakingPartFullyRecorded(questions, progress, part)) {
-        markSpeakingPracticeDailyTask();
-        break;
-      }
+    const complete = (["1", "2", "3"] as const).filter((part) =>
+      isSpeakingPartFullyRecorded(questions, progress, part),
+    );
+    if (initiallyCompletePartsRef.current === null) {
+      initiallyCompletePartsRef.current = new Set(complete);
+      return;
     }
+    const baseline = initiallyCompletePartsRef.current;
+    if (complete.some((part) => !baseline.has(part))) {
+      markSpeakingPracticeDailyTask();
+    }
+    initiallyCompletePartsRef.current = new Set([...baseline, ...complete]);
   }, [progress, content, setId, testId]);
 
   const exam = camExamFromContent(setId, testId, content, topicName);

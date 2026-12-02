@@ -2488,3 +2488,12 @@ html[data-sidebar-open="false"] .ielts-exam {
   background-color: #0c4a6e80;
   color: #bae6fd;
 }
+
+/* Work KB: passage cited by the AI answer (CSS Custom Highlight API). */
+::highlight(kb-source) {
+  background-color: rgb(253 224 71 / 0.7);
+  color: inherit;
+}
+.dark ::highlight(kb-source) {
+  background-color: rgb(161 98 7 / 0.7);
+}

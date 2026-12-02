@@ -27,6 +27,7 @@ import {
   Headphones,
   History,
   Home,
+  Landmark,
   Languages,
   Layers,
   LayoutDashboard,
@@ -147,6 +148,7 @@ const dictionarySectionLinks: {
   { href: "/library", labelKey: "library", icon: LibraryBig },
   { href: "/flashcards", labelKey: "languageVocabulary", icon: NotebookText },
   { href: "/notes", labelKey: "notes", icon: FileText },
+  { href: "/kb", labelKey: "kbDocs", icon: Landmark },
 ];
 
 /** Accent nav rows: clearer active + hover (neutral zinc palette) */

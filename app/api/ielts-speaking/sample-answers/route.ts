@@ -104,18 +104,24 @@ export async function POST(req: Request) {
     }
 
     let sample = parseSampleAnswerOne(raw, part);
-    if (sample && !isSampleAnswerBand65Quality(sample, part)) {
-      raw = await runOnce(band65RetryNote(part));
-      if (raw) sample = parseSampleAnswerOne(raw, part);
-    }
-    if (sample && parsed.data.tag) {
-      sample.tag = parsed.data.tag;
-    }
     if (!sample || !isSampleAnswerBand65Quality(sample, part)) {
+      const retryRaw = await runOnce(band65RetryNote(part));
+      const retry = retryRaw ? parseSampleAnswerOne(retryRaw, part) : null;
+      // Prefer the retry if it passes the quality gate; otherwise keep any
+      // structurally valid sample rather than failing the whole request.
+      if (retry && (isSampleAnswerBand65Quality(retry, part) || !sample)) {
+        sample = retry;
+      }
+    }
+    if (!sample) {
+      console.error("ielts-speaking/sample-answers: unparseable AI output", raw?.slice(0, 500));
       return NextResponse.json(
         { error: "Could not parse sample" },
         { status: 502 },
       );
+    }
+    if (parsed.data.tag) {
+      sample.tag = parsed.data.tag;
     }
     sample.id = `sample-${Date.now()}`;
     return NextResponse.json({ ok: true, sample });

@@ -1,7 +1,7 @@
 /** Synthetic parent groups in the daily-tasks sidebar (not DB rows). */
 
 import {
-  DAILY_COUNTER_TASKS,
+  counterKeyForTemplate,
   effectiveCounterTargetCount,
 } from "@/lib/daily-task-counter-tasks";
 export const READING_TASK_IDS = ["read_engoo", "read_guardian"] as const;
@@ -78,7 +78,8 @@ export const DAILY_TASK_HREF_EDITABLE_IDS = new Set<string>(["chess_learn_chapte
 
 export const LEGACY_CHESS_TASK_IDS = ["chess_puzzles_10", "chess_puzzles_5", "chess"] as const;
 
-function isOtherDailyTaskId(id: string): boolean {
+/** Not part of a built-in group (Reading/IELTS/Vocab/Chess) — may go in a custom group. */
+export function isOtherDailyTaskId(id: string): boolean {
   return (
     !READING_TASK_SET.has(id) &&
     !IELTS_TASK_SET.has(id) &&
@@ -89,16 +90,16 @@ function isOtherDailyTaskId(id: string): boolean {
 
 /** Sidebar "X remaining": one unit per parent group + each standalone task. */
 export function countTopLevelRemaining(
-  templates: { id: string; targetCount?: number | null }[],
+  templates: { id: string; targetCount?: number | null; groupName?: string | null }[],
   tasks: { taskKey: string; completedAt: string | null }[],
   counters: Record<string, number> = {},
 ): number {
   const visible = filterVisibleDailyTaskTemplates(templates);
   const isDone = (tmpl: { id: string; targetCount?: number | null }) => {
-    const counterCfg = DAILY_COUNTER_TASKS[tmpl.id];
+    const counterKey = counterKeyForTemplate(tmpl.id, tmpl.targetCount);
     const target = effectiveCounterTargetCount(tmpl.id, tmpl.targetCount ?? null);
-    if (counterCfg && target != null) {
-      const raw = counters[counterCfg.counterKey] ?? 0;
+    if (counterKey && target != null) {
+      const raw = counters[counterKey] ?? 0;
       return raw >= target;
     }
     return Boolean(tasks.find((t) => t.taskKey === tmpl.id)?.completedAt);
@@ -116,12 +117,20 @@ export function countTopLevelRemaining(
     (t) => CHESS_TASK_SET.has(t.id) && isChessTaskActiveToday(t.id),
   );
   const other = visible.filter((t) => isOtherDailyTaskId(t.id));
+  const ungrouped = other.filter((t) => !t.groupName?.trim());
+  const customGroups = new Map<string, typeof visible>();
+  for (const t of other) {
+    const key = t.groupName?.trim().toLowerCase();
+    if (!key) continue;
+    customGroups.set(key, [...(customGroups.get(key) ?? []), t]);
+  }
 
   return (
     groupRemaining(reading) +
     groupRemaining(ielts) +
     groupRemaining(vocab) +
     groupRemaining(chess) +
-    other.filter((t) => !isDone(t)).length
+    [...customGroups.values()].reduce((n, g) => n + groupRemaining(g), 0) +
+    ungrouped.filter((t) => !isDone(t)).length
   );
 }

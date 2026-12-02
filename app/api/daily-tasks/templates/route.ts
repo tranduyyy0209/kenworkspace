@@ -36,6 +36,7 @@ type TemplateRow = {
   sort_order: number;
   target_count: number | null;
   is_default: boolean;
+  group_name?: string | null;
 };
 
 function toClient(row: TemplateRow) {
@@ -46,6 +47,7 @@ function toClient(row: TemplateRow) {
     sortOrder: row.sort_order,
     targetCount: row.target_count,
     isDefault: row.is_default,
+    groupName: row.group_name?.trim() || null,
   };
 }
 
@@ -61,7 +63,7 @@ async function respondWithTemplates(
 async function fetchUserTemplates(db: ReturnType<typeof supabaseForUserData>, userId: string) {
   const { data } = await db
     .from("daily_task_templates")
-    .select("id, label, href, sort_order, target_count, is_default")
+    .select("*")
     .eq("user_id", userId)
     .order("sort_order", { ascending: true });
   return (data ?? []) as TemplateRow[];
@@ -709,6 +711,8 @@ export async function POST(req: Request) {
   if (!label || label.length > 100) {
     return NextResponse.json({ error: "Invalid label" }, { status: 400 });
   }
+  const groupName =
+    typeof body?.groupName === "string" ? body.groupName.trim().slice(0, 40) : "";
 
   const db = supabaseForUserData();
 
@@ -734,10 +738,22 @@ export async function POST(req: Request) {
     sort_order: sortOrder,
     target_count: targetCount,
     is_default: false,
+    // Only send the column when used, so plain tasks still work before the migration runs.
+    ...(groupName ? { group_name: groupName } : {}),
   };
 
   const { error } = await db.from("daily_task_templates").insert(insert);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    const missingColumn = groupName && /group_name/.test(error.message);
+    return NextResponse.json(
+      {
+        error: missingColumn
+          ? "Groups not set up yet — run scripts/sql/daily_task_template_groups.sql in Supabase"
+          : error.message,
+      },
+      { status: 500 },
+    );
+  }
 
   return NextResponse.json(toClient(insert));
 }

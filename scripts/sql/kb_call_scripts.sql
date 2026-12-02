@@ -1,0 +1,15 @@
+-- Call script ("Kịch bản cuộc gọi") for the work KB page: one editable script per user.
+-- steps = [{ "id": "...", "title": "Chào", "lines": ["VIB xin chào, em là {tên} ..."] }, ...]
+-- Safe to re-run.
+
+create table if not exists public.kb_call_scripts (
+  user_id uuid primary key references public.auth_users (id) on delete cascade,
+  agent_name text not null default '',
+  steps jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+-- Server routes use the service role; no client-side policies = no direct anon access.
+alter table public.kb_call_scripts enable row level security;
+
+NOTIFY pgrst, 'reload schema';

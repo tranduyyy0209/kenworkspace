@@ -33,55 +33,159 @@ async function withSingleMicAcquisition<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+const BLUETOOTH_MIC_LABEL =
+  /airpods|bluetooth|beats|buds|headset|hands-?free|\bbt\b/i;
+const BUILT_IN_MIC_LABEL = /built-?in|macbook|internal|microphone array|imac/i;
+
+/** True when the OS default input looks like a Bluetooth headset (e.g. AirPods). */
+let defaultMicIsBluetooth = false;
+
+/**
+ * Whether the system default mic is Bluetooth. When it is, any other consumer
+ * of the default mic (e.g. Chrome SpeechRecognition) switches the headset into
+ * low-quality "call" mode, which distorts playback.
+ */
+export function systemDefaultMicIsBluetooth(): boolean {
+  return defaultMicIsBluetooth;
+}
+
+/**
+ * True when we recorded from a non-Bluetooth mic because the default is
+ * Bluetooth. Callers should then avoid APIs that grab the default mic
+ * (SpeechRecognition), or AirPods drop into low-quality call mode.
+ */
+export function shouldAvoidDefaultMicConsumers(stream: MediaStream | null): boolean {
+  if (!defaultMicIsBluetooth || !stream) return false;
+  const label = stream.getAudioTracks()[0]?.label ?? "";
+  return !BLUETOOTH_MIC_LABEL.test(label);
+}
+
+/**
+ * Opening a Bluetooth headset mic (AirPods) forces it into hands-free mode:
+ * playback becomes muffled mono and the mic often records near-silence.
+ * Prefer the built-in mic when the default input is Bluetooth so AirPods stay
+ * in high-quality playback mode.
+ */
+async function preferredNonBluetoothMicId(): Promise<string | null> {
+  try {
+    const inputs = (await navigator.mediaDevices.enumerateDevices()).filter(
+      (d) => d.kind === "audioinput",
+    );
+    if (!inputs.some((d) => d.label)) return null; // no permission yet
+    const def =
+      inputs.find((d) => d.deviceId === "default") ?? inputs[0] ?? null;
+    defaultMicIsBluetooth = Boolean(def && BLUETOOTH_MIC_LABEL.test(def.label));
+    if (!defaultMicIsBluetooth) return null;
+    const builtIn =
+      inputs.find(
+        (d) =>
+          d.deviceId !== "default" &&
+          d.deviceId !== "communications" &&
+          BUILT_IN_MIC_LABEL.test(d.label) &&
+          !BLUETOOTH_MIC_LABEL.test(d.label),
+      ) ?? null;
+    return builtIn?.deviceId ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Default input is Bluetooth and a built-in mic exists → keep Chrome
+ * SpeechRecognition (which always uses the default mic) off, so AirPods
+ * stay in high-quality playback mode. Server-side transcription is used instead.
+ */
+export async function shouldAvoidBrowserSpeechRecognition(): Promise<boolean> {
+  if (typeof navigator === "undefined" || !navigator.mediaDevices) return false;
+  return (await preferredNonBluetoothMicId()) !== null;
+}
+
+async function openMicDevice(deviceId: string): Promise<MediaStream | null> {
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: {
+        deviceId: { exact: deviceId },
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+  } catch {
+    return null;
+  }
+}
+
 /** Raw microphone from getUserMedia (no software gain). */
 export async function acquireMicrophoneStream(): Promise<MediaStream> {
   return withSingleMicAcquisition(async () => {
-    const gUM = (c: MediaStreamConstraints) => navigator.mediaDevices.getUserMedia(c);
-    const tries: MediaStreamConstraints[] = [
-      {
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      },
-      { audio: true },
-      { audio: {} },
-    ];
-    let last: unknown = new Error("getUserMedia");
-    const attempt = async () => {
-      for (const constraints of tries) {
-        try {
-          return await gUM(constraints);
-        } catch (e) {
-          last = e;
+    // Permission already granted → labels are visible; skip Bluetooth up front.
+    const preferredId = await preferredNonBluetoothMicId();
+    if (preferredId) {
+      const stream = await openMicDevice(preferredId);
+      if (stream) return stream;
+    }
+    const stream = await acquireDefaultMicrophoneStream();
+    // First-ever grant: labels only appear now. Swap off Bluetooth if possible.
+    if (!preferredId && BLUETOOTH_MIC_LABEL.test(stream.getAudioTracks()[0]?.label ?? "")) {
+      const retryId = await preferredNonBluetoothMicId();
+      if (retryId) {
+        const better = await openMicDevice(retryId);
+        if (better) {
+          releaseMicrophoneStream(stream);
+          return better;
         }
       }
-      throw last;
-    };
-    try {
-      return await attempt();
-    } catch {
-      await new Promise((r) => setTimeout(r, 350));
-      try {
-        return await attempt();
-      } catch {
-        /* try per-device below */
-      }
     }
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    for (const d of devices) {
-      if (d.kind !== "audioinput" || !d.deviceId) continue;
+    return stream;
+  });
+}
+
+async function acquireDefaultMicrophoneStream(): Promise<MediaStream> {
+  const gUM = (c: MediaStreamConstraints) => navigator.mediaDevices.getUserMedia(c);
+  const tries: MediaStreamConstraints[] = [
+    {
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    },
+    { audio: true },
+    { audio: {} },
+  ];
+  let last: unknown = new Error("getUserMedia");
+  const attempt = async () => {
+    for (const constraints of tries) {
       try {
-        return await gUM({
-          audio: { deviceId: { ideal: d.deviceId } },
-        });
+        return await gUM(constraints);
       } catch (e) {
         last = e;
       }
     }
     throw last;
-  });
+  };
+  try {
+    return await attempt();
+  } catch {
+    await new Promise((r) => setTimeout(r, 350));
+    try {
+      return await attempt();
+    } catch {
+      /* try per-device below */
+    }
+  }
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  for (const d of devices) {
+    if (d.kind !== "audioinput" || !d.deviceId) continue;
+    try {
+      return await gUM({
+        audio: { deviceId: { ideal: d.deviceId } },
+      });
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
 }
 
 export function releaseMicrophoneStream(stream: MediaStream | null) {
@@ -156,6 +260,8 @@ export async function acquireBoostedMicrophoneStream(
   return wrapMicrophoneWithGain(raw, gain);
 }
 
+const SPEECH_AUDIO_BITS_PER_SECOND = 32_000;
+
 export function createAudioMediaRecorder(stream: MediaStream): {
   recorder: MediaRecorder;
   blobMime: string;
@@ -170,13 +276,20 @@ export function createAudioMediaRecorder(stream: MediaStream): {
   for (const { mime, ext } of candidates) {
     if (!MediaRecorder.isTypeSupported(mime)) continue;
     try {
-      const recorder = new MediaRecorder(stream, { mimeType: mime });
+      // 32 kbps is plenty for speech, keeps uploads small/fast, and matches
+      // the server's size-based duration estimate (~4 KB per second).
+      const recorder = new MediaRecorder(stream, {
+        mimeType: mime,
+        audioBitsPerSecond: SPEECH_AUDIO_BITS_PER_SECOND,
+      });
       return { recorder, blobMime: mime.split(";")[0]!, fileExt: ext };
     } catch {
       /* try next */
     }
   }
-  const recorder = new MediaRecorder(stream);
+  const recorder = new MediaRecorder(stream, {
+    audioBitsPerSecond: SPEECH_AUDIO_BITS_PER_SECOND,
+  });
   const mt = recorder.mimeType || "audio/webm";
   const fileExt = mt.includes("mp4") ? "m4a" : mt.includes("ogg") ? "ogg" : "webm";
   return { recorder, blobMime: mt, fileExt };

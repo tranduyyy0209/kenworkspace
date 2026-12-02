@@ -40,10 +40,7 @@ import {
 } from "@/lib/diary-custom-prompt";
 import type { DiaryMoodId } from "@/lib/diary-mood";
 import { setDiaryMood } from "@/lib/diary-mood";
-import {
-    insertDiaryTopicAtTop,
-    insertDiaryQuickModeBelowPrompt,
-} from "@/lib/diary-body-block";
+import { insertDiaryQuickModeBelowPrompt } from "@/lib/diary-body-block";
 import {
     computeDiaryStreak,
     compareToYesterday,
@@ -914,11 +911,10 @@ export function DiaryNotesView() {
                 };
                 setCustomPrompt(next);
                 setCustomDiaryPrompt(next);
-                const starter = insertDiaryTopicAtTop("", topic);
+                // Topic + questions already show in the prompt card above — don't copy a
+                // "Prompt:" line into the entry (it also pulled the cursor into the editor).
                 if (!selectedId) {
-                    await writeToday(starter);
-                } else {
-                    setBody(insertDiaryTopicAtTop(body, topic));
+                    await writeToday();
                 }
             } catch {
                 toast.error(t("notesDiaryCustomError"));

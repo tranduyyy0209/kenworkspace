@@ -146,16 +146,26 @@ export function SpeakingSampleAnswersPanel({
           existingTags,
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         sample?: SampleAnswer;
         error?: string;
       };
       if (!res.ok || !data.sample) {
-        throw new Error(data.error ?? "Failed to load sample");
+        throw new Error(data.error ?? `Request failed (${res.status})`);
       }
       return data.sample;
     },
     [part, questionText, locale],
+  );
+
+  const sampleErrorMessage = useCallback(
+    (e: unknown) => {
+      const detail = e instanceof Error ? e.message : "";
+      return detail
+        ? `${t("speakingSampleAnswersError")} (${detail})`
+        : t("speakingSampleAnswersError");
+    },
+    [t],
   );
 
   const loadBatch = useCallback(async () => {
@@ -223,9 +233,9 @@ export function SpeakingSampleAnswersPanel({
         });
       }
 
-    } catch {
+    } catch (e) {
       if (loadSessionRef.current === session) {
-        setError(t("speakingSampleAnswersError"));
+        setError(sampleErrorMessage(e));
       }
     } finally {
       if (loadSessionRef.current === session) {
@@ -233,7 +243,7 @@ export function SpeakingSampleAnswersPanel({
         setPendingCount(0);
       }
     }
-  }, [part, fetchOneSample, persistSamples, t]);
+  }, [part, fetchOneSample, persistSamples, sampleErrorMessage]);
 
   useEffect(() => {
     loadSessionRef.current += 1;
@@ -265,8 +275,8 @@ export function SpeakingSampleAnswersPanel({
       const bundle = appendCachedSampleAnswer(questionId, part, sample);
       setSamples(bundle.samples);
       setExpandedId(sample.id);
-    } catch {
-      setError(t("speakingSampleAnswersError"));
+    } catch (e) {
+      setError(sampleErrorMessage(e));
     } finally {
       setLoadingOne(false);
     }
@@ -282,8 +292,8 @@ export function SpeakingSampleAnswersPanel({
       setSamples(bundle.samples);
       setExpandedId(sample.id);
       setPanelOpen(true);
-    } catch {
-      setError(t("speakingSampleAnswersError"));
+    } catch (e) {
+      setError(sampleErrorMessage(e));
     } finally {
       setLoadingOne(false);
     }

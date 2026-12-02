@@ -251,7 +251,9 @@ export async function POST(req: Request) {
       durationSec = fallbackDuration;
     } else {
       durationSec = fallbackDuration;
-      if (durationSec > OPENAI_WHISPER_MAX_DURATION_SEC) {
+      // Size-based estimate assumes ~32 kbps; higher-bitrate recordings
+      // (e.g. built-in mic) overshoot it, so only reject clearly long clips.
+      if (durationSec > OPENAI_WHISPER_MAX_DURATION_SEC * 3) {
         return NextResponse.json(
           {
             error: `Recording too long for cloud transcription (max ${OPENAI_WHISPER_MAX_DURATION_SEC}s). Record a shorter answer or edit the transcript.`,

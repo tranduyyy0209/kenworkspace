@@ -3,12 +3,11 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   ChevronDown, Circle, CheckCircle2, Loader2,
-  ListChecks, Sparkles, X, Pencil, Trash2, Plus, RotateCcw,
+  ListChecks, Sparkles, X, Pencil, Trash2, Plus, RotateCcw, FolderInput, FolderMinus, FolderPlus, Check,
 } from "lucide-react";
 import { useDailyTasks, type TaskTemplate } from "./daily-tasks-context";
 import { useAuth } from "@/lib/auth-context";
-import { COUNTER_TASKS } from "./daily-tasks-auto-detect";
-import { effectiveCounterTargetCount } from "@/lib/daily-task-counter-tasks";
+import { counterKeyForTemplate, effectiveCounterTargetCount, isManualCounterTask } from "@/lib/daily-task-counter-tasks";
 import { normalizeDailyTaskHref, taskHasNavLink } from "@/lib/daily-task-href";
 import { AddDailyTaskModal } from "./add-daily-task-modal";
 import { DailyTaskNavLink } from "./daily-task-nav-link";
@@ -28,13 +27,18 @@ import {
   filterVisibleDailyTaskTemplates,
   isChessTaskActiveToday,
   IELTS_TASK_SET,
+  isOtherDailyTaskId,
   ONE_SHOT_DAILY_TASK_IDS,
   READING_TASK_SET,
   VOCAB_TASK_SET,
 } from "@/lib/daily-task-groups";
 import { GUARDIAN_HBR_READ_TASK_ID } from "@/lib/daily-guardian-hbr-read";
 
-type DailyTaskGroupId = "reading" | "ielts" | "vocab" | "chess";
+/** Built-in groups, or `custom:<name>` for user-made groups. */
+type DailyTaskGroupId = "reading" | "ielts" | "vocab" | "chess" | `custom:${string}`;
+
+const customGroupId = (name: string): DailyTaskGroupId =>
+  `custom:${name.trim().toLowerCase()}`;
 
 function templateDisplayLabel(tmpl: { id: string; label: string }, isVi: boolean): string {
   if (tmpl.id === GUARDIAN_HBR_READ_TASK_ID) {
@@ -54,7 +58,7 @@ function EditRow({
   isVi,
 }: {
   template: TaskTemplate;
-  onSave: (label: string, targetCount: number | null, href?: string) => void;
+  onSave: (label: string, targetCount: number | null, href?: string, groupName?: string | null) => void;
   onCancel: () => void;
   isVi: boolean;
 }) {
@@ -62,11 +66,13 @@ function EditRow({
   const [href, setHref] = useState(
     taskHasNavLink(template.href) ? template.href : "",
   );
+  const [group, setGroup] = useState(template.groupName ?? "");
   const [count, setCount] = useState<string>(
     template.targetCount != null ? String(template.targetCount) : "",
   );
-  const isCounter = template.targetCount != null;
   const isCustom = template.id.startsWith("manual_");
+  const isCounter = template.targetCount != null || isCustom;
+  const canEditGroup = isOtherDailyTaskId(template.id);
   const canEditHref = isCustom || DAILY_TASK_HREF_EDITABLE_IDS.has(template.id);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -78,11 +84,19 @@ function EditRow({
   const commit = () => {
     const trimmed = label.trim();
     if (!trimmed) { onCancel(); return; }
-    const tc = isCounter ? Math.max(1, parseInt(count, 10) || template.targetCount || 1) : null;
+    const parsed = parseInt(count, 10);
+    const tc = isCustom
+      ? parsed > 0
+        ? parsed
+        : null
+      : isCounter
+        ? Math.max(1, parsed || template.targetCount || 1)
+        : null;
     const hrefPatch = canEditHref
       ? normalizeDailyTaskHref(href.trim() || null)
       : undefined;
-    onSave(trimmed, tc, hrefPatch);
+    const groupPatch = canEditGroup ? group.trim() || null : undefined;
+    onSave(trimmed, tc, hrefPatch, groupPatch);
   };
 
   const deferBlurCommit = () => {
@@ -118,6 +132,14 @@ function EditRow({
             else if (e.key === "Escape") onCancel();
           }}
           onBlur={deferBlurCommit}
+          placeholder={isCustom ? (isVi ? "Số" : "Goal") : undefined}
+          title={
+            isCustom
+              ? isVi
+                ? "Mục tiêu mỗi ngày (vd 3 → 0/3). Để trống = chỉ tick."
+                : "Daily goal (e.g. 3 → 0/3). Leave blank for a simple tick."
+              : undefined
+          }
           className="w-14 rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm tabular-nums focus:border-amber-400 focus:outline-none dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
         />
       )}
@@ -135,6 +157,153 @@ function EditRow({
           placeholder={isVi ? "Link (tuỳ chọn), vd /flashcards" : "Link (optional), e.g. /flashcards"}
           className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-600 focus:border-amber-400 focus:outline-none dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
         />
+      )}
+      {canEditGroup && (
+        <input
+          value={group}
+          onChange={(e) => setGroup(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+            else if (e.key === "Escape") onCancel();
+          }}
+          onBlur={deferBlurCommit}
+          maxLength={40}
+          placeholder={isVi ? "Nhóm (tuỳ chọn), vd Entertainment" : "Group (optional), e.g. Entertainment"}
+          className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-600 focus:border-amber-400 focus:outline-none dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+        />
+      )}
+    </div>
+  );
+}
+
+function GroupRenameRow({
+  initial,
+  onSave,
+  onCancel,
+  isVi,
+}: {
+  initial: string;
+  onSave: (name: string) => void;
+  onCancel: () => void;
+  isVi: boolean;
+}) {
+  const [name, setName] = useState(initial);
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  return (
+    <div className="flex items-center gap-2 rounded-r-xl border-l-2 border-amber-300 bg-amber-50/40 py-2 pl-8 pr-2 dark:border-amber-700/60 dark:bg-amber-900/10">
+      <input
+        ref={ref}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") onSave(name);
+          else if (e.key === "Escape") onCancel();
+        }}
+        onBlur={() => onSave(name)}
+        maxLength={40}
+        placeholder={isVi ? "Tên nhóm" : "Group name"}
+        className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm focus:border-amber-400 focus:outline-none dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+      />
+    </div>
+  );
+}
+
+/** Small popover: move a task into a custom group, out of it, or into a new one. */
+function MoveToGroupMenu({
+  current,
+  groups,
+  onMove,
+  onClose,
+  isVi,
+}: {
+  current: string | null;
+  groups: string[];
+  onMove: (groupName: string | null) => void;
+  onClose: () => void;
+  isVi: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
+  const item =
+    "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800";
+  const cur = current?.trim().toLowerCase() ?? null;
+
+  return (
+    <div
+      ref={ref}
+      onClick={(e) => e.stopPropagation()}
+      className="absolute right-2 top-full z-30 mt-1 w-56 rounded-xl border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+      role="menu"
+    >
+      <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+        {isVi ? "Chuyển vào nhóm" : "Move to group"}
+      </p>
+      {groups.map((g) => {
+        const active = cur === g.toLowerCase();
+        return (
+          <button
+            key={g}
+            type="button"
+            role="menuitem"
+            disabled={active}
+            onClick={() => onMove(g)}
+            className={`${item} disabled:cursor-default disabled:opacity-60`}
+          >
+            <FolderInput className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+            <span className="min-w-0 flex-1 truncate">{g}</span>
+            {active && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" />}
+          </button>
+        );
+      })}
+      {creating ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) onMove(name.trim());
+          }}
+          className="px-1.5 py-1"
+        >
+          <input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={40}
+            placeholder={isVi ? "Tên nhóm mới, Enter" : "New group name, Enter"}
+            className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm focus:border-emerald-500 focus:outline-none dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+          />
+        </form>
+      ) : (
+        <button type="button" role="menuitem" onClick={() => setCreating(true)} className={item}>
+          <FolderPlus className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+          {isVi ? "Nhóm mới…" : "New group…"}
+        </button>
+      )}
+      {current && (
+        <button type="button" role="menuitem" onClick={() => onMove(null)} className={item}>
+          <FolderMinus className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+          {isVi ? "Đưa ra ngoài nhóm" : "Remove from group"}
+        </button>
       )}
     </div>
   );
@@ -154,10 +323,13 @@ export function DailyTasksSidebar({
     templates, tasks, streakStatus, loading, counters,
     markTask, unmarkTask, dismissRecoveryPrompt,
     updateTemplate, deleteTemplate, addManualTemplate, reorderTemplates, resetTemplates,
+    setManualCounter,
   } = useDailyTasks();
   const isVi = locale === "vi";
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [moveMenuId, setMoveMenuId] = useState<string | null>(null);
+  const [renamingGroup, setRenamingGroup] = useState<DailyTaskGroupId | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropOverId, setDropOverId] = useState<string | null>(null);
@@ -221,9 +393,62 @@ export function DailyTasksSidebar({
     [sortedTemplates],
   );
 
+  /** User-made groups (by name, case-insensitive) in the order they first appear. */
+  const customGroups = useMemo(() => {
+    const map = new Map<string, { id: DailyTaskGroupId; name: string; items: TaskTemplate[] }>();
+    for (const t of otherTemplates) {
+      const name = t.groupName?.trim();
+      if (!name) continue;
+      const id = customGroupId(name);
+      const g = map.get(id);
+      if (g) g.items.push(t);
+      else map.set(id, { id, name, items: [t] });
+    }
+    return map;
+  }, [otherTemplates]);
+  const existingGroupNames = useMemo(
+    () => [...customGroups.values()].map((g) => g.name),
+    [customGroups],
+  );
+
+  const moveToGroup = (tmpl: TaskTemplate, groupName: string | null) => {
+    setMoveMenuId(null);
+    // Reuse the existing spelling so "entertainment" joins "Entertainment".
+    const name = groupName
+      ? (customGroups.get(customGroupId(groupName))?.name ?? groupName.trim())
+      : null;
+    if ((tmpl.groupName?.trim() || null) === name) return;
+    if (name) setExpandedGroups((prev) => new Set(prev).add(customGroupId(name)));
+    void updateTemplate(tmpl.id, { groupName: name });
+  };
+
+  /** Rename = set the new name on every task in the group (merges if the name exists). */
+  const renameGroup = (id: DailyTaskGroupId, nextRaw: string) => {
+    setRenamingGroup(null);
+    const g = customGroups.get(id);
+    const trimmed = nextRaw.trim().slice(0, 40);
+    if (!g || !trimmed || trimmed === g.name) return;
+    const name = customGroups.get(customGroupId(trimmed))?.name ?? trimmed;
+    const wasOpen = expandedGroups.has(id);
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      if (wasOpen) next.add(customGroupId(name));
+      return next;
+    });
+    for (const t of g.items) void updateTemplate(t.id, { groupName: name });
+  };
+
+  const ungroup = (id: DailyTaskGroupId) => {
+    const g = customGroups.get(id);
+    if (!g) return;
+    for (const t of g.items) void updateTemplate(t.id, { groupName: null });
+  };
+
   const urgency = useMidnightUrgency();
   const isCounterTaskDone = (tmpl: TaskTemplate) => {
-    const counterCfg = COUNTER_TASKS[tmpl.id];
+    const counterKeyFor = counterKeyForTemplate(tmpl.id, tmpl.targetCount);
+    const counterCfg = counterKeyFor ? { counterKey: counterKeyFor } : undefined;
     const target = effectiveCounterTargetCount(tmpl.id, tmpl.targetCount);
     if (counterCfg && target != null) {
       const raw = counters[counterCfg.counterKey] ?? 0;
@@ -302,6 +527,12 @@ export function DailyTasksSidebar({
         ids.splice(targetIdx, 0, draggedId);
         void reorderTemplates(ids);
       }
+      // Dropping onto a row inside/outside a custom group moves the task there too.
+      const src = templates.find((t) => t.id === draggedId);
+      const tgt = templates.find((t) => t.id === id);
+      if (src && tgt && isOtherDailyTaskId(src.id) && isOtherDailyTaskId(tgt.id)) {
+        moveToGroup(src, tgt.groupName?.trim() || null);
+      }
     }
     setDraggedId(null);
     setDropOverId(null);
@@ -318,7 +549,8 @@ export function DailyTasksSidebar({
     draggableRow: boolean,
   ): ReactNode {
     const task = tasks.find((t) => t.taskKey === tmpl.id);
-    const counterCfg = COUNTER_TASKS[tmpl.id];
+    const counterKeyFor = counterKeyForTemplate(tmpl.id, tmpl.targetCount);
+    const counterCfg = counterKeyFor ? { counterKey: counterKeyFor } : undefined;
     const target = effectiveCounterTargetCount(tmpl.id, tmpl.targetCount);
     const counterRaw =
       counterCfg && target != null
@@ -333,6 +565,12 @@ export function DailyTasksSidebar({
         : Boolean(task?.completedAt);
     const isDragging = draggedId === tmpl.id;
     const isDropOver = dropOverId === tmpl.id;
+    /** Custom task with a goal: clicking adds +1, ticking a done one resets to 0. */
+    const manualCounter = isManualCounterTask(tmpl.id, tmpl.targetCount);
+    const bumpManual = () => {
+      if (!manualCounter) return;
+      void setManualCounter(tmpl.id, done ? 0 : (counterRaw ?? 0) + 1);
+    };
 
     if (editingId === tmpl.id) {
       return (
@@ -340,12 +578,19 @@ export function DailyTasksSidebar({
           key={tmpl.id}
           template={tmpl}
           isVi={isVi}
-          onSave={(label, targetCount, href) => {
+          onSave={(label, targetCount, href, groupName) => {
             void updateTemplate(tmpl.id, {
               label,
               targetCount,
               ...(href !== undefined ? { href } : {}),
+              ...(groupName !== undefined &&
+              (groupName ?? null) !== (tmpl.groupName?.trim() || null)
+                ? { groupName }
+                : {}),
             });
+            if (groupName) {
+              setExpandedGroups((prev) => new Set(prev).add(customGroupId(groupName)));
+            }
             setEditingId(null);
           }}
           onCancel={() => setEditingId(null)}
@@ -378,6 +623,10 @@ export function DailyTasksSidebar({
         onClick={(e) => {
           e.stopPropagation();
           e.preventDefault();
+          if (manualCounter) {
+            bumpManual();
+            return;
+          }
           if (done) {
             void unmarkTask(tmpl.id);
             return;
@@ -388,7 +637,9 @@ export function DailyTasksSidebar({
           void markTask(tmpl.id);
         }}
         title={
-          done
+          manualCounter && !done
+            ? "+1"
+            : done
             ? (isVi ? "Bỏ đánh dấu" : "Untick")
             : counterCfg && !counterMet
               ? (isVi ? "Chưa đủ điều kiện" : "Threshold not met yet")
@@ -430,7 +681,13 @@ export function DailyTasksSidebar({
         ) : (
           <button
             type="button"
-            onClick={() => (done ? unmarkTask(tmpl.id) : markTask(tmpl.id))}
+            onClick={() =>
+              manualCounter
+                ? bumpManual()
+                : done
+                  ? unmarkTask(tmpl.id)
+                  : markTask(tmpl.id)
+            }
             className={`${labelClasses} text-left`}
           >
             {templateDisplayLabel(tmpl, isVi)}
@@ -438,9 +695,20 @@ export function DailyTasksSidebar({
         )}
 
         {counterCfg && counterRaw !== null && target != null && !done && (
-          <span className="shrink-0 tabular-nums text-xs font-medium text-zinc-400 dark:text-zinc-500">
-            {formatDailyTaskCounter(tmpl.id, counterRaw, target, isVi, counters)}
-          </span>
+          manualCounter ? (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); e.preventDefault(); bumpManual(); }}
+              title="+1"
+              className="shrink-0 rounded px-1 tabular-nums text-xs font-medium text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            >
+              {counterRaw}/{target}
+            </button>
+          ) : (
+            <span className="shrink-0 tabular-nums text-xs font-medium text-zinc-400 dark:text-zinc-500">
+              {formatDailyTaskCounter(tmpl.id, counterRaw, target, isVi, counters)}
+            </span>
+          )
         )}
 
         {ONE_SHOT_DAILY_TASK_IDS.has(tmpl.id) &&
@@ -451,7 +719,39 @@ export function DailyTasksSidebar({
           </span>
         )}
 
-        <div className="invisible absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 bg-inherit group-hover/row:visible">
+        <div
+          className={`absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 bg-inherit group-hover/row:visible ${
+            moveMenuId === tmpl.id ? "visible" : "invisible"
+          }`}
+        >
+          {manualCounter && (counterRaw ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                void setManualCounter(tmpl.id, (counterRaw ?? 0) - 1);
+              }}
+              title="−1"
+              className="rounded-md bg-white px-1.5 py-0.5 text-xs font-semibold text-zinc-400 shadow-sm ring-1 ring-zinc-200 hover:bg-zinc-100 hover:text-zinc-700 dark:bg-zinc-900 dark:ring-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            >
+              −1
+            </button>
+          )}
+          {isOtherDailyTaskId(tmpl.id) && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                setMoveMenuId((cur) => (cur === tmpl.id ? null : tmpl.id));
+              }}
+              title={isVi ? "Chuyển nhóm" : "Move to group"}
+              className="rounded-md bg-white p-1 text-zinc-400 shadow-sm ring-1 ring-zinc-200 hover:bg-zinc-100 hover:text-zinc-700 dark:bg-zinc-900 dark:ring-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            >
+              <FolderInput className="h-3.5 w-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); e.preventDefault(); setEditingId(tmpl.id); }}
@@ -469,6 +769,15 @@ export function DailyTasksSidebar({
             <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>
+        {moveMenuId === tmpl.id && (
+          <MoveToGroupMenu
+            current={tmpl.groupName?.trim() || null}
+            groups={existingGroupNames}
+            onMove={(g) => moveToGroup(tmpl, g)}
+            onClose={() => setMoveMenuId(null)}
+            isVi={isVi}
+          />
+        )}
       </div>
     );
   }
@@ -481,14 +790,55 @@ export function DailyTasksSidebar({
   ): ReactNode {
     if (childCount === 0) return null;
     const expanded = expandedGroups.has(id);
-    return (
+    const customName = id.startsWith("custom:")
+      ? customGroups.get(id)?.name ?? null
+      : null;
+    const dropKey = `group:${id}`;
+    const dragged = draggedId ? templates.find((t) => t.id === draggedId) : undefined;
+    const acceptsDrop =
+      customName != null && dragged != null && isOtherDailyTaskId(dragged.id);
+
+    if (customName && renamingGroup === id) {
+      return (
+        <GroupRenameRow
+          key={`group-rename-${id}`}
+          initial={customName}
+          isVi={isVi}
+          onSave={(next) => renameGroup(id, next)}
+          onCancel={() => setRenamingGroup(null)}
+        />
+      );
+    }
+
+    const header = (
       <button
         key={`group-${id}`}
         type="button"
         onClick={() => toggleTaskGroup(id)}
+        onDragOver={
+          customName
+            ? (e) => {
+                if (!acceptsDrop) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (dropOverId !== dropKey) setDropOverId(dropKey);
+              }
+            : undefined
+        }
+        onDragLeave={customName ? () => setDropOverId(null) : undefined}
+        onDrop={
+          customName
+            ? (e) => {
+                e.preventDefault();
+                if (dragged && acceptsDrop) moveToGroup(dragged, customName);
+                setDraggedId(null);
+                setDropOverId(null);
+              }
+            : undefined
+        }
         className={`${rowBase} w-full text-left ${
           groupDone ? rowDone("pl-8") : rowPending("pl-8")
-        }`}
+        } ${dropOverId === dropKey ? "bg-emerald-50 ring-1 ring-emerald-300/70 dark:bg-emerald-950/30" : ""}`}
         aria-expanded={expanded}
         aria-label={
           isVi
@@ -519,6 +869,33 @@ export function DailyTasksSidebar({
           aria-hidden
         />
       </button>
+    );
+    if (!customName) return header;
+
+    const groupBtn =
+      "rounded-md bg-white p-1 text-zinc-400 shadow-sm ring-1 ring-zinc-200 hover:bg-zinc-100 hover:text-zinc-700 dark:bg-zinc-900 dark:ring-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200";
+    return (
+      <div key={`group-wrap-${id}`} className="group/row relative">
+        {header}
+        <div className="invisible absolute right-8 top-1/2 flex -translate-y-1/2 items-center gap-0.5 group-hover/row:visible">
+          <button
+            type="button"
+            onClick={() => setRenamingGroup(id)}
+            title={isVi ? "Đổi tên nhóm" : "Rename group"}
+            className={groupBtn}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => ungroup(id)}
+            title={isVi ? "Bỏ nhóm (giữ các task, đưa ra ngoài)" : "Ungroup (keep tasks, move them out)"}
+            className={groupBtn}
+          >
+            <FolderMinus className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -726,7 +1103,32 @@ export function DailyTasksSidebar({
                   renderTaskRow(tmpl, "pl-7", false),
                 ),
               )}
-              {otherTemplates.map((tmpl) => renderTaskRow(tmpl, "pl-8", true))}
+              {(() => {
+                const rendered = new Set<DailyTaskGroupId>();
+                return otherTemplates.map((tmpl) => {
+                  const name = tmpl.groupName?.trim();
+                  if (!name) return renderTaskRow(tmpl, "pl-8", true);
+                  const gid = customGroupId(name);
+                  if (rendered.has(gid)) return null;
+                  rendered.add(gid);
+                  const g = customGroups.get(gid);
+                  if (!g) return null;
+                  return (
+                    <div key={`custom-${gid}`} className="flex flex-col gap-0.5">
+                      {renderGroupHeader(
+                        gid,
+                        g.name,
+                        g.items.every((t) => isCounterTaskDone(t)),
+                        g.items.length,
+                      )}
+                      {renderGroupChildren(
+                        gid,
+                        g.items.map((t) => renderTaskRow(t, "pl-7", true)),
+                      )}
+                    </div>
+                  );
+                });
+              })()}
             </>
           )}
 
@@ -762,8 +1164,17 @@ export function DailyTasksSidebar({
         open={addModalOpen}
         onClose={() => setAddModalOpen(false)}
         isVi={isVi}
-        onSave={(label, href) => {
-          void addManualTemplate(label, null, href);
+        existingGroups={existingGroupNames}
+        onSave={(label, href, groupName, targetCount) => {
+          if (groupName) {
+            // Use the existing group's spelling so "entertainment" joins "Entertainment".
+            const existing = customGroups.get(customGroupId(groupName));
+            const name = existing?.name ?? groupName;
+            setExpandedGroups((prev) => new Set(prev).add(customGroupId(name)));
+            void addManualTemplate(label, targetCount, href, name);
+            return;
+          }
+          void addManualTemplate(label, targetCount, href);
         }}
       />
     </div>

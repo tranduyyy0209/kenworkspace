@@ -25,6 +25,8 @@ export type TaskTemplate = {
   sortOrder: number;
   targetCount: number | null;
   isDefault: boolean;
+  /** User-made folder for custom tasks (null = ungrouped). */
+  groupName?: string | null;
 };
 
 export type DailyTask = { taskKey: string; completedAt: string | null };
@@ -72,9 +74,11 @@ type DailyTasksState = {
   patchCounters: (counters: Record<string, number>) => void;
   dismissRecoveryPrompt: (action: "skip" | "make_up" | "dont_ask_again") => Promise<void>;
   // CRUD
-  updateTemplate: (id: string, patch: { label?: string; targetCount?: number | null; sortOrder?: number; href?: string }) => Promise<void>;
+  updateTemplate: (id: string, patch: { label?: string; targetCount?: number | null; sortOrder?: number; href?: string; groupName?: string | null }) => Promise<void>;
   deleteTemplate: (id: string) => Promise<void>;
-  addManualTemplate: (label: string, targetCount?: number | null, href?: string | null) => Promise<void>;
+  addManualTemplate: (label: string, targetCount?: number | null, href?: string | null, groupName?: string | null) => Promise<void>;
+  /** Custom tasks with a target: set today's progress (e.g. 2/3). Counter key = task id. */
+  setManualCounter: (taskId: string, value: number) => Promise<void>;
   reorderTemplates: (orderedIds: string[]) => Promise<void>;
   resetTemplates: () => Promise<void>;
 };
@@ -94,6 +98,7 @@ const Ctx = createContext<DailyTasksState>({
   updateTemplate: async () => {},
   deleteTemplate: async () => {},
   addManualTemplate: async () => {},
+  setManualCounter: async () => {},
   reorderTemplates: async () => {},
   resetTemplates: async () => {},
 });
@@ -425,6 +430,43 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
     } catch { /* ignore */ }
   }, [applyStreakResponse]);
 
+  const setManualCounter = useCallback(
+    async (taskId: string, value: number) => {
+      const tmpl = templatesRef.current.find((t) => t.id === taskId);
+      const target = tmpl?.targetCount ?? null;
+      if (!tmpl || !target || !taskId.startsWith("manual_")) return;
+      const v = Math.max(0, Math.floor(value));
+      const wasDone = (counters[taskId] ?? 0) >= target;
+      const nowDone = v >= target;
+      setCounters((prev) => ({ ...prev, [taskId]: v }));
+      if (wasDone !== nowDone) {
+        const at = nowDone ? new Date().toISOString() : null;
+        setTasks((prev) =>
+          prev.some((t) => t.taskKey === taskId)
+            ? prev.map((t) => (t.taskKey === taskId ? { ...t, completedAt: at } : t))
+            : [...prev, { taskKey: taskId, completedAt: at }],
+        );
+      }
+      try {
+        await ieltsGuestFetch("/api/daily-tasks/counters", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            counterKey: taskId,
+            taskKey: taskId,
+            mode: "set",
+            value: v,
+            threshold: target,
+            date: dateRef.current,
+          }),
+        });
+        // Completion flipped → streak/day status may change.
+        if (wasDone !== nowDone) await fetchBootstrap();
+      } catch { /* ignore */ }
+    },
+    [counters, fetchBootstrap],
+  );
+
   const dismissRecoveryPrompt = useCallback(
     async (action: "skip" | "make_up" | "dont_ask_again") => {
       setStreakStatus((prev) => ({ ...prev, needsSkipRecoveryPrompt: false }));
@@ -443,7 +485,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
   // ── CRUD ────────────────────────────────────────────────────────────────
 
   const updateTemplate = useCallback(
-    async (id: string, patch: { label?: string; targetCount?: number | null; sortOrder?: number; href?: string }) => {
+    async (id: string, patch: { label?: string; targetCount?: number | null; sortOrder?: number; href?: string; groupName?: string | null }) => {
       // Optimistic
       setTemplates((prev) => {
         const next = prev.map((t) => {
@@ -454,6 +496,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
             ...("targetCount" in patch ? { targetCount: patch.targetCount ?? null } : {}),
             ...(patch.sortOrder !== undefined ? { sortOrder: patch.sortOrder } : {}),
             ...(patch.href !== undefined ? { href: patch.href } : {}),
+            ...("groupName" in patch ? { groupName: patch.groupName?.trim() || null } : {}),
           };
         });
         templatesRef.current = next;
@@ -494,7 +537,12 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
   }, [fetchBootstrap]);
 
   const addManualTemplate = useCallback(
-    async (label: string, targetCount: number | null = null, href: string | null = null) => {
+    async (
+      label: string,
+      targetCount: number | null = null,
+      href: string | null = null,
+      groupName: string | null = null,
+    ) => {
       try {
         const res = await ieltsGuestFetch("/api/daily-tasks/templates", {
           method: "POST",
@@ -503,9 +551,14 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
             label,
             targetCount,
             ...(href?.trim() ? { href: href.trim() } : {}),
+            ...(groupName?.trim() ? { groupName: groupName.trim() } : {}),
           }),
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          const err = (await res.json().catch(() => null)) as { error?: string } | null;
+          if (err?.error) console.error("add daily task:", err.error);
+          return;
+        }
         const created = (await res.json()) as TaskTemplate;
         setTemplates((prev) => {
           const next = [...prev, created];
@@ -584,13 +637,14 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
     updateTemplate,
     deleteTemplate,
     addManualTemplate,
+    setManualCounter,
     reorderTemplates,
     resetTemplates,
   }), [
     templates, tasks, streakStatus, loading, counters,
     markTask, unmarkTask, fetchBootstrap, patchCounters,
     dismissRecoveryPrompt,
-    updateTemplate, deleteTemplate, addManualTemplate, reorderTemplates, resetTemplates,
+    updateTemplate, deleteTemplate, addManualTemplate, setManualCounter, reorderTemplates, resetTemplates,
   ]);
 
   return (

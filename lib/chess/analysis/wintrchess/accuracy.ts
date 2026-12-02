@@ -35,7 +35,20 @@ export function getMoveAccuracy(
     previousEvaluation,
     currentEvaluation,
     moveColour,
+    ACCURACY_CENTIPAWN_GRADIENT,
   );
 
-  return 103.16 * Math.exp(-4 * pointLoss) - 3.17;
+  return Math.min(
+    100,
+    Math.max(0, 103.16 * Math.exp(-ACCURACY_DECAY * pointLoss) - 3.17),
+  );
 }
+
+/**
+ * Calibrated against chess.com Game Review on 12 real games (24 scores, Stockfish
+ * depth 14): the original WintrChess values (gradient 0.0035, decay 4) scored
+ * ~14 points above chess.com on average; these bring the mean error to ~5 points.
+ * Only used for accuracy — move classification keeps its own thresholds.
+ */
+const ACCURACY_CENTIPAWN_GRADIENT = 0.006;
+const ACCURACY_DECAY = 11;

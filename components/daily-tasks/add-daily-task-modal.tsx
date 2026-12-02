@@ -2,27 +2,39 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Plus, Link2 } from "lucide-react";
+import { X, Plus, Link2, FolderOpen, Target } from "lucide-react";
 
 export function AddDailyTaskModal({
   open,
   onClose,
   onSave,
   isVi,
+  existingGroups = [],
 }: {
   open: boolean;
   onClose: () => void;
-  onSave: (label: string, href: string | null) => void;
+  onSave: (
+    label: string,
+    href: string | null,
+    groupName: string | null,
+    targetCount: number | null,
+  ) => void;
   isVi: boolean;
+  /** Custom group names already in use — offered as suggestions. */
+  existingGroups?: string[];
 }) {
   const [label, setLabel] = useState("");
   const [href, setHref] = useState("");
+  const [group, setGroup] = useState("");
+  const [goal, setGoal] = useState("");
   const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) {
       setLabel("");
       setHref("");
+      setGroup("");
+      setGoal("");
       return;
     }
     const t = setTimeout(() => nameRef.current?.focus(), 50);
@@ -42,7 +54,8 @@ export function AddDailyTaskModal({
     e.preventDefault();
     const trimmed = label.trim();
     if (!trimmed) return;
-    onSave(trimmed, href.trim() || null);
+    const g = parseInt(goal, 10);
+    onSave(trimmed, href.trim() || null, group.trim() || null, g > 0 ? g : null);
     onClose();
   };
 
@@ -109,6 +122,86 @@ export function AddDailyTaskModal({
               placeholder={isVi ? "VD: IELTS Speaking" : "e.g. IELTS Speaking"}
               className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="daily-task-goal"
+              className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
+            >
+              <Target className="h-3.5 w-3.5" />
+              {isVi ? "Mục tiêu mỗi ngày" : "Daily goal"}
+              <span className="font-normal normal-case text-zinc-400">
+                ({isVi ? "tuỳ chọn" : "optional"})
+              </span>
+            </label>
+            <input
+              id="daily-task-goal"
+              type="number"
+              min={1}
+              max={100000}
+              inputMode="numeric"
+              value={goal}
+              onChange={(e) => setGoal(e.target.value)}
+              placeholder={isVi ? "VD: 3 → hiện 0/3" : "e.g. 3 → shows 0/3"}
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+            />
+            <p className="mt-1.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+              {isVi
+                ? "Bấm vào task để +1. Để trống = chỉ tick một lần."
+                : "Click the task to add +1. Leave blank for a simple tick."}
+            </p>
+          </div>
+
+          <div>
+            <label
+              htmlFor="daily-task-group"
+              className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              {isVi ? "Nhóm" : "Group"}
+              <span className="font-normal normal-case text-zinc-400">
+                ({isVi ? "tuỳ chọn" : "optional"})
+              </span>
+            </label>
+            <input
+              id="daily-task-group"
+              value={group}
+              onChange={(e) => setGroup(e.target.value)}
+              maxLength={40}
+              list="daily-task-group-options"
+              autoComplete="off"
+              placeholder={isVi ? "VD: Entertainment" : "e.g. Entertainment"}
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+            />
+            <datalist id="daily-task-group-options">
+              {existingGroups.map((g) => (
+                <option key={g} value={g} />
+              ))}
+            </datalist>
+            {existingGroups.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {existingGroups.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setGroup(g)}
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                      group.trim().toLowerCase() === g.toLowerCase()
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                        : "border-zinc-200 text-zinc-500 hover:border-zinc-300 hover:text-zinc-700 dark:border-zinc-700 dark:text-zinc-400"
+                    }`}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="mt-1.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+              {isVi
+                ? "Gõ tên nhóm mới hoặc chọn nhóm có sẵn — các task cùng nhóm gom vào một mục."
+                : "Type a new group or pick one — tasks with the same group are folded together."}
+            </p>
           </div>
 
           <div>

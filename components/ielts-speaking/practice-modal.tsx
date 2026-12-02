@@ -14,6 +14,7 @@ import { openAiCloudAllowed } from "@/lib/openai-budget-client";
 import { useBrowserSpeechInput } from "@/lib/use-browser-speech-input";
 import {
     acquireBoostedMicrophoneStream,
+    shouldAvoidBrowserSpeechRecognition,
     createAudioMediaRecorder,
     DEFAULT_MIC_GAIN,
     type BoostedMicSession,
@@ -318,13 +319,18 @@ export function PracticeModal({
         speechStartedForRecordingRef.current = true;
         recordBaseRef.current = transcriptRef.current.trim();
         clipSessionRef.current = "";
-        void speech.start().then((ok: boolean) => {
+        void shouldAvoidBrowserSpeechRecognition().then((avoid) => {
+            // AirPods as default mic: live captions would grab it and drop the
+            // headset into call mode. Whisper transcribes the upload instead.
+            if (avoid || !recordingRef.current) return;
+            return speech.start().then((ok: boolean) => {
             if (!ok && recordingRef.current) {
                 speechStartedForRecordingRef.current = false;
                 setError(t("couldNotStartMic"));
                 recordingRef.current = false;
                 setRecording(false);
             }
+            });
         });
     }, [recording, speech, t]);
     useEffect(() => {
@@ -433,6 +439,11 @@ export function PracticeModal({
                         base && full.startsWith(base)
                             ? full.slice(base.length).trim()
                             : clipSessionRef.current.trim() || full;
+                    // Check length first — no point paying for Whisper on a <1.5s clip.
+                    if (recordedMs > 0 && recordedMs < 1_500) {
+                        setError(t("speakingRecordingTooShort"));
+                        return;
+                    }
                     if (
                       isWeakBrowserTranscript(clipText) &&
                       blob.size > 800 &&
@@ -465,10 +476,6 @@ export function PracticeModal({
                         } catch {
                             /* keep browser text */
                         }
-                    }
-                    if (recordedMs > 0 && recordedMs < 1_500) {
-                        setError(t("speakingRecordingTooShort"));
-                        return;
                     }
                     if (!clipText || isWeakBrowserTranscript(clipText)) {
                         setError(t("speakingNoSpeechDetected"));
@@ -654,7 +661,7 @@ export function PracticeModal({
         }
     }
 
-    const tryUploadTakeToCloud = useCallback(
+    const uploadTakeNow = useCallback(
         async (
             localTakeId: string,
             clipText: string,
@@ -698,16 +705,37 @@ export function PracticeModal({
                 }).catch(() => {});
                 return next;
             });
-            if (selectedTakeId === localTakeId) {
-                setSelectedTakeId(result.audioPath);
-            }
+            // Functional update: this runs from the recorder's onstop closure, where a
+            // captured `selectedTakeId` is stale — the new take lost its highlight.
+            setSelectedTakeId((cur) => (cur === localTakeId ? result.audioPath! : cur));
             if (audioPathRef.current === localTakeId) {
                 audioPathRef.current = result.audioPath;
             }
             return result.audioPath;
         },
-        [question.id, question.part, question.text, topicName, selectedTakeId],
+        [question.id, question.part, question.text, topicName],
     );
+
+    /** In-flight uploads by local take id — "Submit" while the auto-upload runs reuses it. */
+    const uploadInFlightRef = useRef(new Map<string, Promise<string | null>>());
+
+    const tryUploadTakeToCloud = useCallback(
+        (
+            localTakeId: string,
+            clipText: string,
+            fullTranscript: string,
+        ): Promise<string | null> => {
+            const inFlight = uploadInFlightRef.current.get(localTakeId);
+            if (inFlight) return inFlight;
+            const run = uploadTakeNow(localTakeId, clipText, fullTranscript).finally(() => {
+                uploadInFlightRef.current.delete(localTakeId);
+            });
+            uploadInFlightRef.current.set(localTakeId, run);
+            return run;
+        },
+        [uploadTakeNow],
+    );
+
 
     function isStorageRelatedMessage(msg: string): boolean {
         return /missing_env:|missing_service_role|bucket not found/i.test(msg);

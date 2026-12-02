@@ -77,6 +77,8 @@ export type SpeakingExamMachineContext = {
   listening?: boolean;
   /** Practice mode: segment entered but user must tap timer to start. */
   awaitingManualStart?: boolean;
+  /** Phase `upload`: how many answers are being saved in total. */
+  uploadTotal?: number;
 };
 
 export const SPEAKING_EXAM_PHASE_FLOW: Record<
@@ -86,7 +88,7 @@ export const SPEAKING_EXAM_PHASE_FLOW: Record<
   ready: ["examiner", "segment", "error"],
   examiner: ["segment", "error"],
   segment: ["upload", "transition", "scoring", "error"],
-  upload: ["transition", "scoring", "error"],
+  upload: ["upload", "transition", "scoring", "error"],
   transition: ["examiner", "segment", "scoring", "error"],
   scoring: ["results", "error"],
   results: [],
@@ -113,6 +115,8 @@ export type SpeakingExamControls = {
   /** Practice mode: user tapped the timer — begin countdown / recording. */
   shouldStartSegment?: () => boolean;
   clearStartSegment?: () => void;
+  /** User tapped "Skip" on the saving screen — score with answers saved so far. */
+  shouldSkipUploadWait?: () => boolean;
 };
 
 function withTimeout<T>(
@@ -315,6 +319,7 @@ export async function runSpeakingExamMachine(
 
   let uploadedCount = 0;
   let uploadSkippedCount = 0;
+  let lastUploadError = "";
   const pendingUploads: Promise<void>[] = [];
   const sessionRecordings: {
     seg: ExamSegment;
@@ -376,6 +381,7 @@ export async function runSpeakingExamMachine(
           uploadedCount += 1;
         } catch (e) {
           console.error("exam segment upload", e);
+          if (e instanceof Error && e.message) lastUploadError = e.message;
           uploadSkippedCount += 1;
           const fallbackTranscript =
             liveTranscript?.trim() ||
@@ -667,22 +673,50 @@ export async function runSpeakingExamMachine(
 
   stopExaminerSpeech();
 
-  pushContext({
-    phase: "upload",
-    segmentIndex: segments.length - 1,
-    segmentTotal,
-    recordingQuestionIndex: null,
-    recordingQuestionTotal,
-    secondsLeft: 0,
-    uploadedCount,
-    uploadSkippedCount,
-    scoringTotal: 0,
-    scoringDone: 0,
-    error: null,
-    segment: null,
-  });
+  const pushUploadProgress = () =>
+    pushContext({
+      phase: "upload",
+      segmentIndex: segments.length - 1,
+      segmentTotal,
+      recordingQuestionIndex: null,
+      recordingQuestionTotal,
+      secondsLeft: 0,
+      uploadedCount,
+      uploadSkippedCount,
+      uploadTotal: pendingUploads.length,
+      scoringTotal: 0,
+      scoringDone: 0,
+      error: null,
+      segment: null,
+    });
 
-  await Promise.allSettled(pendingUploads);
+  pushUploadProgress();
+
+  // Wait for uploads, refreshing the "Saved n/total" counter, until all settle
+  // or the user taps Skip (unfinished answers fall back to the live transcript).
+  {
+    let allDone = false;
+    void Promise.allSettled(pendingUploads).then(() => {
+      allDone = true;
+    });
+    let lastDone = -1;
+    // Skip only takes effect once at least one answer is saved — skipping with
+    // nothing saved would leave nothing to score.
+    const skipRequested = () =>
+      (controls?.shouldSkipUploadWait?.() ?? false) && uploadedCount > 0;
+    while (!allDone && !cancelled() && !skipRequested()) {
+      const done = uploadedCount + uploadSkippedCount;
+      if (done !== lastDone) {
+        lastDone = done;
+        pushUploadProgress();
+      }
+      await sleep(250);
+    }
+  }
+  if (cancelled()) {
+    stopExaminerSpeech();
+    return "cancelled";
+  }
 
   const reportScoring = (done: number, total: number) => {
     pushContext({
@@ -771,7 +805,12 @@ export async function runSpeakingExamMachine(
       uploadSkippedCount,
       scoringTotal: 0,
       scoringDone: 0,
-      error: t("speakingExamRunnerNoRecordedAnswers"),
+      error:
+        sessionRecordings.length === 0
+          ? t("speakingExamRunnerNoRecordedAnswers")
+          : lastUploadError
+            ? `${t("speakingExamRunnerSaveFailed")} (${lastUploadError})`
+            : t("speakingExamRunnerMicSilent"),
       segment: null,
     });
     return "error";
@@ -836,6 +875,8 @@ export async function runSpeakingExamMachine(
 }
 
 const SCORE_MOCK_CHUNK = 2;
+/** Chunks scored in parallel (each answer takes ~10s of AI time). */
+const SCORE_MOCK_PARALLEL_CHUNKS = 4;
 
 /** Score in small batches; never abort — missing/failed rows stay in results. */
 export async function scoreMockQuestionsWithProgress(
@@ -846,10 +887,28 @@ export async function scoreMockQuestionsWithProgress(
   const total = questions.length;
   const byId = new Map<string, MockScoredQuestion>();
 
+  const chunks: MockScoreQuestionInput[][] = [];
   for (let i = 0; i < questions.length; i += SCORE_MOCK_CHUNK) {
-    const chunk = questions.slice(i, i + SCORE_MOCK_CHUNK);
-    onProgress(i, total);
+    chunks.push(questions.slice(i, i + SCORE_MOCK_CHUNK));
+  }
 
+  const markFailed = (chunk: MockScoreQuestionInput[]) => {
+    for (const q of chunk) {
+      byId.set(q.questionId, {
+        questionId: q.questionId,
+        part: q.part,
+        progressLabel: q.progressLabel,
+        questionText: q.questionText,
+        transcript: "",
+        error: "score_failed",
+      });
+    }
+  };
+
+  let done = 0;
+  onProgress(0, total);
+
+  const scoreChunk = async (chunk: MockScoreQuestionInput[]) => {
     try {
       const res = await fetch("/api/ielts-speaking/score-mock", {
         method: "POST",
@@ -862,33 +921,29 @@ export async function scoreMockQuestionsWithProgress(
           if (row?.questionId) byId.set(row.questionId, row);
         }
       } else {
-        for (const q of chunk) {
-          byId.set(q.questionId, {
-            questionId: q.questionId,
-            part: q.part,
-            progressLabel: q.progressLabel,
-            questionText: q.questionText,
-            transcript: "",
-            error: "score_failed",
-          });
-        }
+        markFailed(chunk);
       }
     } catch (err) {
       console.error("score-mock chunk", err);
-      for (const q of chunk) {
-        byId.set(q.questionId, {
-          questionId: q.questionId,
-          part: q.part,
-          progressLabel: q.progressLabel,
-          questionText: q.questionText,
-          transcript: "",
-          error: "score_failed",
-        });
-      }
+      markFailed(chunk);
     }
+    done += chunk.length;
+    onProgress(Math.min(done, total), total);
+  };
 
-    onProgress(Math.min(i + chunk.length, total), total);
-  }
+  let next = 0;
+  const worker = async () => {
+    while (next < chunks.length) {
+      const chunk = chunks[next++]!;
+      await scoreChunk(chunk);
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(SCORE_MOCK_PARALLEL_CHUNKS, chunks.length) },
+      () => worker(),
+    ),
+  );
 
   const merged = mergeMockScoreResults(questions, byId);
   return aggregateMockScores(merged);

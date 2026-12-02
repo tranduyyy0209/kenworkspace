@@ -107,7 +107,7 @@ export async function ensureIeltsSpeakingPracticeTemplate(
 
   const refreshed = await db
     .from("daily_task_templates")
-    .select("id, label, href, sort_order, target_count, is_default")
+    .select("*")
     .eq("user_id", userId)
     .order("sort_order", { ascending: true });
 

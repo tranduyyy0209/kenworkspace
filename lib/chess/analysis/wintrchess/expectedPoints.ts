@@ -12,7 +12,10 @@ export function getExpectedPoints(
   evaluation: Evaluation,
   options?: ExpectedPointsOptions,
 ) {
-  const opts = { centipawnGradient: 0.0035, ...options };
+  const opts = {
+    ...options,
+    centipawnGradient: options?.centipawnGradient ?? 0.0035,
+  };
 
   if (evaluation.type == "mate") {
     if (evaluation.value == 0) {
@@ -28,13 +31,15 @@ export function getExpectedPointsLoss(
   previousEvaluation: Evaluation,
   currentEvaluation: Evaluation,
   moveColour: PieceColour,
+  centipawnGradient?: number,
 ) {
   return Math.max(
     0,
     (getExpectedPoints(previousEvaluation, {
       moveColour: flipPieceColour(moveColour),
+      centipawnGradient,
     }) -
-      getExpectedPoints(currentEvaluation, { moveColour })) *
+      getExpectedPoints(currentEvaluation, { moveColour, centipawnGradient })) *
       (moveColour == PieceColour.WHITE ? 1 : -1),
   );
 }

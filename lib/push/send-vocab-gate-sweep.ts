@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchVocabDailyProgress } from "@/lib/push/vocab-daily-goal";
 import { flashcardWordWithoutGloss } from "@/lib/flashcard-display";
 import {
   fetchVocabNextSendAt,
@@ -186,6 +187,8 @@ export async function runVocabGateReminderSweep(
   let newGates = 0;
 
   for (const [userId, userSubs] of subsByUser) {
+    // Finished today's Check words goal → no more word pushes until tomorrow.
+    if ((await fetchVocabDailyProgress(db, userId)).met) continue;
     const gate = gates.get(userId);
     const userWords = flashByUser.get(userId) ?? [];
     const queue = buildSequentialVocabQueue(userWords, ieltsWords);

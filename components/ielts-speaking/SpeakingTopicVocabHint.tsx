@@ -16,6 +16,8 @@ import {
 } from "@/lib/speaking-topic-vocab";
 
 type Props = {
+  /** Fetch AI topic vocab (otherwise cached/static only). */
+  aiEnabled?: boolean;
   part: SpeakingPart;
   questionId: string;
   questionText: string;
@@ -85,6 +87,7 @@ function WordList({
 }
 
 export function SpeakingTopicVocabHint({
+  aiEnabled = false,
   part,
   questionId,
   questionText,
@@ -117,6 +120,8 @@ export function SpeakingTopicVocabHint({
       setVocab(cached);
       return;
     }
+    // AI topic vocab only after the user asks for AI help (saves tokens).
+    if (!aiEnabled) return;
 
     setLoading(true);
     try {
@@ -134,6 +139,7 @@ export function SpeakingTopicVocabHint({
       const res = await fetch("/api/ielts-speaking/missions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(20_000),
         body: JSON.stringify({
           action: "topic_vocab",
           part,
@@ -169,7 +175,7 @@ export function SpeakingTopicVocabHint({
     } finally {
       setLoading(false);
     }
-  }, [questionId, topicId, part, questionText, locale, staticVocab, t]);
+  }, [aiEnabled, questionId, topicId, part, questionText, locale, staticVocab, t]);
 
   useEffect(() => {
     setVocab(null);

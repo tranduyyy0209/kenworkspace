@@ -114,7 +114,7 @@ export async function ensureVocabAddFiveTemplate(
 
   const { data: refreshed, error: fetchErr } = await db
     .from("daily_task_templates")
-    .select("id, label, href, sort_order, target_count, is_default")
+    .select("*")
     .eq("user_id", userId)
     .order("sort_order", { ascending: true });
   if (fetchErr) {

@@ -135,3 +135,20 @@ export async function reconcileDailyCounterCompletions(
     );
   }
 }
+
+/** User-made task with a daily target (e.g. "GTA5 0/3") — progress is set by hand. */
+export function isManualCounterTask(taskId: string, targetCount: number | null | undefined): boolean {
+  return taskId.startsWith("manual_") && typeof targetCount === "number" && targetCount > 0;
+}
+
+/**
+ * Counter key backing a task's progress, or null for plain tick tasks.
+ * Built-in counter tasks use their fixed key; custom counted tasks use their own id.
+ */
+export function counterKeyForTemplate(
+  taskId: string,
+  targetCount: number | null | undefined,
+): string | null {
+  if (DAILY_COUNTER_TASKS[taskId]) return DAILY_COUNTER_TASKS[taskId].counterKey;
+  return isManualCounterTask(taskId, targetCount) ? taskId : null;
+}

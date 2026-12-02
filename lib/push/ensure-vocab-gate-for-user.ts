@@ -17,11 +17,9 @@ import { isVocabPushQuietNow } from "@/lib/push/vocab-push-schedule";
 import { plainTextFromMaybeHtml } from "@/lib/vocab-gate-challenge";
 import { gateRowToChallenge } from "@/lib/vocab-gate-challenge-server";
 import type { VocabGateChallenge } from "@/lib/vocab-gate-challenge";
-import {
-  VOCAB_AI_COUNTER_KEY,
-  VOCAB_AI_DAILY_TARGET,
-} from "@/lib/vocab-ai-daily";
+import { VOCAB_AI_COUNTER_KEY } from "@/lib/vocab-ai-daily";
 import type { VocabItem } from "@/lib/push/send-vocab-reminder";
+import { fetchVocabDailyProgress } from "@/lib/push/vocab-daily-goal";
 
 function localDateYmd(): string {
   return appLocalDateYmd();
@@ -85,8 +83,21 @@ export async function ensureVocabGateForUser(
   opts?: { force?: boolean },
 ): Promise<EnsureVocabGateResult> {
   const force = opts?.force === true;
-  const reminderTarget = VOCAB_AI_DAILY_TARGET;
-  const reminderCount = await fetchVocabReminderCount(db, userId);
+  const progress = await fetchVocabDailyProgress(db, userId);
+  const reminderTarget = progress.target;
+  const reminderCount = progress.count;
+
+  // Done for today → stop auto-popping the Check words modal (user can still open it by hand).
+  if (!force && progress.met) {
+    return {
+      shouldShowPopup: false,
+      pending: false,
+      dailyComplete: true,
+      quietHours: false,
+      reminderCount,
+      reminderTarget,
+    };
+  }
 
   if (!force && isVocabPushQuietNow()) {
     return {

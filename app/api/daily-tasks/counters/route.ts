@@ -31,7 +31,7 @@ type CounterBody = {
   date?: string;
   threshold?: number;
   /** increment (+1), add (+delta), setMax (value = max(current, value)) */
-  mode?: "increment" | "add" | "setMax";
+  mode?: "increment" | "add" | "setMax" | "set";
   delta?: number;
   value?: number;
 };
@@ -71,7 +71,28 @@ export async function POST(req: Request) {
   let value = 0;
   let rpcErr: { message: string } | null = null;
 
-  if (mode === "setMax") {
+  if (mode === "set") {
+    // Exact value — only for user-made tasks (manual counters can go down / reset).
+    if (!taskKey.startsWith("manual_") || counterKey !== taskKey) {
+      return NextResponse.json({ error: "set is only allowed on custom tasks" }, { status: 400 });
+    }
+    const v =
+      typeof body.value === "number" && Number.isFinite(body.value)
+        ? Math.max(0, Math.min(100000, Math.floor(body.value)))
+        : 0;
+    const { error } = await db.from("daily_task_counters").upsert(
+      {
+        user_id: user.id,
+        counter_date: today,
+        counter_key: counterKey,
+        value: v,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,counter_date,counter_key" },
+    );
+    rpcErr = error;
+    value = v;
+  } else if (mode === "setMax") {
     const v = typeof body.value === "number" && Number.isFinite(body.value) ? Math.floor(body.value) : 0;
     const { data, error } = await db.rpc("set_daily_task_counter_max", {
       p_user_id: user.id,

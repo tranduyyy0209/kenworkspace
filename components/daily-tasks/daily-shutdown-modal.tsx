@@ -22,14 +22,13 @@ import {
 } from "@/lib/daily-shutdown-nudge";
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { taskHasNavLink } from "@/lib/daily-task-href";
-import { effectiveCounterTargetCount } from "@/lib/daily-task-counter-tasks";
+import { counterKeyForTemplate, effectiveCounterTargetCount } from "@/lib/daily-task-counter-tasks";
 import {
   CHESS_TASK_SET,
   filterVisibleDailyTaskTemplates,
   isChessTaskActiveToday,
 } from "@/lib/daily-task-groups";
 import { DailyTaskNavLink } from "./daily-task-nav-link";
-import { COUNTER_TASKS } from "./daily-tasks-auto-detect";
 
 const DISMISS_KEY_PREFIX = "kfc_shutdown_dismiss_";
 const COMPLETED_KEY_PREFIX = "kfc_shutdown_done_";
@@ -43,7 +42,8 @@ function isTemplateDone(
   tasks: { taskKey: string; completedAt: string | null }[],
   counters: Record<string, number>,
 ): boolean {
-  const counterCfg = COUNTER_TASKS[tmpl.id];
+  const counterKeyFor = counterKeyForTemplate(tmpl.id, tmpl.targetCount);
+  const counterCfg = counterKeyFor ? { counterKey: counterKeyFor } : undefined;
   const target = effectiveCounterTargetCount(tmpl.id, tmpl.targetCount);
   if (counterCfg && target != null) {
     const raw = counters[counterCfg.counterKey] ?? 0;

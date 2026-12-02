@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Loader2,
+  Sparkles,
 } from "lucide-react";
 import type { SpeakingPart } from "@/lib/ielts-speaking-feedback";
 import type { TranslationKey } from "@/lib/i18n";
@@ -75,7 +76,10 @@ export function SpeakingGuidePanel({
   const [missions, setMissions] = useState<SpeakingMission[]>(() =>
     defaultMissionsForPart(part, locale),
   );
-  const [loadingMissions, setLoadingMissions] = useState(part !== "2");
+  const [loadingMissions, setLoadingMissions] = useState(false);
+  const [hasAiMissions, setHasAiMissions] = useState(part === "2");
+  const [aiRequested, setAiRequested] = useState(false);
+  const [aiFailed, setAiFailed] = useState(false);
   const [internalPart2Type, setInternalPart2Type] = useState<Part2TopicType>(
     () => inferPart2TopicType(questionText),
   );
@@ -93,59 +97,62 @@ export function SpeakingGuidePanel({
   const part2Type = part2TypeProp ?? internalPart2Type;
   const setPart2Type = onPart2TypeChange ?? setInternalPart2Type;
 
+  // AI framework is opt-in (costs tokens): show cached/default until the user
+  // taps "Load AI framework".
   useEffect(() => {
+    setAiRequested(false);
+    setAiFailed(false);
     if (part === "2") {
       setMissions(part2Missions(part2Type, locale));
       setLoadingMissions(false);
+      setHasAiMissions(true);
       return;
     }
-
     const cached = readCachedMissions(questionId);
-    if (cached) {
-      setMissions(part === "1" ? sanitizePart1Missions(cached) : cached);
-      setLoadingMissions(false);
-      return;
-    }
+    setMissions(
+      cached
+        ? part === "1"
+          ? sanitizePart1Missions(cached)
+          : cached
+        : defaultMissionsForPart(part, locale),
+    );
+    setHasAiMissions(Boolean(cached));
+    setLoadingMissions(false);
+  }, [part, questionId, locale, part2Type]);
 
-    let cancelled = false;
+  const loadAiMissions = async () => {
+    if (part === "2" || loadingMissions) return;
+    setAiRequested(true);
+    setAiFailed(false);
     setLoadingMissions(true);
-    void (async () => {
-      try {
-        const res = await fetch("/api/ielts-speaking/missions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "generate",
-            part,
-            questionText,
-            locale,
-          }),
-        });
-        const data = (await res.json()) as {
-          missions?: SpeakingMission[];
-        };
-        if (cancelled) return;
-        const nextRaw =
-          data.missions?.length && data.missions.length > 0
-            ? data.missions
-            : defaultMissionsForPart(part, locale);
-        const next =
-          part === "1" ? sanitizePart1Missions(nextRaw) : nextRaw;
-        setMissions(next);
-        writeCachedMissions(questionId, next);
-      } catch {
-        if (!cancelled) {
-          setMissions(defaultMissionsForPart(part, locale));
-        }
-      } finally {
-        if (!cancelled) setLoadingMissions(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [part, questionId, questionText, locale, part2Type]);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20_000);
+    try {
+      const res = await fetch("/api/ielts-speaking/missions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "generate",
+          part,
+          questionText,
+          locale,
+        }),
+        signal: controller.signal,
+      });
+      const data = (await res.json()) as { missions?: SpeakingMission[] };
+      if (!res.ok || !data.missions?.length) throw new Error("no_missions");
+      const next =
+        part === "1" ? sanitizePart1Missions(data.missions) : data.missions;
+      setMissions(next);
+      setHasAiMissions(true);
+      writeCachedMissions(questionId, next);
+    } catch {
+      setAiFailed(true);
+    } finally {
+      clearTimeout(timer);
+      setLoadingMissions(false);
+    }
+  };
 
   useEffect(() => {
     if (part === "2") {
@@ -200,6 +207,29 @@ export function SpeakingGuidePanel({
         ) : null}
       </div>
 
+      {!hasAiMissions && mode === "prep" ? (
+        <div className="mb-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => void loadAiMissions()}
+            disabled={loadingMissions}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            {loadingMissions ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" aria-hidden />
+            )}
+            {aiFailed ? t("speakingGuideLoadAiRetry") : t("speakingGuideLoadAi")}
+          </button>
+          {aiFailed ? (
+            <p className="mt-1 text-[11px] text-red-600 dark:text-red-400">
+              {t("speakingGuideLoadAiFailed")}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       {part === "2" && mode === "prep" ? (
         <div className="mb-3 shrink-0">
           <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
@@ -227,11 +257,7 @@ export function SpeakingGuidePanel({
         </div>
       ) : null}
 
-      {loadingMissions ? (
-        <div className="flex flex-1 items-center justify-center py-8">
-          <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
-        </div>
-      ) : (
+      {(
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
           <div className="space-y-2">
             {missions.map((mission) => {
@@ -317,6 +343,7 @@ export function SpeakingGuidePanel({
           </div>
 
           <SpeakingTopicVocabHint
+            aiEnabled={aiRequested}
             part={part}
             questionId={questionId}
             questionText={questionText}

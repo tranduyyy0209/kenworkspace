@@ -1,5 +1,7 @@
 "use client";
 
+import { markSpeakingPracticeDailyTask } from "@/lib/daily-ielts-speaking-task";
+import { tryMarkSpeakingDailyTaskIfExamPartComplete } from "@/lib/daily-ielts-speaking-part-mark";
 import { useI18n } from "@/components/i18n-provider";
 import {
   examinerConvoText,
@@ -7,10 +9,7 @@ import {
   SpeakingQuestionPeek,
   type ExamConvoTurn,
 } from "@/components/ielts-speaking/speaking-exam-conversation";
-import {
-  evaluateSpeakingMissions,
-  SpeakingGuidePanel,
-} from "@/components/ielts-speaking/SpeakingGuidePanel";
+import { SpeakingGuidePanel } from "@/components/ielts-speaking/SpeakingGuidePanel";
 import { SpeakingMockResults } from "@/components/ielts-speaking/speaking-mock-results";
 import { SpeakingParticipantTile } from "@/components/ielts-speaking/speaking-participant-tile";
 import { MeetsMicPrecheck } from "@/components/livekit/MeetsMicPrecheck";
@@ -55,13 +54,8 @@ import {
   type Part2TopicType,
 } from "@/lib/speaking-part2-guide";
 import {
-  defaultMissionsForPart,
-  part2Missions,
-  readCachedMissions,
-  type SpeakingMissionEval,
-} from "@/lib/speaking-missions";
-import {
   acquireBoostedMicrophoneStream,
+  shouldAvoidDefaultMicConsumers,
   type BoostedMicSession,
 } from "@/lib/ielts-speaking-recorder";
 import {
@@ -98,21 +92,6 @@ function partFromSegmentKind(kind: ExamSegmentKind | undefined): SpeakingPart | 
   if (kind === "part1") return "1";
   if (kind === "part2_prep" || kind === "part2_speak") return "2";
   return "3";
-}
-
-function missionsForGuide(input: {
-  part: SpeakingPart;
-  questionId: string;
-  part2Type: Part2TopicType;
-  locale: "en" | "vi";
-}) {
-  if (input.part === "2") {
-    return part2Missions(input.part2Type, input.locale);
-  }
-  return (
-    readCachedMissions(input.questionId) ??
-    defaultMissionsForPart(input.part, input.locale)
-  );
 }
 
 function formatCountdown(sec: number): string {
@@ -160,6 +139,9 @@ export function SpeakingExamRunner({
   const [awaitingManualStart, setAwaitingManualStart] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadSkippedCount, setUploadSkippedCount] = useState(0);
+  const [uploadDoneCount, setUploadDoneCount] = useState(0);
+  const [uploadTotal, setUploadTotal] = useState(0);
+  const [canSkipUpload, setCanSkipUpload] = useState(false);
   const [mockResult, setMockResult] = useState<MockScoreAggregate | null>(null);
   const [scoringTotal, setScoringTotal] = useState(0);
   const [scoringDone, setScoringDone] = useState(0);
@@ -167,10 +149,6 @@ export function SpeakingExamRunner({
   const [listening, setListening] = useState(false);
   const [replayingQuestion, setReplayingQuestion] = useState(false);
   const [part2GuideType, setPart2GuideType] = useState<Part2TopicType>("experience");
-  const [missionEvaluations, setMissionEvaluations] = useState<
-    SpeakingMissionEval[] | null
-  >(null);
-  const [evaluatingMissions, setEvaluatingMissions] = useState(false);
   const [guideQuestionMeta, setGuideQuestionMeta] = useState<{
     questionId: string;
     questionText: string;
@@ -185,12 +163,15 @@ export function SpeakingExamRunner({
     createSpeakingExamTranscriptLog(),
   );
   const speechCaptureActiveRef = useRef(false);
+  /** Recording from built-in mic because default is AirPods → skip live captions. */
+  const avoidBrowserSpeechRef = useRef(false);
   const activeRecordingSegmentKeyRef = useRef<string | null>(null);
   const examControlsRef = useRef({
     skipExaminer: false,
     finishSegment: false,
     finishExamEarly: false,
     startSegment: false,
+    skipUploadWait: false,
   });
   const speechApiRef = useRef<ReturnType<typeof useBrowserSpeechInput> | null>(
     null,
@@ -226,6 +207,15 @@ export function SpeakingExamRunner({
     setMicPrecheckHydrated(true);
   }, []);
 
+  useEffect(() => {
+    if (phase !== "upload") {
+      setCanSkipUpload(false);
+      return;
+    }
+    const timer = setTimeout(() => setCanSkipUpload(true), 20_000);
+    return () => clearTimeout(timer);
+  }, [phase]);
+
   const releaseMic = useCallback(() => {
     micBoostRef.current?.dispose();
     micBoostRef.current = null;
@@ -248,6 +238,7 @@ export function SpeakingExamRunner({
       finishSegment: false,
       finishExamEarly: false,
       startSegment: false,
+      skipUploadWait: false,
     };
   }, []);
 
@@ -321,8 +312,6 @@ export function SpeakingExamRunner({
     setError(null);
     setUploadSkippedCount(0);
     setMockResult(null);
-    setMissionEvaluations(null);
-    setEvaluatingMissions(false);
     setGuideQuestionMeta(null);
     setScoringTotal(0);
     setScoringDone(0);
@@ -366,6 +355,7 @@ export function SpeakingExamRunner({
     setStarting(false);
 
     const mic = micBoostRef.current!;
+    avoidBrowserSpeechRef.current = shouldAvoidDefaultMicConsumers(mic.rawStream);
     const voiceMode: ExaminerVoiceMode =
       examinerVoice !== "off" ? examinerVoice : "off";
 
@@ -389,6 +379,7 @@ export function SpeakingExamRunner({
           examControlsRef.current.finishSegment = false;
         },
         shouldStartSegment: () => examControlsRef.current.startSegment,
+        shouldSkipUploadWait: () => examControlsRef.current.skipUploadWait,
         clearStartSegment: () => {
           examControlsRef.current.startSegment = false;
         },
@@ -441,7 +432,11 @@ export function SpeakingExamRunner({
             }
             speechCaptureActiveRef.current = true;
             const api = speechApiRef.current;
-            if (api?.supported && !api.listening) {
+            if (
+              api?.supported &&
+              !api.listening &&
+              !avoidBrowserSpeechRef.current
+            ) {
               void api.start();
             }
           } else {
@@ -540,6 +535,18 @@ export function SpeakingExamRunner({
             setMockResult(ctx.mockResult);
           }
 
+          // Daily task: a finished run covers every part in it. If ended early,
+          // only tick when some part was fully recorded.
+          if (ctx.phase === "results" && prevPhaseRef.current !== "results") {
+            if (examControlsRef.current.finishExamEarly) {
+              for (const part of ["1", "2", "3"] as const) {
+                void tryMarkSpeakingDailyTaskIfExamPartComplete(exam, part);
+              }
+            } else {
+              markSpeakingPracticeDailyTask();
+            }
+          }
+
           prevPhaseRef.current = ctx.phase;
           setPhase(ctx.phase);
           setSegmentIndex(ctx.segmentIndex);
@@ -548,6 +555,8 @@ export function SpeakingExamRunner({
           setSecondsLeft(ctx.secondsLeft);
           setListening(Boolean(ctx.listening));
           setUploadSkippedCount(ctx.uploadSkippedCount);
+          setUploadDoneCount(ctx.uploadedCount + ctx.uploadSkippedCount);
+          setUploadTotal(ctx.uploadTotal ?? 0);
           setScoringTotal(ctx.scoringTotal);
           setScoringDone(ctx.scoringDone);
           setError(ctx.error);
@@ -672,44 +681,6 @@ export function SpeakingExamRunner({
     setLiveTranscript("");
   }, [segment?.segmentKey]);
 
-  useEffect(() => {
-    if (!practiceOnly || !mockResult || !guideQuestionMeta) return;
-    const scored = mockResult.questions[0];
-    if (!scored) return;
-
-    let cancelled = false;
-    setEvaluatingMissions(true);
-    setMissionEvaluations(null);
-
-    void (async () => {
-      try {
-        const missions = missionsForGuide({
-          part: guideQuestionMeta.part,
-          questionId: guideQuestionMeta.questionId,
-          part2Type: part2GuideType,
-          locale,
-        });
-        const evaluations = await evaluateSpeakingMissions({
-          part: guideQuestionMeta.part,
-          questionText: guideQuestionMeta.questionText,
-          transcript: scored.transcript,
-          missions,
-          locale,
-          part2Type:
-            guideQuestionMeta.part === "2" ? part2GuideType : undefined,
-        });
-        if (!cancelled) setMissionEvaluations(evaluations);
-      } catch {
-        if (!cancelled) setMissionEvaluations([]);
-      } finally {
-        if (!cancelled) setEvaluatingMissions(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [practiceOnly, mockResult, guideQuestionMeta, part2GuideType, locale]);
 
   const replayQuestionAudio = async () => {
     if (!segment || examinerVoice === "off" || replayingQuestion) return;
@@ -1161,6 +1132,27 @@ export function SpeakingExamRunner({
                 <p className="mt-4 text-sm font-medium text-zinc-700 dark:text-zinc-300">
                   {t("speakingExamRunnerUploading")}
                 </p>
+                {uploadTotal > 0 ? (
+                  <p className="mt-1 text-xs text-zinc-500">
+                    {t("speakingExamRunnerUploadProgress")
+                      .replace("{done}", String(Math.min(uploadDoneCount, uploadTotal)))
+                      .replace("{total}", String(uploadTotal))}
+                  </p>
+                ) : null}
+                {canSkipUpload &&
+                uploadDoneCount - uploadSkippedCount > 0 &&
+                uploadDoneCount < uploadTotal ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      examControlsRef.current.skipUploadWait = true;
+                      setCanSkipUpload(false);
+                    }}
+                    className="mt-5 rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  >
+                    {t("speakingExamRunnerSkipUpload")}
+                  </button>
+                ) : null}
               </div>
             )}
 
@@ -1196,7 +1188,11 @@ export function SpeakingExamRunner({
         <>
           <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-5 pb-4 pt-1 dark:border-zinc-700">
             <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-              {t("speakingMockResultsTitle")}
+              {t(
+                practiceOnly
+                  ? "speakingCamPracticeResultsTitle"
+                  : "speakingMockResultsTitle",
+              )}
             </span>
             <button
               type="button"
@@ -1208,22 +1204,6 @@ export function SpeakingExamRunner({
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-            {showPracticeGuide && activeGuideMeta ? (
-              <div className="mb-6 rounded-xl border border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-700 dark:bg-zinc-950/50">
-                <SpeakingGuidePanel
-                  part={activeGuideMeta.part}
-                  questionId={activeGuideMeta.questionId}
-                  questionText={activeGuideMeta.questionText}
-                  topicId={activeGuideMeta.topicId}
-                  locale={locale}
-                  t={t}
-                  mode="results"
-                  part2Type={part2GuideType}
-                  evaluations={missionEvaluations}
-                  evaluating={evaluatingMissions}
-                />
-              </div>
-            ) : null}
             {mockResult ? (
               <SpeakingMockResults
                 result={mockResult}

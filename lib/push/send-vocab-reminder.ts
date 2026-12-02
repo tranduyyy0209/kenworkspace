@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchVocabDailyProgress } from "@/lib/push/vocab-daily-goal";
 import {
   flashcardHeading,
   flashcardHeadingParenthetical,
@@ -594,6 +595,7 @@ async function runVocabReminderSweepImpl(
   let emptyQueueUsers = 0;
 
   for (const [userId, userSubs] of subsByUser) {
+    if ((await fetchVocabDailyProgress(db, userId)).met) continue;
     const userWords = flashByUser.get(userId) ?? [];
     const queue = buildSequentialVocabQueue(userWords, ieltsWords);
     const payloads = pickVocabPayloadStrings(
