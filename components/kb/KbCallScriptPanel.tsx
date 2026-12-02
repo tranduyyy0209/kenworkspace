@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { KbScriptLine } from "@/components/kb/KbScriptLine";
 import { KbCallChecklist } from "@/components/kb/KbCallChecklist";
+import { parseVerifyBank, verifyBankToText } from "@/lib/kb-verify";
 import { authFetch } from "@/lib/auth-context";
 import {
   defaultKbCallScript,
@@ -24,12 +25,20 @@ const INPUT =
 /** Cached across open/close so the panel shows instantly the second time. */
 let cachedScript: KbCallScript | null = null;
 
-type Draft = { agentName: string; steps: { id: string; title: string; text: string; required: boolean }[] };
+type Draft = {
+  agentName: string;
+  steps: { id: string; title: string; text: string; required: boolean }[];
+  /** Verification questions, one per line "CN: …" / "TC: …". */
+  bankText: string;
+  bankOriginal: string;
+};
 
 function toDraft(s: KbCallScript): Draft {
   return {
     agentName: s.agentName,
     steps: s.steps.map((st) => ({ id: st.id, title: st.title, text: st.lines.join("\n"), required: Boolean(st.required) })),
+    bankText: verifyBankToText(s.verifyQuestions ?? []),
+    bankOriginal: verifyBankToText(s.verifyQuestions ?? []),
   };
 }
 
@@ -47,6 +56,7 @@ function fromDraft(d: Draft): KbCallScript {
           .filter(Boolean),
       }))
       .filter((st) => st.title || st.lines.length) as KbScriptStep[],
+    verifyQuestions: parseVerifyBank(d.bankText),
   };
 }
 
@@ -161,7 +171,12 @@ export function KbCallScriptPanel({ onClose }: { onClose: () => void }) {
       const res = await authFetch("/api/kb/script", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...next, baseUpdatedAt: script?.updatedAt ?? null }),
+        // Only send the question bank when it changed (saving the script must work before the bank column exists).
+        body: JSON.stringify({
+          ...next,
+          verifyQuestions: draft.bankText.trim() !== draft.bankOriginal.trim() ? next.verifyQuestions : undefined,
+          baseUpdatedAt: script?.updatedAt ?? null,
+        }),
       });
       const j = (await res.json().catch(() => ({}))) as { error?: string; updatedAt?: string };
       if (!res.ok) {
@@ -313,6 +328,20 @@ export function KbCallScriptPanel({ onClose }: { onClose: () => void }) {
               <Plus className="h-4 w-4" aria-hidden /> Thêm bước
             </button>
           ) : null}
+          <label className="flex flex-col gap-1 rounded-xl border border-zinc-200 bg-white p-3 text-xs font-medium text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900">
+            Kho câu hỏi xác thực — mỗi dòng 1 câu, bắt đầu bằng "CN:" (cá nhân) hoặc "TC:" (tài chính)
+            <textarea
+              className={`${INPUT} mt-1 min-h-[140px] resize-y font-normal leading-relaxed`}
+              placeholder={"CN: Anh/chị cho em xin số CCCD ạ?\nTC: Hạn mức thẻ tín dụng của anh/chị là bao nhiêu ạ?"}
+              value={draft.bankText}
+              onChange={(e) => setDraft({ ...draft, bankText: e.target.value })}
+            />
+            <span className="font-normal text-zinc-400">
+              Nhận diện được {parseVerifyBank(draft.bankText).length} câu (
+              {parseVerifyBank(draft.bankText).filter((q) => q.type === "cn").length} cá nhân,{" "}
+              {parseVerifyBank(draft.bankText).filter((q) => q.type === "tc").length} tài chính)
+            </span>
+          </label>
           {saveError ? <p className="text-sm text-red-600 dark:text-red-400">{saveError}</p> : null}
           <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
             <button type="button" className={BTN_PRIMARY} disabled={saving} onClick={() => void save()}>

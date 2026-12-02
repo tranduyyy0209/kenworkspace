@@ -1,3 +1,5 @@
+import type { KbVerifyQuestion } from "@/lib/kb-verify";
+
 /** Call script shown beside the work KB ("Kịch bản cuộc gọi"). Shared by `/api/kb/script` and the panel. */
 
 export type KbScriptStep = {
@@ -13,6 +15,8 @@ export type KbCallScript = {
   steps: KbScriptStep[];
   /** Version of the saved row (null = never saved). Sent back on save to avoid overwriting newer edits. */
   updatedAt?: string | null;
+  /** Verification question bank (CN = cá nhân, TC = tài chính). */
+  verifyQuestions?: KbVerifyQuestion[];
 };
 
 /** A line starting with this is a reminder for the agent (not said to the customer). */

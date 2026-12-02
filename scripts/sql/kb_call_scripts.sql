@@ -9,6 +9,10 @@ create table if not exists public.kb_call_scripts (
   updated_at timestamptz not null default now()
 );
 
+-- Verification question bank: [{ "id": "...", "type": "cn" | "tc", "text": "..." }]
+alter table public.kb_call_scripts
+  add column if not exists verify_questions jsonb not null default '[]'::jsonb;
+
 -- Server routes use the service role; no client-side policies = no direct anon access.
 alter table public.kb_call_scripts enable row level security;
 
