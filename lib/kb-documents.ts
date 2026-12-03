@@ -6,6 +6,8 @@ export type KbDocumentSummary = {
   policyDate: string | null;
   sourceNote: string | null;
   sortOrder: number;
+  /** ⭐ Starred: sent to the AI first and preferred when it covers the question. */
+  isPriority: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -19,11 +21,12 @@ export type KbDocumentRow = {
   policy_date: string | null;
   source_note: string | null;
   sort_order?: number | null;
+  is_priority?: boolean | null;
   created_at: string;
   updated_at: string;
 };
 
-export const KB_SUMMARY_SELECT = "id, title, policy_date, source_note, sort_order, created_at, updated_at";
+export const KB_SUMMARY_SELECT = "id, title, policy_date, source_note, sort_order, is_priority, created_at, updated_at";
 export const KB_FULL_SELECT = `${KB_SUMMARY_SELECT}, html`;
 
 export const KB_TITLE_MAX = 200;
@@ -39,6 +42,7 @@ export function mapKbSummary(r: KbDocumentRow): KbDocumentSummary {
     policyDate: r.policy_date ?? null,
     sourceNote: r.source_note ?? null,
     sortOrder: r.sort_order ?? 0,
+    isPriority: Boolean(r.is_priority),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };

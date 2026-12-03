@@ -1,48 +1,62 @@
 /**
- * Verification helper for calls (KHCN rules from "Training buổi 6 – Quy trình xác thực").
- * Pure logic: decide how many questions of each type to ask from the voice score, then walk the
- * replacement rounds as the agent marks answers right/wrong.
- *
- * Replacement rules encoded (please double-check against the official document):
- * - 1 câu (tài chính): sai → 1 câu thay thế; vẫn sai → chuyển xác thực 3 thông tin.
- * - 2 câu (1 TC + 1 CN): 2/2 → OK · 1/2 → 1 câu thay thế (sai → chuyển 3 thông tin)
- *   · 0/2 → 2 câu thay thế (2/2 OK · 1/2 → thêm 1 câu, sai → thất bại · 0/2 → thất bại).
- * - 3 câu (2 TC + 1 CN): 3/3 → OK · 2/3 → 1 câu thay thế (sai → thất bại)
- *   · 1/3 → 2 câu thay thế · 0/3 → 3 câu thay thế; sau đó còn sai đúng 1 câu → thêm 1 câu cuối, còn lại → thất bại.
+ * Verification helper for calls (no voice score). The bank is split into groups by the customer's
+ * need (TK/tiết kiệm, Vay, DN, eBank…). The agent picks the group; 3 questions are asked in list order:
+ * the group's first (ID: CCCD / Mã số thuế — wrong fails at once) + the next 2. A wrong answer on those
+ * 2 is replaced by the next question in the list; a 3rd wrong answer fails.
  */
 
 export type KbVerifyType = "cn" | "tc";
-export type KbVerifyQuestion = { id: string; type: KbVerifyType; text: string };
+export type KbVerifyQuestion = { id: string; type: KbVerifyType; text: string; group?: string };
 
 export const KB_VERIFY_TYPE_LABEL: Record<KbVerifyType, string> = { cn: "Cá nhân", tc: "Tài chính" };
 
-/** CCCD/CMND question: mandatory personal question when a personal one is required. */
-export function isIdQuestion(q: KbVerifyQuestion): boolean {
-  return /cccd|cmnd|căn cước|giấy tờ tùy thân|gttt/i.test(q.text);
-}
-
 const LINE_RE = /^\s*(cn|tc|cá nhân|ca nhan|tài chính|tai chinh)\s*[:\-–|]\s*(.+)$/i;
+const GROUP_RE = /^\s*#+\s*(.+?)\s*$/;
 
-/** One question per line: "CN: …" (cá nhân) or "TC: …" (tài chính). Other lines are ignored. */
+/**
+ * One question per line: "CN: …" (cá nhân) or "TC: …" (tài chính).
+ * A line "# Tên nhóm" starts a group; the questions below it belong to that group. Other lines are ignored.
+ */
 export function parseVerifyBank(text: string): KbVerifyQuestion[] {
   const out: KbVerifyQuestion[] = [];
   const seen = new Set<string>();
+  let group: string | undefined;
   for (const raw of text.split("\n")) {
+    const g = GROUP_RE.exec(raw);
+    if (g) {
+      group = g[1].slice(0, 80);
+      continue;
+    }
     const m = LINE_RE.exec(raw);
     if (!m) continue;
     const tag = m[1].toLowerCase();
     const type: KbVerifyType = tag === "cn" || tag.startsWith("cá") || tag.startsWith("ca") ? "cn" : "tc";
     const qText = m[2].trim().slice(0, 300);
-    const key = `${type}:${qText.toLowerCase()}`;
+    const key = `${group ?? ""}:${type}:${qText.toLowerCase()}`;
     if (!qText || seen.has(key)) continue;
     seen.add(key);
-    out.push({ id: `${type}${out.length}-${simpleHash(qText)}`, type, text: qText });
+    out.push({ id: `${type}${out.length}-${simpleHash(key)}`, type, text: qText, ...(group ? { group } : {}) });
   }
   return out;
 }
 
 export function verifyBankToText(qs: KbVerifyQuestion[]): string {
-  return qs.map((q) => `${q.type === "cn" ? "CN" : "TC"}: ${q.text}`).join("\n");
+  const lines: string[] = [];
+  let group: string | undefined;
+  for (const q of qs) {
+    if (q.group && q.group !== group) {
+      if (lines.length) lines.push("");
+      lines.push(`# ${q.group}`);
+    }
+    group = q.group;
+    lines.push(`${q.type === "cn" ? "CN" : "TC"}: ${q.text}`);
+  }
+  return lines.join("\n");
+}
+
+/** Group names in bank order (empty when the bank has no groups). */
+export function verifyGroups(bank: KbVerifyQuestion[]): string[] {
+  return [...new Set(bank.map((q) => q.group).filter((g): g is string => Boolean(g)))];
 }
 
 function simpleHash(s: string): string {
@@ -51,177 +65,88 @@ function simpleHash(s: string): string {
   return (h >>> 0).toString(36);
 }
 
-export type KbVerifyInput = {
-  score: number | null;
-  recent1: number | null;
-  recent2: number | null;
-  noVoice: boolean;
-  failToday: boolean;
-};
+/** Questions asked after the ID question. */
+export const KB_VERIFY_EXTRA = 2;
+/** Wrong answers allowed on the extra questions (each one is replaced by the next); one more fails. */
+export const KB_VERIFY_MAX_WRONG = 2;
 
-export type KbVerifyMode = "tc1" | "tc1cn1" | "tc2cn1";
-
-const MODE_TYPES: Record<KbVerifyMode, KbVerifyType[]> = {
-  tc1: ["tc"],
-  tc1cn1: ["tc", "cn"],
-  tc2cn1: ["tc", "tc", "cn"],
-};
-
-export type KbVerifyDecision =
-  | { kind: "incomplete"; rule: string }
-  | { kind: "blocked"; rule: string }
-  | { kind: "fail"; rule: string }
-  | { kind: "success"; rule: string }
-  | { kind: "ask"; mode: KbVerifyMode; rule: string };
-
-export function decideVerify(inp: KbVerifyInput): KbVerifyDecision {
-  if (inp.failToday) {
-    return { kind: "blocked", rule: "Đã sai ≥ 3 lần trong ngày → tạm ngừng hỗ trợ qua tổng đài" };
-  }
-  if (inp.noVoice) {
-    return { kind: "ask", mode: "tc2cn1", rule: "Chưa đăng ký mẫu giọng → 2 câu tài chính + 1 câu cá nhân (CCCD bắt buộc)" };
-  }
-  const s = inp.score;
-  if (s === null || !Number.isFinite(s)) return { kind: "incomplete", rule: "Nhập điểm giọng hiện tại" };
-  if (s < 55) return { kind: "fail", rule: "Điểm giọng < 55 → xác thực thất bại" };
-  if (s >= 95) {
-    const recent = [inp.recent1, inp.recent2].filter((x): x is number => x !== null && Number.isFinite(x));
-    if (recent.length === 2 && recent.every((x) => x >= 90)) {
-      return { kind: "success", rule: "≥ 95 và 2 lần gần nhất đều ≥ 90 → xác thực thành công, không cần hỏi" };
-    }
-    return {
-      kind: "ask",
-      mode: "tc1",
-      rule:
-        recent.length < 2
-          ? "≥ 95 nhưng chưa đủ 2 lần gần nhất ≥ 90 (thiếu lịch sử) → 1 câu tài chính"
-          : "≥ 95 nhưng 2 lần gần nhất có lần < 90 → 1 câu tài chính",
-    };
-  }
-  if (s >= 85) return { kind: "ask", mode: "tc1cn1", rule: "85 – < 95 → 1 câu tài chính + 1 câu cá nhân (CCCD bắt buộc)" };
-  return { kind: "ask", mode: "tc2cn1", rule: "55 – < 85 → 2 câu tài chính + 1 câu cá nhân (CCCD bắt buộc)" };
-}
-
-export type KbAsked = { qid: string | null; type: KbVerifyType; answer: boolean | null };
-/** initial = first set · single = 1 replacement after exactly 1 wrong (1/2-question modes) · replace / final = later rounds. */
-export type KbRoundKind = "initial" | "single" | "replace" | "final";
-export type KbRound = { kind: KbRoundKind; note: string; asked: KbAsked[] };
+/** asked[0] is the ID question (first of the group: CCCD, or Mã số thuế for DN) — wrong there fails at once. */
+export type KbAsked = { qid: string; answer: boolean | null };
 
 export type KbVerifyState = {
-  input: KbVerifyInput;
-  mode: KbVerifyMode | null;
-  rule: string;
-  rounds: KbRound[];
-  /** Question ids already used or skipped in this call (never picked again). */
+  /** Group chosen from the customer's need (null = bank without groups). */
+  group: string | null;
+  /** Always 3 slots: ID question + 2 extra. A wrong extra is replaced in place by the next question. */
+  asked: KbAsked[];
+  /** Wrong answers on the extra questions so far. */
+  wrong?: number;
+  /** Question ids already shown in this call (never picked again). */
   used: string[];
-  outcome: "success" | "fail" | "blocked" | null;
+  outcome: "success" | "fail" | null;
 };
 
-export function emptyVerifyInput(): KbVerifyInput {
-  return { score: null, recent1: null, recent2: null, noVoice: false, failToday: false };
+function pool(bank: KbVerifyQuestion[], group: string | null): KbVerifyQuestion[] {
+  return group ? bank.filter((q) => q.group === group) : bank;
 }
 
-/** Random unused question of a type; `preferId` puts a CCCD question first when available. */
-function pick(bank: KbVerifyQuestion[], type: KbVerifyType, used: Set<string>, preferId: boolean): string | null {
-  const pool = bank.filter((q) => q.type === type && !used.has(q.id));
-  if (!pool.length) return null;
-  const ids = preferId ? pool.filter(isIdQuestion) : [];
-  const from = ids.length ? ids : pool;
-  return from[Math.floor(Math.random() * from.length)].id;
+/** Next unused question of the group, in the order of the list. */
+function pick(bank: KbVerifyQuestion[], group: string | null, used: Set<string>): string | null {
+  return pool(bank, group).find((q) => !used.has(q.id))?.id ?? null;
 }
 
-function makeRound(
-  bank: KbVerifyQuestion[],
-  types: KbVerifyType[],
-  used: Set<string>,
-  kind: KbRoundKind,
-  note: string,
-  preferIdForCn: boolean,
-): KbRound {
-  const asked: KbAsked[] = types.map((type) => {
-    const qid = pick(bank, type, used, preferIdForCn && type === "cn");
-    if (qid) used.add(qid);
-    return { qid, type, answer: null };
-  });
-  return { kind, note, asked };
-}
-
-/** Start (or restart) verification from the inputs. */
-export function startVerify(bank: KbVerifyQuestion[], input: KbVerifyInput): KbVerifyState {
-  const d = decideVerify(input);
-  const base: KbVerifyState = { input, mode: null, rule: d.rule, rounds: [], used: [], outcome: null };
-  if (d.kind === "success") return { ...base, outcome: "success" };
-  if (d.kind === "fail") return { ...base, outcome: "fail" };
-  if (d.kind === "blocked") return { ...base, outcome: "blocked" };
-  if (d.kind === "incomplete") return base;
+/** New verification: the group's first question (ID) + the next 2 in list order. */
+export function startVerify(bank: KbVerifyQuestion[], group: string | null): KbVerifyState {
   const used = new Set<string>();
-  const round = makeRound(bank, MODE_TYPES[d.mode], used, "initial", d.rule, d.mode !== "tc1");
-  return { ...base, mode: d.mode, rounds: [round], used: [...used] };
-}
-
-/** Swap an unanswered question for another random one of the same type. */
-export function swapQuestion(bank: KbVerifyQuestion[], st: KbVerifyState, roundIdx: number, askedIdx: number): KbVerifyState {
-  const used = new Set(st.used);
-  const a = st.rounds[roundIdx]?.asked[askedIdx];
-  if (!a || a.answer !== null) return st;
-  const qid = pick(bank, a.type, used, false);
-  if (!qid) return st;
-  used.add(qid);
-  const rounds = st.rounds.map((r, ri) =>
-    ri !== roundIdx ? r : { ...r, asked: r.asked.map((x, ai) => (ai === askedIdx ? { ...x, qid } : x)) },
-  );
-  return { ...st, rounds, used: [...used] };
-}
-
-/** Record an answer; when the round is complete, decide the outcome or open the next round. */
-export function answerQuestion(
-  bank: KbVerifyQuestion[],
-  st: KbVerifyState,
-  roundIdx: number,
-  askedIdx: number,
-  correct: boolean | null,
-): KbVerifyState {
-  if (roundIdx !== st.rounds.length - 1) return st; // only the current round can change
-  let rounds = st.rounds.map((r, ri) =>
-    ri !== roundIdx ? r : { ...r, asked: r.asked.map((x, ai) => (ai === askedIdx ? { ...x, answer: correct } : x)) },
-  );
-  const cur = rounds[roundIdx];
-  if (cur.asked.some((x) => x.answer === null)) return { ...st, rounds, outcome: null };
-
-  const wrong = cur.asked.filter((x) => x.answer === false);
-  const n = cur.asked.length;
-  if (!wrong.length) return { ...st, rounds, outcome: "success" };
-
-  const used = new Set(st.used);
-  const types = wrong.map((x) => x.type);
-  let mode = st.mode;
-  let outcome: KbVerifyState["outcome"] = null;
-  if (cur.kind === "initial") {
-    if (mode !== "tc2cn1" && wrong.length === 1) {
-      rounds = [...rounds, makeRound(bank, types, used, "single", "Sai 1 câu → hỏi 1 câu thay thế cùng loại", false)];
-    } else {
-      rounds = [
-        ...rounds,
-        makeRound(bank, types, used, "replace", `Sai ${wrong.length}/${n} → hỏi ${wrong.length} câu thay thế cùng loại`, false),
-      ];
-    }
-  } else if (cur.kind === "single") {
-    mode = "tc2cn1";
-    rounds = [
-      ...rounds,
-      makeRound(
-        bank,
-        MODE_TYPES.tc2cn1,
-        used,
-        "initial",
-        "Câu thay thế vẫn sai → chuyển xác thực 3 thông tin (2 tài chính + 1 cá nhân, CCCD bắt buộc)",
-        true,
-      ),
-    ];
-  } else if (cur.kind === "replace" && wrong.length === 1 && n > 1) {
-    rounds = [...rounds, makeRound(bank, types, used, "final", `Sai 1/${n} → hỏi thêm 1 câu thay thế (câu cuối)`, false)];
-  } else {
-    outcome = "fail";
+  const asked: KbAsked[] = [];
+  for (let i = 0; i < 1 + KB_VERIFY_EXTRA; i++) {
+    const qid = pick(bank, group, used);
+    if (!qid) break;
+    used.add(qid);
+    asked.push({ qid, answer: null });
   }
-  return { ...st, mode, rounds, used: [...used], outcome };
+  return { group, asked, wrong: 0, used: [...used], outcome: null };
+}
+
+/** Questions the group can still supply. */
+export function verifyQuestionsLeft(bank: KbVerifyQuestion[], st: KbVerifyState): number {
+  const used = new Set(st.used);
+  return pool(bank, st.group).filter((q) => !used.has(q.id)).length;
+}
+
+function replaceAt(bank: KbVerifyQuestion[], st: KbVerifyState, idx: number): { asked: KbAsked[]; used: string[] } | null {
+  const used = new Set(st.used);
+  const qid = pick(bank, st.group, used);
+  if (!qid) return null;
+  used.add(qid);
+  return { asked: st.asked.map((x, i) => (i === idx ? { qid, answer: null } : x)), used: [...used] };
+}
+
+/** Swap an unanswered extra question for the next one in the list (KH không nhớ / câu không phù hợp). */
+export function swapQuestion(bank: KbVerifyQuestion[], st: KbVerifyState, idx: number): KbVerifyState {
+  const a = st.asked[idx];
+  if (idx === 0 || !a || a.answer !== null || st.outcome) return st;
+  const r = replaceAt(bank, st, idx);
+  return r ? { ...st, ...r } : st;
+}
+
+/**
+ * Mark an answer. ID question wrong → fail. Extra question wrong → replaced by the next one;
+ * the 3rd wrong extra → fail. All 3 slots correct → success.
+ */
+export function answerQuestion(bank: KbVerifyQuestion[], st: KbVerifyState, idx: number, correct: boolean): KbVerifyState {
+  const a = st.asked[idx];
+  if (!a || a.answer !== null || st.outcome) return st;
+  const mark = (asked: KbAsked[]) => asked.map((x, i) => (i === idx ? { ...x, answer: correct } : x));
+
+  if (correct) {
+    const asked = mark(st.asked);
+    return { ...st, asked, outcome: asked.every((x) => x.answer === true) ? "success" : null };
+  }
+  if (idx === 0) return { ...st, asked: mark(st.asked), outcome: "fail" };
+
+  const wrong = (st.wrong ?? 0) + 1;
+  if (wrong > KB_VERIFY_MAX_WRONG) return { ...st, asked: mark(st.asked), wrong, outcome: "fail" };
+  const r = replaceAt(bank, st, idx);
+  // No question left in the group: keep the wrong answer visible (panel says the bank ran out).
+  return r ? { ...st, ...r, wrong } : { ...st, asked: mark(st.asked), wrong };
 }

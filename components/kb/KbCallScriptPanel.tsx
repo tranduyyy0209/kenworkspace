@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
-import { KbScriptLine } from "@/components/kb/KbScriptLine";
+import { ArrowUpToLine, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { KbCallChecklist } from "@/components/kb/KbCallChecklist";
 import { parseVerifyBank, verifyBankToText } from "@/lib/kb-verify";
 import { authFetch } from "@/lib/auth-context";
@@ -11,6 +10,7 @@ import {
   KB_NOTE_PREFIX,
   KB_NAME_TOKEN,
   KB_SCRIPT_MAX_STEPS,
+  mergeStepText,
   type KbCallScript,
   type KbScriptStep,
 } from "@/lib/kb-call-script";
@@ -62,30 +62,15 @@ function fromDraft(d: Draft): KbCallScript {
 
 
 /** Side panel with the call script, step by step. Keys while open: 1–9 switch step, Esc closes. */
-export function KbCallScriptPanel({ onClose }: { onClose: () => void }) {
+/** `className` lets the page place the panel (it is the first, wider column on large screens). */
+export function KbCallScriptPanel({ onClose, className = "" }: { onClose: () => void; className?: string }) {
   const [script, setScript] = useState<KbCallScript | null>(cachedScript);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
-  const [active, setActive] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
-  /** "checklist" = tick through the current call; "lookup" = browse the script by step. */
-  const [mode, setMode] = useState<"checklist" | "lookup">(() => {
-    try {
-      return localStorage.getItem("kb-script-mode") === "lookup" ? "lookup" : "checklist";
-    } catch {
-      return "checklist";
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem("kb-script-mode", mode);
-    } catch {
-      /* ignore */
-    }
-  }, [mode]);
 
   /** Latest saved script from the server (null on failure). */
   const fetchLatest = async (): Promise<KbCallScript | null> => {
@@ -148,15 +133,10 @@ export function KbCallScriptPanel({ onClose }: { onClose: () => void }) {
         onClose();
         return;
       }
-      const t = e.target as HTMLElement | null;
-      if (editing || mode !== "lookup" || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      const n = Number(e.key);
-      if (n >= 1 && n <= 9 && script && n <= script.steps.length) setActive(n - 1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editing, mode, onClose, script]);
+  }, [editing, onClose]);
 
   const save = async () => {
     if (!draft) return;
@@ -187,7 +167,6 @@ export function KbCallScriptPanel({ onClose }: { onClose: () => void }) {
       cachedScript = saved;
       setScript(saved);
       setWarning(null);
-      setActive((a) => Math.min(a, Math.max(0, next.steps.length - 1)));
       setDraft(null);
     } catch {
       setSaveError("Mất kết nối, thử lại.");
@@ -196,39 +175,14 @@ export function KbCallScriptPanel({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const step = script?.steps[active];
-
   return (
     <aside
-      className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-zinc-200 bg-zinc-50 shadow-2xl sm:w-[26rem] lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:max-h-[calc(100dvh-5rem)] lg:w-[22rem] lg:shrink-0 lg:self-start lg:overflow-hidden lg:rounded-xl lg:border lg:shadow-none dark:border-zinc-800 dark:bg-zinc-950"
+      className={`fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-zinc-200 bg-zinc-50 shadow-2xl sm:w-[26rem] lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:max-h-[calc(100dvh-5rem)] lg:w-[29rem] lg:shrink-0 lg:self-start lg:overflow-hidden lg:rounded-xl lg:border lg:shadow-none dark:border-zinc-800 dark:bg-zinc-950 ${className}`}
       aria-label="Kịch bản cuộc gọi"
     >
       <div className="flex items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <div>
           <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Kịch bản cuộc gọi</h2>
-          {!editing ? (
-            <div className="mt-1 inline-flex rounded-lg bg-zinc-200/70 p-0.5 text-[11px] font-medium dark:bg-zinc-800">
-              {(
-                [
-                  ["checklist", "Checklist cuộc gọi"],
-                  ["lookup", "Tra cứu"],
-                ] as const
-              ).map(([m, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMode(m)}
-                  className={`rounded-md px-2 py-0.5 transition ${
-                    mode === m
-                      ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100"
-                      : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          ) : null}
         </div>
         <div className="flex items-center gap-1">
           {!editing && script ? (
@@ -283,6 +237,28 @@ export function KbCallScriptPanel({ onClose }: { onClose: () => void }) {
                     setDraft({ ...draft, steps: draft.steps.map((x) => (x.id === st.id ? { ...x, title: e.target.value } : x)) })
                   }
                 />
+                {i > 0 ? (
+                  <button
+                    type="button"
+                    aria-label={`Gộp bước ${st.title} vào bước trên`}
+                    title="Gộp vào bước trên"
+                    className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
+                    onClick={() => {
+                      const prev = draft.steps[i - 1];
+                      const merged = {
+                        ...prev,
+                        text: mergeStepText(prev.text, st.text),
+                        required: prev.required || st.required,
+                      };
+                      setDraft({
+                        ...draft,
+                        steps: draft.steps.flatMap((x, j) => (j === i - 1 ? [merged] : j === i ? [] : [x])),
+                      });
+                    }}
+                  >
+                    <ArrowUpToLine className="h-4 w-4" aria-hidden />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   aria-label={`Xoá bước ${st.title}`}
@@ -329,10 +305,10 @@ export function KbCallScriptPanel({ onClose }: { onClose: () => void }) {
             </button>
           ) : null}
           <label className="flex flex-col gap-1 rounded-xl border border-zinc-200 bg-white p-3 text-xs font-medium text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900">
-            Kho câu hỏi xác thực — mỗi dòng 1 câu, bắt đầu bằng "CN:" (cá nhân) hoặc "TC:" (tài chính)
+            Kho câu hỏi xác thực — dòng "# Tên nhóm" mở một nhóm (theo nhu cầu KH); mỗi câu 1 dòng, bắt đầu bằng "CN:" (cá nhân) hoặc "TC:" (tài chính)
             <textarea
               className={`${INPUT} mt-1 min-h-[140px] resize-y font-normal leading-relaxed`}
-              placeholder={"CN: Anh/chị cho em xin số CCCD ạ?\nTC: Hạn mức thẻ tín dụng của anh/chị là bao nhiêu ạ?"}
+              placeholder={"# Vay\nCN: Số CCCD\nTC: Dư nợ vay hiện tại"}
               value={draft.bankText}
               onChange={(e) => setDraft({ ...draft, bankText: e.target.value })}
             />
@@ -361,75 +337,15 @@ export function KbCallScriptPanel({ onClose }: { onClose: () => void }) {
             </button>
           </div>
         </div>
-      ) : mode === "checklist" ? (
-        <KbCallChecklist script={script} />
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {/* Step picker stays put; only the lines below scroll. */}
-          <div className="flex shrink-0 flex-col gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-            {warning || loadError ? (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                {warning || loadError}
-              </p>
-            ) : null}
-            {script.steps.length ? (
-              <>
-                <div className="flex flex-wrap gap-1.5">
-                  {script.steps.map((st, i) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => setActive(i)}
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                        i === active
-                          ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                          : "bg-white text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-300 dark:ring-zinc-700"
-                      }`}
-                    >
-                      <span className="mr-1 opacity-50">{i + 1}</span>
-                      {st.title}
-                      {st.required ? (
-                        <span className="ml-0.5 text-red-500" title="Bắt buộc" aria-label="bắt buộc">
-                          *
-                        </span>
-                      ) : null}
-                    </button>
-                  ))}
-                </div>
-                {step ? (
-                  <div className="flex items-center gap-2 pt-1">
-                    <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                      <span className="mr-1.5 text-zinc-400">{active + 1}.</span>
-                      {step.title}
-                    </h3>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        step.required
-                          ? "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300"
-                          : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
-                      }`}
-                    >
-                      {step.required ? "Bắt buộc" : "Khi cần"}
-                    </span>
-                  </div>
-                ) : null}
-              </>
-            ) : null}
-          </div>
-          <div key={step?.id ?? "none"} className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-3">
-            {!script.steps.length ? (
-              <p className="text-sm text-zinc-500">Chưa có bước nào. Bấm Sửa để soạn kịch bản.</p>
-            ) : step && step.lines.length ? (
-              <ul className="flex flex-col gap-2">
-                {step.lines.map((l, i) => (
-                  <KbScriptLine key={`${step.id}-${i}`} text={l} agentName={script.agentName} />
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-zinc-500">Bước này chưa có câu nào. Bấm Sửa để thêm.</p>
-            )}
-          </div>
-        </div>
+        <>
+          {warning || loadError ? (
+            <p className="mx-4 mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+              {warning || loadError}
+            </p>
+          ) : null}
+          <KbCallChecklist script={script} />
+        </>
       )}
     </aside>
   );

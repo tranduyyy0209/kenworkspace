@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Square } from "lucide-react";
+import { Check, ChevronRight, Copy, Square } from "lucide-react";
 import { fillAgentName, isKbCheckLine, isKbNoteLine, kbCheckText, KB_NOTE_PREFIX } from "@/lib/kb-call-script";
 
 /** One script line: "#"/"##" headings, "> " reminders, "[ ]" checklist items, otherwise a sentence to say. */
@@ -57,5 +57,58 @@ export function KbScriptLine({ text, agentName }: { text: string; agentName: str
         {copied ? <Check className="h-4 w-4 text-emerald-600" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
       </button>
     </li>
+  );
+}
+
+type Block = { kind: "line"; text: string; i: number } | { kind: "case"; title: string; lines: { text: string; i: number }[]; i: number };
+
+/** "##" label + the lines under it (until the next heading) form one block. */
+function toBlocks(lines: string[]): Block[] {
+  const out: Block[] = [];
+  let cur: Extract<Block, { kind: "case" }> | null = null;
+  lines.forEach((text, i) => {
+    const t = text.trimStart();
+    if (t.startsWith("##")) {
+      cur = { kind: "case", title: t.replace(/^#+\s*/, ""), lines: [], i };
+      out.push(cur);
+    } else if (t.startsWith("#")) {
+      cur = null;
+      out.push({ kind: "line", text, i });
+    } else if (cur) cur.lines.push({ text, i });
+    else out.push({ kind: "line", text, i });
+  });
+  return out;
+}
+
+/** Script lines where each "##" situation is a dropdown (closed by default) so long steps stay short. */
+export function KbScriptLineList({ lines, agentName, idPrefix }: { lines: string[]; agentName: string; idPrefix: string }) {
+  const [open, setOpen] = useState<Record<number, boolean>>({});
+  return (
+    <ul className="flex flex-col gap-2">
+      {toBlocks(lines).map((b) =>
+        b.kind === "line" ? (
+          <KbScriptLine key={`${idPrefix}-${b.i}`} text={b.text} agentName={agentName} />
+        ) : (
+          <li key={`${idPrefix}-${b.i}`} className="flex flex-col gap-2">
+            <button
+              type="button"
+              aria-expanded={Boolean(open[b.i])}
+              onClick={() => setOpen((v) => ({ ...v, [b.i]: !v[b.i] }))}
+              className="flex items-center gap-1.5 rounded-md bg-sky-50 px-3 py-1.5 text-left text-[13px] font-semibold leading-snug text-sky-900 hover:bg-sky-100 dark:bg-sky-950/50 dark:text-sky-100 dark:hover:bg-sky-950"
+            >
+              <ChevronRight className={`h-4 w-4 shrink-0 transition-transform ${open[b.i] ? "rotate-90" : ""}`} aria-hidden />
+              <span className="flex-1">{fillAgentName(b.title, agentName)}</span>
+            </button>
+            {open[b.i] && b.lines.length ? (
+              <ul className="flex flex-col gap-2">
+                {b.lines.map((l) => (
+                  <KbScriptLine key={`${idPrefix}-${l.i}`} text={l.text} agentName={agentName} />
+                ))}
+              </ul>
+            ) : null}
+          </li>
+        ),
+      )}
+    </ul>
   );
 }

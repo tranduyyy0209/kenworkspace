@@ -17,6 +17,10 @@ create table if not exists public.kb_documents (
 alter table public.kb_documents
   add column if not exists sort_order int not null default 0;
 
+-- Starred (⭐) documents: always sent to the AI first and preferred when they cover the question.
+alter table public.kb_documents
+  add column if not exists is_priority boolean not null default false;
+
 create index if not exists kb_documents_user_idx
   on public.kb_documents (user_id, sort_order);
 

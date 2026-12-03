@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Star,
   Trash2,
   Upload,
   X,
@@ -211,8 +212,15 @@ export function KbPageClient() {
     }
   }, [listCollapsed]);
 
-  // Call script side panel (toggle with K)
+  // Call script panel (toggle with K). While it is open it is the first (left) column and the
+  // document list shrinks to the rail on the right, unless reopened for this session of the script.
   const [scriptOpen, setScriptOpen] = useState(false);
+  const [listDuringScript, setListDuringScript] = useState(false);
+  useEffect(() => {
+    if (!scriptOpen) setListDuringScript(false);
+  }, [scriptOpen]);
+  const listHidden = scriptOpen ? !listDuringScript : listCollapsed;
+  const setListHidden = (hide: boolean) => (scriptOpen ? setListDuringScript(!hide) : setListCollapsed(hide));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "k" && e.key !== "K") return;
@@ -440,6 +448,26 @@ export function KbPageClient() {
     void persistOrder(next, prev);
   };
 
+  /** ⭐ toggle: the AI reads starred documents first. Optimistic, rolled back on error. */
+  const toggleStar = async (d: KbDocumentSummary) => {
+    const on = !d.isPriority;
+    const apply = (v: boolean) => {
+      setDocs((prev) => (prev ?? []).map((x) => (x.id === d.id ? { ...x, isPriority: v } : x)));
+      setDoc((cur) => (cur && cur.id === d.id ? { ...cur, isPriority: v } : cur));
+    };
+    apply(on);
+    setOrderError(null);
+    const res = await authFetch(`/api/kb/${d.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isPriority: on }),
+    });
+    if (!res.ok) {
+      apply(!on);
+      setOrderError(await readError(res, "Không lưu được dấu ⭐."));
+    }
+  };
+
   const startEdit = () => {
     if (!doc) return;
     setDraftTitle(doc.title);
@@ -511,7 +539,7 @@ export function KbPageClient() {
     >
       {/* Sidebar list */}
       <aside
-        className={`${showDetailOnMobile ? "hidden" : "flex"} ${listCollapsed ? "md:hidden" : "md:flex"} w-full flex-col gap-3 p-4 md:w-80 md:shrink-0 md:p-0`}
+        className={`${showDetailOnMobile ? "hidden" : "flex"} ${listHidden ? "md:hidden" : "md:flex"} ${scriptOpen ? "lg:order-2" : ""} w-full flex-col gap-3 p-4 md:w-80 md:shrink-0 md:p-0`}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
@@ -520,7 +548,7 @@ export function KbPageClient() {
               aria-label="Thu gọn danh sách"
               title="Thu gọn danh sách"
               className="hidden rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 md:inline-flex dark:hover:bg-zinc-800"
-              onClick={() => setListCollapsed(true)}
+              onClick={() => setListHidden(true)}
             >
               <PanelLeftClose className="h-4 w-4" aria-hidden />
             </button>
@@ -645,6 +673,20 @@ export function KbPageClient() {
                         </span>
                       </span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => void toggleStar(d)}
+                      aria-pressed={d.isPriority}
+                      aria-label={d.isPriority ? `Bỏ ưu tiên “${d.title}”` : `Đánh dấu ưu tiên “${d.title}”`}
+                      title={d.isPriority ? "Ưu tiên khi hỏi AI — bấm để bỏ" : "Đánh dấu ưu tiên khi hỏi AI"}
+                      className={`shrink-0 rounded p-1 transition ${
+                        d.isPriority
+                          ? "text-amber-500 hover:text-amber-600"
+                          : "text-zinc-300 opacity-0 hover:text-amber-500 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-600"
+                      }`}
+                    >
+                      <Star className="h-4 w-4" fill={d.isPriority ? "currentColor" : "none"} aria-hidden />
+                    </button>
                     {!searching ? (
                       <span className="mr-1 flex flex-col">
                         <button
@@ -676,10 +718,13 @@ export function KbPageClient() {
       </aside>
 
       {/* Collapsed list: thin rail with the main actions */}
-      {listCollapsed ? (
-        <nav className="hidden shrink-0 flex-col items-center gap-1.5 self-start md:sticky md:top-4 md:flex" aria-label="Tài liệu">
+      {listHidden ? (
+        <nav
+          className={`hidden shrink-0 flex-col items-center gap-1.5 self-start md:sticky md:top-4 md:flex ${scriptOpen ? "lg:order-last" : ""}`}
+          aria-label="Tài liệu"
+        >
           {[
-            { label: "Mở danh sách tài liệu", icon: PanelLeftOpen, onClick: () => setListCollapsed(false), active: false },
+            { label: "Mở danh sách tài liệu", icon: PanelLeftOpen, onClick: () => setListHidden(false), active: false },
             {
               label: "Hỏi tài liệu (AI)",
               icon: Sparkles,
@@ -716,7 +761,7 @@ export function KbPageClient() {
               {/* Instant tooltip (native title is slow and tiny). */}
               <span
                 role="tooltip"
-                className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 flex -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-md bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity duration-100 group-focus-within:opacity-100 group-hover:opacity-100 dark:bg-zinc-100 dark:text-zinc-900"
+                className={`pointer-events-none absolute top-1/2 z-50 flex ${scriptOpen ? "right-full mr-2" : "left-full ml-2"} -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-md bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity duration-100 group-focus-within:opacity-100 group-hover:opacity-100 dark:bg-zinc-100 dark:text-zinc-900`}
               >
                 {label}
                 {hint ? (
@@ -729,7 +774,9 @@ export function KbPageClient() {
       ) : null}
 
       {/* Detail */}
-      <section className={`${showDetailOnMobile ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col gap-4 p-4 md:p-0`}>
+      <section
+        className={`${showDetailOnMobile ? "flex" : "hidden md:flex"} ${scriptOpen ? "lg:order-3" : ""} min-w-0 flex-1 flex-col gap-4 p-4 md:p-0`}
+      >
         {composing ? (
           <>
             <button
@@ -921,7 +968,7 @@ export function KbPageClient() {
         )}
       </section>
 
-      {scriptOpen ? <KbCallScriptPanel onClose={() => setScriptOpen(false)} /> : null}
+      {scriptOpen ? <KbCallScriptPanel onClose={() => setScriptOpen(false)} className="lg:order-1" /> : null}
 
       {uploadTarget ? (
         <KbUploadModal target={uploadTarget} onClose={() => setUploadTarget(null)} onDone={onUploaded} />

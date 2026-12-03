@@ -26,6 +26,8 @@ const bodySchema = z.object({
 });
 
 const MATCH_COUNT = 10;
+/** Cap on chunks always added from ⭐ documents (keeps the prompt small if a long one is starred). */
+const PRIORITY_MAX_CHUNKS = 8;
 const HISTORY_TURNS = 8;
 
 type MatchRow = {
@@ -48,16 +50,29 @@ QUY TẮC BẮT BUỘC — vi phạm là lỗi nghiêm trọng:
 4. Nếu các đoạn tài liệu không trả lời được câu hỏi, trả lời đúng một câu: "${KB_NOT_FOUND_ANSWER}" Có thể thêm 1 câu ngắn nêu tài liệu có nói về chủ đề gần đó (kèm nguồn), nhưng không suy diễn.
 5. Nếu tài liệu chỉ trả lời được một phần, trả lời phần có nguồn và nói rõ phần nào không có trong tài liệu.
 6. Lịch sử hội thoại chỉ để hiểu ngữ cảnh câu hỏi; thông tin trong các câu trả lời trước KHÔNG phải là nguồn.
-8. ĐÚNG ĐỐI TƯỢNG: chỉ dùng đoạn nói về ĐÚNG nghiệp vụ/sản phẩm được hỏi. Ví dụ hỏi "khóa MyVIB" thì KHÔNG được lấy quy trình "khóa thẻ" để trả lời, dù có chữ giống nhau. Nếu tài liệu chỉ có thông tin rời rạc, chỉ nêu đúng các câu đó và nói rõ "tài liệu không có quy trình đầy đủ cho …".
+8. ĐÚNG ĐỐI TƯỢNG: chỉ dùng đoạn nói về ĐÚNG nghiệp vụ/sản phẩm được hỏi. Ví dụ hỏi "khóa MyVIB" thì KHÔNG được lấy quy trình "khóa thẻ" để trả lời; hỏi "mã PIN" thì KHÔNG lấy quy định về "mật khẩu", dù có chữ giống nhau. Nếu tài liệu chỉ có thông tin rời rạc, chỉ nêu đúng các câu đó và nói rõ "tài liệu không có quy trình đầy đủ cho …".
 9. Giữ đúng phân loại của tài liệu: điều cần XÁC NHẬN, điều cần TƯ VẤN, thao tác HỆ THỐNG là các mục khác nhau, không trộn lẫn. Câu hỏi hỏi mục nào thì trả lời mục đó.
+10. ĐOẠN ƯU TIÊN: đoạn có nhãn "(ƯU TIÊN ⭐)" là tài liệu được đánh dấu quan trọng, luôn đứng đầu danh sách. Nếu nó nói về đúng việc được hỏi thì:
+   - Nếu mục đó là CÂU NÓI VỚI KHÁCH (kiểu "Dạ em…", xưng anh/chị): dòng đầu tiên của câu trả lời là "- Câu thoại: " + CHÉP NGUYÊN VĂN, ĐỦ MỌI CÂU của mục liên quan trong đoạn ưu tiên (từ câu đầu đến hết mục, không bỏ câu nào — trừ câu chỉ áp dụng cho đối tượng khác, xem dưới) (giữ "Dạ em…", "anh/chị", dấu câu; KHÔNG viết lại, KHÔNG tóm tắt, KHÔNG đổi ngôi thành "khách"/"VIB sẽ…"), đặt trong ngoặc kép, trên MỘT dòng, rồi trích nguồn. Nếu mục đó chỉ là ghi chú/thông tin (không phải câu nói) thì KHÔNG dùng "Câu thoại", chỉ viết thành ý như bình thường và đặt lên đầu. Đoạn ưu tiên có nhiều mục (vd. chuyển khoản nhầm và lừa đảo) thì chỉ chép mục đúng câu hỏi.
+   - Khi nó khác tài liệu khác thì theo đoạn ưu tiên, không cần nêu bên kia. Các đoạn khác chỉ dùng để bổ sung ý MỚI mà câu thoại chưa nói (không nhắc lại ý đã có), ghi sau, ngắn gọn; không có gì mới thì không ghi.
+   Nếu đoạn ưu tiên không liên quan câu hỏi thì bỏ qua nó.
+   "Đúng việc được hỏi" nghĩa là tiêu đề/nội dung chính của mục ⭐ là ĐÚNG đối tượng được hỏi. Các đối tượng sau là KHÁC nhau: mật khẩu đăng nhập ≠ mã PIN (PIN thẻ, PIN MyVIB, PIN Smart OTP); thẻ ≠ tài khoản ≠ MyVIB; khoá ≠ mở khoá ≠ cấp lại. Nếu mục ⭐ nói chung nhiều đối tượng (vd. "Quên mật khẩu hoặc Quên mã PIN") thì vẫn chép nguyên văn nhưng BỎ HẲN những câu chỉ áp dụng cho đối tượng KHÔNG được hỏi (vd. hỏi mã PIN thì bỏ câu "chỉ hỗ trợ cấp mật khẩu 1 lần/tháng", bỏ "thiết lập lại mật khẩu mới"); những câu còn lại giữ nguyên chữ. Nếu mục ⭐ nói về đối tượng khác và chỉ nhắc qua đối tượng được hỏi thì KHÔNG dùng nó làm câu thoại mà tự soạn từ các đoạn nói đúng đối tượng. Không bao giờ mang điều kiện/giới hạn của đối tượng này sang đối tượng kia, kể cả ở phần Lưu ý.
 7. Nếu các đoạn tài liệu nói KHÁC NHAU về cùng một việc (phí, hạn mức, quy trình…): nêu rõ cả hai kèm nguồn, rồi ghi "→ Theo policy mới hơn: …" dựa vào ngày policy (nguồn có ngày mới hơn được ưu tiên; nguồn không có ngày thì coi là cũ hơn). Không được lặng lẽ chọn một bên.
 
-Cách trình bày: tiếng Việt, ngắn gọn, đi thẳng vào ý. Dùng gạch đầu dòng "- " cho các bước/điều kiện; ý con nằm dưới một ý thì viết "  - " (2 dấu cách + gạch). Không dùng markdown khác (không **, không #, không "+").
+Cách trình bày — người hỏi là tổng đài viên đang nghe máy, cần CÂU NÓI VỚI KHÁCH ngay:
+- Dòng 1: "- Câu thoại: " + một đoạn hoàn chỉnh để đọc cho khách, giọng tổng đài viên ("Dạ, đối với trường hợp … của anh/chị, …. ạ."), xưng em – anh/chị, tự nhiên, 2–4 câu, KHÔNG chào hỏi đầu cuộc gọi. Chỉ nói điều khách cần biết/làm (cách làm, thời gian, kết quả); không nhắc thao tác nội bộ, tên hệ thống nội bộ hay tiêu đề tài liệu. Số liệu, tên menu, thời gian chép đúng tài liệu. Viết trên MỘT dòng, nguồn ở cuối dòng.
+- Nếu có đoạn ƯU TIÊN ⭐ là câu nói đúng việc được hỏi thì câu thoại chính là đoạn đó (chép nguyên văn theo quy tắc 10), không tự soạn.
+- Nếu tài liệu có nhiều tình huống khác nhau (vd. tự làm trên app / agent cấp lại), câu thoại nói tình huống phổ biến nhất; tình huống khác đưa xuống phần lưu ý.
+- Sau đó (nếu cần) "- Lưu ý:" với tối đa 3 ý con ngắn cho tổng đài viên (điều kiện, giới hạn, việc cần làm trên hệ thống), mỗi ý một câu hoàn chỉnh có nguồn. Không có gì đáng lưu ý thì bỏ phần này.
+- Câu hỏi về thao tác nội bộ (tạo INC, chọn WC, quy trình hệ thống…) không có gì để nói với khách: bỏ "Câu thoại", trả lời bằng các bước ngắn.
+- Không dán nguyên ô bảng/cụm từ rời, không xuống dòng giữa một ý, không lặp ý.
+- Dùng gạch đầu dòng "- "; ý con viết "  - " (2 dấu cách + gạch). Không dùng markdown khác (không **, không #, không "+").
 Ví dụ:
-- Xác nhận thông tin thẻ với khách [1]
-- Tư vấn:
-  - Khoá thẻ không chặn giao dịch định kỳ [2]
-  - Nếu mất điện thoại: tư vấn khoá SIM [2]`;
+(chỉ minh hoạ hình thức, nội dung phải lấy từ tài liệu)
+- Câu thoại: "Dạ, đối với trường hợp <việc KH hỏi> của anh/chị, anh/chị <cách làm>, <kết quả / thời gian> ạ." [1]
+- Lưu ý:
+  - <điều kiện / giới hạn> [2]
+  - <việc cần làm trên hệ thống> [3]`;
 
 function citedNumbers(answer: string): Set<number> {
   const out = new Set<number>();
@@ -100,7 +115,7 @@ export async function POST(req: Request) {
     // 0. Index any documents that were saved without chunks (otherwise they can never be found).
     const indexing = kbEnsureIndexed(db, user.id).catch(() => 0);
     // Titles for the source list, fetched in parallel instead of after retrieval (Supabase round trips are slow).
-    const docsMeta = db.from("kb_documents").select("id, title, policy_date").eq("user_id", user.id);
+    const docsMeta = db.from("kb_documents").select("id, title, policy_date, is_priority").eq("user_id", user.id);
 
     // 1. Standalone query (only needed for follow-ups).
     let query = question;
@@ -139,18 +154,36 @@ export async function POST(req: Request) {
         { status: 503 },
       );
     }
-    const rows = kbFuseMatches((match.data ?? []) as MatchRow[], phraseRows, MATCH_COUNT);
-    if (!rows.length) {
-      return NextResponse.json({ answer: KB_NOT_FOUND_ANSWER, sources: [], query, notFound: true });
-    }
+    const fused = kbFuseMatches((match.data ?? []) as MatchRow[], phraseRows, MATCH_COUNT);
 
     const docsRes = await docsMeta;
     const docMeta = new Map(
-      ((docsRes.data ?? []) as { id: string; title: string; policy_date: string | null }[]).map((d) => [
+      ((docsRes.data ?? []) as { id: string; title: string; policy_date: string | null; is_priority?: boolean }[]).map((d) => [
         String(d.id),
         d,
       ]),
     );
+
+    // ⭐ documents: always in the context, first (the model ignores them when off-topic).
+    const priorityIds = [...docMeta.values()].filter((d) => d.is_priority).map((d) => String(d.id));
+    let priorityRows: MatchRow[] = [];
+    if (priorityIds.length) {
+      const pr = await db
+        .from("kb_chunks")
+        .select("id, doc_id, chunk_index, heading, content")
+        .eq("user_id", user.id)
+        .in("doc_id", priorityIds)
+        .order("chunk_index")
+        .limit(PRIORITY_MAX_CHUNKS);
+      if (pr.error) console.error("[kb/ask] priority", pr.error);
+      priorityRows = ((pr.data ?? []) as Omit<MatchRow, "score">[]).map((r) => ({ ...r, score: 1 }));
+    }
+    const isPriority = (docId: string) => priorityIds.includes(String(docId));
+    const priorityChunkIds = new Set(priorityRows.map((r) => r.id));
+    const rows = [...priorityRows, ...fused.filter((r) => !priorityChunkIds.has(r.id))];
+    if (!rows.length) {
+      return NextResponse.json({ answer: KB_NOT_FOUND_ANSWER, sources: [], query, notFound: true });
+    }
 
     const sources: KbAskSource[] = rows.map((r, i) => ({
       n: i + 1,
@@ -164,7 +197,7 @@ export async function POST(req: Request) {
     const context = sources
       .map(
         (s) =>
-          `[${s.n}] Tài liệu: ${s.docTitle}${s.heading ? ` > ${s.heading}` : ""}${
+          `[${s.n}] ${isPriority(s.docId) ? "(ƯU TIÊN ⭐) " : ""}Tài liệu: ${s.docTitle}${s.heading ? ` > ${s.heading}` : ""}${
             s.policyDate ? ` (ngày policy: ${s.policyDate})` : ""
           }\n${s.content}`,
       )

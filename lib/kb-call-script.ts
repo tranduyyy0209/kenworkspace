@@ -37,6 +37,25 @@ export function kbCheckText(line: string): string {
   return line.replace(CHECK_RE, "").trim();
 }
 
+/** Index of the first line said to the customer (not a "[ ]" item, ">" note or "#" heading); -1 if none. */
+export function firstSpokenLineIndex(lines: string[]): number {
+  return lines.findIndex((l) => l.trim() && !isKbCheckLine(l) && !isKbNoteLine(l) && !l.trimStart().startsWith("#"));
+}
+
+/**
+ * Text of two steps merged into one. A step without "[ ]" items is ticked via its first spoken line,
+ * so that line becomes a "[ ]" item to keep the same checkbox after merging.
+ */
+export function mergeStepText(a: string, b: string): string {
+  const asItems = (text: string) => {
+    const lines = text.split("\n");
+    if (lines.some(isKbCheckLine)) return lines;
+    const i = firstSpokenLineIndex(lines);
+    return i < 0 ? lines : lines.map((l, j) => (j === i ? `[ ] ${l.trim()}` : l));
+  };
+  return [...asItems(a), ...asItems(b)].filter((l) => l.trim()).join("\n");
+}
+
 /** Placeholder replaced by the agent's name. */
 export const KB_NAME_TOKEN = "{tên}";
 
@@ -51,15 +70,10 @@ export function defaultKbCallScript(agentName = "Duy"): KbCallScript {
     steps: [
       {
         id: "greet",
-        title: "Chào",
-        required: true,
-        lines: ["[ ] Chào + giới thiệu tên mình", `VIB xin chào, em là ${KB_NAME_TOKEN}, em có thể hỗ trợ gì cho anh/chị ạ?`],
-      },
-      {
-        id: "need",
-        title: "Tìm hiểu & tóm tắt",
+        title: "Chào & tìm hiểu nhu cầu",
         required: true,
         lines: [
+          `[ ] VIB xin chào, em là ${KB_NAME_TOKEN}, em có thể hỗ trợ gì cho anh/chị ạ?`,
           "[ ] Xin tên KH để xưng hô",
           "[ ] Tóm tắt & xác nhận lại nhu cầu",
           "Dạ, anh/chị cho em xin tên để tiện xưng hô ạ?",

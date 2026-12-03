@@ -51,6 +51,7 @@ const patchSchema = z
     html: z.string().max(KB_HTML_MAX).optional(),
     policyDate: z.string().regex(KB_DATE_RE).nullable().optional(),
     sourceNote: z.string().trim().max(300).nullable().optional(),
+    isPriority: z.boolean().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, { message: "Empty patch" });
 
@@ -74,7 +75,10 @@ export async function PATCH(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Dữ liệu không hợp lệ." }, { status: 400 });
   }
   const p = parsed.data;
-  const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  // Starring alone is not an edit of the document: keep "Sửa lần cuối" unchanged.
+  const onlyStar = Object.keys(p).length === 1 && p.isPriority !== undefined;
+  const update: Record<string, unknown> = onlyStar ? {} : { updated_at: new Date().toISOString() };
+  if (p.isPriority !== undefined) update.is_priority = p.isPriority;
   if (p.title !== undefined) update.title = p.title;
   if (p.html !== undefined) update.html = sanitizeTiptapUserHtml(p.html);
   if (p.policyDate !== undefined) update.policy_date = p.policyDate;

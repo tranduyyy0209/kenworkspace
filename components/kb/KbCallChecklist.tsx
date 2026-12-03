@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Circle, PhoneCall, PhoneOff } from "lucide-react";
-import { KbScriptLine } from "@/components/kb/KbScriptLine";
-import { fillAgentName, isKbCheckLine, kbCheckText, type KbCallScript, type KbScriptStep } from "@/lib/kb-call-script";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Circle, PhoneOff, Trash2 } from "lucide-react";
+import { KbScriptLine, KbScriptLineList } from "@/components/kb/KbScriptLine";
+import { KbVerifyPanel } from "@/components/kb/KbVerifyPanel";
+import type { KbVerifyState } from "@/lib/kb-verify";
+import { fillAgentName, firstSpokenLineIndex, isKbCheckLine, kbCheckText, type KbCallScript, type KbScriptStep } from "@/lib/kb-call-script";
 
 /**
  * Per-call checklist: every call gets its own record (kept in this browser, newest first).
- * Items come from "[ ]" lines of the call script; a step without items has one implicit item.
+ * Items come from "[ ]" lines of the call script; a step without items gets one implicit item whose
+ * label is the step's first spoken line (that line is then not repeated below the checkbox).
  */
 
 type CallRecord = {
@@ -17,10 +20,101 @@ type CallRecord = {
   /** Ticked item keys ("stepId::item text"). */
   checked: string[];
   finishedAt: string | null;
+  /** Verification questions asked in this call. */
+  verify?: KbVerifyState;
+  /** Special case picked instead of asking questions (title of a "## " case). */
+  special?: string | null;
+  /** Verification opening line said: shows the "KH đồng ý / không đồng ý" options. */
+  verifyAsked?: boolean;
 };
 
+/**
+ * Verification step: the "# … thành công" section only shows once the questions pass, and the
+ * "# … thất bại" section only once they fail. Other sections always show.
+ */
+function verifyLinesFor(lines: string[], outcome: KbVerifyState["outcome"] | undefined): string[] {
+  let show = true;
+  return lines.filter((l) => {
+    const t = l.trimStart();
+    if (t.startsWith("# ")) {
+      show = /thành công/i.test(t) ? outcome === "success" : /thất bại/i.test(t) ? outcome === "fail" : true;
+    }
+    return show;
+  });
+}
+
+type SpecialCase = { title: string; lines: string[] };
+
+/** Cases titled "Parent — Child" that share a parent are shown as one parent checkbox with child options. */
+type CaseGroup = { parent: string | null; cases: SpecialCase[] };
+const CASE_SEP = " — ";
+function groupCases(cases: SpecialCase[]): CaseGroup[] {
+  const out: CaseGroup[] = [];
+  for (const c of cases) {
+    const at = c.title.indexOf(CASE_SEP);
+    const parent = at > 0 ? c.title.slice(0, at) : null;
+    const last = out[out.length - 1];
+    if (parent && last?.parent === parent) last.cases.push(c);
+    else out.push({ parent, cases: [c] });
+  }
+  // A "parent" with a single case is just a normal case.
+  return out.flatMap((g) => (g.parent && g.cases.length < 2 ? g.cases.map((c) => ({ parent: null, cases: [c] })) : [g]));
+}
+
+/**
+ * Verification step: the "# … đặc biệt" section holds "## " cases (KH đã sai ≥ 3 lần, từ chối xác thực…)
+ * that are picked before the questions — they skip verification.
+ */
+function splitSpecialCases(lines: string[]): { cases: SpecialCase[]; rest: string[] } {
+  const cases: SpecialCase[] = [];
+  const rest: string[] = [];
+  let inSection = false;
+  for (const l of lines) {
+    const t = l.trimStart();
+    if (t.startsWith("# ")) inSection = /đặc biệt/i.test(t);
+    else if (inSection && t.startsWith("## ")) {
+      cases.push({ title: t.slice(3).trim(), lines: [] });
+      continue;
+    } else if (inSection && cases.length) {
+      cases[cases.length - 1].lines.push(l);
+      continue;
+    }
+    if (!inSection) rest.push(l);
+  }
+  return { cases, rest };
+}
+
+/** "## " blocks (until the next heading) become toggle cases; everything else stays in `rest`. */
+function extractCases(lines: string[]): { cases: SpecialCase[]; rest: string[] } {
+  const cases: SpecialCase[] = [];
+  const rest: string[] = [];
+  let cur: SpecialCase | null = null;
+  for (const l of lines) {
+    const t = l.trimStart();
+    if (t.startsWith("## ")) {
+      cur = { title: t.slice(3).trim(), lines: [] };
+      cases.push(cur);
+    } else if (t.startsWith("#")) {
+      cur = null;
+      rest.push(l);
+    } else if (cur) cur.lines.push(l);
+    else rest.push(l);
+  }
+  return { cases, rest };
+}
+
+/** Verification step: the lines before the first success / failure section (opening line) go above the questions. */
+function splitVerifyIntro(lines: string[]): { intro: string[]; rest: string[] } {
+  const at = lines.findIndex((l) => /^\s*# .*(thành công|thất bại)/i.test(l));
+  return at < 0 ? { intro: [], rest: lines } : { intro: lines.slice(0, at), rest: lines.slice(at) };
+}
+
+/** The step that shows the verification questions. */
+function isVerifyStep(step: KbScriptStep): boolean {
+  return step.id === "verify" || /xác thực/i.test(step.title);
+}
+
 const STORAGE_KEY = "kb-call-checklists-v1";
-const MAX_CALLS = 30;
 
 function loadCalls(): CallRecord[] {
   try {
@@ -52,38 +146,57 @@ function timeLabel(iso: string): string {
 
 type Item = { key: string; text: string };
 
-function stepItems(step: KbScriptStep, agentName: string): Item[] {
+/**
+ * `promoted`: for the verification step the spoken line that became the checkbox stays in `lines`
+ * (the checkbox is drawn in its place); other steps drop it from `lines`.
+ */
+function stepItems(step: KbScriptStep, agentName: string): { items: Item[]; lines: string[]; promoted: string | null } {
   const items = step.lines
     .filter(isKbCheckLine)
     .map((l) => kbCheckText(fillAgentName(l, agentName)))
     .filter(Boolean)
     .map((text) => ({ key: `${step.id}::${text}`, text }));
-  return items.length ? items : [{ key: `${step.id}::__done`, text: `Đã xong bước "${step.title}"` }];
+  const lines = step.lines.filter((l) => !isKbCheckLine(l));
+  if (items.length) return { items, lines, promoted: null };
+  if (isVerifyStep(step)) {
+    // The opening line of the "# … Hỏi xác thực" section (special cases may come before it).
+    const from = Math.max(0, lines.findIndex((l) => /^\s*# .*hỏi xác thực/i.test(l)));
+    const rel = firstSpokenLineIndex(lines.slice(from));
+    const line = rel >= 0 ? lines[from + rel] : null;
+    const text = line ? fillAgentName(line, agentName).trim() : step.title;
+    return { items: [{ key: `${step.id}::__done`, text }], lines, promoted: line };
+  }
+  // No "[ ]" items: the first spoken line becomes the checkbox label.
+  const first = firstSpokenLineIndex(lines);
+  const text = first >= 0 ? fillAgentName(lines[first], agentName).trim() : step.title;
+  return {
+    items: [{ key: `${step.id}::__done`, text }],
+    lines: first >= 0 ? lines.filter((_, i) => i !== first) : lines,
+    promoted: null,
+  };
 }
 
 export function KbCallChecklist({ script }: { script: KbCallScript }) {
-  const [calls, setCalls] = useState<CallRecord[]>(() => {
-    const list = loadCalls();
-    return list.length ? list : [newCall()];
-  });
-  const [currentId, setCurrentId] = useState<string>(() => calls[0].id);
+  /** Only one call is kept (survives a reload); the trash button resets it. */
+  const [call, setCall] = useState<CallRecord>(() => loadCalls()[0] ?? newCall());
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showLines, setShowLines] = useState<Record<string, boolean>>({});
+  /** Parent special case opened to show its child options. */
+  const [openCaseGroup, setOpenCaseGroup] = useState<string | null>(null);
   const [confirmFinish, setConfirmFinish] = useState(false);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(calls.slice(0, MAX_CALLS)));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([call]));
     } catch {
       /* storage full / disabled */
     }
-  }, [calls]);
+  }, [call]);
 
-  const call = calls.find((c) => c.id === currentId) ?? calls[0];
   const checked = useMemo(() => new Set(call.checked), [call.checked]);
 
   const steps = useMemo(
-    () => script.steps.map((s) => ({ step: s, items: stepItems(s, script.agentName) })),
+    () => script.steps.map((s) => ({ step: s, ...stepItems(s, script.agentName) })),
     [script],
   );
   const stepDone = (items: Item[]) => items.every((it) => checked.has(it.key));
@@ -101,8 +214,38 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
     null;
   const openId = expanded ?? firstOpen;
 
-  const update = (fn: (c: CallRecord) => CallRecord) =>
-    setCalls((prev) => prev.map((c) => (c.id === call.id ? fn(c) : c)));
+  const update = (fn: (c: CallRecord) => CallRecord) => setCall(fn);
+
+  const verifyStep = steps.find((s) => isVerifyStep(s.step));
+  // The verification step is ticked only once a branch is finished: the questions ended (pass / fail)
+  // or an ending case was picked (sai ≥ 3 lần, gọi sai số → con, KH không đồng ý…). Not on the way.
+  const endingCases = useMemo(() => {
+    if (!verifyStep) return new Set<string>();
+    const sp = splitSpecialCases(verifyStep.lines);
+    const ask = extractCases(splitVerifyIntro(sp.rest).intro);
+    return new Set([...sp.cases, ...ask.cases].filter((c) => c.lines.some((l) => l.trim())).map((c) => c.title));
+  }, [verifyStep]);
+  const syncVerifyTick = useCallback(
+    (c: CallRecord): CallRecord => {
+      if (!verifyStep) return c;
+      const keys = verifyStep.items.map((it) => it.key);
+      const finished = Boolean(c.verify?.outcome) || (c.special ? endingCases.has(c.special) : false);
+      const has = keys.every((k) => c.checked.includes(k));
+      if (finished === has) return c;
+      return { ...c, checked: finished ? [...new Set([...c.checked, ...keys])] : c.checked.filter((k) => !keys.includes(k)) };
+    },
+    [verifyStep, endingCases],
+  );
+  const updateVerify = (fn: (c: CallRecord) => CallRecord) => update((c) => syncVerifyTick(fn(c)));
+
+  const setVerify = useCallback(
+    (next: KbVerifyState) => {
+      setCall((c) => syncVerifyTick({ ...c, verify: next }));
+      // Keep the step open so the success / failure lines appear right away.
+      if (next.outcome && verifyStep) setExpanded(verifyStep.step.id);
+    },
+    [verifyStep, syncVerifyTick],
+  );
 
   const toggle = (keys: string[], on: boolean, stepId: string) => {
     update((c) => {
@@ -123,12 +266,12 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
     }
   };
 
-  const startNew = () => {
-    const c = newCall();
-    setCalls((prev) => [c, ...prev].slice(0, MAX_CALLS));
-    setCurrentId(c.id);
+  /** Wipe every tick / verification and start over (next customer). */
+  const reset = () => {
+    setCall(newCall());
     setExpanded(null);
     setShowLines({});
+    setOpenCaseGroup(null);
     setConfirmFinish(false);
   };
 
@@ -147,49 +290,24 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-col gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <div className="flex items-center gap-2">
-          <select
-            className="min-w-0 flex-1 truncate rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
-            value={call.id}
-            onChange={(e) => {
-              setCurrentId(e.target.value);
-              setExpanded(null);
-              setConfirmFinish(false);
-            }}
-            aria-label="Chọn cuộc gọi"
-          >
-            {calls.map((c, i) => (
-              <option key={c.id} value={c.id}>
-                {i === 0 ? "Mới nhất · " : ""}
-                {timeLabel(c.startedAt)}
-                {c.note ? ` · ${c.note}` : ""}
-                {c.finishedAt ? " · ✓ xong" : ""}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={startNew}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            <PhoneCall className="h-3.5 w-3.5" aria-hidden /> Cuộc gọi mới
-          </button>
-        </div>
-        <input
-          value={call.note}
-          onChange={(e) => update((c) => ({ ...c, note: e.target.value.slice(0, 80) }))}
-          placeholder="Ghi chú ngắn (VD: KH mất thẻ) — để tìm lại cuộc gọi"
-          className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900"
-        />
-        <div className="flex items-center gap-2">
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
             <div
               className={`h-full transition-all ${pct === 100 ? "bg-emerald-500" : "bg-sky-500"}`}
               style={{ width: `${pct}%` }}
             />
           </div>
-          <span className="shrink-0 text-[11px] font-medium text-zinc-500">
-            {reqDone}/{reqItems.length} việc bắt buộc
+          <span className="shrink-0 text-[11px] font-medium text-zinc-500" title="Việc bắt buộc đã tick">
+            {reqDone}/{reqItems.length}
           </span>
+          <button
+            type="button"
+            onClick={reset}
+            aria-label="Làm lại từ đầu"
+            title="Làm lại từ đầu (khách mới)"
+            className="shrink-0 rounded-lg p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden />
+          </button>
         </div>
       </div>
 
@@ -197,16 +315,103 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
         {call.finishedAt ? (
           <div className="mb-3 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
-            Đã hoàn tất lúc {timeLabel(call.finishedAt)}. Bấm “Cuộc gọi mới” cho khách tiếp theo.
+            Đã hoàn tất lúc {timeLabel(call.finishedAt)}. Bấm 🗑 để làm lại cho khách tiếp theo.
           </div>
         ) : null}
 
         <ol className="flex flex-col gap-2">
-          {steps.map(({ step, items }, si) => {
+          {steps.map(({ step, items, lines: allLines, promoted }, si) => {
+            const special = isVerifyStep(step) ? splitSpecialCases(allLines) : null;
+            const verify = special ? splitVerifyIntro(special.rest) : null;
+            const asking = verify ? extractCases(verify.intro) : null;
+            const pickedCase = special?.cases.find((c) => c.title === call.special) ?? null;
+            const askingCase = asking?.cases.find((c) => c.title === call.special) ?? null;
+            const caseToggle = (c: SpecialCase, label = c.title) => {
+              const on = c.title === call.special;
+              return (
+                <button
+                  key={c.title}
+                  type="button"
+                  onClick={() => updateVerify((x) => ({ ...x, special: on ? null : c.title }))}
+                  className={`flex items-start gap-2 rounded-lg border px-2.5 py-1.5 text-left text-sm transition ${
+                    on
+                      ? "border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-100"
+                      : "border-zinc-200 text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  }`}
+                >
+                  <input type="checkbox" readOnly checked={on} tabIndex={-1} className="mt-0.5 h-4 w-4 shrink-0 accent-amber-600" />
+                  <span className="leading-snug">{label}</span>
+                </button>
+              );
+            };
+            const caseGroups = (cases: SpecialCase[]) => (
+              <div className="flex flex-col gap-1.5">
+                {groupCases(cases).map((g) => {
+                  if (!g.parent) return caseToggle(g.cases[0]);
+                  const parent = g.parent;
+                  const picked = g.cases.some((c) => c.title === call.special);
+                  const expanded = picked || openCaseGroup === parent;
+                  return (
+                    <div key={parent} className="flex flex-col gap-1.5">
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => {
+                          if (picked) updateVerify((x) => ({ ...x, special: null }));
+                          setOpenCaseGroup(expanded ? null : parent);
+                        }}
+                        className={`flex items-start gap-2 rounded-lg border px-2.5 py-1.5 text-left text-sm transition ${
+                          expanded
+                            ? "border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-100"
+                            : "border-zinc-200 text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                        }`}
+                      >
+                        <input type="checkbox" readOnly checked={expanded} tabIndex={-1} className="mt-0.5 h-4 w-4 shrink-0 accent-amber-600" />
+                        <span className="leading-snug">{parent}</span>
+                      </button>
+                      {expanded ? (
+                        <div className="ml-6 flex flex-col gap-1.5">
+                          {g.cases.map((c) => caseToggle(c, c.title.slice(parent.length + CASE_SEP.length)))}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+            const caseLines = (c: SpecialCase) => (
+              <ul className="flex flex-col gap-2">
+                {c.lines.map((l, i) => (
+                  <KbScriptLine key={`${step.id}-case-${i}`} text={l} agentName={script.agentName} />
+                ))}
+              </ul>
+            );
+            const lines = verify ? verifyLinesFor(verify.rest, pickedCase || askingCase?.lines.length || (asking?.cases.length && !askingCase) ? null : call.verify?.outcome) : allLines;
+            const checkList = (
+              <ul className="flex flex-col gap-1">
+                {items.filter((it) => it.text).map((it) => {
+                  const on = checked.has(it.key);
+                  return (
+                    <li key={it.key}>
+                      <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600"
+                          checked={on}
+                          onChange={(e) => toggle([it.key], e.target.checked, step.id)}
+                        />
+                        <span className={`text-sm leading-snug ${on ? "text-zinc-400 line-through" : "text-zinc-800 dark:text-zinc-100"}`}>
+                          {it.text}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            );
             const done = stepDone(items);
             const count = items.filter((it) => checked.has(it.key)).length;
             const open = openId === step.id;
-            const lines = step.lines.filter((l) => !isKbCheckLine(l));
             return (
               <li
                 key={step.id}
@@ -261,26 +466,73 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
 
                 {open ? (
                   <div className="flex flex-col gap-2 border-t border-zinc-100 px-3 pb-3 pt-2 dark:border-zinc-800">
-                    <ul className="flex flex-col gap-1">
-                      {items.map((it) => {
-                        const on = checked.has(it.key);
-                        return (
-                          <li key={it.key}>
-                            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800">
-                              <input
-                                type="checkbox"
-                                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600"
-                                checked={on}
-                                onChange={(e) => toggle([it.key], e.target.checked, step.id)}
-                              />
-                              <span className={`text-sm leading-snug ${on ? "text-zinc-400 line-through" : "text-zinc-800 dark:text-zinc-100"}`}>
-                                {it.text}
-                              </span>
-                            </label>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                    {verify && asking ? (
+                      <>
+                        {/* Special cases first: picking one ends verification (no questions). */}
+                        {special?.cases.length ? caseGroups(special.cases) : null}
+                        {pickedCase ? (
+                          caseLines(pickedCase)
+                        ) : (
+                          <>
+                            {/* Opening line as the step's checkbox; cases at the same level (KH từ chối…); then the questions. */}
+                            {(() => {
+                              const at = promoted ? asking.rest.indexOf(promoted) : -1;
+                              const before = at >= 0 ? asking.rest.slice(0, at) : asking.rest;
+                              const after = at >= 0 ? asking.rest.slice(at + 1) : [];
+                              const list = (part: string[], k: string) =>
+                                part.length ? (
+                                  <ul key={k} className="flex flex-col gap-2">
+                                    {part.map((l, i) => (
+                                      <KbScriptLine key={`${step.id}-${k}-${i}`} text={l} agentName={script.agentName} />
+                                    ))}
+                                  </ul>
+                                ) : null;
+                              return (
+                                <>
+                                  {list(before, "before")}
+                                  {(() => {
+                                    // Opening line = parent toggle (does not finish the step): shows the agree / refuse options.
+                                    const childPicked = asking.cases.some((c) => c.title === call.special);
+                                    const askedOpen = Boolean(call.verifyAsked) || childPicked;
+                                    const label = items[0]?.text ?? "";
+                                    return (
+                                      <>
+                                        <button
+                                          type="button"
+                                          aria-expanded={askedOpen}
+                                          onClick={() =>
+                                            updateVerify((x) => ({
+                                              ...x,
+                                              verifyAsked: !askedOpen,
+                                              special: askedOpen && childPicked ? null : x.special,
+                                            }))
+                                          }
+                                          className="flex items-start gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                                        >
+                                          <input type="checkbox" readOnly checked={askedOpen} tabIndex={-1} className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600" />
+                                          <span className="text-sm leading-snug text-zinc-800 dark:text-zinc-100">{label}</span>
+                                        </button>
+                                        {askedOpen && asking.cases.length ? <div className="ml-6">{caseGroups(asking.cases)}</div> : null}
+                                      </>
+                                    );
+                                  })()}
+                                  {list(after, "after")}
+                                </>
+                              );
+                            })()}
+                            {/* A case with its own lines (KH không đồng ý) shows them; an empty one (KH đồng ý) opens the questions.
+                                Without any case in the script the questions show straight away. */}
+                            {askingCase?.lines.length ? (
+                              caseLines(askingCase)
+                            ) : askingCase || !asking.cases.length ? (
+                              <KbVerifyPanel bank={script.verifyQuestions ?? []} state={call.verify} onChange={setVerify} />
+                            ) : null}
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      checkList
+                    )}
                     {lines.length ? (
                       <>
                         <button
@@ -291,11 +543,7 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
                           {(showLines[step.id] ?? true) ? "Ẩn câu thoại" : `Xem câu thoại (${lines.length})`}
                         </button>
                         {(showLines[step.id] ?? true) ? (
-                          <ul className="flex flex-col gap-2">
-                            {lines.map((l, i) => (
-                              <KbScriptLine key={`${step.id}-${i}`} text={l} agentName={script.agentName} />
-                            ))}
-                          </ul>
+                          <KbScriptLineList lines={lines} agentName={script.agentName} idPrefix={step.id} />
                         ) : null}
                       </>
                     ) : null}
@@ -312,7 +560,7 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
               <AlertTriangle className="h-4 w-4" aria-hidden /> Còn việc bắt buộc chưa tick:
             </p>
             <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
-              {missing.flatMap((m) => m.items.map((it) => <li key={it.key}>{m.title}: {it.text}</li>))}
+              {missing.flatMap((m) => m.items.map((it) => <li key={it.key}>{m.title}{it.text ? `: ${it.text}` : ""}</li>))}
             </ul>
             <p className="mt-2">Bấm “Hoàn tất” lần nữa nếu vẫn muốn kết thúc.</p>
           </div>

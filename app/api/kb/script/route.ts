@@ -79,7 +79,12 @@ const scriptSchema = z.object({
   /** updatedAt the client started editing from; null when it started from the default script. */
   baseUpdatedAt: z.string().nullable().optional(),
   verifyQuestions: z
-    .array(z.object({ id: z.string().min(1).max(80), type: z.enum(["cn", "tc"]), text: z.string().trim().min(1).max(300) }))
+    .array(z.object({
+          id: z.string().min(1).max(80),
+          type: z.enum(["cn", "tc"]),
+          text: z.string().trim().min(1).max(300),
+          group: z.string().trim().max(80).optional(),
+        }))
     .max(300)
     .optional(),
 });

@@ -3,7 +3,6 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VocabPushGateModal } from "@/components/flashcards/VocabPushGateModal";
-import { useVocabGateInAppSchedule } from "@/components/flashcards/use-vocab-gate-in-app-schedule";
 import { VOCAB_GATE_OPEN_EVENT } from "@/lib/vocab-gate-open";
 import { snoozeVocabGatePopup } from "@/lib/vocab-gate-in-app-schedule";
 
@@ -70,16 +69,7 @@ function VocabPushGateLauncherInner() {
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
   }, [router, openPopup]);
 
-
-  const handleScheduleOpen = useCallback(() => {
-    openPopup();
-  }, [openPopup]);
-
-  useVocabGateInAppSchedule({
-    open: true,
-    modalOpen: open,
-    onShouldOpen: handleScheduleOpen,
-  });
+  // No timed auto-popup: the modal opens only from the button/event, a ?vocabGate=1 link or a push notification tap.
 
   return (
     <VocabPushGateModal
