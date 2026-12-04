@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Circle, PhoneOff, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, ChevronDown, ChevronRight, Circle } from "lucide-react";
+import { KB_VERIFY_HINT_EVENT, type KbVerifyHint } from "@/components/kb/KbAskPanel";
 import { KbScriptLine, KbScriptLineList } from "@/components/kb/KbScriptLine";
 import { KbVerifyPanel } from "@/components/kb/KbVerifyPanel";
-import type { KbVerifyState } from "@/lib/kb-verify";
+import { KbWorkcodeBox } from "@/components/kb/KbWorkcodeBox";
+import { startVerify, verifyGroups, type KbVerifyState } from "@/lib/kb-verify";
 import { fillAgentName, firstSpokenLineIndex, isKbCheckLine, kbCheckText, type KbCallScript, type KbScriptStep } from "@/lib/kb-call-script";
 
 /**
@@ -26,6 +28,11 @@ type CallRecord = {
   special?: string | null;
   /** Verification opening line said: shows the "KH đồng ý / không đồng ý" options. */
   verifyAsked?: boolean;
+  /** AI's view of the last question asked in the chat: does it need verification? */
+  verifyHint?: KbVerifyHint;
+  /** End-of-call workcode + one-line topic (AI suggestion, editable). */
+  workcode?: string;
+  topic?: string;
 };
 
 /**
@@ -130,20 +137,6 @@ function newCall(): CallRecord {
   return { id: `c${Date.now().toString(36)}`, startedAt: new Date().toISOString(), note: "", checked: [], finishedAt: null };
 }
 
-function timeLabel(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString("vi-VN", {
-      timeZone: "Asia/Ho_Chi_Minh",
-      hour: "2-digit",
-      minute: "2-digit",
-      day: "2-digit",
-      month: "2-digit",
-    });
-  } catch {
-    return iso;
-  }
-}
-
 type Item = { key: string; text: string };
 
 /**
@@ -176,14 +169,16 @@ function stepItems(step: KbScriptStep, agentName: string): { items: Item[]; line
   };
 }
 
-export function KbCallChecklist({ script }: { script: KbCallScript }) {
+export function KbCallChecklist({ script, resetSignal = 0 }: { script: KbCallScript; resetSignal?: number }) {
   /** Only one call is kept (survives a reload); the trash button resets it. */
   const [call, setCall] = useState<CallRecord>(() => loadCalls()[0] ?? newCall());
-  const [expanded, setExpanded] = useState<string | null>(null);
+  /** Every step is open by default; this holds the ones the agent folded by hand. */
+  const [closedSteps, setClosedSteps] = useState<string[]>([]);
+  /** Script situation matched to the last chat question (lit up in its step). */
+  const [caseHighlight, setCaseHighlight] = useState<{ stepId: string; title: string; at: number } | null>(null);
   const [showLines, setShowLines] = useState<Record<string, boolean>>({});
   /** Parent special case opened to show its child options. */
   const [openCaseGroup, setOpenCaseGroup] = useState<string | null>(null);
-  const [confirmFinish, setConfirmFinish] = useState(false);
 
   useEffect(() => {
     try {
@@ -200,19 +195,10 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
     [script],
   );
   const stepDone = (items: Item[]) => items.every((it) => checked.has(it.key));
-  const required = steps.filter((s) => s.step.required);
-  const reqItems = required.flatMap((s) => s.items);
-  const reqDone = reqItems.filter((it) => checked.has(it.key)).length;
-  const missing = required
-    .map((s) => ({ title: s.step.title, items: s.items.filter((it) => !checked.has(it.key)) }))
-    .filter((m) => m.items.length);
 
-  // Open the first unfinished required step (then optional ones) when nothing is chosen.
-  const firstOpen =
-    steps.find((s) => s.step.required && !stepDone(s.items))?.step.id ??
-    steps.find((s) => !stepDone(s.items))?.step.id ??
-    null;
-  const openId = expanded ?? firstOpen;
+  const openStep = useCallback((id: string) => setClosedSteps((cur) => cur.filter((x) => x !== id)), []);
+  const toggleStep = (id: string) =>
+    setClosedSteps((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 
   const update = (fn: (c: CallRecord) => CallRecord) => setCall(fn);
 
@@ -238,13 +224,72 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
   );
   const updateVerify = (fn: (c: CallRecord) => CallRecord) => update((c) => syncVerifyTick(fn(c)));
 
+  // Question asked in the chat → AI says whether it needs verification. "Cần" goes all the way to the
+  // questions: opening line ticked, "KH đồng ý" picked, group chosen (if the AI matched one). Nothing is
+  // changed when a case / verification is already under way. "Không cần" only shows the note.
+  const { agreeTitle, cardTitle, noVerifyTitle } = useMemo(() => {
+    if (!verifyStep) return { agreeTitle: null, cardTitle: null, noVerifyTitle: null };
+    const sp = splitSpecialCases(verifyStep.lines);
+    const ask = extractCases(splitVerifyIntro(sp.rest).intro);
+    return {
+      agreeTitle: ask.cases.find((c) => !c.lines.some((l) => l.trim()))?.title ?? null,
+      // "KH hỏi về thẻ … → chuyển line"
+      cardTitle: sp.cases.find((c) => /thẻ/i.test(c.title) && /chuyển/i.test(c.title))?.title ?? null,
+      // "Không cần xác thực (chỉ tư vấn …)"
+      noVerifyTitle: sp.cases.find((c) => /không cần xác thực/i.test(c.title))?.title ?? null,
+    };
+  }, [verifyStep]);
+  const hintCtx = useRef({ agreeTitle, cardTitle, noVerifyTitle, bank: script.verifyQuestions ?? [], syncVerifyTick });
+  useEffect(() => {
+    hintCtx.current = { agreeTitle, cardTitle, noVerifyTitle, bank: script.verifyQuestions ?? [], syncVerifyTick };
+  });
+  useEffect(() => {
+    const onHint = (e: Event) => {
+      const hint = (e as CustomEvent<KbVerifyHint>).detail;
+      if (!hint) return;
+      const { agreeTitle: agree, cardTitle: card, noVerifyTitle: noVerify, bank, syncVerifyTick: sync } = hintCtx.current;
+      // Matching "##" situation of another step (KH im lặng…): open that step and light the case up.
+      const caseStep = hint.case
+        ? steps.find((x) => !isVerifyStep(x.step) && x.lines.some((l) => l.trim().replace(/^#+\s*/, "") === hint.case && /^\s*##/.test(l)))
+        : undefined;
+      if (caseStep && hint.case) {
+        openStep(caseStep.step.id);
+        setShowLines((v) => ({ ...v, [caseStep.step.id]: true }));
+        setCaseHighlight({ stepId: caseStep.step.id, title: hint.case, at: Date.now() });
+      }
+      if (hint.need === "skip") return;
+      setCall((c) => {
+        // A later question may change the verdict while only the AI's own pick (không cần / thẻ) is set;
+        // once questions started or the agent picked another case, leave it alone.
+        const aiPick = c.special === noVerify || c.special === card;
+        const busy = Boolean(c.verify) || (Boolean(c.special) && !aiPick);
+        if (busy) return { ...c, verifyHint: hint };
+        // General advice only: pick "Không cần xác thực" (ends the step).
+        if (hint.need === "no") return noVerify ? sync({ ...c, verifyHint: hint, special: noVerify }) : { ...c, verifyHint: hint };
+        // Card matters: pick the "→ chuyển line" case (ends the step).
+        if (hint.need === "card") return card ? sync({ ...c, verifyHint: hint, special: card }) : { ...c, verifyHint: hint };
+        const group = hint.group && verifyGroups(bank).includes(hint.group) ? hint.group : null;
+        return sync({
+          ...c,
+          verifyHint: hint,
+          verifyAsked: true,
+          special: agree,
+          verify: group ? startVerify(bank, group) : c.verify,
+        });
+      });
+      if (verifyStep) openStep(verifyStep.step.id);
+    };
+    window.addEventListener(KB_VERIFY_HINT_EVENT, onHint);
+    return () => window.removeEventListener(KB_VERIFY_HINT_EVENT, onHint);
+  }, [verifyStep, openStep, steps]);
+
   const setVerify = useCallback(
     (next: KbVerifyState) => {
       setCall((c) => syncVerifyTick({ ...c, verify: next }));
       // Keep the step open so the success / failure lines appear right away.
-      if (next.outcome && verifyStep) setExpanded(verifyStep.step.id);
+      if (next.outcome && verifyStep) openStep(verifyStep.step.id);
     },
-    [verifyStep, syncVerifyTick],
+    [verifyStep, syncVerifyTick, openStep],
   );
 
   const toggle = (keys: string[], on: boolean, stepId: string) => {
@@ -261,7 +306,7 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
       if (s.items.every((it) => after.has(it.key))) {
         const idx = steps.findIndex((x) => x.step.id === stepId);
         const next = steps.slice(idx + 1).find((x) => !x.items.every((it) => after.has(it.key)) && x.step.required);
-        setExpanded(next?.step.id ?? null);
+        if (next) openStep(next.step.id);
       }
     }
   };
@@ -269,56 +314,45 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
   /** Wipe every tick / verification and start over (next customer). */
   const reset = () => {
     setCall(newCall());
-    setExpanded(null);
+    setClosedSteps([]);
+    setCaseHighlight(null);
     setShowLines({});
     setOpenCaseGroup(null);
-    setConfirmFinish(false);
   };
 
-  const finish = () => {
-    if (missing.length && !confirmFinish) {
-      setConfirmFinish(true);
-      return;
-    }
-    update((c) => ({ ...c, finishedAt: new Date().toISOString() }));
-    setConfirmFinish(false);
-  };
+  // Quick note grows with its text (never hides lines; scrolls only past max-h-48).
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = noteRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(Math.max(el.scrollHeight + 2, 52), 192)}px`;
+  }, [call.note]);
 
-  const pct = reqItems.length ? Math.round((reqDone / reqItems.length) * 100) : 0;
+  // Trash button lives in the panel header: each click bumps `resetSignal`.
+  const lastReset = useRef(resetSignal);
+  useEffect(() => {
+    if (lastReset.current === resetSignal) return;
+    lastReset.current = resetSignal;
+    reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetSignal]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-col gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-        <div className="flex items-center gap-2">
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-            <div
-              className={`h-full transition-all ${pct === 100 ? "bg-emerald-500" : "bg-sky-500"}`}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-          <span className="shrink-0 text-[11px] font-medium text-zinc-500" title="Việc bắt buộc đã tick">
-            {reqDone}/{reqItems.length}
-          </span>
-          <button
-            type="button"
-            onClick={reset}
-            aria-label="Làm lại từ đầu"
-            title="Làm lại từ đầu (khách mới)"
-            className="shrink-0 rounded-lg p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
-          >
-            <Trash2 className="h-4 w-4" aria-hidden />
-          </button>
-        </div>
+        <textarea
+          ref={noteRef}
+          value={call.note}
+          onChange={(e) => update((c) => ({ ...c, note: e.target.value.slice(0, 1000) }))}
+          rows={2}
+          placeholder="Note nhanh: tên KH, CCCD, SĐT…"
+          aria-label="Note nhanh về khách"
+          className="max-h-48 w-full resize-none overflow-y-auto rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs leading-relaxed outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900"
+        />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-8 pt-3">
-        {call.finishedAt ? (
-          <div className="mb-3 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
-            Đã hoàn tất lúc {timeLabel(call.finishedAt)}. Bấm 🗑 để làm lại cho khách tiếp theo.
-          </div>
-        ) : null}
-
         <ol className="flex flex-col gap-2">
           {steps.map(({ step, items, lines: allLines, promoted }, si) => {
             const special = isVerifyStep(step) ? splitSpecialCases(allLines) : null;
@@ -411,7 +445,7 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
             );
             const done = stepDone(items);
             const count = items.filter((it) => checked.has(it.key)).length;
-            const open = openId === step.id;
+            const open = !closedSteps.includes(step.id);
             return (
               <li
                 key={step.id}
@@ -438,7 +472,7 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setExpanded(open ? "__none" : step.id)}
+                    onClick={() => toggleStep(step.id)}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
                     <span className={`truncate text-sm font-semibold ${done ? "text-emerald-800 dark:text-emerald-200" : "text-zinc-900 dark:text-zinc-100"}`}>
@@ -525,7 +559,12 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
                             {askingCase?.lines.length ? (
                               caseLines(askingCase)
                             ) : askingCase || !asking.cases.length ? (
-                              <KbVerifyPanel bank={script.verifyQuestions ?? []} state={call.verify} onChange={setVerify} />
+                              <KbVerifyPanel
+                                bank={script.verifyQuestions ?? []}
+                                state={call.verify}
+                                onChange={setVerify}
+                                suggestedGroup={call.verifyHint?.need === "yes" ? call.verifyHint.group : null}
+                              />
                             ) : null}
                           </>
                         )}
@@ -543,7 +582,12 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
                           {(showLines[step.id] ?? true) ? "Ẩn câu thoại" : `Xem câu thoại (${lines.length})`}
                         </button>
                         {(showLines[step.id] ?? true) ? (
-                          <KbScriptLineList lines={lines} agentName={script.agentName} idPrefix={step.id} />
+                          <KbScriptLineList
+                            lines={lines}
+                            agentName={script.agentName}
+                            idPrefix={step.id}
+                            highlight={caseHighlight?.stepId === step.id ? caseHighlight : null}
+                          />
                         ) : null}
                       </>
                     ) : null}
@@ -554,31 +598,12 @@ export function KbCallChecklist({ script }: { script: KbCallScript }) {
           })}
         </ol>
 
-        {confirmFinish && missing.length ? (
-          <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-            <p className="flex items-center gap-1.5 font-semibold">
-              <AlertTriangle className="h-4 w-4" aria-hidden /> Còn việc bắt buộc chưa tick:
-            </p>
-            <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
-              {missing.flatMap((m) => m.items.map((it) => <li key={it.key}>{m.title}{it.text ? `: ${it.text}` : ""}</li>))}
-            </ul>
-            <p className="mt-2">Bấm “Hoàn tất” lần nữa nếu vẫn muốn kết thúc.</p>
-          </div>
-        ) : null}
-
-        {!call.finishedAt ? (
-          <button
-            type="button"
-            onClick={finish}
-            className={`mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
-              missing.length
-                ? "border border-zinc-200 text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                : "bg-emerald-600 text-white hover:bg-emerald-700"
-            }`}
-          >
-            <PhoneOff className="h-4 w-4" aria-hidden /> Hoàn tất cuộc gọi
-          </button>
-        ) : null}
+        <KbWorkcodeBox
+          value={{ workcode: call.workcode ?? "", topic: call.topic ?? "" }}
+          onChange={(v) => update((c) => ({ ...c, workcode: v.workcode, topic: v.topic }))}
+          workcodes={script.workcodes ?? []}
+          note={call.note}
+        />
       </div>
     </div>
   );

@@ -22,7 +22,15 @@ import {
   RotateCcw,
   Swords,
   Target,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
+import {
+  chessSoundKindForSan,
+  isChessSoundMuted,
+  playChessMoveSound,
+  setChessSoundMuted,
+} from "@/lib/chess/move-sound";
 import { Chess } from "chess.js";
 
 import { ChessBoardWrapper } from "@/components/chess/ChessBoardWrapper";
@@ -192,6 +200,28 @@ export default function AnalysisWorkspace() {
   }, [chain, selectedNodeId]);
 
   const selectedNode = chain[selectedIndex] ?? null;
+
+  // ── Move sounds (like chess.com): forward plays the move just made, back plays the move undone ──
+  const [soundOn, setSoundOn] = useState(true);
+  useEffect(() => {
+    setSoundOn(!isChessSoundMuted());
+  }, []);
+  const lastPly = useRef<{ root: StateTreeNode | null; index: number }>({ root: null, index: -1 });
+  useEffect(() => {
+    const prev = lastPly.current;
+    lastPly.current = { root: rootNode, index: selectedIndex };
+    // New game loaded (or first render): no sound.
+    if (prev.root !== rootNode || prev.index < 0 || selectedIndex < 0 || prev.index === selectedIndex) return;
+    const moved = selectedIndex > prev.index ? chain[selectedIndex] : chain[prev.index];
+    const san = moved?.state.move?.san;
+    if (san) void playChessMoveSound(chessSoundKindForSan(san));
+  }, [rootNode, chain, selectedIndex]);
+  const toggleSound = () => {
+    setSoundOn((on) => {
+      setChessSoundMuted(on);
+      return !on;
+    });
+  };
 
   // ── Keyboard navigation ──────────────────────────────────────────────────
   useEffect(() => {
@@ -471,6 +501,8 @@ export default function AnalysisWorkspace() {
         onFlipBoard={() =>
           setOrientation((o) => (o === "white" ? "black" : "white"))
         }
+        soundOn={soundOn}
+        onToggleSound={toggleSound}
       />
     </div>
   );
@@ -1838,6 +1870,8 @@ function AnalysisShell({
   onSelectNodeId,
   orientation,
   onFlipBoard,
+  soundOn,
+  onToggleSound,
 }: {
   hasGame: boolean;
   fen: string;
@@ -1865,6 +1899,8 @@ function AnalysisShell({
   onSelectNodeId: (id: string) => void;
   orientation: "white" | "black";
   onFlipBoard: () => void;
+  soundOn: boolean;
+  onToggleSound: () => void;
 }) {
   const { ct } = useChessI18n();
   const stageRef = useRef<HTMLDivElement>(null);
@@ -2171,15 +2207,27 @@ function AnalysisShell({
           colour={orientation === "white" ? "white" : "black"}
           compact={isMobile}
         />
-        <button
-          type="button"
-          onClick={onFlipBoard}
-          title="Flip board"
-          aria-label="Flip board"
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-        >
-          <FlipVertical2 className="h-4 w-4" aria-hidden />
-        </button>
+        <span className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={onToggleSound}
+            title={soundOn ? "Tắt âm thanh nước đi" : "Bật âm thanh nước đi"}
+            aria-label={soundOn ? "Tắt âm thanh nước đi" : "Bật âm thanh nước đi"}
+            aria-pressed={soundOn}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          >
+            {soundOn ? <Volume2 className="h-4 w-4" aria-hidden /> : <VolumeX className="h-4 w-4" aria-hidden />}
+          </button>
+          <button
+            type="button"
+            onClick={onFlipBoard}
+            title="Flip board"
+            aria-label="Flip board"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          >
+            <FlipVertical2 className="h-4 w-4" aria-hidden />
+          </button>
+        </span>
       </div>
     </>
   );

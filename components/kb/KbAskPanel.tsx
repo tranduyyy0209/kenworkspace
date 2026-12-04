@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Loader2, MessageSquarePlus, SendHorizontal, Sparkles } from "lucide-react";
 import { authFetch } from "@/lib/auth-context";
 import type { KbAskResponse, KbAskSource } from "@/lib/kb-documents";
@@ -134,12 +134,25 @@ type StreamEvent =
   | { type: "meta"; sources: KbAskSource[] }
   | { type: "delta"; text: string }
   | { type: "done"; answer: string; cited: number[]; notFound?: boolean; uncited?: boolean }
+  | { type: "verify"; need: "yes" | "no" | "card" | "skip"; group: string | null; case: string | null; reason: string }
   | { type: "error"; error: string };
+
+/** Window event the call checklist listens to (does the customer's request need verification?). */
+export const KB_VERIFY_HINT_EVENT = "kb-verify-hint";
+export type KbVerifyHint = {
+  need: "yes" | "no" | "card" | "skip";
+  group: string | null;
+  /** "##" situation of the call script matching the question (highlighted in the checklist). */
+  case: string | null;
+  reason: string;
+  question: string;
+};
 
 /** Consume the NDJSON answer stream from /api/kb/ask, growing one assistant message as text arrives. */
 async function readAnswerStream(
   body: ReadableStream<Uint8Array>,
   setMessages: (fn: (prev: KbChatMessage[]) => KbChatMessage[]) => void,
+  question: string,
 ) {
   const updateLast = (fn: (m: Extract<KbChatMessage, { role: "assistant" }>) => KbChatMessage) =>
     setMessages((prev) => {
@@ -156,6 +169,10 @@ async function readAnswerStream(
   let finished = false;
   const handle = (ev: StreamEvent) => {
     if (ev.type === "meta") updateLast((m) => ({ ...m, sources: ev.sources }));
+    else if (ev.type === "verify") {
+      const detail: KbVerifyHint = { need: ev.need, group: ev.group, case: ev.case, reason: ev.reason, question };
+      window.dispatchEvent(new CustomEvent(KB_VERIFY_HINT_EVENT, { detail }));
+    }
     else if (ev.type === "delta") updateLast((m) => ({ ...m, content: m.content + ev.text }));
     else if (ev.type === "done") {
       finished = true;
@@ -187,6 +204,12 @@ async function readAnswerStream(
   if (!finished) updateLast(() => ({ role: "error", content: "Mất kết nối giữa chừng, thử lại." }));
 }
 
+/** Latest chat of the page, read by the call checklist to suggest a workcode after the call. */
+let latestChat: KbChatMessage[] = [];
+export function getKbChatMessages(): KbChatMessage[] {
+  return latestChat;
+}
+
 export function KbAskPanel({
   messages,
   setMessages,
@@ -200,6 +223,17 @@ export function KbAskPanel({
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // Grow the box with its text (up to max-h-40, then it scrolls) so long questions are never cut off.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`;
+  }, [input]);
+
+  useEffect(() => {
+    latestChat = messages;
+  }, [messages]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -223,7 +257,7 @@ export function KbAskPanel({
       });
       const ct = res.headers.get("content-type") ?? "";
       if (res.ok && res.body && ct.includes("ndjson")) {
-        await readAnswerStream(res.body, setMessages);
+        await readAnswerStream(res.body, setMessages, q);
       } else {
         const j = (await res.json().catch(() => ({}))) as Partial<KbAskResponse> & { error?: string };
         if (!res.ok || typeof j.answer !== "string") {
@@ -322,7 +356,7 @@ export function KbAskPanel({
             }
           }}
           placeholder={messages.length ? "Hỏi tiếp…" : "Hỏi gì về tài liệu?"}
-          className="max-h-40 min-h-[40px] flex-1 resize-none rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900"
+          className="max-h-40 min-h-[40px] flex-1 resize-none overflow-y-auto rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm leading-relaxed outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900"
         />
         <button
           type="submit"

@@ -64,7 +64,9 @@ export type KbChunk = { heading: string; content: string };
 /** Sections smaller than this are merged with the following ones (keeps chunks meaningful for Q&A). */
 const CHUNK_MIN_CHARS = 600;
 
-type Section = { heading: string; leaf: string; lines: string[] };
+/** `top` = outermost open heading: small sections are only merged inside the same top-level section,
+ * so two separate topics (e.g. "KB quên mã PIN" and "KB cấp lại mật khẩu") never share a chunk. */
+type Section = { heading: string; leaf: string; top: string; lines: string[] };
 
 /**
  * Split by section headings, then:
@@ -75,12 +77,12 @@ type Section = { heading: string; leaf: string; lines: string[] };
 export function kbHtmlToChunks(html: string): KbChunk[] {
   /** Open headings by level, so "Phí" under "Thẻ bị máy ATM giữ" becomes "Thẻ bị máy ATM giữ › Phí". */
   const path: { level: number; text: string }[] = [];
-  const sections: Section[] = [{ heading: "", leaf: "", lines: [] }];
+  const sections: Section[] = [{ heading: "", leaf: "", top: "", lines: [] }];
   for (const b of htmlToBlocks(html)) {
     if (b.kind === "heading") {
       while (path.length && path[path.length - 1].level >= b.level) path.pop();
       path.push({ level: b.level, text: b.text });
-      sections.push({ heading: path.map((p) => p.text).join(" › "), leaf: b.text, lines: [] });
+      sections.push({ heading: path.map((p) => p.text).join(" › "), leaf: b.text, top: path[0].text, lines: [] });
       continue;
     }
     let line = b.text;
@@ -93,7 +95,7 @@ export function kbHtmlToChunks(html: string): KbChunk[] {
   }
 
   const chunks: KbChunk[] = [];
-  let cur: { heading: string; lines: string[]; len: number } | null = null;
+  let cur: { heading: string; top: string; lines: string[]; len: number } | null = null;
   const flush = () => {
     const content = cur?.lines.join("\n").trim();
     if (cur && content) chunks.push({ heading: cur.heading, content });
@@ -104,7 +106,7 @@ export function kbHtmlToChunks(html: string): KbChunk[] {
   for (const sec of sections) {
     if (!sec.lines.length) continue;
     const secLen = size(sec.lines) + sec.leaf.length + 1;
-    if (cur && cur.len < CHUNK_MIN_CHARS && cur.len + secLen <= CHUNK_TARGET_CHARS) {
+    if (cur && cur.top === sec.top && cur.len < CHUNK_MIN_CHARS && cur.len + secLen <= CHUNK_TARGET_CHARS) {
       if (sec.leaf) cur.lines.push(sec.leaf);
       cur.lines.push(...sec.lines);
       cur.len += secLen;
@@ -112,9 +114,9 @@ export function kbHtmlToChunks(html: string): KbChunk[] {
     }
     flush();
     for (const line of sec.lines) {
-      const c = cur as { heading: string; lines: string[]; len: number } | null;
+      const c = cur as { heading: string; top: string; lines: string[]; len: number } | null;
       if (c && c.len + line.length > CHUNK_TARGET_CHARS && c.len > 0) flush();
-      if (!cur) cur = { heading: sec.heading, lines: [], len: 0 };
+      if (!cur) cur = { heading: sec.heading, top: sec.top, lines: [], len: 0 };
       cur.lines.push(line);
       cur.len += line.length + 1;
     }

@@ -13,6 +13,10 @@ create table if not exists public.kb_call_scripts (
 alter table public.kb_call_scripts
   add column if not exists verify_questions jsonb not null default '[]'::jsonb;
 
+-- Workcodes the agent picks from after a call: ["Khoản vay > XLNV > Tất toán khoản vay", ...]
+alter table public.kb_call_scripts
+  add column if not exists workcodes jsonb not null default '[]'::jsonb;
+
 -- Server routes use the service role; no client-side policies = no direct anon access.
 alter table public.kb_call_scripts enable row level security;
 

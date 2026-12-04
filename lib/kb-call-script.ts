@@ -17,6 +17,8 @@ export type KbCallScript = {
   updatedAt?: string | null;
   /** Verification question bank (CN = cá nhân, TC = tài chính). */
   verifyQuestions?: KbVerifyQuestion[];
+  /** Workcodes picked after a call (one per entry, e.g. "Khoản vay > XLNV > Tất toán khoản vay"). */
+  workcodes?: string[];
 };
 
 /** A line starting with this is a reminder for the agent (not said to the customer). */

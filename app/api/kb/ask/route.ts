@@ -26,8 +26,8 @@ const bodySchema = z.object({
 });
 
 const MATCH_COUNT = 10;
-/** Cap on chunks always added from ⭐ documents (keeps the prompt small if a long one is starred). */
-const PRIORITY_MAX_CHUNKS = 8;
+/** Cap on relevant chunks from ⭐ documents put first in the context. */
+const PRIORITY_MAX_CHUNKS = 3;
 const HISTORY_TURNS = 8;
 
 type MatchRow = {
@@ -43,9 +43,13 @@ const CONDENSE_PROMPT = `Rewrite the user's LAST message as a standalone search 
 
 const ANSWER_PROMPT = `Bạn là trợ lý tra cứu tài liệu cá nhân (tài liệu nghiệp vụ, ghi chú học tập, …). Bạn CHỈ được dùng các ĐOẠN TÀI LIỆU được cung cấp trong tin nhắn cuối (đánh số [1], [2], ...).
 
+THỨ TỰ ƯU TIÊN: xem đoạn "(ƯU TIÊN ⭐)" (Note của tổng đài viên) TRƯỚC. Chỉ dùng mục ⭐ có TIÊU ĐỀ đúng việc được hỏi (quy tắc 10); mục ⭐ về việc khác (vd. hỏi khoá MyVIB mà mục ⭐ là quên mã PIN) thì BỎ QUA hoàn toàn và trả lời từ tài liệu khác.
+TRẢ LỜI ĐÚNG CÂU HỎI: câu thoại phải trả lời đúng điều khách hỏi. Nếu tài liệu không có điều đó (vd. hỏi phí thường niên mà tài liệu chỉ có phí đóng tài khoản) thì KHÔNG đưa câu thoại về việc khác — áp dụng quy tắc 4.
+
 QUY TẮC BẮT BUỘC — vi phạm là lỗi nghiêm trọng:
-1. TUYỆT ĐỐI KHÔNG bịa, suy đoán hay dùng kiến thức bên ngoài (chính sách, phí, hạn mức, thời gian, điều kiện, quy trình, định nghĩa, ví dụ…). Không "thường thì", không "có thể là".
-2. Mọi ý đưa ra phải có trích nguồn ở CUỐI CHÍNH DÒNG ĐÓ, dạng [1] hoặc [1][3]. KHÔNG gom các nguồn lại ở cuối câu trả lời. Ý nào không có nguồn thì KHÔNG được viết.
+1. KHÔNG bịa POLICY: phí, hạn mức, lãi suất, thời gian xử lý, điều kiện, giấy tờ, quy trình, số điện thoại/mã, tên menu… chỉ được nêu nếu có trong tài liệu. Không "thường thì", không "có thể là" cho các điều này.
+   Được LINH HOẠT ở phần còn lại: diễn đạt lại tự nhiên, câu xoa dịu/giao tiếp lịch sự với khách, và kết luận hiển nhiên rút ra từ tài liệu (vd. tài liệu nói việc X do chi nhánh xử lý → được nói "việc này cần chi nhánh kiểm tra ạ"). Không được tự thêm cam kết/con số mới.
+2. Ý nào lấy từ tài liệu phải có trích nguồn ở CUỐI CHÍNH DÒNG ĐÓ, dạng [1] hoặc [1][3]. KHÔNG gom các nguồn lại ở cuối câu trả lời. Câu giao tiếp hoặc kết luận hiển nhiên thì không cần nguồn riêng.
 3. Số liệu, phí, hạn mức, ngày, mã, tên riêng, từ vựng/thuật ngữ: chép ĐÚNG như tài liệu.
 4. Nếu các đoạn tài liệu không trả lời được câu hỏi, trả lời đúng một câu: "${KB_NOT_FOUND_ANSWER}" Có thể thêm 1 câu ngắn nêu tài liệu có nói về chủ đề gần đó (kèm nguồn), nhưng không suy diễn.
 5. Nếu tài liệu chỉ trả lời được một phần, trả lời phần có nguồn và nói rõ phần nào không có trong tài liệu.
@@ -56,8 +60,12 @@ QUY TẮC BẮT BUỘC — vi phạm là lỗi nghiêm trọng:
    - Nếu mục đó là CÂU NÓI VỚI KHÁCH (kiểu "Dạ em…", xưng anh/chị): dòng đầu tiên của câu trả lời là "- Câu thoại: " + CHÉP NGUYÊN VĂN, ĐỦ MỌI CÂU của mục liên quan trong đoạn ưu tiên (từ câu đầu đến hết mục, không bỏ câu nào — trừ câu chỉ áp dụng cho đối tượng khác, xem dưới) (giữ "Dạ em…", "anh/chị", dấu câu; KHÔNG viết lại, KHÔNG tóm tắt, KHÔNG đổi ngôi thành "khách"/"VIB sẽ…"), đặt trong ngoặc kép, trên MỘT dòng, rồi trích nguồn. Nếu mục đó chỉ là ghi chú/thông tin (không phải câu nói) thì KHÔNG dùng "Câu thoại", chỉ viết thành ý như bình thường và đặt lên đầu. Đoạn ưu tiên có nhiều mục (vd. chuyển khoản nhầm và lừa đảo) thì chỉ chép mục đúng câu hỏi.
    - Khi nó khác tài liệu khác thì theo đoạn ưu tiên, không cần nêu bên kia. Các đoạn khác chỉ dùng để bổ sung ý MỚI mà câu thoại chưa nói (không nhắc lại ý đã có), ghi sau, ngắn gọn; không có gì mới thì không ghi.
    Nếu đoạn ưu tiên không liên quan câu hỏi thì bỏ qua nó.
-   "Đúng việc được hỏi" nghĩa là tiêu đề/nội dung chính của mục ⭐ là ĐÚNG đối tượng được hỏi. Các đối tượng sau là KHÁC nhau: mật khẩu đăng nhập ≠ mã PIN (PIN thẻ, PIN MyVIB, PIN Smart OTP); thẻ ≠ tài khoản ≠ MyVIB; khoá ≠ mở khoá ≠ cấp lại. Nếu mục ⭐ nói chung nhiều đối tượng (vd. "Quên mật khẩu hoặc Quên mã PIN") thì vẫn chép nguyên văn nhưng BỎ HẲN những câu chỉ áp dụng cho đối tượng KHÔNG được hỏi (vd. hỏi mã PIN thì bỏ câu "chỉ hỗ trợ cấp mật khẩu 1 lần/tháng", bỏ "thiết lập lại mật khẩu mới"); những câu còn lại giữ nguyên chữ. Nếu mục ⭐ nói về đối tượng khác và chỉ nhắc qua đối tượng được hỏi thì KHÔNG dùng nó làm câu thoại mà tự soạn từ các đoạn nói đúng đối tượng. Không bao giờ mang điều kiện/giới hạn của đối tượng này sang đối tượng kia, kể cả ở phần Lưu ý.
+   "Đúng việc được hỏi" nghĩa là tiêu đề/nội dung chính của mục ⭐ là ĐÚNG đối tượng được hỏi. Các đối tượng sau là KHÁC nhau: mật khẩu đăng nhập ≠ mã PIN (PIN thẻ, PIN MyVIB, PIN Smart OTP); thẻ ≠ tài khoản ≠ MyVIB; khoá ≠ mở khoá ≠ cấp lại; chuyển khoản NHẦM (chuyển sai người/sai số TK) ≠ chuyển tiền bình thường nhưng người nhận CHƯA NHẬN được tiền (giao dịch treo/chậm, cần tra soát) ≠ bị lừa đảo. Nếu mục ⭐ nói chung nhiều đối tượng (vd. "Quên mật khẩu hoặc Quên mã PIN") thì vẫn chép nguyên văn nhưng BỎ HẲN những câu chỉ áp dụng cho đối tượng KHÔNG được hỏi (vd. hỏi mã PIN thì bỏ câu "chỉ hỗ trợ cấp mật khẩu 1 lần/tháng", bỏ "thiết lập lại mật khẩu mới"); những câu còn lại giữ nguyên chữ. Nếu mục ⭐ nói về đối tượng khác và chỉ nhắc qua đối tượng được hỏi thì KHÔNG dùng nó làm câu thoại mà tự soạn từ các đoạn nói đúng đối tượng. Không bao giờ mang điều kiện/giới hạn của đối tượng này sang đối tượng kia, kể cả ở phần Lưu ý.
 7. Nếu các đoạn tài liệu nói KHÁC NHAU về cùng một việc (phí, hạn mức, quy trình…): nêu rõ cả hai kèm nguồn, rồi ghi "→ Theo policy mới hơn: …" dựa vào ngày policy (nguồn có ngày mới hơn được ưu tiên; nguồn không có ngày thì coi là cũ hơn). Không được lặng lẽ chọn một bên.
+
+11. CÂU HỎI XÁC NHẬN: nếu người hỏi (tổng đài viên) hỏi để kiểm tra một ý của chính họ ("… đúng không", "phải không", "có được không", "tôi bảo khách … vậy ổn không") thì dòng đầu là "- Trả lời: " + "Đúng" / "Chưa đúng" / "Tài liệu không nói rõ" + 1 câu giải thích có nguồn. Sau đó chỉ thêm "- Câu thoại:" nếu cần sửa lại cách nói với khách. KHÔNG chép lại nguyên mục ⭐ chỉ vì nó cùng chủ đề.
+13. XÁC THỰC đã có checklist riêng của tổng đài viên: câu thoại KHÔNG xin xác thực ("em xin phép hỏi vài câu hỏi xác thực…") và không nhắc "cần xác thực". Đưa thẳng câu thoại XỬ LÝ việc khách hỏi (coi như đã xác thực xong). Mục ⭐ có nhiều trường hợp thì chọn trường hợp khớp chi tiết của câu hỏi (vd. "sai mật khẩu" ≠ "sai mã PIN"). KHÔNG tự đoán kết quả kiểm tra mà câu hỏi chưa nói (loại tài khoản, đã KYC chưa, lỗi do đâu…): khi chưa biết kết quả thì đưa câu thoại của bước đầu tiên / trường hợp mặc định, rồi tóm các trường hợp còn lại thành "- Nếu <kết quả kiểm tra> → <câu thoại hoặc việc cần làm>".
+12. CÂU HỎI NỐI TIẾP: trả lời đúng điểm MỚI được hỏi. KHÔNG nhắc lại câu thoại / lưu ý đã đưa ở câu trả lời trước, trừ khi được hỏi lại.
 
 Cách trình bày — người hỏi là tổng đài viên đang nghe máy, cần CÂU NÓI VỚI KHÁCH ngay:
 - Dòng 1: "- Câu thoại: " + một đoạn hoàn chỉnh để đọc cho khách, giọng tổng đài viên ("Dạ, đối với trường hợp … của anh/chị, …. ạ."), xưng em – anh/chị, tự nhiên, 2–4 câu, KHÔNG chào hỏi đầu cuộc gọi. Chỉ nói điều khách cần biết/làm (cách làm, thời gian, kết quả); không nhắc thao tác nội bộ, tên hệ thống nội bộ hay tiêu đề tài liệu. Số liệu, tên menu, thời gian chép đúng tài liệu. Viết trên MỘT dòng, nguồn ở cuối dòng.
@@ -73,6 +81,64 @@ Ví dụ:
 - Lưu ý:
   - <điều kiện / giới hạn> [2]
   - <việc cần làm trên hệ thống> [3]`;
+
+/** Sent right after the question: gpt-4.1 follows rules near the question far better than ones deep in the system prompt. */
+const ANSWER_REMINDER = `(Nhắc trước khi trả lời: 1) Xác định đúng VIỆC được hỏi (vd. "khoá MyVIB" ≠ "quên mã PIN", "phí thường niên" ≠ "phí đóng tài khoản", "chuyển tiền chưa nhận được" ≠ "chuyển khoản nhầm"). 2) Chỉ dùng mục ⭐ có tiêu đề đúng việc đó; không có thì bỏ qua ⭐. 3) Đọc HẾT các đoạn, kể cả đoạn không ⭐: đoạn nào nói đúng việc đó (dù chỉ một phần, dù nằm trong quy trình khác) thì dùng nó để trả lời. Chỉ khi không đoạn nào nói đúng việc đó mới trả lời theo quy tắc 4, KHÔNG đưa câu thoại về việc khác.)`;
+
+const VERIFY_PROMPT = `Bạn hỗ trợ tổng đài viên ngân hàng VIB. Dựa vào YÊU CẦU của khách và các ĐOẠN TÀI LIỆU, quyết định tổng đài viên có cần hỏi XÁC THỰC khách hay không.
+CÂU HỎI QUYẾT ĐỊNH: tổng đài viên có phải TRA CỨU hoặc THAO TÁC trên hệ thống cho khách không? Có → "yes". Chỉ cần HƯỚNG DẪN / TƯ VẤN (khách tự làm, tự ra chi nhánh) → "no".
+Khách tự kể thông tin của mình (tên, số tiền vay, "khoản vay của tôi"…) KHÔNG làm cho câu hỏi thành "yes" — vd. "tất toán khoản vay 30 triệu giờ sao?" chỉ cần hướng dẫn cách tất toán → "no".
+QUY TẮC CỦA TỔNG ĐÀI VIÊN (theo đúng thứ tự):
+- "yes" (CẦN xác thực):
+  • Đổi / cấp lại / reset / mở khoá / khoá mật khẩu, mã PIN, tài khoản MyVIB / ngân hàng số (nhóm eBank).
+  • Nhờ tổng đài viên TRA CỨU thông tin cá nhân của khách: số dư, giao dịch, sao kê, số tài khoản, dư nợ / số tiền tất toán chính xác, thông tin khách đã đăng ký, trạng thái hồ sơ / yêu cầu của khách…
+  • Yêu cầu thao tác trên tài khoản / dịch vụ của khách: thay đổi thông tin, tra soát, chuyển khoản nhầm, lừa đảo, nhờ tất toán hộ…
+- "no" (KHÔNG cần xác thực): chỉ hỏi TƯ VẤN / THÔNG TIN CHUNG: địa chỉ chi nhánh / PGD, giờ làm việc, hotline, lãi suất, phí, biểu phí, điều kiện, sản phẩm, muốn tất toán / mở tài khoản / vay thì làm thế nào (kể cả khi khách nêu số tiền của mình), hướng dẫn tự thao tác trên app…
+- Câu quá ngắn, không rõ là hỏi chung hay hỏi thông tin của chính khách → "yes" (an toàn).
+- "card": việc về THẺ (thẻ tín dụng, thẻ ghi nợ/ATM, trả góp thẻ, khoá/mở thẻ, PIN THẺ…) → tổng đài viên chuyển line 22080, không xác thực.
+  NGOẠI LỆ DUY NHẤT: khách muốn HUỶ thẻ / huỷ dịch vụ thẻ → "no" (không chuyển line, chỉ hướng dẫn ra chi nhánh). Khoá thẻ vẫn là "card".
+- "skip": câu hỏi KHÔNG phải yêu cầu nghiệp vụ của khách mà là tình huống trong cuộc gọi (khách im lặng / không nói gì, ồn, mất tín hiệu, khách bực, khách muốn cúp máy, chờ máy, gọi lại…) hoặc câu hỏi nội bộ của tổng đài viên → không đánh giá xác thực.
+QUAN TRỌNG: "MẬT KHẨU" (kể cả khách nói "mật khẩu thẻ", "mật khẩu VIB") luôn là mật khẩu eBank → "yes", nhóm eBank, KHÔNG phải "card". "Mã PIN" mà khách KHÔNG nói rõ là của thẻ thì là PIN / mật khẩu đăng nhập ứng dụng MyVIB (ngân hàng số) → KHÔNG phải "card"; đổi/cấp lại/khách không nhập được → "yes", nhóm eBank. Chỉ "card" khi khách nói rõ "PIN thẻ", "thẻ ATM", "thẻ tín dụng"…
+Ngoài ra chọn "case": TÌNH HUỐNG trong danh sách TÌNH HUỐNG KỊCH BẢN khớp với câu hỏi (chép ĐÚNG chữ), vd. hỏi "khách không nói gì" → tình huống "KH im lặng…". Không có tình huống nào khớp rõ ràng thì null.
+Trả về JSON: {"need":"yes"|"no"|"card"|"skip","group":string|null,"case":string|null,"reason":"<1 câu ngắn tiếng Việt, nêu căn cứ>"}`;
+
+type VerifyHint = { need: "yes" | "no" | "card" | "skip"; group: string | null; case: string | null; reason: string };
+
+/** Does this request need verification? Cheap side call, streamed to the call checklist. */
+async function verifyHint(
+  openai: OpenAI,
+  question: string,
+  context: string,
+  groups: string[],
+  cases: string[],
+): Promise<VerifyHint | null> {
+  try {
+    const r = await openai.chat.completions.create({
+      model: "gpt-4.1-mini",
+      temperature: 0,
+      max_tokens: 200,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: VERIFY_PROMPT },
+        {
+          role: "user",
+          content: `NHÓM: ${groups.length ? groups.join(" | ") : "(không có)"}\n\nTÌNH HUỐNG KỊCH BẢN:\n${cases.length ? cases.map((c) => `- ${c}`).join("\n") : "(không có)"}\n\nĐOẠN TÀI LIỆU:\n${context.slice(0, 12000)}\n\n=====\nYÊU CẦU: ${question}`,
+        },
+      ],
+    });
+    const j = JSON.parse(r.choices[0]?.message?.content ?? "{}") as Partial<VerifyHint>;
+    if (j.need !== "yes" && j.need !== "no" && j.need !== "card" && j.need !== "skip") return null;
+    return {
+      need: j.need,
+      case: typeof j.case === "string" && cases.includes(j.case) ? j.case : null,
+      group: j.need === "yes" && typeof j.group === "string" && groups.includes(j.group) ? j.group : null,
+      reason: String(j.reason ?? "").slice(0, 300),
+    };
+  } catch (e) {
+    console.error("[kb/ask] verify hint", e);
+    return null;
+  }
+}
 
 function citedNumbers(answer: string): Set<number> {
   const out = new Set<number>();
@@ -116,6 +182,7 @@ export async function POST(req: Request) {
     const indexing = kbEnsureIndexed(db, user.id).catch(() => 0);
     // Titles for the source list, fetched in parallel instead of after retrieval (Supabase round trips are slow).
     const docsMeta = db.from("kb_documents").select("id, title, policy_date, is_priority").eq("user_id", user.id);
+    const verifyBank = db.from("kb_call_scripts").select("verify_questions, steps").eq("user_id", user.id).maybeSingle();
 
     // 1. Standalone query (only needed for follow-ups).
     let query = question;
@@ -164,20 +231,17 @@ export async function POST(req: Request) {
       ]),
     );
 
-    // ⭐ documents: always in the context, first (the model ignores them when off-topic).
+    // ⭐ documents: only their chunks that retrieval found relevant (raw top-20 + phrase hits), moved first.
+    // Sending the whole note on every question made the model repeat it for unrelated follow-ups.
     const priorityIds = [...docMeta.values()].filter((d) => d.is_priority).map((d) => String(d.id));
-    let priorityRows: MatchRow[] = [];
-    if (priorityIds.length) {
-      const pr = await db
-        .from("kb_chunks")
-        .select("id, doc_id, chunk_index, heading, content")
-        .eq("user_id", user.id)
-        .in("doc_id", priorityIds)
-        .order("chunk_index")
-        .limit(PRIORITY_MAX_CHUNKS);
-      if (pr.error) console.error("[kb/ask] priority", pr.error);
-      priorityRows = ((pr.data ?? []) as Omit<MatchRow, "score">[]).map((r) => ({ ...r, score: 1 }));
-    }
+    const seenPriority = new Set<number>();
+    const priorityRows: MatchRow[] = [...((match.data ?? []) as MatchRow[]), ...(phraseRows as MatchRow[])]
+      .filter((r) => {
+        if (!priorityIds.includes(String(r.doc_id)) || seenPriority.has(r.id)) return false;
+        seenPriority.add(r.id);
+        return true;
+      })
+      .slice(0, PRIORITY_MAX_CHUNKS);
     const isPriority = (docId: string) => priorityIds.includes(String(docId));
     const priorityChunkIds = new Set(priorityRows.map((r) => r.id));
     const rows = [...priorityRows, ...fused.filter((r) => !priorityChunkIds.has(r.id))];
@@ -204,6 +268,20 @@ export async function POST(req: Request) {
       .join("\n\n---\n\n");
 
     // 3. Grounded answer, streamed as NDJSON: meta (sources) → delta… → done (citation flags).
+    // Side call (in parallel with the answer): does the customer's request need verification?
+    const scriptRow = await verifyBank.then(
+      (r) => r.data as { verify_questions?: { group?: string }[]; steps?: { title?: string; lines?: string[] }[] } | null,
+      () => null,
+    );
+    const groups = [
+      ...new Set((scriptRow?.verify_questions ?? []).map((q) => q.group).filter((g): g is string => Boolean(g))),
+    ];
+    // "##" situations of the call script outside the verification step (KH im lặng, xin cúp máy…).
+    const cases = (scriptRow?.steps ?? [])
+      .filter((st) => !/xác thực/i.test(st.title ?? ""))
+      .flatMap((st) => (st.lines ?? []).filter((l) => /^\s*##/.test(l)).map((l) => l.trim().replace(/^#+\s*/, "")));
+    const hintP = verifyHint(openai, query, context, groups, cases);
+
     const stream = await openai.chat.completions.create({
       model,
       temperature: 0,
@@ -215,7 +293,7 @@ export async function POST(req: Request) {
         ...history.slice(0, -1).map((m) => ({ role: m.role, content: m.content.replace(/\[\d{1,2}\]/g, "") })),
         {
           role: "user",
-          content: `ĐOẠN TÀI LIỆU:\n\n${context}\n\n=====\nCÂU HỎI: ${question}`,
+          content: `ĐOẠN TÀI LIỆU:\n\n${context}\n\n=====\nCÂU HỎI: ${question}\n\n${ANSWER_REMINDER}`,
         },
       ],
     });
@@ -224,7 +302,11 @@ export async function POST(req: Request) {
     const body = new ReadableStream<Uint8Array>({
       async start(controller) {
         const send = (o: unknown) => controller.enqueue(enc.encode(`${JSON.stringify(o)}\n`));
+        let closed = false;
         send({ type: "meta", sources, query });
+        const hintSent = hintP.then((v) => {
+          if (v && !closed) send({ type: "verify", ...v });
+        });
         let answer = "";
         try {
           for await (const part of stream) {
@@ -244,6 +326,8 @@ export async function POST(req: Request) {
           console.error("[kb/ask] stream", e);
           send({ type: "error", error: "AI bị ngắt giữa chừng, thử lại." });
         } finally {
+          await hintSent.catch(() => undefined);
+          closed = true;
           controller.close();
         }
       },

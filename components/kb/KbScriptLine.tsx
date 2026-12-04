@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, Copy, Square } from "lucide-react";
 import { fillAgentName, isKbCheckLine, isKbNoteLine, kbCheckText, KB_NOTE_PREFIX } from "@/lib/kb-call-script";
 
@@ -81,15 +81,39 @@ function toBlocks(lines: string[]): Block[] {
 }
 
 /** Script lines where each "##" situation is a dropdown (closed by default) so long steps stay short. */
-export function KbScriptLineList({ lines, agentName, idPrefix }: { lines: string[]; agentName: string; idPrefix: string }) {
+export function KbScriptLineList({
+  lines,
+  agentName,
+  idPrefix,
+  highlight = null,
+}: {
+  lines: string[];
+  agentName: string;
+  idPrefix: string;
+  /** "##" title to open, light up and scroll to (`at` changes on every new request). */
+  highlight?: { title: string; at: number } | null;
+}) {
   const [open, setOpen] = useState<Record<number, boolean>>({});
+  const blocks = toBlocks(lines);
+  const hiIdx = highlight ? (blocks.find((b) => b.kind === "case" && b.title === highlight.title)?.i ?? null) : null;
+  const hiRef = useRef<HTMLLIElement | null>(null);
+  useEffect(() => {
+    if (hiIdx === null) return;
+    setOpen((v) => ({ ...v, [hiIdx]: true }));
+    const t = window.setTimeout(() => hiRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+    return () => window.clearTimeout(t);
+  }, [hiIdx, highlight?.at]);
   return (
     <ul className="flex flex-col gap-2">
-      {toBlocks(lines).map((b) =>
+      {blocks.map((b) =>
         b.kind === "line" ? (
           <KbScriptLine key={`${idPrefix}-${b.i}`} text={b.text} agentName={agentName} />
         ) : (
-          <li key={`${idPrefix}-${b.i}`} className="flex flex-col gap-2">
+          <li
+            key={`${idPrefix}-${b.i}`}
+            ref={b.i === hiIdx ? hiRef : undefined}
+            className={`flex flex-col gap-2 rounded-lg ${b.i === hiIdx ? "ring-2 ring-amber-400 ring-offset-2 dark:ring-offset-zinc-900" : ""}`}
+          >
             <button
               type="button"
               aria-expanded={Boolean(open[b.i])}

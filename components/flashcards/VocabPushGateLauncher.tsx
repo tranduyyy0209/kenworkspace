@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { VocabPushGateModal } from "@/components/flashcards/VocabPushGateModal";
 import { VOCAB_GATE_OPEN_EVENT } from "@/lib/vocab-gate-open";
 import { snoozeVocabGatePopup } from "@/lib/vocab-gate-in-app-schedule";
@@ -9,6 +9,7 @@ import { snoozeVocabGatePopup } from "@/lib/vocab-gate-in-app-schedule";
 function VocabPushGateLauncherInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -22,8 +23,8 @@ function VocabPushGateLauncherInner() {
     next.delete("cardId");
     next.delete("wordKey");
     const qs = next.toString();
-    router.replace(qs ? `/flashcards?${qs}` : "/flashcards");
-  }, [router, searchParams]);
+    router.replace(qs ? `${pathname}?${qs}` : pathname);
+  }, [router, searchParams, pathname]);
 
   const openPopup = useCallback(() => {
     setOpen(true);
@@ -39,9 +40,10 @@ function VocabPushGateLauncherInner() {
       next.delete("cardId");
       next.delete("wordKey");
       const qs = next.toString();
-      router.replace(qs ? `/flashcards?${qs}` : "/flashcards");
+      // Same page, only without the popup params (never jump to /flashcards).
+      router.replace(qs ? `${pathname}?${qs}` : pathname);
     }
-  }, [router, searchParams]);
+  }, [router, searchParams, pathname]);
 
   useEffect(() => {
     if (searchParams.get("vocabGate") === "1") {

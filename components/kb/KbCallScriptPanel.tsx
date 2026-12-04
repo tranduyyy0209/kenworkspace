@@ -22,6 +22,11 @@ const BTN_GHOST = `${BTN} border border-zinc-200 text-zinc-700 hover:bg-zinc-50 
 const INPUT =
   "w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-500";
 
+/** One workcode per line; blank lines and duplicates dropped. */
+function parseWorkcodes(text: string): string[] {
+  return [...new Set(text.split("\n").map((l) => l.trim()).filter(Boolean))];
+}
+
 /** Cached across open/close so the panel shows instantly the second time. */
 let cachedScript: KbCallScript | null = null;
 
@@ -31,6 +36,8 @@ type Draft = {
   /** Verification questions, one per line "CN: …" / "TC: …". */
   bankText: string;
   bankOriginal: string;
+  /** Workcodes, one per line. */
+  workcodesText: string;
 };
 
 function toDraft(s: KbCallScript): Draft {
@@ -39,6 +46,7 @@ function toDraft(s: KbCallScript): Draft {
     steps: s.steps.map((st) => ({ id: st.id, title: st.title, text: st.lines.join("\n"), required: Boolean(st.required) })),
     bankText: verifyBankToText(s.verifyQuestions ?? []),
     bankOriginal: verifyBankToText(s.verifyQuestions ?? []),
+    workcodesText: (s.workcodes ?? []).join("\n"),
   };
 }
 
@@ -57,6 +65,7 @@ function fromDraft(d: Draft): KbCallScript {
       }))
       .filter((st) => st.title || st.lines.length) as KbScriptStep[],
     verifyQuestions: parseVerifyBank(d.bankText),
+    workcodes: parseWorkcodes(d.workcodesText),
   };
 }
 
@@ -71,6 +80,8 @@ export function KbCallScriptPanel({ onClose, className = "" }: { onClose: () => 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
+  /** Bumped by the header's trash button: the checklist starts over. */
+  const [resetSignal, setResetSignal] = useState(0);
 
   /** Latest saved script from the server (null on failure). */
   const fetchLatest = async (): Promise<KbCallScript | null> => {
@@ -185,6 +196,17 @@ export function KbCallScriptPanel({ onClose, className = "" }: { onClose: () => 
           <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Kịch bản cuộc gọi</h2>
         </div>
         <div className="flex items-center gap-1">
+          {!editing && script ? (
+            <button
+              type="button"
+              onClick={() => setResetSignal((n) => n + 1)}
+              aria-label="Làm lại từ đầu"
+              title="Làm lại từ đầu (khách mới)"
+              className="rounded-lg p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden />
+            </button>
+          ) : null}
           {!editing && script ? (
             <button
               type="button"
@@ -318,6 +340,16 @@ export function KbCallScriptPanel({ onClose, className = "" }: { onClose: () => 
               {parseVerifyBank(draft.bankText).filter((q) => q.type === "tc").length} tài chính)
             </span>
           </label>
+          <label className="flex flex-col gap-1 rounded-xl border border-zinc-200 bg-white p-3 text-xs font-medium text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900">
+            Danh sách workcode — mỗi dòng 1 workcode, AI chỉ chọn trong danh sách này
+            <textarea
+              className={`${INPUT} mt-1 min-h-[140px] resize-y font-normal leading-relaxed`}
+              placeholder={"Khoản vay > XLNV > Tất toán khoản vay\nTài khoản > XLNV > Khóa tài khoản"}
+              value={draft.workcodesText}
+              onChange={(e) => setDraft({ ...draft, workcodesText: e.target.value })}
+            />
+            <span className="font-normal text-zinc-400">{parseWorkcodes(draft.workcodesText).length} workcode</span>
+          </label>
           {saveError ? <p className="text-sm text-red-600 dark:text-red-400">{saveError}</p> : null}
           <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
             <button type="button" className={BTN_PRIMARY} disabled={saving} onClick={() => void save()}>
@@ -331,7 +363,9 @@ export function KbCallScriptPanel({ onClose, className = "" }: { onClose: () => 
               type="button"
               className="ml-auto text-xs text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
               disabled={saving}
-              onClick={() => setDraft(toDraft(defaultKbCallScript(draft.agentName || "Duy")))}
+              onClick={() =>
+                setDraft({ ...toDraft(defaultKbCallScript(draft.agentName || "Duy")), workcodesText: draft.workcodesText })
+              }
             >
               Về mặc định
             </button>
@@ -344,7 +378,7 @@ export function KbCallScriptPanel({ onClose, className = "" }: { onClose: () => 
               {warning || loadError}
             </p>
           ) : null}
-          <KbCallChecklist script={script} />
+          <KbCallChecklist script={script} resetSignal={resetSignal} />
         </>
       )}
     </aside>

@@ -20,7 +20,7 @@ function isMissingTable(err: { message?: string; code?: string } | null): boolea
 
 function isMissingColumn(err: { message?: string; code?: string } | null): boolean {
   if (!err) return false;
-  return err.code === "42703" || /verify_questions/i.test(err.message ?? "");
+  return err.code === "42703" || /verify_questions|workcodes/i.test(err.message ?? "");
 }
 
 const BANK_MISSING =
@@ -34,7 +34,7 @@ export async function GET(req: Request) {
   const db = supabaseForUserData();
   let { data, error } = await db
     .from("kb_call_scripts")
-    .select("agent_name, steps, updated_at, verify_questions")
+    .select("agent_name, steps, updated_at, verify_questions, workcodes")
     .eq("user_id", user.id)
     .maybeSingle();
   let bankMissing = false;
@@ -60,6 +60,7 @@ export async function GET(req: Request) {
     steps: (data as { steps: KbCallScript["steps"] }).steps ?? [],
     updatedAt: (data as { updated_at: string }).updated_at,
     verifyQuestions: (data as { verify_questions?: KbCallScript["verifyQuestions"] }).verify_questions ?? [],
+    workcodes: (data as { workcodes?: string[] }).workcodes ?? [],
   };
   return NextResponse.json({ script, saved: true, ...(bankMissing ? { warning: BANK_MISSING } : {}) });
 }
@@ -87,6 +88,7 @@ const scriptSchema = z.object({
         }))
     .max(300)
     .optional(),
+  workcodes: z.array(z.string().trim().min(1).max(200)).max(500).optional(),
 });
 
 export async function PUT(req: Request) {
@@ -123,6 +125,7 @@ export async function PUT(req: Request) {
     steps: parsed.data.steps,
     updated_at: updatedAt,
     ...(parsed.data.verifyQuestions !== undefined ? { verify_questions: parsed.data.verifyQuestions } : {}),
+    ...(parsed.data.workcodes !== undefined ? { workcodes: parsed.data.workcodes } : {}),
   });
   if (error) {
     if (isMissingColumn(error)) return NextResponse.json({ error: BANK_MISSING }, { status: 503 });

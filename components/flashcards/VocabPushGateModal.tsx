@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { authFetch, getAuthToken, useAuth, useAuthModal } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
@@ -59,7 +58,6 @@ export function VocabPushGateModal({
   reloadKey?: number;
 }) {
   const { t } = useI18n();
-  const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
   const { openAuthModal } = useAuthModal();
   const { counters, refresh: refreshDailyTasks } = useDailyTasks();
@@ -287,8 +285,8 @@ export function VocabPushGateModal({
     clearVocabGatePopupSnooze();
     void refreshDailyTasks();
     toast.success(t("vocabPushGatePassed"));
+    // Stay on the page the user was on (e.g. writing a diary); the launcher only strips ?vocabGate.
     onClose();
-    router.replace("/flashcards");
   }
 
   if (!open || typeof document === "undefined") return null;

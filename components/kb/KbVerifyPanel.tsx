@@ -21,10 +21,13 @@ export function KbVerifyPanel({
   bank,
   state,
   onChange,
+  suggestedGroup = null,
 }: {
   bank: KbVerifyQuestion[];
   state: KbVerifyState | undefined;
   onChange: (next: KbVerifyState) => void;
+  /** Group the AI matched to the customer's request (highlighted). */
+  suggestedGroup?: string | null;
 }) {
   const groups = verifyGroups(bank);
   const needGroup = groups.length > 0 && (!state?.group || !groups.includes(state.group));
@@ -46,9 +49,15 @@ export function KbVerifyPanel({
               key={g}
               type="button"
               onClick={() => onChange(startVerify(bank, g))}
-              className="rounded-full border border-zinc-200 px-3 py-1 text-sm font-medium text-zinc-700 hover:border-sky-400 hover:bg-sky-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-sky-950/40"
+              className={`rounded-full border px-3 py-1 text-sm font-medium hover:border-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 ${
+                g === suggestedGroup
+                  ? "border-amber-400 bg-amber-50 text-amber-900 ring-2 ring-amber-200 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-100 dark:ring-amber-900"
+                  : "border-zinc-200 text-zinc-700 dark:border-zinc-700 dark:text-zinc-200"
+              }`}
+              title={g === suggestedGroup ? "AI gợi ý nhóm này" : undefined}
             >
               {g}
+              {g === suggestedGroup ? " ★" : ""}
             </button>
           ))}
         </div>
