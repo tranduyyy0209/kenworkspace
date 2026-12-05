@@ -43,8 +43,68 @@ export function normalizeSort(raw: string | null | undefined): PuzzleSort {
 }
 
 /** Snapshot of puzzle list position for "Next puzzle" without losing filters across routes. */
+/** Puzzle-rating tiers offered in the library (all inside the Expert
+ *  bucket). Ratings are Lichess puzzle ratings; the UI shows them as an
+ *  approximate chess.com rapid Elo via `CHESS_COM_RAPID_OFFSET`. */
+export const PUZZLE_RATING_TIERS = [
+  { key: "t1900", level: 1, nameKey: "chessTierName1", min: 1900, max: 2099 },
+  { key: "t2100", level: 2, nameKey: "chessTierName2", min: 2100, max: 2299 },
+  { key: "t2300", level: 3, nameKey: "chessTierName3", min: 2300, max: undefined },
+] as const satisfies readonly {
+  key: string;
+  level: number;
+  nameKey: ChessTranslationKey;
+  min: number;
+  max: number | undefined;
+}[];
+export type PuzzleRatingTierKey = (typeof PUZZLE_RATING_TIERS)[number]["key"];
+export const DEFAULT_PUZZLE_RATING_TIER: PuzzleRatingTierKey = "t1900";
+
+/** Rough rule of thumb: chess.com rapid Elo ≈ Lichess puzzle rating − 400.
+ *  (Lichess ratings run ~250–300 above chess.com, and puzzle ratings run
+ *  above game ratings because the "there is a tactic" cue is given.)
+ *  An estimate only — tweak this one number if the tiers feel off. */
+export const CHESS_COM_RAPID_OFFSET = 400;
+
+export function puzzleRatingToChessCom(rating: number): number {
+  return rating - CHESS_COM_RAPID_OFFSET;
+}
+
+export function findPuzzleRatingTier(key: string | null | undefined) {
+  return PUZZLE_RATING_TIERS.find((t) => t.key === key);
+}
+
+/** Tier a Lichess puzzle rating falls into, if any (below 1900 → none). */
+export function puzzleRatingTier(rating: number) {
+  return PUZZLE_RATING_TIERS.find(
+    (t) => rating >= t.min && (t.max == null || rating <= t.max),
+  );
+}
+
+/** Defense modes in the puzzle library. Themes are OR-matched
+ *  (`anyThemes`). Lichess only tags two genuinely defensive themes:
+ *  `defensiveMove` (find the defense) and `equality` (save the game). */
+export const PUZZLE_DEFENSE_MODES = [
+  { key: "all", nameKey: "chessDefenseAll", themes: [] },
+  { key: "defense", nameKey: "chessDefenseAny", themes: ["defensiveMove", "equality"] },
+] as const satisfies readonly {
+  key: string;
+  nameKey: ChessTranslationKey;
+  themes: readonly string[];
+}[];
+export type PuzzleDefenseModeKey = (typeof PUZZLE_DEFENSE_MODES)[number]["key"];
+
+export function findPuzzleDefenseMode(key: string | null | undefined) {
+  return PUZZLE_DEFENSE_MODES.find((m) => m.key === key);
+}
+
 export type LibraryPuzzleNav = {
   level: PuzzleLevel;
+  /** OR theme filter (defense modes). */
+  anyThemes?: string[];
+  /** Puzzle-rating window (Lichess rating) the list was filtered by. */
+  ratingMin?: number;
+  ratingMax?: number;
   /** Multi-select theme filter — comma-joined for the API. Single-select
    *  pages should pass a 0/1-element array. */
   themes: string[];
@@ -113,6 +173,9 @@ export function readPuzzleLibraryNav(): LibraryPuzzleNav | null {
     };
     return {
       level: parsed.level ?? "beginner",
+      ratingMin: typeof parsed.ratingMin === "number" ? parsed.ratingMin : undefined,
+      anyThemes: Array.isArray(parsed.anyThemes) ? parsed.anyThemes : undefined,
+      ratingMax: typeof parsed.ratingMax === "number" ? parsed.ratingMax : undefined,
       themes: Array.isArray(parsed.themes)
         ? parsed.themes
         : parsed.theme

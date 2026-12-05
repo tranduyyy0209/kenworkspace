@@ -59,7 +59,7 @@ import { parsePgnToStateTree } from "@/lib/chess/analysis/pgn-to-tree";
 import { createGameEvaluator } from "@/lib/chess/analysis/evaluate";
 import { getGameAnalysis } from "@/lib/chess/analysis/wintrchess/report";
 import { incrementChessAnalysisCounter } from "@/components/daily-tasks/daily-tasks-auto-detect";
-import { getGameAccuracy } from "@/lib/chess/analysis/wintrchess/accuracy";
+import { getGameAccuracy, getGameRating } from "@/lib/chess/analysis/wintrchess/accuracy";
 import { loadOpenings } from "@/lib/chess/analysis/wintrchess/utils/opening";
 import {
   getNodeChain,
@@ -72,6 +72,14 @@ import {
 } from "@/lib/chess/analysis/wintrchess/types/EngineLine";
 import { STARTING_FEN } from "@/lib/chess/analysis/wintrchess/constants/pieces";
 import type { Evaluation } from "@/lib/chess/analysis/wintrchess/types/Evaluation";
+import {
+  computeLineVerdict,
+  formatEval,
+  renderLineVerdict,
+  replayMoves,
+  type LinePlayback,
+  type LineVerdict,
+} from "@/lib/chess/analysis/line-verdict";
 import { Classification } from "@/lib/chess/analysis/wintrchess/constants/Classification";
 import { useChessI18n } from "@/hooks/use-chess-i18n";
 import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
@@ -337,7 +345,7 @@ export default function AnalysisWorkspace() {
         analyzed: true,
       });
 
-      // Push blunders/mistakes to "From my games" when a Chess.com game was loaded.
+      // Push blunders/mistakes to "Mistake Puzzles" when a Chess.com game was loaded.
       const meta = gameMetaRef.current;
       if (meta) {
         try {
@@ -567,17 +575,6 @@ function PlayerLabel({
   );
 }
 
-/** Format a centipawn / mate Evaluation as a compact "+0.4" / "M3" string. */
-function formatEval(ev: Evaluation | null | undefined): string | null {
-  if (!ev) return null;
-  if (ev.type === "mate") {
-    if (ev.value === 0) return "M";
-    return `${ev.value > 0 ? "+M" : "-M"}${Math.abs(ev.value)}`;
-  }
-  const cp = (ev.value ?? 0) / 100;
-  if (Math.abs(cp) < 0.05) return "0.0";
-  return `${cp > 0 ? "+" : ""}${cp.toFixed(1)}`;
-}
 
 /** chess.com-style "Game Review", fully engine-driven — no LLM, no network
  *  call, no token cost. "Best" replays the engine's top line for the current
@@ -588,42 +585,6 @@ const MISTAKE_CLASSIFICATIONS = new Set<Classification>([
   Classification.MISTAKE,
   Classification.BLUNDER,
 ]);
-
-interface LinePlayback {
-  fens: string[];
-  sans: string[];
-  ucis: string[];
-}
-
-/** Replay a sequence of engine moves (UCI) from `startFen`, up to `maxPlies`.
- *  Every resulting position comes from chess.js actually making the move —
- *  nothing here is invented or hardcoded. */
-function replayMoves(
-  startFen: string,
-  moves: EngineMove[],
-  maxPlies: number,
-): LinePlayback {
-  const game = new Chess(startFen);
-  const fens: string[] = [];
-  const sans: string[] = [];
-  const ucis: string[] = [];
-  for (const mv of moves.slice(0, maxPlies)) {
-    const from = mv.uci.slice(0, 2);
-    const to = mv.uci.slice(2, 4);
-    const promotion = mv.uci.length > 4 ? mv.uci.slice(4) : undefined;
-    let result;
-    try {
-      result = game.move({ from, to, promotion });
-    } catch {
-      break;
-    }
-    if (!result) break;
-    fens.push(game.fen());
-    sans.push(result.san);
-    ucis.push(mv.uci);
-  }
-  return { fens, sans, ucis };
-}
 
 interface BestLinePreview extends LinePlayback {
   nodeId: string;
@@ -641,120 +602,6 @@ function buildBestLinePreview(
   const playback = replayMoves(startFen, moves, maxPlies);
   if (!playback.fens.length) return null;
   return { nodeId, ...playback, step: 0 };
-}
-
-// ─── Explain: deterministic, rule-based verdict (NO AI) ─────────────────────
-
-const PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
-const PIECE_NAME_KEY: Record<string, ChessTranslationKey> = {
-  p: "chessPiecePawn",
-  n: "chessPieceKnight",
-  b: "chessPieceBishop",
-  r: "chessPieceRook",
-  q: "chessPieceQueen",
-};
-
-function pieceCounts(fen: string): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const ch of fen.split(" ")[0] ?? "") {
-    if (/[pnbrq]/i.test(ch)) counts[ch] = (counts[ch] ?? 0) + 1;
-  }
-  return counts;
-}
-
-/** White's material value minus Black's, from a real FEN (no estimation). */
-function materialValueWhiteMinusBlack(fen: string): number {
-  let total = 0;
-  for (const ch of fen.split(" ")[0] ?? "") {
-    const lower = ch.toLowerCase();
-    const value = PIECE_VALUE[lower];
-    if (value) total += ch === lower ? -value : value;
-  }
-  return total;
-}
-
-/** The piece that best explains a real net material swing between two FENs.
- *  Checks the NET value change first (so a symmetric trade — e.g. bishop for
- *  bishop — correctly returns null instead of misreporting one side's loss),
- *  then attributes it to whichever piece type the losing side actually shed
- *  the most value in. */
-function biggestMaterialLoss(
-  baselineFen: string,
-  finalFen: string,
-): { losingSide: "w" | "b"; pieceKey: ChessTranslationKey; pawns: number } | null {
-  const swing =
-    materialValueWhiteMinusBlack(finalFen) - materialValueWhiteMinusBlack(baselineFen);
-  if (Math.abs(swing) < 2) return null; // even trade or no real change
-
-  const losingSide: "w" | "b" = swing > 0 ? "b" : "w";
-  const base = pieceCounts(baselineFen);
-  const fin = pieceCounts(finalFen);
-  const letters = losingSide === "w" ? ["Q", "R", "B", "N", "P"] : ["q", "r", "b", "n", "p"];
-  let bestLetter: string | null = null;
-  let bestValue = 0;
-  for (const letter of letters) {
-    const lost = (base[letter] ?? 0) - (fin[letter] ?? 0); // positive = lost some of this piece
-    const value = PIECE_VALUE[letter.toLowerCase()] * lost;
-    if (value > bestValue) {
-      bestValue = value;
-      bestLetter = letter;
-    }
-  }
-  if (!bestLetter) return null;
-  return {
-    losingSide,
-    pieceKey: PIECE_NAME_KEY[bestLetter.toLowerCase()],
-    pawns: Math.abs(swing),
-  };
-}
-
-type LineVerdict =
-  | { kind: "mate"; winner: "w" | "b" }
-  | { kind: "material"; winner: "w" | "b"; pieceKey: ChessTranslationKey }
-  | { kind: "decisive" | "edge"; winner: "w" | "b"; evalText: string }
-  | { kind: "equal"; evalText: string }
-  | { kind: "unknown" };
-
-/** Deterministic, rule-based read of how a variation ends: checkmate →
- *  material swing → decisive/edge eval → roughly equal → unknown (no data).
- *  Every branch is backed by a real chess.js position or a real engine
- *  evaluation; nothing is generated or guessed.
- *
- *  `finalEval` is already White's-POV (engine.ts normalizes every score at
- *  the source: `if (this.position.includes(" b ")) evaluationScore = -evaluationScore`)
- *  so it's used as-is — no further perspective flip here. */
-function computeLineVerdict(
-  baselineFen: string,
-  finalFen: string,
-  finalEval: Evaluation | null | undefined,
-): LineVerdict {
-  const board = new Chess(finalFen);
-  if (board.isCheckmate()) {
-    // Side to move at the final position is the one who got mated.
-    return { kind: "mate", winner: board.turn() === "w" ? "b" : "w" };
-  }
-  const loss = biggestMaterialLoss(baselineFen, finalFen);
-  if (loss) {
-    return {
-      kind: "material",
-      winner: loss.losingSide === "w" ? "b" : "w",
-      pieceKey: loss.pieceKey,
-    };
-  }
-  const whiteEval = finalEval ?? null;
-  if (!whiteEval) return { kind: "unknown" };
-  if (whiteEval.type === "mate") {
-    return { kind: "mate", winner: whiteEval.value > 0 ? "w" : "b" };
-  }
-  const evalText = formatEval(whiteEval) ?? "0.0";
-  const cp = Math.abs(whiteEval.value);
-  if (cp >= 300) {
-    return { kind: "decisive", winner: whiteEval.value > 0 ? "w" : "b", evalText };
-  }
-  if (cp >= 100) {
-    return { kind: "edge", winner: whiteEval.value > 0 ? "w" : "b", evalText };
-  }
-  return { kind: "equal", evalText };
 }
 
 interface ExplainLineData extends LinePlayback {
@@ -1187,38 +1034,6 @@ function MoveTitleCard({
 
 /** Render a deterministic, engine-backed verdict — no AI text, just the
  *  concrete fact the rule matched (checkmate / material / eval magnitude). */
-function renderLineVerdict(
-  verdict: LineVerdict,
-  ct: (k: ChessTranslationKey) => string,
-  ctf: (k: ChessTranslationKey, params: Record<string, string | number>) => string,
-): string {
-  const sideName = (side: "w" | "b") =>
-    side === "w" ? ct("chessAnalysisWhite") : ct("chessAnalysisBlack");
-  switch (verdict.kind) {
-    case "mate":
-      return ctf("chessReviewResultMate", { side: sideName(verdict.winner) });
-    case "material":
-      return ctf("chessReviewResultMaterial", {
-        side: sideName(verdict.winner),
-        piece: ct(verdict.pieceKey),
-      });
-    case "decisive":
-      return ctf("chessReviewResultDecisive", {
-        side: sideName(verdict.winner),
-        eval: verdict.evalText,
-      });
-    case "edge":
-      return ctf("chessReviewResultEdge", {
-        side: sideName(verdict.winner),
-        eval: verdict.evalText,
-      });
-    case "equal":
-      return ctf("chessReviewResultEqual", { eval: verdict.evalText });
-    case "unknown":
-    default:
-      return ct("chessReviewResultUnknown");
-  }
-}
 
 /** Move list — paired (white, black) rows down the right pane. Lichess-
  *  style compact layout: each row is `[ply-num] [white SAN + cls icon]
@@ -1616,13 +1431,27 @@ function AccuracyTiles({
   blackAccuracy,
   whiteName,
   blackName,
+  whiteElo,
+  blackElo,
+  plyCount,
 }: {
   whiteAccuracy?: number;
   blackAccuracy?: number;
   whiteName: string;
   blackName: string;
+  whiteElo?: string;
+  blackElo?: string;
+  /** Half-moves in the game — used to damp the rating estimate on short games. */
+  plyCount: number;
 }) {
   const { ct } = useChessI18n();
+  const toElo = (s?: string) => {
+    const n = Number.parseInt(s ?? "", 10);
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
+  const whiteRating = getGameRating(whiteAccuracy, Math.ceil(plyCount / 2), toElo(whiteElo));
+  const blackRating = getGameRating(blackAccuracy, Math.floor(plyCount / 2), toElo(blackElo));
+  const hasRating = whiteRating !== undefined || blackRating !== undefined;
   const fmt = (v?: number) => {
     if (v === undefined || !Number.isFinite(v)) return "—";
     return `${v.toFixed(1)}%`;
@@ -1656,6 +1485,21 @@ function AccuracyTiles({
           </div>
         </div>
       </div>
+      {hasRating && (
+        <>
+          <div className="border-y border-zinc-200 bg-zinc-50 px-3 py-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
+            {ct("chessAnalysisGameRating")}
+          </div>
+          <div className="grid grid-cols-2">
+            <div className="bg-white px-2 py-2 text-center text-xl font-bold tabular-nums leading-none text-zinc-900">
+              {whiteRating ?? "—"}
+            </div>
+            <div className="bg-zinc-900 px-2 py-2 text-center text-xl font-bold tabular-nums leading-none text-zinc-50">
+              {blackRating ?? "—"}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -2412,6 +2256,9 @@ function AnalysisShell({
                         blackAccuracy={stats?.black}
                         whiteName={players.whiteName}
                         blackName={players.blackName}
+                        whiteElo={players.whiteElo}
+                        blackElo={players.blackElo}
+                        plyCount={Math.max(0, chain.length - 1)}
                       />
                       <ClassificationStatsPanel
                         chain={chain}
@@ -2551,7 +2398,7 @@ function AnalysisShell({
                       <div className="flex flex-col gap-1.5">
                         <p className={`rounded-md px-2 py-1.5 text-[11px] font-medium ${extractedCount > 0 ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200" : "bg-zinc-50 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"}`}>
                           {extractedCount > 0
-                            ? `${extractedCount} mistake${extractedCount === 1 ? "" : "s"} added to From my games`
+                            ? `${extractedCount} mistake${extractedCount === 1 ? "" : "s"} added to Mistake Puzzles`
                             : "No mistakes found — clean game!"}
                         </p>
                         {extractedCount > 0 && extractedGameId && (
@@ -2715,6 +2562,9 @@ function AnalysisShell({
                         blackAccuracy={stats?.black}
                         whiteName={players.whiteName}
                         blackName={players.blackName}
+                        whiteElo={players.whiteElo}
+                        blackElo={players.blackElo}
+                        plyCount={Math.max(0, chain.length - 1)}
                       />
                       <ClassificationStatsPanel
                         chain={chain}

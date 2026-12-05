@@ -75,6 +75,7 @@ export async function GET(req: Request): Promise<NextResponse> {
         ratingMin: range.ratingMin,
         ratingMax: range.ratingMax,
         themes,
+        anyThemes: q.anyThemes,
         openings: q.openings,
         userId: user?.id,
         progress: progressFilter,

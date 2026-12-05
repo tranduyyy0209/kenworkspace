@@ -67,7 +67,9 @@ export async function fetchChessComArchives(
     username.toLowerCase(),
   )}/games/archives`;
 
-  const res = await fetch(url, { signal });
+  // no-store: the browser must not serve a stale archive, or new games
+  // never show up.
+  const res = await fetch(url, { signal, cache: "no-store" });
   if (res.status === 404) {
     throw new Error(`User "${username}" not found on Chess.com.`);
   }
@@ -99,7 +101,9 @@ export async function fetchChessComGames(
     username.toLowerCase(),
   )}/games/${year}/${monthStr}`;
 
-  const res = await fetch(url, { signal });
+  // no-store: the browser must not serve a stale archive, or new games
+  // never show up.
+  const res = await fetch(url, { signal, cache: "no-store" });
   if (res.status === 404) {
     // chess.com returns 404 for "future month" too — treat as empty
     return [];
@@ -161,6 +165,29 @@ export async function fetchLatestChessComGame(
     const { year, month } = archives[i]!;
     const games = await fetchChessComGames(username, year, month, signal);
     if (games.length > 0) return games[0]!;
+  }
+  return null;
+}
+
+/**
+ * Find one of `username`'s games by its Chess.com URL, scanning monthly
+ * archives newest-first (at most `maxMonths`). Used to open a game-puzzle's
+ * full game in Game Analysis.
+ */
+export async function findChessComGameByUrl(
+  username: string,
+  gameUrl: string,
+  maxMonths = 6,
+  signal?: AbortSignal,
+): Promise<ChessComGame | null> {
+  const target = gameUrl.trim();
+  if (!target) return null;
+  const archives = await fetchChessComArchives(username, signal);
+  const months = archives.slice(-maxMonths).reverse();
+  for (const { year, month } of months) {
+    const games = await fetchChessComGames(username, year, month, signal);
+    const hit = games.find((g) => g.url?.trim() === target);
+    if (hit) return hit;
   }
   return null;
 }

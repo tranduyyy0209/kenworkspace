@@ -12,6 +12,7 @@ export function EvaluationBar({
   flipped = false,
   height,
   size = "default",
+  showPercent = false,
 }: {
   evaluation: Evaluation | null;
   flipped?: boolean;
@@ -19,6 +20,8 @@ export function EvaluationBar({
   height: number;
   /** `slim`: ~6px wide — use on phones so the board keeps horizontal space. */
   size?: "default" | "slim";
+  /** Label the leading side's win chance ("62%") instead of the eval. */
+  showPercent?: boolean;
 }) {
   const slim = size === "slim";
   const whitePercent = (() => {
@@ -45,7 +48,9 @@ export function EvaluationBar({
   })();
   const text =
     !slim && isAdvantaged && evaluation
-      ? stringifyEvaluation(evaluation, false, 1)
+      ? showPercent && evaluation.type !== "mate"
+        ? `${Math.round(Math.max(whitePercent, blackPercent))}%`
+        : stringifyEvaluation(evaluation, false, 1)
       : null;
 
   // When flipped, white at the top.

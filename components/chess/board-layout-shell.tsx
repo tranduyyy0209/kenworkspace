@@ -45,6 +45,14 @@ type Props = {
    * `<ChessBoardWrapper forcedBoardWidth={edge}>` so the board fills the row.
    */
   children: (boardEdge: number) => ReactNode;
+  /**
+   * Optional strip left of the board (e.g. an eval bar). Its width (strip +
+   * gap) is taken out of the board's space so nothing overlaps.
+   */
+  boardLeft?: {
+    width: { desktop: number; stacked: number };
+    render: (boardEdge: number, mode: "desktop" | "stacked") => ReactNode;
+  };
 };
 
 /**
@@ -62,7 +70,11 @@ export function BoardLayoutShell({
   leftLabel = "Controls",
   rightLabel = "Info",
   children,
+  boardLeft,
 }: Props) {
+  const leftW = { desktop: boardLeft?.width.desktop ?? 0, stacked: boardLeft?.width.stacked ?? 0 };
+  const leftWRef = useRef(leftW);
+  leftWRef.current = leftW;
   const stageRef = useRef<HTMLDivElement>(null);
   const mobileBoardRef = useRef<HTMLDivElement>(null);
   const [boardEdge, setBoardEdge] = useState(0);
@@ -96,7 +108,7 @@ export function BoardLayoutShell({
       if (contentW <= 0 || contentH <= 0) return;
 
       if (curMode === "desktop") {
-        const chromeW = BOARD_SHELL_CHROME_W;
+        const chromeW = BOARD_SHELL_CHROME_W + leftWRef.current.desktop;
         const maxEdgeByWidth = contentW - chromeW;
         if (maxEdgeByWidth < BOARD_SHELL_BOARD_MIN) {
           setBoardEdge(0);
@@ -122,7 +134,7 @@ export function BoardLayoutShell({
       // portrait (controls reserve ~40vh), so min(width,height) made the square tiny
       // with large side gutters. Size from width instead; host scrolls vertically if needed.
       const pad = BOARD_SHELL_STACKED_PAD;
-      const availW = Math.max(0, contentW - pad * 2);
+      const availW = Math.max(0, contentW - pad * 2 - leftWRef.current.stacked);
       const edge = Math.max(
         BOARD_SHELL_BOARD_MIN,
         Math.min(Math.floor(availW), BOARD_SHELL_BOARD_MAX),
@@ -161,7 +173,7 @@ export function BoardLayoutShell({
           style={{
             width:
               boardEdge > 0
-                ? BOARD_SHELL_CHROME_W + boardEdge
+                ? BOARD_SHELL_CHROME_W + leftW.desktop + boardEdge
                 : undefined,
             height: boardEdge > 0 ? boardEdge + BOARD_SHELL_BOARD_PAD * 2 : undefined,
             maxWidth: "100%",
@@ -178,6 +190,11 @@ export function BoardLayoutShell({
             className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center"
             style={{ padding: BOARD_SHELL_BOARD_PAD }}
           >
+            {boardLeft ? (
+              <div className="flex shrink-0 items-center self-stretch" style={{ width: leftW.desktop }}>
+                {boardLeft.render(boardEdge, "desktop")}
+              </div>
+            ) : null}
             {children(boardEdge)}
           </div>
 
@@ -199,6 +216,11 @@ export function BoardLayoutShell({
             className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto overflow-x-hidden overscroll-y-contain"
             style={{ padding: BOARD_SHELL_STACKED_PAD }}
           >
+            {boardLeft ? (
+              <div className="flex shrink-0 items-start" style={{ width: leftW.stacked }}>
+                {boardLeft.render(boardEdge, "stacked")}
+              </div>
+            ) : null}
             {children(boardEdge)}
           </div>
 

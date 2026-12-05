@@ -30,6 +30,9 @@ const MATE_CP = 10_000;
  *  round so the puzzle shows the consequence of the fix — not just the
  *  single move — before the line runs out of engine PV to draw from. */
 const MAX_SOLUTION_PLIES = 4;
+/** Skip positions where the player was already this far behind (their POV,
+ *  centipawns) before the mistake: fixing one move would not save the game. */
+export const ALREADY_LOST_CP = -300;
 
 export interface ExtractedGamePuzzle {
   id: string;             // gp_<gameId12>_<ply>
@@ -41,6 +44,12 @@ export interface ExtractedGamePuzzle {
   solutionMoves: string[];// UCI sequence (engine PV at the position)
   playedUci: string;      // the bad move the user actually played
   classification: "mistake" | "blunder";
+  /** "mistake": the player erred. "punish": the opponent had just erred
+   *  (mistake/blunder) and the player missed the way to exploit it. */
+  kind: "mistake" | "punish";
+  /** The opponent's move that led to this position (UCI + SAN). */
+  prevUci: string | null;
+  prevSan: string | null;
   evalBeforeCp: number | null;  // null for mate
   evalAfterCp: number | null;
   swingCp: number;
@@ -66,11 +75,10 @@ function sideToMoveFromFen(fen: string): "w" | "b" {
   return turn === "b" ? "b" : "w";
 }
 
-/** True iff the engine PV at the position is a forced mate-in-1: top line
- *  has exactly one move to give and its evaluation is mate ±1. We skip
- *  these — finding M1 isn't training, it's pattern recognition the player
- *  presumably already has by the time they're hanging mates. */
-/** Tactical moments only — quiet positional swings stay in game review. */
+/** Swing (cp) above which a mistake is kept even with a quiet fix. */
+const BIG_SWING_CP = 250;
+
+/** The best move is itself a blow: mate, capture or check. */
 function isTacticalMoment(
   parent: StateTreeNode,
   parentTop: NonNullable<ReturnType<typeof getTopEngineLine>>,
@@ -93,6 +101,26 @@ function isTacticalMoment(
     return false;
   }
   return false;
+}
+
+/** The player was already clearly lost before the mistake. */
+function isAlreadyLost(evalBeforeCp: number | null, side: "w" | "b"): boolean {
+  if (evalBeforeCp == null) return false;
+  const mine = side === "w" ? evalBeforeCp : -evalBeforeCp;
+  return mine <= ALREADY_LOST_CP;
+}
+
+/** The best move just takes back on the square where the opponent captured
+ *  (no check): missing it is a real error, but as a puzzle it is trivial. */
+function isPlainRecapture(
+  parent: StateTreeNode,
+  parentTop: NonNullable<ReturnType<typeof getTopEngineLine>>,
+): boolean {
+  const prev = parent.state.move;
+  const best = parentTop.moves[0];
+  if (!prev?.san?.includes("x") || !best?.uci || !best.san) return false;
+  if (!best.san.includes("x") || /[+#]/.test(best.san)) return false;
+  return best.uci.slice(2, 4) === prev.uci.slice(2, 4);
 }
 
 function isObviousMateInOne(parent: StateTreeNode): boolean {
@@ -125,7 +153,18 @@ export function extractTrainablePuzzles(
     if (!parent) continue;
 
     const cls = node.state.classification;
-    if (cls !== Classification.MISTAKE && cls !== Classification.BLUNDER) continue;
+    const userErred = cls === Classification.MISTAKE || cls === Classification.BLUNDER;
+    // The opponent's move into this position was itself a mistake/blunder:
+    // a chance to punish. Missing it counts even when it is "only" rated an
+    // inaccuracy (big leads make the point-loss scale forgiving), but a
+    // found punishment (best/excellent/…) is not a puzzle.
+    const prevCls = parent.state.classification;
+    const opponentErred =
+      prevCls === Classification.MISTAKE || prevCls === Classification.BLUNDER;
+    const missedPunish =
+      opponentErred &&
+      (userErred || cls === Classification.INACCURACY || cls === Classification.OKAY);
+    if (!userErred && !missedPunish) continue;
 
     const move = node.state.move;
     if (!move) continue;
@@ -143,7 +182,21 @@ export function extractTrainablePuzzles(
 
     if (swing < MIN_SWING_CP) continue;
     if (isObviousMateInOne(parent)) continue;
-    if (!isTacticalMoment(parent, parentTop)) continue;
+    // Keep it when there is a blow on either side: the right move is one,
+    // or the move played lets the opponent strike at once (capture/check).
+    // Quiet fixes still count for blunders and big swings — "just defend"
+    // is exactly the habit these puzzles train. Small quiet swings stay in
+    // game review.
+    const refutation = nodeTop?.moves[0]?.san ?? "";
+    const allowsBlow = refutation.includes("x") || /[+#]/.test(refutation);
+    if (
+      !isTacticalMoment(parent, parentTop) &&
+      !allowsBlow &&
+      cls !== Classification.BLUNDER &&
+      swing < BIG_SWING_CP
+    ) continue;
+    if (isAlreadyLost(evalBefore, sideToMoveFromFen(parent.state.fen))) continue;
+    if (isPlainRecapture(parent, parentTop)) continue;
 
     const ply = i;
     const fullmove = Math.floor((ply - 1) / 2) + 1;
@@ -151,8 +204,10 @@ export function extractTrainablePuzzles(
     const solutionMoves = parentTop.moves.slice(0, MAX_SOLUTION_PLIES).map((m) => m.uci);
     if (solutionMoves.length === 0) continue; // no PV → can't grade attempts
 
+    const kind: "mistake" | "punish" = missedPunish ? "punish" : "mistake";
     const themes: string[] = ["from-my-games", "tactical"];
     themes.push(cls === Classification.BLUNDER ? "blunder" : "mistake");
+    if (kind === "punish") themes.push("punish");
     // Tag puzzles whose engine PV ends in a mate as `mate` so they show
     // up in the same Mates filter as Lichess mate puzzles.
     const pvLeadsToMate =
@@ -169,6 +224,9 @@ export function extractTrainablePuzzles(
       solutionMoves,
       playedUci: move.uci,
       classification: cls === Classification.BLUNDER ? "blunder" : "mistake",
+      kind,
+      prevUci: parent.state.move?.uci ?? null,
+      prevSan: parent.state.move?.san ?? null,
       evalBeforeCp: evalBefore,
       evalAfterCp: evalAfter,
       swingCp: swing,

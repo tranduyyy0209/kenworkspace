@@ -26,6 +26,8 @@ export interface PuzzleQueryFilters {
   ratingMax?: number;
   /** AND match — a puzzle must carry every theme listed. */
   themes?: string[];
+  /** OR match — a puzzle qualifies if it carries any one of these themes. */
+  anyThemes?: string[];
   /** OR match — a puzzle qualifies if it carries any one of these openings. */
   openings?: string[];
   excludeIds?: string[];
@@ -129,6 +131,14 @@ function buildWhere(filters: PuzzleQueryFilters): {
       );
       params.push(theme);
     }
+  }
+
+  if (filters.anyThemes && filters.anyThemes.length > 0) {
+    clauses.push(
+      `EXISTS (SELECT 1 FROM public.chess_lib_themes t
+                WHERE t.puzzle_id = p.puzzle_id AND t.theme = ANY($${i++}::text[]))`,
+    );
+    params.push(filters.anyThemes);
   }
 
   // Openings have OR semantics across selected keys.
@@ -256,6 +266,7 @@ async function fastTotal(
   if (filters.userId || filters.progress) return null;
   if (
     (filters.excludeIds?.length ?? 0) > 0 ||
+    (filters.anyThemes?.length ?? 0) > 0 ||
     filters.ratingMin != null ||
     filters.ratingMax != null
   ) {

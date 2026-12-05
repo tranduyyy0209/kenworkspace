@@ -10,6 +10,7 @@ import { pgOne } from "@/lib/chess/puzzles-api/db";
 import { deleteGamePuzzle } from "@/lib/chess/puzzles-api/game-puzzles-repo";
 import { NO_STORE_HEADERS } from "@/lib/chess/puzzles-api/constants";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { recordTacticAttempt } from "@/lib/chess/tactics/repo";
 
 /**
  * POST /api/chess/puzzles/:puzzleId/attempt
@@ -60,6 +61,27 @@ export async function POST(
 
   try {
     const counterDate = await chessDailyCounterDateForUser(user.id);
+
+    // Tactics from my games (`gt_`): a library, not a queue — keep the row,
+    // stamp the solve. Counts toward the daily task when solved.
+    if (puzzleId.startsWith("gt_")) {
+      const ok = await recordTacticAttempt(user.id, puzzleId, solved);
+      if (!ok) {
+        return NextResponse.json({ error: "Puzzle not found", puzzleId }, { status: 404 });
+      }
+      const dailyChess = await maybeIncrementChessPuzzleDailyCounter(user.id, {
+        puzzleId,
+        isGamePuzzle: true,
+        solved,
+        countThisSolve: solved,
+        counterDate,
+      });
+      return NextResponse.json(
+        { ok: true, puzzleId, level: "tactics", solved, levelSolvedCount: 0, dailyChess },
+        { headers: NO_STORE_HEADERS },
+      );
+    }
+
     const counterTimezone = await chessDailyCounterTimezoneForUser(user.id);
     // Verify the puzzle exists in the right table and capture its level for
     // the post-write progress refresh. The `gp_` prefix tags game-extracted

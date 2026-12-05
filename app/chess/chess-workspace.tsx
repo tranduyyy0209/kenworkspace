@@ -13,8 +13,16 @@ import { type BuiltInPuzzle } from "@/lib/chess-puzzles-data";
 import type { LibraryPuzzle } from "@/lib/chess-types";
 import type { GamePuzzleNav } from "@/lib/chess/game-puzzle-nav";
 import {
+  readTacticFromCache,
+  readTacticsNav,
+  tacticsListParams,
+  writeTacticsCache,
+  writeTacticsNav,
+} from "@/lib/chess/tactics/nav";
+import {
   clearGamePuzzleNav,
   GAME_PUZZLES_PAGE_SIZE,
+  readGamePuzzleFromCache,
   readGamePuzzleNav,
   writeGamePuzzleNav,
 } from "@/lib/chess/game-puzzle-nav";
@@ -180,6 +188,9 @@ export function ChessWorkspace({
       });
       if (nav.themes.length) params.set("themes", nav.themes.join(","));
       if (nav.openings.length) params.set("openings", nav.openings.join(","));
+      if (nav.ratingMin != null) params.set("ratingMin", String(nav.ratingMin));
+      if (nav.anyThemes?.length) params.set("anyThemes", nav.anyThemes.join(","));
+      if (nav.ratingMax != null) params.set("ratingMax", String(nav.ratingMax));
 
       const res = await authFetch(`/api/chess/puzzles/library?${params}`);
       const data = (await res.json()) as { items: LibraryPuzzle[]; total: number; error?: string };
@@ -224,7 +235,8 @@ export function ChessWorkspace({
         limit: String(GAME_PUZZLES_PAGE_SIZE),
         offset: String(offset),
       });
-      if (nav.classification) params.set("classification", nav.classification);
+      if (nav.classification === "punish") params.set("themes", "punish");
+      else if (nav.classification) params.set("classification", nav.classification);
       if (nav.gameId) params.set("gameId", nav.gameId);
 
       const res = await authFetch(`/api/chess/game-puzzles?${params}`);
@@ -256,9 +268,46 @@ export function ChessWorkspace({
     router.replace(`/chess/puzzles/${encodeURIComponent(nextId)}`);
   }, [router]);
 
+  const advanceToNextTactic = useCallback(async () => {
+    const nav = readTacticsNav();
+    if (!nav || nav.pageItems.length === 0) {
+      toast.error("Open tactics from the list to chain to the next one.");
+      return;
+    }
+    if (nav.index + 1 < nav.pageItems.length) {
+      const next = nav.pageItems[nav.index + 1]!;
+      writeTacticsNav({ ...nav, index: nav.index + 1 });
+      router.replace(`/chess/puzzles/${encodeURIComponent(next.id)}`);
+      return;
+    }
+    // Unsolved lists shrink as you solve, so start again from the top.
+    const totalPages = Math.max(1, Math.ceil(nav.total / Math.max(1, nav.pageItems.length)));
+    const nextPage = nav.status === "unsolved" || nav.page >= totalPages ? 1 : nav.page + 1;
+    const res = await authFetch(`/api/chess/tactics?${tacticsListParams(nav, nextPage)}`);
+    const data = (await res.json()) as { items?: { id: string }[]; total?: number; error?: string };
+    const items = (data.items ?? []).filter((x) => x.id !== initialLibraryPuzzleId);
+    if (!res.ok || items.length === 0) {
+      toast.error(data.error ?? "No more tactics in this filter.");
+      return;
+    }
+    writeTacticsCache(items);
+    writeTacticsNav({
+      ...nav,
+      page: nextPage,
+      index: 0,
+      pageItems: items.map((i) => ({ id: i.id })),
+      total: data.total ?? items.length,
+    });
+    router.replace(`/chess/puzzles/${encodeURIComponent(items[0]!.id)}`);
+  }, [router, initialLibraryPuzzleId]);
+
   const advanceToNextPuzzle = useCallback(async () => {
     const currentId = initialLibraryPuzzleId;
     if (!currentId) return;
+    if (currentId.startsWith("gt_")) {
+      await advanceToNextTactic();
+      return;
+    }
     if (currentId.startsWith("gp_")) {
       const gn = readGamePuzzleNav();
       if (gn?.pageItems.some((x) => x.id === currentId)) {
@@ -272,7 +321,7 @@ export function ChessWorkspace({
       return;
     }
     toast.error("Open puzzles from the list to chain to the next puzzle.");
-  }, [initialLibraryPuzzleId, advanceToNextLibraryPuzzle, advanceToNextGamePuzzle]);
+  }, [initialLibraryPuzzleId, advanceToNextLibraryPuzzle, advanceToNextGamePuzzle, advanceToNextTactic]);
 
   useEffect(() => {
     const act = mapModeToHomeActivity(mode);
@@ -294,10 +343,44 @@ export function ChessWorkspace({
       return;
     }
 
+    setPuzzleRouteError(null);
+
+    // Tactic opened from the list: same instant path from its own cache.
+    if (initialLibraryPuzzleId.startsWith("gt_")) {
+      const cached = readTacticFromCache<LibraryPuzzle>(initialLibraryPuzzleId);
+      if (cached) {
+        setActivePuzzle(cached);
+        const tn = readTacticsNav();
+        if (tn) {
+          const tIdx = tn.pageItems.findIndex((x) => x.id === cached.id);
+          if (tIdx >= 0 && tn.index !== tIdx) writeTacticsNav({ ...tn, index: tIdx });
+        }
+        setMode("puzzle-solve");
+        setPuzzleRouteLoading(false);
+        return;
+      }
+    }
+
+    // Game puzzle opened from the list: its data is already in the session
+    // cache, so show it instantly without a server round-trip.
+    if (initialLibraryPuzzleId.startsWith("gp_")) {
+      const cached = readGamePuzzleFromCache<LibraryPuzzle>(initialLibraryPuzzleId);
+      if (cached) {
+        setActivePuzzle(cached);
+        const gn = readGamePuzzleNav();
+        if (gn) {
+          const gIdx = gn.pageItems.findIndex((x) => x.id === cached.id);
+          if (gIdx >= 0 && gn.index !== gIdx) writeGamePuzzleNav({ ...gn, index: gIdx });
+        }
+        setMode("puzzle-solve");
+        setPuzzleRouteLoading(false);
+        return;
+      }
+    }
+
     setActivePuzzle(null);
     let cancelled = false;
     setPuzzleRouteLoading(true);
-    setPuzzleRouteError(null);
 
     void (async () => {
       try {
@@ -461,7 +544,9 @@ export function ChessWorkspace({
             puzzle={activePuzzle}
             onBack={() => {
               const pid = "id" in activePuzzle ? activePuzzle.id : "";
-              if (pid.startsWith("gp_")) {
+              if (pid.startsWith("gt_")) {
+                router.push("/chess/tactics");
+              } else if (pid.startsWith("gp_")) {
                 router.push("/chess/games");
               } else {
                 router.push("/chess/puzzles");

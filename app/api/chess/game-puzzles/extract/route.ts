@@ -10,7 +10,16 @@ import {
   persistExtracted,
 } from "@/lib/chess/puzzles-api/game-puzzles-repo";
 import { NO_STORE_HEADERS } from "@/lib/chess/puzzles-api/constants";
+import { markGamesSynced } from "@/lib/chess/puzzles-api/synced-games-repo";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { extractTactics } from "@/lib/chess/tactics/extract";
+import {
+  isTacticsTableMissing,
+  markTacticsSynced,
+  persistTactics,
+} from "@/lib/chess/tactics/repo";
+import { computeGameStats } from "@/lib/chess/stats/compute";
+import { isStatsTableMissing, persistGameStats } from "@/lib/chess/stats/repo";
 
 /**
  * POST /api/chess/game-puzzles/extract
@@ -90,6 +99,9 @@ const ExtractRequestSchema = z.object({
   // only persist the user's own mistakes (opponent blunders are noise).
   // Passed explicitly because it is unrelated to the app account username.
   chessUsername: z.string().optional().nullable(),
+  /** "tactics": only refresh Tactics from my games (game already gave its
+   *  Mistake Puzzles; re-adding them would bring back solved ones). */
+  mode: z.enum(["all", "tactics"]).optional().default("all"),
 });
 
 /** Re-link parent refs after JSON round-trip. The localStorage helper does
@@ -138,7 +150,8 @@ export async function POST(req: Request): Promise<NextResponse> {
       { status: 400 },
     );
   }
-  const { pgn, initialFen, rootNode, sourceUrl, whiteName, blackName, chessUsername } = parsed.data;
+  const { pgn, initialFen, rootNode, sourceUrl, whiteName, blackName, chessUsername, mode } =
+    parsed.data;
 
   try {
     const tree = relinkParents(rootNode);
@@ -157,18 +170,70 @@ export async function POST(req: Request): Promise<NextResponse> {
     if (chessName && norm(whiteName) === chessName) userSide = "w";
     else if (chessName && norm(blackName) === chessName) userSide = "b";
 
+    // Tactics from my games: both sides' blows. Skipped quietly until
+    // scripts/sql/chess_game_tactics.sql has been run.
+    let tacticsInserted = 0;
+    let tacticsFound = 0;
+    const tactics = extractTactics(tree, { pgn, userSide });
+
+    // Game statistics (/chess/stats). Skipped quietly until
+    // scripts/sql/chess_game_stats.sql has been run; never blocks puzzles.
+    if (userSide) {
+      try {
+        const stats = computeGameStats(tree, { pgn, side: userSide, sourceUrl: sourceUrl ?? null, tactics });
+        if (stats) await persistGameStats(user.id, stats);
+      } catch (e) {
+        if (isStatsTableMissing(e)) {
+          console.warn("[chess/game-puzzles/extract] chess_game_stats missing; run scripts/sql/chess_game_stats.sql");
+        } else {
+          console.error("[chess/game-puzzles/extract] stats", e);
+        }
+      }
+    }
+
+    try {
+      tacticsFound = tactics.length;
+      const r = await persistTactics(user.id, {
+        sourceUrl: sourceUrl ?? null,
+        whiteName: whiteName ?? null,
+        blackName: blackName ?? null,
+        tactics,
+      });
+      tacticsInserted = r.inserted;
+      await markTacticsSynced(user.id, { gameId: gameIdFromPgn(pgn), sourceUrl: sourceUrl ?? null, pgn });
+    } catch (e) {
+      if (!isTacticsTableMissing(e)) throw e;
+      console.warn("[chess/game-puzzles/extract] chess_game_tactics missing; run scripts/sql/chess_game_tactics.sql");
+    }
+    const tacticsOut = { tacticsFound, tacticsInserted };
+
+    if (mode === "tactics") {
+      return NextResponse.json(
+        { gameId: gameIdFromPgn(pgn), extracted: 0, inserted: 0, existed: 0, ...tacticsOut },
+        { headers: NO_STORE_HEADERS },
+      );
+    }
+
     const puzzles = userSide
       ? allPuzzles.filter((p) => p.side === userSide)
       : allPuzzles;
 
+    // Remember the game as analysed server-side (after puzzles are saved),
+    // so "Load new games" skips it on every browser/machine.
+    const markSynced = () =>
+      markGamesSynced(user.id, [
+        { gameId: gameIdFromPgn(pgn), sourceUrl: sourceUrl ?? null, pgn },
+      ]);
+
     if (puzzles.length === 0) {
+      await markSynced();
       // Common case: clean game, nothing to train. Skip the DB roundtrip
       // and report zeros so the client UI shows a calm "no blunders" state.
       console.log(
         `[chess/game-puzzles/extract] no_blunders pgn_hash=${gameIdFromPgn(pgn)}`,
       );
       return NextResponse.json(
-        { gameId: gameIdFromPgn(pgn), extracted: 0, inserted: 0, existed: 0 },
+        { gameId: gameIdFromPgn(pgn), extracted: 0, inserted: 0, existed: 0, ...tacticsOut },
         { headers: NO_STORE_HEADERS },
       );
     }
@@ -180,6 +245,7 @@ export async function POST(req: Request): Promise<NextResponse> {
       blackName: blackName ?? null,
       puzzles,
     });
+    await markSynced();
     console.log(
       `[chess/game-puzzles/extract] gameId=${puzzles[0].gameId} extracted=${puzzles.length} inserted=${inserted} existed=${existed}`,
     );
@@ -190,6 +256,7 @@ export async function POST(req: Request): Promise<NextResponse> {
         extracted: puzzles.length,
         inserted,
         existed,
+        ...tacticsOut,
         // Surface the ids so the client can deep-link the most recent one
         // without a follow-up list call.
         puzzles: puzzles.map((p) => ({

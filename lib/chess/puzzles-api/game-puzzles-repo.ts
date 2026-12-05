@@ -12,8 +12,10 @@
  * scope filter has to be applied manually (same pattern as `chess_games`,
  * `notes`, etc. across this repo).
  */
+import { ALREADY_LOST_CP } from "@/lib/chess/puzzles-api/game-puzzles";
 import type { LibraryPuzzle } from "@/lib/chess-types";
 import { getPool, pgOne, pgRows, pgTx } from "./db";
+import { fenBeforePrevMove, gamePgnSql } from "./prev-fen";
 import type { ExtractedGamePuzzle } from "./game-puzzles";
 
 interface GamePuzzleRow {
@@ -33,6 +35,10 @@ interface GamePuzzleRow {
   white_name: string | null;
   black_name: string | null;
   themes: string;
+  /** Opponent's previous move (null for older rows / before the migration). */
+  prev_uci?: string | null;
+  prev_san?: string | null;
+  game_pgn?: string | null;
   // Postgres returns timestamptz as Date; convert to unix-ms in `rowToLibraryPuzzle`.
   created_at: Date;
   /** True if this user has at least one solved attempt for this game-puzzle. */
@@ -42,7 +48,12 @@ interface GamePuzzleRow {
 const SELECT_COLS =
   "id, game_id, ply, fullmove, side, fen, solution_moves, played_uci, " +
   "classification, eval_before_cp, eval_after_cp, swing_cp, " +
-  "source_url, white_name, black_name, themes, created_at";
+  "source_url, white_name, black_name, themes, created_at, " +
+  // Read through jsonb so the query still works before the prev_* columns
+  // exist (scripts/sql/chess_game_puzzles_punish.sql).
+  "(to_jsonb(chess_game_puzzles) ->> 'prev_uci') AS prev_uci, " +
+  "(to_jsonb(chess_game_puzzles) ->> 'prev_san') AS prev_san, " +
+  gamePgnSql("chess_game_puzzles");
 
 /** Same columns plus whether the current user has ever solved this puzzle. */
 const LIST_SELECT_COLS = `${SELECT_COLS}, (
@@ -53,6 +64,13 @@ const LIST_SELECT_COLS = `${SELECT_COLS}, (
       AND a.solved = true
   )
 ) AS ever_solved`;
+
+/** Hide puzzles from positions the player had already lost (stored before
+ *  the extraction filter existed). Mirrors ALREADY_LOST_CP. */
+function notAlreadyLostSql(): string {
+  return `(eval_before_cp IS NULL OR
+    (CASE WHEN side = 'b' THEN -eval_before_cp ELSE eval_before_cp END) > ${ALREADY_LOST_CP})`;
+}
 
 /** Puzzles the user has already solved are removed from the training queue. */
 function unsolvedOnlySql(tableRef: string): string {
@@ -76,6 +94,13 @@ function levelForSwing(swingCp: number): "beginner" | "intermediate" | "hard" | 
 
 export interface GamePuzzleAsLibrary extends LibraryPuzzle {
   readonly source: "game";
+  /** "punish": the opponent had just erred and the player missed it.
+   *  "tactic": a "Tactics from my games" position (lib/chess/tactics). */
+  kind: "mistake" | "punish" | "tactic";
+  prevUci: string | null;
+  prevSan: string | null;
+  /** Position before `prevUci`, to play the opponent's move in as context. */
+  prevFen?: string | null;
   swingCp: number;
   classification: "mistake" | "blunder";
   sourceUrl: string | null;
@@ -116,6 +141,10 @@ function rowToLibraryPuzzle(r: GamePuzzleRow): GamePuzzleAsLibrary {
     evalAfterCp: r.eval_after_cp,
     openings: [],
     everSolved: Boolean(r.ever_solved),
+    kind: (" " + r.themes + " ").includes(" punish ") ? "punish" : "mistake",
+    prevUci: r.prev_uci ?? null,
+    prevSan: r.prev_san ?? null,
+    prevFen: r.prev_uci ? fenBeforePrevMove(r.game_pgn, r.ply, r.fen) : null,
   } as GamePuzzleAsLibrary;
 }
 
@@ -189,7 +218,7 @@ export async function countPendingGamePuzzles(userId: string): Promise<number> {
   await purgeCompletedGamePuzzles(userId);
   const row = await pgOne<{ n: string | number }>(
     `SELECT COUNT(*) AS n FROM public.chess_game_puzzles
-      WHERE user_id = $1 AND ${unsolvedOnlySql("chess_game_puzzles")}`,
+      WHERE user_id = $1 AND ${unsolvedOnlySql("chess_game_puzzles")} AND ${notAlreadyLostSql()}`,
     [userId],
   );
   return Number(row?.n ?? 0);
@@ -201,7 +230,11 @@ export async function listGamePuzzles(
 ): Promise<GamePuzzleListResult> {
   await purgeCompletedGamePuzzles(userId);
 
-  const where: string[] = ["user_id = $1", unsolvedOnlySql("chess_game_puzzles")];
+  const where: string[] = [
+    "user_id = $1",
+    unsolvedOnlySql("chess_game_puzzles"),
+    notAlreadyLostSql(),
+  ];
   const params: unknown[] = [userId];
   let i = 2;
 
@@ -285,7 +318,7 @@ export async function getGamePuzzleSummary(userId: string): Promise<GamePuzzleSu
        COALESCE(SUM(CASE WHEN classification='mistake' THEN 1 ELSE 0 END), 0) AS mistakes,
        COALESCE(SUM(CASE WHEN classification='blunder' THEN 1 ELSE 0 END), 0) AS blunders
      FROM public.chess_game_puzzles gp
-     WHERE gp.user_id = $1 AND ${unsolvedOnlySql("gp")}`,
+     WHERE gp.user_id = $1 AND ${unsolvedOnlySql("gp")} AND ${notAlreadyLostSql()}`,
     [userId],
   );
 
@@ -310,7 +343,7 @@ export async function getGamePuzzleSummary(userId: string): Promise<GamePuzzleSu
     `SELECT game_id, MIN(white_name) AS white_name, MIN(black_name) AS black_name,
             MIN(source_url) AS source_url, COUNT(*) AS count
        FROM public.chess_game_puzzles gp
-      WHERE gp.user_id = $1 AND ${unsolvedOnlySql("gp")}
+      WHERE gp.user_id = $1 AND ${unsolvedOnlySql("gp")} AND ${notAlreadyLostSql()}
       GROUP BY game_id
       ORDER BY MAX(created_at) DESC
       LIMIT 20`,
@@ -354,14 +387,23 @@ export async function persistExtracted(
   }
 
   return pgTx(async (client) => {
+    // prev_uci / prev_san exist only after chess_game_puzzles_punish.sql.
+    const hasPrev =
+      (
+        await client.query(
+          `SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'chess_game_puzzles'
+              AND column_name = 'prev_san'`,
+        )
+      ).rowCount === 1;
     let inserted = 0;
     for (const p of input.puzzles) {
       const r = await client.query(
         `INSERT INTO public.chess_game_puzzles
            (id, user_id, game_id, ply, fullmove, side, fen, solution_moves, played_uci,
             classification, eval_before_cp, eval_after_cp, swing_cp,
-            source_url, white_name, black_name, themes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+            source_url, white_name, black_name, themes${hasPrev ? ", prev_uci, prev_san" : ""})
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17${hasPrev ? ", $18, $19" : ""})
          ON CONFLICT (id) DO NOTHING`,
         [
           p.id,
@@ -381,6 +423,7 @@ export async function persistExtracted(
           input.whiteName ?? null,
           input.blackName ?? null,
           p.themes.join(" "),
+          ...(hasPrev ? [p.prevUci, p.prevSan] : []),
         ],
       );
       if (r.rowCount && r.rowCount > 0) inserted++;

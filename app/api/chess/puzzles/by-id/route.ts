@@ -3,6 +3,7 @@ import { getPuzzleRepo } from "@/lib/chess/puzzles-api/repo";
 import { decorateWithOpenings } from "@/lib/chess/puzzles-api/service";
 import { getGamePuzzleById } from "@/lib/chess/puzzles-api/game-puzzles-repo";
 import { getAuthUser } from "@/lib/get-auth-user";
+import { getTacticById } from "@/lib/chess/tactics/repo";
 
 /**
  * GET /api/chess/puzzles/by-id?id=<puzzleId>
@@ -21,6 +22,18 @@ export async function GET(req: Request): Promise<NextResponse> {
   }
 
   try {
+    if (id.startsWith("gt_")) {
+      const user = await getAuthUser(req);
+      if (!user) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const puzzle = await getTacticById(user.id, id);
+      if (!puzzle) {
+        return NextResponse.json({ error: "Tactic not found", id }, { status: 404 });
+      }
+      return NextResponse.json({ puzzle });
+    }
+
     if (id.startsWith("gp_")) {
       const user = await getAuthUser(req);
       if (!user) {

@@ -3,18 +3,19 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Loader2, Trophy, X as XIcon } from "lucide-react";
+import { ArrowLeft, FileSearch, Loader2, RefreshCw, Trophy, X as XIcon } from "lucide-react";
 import { authFetch, useAuth } from "@/lib/auth-context";
 import {
   CHESS_PUZZLE_PROGRESS_EVENT,
   GAME_PUZZLES_PAGE_SIZE,
+  writeGamePuzzleCache,
   writeGamePuzzleNav,
 } from "@/lib/chess/game-puzzle-nav";
 import { ChessListPage } from "@/components/chess/chess-list-page";
 import { useChessI18n } from "@/hooks/use-chess-i18n";
 import { useAutoSyncGamePuzzles } from "@/hooks/use-auto-sync-game-puzzles";
 import { DEFAULT_CHESS_COM_USERNAME } from "@/lib/chess/game-puzzle-auto-sync";
-import { formatSwingHuman } from "@/lib/chess/game-puzzle-lesson";
+import { summarizeSwing } from "@/lib/chess/game-puzzle-lesson";
 
 /** One-time client flag: legacy manual-extract backlog was cleared.
  *  Bumped to v2 to force a purge + re-sync when solution lines grew from
@@ -42,7 +43,10 @@ interface GamePuzzleItem {
   themes: string[];
   level: string;
   swingCp: number;
+  evalBeforeCp?: number | null;
+  evalAfterCp?: number | null;
   classification: "mistake" | "blunder";
+  kind?: "mistake" | "punish";
   gameId: string;
   fullmove: number;
   whiteName: string | null;
@@ -61,14 +65,15 @@ function GamesPageInner() {
   const sp = useSearchParams();
   const initial = {
     classification:
-      (sp.get("classification") as "mistake" | "blunder" | null) ?? null,
+      (sp.get("classification") as "mistake" | "blunder" | "punish" | null) ?? null,
     gameId: sp.get("gameId") ?? null,
     sort: (sp.get("sort") as "newest" | "hardest" | "easiest" | "random") ?? "newest",
     page: Math.max(1, parseInt(sp.get("page") ?? "1", 10) || 1),
   };
 
+  // "punish" is a kind, not a classification: sent as the `punish` theme.
   const [classification, setClassification] = useState<
-    "mistake" | "blunder" | null
+    "mistake" | "blunder" | "punish" | null
   >(initial.classification);
   const [gameId, setGameId] = useState<string | null>(initial.gameId);
   const [sort, setSort] = useState(initial.sort);
@@ -80,9 +85,16 @@ function GamesPageInner() {
   const [progressSignal, setProgressSignal] = useState(0);
   const [purgeDone, setPurgeDone] = useState(false);
   const { user, isLoading: authLoading } = useAuth();
-  const { syncing, progress, result: syncResult } = useAutoSyncGamePuzzles({
-    enabled: purgeDone,
-  });
+  const { syncing, progress, result: syncResult, syncNow, reanalyze } = useAutoSyncGamePuzzles();
+  // Manual fallback: paste a Chess.com link or PGN and re-analyse that game.
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualInput, setManualInput] = useState("");
+  const syncErrorText = (message: string) =>
+    message === "NOT_A_GAME_LINK"
+      ? ct("chessGamesManualBadInput")
+      : message === "GAME_NOT_FOUND"
+        ? ct("chessGamesManualNotFound")
+        : ctf("chessGamesSyncError", { message });
 
   // One-time wipe of puzzles saved via manual Analysis extract; auto-sync
   // repopulates from the latest Chess.com game only.
@@ -151,7 +163,8 @@ function GamesPageInner() {
       limit: String(GAME_PUZZLES_PAGE_SIZE),
       offset: String((page - 1) * GAME_PUZZLES_PAGE_SIZE),
     });
-    if (classification) p.set("classification", classification);
+    if (classification === "punish") p.set("themes", "punish");
+    else if (classification) p.set("classification", classification);
     if (gameId) p.set("gameId", gameId);
     authFetch(`/api/chess/game-puzzles?${p}`)
       .then(async (r) => {
@@ -198,28 +211,113 @@ function GamesPageInner() {
         <span className="font-mono text-[11px] text-zinc-400">
           ({total.toLocaleString()})
         </span>
+        <button
+          type="button"
+          onClick={syncNow}
+          disabled={syncing || !user || !purgeDone}
+          className="ml-auto inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+          {ct("chessGamesSyncNow")}
+        </button>
+        <button
+          type="button"
+          onClick={() => setManualOpen((o) => !o)}
+          aria-expanded={manualOpen}
+          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+            manualOpen
+              ? "border-zinc-400 bg-zinc-100 text-zinc-900 dark:border-zinc-500 dark:bg-zinc-800 dark:text-zinc-100"
+              : "border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+          }`}
+        >
+          <FileSearch className="h-3.5 w-3.5" />
+          {ct("chessGamesManualButton")}
+        </button>
         <Link
           href="/chess/stats"
-          className="ml-auto inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+          className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
         >
           <Trophy className="h-3.5 w-3.5" /> {ct("chessStats")}
         </Link>
       </div>
 
+      {manualOpen ? (
+        <form
+          className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900"
+          onSubmit={(e) => {
+            e.preventDefault();
+            reanalyze(manualInput);
+          }}
+        >
+          <label htmlFor="manual-game" className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+            {ct("chessGamesManualTitle")}
+          </label>
+          <textarea
+            id="manual-game"
+            rows={1}
+            value={manualInput}
+            onChange={(e) => {
+              setManualInput(e.target.value);
+              // Grow with the content (a pasted PGN is many lines).
+              e.target.style.height = "auto";
+              e.target.style.height = `${e.target.scrollHeight}px`;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                reanalyze(manualInput);
+              }
+            }}
+            placeholder={ct("chessGamesManualPlaceholder")}
+            className="w-full resize-none overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-800 focus:outline-none focus:ring-2 focus:ring-zinc-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+          />
+          <div className="flex items-center gap-2">
+            <p className="flex-1 text-[11px] text-zinc-500 dark:text-zinc-400">{ct("chessGamesManualHint")}</p>
+            <button
+              type="submit"
+              disabled={syncing || !manualInput.trim() || !user}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+            >
+              {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              {ct("chessGamesManualRun")}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
       {syncing ? (
         <p className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300">
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-          {ctf("chessGamesSyncing", {
-            username: DEFAULT_CHESS_COM_USERNAME,
-            percent: Math.round(progress * 100),
-          })}
+          {progress
+            ? ctf("chessGamesSyncingGame", {
+                current: progress.current,
+                total: progress.total,
+                percent: Math.round(progress.percent * 100),
+              })
+            : ctf("chessGamesSyncChecking", { username: DEFAULT_CHESS_COM_USERNAME })}
         </p>
-      ) : syncResult?.status === "done" && syncResult.inserted > 0 ? (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
-          {ctf("chessGamesSyncAdded", {
-            count: syncResult.inserted,
-            s: syncResult.inserted === 1 ? "" : "s",
-          })}
+      ) : syncResult?.status === "error" ? (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+          {syncErrorText(syncResult.message)}
+        </p>
+      ) : syncResult?.status === "done" ? (
+        <p
+          className={`rounded-lg border px-3 py-2 text-xs ${
+            syncResult.errors.length > 0
+              ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
+              : "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200"
+          }`}
+        >
+          {syncResult.gamesAnalyzed === 0 && syncResult.errors.length === 0
+            ? ct("chessGamesSyncNone")
+            : ctf("chessGamesSyncDone", {
+                games: syncResult.gamesAnalyzed,
+                count: syncResult.inserted,
+              })}
+          {syncResult.remaining > 0 &&
+            ` ${ctf("chessGamesSyncMore", { remaining: syncResult.remaining })}`}
+          {syncResult.errors.length > 0 &&
+            ` ${ctf("chessGamesSyncSomeFailed", { n: syncResult.errors.length, message: syncResult.errors[0]! })}`}
         </p>
       ) : null}
 
@@ -232,6 +330,7 @@ function GamesPageInner() {
               { id: null, label: ct("chessAll") },
               { id: "mistake", label: ct("chessMistakes") },
               { id: "blunder", label: ct("chessBlunders") },
+              { id: "punish", label: ct("chessPunishLabel") },
             ] as const
           ).map((opt) => (
             <button
@@ -315,6 +414,7 @@ function GamesPageInner() {
                 pageItems: items.map((i) => ({ id: i.id })),
                 total,
               });
+              writeGamePuzzleCache(items);
               router.push(`/chess/puzzles/${encodeURIComponent(id)}`);
             }}
           />
@@ -370,23 +470,34 @@ function GamePuzzleCard({
     >
       <div className="flex items-start justify-between gap-2">
         <span className="text-sm font-semibold leading-snug text-zinc-800 dark:text-zinc-100">
-          {formatSwingHuman(
-            puzzle.swingCp,
-            null,
-            null,
-          )}
+          {(() => {
+            const sum = summarizeSwing(
+              puzzle.swingCp,
+              puzzle.evalBeforeCp,
+              puzzle.evalAfterCp,
+              puzzle.fen.split(" ")[1] === "b" ? "b" : "w",
+            );
+            if (sum.kind === "getsMated") return ct("chessSwingGetsMated");
+            if (sum.kind === "missedMate") return ct("chessSwingMissedMate");
+            if (sum.kind === "decisive") return ct("chessSwingDecisive");
+            return ctf("chessSolvePawnsLost", { n: sum.pawns });
+          })()}
         </span>
         <div className="flex shrink-0 items-center gap-1">
         <span
           className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-            puzzle.classification === "blunder"
+            puzzle.kind === "punish"
+              ? "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300"
+              : puzzle.classification === "blunder"
               ? "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300"
               : "bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300"
           }`}
         >
-          {puzzle.classification === "blunder"
-            ? ct("chessGamesBlunderLabel")
-            : ct("chessGamesMistakeLabel")}
+          {puzzle.kind === "punish"
+            ? ct("chessPunishMissed")
+            : puzzle.classification === "blunder"
+              ? ct("chessGamesBlunderLabel")
+              : ct("chessGamesMistakeLabel")}
         </span>
         </div>
       </div>
@@ -399,7 +510,10 @@ function GamePuzzleCard({
       </p>
       {puzzle.themes.length > 0 && (
         <div className="flex flex-wrap gap-1">
-          {puzzle.themes.slice(0, 3).map((t) => (
+          {puzzle.themes
+            .filter((t) => t !== "from-my-games" && t !== "punish")
+            .slice(0, 3)
+            .map((t) => (
             <span
               key={t}
               className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"

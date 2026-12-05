@@ -51,6 +51,8 @@ export const LibraryQuerySchema = z.object({
       return Number.isFinite(n) ? n : undefined;
     }),
   themes: csv(),
+  /** OR theme filter: puzzle carries at least one of these. */
+  anyThemes: csv(),
   openings: csv(),
   progress: z.enum(VALID_PROGRESS).optional().default("all"),
   sort: z.enum(VALID_SORTS).optional().default("newest"),

@@ -5,11 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Chess } from "chess.js";
 import {
+  BarChart3,
   BookOpen,
   Calendar,
   ChevronRight,
   Microscope,
   Play,
+  Swords,
+  Trophy,
 } from "lucide-react";
 import { useChessI18n } from "@/hooks/use-chess-i18n";
 import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
@@ -350,7 +353,7 @@ export function HomeView({
           {/* ─── Main (Puzzles + Analysis, no dead space) ─────────────── */}
           <section>
             <HomeSectionLabel>{ct("chessHomeMain")}</HomeSectionLabel>
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               <MainTile
                 title={ct("chessHomePuzzlesTitle")}
                 subtitle={ct("chessHomePuzzlesSubtitle")}
@@ -367,6 +370,31 @@ export function HomeView({
                 icon={Microscope}
                 href="/chess/analysis"
               />
+              <MainTile
+                title={ct("chessHomeFromGamesTitle")}
+                subtitle={ct("chessHomeFromGamesSubtitle")}
+                cta={ct("chessHomeFromGamesCta")}
+                accent="emerald"
+                icon={Trophy}
+                href="/chess/games"
+              />
+              <MainTile
+                title={ct("chessTacticsTitle")}
+                subtitle={ct("chessTacticsSubtitle")}
+                cta={ct("chessTacticsCta")}
+                accent="orange"
+                icon={Swords}
+                href="/chess/tactics"
+              />
+              <MainTile
+                title={ct("chessStatsTitle")}
+                subtitle={ct("chessStatsSubtitle")}
+                cta={ct("chessStatsCta")}
+                accent="sky"
+                icon={BarChart3}
+                href="/chess/game-stats"
+                wide
+              />
             </div>
           </section>
 
@@ -381,7 +409,7 @@ export function HomeView({
 // ─── Main tile (used in the 3-up Main row) ───────────────────────────────────
 
 const MAIN_TILE_ACCENTS: Record<
-  "amber" | "orange" | "teal" | "emerald",
+  "amber" | "orange" | "teal" | "emerald" | "sky",
   { borderL: string; gradient: string; ctaText: string; pill: string }
 > = {
   amber: {
@@ -405,6 +433,13 @@ const MAIN_TILE_ACCENTS: Record<
     ctaText: "text-teal-800 dark:text-teal-300",
     pill: "bg-teal-100 text-teal-700 dark:bg-teal-950/45 dark:text-teal-400",
   },
+  sky: {
+    borderL: "border-l-sky-500 dark:border-l-sky-500",
+    gradient:
+      "from-sky-50/80 via-white to-white dark:from-sky-950/25 dark:via-zinc-900 dark:to-zinc-900",
+    ctaText: "text-sky-800 dark:text-sky-300",
+    pill: "bg-sky-100 text-sky-700 dark:bg-sky-950/45 dark:text-sky-400",
+  },
   emerald: {
     borderL: "border-l-emerald-500 dark:border-l-emerald-500",
     gradient:
@@ -422,17 +457,20 @@ function MainTile({
   icon: Icon,
   onClick,
   href,
+  wide = false,
 }: {
   title: string;
   subtitle: string;
   cta: string;
-  accent: "amber" | "orange" | "teal" | "emerald";
+  accent: "amber" | "orange" | "teal" | "emerald" | "sky";
   icon: React.ElementType;
   onClick?: () => void;
   href?: string;
+  /** Span both columns of the 2-column grid. */
+  wide?: boolean;
 }) {
   const a = MAIN_TILE_ACCENTS[accent];
-  const className = `group flex h-full flex-col rounded-2xl border border-zinc-200 border-l-2 ${a.borderL} bg-gradient-to-br ${a.gradient} p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-md dark:border-zinc-700`;
+  const className = `group flex h-full flex-col rounded-2xl border border-zinc-200 border-l-2 ${a.borderL} bg-gradient-to-br ${a.gradient} p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-md dark:border-zinc-700 ${wide ? "md:col-span-2" : ""}`;
 
   const inner = (
     <>
