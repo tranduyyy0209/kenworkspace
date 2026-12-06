@@ -650,18 +650,19 @@ export async function GET(req: Request) {
   const guardianLabelStale =
     guardianRow &&
     (guardianRow.label !== GUARDIAN_HBR_DAILY_LABEL ||
-      guardianRow.target_count == null ||
-      guardianRow.target_count < GUARDIAN_HBR_DAILY_TARGET);
+      guardianRow.target_count == null);
   if (guardianLabelStale) {
+    // Only fill a missing target — keep whatever the user set (e.g. 1/day).
+    const target = guardianRow!.target_count ?? GUARDIAN_HBR_DAILY_TARGET;
     await db
       .from("daily_task_templates")
       .update({
-        target_count: GUARDIAN_HBR_DAILY_TARGET,
+        target_count: target,
         label: GUARDIAN_HBR_DAILY_LABEL,
       })
       .eq("user_id", user.id)
       .eq("id", GUARDIAN_HBR_READ_TASK_ID);
-    guardianRow!.target_count = GUARDIAN_HBR_DAILY_TARGET;
+    guardianRow!.target_count = target;
     guardianRow!.label = GUARDIAN_HBR_DAILY_LABEL;
   }
 
