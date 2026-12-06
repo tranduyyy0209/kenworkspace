@@ -24,6 +24,8 @@ import {
 } from "@/components/chess/board-workspace";
 import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useChessHotkeys } from "@/hooks/use-chess-hotkeys";
+import { useMoveReplay } from "@/hooks/use-move-replay";
 import { useChessI18n } from "@/hooks/use-chess-i18n";
 import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
 
@@ -779,7 +781,18 @@ function PracticeBoardView({
     hasBootstrapped.current = true;
   }
 
-  const canInteract = phase === "user" && !finished;
+  const replay = useMoveReplay(history);
+  useChessHotkeys({
+    ArrowLeft: replay.prev,
+    ArrowRight: replay.next,
+    Home: replay.first,
+    End: replay.live,
+    r: reset,
+    Enter: onStartDrill,
+    Escape: onBack,
+  });
+
+  const canInteract = phase === "user" && !finished && !replay.viewing;
   const coarsePointer = useCoarsePointer();
   const { legalMoveStyles, handlers: legalMoveHandlers, clearSelection } = useChessLegalMoves(chessRef, handleUserDrop, canInteract);
 
@@ -926,7 +939,7 @@ function PracticeBoardView({
           fixedEdgeNotation={false}
           className="overflow-hidden"
           options={{
-            position: fen,
+            position: replay.viewFen ?? fen,
             boardOrientation: playAs,
             boardStyle: { borderRadius: 0, border: "none" },
             squareStyles,
@@ -1047,7 +1060,8 @@ function DrillSession({
   }
 
   const coarsePointer = useCoarsePointer();
-  const drillInteract = isUserTurn && !finished;
+  const replay = useMoveReplay(pathSans);
+  const drillInteract = isUserTurn && !finished && !replay.viewing;
   const { legalMoveStyles, handlers: legalMoveHandlers, clearSelection: clearDrillSelection } =
     useChessLegalMoves(chessRef, handleDrop, drillInteract);
 
@@ -1065,7 +1079,16 @@ function DrillSession({
   const totalAttempts = score.correct + score.wrong;
   const accuracy =
     totalAttempts > 0 ? Math.round((score.correct / totalAttempts) * 100) : null;
-  const fenToShow = fen;
+  const fenToShow = replay.viewFen ?? fen;
+  useChessHotkeys({
+    ArrowLeft: replay.prev,
+    ArrowRight: replay.next,
+    Home: replay.first,
+    End: replay.live,
+    r: resetDrill,
+    Enter: finished ? resetDrill : null,
+    Escape: onExit,
+  });
   const sideToMoveLabel = playAs === "white" ? "White" : "Black";
 
   // For the right-panel progress display.

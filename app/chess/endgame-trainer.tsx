@@ -10,6 +10,8 @@ import { squareStylesForLastMove } from "@/components/chess/move-highlight-style
 import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useChessI18n } from "@/hooks/use-chess-i18n";
+import { useChessHotkeys } from "@/hooks/use-chess-hotkeys";
+import { useMoveReplay } from "@/hooks/use-move-replay";
 import { Chess } from "chess.js";
 import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
 import { ArrowLeft, CheckCircle2, ChevronRight, Lightbulb, RefreshCw, Star, Target, Trophy } from "lucide-react";
@@ -264,8 +266,13 @@ export function EndgameTrainer({ onBack }: { onBack?: () => void }) {
   if (selected) {
     return (
       <LessonBoard
+        key={selected.id}
         lesson={selected}
         onBack={() => setSelected(null)}
+        onNext={() => {
+          const i = LESSONS.findIndex((l) => l.id === selected.id);
+          setSelected(LESSONS[(i + 1) % LESSONS.length] ?? null);
+        }}
         onComplete={(moves) => onComplete(selected.id, moves)}
       />
     );
@@ -403,10 +410,12 @@ export function EndgameTrainer({ onBack }: { onBack?: () => void }) {
 function LessonBoard({
   lesson,
   onBack,
+  onNext,
   onComplete,
 }: {
   lesson: Lesson;
   onBack: () => void;
+  onNext: () => void;
   onComplete: (moves: number) => void;
 }) {
   const { ct, ctf } = useChessI18n();
@@ -642,7 +651,17 @@ function LessonBoard({
     });
   }
 
-  const canInteract = !finished && !isOpponentTurn && !processingRef.current;
+  const replay = useMoveReplay(history, lesson.fen);
+  useChessHotkeys({
+    ArrowLeft: replay.prev,
+    ArrowRight: () => (replay.viewing ? replay.next() : finished ? onNext() : false),
+    Home: replay.first,
+    End: replay.live,
+    r: resetLesson,
+    Enter: finished ? onNext : null,
+    Escape: onBack,
+  });
+  const canInteract = !finished && !isOpponentTurn && !processingRef.current && !replay.viewing;
   const coarsePointer = useCoarsePointer();
   const { legalMoveStyles, handlers: legalMoveHandlers, clearSelection } = useChessLegalMoves(chessRef, handleDrop, canInteract);
 
@@ -847,7 +866,7 @@ function LessonBoard({
           fixedEdgeNotation={false}
           className="overflow-hidden"
           options={{
-            position: fen,
+            position: replay.viewFen ?? fen,
             onPieceDrop: ({ sourceSquare, targetSquare }) => { clearSelection(); return handleDrop(sourceSquare, targetSquare ?? ""); },
             boardOrientation: orientation,
             boardStyle: { borderRadius: 0, border: "none" },

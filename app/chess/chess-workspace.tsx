@@ -5,10 +5,9 @@ import dynamic from "next/dynamic";
 import { toast } from "react-toastify";
 import { Loader2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { authFetch, useAuth } from "@/lib/auth-context";
+import { authFetch } from "@/lib/auth-context";
 import { useChessI18n } from "@/hooks/use-chess-i18n";
 import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
-import { createChessGame, type ChessGame } from "@/lib/chess-storage";
 import { type BuiltInPuzzle } from "@/lib/chess-puzzles-data";
 import type { LibraryPuzzle } from "@/lib/chess-types";
 import type { GamePuzzleNav } from "@/lib/chess/game-puzzle-nav";
@@ -33,10 +32,8 @@ import {
   LIBRARY_PAGE_SIZE,
   mapModeToHomeActivity,
   readPuzzleLibraryNav,
-  TIME_CONTROLS_POPULAR,
   writePuzzleLibraryNav,
   type LibraryPuzzleNav,
-  type TimeControl,
 } from "./chess-workspace-shared";
 
 function ChessSectionSkeleton({ labelKey }: { labelKey: ChessTranslationKey }) {
@@ -49,10 +46,6 @@ function ChessSectionSkeleton({ labelKey }: { labelKey: ChessTranslationKey }) {
   );
 }
 
-const GameReview = dynamic(() => import("./game-review").then((m) => m.GameReview), {
-  ssr: false,
-  loading: () => <ChessSectionSkeleton labelKey="chessSkeletonGameReview" />,
-});
 const OpeningTrainer = dynamic(() => import("./opening-trainer").then((m) => m.OpeningTrainer), {
   ssr: false,
   loading: () => <ChessSectionSkeleton labelKey="chessSkeletonOpeningTrainer" />,
@@ -70,14 +63,6 @@ const HomeView = dynamic(
   () => import("./chess-home-view").then((m) => m.HomeView),
   { ssr: false, loading: () => <ChessSectionSkeleton labelKey="chessSkeletonLoading" /> },
 );
-const PlayLobby = dynamic(
-  () => import("./chess-play-lobby").then((m) => m.PlayLobby),
-  { ssr: false, loading: () => <ChessSectionSkeleton labelKey="chessSkeletonLobby" /> },
-);
-const PlayGame = dynamic(
-  () => import("./chess-play-game").then((m) => m.PlayGame),
-  { ssr: false, loading: () => <ChessSectionSkeleton labelKey="chessSkeletonGame" /> },
-);
 
 const PuzzleSolve = dynamic(
   () => import("./chess-puzzle-modes").then((m) => m.PuzzleSolve),
@@ -86,77 +71,33 @@ const PuzzleSolve = dynamic(
 
 export type { LibraryPuzzle };
 
-type Mode = "home" | "play-lobby" | "play-game" | "puzzles" | "puzzle-solve" | "game-review" | "opening-trainer" | "endgame-trainer";
+type Mode = "home" | "puzzles" | "puzzle-solve" | "opening-trainer" | "endgame-trainer";
 
 export function ChessWorkspace({
   initialLibraryPuzzleId,
-  initialRoom,
   initialMode,
 }: {
   initialLibraryPuzzleId?: string;
-  initialRoom?: ChessGame;
   initialMode?: Mode;
 } = {}) {
   const router = useRouter();
   const pathname = usePathname();
-  const { user } = useAuth();
   const [mode, setMode]           = useState<Mode>(() =>
     initialMode
       ? initialMode
-      : initialRoom
-        ? "play-game"
-        : initialLibraryPuzzleId
-          ? "puzzle-solve"
-          : "home",
+      : initialLibraryPuzzleId
+        ? "puzzle-solve"
+        : "home",
   );
-  const [game, setGame]           = useState<ChessGame | null>(initialRoom ?? null);
-  const [createdGame, setCreatedGame] = useState<ChessGame | null>(null); // waiting in lobby
-  const [joinCode, setJoinCode]   = useState("");
-  const [joining, setJoining]     = useState(false);
-  const [creating, setCreating]   = useState(false);
-  const [tc, setTc]               = useState<TimeControl>(TIME_CONTROLS_POPULAR[2]); // Blitz 5+0
-  const [color, setColor]         = useState<"white" | "black" | "random">("random");
   const [activePuzzle, setActivePuzzle] = useState<LibraryPuzzle | BuiltInPuzzle | null>(null);
   const [puzzleRouteLoading, setPuzzleRouteLoading] = useState(!!initialLibraryPuzzleId);
   const [puzzleRouteError, setPuzzleRouteError] = useState<string | null>(null);
-  const [reviewPgn, setReviewPgn]         = useState("");
-  const [reviewGameId, setReviewGameId]   = useState<string | undefined>(undefined);
-  const [reviewPlayers, setReviewPlayers] = useState<{ white: string; black: string }>({ white: "White", black: "Black" });
-
-  async function handleCreateGame() {
-    setCreating(true);
-    try {
-      const g = await createChessGame();
-      // Navigate to the room route — this makes the URL shareable and refresh-safe
-      router.push(`/chess/room/${g.roomCode}`);
-    } catch { toast.error("Failed to create game"); }
-    finally { setCreating(false); }
-  }
-
-  function handleEnterGame(g: ChessGame) {
-    setGame(g);
-    setCreatedGame(null);
-    setMode("play-game");
-  }
-
-  async function handleJoinGame() {
-    const code = joinCode.trim().toUpperCase();
-    if (!code) return;
-    setJoining(true);
-    try {
-      // Navigate to room route — the room page handles joining
-      router.push(`/chess/room/${code}`);
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Game not found"); }
-    finally { setJoining(false); }
-  }
 
   function goHome() {
-    if (pathname?.startsWith("/chess/puzzles/") || pathname?.startsWith("/chess/room/")) {
+    if (pathname?.startsWith("/chess/puzzles/")) {
       router.push("/chess");
     }
     setMode("home");
-    setGame(null);
-    setCreatedGame(null);
     setActivePuzzle(null);
     clearPuzzleLibraryNav();
     clearGamePuzzleNav();
@@ -434,14 +375,6 @@ export function ChessWorkspace({
     };
   }, [initialLibraryPuzzleId]);
 
-  function handleReview(pgn: string, white: string, black: string, gameId?: string) {
-    setReviewPgn(pgn);
-    setReviewGameId(gameId);
-    setReviewPlayers({ white, black });
-    setMode("game-review");
-  }
-
-  const playGameActive = mode === "play-game" && game;
   const puzzleSolveFill =
     mode === "puzzle-solve" &&
     Boolean(activePuzzle) &&
@@ -450,7 +383,6 @@ export function ChessWorkspace({
   // All board-showing modes use overflow-hidden (they handle scroll internally).
   // The home view is also self-contained — it sizes itself to fit the viewport.
   const boardModeActive =
-    playGameActive ||
     puzzleSolveFill ||
     mode === "home" ||
     mode === "opening-trainer" ||
@@ -467,42 +399,12 @@ export function ChessWorkspace({
       >
         {mode === "home" && (
           <HomeView
-            onPlay={() => router.push("/chess/play")}
             // Navigate to /chess/puzzles instead of just flipping internal
             // mode state — keeps the URL meaningful so deep-links and the
             // browser back button work as the user expects.
             onPuzzles={() => router.push("/chess/puzzles")}
             onOpenings={() => router.push("/chess/openings")}
             onEndgames={() => setMode("endgame-trainer")}
-          />
-        )}
-        {mode === "play-lobby" && (
-          <PlayLobby
-            joinCode={joinCode} setJoinCode={setJoinCode}
-            creating={creating} joining={joining}
-            tc={tc} setTc={setTc}
-            color={color} setColor={setColor}
-            createdGame={createdGame}
-            onCreate={handleCreateGame}
-            onEnterGame={handleEnterGame}
-            onJoin={handleJoinGame}
-            onBack={goHome}
-          />
-        )}
-        {mode === "play-game" && game && user && (
-          <PlayGame
-            initialGame={game} userId={user.id} userName={user.username}
-            tc={tc} onBack={goHome}
-            onReview={(pgn, white, black, gameId) => handleReview(pgn, white, black, gameId)}
-          />
-        )}
-        {mode === "game-review" && reviewPgn && (
-          <GameReview
-            pgn={reviewPgn}
-            gameId={reviewGameId}
-            whitePlayer={reviewPlayers.white}
-            blackPlayer={reviewPlayers.black}
-            onBack={() => setMode("play-game")}
           />
         )}
         {mode === "puzzles" && (
@@ -562,8 +464,5 @@ export function ChessWorkspace({
   );
 }
 
-export { PlayLobby } from "./chess-play-lobby";
 export {
-  TIME_CONTROLS_POPULAR,
-  type TimeControl,
 } from "./chess-workspace-shared";

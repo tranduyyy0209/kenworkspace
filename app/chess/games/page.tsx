@@ -13,6 +13,7 @@ import {
 } from "@/lib/chess/game-puzzle-nav";
 import { ChessListPage } from "@/components/chess/chess-list-page";
 import { useChessI18n } from "@/hooks/use-chess-i18n";
+import { useChessHotkeys } from "@/hooks/use-chess-hotkeys";
 import { useAutoSyncGamePuzzles } from "@/hooks/use-auto-sync-game-puzzles";
 import { DEFAULT_CHESS_COM_USERNAME } from "@/lib/chess/game-puzzle-auto-sync";
 import { summarizeSwing } from "@/lib/chess/game-puzzle-lesson";
@@ -191,6 +192,39 @@ function GamesPageInner() {
 
   const totalPages = Math.max(1, Math.ceil(total / GAME_PUZZLES_PAGE_SIZE) || 1);
   const safePage = Math.min(page, totalPages);
+  const openPuzzle = (id: string) => {
+    const idx = items.findIndex((x) => x.id === id);
+    writeGamePuzzleNav({
+      classification,
+      gameId,
+      sort,
+      page: safePage,
+      index: idx >= 0 ? idx : 0,
+      pageItems: items.map((i) => ({ id: i.id })),
+      total,
+    });
+    writeGamePuzzleCache(items);
+    router.push(`/chess/puzzles/${encodeURIComponent(id)}`);
+  };
+
+  // Keyboard: arrows move between cards, Enter opens, PageUp/PageDown change page.
+  const [cursor, setCursor] = useState(-1);
+  useEffect(() => setCursor(-1), [items]);
+  useEffect(() => {
+    if (cursor >= 0) document.getElementById(`game-puzzle-card-${cursor}`)?.scrollIntoView({ block: "nearest" });
+  }, [cursor]);
+  const stepCursor = (d: number) =>
+    items.length > 0 ? setCursor((c) => (c < 0 ? 0 : Math.min(items.length - 1, Math.max(0, c + d)))) : false;
+  useChessHotkeys({
+    ArrowDown: () => stepCursor(1),
+    ArrowRight: () => stepCursor(1),
+    ArrowUp: () => stepCursor(-1),
+    ArrowLeft: () => stepCursor(-1),
+    Enter: () => (items.length > 0 ? openPuzzle(items[Math.max(0, cursor)]!.id) : false),
+    PageDown: () => (safePage < totalPages ? setPage(safePage + 1) : false),
+    PageUp: () => (safePage > 1 ? setPage(safePage - 1) : false),
+  });
+
   const rangeStart = total === 0 ? 0 : (safePage - 1) * GAME_PUZZLES_PAGE_SIZE + 1;
   const rangeEnd = total === 0 ? 0 : Math.min(safePage * GAME_PUZZLES_PAGE_SIZE, total);
 
@@ -399,25 +433,14 @@ function GamesPageInner() {
       ) : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {items.map((p) => (
-          <GamePuzzleCard
+        {items.map((p, i) => (
+          <div
             key={p.id}
-            puzzle={p}
-            onOpen={(id) => {
-              const idx = items.findIndex((x) => x.id === id);
-              writeGamePuzzleNav({
-                classification,
-                gameId,
-                sort,
-                page: safePage,
-                index: idx >= 0 ? idx : 0,
-                pageItems: items.map((i) => ({ id: i.id })),
-                total,
-              });
-              writeGamePuzzleCache(items);
-              router.push(`/chess/puzzles/${encodeURIComponent(id)}`);
-            }}
-          />
+            id={`game-puzzle-card-${i}`}
+            className={i === cursor ? "rounded-xl ring-2 ring-emerald-500 ring-offset-1 dark:ring-offset-zinc-900" : undefined}
+          >
+            <GamePuzzleCard puzzle={p} onOpen={openPuzzle} />
+          </div>
         ))}
         {loading && items.length === 0 && (
           <div className="col-span-full flex items-center justify-center py-12">

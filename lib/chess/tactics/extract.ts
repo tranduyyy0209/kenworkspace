@@ -10,6 +10,8 @@
  *    against the material before the opponent's last move, so finishing an
  *    exchange they started does not count.
  *
+ * One-move captures and mates in one are dropped (./rating isTrivialTactic).
+ *
  * Pure module: no I/O.
  */
 import { Chess } from "chess.js";
@@ -26,6 +28,7 @@ import {
 } from "@/lib/chess/analysis/wintrchess/types/StateTreeNode";
 import { gameIdFromPgnSync as gameIdFromPgn } from "@/lib/chess/game-puzzle-id-server";
 import { MOTIF_VALUE, tagTactic } from "./motifs";
+import { estimateTacticRating, isTrivialTactic } from "./rating";
 
 /** Best move must reach at least this for the side to move (centipawns). */
 const MIN_BEST_CP = 150;
@@ -57,6 +60,8 @@ export interface ExtractedTactic {
   mateIn: number | null;
   gapCp: number;
   themes: string[];
+  /** Estimated puzzle rating (./rating). */
+  estRating: number;
 }
 
 const FOUND = new Set<string>([
@@ -184,6 +189,8 @@ export function extractTactics(
     );
     const line = buildLine(fen, top.moves.map((m) => m.uci), mateShort, baseline);
     if (!line || line.length === 0) continue;
+    // A free piece or a mate in one is not worth training.
+    if (isTrivialTactic({ fen, solutionMoves: line, mateIn: mateShort })) continue;
 
     const fullmove = Number(fen.split(" ")[5]) || Math.floor((i - 1) / 2) + 1;
     const tags = tagTactic({
@@ -194,6 +201,7 @@ export function extractTactics(
       fullmove,
     });
 
+    const themes = [...tags.motifs, tags.phase, tags.length, tags.outcome];
     lastBySide[side] = { ply: i, uci: best.uci };
     const cls = node.state.classification;
     out.push({
@@ -213,7 +221,8 @@ export function extractTactics(
       evalCp: isMate ? null : bestCp,
       mateIn: mateShort,
       gapCp: Math.min(MATE_CP, Math.round(bestCp - secondCp)),
-      themes: [...tags.motifs, tags.phase, tags.length, tags.outcome],
+      themes,
+      estRating: estimateTacticRating({ fen, solutionMoves: line, themes, mateIn: mateShort }),
     });
   }
   return out;

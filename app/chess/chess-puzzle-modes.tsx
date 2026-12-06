@@ -1529,8 +1529,23 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
         materialValueWhiteMinusBlack(puzzle.fen)) * userSign
     : 0;
 
+  async function goNextPuzzle() {
+    if (nextPuzzleLoading) return;
+    if (!onNextPuzzle) {
+      onBack();
+      return;
+    }
+    setNextPuzzleLoading(true);
+    try {
+      await onNextPuzzle();
+    } finally {
+      setNextPuzzleLoading(false);
+    }
+  }
+
   // Keyboard: ← / → step through the open line (Esc closes it); otherwise
-  // they step through the puzzle's move replay.
+  // they step through the puzzle's move replay. Once solved, Enter (or →
+  // at the end of the replay) opens the next puzzle; R restarts.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement | null;
@@ -1546,7 +1561,14 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
         return;
       }
       if (e.key === "ArrowLeft") goReplayPrev();
-      else if (e.key === "ArrowRight") goReplayNext();
+      else if (e.key === "ArrowRight") {
+        if (result === "solved" && !canReplayNext) void goNextPuzzle();
+        else goReplayNext();
+      } else if (e.key === "Enter" && result === "solved") {
+        if (t?.tagName === "BUTTON" || t?.tagName === "A") return; // the focused control handles Enter
+        void goNextPuzzle();
+      }
+      else if ((e.key === "r" || e.key === "R") && !e.shiftKey) handleReset();
       else return;
       e.preventDefault();
     }
@@ -3051,18 +3073,8 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
               <button
                 type="button"
                 disabled={nextPuzzleLoading}
-                onClick={async () => {
-                  if (onNextPuzzle) {
-                    setNextPuzzleLoading(true);
-                    try {
-                      await onNextPuzzle();
-                    } finally {
-                      setNextPuzzleLoading(false);
-                    }
-                  } else {
-                    onBack();
-                  }
-                }}
+                onClick={() => void goNextPuzzle()}
+                title={ct("chessSolveNextPuzzleKeys")}
                 className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#5d8a4e] px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#4d7c3f] disabled:opacity-60"
               >
                 {nextPuzzleLoading ? (

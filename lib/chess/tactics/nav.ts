@@ -9,6 +9,8 @@ export type TacticsNav = {
   owner: "me" | "opp" | null;
   status: "unsolved" | "solved" | "all";
   sort: "newest" | "random" | "hardest";
+  /** "target" = the default rating band (1500–1700), "all" = every rating. */
+  band: "target" | "all";
   page: number;
   index: number;
   pageItems: { id: string }[];
@@ -37,6 +39,7 @@ export function readTacticsNav(): TacticsNav | null {
       owner: p.owner === "me" || p.owner === "opp" ? p.owner : null,
       status: p.status === "solved" || p.status === "all" ? p.status : "unsolved",
       sort: p.sort === "random" || p.sort === "hardest" ? p.sort : "newest",
+      band: p.band === "all" ? "all" : "target",
       page: typeof p.page === "number" ? p.page : 1,
       index: typeof p.index === "number" ? p.index : 0,
       pageItems: p.pageItems.map((x) => ({ id: String((x as { id?: unknown }).id ?? "") })).filter((x) => x.id),
@@ -47,10 +50,11 @@ export function readTacticsNav(): TacticsNav | null {
   }
 }
 
-export function tacticsListParams(nav: Pick<TacticsNav, "themes" | "owner" | "status" | "sort">, page: number): URLSearchParams {
+export function tacticsListParams(nav: Pick<TacticsNav, "themes" | "owner" | "status" | "sort" | "band">, page: number): URLSearchParams {
   const p = new URLSearchParams({
     status: nav.status,
     sort: nav.sort,
+    band: nav.band,
     limit: String(TACTICS_PAGE_SIZE),
     offset: String((page - 1) * TACTICS_PAGE_SIZE),
   });

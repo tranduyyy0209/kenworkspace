@@ -27,6 +27,7 @@ import {
   type TacticsNav,
 } from "@/lib/chess/tactics/nav";
 import type { ChessTranslationKey } from "@/lib/chess/chess-i18n";
+import { TACTIC_RATING_BAND } from "@/lib/chess/tactics/rating";
 
 /**
  * /chess/tactics — Tactics from my games. Same layout as the puzzle
@@ -45,6 +46,7 @@ interface TacticItem {
   whiteName: string | null;
   blackName: string | null;
   mateIn: number | null;
+  estRating: number | null;
 }
 
 interface ListResponse {
@@ -105,7 +107,10 @@ function TacticsPageInner() {
     const s = sp.get("sort");
     return s === "random" || s === "hardest" ? s : "newest";
   });
+  const [band, setBand] = useState<TacticsNav["band"]>(() => (sp.get("band") === "all" ? "all" : "target"));
   const [page, setPage] = useState(() => Math.max(1, Number(sp.get("page")) || 1));
+  /** Card highlighted by ↑/↓ (Enter opens it); -1 = none. */
+  const [cursor, setCursor] = useState(-1);
   const [data, setData] = useState<ListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -118,10 +123,11 @@ function TacticsPageInner() {
     if (owner) p.set("owner", owner);
     if (status !== "unsolved") p.set("status", status);
     if (sort !== "newest") p.set("sort", sort);
+    if (band !== "target") p.set("band", band);
     if (page !== 1) p.set("page", String(page));
     const qs = p.toString();
     router.replace(`/chess/tactics${qs ? `?${qs}` : ""}`, { scroll: false });
-  }, [themes, owner, status, sort, page, router]);
+  }, [themes, owner, status, sort, band, page, router]);
 
   useEffect(() => {
     const bump = () => setSignal((n) => n + 1);
@@ -134,7 +140,7 @@ function TacticsPageInner() {
     let alive = true;
     setLoading(true);
     setError(null);
-    authFetch(`/api/chess/tactics?${tacticsListParams({ themes, owner, status, sort }, page)}`)
+    authFetch(`/api/chess/tactics?${tacticsListParams({ themes, owner, status, sort, band }, page)}`)
       .then(async (r) => {
         const d = (await r.json()) as ListResponse;
         if (!alive) return;
@@ -146,7 +152,7 @@ function TacticsPageInner() {
     return () => {
       alive = false;
     };
-  }, [user, themes, owner, status, sort, page, signal]);
+  }, [user, themes, owner, status, sort, band, page, signal]);
 
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
@@ -171,6 +177,7 @@ function TacticsPageInner() {
       owner,
       status,
       sort,
+      band,
       page: safePage,
       index: idx >= 0 ? idx : 0,
       pageItems: items.map((i) => ({ id: i.id })),
@@ -179,6 +186,33 @@ function TacticsPageInner() {
     writeTacticsCache(items);
     router.push(`/chess/puzzles/${encodeURIComponent(id)}`);
   };
+
+  // Keyboard: ↑/↓ (or ←/→) move between cards, Enter opens, PageUp/PageDown change page.
+  useEffect(() => {
+    setCursor(-1);
+  }, [items]);
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || items.length === 0) return;
+      const n = items.length;
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") setCursor((c) => (c < 0 ? 0 : Math.min(n - 1, c + 1)));
+      else if (e.key === "ArrowUp" || e.key === "ArrowLeft") setCursor((c) => (c < 0 ? 0 : Math.max(0, c - 1)));
+      else if (e.key === "Enter") {
+        const it = items[cursor < 0 ? 0 : cursor];
+        if (it) openTactic(it.id);
+      } else if (e.key === "PageDown" && safePage < totalPages) setPage(safePage + 1);
+      else if (e.key === "PageUp" && safePage > 1) setPage(safePage - 1);
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  useEffect(() => {
+    if (cursor >= 0) document.getElementById(`tactic-card-${cursor}`)?.scrollIntoView({ block: "nearest" });
+  }, [cursor]);
 
   const ownerOptions: { id: "me" | "opp" | null; label: string }[] = [
     { id: null, label: ct("chessTacticsOwnerAll") },
@@ -257,8 +291,47 @@ function TacticsPageInner() {
             </div>
           </div>
 
-          {/* Whose blow */}
+          {/* Level: estimated rating band */}
           <div className="py-2">
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+              {ct("chessTacticsLevel")}
+            </p>
+            <div className="flex flex-col gap-0.5">
+              {(["target", "all"] as const).map((b) => {
+                const active = band === b;
+                return (
+                  <label
+                    key={b}
+                    className={`flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5 text-xs ${
+                      active
+                        ? "bg-emerald-50 font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                        : "text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="tactic-band"
+                      checked={active}
+                      onChange={() => {
+                        setBand(b);
+                        setPage(1);
+                      }}
+                      className="h-3.5 w-3.5 shrink-0 border-zinc-300 text-emerald-600 focus:ring-1 focus:ring-emerald-500"
+                    />
+                    <span>
+                      {b === "target"
+                        ? ctf("chessTacticsLevelTarget", { min: TACTIC_RATING_BAND.min, max: TACTIC_RATING_BAND.max })
+                        : ct("chessTacticsLevelAll")}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+            <p className="mt-1 px-1.5 text-[10px] leading-snug text-zinc-400">{ct("chessTacticsLevelHint")}</p>
+          </div>
+
+          {/* Whose blow */}
+          <div className="border-t border-zinc-100 py-2 dark:border-zinc-800">
             <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
               {ct("chessTacticsWhose")}
             </p>
@@ -511,8 +584,8 @@ function TacticsPageInner() {
           ) : null}
 
           <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {items.map((t) => (
-              <TacticCard key={t.id} tactic={t} onOpen={openTactic} />
+            {items.map((t, i) => (
+              <TacticCard key={t.id} index={i} active={i === cursor} tactic={t} onOpen={openTactic} />
             ))}
             {loading &&
               items.length === 0 &&
@@ -533,7 +606,17 @@ function TacticsPageInner() {
   );
 }
 
-function TacticCard({ tactic, onOpen }: { tactic: TacticItem; onOpen: (id: string) => void }) {
+function TacticCard({
+  tactic,
+  index,
+  active,
+  onOpen,
+}: {
+  tactic: TacticItem;
+  index: number;
+  active: boolean;
+  onOpen: (id: string) => void;
+}) {
   const { ct, ctf, locale } = useChessI18n();
   const main = CARD_LABEL_ORDER.filter((k) => tactic.themes.includes(k));
   const headline = main[0]
@@ -545,13 +628,21 @@ function TacticCard({ tactic, onOpen }: { tactic: TacticItem; onOpen: (id: strin
   return (
     <button
       type="button"
+      id={`tactic-card-${index}`}
       onClick={() => onOpen(tactic.id)}
       className={`group flex min-h-[120px] flex-col items-stretch gap-2 rounded-xl border bg-white p-3 text-left transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:bg-zinc-900 ${
+        active ? "ring-2 ring-emerald-500 ring-offset-1 dark:ring-offset-zinc-900 " : ""
+      }${
         tactic.solved ? "border-emerald-200 dark:border-emerald-900/50" : "border-zinc-200 dark:border-zinc-700"
       }`}
     >
       <div className="flex items-start justify-between gap-2">
         <span className="text-base font-black leading-tight text-zinc-800 dark:text-zinc-100">{headline}</span>
+        {tactic.estRating != null ? (
+          <span className="ml-auto shrink-0 font-mono text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+            {ctf("chessTacticsRating", { n: tactic.estRating })}
+          </span>
+        ) : null}
         {tactic.solved ? (
           <span
             className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm ring-2 ring-white dark:ring-zinc-900"

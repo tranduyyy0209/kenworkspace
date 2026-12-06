@@ -222,19 +222,16 @@ function fenAtPly(pgn: string, initialPly: number): string {
 }
 
 const HOME_LAST_ACTIVITY_KEYS: Record<ChessHomeActivity, ChessTranslationKey> = {
-  "play-lobby": "chessHomeResumePlayLobby",
   puzzles: "chessHomeResumePuzzleLibrary",
   "opening-trainer": "chessHomeResumeOpeningTrainer",
   "endgame-trainer": "chessHomeResumeEndgameTrainer",
 };
 
 export function HomeView({
-  onPlay,
   onPuzzles,
   onOpenings,
   onEndgames,
 }: {
-  onPlay: () => void;
   onPuzzles: () => void;
   onOpenings: () => void;
   onEndgames: () => void;
@@ -274,9 +271,6 @@ export function HomeView({
   function resumeLastSession() {
     if (!lastActivity) return;
     switch (lastActivity.mode) {
-      case "play-lobby":
-        onPlay();
-        break;
       case "puzzles":
         onPuzzles();
         break;

@@ -11,6 +11,8 @@ import { type RepertoireLine, lineFromRow, movesToSan } from "../utils";
 import { ChessBoardWrapper } from "@/components/chess/ChessBoardWrapper";
 import { useChessLegalMoves } from "@/hooks/use-chess-legal-moves";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useChessHotkeys } from "@/hooks/use-chess-hotkeys";
+import { useMoveReplay } from "@/hooks/use-move-replay";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -136,6 +138,7 @@ function DrillSelect({ lines, onStart }: { lines: RepertoireLine[]; onStart: (li
 
   const filtered = colorFilter === "all" ? lines : lines.filter((l) => l.color === colorFilter);
   const toStart = lines.filter((l) => selected.has(l.id));
+  useChessHotkeys({ Enter: toStart.length > 0 ? () => onStart(toStart) : null });
 
   function toggleAll() {
     if (filtered.every((l) => selected.has(l.id))) {
@@ -270,6 +273,8 @@ function DrillSession({
   const [autoPlaying, setAutoPlaying] = useState(false);
 
   const chessRef = useRef(new Chess());
+  /** True while ← has moved back to an earlier position (moves are blocked). */
+  const viewingRef = useRef(false);
 
   const line = queue[lineIdx];
 
@@ -320,6 +325,7 @@ function DrillSession({
   }
 
   function handleDrop(from: string, to: string): boolean {
+    if (viewingRef.current) return false;
     if (from === to) return false;
     if (!line || locked || autoPlaying) return false;
     const chess = chessRef.current;
@@ -442,6 +448,32 @@ function DrillSession({
     clearSelection();
   }
 
+  // Moves played so far in this line, for ← / → look-back.
+  const playedSans = useMemo(() => {
+    if (!line) return [];
+    const c = new Chess();
+    const out: string[] = [];
+    for (const uci of line.moves.slice(0, step)) {
+      try {
+        out.push(c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] ?? "q" }).san);
+      } catch {
+        break;
+      }
+    }
+    return out;
+  }, [line, step]);
+  const replay = useMoveReplay(playedSans);
+  viewingRef.current = replay.viewing;
+  useChessHotkeys({
+    ArrowLeft: replay.prev,
+    ArrowRight: () => (replay.viewing ? replay.next() : status === "wrong" ? handleSkipMove() : false),
+    Home: replay.first,
+    End: replay.live,
+    r: status === "wrong" ? handleRetry : null,
+    Enter: status === "wrong" ? handleSkipMove : null,
+    s: skipLine,
+  });
+
   if (!line) return null;
 
   const userMoves = getUserMoveCount(line);
@@ -492,13 +524,13 @@ function DrillSession({
           <ChessBoardWrapper
             className="overflow-hidden rounded-xl"
             options={{
-              position: fen,
+              position: replay.viewFen ?? fen,
               onPieceDrop: ({ sourceSquare, targetSquare }) => {
                 clearSelection();
                 return handleDrop(sourceSquare, targetSquare ?? "");
               },
               boardOrientation: line.color,
-              allowDragging: !locked && !autoPlaying && isUserTurn && !coarsePointer,
+              allowDragging: !locked && !autoPlaying && isUserTurn && !coarsePointer && !replay.viewing,
               squareStyles,
               ...legalMoveHandlers,
             }}
@@ -570,6 +602,7 @@ function DrillSummary({
   onPlayAgain: () => void;
   onBack: () => void;
 }) {
+  useChessHotkeys({ Enter: onPlayAgain, Escape: onBack });
   const totalCorrect = results.reduce((s, r) => s + r.correct, 0);
   const totalMoves   = results.reduce((s, r) => s + r.total, 0);
   const accuracy     = totalMoves > 0 ? Math.round((totalCorrect / totalMoves) * 100) : 0;

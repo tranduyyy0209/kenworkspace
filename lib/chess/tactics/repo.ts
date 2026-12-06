@@ -44,13 +44,14 @@ interface TacticRow {
   black_name: string | null;
   attempts: number;
   solved_at: Date | null;
+  est_rating: number | null;
   game_pgn?: string | null;
 }
 
 const COLS =
   "id, game_id, ply, fullmove, side, owner, found, fen, solution_moves, played_uci, " +
   "played_san, prev_uci, prev_san, eval_cp, mate_in, gap_cp, themes, source_url, " +
-  "white_name, black_name, attempts, solved_at, " +
+  "white_name, black_name, attempts, solved_at, est_rating, " +
   gamePgnSql("chess_game_tactics");
 
 export interface GameTacticAsLibrary extends GamePuzzleAsLibrary {
@@ -61,6 +62,7 @@ export interface GameTacticAsLibrary extends GamePuzzleAsLibrary {
   mateIn: number | null;
   attempts: number;
   solved: boolean;
+  estRating: number | null;
 }
 
 function rowToPuzzle(r: TacticRow): GameTacticAsLibrary {
@@ -69,9 +71,9 @@ function rowToPuzzle(r: TacticRow): GameTacticAsLibrary {
     id: r.id,
     fen: r.fen,
     moves: ["", ...pv],
-    rating: r.gap_cp,
+    rating: r.est_rating ?? r.gap_cp,
     themes: r.themes.split(" ").filter(Boolean),
-    level: r.gap_cp < 400 ? "intermediate" : "hard",
+    level: (r.est_rating ?? 1500) < 1500 ? "intermediate" : "hard",
     source: "game",
     kind: "tactic",
     owner: r.owner,
@@ -80,6 +82,7 @@ function rowToPuzzle(r: TacticRow): GameTacticAsLibrary {
     mateIn: r.mate_in,
     attempts: r.attempts,
     solved: r.solved_at != null,
+    estRating: r.est_rating,
     everSolved: r.solved_at != null,
     prevUci: r.prev_uci,
     prevSan: r.prev_san,
@@ -108,6 +111,8 @@ export async function getTacticById(userId: string, id: string): Promise<GameTac
 
 export interface TacticQuery {
   themes: string[];
+  /** Inclusive estimated-rating band; null = any. */
+  rating: { min: number; max: number } | null;
   owner: "me" | "opp" | null;
   status: "unsolved" | "solved" | "all";
   sort: "newest" | "random" | "hardest";
@@ -115,8 +120,12 @@ export interface TacticQuery {
   offset: number;
 }
 
-function filterSql(q: Pick<TacticQuery, "owner" | "status">, params: unknown[]): string[] {
-  const where = ["user_id = $1"];
+function filterSql(q: Pick<TacticQuery, "owner" | "status" | "rating">, params: unknown[]): string[] {
+  const where = ["user_id = $1", "NOT hidden"];
+  if (q.rating) {
+    params.push(q.rating.min, q.rating.max);
+    where.push(`est_rating BETWEEN $${params.length - 1} AND $${params.length}`);
+  }
   if (q.owner) {
     params.push(q.owner);
     where.push(`owner = $${params.length}`);
@@ -165,7 +174,7 @@ export async function listTactics(
     listParams,
   );
   const orderBy =
-    q.sort === "random" ? "random()" : q.sort === "hardest" ? "gap_cp DESC, id" : "created_at DESC, ply DESC";
+    q.sort === "random" ? "random()" : q.sort === "hardest" ? "est_rating DESC NULLS LAST, id" : "created_at DESC, ply DESC";
   listParams.push(q.limit, q.offset);
   const rows = await pgRows<TacticRow>(
     `SELECT ${COLS} FROM public.chess_game_tactics WHERE ${whereSql}
@@ -174,7 +183,7 @@ export async function listTactics(
   );
 
   const progParams: unknown[] = [userId];
-  const progWhere = filterSql({ owner: q.owner, status: "all" }, progParams);
+  const progWhere = filterSql({ owner: q.owner, status: "all", rating: q.rating }, progParams);
   const prog = await pgOne<{ total: string | number; solved: string | number }>(
     `SELECT COUNT(*) AS total, COUNT(solved_at) AS solved
        FROM public.chess_game_tactics WHERE ${progWhere.join(" AND ")}`,
@@ -210,18 +219,19 @@ export async function persistTactics(
         `INSERT INTO public.chess_game_tactics
            (id, user_id, game_id, ply, fullmove, side, owner, found, fen, solution_moves,
             played_uci, played_san, prev_uci, prev_san, eval_cp, mate_in, gap_cp, themes,
-            source_url, white_name, black_name)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+            source_url, white_name, black_name, est_rating)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
          ON CONFLICT (id) DO UPDATE SET
            owner = EXCLUDED.owner, found = EXCLUDED.found, fen = EXCLUDED.fen,
            solution_moves = EXCLUDED.solution_moves, eval_cp = EXCLUDED.eval_cp,
-           mate_in = EXCLUDED.mate_in, gap_cp = EXCLUDED.gap_cp, themes = EXCLUDED.themes
+           mate_in = EXCLUDED.mate_in, gap_cp = EXCLUDED.gap_cp, themes = EXCLUDED.themes,
+           est_rating = EXCLUDED.est_rating
          RETURNING (xmax = 0) AS inserted`,
         [
           t.id, userId, t.gameId, t.ply, t.fullmove, t.side, t.owner, t.found, t.fen,
           t.solutionMoves.join(" "), t.playedUci, t.playedSan, t.prevUci, t.prevSan,
           t.evalCp, t.mateIn, t.gapCp, t.themes.join(" "),
-          input.sourceUrl, input.whiteName, input.blackName,
+          input.sourceUrl, input.whiteName, input.blackName, t.estRating,
         ],
       );
       if (r.rows[0]?.inserted) inserted++;

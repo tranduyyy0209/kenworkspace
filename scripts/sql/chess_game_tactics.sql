@@ -40,3 +40,9 @@ alter table public.chess_game_tactics enable row level security;
 -- Games whose tactics were extracted (games analysed before this feature
 -- need one more pass).
 alter table public.chess_synced_games add column if not exists tactics_at timestamptz;
+
+-- Estimated puzzle rating (lib/chess/tactics/rating.ts) and a flag for
+-- blows too easy to train (a free piece, mate in one). Hidden rows are kept
+-- so a re-analysis does not bring them back as new.
+alter table public.chess_game_tactics add column if not exists est_rating integer;
+alter table public.chess_game_tactics add column if not exists hidden boolean not null default false;
