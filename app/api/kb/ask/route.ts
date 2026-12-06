@@ -96,7 +96,8 @@ QUY TẮC CỦA TỔNG ĐÀI VIÊN (theo đúng thứ tự):
 - "no" (KHÔNG cần xác thực): chỉ hỏi TƯ VẤN / THÔNG TIN CHUNG: địa chỉ chi nhánh / PGD, giờ làm việc, hotline, lãi suất, phí, biểu phí, điều kiện, sản phẩm, muốn tất toán / mở tài khoản / vay thì làm thế nào (kể cả khi khách nêu số tiền của mình), hướng dẫn tự thao tác trên app…
 - Câu quá ngắn, không rõ là hỏi chung hay hỏi thông tin của chính khách → "yes" (an toàn).
 - "card": việc về THẺ (thẻ tín dụng, thẻ ghi nợ/ATM, trả góp thẻ, khoá/mở thẻ, PIN THẺ…) → tổng đài viên chuyển line 22080, không xác thực.
-  NGOẠI LỆ DUY NHẤT: khách muốn HUỶ thẻ / huỷ dịch vụ thẻ → "no" (không chuyển line, chỉ hướng dẫn ra chi nhánh). Khoá thẻ vẫn là "card".
+  Cũng là "card" (dù khách không nói chữ "thẻ"): đăng ký dịch vụ / gói trả phí rồi bị TRỪ TIỀN định kỳ muốn huỷ (hết dùng thử / trial, quên huỷ, subscription, hoá đơn dịch vụ bị trừ tiền) — ưu tiên hơn "hướng dẫn tự thao tác trên app".
+  NGOẠI LỆ DUY NHẤT → "no": khách muốn HUỶ CHÍNH CÁI THẺ (huỷ thẻ tín dụng, huỷ thẻ ATM/ghi nợ, đóng thẻ, huỷ dịch vụ thẻ) → không chuyển line, chỉ hướng dẫn ra chi nhánh. Khoá thẻ vẫn là "card". Huỷ một dịch vụ / gói đăng ký bị trừ tiền (không phải huỷ thẻ) vẫn là "card".
 - "skip": câu hỏi KHÔNG phải yêu cầu nghiệp vụ của khách mà là tình huống trong cuộc gọi (khách im lặng / không nói gì, ồn, mất tín hiệu, khách bực, khách muốn cúp máy, chờ máy, gọi lại…) hoặc câu hỏi nội bộ của tổng đài viên → không đánh giá xác thực.
 QUAN TRỌNG: "MẬT KHẨU" (kể cả khách nói "mật khẩu thẻ", "mật khẩu VIB") luôn là mật khẩu eBank → "yes", nhóm eBank, KHÔNG phải "card". "Mã PIN" mà khách KHÔNG nói rõ là của thẻ thì là PIN / mật khẩu đăng nhập ứng dụng MyVIB (ngân hàng số) → KHÔNG phải "card"; đổi/cấp lại/khách không nhập được → "yes", nhóm eBank. Chỉ "card" khi khách nói rõ "PIN thẻ", "thẻ ATM", "thẻ tín dụng"…
 Ngoài ra chọn "case": TÌNH HUỐNG trong danh sách TÌNH HUỐNG KỊCH BẢN khớp với câu hỏi (chép ĐÚNG chữ), vd. hỏi "khách không nói gì" → tình huống "KH im lặng…". Không có tình huống nào khớp rõ ràng thì null.
@@ -105,6 +106,24 @@ Trả về JSON: {"need":"yes"|"no"|"card"|"skip","group":string|null,"case":str
 type VerifyHint = { need: "yes" | "no" | "card" | "skip"; group: string | null; case: string | null; reason: string };
 
 /** Does this request need verification? Cheap side call, streamed to the call checklist. */
+/** Lowercase, no Vietnamese accents ("Huỷ thẻ" → "huy the"), for the fixed card rules below. */
+function plainVi(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+}
+
+/**
+ * The agent's fixed card rules, applied after the model (it flip-flops on these):
+ * - a paid service / subscription charging money that the customer wants to stop → card line;
+ * - cancelling the card itself → no transfer (go to a branch).
+ */
+function cardRuleOverride(question: string): "card" | "no" | null {
+  const q = plainVi(question);
+  const cancel = /\b(huy|dung|ngung|tat)\b/.test(q);
+  if (cancel && /(dung thu|trial|subscription|goi dich vu|bi tru tien|tru tien|hoa don)/.test(q)) return "card";
+  if (/\bhuy\b/.test(q) && /\bthe\b/.test(q) && !/(khoa|mo khoa)/.test(q)) return "no";
+  return null;
+}
+
 async function verifyHint(
   openai: OpenAI,
   question: string,
@@ -128,6 +147,8 @@ async function verifyHint(
     });
     const j = JSON.parse(r.choices[0]?.message?.content ?? "{}") as Partial<VerifyHint>;
     if (j.need !== "yes" && j.need !== "no" && j.need !== "card" && j.need !== "skip") return null;
+    const fixed = j.need === "skip" ? null : cardRuleOverride(question);
+    if (fixed) j.need = fixed;
     return {
       need: j.need,
       case: typeof j.case === "string" && cases.includes(j.case) ? j.case : null,
