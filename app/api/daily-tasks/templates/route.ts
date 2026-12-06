@@ -1,13 +1,14 @@
+import { ensureVnexpressReadTemplate } from "@/lib/daily-task-templates-server";
+import {
+  FOOTBALL_READ_DAILY_LABEL,
+  FOOTBALL_READ_DAILY_TARGET,
+  FOOTBALL_READ_TASK_ID,
+} from "@/lib/daily-football-read";
 import { NextResponse } from "next/server";
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { resolveIeltsGuestOrAuthUser } from "@/lib/resolve-ielts-guest-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
-import {
-  GUARDIAN_HBR_DAILY_LABEL,
-  GUARDIAN_HBR_DAILY_TARGET,
-  GUARDIAN_HBR_READ_TASK_ID,
-} from "@/lib/daily-guardian-hbr-read";
 import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
 import { normalizeDailyTaskHref } from "@/lib/daily-task-href";
 import {
@@ -450,48 +451,11 @@ export async function GET(req: Request) {
     rows = rows.filter((r) => r.id !== "read_hbr");
   }
 
-  const hasGuardianRow = rows.some((r) => r.id === "read_guardian");
-  const shouldInsertGuardian =
-    rows.some((r) => r.id === "read_engoo") && !hasGuardianRow;
-
-  if (shouldInsertGuardian) {
-    const engooOrder =
-      rows.find((r) => r.id === "read_engoo")?.sort_order ?? 0;
-    const insertAt = engooOrder + 1;
-    const { data: bumpRows } = await db
-      .from("daily_task_templates")
-      .select("id, sort_order")
-      .eq("user_id", user.id)
-      .gte("sort_order", insertAt);
-    for (const r of bumpRows ?? []) {
-      await db
-        .from("daily_task_templates")
-        .update({ sort_order: r.sort_order + 1 })
-        .eq("user_id", user.id)
-        .eq("id", r.id);
-    }
-    await db.from("daily_task_templates").insert({
-      user_id: user.id,
-      id: GUARDIAN_HBR_READ_TASK_ID,
-      label: GUARDIAN_HBR_DAILY_LABEL,
-      href: dailyNewsHubHref("guardian"),
-      sort_order: insertAt,
-      target_count: GUARDIAN_HBR_DAILY_TARGET,
-      is_default: true,
-    });
-    rows = await purgeRetiredTemplates(
-      db,
-      user.id,
-      await fetchUserTemplates(db, user.id),
-    );
-    return respondWithTemplates(db, user.id, rows);
-  }
-
   const hasIeltsReading = rows.some((r) => r.id === "ielts_reading_passage");
   if (!hasIeltsReading) {
     const readingAnchor =
-      rows.find((r) => r.id === "read_guardian") ??
-      rows.find((r) => r.id === "read_engoo");
+      rows.find((r) => r.id === "read_football") ??
+      rows.find((r) => r.id === "read_vnexpress");
     const insertAt = (readingAnchor?.sort_order ?? -1) + 1;
     const { data: bumpRows } = await db
       .from("daily_task_templates")
@@ -571,44 +535,6 @@ export async function GET(req: Request) {
     return respondWithTemplates(db, user.id, rows);
   }
 
-  const engooRow = rows.find((r) => r.id === "read_engoo");
-  if (
-    engooRow &&
-    (engooRow.target_count == null ||
-      engooRow.target_count > 10 ||
-      engooRow.label?.includes("AI call") ||
-      engooRow.label?.includes("phút"))
-  ) {
-    await db
-      .from("daily_task_templates")
-      .update({
-        target_count: 1,
-        label: "Daily News",
-      })
-      .eq("user_id", user.id)
-      .eq("id", "read_engoo");
-    engooRow.target_count = 1;
-    engooRow.label = "Daily News";
-  }
-
-  const engooLabelStale = rows.find(
-    (r) =>
-      r.id === "read_engoo" &&
-      r.label &&
-      (r.label.includes("article") ||
-        r.label.includes("AI call") ||
-        r.label.includes("phút")),
-  );
-  if (engooLabelStale) {
-    await db
-      .from("daily_task_templates")
-      .update({ label: "Daily News", target_count: 1 })
-      .eq("user_id", user.id)
-      .eq("id", "read_engoo");
-    engooLabelStale.label = "Daily News";
-    engooLabelStale.target_count = 1;
-  }
-
   const vocabLabelStale = rows.find((r) => {
     if (r.id !== "vocab_10" || !r.label) return false;
     const label = r.label.trim();
@@ -646,26 +572,6 @@ export async function GET(req: Request) {
     vocabLabelStale.href = VOCAB_AI_DAILY_HREF;
   }
 
-  const guardianRow = rows.find((r) => r.id === GUARDIAN_HBR_READ_TASK_ID);
-  const guardianLabelStale =
-    guardianRow &&
-    (guardianRow.label !== GUARDIAN_HBR_DAILY_LABEL ||
-      guardianRow.target_count == null);
-  if (guardianLabelStale) {
-    // Only fill a missing target — keep whatever the user set (e.g. 1/day).
-    const target = guardianRow!.target_count ?? GUARDIAN_HBR_DAILY_TARGET;
-    await db
-      .from("daily_task_templates")
-      .update({
-        target_count: target,
-        label: GUARDIAN_HBR_DAILY_LABEL,
-      })
-      .eq("user_id", user.id)
-      .eq("id", GUARDIAN_HBR_READ_TASK_ID);
-    guardianRow!.target_count = target;
-    guardianRow!.label = GUARDIAN_HBR_DAILY_LABEL;
-  }
-
   const ieltsWritingRow = rows.find((r) => r.id === "ielts_watch");
   if (
     ieltsWritingRow &&
@@ -687,7 +593,36 @@ export async function GET(req: Request) {
     ieltsWritingRow.target_count = 150;
   }
 
+  // Football reading (bongda.com.vn in English): add once, after VnExpress.
+  if (!rows.some((r) => r.id === FOOTBALL_READ_TASK_ID)) {
+    const anchor = rows.find((r) => r.id === "read_vnexpress");
+    const insertAt = (anchor?.sort_order ?? -1) + 1;
+    const { data: bumpRows } = await db
+      .from("daily_task_templates")
+      .select("id, sort_order")
+      .eq("user_id", user.id)
+      .gte("sort_order", insertAt);
+    for (const r of bumpRows ?? []) {
+      await db
+        .from("daily_task_templates")
+        .update({ sort_order: r.sort_order + 1 })
+        .eq("user_id", user.id)
+        .eq("id", r.id);
+    }
+    await db.from("daily_task_templates").insert({
+      user_id: user.id,
+      id: FOOTBALL_READ_TASK_ID,
+      label: FOOTBALL_READ_DAILY_LABEL,
+      href: dailyNewsHubHref("bongda"),
+      sort_order: insertAt,
+      target_count: FOOTBALL_READ_DAILY_TARGET,
+      is_default: true,
+    });
+    rows = await fetchUserTemplates(db, user.id);
+  }
+
   rows = await purgeRetiredTemplates(db, user.id, rows);
+  rows = await ensureVnexpressReadTemplate(db, user.id, rows);
   return respondWithTemplates(db, user.id, rows);
 }
 

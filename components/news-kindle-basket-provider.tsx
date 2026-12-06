@@ -104,6 +104,10 @@ type NewsKindleBasketContextValue = {
   atMax: boolean;
   toggleEngoo: (masterId: string) => void;
   toggleGuardian: (item: GuardianListItem) => void;
+  toggleBongda: (item: { url: string; title: string }) => void;
+  isBongdaSelected: (url: string) => boolean;
+  toggleVnexpress: (item: { url: string; title: string }) => void;
+  isVnexpressSelected: (url: string) => boolean;
   isEngooSelected: (masterId: string) => boolean;
   isGuardianSelected: (id: string) => boolean;
   clearBasket: () => void;
@@ -171,6 +175,30 @@ export function NewsKindleBasketProvider({ children }: { children: ReactNode }) 
       pushOrRemove({ kind: "guardian", item });
     },
     [pushOrRemove],
+  );
+
+  const toggleBongda = useCallback(
+    (item: { url: string; title: string }) => {
+      pushOrRemove({ kind: "bongda", url: item.url, title: item.title });
+    },
+    [pushOrRemove],
+  );
+
+  const isBongdaSelected = useCallback(
+    (url: string) => entries.some((e) => e.kind === "bongda" && e.url === url),
+    [entries],
+  );
+
+  const toggleVnexpress = useCallback(
+    (item: { url: string; title: string }) => {
+      pushOrRemove({ kind: "vnexpress", url: item.url, title: item.title });
+    },
+    [pushOrRemove],
+  );
+
+  const isVnexpressSelected = useCallback(
+    (url: string) => entries.some((e) => e.kind === "vnexpress" && e.url === url),
+    [entries],
   );
 
   const isEngooSelected = useCallback(
@@ -277,6 +305,10 @@ export function NewsKindleBasketProvider({ children }: { children: ReactNode }) 
         atMax,
         toggleEngoo,
         toggleGuardian,
+        toggleBongda,
+        isBongdaSelected,
+        toggleVnexpress,
+        isVnexpressSelected,
         isEngooSelected,
         isGuardianSelected,
         clearBasket,
@@ -293,6 +325,10 @@ export function NewsKindleBasketProvider({ children }: { children: ReactNode }) 
       atMax,
       toggleEngoo,
       toggleGuardian,
+      toggleBongda,
+      isBongdaSelected,
+      toggleVnexpress,
+      isVnexpressSelected,
       isEngooSelected,
       isGuardianSelected,
       clearBasket,

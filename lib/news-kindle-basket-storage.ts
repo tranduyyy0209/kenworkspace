@@ -17,7 +17,7 @@ export function loadNewsKindleBasketSnapshot(): NewsKindleBasketSnapshot | null 
     if (parsed?.v !== 1 || !Array.isArray(parsed.entries)) return null;
     const entries = parsed.entries.filter(
       (e): e is NewsKindleBasketEntry =>
-        e?.kind === "engoo" || e?.kind === "guardian",
+        e?.kind === "engoo" || e?.kind === "guardian" || e?.kind === "bongda" || e?.kind === "vnexpress",
     );
     return {
       v: 1,

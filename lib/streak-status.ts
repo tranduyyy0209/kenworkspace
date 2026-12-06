@@ -8,6 +8,7 @@
  */
 
 import { isVisibleDailyTaskTemplate } from "@/lib/daily-task-groups";
+import { isDailyTaskScheduledOn } from "@/lib/daily-task-schedule";
 import { computeStreak, type StreakOutput } from "@/lib/streak-compute";
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { supabaseForUserData } from "@/lib/supabase-server";
@@ -57,6 +58,9 @@ export async function getStreakStatus(
     const templateCount = visibleTemplateIds.length || 5;
     const visibleTemplateIdSet = new Set(visibleTemplateIds);
 
+    const scheduledCountForDate = (date: string) =>
+        visibleTemplateIds.filter((id) => isDailyTaskScheduledOn(id, date)).length || templateCount;
+
     const lookbackStart = addDays(today, -(DEFAULT_LOOKBACK_DAYS - 1));
 
     const { data: completions } = await db
@@ -71,6 +75,8 @@ export async function getStreakStatus(
     const perDateKeys = new Map<string, Set<string>>();
     for (const row of completions ?? []) {
         if (!visibleTemplateIdSet.has(row.task_key)) continue;
+        // A weekday-only task done on another day is a bonus, not a substitute.
+        if (!isDailyTaskScheduledOn(row.task_key, row.task_date)) continue;
         const set = perDateKeys.get(row.task_date) ?? new Set<string>();
         set.add(row.task_key);
         perDateKeys.set(row.task_date, set);
@@ -85,11 +91,16 @@ export async function getStreakStatus(
         templateCount,
         thresholdPct,
         lookbackDays: DEFAULT_LOOKBACK_DAYS,
+        scheduledCountForDate,
     });
 
     const yesterday = addDays(today, -1);
     const yesterdayKeys = perDateKeys.get(yesterday)?.size ?? 0;
-    const yesterdayComplete = yesterdayKeys >= streak.minRequiredTasks;
+    const yesterdayRequired = Math.max(
+        1,
+        Math.ceil(scheduledCountForDate(yesterday) * (thresholdPct / 100)),
+    );
+    const yesterdayComplete = yesterdayKeys >= yesterdayRequired;
     // If today is already complete, the recovery prompt is moot — user is
     // back on track, no need to remind them about yesterday's miss.
     const todayKeys = perDateKeys.get(today)?.size ?? 0;
@@ -116,7 +127,7 @@ export async function getStreakStatus(
         needsSkipRecoveryPrompt,
         yesterdayCompletion: {
             completedTasks: yesterdayKeys,
-            totalTasks: templateCount,
+            totalTasks: scheduledCountForDate(yesterday),
             complete: yesterdayComplete,
         },
         today,

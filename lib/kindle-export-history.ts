@@ -1,7 +1,7 @@
 import { appLocalDateYmd } from "@/lib/app-timezone";
 
 /** `hbr` kept for legacy export-history rows only. */
-export type KindleExportHistorySource = "engoo" | "guardian" | "hbr";
+export type KindleExportHistorySource = "engoo" | "guardian" | "hbr" | "bongda" | "vnexpress";
 
 export type KindleExportHistoryItem = {
   title: string;

@@ -7,13 +7,13 @@ import {
   DEFAULT_DAILY_TASK_TEMPLATES,
 } from "@/lib/daily-task-defaults";
 import {
-  GUARDIAN_HBR_READ_COUNTER_KEY,
-  GUARDIAN_HBR_READ_TASK_ID,
-} from "@/lib/daily-guardian-hbr-read";
+  FOOTBALL_READ_COUNTER_KEY,
+  FOOTBALL_READ_TASK_ID,
+} from "@/lib/daily-football-read";
 import {
-  ENGOO_READ_COUNTER_KEY,
-  ENGOO_READ_TASK_ID,
-} from "@/lib/daily-engoo-read";
+  VNEXPRESS_READ_COUNTER_KEY,
+  VNEXPRESS_READ_TASK_ID,
+} from "@/lib/daily-vnexpress-read";
 import {
   IELTS_READING_DAILY_TASK_ID,
   IELTS_READING_QUESTIONS_COUNTER_KEY,
@@ -30,8 +30,8 @@ import {
 
 /** Counter-backed daily tasks — keep in sync with daily-tasks-auto-detect.ts */
 export const DAILY_COUNTER_TASKS: Record<string, { counterKey: string }> = {
-  [ENGOO_READ_TASK_ID]: { counterKey: ENGOO_READ_COUNTER_KEY },
-  [GUARDIAN_HBR_READ_TASK_ID]: { counterKey: GUARDIAN_HBR_READ_COUNTER_KEY },
+  [VNEXPRESS_READ_TASK_ID]: { counterKey: VNEXPRESS_READ_COUNTER_KEY },
+  [FOOTBALL_READ_TASK_ID]: { counterKey: FOOTBALL_READ_COUNTER_KEY },
   [IELTS_READING_DAILY_TASK_ID]: { counterKey: IELTS_READING_QUESTIONS_COUNTER_KEY },
   [IELTS_LISTENING_DAILY_TASK_ID]: { counterKey: IELTS_LISTENING_QUESTIONS_COUNTER_KEY },
   vocab_10: { counterKey: "vocab_ai" },

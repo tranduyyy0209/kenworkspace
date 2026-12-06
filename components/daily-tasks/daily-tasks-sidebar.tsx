@@ -32,7 +32,7 @@ import {
   READING_TASK_SET,
   VOCAB_TASK_SET,
 } from "@/lib/daily-task-groups";
-import { GUARDIAN_HBR_READ_TASK_ID } from "@/lib/daily-guardian-hbr-read";
+import { isDailyTaskScheduledToday } from "@/lib/daily-task-schedule";
 
 /** Built-in groups, or `custom:<name>` for user-made groups. */
 type DailyTaskGroupId = "reading" | "ielts" | "vocab" | "chess" | `custom:${string}`;
@@ -41,9 +41,6 @@ const customGroupId = (name: string): DailyTaskGroupId =>
   `custom:${name.trim().toLowerCase()}`;
 
 function templateDisplayLabel(tmpl: { id: string; label: string }, isVi: boolean): string {
-  if (tmpl.id === GUARDIAN_HBR_READ_TASK_ID) {
-    return isVi ? "Tin Guardian" : "Guardian";
-  }
   return tmpl.label;
 }
 
@@ -357,7 +354,9 @@ export function DailyTasksSidebar({
   const activeTemplates = useMemo(
     () =>
       sortedTemplates.filter(
-        (t) => !CHESS_TASK_SET.has(t.id) || isChessTaskActiveToday(t.id),
+        (t) =>
+          (!CHESS_TASK_SET.has(t.id) || isChessTaskActiveToday(t.id)) &&
+          isDailyTaskScheduledToday(t.id),
       ),
     [sortedTemplates],
   );
@@ -366,7 +365,7 @@ export function DailyTasksSidebar({
     [sortedTemplates],
   );
   const ieltsTemplates = useMemo(
-    () => sortedTemplates.filter((t) => IELTS_TASK_SET.has(t.id)),
+    () => sortedTemplates.filter((t) => IELTS_TASK_SET.has(t.id) && isDailyTaskScheduledToday(t.id)),
     [sortedTemplates],
   );
   const chessTemplatesAll = useMemo(

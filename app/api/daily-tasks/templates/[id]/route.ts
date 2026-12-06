@@ -11,8 +11,8 @@ type Ctx = { params: Promise<{ id: string }> };
  *  re-evaluate completion after a target_count change. Keep in sync with
  *  components/daily-tasks/daily-tasks-auto-detect.ts. */
 const COUNTER_KEY_FOR_TASK: Record<string, string> = {
-  read_engoo: "engoo_read",
-  read_guardian: "guardian_read",
+  read_vnexpress: "vnexpress_read",
+  read_football: "football_read",
   vocab_10: "vocab_ai",
   vocab_practice_daily: "vocab_practice",
   chess_puzzles_15: "chess",

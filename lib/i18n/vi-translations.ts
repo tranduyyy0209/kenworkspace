@@ -876,6 +876,8 @@ export const viTranslations = {
     dailyNewsSourceEngoo: "Daily News",
     dailyNewsSourceGuardian: "The Guardian",
     dailyNewsSourceExports: "Lịch sử xuất Kindle",
+    dailyNewsSourceBongda: "Football",
+    dailyNewsSourceVnexpress: "VnExpress",
     dailyNewsGuardianSubNavAria: "Mục Guardian",
     dailyNewsGuardianTitle: "The Guardian",
     dailyNewsGuardianNewsTab: "Tin tức",

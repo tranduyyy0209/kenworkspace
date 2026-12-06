@@ -22,6 +22,10 @@ export function kindleExportItemReaderHref(input: {
       return `/news/guardian/read?url=${encodeURIComponent(url)}&returnTo=${encodeURIComponent(returnTo)}`;
     case "hbr":
       return url;
+    case "bongda":
+      return `/news/bongda/read?url=${encodeURIComponent(url)}`;
+    case "vnexpress":
+      return `/news/vnexpress/read?url=${encodeURIComponent(url)}`;
     default: {
       // Engoo Kindle chapters store `${origin}/news/{masterId}` (see engoo-kindle-epub).
       try {

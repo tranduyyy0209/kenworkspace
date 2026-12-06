@@ -4,7 +4,9 @@ import {
   counterKeyForTemplate,
   effectiveCounterTargetCount,
 } from "@/lib/daily-task-counter-tasks";
-export const READING_TASK_IDS = ["read_engoo", "read_guardian"] as const;
+import { isDailyTaskScheduledToday } from "@/lib/daily-task-schedule";
+
+export const READING_TASK_IDS = ["read_vnexpress", "read_football"] as const;
 
 export const IELTS_TASK_IDS = [
   "ielts_reading_passage",
@@ -35,6 +37,10 @@ export const RETIRED_DAILY_TASK_IDS = [
   "chess_game_15_10",
   "chess_analyze_wrong",
   "chess_game_puzzles_5",
+  // Replaced by the Football reading task (read_football), 2026-12-06.
+  "read_guardian",
+  // Replaced by VnExpress International (read_vnexpress), 2026-12-06; Engoo stays in News.
+  "read_engoo",
 ] as const;
 
 const RETIRED_DAILY_TASK_ID_SET = new Set<string>(RETIRED_DAILY_TASK_IDS);
@@ -111,12 +117,12 @@ export function countTopLevelRemaining(
   };
 
   const reading = visible.filter((t) => READING_TASK_SET.has(t.id));
-  const ielts = visible.filter((t) => IELTS_TASK_SET.has(t.id));
+  const ielts = visible.filter((t) => IELTS_TASK_SET.has(t.id) && isDailyTaskScheduledToday(t.id));
   const vocab = visible.filter((t) => VOCAB_TASK_SET.has(t.id));
   const chess = visible.filter(
     (t) => CHESS_TASK_SET.has(t.id) && isChessTaskActiveToday(t.id),
   );
-  const other = visible.filter((t) => isOtherDailyTaskId(t.id));
+  const other = visible.filter((t) => isOtherDailyTaskId(t.id) && isDailyTaskScheduledToday(t.id));
   const ungrouped = other.filter((t) => !t.groupName?.trim());
   const customGroups = new Map<string, typeof visible>();
   for (const t of other) {

@@ -30,6 +30,7 @@ export default async function NewsIndexPage({
   const hubSrc = parseDailyNewsHubSrc(params.src);
   const isGuardian = hubSrc === "guardian";
   const isExports = hubSrc === "exports";
+  const isBongda = hubSrc === "bongda" || hubSrc === "vnexpress";
 
   const hubParams = new URLSearchParams();
   if (params.gtab) hubParams.set("gtab", params.gtab);
@@ -48,7 +49,7 @@ export default async function NewsIndexPage({
     if (sectionItems?.length) {
       guardianHubInitialBySection[guardianHubSection] = sectionItems;
     }
-  } else if (!isExports) {
+  } else if (!isExports && !isBongda) {
     engooInitial = await fetchEngooDefaultItems(18).catch(() => null);
   }
 
@@ -56,7 +57,7 @@ export default async function NewsIndexPage({
     <Suspense
       fallback={
         <HomeSkeleton
-          layout={isGuardian || isExports ? "category" : "featured"}
+          layout={isGuardian || isExports || isBongda ? "category" : "featured"}
         />
       }
     >

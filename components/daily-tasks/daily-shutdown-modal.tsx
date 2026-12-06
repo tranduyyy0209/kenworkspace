@@ -1,5 +1,6 @@
 "use client";
 
+import { isDailyTaskScheduledToday } from "@/lib/daily-task-schedule";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Moon, X, CheckCircle2, Circle } from "lucide-react";
 import { useDailyTasks, type TaskTemplate } from "./daily-tasks-context";
@@ -75,7 +76,9 @@ export function DailyShutdownModal() {
     () =>
       filterVisibleDailyTaskTemplates([...templates])
         .filter(
-          (t) => !CHESS_TASK_SET.has(t.id) || isChessTaskActiveToday(t.id),
+          (t) =>
+            (!CHESS_TASK_SET.has(t.id) || isChessTaskActiveToday(t.id)) &&
+            isDailyTaskScheduledToday(t.id),
         )
         .sort((a, b) => a.sortOrder - b.sortOrder),
     [templates],

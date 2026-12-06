@@ -1,9 +1,14 @@
 import {
-  GUARDIAN_HBR_DAILY_LABEL,
-  GUARDIAN_HBR_DAILY_TARGET,
-  GUARDIAN_HBR_READ_TASK_ID,
-} from "@/lib/daily-guardian-hbr-read";
+  FOOTBALL_READ_DAILY_LABEL,
+  FOOTBALL_READ_DAILY_TARGET,
+  FOOTBALL_READ_TASK_ID,
+} from "@/lib/daily-football-read";
 import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
+import {
+  VNEXPRESS_READ_DAILY_LABEL,
+  VNEXPRESS_READ_DAILY_TARGET,
+  VNEXPRESS_READ_TASK_ID,
+} from "@/lib/daily-vnexpress-read";
 import { DIARY_PATH } from "@/lib/diary-route";
 import { VOCAB_AI_DAILY_HREF, VOCAB_AI_DAILY_LABEL } from "@/lib/vocab-ai-daily";
 
@@ -27,19 +32,19 @@ export type DailyTaskDefaultSeed = {
 
 export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
   {
-    id: "read_engoo",
-    label: "Daily News",
-    href: dailyNewsHubHref("engoo"),
+    id: VNEXPRESS_READ_TASK_ID,
+    label: VNEXPRESS_READ_DAILY_LABEL,
+    href: dailyNewsHubHref("vnexpress"),
     sort_order: 0,
-    target_count: 1,
+    target_count: VNEXPRESS_READ_DAILY_TARGET,
     is_default: true,
   },
   {
-    id: GUARDIAN_HBR_READ_TASK_ID,
-    label: GUARDIAN_HBR_DAILY_LABEL,
-    href: dailyNewsHubHref("guardian"),
+    id: FOOTBALL_READ_TASK_ID,
+    label: FOOTBALL_READ_DAILY_LABEL,
+    href: dailyNewsHubHref("bongda"),
     sort_order: 1,
-    target_count: GUARDIAN_HBR_DAILY_TARGET,
+    target_count: FOOTBALL_READ_DAILY_TARGET,
     is_default: true,
   },
   {

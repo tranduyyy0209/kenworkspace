@@ -883,6 +883,8 @@ export const enTranslations = {
     dailyNewsSourceEngoo: "Daily News",
     dailyNewsSourceGuardian: "The Guardian",
     dailyNewsSourceExports: "Export history",
+    dailyNewsSourceBongda: "Football",
+    dailyNewsSourceVnexpress: "VnExpress",
     dailyNewsGuardianSubNavAria: "Guardian feeds",
     dailyNewsGuardianTitle: "The Guardian",
     dailyNewsGuardianNewsTab: "News",

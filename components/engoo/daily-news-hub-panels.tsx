@@ -45,6 +45,30 @@ export function DailyNewsGuardianPanel({
   return <GuardianDailyNewsPanel initialBySection={initialBySection} />;
 }
 
+const BongdaDailyNewsPanel = dynamic(
+  () =>
+    import("@/components/engoo/bongda-daily-news-panel").then(
+      (m) => m.BongdaDailyNewsPanel,
+    ),
+  { loading: () => <HomeSkeleton layout="category" /> },
+);
+
+export function DailyNewsBongdaPanel() {
+  return <BongdaDailyNewsPanel />;
+}
+
+const VnexpressDailyNewsPanel = dynamic(
+  () =>
+    import("@/components/engoo/vnexpress-daily-news-panel").then(
+      (m) => m.VnexpressDailyNewsPanel,
+    ),
+  { loading: () => <HomeSkeleton layout="category" /> },
+);
+
+export function DailyNewsVnexpressPanel() {
+  return <VnexpressDailyNewsPanel />;
+}
+
 export function DailyNewsExportsPanel() {
   return <KindleExportHistoryPanel />;
 }

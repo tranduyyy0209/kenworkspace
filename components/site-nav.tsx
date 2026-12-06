@@ -45,6 +45,8 @@ import {
   PhoneCall,
   Search,
   Sun,
+  Trophy,
+  Globe,
   UserCircle,
   X,
   Youtube,
@@ -88,7 +90,7 @@ type NewsSourceLink = {
   href: string;
   labelKey: TranslationKey;
   icon: LucideIcon;
-  dailyNewsSource: "engoo" | "guardian" | "exports";
+  dailyNewsSource: "engoo" | "guardian" | "exports" | "bongda" | "vnexpress";
 };
 const newsSectionLinks: NewsSourceLink[] = [
   {
@@ -102,6 +104,18 @@ const newsSectionLinks: NewsSourceLink[] = [
     labelKey: "dailyNewsSourceGuardian",
     icon: Newspaper,
     dailyNewsSource: "guardian",
+  },
+  {
+    href: dailyNewsHubHref("vnexpress"),
+    labelKey: "dailyNewsSourceVnexpress",
+    icon: Globe,
+    dailyNewsSource: "vnexpress",
+  },
+  {
+    href: dailyNewsHubHref("bongda"),
+    labelKey: "dailyNewsSourceBongda",
+    icon: Trophy,
+    dailyNewsSource: "bongda",
   },
   {
     href: dailyNewsHubHref("exports"),
@@ -271,6 +285,8 @@ function isEngooDailyNewsNavActive(
   if (isReadingImportPath(pathname) || pathname.startsWith("/articles/"))
     return true;
   if (pathname.startsWith("/news/guardian")) return false;
+  if (pathname.startsWith("/news/bongda")) return false;
+  if (pathname.startsWith("/news/vnexpress")) return false;
   if (pathname.startsWith("/news/football")) return true;
   if (pathname.startsWith("/news/")) return true;
   if (pathname === "/news") return parseDailyNewsHubSrc(src) === "engoo";
@@ -282,6 +298,22 @@ function isGuardianDailyNewsNavActive(
 ): boolean {
   if (pathname.startsWith("/news/guardian")) return true;
   if (pathname === "/news") return parseDailyNewsHubSrc(src) === "guardian";
+  return false;
+}
+function isVnexpressDailyNewsNavActive(
+  pathname: string,
+  src: string | null,
+): boolean {
+  if (pathname.startsWith("/news/vnexpress")) return true;
+  if (pathname === "/news") return parseDailyNewsHubSrc(src) === "vnexpress";
+  return false;
+}
+function isBongdaDailyNewsNavActive(
+  pathname: string,
+  src: string | null,
+): boolean {
+  if (pathname.startsWith("/news/bongda")) return true;
+  if (pathname === "/news") return parseDailyNewsHubSrc(src) === "bongda";
   return false;
 }
 function isExportsDailyNewsNavActive(
@@ -428,7 +460,11 @@ function NewsSourceExpandedNavLinks({
               ? isEngooDailyNewsNavActive(pathname, dailyNewsSrc)
               : e.dailyNewsSource === "guardian"
                 ? isGuardianDailyNewsNavActive(pathname, dailyNewsSrc)
-                : isExportsDailyNewsNavActive(pathname, dailyNewsSrc);
+                : e.dailyNewsSource === "bongda"
+                  ? isBongdaDailyNewsNavActive(pathname, dailyNewsSrc)
+                  : e.dailyNewsSource === "vnexpress"
+                    ? isVnexpressDailyNewsNavActive(pathname, dailyNewsSrc)
+                    : isExportsDailyNewsNavActive(pathname, dailyNewsSrc);
           const Icon = e.icon;
           return (
             <NavSidebarRow
@@ -531,6 +567,11 @@ function SiteNavInner() {
       match(navT("dailyNewsSourceEngoo")) ||
       match(navT("dailyNewsSourceGuardian")) ||
       match(navT("dailyNewsSourceExports")) ||
+      match(navT("dailyNewsSourceBongda")) ||
+      navMatches("bongda", navQ) ||
+      match(navT("dailyNewsSourceVnexpress")) ||
+      navMatches("vnexpress", navQ) ||
+      navMatches("bóng đá", navQ) ||
       match(navT("articleHomeNav")) ||
       navMatches("engoo", navQ) ||
       navMatches("guardian", navQ) ||

@@ -393,11 +393,6 @@ function GuardianReadInner() {
           content: data.html ?? "",
           url: data.url ?? urlParam,
         });
-        import("@/components/daily-tasks/daily-tasks-auto-detect")
-          .then(({ tryIncrementGuardianHbrReadCounter }) =>
-            tryIncrementGuardianHbrReadCounter(urlParam),
-          )
-          .catch(() => {});
       } catch {
         if (!articleLoadGen.current.isStale(loadGen)) {
           setError(t("networkErrorTryAgain"));

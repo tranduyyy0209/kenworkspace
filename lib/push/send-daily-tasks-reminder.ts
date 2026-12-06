@@ -8,6 +8,7 @@ import {
 import { shouldDropPushSubscription } from "@/lib/push/should-drop-push-subscription";
 import { getDailyTaskTimeZone } from "@/lib/daily-task-date";
 import { filterVisibleDailyTaskTemplates } from "@/lib/daily-task-groups";
+import { isDailyTaskScheduledOn } from "@/lib/daily-task-schedule";
 
 /** Hour (0-23) in user-local time to fire the pending-tasks reminder. */
 const REMINDER_HOUR = 20;
@@ -94,7 +95,9 @@ async function runDailyTasksReminderSweepImpl(
       .from("daily_task_templates")
       .select("id")
       .eq("user_id", userId);
-    const visible = filterVisibleDailyTaskTemplates(templates ?? []);
+    const visible = filterVisibleDailyTaskTemplates(templates ?? []).filter((t) =>
+      isDailyTaskScheduledOn(t.id as string, dayKey),
+    );
     const total = visible.length;
     if (total === 0) continue;
 

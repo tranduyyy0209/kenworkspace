@@ -32,6 +32,8 @@ export const NAV_LABEL_KEYS = [
     "dailyNewsSourceEngoo",
     "dailyNewsSourceGuardian",
     "dailyNewsSourceExports",
+    "dailyNewsSourceBongda",
+    "dailyNewsSourceVnexpress",
     "watchTogetherNav",
 ] as const satisfies readonly TranslationKey[];
 

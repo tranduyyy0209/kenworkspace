@@ -6,6 +6,17 @@ import {
   DEFAULT_DAILY_TASK_TEMPLATES,
 } from "@/lib/daily-task-defaults";
 import { RETIRED_DAILY_TASK_IDS } from "@/lib/daily-task-groups";
+import {
+  FOOTBALL_READ_DAILY_LABEL,
+  FOOTBALL_READ_DAILY_TARGET,
+  FOOTBALL_READ_TASK_ID,
+} from "@/lib/daily-football-read";
+import { dailyNewsHubHref } from "@/lib/daily-news-hub-src";
+import {
+  VNEXPRESS_READ_DAILY_LABEL,
+  VNEXPRESS_READ_DAILY_TARGET,
+  VNEXPRESS_READ_TASK_ID,
+} from "@/lib/daily-vnexpress-read";
 import { normalizeDailyTaskHref } from "@/lib/daily-task-href";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
@@ -84,6 +95,62 @@ async function ensureChessAnalysisTemplate(
   return fetchUserTemplates(db, userId);
 }
 
+/** VnExpress International reading: first, just before Football. */
+export async function ensureVnexpressReadTemplate(
+  db: ReturnType<typeof supabaseForUserData>,
+  userId: string,
+  rows: TemplateRow[],
+): Promise<TemplateRow[]> {
+  if (rows.some((r) => r.id === VNEXPRESS_READ_TASK_ID)) return rows;
+  const anchor = rows.find((r) => r.id === FOOTBALL_READ_TASK_ID);
+  const insertAt = anchor?.sort_order ?? 0;
+  for (const r of rows.filter((row) => row.sort_order >= insertAt)) {
+    await db
+      .from("daily_task_templates")
+      .update({ sort_order: r.sort_order + 1 })
+      .eq("user_id", userId)
+      .eq("id", r.id);
+  }
+  await db.from("daily_task_templates").insert({
+    user_id: userId,
+    id: VNEXPRESS_READ_TASK_ID,
+    label: VNEXPRESS_READ_DAILY_LABEL,
+    href: dailyNewsHubHref("vnexpress"),
+    sort_order: insertAt,
+    target_count: VNEXPRESS_READ_DAILY_TARGET,
+    is_default: true,
+  });
+  return fetchUserTemplates(db, userId);
+}
+
+/** Football reading (bongda.com.vn in English), right after VnExpress. */
+async function ensureFootballReadTemplate(
+  db: ReturnType<typeof supabaseForUserData>,
+  userId: string,
+  rows: TemplateRow[],
+): Promise<TemplateRow[]> {
+  if (rows.some((r) => r.id === FOOTBALL_READ_TASK_ID)) return rows;
+  const anchor = rows.find((r) => r.id === VNEXPRESS_READ_TASK_ID);
+  const insertAt = (anchor?.sort_order ?? -1) + 1;
+  for (const r of rows.filter((row) => row.sort_order >= insertAt)) {
+    await db
+      .from("daily_task_templates")
+      .update({ sort_order: r.sort_order + 1 })
+      .eq("user_id", userId)
+      .eq("id", r.id);
+  }
+  await db.from("daily_task_templates").insert({
+    user_id: userId,
+    id: FOOTBALL_READ_TASK_ID,
+    label: FOOTBALL_READ_DAILY_LABEL,
+    href: dailyNewsHubHref("bongda"),
+    sort_order: insertAt,
+    target_count: FOOTBALL_READ_DAILY_TARGET,
+    is_default: true,
+  });
+  return fetchUserTemplates(db, userId);
+}
+
 /** Fast path — SELECT + seed-if-empty + light IELTS speaking ensure. */
 export async function listDailyTaskTemplatesFast(
   db: ReturnType<typeof supabaseForUserData>,
@@ -109,6 +176,8 @@ export async function listDailyTaskTemplatesFast(
     );
   }
   rows = await ensureChessAnalysisTemplate(db, userId, rows);
+  rows = await ensureFootballReadTemplate(db, userId, rows);
+  rows = await ensureVnexpressReadTemplate(db, userId, rows);
   const withIelts = await ensureIeltsSpeakingPracticeTemplate(db, userId, rows);
   return withIelts.map((r) => toClient(r));
 }

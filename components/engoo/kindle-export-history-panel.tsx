@@ -26,6 +26,10 @@ function sourceLabel(
       return t("dailyNewsSourceGuardian");
     case "hbr":
       return "HBR";
+    case "bongda":
+      return t("dailyNewsSourceBongda");
+    case "vnexpress":
+      return t("dailyNewsSourceVnexpress");
     default:
       return t("dailyNewsSourceEngoo");
   }

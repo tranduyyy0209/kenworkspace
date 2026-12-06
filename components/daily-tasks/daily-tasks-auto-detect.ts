@@ -1,14 +1,8 @@
 import { ieltsGuestFetch } from "@/lib/ielts-guest-fetch";
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
-import {
-  ENGOO_READ_COUNTER_KEY,
-  ENGOO_READ_TASK_ID,
-} from "@/lib/daily-engoo-read";
-import {
-  GUARDIAN_HBR_READ_COUNTER_KEY,
-  GUARDIAN_HBR_READ_TASK_ID,
-} from "@/lib/daily-guardian-hbr-read";
+import { VNEXPRESS_READ_COUNTER_KEY, VNEXPRESS_READ_TASK_ID } from "@/lib/daily-vnexpress-read";
+import { FOOTBALL_READ_COUNTER_KEY, FOOTBALL_READ_TASK_ID } from "@/lib/daily-football-read";
 import {
   IELTS_READING_DAILY_TASK_ID,
   IELTS_READING_QUESTIONS_COUNTER_KEY,
@@ -61,8 +55,8 @@ export type CounterTaskConfig = {
 
 /** Counter-backed tasks — threshold lives on template `target_count`. */
 export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
-  [ENGOO_READ_TASK_ID]: { counterKey: ENGOO_READ_COUNTER_KEY },
-  [GUARDIAN_HBR_READ_TASK_ID]: { counterKey: GUARDIAN_HBR_READ_COUNTER_KEY },
+  [VNEXPRESS_READ_TASK_ID]: { counterKey: VNEXPRESS_READ_COUNTER_KEY },
+  [FOOTBALL_READ_TASK_ID]: { counterKey: FOOTBALL_READ_COUNTER_KEY },
   [IELTS_READING_DAILY_TASK_ID]: { counterKey: IELTS_READING_QUESTIONS_COUNTER_KEY },
   [IELTS_LISTENING_DAILY_TASK_ID]: { counterKey: IELTS_LISTENING_QUESTIONS_COUNTER_KEY },
   vocab_10: { counterKey: "vocab_ai" },
@@ -113,17 +107,17 @@ export function syncDiaryWordCounter(wordCount: number): void {
   });
 }
 
-const ENGOO_READ_COUNT_STORAGE_PREFIX = "engoo_read_counted_v1_";
+const VNEXPRESS_READ_COUNT_STORAGE_PREFIX = "vnexpress_read_counted_v1_";
 
-/** +1 toward Daily News daily read (one Engoo article per day). */
-export function tryIncrementEngooReadCounter(masterId: string): void {
+/** +1 toward the VnExpress daily read (distinct stories per day). */
+export function tryIncrementVnexpressReadCounter(articleUrl: string): void {
   if (typeof window === "undefined") return;
-  const trimmed = masterId.trim();
+  const trimmed = articleUrl.trim();
   if (!trimmed) return;
-  const dedupeKey = `${ENGOO_READ_COUNT_STORAGE_PREFIX}${localDate()}:${trimmed.toLowerCase()}`;
-  if (sessionStorage.getItem(dedupeKey)) return;
-  sessionStorage.setItem(dedupeKey, "1");
-  void incrementDailyCounter(ENGOO_READ_COUNTER_KEY, ENGOO_READ_TASK_ID);
+  const dedupeKey = `${VNEXPRESS_READ_COUNT_STORAGE_PREFIX}${localDate()}:${trimmed.toLowerCase()}`;
+  if (localStorage.getItem(dedupeKey)) return;
+  localStorage.setItem(dedupeKey, "1");
+  void incrementDailyCounter(VNEXPRESS_READ_COUNTER_KEY, VNEXPRESS_READ_TASK_ID);
 }
 
 /** Publish Task 1 word total after writing autosave (server already set counter). */
@@ -144,21 +138,19 @@ export function publishIeltsWritingWordsCounter(
   });
 }
 
-const NEWS_LONG_READ_COUNT_STORAGE_PREFIX = "news_long_read_counted_v1_";
+const FOOTBALL_READ_COUNT_STORAGE_PREFIX = "football_read_counted_v1_";
 
-/** +1 toward Guardian daily read (2 distinct articles per day). */
-export function tryIncrementGuardianHbrReadCounter(articleUrl: string): void {
+/** +1 toward the Football daily read (distinct bongda.com.vn stories per day). */
+export function tryIncrementFootballReadCounter(articleUrl: string): void {
   if (typeof window === "undefined") return;
   const trimmed = articleUrl.trim();
   if (!trimmed) return;
-  const dedupeKey = `${NEWS_LONG_READ_COUNT_STORAGE_PREFIX}${localDate()}:${trimmed.toLowerCase()}`;
-  if (sessionStorage.getItem(dedupeKey)) return;
-  sessionStorage.setItem(dedupeKey, "1");
-  void incrementDailyCounter(GUARDIAN_HBR_READ_COUNTER_KEY, GUARDIAN_HBR_READ_TASK_ID);
+  const dedupeKey = `${FOOTBALL_READ_COUNT_STORAGE_PREFIX}${localDate()}:${trimmed.toLowerCase()}`;
+  if (localStorage.getItem(dedupeKey)) return;
+  localStorage.setItem(dedupeKey, "1");
+  void incrementDailyCounter(FOOTBALL_READ_COUNTER_KEY, FOOTBALL_READ_TASK_ID);
 }
 
-/** @deprecated Use {@link tryIncrementGuardianHbrReadCounter}. */
-export const tryIncrementGuardianReadCounter = tryIncrementGuardianHbrReadCounter;
 
 /** +N toward IELTS Reading daily task (13 questions, any passages). */
 export async function addIeltsReadingQuestionCounter(

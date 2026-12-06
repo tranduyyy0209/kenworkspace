@@ -1071,10 +1071,6 @@ export function EngooLessonClient({ masterId }: { masterId: string }) {
       if (lessonLoadGen.current.isStale(loadGen)) return;
       setData(payload);
       storeEngooCallContext(masterId, payload);
-      void import("@/components/daily-tasks/daily-tasks-auto-detect").then(
-        ({ tryIncrementEngooReadCounter }) =>
-          tryIncrementEngooReadCounter(masterId),
-      );
     } catch {
       if (!lessonLoadGen.current.isStale(loadGen)) {
         setError("Network error.");

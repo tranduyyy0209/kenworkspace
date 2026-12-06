@@ -43,6 +43,8 @@ export type StreakInput = {
     /** How many calendar days back to scan. 90 covers ~3 months which is plenty
      *  for both current-streak and longest-streak in this dataset. */
     lookbackDays?: number;
+    /** Tasks scheduled on a date (weekday-only tasks); default templateCount every day. */
+    scheduledCountForDate?: (date: string) => number;
 };
 
 export type StreakStatus =
@@ -84,12 +86,18 @@ export function computeStreak(input: StreakInput): StreakOutput {
         templateCount,
         thresholdPct = 100,
         lookbackDays = 90,
+        scheduledCountForDate,
     } = input;
 
-    const minRequired = Math.max(
-        1,
-        Math.ceil((templateCount || 5) * (thresholdPct / 100)),
-    );
+    const requiredFor = (date: string) =>
+        Math.max(
+            1,
+            Math.ceil(
+                ((scheduledCountForDate ? scheduledCountForDate(date) : templateCount) || 5) *
+                    (thresholdPct / 100),
+            ),
+        );
+    const minRequired = requiredFor(today);
 
     // Earliest date the user has any activity. Days older than this are
     // "before the user signed up" — they're not misses, just pre-history.
@@ -117,7 +125,7 @@ export function computeStreak(input: StreakInput): StreakOutput {
         // Walked past the user's first-ever activity → stop, the user wasn't
         // around earlier so don't count those days as misses.
         if (oldestActivity !== null && day < oldestActivity) break;
-        const complete = isComplete(completionsByDate, day, minRequired);
+        const complete = isComplete(completionsByDate, day, requiredFor(day));
 
         if (complete) {
             currentRun += 1;
@@ -151,7 +159,7 @@ export function computeStreak(input: StreakInput): StreakOutput {
     cursor = today;
     for (let i = 0; i < lookbackDays; i += 1) {
         const day = cursor;
-        const complete = isComplete(completionsByDate, day, minRequired);
+        const complete = isComplete(completionsByDate, day, requiredFor(day));
 
         if (complete) {
             runHere += 1;
@@ -189,7 +197,7 @@ export function computeStreak(input: StreakInput): StreakOutput {
     const yesterdayMissed = !isComplete(
         completionsByDate,
         addDays(today, -1),
-        minRequired,
+        requiredFor(addDays(today, -1)),
     );
     const todayComplete = isComplete(completionsByDate, today, minRequired);
 

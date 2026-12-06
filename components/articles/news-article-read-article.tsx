@@ -2,7 +2,7 @@
 
 import type { RefObject } from "react";
 import dynamic from "next/dynamic";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { ArticleReadBody } from "@/components/articles/article-read-body";
 import { ARTICLE_READ_BODY_CLASS } from "@/lib/article-read-body-class";
 
@@ -22,25 +22,16 @@ const ArticleListenPlayer = dynamic(
   },
 );
 
-const ArticleReadingPractice = dynamic(
-  () =>
-    import("@/components/articles/article-reading-practice").then(
-      (m) => m.ArticleReadingPractice,
-    ),
-  { ssr: false },
-);
-
 type Props = {
   cacheKey: string;
   title: string;
   html: string;
   kicker: string;
+  /** Kept for callers; not used by the card itself. */
   sourceUrl?: string | null;
   articleBodyRef: RefObject<HTMLDivElement | null>;
   bodyContentReadyRef: RefObject<(() => void) | null>;
   bodyClassName?: string;
-  /** Show IELTS Reading practice below the article body. */
-  readingPractice?: boolean;
 };
 
 /** Article card body shared by Guardian and BBC reader pages. */
@@ -49,13 +40,10 @@ export function NewsArticleReadArticle({
   title,
   html,
   kicker,
-  sourceUrl,
   articleBodyRef,
   bodyContentReadyRef,
   bodyClassName = ARTICLE_READ_BODY_CLASS,
-  readingPractice = true,
 }: Props) {
-  const [readingExamActive, setReadingExamActive] = useState(false);
   const notifyBodyContentReady = useCallback(() => {
     bodyContentReadyRef.current?.();
   }, [bodyContentReadyRef]);
@@ -76,31 +64,14 @@ export function NewsArticleReadArticle({
         <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-500 dark:text-zinc-400">
           {kicker}
         </p>
-        {!readingExamActive ? (
-          <>
-            <hr className="my-8 border-0 border-t border-zinc-200/80 dark:border-zinc-700/80 sm:my-10" />
-            <ArticleReadBody
-              key={cacheKey}
-              html={html}
-              bodyRef={articleBodyRef}
-              className={bodyClassName}
-              onContentReady={notifyBodyContentReady}
-            />
-          </>
-        ) : null}
-        {readingPractice && html.trim() ? (
-          <ArticleReadingPractice
-            key={cacheKey}
-            cacheKey={cacheKey}
-            title={title}
-            html={html}
-            sourceUrl={sourceUrl}
-            articleBodyRef={articleBodyRef}
-            bodyClassName={bodyClassName}
-            onContentReady={notifyBodyContentReady}
-            onExamActiveChange={setReadingExamActive}
-          />
-        ) : null}
+        <hr className="my-8 border-0 border-t border-zinc-200/80 dark:border-zinc-700/80 sm:my-10" />
+        <ArticleReadBody
+          key={cacheKey}
+          html={html}
+          bodyRef={articleBodyRef}
+          className={bodyClassName}
+          onContentReady={notifyBodyContentReady}
+        />
       </article>
     </div>
   );

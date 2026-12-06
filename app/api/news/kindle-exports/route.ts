@@ -15,7 +15,7 @@ const MAX_BATCHES_PER_USER = 200;
 const itemSchema = z.object({
     title: z.string().trim().min(1).max(600),
     url: z.string().trim().min(1).max(8000),
-    source: z.enum(["engoo", "guardian", "hbr"]),
+    source: z.enum(["engoo", "guardian", "hbr", "bongda", "vnexpress"]),
 });
 
 const postSchema = z.object({
@@ -41,7 +41,7 @@ function rowToRecord(r: {
             !it
             || typeof it.title !== "string"
             || typeof it.url !== "string"
-            || !["engoo", "guardian", "hbr"].includes(it.source)
+            || !["engoo", "guardian", "hbr", "bongda", "vnexpress"].includes(it.source)
         )
             return null;
     }
