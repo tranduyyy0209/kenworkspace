@@ -1,5 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readVideoResume, saveVideoResume } from "@/lib/yt-resume";
+import { addYoutubeWatchMinute } from "@/components/daily-tasks/daily-tasks-auto-detect";
+import { hasEnglishCaptions } from "@/lib/yt-english-captions";
 import {
   FastForward, Maximize2, Minimize2, Pause, Play, Rewind, Volume2, VolumeX, X,
   Subtitles, Settings, ListPlus, UserPlus, UserCheck, Loader2,
@@ -96,6 +99,8 @@ export function YouTubePlayer({
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const scrubRef = useRef(false);
   const [ready, setReady] = useState(false);
+  /** YouTube IFrame error code (2, 5, 100, 101, 150…) for the current video. */
+  const [errorCode, setErrorCode] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -108,6 +113,9 @@ export function YouTubePlayer({
   const [ccEnabled, setCcEnabled] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const videoIdRef = useRef(videoId);
+  videoIdRef.current = videoId;
+  const lastResumeSaveRef = useRef(0);
 
   // Register as the active player owner for the lifetime of this component
   useEffect(() => {
@@ -116,7 +124,10 @@ export function YouTubePlayer({
       // Save final position to context before handing back to dock
       try {
         const finalTime = playerRef.current?.getCurrentTime() ?? latestCurrentTimeRef.current;
-        if (playerRef.current) releaseSoftPause(playerRef.current);
+        if (playerRef.current) {
+          saveVideoResume(videoIdRef.current, finalTime, playerRef.current.getDuration());
+          releaseSoftPause(playerRef.current);
+        }
         updatePlaybackState({ currentTime: finalTime, playing: false, ready: false });
       } catch { /* ignore */ }
       activePlayerRef.current = null;
@@ -131,8 +142,11 @@ export function YouTubePlayer({
     const host = containerRef.current;
     if (!host) return;
 
-    // Capture the resume position at effect-run time using the always-current ref
-    const resumeTime = latestCurrentTimeRef.current;
+    setErrorCode(null);
+    // Resume where the dock (same video) left off, else where this video was
+    // last stopped (lib/yt-resume).
+    const handoffTime = latestCurrentTimeRef.current;
+    const resumeTime = handoffTime > 2 ? handoffTime : readVideoResume(videoId);
 
     loadYoutubeIframeApi().then(() => {
       if (cancelled || !window.YT?.Player) return;
@@ -156,6 +170,13 @@ export function YouTubePlayer({
             : {}),
         },
         events: {
+          onError: (e) => {
+            if (cancelled) return;
+            setErrorCode(e.data);
+            setReady(true);
+            setPlaying(false);
+            updatePlaybackState({ playing: false });
+          },
           onReady: (e) => {
             if (cancelled) return;
             playerRef.current = e.target;
@@ -181,6 +202,7 @@ export function YouTubePlayer({
           onStateChange: (e) => {
             if (cancelled) return;
             if (e.data === YT_STATE_ENDED) {
+              saveVideoResume(videoId, 0, 0);
               releaseSoftPause(e.target);
               setPlaying(false);
               updatePlaybackState({ playing: false });
@@ -215,7 +237,12 @@ export function YouTubePlayer({
 
     return () => {
       cancelled = true;
-      if (playerRef.current) releaseSoftPause(playerRef.current);
+      if (playerRef.current) {
+        try {
+          saveVideoResume(videoId, playerRef.current.getCurrentTime(), playerRef.current.getDuration());
+        } catch { /* player not ready */ }
+        releaseSoftPause(playerRef.current);
+      }
       try { playerRef.current?.destroy(); } catch { /* ignore */ }
       playerRef.current = null;
     };
@@ -233,6 +260,12 @@ export function YouTubePlayer({
         setCurrentTime(t);
         updatePlaybackState({ currentTime: t });
         const d = p.getDuration();
+        // Remember the position every ~5 s (also covers closing the tab).
+        // Skip the first seconds so a not-yet-seeked player never wipes the saved spot.
+        if (t >= 5 && Date.now() - lastResumeSaveRef.current > 5000) {
+          lastResumeSaveRef.current = Date.now();
+          saveVideoResume(videoIdRef.current, t, d);
+        }
         if (isFinite(d) && d > 0) {
           setDuration(d);
           updatePlaybackState({ duration: d });
@@ -241,6 +274,29 @@ export function YouTubePlayer({
     }, 250);
     return () => { if (tickRef.current) clearInterval(tickRef.current); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Daily "English video" task: one minute per 60 s actually played on
+  // /videos, only for videos with English captions (paused, buffering or
+  // errored time does not count).
+  useEffect(() => {
+    let playedSec = 0;
+    const id = setInterval(() => {
+      const p = playerRef.current;
+      if (!p) return;
+      try {
+        if (p.getPlayerState() !== YT_STATE_PLAYING || isSoftPaused(p)) return;
+        if (!hasEnglishCaptions(videoIdRef.current)) return;
+      } catch {
+        return;
+      }
+      playedSec += 1;
+      if (playedSec >= 60) {
+        playedSec = 0;
+        addYoutubeWatchMinute();
+      }
+    }, 1000);
+    return () => clearInterval(id);
   }, []);
 
   // Keep local currentTime in sync with shared state (e.g. dock sought while main is playing)
@@ -446,6 +502,32 @@ export function YouTubePlayer({
           </div>
         )}
 
+        {/* YouTube refused to play this video here */}
+        {errorCode != null && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black px-6 text-center">
+            <p className="max-w-md text-sm font-semibold text-white">
+              {errorCode === 100
+                ? "This video was removed or made private."
+                : errorCode === 101 || errorCode === 150 || errorCode === 152 || errorCode === 153
+                  ? "The owner doesn't allow this video to play outside YouTube."
+                  : "YouTube couldn't play this video here."}
+            </p>
+            {errorCode !== 100 && (
+              <p className="max-w-md text-xs text-zinc-400">The transcript and saved words still work alongside it.</p>
+            )}
+            <a
+              href={`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}${
+                readVideoResume(videoId) > 0 ? `&t=${Math.floor(readVideoResume(videoId))}s` : ""
+              }`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-900 hover:bg-zinc-200"
+            >
+              Watch on YouTube
+            </a>
+          </div>
+        )}
+
         {/* Close button */}
         <button
           onClick={onClose}
@@ -458,7 +540,7 @@ export function YouTubePlayer({
       {/* Controls bar */}
       <div className="youtube-app-player-controls shrink-0 bg-zinc-900 border-t border-zinc-800 px-3 py-2 flex flex-col gap-1.5">
         {/* Seek bar (hidden for live streams) */}
-        {isLive ? (
+        {isLive && errorCode == null ? (
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold bg-red-600 text-white">
               <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse inline-block" />

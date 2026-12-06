@@ -15,6 +15,11 @@ import {
   VNEXPRESS_READ_TASK_ID,
 } from "@/lib/daily-vnexpress-read";
 import {
+  YOUTUBE_WATCH_COUNTER_KEY,
+  YOUTUBE_WATCH_DAILY_TARGET,
+  YOUTUBE_WATCH_TASK_ID,
+} from "@/lib/daily-youtube-watch";
+import {
   IELTS_READING_DAILY_TASK_ID,
   IELTS_READING_QUESTIONS_COUNTER_KEY,
 } from "@/lib/daily-ielts-reading-task";
@@ -32,6 +37,7 @@ import {
 export const DAILY_COUNTER_TASKS: Record<string, { counterKey: string }> = {
   [VNEXPRESS_READ_TASK_ID]: { counterKey: VNEXPRESS_READ_COUNTER_KEY },
   [FOOTBALL_READ_TASK_ID]: { counterKey: FOOTBALL_READ_COUNTER_KEY },
+  [YOUTUBE_WATCH_TASK_ID]: { counterKey: YOUTUBE_WATCH_COUNTER_KEY },
   [IELTS_READING_DAILY_TASK_ID]: { counterKey: IELTS_READING_QUESTIONS_COUNTER_KEY },
   [IELTS_LISTENING_DAILY_TASK_ID]: { counterKey: IELTS_LISTENING_QUESTIONS_COUNTER_KEY },
   vocab_10: { counterKey: "vocab_ai" },
@@ -83,6 +89,7 @@ export async function resolveCounterTaskThreshold(
   if (taskKey === "chess_puzzles_15") {
     return CHESS_PUZZLES_DAILY_TARGET;
   }
+  if (taskKey === YOUTUBE_WATCH_TASK_ID) return YOUTUBE_WATCH_DAILY_TARGET;
 
   return null;
 }
@@ -99,6 +106,7 @@ export function effectiveCounterTargetCount(
     return seed.target_count;
   }
   if (taskId === "chess_puzzles_15") return CHESS_PUZZLES_DAILY_TARGET;
+  if (taskId === YOUTUBE_WATCH_TASK_ID) return YOUTUBE_WATCH_DAILY_TARGET;
   return null;
 }
 

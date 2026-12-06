@@ -3,6 +3,7 @@ import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import { broadcastDailyCounterUpdate } from "@/lib/daily-task-counter-broadcast";
 import { VNEXPRESS_READ_COUNTER_KEY, VNEXPRESS_READ_TASK_ID } from "@/lib/daily-vnexpress-read";
 import { FOOTBALL_READ_COUNTER_KEY, FOOTBALL_READ_TASK_ID } from "@/lib/daily-football-read";
+import { YOUTUBE_WATCH_COUNTER_KEY, YOUTUBE_WATCH_TASK_ID } from "@/lib/daily-youtube-watch";
 import {
   IELTS_READING_DAILY_TASK_ID,
   IELTS_READING_QUESTIONS_COUNTER_KEY,
@@ -57,6 +58,7 @@ export type CounterTaskConfig = {
 export const COUNTER_TASKS: Record<string, CounterTaskConfig> = {
   [VNEXPRESS_READ_TASK_ID]: { counterKey: VNEXPRESS_READ_COUNTER_KEY },
   [FOOTBALL_READ_TASK_ID]: { counterKey: FOOTBALL_READ_COUNTER_KEY },
+  [YOUTUBE_WATCH_TASK_ID]: { counterKey: YOUTUBE_WATCH_COUNTER_KEY },
   [IELTS_READING_DAILY_TASK_ID]: { counterKey: IELTS_READING_QUESTIONS_COUNTER_KEY },
   [IELTS_LISTENING_DAILY_TASK_ID]: { counterKey: IELTS_LISTENING_QUESTIONS_COUNTER_KEY },
   vocab_10: { counterKey: "vocab_ai" },
@@ -118,6 +120,12 @@ export function tryIncrementVnexpressReadCounter(articleUrl: string): void {
   if (localStorage.getItem(dedupeKey)) return;
   localStorage.setItem(dedupeKey, "1");
   void incrementDailyCounter(VNEXPRESS_READ_COUNTER_KEY, VNEXPRESS_READ_TASK_ID);
+}
+
+/** +1 minute toward the YouTube daily watch (called per 60 s of playback). */
+export function addYoutubeWatchMinute(): void {
+  if (typeof window === "undefined") return;
+  void incrementDailyCounter(YOUTUBE_WATCH_COUNTER_KEY, YOUTUBE_WATCH_TASK_ID);
 }
 
 /** Publish Task 1 word total after writing autosave (server already set counter). */

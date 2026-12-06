@@ -714,6 +714,32 @@ export default function VideosPage() {
           </div>
         ))}
 
+        {/* Playlists added from YouTube (follow the YouTube list, read-only) */}
+        {playlists.map((pl) => (
+          <div key={pl.playlistId} className="group flex items-center">
+            <button
+              onClick={() => selectView({ type: "playlist", id: pl.playlistId })}
+              className={navBtn(view.type === "playlist" && view.id === pl.playlistId)}
+            >
+              <Youtube className="h-4 w-4 shrink-0 text-red-500" aria-label="YouTube playlist" />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium leading-tight">{pl.title}</p>
+                <p className="text-[10px] text-zinc-400 truncate">YouTube · {pl.channelTitle} · {pl.videoCount}v</p>
+              </div>
+            </button>
+            <button
+              onClick={async () => {
+                await removeYTPlaylist(pl.playlistId).catch(() => toast.error("Failed"));
+                setPlaylists((p) => p.filter((x) => x.playlistId !== pl.playlistId));
+                if (view.type === "playlist" && view.id === pl.playlistId) setView({ type: "all" });
+              }}
+              className="mr-2 rounded p-1 text-zinc-300 dark:text-zinc-600 opacity-100 hover:text-red-500 transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ))}
+
         {/* New playlist */}
         <button
           onClick={() => {
@@ -766,35 +792,6 @@ export default function VideosPage() {
         )}
       </SidebarSection>
 
-      {/* ── YT PLAYLISTS ── only show when non-empty */}
-      {playlists.length > 0 && (
-        <SidebarSection label="YT Playlists" count={playlists.length} defaultOpen>
-          {playlists.map((pl) => (
-            <div key={pl.playlistId} className="group flex items-center">
-              <button
-                onClick={() => selectView({ type: "playlist", id: pl.playlistId })}
-                className={navBtn(view.type === "playlist" && view.id === pl.playlistId)}
-              >
-                <ListVideo className="h-4 w-4 shrink-0 opacity-50" />
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-medium leading-tight">{pl.title}</p>
-                  <p className="text-[10px] text-zinc-400 truncate">{pl.channelTitle} · {pl.videoCount}v</p>
-                </div>
-              </button>
-              <button
-                onClick={async () => {
-                  await removeYTPlaylist(pl.playlistId).catch(() => toast.error("Failed"));
-                  setPlaylists((p) => p.filter((x) => x.playlistId !== pl.playlistId));
-                  if (view.type === "playlist" && view.id === pl.playlistId) setView({ type: "all" });
-                }}
-                className="mr-2 rounded p-1 text-zinc-300 dark:text-zinc-600 opacity-100 hover:text-red-500 transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ))}
-        </SidebarSection>
-      )}
     </>
   );
 

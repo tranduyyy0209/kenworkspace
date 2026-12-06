@@ -5,7 +5,7 @@
  * (Vietnam time).
  *
  * IELTS rotation (2026-12-06): Mon/Wed/Fri Reading + Speaking,
- * Tue/Thu/Sat Writing + Listening, Sunday off.
+ * Tue/Thu/Sat Writing + Listening, Sunday off. Sunday: Plan week.
  */
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 
@@ -14,6 +14,7 @@ export const DAILY_TASK_WEEKDAYS: Record<string, readonly number[]> = {
   ielts_speaking_practice: [1, 3, 5],
   ielts_watch: [2, 4, 6], // IELTS Writing
   ielts_listening_part: [2, 4, 6],
+  plan_week: [0], // Sunday: plan next week in the calendar
 };
 
 /** Weekday (0 = Sunday) of a `YYYY-MM-DD` calendar date. */
