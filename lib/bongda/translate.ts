@@ -22,6 +22,8 @@ async function translateChunk(text: string, sl: string, tl: string): Promise<str
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
         body: new URLSearchParams({ q: text }),
+        // A stalled request must not hold the whole list up.
+        signal: AbortSignal.timeout(10_000),
       });
       status = res.status;
       if (res.ok) {

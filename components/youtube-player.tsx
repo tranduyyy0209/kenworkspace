@@ -112,6 +112,10 @@ export function YouTubePlayer({
   const [speed, setSpeed] = useState(1);
   const [ccEnabled, setCcEnabled] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  /** Fullscreen + playing + mouse still: the control bar and close button fade out. */
+  const [controlsIdle, setControlsIdle] = useState(false);
+  const idleTimerRef = useRef<number | null>(null);
+  const overControlsRef = useRef(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const videoIdRef = useRef(videoId);
   videoIdRef.current = videoId;
@@ -436,6 +440,24 @@ export function YouTubePlayer({
     };
   }, []);
 
+  const canIdle = fullscreen && playing && !showSettings;
+  /** Show the controls now; hide them again after a few still seconds (fullscreen, playing). */
+  const wakeControls = useCallback(() => {
+    setControlsIdle(false);
+    if (idleTimerRef.current != null) window.clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = null;
+    if (!canIdle) return;
+    idleTimerRef.current = window.setTimeout(() => {
+      if (!overControlsRef.current) setControlsIdle(true);
+    }, 2500);
+  }, [canIdle]);
+  useEffect(() => {
+    wakeControls();
+    return () => {
+      if (idleTimerRef.current != null) window.clearTimeout(idleTimerRef.current);
+    };
+  }, [wakeControls]);
+
   /** Keep IFrame API player sized to the video area; zoom in fullscreen to crop black bars. */
   useEffect(() => {
     if (!ready) return;
@@ -485,7 +507,11 @@ export function YouTubePlayer({
   return (
     <div
       ref={wrapperRef}
-      className="youtube-app-player-stage flex flex-col w-full h-full bg-black rounded-xl overflow-hidden"
+      className={`youtube-app-player-stage flex flex-col w-full h-full bg-black rounded-xl overflow-hidden${
+        controlsIdle && canIdle ? " is-idle" : ""
+      }`}
+      onMouseMove={wakeControls}
+      onPointerDown={wakeControls}
     >
       {/* Player area */}
       <div className="youtube-app-player-area relative flex-1 min-h-0 bg-black">
@@ -531,14 +557,22 @@ export function YouTubePlayer({
         {/* Close button */}
         <button
           onClick={onClose}
-          className="absolute top-3 right-3 z-20 rounded-full bg-black/60 p-1.5 text-white hover:bg-black/80 transition-colors"
+          className="youtube-app-player-close absolute top-3 right-3 z-20 rounded-full bg-black/60 p-1.5 text-white hover:bg-black/80 transition-colors"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
       {/* Controls bar */}
-      <div className="youtube-app-player-controls shrink-0 bg-zinc-900 border-t border-zinc-800 px-3 py-2 flex flex-col gap-1.5">
+      <div
+        className="youtube-app-player-controls shrink-0 bg-zinc-900 border-t border-zinc-800 px-3 py-2 flex flex-col gap-1.5"
+        onMouseEnter={() => {
+          overControlsRef.current = true;
+        }}
+        onMouseLeave={() => {
+          overControlsRef.current = false;
+        }}
+      >
         {/* Seek bar (hidden for live streams) */}
         {isLive && errorCode == null ? (
           <div className="flex items-center gap-2">

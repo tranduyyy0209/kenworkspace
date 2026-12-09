@@ -51,6 +51,8 @@ export function VnexpressDailyNewsPanel() {
   const kindle = useNewsKindleBasket();
   const [readUrls, setReadUrls] = useState<Set<string>>(new Set());
   const [reload, setReload] = useState(0);
+  /** A list request is running (the cached list may be on screen meanwhile). */
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     setReadUrls(vnexpressClient.readReadUrls());
@@ -62,7 +64,8 @@ export function VnexpressDailyNewsPanel() {
   useEffect(() => {
     let alive = true;
     setError(null);
-    fetch("/api/vnexpress/list")
+    setRefreshing(true);
+    fetch("/api/vnexpress/list", { cache: "no-store" })
       .then(async (r) => {
         const d = (await r.json()) as { items?: VnexpressListItemEn[]; error?: string };
         if (!alive) return;
@@ -72,7 +75,8 @@ export function VnexpressDailyNewsPanel() {
           vnexpressClient.writeCachedList(d.items ?? []);
         }
       })
-      .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)));
+      .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => alive && setRefreshing(false));
     return () => {
       alive = false;
     };
@@ -119,10 +123,12 @@ export function VnexpressDailyNewsPanel() {
             <button
               type="button"
               onClick={() => setReload((n) => n + 1)}
+              disabled={refreshing}
               aria-label={vi ? "Tải lại" : "Reload"}
+              title={refreshing ? (vi ? "Đang tải bài mới…" : "Loading new stories…") : undefined}
               className="shrink-0 rounded-xl border border-zinc-200 px-3 text-zinc-500 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
             >
-              <RefreshCw className="h-4 w-4" />
+              <RefreshCw className={`h-4 w-4${refreshing ? " animate-spin" : ""}`} />
             </button>
           </div>
           {showKindleChrome ? (

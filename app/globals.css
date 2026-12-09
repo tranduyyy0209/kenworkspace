@@ -1091,6 +1091,7 @@ body {
 }
 
 .article-read-content .article-listen-sentence.is-active,
+.football-read-content .article-listen-sentence.is-active,
 .article-listen-popup-body .article-listen-sentence.is-active {
   border-radius: 3px;
   background-color: #fff9c4;
@@ -1098,6 +1099,7 @@ body {
 }
 
 .dark .article-read-content .article-listen-sentence.is-active,
+.dark .football-read-content .article-listen-sentence.is-active,
 .dark .article-listen-popup-body .article-listen-sentence.is-active {
   background-color: rgb(253 230 138 / 0.5);
   color: rgb(9 9 11);
@@ -1641,7 +1643,27 @@ mark.essay-note-mark,
 .youtube-app-player-stage:fullscreen .youtube-app-player-controls,
 .youtube-app-player-stage:-webkit-full-screen .youtube-app-player-controls,
 .youtube-app-player-stage:-moz-full-screen .youtube-app-player-controls {
-  flex-shrink: 0;
+  /* Float over the video so hiding it gives the whole screen to the video */
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  background: rgb(24 24 27 / 0.88);
+  transition: opacity 0.3s ease;
+}
+.youtube-app-player-stage .youtube-app-player-close {
+  transition: opacity 0.3s ease;
+}
+/* Fullscreen, playing, mouse still: hide the bar, close button and cursor */
+.youtube-app-player-stage.is-idle .youtube-app-player-controls,
+.youtube-app-player-stage.is-idle .youtube-app-player-close {
+  opacity: 0;
+  pointer-events: none;
+}
+.youtube-app-player-stage.is-idle,
+.youtube-app-player-stage.is-idle * {
+  cursor: none;
 }
 
 /* Watch party: true viewport fill in Element.requestFullscreen — avoids empty band under controls */

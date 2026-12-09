@@ -252,6 +252,30 @@ function SidebarSection({ label, count, children, defaultOpen = true }: {
   );
 }
 
+// ─── Last video (reopened after closing the tab) ─────────────────────────────
+
+/** The video that was open when the tab closed; its position is in lib/yt-resume. */
+const LAST_VIDEO_KEY = "ken_yt_last_video_v1";
+
+function readLastVideo(): (YTVideo | YTSavedVideo) | null {
+  try {
+    const raw = localStorage.getItem(LAST_VIDEO_KEY);
+    const v = raw ? (JSON.parse(raw) as YTVideo | YTSavedVideo) : null;
+    return v && typeof v.videoId === "string" && v.videoId ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastVideo(v: (YTVideo | YTSavedVideo) | null): void {
+  try {
+    if (v) localStorage.setItem(LAST_VIDEO_KEY, JSON.stringify(v));
+    else localStorage.removeItem(LAST_VIDEO_KEY);
+  } catch {
+    /* quota or private mode */
+  }
+}
+
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function VideosPage() {
@@ -438,6 +462,25 @@ export default function VideosPage() {
       publishedAt: "publishedAt" in v ? v.publishedAt : undefined,
     };
   }
+
+  // Reopen the video that was open when the tab was closed. The player context
+  // restores its queue from storage; open the player on it if it is that video
+  // (the position comes from lib/yt-resume).
+  const lastVideoRestoredRef = useRef(false);
+  useEffect(() => {
+    if (lastVideoRestoredRef.current || playingVideo) return;
+    const cur = ytCtx.current;
+    if (!cur) return;
+    lastVideoRestoredRef.current = true;
+    const last = readLastVideo();
+    if (last && last.videoId === cur.videoId) setPlayingVideo(last);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ytCtx.current?.videoId]);
+
+  // Remember the open video; closing the player (✕) forgets it.
+  useEffect(() => {
+    if (playingVideo) writeLastVideo(playingVideo);
+  }, [playingVideo]);
 
   // Keep inline player in sync when queue auto-advances (dock or ended handler).
   useEffect(() => {
@@ -903,6 +946,7 @@ export default function VideosPage() {
                   onClose={() => {
                     setPlayingVideo(null);
                     setPlayerMinimized(false);
+                    writeLastVideo(null);
                   }}
                   onAddToPlaylist={() => setAddToPlModal(playingVideo)}
                 />
@@ -938,7 +982,10 @@ export default function VideosPage() {
                     followingChannelId === playingVideo.channelId
                   }
                   onFollowChannel={handleFollowChannel}
-                  onClose={() => setPlayingVideo(null)}
+                  onClose={() => {
+                    setPlayingVideo(null);
+                    writeLastVideo(null);
+                  }}
                   onAddToPlaylist={() => setAddToPlModal(playingVideo)}
                 />
                 <a
