@@ -3,10 +3,10 @@ import { z } from "zod";
 import { NO_STORE_HEADERS } from "@/lib/chess/puzzles-api/constants";
 import { isTacticsTableMissing, listTactics } from "@/lib/chess/tactics/repo";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { TACTIC_RATING_BAND } from "@/lib/chess/tactics/rating";
+import { MIN_TACTIC_RATING } from "@/lib/chess/tactics/rating";
 
 /**
- * GET /api/chess/tactics?themes=fork,mateIn2&owner=me|opp&status=unsolved|solved|all&band=target|all
+ * GET /api/chess/tactics?themes=fork,mateIn2&owner=me|opp&status=unsolved|solved|all
  *                       &sort=newest|random|hardest&limit=&offset=
  *
  * Tactics from my games, with per-label counts for the filter sidebar.
@@ -17,7 +17,6 @@ const QuerySchema = z.object({
     .optional()
     .transform((s) => (s ?? "").split(",").map((t) => t.trim()).filter((t) => /^[a-zA-Z0-9]+$/.test(t))),
   owner: z.enum(["me", "opp"]).optional(),
-  band: z.enum(["target", "all"]).optional().default("target"),
   status: z.enum(["unsolved", "solved", "all"]).optional().default("unsolved"),
   sort: z.enum(["newest", "random", "hardest"]).optional().default("newest"),
   limit: z
@@ -49,7 +48,7 @@ export async function GET(req: Request): Promise<NextResponse> {
   try {
     const out = await listTactics(user.id, {
       themes: q.themes,
-      rating: q.band === "target" ? TACTIC_RATING_BAND : null,
+      minRating: MIN_TACTIC_RATING,
       owner: q.owner ?? null,
       status: q.status,
       sort: q.sort,

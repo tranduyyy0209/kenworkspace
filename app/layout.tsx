@@ -5,8 +5,7 @@ import { AuthProvider } from "@/lib/auth-context";
 import { I18nProvider } from "@/components/i18n-provider";
 import { ToastProvider } from "@/components/toast-provider";
 import { AuthModalLazy } from "@/components/auth-modal-lazy";
-import { AppShell } from "@/components/app-shell";
-import { RouteScopedProviders } from "@/components/route-scoped-providers";
+import { RootChrome } from "@/components/root-chrome";
 import { SeoJsonLd } from "@/components/seo-json-ld";
 import { ChunkRecovery } from "@/components/chunk-recovery";
 import { getSiteUrl } from "@/lib/site-url";
@@ -122,11 +121,9 @@ export default function RootLayout({ children, }: Readonly<{
         <div className="flex min-h-screen flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 md:h-screen md:min-h-0 md:overflow-hidden">
           <I18nProvider>
             <AuthProvider>
-              <RouteScopedProviders>
-                <ToastProvider />
-                <AuthModalLazy />
-                <AppShell>{children}</AppShell>
-              </RouteScopedProviders>
+              <ToastProvider />
+              <AuthModalLazy />
+              <RootChrome>{children}</RootChrome>
             </AuthProvider>
           </I18nProvider>
         </div>

@@ -10,7 +10,8 @@
  *    against the material before the opponent's last move, so finishing an
  *    exchange they started does not count.
  *
- * One-move captures and mates in one are dropped (./rating isTrivialTactic).
+ * One-move captures, mates in one and anything rated under 1500 are dropped
+ * (./rating).
  *
  * Pure module: no I/O.
  */
@@ -28,7 +29,7 @@ import {
 } from "@/lib/chess/analysis/wintrchess/types/StateTreeNode";
 import { gameIdFromPgnSync as gameIdFromPgn } from "@/lib/chess/game-puzzle-id-server";
 import { MOTIF_VALUE, tagTactic } from "./motifs";
-import { estimateTacticRating, isTrivialTactic } from "./rating";
+import { estimateTacticRating, isTrivialTactic, MIN_TACTIC_RATING } from "./rating";
 
 /** Best move must reach at least this for the side to move (centipawns). */
 const MIN_BEST_CP = 150;
@@ -202,6 +203,8 @@ export function extractTactics(
     });
 
     const themes = [...tags.motifs, tags.phase, tags.length, tags.outcome];
+    const estRating = estimateTacticRating({ fen, solutionMoves: line, themes, mateIn: mateShort });
+    if (estRating < MIN_TACTIC_RATING) continue;
     lastBySide[side] = { ply: i, uci: best.uci };
     const cls = node.state.classification;
     out.push({
@@ -222,7 +225,7 @@ export function extractTactics(
       mateIn: mateShort,
       gapCp: Math.min(MATE_CP, Math.round(bestCp - secondCp)),
       themes,
-      estRating: estimateTacticRating({ fen, solutionMoves: line, themes, mateIn: mateShort }),
+      estRating,
     });
   }
   return out;

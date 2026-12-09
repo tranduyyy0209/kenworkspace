@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { FlashcardHeadwordField } from "@/components/flashcard-headword-field";
 import { toast } from "react-toastify";
-import { Loader2, Search, X } from "lucide-react";
+import { Loader2, Plus, Search, X } from "lucide-react";
 import { VocabYoutubeButton } from "@/components/vocab/VocabYoutubeButton";
 import {
   addFlashcard,
@@ -88,6 +88,11 @@ export function AddFlashcardModal({
   const [placementLoading, setPlacementLoading] = useState(false);
   const [draft, setDraft] = useState<EditableSenseDraft | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  /** Full entry still loading after the quick one was shown. */
+  const [moreLoading, setMoreLoading] = useState(false);
+  /** User changed the card while the full lookup was running: merge, don't replace. */
+  const editedRef = useRef(false);
+  const draftRef = useRef<EditableSenseDraft | null>(null);
   const placementAbortRef = useRef<AbortController | null>(null);
   const contextExampleRef = useRef(initialExample?.trim() ?? "");
   const skipDefineDebounceRef = useRef(false);
@@ -152,39 +157,89 @@ export function AddFlashcardModal({
       const ctrl = new AbortController();
       abortRef.current = ctrl;
 
-      ieltsGuestFetch("/api/define", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ word: w }),
-        signal: ctrl.signal,
-      } as RequestInit)
-        .then((r) => r.json())
-        .then((data) => {
-          if (ctrl.signal.aborted) return;
-          const parsed = data as DictionaryEntry & { error?: string };
-          if (parsed?.error || !parsed?.senses?.length) {
-            setDefError(t("flashcardDefineLoadError"));
-            setEntry(null);
-            return;
-          }
-          const lemma = preserveLemmaCasingFromSelection(
-            w,
-            parsed.word?.trim() || w,
-          );
-          const normalized: DictionaryEntry = {
-            ...parsed,
-            word: lemma,
-          };
+      editedRef.current = false;
+      setMoreLoading(false);
+      const define = (mode: "instant" | "quick" | "full") =>
+        ieltsGuestFetch("/api/define", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(mode === "full" ? { word: w } : { word: w, [mode]: true }),
+          signal: ctrl.signal,
+        } as RequestInit)
+          .then((r) => r.json())
+          .then((data) => {
+            const parsed = data as DictionaryEntry & { error?: string; partial?: boolean };
+            if (parsed?.error || !parsed?.senses?.length) return null;
+            const lemma = preserveLemmaCasingFromSelection(w, parsed.word?.trim() || w);
+            return { entry: { ...parsed, word: lemma } as DictionaryEntry, partial: Boolean(parsed.partial) };
+          });
+
+      // Free dictionary (<1 s) and full AI entry (≈4 s) in parallel: show the
+      // first that arrives, then replace it with the AI one. If the word is
+      // not in the free dictionary, a quick AI core (≈2 s) stands in.
+      let shownFull = false;
+      let shownAny = false;
+      const show = (normalized: DictionaryEntry, partial: boolean) => {
+        if (ctrl.signal.aborted || shownFull) return;
+        if (!partial) shownFull = true;
+        if (!shownAny || !editedRef.current) {
+          const prev = draftRef.current;
+          const keepIdx = prev
+            ? Math.max(0, normalized.senses.findIndex((x) => x.partOfSpeech === prev.sense.partOfSpeech))
+            : 0;
           setEntry(normalized);
-          applySenseToHeading(normalized, 0, example);
-          upsertSearchedWord(normalized).catch(() => {});
+          applySenseToHeading(normalized, keepIdx, prev?.readingExampleHtml ?? example);
+        } else {
+          // Keep the user's edits; only fill lists that are still empty.
+          setEntry(normalized);
+          setDraft((d) => {
+            if (!d) return d;
+            const full = normalized.senses.find((x) => x.partOfSpeech === d.sense.partOfSpeech) ?? normalized.senses[0]!;
+            const fill = (cur: string[] | undefined, next: string[] | undefined) => (cur && cur.length ? cur : next ?? []);
+            return {
+              ...d,
+              wordFamily: d.wordFamily.length ? d.wordFamily : [...(normalized.wordFamily ?? [])],
+              sense: {
+                ...d.sense,
+                collocations: fill(d.sense.collocations, full.collocations),
+                phrasalVerbs: fill(d.sense.phrasalVerbs, full.phrasalVerbs),
+                synonyms: fill(d.sense.synonyms, full.synonyms),
+                antonyms: fill(d.sense.antonyms, full.antonyms),
+                // Keep the user's examples, top up to two from the full lookup.
+                examples: [...d.sense.examples, ...full.examples.filter((x) => !d.sense.examples.includes(x))].slice(0, Math.max(2, d.sense.examples.length)),
+              },
+            };
+          });
+        }
+        if (!shownAny) upsertSearchedWord(normalized).catch(() => {});
+        shownAny = true;
+        setDefLoading(false);
+        setMoreLoading(partial);
+      };
+
+      const quickP = define("instant")
+        .catch(() => null)
+        .then((r) => r ?? (ctrl.signal.aborted ? null : define("quick")))
+        .then((r) => r && show(r.entry, true))
+        .catch(() => {});
+      define("full")
+        .then((r) => {
+          if (r) show(r.entry, r.partial);
+          else if (!shownAny) setDefError(t("flashcardDefineLoadError"));
         })
         .catch((e) => {
           if ((e as Error)?.name === "AbortError") return;
-          setDefError(t("flashcardDefineLoadError"));
+          // The quick entry may still arrive; only report when nothing did.
+          void quickP.then(() => {
+            if (!ctrl.signal.aborted && !shownAny) setDefError(t("flashcardDefineLoadError"));
+          });
         })
         .finally(() => {
-          if (!ctrl.signal.aborted) setDefLoading(false);
+          void quickP.then(() => {
+            if (ctrl.signal.aborted) return;
+            setDefLoading(false);
+            setMoreLoading(false);
+          });
         });
     }, delay);
 
@@ -267,14 +322,19 @@ export function AddFlashcardModal({
     const heading = formatWordWithPosShort(dict.word, sense.partOfSpeech);
     setWord(heading);
     setSelectedSenseIndex(senseIdx);
-    setDraft(
-      entryToEditableDraft(
-        dict,
-        senseIdx,
-        heading,
-        readingHtml ?? example,
-      ),
-    );
+    const draft = entryToEditableDraft(dict, senseIdx, heading, readingHtml ?? example);
+    // The lookup already carries the Vietnamese meaning: no second AI call.
+    const vi = sense.vietnamese?.trim();
+    if (vi && !flashcardMeaningHasVietnamese(draft.sense.meaning)) {
+      const en =
+        parseFlashcardBilingualMeaning(draft.sense.meaning).english.trim() ||
+        draft.sense.meaning.trim();
+      draft.sense = {
+        ...draft.sense,
+        meaning: formatFlashcardBilingualMeaning(dict.word.trim(), vi, en),
+      };
+    }
+    setDraft(draft);
   }
 
   useEffect(() => {
@@ -299,7 +359,7 @@ export function AddFlashcardModal({
         .finally(() => {
           if (!ctrl.signal.aborted) setPlacementLoading(false);
         });
-    }, 650);
+    }, 250);
     return () => {
       clearTimeout(timer);
       ctrl.abort();
@@ -380,6 +440,8 @@ export function AddFlashcardModal({
     viEnrichKeyRef.current = "";
   }, [lookupVersion]);
 
+  draftRef.current = draft;
+
   const canSave =
     !!draft?.word.trim() &&
     !!definitionPlain &&
@@ -404,7 +466,7 @@ export function AddFlashcardModal({
     <div
       className={
         popupWindow
-          ? "flex min-h-screen flex-col bg-white dark:bg-zinc-900"
+          ? "flex h-full flex-col bg-zinc-50 dark:bg-zinc-950"
           : "fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
       }
       onClick={popupWindow ? undefined : onClose}
@@ -415,15 +477,15 @@ export function AddFlashcardModal({
       <div
         className={
           popupWindow
-            ? "flex min-h-screen w-full flex-col overflow-hidden bg-white dark:bg-zinc-900"
+            ? "mx-auto flex h-full w-full max-w-xl flex-col overflow-hidden bg-white shadow-sm ring-1 ring-zinc-200/70 dark:bg-zinc-900 dark:ring-zinc-800"
             : "flex max-h-[min(92vh,900px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
         }
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">
+        <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-5 py-2.5 dark:border-zinc-700">
           <h2
             id="add-flashcard-title"
-            className="text-lg font-semibold text-zinc-900 dark:text-zinc-100"
+            className="text-base font-semibold text-zinc-900 dark:text-zinc-100"
           >
             {t("addNewFlashcard")}
           </h2>
@@ -443,42 +505,31 @@ export function AddFlashcardModal({
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          <div className="space-y-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
+          <div className="space-y-3">
             {(placementLoading || placement) && (
-              <div className="rounded-lg border border-amber-200/80 bg-amber-50/50 px-3 py-2.5 dark:border-amber-800/40 dark:bg-amber-950/20">
-                <p className="text-xs font-semibold uppercase tracking-wide text-amber-900 dark:text-amber-200">
-                  {t("selectSet")}
-                </p>
+              <div className="flex items-center gap-2 rounded-lg border border-amber-200/80 bg-amber-50/50 px-3 py-1.5 text-xs dark:border-amber-800/40 dark:bg-amber-950/20">
                 {placementLoading ? (
-                  <p className="mt-1 flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400">
+                  <span className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     Picking a folder…
-                  </p>
+                  </span>
                 ) : placement ? (
                   <>
-                  <p className="mt-1 text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                    {placement.setName}
-                  </p>
-                  <p className="mt-0.5 text-xs text-amber-900/90 dark:text-amber-200/90">
-                    {t("flashcardPlacementTopic")}:{" "}
-                    {flashcardTopicLabel(placement.register, t)}
-                    {placement.action === "existing" ? (
-                      <span className="text-zinc-600 dark:text-zinc-400">
-                        {" "}
-                        · {t("flashcardPlacementExisting")}
+                    <span className="min-w-0 flex-1 truncate text-zinc-700 dark:text-zinc-300" title={placement.reason}>
+                      Suggested:{" "}
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">{placement.setName}</span>
+                      <span className="text-amber-900/80 dark:text-amber-200/80">
+                        {" "}· {flashcardTopicLabel(placement.register, t)}
+                        {placement.action === "existing" ? ` · ${t("flashcardPlacementExisting")}` : ""}
                       </span>
-                    ) : null}
-                  </p>
-                    <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-                      {placement.reason}
-                    </p>
+                    </span>
                     <button
                       type="button"
                       onClick={() => void applyPlacement()}
-                      className="mt-2 text-sm font-medium text-amber-900 underline-offset-2 hover:underline dark:text-amber-200"
+                      className="shrink-0 rounded-md bg-amber-100 px-2 py-0.5 font-semibold text-amber-900 hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-200"
                     >
-                      Use this collection
+                      Use
                     </button>
                   </>
                 ) : null}
@@ -515,11 +566,11 @@ export function AddFlashcardModal({
                   </button>
                 </div>
               ) : (
-                <>
+                <div className="mt-1 flex gap-2">
                   <select
                     value={selectedSetId}
                     onChange={(e) => setSelectedSetId(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                    className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
                   >
                     <option value="">{t("selectSet")}</option>
                     {sets.map((s) => (
@@ -531,11 +582,13 @@ export function AddFlashcardModal({
                   <button
                     type="button"
                     onClick={() => setShowCreateSet(true)}
-                    className="mt-2 text-sm text-zinc-700 hover:underline dark:text-zinc-400"
+                    title={t("orCreateNewSet")}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
                   >
-                    {t("orCreateNewSet")}
+                    <Plus className="h-4 w-4" />
+                    {t("newSet")}
                   </button>
-                </>
+                </div>
               )}
             </div>
 
@@ -579,7 +632,7 @@ export function AddFlashcardModal({
               ) : null}
             </div>
 
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50/40 p-3 dark:border-zinc-700 dark:bg-zinc-800/25">
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50/40 p-2.5 dark:border-zinc-700 dark:bg-zinc-800/25">
               {defLoading ? (
                 <p className="flex items-center gap-2 text-sm text-zinc-500">
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -590,7 +643,7 @@ export function AddFlashcardModal({
                   {defError}
                 </p>
               ) : entry && draft ? (
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {entry.senses.length > 1 ? (
                     <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                       {t("flashcardSelectSense")}
@@ -611,34 +664,46 @@ export function AddFlashcardModal({
                               : "border-zinc-200 text-zinc-600 hover:bg-white dark:border-zinc-600 dark:text-zinc-300"
                           }`}
                         >
-                          {posLabel(sense.partOfSpeech)} · {sense.level}
+                          {posLabel(sense.partOfSpeech)}
+                          {moreLoading ? "" : ` · ${sense.level}`}
                         </button>
                       ))}
                     </div>
+                  ) : null}
+                  {moreLoading ? (
+                    <p className="flex items-center gap-1.5 text-[11px] text-zinc-400">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Quick dictionary result, improving with AI…
+                    </p>
                   ) : null}
                   <FlashcardHeadwordField
                     word={draft.word}
                     ipa={draft.ipa}
                     partOfSpeech={draft.sense.partOfSpeech}
                     onWordChange={(w) => {
+                      editedRef.current = true;
                       setWord(w);
                       setDraft((d) => (d ? { ...d, word: w } : d));
                     }}
-                    onIpaChange={(ipa) =>
-                      setDraft((d) => (d ? { ...d, ipa } : d))
-                    }
+                    onIpaChange={(ipa) => {
+                      editedRef.current = true;
+                      setDraft((d) => (d ? { ...d, ipa } : d));
+                    }}
                   />
                   <EditableSenseFields
                     sense={draft.sense}
                     wordFamily={draft.wordFamily}
                     readingExampleHtml={draft.readingExampleHtml}
                     meaningLemma={entry.word.trim() || draft.snapshotLemma}
-                    onSenseChange={(sense) =>
-                      setDraft((d) => (d ? { ...d, sense } : d))
-                    }
-                    onWordFamilyChange={(wordFamily) =>
-                      setDraft((d) => (d ? { ...d, wordFamily } : d))
-                    }
+                    compact
+                    onSenseChange={(sense) => {
+                      editedRef.current = true;
+                      setDraft((d) => (d ? { ...d, sense } : d));
+                    }}
+                    onWordFamilyChange={(wordFamily) => {
+                      editedRef.current = true;
+                      setDraft((d) => (d ? { ...d, wordFamily } : d));
+                    }}
                     onReadingExampleChange={(readingExampleHtml) => {
                       setExample(readingExampleHtml);
                       setDraft((d) => (d ? { ...d, readingExampleHtml } : d));
@@ -652,30 +717,25 @@ export function AddFlashcardModal({
               )}
             </div>
 
-            {entry && draft ? (
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                {t("flashcardDictionaryExamplesHint")}
-              </p>
-            ) : null}
           </div>
         </div>
 
-        <div className="shrink-0 border-t border-zinc-200 px-5 py-4 dark:border-zinc-700">
+        <div className="flex shrink-0 items-center gap-3 border-t border-zinc-200 px-5 py-2.5 dark:border-zinc-700">
+          <Link
+            href="/flashcards"
+            onClick={onClose}
+            className="shrink-0 text-xs text-zinc-500 hover:underline dark:text-zinc-400"
+          >
+            {t("goToFlashcards")}
+          </Link>
           <button
             type="button"
             onClick={handleSave}
             disabled={!canSave || saving || defLoading}
-            className="w-full rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+            className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
           >
             {saving ? t("saving") : t("saveButton")}
           </button>
-          <Link
-            href="/flashcards"
-            onClick={onClose}
-            className="mt-3 block text-center text-sm text-zinc-600 hover:underline dark:text-zinc-400"
-          >
-            {t("goToFlashcards")}
-          </Link>
         </div>
       </div>
     </div>

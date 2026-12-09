@@ -3,7 +3,7 @@
  * the latest stories from its news sitemap (robots.txt allows it) and the
  * text of one story. Personal, signed-in reading only.
  */
-import { JSDOM } from "jsdom";
+import { parseHTML } from "linkedom";
 
 const UA = "Mozilla/5.0 (compatible; KenWorkspace/1.0; private in-app article reader)";
 export const BONGDA_SITEMAP_URL = "https://bongda.com.vn/news-sitemap.xml";
@@ -116,7 +116,7 @@ export async function fetchBongdaArticle(url: string): Promise<BongdaArticle> {
     start >= 0 && end > start
       ? `<html>${headEnd > 0 ? html.slice(html.indexOf("<head"), headEnd + 7) : ""}<body>${html.slice(start, end + 10)}</body></html>`
       : html;
-  const doc = new JSDOM(slim, { url }).window.document;
+  const doc = parseHTML(slim).document as unknown as Document;
   const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
   const body = doc.querySelector("section.contentDetail");

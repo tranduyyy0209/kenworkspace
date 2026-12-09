@@ -437,7 +437,7 @@ function GamesPageInner() {
           <div
             key={p.id}
             id={`game-puzzle-card-${i}`}
-            className={i === cursor ? "rounded-xl ring-2 ring-emerald-500 ring-offset-1 dark:ring-offset-zinc-900" : undefined}
+            className={`grid${i === cursor ? " rounded-xl ring-2 ring-emerald-500 ring-offset-1 dark:ring-offset-zinc-900" : ""}`}
           >
             <GamePuzzleCard puzzle={p} onOpen={openPuzzle} />
           </div>

@@ -11,6 +11,6 @@ export default function DefinePopupLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-white dark:bg-zinc-900">{children}</div>
+    <div className="h-full bg-zinc-50 dark:bg-zinc-950">{children}</div>
   );
 }

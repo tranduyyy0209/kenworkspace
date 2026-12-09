@@ -111,8 +111,8 @@ export async function getTacticById(userId: string, id: string): Promise<GameTac
 
 export interface TacticQuery {
   themes: string[];
-  /** Inclusive estimated-rating band; null = any. */
-  rating: { min: number; max: number } | null;
+  /** Lowest estimated rating shown; null = any. */
+  minRating: number | null;
   owner: "me" | "opp" | null;
   status: "unsolved" | "solved" | "all";
   sort: "newest" | "random" | "hardest";
@@ -120,11 +120,11 @@ export interface TacticQuery {
   offset: number;
 }
 
-function filterSql(q: Pick<TacticQuery, "owner" | "status" | "rating">, params: unknown[]): string[] {
+function filterSql(q: Pick<TacticQuery, "owner" | "status" | "minRating">, params: unknown[]): string[] {
   const where = ["user_id = $1", "NOT hidden"];
-  if (q.rating) {
-    params.push(q.rating.min, q.rating.max);
-    where.push(`est_rating BETWEEN $${params.length - 1} AND $${params.length}`);
+  if (q.minRating != null) {
+    params.push(q.minRating);
+    where.push(`est_rating >= $${params.length}`);
   }
   if (q.owner) {
     params.push(q.owner);
@@ -183,7 +183,7 @@ export async function listTactics(
   );
 
   const progParams: unknown[] = [userId];
-  const progWhere = filterSql({ owner: q.owner, status: "all", rating: q.rating }, progParams);
+  const progWhere = filterSql({ owner: q.owner, status: "all", minRating: q.minRating }, progParams);
   const prog = await pgOne<{ total: string | number; solved: string | number }>(
     `SELECT COUNT(*) AS total, COUNT(solved_at) AS solved
        FROM public.chess_game_tactics WHERE ${progWhere.join(" AND ")}`,

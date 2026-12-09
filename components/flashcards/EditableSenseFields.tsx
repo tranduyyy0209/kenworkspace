@@ -159,6 +159,8 @@ export type EditableSenseFieldsProps = {
   showReading?: boolean;
   /** Lemma for `{lemma}: {vi} - {en}` meaning format (tidy / flashcards). */
   meaningLemma?: string;
+  /** Denser layout (add-word popup): meanings in one block, synonyms|antonyms side by side, empty lists hidden. */
+  compact?: boolean;
   onSenseChange: (sense: DictionarySense) => void;
   onWordFamilyChange?: (items: string[]) => void;
   onReadingExampleChange?: (html: string) => void;
@@ -171,6 +173,7 @@ export function EditableSenseFields({
   showWordFamily = true,
   showReading = true,
   meaningLemma = "",
+  compact = false,
   onSenseChange,
   onWordFamilyChange,
   onReadingExampleChange,
@@ -237,8 +240,9 @@ export function EditableSenseFields({
         />
       ) : null}
 
+      <div className={compact ? "rounded-lg border border-zinc-200/80 bg-white px-1.5 py-1 dark:border-zinc-700/80 dark:bg-zinc-900/40" : "space-y-2"}>
       <div>
-        <FieldLabel>{t("flashcardVietnameseMeaning")}</FieldLabel>
+        {compact ? null : <FieldLabel>{t("flashcardVietnameseMeaning")}</FieldLabel>}
         {editing === "vietnamese" ? (
           <textarea
             ref={vietnameseRef}
@@ -258,14 +262,14 @@ export function EditableSenseFields({
           <ReadBlock
             empty={!vietnameseMeaning}
             onEdit={() => setEditing("vietnamese")}
+            className={compact ? `${readBlockClass} text-[15px] font-semibold text-zinc-900 dark:text-zinc-100` : readBlockClass}
           >
             {vietnameseMeaning || "—"}
           </ReadBlock>
         )}
       </div>
-
       <div>
-        <FieldLabel>{t("meaning")}</FieldLabel>
+        {compact ? null : <FieldLabel>{t("meaning")}</FieldLabel>}
         {editing === "meaning" ? (
           <textarea
             ref={meaningRef}
@@ -284,10 +288,12 @@ export function EditableSenseFields({
           <ReadBlock
             empty={!englishMeaning.trim()}
             onEdit={() => setEditing("meaning")}
+            className={compact ? `${readBlockClass} text-zinc-600 dark:text-zinc-400` : readBlockClass}
           >
             {englishMeaning.trim() || "—"}
           </ReadBlock>
         )}
+      </div>
       </div>
 
       <ChipEditor
@@ -312,6 +318,7 @@ export function EditableSenseFields({
         placeholder={chipPh}
       />
 
+      <div className={compact ? "grid grid-cols-2 gap-x-3" : "space-y-2"}>
       <ChipEditor
         label={t("synonyms")}
         value={sense.synonyms}
@@ -333,6 +340,7 @@ export function EditableSenseFields({
         hideWhenEmpty={false}
         placeholder={chipPh}
       />
+      </div>
 
       <ChipEditor
         label={t("paraphrases")}
@@ -341,7 +349,7 @@ export function EditableSenseFields({
         onStartEdit={() => setEditing("paraphrases")}
         onChange={(items) => patch({ paraphrases: items })}
         onDone={() => setEditing(null)}
-        hideWhenEmpty={false}
+        hideWhenEmpty={compact}
         placeholder={chipPh}
       />
 

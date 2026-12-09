@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { requireOpenAiUser } from "@/lib/require-openai-user";
 import { z } from "zod";
 import type { DictionaryEntry, DictionarySense } from "@/lib/types";
-import { fetchDictionaryEntryFromOpenAI } from "@/lib/define-word-openai";
+import { fetchDictionaryEntryFromOpenAI, fetchQuickDictionaryEntry } from "@/lib/define-word-openai";
+import { fetchInstantDictionaryEntry } from "@/lib/define-instant";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -28,6 +29,10 @@ function cacheSet(wordKey: string, value: DictionaryEntry) {
 }
 const requestSchema = z.object({
     word: z.string().min(1),
+    /** Core fields only, about twice as fast; answered with `partial: true` and never cached. */
+    quick: z.boolean().optional(),
+    /** No AI: Free Dictionary + Google translate, well under a second; `partial: true`, may 404. */
+    instant: z.boolean().optional(),
 });
 export async function POST(req: Request) {
     const apiKey = process.env.OPENAI_API_KEY;
@@ -70,9 +75,21 @@ export async function POST(req: Request) {
             }
         }
 
+        if (parsed.data.instant) {
+            const instant = await fetchInstantDictionaryEntry(word);
+            return instant
+                ? NextResponse.json({ ...instant, partial: true })
+                : NextResponse.json({ error: "Not in the free dictionary" }, { status: 404 });
+        }
+
         const auth = await requireOpenAiUser(req);
         if (auth instanceof NextResponse) return auth;
         const openAiUser = auth;
+
+        if (parsed.data.quick) {
+            const quick = await fetchQuickDictionaryEntry(word, apiKey);
+            return NextResponse.json({ ...quick, partial: true });
+        }
 
         const result = await fetchDictionaryEntryFromOpenAI(word, apiKey);
         cacheSet(normalized, result);

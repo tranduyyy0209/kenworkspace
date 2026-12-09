@@ -5,6 +5,8 @@ export type DictionarySense = {
     level: CEFRLevel;
     ipaUs: string;
     meaning: string;
+    /** Short Vietnamese meaning from the same lookup (newer entries only). */
+    vietnamese?: string;
     collocations: string[];
     phrasalVerbs: string[];
     synonyms: string[];

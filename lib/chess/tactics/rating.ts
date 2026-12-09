@@ -11,8 +11,8 @@
 import { Chess } from "chess.js";
 import { MOTIF_VALUE } from "./motifs";
 
-/** Band shown by default in "Tactics from my games". */
-export const TACTIC_RATING_BAND = { min: 1500, max: 1700 } as const;
+/** Tactics rated below this are too easy: not saved, not shown. */
+export const MIN_TACTIC_RATING = 1500;
 
 export interface TacticRatingInput {
   fen: string;

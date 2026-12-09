@@ -21,7 +21,8 @@ function VocabPopupLoginGate({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
   const { openAuthModal } = useAuthModal();
 
-  if (isLoading) {
+  // A session cached in this browser is enough to start; only wait when there is none.
+  if (isLoading && !user) {
     return (
       <div className="flex min-h-screen items-center justify-center text-sm text-zinc-500">
         {t("loading")}

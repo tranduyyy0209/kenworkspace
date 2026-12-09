@@ -4,7 +4,7 @@
  * the text of one story. Titles are translated with Google's free endpoint;
  * the story itself goes through lib/translated-read.
  */
-import { JSDOM } from "jsdom";
+import { parseHTML } from "linkedom";
 import type { BongdaBlock } from "@/lib/bongda/source";
 import type { VietnameseStory } from "@/lib/translated-read";
 
@@ -141,7 +141,7 @@ export async function fetchVnexpressArticle(url: string): Promise<VietnameseStor
   const top = topStart >= 0 && start > topStart ? html.slice(topStart, start) : "";
   const slim =
     start >= 0 && end > start ? `<html>${head}<body>${top}${html.slice(start, end + 10)}</body></html>` : html;
-  const doc = new JSDOM(slim, { url }).window.document;
+  const doc = parseHTML(slim).document as unknown as Document;
   const text = (el: Element | null | undefined) =>
     (el?.textContent ?? "").replace(/ /g, " ").replace(/\s+/g, " ").trim();
 
