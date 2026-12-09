@@ -59,6 +59,39 @@ function htmlToBlocks(html: string): Block[] {
   return blocks;
 }
 
+/**
+ * Verbatim "🔒" internal notes of one topic section (its top-level heading, e.g. "KB chuyển khoản nhầm"),
+ * shown under the answer as-is so the agent never depends on the AI picking them into "Lưu ý".
+ * Collected: everything under a "🔒…" heading, and each "🔒…" paragraph plus the list items /
+ * "Lưu ý…" lines right after it. Customer scripts (💬 cases, quotes) are not notes.
+ */
+export function kbInternalNotes(html: string, topic: string): string[] {
+  const blocks = htmlToBlocks(html);
+  const start = blocks.findIndex((b) => b.kind === "heading" && b.text === topic);
+  if (start < 0) return [];
+  const level = (blocks[start] as { level: number }).level;
+  const out: string[] = [];
+  let mode: "none" | "heading" | "para" = "none";
+  for (let i = start + 1; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (b.kind === "heading") {
+      if (b.level <= level) break;
+      mode = b.text.includes("🔒") ? "heading" : "none";
+      continue;
+    }
+    const t = b.text.trim();
+    if (t.startsWith("🔒")) {
+      mode = "para";
+      const body = t.replace(/^🔒\s*Ghi chú nội bộ[^:]*:\s*/u, "").replace(/^🔒\s*/u, "").trim();
+      if (body) out.push(body);
+      continue;
+    }
+    if (mode === "heading" || (mode === "para" && /^(- |Lưu ý)/.test(t))) out.push(t);
+    else mode = "none";
+  }
+  return out;
+}
+
 export type KbChunk = { heading: string; content: string };
 
 /** Sections smaller than this are merged with the following ones (keeps chunks meaningful for Q&A). */
@@ -278,8 +311,59 @@ export async function kbPhraseMatches(db: SupabaseClient, userId: string, query:
   return [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(id)!);
 }
 
+/** Content words of a heading or question ("KB chuyển khoản nhầm" → chuyen, khoan, nham). */
+function kbTopicWords(text: string): Set<string> {
+  const words = new Set(kbQueryParts(text).terms);
+  words.delete("kb");
+  words.delete("khach"); // in nearly every topic heading
+  return words;
+}
+
+/**
+ * Chunks whose TOPIC heading (the top-level heading, e.g. "KB chuyển khoản nhầm") is mostly covered
+ * by the question's words, best first. A short note under an exact-topic heading otherwise loses to
+ * long chunks that merely share words with the question ("chuyển nhầm … giao dịch báo thành công"
+ * ranked every "chuyển tiền thành công nhưng chưa nhận được" chunk above "KB chuyển khoản nhầm").
+ */
+export async function kbHeadingMatches(
+  db: SupabaseClient,
+  userId: string,
+  query: string,
+  limit = 3,
+): Promise<KbMatchRow[]> {
+  const q = kbTopicWords(query);
+  if (q.size < 2) return [];
+  const heads = await db.from("kb_chunks").select("id, heading").eq("user_id", userId);
+  if (heads.error) {
+    console.error("[kb] heading search", heads.error);
+    return [];
+  }
+  const scored: { id: number; cover: number; hits: number }[] = [];
+  for (const r of (heads.data ?? []) as { id: number; heading: string | null }[]) {
+    const top = (r.heading ?? "").split(" › ")[0];
+    // Score the full topic and the topic without its "(…)" qualifiers ("KB quên mã PIN (chưa bị khoá)").
+    let best: { cover: number; hits: number } | null = null;
+    for (const t of [top, top.replace(/\([^)]*\)/g, " ")]) {
+      const topic = kbTopicWords(t);
+      if (topic.size < 2) continue;
+      let hits = 0;
+      for (const w of topic) if (q.has(w)) hits++;
+      const cover = hits / topic.size;
+      if (hits >= 2 && cover >= 0.6 && (!best || cover > best.cover)) best = { cover, hits };
+    }
+    if (best) scored.push({ id: r.id, ...best });
+  }
+  if (!scored.length) return [];
+  scored.sort((a, b) => b.cover - a.cover || b.hits - a.hits || a.id - b.id);
+  const ids = scored.slice(0, limit).map((s) => s.id);
+  const full = await db.from("kb_chunks").select("id, doc_id, chunk_index, heading, content").in("id", ids);
+  if (full.error) return [];
+  const byId = new Map(((full.data ?? []) as KbMatchRow[]).map((r) => [r.id, r]));
+  return ids.map((id) => byId.get(id)).filter((r): r is KbMatchRow => Boolean(r));
+}
+
 /** Reciprocal-rank fusion of the hybrid (semantic+keyword) list and the exact-phrase list. */
-export function kbFuseMatches(hybrid: KbMatchRow[], phrase: KbMatchRow[], count: number): KbMatchRow[] {
+export function kbFuseMatches(hybrid: KbMatchRow[], phrase: KbMatchRow[], count: number, heading: KbMatchRow[] = []): KbMatchRow[] {
   const score = new Map<number, number>();
   const byId = new Map<number, KbMatchRow>();
   const add = (list: KbMatchRow[], weight: number) =>
@@ -291,6 +375,8 @@ export function kbFuseMatches(hybrid: KbMatchRow[], phrase: KbMatchRow[], count:
   // Exact rare phrases are strong evidence of the right topic; weigh them double so they can't be
   // pushed out by many loosely similar chunks.
   add(phrase, 2);
+  // The question names the topic heading itself: strongest evidence of all.
+  add(heading, 3);
   return [...score.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, count)

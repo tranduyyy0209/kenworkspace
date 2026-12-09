@@ -76,6 +76,9 @@ export type KbAskSource = {
   cited: boolean;
 };
 
+/** Verbatim "🔒" internal notes of a topic the answer cites (shown as-is under the answer). */
+export type KbInternalNote = { docTitle: string; topic: string; lines: string[] };
+
 export type KbAskResponse = {
   answer: string;
   sources: KbAskSource[];

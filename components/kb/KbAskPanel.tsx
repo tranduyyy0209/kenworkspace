@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Loader2, MessageSquarePlus, SendHorizontal, Sparkles } from "lucide-react";
 import { authFetch } from "@/lib/auth-context";
-import type { KbAskResponse, KbAskSource } from "@/lib/kb-documents";
+import type { KbAskResponse, KbAskSource, KbInternalNote } from "@/lib/kb-documents";
 
 export type KbChatMessage =
   | { role: "user"; content: string }
@@ -13,6 +13,8 @@ export type KbChatMessage =
       sources: KbAskSource[];
       notFound?: boolean;
       uncited?: boolean;
+      /** Verbatim "🔒" internal notes of the cited topics. */
+      notes?: KbInternalNote[];
       /** Answer is still arriving. */
       streaming?: boolean;
     }
@@ -108,6 +110,29 @@ function AnswerBody({
           Câu trả lời này không có trích nguồn: đừng dùng, hãy mở các đoạn bên dưới để tự kiểm tra.
         </p>
       ) : null}
+      {!msg.streaming && msg.notes?.length ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
+          <p className="mb-1 font-semibold">🔒 Ghi chú nội bộ (nguyên văn tài liệu)</p>
+          <div className="flex flex-col gap-2">
+            {msg.notes.map((n) => (
+              <div key={`${n.docTitle}|${n.topic}`}>
+                {msg.notes!.length > 1 ? <p className="font-medium text-amber-800 dark:text-amber-300">{n.topic}</p> : null}
+                <ul className="flex flex-col gap-0.5">
+                  {n.lines.map((l, i) => {
+                    const bullet = l.startsWith("- ");
+                    return (
+                      <li key={i} className={`flex gap-1.5 ${bullet ? "pl-3" : ""}`}>
+                        <span className="text-amber-500">{bullet ? "–" : "•"}</span>
+                        <span>{bullet ? l.slice(2) : l}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {!msg.streaming && cited.length ? (
         <div>
           <p className="mb-1 text-xs font-medium text-zinc-500">Nguồn</p>
@@ -133,7 +158,7 @@ function AnswerBody({
 type StreamEvent =
   | { type: "meta"; sources: KbAskSource[] }
   | { type: "delta"; text: string }
-  | { type: "done"; answer: string; cited: number[]; notFound?: boolean; uncited?: boolean }
+  | { type: "done"; answer: string; cited: number[]; notFound?: boolean; uncited?: boolean; notes?: KbInternalNote[] }
   | { type: "verify"; need: "yes" | "no" | "card" | "skip"; group: string | null; case: string | null; reason: string }
   | { type: "error"; error: string };
 
@@ -183,6 +208,7 @@ async function readAnswerStream(
         sources: m.sources.map((s) => ({ ...s, cited: cited.has(s.n) })),
         notFound: ev.notFound,
         uncited: ev.uncited,
+        notes: ev.notes,
         streaming: false,
       }));
     } else if (ev.type === "error") {

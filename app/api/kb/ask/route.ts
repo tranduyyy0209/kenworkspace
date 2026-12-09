@@ -3,8 +3,8 @@ import OpenAI from "openai";
 import { z } from "zod";
 import { getAuthUser } from "@/lib/get-auth-user";
 import { openAiAccessDeniedResponse, userHasOpenAiAccess } from "@/lib/openai-feature-access";
-import { KB_NOT_FOUND_ANSWER, type KbAskSource } from "@/lib/kb-documents";
-import { kbBuildTsQuery, kbEmbed, kbEnsureIndexed, kbFuseMatches, kbPhraseMatches } from "@/lib/kb-search-server";
+import { KB_NOT_FOUND_ANSWER, type KbAskSource, type KbInternalNote } from "@/lib/kb-documents";
+import { kbBuildTsQuery, kbEmbed, kbEnsureIndexed, kbFuseMatches, kbHeadingMatches, kbInternalNotes, kbPhraseMatches } from "@/lib/kb-search-server";
 import { supabaseForUserData } from "@/lib/supabase-server";
 
 /**
@@ -58,6 +58,7 @@ QUY TẮC BẮT BUỘC — vi phạm là lỗi nghiêm trọng:
 9. Giữ đúng phân loại của tài liệu: điều cần XÁC NHẬN, điều cần TƯ VẤN, thao tác HỆ THỐNG là các mục khác nhau, không trộn lẫn. Câu hỏi hỏi mục nào thì trả lời mục đó.
 10. ĐOẠN ƯU TIÊN: đoạn có nhãn "(ƯU TIÊN ⭐)" là tài liệu được đánh dấu quan trọng, luôn đứng đầu danh sách. Nếu nó nói về đúng việc được hỏi thì:
    - Nếu mục đó là CÂU NÓI VỚI KHÁCH (kiểu "Dạ em…", xưng anh/chị): dòng đầu tiên của câu trả lời là "- Câu thoại: " + CHÉP NGUYÊN VĂN, ĐỦ MỌI CÂU của mục liên quan trong đoạn ưu tiên (từ câu đầu đến hết mục, không bỏ câu nào — trừ câu chỉ áp dụng cho đối tượng khác, xem dưới) (giữ "Dạ em…", "anh/chị", dấu câu; KHÔNG viết lại, KHÔNG tóm tắt, KHÔNG đổi ngôi thành "khách"/"VIB sẽ…"), đặt trong ngoặc kép, trên MỘT dòng, rồi trích nguồn. Nếu mục đó chỉ là ghi chú/thông tin (không phải câu nói) thì KHÔNG dùng "Câu thoại", chỉ viết thành ý như bình thường và đặt lên đầu. Đoạn ưu tiên có nhiều mục (vd. chuyển khoản nhầm và lừa đảo) thì chỉ chép mục đúng câu hỏi.
+   - Nếu mục có NHIỀU ĐOẠN CÂU THOẠI tách riêng, đoạn sau có nhãn in đậm đứng trước (vd. "Khách đã kiểm tra xong ngày giờ:", "Đã liên hệ ngân hàng chuyển:") thì KHÔNG gộp các đoạn vào một dòng: dòng đầu "- Câu thoại: " + đoạn đầu; mỗi đoạn sau là một dòng riêng "- <nhãn> " + đoạn đó trong ngoặc kép (chép nguyên văn), theo đúng thứ tự trong tài liệu. Tổng đài viên đọc từng đoạn, đợi khách làm/trả lời xong mới đọc đoạn tiếp.
    - Khi nó khác tài liệu khác thì theo đoạn ưu tiên, không cần nêu bên kia. Các đoạn khác chỉ dùng để bổ sung ý MỚI mà câu thoại chưa nói (không nhắc lại ý đã có), ghi sau, ngắn gọn; không có gì mới thì không ghi.
    Nếu đoạn ưu tiên không liên quan câu hỏi thì bỏ qua nó.
    "Đúng việc được hỏi" nghĩa là tiêu đề/nội dung chính của mục ⭐ là ĐÚNG đối tượng được hỏi. Các đối tượng sau là KHÁC nhau: mật khẩu đăng nhập ≠ mã PIN (PIN thẻ, PIN MyVIB, PIN Smart OTP); thẻ ≠ tài khoản ≠ MyVIB; khoá ≠ mở khoá ≠ cấp lại; chuyển khoản NHẦM (chuyển sai người/sai số TK) ≠ chuyển tiền bình thường nhưng người nhận CHƯA NHẬN được tiền (giao dịch treo/chậm, cần tra soát) ≠ bị lừa đảo. Nếu mục ⭐ nói chung nhiều đối tượng (vd. "Quên mật khẩu hoặc Quên mã PIN") thì vẫn chép nguyên văn nhưng BỎ HẲN những câu chỉ áp dụng cho đối tượng KHÔNG được hỏi (vd. hỏi mã PIN thì bỏ câu "chỉ hỗ trợ cấp mật khẩu 1 lần/tháng", bỏ "thiết lập lại mật khẩu mới"); những câu còn lại giữ nguyên chữ. Nếu mục ⭐ nói về đối tượng khác và chỉ nhắc qua đối tượng được hỏi thì KHÔNG dùng nó làm câu thoại mà tự soạn từ các đoạn nói đúng đối tượng. Không bao giờ mang điều kiện/giới hạn của đối tượng này sang đối tượng kia, kể cả ở phần Lưu ý.
@@ -93,9 +94,11 @@ QUY TẮC CỦA TỔNG ĐÀI VIÊN (theo đúng thứ tự):
   • Đổi / cấp lại / reset / mở khoá / khoá mật khẩu, mã PIN, tài khoản MyVIB / ngân hàng số (nhóm eBank).
   • Nhờ tổng đài viên TRA CỨU thông tin cá nhân của khách: số dư, giao dịch, sao kê, số tài khoản, dư nợ / số tiền tất toán chính xác, thông tin khách đã đăng ký, trạng thái hồ sơ / yêu cầu của khách…
   • Yêu cầu thao tác trên tài khoản / dịch vụ của khách: thay đổi thông tin, tra soát, chuyển khoản nhầm, lừa đảo, nhờ tất toán hộ…
+  • Xin hoá đơn / chứng từ / email xác nhận đã tất toán khoản vay → "yes", nhóm về khoản vay (KHÔNG phải "card": "tất toán" là tất toán khoản vay, "hoá đơn" ở đây là hoá đơn tất toán, không phải dịch vụ bị trừ tiền).
 - "no" (KHÔNG cần xác thực): chỉ hỏi TƯ VẤN / THÔNG TIN CHUNG: địa chỉ chi nhánh / PGD, giờ làm việc, hotline, lãi suất, phí, biểu phí, điều kiện, sản phẩm, muốn tất toán / mở tài khoản / vay thì làm thế nào (kể cả khi khách nêu số tiền của mình), hướng dẫn tự thao tác trên app…
 - Câu quá ngắn, không rõ là hỏi chung hay hỏi thông tin của chính khách → "yes" (an toàn).
 - "card": việc về THẺ (thẻ tín dụng, thẻ ghi nợ/ATM, trả góp thẻ, khoá/mở thẻ, PIN THẺ…) → tổng đài viên chuyển line 22080, không xác thực.
+  Cũng là "card" (dù khách không nói chữ "thẻ"): phòng chờ sân bay / lounge (kể cả follow up, truy thu phí phòng chờ, gọi lại nhận offer) — "truy thu" ở đây là truy thu phí phòng chờ của thẻ, KHÔNG phải tra soát chuyển tiền.
   Cũng là "card" (dù khách không nói chữ "thẻ"): đăng ký dịch vụ / gói trả phí rồi bị TRỪ TIỀN định kỳ muốn huỷ (hết dùng thử / trial, quên huỷ, subscription, hoá đơn dịch vụ bị trừ tiền) — ưu tiên hơn "hướng dẫn tự thao tác trên app".
   NGOẠI LỆ DUY NHẤT → "no": khách muốn HUỶ CHÍNH CÁI THẺ (huỷ thẻ tín dụng, huỷ thẻ ATM/ghi nợ, đóng thẻ, huỷ dịch vụ thẻ) → không chuyển line, chỉ hướng dẫn ra chi nhánh. Khoá thẻ vẫn là "card". Huỷ một dịch vụ / gói đăng ký bị trừ tiền (không phải huỷ thẻ) vẫn là "card".
 - "skip": câu hỏi KHÔNG phải yêu cầu nghiệp vụ của khách mà là tình huống trong cuộc gọi (khách im lặng / không nói gì, ồn, mất tín hiệu, khách bực, khách muốn cúp máy, chờ máy, gọi lại…) hoặc câu hỏi nội bộ của tổng đài viên → không đánh giá xác thực.
@@ -114,11 +117,14 @@ function plainVi(s: string): string {
 /**
  * The agent's fixed card rules, applied after the model (it flip-flops on these):
  * - a paid service / subscription charging money that the customer wants to stop → card line;
- * - cancelling the card itself → no transfer (go to a branch).
+ * - cancelling the card itself → no transfer (go to a branch);
+ * - airport lounge (a card benefit, incl. "truy thu phòng chờ") → card line.
  */
 function cardRuleOverride(question: string): "card" | "no" | null {
   const q = plainVi(question);
-  const cancel = /\b(huy|dung|ngung|tat)\b/.test(q);
+  if (/\bphong cho\b|\blounge\b/.test(q)) return "card";
+  // "tat" = tắt, but not "tất toán" (loan settlement); "dung" = dừng, but not "sử dụng".
+  const cancel = /\b(huy|ngung)\b|(?<!\bsu )\bdung\b|\btat\b(?! toan)/.test(q);
   if (cancel && /(dung thu|trial|subscription|goi dich vu|bi tru tien|tru tien|hoa don)/.test(q)) return "card";
   if (/\bhuy\b/.test(q) && /\bthe\b/.test(q) && !/(khoa|mo khoa)/.test(q)) return "no";
   return null;
@@ -225,8 +231,9 @@ export async function POST(req: Request) {
 
     // 2. Hybrid retrieval.
     const phraseP = kbPhraseMatches(db, user.id, query);
+    const headingP = kbHeadingMatches(db, user.id, query);
     const [[embedding]] = await Promise.all([kbEmbed(openai, [query]), indexing]);
-    const [match, phraseRows] = await Promise.all([
+    const [match, phraseRows, headingRows] = await Promise.all([
       db.rpc("kb_match_chunks", {
         p_user_id: user.id,
         p_embedding: JSON.stringify(embedding),
@@ -234,6 +241,7 @@ export async function POST(req: Request) {
         p_count: 20,
       }),
       phraseP,
+      headingP,
     ]);
     if (match.error) {
       console.error("[kb/ask] match", match.error);
@@ -242,7 +250,7 @@ export async function POST(req: Request) {
         { status: 503 },
       );
     }
-    const fused = kbFuseMatches((match.data ?? []) as MatchRow[], phraseRows, MATCH_COUNT);
+    const fused = kbFuseMatches((match.data ?? []) as MatchRow[], phraseRows, MATCH_COUNT, headingRows);
 
     const docsRes = await docsMeta;
     const docMeta = new Map(
@@ -256,7 +264,12 @@ export async function POST(req: Request) {
     // Sending the whole note on every question made the model repeat it for unrelated follow-ups.
     const priorityIds = [...docMeta.values()].filter((d) => d.is_priority).map((d) => String(d.id));
     const seenPriority = new Set<number>();
-    const priorityRows: MatchRow[] = [...((match.data ?? []) as MatchRow[]), ...(phraseRows as MatchRow[])]
+    // Exact-topic heading hits go first, so a short ⭐ note named after the question is never crowded out.
+    const priorityRows: MatchRow[] = [
+      ...(headingRows as MatchRow[]),
+      ...((match.data ?? []) as MatchRow[]),
+      ...(phraseRows as MatchRow[]),
+    ]
       .filter((r) => {
         if (!priorityIds.includes(String(r.doc_id)) || seenPriority.has(r.id)) return false;
         seenPriority.add(r.id);
@@ -279,6 +292,32 @@ export async function POST(req: Request) {
       content: r.content,
       cited: false,
     }));
+    // HTML of the source documents, fetched while the answer streams: the cited topics' "🔒" notes
+    // are sent verbatim at the end, so the agent never relies on the AI copying them into "Lưu ý".
+    const docHtmlP = db
+      .from("kb_documents")
+      .select("id, html")
+      .eq("user_id", user.id)
+      .in("id", [...new Set(sources.map((s) => s.docId))])
+      .then(
+        (r) => new Map(((r.data ?? []) as { id: string; html: string | null }[]).map((d) => [String(d.id), d.html ?? ""])),
+        () => new Map<string, string>(),
+      );
+    const internalNotesFor = async (cited: Set<number>): Promise<KbInternalNote[]> => {
+      const html = await docHtmlP;
+      const out: KbInternalNote[] = [];
+      const seen = new Set<string>();
+      for (const s of sources) {
+        const topic = s.heading.split(" › ")[0].trim();
+        const key = `${s.docId}|${topic}`;
+        if (!cited.has(s.n) || !topic || seen.has(key)) continue;
+        seen.add(key);
+        const lines = kbInternalNotes(html.get(s.docId) ?? "", topic);
+        if (lines.length) out.push({ docTitle: s.docTitle, topic, lines });
+      }
+      return out;
+    };
+
     const context = sources
       .map(
         (s) =>
@@ -342,7 +381,8 @@ export async function POST(req: Request) {
           const notFound = answer.startsWith(KB_NOT_FOUND_ANSWER.slice(0, 20));
           // Safety net: an answer with claims but no valid citation is flagged in the UI.
           const uncited = !notFound && !sources.some((s) => cited.has(s.n));
-          send({ type: "done", answer, cited: [...cited], notFound, uncited });
+          const notes = notFound ? [] : await internalNotesFor(cited).catch(() => []);
+          send({ type: "done", answer, cited: [...cited], notFound, uncited, notes });
         } catch (e) {
           console.error("[kb/ask] stream", e);
           send({ type: "error", error: "AI bị ngắt giữa chừng, thử lại." });
