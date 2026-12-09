@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { supabaseServer } from "@/lib/supabase-server";
+import { supabaseForUserData } from "@/lib/supabase-server";
 
 type Params = { params: Promise<{ playlistId: string }> };
 
@@ -9,7 +9,7 @@ export async function GET(req: Request, { params }: Params) {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { playlistId } = await params;
 
-  const { data, error } = await supabaseServer
+  const { data, error } = await supabaseForUserData()
     .from("youtube_my_playlist_items")
     .select("video_id,title,thumbnail,channel_title,published_at,added_at,position")
     .eq("user_id", user.id)
@@ -30,7 +30,7 @@ export async function POST(req: Request, { params }: Params) {
   if (!body.videoId) return NextResponse.json({ error: "videoId required" }, { status: 400 });
 
   // Check for duplicate
-  const { data: dup } = await supabaseServer
+  const { data: dup } = await supabaseForUserData()
     .from("youtube_my_playlist_items")
     .select("video_id, position")
     .eq("user_id", user.id)
@@ -43,7 +43,7 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   // Get max position for new item
-  const { data: last } = await supabaseServer
+  const { data: last } = await supabaseForUserData()
     .from("youtube_my_playlist_items")
     .select("position")
     .eq("user_id", user.id)
@@ -54,7 +54,7 @@ export async function POST(req: Request, { params }: Params) {
 
   const newPosition = ((last?.position as number) ?? -1) + 1;
 
-  const { error } = await supabaseServer
+  const { error } = await supabaseForUserData()
     .from("youtube_my_playlist_items")
     .insert({
       user_id: user.id,
@@ -80,7 +80,7 @@ export async function DELETE(req: Request, { params }: Params) {
   const videoId = searchParams.get("videoId");
   if (!videoId) return NextResponse.json({ error: "videoId required" }, { status: 400 });
 
-  const { error } = await supabaseServer
+  const { error } = await supabaseForUserData()
     .from("youtube_my_playlist_items")
     .delete()
     .eq("user_id", user.id)

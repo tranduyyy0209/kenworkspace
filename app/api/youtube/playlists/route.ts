@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { supabaseServer } from "@/lib/supabase-server";
+import { supabaseForUserData } from "@/lib/supabase-server";
 import {
   getYoutubeApiKey,
   parseYoutubeGoogleApiError,
@@ -60,7 +60,7 @@ export async function GET(req: Request) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data, error } = await supabaseServer
+  const { data, error } = await supabaseForUserData()
     .from("youtube_playlists")
     .select("playlist_id,title,thumbnail,channel_title,video_count,added_at")
     .eq("user_id", user.id)
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: fetched.error }, { status });
   }
 
-  const { error } = await supabaseServer.from("youtube_playlists").upsert(
+  const { error } = await supabaseForUserData().from("youtube_playlists").upsert(
     {
       user_id: user.id,
       playlist_id: fetched.info.playlistId,
@@ -119,7 +119,7 @@ export async function DELETE(req: Request) {
   const playlistId = searchParams.get("playlistId");
   if (!playlistId) return NextResponse.json({ error: "playlistId required" }, { status: 400 });
 
-  const { error } = await supabaseServer
+  const { error } = await supabaseForUserData()
     .from("youtube_playlists")
     .delete()
     .eq("user_id", user.id)

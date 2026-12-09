@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { supabaseServer } from "@/lib/supabase-server";
+import { supabaseForUserData } from "@/lib/supabase-server";
 import { getYoutubeApiKey, YOUTUBE_KEY_MISSING_MESSAGE } from "@/lib/youtube-api-key";
 import { resolveYoutubeChannel } from "@/lib/youtube-channel-resolve";
 
@@ -8,7 +8,7 @@ export async function GET(req: Request) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data, error } = await supabaseServer
+  const { data, error } = await supabaseForUserData()
     .from("youtube_channels")
     .select("channel_id,title,thumbnail,handle,added_at")
     .eq("user_id", user.id)
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
   }
   const info = resolved.info;
 
-  const { error } = await supabaseServer.from("youtube_channels").upsert(
+  const { error } = await supabaseForUserData().from("youtube_channels").upsert(
     {
       user_id: user.id,
       channel_id: info.channelId,
@@ -64,7 +64,7 @@ export async function DELETE(req: Request) {
   const channelId = searchParams.get("channelId");
   if (!channelId) return NextResponse.json({ error: "channelId required" }, { status: 400 });
 
-  const { error } = await supabaseServer
+  const { error } = await supabaseForUserData()
     .from("youtube_channels")
     .delete()
     .eq("user_id", user.id)

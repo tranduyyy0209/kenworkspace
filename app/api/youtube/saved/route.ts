@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { supabaseServer } from "@/lib/supabase-server";
+import { supabaseForUserData } from "@/lib/supabase-server";
 import { parseYouTubeVideoId } from "@/lib/youtube-watch";
 import {
   getYoutubeApiKey,
@@ -83,7 +83,7 @@ export async function GET(req: Request) {
   let data: Row[] | null = null;
   let error: { message: string } | null = null;
 
-  const first = await supabaseServer
+  const first = await supabaseForUserData()
     .from("youtube_saved_videos")
     .select("video_id,title,thumbnail,channel_id,channel_title,published_at,added_at")
     .eq("user_id", user.id)
@@ -92,7 +92,7 @@ export async function GET(req: Request) {
   error = first.error;
 
   if (error && /channel_id/i.test(error.message)) {
-    const fallback = await supabaseServer
+    const fallback = await supabaseForUserData()
       .from("youtube_saved_videos")
       .select("video_id,title,thumbnail,channel_title,published_at,added_at")
       .eq("user_id", user.id)
@@ -129,7 +129,7 @@ export async function POST(req: Request) {
   }
   const info = fetched.info;
 
-  let { error } = await supabaseServer.from("youtube_saved_videos").upsert(
+  let { error } = await supabaseForUserData().from("youtube_saved_videos").upsert(
     {
       user_id: user.id,
       video_id: info.videoId,
@@ -144,7 +144,7 @@ export async function POST(req: Request) {
 
   // Migration not run yet — retry without channel_id.
   if (error && /channel_id/i.test(error.message)) {
-    ({ error } = await supabaseServer.from("youtube_saved_videos").upsert(
+    ({ error } = await supabaseForUserData().from("youtube_saved_videos").upsert(
       {
         user_id: user.id,
         video_id: info.videoId,
@@ -169,7 +169,7 @@ export async function DELETE(req: Request) {
   const videoId = searchParams.get("videoId");
   if (!videoId) return NextResponse.json({ error: "videoId required" }, { status: 400 });
 
-  const { error } = await supabaseServer
+  const { error } = await supabaseForUserData()
     .from("youtube_saved_videos")
     .delete()
     .eq("user_id", user.id)

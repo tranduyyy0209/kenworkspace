@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { supabaseServer } from "@/lib/supabase-server";
+import { supabaseForUserData } from "@/lib/supabase-server";
 
 /** GET /api/youtube/sidebar-init — channels, playlists, saved, my-playlists in one call. */
 export async function GET(req: Request) {
@@ -9,22 +9,22 @@ export async function GET(req: Request) {
 
   const uid = user.id;
   const [channelsRes, playlistsRes, savedRes, myPlaylistsRes] = await Promise.all([
-    supabaseServer
+    supabaseForUserData()
       .from("youtube_channels")
       .select("channel_id,title,thumbnail,handle,added_at")
       .eq("user_id", uid)
       .order("added_at", { ascending: false }),
-    supabaseServer
+    supabaseForUserData()
       .from("youtube_playlists")
       .select("playlist_id,title,thumbnail,channel_title,video_count,added_at")
       .eq("user_id", uid)
       .order("added_at", { ascending: false }),
-    supabaseServer
+    supabaseForUserData()
       .from("youtube_saved_videos")
       .select("video_id,title,thumbnail,channel_id,channel_title,published_at,added_at")
       .eq("user_id", uid)
       .order("added_at", { ascending: false }),
-    supabaseServer
+    supabaseForUserData()
       .from("youtube_my_playlists")
       .select("id,name,created_at")
       .eq("user_id", uid)

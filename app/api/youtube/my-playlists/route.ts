@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/get-auth-user";
-import { supabaseServer } from "@/lib/supabase-server";
+import { supabaseForUserData } from "@/lib/supabase-server";
 
 export async function GET(req: Request) {
   const user = await getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data, error } = await supabaseServer
+  const { data, error } = await supabaseForUserData()
     .from("youtube_my_playlists")
     .select("id,name,created_at")
     .eq("user_id", user.id)
@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid JSON" }, { status: 400 }); }
   if (!body.name?.trim()) return NextResponse.json({ error: "name required" }, { status: 400 });
 
-  const { data, error } = await supabaseServer
+  const { data, error } = await supabaseForUserData()
     .from("youtube_my_playlists")
     .insert({ user_id: user.id, name: body.name.trim() })
     .select("id,name,created_at")
@@ -42,7 +42,7 @@ export async function DELETE(req: Request) {
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
-  const { error } = await supabaseServer
+  const { error } = await supabaseForUserData()
     .from("youtube_my_playlists")
     .delete()
     .eq("user_id", user.id)
