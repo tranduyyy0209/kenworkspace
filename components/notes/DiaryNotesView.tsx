@@ -216,6 +216,8 @@ export function DiaryNotesView() {
     const [diaryCheckResult, setDiaryCheckResult] =
         useState<DiaryCheckResult | null>(null);
     const [diaryListOpen, setDiaryListOpen] = useState(true);
+    /** Phone only (< md): the list and the open entry take turns filling the screen (opens on the list). */
+    const [mobileEntryOpen, setMobileEntryOpen] = useState(false);
     const [suggestTitleBusy, setSuggestTitleBusy] = useState(false);
     const diaryCheckInFlight = useRef(false);
     const diaryCounterSyncRef = useRef<number | null>(null);
@@ -1152,10 +1154,12 @@ export function DiaryNotesView() {
             <div className="flex min-h-0 flex-1 flex-col md:flex-row md:overflow-hidden">
                 <aside
                     className={[
-                        "flex min-h-0 shrink-0 flex-col overflow-hidden border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-950",
-                        diaryListOpen
-                            ? "max-h-[42vh] w-full border-b md:max-h-none md:w-80 md:border-b-0 md:border-r"
-                            : "hidden md:w-0 md:overflow-hidden md:border-0",
+                        "min-h-0 shrink-0 flex-col overflow-hidden border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-950",
+                        !diaryListOpen
+                            ? "hidden md:w-0 md:overflow-hidden md:border-0"
+                            : mobileEntryOpen
+                              ? "hidden md:flex md:w-80 md:border-r"
+                              : "flex w-full flex-1 md:w-80 md:flex-none md:border-r",
                     ].join(" ")}
                 >
                     <header className="flex shrink-0 items-center justify-between gap-1.5 border-b border-zinc-200 px-2 py-2.5 dark:border-zinc-800 sm:gap-2 sm:px-3">
@@ -1170,7 +1174,10 @@ export function DiaryNotesView() {
                         <div className="flex shrink-0 items-center gap-0.5">
                             <button
                                 type="button"
-                                onClick={() => void writeToday()}
+                                onClick={() => {
+                                    setMobileEntryOpen(true);
+                                    void writeToday();
+                                }}
                                 disabled={writeBusy}
                                 className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 sm:px-3 sm:text-sm"
                             >
@@ -1289,6 +1296,7 @@ export function DiaryNotesView() {
                                                                                 null,
                                                                             );
                                                                             setSelectedId(e.id);
+                                                                            setMobileEntryOpen(true);
                                                                         }}
                                                                         className="flex min-w-0 flex-1 items-start gap-2 px-2 py-2 text-left"
                                                                     >
@@ -1383,17 +1391,22 @@ export function DiaryNotesView() {
                     </div>
                 </aside>
 
-                <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white dark:bg-zinc-950">
+                <main
+                    className={[
+                        "min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white dark:bg-zinc-950",
+                        diaryListOpen && !mobileEntryOpen ? "hidden md:flex" : "flex",
+                    ].join(" ")}
+                >
                     {!selected ? (
-                        <div className="flex flex-1 flex-col items-center justify-start gap-5 overflow-y-auto px-4 py-8 sm:justify-center sm:py-12">
-                            <div className="w-full max-w-lg min-w-0">
+                        <div className="flex flex-1 flex-col items-center justify-center gap-5 overflow-y-auto px-4 py-8 sm:py-12">
+                            <div className="hidden w-full max-w-lg min-w-0 md:block">
                                 <DiaryMotivationPanel
                                     key={`diary-motivation-empty-${moodTick}`}
                                     {...motivationPanelProps}
                                     wordCount={0}
                                 />
                             </div>
-                            <p className="max-w-sm text-center text-sm text-zinc-600 dark:text-zinc-400">
+                            <p className="hidden max-w-sm text-center text-sm text-zinc-600 md:block dark:text-zinc-400">
                                 {entries.length === 0
                                     ? t("notesDiaryEmptyMotivation")
                                     : t("notesDiaryNoTodayYet")}
@@ -1418,6 +1431,16 @@ export function DiaryNotesView() {
                                 )}
                                 {t("notesDiaryWriteToday")}
                             </button>
+                            {diaryListOpen && entries.length > 0 ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setMobileEntryOpen(false)}
+                                    className="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 md:hidden dark:text-zinc-400 dark:hover:text-zinc-100"
+                                >
+                                    <ChevronLeft className="h-4 w-4" strokeWidth={2.25} />
+                                    {t("notesDiaryOpenList")}
+                                </button>
+                            ) : null}
                         </div>
                     ) : (
                         <>
@@ -1439,7 +1462,20 @@ export function DiaryNotesView() {
                                                     strokeWidth={2.25}
                                                 />
                                             </button>
-                                        ) : null}
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => setMobileEntryOpen(false)}
+                                                className="shrink-0 rounded-lg border border-zinc-200 p-2 text-zinc-600 hover:bg-zinc-50 md:hidden dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                                                title={t("notesDiaryOpenList")}
+                                                aria-label={t("notesDiaryOpenList")}
+                                            >
+                                                <ChevronLeft
+                                                    className="h-4 w-4"
+                                                    strokeWidth={2.25}
+                                                />
+                                            </button>
+                                        )}
                                         <h2 className="text-base font-semibold leading-snug text-zinc-900 dark:text-zinc-50 sm:text-lg">
                                             {diaryEntryListLabel(
                                                 selected.title,
@@ -1463,7 +1499,7 @@ export function DiaryNotesView() {
                                                     DIARY_CHECK_MIN_WORDS
                                             }
                                             onClick={() => void runSuggestTitle()}
-                                            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 sm:text-sm"
+                                            className="hidden items-center md:inline-flex gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 sm:text-sm"
                                             title={t("notesDiarySuggestTitle")}
                                         >
                                             {suggestTitleBusy ? (
@@ -1496,7 +1532,7 @@ export function DiaryNotesView() {
                                 ref={diaryEditorRootRef}
                                 className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 sm:px-5 sm:py-4"
                             >
-                                <div className="mb-2 w-full min-w-0 shrink-0">
+                                <div className="mb-2 hidden w-full min-w-0 shrink-0 md:block">
                                     <DiaryMotivationPanel
                                         key={`diary-motivation-${moodTick}`}
                                         {...motivationPanelProps}
@@ -1513,7 +1549,7 @@ export function DiaryNotesView() {
                                             onChange={setBody}
                                             readOnly={false}
                                             placeholder={t("bodyPlaceholder")}
-                                            minHeightClassName="min-h-[min(45dvh,280px)] md:min-h-[260px]"
+                                            minHeightClassName="min-h-[60dvh] md:min-h-[260px]"
                                             compactSpacing
                                             defaultLineHeight="1.5"
                                             lineHeightStorageKey="ken-diary-editor-line-height"

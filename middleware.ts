@@ -22,7 +22,9 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Skip watch-drive upload: middleware clones the body (10MB default); large videos must stream through.
-    "/((?!_next/static|_next/image|favicon.ico|api/watch-drive/upload|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)",
+    // Skip all API routes: on Netlify this middleware runs as an edge function that must read the
+    // request body, and large POSTs (chess game-puzzles/extract, watch-drive upload) fail there
+    // ("error reading a body from connection" / edge timeout → plain 500). The redirect is only for pages.
+    "/((?!_next/static|_next/image|favicon.ico|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)",
   ],
 };

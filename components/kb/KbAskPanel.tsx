@@ -66,7 +66,11 @@ function AnswerBody({
   onOpenSource: (s: KbAskSource) => void;
 }) {
   const [showOthers, setShowOthers] = useState(false);
-  const lines = msg.content.split("\n").filter((l) => l.trim());
+  // A "▶ label:" step the model left inside a line starts its own bullet (read step by step).
+  const lines = msg.content
+    .replace(/\s*▶\s*/g, "\n- ")
+    .split("\n")
+    .filter((l) => l.trim() && l.trim() !== "-");
   const cited = msg.sources.filter((s) => s.cited);
   const others = msg.sources.filter((s) => !s.cited);
 

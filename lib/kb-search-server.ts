@@ -36,6 +36,9 @@ type Block = { kind: "heading"; level: number; text: string } | { kind: "text"; 
 /** Flatten sanitized HTML into heading / text blocks (tables become "cell | cell" rows). */
 function htmlToBlocks(html: string): Block[] {
   const marked = html
+    // A paragraph that is only a bold label ending in ":" ("Khách đã kiểm tra xong ngày giờ:") starts
+    // the next step / branch of a script: mark it "▶" so the answer keeps each step on its own line.
+    .replace(/<p[^>]*>\s*<(strong|b)>([^<]*?:)\s*<\/\1>\s*<\/p>/gi, "<p>▶ $2</p>")
     .replace(/<h([1-6])[^>]*>/gi, "\n\u0001H$1")
     .replace(/<\/h[1-6]>/gi, "\u0002\n")
     .replace(/<\/(td|th)>/gi, " | ")
