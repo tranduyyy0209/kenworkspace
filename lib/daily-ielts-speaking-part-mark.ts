@@ -69,7 +69,17 @@ async function fetchTopicProgress(
   }
 }
 
-/** Mark daily Speaking when every question in the same IELTS part has a saved recording. */
+/** Every question of Part 1, 2 and 3 has a recording (the daily task counts one full test, not one part). */
+export function isSpeakingTestFullyRecorded(
+  questions: ProgressRow[],
+  byQuestionId: ProgressMap,
+): boolean {
+  return (["1", "2", "3"] as const).every((p) =>
+    isSpeakingPartFullyRecorded(questions, byQuestionId, p),
+  );
+}
+
+/** Mark daily Speaking once the whole test (Parts 1–3) this question belongs to is recorded. */
 export async function tryMarkSpeakingDailyTaskIfPartComplete(input: {
   questionId: string;
   topicId?: string;
@@ -89,7 +99,7 @@ export async function tryMarkSpeakingDailyTaskIfPartComplete(input: {
   }
 
   if (!payload || !part) return;
-  if (isSpeakingPartFullyRecorded(payload.questions, payload.byQuestionId, part)) {
+  if (isSpeakingTestFullyRecorded(payload.questions, payload.byQuestionId)) {
     markSpeakingPracticeDailyTask();
   }
 }
@@ -103,13 +113,17 @@ function examPartQuestions(
   return exam.part3;
 }
 
-/** Full mock: all questions in that exam part have a saved recording. */
+/**
+ * Full mock: marks the daily task only when every question of the whole exam (Parts 1–3) has a
+ * saved recording. `part` is the part just finished; the check still covers all three.
+ */
 export async function tryMarkSpeakingDailyTaskIfExamPartComplete(
   exam: GeneratedSpeakingExam,
   part: SpeakingPart,
 ): Promise<void> {
-  const questions = examPartQuestions(exam, part);
-  if (questions.length === 0) return;
+  if ((["1", "2", "3"] as const).some((p) => examPartQuestions(exam, p).length === 0)) return;
+  const questions = [...exam.part1, ...exam.part2, ...exam.part3];
+  void part;
 
   const first = questions[0]!;
   const cam = parseCamQuestionMeta(first.id);

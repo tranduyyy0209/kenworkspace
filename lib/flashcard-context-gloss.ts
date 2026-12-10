@@ -12,7 +12,7 @@ import { flashcardEnglishMeaningOnly } from "@/lib/flashcard-bilingual-meaning";
 
 /** Context MC options: full readable gloss (UI wraps); never mid-word ellipsis. */
 export const CONTEXT_OPTION_MAX_CHARS = 280;
-export const CONTEXT_OPTION_MAX_WORDS = 18;
+export const CONTEXT_OPTION_MAX_WORDS = 22;
 
 function plainText(html: string): string {
   return sanitizeQuizDisplayText(html.replace(/<[^>]+>/g, " "));
@@ -41,7 +41,7 @@ export function trimContextOptionLabel(
 }
 
 /** Context MC: short English paraphrase only (no card definition dump). */
-export const CONTEXT_QUIZ_OPTION_MAX_WORDS = 14;
+export const CONTEXT_QUIZ_OPTION_MAX_WORDS = 22;
 
 export function formatContextQuizOptionLabel(raw: string): string {
   const plain = plainText(flashcardEnglishMeaningOnly(raw));

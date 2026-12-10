@@ -542,7 +542,7 @@ export function SpeakingExamRunner({
               for (const part of ["1", "2", "3"] as const) {
                 void tryMarkSpeakingDailyTaskIfExamPartComplete(exam, part);
               }
-            } else {
+            } else if (exam.part1.length && exam.part2.length && exam.part3.length) {
               markSpeakingPracticeDailyTask();
             }
           }

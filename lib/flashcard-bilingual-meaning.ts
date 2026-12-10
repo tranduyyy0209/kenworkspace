@@ -123,11 +123,8 @@ function pickBestEnglishSegment(text: string): string {
   const english = segments.filter(
     (p) => /[a-zA-Z]{2}/.test(p) && !VIETNAMESE_CHARS.test(p),
   );
-  if (english.length === 0) {
-    return text
-      .replace(new RegExp(VIETNAMESE_CHARS.source, "g"), "")
-      .replace(/\s+/g, " ")
-      .trim();
-  }
+  // No English part (e.g. a Vietnamese-only meaning): return nothing. Stripping the Vietnamese
+  // letters instead left garbage like "dng n lc tinh thn" that then passed as an English option.
+  if (english.length === 0) return "";
   return english.sort((a, b) => b.length - a.length)[0]!;
 }

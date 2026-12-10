@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { dailyTaskWeekdayTargetOn, dailyTaskWeekdayTargetToday } from "@/lib/daily-task-schedule";
 import { syncCounterTaskCompletion } from "@/lib/daily-task-counter-completion";
 import {
   CHESS_ANALYSIS_DAILY_COUNTER_KEY,
@@ -58,7 +59,12 @@ export async function resolveCounterTaskThreshold(
   userId: string,
   taskKey: string,
   fallback?: number | null,
+  date?: string,
 ): Promise<number | null> {
+  const weekday = date
+    ? dailyTaskWeekdayTargetOn(taskKey, date)
+    : dailyTaskWeekdayTargetToday(taskKey);
+  if (weekday) return weekday;
   const { data: tmpl } = await db
     .from("daily_task_templates")
     .select("target_count")
@@ -99,6 +105,8 @@ export function effectiveCounterTargetCount(
   taskId: string,
   targetCount: number | null,
 ): number | null {
+  const weekday = dailyTaskWeekdayTargetToday(taskId);
+  if (weekday) return weekday;
   if (typeof targetCount === "number" && targetCount > 0) return targetCount;
   if (!isCounterBackedDailyTask(taskId)) return targetCount;
   const seed = DEFAULT_DAILY_TASK_TEMPLATES.find((t) => t.id === taskId);
@@ -117,7 +125,7 @@ export async function reconcileDailyCounterCompletions(
   date: string,
 ): Promise<void> {
   for (const [taskKey, { counterKey }] of Object.entries(DAILY_COUNTER_TASKS)) {
-    const threshold = await resolveCounterTaskThreshold(db, userId, taskKey);
+    const threshold = await resolveCounterTaskThreshold(db, userId, taskKey, null, date);
     if (!threshold) continue;
 
     const { data: row } = await db

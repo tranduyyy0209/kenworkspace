@@ -237,7 +237,8 @@ export function SpeakingCamTestView({
       return;
     }
     const baseline = initiallyCompletePartsRef.current;
-    if (complete.some((part) => !baseline.has(part))) {
+    // Daily task = one full test: tick when the last of Parts 1–3 gets finished in this visit.
+    if (complete.length === 3 && complete.some((part) => !baseline.has(part))) {
       markSpeakingPracticeDailyTask();
     }
     initiallyCompletePartsRef.current = new Set([...baseline, ...complete]);

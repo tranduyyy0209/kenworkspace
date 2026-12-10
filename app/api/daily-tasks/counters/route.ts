@@ -62,6 +62,7 @@ export async function POST(req: Request) {
     user.id,
     taskKey,
     body.threshold,
+    today,
   );
   if (!threshold) {
     return NextResponse.json({ error: "No threshold configured for this task" }, { status: 400 });

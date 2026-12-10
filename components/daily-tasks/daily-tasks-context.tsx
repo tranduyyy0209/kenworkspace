@@ -10,6 +10,7 @@ import {
 } from "@/lib/daily-task-counter-broadcast";
 import { DailyShutdownModal } from "./daily-shutdown-modal";
 import { filterVisibleDailyTaskTemplates } from "@/lib/daily-task-groups";
+import { effectiveCounterTargetCount } from "@/lib/daily-task-counter-tasks";
 import {
   clearDailyTemplatesCache,
   markTemplatesMigrated,
@@ -345,7 +346,7 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
         }
         if (!taskKey || typeof value !== "number") return;
         const tmpl = templatesRef.current.find((t) => t.id === taskKey);
-        const target = tmpl?.targetCount;
+        const target = tmpl ? effectiveCounterTargetCount(tmpl.id, tmpl.targetCount) : null;
         if (target != null && target > 0) {
           if (value >= target) {
             const now = new Date().toISOString();

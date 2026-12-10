@@ -1,5 +1,6 @@
 import { alignHighlightToSentence, normalizeQuizSentence } from "@/lib/flashcard-context-highlight";
 import { authFetch } from "@/lib/auth-context";
+import { flashcardEnglishMeaningOnly } from "@/lib/flashcard-bilingual-meaning";
 import type { Flashcard } from "@/lib/flashcard-storage";
 import {
   cardQuizContentKey,
@@ -246,7 +247,13 @@ function buildQuizPayload(
     .slice(0, GENERATE_QUIZ_POOL_HINTS_MAX)
     .map((c) => ({
       word: cardLemma(c),
-      definition: (c.definition || "").replace(/<[^>]+>/g, " ").slice(0, 120),
+      // English meaning only, cut at a word: cards are often "word: tiếng Việt - English", and a raw
+      // 120-char slice sent the AI only the Vietnamese half or an English half cut mid-phrase
+      // ("…like phones or"), which it then reused as answer options.
+      definition: clipAtWord(
+        flashcardEnglishMeaningOnly((c.definition || "").replace(/<[^>]+>/g, " ")),
+        200,
+      ),
     }));
 
   const quizWord = resolveGenerateQuizWord(card);
@@ -264,6 +271,12 @@ function buildQuizPayload(
     orderOnly: mode === "orderOnly" ? true : undefined,
     practiceFast: practiceFast ? true : undefined,
   }) as GenerateQuizRequestBody;
+}
+
+function clipAtWord(text: string, max: number): string {
+  const s = text.replace(/\s+/g, " ").trim();
+  if (s.length <= max) return s;
+  return s.slice(0, max).replace(/\s+\S*$/, "").trim();
 }
 
 function orderNeedsFreshAi(

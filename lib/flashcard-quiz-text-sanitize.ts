@@ -59,6 +59,15 @@ export function trimDanglingQuizFragment(text: string): string {
   );
   s = s.replace(/\b(?:that|which|who|where|when)\s*$/i, "");
   s = s.replace(/\b(?:a|an|the)\s+[\w-]+\s+(?:that|which)\s*$/i, "");
+  // A gloss cut at a word limit can end on a joining word ("…like phones or", "…away from").
+  let prev = "";
+  while (prev !== s) {
+    prev = s;
+    s = s.replace(
+      /[\s,]+(?:or|and|but|of|to|from|with|for|by|in|on|at|into|like|as|than|the|a|an|your|their|his|her|its|my|our|some|any)\s*$/i,
+      "",
+    );
+  }
   return s.replace(/\s+/g, " ").trim();
 }
 

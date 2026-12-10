@@ -1054,79 +1054,66 @@ export function DailyTasksSidebar({
             </p>
           ) : (
             <>
-              {renderGroupHeader(
-                "reading",
-                "Reading",
-                readingGroupDone,
-                readingTemplates.length,
-              )}
-              {renderGroupChildren(
-                "reading",
-                readingTemplates.map((tmpl) =>
-                  renderTaskRow(tmpl, "pl-7", false),
-                ),
-              )}
-              {renderGroupHeader(
-                "ielts",
-                "IELTS",
-                ieltsGroupDone,
-                ieltsTemplates.length,
-              )}
-              {renderGroupChildren(
-                "ielts",
-                ieltsTemplates.map((tmpl) =>
-                  renderTaskRow(tmpl, "pl-7", false),
-                ),
-              )}
-              {renderGroupHeader(
-                "vocab",
-                isVi ? "Từ vựng" : "Vocabulary",
-                vocabGroupDone,
-                vocabTemplates.length,
-              )}
-              {renderGroupChildren(
-                "vocab",
-                vocabTemplates.map((tmpl) =>
-                  renderTaskRow(tmpl, "pl-7", false),
-                ),
-              )}
-              {renderGroupHeader(
-                "chess",
-                "Chess",
-                chessGroupDone,
-                chessTemplates.length,
-              )}
-              {renderGroupChildren(
-                "chess",
-                chessTemplates.map((tmpl) =>
-                  renderTaskRow(tmpl, "pl-7", false),
-                ),
-              )}
               {(() => {
+                // Sections follow the templates' sort_order (a group sits where its first task is), so the
+                // order is set in data, not fixed here: built-in groups, user groups and loose tasks mix freely.
+                const sections: { order: number; node: ReactNode }[] = [];
+                const builtIn = (
+                  id: DailyTaskGroupId,
+                  label: string,
+                  done: boolean,
+                  items: TaskTemplate[],
+                ) => {
+                  if (!items.length) return;
+                  sections.push({
+                    order: Math.min(...items.map((t) => t.sortOrder)),
+                    node: (
+                      <div key={`group-${id}`} className="flex flex-col gap-0.5">
+                        {renderGroupHeader(id, label, done, items.length)}
+                        {renderGroupChildren(
+                          id,
+                          items.map((tmpl) => renderTaskRow(tmpl, "pl-7", false)),
+                        )}
+                      </div>
+                    ),
+                  });
+                };
+                builtIn("reading", "Reading", readingGroupDone, readingTemplates);
+                builtIn("ielts", "IELTS", ieltsGroupDone, ieltsTemplates);
+                builtIn("vocab", isVi ? "Từ vựng" : "Vocabulary", vocabGroupDone, vocabTemplates);
+                builtIn("chess", "Chess", chessGroupDone, chessTemplates);
                 const rendered = new Set<DailyTaskGroupId>();
-                return otherTemplates.map((tmpl) => {
+                for (const tmpl of otherTemplates) {
                   const name = tmpl.groupName?.trim();
-                  if (!name) return renderTaskRow(tmpl, "pl-8", true);
+                  if (!name) {
+                    sections.push({ order: tmpl.sortOrder, node: renderTaskRow(tmpl, "pl-8", true) });
+                    continue;
+                  }
                   const gid = customGroupId(name);
-                  if (rendered.has(gid)) return null;
+                  if (rendered.has(gid)) continue;
                   rendered.add(gid);
                   const g = customGroups.get(gid);
-                  if (!g) return null;
-                  return (
-                    <div key={`custom-${gid}`} className="flex flex-col gap-0.5">
-                      {renderGroupHeader(
-                        gid,
-                        g.name,
-                        g.items.every((t) => isCounterTaskDone(t)),
-                        g.items.length,
-                      )}
-                      {renderGroupChildren(
-                        gid,
-                        g.items.map((t) => renderTaskRow(t, "pl-7", true)),
-                      )}
-                    </div>
-                  );
-                });
+                  if (!g) continue;
+                  sections.push({
+                    order: tmpl.sortOrder,
+                    node: (
+                      <div key={`custom-${gid}`} className="flex flex-col gap-0.5">
+                        {renderGroupHeader(
+                          gid,
+                          g.name,
+                          g.items.every((t) => isCounterTaskDone(t)),
+                          g.items.length,
+                        )}
+                        {renderGroupChildren(
+                          gid,
+                          g.items.map((t) => renderTaskRow(t, "pl-7", true)),
+                        )}
+                      </div>
+                    ),
+                  });
+                }
+                // Stable sort: equal orders keep the push order above.
+                return sections.sort((a, b) => a.order - b.order).map((x) => x.node);
               })()}
             </>
           )}

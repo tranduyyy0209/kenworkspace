@@ -94,7 +94,7 @@ export async function POST(req: Request) {
   if (completed) {
     if (isCounterBackedDailyTask(taskKey) && !autoDetected) {
       const cfg = DAILY_COUNTER_TASKS[taskKey];
-      const threshold = await resolveCounterTaskThreshold(db, user.id, taskKey);
+      const threshold = await resolveCounterTaskThreshold(db, user.id, taskKey, null, today);
       if (cfg && threshold) {
         const { data: counterRow } = await db
           .from("daily_task_counters")
