@@ -18,7 +18,6 @@ import {
   isSoftPaused,
   releaseSoftPause,
   resumeYoutube,
-  softPauseYoutube,
 } from "@/lib/youtube-soft-pause";
 import { useYTPlayer } from "@/lib/yt-player-context";
 
@@ -72,6 +71,8 @@ type Props = {
   onClose: () => void;
   onAddToPlaylist?: () => void;
   onFollowChannel?: (channelId: string) => void;
+  /** Phone turned sideways: fill the screen (like the YouTube app). Only for the visible player. */
+  autoFullscreenOnRotate?: boolean;
 };
 
 export function YouTubePlayer({
@@ -84,6 +85,7 @@ export function YouTubePlayer({
   onClose,
   onAddToPlaylist,
   onFollowChannel,
+  autoFullscreenOnRotate = false,
 }: Props) {
   const {
     playbackState,
@@ -107,7 +109,13 @@ export function YouTubePlayer({
   const [scrubTime, setScrubTime] = useState(0);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
+  /** Real Fullscreen API on the stage element. */
+  const [nativeFs, setNativeFs] = useState(false);
+  /** iPhone fallback: no Fullscreen API for divs, so pin the stage over the viewport with CSS. */
+  const [pseudoFs, setPseudoFs] = useState(false);
+  const fullscreen = nativeFs || pseudoFs;
+  /** Controls were hidden when this tap started: the tap only brings them back. */
+  const tapWasIdleRef = useRef(false);
   const [isLive, setIsLive] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [ccEnabled, setCcEnabled] = useState(false);
@@ -326,7 +334,8 @@ export function YouTubePlayer({
         p.getPlayerState() === YT_STATE_PLAYING ||
         p.getPlayerState() === YT_STATE_BUFFERING
       ) {
-        softPauseYoutube(p);
+        // Real pause: the old seek-loop "soft pause" left YouTube's loading spinner spinning forever.
+        p.pauseVideo();
         setPlaying(false);
         updatePlaybackState({ playing: false });
       } else {
@@ -377,7 +386,18 @@ export function YouTubePlayer({
     const el = wrapperRef.current;
     if (!el) return;
 
+    if (pseudoFs) {
+      autoFsRef.current = false;
+      setPseudoFs(false);
+      return;
+    }
+
     if (getDocumentFullscreenElement() === el) {
+      try {
+        screen.orientation?.unlock?.();
+      } catch {
+        /* ignore */
+      }
       const doc = document as Document & {
         webkitExitFullscreen?: () => Promise<void>;
         mozCancelFullScreen?: () => void;
@@ -387,6 +407,11 @@ export function YouTubePlayer({
       else void document.exitFullscreen();
       return;
     }
+
+    // Phone held upright: go landscape like the YouTube app.
+    const phonePortrait =
+      typeof window !== "undefined" &&
+      window.matchMedia("(pointer: coarse) and (orientation: portrait)").matches;
 
     void (async () => {
       const node = el as HTMLElement & {
@@ -413,21 +438,77 @@ export function YouTubePlayer({
         entered = false;
       }
 
-      if (!entered) {
-        const iframe = containerRef.current?.querySelector("iframe") as
-          | (HTMLIFrameElement & { webkitRequestFullscreen?: () => Promise<void> })
-          | null;
-        if (iframe?.webkitRequestFullscreen) {
-          void iframe.webkitRequestFullscreen();
+      if (entered && phonePortrait) {
+        // Android Chrome: lock the screen sideways. Where that's refused, leave
+        // native fullscreen and turn the player 90° with CSS instead.
+        let locked = false;
+        try {
+          const orientation = screen.orientation as ScreenOrientation & {
+            lock?: (o: string) => Promise<void>;
+          };
+          if (orientation?.lock) {
+            await orientation.lock("landscape");
+            locked = true;
+          }
+        } catch {
+          /* not allowed */
+        }
+        if (!locked) {
+          try {
+            await document.exitFullscreen();
+          } catch {
+            /* ignore */
+          }
+          entered = false;
         }
       }
+
+      // iPhone Safari: no Fullscreen API outside <video> — fill the viewport with CSS instead.
+      if (!entered) setPseudoFs(true);
     })();
-  }, []);
+  }, [pseudoFs]);
+
+  /** Phone rotated to landscape → fill the screen; back to portrait → leave (if we entered it). */
+  const autoFsRef = useRef(false);
+  useEffect(() => {
+    if (!autoFullscreenOnRotate || typeof window === "undefined") return;
+    const mq = window.matchMedia("(pointer: coarse) and (orientation: landscape) and (max-height: 540px)");
+    const apply = () => {
+      if (mq.matches) {
+        if (!getDocumentFullscreenElement()) {
+          autoFsRef.current = true;
+          setPseudoFs(true);
+        }
+      } else if (autoFsRef.current) {
+        autoFsRef.current = false;
+        setPseudoFs(false);
+      }
+    };
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [autoFullscreenOnRotate]);
+
+  /** Pseudo fullscreen: lock page scroll, Escape leaves it. */
+  useEffect(() => {
+    if (!pseudoFs) return;
+    const html = document.documentElement;
+    const prevOverflow = html.style.overflow;
+    html.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPseudoFs(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      html.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [pseudoFs]);
 
   useEffect(() => {
     const syncFs = () => {
       const el = wrapperRef.current;
-      setFullscreen(Boolean(el && getDocumentFullscreenElement() === el));
+      setNativeFs(Boolean(el && getDocumentFullscreenElement() === el));
     };
     document.addEventListener("fullscreenchange", syncFs);
     document.addEventListener("webkitfullscreenchange", syncFs);
@@ -474,8 +555,10 @@ export function YouTubePlayer({
       } catch {
         /* ignore */
       }
-      const isStageFullscreen = Boolean(stage && getDocumentFullscreenElement() === stage);
-      if (isStageFullscreen) {
+      const isStageFullscreen =
+        pseudoFs || Boolean(stage && getDocumentFullscreenElement() === stage);
+      // Upright phone: cropping a 16:9 video to a tall screen would cut most of it — letterbox instead.
+      if (isStageFullscreen && w >= h) {
         host.style.setProperty("--yt-cover-scale", String(youtubeEmbedCoverScale(w, h)));
       } else {
         host.style.removeProperty("--yt-cover-scale");
@@ -499,7 +582,7 @@ export function YouTubePlayer({
       document.removeEventListener("webkitfullscreenchange", syncAfterLayout);
       document.removeEventListener("mozfullscreenchange", syncAfterLayout);
     };
-  }, [ready, fullscreen]);
+  }, [ready, fullscreen, pseudoFs]);
 
   const durationSafe = duration > 0 ? duration : 1;
   const displayTime = scrubRef.current ? scrubTime : currentTime;
@@ -509,17 +592,37 @@ export function YouTubePlayer({
       ref={wrapperRef}
       className={`youtube-app-player-stage flex flex-col w-full h-full bg-black rounded-xl overflow-hidden${
         controlsIdle && canIdle ? " is-idle" : ""
-      }`}
+      }${pseudoFs ? " is-pseudo-fs" : ""}`}
       onMouseMove={wakeControls}
       onPointerDown={wakeControls}
     >
       {/* Player area */}
-      <div className="youtube-app-player-area relative flex-1 min-h-0 bg-black">
+      <div
+        className="youtube-app-player-area relative flex-1 min-h-0 bg-black"
+        onPointerDown={() => {
+          tapWasIdleRef.current = controlsIdle && canIdle;
+        }}
+        onClick={(e) => {
+          // Tap the video to play/pause (first tap on hidden controls only shows them).
+          if ((e.target as HTMLElement).closest("button, a")) return;
+          if (tapWasIdleRef.current || !ready || errorCode != null) return;
+          togglePlay();
+        }}
+      >
         {/* YouTube iframe target — class fills IFrame API wrapper + iframe (mobile WebKit). */}
         <div
           ref={containerRef}
           className="youtube-app-player-host absolute inset-0 h-full w-full"
         />
+
+        {/* Paused: our own play badge (also covers YouTube's centre icon) */}
+        {ready && !playing && errorCode == null && (
+          <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/75 text-white shadow-lg">
+              <Play className="ml-1 h-7 w-7 fill-current" />
+            </span>
+          </div>
+        )}
 
         {/* Loading overlay */}
         {!ready && (
@@ -556,7 +659,10 @@ export function YouTubePlayer({
 
         {/* Close button */}
         <button
-          onClick={onClose}
+          onClick={() => {
+            setPseudoFs(false);
+            onClose();
+          }}
           className="youtube-app-player-close absolute top-3 right-3 z-20 rounded-full bg-black/60 p-1.5 text-white hover:bg-black/80 transition-colors"
         >
           <X className="h-4 w-4" />
@@ -565,7 +671,7 @@ export function YouTubePlayer({
 
       {/* Controls bar */}
       <div
-        className="youtube-app-player-controls shrink-0 bg-zinc-900 border-t border-zinc-800 px-3 py-2 flex flex-col gap-1.5"
+        className="youtube-app-player-controls shrink-0 bg-zinc-900 px-2 py-1.5 sm:px-3 sm:py-2 flex flex-col gap-1"
         onMouseEnter={() => {
           overControlsRef.current = true;
         }}
@@ -619,13 +725,13 @@ export function YouTubePlayer({
         )}
 
         {/* Buttons row — wrap on narrow phones / split view */}
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1 sm:gap-x-1">
           {/* Rewind (hidden for live) */}
           {!isLive && (
             <button
               onClick={() => skip(-10)}
               disabled={!ready}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors"
+              className="yt-ctl-btn disabled:opacity-40 transition-colors"
               title="-10s"
             >
               <Rewind className="h-3.5 w-3.5" />
@@ -636,7 +742,7 @@ export function YouTubePlayer({
           <button
             onClick={togglePlay}
             disabled={!ready}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors"
+            className="yt-ctl-btn disabled:opacity-40 transition-colors"
           >
             {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
           </button>
@@ -646,7 +752,7 @@ export function YouTubePlayer({
             <button
               onClick={() => skip(10)}
               disabled={!ready}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors"
+              className="yt-ctl-btn disabled:opacity-40 transition-colors"
               title="+10s"
             >
               <FastForward className="h-3.5 w-3.5" />
@@ -656,13 +762,13 @@ export function YouTubePlayer({
           {/* Volume */}
           <button
             onClick={toggleMute}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 transition-colors"
+            className="yt-ctl-btn max-sm:!hidden transition-colors"
           >
             {muted || volume === 0 ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
           </button>
           <input
             type="range"
-            className="youtube-app-range youtube-app-range--volume hidden min-[380px]:block"
+            className="youtube-app-range youtube-app-range--volume hidden sm:block"
             min={0}
             max={1}
             step={0.02}
@@ -689,10 +795,10 @@ export function YouTubePlayer({
           {channelId && isSubscribedToChannel && (
             <span
               title="Already following"
-              className="inline-flex h-7 items-center gap-1 rounded-lg border border-emerald-700 bg-emerald-900/50 px-2 text-[10px] font-bold text-emerald-200"
+              className="inline-flex h-8 items-center gap-1 rounded-lg px-1.5 text-[10px] font-bold text-emerald-300"
             >
-              <UserCheck className="h-3 w-3" />
-              Following
+              <UserCheck className="h-4 w-4 sm:h-3 sm:w-3" />
+              <span className="hidden sm:inline">Following</span>
             </span>
           )}
 
@@ -701,7 +807,7 @@ export function YouTubePlayer({
             <button
               onClick={onAddToPlaylist}
               title="Add to my playlist"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 transition-colors"
+              className="yt-ctl-btn transition-colors"
             >
               <ListPlus className="h-3.5 w-3.5" />
             </button>
@@ -712,10 +818,8 @@ export function YouTubePlayer({
             onClick={toggleCc}
             disabled={!ready}
             title="Subtitles"
-            className={`inline-flex h-7 items-center justify-center gap-1 rounded-lg border px-2 text-[10px] font-bold transition-colors disabled:opacity-40 ${
-              ccEnabled
-                ? "border-white bg-white text-zinc-900"
-                : "border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
+            className={`yt-ctl-btn transition-colors disabled:opacity-40 ${
+              ccEnabled ? "!bg-white !text-zinc-900" : ""
             }`}
           >
             <Subtitles className="h-3.5 w-3.5" />
@@ -727,7 +831,7 @@ export function YouTubePlayer({
               onClick={() => setShowSettings((v) => !v)}
               disabled={!ready}
               title="Settings"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 transition-colors"
+              className="yt-ctl-btn disabled:opacity-40 transition-colors"
             >
               <Settings className="h-3.5 w-3.5" />
             </button>
@@ -762,7 +866,7 @@ export function YouTubePlayer({
           {/* Fullscreen */}
           <button
             onClick={toggleFullscreen}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 transition-colors"
+            className="yt-ctl-btn transition-colors"
             title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
           >
             {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}

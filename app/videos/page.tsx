@@ -987,18 +987,19 @@ export default function VideosPage() {
                     writeLastVideo(null);
                   }}
                   onAddToPlaylist={() => setAddToPlModal(playingVideo)}
+                  autoFullscreenOnRotate
                 />
                 <a
                   href={`https://www.youtube.com/watch?v=${playingVideo.videoId}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-2 flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors self-end"
+                  className="mt-2 hidden sm:flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors self-end"
                 >
                   <ExternalLink className="h-3 w-3" /> Open on YouTube
                 </a>
               </div>
               {/* Learning panel: transcript + up next */}
-              <div className={`relative shrink-0 flex min-h-0 max-h-[min(42vh,320px)] lg:max-h-none transition-[width] duration-200 ${learnPanelCollapsed ? "lg:w-10" : "w-full lg:w-80 xl:w-96"}`}>
+              <div className={`relative shrink-0 max-sm:!hidden flex min-h-0 max-h-[min(42vh,320px)] lg:max-h-none transition-[width] duration-200 ${learnPanelCollapsed ? "lg:w-10" : "w-full lg:w-80 xl:w-96"}`}>
                 <button
                   type="button"
                   onClick={() => setLearnPanelCollapsed((v) => !v)}

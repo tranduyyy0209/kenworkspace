@@ -1666,6 +1666,95 @@ mark.essay-note-mark,
   cursor: none;
 }
 
+/* Videos hub player buttons: flat icons, finger-sized on phones */
+.yt-ctl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 9999px;
+  color: rgb(244 244 245);
+  background: transparent;
+}
+.yt-ctl-btn:hover {
+  background: rgb(63 63 70 / 0.7);
+}
+.yt-ctl-btn:active {
+  background: rgb(82 82 91 / 0.8);
+}
+.yt-ctl-btn:disabled {
+  opacity: 0.4;
+}
+.yt-ctl-btn svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+@media (min-width: 640px) {
+  .yt-ctl-btn {
+    width: 2rem;
+    height: 2rem;
+  }
+  .yt-ctl-btn svg {
+    width: 1rem;
+    height: 1rem;
+  }
+}
+/* Touch screens: bigger seek thumb and hit area */
+@media (pointer: coarse) {
+  .youtube-app-player-controls .youtube-app-range--seek {
+    height: 24px;
+  }
+  .youtube-app-player-controls .youtube-app-range--seek::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+  }
+}
+
+/* iPhone fallback fullscreen (no Fullscreen API for divs): pin the stage over the viewport */
+.youtube-app-player-stage.is-pseudo-fs {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+  background: #000;
+}
+.youtube-app-player-stage.is-pseudo-fs .youtube-app-player-area {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+}
+.youtube-app-player-stage.is-pseudo-fs .youtube-app-player-host {
+  transform: scale(var(--yt-cover-scale, 1));
+  transform-origin: center center;
+}
+.youtube-app-player-stage.is-pseudo-fs .youtube-app-player-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  background: rgb(24 24 27 / 0.85);
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  transition: opacity 0.3s ease;
+}
+/* Fullscreen button on an upright phone: turn the player sideways (like the YouTube app) */
+@media (pointer: coarse) and (orientation: portrait) {
+  .youtube-app-player-stage.is-pseudo-fs {
+    inset: auto;
+    top: 0;
+    left: 100vw;
+    width: 100dvh;
+    height: 100vw;
+    transform: rotate(90deg);
+    transform-origin: top left;
+  }
+}
+
 /* Watch party: true viewport fill in Element.requestFullscreen — avoids empty band under controls */
 .watch-party-video-stage:fullscreen {
   display: flex;
