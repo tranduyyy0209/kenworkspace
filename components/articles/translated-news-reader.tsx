@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ExternalLink, Languages } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { NewsArticleReadArticle } from "@/components/articles/news-article-read-article";
 import { NewsArticleReadSkeleton } from "@/components/articles/news-article-read-skeleton";
@@ -46,7 +46,6 @@ function TranslatedReadInner({ client, backHref, backLabel, site, onRead }: Tran
   );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(() => data === null);
-  const [showVi, setShowVi] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const articleBodyRef = useRef<HTMLDivElement>(null);
   const bodyContentReadyRef = useRef<(() => void) | null>(null);
@@ -83,8 +82,8 @@ function TranslatedReadInner({ client, backHref, backLabel, site, onRead }: Tran
 
   const untranslated = data?.translated === false;
 
-  const title = showVi ? data?.titleVi : data?.title;
-  const html = showVi ? data?.htmlVi : data?.html;
+  const title = data?.title;
+  const html = data?.html;
 
   return (
     <div className="relative min-h-screen w-full bg-zinc-100/90 pb-20 font-sans text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
@@ -107,21 +106,6 @@ function TranslatedReadInner({ client, backHref, backLabel, site, onRead }: Tran
                 {site}
                 <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
               </a>
-            ) : null}
-            {data && !untranslated ? (
-              <button
-                type="button"
-                onClick={() => setShowVi((v) => !v)}
-                aria-pressed={showVi}
-                className={`ml-auto inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                  showVi
-                    ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-200"
-                    : "border-zinc-200 text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                }`}
-              >
-                <Languages className="h-3.5 w-3.5" />
-                {showVi ? "Back to English" : "Xem bản tiếng Việt"}
-              </button>
             ) : null}
           </div>
         </header>
@@ -156,11 +140,10 @@ function TranslatedReadInner({ client, backHref, backLabel, site, onRead }: Tran
               </div>
             ) : null}
             <NewsArticleReadArticle
-              key={showVi ? "vi" : "en"}
-              cacheKey={`${urlParam}#${showVi ? "vi" : "en"}`}
+              cacheKey={`${urlParam}#en`}
               title={title ?? ""}
               html={html ?? ""}
-              kicker={showVi ? `${site} · Bản gốc tiếng Việt` : kickerFor(data?.engine)}
+              kicker={kickerFor(data?.engine)}
               sourceUrl={urlParam}
               articleBodyRef={articleBodyRef}
               bodyContentReadyRef={bodyContentReadyRef}

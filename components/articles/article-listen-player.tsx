@@ -1288,13 +1288,13 @@ export function ArticleListenPlayer({
 
   const transportHint = (() => {
     if (listenState !== "idle") return null;
-    if (useLocalSpeechPlayback) return t("articleListenSubtitleStream");
+    if (useLocalSpeechPlayback) return null;
     if (ttsProgress && ttsProgress.current < ttsProgress.total) {
       return t("articleListenProgress")
         .replace("{current}", String(ttsProgress.current))
         .replace("{total}", String(ttsProgress.total));
     }
-    if (chunk0Ready) return t("articleListenSubtitleStream");
+    if (chunk0Ready) return null;
     return t("articleListenGenerating");
   })();
 
@@ -1473,6 +1473,9 @@ export function ArticleListenPlayer({
             <span className="article-listen-time tabular-nums">
               {formatMediaTime(transportDuration)}
             </span>
+
+            {/* Phones: speed + voice drop to their own row instead of overflowing. */}
+            <span className="article-listen-row-break" aria-hidden />
 
             <ArticleListenSpeedSelect
               compact

@@ -98,3 +98,38 @@ export function clearDailyReconcileMark(userId: string, date: string): void {
     /* ignore */
   }
 }
+
+/* ── Full bootstrap snapshot (localStorage: survives new tabs / restarts) ──
+ * Painted instantly on load, then replaced by the network bootstrap. */
+const BOOTSTRAP_KEY = "ken_daily_bootstrap_v1";
+
+export type DailyBootstrapSnapshot = {
+  userId: string;
+  date: string;
+  templates: TaskTemplate[];
+  tasks: { taskKey: string; completedAt: string | null }[];
+  counters: Record<string, number>;
+  streak: unknown;
+};
+
+export function readDailyBootstrapCache(userId: string): DailyBootstrapSnapshot | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(BOOTSTRAP_KEY);
+    if (!raw) return null;
+    const snap = JSON.parse(raw) as DailyBootstrapSnapshot;
+    if (snap.userId !== userId || !Array.isArray(snap.templates) || !snap.templates.length) return null;
+    return snap;
+  } catch {
+    return null;
+  }
+}
+
+export function writeDailyBootstrapCache(snap: DailyBootstrapSnapshot): void {
+  if (typeof window === "undefined" || !snap.templates.length) return;
+  try {
+    localStorage.setItem(BOOTSTRAP_KEY, JSON.stringify(snap));
+  } catch {
+    /* ignore quota */
+  }
+}

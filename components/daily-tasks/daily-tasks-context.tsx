@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useAuth, authFetch } from "@/lib/auth-context";
+import { useAuth, authFetch, getLastStoredUsername } from "@/lib/auth-context";
 import { ieltsGuestFetch } from "@/lib/ielts-guest-fetch";
 import { dailyTaskLocalDate } from "@/lib/daily-task-date";
 import {
@@ -14,8 +14,10 @@ import { effectiveCounterTargetCount } from "@/lib/daily-task-counter-tasks";
 import {
   clearDailyTemplatesCache,
   markTemplatesMigrated,
+  readDailyBootstrapCache,
   readDailyTemplatesCache,
   wasTemplatesMigrated,
+  writeDailyBootstrapCache,
   writeDailyTemplatesCache,
 } from "@/lib/daily-task-templates-cache";
 
@@ -118,8 +120,11 @@ const IDLE_RESYNC_MS = 10 * 60_000;
 const DATE_CHECK_MS = 60_000;
 
 export function DailyTasksProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
-  const userId = user?.username ?? "__guest__";
+  const { user, isLoading: authLoading } = useAuth();
+  // Stored username until /api/auth/me answers: keeps the first bootstrap (sent
+  // with the stored token anyway) from being thrown away and fetched again.
+  const [storedUsername] = useState(() => getLastStoredUsername());
+  const userId = user?.username ?? (authLoading ? storedUsername : null) ?? "__guest__";
   const [templates, setTemplates] = useState<TaskTemplate[]>([]);
   const [tasks, setTasks] = useState<DailyTask[]>([]);
   const [streakStatus, setStreakStatus] = useState<StreakStatus>(EMPTY_STREAK);
@@ -237,11 +242,28 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
     if (bootstrapUserRef.current === userId) return;
     bootstrapUserRef.current = userId;
 
-    const cached = readDailyTemplatesCache(userId);
-    if (cached?.length) {
-      setTemplates(cached);
-      templatesRef.current = cached;
+    // Paint the last snapshot at once (no spinner); the network result replaces it.
+    const snap = readDailyBootstrapCache(userId);
+    if (snap) {
+      const sameDay = snap.date === localDate();
+      const tpl = filterVisibleDailyTaskTemplates(snap.templates);
+      setTemplates(tpl);
+      templatesRef.current = tpl;
+      setTasks(
+        sameDay ? snap.tasks : tpl.map((t) => ({ taskKey: t.id, completedAt: null })),
+      );
+      if (sameDay) {
+        setCounters(snap.counters ?? {});
+        if (snap.streak && typeof snap.streak === "object") setStreakStatus(snap.streak as StreakStatus);
+      }
       setLoading(false);
+    } else {
+      const cached = readDailyTemplatesCache(userId);
+      if (cached?.length) {
+        setTemplates(cached);
+        templatesRef.current = cached;
+        setLoading(false);
+      }
     }
 
     void (async () => {
@@ -249,6 +271,19 @@ export function DailyTasksProvider({ children }: { children: React.ReactNode }) 
       void maybeMigrateTemplates();
     })();
   }, [userId, fetchBootstrap, maybeMigrateTemplates]);
+
+  // Keep the snapshot current (bootstrap results and local ticks alike).
+  useEffect(() => {
+    if (loading || !templates.length) return;
+    writeDailyBootstrapCache({
+      userId,
+      date: dateRef.current,
+      templates,
+      tasks,
+      counters,
+      streak: streakStatus,
+    });
+  }, [loading, userId, templates, tasks, counters, streakStatus]);
 
   const softResync = useCallback(async () => {
     await fetchBootstrap();

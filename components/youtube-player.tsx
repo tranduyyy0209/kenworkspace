@@ -116,6 +116,8 @@ export function YouTubePlayer({
   const fullscreen = nativeFs || pseudoFs;
   /** Controls were hidden when this tap started: the tap only brings them back. */
   const tapWasIdleRef = useRef(false);
+  /** Last pointer on the video was a finger (touch taps toggle the bar instead of pausing). */
+  const tapIsTouchRef = useRef(false);
   const [isLive, setIsLive] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [ccEnabled, setCcEnabled] = useState(false);
@@ -591,21 +593,49 @@ export function YouTubePlayer({
     <div
       ref={wrapperRef}
       className={`youtube-app-player-stage flex flex-col w-full h-full bg-black rounded-xl overflow-hidden${
-        controlsIdle && canIdle ? " is-idle" : ""
+        controlsIdle && fullscreen ? " is-idle" : ""
       }${pseudoFs ? " is-pseudo-fs" : ""}`}
-      onMouseMove={wakeControls}
-      onPointerDown={wakeControls}
+      // Real mouse only: phones fire a synthetic mousemove after every tap,
+      // which would bring the bar straight back.
+      onPointerMove={(e) => {
+        if (e.pointerType === "mouse") wakeControls();
+      }}
+      onPointerDown={(e) => {
+        // A finger on the video while the bar shows is a "hide" tap (handled on
+        // click): waking here would flash the bar first.
+        const t = e.target as HTMLElement;
+        if (
+          e.pointerType !== "mouse" &&
+          fullscreen &&
+          !controlsIdle &&
+          t.closest(".youtube-app-player-area") &&
+          !t.closest("button, a")
+        ) {
+          return;
+        }
+        wakeControls();
+      }}
     >
       {/* Player area */}
       <div
         className="youtube-app-player-area relative flex-1 min-h-0 bg-black"
-        onPointerDown={() => {
-          tapWasIdleRef.current = controlsIdle && canIdle;
+        onPointerDown={(e) => {
+          tapWasIdleRef.current = controlsIdle && fullscreen;
+          tapIsTouchRef.current = e.pointerType !== "mouse";
         }}
         onClick={(e) => {
-          // Tap the video to play/pause (first tap on hidden controls only shows them).
           if ((e.target as HTMLElement).closest("button, a")) return;
+          // Hidden bar: the tap only brings it back.
           if (tapWasIdleRef.current || !ready || errorCode != null) return;
+          // Phone in fullscreen: tap hides the bar at once (like the YouTube app),
+          // so it never sits over the subtitles. Play/pause stays on its button.
+          if (fullscreen && tapIsTouchRef.current) {
+            if (idleTimerRef.current != null) window.clearTimeout(idleTimerRef.current);
+            idleTimerRef.current = null;
+            setControlsIdle(true);
+            return;
+          }
+          // Mouse: click the video to play/pause.
           togglePlay();
         }}
       >
@@ -672,11 +702,12 @@ export function YouTubePlayer({
       {/* Controls bar */}
       <div
         className="youtube-app-player-controls shrink-0 bg-zinc-900 px-2 py-1.5 sm:px-3 sm:py-2 flex flex-col gap-1"
-        onMouseEnter={() => {
-          overControlsRef.current = true;
+        // Mouse only: a tap fires mouseenter with no mouseleave, which kept the bar up forever on phones.
+        onPointerEnter={(e) => {
+          if (e.pointerType === "mouse") overControlsRef.current = true;
         }}
-        onMouseLeave={() => {
-          overControlsRef.current = false;
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") overControlsRef.current = false;
         }}
       >
         {/* Seek bar (hidden for live streams) */}

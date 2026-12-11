@@ -19,10 +19,9 @@ export async function GET(req: Request) {
   const today = getLocalDate(req);
   const db = supabaseForUserData();
 
-  const templates = await listDailyTaskTemplatesFast(db, user.id);
-  const keys = templates.map((t) => t.id);
-
-  const [tasksRes, streak, counters] = await Promise.all([
+  // Everything in parallel: templates no longer gate the other reads.
+  const [templates, tasksRes, streak, counters] = await Promise.all([
+    listDailyTaskTemplatesFast(db, user.id),
     db
       .from("daily_tasks")
       .select("task_key, completed_at")
@@ -32,6 +31,7 @@ export async function GET(req: Request) {
     readDailyTaskCounters(db, user.id, today),
   ]);
 
+  const keys = templates.map((t) => t.id);
   const completedMap = new Map(
     (tasksRes.data ?? []).map((r) => [r.task_key, r.completed_at]),
   );

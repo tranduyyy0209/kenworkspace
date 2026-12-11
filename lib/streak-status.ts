@@ -37,7 +37,11 @@ export async function getStreakStatus(
 ): Promise<StreakStatusPayload> {
     const db = supabaseForUserData();
 
-    const [{ data: prefs }, { data: templates }] = await Promise.all([
+    const today = clientToday ?? dailyTaskLocalDate();
+    const lookbackStart = addDays(today, -(DEFAULT_LOOKBACK_DAYS - 1));
+
+    // All three reads are independent: one round trip instead of two.
+    const [{ data: prefs }, { data: templates }, { data: completions }] = await Promise.all([
         db
             .from("user_streak_prefs")
             .select("timezone, threshold_pct, skip_recovery_enabled, streak_enabled")
@@ -47,11 +51,17 @@ export async function getStreakStatus(
             .from("daily_task_templates")
             .select("id")
             .eq("user_id", userId),
+        db
+            .from("daily_tasks")
+            .select("task_date, task_key")
+            .eq("user_id", userId)
+            .gte("task_date", lookbackStart)
+            .lte("task_date", today)
+            .not("completed_at", "is", null),
     ]);
 
     const thresholdPct = prefs?.threshold_pct ?? 100;
     const skipRecoveryEnabled = prefs?.skip_recovery_enabled ?? true;
-    const today = clientToday ?? dailyTaskLocalDate();
     const visibleTemplateIds = (templates ?? [])
         .map((t) => t.id)
         .filter((id) => isVisibleDailyTaskTemplate(id));
@@ -60,16 +70,6 @@ export async function getStreakStatus(
 
     const scheduledCountForDate = (date: string) =>
         visibleTemplateIds.filter((id) => isDailyTaskScheduledOn(id, date)).length || templateCount;
-
-    const lookbackStart = addDays(today, -(DEFAULT_LOOKBACK_DAYS - 1));
-
-    const { data: completions } = await db
-        .from("daily_tasks")
-        .select("task_date, task_key")
-        .eq("user_id", userId)
-        .gte("task_date", lookbackStart)
-        .lte("task_date", today)
-        .not("completed_at", "is", null);
 
     const completionsByDate = new Map<string, number>();
     const perDateKeys = new Map<string, Set<string>>();

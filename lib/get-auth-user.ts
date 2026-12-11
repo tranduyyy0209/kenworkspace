@@ -26,19 +26,17 @@ export async function getAuthUser(req: Request): Promise<AuthUser | null> {
     if (!token)
         return null;
     const db = supabaseForUserData();
+    // One round trip: session + its user via the auth_sessions.user_id FK.
     const { data: session } = await db
         .from("auth_sessions")
-        .select("user_id")
+        .select("user_id, auth_users(id, username)")
         .eq("token", token)
         .maybeSingle();
     if (!session)
         return null;
-    const { data: user } = await db
-        .from("auth_users")
-        .select("id, username")
-        .eq("id", session.user_id)
-        .single();
-    if (!user)
+    const joined = (session as { auth_users?: AuthUser | AuthUser[] | null }).auth_users;
+    const user = Array.isArray(joined) ? joined[0] : joined;
+    if (!user?.id)
         return null;
     return { id: user.id, username: user.username };
 }
