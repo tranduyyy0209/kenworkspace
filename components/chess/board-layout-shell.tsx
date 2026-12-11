@@ -35,8 +35,9 @@ export const BOARD_SHELL_DESKTOP_MIN_W =
 type Props = {
   /** Left aside content. The aside is 280px wide; consumer manages padding. */
   left: ReactNode;
-  /** Right aside content. The aside is 200px wide; consumer manages 16px padding. */
-  right: ReactNode;
+  /** Right aside content. Omit for a single-panel page (no right aside, no
+   *  Controls/Info tabs on small screens). */
+  right?: ReactNode;
   /** Optional tab labels for small screens. */
   leftLabel?: string;
   rightLabel?: string;
@@ -75,6 +76,10 @@ export function BoardLayoutShell({
   const leftW = { desktop: boardLeft?.width.desktop ?? 0, stacked: boardLeft?.width.stacked ?? 0 };
   const leftWRef = useRef(leftW);
   leftWRef.current = leftW;
+  const hasRight = right != null;
+  const rightW = hasRight ? BOARD_SHELL_RIGHT_W : 0;
+  const rightWRef = useRef(rightW);
+  rightWRef.current = rightW;
   const stageRef = useRef<HTMLDivElement>(null);
   const mobileBoardRef = useRef<HTMLDivElement>(null);
   const [boardEdge, setBoardEdge] = useState(0);
@@ -88,9 +93,10 @@ export function BoardLayoutShell({
     const getNextMode = () => {
       const contentW = el.clientWidth;
       const wideViewport = window.innerWidth >= 1024;
+      const chrome = BOARD_SHELL_CHROME_W - BOARD_SHELL_RIGHT_W + rightWRef.current;
       const fitsDesktop =
-        contentW >= BOARD_SHELL_DESKTOP_MIN_W &&
-        contentW >= BOARD_SHELL_CHROME_W + 200;
+        contentW >= chrome + BOARD_SHELL_BOARD_MIN &&
+        contentW >= chrome + 200;
       return wideViewport && fitsDesktop ? "desktop" : "stacked";
     };
 
@@ -105,10 +111,13 @@ export function BoardLayoutShell({
       if (!boardHost) return;
       const contentW = boardHost.clientWidth;
       const contentH = boardHost.clientHeight;
-      if (contentW <= 0 || contentH <= 0) return;
+      // Stacked sizes from width only; its host can be 0px tall until the
+      // board renders (no padding on single-panel pages).
+      if (contentW <= 0 || (curMode === "desktop" && contentH <= 0)) return;
 
       if (curMode === "desktop") {
-        const chromeW = BOARD_SHELL_CHROME_W + leftWRef.current.desktop;
+        const chromeW =
+          BOARD_SHELL_CHROME_W - BOARD_SHELL_RIGHT_W + rightWRef.current + leftWRef.current.desktop;
         const maxEdgeByWidth = contentW - chromeW;
         if (maxEdgeByWidth < BOARD_SHELL_BOARD_MIN) {
           setBoardEdge(0);
@@ -133,7 +142,8 @@ export function BoardLayoutShell({
       // Stacked layout: board above the tab panel. The flex slot is often SHORT in
       // portrait (controls reserve ~40vh), so min(width,height) made the square tiny
       // with large side gutters. Size from width instead; host scrolls vertically if needed.
-      const pad = BOARD_SHELL_STACKED_PAD;
+      // Single-panel pages run the board edge to edge on phones.
+      const pad = rightWRef.current === 0 ? 0 : BOARD_SHELL_STACKED_PAD;
       const availW = Math.max(0, contentW - pad * 2 - leftWRef.current.stacked);
       const edge = Math.max(
         BOARD_SHELL_BOARD_MIN,
@@ -160,7 +170,9 @@ export function BoardLayoutShell({
       window.visualViewport?.removeEventListener("resize", sync);
       window.removeEventListener("resize", sync);
     };
-  }, []);
+    // Re-run on mode change: the stacked board host only exists after the
+    // switch, so it must be measured (and observed) once it has rendered.
+  }, [mode]);
 
   return (
     <div
@@ -173,7 +185,7 @@ export function BoardLayoutShell({
           style={{
             width:
               boardEdge > 0
-                ? BOARD_SHELL_CHROME_W + leftW.desktop + boardEdge
+                ? BOARD_SHELL_CHROME_W - BOARD_SHELL_RIGHT_W + rightW + leftW.desktop + boardEdge
                 : undefined,
             height: boardEdge > 0 ? boardEdge + BOARD_SHELL_BOARD_PAD * 2 : undefined,
             maxWidth: "100%",
@@ -198,16 +210,36 @@ export function BoardLayoutShell({
             {children(boardEdge)}
           </div>
 
-          <aside
-            className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-white dark:bg-[#262421]"
-            style={{
-              width: BOARD_SHELL_RIGHT_W,
-              minWidth: BOARD_SHELL_RIGHT_W,
-              padding: 16,
-            }}
-          >
-            {right}
-          </aside>
+          {hasRight ? (
+            <aside
+              className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-white dark:bg-[#262421]"
+              style={{
+                width: BOARD_SHELL_RIGHT_W,
+                minWidth: BOARD_SHELL_RIGHT_W,
+                padding: 16,
+              }}
+            >
+              {right}
+            </aside>
+          ) : null}
+        </div>
+      ) : !hasRight ? (
+        // Single panel: board and controls share one scroll column, so nothing
+        // is clipped inside a fixed-height drawer.
+        // self-stretch (not h-full): the stage centres its child, and a
+        // content-sized column would re-centre — and jump — on every change.
+        <div className="min-h-0 w-full min-w-0 self-stretch overflow-y-auto overflow-x-hidden overscroll-y-contain">
+          <div ref={mobileBoardRef} className="relative flex items-start justify-center">
+            {boardLeft ? (
+              <div className="flex shrink-0 items-start" style={{ width: leftW.stacked }}>
+                {boardLeft.render(boardEdge, "stacked")}
+              </div>
+            ) : null}
+            {children(boardEdge)}
+          </div>
+          <div className="border-t border-zinc-200/70 bg-white pb-[env(safe-area-inset-bottom)] dark:border-zinc-700/50 dark:bg-[#262421]">
+            {left}
+          </div>
         </div>
       ) : (
         <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
@@ -225,6 +257,7 @@ export function BoardLayoutShell({
           </div>
 
           <div className="shrink-0 border-t border-zinc-200/70 bg-white dark:border-zinc-700/50 dark:bg-[#262421]">
+            {hasRight ? (
             <div className="flex items-center gap-2 px-3 py-2">
               <button
                 type="button"
@@ -249,11 +282,14 @@ export function BoardLayoutShell({
                 {rightLabel}
               </button>
             </div>
+            ) : null}
 
             {/* Single scroll region — avoid overflow-hidden clipping Hint / Reset / Next. */}
             <div className="h-[40vh] min-h-[180px] max-h-[420px] overflow-y-auto overflow-x-hidden overscroll-y-contain sm:h-[36vh]">
-              <div className={tab === "left" ? "block min-h-0" : "hidden"}>{left}</div>
-              <div className={tab === "right" ? "block min-h-0 p-4" : "hidden"}>{right}</div>
+              <div className={!hasRight || tab === "left" ? "block min-h-0" : "hidden"}>{left}</div>
+              {hasRight ? (
+                <div className={tab === "right" ? "block min-h-0 p-4" : "hidden"}>{right}</div>
+              ) : null}
             </div>
           </div>
         </div>

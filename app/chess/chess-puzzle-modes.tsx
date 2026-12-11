@@ -44,19 +44,13 @@ import { type BuiltInPuzzle } from "@/lib/chess-puzzles-data";
 import { useChessMoveAnnouncement } from "@/hooks/use-chess-move-announcement";
 import { ChessMoveAnnounceChip } from "@/components/chess-move-announce-chip";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
-import type { Move } from "chess.js";
 import type { Arrow as ChessboardArrow } from "react-chessboard";
 import { defaultArrowOptions } from "react-chessboard";
 import { ChessBoardWrapper } from "@/components/chess/ChessBoardWrapper";
 import { BoardLayoutShell } from "@/components/chess/board-layout-shell";
 import {
-  FeedbackPanel,
   SidebarTitle,
   SidebarState,
-  SidebarStatGrid,
-  SidebarStat,
-  SidebarDominant,
-  SidebarButton,
 } from "@/components/chess/board-workspace";
 import { Engine } from "@/lib/chess/analysis/engine";
 import {
@@ -1179,9 +1173,6 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   const [introRun, setIntroRun]           = useState(0);
   const [lastMove, setLastMove]           = useState<[string, string] | null>(introPrev ? null : punishPrev);
   const [wrongSquares, setWrongSquares]   = useState<[string, string] | null>(null);
-  const [wrongExpl, setWrongExpl]         = useState("");
-  const [wrongAiHint, setWrongAiHint]     = useState("");
-  const [loadingWrong, setLoadingWrong]   = useState(false);
   /** null = board follows live play; number = replay `playFens` index for ← / →. */
   const [replayCursor, setReplayCursor]   = useState<number | null>(null);
   const [muted, setMuted]                 = useState(false);
@@ -1219,10 +1210,8 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   const [lastMoveSide, setLastMoveSide]   = useState<"user" | "opponent" | null>(
     punishPrev ? "opponent" : null,
   );
-  const [boardShake, setBoardShake]       = useState(false);
   const wrongArrowClearRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shakeClearRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const wrongExplGenRef = useRef(0);
   const libraryWrongAttemptsRef = useRef(0);
   const [wrongAttempts, setWrongAttempts] = useState(0);
   // Used to compute durationMs in the attempt log: time from the first
@@ -1362,35 +1351,6 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     return () => clearTimeout(timer);
      
   }, [setupMove]);
-
-  // Fetch wrong-move explanation from AI (non-blocking)
-  async function fetchWrongExplanation(currentFen: string, wrongMove: string, attempt: number) {
-    const requestId = ++wrongExplGenRef.current;
-    setLoadingWrong(true);
-    setWrongExpl("");
-    setWrongAiHint("");
-    try {
-      const res = await authFetch("/api/chess/puzzles/explain", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode:       "wrong_move",
-          currentFen,
-          wrongMove,
-          themes:     isLibrary ? (puzzle as LibraryPuzzle).themes : [],
-          level:      puzzle.level,
-          attempt,
-          solutionMoves: solMoves.slice(moveIdx),
-        }),
-      });
-      const data = await res.json() as { explanation: string; hint?: string };
-      if (requestId !== wrongExplGenRef.current) return;
-      setWrongExpl(data.explanation ?? "");
-      setWrongAiHint((data.hint ?? "").trim());
-    } finally {
-      if (requestId === wrongExplGenRef.current) setLoadingWrong(false);
-    }
-  }
 
   const libraryPuzzleId = isLibrary ? (puzzle as LibraryPuzzle).id : "";
   const libraryThemes = isLibrary ? (puzzle as LibraryPuzzle).themes : [];
@@ -1603,9 +1563,8 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
         checkGameMove(fenBeforeDropRef.current, `${tried.from}${tried.to}${tried.promotion ?? ""}`, moveIdx);
         return false;
       }
-      const newAttempts = showWrongMove(sourceSquare, targetSquare);
+      showWrongMove(sourceSquare, targetSquare);
       setHintLevel((lvl) => Math.max(lvl, 1));
-      fetchWrongExplanation(fenBeforeDropRef.current, actualUci, newAttempts);
       return false;
     }
 
@@ -1631,16 +1590,11 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     setMoveArrows([
       { startSquare: sourceSquare, endSquare: targetSquare, color: PUZZLE_ARROW_WRONG },
     ]);
-    setBoardShake(true);
     playSound("wrong", mutedRef.current);
     wrongArrowClearRef.current = setTimeout(() => {
       setMoveArrows([]);
       wrongArrowClearRef.current = null;
     }, 1000);
-    shakeClearRef.current = setTimeout(() => {
-      setBoardShake(false);
-      shakeClearRef.current = null;
-    }, 500);
     setResult("wrong");
     setWrongSquares([sourceSquare, targetSquare]);
     return newAttempts;
@@ -1672,8 +1626,6 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     fenBeforeDropRef.current = ch.fen();
     setLastMove([move.from, move.to]);
     setWrongSquares(null);
-    setWrongExpl("");
-    setWrongAiHint("");
     setResult("idle");
 
     const nextIdx = idx + 1;
@@ -1709,7 +1661,6 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
 
   /** Wrong drops never apply to chess.js — sync FEN and clear feedback for another attempt. */
   function handleTryAgain() {
-    wrongExplGenRef.current++;
     tryGenRef.current++;
     setTryLine(null);
     setViewSrc(null);
@@ -1718,12 +1669,8 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     clearShakeTimer();
     clearMoveArrowTimer();
     setMoveArrows([]);
-    setBoardShake(false);
-    setLoadingWrong(false);
     setResult("idle");
     setWrongSquares(null);
-    setWrongExpl("");
-    setWrongAiHint("");
     setReplayCursor(null);
     const f = chessRef.current.fen();
     setFen(f);
@@ -1744,15 +1691,10 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     setViewSrc(null);
 
     // Clear wrong-state UI before replaying.
-    wrongExplGenRef.current++;
     clearWrongArrowTimer();
     clearShakeTimer();
     clearMoveArrowTimer();
-    setBoardShake(false);
-    setLoadingWrong(false);
     setWrongSquares(null);
-    setWrongExpl("");
-    setWrongAiHint("");
     setReplayCursor(null);
     setMoveArrows([]);
     setResult("idle");
@@ -1805,7 +1747,6 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
   }
 
   function handleReset() {
-    wrongExplGenRef.current++;
     tryGenRef.current++;
     setTryLine(null);
     setViewSrc(null);
@@ -1817,8 +1758,6 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     clearShakeTimer();
     clearMoveArrowTimer();
     setMoveArrows([]);
-    setBoardShake(false);
-    setLoadingWrong(false);
     chess.load(puzzle.fen);
     setFen(puzzle.fen);
     fenBeforeDropRef.current = puzzle.fen;
@@ -1829,8 +1768,6 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
     setLastMoveSide(punishPrev || introPrev ? "opponent" : null);
     if (introPrev) setIntroRun((n) => n + 1);
     setWrongSquares(null);
-    setWrongExpl("");
-    setWrongAiHint("");
     setReplayCursor(null);
     if (setupMove) {
       setTimeout(() => {
@@ -2286,68 +2223,11 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       ? 0
       : Math.round((moveIdx / solMoveCount) * 100);
 
-  const puzzleMoveHistoryVerbose = useMemo(() => {
-    if (replayCursor !== null) {
-      try {
-        const b = new Chess(puzzle.fen);
-        if (setupMove) {
-          b.move({
-            from: setupMove.slice(0, 2),
-            to: setupMove.slice(2, 4),
-            promotion: setupMove[4] ?? "q",
-          });
-        }
-        const hist: Move[] = [];
-        for (let i = 0; i < replayCursor && i < solMoves.length; i++) {
-          const u = solMoves[i]!;
-          const m = b.move({
-            from: u.slice(0, 2),
-            to: u.slice(2, 4),
-            promotion: u[4] ?? "q",
-          });
-          if (m) hist.push(m as Move);
-        }
-        return hist;
-      } catch {
-        return [];
-      }
-    }
-    return chess.history({ verbose: true }) as Move[];
-  }, [replayCursor, puzzle.fen, setupMove, solMoves, chess]);
 
   const sideToMove = chess.turn();
   const playerColorLabel = playerColor === "white" ? ct("chessWhite") : ct("chessBlack");
   const sideToMoveLabel = sideToMove === "w" ? ct("chessSolveWhiteToMove") : ct("chessSolveBlackToMove");
   const playerTurnLabel = playerColor === "white" ? ct("chessSolveWhiteToMove") : ct("chessSolveBlackToMove");
-
-  const showWrongFeedback =
-    result === "wrong" || (wrongExpl && result === "idle");
-  const wrongFeedbackPanel = showWrongFeedback ? (
-    <FeedbackPanel
-      variant="warning"
-      icon={<X className="h-3 w-3" />}
-      title={ct("chessSolveWhatYouMissed")}
-    >
-      {loadingWrong ? (
-        <span className="flex items-center gap-1 opacity-80">
-          <Loader2 className="h-3 w-3 animate-spin" /> {ct("chessSolveAnalyzing")}
-        </span>
-      ) : wrongExpl ? (
-        <div className="space-y-1.5">
-          <p>{wrongExpl}</p>
-          {!isGame && wrongAiHint ? (
-            <p className="border-t border-amber-200/80 pt-1.5 text-[11px] leading-snug text-amber-900/90 dark:border-amber-800/50 dark:text-amber-100/90">
-              <span className="font-semibold">{ct("chessSolveNudge")} </span>
-              {wrongAiHint}
-            </p>
-          ) : null}
-        </div>
-      ) : (
-        <p className="opacity-80">{ct("chessSolveTryStrongerThreat")}</p>
-      )}
-    </FeedbackPanel>
-  ) : null;
-
 
   /** Step-through of a move and the engine's answer. `mistake` = the line
    *  starts with the move played in the game (red); otherwise a wrong try. */
@@ -2559,18 +2439,49 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
       }
       left={
         <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
-          <button
-            type="button"
-            onClick={onBack}
-            className="flex shrink-0 items-center gap-1 px-4 pb-1 pt-3 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
-          >
-            <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            {ct("chessBack")}
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5 px-4 pb-0.5 pt-2 lg:pb-1 lg:pt-3">
+            <button
+              type="button"
+              onClick={onBack}
+              className="flex items-center gap-1 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              {ct("chessBack")}
+            </button>
+            <button
+              type="button"
+              onClick={handleReset}
+              title={ct("chessSolveResetPuzzle")}
+              aria-label={ct("chessSolveResetPuzzle")}
+              className="ml-auto inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </button>
+            {result === "solved" && (
+              <button
+                type="button"
+                disabled={nextPuzzleLoading}
+                onClick={() => void goNextPuzzle()}
+                title={ct("chessSolveNextPuzzleKeys")}
+                className="inline-flex h-7 items-center gap-1 rounded-md bg-[#5d8a4e] pl-2.5 pr-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#4d7c3f] disabled:opacity-60"
+              >
+                {nextPuzzleLoading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <>
+                    {ct("chessSolveNextPuzzle")}
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </button>
+            )}
+          </div>
 
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-4">
-              <div className="flex flex-col gap-3 py-2">
+              <div className="flex flex-col gap-2 py-2 lg:gap-3">
+                {/* Phones: title hidden so board + controls fit one screen. */}
+                <div className="max-lg:hidden">
                 <SidebarTitle
                   eyebrow={
                     tactic
@@ -2583,6 +2494,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                   }
                   title={title}
                 />
+                </div>
 
                 {isGame && gamePuzzle ? (
                   <div className="flex flex-col gap-1 text-xs">
@@ -2676,6 +2588,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                   </div>
                 ) : null}
 
+                <div className="max-lg:[&>div]:py-1.5 max-lg:[&>div>p:first-child]:hidden">
                 <SidebarState
                   tone={result === "solved" ? "done" : "user"}
                   label={result === "solved" ? ct("chessSolveSolved") : ct("chessSolveYourMove")}
@@ -2709,6 +2622,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                     </span>
                   }
                 />
+                </div>
 
                 {isGame && gamePuzzle?.prevSan && gamePuzzle.kind !== "punish" ? (
                   <p className="-mt-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -2789,7 +2703,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                         </span>
                         <span>{progressPct}%</span>
                       </div>
-                      <div className="mb-1 flex items-center justify-center gap-1">
+                      <div className="mb-1 flex items-center justify-center gap-1 max-lg:hidden">
                         <button
                           type="button"
                           title={ct("chessSolvePreviousPosition")}
@@ -2827,7 +2741,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                   )}
                 </div>
 
-                <ChessMoveAnnounceChip text={moveAnnounceChip} />
+                {moveAnnounceChip ? <ChessMoveAnnounceChip text={moveAnnounceChip} /> : null}
 
                 {result === "solved" && (
                   <div className="flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-1 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400">
@@ -2836,7 +2750,6 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                   </div>
                 )}
 
-                {!isGame && wrongFeedbackPanel}
                 {gameTryPanel}
                 {altAcceptedPanel}
                 {answerPanel}
@@ -2891,6 +2804,43 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
                   )
                 )}
 
+                {isGame ? (
+                  <div className="mt-3">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
+                      {ct("chessWinChance")}
+                    </p>
+                    <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-zinc-900 ring-1 ring-zinc-300 dark:ring-zinc-600">
+                      <div
+                        className="h-full bg-zinc-100"
+                        style={{ width: `${whiteWinPct ?? 50}%`, transition: "width 200ms ease" }}
+                      />
+                    </div>
+                    <div className="mt-1 flex justify-between font-mono text-[11px] font-semibold tabular-nums text-zinc-600 dark:text-zinc-300">
+                      <span>{whiteWinPct == null ? "…" : ctf("chessWinWhite", { n: whiteWinPct })}</span>
+                      <span>{whiteWinPct == null ? "" : ctf("chessWinBlack", { n: 100 - whiteWinPct })}</span>
+                    </div>
+                  </div>
+                ) : null}
+                {/* Themes */}
+                {themes.length > 0 && (
+                  <div className="mt-1 shrink-0 border-t border-zinc-200/80 pt-2 lg:mt-3 lg:pt-3 dark:border-zinc-700/50">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
+                      {ct("chessSolveThemes")}
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {themes.map((t) => (
+                        <span
+                          key={t}
+                          className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                        >
+                          {tactic
+                            ? tacticLabel(t, locale)
+                            : t === "from-my-games" ? ct("chessGamesTitle") : t === "punish" ? ct("chessPunishLabel") : t}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -2918,178 +2868,6 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
           </div>
         </div>
       }
-      right={
-        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-          <SidebarDominant
-            label={
-              result === "solved"
-                ? ct("chessSolveSolved")
-                : result === "wrong"
-                  ? ct("chessRetry")
-                  : ct("chessSolvePuzzle")
-            }
-            value={result === "solved" ? totalPlayerMoves : currentPlayerMove || "—"}
-            unit={totalPlayerMoves <= 1 ? "" : `/ ${totalPlayerMoves} moves`}
-          />
-
-          <div className="mt-3">
-            <SidebarStatGrid>
-              <SidebarStat
-                label={ct("chessSolveWrong")}
-                value={wrongAttempts}
-                tone={wrongAttempts > 0 ? "danger" : "muted"}
-              />
-              <SidebarStat label={ct("chessSolveProgress")} value={`${progressPct}%`} tone="accent" />
-            </SidebarStatGrid>
-          </div>
-
-          {isGame ? (
-            <div className="mt-3">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
-                {ct("chessWinChance")}
-              </p>
-              <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-zinc-900 ring-1 ring-zinc-300 dark:ring-zinc-600">
-                <div
-                  className="h-full bg-zinc-100"
-                  style={{ width: `${whiteWinPct ?? 50}%`, transition: "width 200ms ease" }}
-                />
-              </div>
-              <div className="mt-1 flex justify-between font-mono text-[11px] font-semibold tabular-nums text-zinc-600 dark:text-zinc-300">
-                <span>{whiteWinPct == null ? "…" : ctf("chessWinWhite", { n: whiteWinPct })}</span>
-                <span>{whiteWinPct == null ? "" : ctf("chessWinBlack", { n: 100 - whiteWinPct })}</span>
-              </div>
-            </div>
-          ) : null}
-
-          {isGame && wrongFeedbackPanel ? (
-            <div className="mt-3">{wrongFeedbackPanel}</div>
-          ) : null}
-
-
-          {/* Moves — 2-column White / Black grid */}
-          <div className="mt-4">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
-              {ct("chessSolveMoves")}
-            </p>
-            <div className="mt-2 pr-1">
-              {puzzleMoveHistoryVerbose.length === 0 ? (
-                <p className="text-xs italic text-zinc-400 dark:text-zinc-500">
-                  {ct("chessSolveMakeMoveLine")}
-                </p>
-              ) : (
-                (() => {
-                  type Pair = { num: number; white?: Move; black?: Move; wPly?: number; bPly?: number };
-                  const pairs: Pair[] = [];
-                  let i = 0;
-                  let num = 1;
-                  if (puzzleMoveHistoryVerbose[0]?.color === "b") {
-                    pairs.push({ num, black: puzzleMoveHistoryVerbose[0], bPly: 0 });
-                    i = 1;
-                    num++;
-                  }
-                  while (i < puzzleMoveHistoryVerbose.length) {
-                    const w = puzzleMoveHistoryVerbose[i];
-                    const b = puzzleMoveHistoryVerbose[i + 1];
-                    pairs.push({
-                      num,
-                      white: w,
-                      black: b,
-                      wPly: i,
-                      bPly: b ? i + 1 : undefined,
-                    });
-                    i += 2;
-                    num++;
-                  }
-                  const lastPly = puzzleMoveHistoryVerbose.length - 1;
-                  return (
-                    <div className="grid grid-cols-[1.9rem_1fr_1fr] gap-x-1.5 gap-y-1 font-mono text-[13px] leading-5 tabular-nums">
-                      {pairs.map((p) => {
-                        const wCurrent = p.wPly === lastPly;
-                        const bCurrent = p.bPly === lastPly;
-                        return (
-                          <React.Fragment key={`mv-${p.num}`}>
-                            <span className="text-zinc-400 dark:text-zinc-500">{p.num}.</span>
-                            <span
-                              className={
-                                wCurrent
-                                  ? "rounded bg-emerald-100 px-1.5 font-bold text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200"
-                                  : "px-1.5 font-semibold text-zinc-700 dark:text-zinc-200"
-                              }
-                            >
-                              {p.white?.san ?? ""}
-                            </span>
-                            <span
-                              className={
-                                bCurrent
-                                  ? "rounded bg-emerald-100 px-1.5 font-bold text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200"
-                                  : "px-1.5 font-semibold text-zinc-700 dark:text-zinc-200"
-                              }
-                            >
-                              {p.black?.san ?? ""}
-                            </span>
-                          </React.Fragment>
-                        );
-                      })}
-                    </div>
-                  );
-                })()
-              )}
-            </div>
-          </div>
-
-          {/* Themes */}
-          {themes.length > 0 && (
-            <div className="mt-3 shrink-0 border-t border-zinc-200/80 pt-3 dark:border-zinc-700/50">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
-                {ct("chessSolveThemes")}
-              </p>
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                {themes.map((t) => (
-                  <span
-                    key={t}
-                    className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
-                  >
-                    {tactic
-                      ? tacticLabel(t, locale)
-                      : t === "from-my-games" ? ct("chessGamesTitle") : t === "punish" ? ct("chessPunishLabel") : t}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Reset + Next puzzle (Next only after solving) */}
-          <div className="mt-3 flex shrink-0 gap-1.5">
-            <SidebarButton
-              variant="secondary"
-              onClick={handleReset}
-              title={ct("chessSolveResetPuzzle")}
-              className={result === "solved" ? "" : "flex-1"}
-            >
-              <RefreshCw className="h-4 w-4" />
-              {result !== "solved" && <span>{ct("chessSolveReset")}</span>}
-            </SidebarButton>
-            {result === "solved" && (
-              <button
-                type="button"
-                disabled={nextPuzzleLoading}
-                onClick={() => void goNextPuzzle()}
-                title={ct("chessSolveNextPuzzleKeys")}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#5d8a4e] px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#4d7c3f] disabled:opacity-60"
-              >
-                {nextPuzzleLoading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <>
-                    {ct("chessSolveNextPuzzle")}
-                    <ChevronRight className="h-4 w-4" />
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-        </div>
-      }
     >
       {(boardEdge) => (
         <>
@@ -3097,7 +2875,7 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
             useViewportSizeFallback={false}
             forcedBoardWidth={boardEdge > 0 ? boardEdge : undefined}
             fixedEdgeNotation={false}
-            className={`shrink-0 overflow-hidden ${boardShake ? "puzzle-board-shake" : ""}`}
+            className="shrink-0 overflow-hidden"
             options={{
               position: viewing ? conseqLine!.fens[conseqStep]! : boardFen,
               onPieceDrop: ({ sourceSquare, targetSquare }) => {
