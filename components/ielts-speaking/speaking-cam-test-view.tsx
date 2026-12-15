@@ -464,6 +464,11 @@ export function SpeakingCamTestView({
                     }
                   : undefined,
               onScored: () => setPartAnswers((prev) => ({ ...prev, [part]: [] })),
+              onDiscard: (ids: string[]) =>
+                setPartAnswers((prev) => ({
+                  ...prev,
+                  [part]: prev[part].filter((a) => !ids.includes(a.questionId)),
+                })),
             };
           })()}
           practicePlayPartIntro={camIsFirstQuestionInPart(

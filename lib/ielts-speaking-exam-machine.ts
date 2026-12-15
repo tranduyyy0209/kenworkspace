@@ -87,8 +87,8 @@ export const SPEAKING_EXAM_PHASE_FLOW: Record<
 > = {
   ready: ["examiner", "segment", "error"],
   examiner: ["segment", "error"],
-  segment: ["upload", "transition", "scoring", "error"],
-  upload: ["upload", "transition", "scoring", "error"],
+  segment: ["upload", "transition", "scoring", "results", "error"],
+  upload: ["upload", "transition", "scoring", "results", "error"],
   transition: ["examiner", "segment", "scoring", "error"],
   scoring: ["results", "error"],
   results: [],
@@ -105,7 +105,11 @@ export type SpeakingExamMachineHandlers = {
    * machine skips AI scoring and ends at `results` without a mockResult; the UI
    * scores on demand.
    */
-  onPracticeAnswersReady?: (answers: MockScoreQuestionInput[]) => void;
+  onPracticeAnswersReady?: (
+    answers: MockScoreQuestionInput[],
+    /** Same answers once the uploads finish (server transcript, saved audio path). */
+    refined: Promise<MockScoreQuestionInput[]>,
+  ) => void;
   onConvoTurn?: (turn: import("@/lib/speaking-cam-mock-session").CamMockConversationTurn) => void;
 };
 
@@ -679,6 +683,47 @@ export async function runSpeakingExamMachine(
 
   stopExaminerSpeech();
 
+  // Quick practice: never block on uploads (server transcription takes ~8 s per
+  // answer). Show the live transcript now; refined answers follow when saved.
+  if (practiceOnly && handlers.onPracticeAnswersReady) {
+    const recordedIds = new Set(sessionRecordings.map((r) => r.seg.question.id));
+    const buildPracticeInputs = (): MockScoreQuestionInput[] =>
+      buildMockScoreInputsFromSegments(segments)
+        .filter((input) => recordedIds.has(input.questionId))
+        .map((input) => {
+          const rec = sessionRecordings.find((r) => r.seg.question.id === input.questionId);
+          const live =
+            rec?.transcript.trim() ||
+            (rec ? getSegmentTranscript?.(rec.seg.segmentKey)?.trim() : "") ||
+            "";
+          const saved = sessionAnswers.get(input.questionId);
+          const stored = saved?.transcript?.trim() ?? "";
+          return {
+            ...input,
+            sessionAnswer: true,
+            transcript: stored.length > live.length ? stored : live,
+            audioPath: saved?.audioPath ?? "",
+          };
+        });
+    const refined = Promise.allSettled(pendingUploads).then(buildPracticeInputs);
+    handlers.onPracticeAnswersReady(buildPracticeInputs(), refined);
+    pushContext({
+      phase: "results",
+      segmentIndex: segments.length - 1,
+      segmentTotal,
+      recordingQuestionIndex: null,
+      recordingQuestionTotal,
+      secondsLeft: 0,
+      uploadedCount,
+      uploadSkippedCount,
+      scoringTotal: 0,
+      scoringDone: 0,
+      error: null,
+      segment: null,
+    });
+    return "completed";
+  }
+
   const pushUploadProgress = () =>
     pushContext({
       phase: "upload",
@@ -708,19 +753,8 @@ export async function runSpeakingExamMachine(
     let lastDone = -1;
     // Skip only takes effect once at least one answer is saved — skipping with
     // nothing saved would leave nothing to score.
-    // Quick practice: when the live transcript already has every answer, the
-    // upload only archives audio, so let it finish in the background.
-    const practiceHasTranscripts =
-      practiceOnly &&
-      sessionRecordings.length > 0 &&
-      sessionRecordings.every(
-        (r) =>
-          Boolean(r.transcript.trim()) ||
-          Boolean(getSegmentTranscript?.(r.seg.segmentKey)?.trim()),
-      );
     const skipRequested = () =>
-      practiceHasTranscripts ||
-      ((controls?.shouldSkipUploadWait?.() ?? false) && uploadedCount > 0);
+      (controls?.shouldSkipUploadWait?.() ?? false) && uploadedCount > 0;
     while (!allDone && !cancelled() && !skipRequested()) {
       const done = uploadedCount + uploadSkippedCount;
       if (done !== lastDone) {
@@ -833,24 +867,6 @@ export async function runSpeakingExamMachine(
     return "error";
   }
 
-  if (practiceOnly && handlers.onPracticeAnswersReady) {
-    handlers.onPracticeAnswersReady(toScore);
-    pushContext({
-      phase: "results",
-      segmentIndex: segments.length - 1,
-      segmentTotal,
-      recordingQuestionIndex: null,
-      recordingQuestionTotal,
-      secondsLeft: 0,
-      uploadedCount,
-      uploadSkippedCount,
-      scoringTotal: 0,
-      scoringDone: 0,
-      error: null,
-      segment: null,
-    });
-    return "completed";
-  }
 
   reportScoring(0, toScore.length);
 

@@ -70,7 +70,7 @@ import {
   type SpeakingExamTranscriptLog,
 } from "@/lib/ielts-speaking-exam-transcript";
 import { useBrowserSpeechInput } from "@/lib/use-browser-speech-input";
-import { ArrowRight, Lightbulb, Loader2, Play, Timer, Volume2, X } from "lucide-react";
+import { ArrowRight, Lightbulb, Loader2, Play, RotateCcw, Timer, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const EXAMINER_AVATAR_SRC = "/avatars/ielts-speaking-examiner.jpg";
@@ -157,6 +157,8 @@ export function SpeakingExamRunner({
     onNext?: () => void;
     /** The part was scored: clear its pile. */
     onScored: () => void;
+    /** Redo: drop these answers from the pile. */
+    onDiscard?: (questionIds: string[]) => void;
   };
 }) {
   const { t, locale } = useI18n();
@@ -188,6 +190,8 @@ export function SpeakingExamRunner({
   const [practiceAnswers, setPracticeAnswers] = useState<MockScoreQuestionInput[] | null>(null);
   const [practiceScoring, setPracticeScoring] = useState(false);
   const [practiceScoreError, setPracticeScoreError] = useState<string | null>(null);
+  /** Uploads still running: server transcripts may replace the live ones. */
+  const [practiceRefining, setPracticeRefining] = useState(false);
   const [scoringTotal, setScoringTotal] = useState(0);
   const [scoringDone, setScoringDone] = useState(0);
   const [convoTurns, setConvoTurns] = useState<ExamConvoTurn[]>([]);
@@ -361,6 +365,8 @@ export function SpeakingExamRunner({
   }, [onComplete, onExit]);
 
   const practiceBatchRef = useRef(practiceBatch);
+  /** Bumped on Redo so a late upload of the discarded take is ignored. */
+  const practiceTakeRef = useRef(0);
   useEffect(() => {
     practiceBatchRef.current = practiceBatch;
   }, [practiceBatch]);
@@ -392,6 +398,8 @@ export function SpeakingExamRunner({
       setPracticeScoring(false);
     }
   }, [practiceToScore, practiceScoring, locale, t]);
+
+  const practiceHasEmpty = (practiceAnswers ?? []).some((a) => !a.transcript?.trim());
 
   const refreshExaminerVoice = useCallback(() => {
     void resolveExaminerVoiceMode().then((mode) => setExaminerVoice(mode));
@@ -425,6 +433,8 @@ export function SpeakingExamRunner({
     setError(null);
     setUploadSkippedCount(0);
     setMockResult(null);
+    setPracticeAnswers(null);
+    setPracticeScoreError(null);
     setGuideQuestionMeta(null);
     setScoringTotal(0);
     setScoringDone(0);
@@ -688,9 +698,19 @@ export function SpeakingExamRunner({
         },
         onMockResult: (result) => setMockResult(result),
         onPracticeAnswersReady: practiceOnly
-          ? (answers) => {
+          ? (answers, refined) => {
+              const take = practiceTakeRef.current;
               setPracticeAnswers(answers);
               practiceBatchRef.current?.onAnswers(answers);
+              setPracticeRefining(true);
+              void refined
+                .then((better) => {
+                  // Redo / exit meanwhile: this take was thrown away.
+                  if (cancelledRef.current || take !== practiceTakeRef.current) return;
+                  setPracticeAnswers((cur) => (cur === answers ? better : cur));
+                  practiceBatchRef.current?.onAnswers(better);
+                })
+                .finally(() => setPracticeRefining(false));
             }
           : undefined,
         onUploadStats: (_uploaded, skipped) => {
@@ -721,6 +741,18 @@ export function SpeakingExamRunner({
   ]);
 
   const practiceAutoStartedRef = useRef(false);
+
+  /** Throw this take away (also from the part pile) and answer the question again. */
+  const redoPractice = useCallback(() => {
+    const ids = (practiceAnswers ?? []).map((a) => a.questionId);
+    practiceTakeRef.current += 1;
+    if (ids.length) practiceBatchRef.current?.onDiscard?.(ids);
+    stopExaminerSpeech();
+    releaseMic();
+    setPracticeAnswers(null);
+    setPracticeRefining(false);
+    void runExam();
+  }, [practiceAnswers, releaseMic, runExam]);
 
   const handleMicReady = useCallback(() => {
     markPracticeMicOk();
@@ -1337,11 +1369,13 @@ export function SpeakingExamRunner({
         <>
           <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-5 pb-4 pt-1 dark:border-zinc-700">
             <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-              {t(
-                practiceOnly
-                  ? "speakingCamPracticeResultsTitle"
-                  : "speakingMockResultsTitle",
-              )}
+              {practiceOnly && !mockResult
+                ? "Your answer"
+                : t(
+                    practiceOnly
+                      ? "speakingCamPracticeResultsTitle"
+                      : "speakingMockResultsTitle",
+                  )}
             </span>
             <button
               type="button"
@@ -1371,7 +1405,8 @@ export function SpeakingExamRunner({
                       {a.questionText}
                     </p>
                     <p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed text-zinc-800 dark:text-zinc-100">
-                      {a.transcript?.trim() || "(no transcript)"}
+                      {a.transcript?.trim() ||
+                        (practiceRefining ? "Transcribing your answer…" : "(nothing heard)")}
                     </p>
                   </div>
                 ))}
@@ -1388,14 +1423,26 @@ export function SpeakingExamRunner({
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => void scorePracticeAnswers()}
+                    onClick={redoPractice}
                     disabled={practiceScoring}
+                    title="Discard this recording and answer again"
+                    className="mr-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-60 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  >
+                    <RotateCcw className="h-4 w-4" aria-hidden />
+                    Redo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void scorePracticeAnswers()}
+                    disabled={practiceScoring || (practiceRefining && practiceHasEmpty)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
                   >
                     {practiceScoring ? (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
                     ) : null}
-                    {practiceScoring
+                    {practiceRefining && practiceHasEmpty
+                      ? "Transcribing…"
+                      : practiceScoring
                       ? `Scoring ${practiceToScore.length} answer${practiceToScore.length === 1 ? "" : "s"}…`
                       : practiceBatch
                         ? `Score ${practiceBatch.partLabel} (${practiceToScore.length} answer${practiceToScore.length === 1 ? "" : "s"})`
