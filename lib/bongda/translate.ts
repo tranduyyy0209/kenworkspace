@@ -80,3 +80,27 @@ export async function translateSegments(segments: string[], sl = "vi", tl = "en"
   await flush();
   return out;
 }
+
+/** After Google refuses (429 "Sorry" page), skip it for a while instead of waiting on retries. */
+const GOOGLE_COOLDOWN_MS = 15 * 60_000;
+let googleBlockedUntil = 0;
+
+/**
+ * Translate list titles: Google's free translator first; when it refuses,
+ * OpenAI (titles are short, so a whole list costs about a cent).
+ */
+export async function translateTitles(titles: string[]): Promise<string[]> {
+  if (Date.now() >= googleBlockedUntil) {
+    try {
+      return await translateSegments(titles);
+    } catch (e) {
+      googleBlockedUntil = Date.now() + GOOGLE_COOLDOWN_MS;
+      console.warn("[translate] Google refused, using OpenAI:", e instanceof Error ? e.message : e);
+    }
+  }
+  const { aiTranslateSegments } = await import("@/lib/bongda/ai-translate");
+  const { recordOpenAiSpend } = await import("@/lib/openai-usage-budget");
+  const ai = await aiTranslateSegments(titles, "news");
+  await recordOpenAiSpend(ai.usd).catch(() => undefined);
+  return ai.segments;
+}

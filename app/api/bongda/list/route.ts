@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { fetchBongdaLatest, isVietnameseFootball, type BongdaListItem } from "@/lib/bongda/source";
-import { translateSegments } from "@/lib/bongda/translate";
+import { translateTitles } from "@/lib/bongda/translate";
 
 export const runtime = "nodejs";
 export const maxDuration = 45;
@@ -32,19 +32,25 @@ export async function GET() {
     const todo = items.filter((i) => !titleCache.has(i.url));
     if (todo.length) {
       try {
-        const en = await translateSegments(todo.map((i) => i.titleVi));
+        const en = await translateTitles(todo.map((i) => i.titleVi));
         todo.forEach((i, k) => en[k] && titleCache.set(i.url, en[k]!));
       } catch (e) {
-        // Titles stay Vietnamese if the free translator refuses; the list still works.
+        // Titles stay Vietnamese if both translators fail; the list still works.
         console.warn("[bongda/list] translate", e instanceof Error ? e.message : e);
       }
     }
     const out: BongdaListItemEn[] = items.map((i) => ({ ...i, titleEn: titleCache.get(i.url) ?? i.titleVi }));
     // Only keep a fully translated list, so a refused translation is retried.
-    if (out.every((i) => titleCache.has(i.url))) lastList = { at: Date.now(), items: out };
+    const complete = out.every((i) => titleCache.has(i.url));
+    if (complete) lastList = { at: Date.now(), items: out };
+    // Never let the CDN keep a list with untranslated titles.
     return NextResponse.json(
       { items: out },
-      { headers: { "Cache-Control": "public, s-maxage=600, stale-while-revalidate=1200" } },
+      {
+        headers: {
+          "Cache-Control": complete ? "public, s-maxage=600, stale-while-revalidate=1200" : "no-store",
+        },
+      },
     );
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Could not load bongda.com.vn" }, { status: 502 });
