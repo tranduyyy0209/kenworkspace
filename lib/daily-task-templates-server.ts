@@ -70,7 +70,23 @@ async function ensureChessAnalysisTemplate(
   userId: string,
   rows: TemplateRow[],
 ): Promise<TemplateRow[]> {
-  if (rows.some((r) => r.id === CHESS_ANALYSIS_DAILY_TASK_ID)) return rows;
+  const existing = rows.find((r) => r.id === CHESS_ANALYSIS_DAILY_TASK_ID);
+  if (existing) {
+    // 2026-12-14: target lowered 3 → 2 → 1 game; update rows still on an old default.
+    if (existing.target_count == null || [2, 3].includes(existing.target_count)) {
+      await db
+        .from("daily_task_templates")
+        .update({ target_count: CHESS_ANALYSIS_DAILY_TARGET })
+        .eq("user_id", userId)
+        .eq("id", CHESS_ANALYSIS_DAILY_TASK_ID);
+      return rows.map((r) =>
+        r.id === CHESS_ANALYSIS_DAILY_TASK_ID
+          ? { ...r, target_count: CHESS_ANALYSIS_DAILY_TARGET }
+          : r,
+      );
+    }
+    return rows;
+  }
   const anchor =
     rows.find((r) => r.id === "chess_puzzles_15") ??
     rows.find((r) => r.id === "chess_learn_chapter");

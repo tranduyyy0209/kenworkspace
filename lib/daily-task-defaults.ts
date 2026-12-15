@@ -13,12 +13,12 @@ import { DIARY_PATH } from "@/lib/diary-route";
 import { VOCAB_AI_DAILY_HREF, VOCAB_AI_DAILY_LABEL } from "@/lib/vocab-ai-daily";
 
 /** Lichess library + game (`gp_*`) puzzles share one daily counter. */
-export const CHESS_PUZZLES_DAILY_TARGET = 15;
+export const CHESS_PUZZLES_DAILY_TARGET = 10;
 
 /** Game Analysis: +1 each time a Stockfish review finishes. */
 export const CHESS_ANALYSIS_DAILY_TASK_ID = "chess_game_analysis";
 export const CHESS_ANALYSIS_DAILY_COUNTER_KEY = "chess_analysis";
-export const CHESS_ANALYSIS_DAILY_TARGET = 3;
+export const CHESS_ANALYSIS_DAILY_TARGET = 1;
 export const CHESS_ANALYSIS_DAILY_LABEL = "Game analysis";
 
 export type DailyTaskDefaultSeed = {
@@ -76,7 +76,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     label: "Word practice",
     href: "/flashcards/practice",
     sort_order: 5,
-    target_count: 10,
+    target_count: 5,
     is_default: true,
   },
   {
@@ -92,7 +92,7 @@ export const DEFAULT_DAILY_TASK_TEMPLATES: DailyTaskDefaultSeed[] = [
     label: "Solve puzzles",
     href: "/chess/puzzles",
     sort_order: 9,
-    target_count: 15,
+    target_count: CHESS_PUZZLES_DAILY_TARGET,
     is_default: true,
   },
   {

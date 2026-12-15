@@ -1,4 +1,5 @@
 import type { Flashcard } from "@/lib/flashcard-storage";
+import { VOCAB_PRACTICE_DAILY_TARGET } from "@/lib/vocab-practice-daily";
 
 export type FlashcardWithSet = Flashcard & { setName: string };
 
@@ -23,12 +24,12 @@ export const PRACTICE_SESSION_TOTAL =
 export const PRACTICE_SESSION_WORD_COUNT = PRACTICE_SESSION_TOTAL;
 
 /** Completed slots (cards) needed to mark the daily vocab practice task done. */
-export const PRACTICE_DAILY_MIN_ANSWERED = 10;
+export const PRACTICE_DAILY_MIN_ANSWERED = VOCAB_PRACTICE_DAILY_TARGET;
 
 const LAST_PRACTICE_IDS_KEY = "flashcard_practice_last_ids_v1";
 
 /** Minimum active cards before we restrict practice to the active queue only. */
-const MIN_ACTIVE_POOL_FOR_QUEUE = PRACTICE_DAILY_MIN_ANSWERED;
+const MIN_ACTIVE_POOL_FOR_QUEUE = 10;
 
 export type PracticeSessionPlan<T extends Flashcard = Flashcard> = {
   slots: PracticeSlot<T>[];
