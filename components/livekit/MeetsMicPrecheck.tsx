@@ -208,6 +208,7 @@ export const MeetsMicPrecheck = memo(function MeetsMicPrecheck({
             <div className="mt-3 flex items-center justify-center gap-3 rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900/60">
               <Mic className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <MicLevelBars
+                large
                 level={level}
                 className="text-emerald-600 dark:text-emerald-400"
                 barClassName="bg-emerald-500 dark:bg-emerald-400"

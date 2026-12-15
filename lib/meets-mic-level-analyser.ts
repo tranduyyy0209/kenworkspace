@@ -18,6 +18,8 @@ export function subscribeMicLevel(
   source.connect(analyser);
 
   const data = new Uint8Array(analyser.fftSize);
+  /** Shown level: jumps up at once, falls back gently (like a VU meter). */
+  let shown = 0;
 
   const tick = () => {
     if (closed) {
@@ -39,8 +41,12 @@ export function subscribeMicLevel(
       sum += v * v;
     }
     const rms = Math.sqrt(sum / data.length);
-    /** Boost nhẹ để thanh dễ thấy khi nói nhỏ */
-    onLevel(Math.min(1, rms * 5));
+    // Map loudness in dB (about -55 dBFS quiet room → -18 dBFS loud voice) to 0..1,
+    // so normal speaking already fills most of the meter.
+    const db = 20 * Math.log10(Math.max(rms, 1e-5));
+    const target = Math.min(1, Math.max(0, (db + 55) / 37));
+    shown = target > shown ? target : shown * 0.88 + target * 0.12;
+    onLevel(shown);
     raf = requestAnimationFrame(tick);
   };
 
