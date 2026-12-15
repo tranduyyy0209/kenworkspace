@@ -1399,7 +1399,9 @@ export function SpeakingExamRunner({
                       ? `Scoring ${practiceToScore.length} answer${practiceToScore.length === 1 ? "" : "s"}…`
                       : practiceBatch
                         ? `Score ${practiceBatch.partLabel} (${practiceToScore.length} answer${practiceToScore.length === 1 ? "" : "s"})`
-                        : "Score this answer"}
+                        : practiceToScore.length > 1
+                          ? `Score ${practiceToScore.length} answers`
+                          : "Score this answer"}
                   </button>
                   {practiceBatch?.onNext ? (
                     <>

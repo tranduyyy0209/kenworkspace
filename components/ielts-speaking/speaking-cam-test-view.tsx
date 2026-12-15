@@ -111,6 +111,8 @@ export function SpeakingCamTestView({
     Record<"1" | "2" | "3", MockScoreQuestionInput[]>
   >({ "1": [], "2": [], "3": [] });
   const [continuousOpen, setContinuousOpen] = useState(false);
+  /** Run every question of one part back to back, then score them together. */
+  const [partRun, setPartRun] = useState<"1" | "2" | "3" | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
   const [questionPage, setQuestionPage] = useState(0);
   const [mockSession, setMockSession] = useState<{
@@ -473,6 +475,29 @@ export function SpeakingCamTestView({
           onExit={() => void handlePracticeClose(false)}
           onComplete={() => void handlePracticeClose(true)}
         />
+      ) : partRun ? (
+        <SpeakingExamRunner
+          key={`part-run-${partRun}-${practiceRunKey}`}
+          exam={(() => {
+            const full = camExamFromContent(setId, testId, content, topicName);
+            return {
+              part1: partRun === "1" ? full.part1 : [],
+              part2: partRun === "2" ? full.part2 : [],
+              part3: partRun === "3" ? full.part3 : [],
+            };
+          })()}
+          practiceOnly
+          variant="embedded"
+          onExit={() => {
+            setPartRun(null);
+            void refreshProgress();
+            void refreshCamHistory();
+          }}
+          onComplete={() => {
+            void refreshProgress();
+            void refreshCamHistory();
+          }}
+        />
       ) : continuousOpen ? (
         <SpeakingExamRunner
           exam={exam}
@@ -507,6 +532,23 @@ export function SpeakingCamTestView({
                 <Play className="h-4 w-4" />
                 {t("speakingExamContinuous")}
               </button>
+              {(["1", "2", "3"] as const)
+                .filter((p) => (p === "1" ? content.part1 : p === "2" ? content.part2 : content.part3).length > 0)
+                .map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => {
+                      setPracticeRunKey((k) => k + 1);
+                      setPartRun(p);
+                    }}
+                    title={`Answer every Part ${p} question in a row, then score them together`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+                  >
+                    <Mic className="h-4 w-4" />
+                    Part {p}
+                  </button>
+                ))}
               {hasCamHistory ? (
                 <button
                   type="button"
