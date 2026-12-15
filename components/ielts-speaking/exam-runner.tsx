@@ -67,25 +67,48 @@ import {
   type SpeakingExamTranscriptLog,
 } from "@/lib/ielts-speaking-exam-transcript";
 import { useBrowserSpeechInput } from "@/lib/use-browser-speech-input";
-import { ArrowRight, Loader2, Play, Timer, Volume2, X } from "lucide-react";
+import { ArrowRight, Lightbulb, Loader2, Play, Timer, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const EXAMINER_AVATAR_SRC = "/avatars/ielts-speaking-examiner.jpg";
 
 const PRACTICE_MIC_OK_KEY = "ielts-speaking-practice-mic-ok";
 
+/** Mic check passed once on this browser (kept across sessions: no re-check every visit). */
 function practiceMicAlreadyOk(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    sessionStorage.getItem(PRACTICE_MIC_OK_KEY) === "1"
-  );
+  if (typeof window === "undefined") return false;
+  try {
+    return (
+      localStorage.getItem(PRACTICE_MIC_OK_KEY) === "1" ||
+      sessionStorage.getItem(PRACTICE_MIC_OK_KEY) === "1"
+    );
+  } catch {
+    return false;
+  }
 }
 
 function markPracticeMicOk(): void {
-  if (typeof window !== "undefined") {
-    sessionStorage.setItem(PRACTICE_MIC_OK_KEY, "1");
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(PRACTICE_MIC_OK_KEY, "1");
+  } catch {
+    /* ignore */
   }
 }
+
+/** Mic permission already granted: skip the check screen too. */
+async function micPermissionGranted(): Promise<boolean> {
+  try {
+    const status = await navigator.permissions?.query({
+      name: "microphone" as PermissionName,
+    });
+    return status?.state === "granted";
+  } catch {
+    return false;
+  }
+}
+
+const GUIDE_OPEN_KEY = "ielts_speaking_guide_open_v1";
 
 function partFromSegmentKind(kind: ExamSegmentKind | undefined): SpeakingPart | null {
   if (!kind) return null;
@@ -201,10 +224,44 @@ export function SpeakingExamRunner({
   speechApiRef.current = speech;
 
   useEffect(() => {
+    let cancelled = false;
     if (practiceMicAlreadyOk()) {
       setMicPrecheckDone(true);
+      setMicPrecheckHydrated(true);
+      return;
     }
-    setMicPrecheckHydrated(true);
+    void micPermissionGranted().then((granted) => {
+      if (cancelled) return;
+      if (granted) {
+        markPracticeMicOk();
+        setMicPrecheckDone(true);
+      }
+      setMicPrecheckHydrated(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /** Hints (framework, sample answers) are hidden until asked for: quick practice first. */
+  const [guideOpen, setGuideOpen] = useState(false);
+  useEffect(() => {
+    try {
+      setGuideOpen(localStorage.getItem(GUIDE_OPEN_KEY) === "1");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const toggleGuide = useCallback(() => {
+    setGuideOpen((open) => {
+      const next = !open;
+      try {
+        localStorage.setItem(GUIDE_OPEN_KEY, next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
   }, []);
 
   useEffect(() => {
@@ -223,9 +280,10 @@ export function SpeakingExamRunner({
 
   const segment = activeSegment ?? segments[segmentIndex] ?? null;
 
+  // Single-question practice goes straight to the question (no "Welcome… Part one").
   const skipExaminerIntros = shouldSkipExaminerIntros(segments, {
     singleQuestionPractice: practiceOnly,
-    playPartIntro: practicePlayPartIntro,
+    playPartIntro: practiceOnly ? false : practicePlayPartIntro,
   });
   const examinerOpts = useMemo(
     () => ({ practiceOnly: skipExaminerIntros }),
@@ -367,7 +425,7 @@ export function SpeakingExamRunner({
       locale: locale === "vi" ? "vi" : "en",
       cancelled: () => cancelledRef.current,
       practiceOnly,
-      practicePlayPartIntro,
+      practicePlayPartIntro: practiceOnly ? false : practicePlayPartIntro,
       controls: {
         shouldSkipExaminer: () => examControlsRef.current.skipExaminer,
         shouldFinishSegment: () => examControlsRef.current.finishSegment,
@@ -658,7 +716,8 @@ export function SpeakingExamRunner({
           part: guidePart,
         }
       : null);
-  const showPracticeGuide = practiceOnly && activeGuideMeta != null;
+  const guideAvailable = practiceOnly && activeGuideMeta != null;
+  const showPracticeGuide = guideAvailable && guideOpen;
 
   useEffect(() => {
     if (!practiceOnly || !segment || !guidePart) return;
@@ -967,6 +1026,23 @@ export function SpeakingExamRunner({
                   ) : null}
 
                   <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                    {guideAvailable ? (
+                      <div className="flex shrink-0 justify-end pb-2">
+                        <button
+                          type="button"
+                          onClick={toggleGuide}
+                          aria-pressed={guideOpen}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                            guideOpen
+                              ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+                              : "border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                          }`}
+                        >
+                          <Lightbulb className="h-3.5 w-3.5" aria-hidden />
+                          {guideOpen ? "Hide hints" : "Hints"}
+                        </button>
+                      </div>
+                    ) : null}
                     <SpeakingExamConversation
                       turns={convoTurns}
                       showHistory={practiceOnly}

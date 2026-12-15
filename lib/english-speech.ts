@@ -1,6 +1,7 @@
-/** Browser TTS for English headwords (US). */
+/** English TTS for headwords and sentences: Kokoro voice, browser speech as fallback. */
 
 import { resolveBrowserSpeechVoice } from "@/lib/tts-voice-preference";
+import { speakKokoro, stopKokoroSpeech } from "@/lib/kokoro-speak";
 import {
   flashcardHeading,
   flashcardWordWithoutGloss,
@@ -33,15 +34,27 @@ export function headwordForSpeech(raw: string): string {
   return flashcardHeading(flashcardWordWithoutGloss(plain)).lemma;
 }
 
-/** Speak English text (examples, sentences). No-op when unsupported or empty. */
+/** Speak English text (examples, sentences). No-op when empty. */
 export function speakEnglish(
   text: string,
   opts: SpeakEnglishOptions = {},
 ): void {
-  if (!speechSynthesisSupported()) return;
   const spoken = plainTextForSpeech(text);
   if (!spoken) return;
+  if (speechSynthesisSupported()) window.speechSynthesis.cancel();
+  void speakKokoro(spoken).then((ok) => {
+    if (!ok) speakWithBrowser(spoken, opts);
+  });
+}
 
+/** Stop whatever speakEnglish is saying. */
+export function stopEnglishSpeech(): void {
+  stopKokoroSpeech();
+  if (speechSynthesisSupported()) window.speechSynthesis.cancel();
+}
+
+function speakWithBrowser(spoken: string, opts: SpeakEnglishOptions): void {
+  if (!speechSynthesisSupported()) return;
   const utterance = new SpeechSynthesisUtterance(spoken);
   utterance.lang = opts.lang ?? "en-US";
   utterance.rate = opts.rate ?? 0.82;

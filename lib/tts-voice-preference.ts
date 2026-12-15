@@ -67,7 +67,7 @@ const STORAGE_KEY = "ken_tts_voice_prefs_v2";
 export const TTS_VOICE_CHANGE_EVENT = "ken-tts-voice-change";
 
 const DEFAULT_PREFS: TtsVoicePrefs = {
-  engine: "google",
+  engine: "kokoro",
   openaiVoice: OPENAI_TTS_VOICE as OpenAiTtsVoiceId,
   azureVoice: "en-US-JennyNeural",
   kokoroVoice: "af_heart",

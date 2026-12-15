@@ -4,6 +4,7 @@ import { ArrowLeftRight, Copy, Languages, Mic, Volume2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { authFetch } from "@/lib/auth-context";
 import { playBeep } from "@/lib/beep";
+import { speakEnglish } from "@/lib/english-speech";
 declare global {
     interface Window {
         SpeechRecognition?: new () => BrowserSpeechRecognition;
@@ -44,6 +45,10 @@ declare global {
 }
 type TranslateDirection = "vi-en" | "en-vi";
 function speakTranslate(text: string, lang: "vi-VN" | "en-US") {
+    if (lang === "en-US") {
+        speakEnglish(text);
+        return;
+    }
     if (typeof window === "undefined" ||
         !text.trim() ||
         !("speechSynthesis" in window)) {

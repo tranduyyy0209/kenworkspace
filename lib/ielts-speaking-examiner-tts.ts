@@ -8,6 +8,7 @@ import {
   readTtsVoicePrefs,
   resolveBrowserSpeechVoice,
 } from "@/lib/tts-voice-preference";
+import { kokoroTtsSupported, speakKokoro, stopKokoroSpeech, warmKokoroTts } from "@/lib/kokoro-speak";
 import type { ExamSegment } from "@/lib/ielts-speaking-exam-segments";
 import { parsePart2Cue, SPEAKING_EXAM_TIMING } from "@/lib/ielts-speaking-exam-segments";
 import { uniqueMockQuestionsFromSegments } from "@/lib/ielts-speaking-mock-score";
@@ -35,7 +36,7 @@ export const PART_INTRO: Record<PartTransitionKind, string> = {
     "We will now begin Part three. I will ask you some more detailed questions.",
 };
 
-export type ExaminerVoiceMode = "browser" | "openai" | "off";
+export type ExaminerVoiceMode = "kokoro" | "browser" | "openai" | "off";
 
 let activeExaminerAudio: HTMLAudioElement | null = null;
 /** Resolves the in-flight speakExaminerScript promise when stopExaminerSpeech() runs. */
@@ -52,6 +53,7 @@ function clearExaminerFinish(finish: () => void): void {
 export function stopExaminerSpeech(): void {
   activeExaminerFinish?.();
   activeExaminerFinish = null;
+  stopKokoroSpeech();
 
   if (typeof window !== "undefined" && window.speechSynthesis) {
     window.speechSynthesis.cancel();
@@ -234,16 +236,25 @@ export async function speakExaminerScript(
   const rate = opts?.rate ?? SPEAKING_EXAM_TIMING.examinerSpeechRate;
   const timeoutMs = opts?.timeoutMs ?? 90_000;
 
-  if (mode === "openai") {
+  if (mode === "kokoro") {
+    // Kokoro is natural at 1x; the browser-voice rate (slowed) would drag.
+    const ok = await speakKokoro(spoken, { timeoutMs });
+    if (!ok) await speakEnglishAndWait(spoken, { ...opts, rate, timeoutMs });
+  } else if (mode === "openai") {
     await speakOpenAiText(spoken, timeoutMs, rate);
   } else {
     await speakEnglishAndWait(spoken, { ...opts, rate, timeoutMs });
   }
 }
 
-/** Respects global TTS voice prefs (auto / OpenAI / browser). */
+/** Kokoro when the browser can run it; else global TTS prefs (OpenAI / browser). */
 export async function resolveExaminerVoiceMode(): Promise<ExaminerVoiceMode> {
   if (typeof window === "undefined") return "off";
+  // Same voice as the article reader everywhere; load the model early.
+  if (kokoroTtsSupported()) {
+    warmKokoroTts();
+    return "kokoro";
+  }
   const prefs = readTtsVoicePrefs();
   if (prefs.engine === "browser") {
     return speechSynthesisSupported() ? "browser" : "off";
