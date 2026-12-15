@@ -380,12 +380,15 @@ export function SpeakingExamRunner({
   }, [practiceAnswers, practiceBatch?.earlierAnswers]);
 
   const scorePracticeAnswers = useCallback(async () => {
-    if (!practiceToScore.length || practiceScoring) return;
+    const scorable = practiceToScore.filter(
+      (a) => Boolean(a.transcript?.trim()) || Boolean(a.audioPath?.trim()),
+    );
+    if (!scorable.length || practiceScoring) return;
     setPracticeScoring(true);
     setPracticeScoreError(null);
     try {
       const result = await scoreMockQuestionsWithProgress(
-        practiceToScore,
+        scorable,
         locale === "vi" ? "vi" : "en",
         () => {},
       );
@@ -399,7 +402,9 @@ export function SpeakingExamRunner({
     }
   }, [practiceToScore, practiceScoring, locale, t]);
 
-  const practiceHasEmpty = (practiceAnswers ?? []).some((a) => !a.transcript?.trim());
+  const practiceHasEmpty = (practiceBatch ? practiceToScore : practiceAnswers ?? []).some(
+    (a) => !a.transcript?.trim(),
+  );
 
   const refreshExaminerVoice = useCallback(() => {
     void resolveExaminerVoiceMode().then((mode) => setExaminerVoice(mode));
@@ -700,8 +705,18 @@ export function SpeakingExamRunner({
         onPracticeAnswersReady: practiceOnly
           ? (answers, refined) => {
               const take = practiceTakeRef.current;
+              const batch = practiceBatchRef.current;
+              batch?.onAnswers(answers);
+              // Mid-part: go straight to the next question; this answer keeps
+              // saving in the background and joins the part pile when done.
+              if (batch?.onNext && answers.length > 0) {
+                void refined.then((better) => batch.onAnswers(better));
+                stopExaminerSpeech();
+                releaseMic();
+                batch.onNext();
+                return;
+              }
               setPracticeAnswers(answers);
-              practiceBatchRef.current?.onAnswers(answers);
               setPracticeRefining(true);
               void refined
                 .then((better) => {
@@ -1396,7 +1411,7 @@ export function SpeakingExamRunner({
               />
             ) : practiceAnswers ? (
               <div className="mx-auto flex max-w-2xl flex-col gap-4">
-                {practiceAnswers.map((a) => (
+                {(practiceBatch ? practiceToScore : practiceAnswers).map((a) => (
                   <div
                     key={a.questionId}
                     className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 dark:border-zinc-700 dark:bg-zinc-800/40"
@@ -1406,17 +1421,13 @@ export function SpeakingExamRunner({
                     </p>
                     <p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed text-zinc-800 dark:text-zinc-100">
                       {a.transcript?.trim() ||
-                        (practiceRefining ? "Transcribing your answer…" : "(nothing heard)")}
+                        (practiceRefining ||
+                        !(practiceAnswers ?? []).some((c) => c.questionId === a.questionId)
+                          ? "Transcribing your answer…"
+                          : "(nothing heard)")}
                     </p>
                   </div>
                 ))}
-                {practiceBatch && practiceToScore.length > (practiceAnswers?.length ?? 0) ? (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {practiceToScore.length - (practiceAnswers?.length ?? 0)} earlier answer
-                    {practiceToScore.length - (practiceAnswers?.length ?? 0) === 1 ? "" : "s"} in{" "}
-                    {practiceBatch.partLabel} will be scored together with this one.
-                  </p>
-                ) : null}
                 {practiceScoreError ? (
                   <p className="text-sm text-red-600 dark:text-red-400">{practiceScoreError}</p>
                 ) : null}
