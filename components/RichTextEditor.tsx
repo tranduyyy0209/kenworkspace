@@ -9,7 +9,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { insertDictationInTipTap } from "@/lib/diary-dictation-insert";
 import { isWritingSelectionLookupShortcut } from "@/lib/writing-selection-lookup-shortcut";
 import { isIeltsSelectionNoteShortcut, ieltsSelectionNoteShortcutLabel } from "@/lib/ielts-selection-note-shortcut";
 import { createPortal } from "react-dom";
@@ -310,8 +309,6 @@ type Props = {
 };
 
 export type RichTextEditorHandle = {
-  /** Insert speech-to-text at the caret (diary). */
-  insertDictation: (plainText: string) => boolean;
   /** Replace the current selection with plain text. Returns false if nothing selected. */
   replaceSelection: (text: string) => boolean;
   focus: () => void;
@@ -722,11 +719,6 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(
   useImperativeHandle(
     ref,
     () => ({
-      insertDictation: (plainText: string) => {
-        const ed = editorRef.current;
-        if (!ed || readOnly) return false;
-        return insertDictationInTipTap(ed, plainText);
-      },
       replaceSelection: (text: string) => {
         const ed = editorRef.current;
         if (!ed || readOnly) return false;

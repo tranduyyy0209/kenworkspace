@@ -11,10 +11,10 @@ export type PracticeSlot<T extends Flashcard = Flashcard> = {
 };
 
 /** Target MC quiz steps per practice round. */
-export const PRACTICE_QUIZ_COUNT = 10;
+export const PRACTICE_QUIZ_COUNT = 6;
 
 /** Target write-your-own-sentence steps per round. */
-export const PRACTICE_WRITE_COUNT = 10;
+export const PRACTICE_WRITE_COUNT = 4;
 
 /** Target total when the library is large enough. */
 export const PRACTICE_SESSION_TOTAL =
@@ -26,7 +26,8 @@ export const PRACTICE_SESSION_WORD_COUNT = PRACTICE_SESSION_TOTAL;
 /** Completed slots (cards) needed to mark the daily vocab practice task done. */
 export const PRACTICE_DAILY_MIN_ANSWERED = VOCAB_PRACTICE_DAILY_TARGET;
 
-const LAST_PRACTICE_IDS_KEY = "flashcard_practice_last_ids_v1";
+/** Cards already drawn in the current pass through the library (localStorage, survives restarts). */
+const DRAWN_IDS_KEY = "flashcard_practice_drawn_ids_v2";
 
 /** Minimum active cards before we restrict practice to the active queue only. */
 const MIN_ACTIVE_POOL_FOR_QUEUE = 10;
@@ -76,39 +77,42 @@ function shuffleCopy<T>(arr: T[]): T[] {
   return copy;
 }
 
-function getLastPracticeCardIds(): Set<string> {
+function readDrawnIds(): Set<string> {
   if (typeof window === "undefined") return new Set();
   try {
-    const raw = sessionStorage.getItem(LAST_PRACTICE_IDS_KEY);
-    if (!raw) return new Set();
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return new Set();
+    const raw = localStorage.getItem(DRAWN_IDS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
     return new Set(
-      parsed.filter((x): x is string => typeof x === "string" && x.length > 0),
+      Array.isArray(parsed)
+        ? parsed.filter((x): x is string => typeof x === "string" && x.length > 0)
+        : [],
     );
   } catch {
     return new Set();
   }
 }
 
-/** Call when a round actually finishes (or daily threshold met) — not on Start. */
-export function rememberPracticeRoundCardIds(cardIds: string[]): void {
+function writeDrawnIds(ids: Set<string>): void {
   if (typeof window === "undefined") return;
   try {
-    sessionStorage.setItem(
-      LAST_PRACTICE_IDS_KEY,
-      JSON.stringify([...new Set(cardIds)].slice(0, 48)),
-    );
+    localStorage.setItem(DRAWN_IDS_KEY, JSON.stringify([...ids]));
   } catch {
     /* quota / private mode */
   }
+}
+
+/** Marks cards as drawn (also done when a round is built). Kept for callers. */
+export function rememberPracticeRoundCardIds(cardIds: string[]): void {
+  const drawn = readDrawnIds();
+  for (const id of cardIds) if (id) drawn.add(id);
+  writeDrawnIds(drawn);
 }
 
 /**
  * Up to `maxCount` distinct cards; never duplicates within the returned list.
  * Prefers words not used in the previous completed hub round.
  */
-/** Draw up to 20 distinct words; use full library when large enough. */
+/** Draw up to a round of distinct words; use full library when large enough. */
 function practiceSessionDrawPool<T extends Flashcard>(cards: T[]): T[] {
   if (cards.length >= PRACTICE_SESSION_TOTAL) return cards;
   return practiceSelectionPool(cards);
@@ -129,20 +133,28 @@ function pickDistinctCards<T extends Flashcard>(
   if (pool.length === 0) return [];
 
   const target = Math.min(maxCount, pool.length);
-  const lastIds = getLastPracticeCardIds();
-  const fresh = shuffleCopy(pool.filter((c) => !lastIds.has(c.id)));
-  const repeat = shuffleCopy(pool.filter((c) => lastIds.has(c.id)));
-  const ordered = [...fresh, ...repeat];
-
+  // Walk through the whole library: a drawn card is not drawn again until
+  // every card has had its turn, then a new pass starts.
+  const poolIds = new Set(pool.map((c) => c.id));
+  let drawn = new Set([...readDrawnIds()].filter((id) => poolIds.has(id)));
   const picked: T[] = [];
-  const seen = new Set<string>();
-  for (const card of ordered) {
-    if (picked.length >= target) break;
-    if (seen.has(card.id)) continue;
-    seen.add(card.id);
-    picked.push(card);
+  const pickedIds = new Set<string>();
+  const take = (list: T[]) => {
+    for (const card of shuffleCopy(list)) {
+      if (picked.length >= target) break;
+      if (pickedIds.has(card.id)) continue;
+      pickedIds.add(card.id);
+      picked.push(card);
+    }
+  };
+  take(pool.filter((c) => !drawn.has(c.id)));
+  if (picked.length < target) {
+    // Pass finished: start over, without repeating this round's cards.
+    drawn = new Set();
+    take(pool);
   }
-
+  for (const id of pickedIds) drawn.add(id);
+  writeDrawnIds(drawn);
   return picked;
 }
 
@@ -164,10 +176,11 @@ export function buildPracticeSession(
 ): PracticeSessionPlan<FlashcardWithSet> {
   const unique = pickDistinctCards(cards, PRACTICE_SESSION_TOTAL);
   const stepCount = unique.length;
+  // Full round: 6 quiz + 4 write. Small library: about half each.
   const quizSteps = Math.min(
     PRACTICE_QUIZ_COUNT,
     stepCount,
-    Math.ceil(stepCount / 2),
+    Math.max(Math.ceil(stepCount / 2), stepCount - PRACTICE_WRITE_COUNT),
   );
   const writeSteps = Math.min(
     PRACTICE_WRITE_COUNT,

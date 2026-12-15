@@ -208,14 +208,14 @@ export function FlashcardSetsSidebar(props: Props) {
         <Plus className="h-4 w-4" />
       </button>
 
-      {props.sets.length >= 1 && props.totalCards >= 2 && (
+      {props.sets.length >= 1 && props.totalCards >= 1 && (
         <button
           type="button"
           onClick={props.onOrganizeAll}
           className="flex w-full shrink-0 items-center gap-2 border-b border-zinc-100 px-3 py-2.5 text-left text-sm font-medium text-amber-800 hover:bg-amber-50/80 dark:border-zinc-800 dark:text-amber-200 dark:hover:bg-amber-950/30"
         >
           <Sparkles className="h-4 w-4 shrink-0" />
-          Tidy up
+          Review all words
         </button>
       )}
 

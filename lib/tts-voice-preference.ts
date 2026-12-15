@@ -29,7 +29,20 @@ export const AZURE_TTS_VOICE_IDS = AZURE_TTS_VOICE_OPTIONS.map(
   (v) => v.id,
 ) as AzureTtsVoiceId[];
 
-export type TtsVoiceEngine = "auto" | "google" | "openai" | "browser" | "azure";
+/** Kokoro (in-browser, free) English voices; a = US, b = UK; f/m = female/male. */
+export const KOKORO_TTS_VOICE_OPTIONS = [
+  { id: "af_heart", label: "Heart (F, US)" },
+  { id: "af_bella", label: "Bella (F, US)" },
+  { id: "am_michael", label: "Michael (M, US)" },
+  { id: "am_fenrir", label: "Fenrir (M, US)" },
+  { id: "bf_emma", label: "Emma (F, UK)" },
+  { id: "bm_george", label: "George (M, UK)" },
+] as const;
+
+export type KokoroTtsVoiceId = (typeof KOKORO_TTS_VOICE_OPTIONS)[number]["id"];
+export const KOKORO_TTS_VOICE_IDS = KOKORO_TTS_VOICE_OPTIONS.map((v) => v.id) as KokoroTtsVoiceId[];
+
+export type TtsVoiceEngine = "auto" | "google" | "openai" | "browser" | "azure" | "kokoro";
 
 /** Article listen / browser TTS playback rate (0.5–2). */
 export const TTS_PLAYBACK_RATE_MIN = 0.5;
@@ -44,6 +57,7 @@ export type TtsVoicePrefs = {
   engine: TtsVoiceEngine;
   openaiVoice: OpenAiTtsVoiceId;
   azureVoice: AzureTtsVoiceId;
+  kokoroVoice: KokoroTtsVoiceId;
   /** speechSynthesis voiceURI */
   browserVoiceUri: string;
   playbackRate: number;
@@ -56,6 +70,7 @@ const DEFAULT_PREFS: TtsVoicePrefs = {
   engine: "google",
   openaiVoice: OPENAI_TTS_VOICE as OpenAiTtsVoiceId,
   azureVoice: "en-US-JennyNeural",
+  kokoroVoice: "af_heart",
   browserVoiceUri: "",
   playbackRate: 1,
 };
@@ -94,7 +109,8 @@ export function readTtsVoicePrefs(): TtsVoicePrefs {
         o.engine === "browser" ||
         o.engine === "google" ||
         o.engine === "auto" ||
-        o.engine === "azure"
+        o.engine === "azure" ||
+        o.engine === "kokoro"
           ? o.engine
           : DEFAULT_PREFS.engine,
       openaiVoice:
@@ -105,6 +121,10 @@ export function readTtsVoicePrefs(): TtsVoicePrefs {
         o.azureVoice && (AZURE_TTS_VOICE_IDS as readonly string[]).includes(o.azureVoice)
           ? (o.azureVoice as AzureTtsVoiceId)
           : DEFAULT_PREFS.azureVoice,
+      kokoroVoice:
+        o.kokoroVoice && (KOKORO_TTS_VOICE_IDS as readonly string[]).includes(o.kokoroVoice)
+          ? (o.kokoroVoice as KokoroTtsVoiceId)
+          : DEFAULT_PREFS.kokoroVoice,
       browserVoiceUri:
         typeof o.browserVoiceUri === "string" ? o.browserVoiceUri : "",
       playbackRate: clampPlaybackRate(
@@ -194,9 +214,10 @@ export function preferredRealtimeVoice(): OpenAiTtsVoiceId {
 export function resolveTtsEngineForPlayback(
   openAiAvailable: boolean,
   engine: TtsVoiceEngine = readTtsVoicePrefs().engine,
-): "openai" | "google" | "browser" | "azure" | "off" {
+): "openai" | "google" | "browser" | "azure" | "kokoro" | "off" {
   const browser = speechSynthesisSupported();
   if (engine === "azure") return "azure";
+  if (engine === "kokoro") return "kokoro";
   if (engine === "google") return "google";
   if (engine === "browser") return browser ? "browser" : "google";
   if (engine === "openai") {

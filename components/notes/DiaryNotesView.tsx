@@ -7,7 +7,6 @@ import {
     CalendarDays,
     ChevronLeft,
     ChevronRight,
-    ClipboardCheck,
     Loader2,
     Pencil,
     PenLine,
@@ -20,11 +19,7 @@ import { getSelectionAnchor } from "@/lib/selection-anchor";
 import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
 import { authFetch } from "@/lib/auth-context";
 import { useI18n } from "@/components/i18n-provider";
-import { DiaryCheckPanel } from "@/components/notes/DiaryCheckPanel";
 import { DiaryMotivationPanel } from "@/components/notes/DiaryMotivationPanel";
-import { DIARY_TOOLBAR_ICON_BTN } from "@/lib/diary-toolbar";
-import { DiaryVoiceDictationButton } from "@/components/notes/DiaryVoiceDictationButton";
-import { appendDictationToDiaryHtmlAtEnd } from "@/lib/diary-dictation-insert";
 import type { RichTextEditorHandle } from "@/components/RichTextEditor";
 import {
     diaryEntryListLabel,
@@ -49,12 +44,9 @@ import {
 } from "@/lib/diary-stats";
 import {
     DIARY_CHECK_MIN_WORDS,
-    applyDiaryCheckHighlights,
     diaryCheckWordCount,
     diaryHtmlToCheckText,
 } from "@/lib/diary-check-text";
-import { normalizeDiaryCheckFeedback } from "@/lib/diary-check-feedback";
-import type { DiaryCheckResult } from "@/lib/diary-check-feedback";
 import { getUsedVocab } from "@/lib/diary-vocab-match";
 import {
     detectUsedQuickModesFromHtml,
@@ -212,14 +204,10 @@ export function DiaryNotesView() {
     const customCheckInFlight = useRef(false);
     const customCheckTimerRef = useRef<number | null>(null);
     const [moodTick, setMoodTick] = useState(0);
-    const [diaryCheckBusy, setDiaryCheckBusy] = useState(false);
-    const [diaryCheckResult, setDiaryCheckResult] =
-        useState<DiaryCheckResult | null>(null);
     const [diaryListOpen, setDiaryListOpen] = useState(true);
     /** Phone only (< md): the list and the open entry take turns filling the screen (opens on the list). */
     const [mobileEntryOpen, setMobileEntryOpen] = useState(false);
     const [suggestTitleBusy, setSuggestTitleBusy] = useState(false);
-    const diaryCheckInFlight = useRef(false);
     const diaryCounterSyncRef = useRef<number | null>(null);
 
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -320,12 +308,11 @@ export function DiaryNotesView() {
         }
     }, []);
 
+    // Re-read on every entry switch ("Write today" included): a topic only
+    // lives for its own day, even when this tab stayed open overnight.
     useEffect(() => {
-        const stored = getCustomDiaryPrompt();
-        if (stored) {
-            setCustomPrompt(stored);
-        }
-    }, []);
+        setCustomPrompt(getCustomDiaryPrompt());
+    }, [selectedId]);
 
     useEffect(() => {
         setDiarySelToolbar(null);
@@ -787,79 +774,6 @@ export function DiaryNotesView() {
             compareToYesterday(entries, todayYmd, editorWordCount),
         [entries, todayYmd, editorWordCount],
     );
-    const diaryCheckTextWords = useMemo(
-        () =>
-            selectedId && isEditorReady ? diaryCheckWordCount(body) : 0,
-        [selectedId, isEditorReady, body],
-    );
-    const diaryCheckCanSubmit =
-        diaryCheckTextWords >= DIARY_CHECK_MIN_WORDS && !diaryCheckBusy;
-
-    useEffect(() => {
-        setDiaryCheckResult(null);
-    }, [body, selectedId]);
-
-    const runDiaryCheck = useCallback(async () => {
-        const plain = diaryHtmlToCheckText(body);
-        if (diaryCheckWordCount(body) < DIARY_CHECK_MIN_WORDS || !plain) {
-            toast.info(
-                t("notesDiaryCheckTooShort").replace(
-                    "{n}",
-                    String(DIARY_CHECK_MIN_WORDS),
-                ),
-            );
-            return;
-        }
-        if (diaryCheckInFlight.current) return;
-        diaryCheckInFlight.current = true;
-        setDiaryCheckBusy(true);
-        setDiaryCheckResult(null);
-        try {
-            const res = await authFetch("/api/diary/check", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ text: plain.slice(0, 8000) }),
-            });
-            const data = (await res.json()) as Record<string, unknown>;
-            if (!res.ok) {
-                toast.error(
-                    typeof data.error === "string"
-                        ? data.error
-                        : t("notesDiaryCheckError"),
-                );
-                return;
-            }
-            const fb = normalizeDiaryCheckFeedback(data);
-            if (!fb) {
-                toast.error(t("notesDiaryCheckError"));
-                return;
-            }
-            setDiaryCheckResult(fb);
-        } catch {
-            toast.error(t("notesDiaryCheckError"));
-        } finally {
-            setDiaryCheckBusy(false);
-            diaryCheckInFlight.current = false;
-        }
-    }, [body, t]);
-
-    const applyDiaryCheckFixes = useCallback(() => {
-        if (!diaryCheckResult?.highlights.length) return;
-        const { html, appliedCount } = applyDiaryCheckHighlights(
-            body,
-            diaryCheckResult.highlights,
-        );
-        if (appliedCount === 0) {
-            toast.info(t("notesDiaryCheckApplyNone"));
-            return;
-        }
-        setBody(html);
-        setDiaryCheckResult(null);
-        toast.success(
-            t("notesDiaryCheckApplied").replace("{n}", String(appliedCount)),
-        );
-    }, [body, diaryCheckResult, t]);
-
     useEffect(() => {
         if (selected?.diaryDate !== todayYmd || !selectedId || !isEditorReady) {
             return;
@@ -1019,11 +933,6 @@ export function DiaryNotesView() {
         [body, selected?.diaryDate, todayYmd, selectedId, writeToday],
     );
 
-    const handleDiaryDictation = useCallback((text: string) => {
-        if (diaryRteRef.current?.insertDictation(text)) return;
-        setBody((prev) => appendDictationToDiaryHtmlAtEnd(prev, text));
-    }, []);
-
     const runSuggestTitle = useCallback(async () => {
         if (!selectedId || !isEditorReady || !selected?.diaryDate) return;
         const plain = diaryHtmlToCheckText(body);
@@ -1079,56 +988,6 @@ export function DiaryNotesView() {
         t,
     ]);
 
-    const diaryEditorToolbar = useMemo(() => {
-        if (!isEditorReady) return null;
-        return (
-            <>
-                <DiaryVoiceDictationButton
-                    compact
-                    onBeforeRecord={() => diaryRteRef.current?.focus()}
-                    onDictated={handleDiaryDictation}
-                />
-                <button
-                    type="button"
-                    disabled={!diaryCheckCanSubmit}
-                    onClick={() => void runDiaryCheck()}
-                    className={`${DIARY_TOOLBAR_ICON_BTN} border border-zinc-300 bg-white text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800`}
-                    title={
-                        diaryCheckBusy
-                            ? t("notesDiaryChecking")
-                            : t("notesDiaryCheckSubmit")
-                    }
-                    aria-label={t("notesDiaryCheckSubmit")}
-                >
-                    {diaryCheckBusy ? (
-                        <Loader2
-                            className="h-3.5 w-3.5 shrink-0 animate-spin"
-                            aria-hidden
-                        />
-                    ) : (
-                        <ClipboardCheck
-                            className="h-3.5 w-3.5 shrink-0"
-                            strokeWidth={2}
-                            aria-hidden
-                        />
-                    )}
-                    <span className="sr-only">
-                        {diaryCheckBusy
-                            ? t("notesDiaryChecking")
-                            : t("notesDiaryCheckSubmitShort")}
-                    </span>
-                </button>
-            </>
-        );
-    }, [
-        isEditorReady,
-        diaryCheckCanSubmit,
-        diaryCheckBusy,
-        handleDiaryDictation,
-        runDiaryCheck,
-        t,
-    ]);
-
     const motivationPanelProps = {
         streak: streakInfo.streak,
         wroteToday: streakInfo.wroteToday,
@@ -1145,7 +1004,6 @@ export function DiaryNotesView() {
             void applyQuickMode(mode, moodId),
         quickModeDisabled: writeBusy,
         usedQuickModes,
-        editorActions: diaryEditorToolbar,
         t,
     };
 
@@ -1556,20 +1414,6 @@ export function DiaryNotesView() {
                                             spellCheck
                                             spellCheckLang="en"
                                         />
-                                        {diaryCheckResult ? (
-                                            <div className="mt-2">
-                                                <DiaryCheckPanel
-                                                    result={diaryCheckResult}
-                                                    onApply={
-                                                        diaryCheckResult
-                                                            .highlights.length >
-                                                        0
-                                                            ? applyDiaryCheckFixes
-                                                            : undefined
-                                                    }
-                                                />
-                                            </div>
-                                        ) : null}
                                     </>
                                 ) : (
                                     <div

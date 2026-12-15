@@ -19,14 +19,12 @@ export function quizHasAnyStep(quiz: AiCardQuiz): boolean {
     quiz.context ||
       quiz.sentence ||
       quiz.gap ||
-      quiz.order ||
       quiz.passage,
   );
 }
 
 const PRACTICE_STEP_WEIGHTS: Partial<Record<DrillStepKind, number>> = {
   passage: 34,
-  order: 28,
   gap: 22,
   sentence: 9,
   context: 7,

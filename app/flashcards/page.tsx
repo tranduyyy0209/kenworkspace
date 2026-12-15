@@ -35,20 +35,14 @@ import { Layers, NotebookText, Plus, Sparkles } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { AddFlashcardModal } from "@/components/ielts";
 
-const FlashcardOrganizeAllModal = dynamic(
+const FlashcardReviewModal = dynamic(
   () =>
-    import("@/components/flashcards/FlashcardOrganizeAllModal").then(
-      (m) => m.FlashcardOrganizeAllModal,
+    import("@/components/flashcards/FlashcardReviewModal").then(
+      (m) => m.FlashcardReviewModal,
     ),
   { ssr: false },
 );
-const FlashcardTidyModal = dynamic(
-  () =>
-    import("@/components/flashcards/FlashcardTidyModal").then(
-      (m) => m.FlashcardTidyModal,
-    ),
-  { ssr: false },
-);
+
 const KindleImportModal = dynamic(
   () => import("@/components/kindle-import-modal").then((m) => m.KindleImportModal),
   { ssr: false },
@@ -69,8 +63,8 @@ export default function FlashcardsPage() {
     const [newSetName, setNewSetName] = useState("");
     const [savingCard, setSavingCard] = useState(false);
     const [showKindleImport, setShowKindleImport] = useState(false);
-    const [showTidyModal, setShowTidyModal] = useState(false);
-    const [showOrganizeAll, setShowOrganizeAll] = useState(false);
+    /** "all" = whole library, or a set id. */
+    const [reviewScope, setReviewScope] = useState<string | null>(null);
     useEffect(() => {
         getFlashcardSets().then((loaded) => {
             setSets(loaded);
@@ -278,7 +272,7 @@ export default function FlashcardsPage() {
             openMenuId={openMenuId}
             onSelectSet={setSelectedSetId}
             onAddSet={handleAddSet}
-            onOrganizeAll={() => setShowOrganizeAll(true)}
+            onOrganizeAll={() => setReviewScope("all")}
             onNewSetNameChange={setNewSetName}
             onConfirmAddSet={() => void handleConfirmAddSet()}
             onCancelAddSet={() => {
@@ -324,15 +318,15 @@ export default function FlashcardsPage() {
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      {!isAllView && cards.length >= 2 && (
+                      {(isAllView ? totalCards : cards.length) >= 1 && (
                         <button
                           type="button"
-                          onClick={() => setShowTidyModal(true)}
+                          onClick={() => setReviewScope(isAllView ? "all" : currentSet!.id)}
                           className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-                          title="Review rename or move suggestions for this collection"
+                          title="AI checks word forms, meanings and examples, and flags words not worth keeping"
                         >
                           <Sparkles className="h-4 w-4 text-amber-600" />
-                          Tidy up
+                          Review
                         </button>
                       )}
                       {!isAllView ? (
@@ -413,19 +407,20 @@ export default function FlashcardsPage() {
           }}
         />
       )}
-      {showTidyModal && currentSet && cards.length >= 2 && (
-        <FlashcardTidyModal
-          set={currentSet}
-          cards={cards}
-          onClose={() => setShowTidyModal(false)}
-          onApplied={() => void reloadSetsAndCards()}
-        />
-      )}
-      {showOrganizeAll && sets.length >= 1 && totalCards >= 2 && (
-        <FlashcardOrganizeAllModal
-          setCount={sets.length}
-          cardCount={totalCards}
-          onClose={() => setShowOrganizeAll(false)}
+      {reviewScope && (
+        <FlashcardReviewModal
+          setId={reviewScope === "all" ? undefined : reviewScope}
+          title={
+            reviewScope === "all"
+              ? "All words"
+              : (sets.find((x) => x.id === reviewScope)?.name ?? "Collection")
+          }
+          cardCount={
+            reviewScope === "all"
+              ? totalCards
+              : (sets.find((x) => x.id === reviewScope)?.cardCount ?? cards.length)
+          }
+          onClose={() => setReviewScope(null)}
           onApplied={() => void reloadSetsAndCards()}
         />
       )}

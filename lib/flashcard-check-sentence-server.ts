@@ -72,14 +72,15 @@ Respond with ONLY valid JSON:
 
 Evaluation order:
 1) Spelling & punctuation: contractions (Im→I'm), typos, capitalization, missing apostrophes. Put findings in "spelling".
-2) Grammar & fluency: subject-verb, tense, articles, prepositions, run-ons, unnatural chunks (e.g. "makes me too much eye strain" → explain in "grammar"). Put findings in "grammar".
+2) Grammar: subject-verb, tense, articles, prepositions, run-ons, phrasing that is actually wrong (e.g. "makes me too much eye strain" → explain in "grammar"). Put findings in "grammar". Correct-but-plain phrasing is not a grammar error.
 3) Target word "${word}": natural collocation and correct sense? This drives "status".
 
-status:
-- "good": target word OK; at most tiny spelling fixes.
-- "minor": target word OK but spelling and/or grammar need fixes.
-- "wrong": target word misused, wrong sense, or missing.
-- If the learner sentence is already natural and matches what you would put in "corrected", status MUST be "good" (do not mark "minor" on your own fix).
+status (be fair, not picky — this is a vocabulary exercise, not an exam):
+- "good": the target word is used correctly and the sentence is understandable and grammatical. Capitalization, a missing full stop or comma, or a sentence that is correct but could sound more natural are still "good" (mention the nicer version in "corrected").
+- "minor": the target word is used correctly, but there is a real grammar or spelling error (wrong tense, missing article, wrong preposition, misspelled word).
+- "wrong": ONLY when the target word itself is misused: wrong meaning, wrong collocation that changes the meaning, wrong word form that breaks the sentence, or the word is missing.
+- Style preferences are never errors. Do not lower the status because you would phrase it differently.
+- If the learner sentence is already natural and matches what you would put in "corrected", status MUST be "good".
 
 corrected (critical — must sound natural):
 - Write what a fluent B2 speaker would actually say, not a clumsy minimal patch.

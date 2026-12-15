@@ -7,6 +7,8 @@ import { FlashcardDailyReview } from "@/components/flashcards/FlashcardDailyRevi
 import { getAllFlashcards, type FlashcardWithSetName } from "@/lib/flashcard-storage";
 import {
   PRACTICE_DAILY_MIN_ANSWERED,
+  PRACTICE_QUIZ_COUNT,
+  PRACTICE_WRITE_COUNT,
   buildPracticeSession,
   plannedPracticeRoundSteps,
   type PracticeSessionPlan,
@@ -112,6 +114,8 @@ export function FlashcardPracticeHub() {
               {fillTemplate(t("flashcardPracticeHubSubtitle"), {
                 round: String(plannedPracticeRoundSteps(allCards.length)),
                 daily: String(PRACTICE_DAILY_MIN_ANSWERED),
+                quiz: String(PRACTICE_QUIZ_COUNT),
+                write: String(PRACTICE_WRITE_COUNT),
               })}
             </p>
             <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500">

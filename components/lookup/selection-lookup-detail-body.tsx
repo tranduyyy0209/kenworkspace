@@ -29,7 +29,16 @@ export function SelectionLookupDetailBody({
     return <p className="text-xs text-red-600 dark:text-red-300">{translateError}</p>;
   }
   if (translateResult) {
-    return <TranslationDetailContent result={translateResult} omitPrimary />;
+    return (
+      <>
+        <TranslationDetailContent result={translateResult} omitPrimary />
+        {translateLoading ? (
+          <p className="mt-2 animate-pulse text-xs text-zinc-500 dark:text-zinc-400">
+            {t("selectionLookupTranslating")}
+          </p>
+        ) : null}
+      </>
+    );
   }
   return null;
 }

@@ -100,7 +100,7 @@ export function quizStepKinds(quiz: AiCardQuiz): DrillStepKind[] {
   if (quiz.context) steps.push("context");
   if (quiz.sentence) steps.push("sentence");
   if (quiz.gap) steps.push("gap");
-  if (quiz.order) steps.push("order");
+  // "order" (put the words in order) is turned off: too slow to do.
   if (quiz.passage) steps.push("passage");
   return steps;
 }

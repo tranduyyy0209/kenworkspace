@@ -1,5 +1,4 @@
-import { composeDiaryBody, splitDiaryPromptBlock } from "@/lib/diary-body-block";
-import type { DiaryCheckHighlight } from "@/lib/diary-check-feedback";
+import { splitDiaryPromptBlock } from "@/lib/diary-body-block";
 
 const TEMPLATE_LABEL_PATTERNS = [
   /Today in 3 bullets:\s*/gi,
@@ -39,31 +38,3 @@ export function diaryCheckWordCount(html: string): number {
 
 /** Minimum words before running AI check. */
 export const DIARY_CHECK_MIN_WORDS = 8;
-
-/**
- * Apply quick-fix highlights to the diary body (not the prompt block).
- * Longest snippets first to avoid partial overlaps.
- */
-export function applyDiaryCheckHighlights(
-  html: string,
-  highlights: readonly DiaryCheckHighlight[],
-): { html: string; appliedCount: number } {
-  const { promptHtml, restHtml } = splitDiaryPromptBlock(html);
-  let next = restHtml;
-  let appliedCount = 0;
-  const sorted = [...highlights].sort(
-    (a, b) => b.snippet.length - a.snippet.length,
-  );
-  for (const { snippet, fix } of sorted) {
-    const from = snippet.trim();
-    const to = fix.trim();
-    if (!from || !to || from === to) continue;
-    if (!next.includes(from)) continue;
-    next = next.split(from).join(to);
-    appliedCount += 1;
-  }
-  return {
-    html: composeDiaryBody({ promptHtml, restHtml: next }),
-    appliedCount,
-  };
-}

@@ -6,6 +6,8 @@ import { useTtsVoicePreference } from "@/hooks/use-tts-voice-preference";
 import {
   listBrowserEnglishVoices,
   AZURE_TTS_VOICE_OPTIONS,
+  KOKORO_TTS_VOICE_OPTIONS,
+  type KokoroTtsVoiceId,
   OPENAI_TTS_VOICE_OPTIONS,
   type AzureTtsVoiceId,
   type TtsVoiceEngine,
@@ -36,6 +38,7 @@ export function TtsVoiceSelect({
     : "max-w-[9rem] truncate rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-xs font-medium text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
 
   const engineOptions: { id: TtsVoiceEngine; label: string }[] = [
+    { id: "kokoro", label: "Kokoro (AI, free)" },
     { id: "azure", label: t("ttsVoiceEngineAzure") },
     { id: "google", label: t("ttsVoiceEngineGoogle") },
     ...(openAiAvailable
@@ -62,6 +65,7 @@ export function TtsVoiceSelect({
       (effectiveEngine === "openai" || effectiveEngine === "auto"));
 
   const showAzureVoice = effectiveEngine === "azure";
+  const showKokoroVoice = effectiveEngine === "kokoro";
   const showGoogleHint = effectiveEngine === "google" || effectiveEngine === "auto";
 
   return (
@@ -99,6 +103,28 @@ export function TtsVoiceSelect({
             aria-label="Azure voice"
           >
             {AZURE_TTS_VOICE_OPTIONS.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label}
+              </option>
+            ))}
+          </select>
+        </>
+      ) : null}
+
+      {showKokoroVoice && !openAiOnly ? (
+        <>
+          <label className="sr-only" htmlFor="tts-kokoro-voice-select">
+            Kokoro voice
+          </label>
+          <select
+            id="tts-kokoro-voice-select"
+            className={selectClass}
+            value={prefs.kokoroVoice}
+            onChange={(e) => updatePrefs({ kokoroVoice: e.target.value as KokoroTtsVoiceId })}
+            aria-label="Kokoro voice"
+            title="Runs in your browser. First use downloads the voice model (~90 MB) once."
+          >
+            {KOKORO_TTS_VOICE_OPTIONS.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.label}
               </option>

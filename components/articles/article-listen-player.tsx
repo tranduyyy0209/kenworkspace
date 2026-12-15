@@ -30,6 +30,7 @@ import {
   startArticleAzureSpeech,
   type ArticleAzureSpeechHandle,
 } from "@/lib/article-azure-speech";
+import { fetchKokoroTtsUrl, kokoroTtsCached, kokoroTtsSupported, warmKokoroTts } from "@/lib/kokoro-tts-client";
 import {
   buildArticleListenPlan,
   countArticleListenMarkers,
@@ -51,7 +52,7 @@ import {
   type ArticleTtsProgress,
   type ArticleTtsStream,
 } from "@/lib/article-tts-client";
-import { TTS_VOICE_CHANGE_EVENT, clampPlaybackRate, resolveTtsEngineForPlayback } from "@/lib/tts-voice-preference";
+import { TTS_VOICE_CHANGE_EVENT, clampPlaybackRate, readTtsVoicePrefs, resolveTtsEngineForPlayback } from "@/lib/tts-voice-preference";
 import type { TtsVoicePrefs } from "@/lib/tts-voice-preference";
 import { formatMediaTime } from "@/lib/format-media-time";
 
@@ -88,6 +89,12 @@ export function ArticleListenPlayer({
   const [openAiReady, setOpenAiReady] = useState<boolean | null>(null);
   const [listenState, setListenState] = useState<ListenState>("idle");
   const [listenProgressIdx, setListenProgressIdx] = useState(-1);
+  const listenStateRef = useRef<ListenState>("idle");
+  listenStateRef.current = listenState;
+  const listenProgressIdxRef = useRef(-1);
+  listenProgressIdxRef.current = listenProgressIdx;
+  const resumeAfterVoiceChangeRef = useRef(false);
+  const [voiceChangeTick, setVoiceChangeTick] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const streamRef = useRef<ArticleTtsStream | null>(null);
@@ -125,9 +132,11 @@ export function ArticleListenPlayer({
   const allSentences = listenPlan?.allSentences ?? [];
   const titleSentenceCount = listenPlan?.titleSentences.length ?? 0;
   const chunkTexts = useMemo(() => chunkTextForTts(speechText), [speechText]);
+  const playbackRateForEstimate = clampPlaybackRate(ttsPrefs.playbackRate);
+  // Estimates are at 1x; local speech engines play faster/slower than that.
   const sentenceDurations = useMemo(
-    () => allSentences.map((s) => estimateSpeechDurationSec(s)),
-    [allSentences],
+    () => allSentences.map((s) => estimateSpeechDurationSec(s) / playbackRateForEstimate),
+    [allSentences, playbackRateForEstimate],
   );
   const suppressFollowScrollUntilRef = useRef(0);
 
@@ -141,7 +150,13 @@ export function ArticleListenPlayer({
   );
   const useBrowserPlayback = playbackEngine === "browser";
   const useGooglePlayback = playbackEngine === "google";
-  const useAzurePlayback = playbackEngine === "azure";
+  const useKokoroPlayback = playbackEngine === "kokoro";
+  // Kokoro uses the same sentence-by-sentence audio player as Microsoft voices.
+  const useAzurePlayback = playbackEngine === "azure" || useKokoroPlayback;
+  // Load the Kokoro model while the reader is still on the first lines.
+  useEffect(() => {
+    if (useKokoroPlayback) warmKokoroTts();
+  }, [useKokoroPlayback]);
   const useLocalSpeechPlayback = useBrowserPlayback || useGooglePlayback || useAzurePlayback;
   const playbackRate = clampPlaybackRate(ttsPrefs.playbackRate);
 
@@ -194,10 +209,12 @@ export function ArticleListenPlayer({
 
   // Poll local speech audio position every 200ms for smooth timer display
   useEffect(() => {
-    if (listenState !== "playing" || !useLocalSpeechPlayback) {
+    if (!useLocalSpeechPlayback || listenState === "idle") {
       setBrowserSubTime(0);
       return;
     }
+    // Paused: keep the position where it stopped.
+    if (listenState !== "playing") return;
     const id = window.setInterval(() => {
       const t = useAzurePlayback
         ? (azureSpeechRef.current?.getCurrentTime() ?? 0)
@@ -792,7 +809,8 @@ export function ArticleListenPlayer({
 
   const startAzurePlayback = useCallback(
     (startIndex = 0) => {
-      if (!allSentences.length || !articleAzureSpeechSupported()) return;
+      if (!allSentences.length) return;
+      if (useKokoroPlayback ? !kokoroTtsSupported() : !articleAzureSpeechSupported()) return;
 
       tryInjectListenMarkers();
       suppressFollowScrollUntilRef.current = Date.now() + 4_000;
@@ -818,7 +836,8 @@ export function ArticleListenPlayer({
       azureSpeechRef.current = startArticleAzureSpeech(allSentences, {
         startIndex: idx,
         rate: playbackRate,
-        voice: ttsPrefs.azureVoice,
+        voice: useKokoroPlayback ? ttsPrefs.kokoroVoice : ttsPrefs.azureVoice,
+        ...(useKokoroPlayback ? { fetchUrl: fetchKokoroTtsUrl, isCached: kokoroTtsCached, prefetchCount: 6 } : {}),
         onSentenceIndex: (index) => {
           if (index >= 0) {
             browserSentenceIdxRef.current = index;
@@ -839,7 +858,7 @@ export function ArticleListenPlayer({
         },
       });
     },
-    [allSentences, applyDomHighlight, articleBodyRef, playbackRate, stopPlayback, tryInjectListenMarkers, ttsPrefs.azureVoice],
+    [allSentences, applyDomHighlight, articleBodyRef, playbackRate, stopPlayback, tryInjectListenMarkers, ttsPrefs.azureVoice, ttsPrefs.kokoroVoice, useKokoroPlayback],
   );
 
   const startOpenAiPlayback = useCallback(() => {
@@ -917,6 +936,7 @@ export function ArticleListenPlayer({
   ]);
 
   const playbackRateRef = useRef(playbackRate);
+  const rateChangedWhilePausedRef = useRef(false);
   useEffect(() => {
     const audio = audioRef.current;
     if (audio) audio.playbackRate = playbackRate;
@@ -925,6 +945,12 @@ export function ArticleListenPlayer({
     playbackRateRef.current = playbackRate;
     if (prev === playbackRate) return;
 
+    // Paused: speech engines read the rate at start, so resume restarts
+    // the current sentence at the new speed.
+    if (useLocalSpeechPlayback && listenState === "paused") {
+      rateChangedWhilePausedRef.current = true;
+      return;
+    }
     if (
       useLocalSpeechPlayback &&
       listenState === "playing" &&
@@ -1010,21 +1036,46 @@ export function ArticleListenPlayer({
   }, [disposeStream, speechKey, stopPlayback]);
 
   useEffect(() => {
+    const voiceKey = (p: Partial<TtsVoicePrefs> | null | undefined) => {
+      if (!p) return "";
+      const { playbackRate: _rate, ...rest } = p;
+      void _rate;
+      return JSON.stringify(rest, Object.keys(rest).sort());
+    };
+    let lastVoiceKey = voiceKey(readTtsVoicePrefs());
     const onVoiceChange = (e: Event) => {
       const detail = (e as CustomEvent<Partial<TtsVoicePrefs>>).detail;
-      if (
-        detail &&
-        Object.keys(detail).length === 1 &&
-        detail.playbackRate != null
-      ) {
-        return;
-      }
+      // The event carries the full prefs: a speed-only change keeps playing
+      // from where it is (the playbackRate effect handles it).
+      const key = voiceKey(detail);
+      if (detail && key === lastVoiceKey) return;
+      lastVoiceKey = key;
+      // Keep the place: the new voice carries on from the current sentence
+      // (and keeps playing if it was playing).
+      const idx =
+        listenProgressIdxRef.current >= 0
+          ? listenProgressIdxRef.current
+          : browserSentenceIdxRef.current;
+      const wasPlaying =
+        listenStateRef.current === "playing" || listenStateRef.current === "buffering";
       stopPlayback();
       disposeStream();
+      browserSentenceIdxRef.current = Math.max(0, idx);
+      if (wasPlaying) {
+        resumeAfterVoiceChangeRef.current = true;
+        setVoiceChangeTick((n) => n + 1);
+      }
     };
     window.addEventListener(TTS_VOICE_CHANGE_EVENT, onVoiceChange);
     return () => window.removeEventListener(TTS_VOICE_CHANGE_EVENT, onVoiceChange);
   }, [disposeStream, stopPlayback]);
+
+  // Restart with the new voice once the new prefs have rendered.
+  useEffect(() => {
+    if (!resumeAfterVoiceChangeRef.current) return;
+    resumeAfterVoiceChangeRef.current = false;
+    startPlayback();
+  }, [voiceChangeTick, startPlayback]);
 
   const handleScrubChange = useCallback((progress: number) => {
     setScrubProgress(progress);
@@ -1053,6 +1104,11 @@ export function ArticleListenPlayer({
 
   const resumePlayback = useCallback(() => {
     pausedRef.current = false;
+    if (useLocalSpeechPlayback && rateChangedWhilePausedRef.current) {
+      rateChangedWhilePausedRef.current = false;
+      startPlayback();
+      return;
+    }
     if (useAzurePlayback) {
       azureSpeechRef.current?.resume();
       setListenState("playing");
@@ -1077,7 +1133,7 @@ export function ArticleListenPlayer({
     } else {
       setListenState("playing");
     }
-  }, [playOpenAiChunk, useAzurePlayback, useBrowserPlayback, useGooglePlayback]);
+  }, [playOpenAiChunk, startPlayback, useAzurePlayback, useBrowserPlayback, useGooglePlayback, useLocalSpeechPlayback]);
 
   const timeFromSentenceIndex = useCallback(
     (idx: number) => {
@@ -1250,7 +1306,10 @@ export function ArticleListenPlayer({
     for (let i = 0; i < idx && i < sentenceDurations.length; i += 1) {
       t += sentenceDurations[i] ?? 1;
     }
-    return t + browserSubTime;
+    // Real audio runs longer/shorter than the estimate: never step past the
+    // current sentence, so the clock does not jump back on the next one.
+    const cur = sentenceDurations[idx] ?? 0;
+    return t + (cur > 0 ? Math.min(browserSubTime, cur * 0.98) : browserSubTime);
   })();
 
   const openAiElapsedSec = getOpenAiGlobalTime();

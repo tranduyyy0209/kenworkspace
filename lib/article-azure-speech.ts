@@ -54,6 +54,12 @@ export function startArticleAzureSpeech(
     startIndex?: number;
     rate?: number;
     voice?: string;
+    /** Audio source per sentence (default: Microsoft voices via /api/azure-tts). */
+    fetchUrl?: (text: string, voice: string) => Promise<string>;
+    /** Sentences prepared ahead of the one playing (default 3). */
+    prefetchCount?: number;
+    /** True when a sentence's audio is ready (skips the buffering state). */
+    isCached?: (text: string, voice: string) => boolean;
     onSentenceIndex: (index: number) => void;
     onState: (state: "playing" | "paused" | "idle" | "buffering") => void;
   },
@@ -66,7 +72,12 @@ export function startArticleAzureSpeech(
   );
   const rate = clampRate(opts.rate ?? 1);
   const voice = opts.voice ?? "en-US-JennyNeural";
+  const fetchUrl = opts.fetchUrl ?? fetchAzureTtsUrl;
+  const prefetchCount = opts.prefetchCount ?? 3;
+  const isCached = opts.isCached ?? ((text: string, v: string) => audioUrlCache.has(`${v}:${text}`));
   let currentAudio: HTMLAudioElement | null = null;
+  /** Audio seconds of the current sentence's finished chunks. */
+  let sentenceDone = 0;
 
   const stop = () => {
     signal.stopped = true;
@@ -97,12 +108,12 @@ export function startArticleAzureSpeech(
   const preloadedAudios = new Map<string, HTMLAudioElement>();
 
   const prefetchAhead = (fromIdx: number) => {
-    for (let j = 1; j <= 3; j++) {
+    for (let j = 1; j <= prefetchCount; j++) {
       const next = sentences[fromIdx + j];
       if (!next) break;
       const ns = plainTextForSpeech(next);
       if (!ns || preloadedAudios.has(ns)) continue;
-      void fetchAzureTtsUrl(ns, voice).then(url => {
+      void fetchUrl(ns, voice).then(url => {
         if (signal.stopped) return;
         const audio = new Audio(url);
         audio.preload = "auto";
@@ -129,20 +140,24 @@ export function startArticleAzureSpeech(
       if (signal.stopped) break;
 
       opts.onSentenceIndex(i);
+      sentenceDone = 0;
       const sentence = sentences[i] ?? "";
       const spoken = plainTextForSpeech(sentence);
 
+      // Show buffering only if audio not already preloaded
+      const alreadyCached = !spoken || isCached(spoken, voice) || preloadedAudios.has(spoken);
+      // Request this sentence before the prefetches, so a one-at-a-time
+      // engine (Kokoro) works on it first.
+      const urlPromise = spoken ? fetchUrl(spoken, voice) : null;
+      urlPromise?.catch(() => {});
       // Warm cache + preload Audio element for next 3 sentences while current plays
       prefetchAhead(i);
 
-      if (spoken) {
-        // Show buffering only if audio not already preloaded
-        const alreadyCached =
-          audioUrlCache.has(`${voice}:${spoken}`) || preloadedAudios.has(spoken);
+      if (spoken && urlPromise) {
         if (!alreadyCached) opts.onState("buffering");
 
         try {
-          const url = await fetchAzureTtsUrl(spoken, voice);
+          const url = await urlPromise;
           if (signal.stopped) break;
           await new Promise<void>((resolve, reject) => {
             const audio = preloadedAudios.get(spoken) ?? new Audio(url);
@@ -150,6 +165,7 @@ export function startArticleAzureSpeech(
             currentAudio = audio;
             audio.playbackRate = rate;
             const done = () => {
+              if (Number.isFinite(audio.duration)) sentenceDone += audio.duration;
               if (currentAudio === audio) currentAudio = null;
               resolve();
             };
@@ -190,7 +206,13 @@ export function startArticleAzureSpeech(
     }
   })();
 
-  return { pause, resume, stop, getCurrentTime: () => currentAudio?.currentTime ?? 0 };
+  return {
+    pause,
+    resume,
+    stop,
+    // Seconds into the current sentence, in real (wall-clock) time.
+    getCurrentTime: () => (sentenceDone + (currentAudio?.currentTime ?? 0)) / rate,
+  };
 }
 
 export function articleAzureSpeechSupported(): boolean {

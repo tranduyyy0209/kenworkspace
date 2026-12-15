@@ -59,6 +59,8 @@ export function startArticleGoogleSpeech(
   const rate = clampRate(opts.rate ?? 1);
   const lang = opts.lang ?? "en";
   let currentAudio: HTMLAudioElement | null = null;
+  /** Audio seconds of the current sentence's finished chunks. */
+  let sentenceDone = 0;
 
   const stop = () => {
     signal.stopped = true;
@@ -124,6 +126,7 @@ export function startArticleGoogleSpeech(
       if (signal.stopped) break;
 
       opts.onSentenceIndex(i);
+      sentenceDone = 0;
       const sentence = sentences[i] ?? "";
       const chunks = googleTtsChunkText(sentence);
 
@@ -147,6 +150,7 @@ export function startArticleGoogleSpeech(
             currentAudio = audio;
             audio.playbackRate = rate;
             const done = () => {
+              if (Number.isFinite(audio.duration)) sentenceDone += audio.duration;
               if (currentAudio === audio) currentAudio = null;
               resolve();
             };
@@ -186,7 +190,13 @@ export function startArticleGoogleSpeech(
     }
   })();
 
-  return { pause, resume, stop, getCurrentTime: () => currentAudio?.currentTime ?? 0 };
+  return {
+    pause,
+    resume,
+    stop,
+    // Seconds into the current sentence, in real (wall-clock) time.
+    getCurrentTime: () => (sentenceDone + (currentAudio?.currentTime ?? 0)) / rate,
+  };
 }
 
 export function articleGoogleSpeechSupported(): boolean {

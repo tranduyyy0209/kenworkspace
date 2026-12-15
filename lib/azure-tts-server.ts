@@ -40,11 +40,49 @@ export function azureTtsAvailable(): boolean {
   return true;
 }
 
-/** Microsoft Edge TTS — same neural voice backend as Azure, no API key required. */
-export async function fetchAzureTtsMp3(
+/**
+ * Microsoft neural voices. With AZURE_TTS_KEY + AZURE_TTS_REGION (Azure Speech,
+ * free F0 tier: 500K chars/month) the official API is used; otherwise the
+ * unofficial Edge "Read aloud" endpoint, which Microsoft can block at any time.
+ */
+export async function fetchAzureTtsMp3(text: string, voice: string): Promise<Buffer> {
+  const key = process.env.AZURE_TTS_KEY?.trim();
+  const region = process.env.AZURE_TTS_REGION?.trim();
+  if (key && region) {
+    try {
+      return await fetchOfficialAzureTtsMp3(text, voice, key, region);
+    } catch (e) {
+      console.warn("[azure-tts] official API failed, trying Edge:", e instanceof Error ? e.message : e);
+    }
+  }
+  return fetchEdgeTtsMp3(text, voice);
+}
+
+async function fetchOfficialAzureTtsMp3(
   text: string,
   voice: string,
+  key: string,
+  region: string,
 ): Promise<Buffer> {
+  const ssml =
+    `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US">` +
+    `<voice name="${voice}">${escapeXml(text)}</voice></speak>`;
+  const res = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+    method: "POST",
+    headers: {
+      "Ocp-Apim-Subscription-Key": key,
+      "Content-Type": "application/ssml+xml",
+      "X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3",
+      "User-Agent": "ken-workspace",
+    },
+    body: ssml,
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) throw new Error(`Azure TTS HTTP ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
+function fetchEdgeTtsMp3(text: string, voice: string): Promise<Buffer> {
   return new Promise<Buffer>((resolve, reject) => {
     const ws = new WebSocket(buildWssUrl(), {
       headers: {

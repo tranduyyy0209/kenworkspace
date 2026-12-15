@@ -6,6 +6,7 @@ import { ExternalLink } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { NewsArticleReadArticle } from "@/components/articles/news-article-read-article";
 import { NewsArticleReadSkeleton } from "@/components/articles/news-article-read-skeleton";
+import { ArticleSelectionLookupLayer } from "@/components/articles/article-selection-lookup-layer";
 import { createArticleReadLoadGeneration } from "@/lib/article-read-load-generation";
 import { TRANSLATED_READ_BODY_CLASS } from "@/lib/translated-read-body-class";
 import type { StoryClient } from "@/lib/translated-story-client";
@@ -153,6 +154,8 @@ function TranslatedReadInner({ client, backHref, backLabel, site, onRead }: Tran
           )}
         </main>
       </div>
+
+      <ArticleSelectionLookupLayer articleBodyRef={articleBodyRef} />
     </div>
   );
 }

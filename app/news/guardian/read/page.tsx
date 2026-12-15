@@ -4,24 +4,18 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { ExternalLink } from "lucide-react";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import { storeEngooCallContext } from "@/lib/engoo-call-context";
 import { buildGuardianEngooTutorPayload } from "@/lib/guardian-engoo-tutor-payload";
 import { NewsArticleReadArticle } from "@/components/articles/news-article-read-article";
 import { NewsArticleReadSkeleton } from "@/components/articles/news-article-read-skeleton";
+import { ArticleSelectionLookupLayer } from "@/components/articles/article-selection-lookup-layer";
 import {
   getArticleFetchClientCache,
   setArticleFetchClientCache,
 } from "@/lib/article-fetch-client-cache";
 import { createArticleReadLoadGeneration } from "@/lib/article-read-load-generation";
-import { shouldDismissSelectionLookup } from "@/components/lookup/selection-lookup-floating";
-import { applyWordExpandedSelection } from "@/lib/ielts-selection-range";
-import { getSelectionAnchor } from "@/lib/selection-anchor";
-import { getSentenceContextFromRange } from "@/lib/selection-sentence-context";
-import { createAsyncGenerationGuard } from "@/lib/async-generation-guard";
-import { authFetch } from "@/lib/auth-context";
-import type { TranslationLookupResult } from "@/lib/types";
 
 const EngooReadingTutorPanel = dynamic(
   () =>
@@ -30,42 +24,6 @@ const EngooReadingTutorPanel = dynamic(
     ),
   { ssr: false },
 );
-
-const ArticleReadSelectionLookup = dynamic(
-  () =>
-    import("@/components/articles/article-read-selection-lookup").then(
-      (m) => m.ArticleReadSelectionLookup,
-    ),
-  { ssr: false },
-);
-
-const AddFlashcardModal = dynamic(
-  () =>
-    import("@/components/ielts/AddFlashcardModal").then(
-      (m) => m.AddFlashcardModal,
-    ),
-  { ssr: false },
-);
-
-type ClientCacheEntry<T> = { at: number; value: T };
-const LOOKUP_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 3; // 3 days
-const translateClientCache = new Map<string, ClientCacheEntry<TranslationLookupResult>>();
-function getClientCache<T>(m: Map<string, ClientCacheEntry<T>>, k: string): T | null {
-  const hit = m.get(k);
-  if (!hit) return null;
-  if (Date.now() - hit.at > LOOKUP_CACHE_TTL_MS) {
-    m.delete(k);
-    return null;
-  }
-  return hit.value;
-}
-function setClientCache<T>(m: Map<string, ClientCacheEntry<T>>, k: string, v: T) {
-  m.set(k, { at: Date.now(), value: v });
-  if (m.size > 800) {
-    const first = m.keys().next().value as string | undefined;
-    if (first) m.delete(first);
-  }
-}
 
 function safeReturnTo(raw: string | null): string {
   const fallback = "/news?src=guardian&gsection=sport";
@@ -97,185 +55,7 @@ function GuardianReadInner() {
 
   const articleBodyRef = useRef<HTMLDivElement>(null);
   const bodyContentReadyRef = useRef<(() => void) | null>(null);
-  const [flashcardWord, setFlashcardWord] = useState<string | null>(null);
-  const [flashcardExample, setFlashcardExample] = useState("");
-  const [selectionTooltip, setSelectionTooltip] = useState<{
-    text: string;
-    x: number;
-    top: number;
-    bottom: number;
-    sentenceContext?: string | null;
-  } | null>(null);
-  const [translateLoading, setTranslateLoading] = useState(false);
-  const [translateError, setTranslateError] = useState<string | null>(null);
-  const [translateResult, setTranslateResult] = useState<TranslationLookupResult | null>(null);
-  const [lookupDetailOpen, setLookupDetailOpen] = useState(false);
-  const selectionLookupRef = useRef<HTMLDivElement>(null);
-  const translateAbortRef = useRef<AbortController | null>(null);
-  const translateGenGuard = useRef(createAsyncGenerationGuard());
   const articleLoadGen = useRef(createArticleReadLoadGeneration());
-
-  useEffect(() => {
-    const onMouseUp = () => {
-      // Defer one tick: Chromium hasn't always committed the final selection
-      // at the moment mouseup fires, so reading `getSelection().toString()`
-      // synchronously can truncate the captured text mid-word.
-      setTimeout(() => {
-        const sel = window.getSelection();
-        if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
-        const root = articleBodyRef.current;
-        if (!root) return;
-        const applied = applyWordExpandedSelection(root, sel);
-        if (!applied) return;
-        const { range, text } = applied;
-        const anchor = getSelectionAnchor(range);
-        if (!anchor) return;
-        const sentenceContext = getSentenceContextFromRange(range);
-        setSelectionTooltip({
-          text,
-          x: anchor.x,
-          top: anchor.top,
-          bottom: anchor.bottom,
-          sentenceContext,
-        });
-      }, 0);
-    };
-    document.addEventListener("mouseup", onMouseUp);
-    return () => document.removeEventListener("mouseup", onMouseUp);
-  }, []);
-
-  const closeSelectionLookup = useCallback(() => {
-    window.getSelection()?.removeAllRanges();
-    setSelectionTooltip(null);
-    setLookupDetailOpen(false);
-  }, []);
-
-  const lookupPositionKey = selectionTooltip
-    ? `${selectionTooltip.text}:${selectionTooltip.x}:${selectionTooltip.top}:${selectionTooltip.bottom}`
-    : "";
-
-  useEffect(() => {
-    if (!selectionTooltip) return;
-    const onDown = (e: MouseEvent) => {
-      if (
-        !shouldDismissSelectionLookup(
-          e.target,
-          selectionLookupRef.current,
-          articleBodyRef.current,
-        )
-      ) {
-        return;
-      }
-      closeSelectionLookup();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeSelectionLookup();
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [selectionTooltip, closeSelectionLookup]);
-
-  const runTranslate = useCallback(async (text: string, context?: string | null) => {
-    const t = text.trim();
-    if (!t) return;
-    const gen = translateGenGuard.current.start();
-    const hasVietnamese = /[\u0102\u0103\u00C2\u00E2\u00CA\u00EA\u00D4\u00F4\u01A0\u01A1\u01AF\u01B0\u0110\u0111\u1EA0-\u1EF9]/.test(t);
-    const sourceLang = hasVietnamese ? "Vietnamese" : "English";
-    const targetLang = hasVietnamese ? "English" : "Vietnamese";
-    const cacheKey = `${sourceLang}→${targetLang}:${t}${context ? `:ctx:${context.slice(0, 100)}` : ""}`;
-    const apply = (fn: () => void) => {
-      if (!translateGenGuard.current.isStale(gen)) fn();
-    };
-
-    apply(() => {
-      setTranslateError(null);
-      setTranslateResult(null);
-    });
-
-    const cached = getClientCache(translateClientCache, cacheKey);
-    if (cached != null) {
-      apply(() => {
-        setTranslateLoading(false);
-        setTranslateResult(cached);
-      });
-      return;
-    }
-
-    translateAbortRef.current?.abort();
-    const ctrl = new AbortController();
-    translateAbortRef.current = ctrl;
-    apply(() => setTranslateLoading(true));
-    try {
-      const res = await authFetch("/api/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: t,
-          sourceLang,
-          targetLang,
-          detailed: true,
-          ...(context ? { context } : {}),
-        }),
-        signal: ctrl.signal,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        apply(() => setTranslateError((data as { error?: string }).error ?? "Translation failed."));
-        return;
-      }
-      const out = data as TranslationLookupResult;
-      if (!out.translation?.trim()) {
-        apply(() => setTranslateError("Translation failed."));
-        return;
-      }
-      apply(() => {
-        setTranslateResult(out);
-        setClientCache(translateClientCache, cacheKey, out);
-      });
-    } catch (e) {
-      if ((e as Error)?.name === "AbortError") return;
-      apply(() => setTranslateError("Translation failed."));
-    } finally {
-      if (!ctrl.signal.aborted) {
-        apply(() => setTranslateLoading(false));
-      }
-    }
-  }, []);
-
-  const openSelectionLookup = useCallback(() => {
-    if (!selectionTooltip) return;
-    setLookupDetailOpen(true);
-    void runTranslate(selectionTooltip.text, selectionTooltip.sentenceContext);
-  }, [runTranslate, selectionTooltip]);
-
-  useEffect(() => {
-    if (!selectionTooltip) {
-      translateAbortRef.current?.abort();
-      translateGenGuard.current.start();
-      setLookupDetailOpen(false);
-      setTranslateResult(null);
-      setTranslateLoading(false);
-      setTranslateError(null);
-      return;
-    }
-    setLookupDetailOpen(false);
-    setTranslateResult(null);
-    setTranslateLoading(false);
-    setTranslateError(null);
-  }, [lookupPositionKey, selectionTooltip]);
-
-  const openFlashcardFromSelection = useCallback(() => {
-    if (!selectionTooltip) return;
-    const t = selectionTooltip.text.trim();
-    if (!t) return;
-    setFlashcardExample(selectionTooltip.sentenceContext?.trim() ?? "");
-    setSelectionTooltip(null);
-    setFlashcardWord(t);
-  }, [selectionTooltip]);
 
   useEffect(() => {
     tutorAutoOpenedRef.current = false;
@@ -494,31 +274,7 @@ function GuardianReadInner() {
         payload={tutorPayload}
       />
 
-      {selectionTooltip ? (
-        <ArticleReadSelectionLookup
-          stackRef={selectionLookupRef}
-          selection={selectionTooltip}
-          positionKey={lookupPositionKey}
-          lookupDetailOpen={lookupDetailOpen}
-          translateLoading={translateLoading}
-          translateError={translateError}
-          translateResult={translateResult}
-          onLookup={openSelectionLookup}
-          onAddFlashcard={openFlashcardFromSelection}
-          onCloseLookup={closeSelectionLookup}
-        />
-      ) : null}
-
-      {flashcardWord ? (
-        <AddFlashcardModal
-          initialWord={flashcardWord}
-          initialExample={flashcardExample}
-          onClose={() => {
-            setFlashcardWord(null);
-            setFlashcardExample("");
-          }}
-        />
-      ) : null}
+      <ArticleSelectionLookupLayer articleBodyRef={articleBodyRef} />
     </div>
   );
 }

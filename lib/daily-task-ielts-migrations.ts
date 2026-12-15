@@ -21,12 +21,8 @@ const IELTS_PART_LABELS: Record<string, string> = {
   [IELTS_SPEAKING_DAILY_TASK_ID]: "IELTS Speaking",
 };
 
-const IELTS_PART_TARGETS: Record<string, number> = {
-  ielts_reading_passage: 13,
-  ielts_listening_part: 10,
-};
-
-/** Sync labels + target_count for milestone IELTS tasks. */
+/** Sync labels/hrefs for IELTS tasks. target_count is never touched here:
+ *  the user edits Reading/Listening targets themselves. */
 export async function migrateIeltsDailyTaskLabels(
   db: SupabaseClient,
   userId: string,
@@ -36,18 +32,14 @@ export async function migrateIeltsDailyTaskLabels(
   for (const row of next) {
     const label = IELTS_PART_LABELS[row.id];
     if (!label) continue;
-    const expectedTarget = IELTS_PART_TARGETS[row.id];
     const needsLabel = row.label !== label;
-    const needsTarget =
-      expectedTarget != null && row.target_count !== expectedTarget;
     const needsHref =
       row.id === IELTS_SPEAKING_DAILY_TASK_ID && row.href !== "/ielts/speaking";
     const needsWritingHref = row.id === "ielts_watch" && row.href !== "/ielts/writing";
-    if (!needsLabel && !needsTarget && !needsHref && !needsWritingHref) continue;
+    if (!needsLabel && !needsHref && !needsWritingHref) continue;
 
     const patch: Partial<TemplateRow> = {};
     if (needsLabel) patch.label = label;
-    if (needsTarget && expectedTarget != null) patch.target_count = expectedTarget;
     if (needsHref) patch.href = "/ielts/speaking";
     if (needsWritingHref) patch.href = "/ielts/writing";
 

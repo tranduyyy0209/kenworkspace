@@ -1,4 +1,5 @@
-/** User-authored diary topic, broken into sub-questions + vocab by AI (local only). */
+/** User-authored diary topic, broken into sub-questions + vocab by AI (local only, today only). */
+import { localDateYmd } from "@/lib/diary-note-utils";
 
 export type CustomPromptQuestion = {
   id: string;
@@ -29,8 +30,15 @@ export function getCustomDiaryPrompt(): CustomDiaryPrompt | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return isCustomDiaryPrompt(parsed) ? parsed : null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!isCustomDiaryPrompt(parsed)) return null;
+    // A topic belongs to the day it was made for: a new day starts clean.
+    if ((parsed as { date?: unknown }).date !== localDateYmd(new Date())) {
+      window.localStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
+    const { topic, questions, vocab } = parsed;
+    return { topic, questions, vocab };
   } catch {
     return null;
   }
@@ -38,7 +46,10 @@ export function getCustomDiaryPrompt(): CustomDiaryPrompt | null {
 
 export function setCustomDiaryPrompt(prompt: CustomDiaryPrompt): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prompt));
+  window.localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({ ...prompt, date: localDateYmd(new Date()) }),
+  );
 }
 
 export function clearCustomDiaryPrompt(): void {

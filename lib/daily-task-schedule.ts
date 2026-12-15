@@ -13,7 +13,8 @@ export const DAILY_TASK_WEEKDAYS: Record<string, readonly number[]> = {
   ielts_reading_passage: [1, 2, 3, 4, 5],
   ielts_listening_part: [1, 2, 3, 4, 5],
   ielts_watch: [6, 0], // IELTS Writing
-  ielts_speaking_practice: [6, 0],
+  // Speaking needs steady practice: short Tue/Thu sessions plus the weekend.
+  ielts_speaking_practice: [2, 4, 6, 0],
   plan_week: [0], // Sunday: plan next week in the calendar
 };
 

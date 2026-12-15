@@ -1,13 +1,9 @@
 "use client";
 import { ieltsGuestFetch } from "@/lib/ielts-guest-fetch";
+import type { FlashcardReviewApplyItem, FlashcardReviewSuggestion } from "@/lib/flashcard-review";
 import type { FlashcardSenseSnapshot } from "@/lib/flashcard-sense-snapshot";
 import type { FlashcardRegister } from "@/lib/flashcard-set-topics";
-import type { LemmaTidySuggestion } from "@/lib/flashcard-lemma-tidy";
-import type {
-  SuggestPlacementResult,
-  TidyAllResult,
-  TidySetResult,
-} from "@/lib/flashcard-set-ai";
+import type { SuggestPlacementResult } from "@/lib/flashcard-set-ai";
 
 export type { FlashcardSenseSnapshot };
 export type FlashcardSet = {
@@ -344,31 +340,36 @@ export async function suggestFlashcardPlacement(
   return getJson<SuggestPlacementResult>(res);
 }
 
-export async function tidyFlashcardSet(setId: string): Promise<TidySetResult> {
-  const res = await ieltsGuestFetch(`${API}/sets/${encodeURIComponent(setId)}/tidy`, {
-    method: "POST",
-  });
-  return getJson<TidySetResult>(res);
-}
-
-export async function tidyAllFlashcardSets(): Promise<TidyAllResult> {
-  const res = await ieltsGuestFetch(`${API}/tidy-all`, { method: "POST" });
-  return getJson<TidyAllResult>(res);
-}
-
-export async function fetchLemmaTidySuggestions(
-  setId?: string,
-): Promise<LemmaTidySuggestion[]> {
-  const res = await ieltsGuestFetch(`${API}/lemma-suggestions`, {
+export async function reviewFlashcards(setId?: string): Promise<{
+  suggestions: FlashcardReviewSuggestion[];
+  reviewed: number;
+}> {
+  const res = await ieltsGuestFetch(`${API}/review`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(setId ? { setId } : {}),
   });
-  const data = await getJson<{ suggestions?: LemmaTidySuggestion[]; error?: string }>(
-    res,
-  );
+  const data = await getJson<{
+    suggestions?: FlashcardReviewSuggestion[];
+    reviewed?: number;
+    error?: string;
+  }>(res);
   if (data.error) throw new Error(data.error);
-  return data.suggestions ?? [];
+  return { suggestions: data.suggestions ?? [], reviewed: data.reviewed ?? 0 };
+}
+
+export async function applyFlashcardReview(
+  items: FlashcardReviewApplyItem[],
+): Promise<{ fixed: number; deleted: number }> {
+  const res = await ieltsGuestFetch(`${API}/review/apply`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ items }),
+  });
+  const data = await getJson<{ fixed?: number; deleted?: number; error?: string }>(res);
+  if (data.error) throw new Error(data.error);
+  invalidateFlashcardListCaches();
+  return { fixed: data.fixed ?? 0, deleted: data.deleted ?? 0 };
 }
 
 export async function deleteFlashcardSet(setId: string): Promise<void> {

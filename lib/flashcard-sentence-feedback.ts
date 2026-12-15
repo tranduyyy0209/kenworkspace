@@ -17,8 +17,13 @@ export type SentenceCheckResult = {
 };
 
 /** Practice write step may advance only on a fully correct sentence. */
+/**
+ * The point of the exercise is using the target word correctly: "minor"
+ * (word used right, small grammar/spelling slips) passes too and still shows
+ * the corrections. Only "wrong" (word misused / missing) asks for a retry.
+ */
 export function sentenceCheckPassesPractice(status: SentenceCheckStatus): boolean {
-  return status === "good";
+  return status === "good" || status === "minor";
 }
 
 /**
