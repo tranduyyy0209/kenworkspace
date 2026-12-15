@@ -33,7 +33,10 @@ import {
   scoreMockQuestionsWithProgress,
   type SpeakingExamPhase,
 } from "@/lib/ielts-speaking-exam-machine";
-import { uniqueMockQuestionsFromSegments } from "@/lib/ielts-speaking-mock-score";
+import {
+  uniqueMockQuestionsFromSegments,
+  type MockScoreQuestionInput,
+} from "@/lib/ielts-speaking-mock-score";
 import {
   examinerDisplayForSegment,
   examinerQuestionScriptForSegment,
@@ -130,6 +133,7 @@ export function SpeakingExamRunner({
   variant = "embedded",
   practiceOnly = false,
   practicePlayPartIntro = false,
+  practiceBatch,
 }: {
   exam: GeneratedSpeakingExam;
   onExit: () => void;
@@ -140,6 +144,20 @@ export function SpeakingExamRunner({
   practiceOnly?: boolean;
   /** Single-question practice: part welcome on Q1 of each part only. */
   practicePlayPartIntro?: boolean;
+  /**
+   * Single-question practice inside a part: answers pile up across questions and
+   * are scored together ("Score Part 1") instead of one AI call per question.
+   */
+  practiceBatch?: {
+    partLabel: string;
+    /** Answers already given to other questions of this part. */
+    earlierAnswers: MockScoreQuestionInput[];
+    onAnswers: (answers: MockScoreQuestionInput[]) => void;
+    /** Open the next question of the part; absent on the last one. */
+    onNext?: () => void;
+    /** The part was scored: clear its pile. */
+    onScored: () => void;
+  };
 }) {
   const { t, locale } = useI18n();
   const segments = buildSpeakingExamSegments(exam);
@@ -166,6 +184,10 @@ export function SpeakingExamRunner({
   const [uploadTotal, setUploadTotal] = useState(0);
   const [canSkipUpload, setCanSkipUpload] = useState(false);
   const [mockResult, setMockResult] = useState<MockScoreAggregate | null>(null);
+  /** Quick practice: the answer is shown at once; AI scoring only when asked. */
+  const [practiceAnswers, setPracticeAnswers] = useState<MockScoreQuestionInput[] | null>(null);
+  const [practiceScoring, setPracticeScoring] = useState(false);
+  const [practiceScoreError, setPracticeScoreError] = useState<string | null>(null);
   const [scoringTotal, setScoringTotal] = useState(0);
   const [scoringDone, setScoringDone] = useState(0);
   const [convoTurns, setConvoTurns] = useState<ExamConvoTurn[]>([]);
@@ -338,6 +360,39 @@ export function SpeakingExamRunner({
     onExit();
   }, [onComplete, onExit]);
 
+  const practiceBatchRef = useRef(practiceBatch);
+  useEffect(() => {
+    practiceBatchRef.current = practiceBatch;
+  }, [practiceBatch]);
+
+  /** This answer plus earlier ones from the same part (newest take wins). */
+  const practiceToScore = useMemo(() => {
+    const current = practiceAnswers ?? [];
+    const ids = new Set(current.map((a) => a.questionId));
+    const earlier = (practiceBatch?.earlierAnswers ?? []).filter((a) => !ids.has(a.questionId));
+    return [...earlier, ...current];
+  }, [practiceAnswers, practiceBatch?.earlierAnswers]);
+
+  const scorePracticeAnswers = useCallback(async () => {
+    if (!practiceToScore.length || practiceScoring) return;
+    setPracticeScoring(true);
+    setPracticeScoreError(null);
+    try {
+      const result = await scoreMockQuestionsWithProgress(
+        practiceToScore,
+        locale === "vi" ? "vi" : "en",
+        () => {},
+      );
+      setMockResult(result);
+      practiceBatchRef.current?.onScored();
+    } catch (e) {
+      console.error("practice score", e);
+      setPracticeScoreError(t("speakingMockScoreFailed"));
+    } finally {
+      setPracticeScoring(false);
+    }
+  }, [practiceToScore, practiceScoring, locale, t]);
+
   const refreshExaminerVoice = useCallback(() => {
     void resolveExaminerVoiceMode().then((mode) => setExaminerVoice(mode));
   }, []);
@@ -410,17 +465,29 @@ export function SpeakingExamRunner({
       return;
     }
 
+    // Opening the mic switches Bluetooth headsets to call mode; audio played in
+    // the next ~second is lost, which cut off the start of the first question.
+    // Resolve the examiner voice in the same pause (state may still be stale).
+    const [resolvedVoice] = await Promise.all([
+      resolveExaminerVoiceMode().catch(() => examinerVoice),
+      new Promise((r) => window.setTimeout(r, 1200)),
+    ]);
+    if (cancelledRef.current) {
+      setStarting(false);
+      return;
+    }
+    setExaminerVoice(resolvedVoice);
     setStarting(false);
 
     const mic = micBoostRef.current!;
     avoidBrowserSpeechRef.current = shouldAvoidDefaultMicConsumers(mic.rawStream);
     const voiceMode: ExaminerVoiceMode =
-      examinerVoice !== "off" ? examinerVoice : "off";
+      resolvedVoice !== "off" ? resolvedVoice : "off";
 
     await runSpeakingExamMachine({
       exam,
       micSession: mic,
-      examinerEnabled: examinerVoice !== "off",
+      examinerEnabled: voiceMode !== "off",
       examinerVoice: voiceMode,
       locale: locale === "vi" ? "vi" : "en",
       cancelled: () => cancelledRef.current,
@@ -620,6 +687,12 @@ export function SpeakingExamRunner({
           setError(ctx.error);
         },
         onMockResult: (result) => setMockResult(result),
+        onPracticeAnswersReady: practiceOnly
+          ? (answers) => {
+              setPracticeAnswers(answers);
+              practiceBatchRef.current?.onAnswers(answers);
+            }
+          : undefined,
         onUploadStats: (_uploaded, skipped) => {
           setUploadSkippedCount(skipped);
         },
@@ -1287,6 +1360,84 @@ export function SpeakingExamRunner({
                 onClose={finishResults}
                 variant={practiceOnly ? "singleQuestion" : "mock"}
               />
+            ) : practiceAnswers ? (
+              <div className="mx-auto flex max-w-2xl flex-col gap-4">
+                {practiceAnswers.map((a) => (
+                  <div
+                    key={a.questionId}
+                    className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 dark:border-zinc-700 dark:bg-zinc-800/40"
+                  >
+                    <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                      {a.questionText}
+                    </p>
+                    <p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed text-zinc-800 dark:text-zinc-100">
+                      {a.transcript?.trim() || "(no transcript)"}
+                    </p>
+                  </div>
+                ))}
+                {practiceBatch && practiceToScore.length > (practiceAnswers?.length ?? 0) ? (
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {practiceToScore.length - (practiceAnswers?.length ?? 0)} earlier answer
+                    {practiceToScore.length - (practiceAnswers?.length ?? 0) === 1 ? "" : "s"} in{" "}
+                    {practiceBatch.partLabel} will be scored together with this one.
+                  </p>
+                ) : null}
+                {practiceScoreError ? (
+                  <p className="text-sm text-red-600 dark:text-red-400">{practiceScoreError}</p>
+                ) : null}
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void scorePracticeAnswers()}
+                    disabled={practiceScoring}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  >
+                    {practiceScoring ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                    ) : null}
+                    {practiceScoring
+                      ? `Scoring ${practiceToScore.length} answer${practiceToScore.length === 1 ? "" : "s"}…`
+                      : practiceBatch
+                        ? `Score ${practiceBatch.partLabel} (${practiceToScore.length} answer${practiceToScore.length === 1 ? "" : "s"})`
+                        : "Score this answer"}
+                  </button>
+                  {practiceBatch?.onNext ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={finishResults}
+                        disabled={practiceScoring}
+                        className="rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-60 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                      >
+                        Done
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          stopExaminerSpeech();
+                          releaseMic();
+                          practiceBatch.onNext?.();
+                        }}
+                        disabled={practiceScoring}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                      >
+                        Next question
+                        <ArrowRight className="h-4 w-4" aria-hidden />
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={finishResults}
+                      disabled={practiceScoring}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                    >
+                      Done
+                      <ArrowRight className="h-4 w-4" aria-hidden />
+                    </button>
+                  )}
+                </div>
+              </div>
             ) : (
               <div className="flex min-h-[min(40vh,320px)] flex-col items-center justify-center text-center">
                 <Loader2 className="h-9 w-9 animate-spin text-zinc-600 dark:text-zinc-300" />

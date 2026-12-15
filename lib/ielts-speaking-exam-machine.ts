@@ -100,6 +100,12 @@ export type SpeakingExamMachineHandlers = {
   onContext: (ctx: SpeakingExamMachineContext) => void;
   onMockResult: (result: MockScoreAggregate) => void;
   onUploadStats?: (uploadedCount: number, uploadSkippedCount: number) => void;
+  /**
+   * Single-question practice: answers ready (transcripts in hand). When set, the
+   * machine skips AI scoring and ends at `results` without a mockResult; the UI
+   * scores on demand.
+   */
+  onPracticeAnswersReady?: (answers: MockScoreQuestionInput[]) => void;
   onConvoTurn?: (turn: import("@/lib/speaking-cam-mock-session").CamMockConversationTurn) => void;
 };
 
@@ -702,8 +708,19 @@ export async function runSpeakingExamMachine(
     let lastDone = -1;
     // Skip only takes effect once at least one answer is saved — skipping with
     // nothing saved would leave nothing to score.
+    // Quick practice: when the live transcript already has every answer, the
+    // upload only archives audio, so let it finish in the background.
+    const practiceHasTranscripts =
+      practiceOnly &&
+      sessionRecordings.length > 0 &&
+      sessionRecordings.every(
+        (r) =>
+          Boolean(r.transcript.trim()) ||
+          Boolean(getSegmentTranscript?.(r.seg.segmentKey)?.trim()),
+      );
     const skipRequested = () =>
-      (controls?.shouldSkipUploadWait?.() ?? false) && uploadedCount > 0;
+      practiceHasTranscripts ||
+      ((controls?.shouldSkipUploadWait?.() ?? false) && uploadedCount > 0);
     while (!allDone && !cancelled() && !skipRequested()) {
       const done = uploadedCount + uploadSkippedCount;
       if (done !== lastDone) {
@@ -814,6 +831,25 @@ export async function runSpeakingExamMachine(
       segment: null,
     });
     return "error";
+  }
+
+  if (practiceOnly && handlers.onPracticeAnswersReady) {
+    handlers.onPracticeAnswersReady(toScore);
+    pushContext({
+      phase: "results",
+      segmentIndex: segments.length - 1,
+      segmentTotal,
+      recordingQuestionIndex: null,
+      recordingQuestionTotal,
+      secondsLeft: 0,
+      uploadedCount,
+      uploadSkippedCount,
+      scoringTotal: 0,
+      scoringDone: 0,
+      error: null,
+      segment: null,
+    });
+    return "completed";
   }
 
   reportScoring(0, toScore.length);

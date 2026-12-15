@@ -1,5 +1,6 @@
 "use client";
 
+import type { MockScoreQuestionInput } from "@/lib/ielts-speaking-mock-score";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HighlightableSegment } from "@/components/ielts";
 import { SpeakingCamMockHistoryModal } from "@/components/ielts-speaking/speaking-cam-mock-history-modal";
@@ -105,6 +106,10 @@ export function SpeakingCamTestView({
   } | null>(null);
   /** Bumps on each Mic click so the runner remounts with a clean session. */
   const [practiceRunKey, setPracticeRunKey] = useState(0);
+  /** Answers per part waiting to be scored together (quick practice). */
+  const [partAnswers, setPartAnswers] = useState<
+    Record<"1" | "2" | "3", MockScoreQuestionInput[]>
+  >({ "1": [], "2": [], "3": [] });
   const [continuousOpen, setContinuousOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [questionPage, setQuestionPage] = useState(0);
@@ -326,6 +331,12 @@ export function SpeakingCamTestView({
     }
   }
 
+  function nextNumberInPart(part: "1" | "2" | "3", number: number): number | null {
+    const list = part === "1" ? content.part1 : part === "2" ? content.part2 : content.part3;
+    const i = list.findIndex((q) => q.number === number);
+    return i >= 0 && i + 1 < list.length ? list[i + 1]!.number : null;
+  }
+
   function openPractice(part: "1" | "2" | "3", number: number) {
     setPracticeRunKey((k) => k + 1);
     setPracticeQuestion({ part, number });
@@ -429,6 +440,30 @@ export function SpeakingCamTestView({
             practiceQuestion.number,
           )}
           practiceOnly
+          practiceBatch={(() => {
+            const { part, number } = practiceQuestion;
+            const next = nextNumberInPart(part, number);
+            return {
+              partLabel: `Part ${part}`,
+              earlierAnswers: partAnswers[part],
+              onAnswers: (answers: MockScoreQuestionInput[]) =>
+                setPartAnswers((prev) => {
+                  const ids = new Set(answers.map((a) => a.questionId));
+                  return {
+                    ...prev,
+                    [part]: [...prev[part].filter((a) => !ids.has(a.questionId)), ...answers],
+                  };
+                }),
+              onNext:
+                next != null
+                  ? () => {
+                      setQuestionPage((p) => Math.min(p + 1, totalQuestions - 1));
+                      openPractice(part, next);
+                    }
+                  : undefined,
+              onScored: () => setPartAnswers((prev) => ({ ...prev, [part]: [] })),
+            };
+          })()}
           practicePlayPartIntro={camIsFirstQuestionInPart(
             content,
             practiceQuestion.part,
