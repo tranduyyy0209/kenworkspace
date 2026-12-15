@@ -121,6 +121,8 @@ export function YouTubePlayer({
   const [isLive, setIsLive] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [ccEnabled, setCcEnabled] = useState(false);
+  /** Captions stay off unless the user turns them on (YouTube auto-shows them on some clips). */
+  const ccEnabledRef = useRef(false);
   const [showSettings, setShowSettings] = useState(false);
   /** Fullscreen + playing + mouse still: the control bar and close button fade out. */
   const [controlsIdle, setControlsIdle] = useState(false);
@@ -161,6 +163,13 @@ export function YouTubePlayer({
     // last stopped (lib/yt-resume).
     const handoffTime = latestCurrentTimeRef.current;
     const resumeTime = handoffTime > 2 ? handoffTime : readVideoResume(videoId);
+
+    let captionsSettled = false;
+    const hideCaptionsUnlessWanted = (p: YtPlayerApi) => {
+      if (ccEnabledRef.current) return;
+      try { p.unloadModule("captions"); } catch { /* ignore */ }
+      try { p.unloadModule("cc"); } catch { /* ignore */ }
+    };
 
     loadYoutubeIframeApi().then(() => {
       if (cancelled || !window.YT?.Player) return;
@@ -211,6 +220,7 @@ export function YouTubePlayer({
               updatePlaybackState({ ready: true, isLive: true });
             }
             setReady(true);
+            hideCaptionsUnlessWanted(e.target);
             e.target.playVideo();
           },
           onStateChange: (e) => {
@@ -229,6 +239,11 @@ export function YouTubePlayer({
               return;
             }
             const isPlaying = e.data === YT_STATE_PLAYING || e.data === YT_STATE_BUFFERING;
+            // The captions module loads once playback starts: switch it off then.
+            if (e.data === YT_STATE_PLAYING && !captionsSettled) {
+              captionsSettled = true;
+              hideCaptionsUnlessWanted(e.target);
+            }
             setPlaying(isPlaying);
             updatePlaybackState({ playing: isPlaying });
             try {
@@ -373,16 +388,19 @@ export function YouTubePlayer({
   const toggleCc = useCallback(() => {
     const p = playerRef.current;
     if (!p) return;
+    const next = !ccEnabledRef.current;
+    ccEnabledRef.current = next;
+    setCcEnabled(next);
     try {
-      if (ccEnabled) {
-        p.unloadModule("captions");
-      } else {
+      if (next) {
         p.loadModule("captions");
         p.setOption("captions", "track", { languageCode: "en" });
+      } else {
+        p.unloadModule("captions");
+        try { p.unloadModule("cc"); } catch { /* ignore */ }
       }
-      setCcEnabled((v) => !v);
     } catch { /* ignore */ }
-  }, [ccEnabled]);
+  }, []);
 
   const toggleFullscreen = useCallback(() => {
     const el = wrapperRef.current;
@@ -541,6 +559,70 @@ export function YouTubePlayer({
     };
   }, [wakeControls]);
 
+  /**
+   * YouTube keyboard shortcuts: Space/K play-pause, ←/→ 5 s, J/L 10 s, ↑/↓ volume,
+   * M mute, F fullscreen, C captions, 0–9 jump to 0–90 %, Home/End,
+   * Shift+> / Shift+< speed, , / . one frame (paused). Ignored while typing.
+   */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.isContentEditable || t.closest("input, textarea, select, [contenteditable='true']"))
+      ) {
+        return;
+      }
+      const p = playerRef.current;
+      if (!p) return;
+      const key = e.key;
+      const seekTo = (sec: number) => {
+        const d = p.getDuration();
+        const max = isFinite(d) && d > 0 ? d - 0.5 : sec;
+        try { p.seekTo(Math.min(Math.max(0, sec), max), true); } catch { /* ignore */ }
+        setCurrentTime(Math.max(0, sec));
+      };
+      const stepSpeed = (dir: 1 | -1) => {
+        const i = SPEED_OPTIONS.indexOf(speed);
+        const next = SPEED_OPTIONS[Math.min(SPEED_OPTIONS.length - 1, Math.max(0, (i < 0 ? 3 : i) + dir))];
+        setSpeed(next);
+        try { p.setPlaybackRate(next); } catch { /* ignore */ }
+      };
+
+      if (key === " " || key === "Spacebar" || key === "k" || key === "K") {
+        if (e.repeat) { e.preventDefault(); return; }
+        togglePlay();
+      } else if (key === "ArrowLeft") skip(-5);
+      else if (key === "ArrowRight") skip(5);
+      else if (key === "j" || key === "J") skip(-10);
+      else if (key === "l" || key === "L") skip(10);
+      else if (key === "ArrowUp" || key === "ArrowDown") {
+        const base = muted ? 0 : volume;
+        const v = Math.round(Math.min(1, Math.max(0, base + (key === "ArrowUp" ? 0.05 : -0.05))) * 100) / 100;
+        handleVolumeChange(v);
+      } else if (key === "m" || key === "M") toggleMute();
+      else if (key === "f" || key === "F") toggleFullscreen();
+      else if (key === "c" || key === "C") toggleCc();
+      else if (key === "Home") seekTo(0);
+      else if (key === "End") seekTo(p.getDuration());
+      else if (/^[0-9]$/.test(key)) {
+        const d = p.getDuration();
+        if (!isFinite(d) || d <= 0) return;
+        seekTo((Number(key) / 10) * d);
+      } else if (key === ">" || (e.shiftKey && key === ".")) stepSpeed(1);
+      else if (key === "<" || (e.shiftKey && key === ",")) stepSpeed(-1);
+      else if ((key === "." || key === ",") && !playing) {
+        seekTo(p.getCurrentTime() + (key === "." ? 1 / 30 : -1 / 30));
+      } else return;
+
+      e.preventDefault();
+      wakeControls();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [togglePlay, skip, wakeControls, muted, volume, handleVolumeChange, toggleMute, toggleFullscreen, toggleCc, speed, playing]);
+
   /** Keep IFrame API player sized to the video area; zoom in fullscreen to crop black bars. */
   useEffect(() => {
     if (!ready) return;
@@ -644,6 +726,10 @@ export function YouTubePlayer({
           ref={containerRef}
           className="youtube-app-player-host absolute inset-0 h-full w-full"
         />
+        {/* Mouse shield: the IFrame API swaps the host div for a class-less iframe, so the
+            CSS pointer-events rule misses it and hover shows YouTube's title / "More videos"
+            / centre icon. Clicks land here and reach the area's play/pause handler. */}
+        <div className="absolute inset-0 z-[4]" aria-hidden />
 
         {/* Paused: our own play badge (also covers YouTube's centre icon) */}
         {ready && !playing && errorCode == null && (
