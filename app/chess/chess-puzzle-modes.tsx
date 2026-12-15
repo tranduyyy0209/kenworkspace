@@ -146,6 +146,89 @@ const GAME_HINT_PIECE_KEY = {
   q: "chessPieceQueen",
 } as const satisfies Record<string, ChessTranslationKey>;
 
+const HINT_PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+
+type GameHintPiece = keyof typeof GAME_HINT_PIECE_KEY;
+type GameMoveHint = { key: ChessTranslationKey; piece?: GameHintPiece };
+
+/** Opponent pieces the side `color` could win next move (hanging, or worth more than the attacker). */
+function winnableTargets(b: Chess, color: "w" | "b"): Map<string, GameHintPiece> {
+  const out = new Map<string, GameHintPiece>();
+  const copy = new Chess(b.fen());
+  if (copy.turn() !== color) {
+    try {
+      if (!copy.setTurn(color)) return out;
+    } catch {
+      return out;
+    }
+  }
+  const opp = color === "w" ? "b" : "w";
+  for (const mv of copy.moves({ verbose: true })) {
+    if (!mv.captured || mv.captured === "k") continue;
+    const gain = HINT_PIECE_VALUE[mv.captured]!;
+    const cost = HINT_PIECE_VALUE[mv.piece]!;
+    const defended = copy.attackers(mv.to, opp).length > 0;
+    if (!defended || gain > cost) out.set(mv.to, mv.captured as GameHintPiece);
+  }
+  return out;
+}
+
+/** Level-1 hint for a game puzzle: what kind of move the best move is, without naming it. */
+function describeGameMove(fen: string, uci: string): GameMoveHint {
+  let b: Chess;
+  let m: ReturnType<Chess["move"]>;
+  try {
+    b = new Chess(fen);
+    m = b.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] ?? "q" });
+  } catch {
+    return { key: "chessGameHintFindBest" };
+  }
+  const captured = m.captured && m.captured !== "k" ? (m.captured as GameHintPiece) : undefined;
+  if (m.san.includes("#")) return { key: "chessGameHintMate" };
+  if (m.san.includes("+")) {
+    return captured ? { key: "chessGameHintCheckCapture", piece: captured } : { key: "chessGameHintCheck" };
+  }
+  if (captured) return { key: "chessGameHintCapture", piece: captured };
+  if (m.promotion) return { key: "chessGameHintPromote" };
+  if (m.flags.includes("k") || m.flags.includes("q")) return { key: "chessGameHintCastle" };
+
+  const me = m.color;
+  const opp = me === "w" ? "b" : "w";
+
+  // Threatens mate next move?
+  try {
+    const t = new Chess(b.fen());
+    if (t.setTurn(me) && t.moves({ verbose: true }).some((mv) => mv.san.includes("#"))) {
+      return { key: "chessGameHintThreatMate" };
+    }
+  } catch { /* ignore */ }
+
+  // Saves a piece that was under attack?
+  try {
+    const before = new Chess(fen);
+    if (m.piece !== "k" && before.attackers(m.from, opp).length > 0) {
+      const threatened = winnableTargets(before, opp);
+      if (threatened.has(m.from)) return { key: "chessGameHintEscape", piece: m.piece as GameHintPiece };
+    }
+  } catch { /* ignore */ }
+
+  // Creates a new threat to win material?
+  try {
+    const beforeT = winnableTargets(new Chess(fen), me);
+    const afterT = winnableTargets(b, me);
+    let best: GameHintPiece | undefined;
+    for (const [sq, pc] of afterT) {
+      if (beforeT.has(sq)) continue;
+      if (!best || HINT_PIECE_VALUE[pc]! > HINT_PIECE_VALUE[best]!) best = pc;
+    }
+    if (best) return { key: "chessGameHintThreat", piece: best };
+  } catch { /* ignore */ }
+
+  if (m.piece === "k") return { key: "chessGameHintKing" };
+  if (m.piece === "p") return { key: "chessGameHintPawn" };
+  return { key: "chessGameHintQuiet" };
+}
+
 // Cache by level so flipping back and forth doesn't re-hit the network.
 const _themesByLevel = new Map<string, Promise<ThemeGroupMeta[]>>();
 const _openingsByLevel = new Map<string, Promise<OpeningMeta[]>>();
@@ -2184,23 +2267,10 @@ export function PuzzleSolve({ puzzle, onBack, onNextPuzzle }: {
 
   /** Game puzzles have no motif tags; describe what the best move does. */
   function gameLevel1Hint(fen: string, uci: string): PuzzleHint {
-    let m: ReturnType<Chess["move"]> | null = null;
-    try {
-      m = new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] ?? "q" });
-    } catch { /* ignore */ }
-    const pieceKey: ChessTranslationKey | undefined =
-      m?.captured && m.captured !== "k" ? GAME_HINT_PIECE_KEY[m.captured] : undefined;
-    const description = !m
-      ? ct("chessGameHintForcing")
-      : m.san.includes("#")
-        ? ct("chessGameHintMate")
-        : m.san.includes("+") && pieceKey
-          ? ctf("chessGameHintCheckCapture", { piece: ct(pieceKey) })
-          : m.san.includes("+")
-            ? ct("chessGameHintCheck")
-            : pieceKey
-              ? ctf("chessGameHintCapture", { piece: ct(pieceKey) })
-              : ct("chessGameHintForcing");
+    const h = describeGameMove(fen, uci);
+    const description = h.piece
+      ? ctf(h.key, { piece: ct(GAME_HINT_PIECE_KEY[h.piece]) })
+      : ct(h.key);
     return { level: 1, label: ct("chessGameHintLabel"), description };
   }
 
