@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { setEnglishCaptions } from "@/lib/yt-english-captions";
 import Image from "next/image";
 import {
   BookOpen,
@@ -216,14 +215,9 @@ export function YoutubeLearnSidebar({
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "Failed to load transcript");
         const payload = data as TranscriptPayload & { languageCode?: string };
-        setEnglishCaptions(
-          videoId,
-          payload.segments.length > 0 && (payload.languageCode ?? "en").toLowerCase().startsWith("en"),
-        );
         if (!cancelled) setTranscript(payload);
       })
       .catch((e) => {
-        setEnglishCaptions(videoId, false);
         if (!cancelled) {
           setTranscriptError(
             e instanceof Error ? e.message : "Failed to load transcript",

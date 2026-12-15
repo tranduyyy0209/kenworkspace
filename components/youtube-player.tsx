@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readVideoResume, saveVideoResume } from "@/lib/yt-resume";
 import { addYoutubeWatchMinute } from "@/components/daily-tasks/daily-tasks-auto-detect";
-import { hasEnglishCaptions } from "@/lib/yt-english-captions";
 import {
   FastForward, Maximize2, Minimize2, Pause, Play, Rewind, Volume2, VolumeX, X,
   Subtitles, Settings, ListPlus, UserPlus, UserCheck, Loader2,
@@ -306,8 +305,7 @@ export function YouTubePlayer({
   }, []);
 
   // Daily "English video" task: one minute per 60 s actually played on
-  // /videos, only for videos with English captions (paused, buffering or
-  // errored time does not count).
+  // /videos, any language (paused, buffering or errored time does not count).
   useEffect(() => {
     let playedSec = 0;
     const id = setInterval(() => {
@@ -315,7 +313,6 @@ export function YouTubePlayer({
       if (!p) return;
       try {
         if (p.getPlayerState() !== YT_STATE_PLAYING || isSoftPaused(p)) return;
-        if (!hasEnglishCaptions(videoIdRef.current)) return;
       } catch {
         return;
       }
