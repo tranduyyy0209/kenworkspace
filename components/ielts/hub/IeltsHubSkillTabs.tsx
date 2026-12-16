@@ -17,7 +17,7 @@ const SKILLS: {
   { id: "speaking", labelKey: "speak", href: "/ielts/speaking" },
 ];
 
-/** The mistake log and the progress checklist sit after the four skills. */
+/** Progress comes first, then the four skills, then the mistake log. */
 export type IeltsHubTab = IeltsHubSkill | "mistakes" | "progress";
 
 const PROGRESS_TAB_ACTIVE =
@@ -35,6 +35,24 @@ export function IeltsHubSkillTabs({ active }: { active: IeltsHubTab }) {
       aria-label="IELTS skills"
     >
       <div className="flex flex-wrap gap-1">
+        <Link
+          href="/ielts/progress"
+          className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition sm:text-sm ${
+            active === "progress"
+              ? PROGRESS_TAB_ACTIVE
+              : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          }`}
+          aria-current={active === "progress" ? "page" : undefined}
+        >
+          <span
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/80 shadow-sm dark:bg-zinc-950/40 ${
+              active === "progress" ? "text-teal-600 dark:text-teal-400" : "text-zinc-400"
+            }`}
+          >
+            <ClipboardCheck className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden />
+          </span>
+          {t("ieltsProgress")}
+        </Link>
         {SKILLS.map(({ id, labelKey, href }) => {
           const isActive = id === active;
           const theme = ieltsHubSkillTheme(id);
@@ -78,24 +96,6 @@ export function IeltsHubSkillTabs({ active }: { active: IeltsHubTab }) {
             <NotebookPen className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden />
           </span>
           {t("ieltsMistakeLog")}
-        </Link>
-        <Link
-          href="/ielts/progress"
-          className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition sm:text-sm ${
-            active === "progress"
-              ? PROGRESS_TAB_ACTIVE
-              : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-          }`}
-          aria-current={active === "progress" ? "page" : undefined}
-        >
-          <span
-            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/80 shadow-sm dark:bg-zinc-950/40 ${
-              active === "progress" ? "text-teal-600 dark:text-teal-400" : "text-zinc-400"
-            }`}
-          >
-            <ClipboardCheck className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden />
-          </span>
-          {t("ieltsProgress")}
         </Link>
       </div>
     </nav>

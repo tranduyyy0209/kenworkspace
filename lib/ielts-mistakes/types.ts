@@ -52,13 +52,20 @@ export type IeltsParaphraseCard = {
   lapses: number;
   lastReviewedAt: string | null;
   createdAt: string;
+  /** Short meaning of the pair (Vietnamese), set when the AI tidied the card. */
+  meaning: string;
+  /** When the AI rewrote it as question wording → passage wording (null = not yet). */
+  refinedAt: string | null;
 };
 
 export const IELTS_MISTAKE_SELECT =
   "id,skill,set_id,test_id,part,question_numbers,category,note,fix,user_answer,target_word,redo_stage,redo_due_at,redo_attempts,redo_last_correct,redo_last_at,source,created_at,updated_at";
 
-export const IELTS_PARAPHRASE_CARD_SELECT =
+/** Columns that exist since the first migration. */
+export const IELTS_PARAPHRASE_CARD_SELECT_BASE =
   "id,mistake_id,front,back,context,box,due_at,reviews,lapses,last_reviewed_at,created_at";
+/** Plus meaning / refined_at (scripts/sql/ielts_mistakes.sql, 2026-12-16). */
+export const IELTS_PARAPHRASE_CARD_SELECT = `${IELTS_PARAPHRASE_CARD_SELECT_BASE},meaning,refined_at`;
 
 export type IeltsMistakeRow = {
   id: string;
@@ -94,6 +101,8 @@ export type IeltsParaphraseCardRow = {
   lapses: number | null;
   last_reviewed_at: string | null;
   created_at: string;
+  meaning?: string | null;
+  refined_at?: string | null;
 };
 
 export function mapIeltsMistakeRow(r: IeltsMistakeRow): IeltsMistake {
@@ -133,6 +142,8 @@ export function mapIeltsParaphraseCardRow(r: IeltsParaphraseCardRow): IeltsParap
     lapses: r.lapses ?? 0,
     lastReviewedAt: r.last_reviewed_at,
     createdAt: r.created_at,
+    meaning: r.meaning ?? "",
+    refinedAt: r.refined_at ?? null,
   };
 }
 

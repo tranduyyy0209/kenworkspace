@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { cardFieldsSchema, db, dbErrorResponse, requireUser, apiError } from "@/lib/ielts-mistakes/db.server";
+import { cardFieldsSchema, db, dbErrorResponse, requireUser, apiError, cardSelect } from "@/lib/ielts-mistakes/db.server";
 import {
-  IELTS_PARAPHRASE_CARD_SELECT,
   mapIeltsParaphraseCardRow,
   type IeltsParaphraseCardRow,
 } from "@/lib/ielts-mistakes/types";
@@ -39,10 +38,10 @@ export async function POST(req: Request) {
         back,
         context: context?.trim() ?? "",
       })
-      .select(IELTS_PARAPHRASE_CARD_SELECT)
+      .select(await cardSelect())
       .single();
     if (error) throw error;
-    return NextResponse.json({ card: mapIeltsParaphraseCardRow(data as IeltsParaphraseCardRow) });
+    return NextResponse.json({ card: mapIeltsParaphraseCardRow(data as unknown as IeltsParaphraseCardRow) });
   } catch (e) {
     return dbErrorResponse("cards POST", e);
   }

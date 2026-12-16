@@ -29,6 +29,7 @@ export type YtPlayerApi = {
     loadModule: (module: string) => void;
     unloadModule: (module: string) => void;
     setOption: (module: string, option: string, value: unknown) => void;
+    getOption?: (module: string, option: string) => unknown;
 };
 
 /** Turn YouTube captions on/off (IFrame API). Off = unload modules + clear track. */
@@ -39,7 +40,20 @@ export function applyYoutubeCaptionsPreference(
     try {
         if (enabled) {
             p.loadModule("captions");
-            p.setOption("captions", "track", { languageCode: "en" });
+            // English when the video has it, else whatever track it has
+            // (e.g. a Vietnamese-only video would otherwise show nothing).
+            let tracks: { languageCode?: string }[] = [];
+            try {
+                const list = p.getOption?.("captions", "tracklist");
+                if (Array.isArray(list)) tracks = list as { languageCode?: string }[];
+            } catch {
+                /* module not ready yet */
+            }
+            const pick =
+                tracks.find((t) => t.languageCode?.startsWith("en")) ?? tracks[0];
+            p.setOption("captions", "track", {
+                languageCode: pick?.languageCode ?? "en",
+            });
         } else {
             p.unloadModule("captions");
             p.unloadModule("cc");
@@ -64,6 +78,8 @@ type YtPlayerOptions = {
         onReady?: (event: { target: YtPlayerApi }) => void;
         onStateChange?: (event: { data: number; target: YtPlayerApi }) => void;
         onError?: (event: { data: number; target: YtPlayerApi }) => void;
+        /** Fires when a module (e.g. captions) loads or unloads. */
+        onApiChange?: (event: { target: YtPlayerApi }) => void;
     };
 };
 

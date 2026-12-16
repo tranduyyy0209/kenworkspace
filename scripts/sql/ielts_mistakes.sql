@@ -79,3 +79,9 @@ alter table public.ielts_paraphrase_cards enable row level security;
 
 comment on table public.ielts_paraphrase_cards is
   'Paraphrase / vocabulary pairs from IELTS mistakes, reviewed with a simple Leitner schedule.';
+
+
+-- 2026-12-16: cards tidied by AI as "question wording → passage wording".
+alter table public.ielts_paraphrase_cards
+  add column if not exists meaning text not null default '',
+  add column if not exists refined_at timestamptz;

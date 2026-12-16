@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ClipboardCheck, Loader2, StickyNote } from "lucide-react";
+import { ArrowUpRight, Check, ClipboardCheck, Loader2, StickyNote } from "lucide-react";
 import { useAuthModal } from "@/lib/auth-context";
 import {
   CHECKLIST_CAMS,
@@ -20,6 +20,7 @@ import {
   type ChecklistSkill,
   type PartCell,
   type SkillTotal,
+  partHref,
 } from "@/lib/ielts-checklist/model";
 import { btnPrimary, btnSecondary } from "@/components/ielts/mistakes/mistake-ui";
 import { useIeltsChecklist } from "@/components/ielts/progress/use-ielts-checklist";
@@ -311,7 +312,7 @@ export function IeltsProgressView() {
               return (
                 <tr
                   key={`${row.setId}-${row.testId}`}
-                  className={`hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40 ${
+                  className={`group hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40 ${
                     firstOfCam && idx > 0 ? "border-t border-zinc-200 dark:border-zinc-700" : ""
                   }`}
                 >
@@ -332,6 +333,7 @@ export function IeltsProgressView() {
                             key={i}
                             className={`px-1 py-1.5 text-center ${i === 0 ? "border-l border-zinc-100 dark:border-zinc-800" : ""}`}
                           >
+                            <span className="relative inline-flex">
                             <button
                               type="button"
                               className={`${cellBtn} ${
@@ -354,6 +356,16 @@ export function IeltsProgressView() {
                                 />
                               ) : null}
                             </button>
+                            {/* Straight to this part of the test (shows on row hover). */}
+                            <a
+                              href={partHref(skill, row.setId, row.testId, i + 1)}
+                              className="absolute left-full top-1/2 ml-0.5 -translate-y-1/2 rounded p-0.5 text-zinc-400 opacity-0 transition-opacity hover:bg-zinc-200 hover:text-zinc-800 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                              aria-label={t("openPart", { part: `Cam ${row.cam} ${t("test", { n: row.test })} ${partLabel(skill, i + 1)}` })}
+                              title={t("openPart", { part: partLabel(skill, i + 1) })}
+                            >
+                              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+                            </a>
+                            </span>
                           </td>
                         ))}
                         <td className="px-2 py-1.5 text-center">

@@ -7,13 +7,11 @@ import {
   mistakeFieldsSchema,
   mistakeLocationSchema,
   requireUser,
-  apiError,
-} from "@/lib/ielts-mistakes/db.server";
+  apiError, cardSelect } from "@/lib/ielts-mistakes/db.server";
 import { canRedoQuestions } from "@/lib/ielts-mistakes/answer-key.server";
 import { nextRedoState } from "@/lib/ielts-mistakes/schedule";
 import {
   IELTS_MISTAKE_SELECT,
-  IELTS_PARAPHRASE_CARD_SELECT,
   formatMistakeWhere,
   mapIeltsMistakeRow,
   mapIeltsParaphraseCardRow,
@@ -40,7 +38,7 @@ export async function GET(req: Request) {
         .limit(2000),
       db()
         .from("ielts_paraphrase_cards")
-        .select(IELTS_PARAPHRASE_CARD_SELECT)
+        .select(await cardSelect())
         .eq("user_id", user.id)
         .order("created_at", { ascending: true })
         .limit(3000),
@@ -51,7 +49,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       mistakes: (mistakesRes.data ?? []).map((r) => mapIeltsMistakeRow(r as IeltsMistakeRow)),
       cards: (cardsRes.data ?? []).map((r) =>
-        mapIeltsParaphraseCardRow(r as IeltsParaphraseCardRow),
+        mapIeltsParaphraseCardRow(r as unknown as IeltsParaphraseCardRow),
       ),
     });
   } catch (e) {
@@ -123,10 +121,10 @@ export async function POST(req: Request) {
           back: input.card.back?.trim() ?? "",
           context: (input.card.context?.trim() || formatMistakeWhere(mistake)).slice(0, 300),
         })
-        .select(IELTS_PARAPHRASE_CARD_SELECT)
+        .select(await cardSelect())
         .single();
       if (cardErr) throw cardErr;
-      card = mapIeltsParaphraseCardRow(cardRow as IeltsParaphraseCardRow);
+      card = mapIeltsParaphraseCardRow(cardRow as unknown as IeltsParaphraseCardRow);
     }
 
     return NextResponse.json({ mistake, card });

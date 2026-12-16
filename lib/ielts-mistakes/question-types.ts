@@ -26,3 +26,16 @@ export type RedoQuestion = {
   /** The full test page, opened at this part. */
   openHref: string;
 };
+
+/** The test question behind a paraphrase card, shown on the card's back. */
+export type CardQuestionContext = {
+  skill: "reading" | "listening";
+  /** "Q6": which question it came from. */
+  label: string;
+  /** The statement / words around the blank, as written in the test. */
+  questionText: string;
+  /** The passage / transcript sentence with the answer. */
+  evidence: string;
+  /** Correct answer, variants joined with " / ". */
+  answer: string;
+};

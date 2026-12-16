@@ -9,7 +9,7 @@ import {
   PART_QUESTIONS,
   isScoredByCount,
   partLabel,
-  testHref,
+  partHref,
   type ChecklistSkill,
   type PartCell,
 } from "@/lib/ielts-checklist/model";
@@ -140,10 +140,11 @@ export function ProgressCellEditor({
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">{title}</p>
           <a
-            href={testHref(skill, target.setId, target.testId)}
+            href={partHref(skill, target.setId, target.testId, target.part)}
             className="inline-flex shrink-0 items-center gap-1 text-[11px] text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
           >
-            {t("openTest")} <ExternalLink className="h-3 w-3" aria-hidden />
+            {target.part > 0 ? t("openPart", { part: partLabel(skill, target.part) }) : t("openTest")}{" "}
+            <ExternalLink className="h-3 w-3" aria-hidden />
           </a>
         </div>
 

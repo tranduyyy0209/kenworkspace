@@ -1654,13 +1654,6 @@ mark.essay-note-mark,
   position: relative;
   overflow: hidden;
 }
-.youtube-app-player-stage:fullscreen .youtube-app-player-host,
-.youtube-app-player-stage:-webkit-full-screen .youtube-app-player-host,
-.youtube-app-player-stage:-moz-full-screen .youtube-app-player-host {
-  /* Crop YouTube iframe letterboxing — same approach as watch-party cover fit */
-  transform: scale(var(--yt-cover-scale, 1.35));
-  transform-origin: center center;
-}
 .youtube-app-player-stage:fullscreen .youtube-app-player-controls,
 .youtube-app-player-stage:-webkit-full-screen .youtube-app-player-controls,
 .youtube-app-player-stage:-moz-full-screen .youtube-app-player-controls {
@@ -1748,10 +1741,6 @@ mark.essay-note-mark,
   flex: 1 1 0%;
   min-height: 0;
   overflow: hidden;
-}
-.youtube-app-player-stage.is-pseudo-fs .youtube-app-player-host {
-  transform: scale(var(--yt-cover-scale, 1));
-  transform-origin: center center;
 }
 .youtube-app-player-stage.is-pseudo-fs .youtube-app-player-controls {
   position: absolute;

@@ -4,9 +4,35 @@ import { z } from "zod";
 import { getAuthUser, type AuthUser } from "@/lib/get-auth-user";
 import { supabaseForUserData } from "@/lib/supabase-server";
 import { IELTS_MISTAKE_CATEGORIES } from "@/lib/ielts-mistakes/rules";
-import { IELTS_MISTAKE_SKILLS } from "@/lib/ielts-mistakes/types";
+import {
+  IELTS_MISTAKE_SKILLS,
+  IELTS_PARAPHRASE_CARD_SELECT,
+  IELTS_PARAPHRASE_CARD_SELECT_BASE,
+} from "@/lib/ielts-mistakes/types";
 
 export const db = () => supabaseForUserData();
+
+/**
+ * Whether ielts_paraphrase_cards has the meaning / refined_at columns (added
+ * 2026-12-16). Until the SQL is run, cards keep working without them.
+ * A "yes" is cached for good; a "no" is re-checked after a minute.
+ */
+let cardColumnsCache: { ok: boolean; at: number } | null = null;
+
+export async function cardsHaveRefineColumns(): Promise<boolean> {
+  if (cardColumnsCache && (cardColumnsCache.ok || Date.now() - cardColumnsCache.at < 60_000)) {
+    return cardColumnsCache.ok;
+  }
+  const { error } = await db().from("ielts_paraphrase_cards").select("meaning,refined_at").limit(1);
+  const ok = !error;
+  cardColumnsCache = { ok, at: Date.now() };
+  return ok;
+}
+
+/** The card columns to select: with meaning / refined_at when they exist. */
+export async function cardSelect(): Promise<string> {
+  return (await cardsHaveRefineColumns()) ? IELTS_PARAPHRASE_CARD_SELECT : IELTS_PARAPHRASE_CARD_SELECT_BASE;
+}
 
 /**
  * Error codes the client translates (see mistakes-i18n `err_*`). The English
@@ -31,6 +57,7 @@ export const MISTAKE_API_ERRORS = {
   openai_not_configured: "OpenAI is not configured.",
   suggest_needs_context: "Pick the test and question, or write a short note, so the AI can help.",
   suggest_failed: "The AI couldn't make a suggestion. Try again.",
+  needs_migration: "Run scripts/sql/ielts_mistakes.sql again in Supabase to add the new card columns.",
 } as const;
 
 export type MistakeApiErrorCode = keyof typeof MISTAKE_API_ERRORS;

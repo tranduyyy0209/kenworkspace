@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { db, dbErrorResponse, requireUser, apiError } from "@/lib/ielts-mistakes/db.server";
+import {
+  apiError,
+  cardSelect,
+  cardsHaveRefineColumns,
+  db,
+  dbErrorResponse,
+  requireUser,
+} from "@/lib/ielts-mistakes/db.server";
 import { nextCardState } from "@/lib/ielts-mistakes/schedule";
 import {
-  IELTS_PARAPHRASE_CARD_SELECT,
   mapIeltsParaphraseCardRow,
   type IeltsParaphraseCardRow,
 } from "@/lib/ielts-mistakes/types";
@@ -18,6 +24,7 @@ const patchSchema = z.union([
     front: z.string().trim().min(1).max(300).optional(),
     back: z.string().trim().max(300).optional(),
     context: z.string().trim().max(300).optional(),
+    meaning: z.string().trim().max(300).optional(),
   }),
 ]);
 
@@ -59,6 +66,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
       if (parsed.data.front !== undefined) update.front = parsed.data.front;
       if (parsed.data.back !== undefined) update.back = parsed.data.back;
       if (parsed.data.context !== undefined) update.context = parsed.data.context;
+      if (parsed.data.meaning !== undefined && (await cardsHaveRefineColumns())) {
+        update.meaning = parsed.data.meaning;
+      }
       if (Object.keys(update).length === 0) {
         return apiError("nothing_to_save", 400);
       }
@@ -69,11 +79,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
       .update(update)
       .eq("id", id)
       .eq("user_id", user.id)
-      .select(IELTS_PARAPHRASE_CARD_SELECT)
+      .select(await cardSelect())
       .maybeSingle();
     if (error) throw error;
     if (!data) return apiError("not_found", 404);
-    return NextResponse.json({ card: mapIeltsParaphraseCardRow(data as IeltsParaphraseCardRow) });
+    return NextResponse.json({ card: mapIeltsParaphraseCardRow(data as unknown as IeltsParaphraseCardRow) });
   } catch (e) {
     return dbErrorResponse("cards PATCH", e);
   }

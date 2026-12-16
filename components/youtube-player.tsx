@@ -7,6 +7,7 @@ import {
   Subtitles, Settings, ListPlus, UserPlus, UserCheck, Loader2,
 } from "lucide-react";
 import {
+  applyYoutubeCaptionsPreference,
   loadYoutubeIframeApi,
   YT_STATE_BUFFERING,
   YT_STATE_ENDED,
@@ -33,19 +34,6 @@ function getDocumentFullscreenElement(): Element | null {
     doc.mozFullScreenElement ??
     null
   );
-}
-
-/** Crop YouTube iframe letterboxing (same idea as watch-party cover fit). */
-function youtubeEmbedCoverScale(width: number, height: number): number {
-  if (width <= 0 || height <= 0) return 1.35;
-  const videoAspect = 16 / 9;
-  const containerAspect = width / height;
-  const aspectScale =
-    containerAspect > videoAspect
-      ? containerAspect / videoAspect
-      : videoAspect / containerAspect;
-  // Extra headroom for YouTube's internal bars (watch party uses ~1.35 on 16:9).
-  return Math.min(Math.max(aspectScale * 1.12, 1.2), 2.2);
 }
 
 function fmt(s: number) {
@@ -122,6 +110,8 @@ export function YouTubePlayer({
   const [ccEnabled, setCcEnabled] = useState(false);
   /** Captions stay off unless the user turns them on (YouTube auto-shows them on some clips). */
   const ccEnabledRef = useRef(false);
+  /** CC was just switched on before YouTube knew the video's tracks: pick one once it does. */
+  const ccPickPendingRef = useRef(false);
   const [showSettings, setShowSettings] = useState(false);
   /** Fullscreen + playing + mouse still: the control bar and close button fade out. */
   const [controlsIdle, setControlsIdle] = useState(false);
@@ -166,8 +156,7 @@ export function YouTubePlayer({
     let captionsSettled = false;
     const hideCaptionsUnlessWanted = (p: YtPlayerApi) => {
       if (ccEnabledRef.current) return;
-      try { p.unloadModule("captions"); } catch { /* ignore */ }
-      try { p.unloadModule("cc"); } catch { /* ignore */ }
+      applyYoutubeCaptionsPreference(p, false);
     };
 
     loadYoutubeIframeApi().then(() => {
@@ -221,6 +210,22 @@ export function YouTubePlayer({
             setReady(true);
             hideCaptionsUnlessWanted(e.target);
             e.target.playVideo();
+          },
+          // YouTube (re)loads the captions module on its own, e.g. with the
+          // account's "always show captions": put it back to the button's state.
+          // Guarded so our own load/unload does not loop back here.
+          onApiChange: (e) => {
+            if (cancelled) return;
+            let track: unknown = null;
+            try { track = e.target.getOption?.("captions", "track"); } catch { /* ignore */ }
+            const showing = Boolean((track as { languageCode?: string } | null)?.languageCode);
+            if (!ccEnabledRef.current && showing) {
+              hideCaptionsUnlessWanted(e.target);
+            } else if (ccEnabledRef.current && !showing && ccPickPendingRef.current) {
+              // Module just finished loading after the button: now the track list is known.
+              ccPickPendingRef.current = false;
+              applyYoutubeCaptionsPreference(e.target, true);
+            }
           },
           onStateChange: (e) => {
             if (cancelled) return;
@@ -388,15 +393,8 @@ export function YouTubePlayer({
     const next = !ccEnabledRef.current;
     ccEnabledRef.current = next;
     setCcEnabled(next);
-    try {
-      if (next) {
-        p.loadModule("captions");
-        p.setOption("captions", "track", { languageCode: "en" });
-      } else {
-        p.unloadModule("captions");
-        try { p.unloadModule("cc"); } catch { /* ignore */ }
-      }
-    } catch { /* ignore */ }
+    ccPickPendingRef.current = next;
+    applyYoutubeCaptionsPreference(p, next);
   }, []);
 
   const toggleFullscreen = useCallback(() => {
@@ -620,7 +618,8 @@ export function YouTubePlayer({
     return () => window.removeEventListener("keydown", onKey);
   }, [togglePlay, skip, wakeControls, muted, volume, handleVolumeChange, toggleMute, toggleFullscreen, toggleCc, speed, playing]);
 
-  /** Keep IFrame API player sized to the video area; zoom in fullscreen to crop black bars. */
+  /** Keep IFrame API player sized to the video area. Fullscreen shows the whole frame
+   *  (black bars rather than zooming in: zooming cut off the sides of screen recordings). */
   useEffect(() => {
     if (!ready) return;
     const host = containerRef.current;
@@ -635,14 +634,6 @@ export function YouTubePlayer({
         player.setSize?.(w, h);
       } catch {
         /* ignore */
-      }
-      const isStageFullscreen =
-        pseudoFs || Boolean(stage && getDocumentFullscreenElement() === stage);
-      // Upright phone: cropping a 16:9 video to a tall screen would cut most of it — letterbox instead.
-      if (isStageFullscreen && w >= h) {
-        host.style.setProperty("--yt-cover-scale", String(youtubeEmbedCoverScale(w, h)));
-      } else {
-        host.style.removeProperty("--yt-cover-scale");
       }
     };
     const syncAfterLayout = () => {

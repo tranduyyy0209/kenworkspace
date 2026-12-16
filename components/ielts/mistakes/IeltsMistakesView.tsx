@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpenCheck, Layers, Loader2, NotebookPen, Plus, RotateCcw, SpellCheck } from "lucide-react";
 import { toast } from "react-toastify";
 import { useAuthModal } from "@/lib/auth-context";
@@ -37,6 +37,7 @@ function TodayTile({
   action,
   onStart,
   tone,
+  busy = false,
 }: {
   icon: ReactNode;
   title: string;
@@ -46,6 +47,8 @@ function TodayTile({
   action: string;
   onStart: () => void;
   tone: string;
+  /** Shown instead of the action while the tile is not ready yet. */
+  busy?: string | false;
 }) {
   return (
     <div className="flex flex-col rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
@@ -57,8 +60,14 @@ function TodayTile({
         {count} <span className="text-sm font-medium text-zinc-500">{unit}</span>
       </p>
       <p className="mt-0.5 min-h-[2rem] text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">{hint}</p>
-      <button type="button" className={`${count > 0 ? btnPrimary : btnSecondary} mt-3`} onClick={onStart} disabled={count === 0}>
-        {action}
+      <button
+        type="button"
+        className={`${count > 0 ? btnPrimary : btnSecondary} mt-3`}
+        onClick={onStart}
+        disabled={count === 0 || Boolean(busy)}
+      >
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+        {busy || action}
       </button>
     </div>
   );
@@ -77,6 +86,20 @@ function nextDue(dates: (string | null)[], now: number): string | null {
 export function IeltsMistakesView() {
   const api = useIeltsMistakes();
   const { t, due, errorText } = useMistakesT();
+
+  // Cards not yet tidied by the AI (new or imported): tidy them once, before reviewing.
+  const [refining, setRefining] = useState(false);
+  const refineStartedRef = useRef(false);
+  const { refineCards } = api;
+  const needsRefine = api.state === "ready" && api.cards.some((c) => c.mistakeId && !c.refinedAt);
+  useEffect(() => {
+    if (!needsRefine || refineStartedRef.current) return;
+    refineStartedRef.current = true;
+    setRefining(true);
+    void refineCards()
+      .catch(() => 0)
+      .finally(() => setRefining(false));
+  }, [needsRefine, refineCards]);
   const allDone = (dates: (string | null)[]) => {
     const next = nextDue(dates, api.now);
     return t("tileAllDone", { next: next ? t("tileNext", { when: due(next, api.now) }) : "" }).trim();
@@ -245,6 +268,7 @@ export function IeltsMistakesView() {
                     : t("tileCardsHint")
               }
               action={t("reviewNow")}
+              busy={refining ? t("tidyingCards") : false}
               onStart={() => setSession({ kind: "cards" })}
             />
             <TodayTile
@@ -305,6 +329,8 @@ export function IeltsMistakesView() {
         <CardSession
           cards={api.dueCards}
           onReview={(id, review) => api.patchCard(id, { review })}
+          onEdit={(id, patch) => api.patchCard(id, patch)}
+          onDelete={(id) => api.removeCard(id)}
           onClose={closeSession}
         />
       ) : null}

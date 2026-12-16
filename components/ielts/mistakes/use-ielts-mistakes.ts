@@ -144,7 +144,7 @@ export function useIeltsMistakes() {
   const patchCard = useCallback(
     async (
       id: string,
-      patch: { review: "remember" | "forget" } | { front?: string; back?: string; context?: string },
+      patch: { review: "remember" | "forget" } | { front?: string; back?: string; context?: string; meaning?: string },
     ) => {
       const res = await authFetch(`/api/ielts-mistakes/cards/${id}`, {
         method: "PATCH",
@@ -163,6 +163,27 @@ export function useIeltsMistakes() {
     const res = await authFetch(`/api/ielts-mistakes/cards/${id}`, { method: "DELETE" });
     if (!res.ok) apiFail(await readJson(res));
     setCards((prev) => prev.filter((c) => c.id !== id));
+  }, []);
+
+  /**
+   * Let the AI rewrite cards that have a test question behind them as "question wording →
+   * passage wording" (+ meaning). Each card is handled once; quietly does nothing when the
+   * new columns or OpenAI are missing. Returns how many cards changed.
+   */
+  const refineCards = useCallback(async (): Promise<number> => {
+    let changed = 0;
+    for (let round = 0; round < 5; round++) {
+      const res = await authFetch("/api/ielts-mistakes/cards/refine", { method: "POST" });
+      if (!res.ok) break;
+      const data = await readJson<{ cards: IeltsParaphraseCard[]; remaining: boolean }>(res);
+      if (data.cards.length) {
+        const byId = new Map(data.cards.map((c) => [c.id, c]));
+        setCards((prev) => prev.map((c) => byId.get(c.id) ?? c));
+        changed += data.cards.length;
+      }
+      if (!data.remaining) break;
+    }
+    return changed;
   }, []);
 
   const refreshNow = useCallback(() => setNow(Date.now()), []);
@@ -193,6 +214,7 @@ export function useIeltsMistakes() {
     addCard,
     patchCard,
     removeCard,
+    refineCards,
   };
 }
 

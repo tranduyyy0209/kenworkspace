@@ -32,6 +32,27 @@ export class ChecklistApiError extends Error {
   }
 }
 
+/** Last loaded entries per user, so the table shows at once while fresh data loads. */
+const CACHE_PREFIX = "ielts-checklist-v1:";
+
+function readCache(userId: string): ChecklistEntry[] | null {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + userId);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    return Array.isArray(parsed) ? (parsed as ChecklistEntry[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(userId: string, entries: ChecklistEntry[]): void {
+  try {
+    localStorage.setItem(CACHE_PREFIX + userId, JSON.stringify(entries));
+  } catch {
+    /* storage full or blocked */
+  }
+}
+
 export function useIeltsChecklist() {
   const { user, isLoading: authLoading } = useAuth();
   const [state, setState] = useState<ChecklistLoadState>("loading");
@@ -43,7 +64,13 @@ export function useIeltsChecklist() {
 
   const reload = useCallback(async () => {
     if (!user) return;
-    setState((s) => (s === "ready" ? s : "loading"));
+    const cached = readCache(user.id);
+    if (cached) {
+      setEntries(cached);
+      setState("ready");
+    } else {
+      setState((s) => (s === "ready" ? s : "loading"));
+    }
     try {
       const res = await authFetch("/api/ielts-checklist");
       const data = (await res.json().catch(() => ({}))) as {
@@ -51,15 +78,23 @@ export function useIeltsChecklist() {
         code?: string;
       };
       if (!res.ok) {
-        setState(data.code === "missing_table" ? "missing_table" : "error");
+        // A cached table stays up when only the refresh failed.
+        if (!cached || data.code === "missing_table") {
+          setState(data.code === "missing_table" ? "missing_table" : "error");
+        }
         return;
       }
       setEntries(data.entries ?? []);
       setState("ready");
     } catch {
-      setState("error");
+      if (!cached) setState("error");
     }
   }, [user]);
+
+  // Keep the cache in step with every load and save.
+  useEffect(() => {
+    if (user && state === "ready") writeCache(user.id, entries);
+  }, [user, state, entries]);
 
   useEffect(() => {
     if (authLoading) return;

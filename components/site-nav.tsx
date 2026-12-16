@@ -90,8 +90,8 @@ const ieltsSpeakingHub = {
 };
 /** Mistake log and progress: first in the IELTS group, where each study session starts. */
 const ieltsTopLinks: { href: string; labelKey: TranslationKey; icon: LucideIcon }[] = [
-  { href: "/ielts/mistakes", labelKey: "ieltsMistakeLog", icon: NotebookPen },
   { href: "/ielts/progress", labelKey: "ieltsProgress", icon: ClipboardCheck },
+  { href: "/ielts/mistakes", labelKey: "ieltsMistakeLog", icon: NotebookPen },
 ];
 type NewsSourceLink = {
   href: string;

@@ -258,6 +258,8 @@ export async function buildRedoQuestion(
   setId: string,
   testId: string,
   q: number,
+  /** light: question + evidence only (no transcript, no audio clip), for card context. */
+  opts: { light?: boolean } = {},
 ): Promise<RedoQuestion | null> {
   const key = answerKeyFor(skill, setId, testId);
   const expected = key?.[q];
@@ -313,16 +315,20 @@ export async function buildRedoQuestion(
     const set = getListeningSet(setId);
     const test = set?.tests.find((t) => t.id === testId);
     const urls = set && test ? getListeningAudioUrls(set, test, part) : [];
-    let transcriptHtml: string | undefined;
-    try {
-      transcriptHtml = await getListeningTranscriptHtmlAsync(setId, testId, part);
-    } catch {
-      transcriptHtml = undefined;
-    }
-    const transcript = plain(transcriptHtml);
     const evidenceRows = engnovateListeningEvidence[`${setId}|${testId}`];
     const evidenceText = plain(evidenceRows?.[q]?.evidence);
-    const clip = listeningClip(setId, testId, part, q, transcriptHtml, evidenceText);
+    let transcriptHtml: string | undefined;
+    if (!opts.light || !evidenceText) {
+      try {
+        transcriptHtml = await getListeningTranscriptHtmlAsync(setId, testId, part);
+      } catch {
+        transcriptHtml = undefined;
+      }
+    }
+    const transcript = opts.light ? "" : plain(transcriptHtml);
+    const clip = opts.light && evidenceText
+      ? null
+      : listeningClip(setId, testId, part, q, transcriptHtml, evidenceText);
     const options = decodeEntities(ctx.options ?? "");
     return {
       skill,

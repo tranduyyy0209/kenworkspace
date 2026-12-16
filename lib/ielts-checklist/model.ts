@@ -98,6 +98,23 @@ export function skillTotal(skill: ChecklistSkill, cells: PartCell[]): SkillTotal
 }
 
 /** Where to open this test in the app. */
+/**
+ * One part of a test, opened straight on it: Reading / Listening in section mode
+ * (only that part's questions), Writing scrolled to the task, Speaking on the part.
+ * Part 0 = the whole test.
+ */
+export function partHref(skill: ChecklistSkill, setId: string, testId: string, part: number): string {
+  const base = testHref(skill, setId, testId);
+  if (part < 1 || part > partCount(skill)) return base;
+  if (skill === "reading" || skill === "listening") {
+    const counts = PART_QUESTIONS[skill];
+    const from = counts.slice(0, part - 1).reduce((a, b) => a + b, 0) + 1;
+    const to = from + counts[part - 1] - 1;
+    return `${base}?part=${part}&from=${from}&to=${to}`;
+  }
+  return skill === "writing" ? `${base}?task=${part}` : `${base}?part=${part}`;
+}
+
 export function testHref(skill: ChecklistSkill, setId: string, testId: string): string {
   switch (skill) {
     case "reading":
